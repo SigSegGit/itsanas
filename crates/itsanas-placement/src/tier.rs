@@ -10,6 +10,16 @@
 //! from 99.99 %: one missed hour in four weeks is already 99.85 %. So the
 //! top measured level is "never missed in the window", and nothing above it
 //! is offered until something measures finer.
+//!
+//! A second measure comes from the coordinator ([`Observed`]): it dials hosts
+//! at times they cannot predict and reports the Wilson lower bound of what
+//! answered ([`crate::wilson_lower`]). It stands in where this node's own
+//! history is too short, and the better of the two counts otherwise. What a
+//! host *declares* is never a measure: it only asks to be probed more often.
+
+use std::collections::BTreeMap;
+
+use itsanas_crypto::DeviceId;
 
 use crate::liveness::lost_after_hours;
 use crate::target::Holding;
@@ -26,6 +36,9 @@ pub enum HostTier {
     /// Every host by its measured availability, the best first.
     Best,
 }
+
+/// The coordinator's lower bound for each host it has probed, per mille.
+pub type Observed = BTreeMap<DeviceId, PerMille>;
 
 /// The levels a member is offered, with their word in the configuration.
 pub const TIERS: [(HostTier, &str); 6] = [
@@ -57,41 +70,67 @@ impl HostTier {
             .map(|(tier, _)| *tier)
     }
 
-    /// Whether `holding` meets this level by this node's measure at
-    /// `now_hour`. A host with too little history meets only
-    /// [`HostTier::Cheapest`]: a stranger seen for an hour is not 100 %.
+    /// Whether `holding` meets this level at `now_hour`, by this node's
+    /// measure or the coordinator's lower bound `observed`, the better of
+    /// the two. A host with neither meets only [`HostTier::Cheapest`]: a
+    /// stranger seen for an hour is not 100 %, and a level a host declared
+    /// is no measure at all.
     #[must_use]
-    pub fn met_by(self, holding: &Holding<'_>, now_hour: u64) -> bool {
+    pub fn met_by(self, holding: &Holding<'_>, now_hour: u64, observed: Option<PerMille>) -> bool {
+        let got = measured(holding, now_hour, observed);
         match self {
             Self::Cheapest => true,
-            Self::AtLeast(floor) => measured(holding, now_hour).is_some_and(|got| got >= floor),
-            Self::Best => measured(holding, now_hour).is_some(),
+            Self::AtLeast(floor) => got.is_some_and(|got| got >= floor),
+            Self::Best => got.is_some(),
+        }
+    }
+
+    /// The level a host declares it keeps, from its word: one of the
+    /// [`HostTier::AtLeast`] levels, or `None` for `off`; `None` outside for
+    /// a word that is neither.
+    #[must_use]
+    pub fn parse_declared(word: &str) -> Option<Option<PerMille>> {
+        if word.trim() == "off" {
+            return Some(None);
+        }
+        match Self::parse(word)? {
+            Self::AtLeast(level) => Some(Some(level)),
+            Self::Cheapest | Self::Best => None,
         }
     }
 
     /// Put `ranked` (candidates, in placement's order) in this level's order:
     /// the hosts that meet it first, keeping their order among themselves
     /// (the best first, for [`HostTier::Best`]), then the rest as they were.
-    pub fn order(self, ranked: &mut [Holding<'_>], now_hour: u64) {
+    pub fn order(self, ranked: &mut [Holding<'_>], now_hour: u64, observed: &Observed) {
+        let seen = |holding: &Holding<'_>| observed.get(&holding.device).copied();
         match self {
             Self::Cheapest => {}
             Self::AtLeast(_) => {
-                ranked.sort_by_key(|holding| !self.met_by(holding, now_hour));
+                ranked.sort_by_key(|holding| !self.met_by(holding, now_hour, seen(holding)));
             }
             Self::Best => {
                 ranked.sort_by_key(|holding| {
-                    std::cmp::Reverse(measured(holding, now_hour).map_or(-1, i32::from))
+                    std::cmp::Reverse(
+                        measured(holding, now_hour, seen(holding)).map_or(-1, i32::from),
+                    )
                 });
             }
         }
     }
 }
 
-/// `holding`'s availability as this node measured it, if it has enough
-/// history to have one.
-fn measured(holding: &Holding<'_>, now_hour: u64) -> Option<PerMille> {
-    let uptime = holding.uptime?;
-    uptime.availability(now_hour, lost_after_hours(Some(uptime)))
+/// `holding`'s availability: this node's measure when it has enough history,
+/// the coordinator's lower bound `observed` when it has not, the better of
+/// the two when both are there.
+fn measured(holding: &Holding<'_>, now_hour: u64, observed: Option<PerMille>) -> Option<PerMille> {
+    let own = holding
+        .uptime
+        .and_then(|uptime| uptime.availability(now_hour, lost_after_hours(Some(uptime))));
+    match (own, observed) {
+        (Some(own), Some(observed)) => Some(own.max(observed)),
+        (own, observed) => own.or(observed),
+    }
 }
 
 #[cfg(test)]
@@ -129,7 +168,7 @@ mod tests {
             host(3, None),
             host(4, Some(&mostly)),
         ];
-        HostTier::AtLeast(950).order(&mut ranked, NOW);
+        HostTier::AtLeast(950).order(&mut ranked, NOW, &Observed::new());
         let order: Vec<_> = ranked.iter().map(|h| h.device).collect();
         assert_eq!(order, vec![device(2), device(4), device(1), device(3)]);
     }
@@ -139,11 +178,40 @@ mod tests {
         let new = host(1, None);
         for (tier, _) in TIERS {
             assert_eq!(
-                tier.met_by(&new, NOW),
+                tier.met_by(&new, NOW, None),
                 tier == HostTier::Cheapest,
                 "{tier:?}"
             );
         }
+    }
+
+    #[test]
+    fn red_team_a_declared_level_meets_nothing_and_the_coordinators_bound_stands_in() {
+        // A host this node has never measured: the coordinator's probes say
+        // at least 99.2 %, so it meets 99 and not 99.9. One the coordinator
+        // never probed meets nothing, whatever it declared (a declaration is
+        // not in `Observed` at all). One this node measured at 50 % and the
+        // coordinator at 96 % meets 95: the better of the two.
+        let half = steady(NOW, 500, 0);
+        let probed = host(1, None);
+        let declared_only = host(2, None);
+        let both = host(3, Some(&half));
+        assert!(HostTier::AtLeast(990).met_by(&probed, NOW, Some(992)));
+        assert!(!HostTier::AtLeast(999).met_by(&probed, NOW, Some(992)));
+        assert!(!HostTier::AtLeast(900).met_by(&declared_only, NOW, None));
+        assert!(HostTier::AtLeast(950).met_by(&both, NOW, Some(960)));
+        assert!(!HostTier::AtLeast(950).met_by(&both, NOW, None));
+        let mut ranked = vec![declared_only, both, probed];
+        let observed = Observed::from([(device(1), 992), (device(3), 960)]);
+        HostTier::AtLeast(990).order(&mut ranked, NOW, &observed);
+        assert_eq!(ranked[0].device, device(1));
+        assert_eq!(HostTier::parse_declared("off"), Some(None));
+        assert_eq!(HostTier::parse_declared("99.9"), Some(Some(999)));
+        assert_eq!(
+            HostTier::parse_declared("best"),
+            None,
+            "not a level a host keeps"
+        );
     }
 
     #[test]
@@ -157,7 +225,7 @@ mod tests {
             host(3, Some(&always)),
             host(4, Some(&mostly)),
         ];
-        HostTier::Best.order(&mut ranked, NOW);
+        HostTier::Best.order(&mut ranked, NOW, &Observed::new());
         let order: Vec<_> = ranked.iter().map(|h| h.device).collect();
         assert_eq!(order, vec![device(3), device(4), device(1), device(2)]);
     }
@@ -167,7 +235,7 @@ mod tests {
         let half = steady(NOW, 500, 0);
         let always = steady(NOW, 1000, 0);
         let mut ranked = vec![host(1, Some(&half)), host(2, Some(&always))];
-        HostTier::Cheapest.order(&mut ranked, NOW);
+        HostTier::Cheapest.order(&mut ranked, NOW, &Observed::new());
         assert_eq!(ranked[0].device, device(1));
     }
 

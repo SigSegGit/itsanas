@@ -80,12 +80,46 @@ fn parse_host_tier(value: &str, line: usize) -> Result<itsanas_placement::HostTi
     })
 }
 
+/// The refusal of a line naming no setting this build knows.
+fn unknown_setting(number: usize, other: &str) -> NodeError {
+    // A backslash continuation here reached the repository with its second
+    // continuation eaten, so this line printed "peer," and twenty-six spaces
+    // before "coordinator". `concat!` cannot capture `other` implicitly,
+    // hence the explicit argument.
+    NodeError::Config(format!(
+        concat!(
+            "line {}: unknown setting {:?}. Known settings: ",
+            "username, pledge_bytes, split, keep_bytes, keep_order, ",
+            "contribute, battery_floor_percent, every_charging_minutes, ",
+            "metered_allowance_bytes, metered_period, ",
+            "keep_only, ",
+            "listen, announce, folder, vault, peer, ",
+            "coordinator, coordinator_device, updates, placement, ",
+            "host_availability, declared_availability, reserve"
+        ),
+        number + 1,
+        other
+    ))
+}
+
+/// The `declared_availability` line, or why it is wrong.
+fn parse_declared(value: &str, line: usize) -> Result<Option<itsanas_placement::PerMille>> {
+    itsanas_placement::HostTier::parse_declared(value).ok_or_else(|| {
+        NodeError::Config(format!(
+            "line {line}: declared_availability must be off, 90, 95, 99 or 99.9, found {value:?}"
+        ))
+    })
+}
+
 /// One line of how this account's copies are placed, or `false` if it is
 /// not one of them.
 fn placement_line(config: &mut Config, key: &str, value: &str, number: usize) -> Result<bool> {
     match key {
         "placement" => config.placement = parse_placement(value, number + 1)?,
         "host_availability" => config.host_tier = parse_host_tier(value, number + 1)?,
+        "declared_availability" => {
+            config.declared_availability = parse_declared(value, number + 1)?;
+        }
         _ => return Ok(false),
     }
     Ok(true)
@@ -232,6 +266,10 @@ impl Config {
         if self.host_tier != itsanas_placement::HostTier::Cheapest {
             let _ = writeln!(out, "host_availability = {}", self.host_tier.name());
         }
+        if let Some(level) = self.declared_availability {
+            let word = itsanas_placement::HostTier::AtLeast(level).name();
+            let _ = writeln!(out, "declared_availability = {word}");
+        }
         // Same rule again: written only when chosen.
         if self.reserve {
             let _ = writeln!(out, "reserve = on");
@@ -335,26 +373,7 @@ impl Config {
                 "reserve" => config.reserve = parse_reserve(value, number + 1)?,
                 other if placement_line(&mut config, other, value, number)? => {}
                 other if hosting_line(&mut config, other, value, number)? => {}
-                other => {
-                    // A backslash continuation here reached the repository with
-                    // its second continuation eaten, so this line printed
-                    // "peer," and twenty-six spaces before "coordinator".
-                    // `concat!` cannot capture `other` implicitly, hence the
-                    // explicit argument.
-                    return Err(NodeError::Config(format!(
-                        concat!(
-                            "line {}: unknown setting {:?}. Known settings: ",
-                            "username, pledge_bytes, split, keep_bytes, keep_order, ",
-                            "contribute, battery_floor_percent, every_charging_minutes, ",
-                            "metered_allowance_bytes, metered_period, ",
-                            "keep_only, ",
-                            "listen, announce, folder, vault, peer, ",
-                            "coordinator, coordinator_device, updates, placement, reserve"
-                        ),
-                        number + 1,
-                        other
-                    )));
-                }
+                other => return Err(unknown_setting(number, other)),
             }
         }
 
@@ -566,6 +585,33 @@ mod tests {
             wrong.contains("cheapest, 90, 95, 99, 99.9, best"),
             "{wrong}"
         );
+    }
+
+    #[test]
+    fn a_machine_declares_nothing_unless_it_says_so_and_a_save_keeps_it() {
+        let plain = Config::parse("").unwrap();
+        assert_eq!(plain.declared_availability, None);
+        assert!(!plain.render().contains("declared_availability"));
+        let declared = Config::parse("declared_availability = 99.9").unwrap();
+        assert_eq!(declared.declared_availability, Some(999));
+        assert_eq!(
+            Config::parse(&declared.render())
+                .unwrap()
+                .declared_availability,
+            Some(999)
+        );
+        assert_eq!(
+            Config::parse("declared_availability = off")
+                .unwrap()
+                .declared_availability,
+            None
+        );
+        for wrong in ["best", "cheapest", "99.99", "yes"] {
+            assert!(
+                Config::parse(&format!("declared_availability = {wrong}")).is_err(),
+                "{wrong} was taken as a declaration"
+            );
+        }
     }
 
     #[test]

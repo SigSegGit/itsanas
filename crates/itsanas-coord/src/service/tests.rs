@@ -5,6 +5,7 @@ use super::*;
 use crate::claim::{NodeClaim, Presence};
 
 mod email;
+mod measure;
 mod peers;
 mod presence;
 mod probe;

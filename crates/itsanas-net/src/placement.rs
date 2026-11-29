@@ -98,6 +98,10 @@ pub struct Placement {
     /// The member's level for hosts' availability: the order candidates
     /// are tried in ([`itsanas_placement::HostTier`]).
     tier: itsanas_placement::HostTier,
+    /// The coordinator's lower bound for the roster's hosts it probed
+    /// ([`itsanas_placement::Observed`]): stands in for this node's own
+    /// measure where that is too short.
+    observed: itsanas_placement::Observed,
     now: u64,
     /// Roster order per chunk, for this round (see [`RANKING_MEMO`]).
     ranking: Mutex<HashMap<ChunkId, Vec<DeviceId>>>,
@@ -211,6 +215,7 @@ impl Placement {
             owner: store.owner(),
             goal: GOAL,
             tier: itsanas_placement::HostTier::Cheapest,
+            observed: itsanas_placement::Observed::new(),
             now,
             ranking: Mutex::new(HashMap::new()),
             pulled: Mutex::new(BTreeSet::new()),
@@ -223,6 +228,19 @@ impl Placement {
     pub const fn with_tier(mut self, tier: itsanas_placement::HostTier) -> Self {
         self.tier = tier;
         self
+    }
+
+    /// The same placement, with the coordinator's lower bounds for its hosts.
+    #[must_use]
+    pub fn with_observed(mut self, observed: itsanas_placement::Observed) -> Self {
+        self.observed = observed;
+        self
+    }
+
+    /// The roster's hosts, in device order: whose measure to ask about.
+    #[must_use]
+    pub fn hosts(&self) -> Vec<DeviceId> {
+        self.roster.devices().collect()
     }
 
     /// Whether `peer` is a host of this round's roster.
@@ -423,7 +441,7 @@ impl Placement {
             .filter(|device| !holdings.iter().any(|held| held.device == *device))
             .filter_map(|device| self.roster.get(&device).map(Self::of_host))
             .collect();
-        self.tier.order(&mut ranked, now_hour);
+        self.tier.order(&mut ranked, now_hour, &self.observed);
         let verdict = assess(&holdings, &self.goal, now_hour);
         let wanted = want(&holdings, &ranked, &self.goal, now_hour);
         let mut holders: Vec<DeviceId> = holdings.iter().map(|held| held.device).collect();

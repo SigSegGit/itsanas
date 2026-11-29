@@ -289,6 +289,7 @@ impl Directory {
                 index.remove(key.as_slice())?;
                 presence.remove(device)?;
                 availability.remove(device)?;
+                super::measure::forget(&txn, device)?;
                 forgotten.devices += 1;
             }
             txn.open_table(ESCROW)?

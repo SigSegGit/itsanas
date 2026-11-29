@@ -228,6 +228,11 @@ pub struct Config {
     /// machine measured them: tried first, never the only ones
     /// (`host_availability = 99`). Any level but `cheapest` places by measure.
     pub host_tier: itsanas_placement::HostTier,
+    /// The availability this machine says it keeps, per mille, for the
+    /// coordinator to probe it more often (`declared_availability = 99`);
+    /// `None` declares nothing. A declaration is never a measure: only the
+    /// probes are.
+    pub declared_availability: Option<itsanas_placement::PerMille>,
     /// Hold the pledge on disk: a file the size of what is promised and not
     /// yet held, shrunk as chunks arrive ([`crate::pledges::reserve`]), so
     /// another program cannot take the space this machine promised. Off by
@@ -259,6 +264,7 @@ impl Default for Config {
             updates: Updates::default(),
             placement: PlacementMode::default(),
             host_tier: itsanas_placement::HostTier::Cheapest,
+            declared_availability: None,
             reserve: false,
         }
     }

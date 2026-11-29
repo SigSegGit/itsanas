@@ -128,10 +128,10 @@ pub(super) fn answer_check_me(
 }
 
 /// One of the concurrent probe slots, given back when it is dropped.
-struct InFlight<'a>(&'a AtomicUsize);
+pub(super) struct InFlight<'a>(&'a AtomicUsize);
 
 impl<'a> InFlight<'a> {
-    fn take(count: &'a AtomicUsize) -> Option<Self> {
+    pub(super) fn take(count: &'a AtomicUsize) -> Option<Self> {
         // A compare-exchange loop rather than `fetch_update`: Rust 1.99
         // deprecated that name for `try_update`, which the MSRV (1.88) does
         // not have, and CI denies warnings on the newest stable.
@@ -194,7 +194,7 @@ pub const PROBE_TIMEOUT: Duration = Duration::from_secs(3);
 /// to prevent. Found by the Rodin audit of 2026-09-18, in a guard written the
 /// same afternoon, and demonstrated by the sabotage run reaching the real
 /// daemon on the machine the test ran on.
-fn resolve_probe_target(address: &str) -> std::result::Result<Vec<SocketAddr>, String> {
+pub(super) fn resolve_probe_target(address: &str) -> std::result::Result<Vec<SocketAddr>, String> {
     let targets: Vec<SocketAddr> = match itsanas_tls::reach::AddressList(address).to_socket_addrs()
     {
         Ok(found) => found.collect(),
@@ -227,7 +227,7 @@ fn resolve_probe_target(address: &str) -> std::result::Result<Vec<SocketAddr>, S
 /// Takes resolved addresses rather than a string, so that the refusal to dial
 /// anything private happens once, in `resolve_probe_target`, on the only path
 /// that reaches here in production.
-fn probe(
+pub(super) fn probe(
     address: &str,
     targets: &[SocketAddr],
     expect: DeviceId,

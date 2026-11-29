@@ -89,6 +89,25 @@ pub fn own_devices(
     own
 }
 
+/// The level a member asks of the hosts of its copies, and where the
+/// coordinator's measure of them comes from: asked only for a level other
+/// than [`itsanas_placement::HostTier::Cheapest`], which reads no measure.
+pub struct HostChoice<'a> {
+    /// The level ([`itsanas_placement::HostTier`]).
+    pub tier: itsanas_placement::HostTier,
+    /// The coordinator's lower bound for the hosts given, once per round
+    /// (`itsanas_node::coordinator::measured`); empty when it cannot say.
+    pub observed: &'a dyn Fn(&[DeviceId]) -> itsanas_placement::Observed,
+}
+
+impl std::fmt::Debug for HostChoice<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("HostChoice")
+            .field("tier", &self.tier)
+            .finish_non_exhaustive()
+    }
+}
+
 /// Start a round: in `measured`, freeze the placement, run the census slice
 /// and swap it into the slot; in `everyone`, empty the slot.
 ///
@@ -96,7 +115,7 @@ pub fn own_devices(
 /// in `REFRESH_AFTER` ([`rows_per_round`]). Returns what was put in the slot.
 pub fn begin_round(
     mode: PlacementMode,
-    tier: itsanas_placement::HostTier,
+    hosts: &HostChoice<'_>,
     store: &Store,
     own: BTreeSet<DeviceId>,
     accounts: &BTreeMap<DeviceId, UserId>,
@@ -108,6 +127,7 @@ pub fn begin_round(
     // in `everyone`, where nothing would ever work the queue off.
     // A level for the hosts means choosing them: only measured placement
     // does, so any level but the default places by measure.
+    let tier = hosts.tier;
     let mode = if tier == itsanas_placement::HostTier::Cheapest {
         mode
     } else {
@@ -120,7 +140,11 @@ pub fn begin_round(
         PlacementMode::Everyone => None,
         PlacementMode::Measured => match Placement::build(store, own, accounts, now) {
             Ok(placement) => {
-                let placement = placement.with_tier(tier);
+                let mut placement = placement.with_tier(tier);
+                if tier != itsanas_placement::HostTier::Cheapest {
+                    let observed = (hosts.observed)(&placement.hosts());
+                    placement = placement.with_observed(observed);
+                }
                 census(store, &placement, interval_secs);
                 Some(Arc::new(placement))
             }
@@ -471,9 +495,18 @@ mod tests {
         // A census slice of every chunk: an interval as long as a pass.
         let interval = itsanas_store::holders::REFRESH_AFTER;
 
+        let asked = std::cell::Cell::new(0u32);
+        let observed = |_: &[DeviceId]| {
+            asked.set(asked.get() + 1);
+            itsanas_placement::Observed::new()
+        };
+        let cheapest = HostChoice {
+            tier: itsanas_placement::HostTier::Cheapest,
+            observed: &observed,
+        };
         let placed = begin_round(
             PlacementMode::Measured,
-            itsanas_placement::HostTier::Cheapest,
+            &cheapest,
             &store,
             BTreeSet::new(),
             &BTreeMap::new(),
@@ -490,7 +523,7 @@ mod tests {
 
         let none = begin_round(
             PlacementMode::Everyone,
-            itsanas_placement::HostTier::Cheapest,
+            &cheapest,
             &store,
             BTreeSet::new(),
             &BTreeMap::new(),
@@ -502,9 +535,13 @@ mod tests {
 
         // A level for the hosts chooses them, which only measured placement
         // does: `everyone` with a level places by measure.
+        assert_eq!(asked.get(), 0, "the cheapest level asked the coordinator");
         let chosen = begin_round(
             PlacementMode::Everyone,
-            itsanas_placement::HostTier::AtLeast(990),
+            &HostChoice {
+                tier: itsanas_placement::HostTier::AtLeast(990),
+                observed: &observed,
+            },
             &store,
             BTreeSet::new(),
             &BTreeMap::new(),
@@ -515,6 +552,8 @@ mod tests {
             chosen.is_some(),
             "a level for the hosts was ignored under `everyone`"
         );
+        // And a level asks what the coordinator measured, once a round.
+        assert_eq!(asked.get(), 1, "the coordinator's measure was not asked");
     }
 
     #[test]

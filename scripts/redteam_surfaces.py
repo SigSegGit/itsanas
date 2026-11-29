@@ -33,6 +33,7 @@ SURFACES = [
         'itsanas-net/src/protocol.rs',
         'itsanas-net/src/protocol/',
         'itsanas-coord/src/protocol.rs',
+        'itsanas-coord/src/protocol/',
     ]),
     ('tls', 'handshakes, session limits', [
         'itsanas-tls/src/limits.rs',

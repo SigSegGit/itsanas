@@ -30,10 +30,12 @@ use crate::protocol::{
 
 pub(crate) mod email;
 mod limiter;
+mod measure;
 mod peers;
 mod probe;
 
 pub use limiter::EscrowLimiter;
+pub use measure::{Candidate, PROBE_SCAN, today};
 
 /// How many escrow fetches one username may provoke per window.
 ///
@@ -417,6 +419,9 @@ impl<'a> CoordService<'a> {
             | Request::RecoverEscrow { .. }
             | Request::RemindUsername { .. } => self.email(request, caller, now_unix, limiter, now),
 
+            Request::Declare { level } => self.declare(caller, *level, now_unix),
+            Request::Measured { devices } => self.measured(caller, devices, now_unix),
+
             Request::CheckMe => Ok(Response::Refused(
                 "this coordinator cannot probe: it was built without a network".to_owned(),
             )),
@@ -502,6 +507,14 @@ impl<'a> CoordService<'a> {
     #[must_use]
     pub fn plays_old(&self) -> bool {
         self.directory.plays_old()
+    }
+
+    /// Whether unasked probes may dial private addresses
+    /// ([`Directory::dial_private`]).
+    #[cfg(feature = "hostile")]
+    #[must_use]
+    pub fn dials_private(&self) -> bool {
+        self.directory.dials_private()
     }
 
     /// Store or withdraw an escrow blob, if the caller is a device of the owner.
