@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-11-28 — 1844 test functions across 49 binaries, 21 of them
-`#[ignore]`d, plus 2 doctests. 752 are red-team tests.**
+**Last updated: 2026-11-29 — 1849 test functions across 49 binaries, 21 of them
+`#[ignore]`d, plus 2 doctests. 754 are red-team tests.**
 
-**1728 of the 1844 tests have an entry of their own on this page** — an *entry*,
+**1733 of the 1849 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -166,7 +166,7 @@ guarantee and is not one.
 | `itsanas-sync` convergence (`tests/convergence/main.rs`) | 29 |
 | `itsanas-sync` deletion rules (`tests/deletion.rs`) | 10 |
 | `itsanas-sync` replay from nothing (`tests/replay.rs`) | 3 |
-| `itsanas-net` unit | 79 |
+| `itsanas-net` unit | 80 |
 | `itsanas-net` two-node (`tests/two_nodes/main.rs`) | 84 |
 | `itsanas-net` relay (`tests/relay.rs`) | 7 |
 | `itsanas-net` eviction (`tests/eviction.rs`) | 2 |
@@ -186,7 +186,7 @@ guarantee and is not one.
 | `itsanas-android` unit | 26 |
 | `itsanas-ios` unit | 23 |
 | `itsanas-drive` unit | 23 |
-| `itsanas-node` unit | 191 |
+| `itsanas-node` unit | 195 |
 | `itsanas-node` away-from-home (`tests/away_from_home.rs`) | 5 |
 | `itsanas-node` says-what-is-wrong (`tests/says_what_is_wrong.rs`) | 4 |
 | `itsanas-node` five devices (`tests/five_devices.rs`) | 4 |
@@ -223,7 +223,7 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `tls` | handshakes, session limits | 6 |
 | `identity` | keys, accounts, devices, claims, invitations | 87 |
 | `coordinator` | directory, presences, accounting, the coordinator as an adversary | 101 |
-| `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 83 |
+| `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 85 |
 | `placement-audit` | where copies go, audits, reliability, release | 50 |
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
 | `peers-sync` | two nodes over sockets, logs and convergence | 59 |
@@ -983,7 +983,7 @@ about reading.
 | **`red_team_a_rebuild_in_batches_agrees_with_the_disk_across_every_boundary`** | The rebuild after an unclean exit streams the index in batches instead of one map; stale rows must be removed in every batch, not only the first, and the total must agree with the disk across each batch boundary. Sabotaged by stopping stale removal after the first batch. |
 | `the_disk_check_keeps_every_row_whose_blob_is_there` | A healthy disk loses nothing to the check: every row examined, none removed, the summary unchanged. |
 
-# `itsanas-net` — unit tests (79)
+# `itsanas-net` — unit tests (80)
 
 ## `protocol` — storage challenges and the version gates (4)
 
@@ -1082,12 +1082,13 @@ about reading.
 | `loopback_still_binds` | The ordinary case did not regress while the above changed. |
 | **`red_team_a_neighbour_on_the_same_ipv6_network_is_not_a_caller_from_outside`** | `Witness::saw` counts a caller from the IPv6 /64 of the address it reached (`on_link`) as inside: a machine of this house, or the home coordinator's probe, dialling the global IPv6 address used to prove the way in works, and the laptop stopped parking on a relay while the router dropped every other house. A caller from another IPv6 network still counts from outside, and two IPv4-mapped addresses are compared as IPv4 (they share `::ffff:0:0/96`). Sabotaged (`on_link` dropped from `saw`): red; (`to_canonical` dropped): red. |
 
-## `client` — what a refusal reaches the owner as (`transport/`) (2)
+## `client` — what a refusal reaches the owner as (`transport/`) (3)
 
 | Test | What it proves |
 | --- | --- |
 | **`red_team_a_host_waiting_on_its_coordinator_is_not_reported_as_rejecting_the_segments`** | A host's `UNCONFIRMED`, `WITHDRAWN` and `CONTRADICTED` refusals reach the owner as their own `Refusal` and not as `Rejected`, whose line says "a segment that does not verify": on 2026-10-30 that line sent an investigation after segments and chains when the host was waiting for its coordinator (`tests/route.rs`). The three texts live once, in `itsanas-net`. Sabotaged (any one arm dropped): red. |
 | `a_host_that_has_no_room_for_this_account_is_not_reported_as_rejecting_it` | `Refusal::AccountFull` is distinct from rejection; a full peer is ineligible for both refusals and is not marked as rejecting the account. |
+| `a_host_that_had_this_accounts_share_for_today_takes_nothing_more_this_round` | A host's day-share refusal (`DAILY_SHARE`, with its numbers) reads as `Refusal::AccountFull`: the sender stops offering to that host this round. |
 
 ## `asking` — what a peer's answer to the owner's question may be (`transport/`) (3)
 
@@ -2217,7 +2218,7 @@ swapping the same two files back and forth.
 | `smallest_first_keeps_the_most_files_and_oldest_first_keeps_the_archive` | Same account, same budget, three orders, three different answers — which is the point. A device that ignored the setting would give the same answer to all three. |
 | `an_empty_choice_asks_for_nothing` | No work invented from an empty listing. |
 
-# `itsanas-node` — a node on disk (216)
+# `itsanas-node` — a node on disk (220)
 
 `src/`. Keystore, configuration, and the one sync round that honours what a
 device was told to keep. It lived inside the command-line binary until the
@@ -2467,13 +2468,17 @@ claimed pledge for it, or of what it has proved it hosts once its offer is
 contradicted; and what goes beyond what proof earns comes out of one share,
 3/10 of the host's pledge, for every account together.
 
-## `admission` — whether an account may store more here (12)
+## `admission` — whether an account may store more here (16)
 
 `src/owners/admission.rs`.
 
 | Test | What it proves |
 | --- | --- |
 | **`red_team_a_device_that_presents_no_claim_stores_nothing`** | A rebuilt client leaves the claim out and says it is old; it is told to update. Sabotaged by admitting a caller the book does not know. |
+| **`red_team_an_account_that_rewrites_in_a_loop_spends_its_day_not_the_hosts_bandwidth`** | One account's sends in a UTC day stop at `DAILY_SENDS` (2) times its room here, never under `DAILY_FLOOR` (1 GiB); another account's day and the next day are their own. Write, delete and rewrite inside one's room no longer makes a host receive without end. Sabotaged by no daily bound. |
+| `a_host_in_application_mode_takes_a_far_larger_day` | On a host in application mode an account's guaranteed day is `APP_DAILY_SENDS` (8 times its room, 16 times the pledge for the host) instead of 2 and 4: what stops it on an ordinary host passes, and the larger day still ends. |
+| `an_account_past_its_share_uses_what_the_host_has_spare_and_never_anothers_share` | Past its guaranteed share an account keeps sending while the host's day stays under `HOST_DAILY_SENDS` (4) times its pledge, then is refused with `DAILY_SHARE`; another account's whole guaranteed share is still admitted on that busy day. |
+| **`red_team_the_hosts_own_admission_asks_the_days_share`** | `admits` refuses, with `DAILY_SHARE`, an account whose day's share is spent, before anything is stored. Sabotaged by dropping `day_allows` from `admits`. |
 | **`red_team_an_account_stores_at_most_three_sevenths_of_its_pledge`** | The 30/70 bargain held by the host: pledge 700, 299 stored, one more byte taken, two refused with the numbers. Sabotaged by no allowance. |
 | **`red_team_a_giant_self_signed_claim_takes_at_most_the_share_lent_on_promises`** | Found by Rodin on the plan: every node holds its account key, so a petabyte pledge costs nothing to sign. It takes at most the share. Sabotaged by skipping the share. |
 | **`red_team_one_passed_audit_does_not_open_the_host_to_a_giant_claim`** | Found by the redteam agent on the first version, which exempted an account from the share once one device had passed one audit. Proof is counted in bytes the account's devices hold for this host. Sabotaged by counting a passed audit as a petabyte of proof. |

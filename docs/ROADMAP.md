@@ -32,7 +32,7 @@ row was short by 19, and the coordinator row by 17. The counts live in one place
 now, and `scripts/check-counts.py` reads that place back against the source on
 every push.
 
-**1844 test functions, 21 of them `#[ignore]`d into the slow job, and 752 of
+**1849 test functions, 21 of them `#[ignore]`d into the slow job, and 754 of
 them red-team tests that pass when an attack fails.**
 
 **Nothing here should hold data you care about yet**, but the reason has
@@ -1540,6 +1540,41 @@ files rather than being a new class of problem.
 Three limits that are fine at the size this runs at today and are not fine at
 the size it is aimed at. Written with the number where each one breaks, because
 a limit described in words gets rediscovered as a surprise.
+
+### What a member inside the rules can cost the others — 2026-11-29
+
+Rodin's pass before the tester pool grows, on attacks that break no rule:
+
+- **Traffic over time** was unbounded: an account writing, deleting and
+  rewriting inside the room it earns on a host never filled it and made the
+  host receive without end. Fixed in 0.1.23: an account is always let send a
+  host twice the room it earns there a day (`DAILY_SENDS`, never less than
+  1 GiB, `DAILY_FLOOR`); past it, it uses what the host has spare, until all
+  accounts together have sent four times the host's pledge that day
+  (`HOST_DAILY_SENDS`), and never another account's share. A host in
+  application mode, chosen for bandwidth, takes four times more: eight times
+  the room guaranteed, sixteen times its pledge in all (`APP_DAILY_SENDS`). A heavy honest use
+  on an idle host is not held back; a loop on a busy one is. The sender reads
+  the refusal as a full account
+  (`red_team_an_account_that_rewrites_in_a_loop_spends_its_day_not_the_hosts_bandwidth`,
+  `an_account_past_its_share_uses_what_the_host_has_spare_and_never_anothers_share`).
+- **Filling a host on promises**: bounded. What all accounts together hold on
+  a host beyond what their proof earns is at most `UNPROVEN_SHARE` of its
+  pledge (`red_team_throwaway_accounts_share_one_quota_lent_on_promises`), and
+  a new account needs an invitation, at most ten a month per member.
+- **A host that answers its audits and refuses real reads**: open. Only the
+  owner's own measure of who answers sees it, slowly; nothing pays or ranks a
+  host by served reads yet.
+- **The coordinator** is one machine: a flood of traffic at it stops new
+  members joining and new addresses being learnt; machines that know each
+  other keep syncing (the address book, the local network). Several
+  independent coordinators is the answer, not a limit in code.
+- **A stolen copy of the coordinator's database** is attacked offline against
+  each recovery container's passphrase and the Argon2id cost; a verified email
+  address protects recoveries asked through the coordinator, not a copy.
+- **Another coordinator, or a rebuilt client**: a coordinator forges no claim
+  (claims are signed by the account) and a member pins the one it trusts; a
+  client that skips the rules meets the same host-side bounds as everybody.
 
 ### Names a stranger can list, and a censored path — 2026-11-24
 

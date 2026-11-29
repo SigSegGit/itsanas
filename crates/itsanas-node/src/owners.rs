@@ -79,6 +79,29 @@ mod service;
 /// together: 3 parts in 10.
 pub const UNPROVEN_SHARE: (u64, u64) = (3, 10);
 
+/// What one account may send this host in a day, as a multiple of the room it
+/// earns here: enough to fill that room twice (a first fill, or every file
+/// rewritten once), and a bound on an account that writes, deletes and
+/// rewrites in a loop to spend this host's bandwidth (Rodin, 2026-11-29:
+/// space was bounded, traffic over time was not).
+pub const DAILY_SENDS: u64 = 2;
+
+/// The least a day's share is, whatever the room: a newcomer whose room is
+/// still small fills its first files without waiting for tomorrow.
+pub const DAILY_FLOOR: u64 = 1 << 30;
+
+/// What a host takes in a day from every account together before an account
+/// past its own guaranteed share is held back, as a multiple of the host's
+/// pledge. Past its share an account uses what is spare, never another's
+/// share.
+pub const HOST_DAILY_SENDS: u64 = 4;
+
+/// [`DAILY_SENDS`] and [`HOST_DAILY_SENDS`] on a host in application mode
+/// (HANDOVER §8 00): a machine chosen for high bandwidth and availability,
+/// meant to be the network's biggest user and its best host at once
+/// (Nicolas, 2026-11-29).
+pub const APP_DAILY_SENDS: (u64, u64) = (8, 16);
+
 /// Most devices whose claims a host remembers. When full, a device whose
 /// account holds nothing here is forgotten to make room; when none is, the
 /// newcomer is refused. Free keys cost nothing, so a book that never forgot
@@ -198,6 +221,12 @@ pub const ASK_AGAIN_AFTER: Duration = Duration::from_secs(60 * 60);
 pub struct ClaimBook {
     claims: Mutex<BTreeMap<DeviceId, Held>>,
     lent: Mutex<Lent>,
+    /// What each account sent today, by UTC day: one row per account with a
+    /// claim here, cleared when the day turns, so it holds no more accounts
+    /// than the book does.
+    sent: Mutex<(u64, BTreeMap<UserId, u64>)>,
+    /// This host runs in application mode: the larger day ([`APP_DAILY_SENDS`]).
+    app: std::sync::atomic::AtomicBool,
     capacity: usize,
     /// This host's own account, whose devices are never asked about, and
     /// how to ask about the others when they present.

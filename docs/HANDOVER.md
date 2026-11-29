@@ -25,6 +25,10 @@ done §8 items and steps and the resolved §9 and §10 entries are in
 [HANDOVER-ARCHIVE.md](HANDOVER-ARCHIVE.md), "Moved from HANDOVER.md on 2026-11-27", verbatim:
 history, not instructions.
 
+- **Last done (2026-11-29):** 0.1.23 prepared: everything since 0.1.22 (#470 to #474) and a
+  host-side bound on traffic: one account is always let send a host twice the room it earns
+  there a day, and past it only what the host has spare (Rodin's attack pass, ROADMAP "What a member inside the rules can cost the others").
+  `feat/avail-probes` holds the interrupted, untested start of §8 22 (e) and (b).
 - **Last done (2026-11-28):** an email address for the account (§8 21, coordinator protocol
   2), mailed through Mailjet once the VM has its keys. Before, 2026-11-27: the clean base (#470), then one PR with the 37 fixes of the
   whole-repository red team (each with a test that fails without it, catalogued) and every
