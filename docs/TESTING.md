@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-11-29 — 1849 test functions across 49 binaries, 21 of them
-`#[ignore]`d, plus 2 doctests. 754 are red-team tests.**
+**Last updated: 2026-11-29 — 1850 test functions across 49 binaries, 21 of them
+`#[ignore]`d, plus 2 doctests. 755 are red-team tests.**
 
-**1733 of the 1849 tests have an entry of their own on this page** — an *entry*,
+**1734 of the 1850 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -186,7 +186,7 @@ guarantee and is not one.
 | `itsanas-android` unit | 26 |
 | `itsanas-ios` unit | 23 |
 | `itsanas-drive` unit | 23 |
-| `itsanas-node` unit | 195 |
+| `itsanas-node` unit | 196 |
 | `itsanas-node` away-from-home (`tests/away_from_home.rs`) | 5 |
 | `itsanas-node` says-what-is-wrong (`tests/says_what_is_wrong.rs`) | 4 |
 | `itsanas-node` five devices (`tests/five_devices.rs`) | 4 |
@@ -223,7 +223,7 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `tls` | handshakes, session limits | 6 |
 | `identity` | keys, accounts, devices, claims, invitations | 87 |
 | `coordinator` | directory, presences, accounting, the coordinator as an adversary | 101 |
-| `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 85 |
+| `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 86 |
 | `placement-audit` | where copies go, audits, reliability, release | 50 |
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
 | `peers-sync` | two nodes over sockets, logs and convergence | 59 |
@@ -2218,7 +2218,7 @@ swapping the same two files back and forth.
 | `smallest_first_keeps_the_most_files_and_oldest_first_keeps_the_archive` | Same account, same budget, three orders, three different answers — which is the point. A device that ignored the setting would give the same answer to all three. |
 | `an_empty_choice_asks_for_nothing` | No work invented from an empty listing. |
 
-# `itsanas-node` — a node on disk (220)
+# `itsanas-node` — a node on disk (221)
 
 `src/`. Keystore, configuration, and the one sync round that honours what a
 device was told to keep. It lived inside the command-line binary until the
@@ -2468,7 +2468,7 @@ claimed pledge for it, or of what it has proved it hosts once its offer is
 contradicted; and what goes beyond what proof earns comes out of one share,
 3/10 of the host's pledge, for every account together.
 
-## `admission` — whether an account may store more here (16)
+## `admission` — whether an account may store more here (17)
 
 `src/owners/admission.rs`.
 
@@ -2476,6 +2476,7 @@ contradicted; and what goes beyond what proof earns comes out of one share,
 | --- | --- |
 | **`red_team_a_device_that_presents_no_claim_stores_nothing`** | A rebuilt client leaves the claim out and says it is old; it is told to update. Sabotaged by admitting a caller the book does not know. |
 | **`red_team_an_account_that_rewrites_in_a_loop_spends_its_day_not_the_hosts_bandwidth`** | One account's sends in a UTC day stop at `DAILY_SENDS` (2) times its room here, never under `DAILY_FLOOR` (1 GiB); another account's day and the next day are their own. Write, delete and rewrite inside one's room no longer makes a host receive without end. Sabotaged by no daily bound. |
+| **`red_team_a_crowd_of_accounts_cannot_grow_the_days_count_past_its_bound`** | A host counts the sends of at most `MAX_SENT_ACCOUNTS` (4096) accounts a day: past it, an account not yet counted is refused until the next day, one already counted goes on. Sabotaged by dropping the bound. |
 | `a_host_in_application_mode_takes_a_far_larger_day` | On a host in application mode an account's guaranteed day is `APP_DAILY_SENDS` (8 times its room, 16 times the pledge for the host) instead of 2 and 4: what stops it on an ordinary host passes, and the larger day still ends. |
 | `an_account_past_its_share_uses_what_the_host_has_spare_and_never_anothers_share` | Past its guaranteed share an account keeps sending while the host's day stays under `HOST_DAILY_SENDS` (4) times its pledge, then is refused with `DAILY_SHARE`; another account's whole guaranteed share is still admitted on that busy day. |
 | **`red_team_the_hosts_own_admission_asks_the_days_share`** | `admits` refuses, with `DAILY_SHARE`, an account whose day's share is spent, before anything is stored. Sabotaged by dropping `day_allows` from `admits`. |

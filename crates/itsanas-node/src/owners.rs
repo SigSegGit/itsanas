@@ -102,6 +102,12 @@ pub const HOST_DAILY_SENDS: u64 = 4;
 /// (Nicolas, 2026-11-29).
 pub const APP_DAILY_SENDS: (u64, u64) = (8, 16);
 
+/// Most accounts a host counts the sends of in one day: past it, an account
+/// it has not counted yet waits for the next day, so the count stays small
+/// whatever a crowd of accounts does (an account needs a confirmed claim here
+/// to be counted at all).
+pub const MAX_SENT_ACCOUNTS: usize = 4096;
+
 /// Most devices whose claims a host remembers. When full, a device whose
 /// account holds nothing here is forgotten to make room; when none is, the
 /// newcomer is refused. Free keys cost nothing, so a book that never forgot

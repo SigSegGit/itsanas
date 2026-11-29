@@ -28,6 +28,11 @@
       "file": "crates/itsanas-node/src/owners/admission.rs",
       "live": "        let (own_sends, host_sends) = if self.app.load(std::sync::atomic::Ordering::Relaxed) {",
       "dead": "        let (own_sends, host_sends) = if false {"
+    },
+    "daily share: the count of accounts grows without bound": {
+      "file": "crates/itsanas-node/src/owners/admission.rs",
+      "live": "        if !sent.1.contains_key(&owner) && sent.1.len() >= MAX_SENT_ACCOUNTS {",
+      "dead": "        if false {"
     }
   }
 }

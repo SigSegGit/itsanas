@@ -11,8 +11,8 @@ use itsanas_store::{Store, Vault};
 
 use super::{
     ACCOUNT_FULL, APP_DAILY_SENDS, Account, CONTRADICTED, ClaimBook, DAILY_FLOOR, DAILY_SENDS,
-    HOST_DAILY_SENDS, Held, RECOUNT_EVERY, RECOUNT_ON_REFUSAL, STANDING_FOR, Standing, UNCONFIRMED,
-    UNPROVEN_FULL, UNPROVEN_SHARE, WITHDRAWN,
+    HOST_DAILY_SENDS, Held, MAX_SENT_ACCOUNTS, RECOUNT_EVERY, RECOUNT_ON_REFUSAL, STANDING_FOR,
+    Standing, UNCONFIRMED, UNPROVEN_FULL, UNPROVEN_SHARE, WITHDRAWN,
 };
 
 impl ClaimBook {
@@ -141,6 +141,11 @@ impl ClaimBook {
         };
         let share = allowance.saturating_mul(own_sends).max(DAILY_FLOOR);
         let today = sent.1.get(&owner).copied().unwrap_or(0);
+        if !sent.1.contains_key(&owner) && sent.1.len() >= MAX_SENT_ACCOUNTS {
+            return Err(format!(
+                "{DAILY_SHARE}: this host counted {MAX_SENT_ACCOUNTS} accounts today"
+            ));
+        }
         if today.saturating_add(incoming) <= share {
             return Ok(());
         }
@@ -395,6 +400,35 @@ mod tests {
         assert!(
             host.book.day_allows(alice, 1, room, 0, 4).is_err(),
             "an application host has no day at all"
+        );
+    }
+
+    #[test]
+    fn red_team_a_crowd_of_accounts_cannot_grow_the_days_count_past_its_bound() {
+        // CI review: one row per account a day, cleared at midnight, grew
+        // with every account that sent. Past the bound a new account waits
+        // for tomorrow; one already counted goes on. Sabotage: drop the bound.
+        let host = host();
+        for n in 0..MAX_SENT_ACCOUNTS {
+            let mut bytes = [0u8; 32];
+            bytes[..8].copy_from_slice(&(n as u64).to_le_bytes());
+            host.book.count_sent(UserId::from_bytes(bytes), 1, 9);
+        }
+        let late = account(0xF1).user_id();
+        assert!(
+            host.book.day_allows(late, 1, DAILY_FLOOR, 0, 9).is_err(),
+            "the count grew past its bound"
+        );
+        assert_eq!(
+            host.book
+                .day_allows(UserId::from_bytes([0; 32]), 1, DAILY_FLOOR, 0, 9),
+            Ok(()),
+            "an account already counted was turned away"
+        );
+        assert_eq!(
+            host.book.day_allows(late, 1, DAILY_FLOOR, 0, 10),
+            Ok(()),
+            "the next day did not start over"
         );
     }
 
