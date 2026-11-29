@@ -29,6 +29,8 @@ impl ClaimBook {
         Self {
             claims: Mutex::new(BTreeMap::new()),
             lent: Mutex::new(Lent::default()),
+            sent: Mutex::new((0, BTreeMap::new())),
+            app: std::sync::atomic::AtomicBool::new(false),
             capacity,
             asking: None,
             asked: Mutex::new(std::collections::VecDeque::new()),

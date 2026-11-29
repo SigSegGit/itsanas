@@ -45,6 +45,13 @@ pub const PLEDGE_EXHAUSTED: &str = "pledged capacity exhausted";
 /// that rejects what it is sent.
 pub const ACCOUNT_FULL: &str = "this account has stored here what its pledge earns";
 
+/// What a host answers an account that has sent it its share for the day
+/// (twice the room it earns here a day is guaranteed; past it, what the host
+/// has spare that day).
+/// Read by the sender as [`ACCOUNT_FULL`] is: it stops offering to this host
+/// this round, and the next day's share comes back on its own.
+pub const DAILY_SHARE: &str = "this account has sent this host its share for today";
+
 /// What a host answers a device the coordinator says was withdrawn.
 pub const WITHDRAWN: &str = "the coordinator says this device was withdrawn by its account";
 /// What a host answers a device of another account it has not confirmed

@@ -1,0 +1,38 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-node",
+    "--lib",
+    "--",
+    "day"
+  ],
+  "defences": {
+    "daily share: the host's admission never asks it": {
+      "file": "crates/itsanas-node/src/owners/admission.rs",
+      "live": "        self.day_allows(owner, incoming, allowance, host_pledge, now_unix() / DAY)?;\n",
+      "dead": ""
+    },
+    "daily share: the guaranteed share is not guaranteed": {
+      "file": "crates/itsanas-node/src/owners/admission.rs",
+      "live": "        if today.saturating_add(incoming) <= share {\n            return Ok(());\n        }\n",
+      "dead": ""
+    },
+    "daily share: a busy host still takes everything": {
+      "file": "crates/itsanas-node/src/owners/admission.rs",
+      "live": "        if host_today.saturating_add(incoming) <= capacity {",
+      "dead": "        if true {"
+    },
+    "daily share: application mode is ignored": {
+      "file": "crates/itsanas-node/src/owners/admission.rs",
+      "live": "        let (own_sends, host_sends) = if self.app.load(std::sync::atomic::Ordering::Relaxed) {",
+      "dead": "        let (own_sends, host_sends) = if false {"
+    },
+    "daily share: the count of accounts grows without bound": {
+      "file": "crates/itsanas-node/src/owners/admission.rs",
+      "live": "        if !sent.1.contains_key(&owner) && sent.1.len() >= MAX_SENT_ACCOUNTS {",
+      "dead": "        if false {"
+    }
+  }
+}

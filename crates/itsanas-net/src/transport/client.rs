@@ -75,6 +75,11 @@ impl Offer {
             Response::Refused(reason) if reason.starts_with(crate::service::ACCOUNT_FULL) => {
                 Ok(Self::Refused(Refusal::AccountFull))
             }
+            // A day's share spent: like a full account, this host takes
+            // nothing more from it this round.
+            Response::Refused(reason) if reason.starts_with(crate::service::DAILY_SHARE) => {
+                Ok(Self::Refused(Refusal::AccountFull))
+            }
             Response::Refused(reason) if reason == crate::service::UNCONFIRMED => {
                 Ok(Self::Refused(Refusal::Unconfirmed))
             }
@@ -328,6 +333,21 @@ impl PeerClient {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_host_that_had_this_accounts_share_for_today_takes_nothing_more_this_round() {
+        // Read as a full account: the sender stops offering to this host this
+        // round instead of retrying chunk after chunk into a refusal.
+        // Sabotage: drop the `DAILY_SHARE` arm in `Offer::from_response`.
+        let spent = format!(
+            "{}: 2147483648 of 2147483648 bytes",
+            crate::service::DAILY_SHARE
+        );
+        assert_eq!(
+            Offer::from_response(Response::Refused(spent)).unwrap(),
+            Offer::Refused(Refusal::AccountFull)
+        );
+    }
 
     #[test]
     fn a_host_that_has_no_room_for_this_account_is_not_reported_as_rejecting_it() {

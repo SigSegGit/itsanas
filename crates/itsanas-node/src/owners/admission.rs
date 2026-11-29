@@ -6,11 +6,13 @@ use std::time::Instant;
 
 use itsanas_coord::accounting::Split;
 use itsanas_crypto::{DeviceId, UserId};
+use itsanas_net::DAILY_SHARE;
 use itsanas_store::{Store, Vault};
 
 use super::{
-    ACCOUNT_FULL, Account, CONTRADICTED, ClaimBook, Held, RECOUNT_EVERY, RECOUNT_ON_REFUSAL,
-    STANDING_FOR, Standing, UNCONFIRMED, UNPROVEN_FULL, UNPROVEN_SHARE, WITHDRAWN,
+    ACCOUNT_FULL, APP_DAILY_SENDS, Account, CONTRADICTED, ClaimBook, DAILY_FLOOR, DAILY_SENDS,
+    HOST_DAILY_SENDS, Held, MAX_SENT_ACCOUNTS, RECOUNT_EVERY, RECOUNT_ON_REFUSAL, STANDING_FOR,
+    Standing, UNCONFIRMED, UNPROVEN_FULL, UNPROVEN_SHARE, WITHDRAWN,
 };
 
 impl ClaimBook {
@@ -70,6 +72,8 @@ impl ClaimBook {
             ));
         }
 
+        self.day_allows(owner, incoming, allowance, host_pledge, now_unix() / DAY)?;
+
         // Only what goes beyond what proof earns is lent on a promise.
         let on_promise =
             after.saturating_sub(earned_by_proof) - mine.saturating_sub(earned_by_proof);
@@ -102,9 +106,84 @@ impl ClaimBook {
             }
             lent.total = lent.total.saturating_add(on_promise);
         }
+        self.count_sent(owner, incoming, now_unix() / DAY);
         Ok(())
     }
+
+    /// Whether `owner` may still send `incoming` bytes on `day`.
+    ///
+    /// Its **guaranteed** share, [`DAILY_SENDS`] times `allowance` and never
+    /// under [`DAILY_FLOOR`], always: no other account's traffic takes it.
+    /// Past it, whatever the host has **spare**: while everything every
+    /// account sent it that day stays under [`HOST_DAILY_SENDS`] times its
+    /// own pledge, so an account using its room as a busy cache is held back
+    /// only when the others need the host (Nicolas, 2026-11-29: a hard cap
+    /// stopped a heavy honest use on an idle host).
+    pub(crate) fn day_allows(
+        &self,
+        owner: UserId,
+        incoming: u64,
+        allowance: u64,
+        host_pledge: u64,
+        day: u64,
+    ) -> Result<(), String> {
+        let mut sent = self
+            .sent
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if sent.0 != day {
+            *sent = (day, BTreeMap::new());
+        }
+        let (own_sends, host_sends) = if self.app.load(std::sync::atomic::Ordering::Relaxed) {
+            APP_DAILY_SENDS
+        } else {
+            (DAILY_SENDS, HOST_DAILY_SENDS)
+        };
+        let share = allowance.saturating_mul(own_sends).max(DAILY_FLOOR);
+        let today = sent.1.get(&owner).copied().unwrap_or(0);
+        if !sent.1.contains_key(&owner) && sent.1.len() >= MAX_SENT_ACCOUNTS {
+            return Err(format!(
+                "{DAILY_SHARE}: this host counted {MAX_SENT_ACCOUNTS} accounts today"
+            ));
+        }
+        if today.saturating_add(incoming) <= share {
+            return Ok(());
+        }
+        let capacity = host_pledge.saturating_mul(host_sends);
+        let host_today = sent
+            .1
+            .values()
+            .fold(0u64, |sum, bytes| sum.saturating_add(*bytes));
+        if host_today.saturating_add(incoming) <= capacity {
+            return Ok(());
+        }
+        Err(format!(
+            "{DAILY_SHARE}: {today} of {share} bytes, and this host is busy"
+        ))
+    }
+
+    /// Whether this host runs in application mode: its day is
+    /// [`APP_DAILY_SENDS`] (the daemon sets it each round).
+    pub fn set_app_mode(&self, on: bool) {
+        self.app.store(on, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// Count `incoming` bytes as sent by `owner` on `day`, once admitted.
+    pub(crate) fn count_sent(&self, owner: UserId, incoming: u64, day: u64) {
+        let mut sent = self
+            .sent
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if sent.0 != day {
+            *sent = (day, BTreeMap::new());
+        }
+        let today = sent.1.entry(owner).or_insert(0);
+        *today = today.saturating_add(incoming);
+    }
 }
+
+/// A UTC day, in seconds.
+const DAY: u64 = 24 * 60 * 60;
 
 /// One account's pledge, proof and contradiction, from its devices here.
 fn standing(
@@ -216,6 +295,158 @@ mod tests {
             admits(&host, device(0x11), account(0xA1).user_id(), 1),
             Err(itsanas_net::UPDATE_REQUIRED.to_owned()),
             "a device with no claim was let store: the bound is one omitted message away"
+        );
+    }
+
+    #[test]
+    fn red_team_an_account_that_rewrites_in_a_loop_spends_its_day_not_the_hosts_bandwidth() {
+        // Rodin, 2026-11-29: room was bounded, traffic over time was not. An
+        // account writing, deleting and rewriting inside its room never fills
+        // it, and made a host receive without end. Its day's share is twice
+        // its room (never under the floor); the next day gives it back, and
+        // another account's share is its own. Sabotage: drop `day_allows`.
+        let host = host();
+        let (alice, bob) = (account(0xA1).user_id(), account(0xB2).user_id());
+        let room = 10 * DAILY_FLOOR;
+        let share = room * DAILY_SENDS;
+        for _ in 0..DAILY_SENDS * 10 {
+            assert_eq!(host.book.day_allows(alice, DAILY_FLOOR, room, 0, 7), Ok(()));
+            host.book.count_sent(alice, DAILY_FLOOR, 7);
+        }
+        let past = host.book.day_allows(alice, 1, room, 0, 7);
+        assert!(
+            past.as_ref().is_err_and(|why| why.starts_with(DAILY_SHARE)),
+            "an account sent past twice its room in a day ({share} bytes): {past:?}"
+        );
+        assert_eq!(
+            host.book.day_allows(bob, 1, room, 0, 7),
+            Ok(()),
+            "one account's day spent another's"
+        );
+        assert_eq!(
+            host.book.day_allows(alice, 1, room, 0, 8),
+            Ok(()),
+            "the next day did not give it back"
+        );
+        assert_eq!(
+            host.book.day_allows(bob, DAILY_FLOOR, 1, 0, 8),
+            Ok(()),
+            "a newcomer with a small room could not send its first files"
+        );
+    }
+
+    #[test]
+    fn an_account_past_its_share_uses_what_the_host_has_spare_and_never_anothers_share() {
+        // A heavy honest use (an app's cache) on an idle host goes on past
+        // its guaranteed share; once the host's day is busy, it stops, and
+        // the account that sent nothing still has its whole share.
+        // Sabotage: refuse past the guaranteed share whatever the host has.
+        let host = host();
+        let (cache, quiet) = (account(0xC1).user_id(), account(0xD2).user_id());
+        let room = DAILY_FLOOR;
+        let host_pledge = 10 * DAILY_FLOOR;
+        let capacity = host_pledge * HOST_DAILY_SENDS;
+        let mut sent = 0;
+        while sent + DAILY_FLOOR <= capacity {
+            assert_eq!(
+                host.book
+                    .day_allows(cache, DAILY_FLOOR, room, host_pledge, 3),
+                Ok(()),
+                "refused at {sent} bytes on an idle host"
+            );
+            host.book.count_sent(cache, DAILY_FLOOR, 3);
+            sent += DAILY_FLOOR;
+        }
+        assert!(
+            sent > room * DAILY_SENDS,
+            "the test never went past the share"
+        );
+        assert!(
+            host.book
+                .day_allows(cache, DAILY_FLOOR, room, host_pledge, 3)
+                .is_err_and(|why| why.starts_with(DAILY_SHARE)),
+            "an account took past the host's whole day"
+        );
+        assert_eq!(
+            host.book
+                .day_allows(quiet, room * DAILY_SENDS, room, host_pledge, 3),
+            Ok(()),
+            "a busy cache took another account's guaranteed share"
+        );
+    }
+
+    #[test]
+    fn a_host_in_application_mode_takes_a_far_larger_day() {
+        // An application host is chosen for bandwidth: what stops an account
+        // on an ordinary host passes on it, and it still has a day.
+        // Sabotage: ignore application mode in `day_allows`.
+        let host = host();
+        let alice = account(0xA1).user_id();
+        let room = DAILY_FLOOR;
+        let ordinary = room * DAILY_SENDS;
+        host.book.count_sent(alice, ordinary, 4);
+        assert!(
+            host.book.day_allows(alice, 1, room, 0, 4).is_err(),
+            "an ordinary host took past its day"
+        );
+        host.book.set_app_mode(true);
+        assert_eq!(
+            host.book.day_allows(alice, room, room, 0, 4),
+            Ok(()),
+            "an application host held an account to an ordinary day"
+        );
+        host.book
+            .count_sent(alice, room * APP_DAILY_SENDS.0 - ordinary, 4);
+        assert!(
+            host.book.day_allows(alice, 1, room, 0, 4).is_err(),
+            "an application host has no day at all"
+        );
+    }
+
+    #[test]
+    fn red_team_a_crowd_of_accounts_cannot_grow_the_days_count_past_its_bound() {
+        // CI review: one row per account a day, cleared at midnight, grew
+        // with every account that sent. Past the bound a new account waits
+        // for tomorrow; one already counted goes on. Sabotage: drop the bound.
+        let host = host();
+        for n in 0..MAX_SENT_ACCOUNTS {
+            let mut bytes = [0u8; 32];
+            bytes[..8].copy_from_slice(&(n as u64).to_le_bytes());
+            host.book.count_sent(UserId::from_bytes(bytes), 1, 9);
+        }
+        let late = account(0xF1).user_id();
+        assert!(
+            host.book.day_allows(late, 1, DAILY_FLOOR, 0, 9).is_err(),
+            "the count grew past its bound"
+        );
+        assert_eq!(
+            host.book
+                .day_allows(UserId::from_bytes([0; 32]), 1, DAILY_FLOOR, 0, 9),
+            Ok(()),
+            "an account already counted was turned away"
+        );
+        assert_eq!(
+            host.book.day_allows(late, 1, DAILY_FLOOR, 0, 10),
+            Ok(()),
+            "the next day did not start over"
+        );
+    }
+
+    #[test]
+    fn red_team_the_hosts_own_admission_asks_the_days_share() {
+        // Through `admits`: an account whose day is spent is refused there,
+        // before anything is stored. Sabotage: drop `day_allows` in `admits`.
+        let host = host();
+        let alice = account(0xA1);
+        present(&host, &alice, 0x11, 700);
+        host.book
+            .count_sent(alice.user_id(), DAILY_FLOOR, now_unix() / DAY);
+        let refused = admits(&host, device(0x11), alice.user_id(), 1);
+        assert!(
+            refused
+                .as_ref()
+                .is_err_and(|why| why.starts_with(DAILY_SHARE)),
+            "an account past its day's share was admitted: {refused:?}"
         );
     }
 
