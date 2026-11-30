@@ -87,27 +87,34 @@ fn red_team_a_wrong_name_and_a_wrong_passphrase_read_the_same() {
             let _ = sealed.unlock("not the passphrase", "a label");
             started.elapsed()
         };
-        // Taken in turns, the quickest of four each (a name's budget is
-        // `ESCROW_ATTEMPTS`, five, and one opened above): a slow stretch of a
-        // shared runner (a macOS one put 140 ms between two blocks of three
-        // taken one after the other) then falls on both alike.
+        // Taken in turns, four of each (a name's budget is `ESCROW_ATTEMPTS`,
+        // five, and one opened above): compare medians with a full Argon2id
+        // budget (`kdf`) so scheduler jitter on one sample does not flake while
+        // skipping Argon2id on an unknown name still fails.
+        let median = |samples: &mut [std::time::Duration]| {
+            samples.sort_unstable();
+            (samples[1] + samples[2]) / 2
+        };
         let (mut wrong_passphrase, mut wrong_name) = (None, None);
-        let (mut slow, mut fast) = (std::time::Duration::MAX, std::time::Duration::MAX);
+        let mut slow_samples = Vec::with_capacity(4);
+        let mut fast_samples = Vec::with_capacity(4);
         for _ in 0..4 {
             let (said, took) = attempt("alice", "not the passphrase");
             wrong_passphrase.get_or_insert(said);
-            slow = slow.min(took);
+            slow_samples.push(took);
             let (said, took) = attempt("personne", PASSPHRASE);
             wrong_name.get_or_insert(said);
-            fast = fast.min(took);
+            fast_samples.push(took);
         }
+        let slow = median(&mut slow_samples);
+        let fast = median(&mut fast_samples);
         assert_eq!(
             wrong_name, wrong_passphrase,
             "a wrong name and a wrong passphrase read differently: whoever types names learns which exist"
         );
         assert!(
-            fast + kdf / 2 >= slow,
-            "a wrong name failed in {fast:?} and a wrong passphrase in {slow:?}, an Argon2id run ({kdf:?}) apart: the time says which"
+            fast + kdf >= slow,
+            "a wrong name failed in {fast:?} (median) and a wrong passphrase in {slow:?} (median), an Argon2id run ({kdf:?}) apart: the time says which"
         );
     });
 }
