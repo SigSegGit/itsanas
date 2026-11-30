@@ -60,6 +60,15 @@ pub enum Refusal {
     Withdrawn,
     /// This account's devices failed the host's storage audits.
     Contradicted,
+    /// The host took this account's share for today (`DAILY_SHARE`): nothing
+    /// more from it until the UTC day turns, and nothing is wrong with what
+    /// was sent or with what the account stores there.
+    ///
+    /// Kept apart from [`Self::AccountFull`], which it first read as: a full
+    /// account answers by letting the host evict spare copies, and evicting
+    /// on a spent day dropped copies that could not be put back before
+    /// tomorrow.
+    DailyShare,
 }
 
 impl Offer {
@@ -75,10 +84,10 @@ impl Offer {
             Response::Refused(reason) if reason.starts_with(crate::service::ACCOUNT_FULL) => {
                 Ok(Self::Refused(Refusal::AccountFull))
             }
-            // A day's share spent: like a full account, this host takes
-            // nothing more from it this round.
+            // A day's share spent: this host takes nothing more from it
+            // today, and evicting copies would not make room.
             Response::Refused(reason) if reason.starts_with(crate::service::DAILY_SHARE) => {
-                Ok(Self::Refused(Refusal::AccountFull))
+                Ok(Self::Refused(Refusal::DailyShare))
             }
             Response::Refused(reason) if reason == crate::service::UNCONFIRMED => {
                 Ok(Self::Refused(Refusal::Unconfirmed))
@@ -336,8 +345,8 @@ mod tests {
 
     #[test]
     fn a_host_that_had_this_accounts_share_for_today_takes_nothing_more_this_round() {
-        // Read as a full account: the sender stops offering to this host this
-        // round instead of retrying chunk after chunk into a refusal.
+        // Its own refusal, not a full account: the sender stops offering to
+        // this host this round, and lets it evict nothing.
         // Sabotage: drop the `DAILY_SHARE` arm in `Offer::from_response`.
         let spent = format!(
             "{}: 2147483648 of 2147483648 bytes",
@@ -345,7 +354,7 @@ mod tests {
         );
         assert_eq!(
             Offer::from_response(Response::Refused(spent)).unwrap(),
-            Offer::Refused(Refusal::AccountFull)
+            Offer::Refused(Refusal::DailyShare)
         );
     }
 

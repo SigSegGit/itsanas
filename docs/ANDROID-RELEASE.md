@@ -264,4 +264,6 @@ network. The classes not yet seen green are named in `docs/TESTING.md`.
   find each other. They join through a coordinator, or through `addPeer` with
   an address typed in.
 - **There is no privacy policy**, and Play will not take a listing without one.
-- **There is no release key yet**, so every build so far is debug-signed.
+- **Releases are signed with the release key** (§1): the APK
+  published with a release updates over the one before. A debug-signed build
+  still does not.

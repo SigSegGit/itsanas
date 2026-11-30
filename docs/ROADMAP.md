@@ -32,7 +32,7 @@ row was short by 19, and the coordinator row by 17. The counts live in one place
 now, and `scripts/check-counts.py` reads that place back against the source on
 every push.
 
-**1850 test functions, 21 of them `#[ignore]`d into the slow job, and 755 of
+**1853 test functions, 21 of them `#[ignore]`d into the slow job, and 757 of
 them red-team tests that pass when an attack fails.**
 
 **Nothing here should hold data you care about yet**, but the reason has
@@ -1555,13 +1555,17 @@ Rodin's pass before the tester pool grows, on attacks that break no rule:
   application mode, chosen for bandwidth, takes four times more: eight times
   the room guaranteed, sixteen times its pledge in all (`APP_DAILY_SENDS`). A heavy honest use
   on an idle host is not held back; a loop on a busy one is. The sender reads
-  the refusal as a full account
-  (`red_team_an_account_that_rewrites_in_a_loop_spends_its_day_not_the_hosts_bandwidth`,
+  the refusal as its own kind, stops offering to that host for the round and
+  asks it to evict nothing
+  (`red_team_a_host_whose_day_is_spent_is_asked_to_evict_nothing_and_offered_nothing_more`,
+  `red_team_an_account_that_rewrites_in_a_loop_spends_its_day_not_the_hosts_bandwidth`,
   `an_account_past_its_share_uses_what_the_host_has_spare_and_never_anothers_share`).
 - **Filling a host on promises**: bounded. What all accounts together hold on
   a host beyond what their proof earns is at most `UNPROVEN_SHARE` of its
-  pledge (`red_team_throwaway_accounts_share_one_quota_lent_on_promises`), and
-  a new account needs an invitation, at most ten a month per member.
+  pledge (`red_team_throwaway_accounts_share_one_quota_lent_on_promises`). On
+  an invite-only coordinator a new account also needs an invitation, at most
+  ten a month per member; the network's open coordinator relies on that
+  share alone.
 - **A host that answers its audits and refuses real reads**: open. Only the
   owner's own measure of who answers sees it, slowly; nothing pays or ranks a
   host by served reads yet.

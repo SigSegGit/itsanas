@@ -105,6 +105,36 @@ fn push_plain(me: &Node, host: &Node, placement: &Placement) -> PushReport {
 /// `ACCOUNT_FULL`, and `0` speaks for its own account.
 struct AccountFullFor(DeviceId, UserId);
 
+/// [`AccountFullFor`], but the host refuses with a spent day instead.
+struct DaySpentFor(DeviceId, UserId);
+
+impl itsanas_net::Owners for DaySpentFor {
+    fn may_read(&self, _: itsanas_crypto::DeviceId, _: itsanas_crypto::UserId) -> bool {
+        true
+    }
+
+    fn present(&self, _: DeviceId, _: &[u8], _: &Vault) -> Result<(), String> {
+        Ok(())
+    }
+    fn admits(
+        &self,
+        _: DeviceId,
+        _: UserId,
+        _: u64,
+        _: &Store,
+        _: &Vault,
+        _: u64,
+    ) -> Result<(), String> {
+        Err(format!(
+            "{}: 2 of 2 bytes, and this host is busy",
+            itsanas_net::DAILY_SHARE
+        ))
+    }
+    fn speaks_for(&self, caller: DeviceId, owner: UserId) -> bool {
+        (caller, owner) == (self.0, self.1)
+    }
+}
+
 impl itsanas_net::Owners for AccountFullFor {
     fn may_read(&self, _: itsanas_crypto::DeviceId, _: itsanas_crypto::UserId) -> bool {
         true

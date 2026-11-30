@@ -1,0 +1,18 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-coord",
+    "--lib",
+    "--",
+    "before_the_window"
+  ],
+  "defences": {
+    "coordinator: no second hello at the oldest version": {
+      "file": "crates/itsanas-coord/src/server/client.rs",
+      "live": "    if COORD_VERSION == crate::protocol::MIN_COORD_VERSION {\n",
+      "dead": "    if true {\n"
+    }
+  }
+}

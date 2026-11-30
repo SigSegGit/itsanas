@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-11-29 — 1850 test functions across 49 binaries, 21 of them
-`#[ignore]`d, plus 2 doctests. 755 are red-team tests.**
+**Last updated: 2026-11-30 — 1853 test functions across 49 binaries, 21 of them
+`#[ignore]`d, plus 2 doctests. 757 are red-team tests.**
 
-**1734 of the 1850 tests have an entry of their own on this page** — an *entry*,
+**1737 of the 1853 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -170,9 +170,9 @@ guarantee and is not one.
 | `itsanas-net` two-node (`tests/two_nodes/main.rs`) | 84 |
 | `itsanas-net` relay (`tests/relay.rs`) | 7 |
 | `itsanas-net` eviction (`tests/eviction.rs`) | 2 |
-| `itsanas-net` placement (`tests/placement/main.rs`) | 18 |
+| `itsanas-net` placement (`tests/placement/main.rs`) | 19 |
 | `itsanas-placement` unit | 76 |
-| `itsanas-coord` unit | 167 (1 `#[ignore]`d) |
+| `itsanas-coord` unit | 169 (1 `#[ignore]`d) |
 | `itsanas-coord` integration (`tests/coordinator/main.rs`) | 25 |
 | `itsanas-coordinator` unit | 4 |
 | `itsanas-coordinator` crash (`tests/crash.rs`) | 2 |
@@ -222,9 +222,9 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `wire` | peer and coordinator framing, versions, verb numbering | 9 |
 | `tls` | handshakes, session limits | 6 |
 | `identity` | keys, accounts, devices, claims, invitations | 87 |
-| `coordinator` | directory, presences, accounting, the coordinator as an adversary | 101 |
+| `coordinator` | directory, presences, accounting, the coordinator as an adversary | 102 |
 | `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 86 |
-| `placement-audit` | where copies go, audits, reliability, release | 50 |
+| `placement-audit` | where copies go, audits, reliability, release | 51 |
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
 | `peers-sync` | two nodes over sockets, logs and convergence | 59 |
 | `local-store` | the index, packs, folders, the virtual drive, crash | 77 |
@@ -1088,7 +1088,7 @@ about reading.
 | --- | --- |
 | **`red_team_a_host_waiting_on_its_coordinator_is_not_reported_as_rejecting_the_segments`** | A host's `UNCONFIRMED`, `WITHDRAWN` and `CONTRADICTED` refusals reach the owner as their own `Refusal` and not as `Rejected`, whose line says "a segment that does not verify": on 2026-10-30 that line sent an investigation after segments and chains when the host was waiting for its coordinator (`tests/route.rs`). The three texts live once, in `itsanas-net`. Sabotaged (any one arm dropped): red. |
 | `a_host_that_has_no_room_for_this_account_is_not_reported_as_rejecting_it` | `Refusal::AccountFull` is distinct from rejection; a full peer is ineligible for both refusals and is not marked as rejecting the account. |
-| `a_host_that_had_this_accounts_share_for_today_takes_nothing_more_this_round` | A host's day-share refusal (`DAILY_SHARE`, with its numbers) reads as `Refusal::AccountFull`: the sender stops offering to that host this round. |
+| `a_host_that_had_this_accounts_share_for_today_takes_nothing_more_this_round` | A host's day-share refusal (`DAILY_SHARE`, with its numbers) reads as `Refusal::DailyShare`, not as a full account: the sender stops offering to that host this round and asks it to evict nothing. |
 
 ## `asking` — what a peer's answer to the owner's question may be (`transport/`) (3)
 
@@ -1282,7 +1282,7 @@ Real sockets. `tests/eviction.rs`.
 | **`red_team_a_peer_speaking_protocol_9_is_never_asked_to_evict`** | `PeerClient::may_evict` returns `None` below protocol 10 and sends nothing. |
 | **`red_team_only_the_device_tls_proved_speaks_for_the_account_on_the_wire`** | A device presenting another account's name is refused; the account comes from the TLS-proved device, never from the request. |
 
-# `itsanas-net` — availability-aware placement (`tests/placement/`) (18)
+# `itsanas-net` — availability-aware placement (`tests/placement/`) (19)
 
 Real stores and sockets, `placement = measured`. `everyone` is covered by the rest of the suite, which is unchanged.
 
@@ -1294,6 +1294,7 @@ Real stores and sockets, `placement = measured`. `everyone` is covered by the re
 | **`red_team_the_safety_net_waits_a_day_and_serves_only_durability`** | A chunk short for durability goes to any eligible host only after 24 hours short. |
 | **`red_team_a_capped_chunk_short_only_on_availability_is_not_sent_everywhere`** | A chunk at the 12-copy cap, or short only on availability, is not offered to all. |
 | `the_due_walk_restamps_on_recorded_only_digests_and_asks_only_recorded_chunks` | The due walk compares digests of the chunks recorded for the peer, restamps on agreement, and on a difference asks about those chunks only. |
+| **`red_team_a_host_whose_day_is_spent_is_asked_to_evict_nothing_and_offered_nothing_more`** | On the §E fixture (a host where copies would be released on a full account), a host refusing with `DAILY_SHARE` gets `Refusal::DailyShare`, no copy released and one offer only: evicting on a spent day dropped copies that could not come back before tomorrow, and offering on sent every waiting chunk into the refusal. Sabotaged (read as `AccountFull`; or `full.yes \|= day_spent` dropped): red. |
 | **`red_team_release_needs_a_local_copy_and_margin_and_happens_once_per_confirmed_window`** | Release requires a local copy, the margin, and at most one release of a (chunk, host) per `CONFIRMED_FOR`. |
 | **`red_team_release_is_never_sent_to_a_protocol_9_peer`** | A host below protocol 10 gets no release and no record is dropped. |
 | `an_inbound_only_host_is_measured_from_the_sessions_it_opens` | A host behind a NAT, never dialled, is measured from its own inbound sessions. |
@@ -3229,9 +3230,9 @@ refuses to do.
 | **`red_team_a_name_that_resolves_into_a_private_network_is_not_dialled`** | The bypass, and it was live for an afternoon: the guard on the announced string treats a *name* as public — correctly, since what it resolves to is the resolver's business — and the dial then resolves it. `nas.example.org` pointing at `192.168.1.10` walked through a guard written to stop exactly that. The check that counts is on the resolved address, before any socket. The sabotage run that proved the hole reached the real daemon on the machine the test ran on. |
 | `measure_what_one_lookup_costs_across_a_fleet` | `#[ignore]`d, and a measurement rather than an assertion: what one address lookup costs with 0, 500, 1500 and 3000 devices in the directory. The numbers are in ROADMAP "Known ceilings"; they exist so the decision to index claims by account is made against a number rather than an intuition. |
 
-# `itsanas-coord` — the coordinator server (39)
+# `itsanas-coord` — the coordinator server (41)
 
-Twenty-five integration tests in `tests/coordinator/` and fourteen unit tests beside
+Twenty-five integration tests in `tests/coordinator/` and sixteen unit tests beside
 the code. A real coordinator on a real socket: real directory, real TLS with
 device authentication, real signatures, real framing.
 
@@ -3267,6 +3268,8 @@ two numbers made `itsanas-coord` look eight short.
 | `the_peer_list_is_bounded_however_many_devices_a_user_enrols` | A member with a thousand devices is not a way to make the coordinator send a thousand records to anybody who asks. |
 | `a_version_below_the_window_is_refused_rather_than_guessed_at` / `asking_about_an_unknown_name_says_so_rather_than_inventing_one` | No optimistic guessing, no invented answers. |
 | **`red_team_a_newer_client_is_answered_at_the_coordinators_version`** | A client ahead of the coordinator is welcomed at the coordinator's version, and a client accepts a Welcome at an older version in the window: both sides speak `min(theirs, ours)` (`MIN_COORD_VERSION`, `agreed`), where any difference used to cut a member off until both sides updated (§8 18). Sabotaged (welcome only an equal version): red. |
+| **`red_team_a_coordinator_from_before_the_window_still_answers_an_updated_client`** | `agree` (`server/client.rs`) asks a refused hello again at `MIN_COORD_VERSION`: against a coordinator that speaks its own version only, as every build before the window did, an updated client still agrees on version 1. The live coordinator was such a build when 0.1.23 raised `COORD_VERSION` to 2, and the fleet's runner could not register for two days. Sabotaged (the second hello dropped): red. |
+| `a_coordinator_that_speaks_nothing_this_build_does_is_refused_with_its_own_words` | A coordinator refusing both hellos leaves the client with the coordinator's own first refusal, not a guess. |
 | **`red_team_one_device_cannot_probe_a_new_address_every_time`** | One device asking for ten different public addresses at one instant has exactly `PROBES_PER_DEVICE` probed, another device is still allowed, a repeated address is refused without spending the device's budget, and the window reopens after `PROBE_WINDOW`. |
 | **`red_team_one_ipv6_site_cannot_fill_the_address_table`** | With a 64-entry table, one question from each of 64 /64s of one /48 leaves room, and an unseen IPv4 address is still allowed its question. |
 | `a_full_escrow_table_is_a_documented_ceiling` | `docs/ROADMAP.md` states `ESCROW_TRACKED`'s value and the IPv4 address and IPv6 /48 counts computed from `ESCROW_TRACKED`, `ESCROW_WINDOW`, `NAME_WINDOW`, `NAME_QUESTIONS` and `NAME_BLOCK_SHARES`. |

@@ -6480,3 +6480,13 @@ one long conversation re-read its own context 1,885 times.
 - A PreToolUse hook (`~/.claude/hooks/quiet.py`) condenses builds and test runs
   to errors plus the summary and prints the full log path. Read that log rather
   than re-running. `QUIET=0 cmd` bypasses it.
+
+## Moved from HANDOVER.md on 2026-11-30
+
+- **Last done (2026-11-28):** an email address for the account (§8 21, coordinator protocol
+  2), mailed through Mailjet once the VM has its keys. Before, 2026-11-27: the clean base (#470), then one PR with the 37 fixes of the
+  whole-repository red team (each with a test that fails without it, catalogued) and every
+  source file under 1,000 lines (`scripts/check-file-size.py`, its ceiling list now empty: the
+  old 37 files are modules of one concern each, pure moves, 1,780 tests passing before and
+  after). Dead code removed: one protocol constant below the accepted window, three unused
+  dependencies. Before: the iPhone's rename and versions (§8 15, #468).

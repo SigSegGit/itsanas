@@ -10,9 +10,9 @@ contract.
 
 <!-- ITSANAS-STATE
 NEXT: 8.0c
-TITLE: Nicolas's hand test, with a partner's Mac, on 0.1.20 (§8 0c)
-WRITTEN-AT: 2026-11-27
-BASE: 3e9c629
+TITLE: Nicolas's hand test, with a partner's Mac, on 0.1.23 (§8 0c)
+WRITTEN-AT: 2026-11-30
+BASE: 64b0305
 -->
 
 Read this section, then §8. Nothing else is needed to continue. The block
@@ -25,17 +25,18 @@ done §8 items and steps and the resolved §9 and §10 entries are in
 [HANDOVER-ARCHIVE.md](HANDOVER-ARCHIVE.md), "Moved from HANDOVER.md on 2026-11-27", verbatim:
 history, not instructions.
 
-- **Last done (2026-11-29):** 0.1.23 prepared: everything since 0.1.22 (#470 to #474) and a
-  host-side bound on traffic: one account is always let send a host twice the room it earns
-  there a day, and past it only what the host has spare (Rodin's attack pass, ROADMAP "What a member inside the rules can cost the others").
-  `feat/avail-probes` holds the interrupted, untested start of §8 22 (e) and (b).
-- **Last done (2026-11-28):** an email address for the account (§8 21, coordinator protocol
-  2), mailed through Mailjet once the VM has its keys. Before, 2026-11-27: the clean base (#470), then one PR with the 37 fixes of the
-  whole-repository red team (each with a test that fails without it, catalogued) and every
-  source file under 1,000 lines (`scripts/check-file-size.py`, its ceiling list now empty: the
-  old 37 files are modules of one concern each, pure moves, 1,780 tests passing before and
-  after). Dead code removed: one protocol constant below the accepted window, three unused
-  dependencies. Before: the iPhone's rename and versions (§8 15, #468).
+- **Last done (2026-11-30):** a release-readiness pass before tagging 0.1.23 (0.1.22 was never
+  published: testers go from 0.1.21 to 0.1.23). A client now falls back to coordinator version 1
+  when an older coordinator refuses 2 (the live one was a build from before the window, and the
+  fleet's runner could not register for two days); a spent day is its own refusal and evicts
+  nothing; the fleet's update row runs even when the runner cannot join. RELEASING.md: rebuild the
+  coordinator before a release that raises `COORD_VERSION`.
+- **Last done (2026-11-29):** 0.1.23 prepared (#470 to #475): a host-side daily bound on traffic
+  (ROADMAP "What a member inside the rules can cost the others"). `feat/avail-probes` holds the
+  interrupted, untested start of §8 22 (e) and (b).
+- **Last done (2026-11-28 and before):** an email address for the account (§8 21, coordinator
+  protocol 2); the 37 red-team fixes and every source file under 1,000 lines (#471); the clean
+  base (#470); the iPhone's rename and versions (#468). Details: HANDOVER-ARCHIVE.md.
 - **Last passes:** a whole-repository red team (eight lenses, each finding checked by a
   skeptic: 43 confirmed) and a Rodin consultation, 2026-11-27; their fixes are the PRs after #468.
   The `itsanas` skill (`.claude/skills/itsanas/SKILL.md` §3) says when the next ones run.
