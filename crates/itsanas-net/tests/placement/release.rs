@@ -83,6 +83,14 @@ impl Release {
         push_to(&self.me, &self.host, &service, &self.placement(now))
     }
 
+    fn push_day_spent(&self) -> PushReport {
+        let gate = DaySpentFor(self.me.id(), self.me.store.owner());
+        let service = PeerService::new(&self.host.store, &self.host.vault, Pledge::gigabytes(1))
+            .with_owners(&gate)
+            .speaking_at_most(PROTOCOL_WITH_EVICTION);
+        push_to(&self.me, &self.host, &service, &self.placement(self.now))
+    }
+
     /// The spare chunks placement would release on this host.
     fn chosen(&self) -> Vec<ChunkId> {
         let placement = self.placement(self.now);
@@ -98,6 +106,30 @@ impl Release {
     fn recorded(&self, chunks: &[ChunkId]) -> Vec<ChunkId> {
         self.me.store.with_record(chunks, &self.host.id()).unwrap()
     }
+}
+
+#[test]
+fn red_team_a_host_whose_day_is_spent_is_asked_to_evict_nothing_and_offered_nothing_more() {
+    // A spent day is not a full account: evicting would drop copies that
+    // could not come back before tomorrow. The sender stops at the first
+    // refusal instead of sending every waiting chunk into it.
+    // Sabotage: read `DAILY_SHARE` as `AccountFull` (copies released), or
+    // drop `full.yes |= day_spent` in the sweep (every chunk offered).
+    let fixture = Release::new();
+    assert!(
+        !fixture.chosen().is_empty(),
+        "nothing would be released on a full account"
+    );
+    let report = fixture.push_day_spent();
+    assert_eq!(report.refusal, Some(Refusal::DailyShare), "{report:?}");
+    assert_eq!(
+        report.released, 0,
+        "a spent day released copies: {report:?}"
+    );
+    assert_eq!(
+        report.refused, 1,
+        "the sender kept offering into a spent day: {report:?}"
+    );
 }
 
 #[test]

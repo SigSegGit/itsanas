@@ -108,6 +108,16 @@ compiled into it.
 
 ## The coordinator: open, and updating itself
 
+**Before tagging a release that raises `COORD_VERSION`** (`git diff
+<last tag> -- crates/itsanas-coord/src/protocol.rs`), rebuild the network's
+coordinator from `main` first. A client falls back to `MIN_COORD_VERSION`
+when an older coordinator refuses its version
+(`red_team_a_coordinator_from_before_the_window_still_answers_an_updated_client`),
+but what the new version adds (an email address, for 2) works only once the
+coordinator speaks it. The Docker coordinator is rebuilt by the fleet's row U
+after a release is published, or by hand:
+`docker compose -f install/docker/compose.yml up -d --build` on its checkout.
+
 The network's coordinator admits anybody who installs ITSaNAS (Nicolas,
 2026-10-07): `install/coordinator.sh` starts it open, and `--invite-only`
 makes a private one.

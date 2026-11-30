@@ -233,6 +233,9 @@ pub(crate) fn ask(
         // pledge is, for this account. Offering on would send every byte to
         // be refused, and §E needs to know it happened.
         let account_full = full.placed && matches!(offer, Offer::Refused(Refusal::AccountFull));
+        // A spent day refuses every further offer until tomorrow, placed or
+        // not; it is no reason to evict (`share_spent` stays as it was).
+        let day_spent = matches!(offer, Offer::Refused(Refusal::DailyShare));
         if report.record(offer) {
             report.chunks_accepted += 1;
             report.bytes_sent = report.bytes_sent.saturating_add(len);
@@ -242,6 +245,7 @@ pub(crate) fn ask(
             store.note_peer_full(&peer, full.now)?;
             full.yes = true;
         }
+        full.yes |= day_spent;
         full.share_spent |= account_full;
     }
 

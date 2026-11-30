@@ -88,6 +88,11 @@ jobs:
 
       - name: This runner joins the test account
         id: member
+        # A runner that cannot join must not stop row U: on 2026-11-28 the
+        # coordinator was a build too old for the runner, and the update
+        # that would have rebuilt it never ran. The job still goes red, at
+        # the end ("The runner joined").
+        continue-on-error: true
         env:
           FLEET_TEST_PHRASE: ${{ secrets.FLEET_TEST_PHRASE }}
           FLEET_HOME_KEY: ${{ secrets.FLEET_HOME_KEY }}
@@ -123,6 +128,12 @@ jobs:
         with:
           path: .fleet-member
           key: fleet-member-${{ github.run_id }}
+
+      - name: The runner joined
+        if: steps.member.outcome == 'failure'
+        run: |
+          echo "::error::the runner could not join the test account; the machines were still tested and updated"
+          exit 1
 
       - name: Say it where the next session looks
         if: failure()

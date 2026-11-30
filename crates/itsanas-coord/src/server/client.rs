@@ -140,21 +140,8 @@ impl CoordClient {
             local,
             version: COORD_VERSION,
         };
-
-        match client.ask(&Request::Hello {
-            version: COORD_VERSION,
-        })? {
-            // A coordinator older than this build answers at its own version,
-            // which this build still speaks when it is in the window.
-            Response::Welcome { version } if crate::protocol::agreed(version) == Some(version) => {
-                client.version = version;
-                Ok(client)
-            }
-            Response::Refused(why) => Err(CoordError::Transport(why)),
-            other => Err(CoordError::Transport(format!(
-                "expected a version agreement, got {other:?}"
-            ))),
-        }
+        client.version = agree(|request| client.ask(request))?;
+        Ok(client)
     }
 
     /// The version this coordinator and this build agreed to speak: a
@@ -175,5 +162,80 @@ impl CoordClient {
         self.connection
             .exchange(request)
             .map_err(|error| CoordError::Transport(format!("coordinator: {error}")))
+    }
+}
+
+/// The version this build and a coordinator speak, asked through `ask`.
+///
+/// A coordinator built after the version window (#452) answers a newer
+/// client at its own version. One built before it refuses any version but
+/// its own, and that build was still the live coordinator when 0.1.23 raised
+/// `COORD_VERSION` to 2: every updated client lost registration, lookup and
+/// presence until the coordinator was rebuilt. So a refused hello is asked
+/// again at [`crate::protocol::MIN_COORD_VERSION`], which such a coordinator
+/// speaks; what needs a newer version (an email address) is gated on
+/// [`CoordClient::version`] and says so.
+fn agree(mut ask: impl FnMut(&Request) -> Result<Response>) -> Result<u16> {
+    let welcomed = |answer: Response| match answer {
+        // A coordinator older than this build answers at its own version,
+        // which this build still speaks when it is in the window.
+        Response::Welcome { version } if crate::protocol::agreed(version) == Some(version) => {
+            Ok(Ok(version))
+        }
+        Response::Refused(why) => Ok(Err(why)),
+        other => Err(CoordError::Transport(format!(
+            "expected a version agreement, got {other:?}"
+        ))),
+    };
+    let refused = match welcomed(ask(&Request::Hello {
+        version: COORD_VERSION,
+    })?)? {
+        Ok(version) => return Ok(version),
+        Err(why) => why,
+    };
+    if COORD_VERSION == crate::protocol::MIN_COORD_VERSION {
+        return Err(CoordError::Transport(refused));
+    }
+    match welcomed(ask(&Request::Hello {
+        version: crate::protocol::MIN_COORD_VERSION,
+    })?)? {
+        Ok(version) => Ok(version),
+        Err(_) => Err(CoordError::Transport(refused)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What a coordinator built before the version window answers: its own
+    /// version, or a refusal.
+    fn exact(own: u16) -> impl FnMut(&Request) -> Result<Response> {
+        move |request| match request {
+            Request::Hello { version } if *version == own => Ok(Response::Welcome { version: own }),
+            Request::Hello { .. } => Ok(Response::Refused(format!(
+                "this coordinator speaks version {own}; upgrade one side"
+            ))),
+            other => panic!("asked {other:?} before agreeing"),
+        }
+    }
+
+    #[test]
+    fn red_team_a_coordinator_from_before_the_window_still_answers_an_updated_client() {
+        // The live coordinator refused every 0.1.23 client for days
+        // (fleet runs of 2026-11-28 and 29): it speaks version 1 only.
+        // Sabotage: drop the second hello in `agree`.
+        assert_eq!(
+            agree(exact(crate::protocol::MIN_COORD_VERSION)).unwrap(),
+            crate::protocol::MIN_COORD_VERSION,
+            "an updated client was cut off by a coordinator one release behind"
+        );
+        assert_eq!(agree(exact(COORD_VERSION)).unwrap(), COORD_VERSION);
+    }
+
+    #[test]
+    fn a_coordinator_that_speaks_nothing_this_build_does_is_refused_with_its_own_words() {
+        let refused = agree(exact(COORD_VERSION + 7)).unwrap_err().to_string();
+        assert!(refused.contains("upgrade one side"), "{refused}");
     }
 }

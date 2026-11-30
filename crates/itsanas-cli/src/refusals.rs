@@ -145,6 +145,9 @@ pub(crate) fn describe_refusal(push: &itsanas_net::PushReport) -> Option<String>
         itsanas_net::Refusal::Contradicted => {
             "this account's devices failed its storage audits, so it stores only what they proved they hold"
         }
+        itsanas_net::Refusal::DailyShare => {
+            "this account has sent it today's share and it is busy; it takes the rest tomorrow, nothing is lost"
+        }
     };
     Some(format!("refused {} offer(s): {why}", push.refused))
 }
