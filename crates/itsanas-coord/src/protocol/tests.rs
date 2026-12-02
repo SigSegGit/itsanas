@@ -184,7 +184,13 @@ fn probes_numbered() -> Numbered {
     let device = DeviceId::from_bytes([4; ID_LEN]);
     (
         vec![
-            (25, Request::Declare { level: 990 }),
+            (
+                25,
+                Request::Declare {
+                    level: 990,
+                    band: Some(2),
+                },
+            ),
             (
                 26,
                 Request::Measured {
@@ -197,6 +203,7 @@ fn probes_numbered() -> Numbered {
             Response::Measured(vec![MeasuredHost {
                 device,
                 declared: 990,
+                band: Some(2),
                 probes: 40,
                 seen: 30,
                 lower_bound: 600,
@@ -318,7 +325,7 @@ fn one_of_each_numbered() -> Numbered {
 const WIRE_BY_VERSION: &[(u16, u64)] = &[
     (1, 3_629_543_649_988_875_695),
     (2, 16_060_752_457_061_024_134),
-    (3, 9_097_965_406_408_191_383),
+    (3, 14_136_529_597_289_200_563),
 ];
 
 #[test]

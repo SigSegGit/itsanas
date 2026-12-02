@@ -11,6 +11,7 @@ use super::{
     node_call, ok_json,
 };
 use crate::{failure::Failure, node::Node};
+use itsanas_placement::{CopiesWhere, HostTier, TIERS};
 
 /// A setting only the shell can keep (the fingerprint, mobile data): the page
 /// says it, the shell is told. Refused where the shell has no such thing.
@@ -213,8 +214,8 @@ pub(super) fn hosting_save(ctx: &Context, request: &Request) -> Response {
     })
 }
 
-/// How available the hosts of this account's copies must be, and the levels
-/// offered: read from the file, so asking disturbs no running loop.
+/// How available the hosts of this account's copies must be and where, and
+/// what this machine says it keeps, with the choices offered: read from the file, so asking disturbs no running loop.
 pub(super) fn copies_values(ctx: &Context) -> Response {
     match itsanas_node::config::Config::load(&Node::config_path(&ctx.home)) {
         Ok(config) => ok_json(copies_json(&config)),
@@ -222,18 +223,25 @@ pub(super) fn copies_values(ctx: &Context) -> Response {
     }
 }
 
-/// `hosts`, a level's word (`cheapest`, `90` … `best`), saved for this
-/// machine: the next round places by it.
+/// `hosts`, a level's word (`cheapest`, `90` … `best`), `where`, a place's
+/// (`anywhere`, `near`, `2`, `3`), and `declared`, a level or `off`, saved for
+/// this machine: the next round places by them. One not sent stays as it is.
 pub(super) fn copies_save(ctx: &Context, request: &Request) -> Response {
     let form = match json::parse_form(&request.body) {
         Ok(form) => form,
         Err(why) => return Response::refuse(400, &why),
     };
-    let Some(tier) = field(&form, "hosts").and_then(itsanas_placement::HostTier::parse) else {
-        return Response::refuse(400, "hosts is one of the levels offered");
-    };
+    let hosts = field(&form, "hosts").map(HostTier::parse);
+    let place = field(&form, "where").map(CopiesWhere::parse);
+    let declared = field(&form, "declared").map(HostTier::parse_declared);
+    if hosts == Some(None) || place == Some(None) || declared == Some(None) {
+        return Response::refuse(400, "that is not one of the choices offered");
+    }
     node_call(ctx, |node| {
-        node.config.host_tier = tier;
+        let config = &mut node.config;
+        config.host_tier = hosts.flatten().unwrap_or(config.host_tier);
+        config.copies_where = place.flatten().unwrap_or(config.copies_where);
+        config.declared_availability = declared.flatten().unwrap_or(config.declared_availability);
         node.save_config()?;
         Ok(copies_json(&node.config))
     })
@@ -242,10 +250,16 @@ pub(super) fn copies_save(ctx: &Context, request: &Request) -> Response {
 fn copies_json(config: &itsanas_node::config::Config) -> String {
     object(&[
         ("hosts", quote(config.host_tier.name())),
+        ("where", quote(config.copies_where.name())),
         (
-            "choices",
-            array(itsanas_placement::TIERS.iter().map(|(_, word)| quote(word))),
+            "declared",
+            quote(
+                config
+                    .declared_availability
+                    .map_or("off", |level| HostTier::AtLeast(level).name()),
+            ),
         ),
+        ("choices", array(TIERS.iter().map(|(_, word)| quote(word)))),
     ])
 }
 

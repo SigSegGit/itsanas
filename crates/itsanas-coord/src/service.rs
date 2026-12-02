@@ -419,7 +419,7 @@ impl<'a> CoordService<'a> {
             | Request::RecoverEscrow { .. }
             | Request::RemindUsername { .. } => self.email(request, caller, now_unix, limiter, now),
 
-            Request::Declare { level } => self.declare(caller, *level, now_unix),
+            Request::Declare { level, band } => self.declare(caller, *level, *band, now_unix),
             Request::Measured { devices } => self.measured(caller, devices, now_unix),
 
             Request::CheckMe => Ok(Response::Refused(

@@ -15,6 +15,11 @@ fn host_and_asker(directory: &Directory) -> (DeviceId, DeviceId) {
     (host.device_id(), asker.device_id())
 }
 
+/// A declaration of a level alone.
+fn say(level: u16) -> Request {
+    Request::Declare { level, band: None }
+}
+
 fn measured(service: &CoordService<'_>, asker: DeviceId, host: DeviceId) -> Vec<MeasuredHost> {
     match ask(
         service,
@@ -37,10 +42,7 @@ fn red_team_a_host_answering_some_probes_is_measured_below_what_it_declared() {
     let directory = directory();
     let service = CoordService::new(&directory);
     let (host, asker) = host_and_asker(&directory);
-    assert_eq!(
-        ask(&service, &Request::Declare { level: 990 }, host),
-        Response::Done
-    );
+    assert_eq!(ask(&service, &say(990), host), Response::Done);
     let mut budget = UnaskedBudget::with(u32::MAX, 16);
     let mut dialled = 0u32;
     for _ in 0..40 {
@@ -75,26 +77,21 @@ fn a_declaration_alone_is_answered_with_no_probe_and_no_bound() {
     let directory = directory();
     let service = CoordService::new(&directory);
     let (host, asker) = host_and_asker(&directory);
-    assert_eq!(
-        ask(&service, &Request::Declare { level: 999 }, host),
-        Response::Done
-    );
+    assert_eq!(ask(&service, &say(999), host), Response::Done);
     let rows = measured(&service, asker, host);
     assert_eq!(
         rows,
         vec![MeasuredHost {
             device: host,
             declared: 999,
+            band: None,
             probes: 0,
             seen: 0,
             lower_bound: 0,
         }]
     );
     // Taken back, and never probed: nothing to say about it.
-    assert_eq!(
-        ask(&service, &Request::Declare { level: 0 }, host),
-        Response::Done
-    );
+    assert_eq!(ask(&service, &say(0), host), Response::Done);
     assert_eq!(measured(&service, asker, host), Vec::new());
 }
 
@@ -105,7 +102,7 @@ fn only_a_live_device_declares_or_asks_and_only_a_level_a_member_can_ask_for() {
     let (host, asker) = host_and_asker(&directory);
     let stranger = device(63).device_id();
     for request in [
-        Request::Declare { level: 990 },
+        say(990),
         Request::Measured {
             devices: vec![host],
         },
@@ -118,13 +115,18 @@ fn only_a_live_device_declares_or_asks_and_only_a_level_a_member_can_ask_for() {
     }
     for level in [1, 500, 1000, 9999] {
         assert!(
-            matches!(
-                ask(&service, &Request::Declare { level }, host),
-                Response::Refused(_)
-            ),
+            matches!(ask(&service, &say(level), host), Response::Refused(_)),
             "{level} was taken as a declaration"
         );
     }
+    let nowhere = Request::Declare {
+        level: 0,
+        band: Some(itsanas_placement::BANDS),
+    };
+    assert!(matches!(
+        ask(&service, &nowhere, host),
+        Response::Refused(_)
+    ));
     let too_many = Request::Measured {
         devices: vec![host; MAX_MEASURED_ASKED + 1],
     };
@@ -197,10 +199,7 @@ fn red_team_the_probes_of_a_host_are_kept_for_a_window_and_go_with_it() {
         0
     );
 
-    assert_eq!(
-        ask(&service, &Request::Declare { level: 950 }, host),
-        Response::Done
-    );
+    assert_eq!(ask(&service, &say(950), host), Response::Done);
     directory
         .claim(&claim_of(&user(61), &device(61), true, NOW + 1), NOW + 1)
         .unwrap();
@@ -212,7 +211,7 @@ fn red_team_the_probes_of_a_host_are_kept_for_a_window_and_go_with_it() {
 
     let other = device(65);
     enrol(&directory, &user(65), &other);
-    directory.declare(other.device_id(), 990, NOW).unwrap();
+    directory.declare(other.device_id(), 990, Some(2)).unwrap();
     directory
         .record_probe(other.device_id(), first, true)
         .unwrap();
@@ -223,4 +222,20 @@ fn red_team_the_probes_of_a_host_are_kept_for_a_window_and_go_with_it() {
         crate::directory::Measure::default(),
         "a forgotten account's probes and declaration were kept"
     );
+}
+
+/// The band a host says travels with its measure, alone or beside a level,
+/// and goes when the host says nothing more.
+#[test]
+fn a_band_is_answered_as_said_and_taken_back() {
+    let directory = directory();
+    let service = CoordService::new(&directory);
+    let (host, asker) = host_and_asker(&directory);
+    let band = |band| Request::Declare { level: 0, band };
+    assert_eq!(ask(&service, &band(Some(4)), host), Response::Done);
+    let rows = measured(&service, asker, host);
+    assert_eq!(rows.len(), 1);
+    assert_eq!((rows[0].declared, rows[0].band), (0, Some(4)));
+    assert_eq!(ask(&service, &band(None), host), Response::Done);
+    assert_eq!(measured(&service, asker, host), Vec::new());
 }

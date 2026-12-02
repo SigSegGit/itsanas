@@ -40,6 +40,16 @@ pub enum HostTier {
 /// The coordinator's lower bound for each host it has probed, per mille.
 pub type Observed = BTreeMap<DeviceId, PerMille>;
 
+/// What the coordinator reports of a roster's hosts: its own probes of them,
+/// and the band each says it is in. It orders candidates, never more.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Reported {
+    /// What its probes found.
+    pub observed: Observed,
+    /// Where the hosts say they are.
+    pub bands: crate::zone::Bands,
+}
+
 /// The levels a member is offered, with their word in the configuration.
 pub const TIERS: [(HostTier, &str); 6] = [
     (HostTier::Cheapest, "cheapest"),

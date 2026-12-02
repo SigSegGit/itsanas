@@ -43,8 +43,14 @@ impl CoordService<'_> {
     }
 
     /// [`crate::protocol::Request::Declare`]: one of the levels a member may
-    /// ask of hosts, or zero.
-    pub(super) fn declare(&self, caller: DeviceId, level: u16, now: u64) -> Result<Response> {
+    /// ask of hosts, or zero; one of the bands, or none.
+    pub(super) fn declare(
+        &self,
+        caller: DeviceId,
+        level: u16,
+        band: Option<u8>,
+        now: u64,
+    ) -> Result<Response> {
         if !self.is_live(caller, now)? {
             return Ok(Response::Refused(
                 "only an enrolled device may declare what it keeps".to_owned(),
@@ -58,12 +64,15 @@ impl CoordService<'_> {
                 "{level} per mille is not a level a host may declare"
             )));
         }
-        self.directory.declare(caller, level, now)?;
+        if band.is_some_and(|band| band >= itsanas_placement::BANDS) {
+            return Ok(Response::Refused("there is no such band".to_owned()));
+        }
+        self.directory.declare(caller, level, band)?;
         Ok(Response::Done)
     }
 
     /// [`crate::protocol::Request::Measured`]: a row for each device asked
-    /// about that declared something or was probed, in the order asked.
+    /// about that said something or was probed, in the order asked.
     pub(super) fn measured(
         &self,
         caller: DeviceId,
@@ -86,12 +95,13 @@ impl CoordService<'_> {
                 continue;
             }
             let measure = self.directory.measure_of(*device, today(now))?;
-            if measure.declared == 0 && measure.probes == 0 {
+            if measure.declared == 0 && measure.band.is_none() && measure.probes == 0 {
                 continue;
             }
             out.push(MeasuredHost {
                 device: *device,
                 declared: measure.declared,
+                band: measure.band,
                 probes: measure.probes,
                 seen: measure.seen,
                 lower_bound: itsanas_placement::wilson_lower(measure.seen, measure.probes)

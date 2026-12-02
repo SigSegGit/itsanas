@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-02 — 1881 test functions across 49 binaries, 22 of them
-`#[ignore]`d, plus 2 doctests. 771 are red-team tests.**
+**Last updated: 2026-12-02 — 1904 test functions across 49 binaries, 22 of them
+`#[ignore]`d, plus 2 doctests. 780 are red-team tests.**
 
-**1765 of the 1881 tests have an entry of their own on this page** — an *entry*,
+**1788 of the 1904 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -170,10 +170,10 @@ guarantee and is not one.
 | `itsanas-net` two-node (`tests/two_nodes/main.rs`) | 84 |
 | `itsanas-net` relay (`tests/relay.rs`) | 7 |
 | `itsanas-net` eviction (`tests/eviction.rs`) | 2 |
-| `itsanas-net` placement (`tests/placement/main.rs`) | 19 |
-| `itsanas-placement` unit | 76 |
-| `itsanas-coord` unit | 169 (1 `#[ignore]`d) |
-| `itsanas-coord` integration (`tests/coordinator/main.rs`) | 25 |
+| `itsanas-net` placement (`tests/placement/main.rs`) | 20 |
+| `itsanas-placement` unit | 84 |
+| `itsanas-coord` unit | 178 (1 `#[ignore]`d) |
+| `itsanas-coord` integration (`tests/coordinator/main.rs`) | 26 |
 | `itsanas-coordinator` unit | 4 |
 | `itsanas-coordinator` crash (`tests/crash.rs`) | 2 |
 | `itsanas-discover` unit | 52 |
@@ -186,7 +186,7 @@ guarantee and is not one.
 | `itsanas-android` unit | 26 |
 | `itsanas-ios` unit | 23 |
 | `itsanas-drive` unit | 23 |
-| `itsanas-node` unit | 196 |
+| `itsanas-node` unit | 200 |
 | `itsanas-node` away-from-home (`tests/away_from_home.rs`) | 5 |
 | `itsanas-node` says-what-is-wrong (`tests/says_what_is_wrong.rs`) | 4 |
 | `itsanas-node` five devices (`tests/five_devices.rs`) | 4 |
@@ -222,9 +222,9 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `wire` | peer and coordinator framing, versions, verb numbering | 9 |
 | `tls` | handshakes, session limits | 6 |
 | `identity` | keys, accounts, devices, claims, invitations | 87 |
-| `coordinator` | directory, presences, accounting, the coordinator as an adversary | 102 |
+| `coordinator` | directory, presences, accounting, the coordinator as an adversary | 109 |
 | `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 86 |
-| `placement-audit` | where copies go, audits, reliability, release | 51 |
+| `placement-audit` | where copies go, audits, reliability, release | 53 |
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
 | `peers-sync` | two nodes over sockets, logs and convergence | 59 |
 | `local-store` | the index, packs, folders, the virtual drive, crash | 79 |
@@ -1282,7 +1282,7 @@ Real sockets. `tests/eviction.rs`.
 | **`red_team_a_peer_speaking_protocol_9_is_never_asked_to_evict`** | `PeerClient::may_evict` returns `None` below protocol 10 and sends nothing. |
 | **`red_team_only_the_device_tls_proved_speaks_for_the_account_on_the_wire`** | A device presenting another account's name is refused; the account comes from the TLS-proved device, never from the request. |
 
-# `itsanas-net` — availability-aware placement (`tests/placement/`) (19)
+# `itsanas-net` — availability-aware placement (`tests/placement/`) (20)
 
 Real stores and sockets, `placement = measured`. `everyone` is covered by the rest of the suite, which is unchanged.
 
@@ -1306,6 +1306,7 @@ Real stores and sockets, `placement = measured`. `everyone` is covered by the re
 | **`red_team_two_hosts_seen_from_one_network_lately_count_as_one_for_availability`** | §8 7c through the store and `Placement::build`: two accounts missed at different sessions satisfy a chunk; recorded on one /24 within `LIVE_FOR` they leave it short on availability and on durability (one household); the same rows older than `LIVE_FOR` change nothing. |
 | **`red_team_a_census_counts_the_chunks_no_host_can_make_reachable`** | §8 7d. Two accounts up half the time at the same hours, both already holding: the census counts every chunk `unreachable`; one always-on host added brings it to zero. |
 | **`red_team_a_level_for_the_hosts_sends_the_next_copy_to_one_that_meets_it`** | Seven hosts of seven accounts, one measured at every session and six at one in two. Placed in placement's own order the first copy goes wherever rendezvous ranks first; with the level at 99 % it goes to the one host measured at 99 %, and the other hosts are still wanted when one is not enough (an order, not a fence). Sabotage (`self.tier.order` dropped in `evaluate_stamps`): the first copy goes elsewhere. |
+| `copies_asked_for_in_two_bands_get_one_in_the_second_and_then_are_left_alone` | Two proven hosts of one band hold a chunk: safe, and settled for a member who chose nothing. Asked for two bands, the host of another band is wanted and the chunk stays in the queue, which the census does not call unreachable; once it holds a copy the chunk is settled. With no host of another band nothing waits. Sabotaged (settled on the verdict alone): red. |
 | **`red_team_no_coordinator_crate_can_reach_the_roster_builder`** | Neither `itsanas-net` nor `itsanas-placement` pulls in `itsanas-coord` or `itsanas-coordinator` through its normal dependencies, so a coordinator's presence figures cannot become a ranked `Uptime`. |
 
 # `itsanas-cli` — crash consistency (1, `#[ignore]`d)
@@ -1644,7 +1645,7 @@ and 375 px (no horizontal scroll), which CI does not run.
 | **`red_team_deleting_the_account_through_the_page_takes_its_own_name_typed`** | `/api/delete` with no name, a truncated one or another account's: refused, the home stays and the shell is told nothing; the account's own name deletes it, erases the home and tells the shell. Sabotaged (the typed name not compared): red. |
 | **`red_team_a_phone_refuses_to_replace_the_keys_under_an_open_node`** | `/api/forgot` answers 403 on a phone, whose open node would hold the store for good, and says to lock and choose I forgot. Sabotaged. |
 | **`red_team_a_computer_that_removes_the_account_leaves_no_service_behind`** | A computer removes the account from Settings as a phone does, and its scheduled task, unit or agent and the tray's start at logon go with it (`ServiceControl::uninstall`). Sabotaged (no `uninstall`): red. |
-| `the_copies_level_is_cheapest_until_chosen_and_only_a_level_offered_is_taken` | `GET /api/copies` shows `cheapest` and the levels offered; `POST hosts=99` is saved in the node's config; `hosts=99.99` is refused with 400. |
+| `the_copies_level_is_cheapest_until_chosen_and_only_a_level_offered_is_taken` | `GET /api/copies` shows `cheapest` and the levels offered; `POST hosts=99` is saved in the node's config; `where=2`, `declared=95` and `declared=off`, each sent alone, are saved and leave the level as it was; `hosts=99.99`, `where=4`, `declared=best` and a form with one good and one bad field are refused with 400. |
 | **`machines_typed_on_the_page_are_kept_listed_and_forgotten`** | `/api/peers` adds an address to the node's file and lists it, refuses a parked `relay:` machine, forgets it, and is refused to a shell without Advanced. |
 | **`a_setup_that_stopped_at_the_device_limit_says_so_to_the_page`** | A failed run whose refusal names the device limit carries `atCap`, which opens the devices under the failure; any other refusal does not. |
 | **`red_team_another_account_never_takes_the_home_of_one_already_here`** | "Set up another account" (POST /api/another) refuses the name of an account already on this computer (409) and a name that is no instance name (400), and accepts a free one; Sabotaged (existing-home check dropped): red. |
@@ -2265,7 +2266,7 @@ swapping the same two files back and forth.
 | `smallest_first_keeps_the_most_files_and_oldest_first_keeps_the_archive` | Same account, same budget, three orders, three different answers — which is the point. A device that ignored the setting would give the same answer to all three. |
 | `an_empty_choice_asks_for_nothing` | No work invented from an empty listing. |
 
-# `itsanas-node` — a node on disk (221)
+# `itsanas-node` — a node on disk (225)
 
 `src/`. Keystore, configuration, and the one sync round that honours what a
 device was told to keep. It lived inside the command-line binary until the
@@ -2628,7 +2629,16 @@ not read, the pledge kept whatever the free space.
 | --- | --- |
 | **`defaults_are_safe`** | Pledge defaults to zero and listen defaults to loopback. A node that has not said what it offers has not offered any. |
 
-## `file` — the `key = value` form, and where a portable home keeps its folder (23)
+## `config/copies` — how copies are placed, and what this machine says (4)
+
+| Test | What it proves |
+| --- | --- |
+| `the_hosts_availability_is_cheapest_unless_chosen_and_survives_a_save` | The hosts-availability key is `cheapest` when absent and then not written (an older binary would refuse the key); `99` reads as 99 %, round-trips through a save, and a level not offered (`99.99`) is refused naming the six. |
+| `a_machine_declares_nothing_unless_it_says_so_and_a_save_keeps_it` | The declared-availability key is off when absent and then not written; `99.9` reads as 999 per mille and survives a save; `off` is nothing; `best`, `cheapest`, `99.99` and any other word are refused. |
+| `where_copies_go_and_the_zone_are_written_only_when_chosen` | `copies_where` is `anywhere` and `zone` is `auto` when absent, and then neither is written; `3` and `5` survive a save; `zone = off` says no band; `copies_where = 4`, `zone = 6` and a city's name are refused. |
+| `a_summer_clock_moves_no_machine_to_another_band` | Paris is in band 2 and Sydney in band 5 in January and in July: the band comes from the standard offset. By the day's own offset every machine of western Europe would change band twice a year. |
+
+## `file` — the `key = value` form, and where a portable home keeps its folder (21)
 
 `src/config/file.rs`.
 
@@ -2647,8 +2657,6 @@ not read, the pledge kept whatever the free space.
 | `an_address_that_loads_is_stored_exactly_as_written` | Validation does not rewrite the value. IPv6 has several spellings of one address, and a node that publishes one form while its owner reads another has two answers to one question. |
 | `reserve_is_off_unless_the_file_says_on` | `reserve` is off by default and not written; `reserve = on` reads and writes back; any other value is refused. |
 | `placement_is_everyone_unless_the_file_says_measured` | `placement = everyone | measured`; absent means `everyone`, and the setting round-trips through the file. |
-| `the_hosts_availability_is_cheapest_unless_chosen_and_survives_a_save` | The hosts-availability key is `cheapest` when absent and then not written (an older binary would refuse the key); `99` reads as 99 %, round-trips through a save, and a level not offered (`99.99`) is refused naming the six. |
-| `a_machine_declares_nothing_unless_it_says_so_and_a_save_keeps_it` | The declared-availability key is off when absent and then not written; `99.9` reads as 999 per mille and survives a save; `off` is nothing; `best`, `cheapest`, `99.99` and any other word are refused. |
 | **`red_team_an_unknown_placement_is_refused_naming_the_two_choices`** | Any other value is refused where the file is read, naming both choices. |
 | **`red_team_a_save_never_rewrites_the_old_config_in_place`** | Saving a config replaces the file by name and never writes into the old one: a hard link to the old config still reads the old username, the new config loads, and a stale partial `config.new` beside it is replaced and gone. |
 
@@ -2830,7 +2838,7 @@ an account several machines hold.
 | **`red_team_a_rename_to_a_scratch_name_deletes_nothing`** | Renaming `report.docx` to `~WRL0002.tmp` removes and copies nothing in the account, and the following rename of `~WRL0001.tmp` to `report.docx` only keeps `report.docx`. |
 | **`red_team_a_link_moved_into_the_drive_is_not_followed`** | `files_to_keep` returns no file for a directory junction (Windows, `mklink /J`) or symlink (Unix) pointing at a folder holding `secret.txt`, while a real folder under the root still yields its file. |
 
-# `itsanas-placement` — unit tests (78)
+# `itsanas-placement` — unit tests (84)
 
 ## `nodeset` — where a chunk belongs (17)
 
@@ -2967,6 +2975,19 @@ The lower end of the Wilson score interval at 95 %, in integers, so every machin
 | Test | What it proves |
 | --- | --- |
 | `a_short_perfect_record_is_not_a_hundred_percent` | No probe is no measure; 50 of 50 is at least 92.8 %, 400 of 400 at least 99.0 %, 49 of 50 at least 89.5 %; for every count up to 300 the bound never exceeds the share and one more answer never lowers it; a `seen` above `probes` is read as `probes`. |
+
+## `zone` — which part of the world a copy is in (6)
+
+Six bands of time zones, said by each machine of itself: a preference, never a fence.
+
+| Test | What it proves |
+| --- | --- |
+| `the_six_bands_cover_every_offset_a_place_has` | Every standard offset from UTC-12 to UTC+14, half and quarter hours included, is in one band; one past either end is in none. |
+| `every_place_is_written_and_read_back_as_its_word` | `anywhere`, `near`, `2` and `3` parse back to themselves; `4` is not a choice. |
+| `near_tries_this_machines_band_first_and_moves_nobody_without_one` | Hosts of this machine's band come first, the others keep their order; with no band of its own nothing moves; no copy more is asked for. |
+| **`red_team_one_operators_machines_are_one_place_whatever_bands_they_say`** | Three machines of one account say three bands, and two accounts behind one router two more: asked for three bands, only two hosts count as bringing one. Sabotaged (bands compared alone): red. |
+| `a_silent_or_unproven_host_is_no_different_band` | A host that says no band, or that never passed an audit, covers none. |
+| `a_copy_the_choice_is_kept_by_is_not_one_to_let_go` | The only copy of a band is needed while its loss would leave fewer bands than asked; a doubled one is not. |
 
 # `itsanas-folder` — unit tests (36)
 
@@ -3301,9 +3322,9 @@ refuses to do.
 | **`red_team_a_name_that_resolves_into_a_private_network_is_not_dialled`** | The bypass, and it was live for an afternoon: the guard on the announced string treats a *name* as public — correctly, since what it resolves to is the resolver's business — and the dial then resolves it. `nas.example.org` pointing at `192.168.1.10` walked through a guard written to stop exactly that. The check that counts is on the resolved address, before any socket. The sabotage run that proved the hole reached the real daemon on the machine the test ran on. |
 | `measure_what_one_lookup_costs_across_a_fleet` | `#[ignore]`d, and a measurement rather than an assertion: what one address lookup costs with 0, 500, 1500 and 3000 devices in the directory. The numbers are in ROADMAP "Known ceilings"; they exist so the decision to index claims by account is made against a number rather than an intuition. |
 
-# `itsanas-coord` — the coordinator server (41)
+# `itsanas-coord` — the coordinator server (42)
 
-Twenty-five integration tests in `tests/coordinator/` and sixteen unit tests beside
+Twenty-six integration tests in `tests/coordinator/` and sixteen unit tests beside
 the code. A real coordinator on a real socket: real directory, real TLS with
 device authentication, real signatures, real framing.
 
@@ -3449,7 +3470,7 @@ the bound, behind `cfg(test)` and the `hostile` feature.
 | `a_full_account_does_not_stop_another_account_enrolling` | The count is per account, read through the owner index range. |
 | **`red_team_a_client_older_than_the_bound_is_refused_in_words_on_the_wire`** | Mixed versions: one claim too many sent as any client sends it gets `Response::Refused` at once, with the device ids and `itsanas device forget` in the text an old client prints, and nothing written. Not a hang-up an old client would retry, not a `Done`. |
 
-# `itsanas-coord` — a host's declared level, and the coordinator's own probes (8)
+# `itsanas-coord` — a host's declared level, and the coordinator's own probes (9)
 
 A host may declare the availability it keeps (`Request::Declare`); the coordinator dials hosts offering space at times drawn from the operating system's random source, more often those that declared more, with the device-proving handshake of `CheckMe`, and counts what answered per day over `PROBE_DAYS`. `Request::Measured` gives the counts and their Wilson lower bound. Five unit tests in `service/tests/measure.rs`, three in `server/rounds/tests.rs`.
 
@@ -3457,6 +3478,7 @@ A host may declare the availability it keeps (`Request::Declare`); the coordinat
 | --- | --- |
 | **`red_team_a_host_answering_some_probes_is_measured_below_what_it_declared`** | A host declaring 99 % that answers 30 of 40 probes made by `probe_once`, the serving loop's step, is reported as declared 990, 40 probes, 30 seen, a lower bound between 50 % and 75 %. Sabotage (every probe counted as answered): red. |
 | `a_declaration_alone_is_answered_with_no_probe_and_no_bound` | A declaration with no probe comes back with zero probes and a zero bound; taken back (level 0) and never probed, the device is not in the answer. |
+| `a_band_is_answered_as_said_and_taken_back` | A band said with no level is in the answer to `Measured`; said nothing more, the device is no longer in it. |
 | `only_a_live_device_declares_or_asks_and_only_a_level_a_member_can_ask_for` | A device with no claim is refused both messages; 1, 500, 1000 and 9999 per mille are refused as declarations; more than `MAX_MEASURED_ASKED` devices in one question is refused. |
 | **`red_team_unasked_probes_dial_only_live_hosts_offering_space_at_public_addresses`** | Of two hosts offering space, the one at a private address is not a candidate; none is once silent past `PRESENCE_TTL`, nor once withdrawn. |
 | **`red_team_the_probes_of_a_host_are_kept_for_a_window_and_go_with_it`** | Probed every day for 400 days, a host keeps `PROBE_DAYS` days on disk and the measure counts only them; its declaration and probes go with its withdrawal, and another's with its account. Sabotage (every day kept): red. |

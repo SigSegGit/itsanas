@@ -26,7 +26,7 @@ const PINNED: &[(&str, u64)] = &[
     ("DepartureRecord", 17_748_005_916_057_684_242),
     ("AvailabilityRecord", 16_448_725_866_307_916_807),
     ("UsageRecord", 18_053_223_756_777_079_223),
-    ("DeclaredRecord", 2_914_138_235_133_113_692),
+    ("DeclaredRecord", 7_537_807_660_089_964_332),
     ("ProbeRecord", 14_074_909_390_548_152_099),
 ];
 
@@ -126,7 +126,7 @@ fn measure_rows() -> [(&'static str, u64); 2] {
             folded(&DeclaredRecord {
                 format: MEASURE_FORMAT,
                 level: 990,
-                at_unix: 1_700_000_010,
+                band: Some(2),
             }),
         ),
         (

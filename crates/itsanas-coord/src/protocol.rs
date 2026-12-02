@@ -380,14 +380,18 @@ pub enum Request {
         address: String,
     },
 
-    /// The availability the calling device says it keeps, per mille: one of
-    /// the levels a member may ask of hosts (`itsanas_placement::TIERS`), or
-    /// zero to take it back. For a live device. It is never a measure: it
-    /// only makes this coordinator probe the device more often, at times it
-    /// cannot predict. From [`PROBE_VERSION`].
+    /// What the calling device says of itself, for a live device; nothing
+    /// checks either, and neither is a measure. From [`PROBE_VERSION`].
     Declare {
-        /// Per mille; zero for nothing.
+        /// The availability it keeps, per mille: one of the levels a member
+        /// may ask of hosts (`itsanas_placement::TIERS`), or zero for
+        /// nothing. It only makes this coordinator probe the device more
+        /// often, at times it cannot predict.
         level: u16,
+        /// The band of time zones it is in (`itsanas_placement::Band`), or
+        /// `None` for nothing. It only orders the hosts of a member who asked
+        /// where their copies go.
+        band: Option<u8>,
     },
 
     /// What this coordinator's probes found of these devices, at most
@@ -406,6 +410,8 @@ pub struct MeasuredHost {
     pub device: DeviceId,
     /// What it declared, per mille; zero for nothing.
     pub declared: u16,
+    /// The band it said it is in.
+    pub band: Option<u8>,
     /// Probes over the coordinator's window (`directory::PROBE_DAYS`).
     pub probes: u32,
     /// Those it answered, as itself.

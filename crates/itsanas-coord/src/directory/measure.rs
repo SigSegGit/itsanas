@@ -33,10 +33,10 @@ pub(super) const MEASURE_FORMAT: u8 = 1;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct DeclaredRecord {
     pub(super) format: u8,
-    /// Per mille, never zero (zero is no row).
+    /// Per mille, or zero.
     pub(super) level: u16,
-    /// When this coordinator received it.
-    pub(super) at_unix: u64,
+    /// The band of time zones it said, or none. Neither is no row.
+    pub(super) band: Option<u8>,
 }
 
 /// One day of probes of one device.
@@ -61,6 +61,8 @@ pub(super) struct ProbeRecord {
 pub struct Measure {
     /// What the device declared, per mille; zero for nothing.
     pub declared: u16,
+    /// The band it said it is in.
+    pub band: Option<u8>,
     /// Probes over the last [`PROBE_DAYS`].
     pub probes: u32,
     /// Those the device answered, as itself.
@@ -105,35 +107,44 @@ pub(super) fn forget(txn: &WriteTransaction, key: &[u8]) -> Result<()> {
 }
 
 impl Directory {
-    /// Keep what `device` declares it keeps, per mille; zero takes it back.
-    pub fn declare(&self, device: DeviceId, level: u16, now: u64) -> Result<()> {
+    /// Keep what `device` says of itself: what it keeps, per mille (zero for
+    /// nothing), and its band. Saying nothing takes it back. Every host says
+    /// it every hour, so the same thing again is not a write.
+    pub fn declare(&self, device: DeviceId, level: u16, band: Option<u8>) -> Result<()> {
         let key = device.to_bytes();
+        let said = (level != 0 || band.is_some()).then_some(DeclaredRecord {
+            format: MEASURE_FORMAT,
+            level,
+            band,
+        });
+        if self.declaration(device)? == said {
+            return Ok(());
+        }
         let txn = self.db.begin_write()?;
         {
             let mut declared = txn.open_table(DECLARED)?;
-            if level == 0 {
-                declared.remove(key.as_slice())?;
-            } else {
-                let record = DeclaredRecord {
-                    format: MEASURE_FORMAT,
-                    level,
-                    at_unix: now,
-                };
+            if let Some(record) = said {
                 declared.insert(key.as_slice(), postcard::to_stdvec(&record)?.as_slice())?;
+            } else {
+                declared.remove(key.as_slice())?;
             }
         }
         txn.commit()?;
         Ok(())
     }
 
-    /// What `device` declared, per mille; zero for nothing.
-    pub fn declared(&self, device: DeviceId) -> Result<u16> {
+    /// What `device` said of itself, if anything.
+    fn declaration(&self, device: DeviceId) -> Result<Option<DeclaredRecord>> {
         let txn = self.db.begin_read()?;
         let declared = txn.open_table(DECLARED)?;
         Ok(declared
             .get(device.to_bytes().as_slice())?
-            .and_then(|value| read(value.value(), |row: &DeclaredRecord| row.format))
-            .map_or(0, |row| row.level))
+            .and_then(|value| read(value.value(), |row: &DeclaredRecord| row.format)))
+    }
+
+    /// What `device` declared, per mille; zero for nothing.
+    pub fn declared(&self, device: DeviceId) -> Result<u16> {
+        Ok(self.declaration(device)?.map_or(0, |row| row.level))
     }
 
     /// Count one probe of `device` on `today`, answered or not.
@@ -161,15 +172,12 @@ impl Directory {
     /// up to `today`.
     pub fn measure_of(&self, device: DeviceId, today: u32) -> Result<Measure> {
         let key = device.to_bytes();
+        let said = self.declaration(device)?;
         let txn = self.db.begin_read()?;
-        let declared = txn
-            .open_table(DECLARED)?
-            .get(key.as_slice())?
-            .and_then(|value| read(value.value(), |row: &DeclaredRecord| row.format))
-            .map_or(0, |row| row.level);
         let oldest = today.saturating_sub(PROBE_DAYS - 1);
         let mut measure = Measure {
-            declared,
+            declared: said.map_or(0, |row| row.level),
+            band: said.and_then(|row| row.band),
             ..Measure::default()
         };
         if let Some(record) = txn

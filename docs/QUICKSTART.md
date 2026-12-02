@@ -326,6 +326,17 @@ measures each host itself, hour by hour over four weeks; the hosts that meet
 the level are tried first and the others still take copies when they are
 needed, so a strict level never leaves a file with too few.
 
+**Where your copies go** is another, beside it (`copies_where = 2` in the
+config): `anywhere` (the default), `near` (machines in this one's part of the
+world first), or at least `2` or `3` parts of the world, each copy with another
+member and on another network. The world is cut into six bands of time zones,
+numbered 0 (the Pacific and the west of America), 1 (the rest of America), 2
+(the Atlantic and western Europe), 3 (eastern Europe to the Gulf), 4 (Asia) and
+5 (the far east and Oceania). A machine that offers space says the band of its
+own clock, which nothing checks; `zone = off` says nothing, and `zone = 4` says
+that one. Asking for several bands may take one or two copies more. When no
+machine is there, the copies go where they would have gone.
+
 **A machine that offers space can declare the availability it keeps**
 (`declared_availability = 99` in the config; `off`, 90, 95, 99 or 99.9; off
 by default). The declaration is not a measure: it only makes the coordinator

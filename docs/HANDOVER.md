@@ -347,7 +347,7 @@ Each of these has a test that fails if it is:
 | Concurrent edits keep both, winner chosen by a deterministic total order | A rule two devices could disagree about makes them overwrite each other forever | `the_winner_is_the_same_whichever_side_asks` |
 | A concurrent delete loses to an edit | An unexpected file costs a second; a lost edit is unrecoverable | `a_delete_racing_an_edit_never_destroys_the_edit` |
 | The network never deletes data as a punishment | Total economic failure returns a member to a local backup, nothing worse | `only_default_permits_reclaiming_...` |
-| Availability anyone else reports never reaches placement; what this device measured does. Decided by Nicolas, 2026-10-14 (it replaced "availability affects entitlement, never placement") | The decision that risks data must not depend on a number an untrusted party produced; what this node saw of a host over its own sessions, on its own clock, is not that. The coordinator's `AvailabilityRecord` is never read. Since §8 22 (e) the Wilson bound of the coordinator's own probes orders the candidates for a member's level, never `assess`, `want` or which copies count | ECONOMICS.md §3; `hours_this_node_did_not_try_are_not_counted_against_a_device`; `unknown_availability_counts_as_unreachable`; `no_floating_point_is_involved` with `the_float_guard_lists_every_module_of_the_crate`; and `red_team_no_coordinator_crate_can_reach_the_roster_builder` (2026-10-19), which fails if a coordinator crate becomes a dependency of the roster builder |
+| Availability anyone else reports never reaches placement; what this device measured does. Decided by Nicolas, 2026-10-14 (it replaced "availability affects entitlement, never placement") | The decision that risks data must not depend on a number an untrusted party produced; what this node saw of a host over its own sessions, on its own clock, is not that. The coordinator's `AvailabilityRecord` is never read. Since §8 22 (e) the Wilson bound of the coordinator's own probes and the band a host says order the candidates for a member who chose, and may ask for a copy more; they never change `assess`, `want` or which copies count | ECONOMICS.md §3; `hours_this_node_did_not_try_are_not_counted_against_a_device`; `unknown_availability_counts_as_unreachable`; `no_floating_point_is_involved` with `the_float_guard_lists_every_module_of_the_crate`; and `red_team_no_coordinator_crate_can_reach_the_roster_builder` (2026-10-19), which fails if a coordinator crate becomes a dependency of the roster builder |
 | Placement only adds copies | The one way placement could lose data is by taking a copy away, so there is exactly one removal path (next two rows) and a satisfied chunk asks for nothing | `a_satisfied_chunk_wants_nobody`; `repair_never_plans_a_deletion` |
 | A `MayEvict` mark never deletes; it is honoured only for the same account, and an owner marks at most 4096 chunks a day | A mark is permission, used only when that account's own next store hits `ACCOUNT_FULL`; a stranger or another account must not be able to empty a host, and a clock set back must not buy a fresh day | `red_team_eviction_deletes_nothing_when_the_marks_cannot_cover_the_need`; `red_team_permission_to_evict_is_refused_from_another_account_a_stranger_and_with_no_bound`; `red_team_eviction_never_takes_another_owners_chunks`; `red_team_an_owner_marks_at_most_a_days_cap_even_with_its_clock_set_back`; `red_team_a_peer_speaking_protocol_9_is_never_asked_to_evict` |
 | A release (the owner letting a host go) needs an audit passed within `LIVE_FOR`, a margin of one account and a quarter of the miss goal beyond the target, and a margin that already counts the account's own devices | Releasing on a stale record, or letting two own devices each release "the" spare copy, ends below the target. The owner stops counting the copy at once, conservatively, and releases a (chunk, host) once per `CONFIRMED_FOR` | `red_team_release_needs_an_audit_passed_within_live_for`; `release_picks_the_lowest_ranked_holder_and_only_with_margin`; `red_team_concurrent_own_devices_never_release_below_the_goal`; `red_team_release_needs_a_local_copy_and_margin_and_happens_once_per_confirmed_window` |
@@ -633,8 +633,8 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
     `scripts/sabotage/host-tier.json`. Hourly bits over four weeks cannot tell 99.9 % from
     99.99 %: one missed hour is 99.85 %, so 99.9 is "never missed" and nothing finer is offered.
     (e, first part) ✅ A declared level and probes the host cannot predict (coordinator protocol
-    3, `PROBE_VERSION`): `declared_availability = off|90|95|99|99.9` in the config, sent each
-    contact round as `Request::Declare` and kept per device (a table of its own, erased with the
+    3, `PROBE_VERSION`): `declared_availability = off|90|95|99|99.9` in the config, sent at each
+    hourly publication as `Request::Declare` and kept per device (a table of its own, erased with the
     device or the account). The serving coordinator dials hosts on its own (`server/rounds.rs`):
     gaps drawn from the OS random source around a 5 s mean, hosts picked at random among those
     offering space, heard within the presence's time to live, at a public address, weighted
@@ -652,16 +652,23 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
     lies about its counts can move a host up a member's order (not past its goal): the
     coordinator is trusted for this figure, the node only cuts a bound to what the counts
     support. Redeploy the coordinator before a release built on protocol 3.
-    **Left:** (b) where the copies are: anywhere (default), near this account's machines, at
-    least two time zones, three different ones; a host's time-zone band is not known today and
-    needs a peer message (a protocol step); (c) the balance: what a stricter choice asks against
+    (b) ✅ Where the copies go: `copies_where = anywhere|near|2|3` and Settings → Copies of your
+    files (`itsanas_placement::CopiesWhere`). Six bands of time zones; a machine that offers space
+    says the one of its system's standard offset (`zone = auto|off|0..5`, read with `jiff`) in the
+    same `Declare`, and `Measured` answers it. A preference, never a fence: hosts that bring a new
+    band come first, and a chunk already safe asks for one copy more per band missing while a host
+    can bring it (`Evaluation::band_missing`, `settled`); the copy that keeps the choice is not
+    released. Bands count apart only with another account and another network. The band is the
+    machine's own word: somebody who travels or uses a VPN is not penalised (Nicolas, 2026-11-28).
+    `red_team_one_operators_machines_are_one_place_whatever_bands_they_say`, plan
+    `scripts/sabotage/zones.json`.
+    **Left:** (c) the balance: what a stricter choice asks against
     what this account gives, and offering more space when it is short; (d) saying in Settings
     how much of the account meets the level; (e) a long record per host (a year, probed every
     quarter-hour by the coordinator and a few machines, not only when the owner dials) for
     "99.99 %: never missed in a year, at least N probes", and a three-month level for a
-    newcomer: a change to what is written to disk, so a migration (§8 17). Zones (b) come from
-    a fixed list of six bands, sent as a number, cross-checked against latency and the hours a
-    host is on, and two copies are apart only with a different band, operator and network.
+    newcomer: a change to what is written to disk, so a migration (§8 17); (g) checking a
+    band against latency and the hours a host is on, as evidence only, never a penalty.
     (f) the declaration and the level on phones (Settings → Copies of your files, the phone's
     rounds asking `Measured`), and showing a host's measured bound in Settings.
 

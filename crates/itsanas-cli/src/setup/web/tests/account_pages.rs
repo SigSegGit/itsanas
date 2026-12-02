@@ -553,9 +553,20 @@ fn the_copies_level_is_cheapest_until_chosen_and_only_a_level_offered_is_taken()
         "the level was not saved"
     );
 
-    let unmeasurable = page.api("POST", "/api/copies", "hosts=99.99");
-    assert_eq!(
-        unmeasurable.status, 400,
-        "a level nothing here measures was taken"
-    );
+    // Where they go, and what this machine says it keeps: each alone, so the
+    // level above stays.
+    for (form, shown) in [
+        ("where=2", "\"where\":\"2\""),
+        ("declared=95", "\"declared\":\"95\""),
+        ("declared=off", "\"declared\":\"off\""),
+    ] {
+        let saved = page.api("POST", "/api/copies", form);
+        assert_eq!(saved.status, 200, "{}", saved.body);
+        assert!(saved.body.contains(shown), "{}", saved.body);
+        assert!(saved.body.contains("\"hosts\":\"99\""), "{}", saved.body);
+    }
+    for form in ["hosts=99.99", "where=4", "declared=best", "where=2&hosts=x"] {
+        let refused = page.api("POST", "/api/copies", form);
+        assert_eq!(refused.status, 400, "{form} was taken");
+    }
 }

@@ -8,10 +8,12 @@
 //!
 //! What this module refuses to do:
 //!
-//! - **Read the coordinator.** Availability is what this device measured from
-//!   its own sessions, on its own clock ([`Store::uptimes`]). A coordinator
-//!   that reported every host as always on would otherwise decide where every
-//!   chunk goes.
+//! - **Read the coordinator to judge a chunk.** Availability is what this
+//!   device measured from its own sessions, on its own clock
+//!   ([`Store::uptimes`]). A coordinator that reported every host as always on
+//!   would otherwise decide when a chunk is safe. What it reports
+//!   ([`Placement::with_reported`]) orders the candidates of a member who
+//!   asked for a level or a place, and may ask for one copy more.
 //! - **Change during a round.** [`Placement::build`] reads the store once. A
 //!   host that fills up mid-round is still ranked until the next build; the
 //!   push that hit the refusal stops offering, and the next round places
@@ -42,8 +44,8 @@ use std::{
 
 use itsanas_crypto::{ChunkId, DeviceId, UserId};
 use itsanas_placement::{
-    Account, GOAL, Goal, Holding, Host, Roster, Uptime, Verdict, Want, assess, lost_after,
-    release_holder, want,
+    Account, Band, CopiesWhere, GOAL, Goal, Holding, Host, Reported, Roster, Uptime, Verdict, Want,
+    assess, lost_after, release_holder, want,
 };
 use itsanas_store::{
     Store,
@@ -98,10 +100,13 @@ pub struct Placement {
     /// The member's level for hosts' availability: the order candidates
     /// are tried in ([`itsanas_placement::HostTier`]).
     tier: itsanas_placement::HostTier,
-    /// The coordinator's lower bound for the roster's hosts it probed
-    /// ([`itsanas_placement::Observed`]): stands in for this node's own
-    /// measure where that is too short.
-    observed: itsanas_placement::Observed,
+    /// Where the member wants the copies.
+    copies_where: CopiesWhere,
+    /// The band this machine is in, for [`CopiesWhere::Near`].
+    band: Option<Band>,
+    /// What the coordinator says of the roster's hosts: its probes stand in
+    /// for this node's own measure where that is too short.
+    reported: Reported,
     now: u64,
     /// Roster order per chunk, for this round (see [`RANKING_MEMO`]).
     ranking: Mutex<HashMap<ChunkId, Vec<DeviceId>>>,
@@ -122,6 +127,18 @@ pub struct Evaluation {
     pub remote: usize,
     /// Every device whose record still counts for this chunk, sorted.
     pub holders: Vec<DeviceId>,
+    /// A host among [`Evaluation::want`] brings a band the member asked for:
+    /// the chunk may be safe without it, and waits for it all the same.
+    pub band_missing: bool,
+}
+
+impl Evaluation {
+    /// Nothing left to do for this chunk: safe, and where the member wants it
+    /// as far as the hosts of this round allow.
+    #[must_use]
+    pub const fn settled(&self) -> bool {
+        self.verdict.satisfied() && !self.band_missing
+    }
 }
 
 /// What one census page found.
@@ -215,7 +232,9 @@ impl Placement {
             owner: store.owner(),
             goal: GOAL,
             tier: itsanas_placement::HostTier::Cheapest,
-            observed: itsanas_placement::Observed::new(),
+            copies_where: CopiesWhere::Anywhere,
+            band: None,
+            reported: Reported::default(),
             now,
             ranking: Mutex::new(HashMap::new()),
             pulled: Mutex::new(BTreeSet::new()),
@@ -230,10 +249,19 @@ impl Placement {
         self
     }
 
-    /// The same placement, with the coordinator's lower bounds for its hosts.
+    /// The same placement, with the copies where the member wants them;
+    /// `band` is the one this machine is in.
     #[must_use]
-    pub fn with_observed(mut self, observed: itsanas_placement::Observed) -> Self {
-        self.observed = observed;
+    pub const fn with_place(mut self, copies_where: CopiesWhere, band: Option<Band>) -> Self {
+        self.copies_where = copies_where;
+        self.band = band;
+        self
+    }
+
+    /// The same placement, with what the coordinator says of its hosts.
+    #[must_use]
+    pub fn with_reported(mut self, reported: Reported) -> Self {
+        self.reported = reported;
         self
     }
 
@@ -340,7 +368,7 @@ impl Placement {
         let mut unreachable = 0;
         for (chunk, stamps) in &page {
             let evaluation = self.evaluate_stamps(chunk, stamps);
-            if evaluation.verdict.satisfied() {
+            if evaluation.settled() {
                 settled.push(*chunk);
             } else {
                 // Durability is a matter of time (a host comes back, the
@@ -393,13 +421,16 @@ impl Placement {
             .into_iter()
             .map(|host| host.device)
             .collect();
-        Ok(release_holder(
-            &strict,
-            &order,
-            &self.goal,
-            self.releasers,
-            self.now / 3600,
-        ))
+        Ok(
+            release_holder(&strict, &order, &self.goal, self.releasers, self.now / 3600)
+                // A copy let go and asked for again the next round is bytes for
+                // nothing, so the one that keeps the member's choice stays.
+                .filter(|leaving| {
+                    !self
+                        .copies_where
+                        .needs(&strict, leaving, &self.reported.bands)
+                }),
+        )
     }
 
     /// The roster's eligible hosts for `chunk`, best first, memoised for the
@@ -441,9 +472,23 @@ impl Placement {
             .filter(|device| !holdings.iter().any(|held| held.device == *device))
             .filter_map(|device| self.roster.get(&device).map(Self::of_host))
             .collect();
-        self.tier.order(&mut ranked, now_hour, &self.observed);
+        self.tier
+            .order(&mut ranked, now_hour, &self.reported.observed);
+        let new_bands =
+            self.copies_where
+                .order(&holdings, &mut ranked, &self.reported.bands, self.band);
         let verdict = assess(&holdings, &self.goal, now_hour);
-        let wanted = want(&holdings, &ranked, &self.goal, now_hour);
+        let mut wanted = want(&holdings, &ranked, &self.goal, now_hour);
+        // The bands asked for that safety alone does not reach: a copy more
+        // each, within the same cap.
+        let mut band_missing = false;
+        for host in &ranked[..new_bands] {
+            let asked = wanted.hosts.contains(&host.device);
+            if !asked && verdict.remote + wanted.hosts.len() < self.goal.cap {
+                wanted.hosts.push(host.device);
+            }
+            band_missing |= wanted.hosts.contains(&host.device);
+        }
         let mut holders: Vec<DeviceId> = holdings.iter().map(|held| held.device).collect();
         holders.sort_unstable();
         Evaluation {
@@ -454,6 +499,7 @@ impl Placement {
                 .filter(|held| !held.own && held.proven)
                 .count(),
             holders,
+            band_missing,
         }
     }
 

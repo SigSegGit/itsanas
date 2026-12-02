@@ -189,7 +189,7 @@ fn short_round(
         .collect();
     let mut settled = Vec::new();
     for chunk in &gained {
-        if placement.evaluate(store, chunk)?.verdict.satisfied() {
+        if placement.evaluate(store, chunk)?.settled() {
             settled.push(*chunk);
         }
     }
