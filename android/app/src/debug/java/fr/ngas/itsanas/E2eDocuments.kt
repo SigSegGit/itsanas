@@ -2,8 +2,10 @@ package fr.ngas.itsanas
 
 import android.database.Cursor
 import android.database.MatrixCursor
+import android.os.Bundle
 import android.os.CancellationSignal
 import android.os.ParcelFileDescriptor
+import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import android.provider.DocumentsContract.Root
 import android.provider.DocumentsProvider
@@ -30,6 +32,10 @@ class E2eDocuments : DocumentsProvider() {
         projection: Array<out String>?,
         sortOrder: String?,
     ): Cursor = cursor(projection).also { rows ->
+        // A folder holding `.loading` answers as one on a network that is not all here yet.
+        if (File(base, "$parentDocumentId/.loading").exists()) {
+            rows.extras = Bundle().apply { putBoolean(DocumentsContract.EXTRA_LOADING, true) }
+        }
         File(base, parentDocumentId).listFiles()?.forEach {
             row(rows, "$parentDocumentId/${it.name}", it)
         }

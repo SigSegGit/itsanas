@@ -104,13 +104,15 @@
     $('st-contribute').addEventListener('change', function () {
       $('st-contribute-fields').disabled = !this.checked;
     });
-    [['st-biometric', 'biometric'], ['st-metered', 'metered'], ['st-battery', 'battery']].forEach(function (pair) {
+    [['st-biometric', 'biometric'], ['st-metered', 'metered'], ['st-battery', 'battery'], ['st-folder-line', 'folder-line']].forEach(function (pair) {
       const box = $(pair[0]);
       box.checked = state.host[pair[1]] === 'on';
       box.addEventListener('change', function () {
         api('POST', '/api/host', { name: pair[1], value: box.checked ? 'on' : 'off' }).catch(function (e) { say(e.message); });
       });
     });
+    phoneFolders(state.host);
+    $('st-phone-folder-add').addEventListener('click', function () { folderSetting('folder-add', ''); });
     const room = Number(state.defaults.slider_max_gb) || 0;
     const slider = $('st-pledge-slider');
     function showShare() {

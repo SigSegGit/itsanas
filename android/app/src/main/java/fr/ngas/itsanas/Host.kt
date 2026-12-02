@@ -121,6 +121,10 @@ object Host {
                 "theme" -> Appearance.follow(c, value)
                 "metered" -> Vault.setContentOnMetered(c, value == "on")
                 "battery" -> Battery.ask(c, value == "on")
+                "folder-line" -> PhoneFolder.setLine(c, value == "on")
+                "folder-stop" -> PhoneFolder.stop(c, value)
+                // Here, not on a screen: it must be done whatever is drawn.
+                "removed", "account_removed" -> PhoneFolder.forget(c)
             }
         }
         events.tryEmit(name to value)
@@ -135,6 +139,8 @@ object Host {
             "metered" -> if (Vault.contentOnMetered(c)) "on" else "off"
             "battery" -> if (Battery.unlimited(c)) "on" else "off"
             "theme" -> Appearance.word()
+            "folders" -> PhoneFolder.json(c)
+            "folder-line" -> if (PhoneFolder.lineOn(c)) "on" else "off"
             else -> null
         }
     }

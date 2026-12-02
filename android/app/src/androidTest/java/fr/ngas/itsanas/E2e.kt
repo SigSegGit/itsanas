@@ -118,6 +118,7 @@ object E2e {
         File(context.cacheDir, "opened").deleteRecursively()
         runCatching { Vault.forget(context) }
         runCatching { Biometric.disable(context) }
+        runCatching { PhoneFolder.forget(context) }
         // The launch-time question about a newer release would put a dialog over the page.
         context.getSharedPreferences("updates", android.content.Context.MODE_PRIVATE)
             .edit().putLong("asked", System.currentTimeMillis()).commit()

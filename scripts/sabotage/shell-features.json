@@ -67,6 +67,21 @@
       "file": "crates/itsanas-cli/src/setup/web/state.rs",
       "live": "quote(&ctx.backends.fixed_coordinator.as_ref().map_or_else(",
       "dead": "quote(&None::<&(String, Option<String>)>.map_or_else("
+    },
+    "phone folders: a computer takes them": {
+      "file": "crates/itsanas-cli/src/setup/web/settings_actions.rs",
+      "live": "        if let Some(refusal) = Features::refuse(features.phone_folders, FOLDERS) {\n            return refusal;\n        }\n",
+      "dead": ""
+    },
+    "phone folders: Stop names none": {
+      "file": "crates/itsanas-cli/src/setup/web/settings_actions.rs",
+      "live": "ctx.backends.host.event(name, id);",
+      "dead": "ctx.backends.host.event(name, \"\");"
+    },
+    "phone folders: the page is given no list": {
+      "file": "crates/itsanas-cli/src/setup/web/state.rs",
+      "live": "\"battery\", \"folders\", \"folder-line\"]",
+      "dead": "\"battery\", \"folder-line\"]"
     }
   }
 }

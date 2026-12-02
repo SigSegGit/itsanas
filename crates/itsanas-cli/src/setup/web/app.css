@@ -389,3 +389,6 @@ details.group > summary .group-help { display: block; color: var(--muted); font-
 details.group[open] > summary { border-bottom: 1px solid var(--line); }
 details.group > .card { border: none; border-radius: 0; margin: 0; border-bottom: 1px solid var(--line); }
 details.group > .card:last-child { border-bottom: none; border-radius: 0 0 12px 12px; }
+#st-phone-folders { list-style: none; padding: 0; }
+#st-phone-folders li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 0; }
+#st-phone-folders span { min-width: 0; overflow-wrap: anywhere; }

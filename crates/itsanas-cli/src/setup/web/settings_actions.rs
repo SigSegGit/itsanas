@@ -12,6 +12,9 @@ use super::{
 };
 use crate::{failure::Failure, node::Node};
 
+/// What a shell without [`Features::phone_folders`] is told it lacks.
+const FOLDERS: &str = "folder sent by itself";
+
 /// A setting only the shell can keep (the fingerprint, mobile data): the page
 /// says it, the shell is told. Refused where the shell has no such thing.
 pub(super) fn host_setting(ctx: &Context, request: &Request) -> Response {
@@ -28,6 +31,18 @@ pub(super) fn host_setting(ctx: &Context, request: &Request) -> Response {
         ctx.backends.host.event("update", "check");
         return ok_json(object(&[("name", quote("update"))]));
     }
+    // Folders: the shell opens the system's picker, or stops one it named.
+    if let Some(name @ ("folder-add" | "folder-stop")) = field(&form, "name") {
+        if let Some(refusal) = Features::refuse(features.phone_folders, FOLDERS) {
+            return refusal;
+        }
+        let id = field(&form, "value").unwrap_or_default();
+        if name == "folder-stop" && id.is_empty() {
+            return Response::refuse(400, "which folder to stop");
+        }
+        ctx.backends.host.event(name, id);
+        return ok_json(object(&[("name", quote(name))]));
+    }
     let (name, enabled, what) = match field(&form, "name") {
         Some("biometric") => (
             "biometric",
@@ -39,6 +54,7 @@ pub(super) fn host_setting(ctx: &Context, request: &Request) -> Response {
         // buckets put an app not opened for hours in RARE, where its worker
         // runs a few times a day): the shell asks the system to let it off.
         Some("battery") => ("battery", features.metered, "choice about battery limits"),
+        Some("folder-line") => ("folder-line", features.phone_folders, FOLDERS),
         _ => return Response::refuse(400, "no such setting"),
     };
     if let Some(refusal) = Features::refuse(enabled, what) {

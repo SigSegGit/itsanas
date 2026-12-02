@@ -154,21 +154,29 @@ internal fun Files(shared: List<Uri>, onSettings: () -> Unit, complain: (String)
         }
     }
 
-    var folderName by remember { mutableStateOf(PhoneFolder.name(context)) }
+    var folderLine by remember { mutableStateOf(PhoneFolder.line(context)) }
     val folderPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocumentTree()
     ) { tree ->
         if (tree == null) return@rememberLauncherForActivityResult
-        PhoneFolder.choose(context, tree)
-        folderName = PhoneFolder.name(context)
         scope.launch {
             busy = true
             try {
-                PhoneFolder.sync(context)
+                val name = PhoneFolder.choose(context, tree)
+                folderLine = PhoneFolder.line(context)
+                // Said once, and gone: the list of the folders is in Settings.
+                scope.launch { snackbar.showSnackbar(context.getString(R.string.phone_folder_on, name)) }
+                try {
+                    PhoneFolder.sync(context)
+                } catch (error: Exception) {
+                    if (error is kotlinx.coroutines.CancellationException) throw error
+                    complain(error.message ?: "could not read that folder")
+                }
                 refresh()
                 syncOnce()
-            } catch (error: Throwable) {
-                complain(error.message ?: "could not read that folder")
+            } catch (error: Exception) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                complain(error.message ?: "could not read the account")
             } finally {
                 busy = false
             }
@@ -237,22 +245,12 @@ internal fun Files(shared: List<Uri>, onSettings: () -> Unit, complain: (String)
                     )
                 }
             }
-            folderName?.let {
-                Row(
+            folderLine?.let {
+                Text(
+                    stringResource(R.string.phone_folder_line, it),
                     Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("phone-folder-line"),
-                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                ) {
-                    Text(stringResource(R.string.phone_folder_on, it), Modifier.weight(1f))
-                    TextButton(
-                        {
-                            PhoneFolder.stop(context)
-                            folderName = null
-                        },
-                        Modifier.testTag("phone-folder-stop"),
-                    ) {
-                        Text(stringResource(R.string.phone_folder_stop))
-                    }
-                }
+                    style = MaterialTheme.typography.labelSmall,
+                )
             }
             status?.silentFor?.let {
                 Surface(color = MaterialTheme.colorScheme.tertiaryContainer) {
