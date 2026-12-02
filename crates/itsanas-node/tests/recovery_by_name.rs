@@ -73,9 +73,8 @@ fn red_team_a_wrong_name_and_a_wrong_passphrase_read_the_same() {
         );
 
         // What one Argon2id run costs on this machine: the difference a client
-        // that skipped it for an unknown name would show. The quickest of three
-        // of each, so a scheduler's hiccup does not decide.
-        let kdf = {
+        // that skipped it for an unknown name would show.
+        let one_run = || {
             let sealed = itsanas_crypto::Keystore::lock(
                 PASSPHRASE,
                 "a label",
@@ -91,9 +90,11 @@ fn red_team_a_wrong_name_and_a_wrong_passphrase_read_the_same() {
         // `ESCROW_ATTEMPTS`, five, and one opened above): a slow stretch of a
         // shared runner (a macOS one put 140 ms between two blocks of three
         // taken one after the other) then falls on both alike.
+        let mut kdf = std::time::Duration::MAX;
         let (mut wrong_passphrase, mut wrong_name) = (None, None);
         let (mut slow, mut fast) = (std::time::Duration::MAX, std::time::Duration::MAX);
         for _ in 0..4 {
+            kdf = kdf.min(one_run());
             let (said, took) = attempt("alice", "not the passphrase");
             wrong_passphrase.get_or_insert(said);
             slow = slow.min(took);
@@ -105,8 +106,10 @@ fn red_team_a_wrong_name_and_a_wrong_passphrase_read_the_same() {
             wrong_name, wrong_passphrase,
             "a wrong name and a wrong passphrase read differently: whoever types names learns which exist"
         );
+        // A skipped run shows as a whole `kdf`. Two shared runners put 0.55 and
+        // 0.58 of one between two equal answers, so half of it was too close.
         assert!(
-            fast + kdf / 2 >= slow,
+            fast + kdf * 3 / 4 >= slow,
             "a wrong name failed in {fast:?} and a wrong passphrase in {slow:?}, an Argon2id run ({kdf:?}) apart: the time says which"
         );
     });

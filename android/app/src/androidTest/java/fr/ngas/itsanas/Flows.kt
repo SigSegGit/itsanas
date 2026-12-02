@@ -157,7 +157,7 @@ object Flows {
             )
         }
         E2e.waitFor("Close on the final check is not there") { E2e.visible("#finish") }
-        E2e.tapId("finish")
+        E2e.tapBehindConfirm("finish")
         waitTag(compose, "files-add", "the file list never opened after setup, so the account is unusable", 90)
         return Made(name, ask.phrase)
     }

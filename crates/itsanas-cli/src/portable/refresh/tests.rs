@@ -168,6 +168,29 @@ fn a_copy_in_use_is_said_and_left() {
         drop(window);
         assert_eq!(state(), State::Behind(Some(version("0.1.1"))));
     }
+
+    // Linux refuses to write a program that runs: a real one stands in here.
+    #[cfg(target_os = "linux")]
+    if let Some(target) = crate::update::this_target() {
+        let program = used.join("bin").join(format!("itsanas-{target}"));
+        std::fs::copy("/bin/sleep", &program).expect("a program");
+        // Another test's child may still hold the copy open for writing.
+        let mut window = (0..50)
+            .find_map(|_| {
+                let started = std::process::Command::new(&program).arg("60").spawn();
+                if started.is_err() {
+                    std::thread::sleep(std::time::Duration::from_millis(100));
+                }
+                started.ok()
+            })
+            .expect("started");
+        let state = || state_of(&used, version("0.2.0"), None);
+        let waiting = state();
+        window.kill().expect("stopped");
+        window.wait().expect("ended");
+        assert_eq!(waiting, State::InUse, "replaced under a waiting window");
+        assert_eq!(state(), State::Behind(Some(version("0.1.1"))));
+    }
 }
 
 /// A HOSTILE KEY again: a link where the update writes or reads is refused,

@@ -49,7 +49,7 @@ class LogoutTest {
         assertFalse("Remove is enabled before the name was typed", E2e.enabled("#st-remove-go"))
         E2e.typeInto("st-remove-name", made.name)
         E2e.waitFor("typing the name did not enable Remove") { E2e.enabled("#st-remove-go") }
-        E2e.tapId("st-remove-go")
+        E2e.tapBehindConfirm("st-remove-go")
         E2e.waitFor("removing the account did not bring the first screen back") { E2e.onSection("welcome") }
         assertFalse("the node is still on the phone after Remove", Native.exists(home))
     }
@@ -59,7 +59,7 @@ class LogoutTest {
         val made = Flows.createAccount(compose, Flows.freshName())
         removeHere()
         E2e.waitFor("Remove is not enabled for an account with nothing held only here") { E2e.enabled("#st-remove-go") }
-        E2e.tapId("st-remove-go")
+        E2e.tapBehindConfirm("st-remove-go")
         E2e.waitFor("removing the account did not bring the first screen back") { E2e.onSection("welcome") }
         assertFalse("the node is still on the phone after Remove", Native.exists(home))
 
@@ -82,7 +82,7 @@ class LogoutTest {
         Flows.typePassphrase(compose, Flows.OTHER_PASSPHRASE)
         Flows.click(compose, "secret-continue")
         E2e.waitFor("setup did not finish after logging in from the words", 240) { E2e.onSection("final") }
-        E2e.tapId("finish")
+        E2e.tapBehindConfirm("finish")
         Flows.waitTag(compose, "files-add", "the account did not open after logging in again", 90)
     }
 
@@ -91,7 +91,7 @@ class LogoutTest {
         val made = Flows.createAccount(compose, Flows.freshName())
         removeHere()
         E2e.waitFor("Remove is not enabled") { E2e.enabled("#st-remove-go") }
-        E2e.tapId("st-remove-go")
+        E2e.tapBehindConfirm("st-remove-go")
         E2e.waitFor("removing the account did not bring the first screen back") { E2e.onSection("welcome") }
 
         // A name nobody has: the page says so and will not go on without a tick.
