@@ -260,7 +260,7 @@
     'for your files.': '用于你的文件。',
     'The size of your files is not known yet.': '你的文件大小尚不清楚。',
     'Waiting for the passphrase windows…': '正在等待密码短语窗口…',
-    'The key is ready. Unplug it safely before taking it out.': 'U 盘已准备就绪。请先安全弹出再拔下。',
+    'The key is ready, without your files yet: they come the first time you start it, on any computer with the network. Unplug it safely before taking it out.': 'U 盘已准备就绪，但还没有您的文件：在任何联网的电脑上首次启动时，文件才会传入。请先安全弹出再拔下。',
     'The copy stopped:': '复制已停止：',
     'The network cannot be asked right now. A new account is made only once the network says this username is free.': '暂时无法查询网络。只有在网络确认此用户名可用后，才会创建新账户。',
     'Continue with this name': '继续使用此名称',

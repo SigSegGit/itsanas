@@ -247,6 +247,9 @@ fn copy_steps(
         return Err(CliError::Usage(format!("{error}; {after}")));
     }
 
+    // Looks only: the key works without its name on its folder.
+    let _ = portable::dress(&root, Some(&config.username));
+
     status.step("enrolling", "enrolling the key with the coordinator");
     let enrolled = match &node.config.coordinator {
         None => "No coordinator is set, so it finds your other machines on the same network \
@@ -262,14 +265,15 @@ fn copy_steps(
     };
 
     Ok(format!(
-        "The key is ready, in {root}, with its own device {device}.\n\
+        "The key is ready, in {root}, with its own device {device}. Your files are not on it \
+         yet: they come the first time you start it.\n\
          {enrolled}.\n\
          {places_said}.\n\
          {made}.\n\
          {counted}.\n\
          To use it: on Windows double-click ITSaNAS.cmd; on a Mac double-click \
-         itsanas.command; on Linux run `sh itsanas.sh`. It asks the key's passphrase, not this \
-         machine's, and your files appear in {folder}.\n\
+         itsanas.command; on Linux run `sh itsanas.sh`. It asks the key's passphrase, then \
+         your files arrive in {folder}: leave its window open until they are there.\n\
          Whoever has this key and its passphrase has your account: removing it from your \
          devices does not lock them out. Keep it like a house key.",
         root = root.display(),

@@ -174,7 +174,7 @@
     $('st-usb-run').hidden = true;
     $('st-usb-step').textContent = '';
     if (progress && progress.done && !progress.error) {
-      $('st-usb-said').textContent = t('The key is ready. Unplug it safely before taking it out.');
+      $('st-usb-said').textContent = t('The key is ready, without your files yet: they come the first time you start it, on any computer with the network. Unplug it safely before taking it out.');
       $('st-usb-detail').textContent = said(progress.said);
     } else if (progress && progress.error) {
       $('st-usb-said').textContent = t('The copy stopped:') + ' ' + said(progress.error);

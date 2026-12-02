@@ -385,8 +385,8 @@ window.I18N = {
       'La taille de vos fichiers n’est pas encore connue.',
     'Waiting for the passphrase windows…':
       'En attente des fenêtres de phrase de passe…',
-    'The key is ready. Unplug it safely before taking it out.':
-      'La clé est prête. Éjectez-la proprement avant de la retirer.',
+    'The key is ready, without your files yet: they come the first time you start it, on any computer with the network. Unplug it safely before taking it out.':
+      'La clé est prête, sans vos fichiers pour l’instant : ils arrivent au premier démarrage, sur n’importe quel ordinateur connecté. Éjectez-la proprement avant de la retirer.',
     'The copy stopped:':
       'La copie s’est arrêtée :',
     'The network cannot be asked right now. A new account is made only once the network says this username is free.':

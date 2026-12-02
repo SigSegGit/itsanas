@@ -3,10 +3,8 @@
 //!
 //! What it is, said in its own README so nobody has to guess:
 //!
-//! - **One program, for one system.** The copy is this very binary; a drive
-//!   carried between Windows and a Mac opens only on the kind of machine that
-//!   made it. A second system's copy goes in by running its own `itsanas
-//!   portable` on the same drive, beside the first.
+//! - **Every system's program.** The signed release's, so a drive carried
+//!   between Windows and a Mac opens on both; offline, this system's only.
 //! - **Explicit, not detected.** The launcher passes `--home` next to itself.
 //!   Nothing in the program looks for a marker beside its own file to change
 //!   where its keys are: a rule like that redirects an installed copy too.
@@ -20,7 +18,11 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::error::{CliError, Result};
+use crate::{
+    config::Config,
+    error::{CliError, Result},
+    node::Node,
+};
 
 /// The directory made on the drive.
 pub const DIR: &str = "ITSaNAS";
@@ -102,6 +104,15 @@ fn replace(
     path: &Path,
     write: impl FnOnce(&mut std::fs::File) -> std::io::Result<()>,
 ) -> Result<()> {
+    replace_with(path, &mut std::fs::OpenOptions::new(), write)
+}
+
+/// [`replace`], with how the new file is opened (its attributes on Windows).
+fn replace_with(
+    path: &Path,
+    options: &mut std::fs::OpenOptions,
+    write: impl FnOnce(&mut std::fs::File) -> std::io::Result<()>,
+) -> Result<()> {
     let name = path
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())
@@ -110,7 +121,7 @@ fn replace(
     // A leftover of a run that stopped here. Removing a link removes the
     // link, never what it points at.
     let _ = std::fs::remove_file(&staging);
-    let written = std::fs::OpenOptions::new()
+    let written = options
         .write(true)
         .create_new(true)
         .open(&staging)
@@ -148,6 +159,10 @@ fn readme() -> String {
      runs it in that window: closing the window stops it. With arguments it runs\r\n\
      that command, e.g. `sh itsanas.command status`.\r\n\
      \r\n\
+     Your files are not on this drive until you start it: the first start, with\r\n\
+     the network, brings them into the Fichiers folder. Leave the window open\r\n\
+     until they are there. Two accounts on one drive can run at the same time.\r\n\
+     \r\n\
      Your keys live in the home folder next to it, sealed by your passphrase.\r\n\
      Whoever finds this drive can try passphrases offline for as long as they\r\n\
      like: use a long one, and keep your 24 words away from the drive.\r\n\
@@ -160,17 +175,30 @@ fn readme() -> String {
 /// The Windows launcher. No parenthesised block: a `)` in an argument
 /// would end it. With no arguments: the account on the key, run in this
 /// window (`daemon`, which asks its passphrase here), or `setup` when the key
-/// holds none yet.
+/// holds none yet. Double-clicked, the window closes with the program, so an
+/// error would be gone before it is read: it waits for a key. Code 75
+/// ([`RESTART_EXIT`](crate::lifecycle::RESTART_EXIT)) asks for another start.
 const CMD: &str = "@echo off\r\n\
     if \"%~1\"==\"\" goto plain\r\n\
     \"%~dp0bin\\itsanas-x86_64-pc-windows-msvc.exe\" --home \"%~dp0home\" %*\r\n\
     exit /b %errorlevel%\r\n\
     :plain\r\n\
+    setlocal\r\n\
+    title ITSaNAS - \"%~dp0\"\r\n\
+    :again\r\n\
     if exist \"%~dp0home\\keystore.bin\" goto account\r\n\
     \"%~dp0bin\\itsanas-x86_64-pc-windows-msvc.exe\" --home \"%~dp0home\" setup\r\n\
-    exit /b %errorlevel%\r\n\
+    goto ended\r\n\
     :account\r\n\
-    \"%~dp0bin\\itsanas-x86_64-pc-windows-msvc.exe\" --home \"%~dp0home\" daemon\r\n";
+    \"%~dp0bin\\itsanas-x86_64-pc-windows-msvc.exe\" --home \"%~dp0home\" daemon\r\n\
+    :ended\r\n\
+    set ended=%errorlevel%\r\n\
+    if \"%ended%\"==\"0\" exit /b 0\r\n\
+    if \"%ended%\"==\"75\" goto again\r\n\
+    echo.\r\n\
+    echo ITSaNAS stopped: the reason is above. Double-click ITSaNAS.cmd to start it again.\r\n\
+    pause\r\n\
+    exit /b %ended%\r\n";
 
 /// The Mac and Linux launcher (`itsanas.command`, double-clicked in the
 /// Finder, and `itsanas.sh`): picks this computer's program. A key mounted
@@ -194,10 +222,22 @@ if [ ! -x "$exe" ]; then
   tmp=$(mktemp -d "${TMPDIR:-/tmp}/itsanas-portable.XXXXXX") || exit 1
   cp "$exe" "$tmp/$b" && chmod 700 "$tmp/$b" && exe="$tmp/$b" || exit 1
 fi
-if [ $# -eq 0 ]; then
-  if [ -f "$here/home/keystore.bin" ]; then set -- daemon; else set -- setup; fi
+[ $# -eq 0 ] || exec "$exe" --home "$here/home" "$@"
+# Ctrl-C stops the program, which takes a moment: wait for it, then end.
+trap : INT
+while :; do
+  if [ -f "$here/home/keystore.bin" ]; then run=daemon; else run=setup; fi
+  "$exe" --home "$here/home" $run
+  ended=$?
+  # 75 asks for another start: an update was installed.
+  [ $ended -eq 75 ] || break
+done
+if [ $ended -ne 0 ]; then
+  echo; echo "ITSaNAS stopped: the reason is above."
+  # Double-clicked, the window may close with the program.
+  if [ -t 0 ]; then printf 'Press Enter to close. '; read -r _; fi
 fi
-exec "$exe" --home "$here/home" "$@"
+exit $ended
 "#;
 
 /// The launchers, by name.
@@ -206,6 +246,77 @@ const LAUNCHERS: [(&str, &str); 3] = [
     ("itsanas.command", SH),
     ("itsanas.sh", SH),
 ];
+
+/// The icon of the folder on the drive, beside the launchers.
+const ICON: (&str, &[u8]) = (
+    "itsanas.ico",
+    include_bytes!("../../../docs/assets/itsanas.ico"),
+);
+
+/// The file Explorer reads a folder's icon and shown name from.
+const FOLDER_LOOK: &str = "desktop.ini";
+
+/// What Explorer shows for the folder: the icon, and the account's name when
+/// one is on the drive. A name the directory would not accept is left out: it
+/// is read from the drive, and a line break in it would add lines here.
+fn folder_look(username: Option<&str>) -> String {
+    let name = username
+        .filter(|name| itsanas_coord::directory::validate_username(name).is_ok())
+        .map_or_else(|| "ITSaNAS".to_owned(), |name| format!("ITSaNAS {name}"));
+    format!(
+        "[.ShellClassInfo]\r\nIconResource={},0\r\nLocalizedResourceName={name}\r\n",
+        ICON.0
+    )
+}
+
+/// Whose account is in the home on the drive, if one is. Read from a drive
+/// that may be hostile: a link (to `/dev/zero`, to a pipe) or a file larger
+/// than any configuration is not opened.
+fn account_in(home: &Path) -> Option<String> {
+    const MAX_CONFIG: u64 = 1024 * 1024;
+    let config = Node::config_path(home);
+    let meta = std::fs::symlink_metadata(&config).ok()?;
+    if !Node::exists(home) || !meta.is_file() || is_reparse(&meta) || meta.len() > MAX_CONFIG {
+        return None;
+    }
+    Config::load(&config).ok().map(|config| config.username)
+}
+
+/// Give the folder its icon and its account's name. A `.cmd` file cannot
+/// carry an icon, and a shortcut names a drive letter that changes from one
+/// computer to the next; a folder's is read from inside it.
+///
+/// # Errors
+///
+/// A link at one of the names, or the disk.
+pub(crate) fn dress(root: &Path, username: Option<&str>) -> Result<()> {
+    no_link(root)?;
+    no_link(&root.join(ICON.0))?;
+    no_link(&root.join(FOLDER_LOOK))?;
+    replace(&root.join(ICON.0), |file| {
+        std::io::Write::write_all(file, ICON.1)
+    })?;
+    let mut options = std::fs::OpenOptions::new();
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt as _;
+        const HIDDEN_AND_SYSTEM: u32 = 0x2 | 0x4;
+        options.attributes(HIDDEN_AND_SYSTEM);
+    }
+    replace_with(&root.join(FOLDER_LOOK), &mut options, |file| {
+        std::io::Write::write_all(file, folder_look(username).as_bytes())
+    })?;
+    // Explorer reads `desktop.ini` only in a folder marked read-only, which
+    // on a folder means this and stops no write in it. Looks only: a drive
+    // that keeps no attributes still has its copy.
+    #[cfg(windows)]
+    {
+        let mut permissions = std::fs::metadata(root).map_err(io(root))?.permissions();
+        permissions.set_readonly(true);
+        let _ = std::fs::set_permissions(root, permissions);
+    }
+    Ok(())
+}
 
 /// Make (or refresh) the portable copy in `dir`, with the programs of every
 /// system of this version's signed release; what to tell the person.
@@ -250,7 +361,7 @@ pub(crate) fn make_with(
     for name in LAUNCHERS
         .iter()
         .map(|(name, _)| *name)
-        .chain(["README.txt"])
+        .chain(["README.txt", ICON.0, FOLDER_LOOK])
     {
         no_link(&root.join(name))?;
     }
@@ -311,6 +422,7 @@ pub(crate) fn make_with(
         })?;
     }
     replace_text(&root.join("README.txt"), &readme())?;
+    dress(&root, account_in(&home).as_deref())?;
 
     let mut said = format!(
         "portable copy written to {} for {systems}: ITSaNAS.cmd on Windows, itsanas.command on \
@@ -447,11 +559,111 @@ mod tests {
         std::fs::write(home.join("keystore.bin"), b"sealed").expect("account");
         assert!(launched().ends_with("/home daemon"), "{}", launched());
 
+        // Asked to restart (an update was installed), it starts again; on an
+        // error it says so and keeps the program's code.
+        let twice = concat!(
+            "#!/bin/sh\n",
+            "n=$(cat \"$2/runs\" 2>/dev/null)\n",
+            "echo \"${n}x\" > \"$2/runs\"\n",
+            "[ -n \"$n\" ] && exit 3\n",
+            "exit 75\n",
+        );
+        for program in std::fs::read_dir(root.join("bin")).expect("bin").flatten() {
+            std::fs::write(program.path(), twice).expect("program");
+        }
+        let output = std::process::Command::new("sh")
+            .arg(root.join("itsanas.sh"))
+            .output()
+            .expect("sh");
+        let runs = std::fs::read_to_string(home.join("runs")).expect("runs");
+        assert_eq!(runs.trim(), "xx", "an update's restart was not started");
+        assert_eq!(output.status.code(), Some(3));
+        assert!(
+            String::from_utf8_lossy(&output.stdout).contains("the reason is above"),
+            "an error closes the window unsaid"
+        );
+
         assert!(
             CMD.contains("if exist \"%~dp0home\\keystore.bin\" goto account")
                 && CMD.contains("--home \"%~dp0home\" daemon"),
             "{CMD}"
         );
+    }
+
+    /// Double-clicked, `ITSaNAS.cmd` keeps its window when the program fails,
+    /// whose reason would otherwise go with it; given a command, it never
+    /// waits, so a script is not stuck. Run for real, with a system program
+    /// that refuses the arguments as the stand-in.
+    #[cfg(windows)]
+    #[test]
+    fn the_windows_launcher_keeps_its_window_on_an_error() {
+        let drive = tempfile::tempdir().expect("drive");
+        make_with(drive.path(), |bin| {
+            std::fs::create_dir_all(bin).expect("bin");
+            let system = std::env::var("SystemRoot").expect("SystemRoot");
+            std::fs::copy(
+                Path::new(&system).join("System32").join("where.exe"),
+                bin.join(RELEASE[2]),
+            )
+            .expect("program");
+            Ok(vec![RELEASE[2].to_owned()])
+        })
+        .expect("made");
+        let run = |args: &[&str]| {
+            let output = std::process::Command::new(drive.path().join(DIR).join("ITSaNAS.cmd"))
+                .args(args)
+                .output()
+                .expect("cmd");
+            let said = String::from_utf8_lossy(&output.stdout).into_owned();
+            (output.status.code(), said.contains("the reason is above"))
+        };
+        assert_eq!(run(&[]), (Some(2), true), "the window closes on an error");
+        assert_eq!(run(&["status"]), (Some(2), false), "a command waits");
+    }
+
+    /// Both launchers start the program again on the code it asks that with.
+    #[test]
+    fn the_launchers_restart_on_the_programs_own_code() {
+        let code = crate::lifecycle::RESTART_EXIT;
+        assert!(CMD.contains(&format!("==\"{code}\" goto again")), "{CMD}");
+        assert!(SH.contains(&format!("-eq {code} ] || break")), "{SH}");
+    }
+
+    /// The folder on the drive shows the icon and whose account it is, and
+    /// nothing a hostile drive calls its account adds a line (an icon on a
+    /// server makes Windows log in to it).
+    #[test]
+    fn red_team_the_folder_shows_its_account_and_nothing_a_drive_adds() {
+        let drive = tempfile::tempdir().expect("drive");
+        make_with(drive.path(), served).expect("made");
+        let root = drive.path().join(DIR);
+        let look = || std::fs::read_to_string(root.join(FOLDER_LOOK)).expect("desktop.ini");
+        assert!(look().contains("LocalizedResourceName=ITSaNAS\r\n"));
+        assert!(look().contains("IconResource=itsanas.ico,0"));
+        assert_eq!(std::fs::read(root.join(ICON.0)).expect("icon"), ICON.1);
+
+        // Made again once an account is there: its name, unless what the drive
+        // gives as its configuration is no configuration.
+        let home = root.join("home");
+        Node::create(&home, "a passphrase", "camille").expect("account");
+        make_with(drive.path(), served).expect("refreshed");
+        assert!(look().contains("LocalizedResourceName=ITSaNAS camille\r\n"));
+        let config = Node::config_path(&home);
+        let mut huge = std::fs::read(&config).expect("config");
+        huge.resize(2 * 1024 * 1024, b'\n');
+        std::fs::write(&config, huge).expect("config");
+        assert_eq!(account_in(&home), None, "a config of any size is read");
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::MetadataExt as _;
+            let attributes = |path: &Path| std::fs::metadata(path).expect("meta").file_attributes();
+            assert_eq!(attributes(&root) & 0x1, 0x1, "Explorer ignores desktop.ini");
+            assert_eq!(attributes(&root.join(FOLDER_LOOK)) & 0x6, 0x6);
+        }
+
+        let hostile = "x\r\nIconResource=\\\\evil.example\\a.ico";
+        dress(&root, Some(hostile)).expect("dressed");
+        assert!(!look().contains("evil"), "{}", look());
     }
 
     /// A HOSTILE KEY: a link planted on it, where the copy writes, would
@@ -468,6 +680,8 @@ mod tests {
             ("ITSaNAS/README.txt", true),
             ("ITSaNAS/itsanas.sh", true),
             ("ITSaNAS/ITSaNAS.cmd", true),
+            ("ITSaNAS/itsanas.ico", true),
+            ("ITSaNAS/desktop.ini", true),
             ("ITSaNAS/home", false),
             ("ITSaNAS/home/portable", true),
             ("ITSaNAS/bin", false),

@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-02 — 1862 test functions across 49 binaries, 21 of them
-`#[ignore]`d, plus 2 doctests. 762 are red-team tests.**
+**Last updated: 2026-12-02 — 1866 test functions across 49 binaries, 21 of them
+`#[ignore]`d, plus 2 doctests. 763 are red-team tests.**
 
-**1746 of the 1862 tests have an entry of their own on this page** — an *entry*,
+**1750 of the 1866 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -182,7 +182,7 @@ guarantee and is not one.
 | `itsanas-folder` integration (`tests/folder.rs`) | 29 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 8 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 411 |
+| `itsanas-cli` unit | 415 |
 | `itsanas-android` unit | 26 |
 | `itsanas-ios` unit | 23 |
 | `itsanas-drive` unit | 23 |
@@ -228,7 +228,7 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
 | `peers-sync` | two nodes over sockets, logs and convergence | 59 |
 | `local-store` | the index, packs, folders, the virtual drive, crash | 79 |
-| `local-control` | setup, secrets, the control socket, the daemon, updates | 250 |
+| `local-control` | setup, secrets, the control socket, the daemon, updates | 251 |
 
 Every automated test in ITSaNAS is listed here with the property it establishes.
 The rule this project holds itself to: **if you cannot state in one sentence
@@ -1402,7 +1402,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 
 ---
 
-# `itsanas-cli` — unit tests (411)
+# `itsanas-cli` — unit tests (415)
 
 ## `email` — the `itsanas email` command (1)
 
@@ -1738,7 +1738,7 @@ an export or a restore is asked through `<home>/job` and answered in
 | `macos_lists_its_volumes_never_the_system_a_disk_image_or_a_snapshot` | From a real-looking `mount`: the writable volumes under `/Volumes/` (a space in the name kept) are listed with their format; the system volume (`/`), the Data and VM volumes, a read-only disk image and the `nobrowse` Time Machine snapshots are not. |
 | **`red_team_a_network_share_under_mnt_is_never_listed_as_a_key`** | `nas:/x /mnt/nas nfs4` lists nothing, nor do `nfs`, `cifs`, `smb3`, `fuse.sshfs`, `fuse.rclone`, `9p`, `davfs` or `ceph` under `/mnt`: the account's master would land on somebody else's machine. `ext4`, `vfat`, `exfat`, `ntfs3`, `fuseblk`, `btrfs` and `xfs` are listed. Sabotaged (the allow-list off): red. |
 
-## `portable` — a copy of the program for every system, keeping its home on the drive (5)
+## `portable` — a copy of the program for every system, keeping its home on the drive (8)
 
 `crates/itsanas-cli/src/portable.rs`.
 
@@ -1747,8 +1747,11 @@ an export or a restore is asked through `<home>/job` and answered in
 | **`red_team_a_portable_copy_starts_on_every_system_and_hosts_nobody`** | `itsanas portable DIR` writes `DIR/ITSaNAS/` with the five signed release programs in `bin/` (each checked against the signed manifest), the three launchers (`ITSaNAS.cmd`, `itsanas.command`, `itsanas.sh`) that pick the program by OS and architecture and pass `--home` next to themselves, `README.txt` and a client-only `home/portable`. A program that does not match the manifest is not written. |
 | `without_the_release_the_copy_says_it_serves_this_system_only` | Offline or from a source build, the copy holds only this system's program and its README and the command output say it serves this system only. |
 | `a_portable_copy_needs_a_full_path` | A relative destination is refused, so the copy does not land wherever the launcher happens to run. |
-| `the_launcher_runs_the_account_on_the_key_or_opens_setup` | `itsanas.sh`, run for real through `sh` with a stand-in program that prints its arguments: with no arguments it runs `--home <key>/home setup` on an empty key and `daemon` once `home/keystore.bin` is there, so a double-click shows the account's sync in its window; `ITSaNAS.cmd` has the same branch. Sabotaged (always setup): red. |
-| **`red_team_a_portable_copy_never_writes_through_a_link_on_the_key`** | A link planted at each name the copy writes -- `ITSaNAS`, `README.txt`, `itsanas.sh`, `ITSaNAS.cmd`, `home`, `home/portable`, `bin`, a `bin/*.part` -- pointing at a victim's file or folder: `make_with` is refused each time, the victim's file is unchanged and not made executable, and nothing lands in the victim's folder. Sabotaged (`no_link` off): red. |
+| `the_launcher_runs_the_account_on_the_key_or_opens_setup` | `itsanas.sh`, run for real through `sh` with a stand-in program that prints its arguments: with no arguments it runs `--home <key>/home setup` on an empty key and `daemon` once `home/keystore.bin` is there, so a double-click shows the account's sync in its window; `ITSaNAS.cmd` has the same branch. A program ending with 75 (an update was installed) is started again; any other failure is said and its code kept. Sabotaged (always setup): red. |
+| `the_launchers_restart_on_the_programs_own_code` | `ITSaNAS.cmd` and `itsanas.sh` both start the program again on `lifecycle::RESTART_EXIT`, the code it ends with after an update; a constant moved alone turns it red. |
+| `the_windows_launcher_keeps_its_window_on_an_error` (windows) | `ITSaNAS.cmd`, run for real with `where.exe` as the stand-in program: double-clicked, a failure is said and waits for a key before the window closes, with the program's exit code kept; given a command it never waits. |
+| **`red_team_the_folder_shows_its_account_and_nothing_a_drive_adds`** | `ITSaNAS/` gets `itsanas.ico` and a `desktop.ini` naming it and the account (hidden and system, the folder marked read-only, or Explorer ignores it). An account name with a line break, read from a hostile drive, adds no line: an icon on a server would have Windows log in to it. The name is read from the drive's `config` only when that is a plain file of at most 1 MiB. Sabotaged (any name accepted; any size read): red. |
+| **`red_team_a_portable_copy_never_writes_through_a_link_on_the_key`** | A link planted at each name the copy writes -- `ITSaNAS`, `README.txt`, `itsanas.sh`, `ITSaNAS.cmd`, `itsanas.ico`, `desktop.ini`, `home`, `home/portable`, `bin`, a `bin/*.part` -- pointing at a victim's file or folder: `make_with` is refused each time, the victim's file is unchanged and not made executable, and nothing lands in the victim's folder. Sabotaged (`no_link` off): red. |
 
 ## `copy_to_key::tests` — this account on a USB key: its own passphrase, its own device, nothing written before the checks (26)
 
@@ -1966,11 +1969,12 @@ MVP.md test L: the snapshot's first line carries `copies HAVE of WANT [since T]`
 | **`red_team_a_global_ipv6_address_alone_does_not_stop_a_machine_parking`** | `needs_relay`, what the parking thread asks: a direct address that is a global IPv6 one proves nothing, so with no router port and no caller from outside the machine parks. Since #346 the Windows laptop at home has such an address, and taken as proof it stopped parking while Windows Defender Firewall (no rule) or the router's IPv6 firewall dropped every other house. One caller from outside, a public IPv4 address, or a router port still mean no relay. Sabotaged (the IPv6 clause of `proves_nothing` dropped): red. |
 | **`red_team_a_parked_machine_parks_again_after_each_caller_and_withdraws_when_reached`** | One caller per park, so it parks again after each; once reachable it stops and withdraws its `relay:` address. Sabotage: no re-park (red); no final withdrawal (red). |
 
-## `reachability` — the enrolment at start, and the daemon taking itself at its own addresses (2)
+## `reachability` — the enrolment at start, and the daemon taking itself at its own addresses (3)
 
 | Test | What it proves |
 | --- | --- |
 | **`red_team_a_daemon_enrols_at_its_bound_address_with_the_coordinator_it_uses`** | Red team, 2026-10-23: a key enrolling at its first daemon start ran `register_and_announce`, which announced the configured `listen` beside the rounds' publication of the bound one. `enrol_at_daemon_start` hands the enrolment the bound address (`enrol_once` registers with `register_only`, then announces it); the `registered` marker names the coordinator, and a marker naming another one than the configured coordinator is dropped, so the node enrols there once; the same one never enrols again. Sabotaged (the configured `listen` passed; the stale marker kept): red both. |
+| `a_portable_copy_whose_port_is_taken_serves_on_a_free_one` | Two accounts on one drive were both given 9800, each made when the other was not running, and the second daemon stopped on "cannot serve" (2026-12-02). With its port held, a portable copy binds a free one of 9797-9896 and says so; an installed node, and an address given with `--listen`, are still refused. Sabotaged (the portable case off; `--listen` moved too): red. |
 | `the_daemon_takes_itself_at_its_bound_port_and_its_published_addresses` | The daemon's side of the self-dial guard (`this_listener`): an address is this node at the port the daemon is **bound** to, not the configured `listen` (a node configured for 9797 and started on 9811 is at 9811, and 9797 is the next account), and at both published addresses (`announce`, the router's). Asked for by the CI reviewer on #307: the contact.rs test builds its own port. Sabotaged (the configured port; the router's address dropped): red both. |
 
 ## `pledge` — what a vault whose disk drops takes in (1)
