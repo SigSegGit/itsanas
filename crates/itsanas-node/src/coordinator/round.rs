@@ -106,6 +106,9 @@ pub fn contact(node: &Node, listen: &str, now: u64, due: &Due) -> Result<Contact
             other => return Err(CliError::Usage(format!("unexpected answer: {other:?}"))),
         }
         contacted.published = Some(address);
+        // What this machine declares it keeps, on the same connection: a
+        // coordinator that refuses it costs this round nothing else.
+        let _ = super::declare(&mut client, node.config.declared_availability);
     }
 
     if due.read {

@@ -18,6 +18,8 @@
 //! | `suspended_accounts` | when the operator suspended an account | the suspension is lifted |
 //! | `emails`, `email_owners` | the address an account bound, whether it is verified, the hash of the code waiting | unbound, or the account goes |
 //! | `recovery_codes` | the hash of the code a recovery needs, its end, its wrong guesses | used, ended, or the account goes |
+//! | `declared_levels` | the availability a device says it keeps | taken back, the device withdrawn, or the account goes |
+//! | `probe_days` | per day, how many of this coordinator's probes of a device it answered | out of `PROBE_DAYS`, the device withdrawn, or the account goes |
 //!
 //! [`crate::service::CoordService::expire`] is what ends the ones with a date,
 //! as the serving process starts and once a day after that.
@@ -55,9 +57,11 @@ mod email;
 mod escrow;
 mod expiry;
 mod invitations;
+mod measure;
 mod presence;
 
 pub use email::{CODE_LIFETIME_SECS, CODE_TRIES, CodeCheck};
+pub use measure::{Measure, PROBE_DAYS};
 
 /// Signature domain for claiming a username.
 pub const REGISTRATION_DOMAIN: &str = "itsanas v1 account registration";
@@ -393,6 +397,9 @@ pub struct Directory {
     /// See [`Directory::play_old`].
     #[cfg(feature = "hostile")]
     plays_old: std::sync::atomic::AtomicBool,
+    /// See [`Directory::dial_private`].
+    #[cfg(feature = "hostile")]
+    dials_private: std::sync::atomic::AtomicBool,
     /// See [`Directory::bound_devices`].
     #[cfg(any(test, feature = "hostile"))]
     unbounded: std::sync::atomic::AtomicBool,
@@ -420,6 +427,8 @@ impl Directory {
             let _ = txn.open_table(email::EMAILS)?;
             let _ = txn.open_table(email::EMAIL_OWNERS)?;
             let _ = txn.open_table(email::RECOVERY_CODES)?;
+            let _ = txn.open_table(measure::DECLARED)?;
+            let _ = txn.open_table(measure::PROBED)?;
             let mut secrets = txn.open_table(SECRETS)?;
             for name in [DECOY_KEY, email::CODE_KEY] {
                 if secrets.get(name)?.is_none() {
@@ -434,6 +443,8 @@ impl Directory {
             db,
             #[cfg(feature = "hostile")]
             plays_old: std::sync::atomic::AtomicBool::new(false),
+            #[cfg(feature = "hostile")]
+            dials_private: std::sync::atomic::AtomicBool::new(false),
             #[cfg(any(test, feature = "hostile"))]
             unbounded: std::sync::atomic::AtomicBool::new(false),
         };
@@ -452,6 +463,8 @@ impl Directory {
             db,
             #[cfg(feature = "hostile")]
             plays_old: std::sync::atomic::AtomicBool::new(false),
+            #[cfg(feature = "hostile")]
+            dials_private: std::sync::atomic::AtomicBool::new(false),
             #[cfg(any(test, feature = "hostile"))]
             unbounded: std::sync::atomic::AtomicBool::new(false),
         };

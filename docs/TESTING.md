@@ -2193,7 +2193,7 @@ output of `install/provision.sh`, which pipes `status` into `head` itself.
 | `measured_shows_the_short_queue_and_the_census_slice` | In `measured`, "N chunks short of their target" and census progress print, and no warning when nothing is stuck. |
 | **`red_team_a_network_that_cannot_reach_99_percent_says_so`** | §8 7d. Chunks the census found short on availability with nothing left to try print as a `warning` line saying those files may be unreadable while the other machines are off; `everyone` prints none. |
 | **`red_team_an_own_device_known_only_by_its_claim_is_still_own`** | A device known only by a claim of the same account is own, so it is never placed. |
-| `measured_fills_the_slot_and_runs_the_census_and_everyone_empties_it` | The shared `Placement` slot is filled per round and the census runs in `measured`; in `everyone` the slot is empty, unless a level for the hosts is chosen: `everyone` with a level places by measure and fills the slot. |
+| `measured_fills_the_slot_and_runs_the_census_and_everyone_empties_it` | The shared `Placement` slot is filled per round and the census runs in `measured`; in `everyone` the slot is empty, unless a level for the hosts is chosen: `everyone` with a level places by measure and fills the slot, and asks the coordinator's measure of the hosts once, which `cheapest` never does. |
 | **`red_team_a_failed_dial_counts_against_a_known_device_and_writes_nothing_for_a_stranger`** | Dial failures become `note_unreached` for known devices only. |
 | **`red_team_the_phone_saves_pledge_and_keep_as_a_pair_and_says_so_in_its_words`** | `set_limits_on`, the body of `setLimits`, which the settings screen now calls: raising pledge and keep together is accepted (saved one after the other, the new keep was checked against the old pledge and refused); a pair that does not fit is refused naming the screen's field, not `itsanas space`; a negative pledge is refused rather than read as its absolute value (found by `itsanas-redteam`). Sabotaged three ways (keep checked against the old pledge; `SplitRefusal`'s own words; `unsigned_abs`): red. |
 | **`red_team_a_phone_keeps_what_the_account_earns_not_what_it_lends_itself`** | The phone's setters judge a keep against this phone's pledge plus what the account's other machines lend: beside 100 GiB, keep 42 GiB is accepted at a pledge of 0 and 43 refused, in the screen's words. The desktop's `check_split` is unchanged. Sabotaged (the phone's pledge alone): red. |
@@ -2280,6 +2280,14 @@ is the default listen address and the right default — accept from every
 interface — but it is not somewhere a peer can dial, and nothing checked. The
 comment above the call says a device nobody can reach has not really joined
 anything.
+
+## `measure` — what this machine declares, and what the coordinator's probes found of its hosts (1)
+
+`src/coordinator/measure.rs`.
+
+| Test | What it proves |
+| --- | --- |
+| **`red_team_the_coordinators_answer_measures_only_what_was_probed_and_asked`** | A row with a declaration and no probe is not kept; a bound above what the counts support is cut to the bound recomputed from them (50 of 50 gives 928, though the coordinator said 1000); a device nobody asked about is dropped. Sabotage (a row with no probe kept at its declared level): red. |
 
 ## `account` — joining, leaving, and whose deletion a host believes (1)
 
@@ -2620,7 +2628,7 @@ not read, the pledge kept whatever the free space.
 | --- | --- |
 | **`defaults_are_safe`** | Pledge defaults to zero and listen defaults to loopback. A node that has not said what it offers has not offered any. |
 
-## `file` — the `key = value` form, and where a portable home keeps its folder (22)
+## `file` — the `key = value` form, and where a portable home keeps its folder (23)
 
 `src/config/file.rs`.
 
@@ -2640,6 +2648,7 @@ not read, the pledge kept whatever the free space.
 | `reserve_is_off_unless_the_file_says_on` | `reserve` is off by default and not written; `reserve = on` reads and writes back; any other value is refused. |
 | `placement_is_everyone_unless_the_file_says_measured` | `placement = everyone | measured`; absent means `everyone`, and the setting round-trips through the file. |
 | `the_hosts_availability_is_cheapest_unless_chosen_and_survives_a_save` | The hosts-availability key is `cheapest` when absent and then not written (an older binary would refuse the key); `99` reads as 99 %, round-trips through a save, and a level not offered (`99.99`) is refused naming the six. |
+| `a_machine_declares_nothing_unless_it_says_so_and_a_save_keeps_it` | The declared-availability key is off when absent and then not written; `99.9` reads as 999 per mille and survives a save; `off` is nothing; `best`, `cheapest`, `99.99` and any other word are refused. |
 | **`red_team_an_unknown_placement_is_refused_naming_the_two_choices`** | Any other value is refused where the file is read, naming both choices. |
 | **`red_team_a_save_never_rewrites_the_old_config_in_place`** | Saving a config replaces the file by name and never writes into the old one: a hard link to the old config still reads the old username, the new config loads, and a stale partial `config.new` beside it is replaced and gone. |
 
@@ -2821,7 +2830,7 @@ an account several machines hold.
 | **`red_team_a_rename_to_a_scratch_name_deletes_nothing`** | Renaming `report.docx` to `~WRL0002.tmp` removes and copies nothing in the account, and the following rename of `~WRL0001.tmp` to `report.docx` only keeps `report.docx`. |
 | **`red_team_a_link_moved_into_the_drive_is_not_followed`** | `files_to_keep` returns no file for a directory junction (Windows, `mklink /J`) or symlink (Unix) pointing at a folder holding `secret.txt`, while a real folder under the root still yields its file. |
 
-# `itsanas-placement` — unit tests (76)
+# `itsanas-placement` — unit tests (78)
 
 ## `nodeset` — where a chunk belongs (17)
 
@@ -2938,7 +2947,7 @@ The goal: two other accounts, a miss probability of at most 1 % (10 000 ppm), at
 
 ---
 
-## `tier` — how available the hosts of an account's copies must be (5)
+## `tier` — how available the hosts of an account's copies must be (6)
 
 The level a member chooses is an order, never an exclusion: hosts that meet it come first and the others follow.
 
@@ -2946,9 +2955,18 @@ The level a member chooses is an order, never an exclusion: hosts that meet it c
 | --- | --- |
 | **`red_team_a_demanding_level_puts_the_hosts_that_meet_it_first_and_keeps_the_others`** | Asked for 95 % over hosts measured at 50 %, 99.9 %, none and 96 %, the two that meet it come first in their own order and the other two stay in the list, so a chunk can still reach its goal through them. |
 | **`red_team_a_stranger_with_no_history_meets_no_measured_level`** | A host with no history meets every level but `cheapest`. |
+| **`red_team_a_declared_level_meets_nothing_and_the_coordinators_bound_stands_in`** | A host this node never measured meets 99 % on the coordinator's lower bound of 99.2 % and not 99.9 %; one with only a declaration (nothing in `Observed`) meets no level; one this node measured at 50 % and the coordinator at 96 % meets 95 %, the better of the two. A declaration takes `off` and the measured levels, never `best`. Sabotage (a host with no measure meets any level): red. |
 | `the_best_level_orders_every_host_by_its_measure` | `best` ranks every host by its measure, the host with no history last. |
 | `the_cheapest_level_leaves_placements_order_alone` | `cheapest` does not reorder what placement ranked. |
 | `every_level_is_written_and_read_back_as_its_word` | Each level's name parses back to itself (`99.9%` too), and `99.99`, which nothing here can measure, is not a level. |
+
+## `wilson` — what a count of probes says at the least (1)
+
+The lower end of the Wilson score interval at 95 %, in integers, so every machine reading one count reaches one figure.
+
+| Test | What it proves |
+| --- | --- |
+| `a_short_perfect_record_is_not_a_hundred_percent` | No probe is no measure; 50 of 50 is at least 92.8 %, 400 of 400 at least 99.0 %, 49 of 50 at least 89.5 %; for every count up to 300 the bound never exceeds the share and one more answer never lowers it; a `seen` above `probes` is read as `probes`. |
 
 # `itsanas-folder` — unit tests (36)
 
@@ -3297,6 +3315,7 @@ two numbers made `itsanas-coord` look eight short.
 | Test | What it proves |
 | --- | --- |
 | **`red_team_a_restarted_coordinator_still_refuses_a_spent_escrow_budget`** | Two real coordinator runs over one directory file: the escrow budget spent in the first is refused in the second, so a restart does not hand a passphrase guesser a fresh budget. Sabotaged (server skips the disk count): red. |
+| **`red_team_a_serving_coordinator_probes_a_host_nobody_asked_about`** | A real serving coordinator, its unasked probes at a 20 ms mean, a host offering space announced at a listener on this machine (the `hostile` switch `dial_private` lets probes reach loopback, which no coordinator built to run can): within seconds the directory counts probes of it, every one answered by the device-proving handshake. Sabotage (no probe loop in `serve_admitting`): no probe is ever counted. |
 | **`red_team_a_trickled_handshake_is_cut_off_by_the_coordinator`** | Every member dials this one address, so a slot held by a caller trickling its handshake is a slot no member gets. The deadline is unit-tested in `itsanas-tls`; this proves the coordinator applies it. Fails when the coordinator ignores its deadline. |
 | **`a_member_s_device_list_includes_a_machine_that_has_gone_quiet`** | `device list` was built on `Peers`, which drops a device silent for a week — the lost laptop the list is opened to find. Every live enrolment is listed, heard-from first; one that never announced reads as never heard from rather than fresh; a withdrawn one is absent. |
 | **`red_team_a_stranger_cannot_list_another_member_s_devices`** | Another member and an unenrolled keypair are both refused the list of pledges and silences. |
@@ -3429,6 +3448,21 @@ the bound, behind `cfg(test)` and the `hostile` feature.
 | `an_account_already_above_the_bound_keeps_its_devices_and_cannot_add_one` | Two more devices than the bound, enrolled by an older coordinator, stay live and can re-sign; one more is refused with the real count. The bound is not applied backwards. |
 | `a_full_account_does_not_stop_another_account_enrolling` | The count is per account, read through the owner index range. |
 | **`red_team_a_client_older_than_the_bound_is_refused_in_words_on_the_wire`** | Mixed versions: one claim too many sent as any client sends it gets `Response::Refused` at once, with the device ids and `itsanas device forget` in the text an old client prints, and nothing written. Not a hang-up an old client would retry, not a `Done`. |
+
+# `itsanas-coord` — a host's declared level, and the coordinator's own probes (8)
+
+A host may declare the availability it keeps (`Request::Declare`); the coordinator dials hosts offering space at times drawn from the operating system's random source, more often those that declared more, with the device-proving handshake of `CheckMe`, and counts what answered per day over `PROBE_DAYS`. `Request::Measured` gives the counts and their Wilson lower bound. Five unit tests in `service/tests/measure.rs`, three in `server/rounds/tests.rs`.
+
+| Test | What it proves |
+| --- | --- |
+| **`red_team_a_host_answering_some_probes_is_measured_below_what_it_declared`** | A host declaring 99 % that answers 30 of 40 probes made by `probe_once`, the serving loop's step, is reported as declared 990, 40 probes, 30 seen, a lower bound between 50 % and 75 %. Sabotage (every probe counted as answered): red. |
+| `a_declaration_alone_is_answered_with_no_probe_and_no_bound` | A declaration with no probe comes back with zero probes and a zero bound; taken back (level 0) and never probed, the device is not in the answer. |
+| `only_a_live_device_declares_or_asks_and_only_a_level_a_member_can_ask_for` | A device with no claim is refused both messages; 1, 500, 1000 and 9999 per mille are refused as declarations; more than `MAX_MEASURED_ASKED` devices in one question is refused. |
+| **`red_team_unasked_probes_dial_only_live_hosts_offering_space_at_public_addresses`** | Of two hosts offering space, the one at a private address is not a candidate; none is once silent past `PRESENCE_TTL`, nor once withdrawn. |
+| **`red_team_the_probes_of_a_host_are_kept_for_a_window_and_go_with_it`** | Probed every day for 400 days, a host keeps `PROBE_DAYS` days on disk and the measure counts only them; its declaration and probes go with its withdrawal, and another's with its account. Sabotage (every day kept): red. |
+| **`red_team_the_unasked_probes_keep_no_period_a_host_could_learn`** | A thousand gaps of the probe clock are all but all distinct, average about the mean, spread as much as an exponential does, stay within a thousandth and ten times the mean, and two clocks draw different schedules. Sabotage (a fixed gap): red. |
+| `a_host_declaring_more_is_probed_more_and_one_declaring_nothing_still_is` | Over every roll, a host declaring 99.9 % is picked `weight(999)` times for each pick of one declaring nothing, which is still picked; the weights rise with the level. |
+| **`red_team_a_thousand_devices_at_one_address_get_it_dialled_as_one_would`** | A thousand devices announcing one address get it dialled `UNASKED_PER_DAY` times in a day, and again the next day; a budget full of devices refuses a new one rather than forgetting one. Sabotage (the device charged, not the address): red. |
 
 # `itsanas-coord` — forgetting an account (2)
 

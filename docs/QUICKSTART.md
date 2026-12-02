@@ -326,6 +326,16 @@ measures each host itself, hour by hour over four weeks; the hosts that meet
 the level are tried first and the others still take copies when they are
 needed, so a strict level never leaves a file with too few.
 
+**A machine that offers space can declare the availability it keeps**
+(`declared_availability = 99` in the config; `off`, 90, 95, 99 or 99.9; off
+by default). The declaration is not a measure: it only makes the coordinator
+dial this machine more often, at random times, with the handshake that proves
+it is this machine. What those probes find is counted per day over 90 days,
+and the lower end of its 95 % confidence interval is what other members'
+machines read: where they have little history of their own with a host, that
+figure stands in for it when they order hosts for their level. A machine
+declaring nothing is still probed, less often.
+
 ## 6. Check on it
 
 ```bash

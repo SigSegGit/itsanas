@@ -160,9 +160,17 @@ pub(super) fn one_round(
         node.store.owner(),
         node.store.members().unwrap_or_default(),
     );
+    // What the coordinator's own probes found of the roster's hosts, asked
+    // only when a level is chosen; a coordinator that cannot say leaves this
+    // node's own measure alone.
+    let observed =
+        |hosts: &[DeviceId]| itsanas_node::coordinator::measured(node, hosts).unwrap_or_default();
     crate::placing::begin_round(
         node.config.placement,
-        node.config.host_tier,
+        &crate::placing::HostChoice {
+            tier: node.config.host_tier,
+            observed: &observed,
+        },
         &node.store,
         own,
         &accounts,

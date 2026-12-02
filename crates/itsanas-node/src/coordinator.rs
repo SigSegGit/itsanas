@@ -35,6 +35,7 @@ mod email;
 mod escrow;
 mod ipv6;
 mod lookup;
+mod measure;
 mod publishing;
 mod round;
 
@@ -59,6 +60,7 @@ pub use lookup::{
     note_heads, other_pledges, peers, reachable_first, reachable_first_addresses,
     refresh_others_pledged, verified, verified_claimed, verified_presences,
 };
+pub use measure::{MEASURED_BATCHES, declare, measured, observe};
 pub use publishing::{
     ANNOUNCE_LISTS, ANNOUNCE_RELAY, address_now, announce, direct_address, found_address,
     on_a_real_adapter, published_address, reachable_address, set_found_address, set_parked_on,

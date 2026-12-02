@@ -46,6 +46,25 @@ impl Directory {
         self.plays_old.load(std::sync::atomic::Ordering::Relaxed)
     }
 
+    /// Let the unasked probes of the server behind this directory dial
+    /// private and loopback addresses, which no coordinator built to run
+    /// does: what lets a test watch them reach a listener on this machine.
+    #[cfg(feature = "hostile")]
+    #[doc(hidden)]
+    pub fn dial_private(&self, private: bool) {
+        self.dials_private
+            .store(private, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// Whether [`Self::dial_private`] is on.
+    #[cfg(feature = "hostile")]
+    #[doc(hidden)]
+    #[must_use]
+    pub fn dials_private(&self) -> bool {
+        self.dials_private
+            .load(std::sync::atomic::Ordering::Relaxed)
+    }
+
     #[cfg(feature = "hostile")]
     #[doc(hidden)]
     pub fn plant_presence(&self, signed: &SignedPresence, now: u64) -> Result<()> {

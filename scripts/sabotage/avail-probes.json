@@ -1,0 +1,63 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-coord",
+    "-p",
+    "itsanas-node",
+    "-p",
+    "itsanas-placement",
+    "--lib",
+    "--",
+    "red_team_a_host_answering_some_probes",
+    "red_team_the_unasked_probes_keep_no_period",
+    "red_team_a_thousand_devices_at_one_address",
+    "red_team_the_probes_of_a_host_are_kept",
+    "red_team_unasked_probes_dial_only_live_hosts",
+    "red_team_the_coordinators_answer_measures_only",
+    "red_team_a_declared_level_meets_nothing"
+  ],
+  "defences": {
+    "clock: a fixed gap between unasked probes": {
+      "file": "crates/itsanas-coord/src/server/rounds.rs",
+      "live": "let gap = (-uniform.ln() * mean).clamp(mean / 1000.0, mean * 10.0);",
+      "dead": "let gap = mean + uniform * 0.0;"
+    },
+    "count: every probe counted as answered": {
+      "file": "crates/itsanas-coord/src/service/measure.rs",
+      "live": "self.directory.record_probe(device, today(now), seen)",
+      "dead": "self.directory.record_probe(device, today(now), seen || true)"
+    },
+    "budget: the device charged, not the address": {
+      "file": "crates/itsanas-coord/src/server/rounds.rs",
+      "live": "\n            && self.per_address.would_allow(&candidate.address, now)",
+      "dead": ""
+    },
+    "window: the measure counts days out of the window": {
+      "file": "crates/itsanas-coord/src/directory/measure.rs",
+      "live": "                .filter(|day| day.day >= oldest && day.day <= today)\n",
+      "dead": "                .filter(|_| true)\n"
+    },
+    "erasure: a withdrawn machine's probes kept": {
+      "file": "crates/itsanas-coord/src/directory/claims.rs",
+      "live": "            super::measure::forget(&txn, key.as_slice())?;\n",
+      "dead": ""
+    },
+    "candidates: a private address dialled unasked": {
+      "file": "crates/itsanas-coord/src/service/measure.rs",
+      "live": "\n                || !self.may_dial(&presence.presence.address)",
+      "dead": ""
+    },
+    "node: a declaration taken as a measure": {
+      "file": "crates/itsanas-node/src/coordinator/measure.rs",
+      "live": "if let Some(bound) = wilson_lower(row.seen, row.probes) {",
+      "dead": "if let Some(bound) = Some(row.declared) {"
+    },
+    "tier: a host with no measure meets a level": {
+      "file": "crates/itsanas-placement/src/tier.rs",
+      "live": "            Self::AtLeast(floor) => got.is_some_and(|got| got >= floor),",
+      "dead": "            Self::AtLeast(_) => true,"
+    }
+  }
+}
