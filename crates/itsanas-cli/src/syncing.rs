@@ -26,6 +26,10 @@ pub(crate) fn start_daemon(home: &Path, args: &crate::cli::DaemonArgs) -> Result
         eprintln!("itsanas: {why}");
         return Ok(());
     }
+    if args.open_folder && crate::portable::refresh::offered(home) {
+        daemon::ask_restart();
+        return Ok(());
+    }
     let interval = args
         .interval
         .map(|seconds| std::time::Duration::from_secs(seconds.max(1)));

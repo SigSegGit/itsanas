@@ -14,10 +14,12 @@
   // ------------------------------------------ machines to sync with (Advanced)
   async function peers(action, address) {
     const line = $('st-peers-said');
+    const done = busy(line);
     let reply;
     try {
       reply = action ? await api('POST', '/api/peers', { action: action, address: address }) : await api('GET', '/api/peers');
-    } catch (e) { line.textContent = e.message; return; }
+    } catch (e) { done(); line.textContent = e.message; return; }
+    done();
     const list = $('st-peers');
     list.textContent = '';
     reply.peers.forEach(function (peer) {
@@ -102,12 +104,15 @@
       t('Sign out of ITSaNAS on this machine?') + '\n\n' +
       t('Syncing stops, and this machine stops answering the other members\' checks until you sign in again. Your files and this machine\'s keys stay on this disk.'));
     if (!sure) { return; }
+    const done = busy($('signout-said'));
+    let text;
     try {
-      const reply = await api('POST', '/api/signout');
-      $('st-said').textContent = said(reply.said);
+      text = said((await api('POST', '/api/signout')).said);
     } catch (e) {
-      $('st-said').textContent = e.message;
+      text = e.message;
     }
+    done();
+    $('signout-said').textContent = text;
     refreshSettings();
   }
 

@@ -60,6 +60,11 @@ pub(crate) fn restart_asked() -> bool {
     RESTART_ASKED.load(Ordering::SeqCst)
 }
 
+/// Have this program end with the code that starts it again.
+pub(crate) fn ask_restart() {
+    RESTART_ASKED.store(true, Ordering::SeqCst);
+}
+
 /// Sleep `length`, a second at a time; `false` once stopping.
 pub(super) fn pause(length: Duration, shutdown: &AtomicBool) -> bool {
     let until = Instant::now() + length;

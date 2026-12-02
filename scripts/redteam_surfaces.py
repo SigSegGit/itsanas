@@ -180,6 +180,7 @@ SURFACES = [
         'itsanas-drive/src/writes.rs',
         'itsanas-cli/src/lifecycle.rs',
         'itsanas-cli/src/portable.rs',
+        'itsanas-cli/src/portable/refresh/tests.rs',
         'itsanas-cli/src/carried.rs',
         'itsanas-cli/src/setup/',
         'itsanas-cli/src/update/',

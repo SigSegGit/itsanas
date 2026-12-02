@@ -805,13 +805,18 @@ fn the_release_size_is_the_signed_manifests_sum() {
 #[test]
 fn the_environment_turns_the_daily_look_off_in_a_container() {
     let auto = || Ok(Updates::Auto);
-    assert_eq!(setting_of(Some("off"), auto()), Updates::Off);
-    assert_eq!(setting_of(None, auto()), Updates::Auto);
-    assert_eq!(setting_of(Some("sometimes"), auto()), Updates::Auto);
+    assert_eq!(setting_of(Some("off"), auto(), false), Updates::Off);
+    assert_eq!(setting_of(None, auto(), false), Updates::Auto);
+    // A drive's copy offers it at its next start instead of installing one
+    // program of five under a window.
+    assert_eq!(setting_of(None, auto(), true), Updates::Notify);
+    assert_eq!(setting_of(Some("off"), auto(), true), Updates::Off);
+    assert_eq!(setting_of(Some("sometimes"), auto(), false), Updates::Auto);
     assert_eq!(
         setting_of(
             None,
-            Err(itsanas_node::NodeError::Config("unreadable".to_owned()))
+            Err(itsanas_node::NodeError::Config("unreadable".to_owned())),
+            false
         ),
         Updates::Notify,
         "an unreadable configuration no longer falls back to the default"

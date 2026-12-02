@@ -76,6 +76,14 @@ fn the_disks_section_hands_work_to_the_daemon_and_writes_a_portable_copy_itself(
             .body
             .contains("\"job\":null")
     );
+    // The one button that updates them all asks for no path.
+    let js = super::APP_JS;
+    assert!(
+        super::INDEX_HTML.contains("id=\"disk-portable-update\"")
+            && js.contains("disk({ action: 'portable-update' })")
+            && js.contains("if (form.path === '')"),
+        "the button that updates the drives does nothing"
+    );
 }
 
 #[test]

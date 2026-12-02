@@ -68,7 +68,7 @@
     ['disk-move', 'disk-backup', 'disk-portable'].forEach(function (id) {
       $(id + '-browse').addEventListener('click', function () { browse($(id)); });
     });
-    ['disk-move-go', 'disk-export', 'disk-restore', 'disk-portable-go'].forEach(function (id) { $(id).dataset.disk = ''; });
+    ['disk-move-go', 'disk-export', 'disk-restore', 'disk-portable-go', 'disk-portable-update'].forEach(function (id) { $(id).dataset.disk = ''; });
     $('disk-move-go').addEventListener('click', function () {
       disk({ action: 'move-vault', path: $('disk-move').value.trim(), same_disk: $('disk-same').checked ? 'true' : 'false' },
         N('Move the space for others there? ITSaNAS stops hosting for the time of the copy.'));
@@ -81,6 +81,7 @@
       disk({ action: 'portable', path: $('disk-portable').value.trim() },
         N('Write a portable ITSaNAS there? Whoever has the drive can try to guess your passphrase: use a long one.'));
     });
+    $('disk-portable-update').addEventListener('click', function () { disk({ action: 'portable-update' }); });
     initUsb();
     $('st-version').textContent = state.version;
     $('st-theme').value = state.theme;

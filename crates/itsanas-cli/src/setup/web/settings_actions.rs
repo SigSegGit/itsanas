@@ -297,6 +297,12 @@ pub(super) fn disk_job(ctx: &Context, request: &Request) -> Response {
                 Err(error) => Response::refuse(409, &error.to_string()),
             };
         }
+        Some("portable-update") => {
+            return match crate::portable::refresh::update(None) {
+                Ok(said) => ok_json(object(&[("said", quote(&said))])),
+                Err(error) => Response::refuse(409, &error.to_string()),
+            };
+        }
         _ => return Response::refuse(400, "no such action"),
     };
     if !crate::daemon_holds(&ctx.home) {

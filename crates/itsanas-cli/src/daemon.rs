@@ -83,8 +83,8 @@ pub(crate) use self::reconciling::reconcile_once;
 pub(crate) use self::round::present_claim;
 #[cfg(test)]
 pub(crate) use self::round::refusal_due;
-pub(crate) use self::shutdown::restart_asked;
 pub(crate) use self::shutdown::resume_after_vault_pause;
+pub(crate) use self::shutdown::{ask_restart, restart_asked};
 #[cfg(test)]
 pub(crate) use self::snapshot::OUTAGE_QUIET_FOR_TESTS;
 
@@ -300,13 +300,6 @@ pub fn run(
         },
     );
 
-    if UPDATED.load(Ordering::SeqCst) && portable {
-        // No service here: the launcher starts it again on this code only,
-        // and shows any other failure as one.
-        println!("updated; starting the new version.");
-        shutdown::RESTART_ASKED.store(true, Ordering::SeqCst);
-        return Ok(());
-    }
     if UPDATED.load(Ordering::SeqCst) {
         // A failure code on purpose: the Windows wrapper, systemd's
         // Restart=on-failure and launchd's KeepAlive all start the program

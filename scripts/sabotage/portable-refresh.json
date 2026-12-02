@@ -1,0 +1,50 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-cli",
+    "--lib",
+    "--",
+    "portable::refresh",
+    "what_a_settings_control_did",
+    "environment_turns_the_daily"
+  ],
+  "defences": {
+    "refresh: a newer drive is taken back": {
+      "file": "crates/itsanas-cli/src/portable/refresh.rs",
+      "live": "Some(version) if version > running => State::Newer(version)",
+      "dead": "Some(version) if false => State::Newer(version)"
+    },
+    "refresh: a copy in use is written": {
+      "file": "crates/itsanas-cli/src/portable/refresh.rs",
+      "live": "        _ if crate::daemon_holds(&home) => State::InUse,\n",
+      "dead": ""
+    },
+    "refresh: old launchers count as current": {
+      "file": "crates/itsanas-cli/src/portable/refresh.rs",
+      "live": " && launchers_current(root) => State::Current",
+      "dead": " || true => State::Current"
+    },
+    "refresh: half the programs stay on the drive": {
+      "file": "crates/itsanas-cli/src/portable/refresh.rs",
+      "live": "            let _ = std::fs::remove_file(staged(name));\n",
+      "dead": "            let _ = staged(name);\n"
+    },
+    "refresh: the launcher is swapped under a window": {
+      "file": "crates/itsanas-cli/src/portable/refresh.rs",
+      "live": "    own != Some(root)\n",
+      "dead": "    true || own != Some(root)\n"
+    },
+    "refresh: an auto drive installs while it runs": {
+      "file": "crates/itsanas-cli/src/update.rs",
+      "live": "        Updates::Auto if portable => Updates::Notify,\n",
+      "dead": ""
+    },
+    "settings: the files list is silent while it works": {
+      "file": "crates/itsanas-cli/src/setup/web/app/trash.js",
+      "live": "    const list = $('st-files');\n    const done = busy(line);\n",
+      "dead": "    const list = $('st-files');\n    const done = function () {};\n"
+    }
+  }
+}

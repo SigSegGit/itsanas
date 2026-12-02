@@ -646,12 +646,17 @@ pub(crate) fn replace(
     Ok(())
 }
 
+/// The newer release the daemon found, if it still is one.
+pub(crate) fn notice_version(home: &Path) -> Option<Version> {
+    let text = read_capped(&home.join(NOTICE_FILE), 64).ok()?;
+    let version = Version::parse(std::str::from_utf8(&text).ok()?.trim()).ok()?;
+    (version > Version::running()).then_some(version)
+}
+
 /// The line `status` shows when the daemon found a newer release.
 pub(crate) fn notice(home: &Path) -> Option<String> {
-    let text = std::fs::read_to_string(home.join(NOTICE_FILE)).ok()?;
-    let version = Version::parse(text.trim()).ok()?;
-    (version > Version::running())
-        .then(|| format!("update available: {version} (`itsanas update` installs it)"))
+    notice_version(home)
+        .map(|version| format!("update available: {version} (`itsanas update` installs it)"))
 }
 
 /// What one daily look did, for the daemon's log and for the tests.
@@ -723,7 +728,14 @@ pub(crate) fn watch(home: &Path, shutdown: &AtomicBool, updated: &AtomicBool) {
     if let Ok(exe) = std::env::current_exe() {
         forget_the_old_program(&exe);
     }
-    let mut wait = jittered(Duration::from_secs(5 * 60), Duration::from_secs(60 * 60));
+    // A drive is plugged in for minutes, and nothing restarts its window in a
+    // loop.
+    let portable = crate::portable::is_portable(home);
+    let mut wait = if portable {
+        jittered(Duration::from_secs(60), Duration::from_secs(60))
+    } else {
+        jittered(Duration::from_secs(5 * 60), Duration::from_secs(60 * 60))
+    };
     while sleep_unless(shutdown, wait) {
         wait = jittered(
             Duration::from_secs(23 * 3600),
@@ -732,12 +744,17 @@ pub(crate) fn watch(home: &Path, shutdown: &AtomicBool, updated: &AtomicBool) {
         let setting = setting_of(
             std::env::var("ITSANAS_UPDATES").ok().as_deref(),
             Config::load(&Node::config_path(home)).map(|config| config.updates),
+            portable,
         );
         let curl = releases();
         let outcome =
             Updater::of_this_build(&curl).and_then(|updater| daily(home, &updater, setting));
         match outcome {
             Ok(Daily::Off | Daily::Nothing(_)) => {}
+            Ok(Daily::Notified(version)) if portable => println!(
+                "itsanas: version {version} is out: this window offers to update the drive at \
+                 its next start"
+            ),
             Ok(Daily::Notified(version)) => println!(
                 "itsanas: update available: {version} (`itsanas update` installs it, or set \
                  updates = auto)"
@@ -758,9 +775,21 @@ pub(crate) fn watch(home: &Path, shutdown: &AtomicBool, updated: &AtomicBool) {
 /// image says `off` (`install/docker/Dockerfile.client`): the fleet's
 /// containers looked every day, with no curl to look with, and logged a
 /// failure each time.
-fn setting_of(env: Option<&str>, configured: itsanas_node::Result<Updates>) -> Updates {
-    env.and_then(Updates::parse)
+///
+/// A drive's copy never installs while it runs: that is one program of five,
+/// and a restart that asks the passphrase again. Its next start offers it.
+fn setting_of(
+    env: Option<&str>,
+    configured: itsanas_node::Result<Updates>,
+    portable: bool,
+) -> Updates {
+    match env
+        .and_then(Updates::parse)
         .unwrap_or_else(|| configured.unwrap_or_default())
+    {
+        Updates::Auto if portable => Updates::Notify,
+        setting => setting,
+    }
 }
 
 /// `itsanas update [--check]`.
@@ -768,6 +797,10 @@ pub(crate) fn command(check_only: bool) -> Result<()> {
     let curl = releases();
     let updater = Updater::of_this_build(&curl)?;
     forget_the_old_program(&updater.exe);
+    let drive = crate::portable::refresh::copy_of(&updater.exe).filter(|_| !check_only);
+    if let Some(root) = &drive {
+        crate::portable::refresh::not_in_use(root)?;
+    }
     let manifest = match updater.check()? {
         Found::NoKey => {
             println!("{}", ReleaseError::NoKeyPinned);
@@ -779,7 +812,10 @@ pub(crate) fn command(check_only: bool) -> Result<()> {
         }
         Found::UpToDate(version) => {
             println!("{version} is up to date");
-            return Ok(());
+            // A drive's programs for the other systems may not be.
+            return drive.map_or(Ok(()), |root| {
+                crate::portable::refresh::finish(&root, &updater.exe)
+            });
         }
         Found::Available(manifest) => manifest,
     };
@@ -792,6 +828,9 @@ pub(crate) fn command(check_only: bool) -> Result<()> {
     }
     let version = updater.install(&manifest)?;
     println!("installed {version} in place of {}", updater.running);
+    if let Some(root) = drive {
+        return crate::portable::refresh::finish(&root, &updater.exe);
+    }
     restart_every_node(&version.to_string());
     Ok(())
 }

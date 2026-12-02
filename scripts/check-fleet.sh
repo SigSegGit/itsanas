@@ -575,7 +575,17 @@ cat >"$FAKE/docker" <<'EOF'
 #!/bin/sh
 [ "$1" = info ] && exit 0
 [ "$1" = image ] && exit 0
+if [ "$1" = inspect ]; then
+    case "$3" in
+        *compose.project*) echo itsanas-other ;;
+        *Mounts*) echo /srv/coordinator ;;
+    esac
+    exit 0
+fi
 echo "$*" >>"$FAKE_DOCKER_LOG"
+case "$*" in
+    *"/compose.yml "*) echo "coordinator state ${ITSANAS_COORD_STATE:-}" >>"$FAKE_DOCKER_LOG" ;;
+esac
 case "$*" in
     *" build") [ -z "${FAKE_BUILD_FAILS:-}" ] || exit 1 ;;
     *" up -d")
@@ -684,8 +694,11 @@ done
 COORDINATOR=1 update_machine u_coord
 update_agent u_coord update >/dev/null
 update_settled u_coord >/dev/null
-update_calls u_coord | grep -q 'compose.yml up -d --build' &&
+update_calls u_coord | grep -q 'compose.yml .*up -d --build' &&
     ok "the machine with the coordinator rebuilds it too" || bad "the coordinator was not rebuilt: $(update_calls u_coord)"
+update_calls u_coord | grep -q 'compose.yml -p itsanas-other up' &&
+    update_calls u_coord | grep -qx 'coordinator state /srv/coordinator' &&
+    ok "under the project and on the state it already has" || bad "it would be another coordinator: $(update_calls u_coord)"
 
 update_machine u_broken
 FAKE_BUILD_FAILS=1 update_agent u_broken update >/dev/null

@@ -311,6 +311,14 @@ account**, and removing the key from your devices later does not lock them
 out: keep it like a house key. A key that already holds an account is never
 written over.
 
+**Updating your drives.** Plug them in, close their ITSaNAS window, then
+Settings → *USB keys and drives* → **Update the drives plugged in** (or
+`itsanas portable --update`). Every portable copy on them, whichever folder it
+is in, gets this computer's version for Windows, Mac and Linux; its account and
+its files are not touched. So update the computer first. With only the drive:
+when a newer version is out, its window says so, and asks at its next start;
+press Enter.
+
 **On a USB key, format it exFAT.** Moving the vault, `backup export` and
 `portable` ask the system what the target drive is formatted as, and say so in
 their result when it limits you. NTFS: a Mac reads the drive but cannot write to

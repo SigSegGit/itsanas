@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-02 — 1871 test functions across 49 binaries, 22 of them
-`#[ignore]`d, plus 2 doctests. 767 are red-team tests.**
+**Last updated: 2026-12-02 — 1879 test functions across 49 binaries, 22 of them
+`#[ignore]`d, plus 2 doctests. 770 are red-team tests.**
 
-**1755 of the 1871 tests have an entry of their own on this page** — an *entry*,
+**1763 of the 1879 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -182,7 +182,7 @@ guarantee and is not one.
 | `itsanas-folder` integration (`tests/folder.rs`) | 29 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 8 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 419 |
+| `itsanas-cli` unit | 427 |
 | `itsanas-android` unit | 26 |
 | `itsanas-ios` unit | 23 |
 | `itsanas-drive` unit | 23 |
@@ -228,7 +228,7 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
 | `peers-sync` | two nodes over sockets, logs and convergence | 59 |
 | `local-store` | the index, packs, folders, the virtual drive, crash | 79 |
-| `local-control` | setup, secrets, the control socket, the daemon, updates | 255 |
+| `local-control` | setup, secrets, the control socket, the daemon, updates | 258 |
 
 Every automated test in ITSaNAS is listed here with the property it establishes.
 The rule this project holds itself to: **if you cannot state in one sentence
@@ -1403,7 +1403,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 
 ---
 
-# `itsanas-cli` — unit tests (419)
+# `itsanas-cli` — unit tests (427)
 
 ## `email` — the `itsanas email` command (1)
 
@@ -1557,7 +1557,7 @@ with `scripts/sabotage.py`: every defence below turned its test red.
 | **`red_team_a_program_beside_which_nothing_can_be_written_still_hears_of_a_release`** | The daily check writes its two small signed files beside the program, where the install will need them; a program under a prefix its account cannot write failed the check every day. It now falls back to a private directory with a fresh random name (never a fixed name in a shared one). Sabotaged (the fallback made beside the program): red. |
 | `without_a_pinned_key_nothing_is_fetched` | With no key (`trust: None`, as in every build before the key was pinned), `check` answers "no key" without one request: a build that can trust nothing does not ask. |
 | **`red_team_a_failed_swap_puts_the_old_program_back`** | The replace is two renames; when the second fails the first is undone and the old program is where the service starts it; when the first fails nothing moved. Sabotaged (no rollback): red. |
-| `the_environment_turns_the_daily_look_off_in_a_container` | `ITSANAS_UPDATES=off` (set by the client image) wins over the node's setting; a word that is not a setting changes nothing; an unreadable configuration falls back to `notify`. The fleet's containers looked every day with no curl and logged a failure each time. Sabotaged (the environment ignored): red. |
+| `the_environment_turns_the_daily_look_off_in_a_container` | `ITSANAS_UPDATES=off` (set by the client image) wins over the node's setting; a word that is not a setting changes nothing; an unreadable configuration falls back to `notify`; on a portable copy `auto` is `notify`, since its next start offers the whole drive's update. The fleet's containers looked every day with no curl and logged a failure each time. Sabotaged (the environment ignored): red. |
 | `the_daily_look_follows_the_setting` | `off` makes no request and clears the notice; `notify` writes the version `status` shows and installs nothing; `auto` installs and clears the notice. |
 | **`red_team_a_node_left_stopped_by_an_update_has_its_service_started`** | After `itsanas update`, a daemon that stopped for its restart and that nothing started again within a minute has its service started by `update` (`schtasks /Run`, `systemctl --user start`, launchd's bootstrap: `ServiceControl::start`, as `signin` does), which then watches it come back and says that it started it; a failed start, a node that does not come back, or no service installed each say so and name `signin`; any other outcome leaves the service alone. One of three laptop daemons stayed down after 0.1.10 to 0.1.11 (hand test, 2026-10-22). Against a stand-in service. Sabotaged (no `start()`): red. |
 | `the_release_size_is_the_signed_manifests_sum` | `copy-to-key` counts the room the programs need from the running version's signed manifest, its sizes added up; a manifest signed by another key gives no figure. |
@@ -1678,7 +1678,7 @@ and 375 px (no horizontal scroll), which CI does not run.
 | `a_disk_action_says_it_is_working_and_the_portable_copy_says_what_it_writes` | A disk action shows "Working" with the elapsed time from the click until its answer: the portable copy downloads every system's program inside its request, and after the confirmation the page showed nothing for a minute. The portable row says it writes every system's program and no account. Sabotaged (no progress; "this kind of system only"): red. |
 | `the_iphone_tests_open_groups_this_page_has` | Every Settings group the iPhone's UI tests open by its title, and the one that tells them Settings opened, is a group of `index.html`: renaming "Security" turned three of them red thirty minutes into a Mac job (2026-12-02). Sabotaged (a group renamed in the page only): red. |
 | `the_usb_copy_and_the_portable_copy_are_in_one_group_the_account_first` | "Copy this account to a USB key" and the Disks card, with the portable copy, are in one group, "USB keys and drives", the account first. The USB copy was in Security, and the owner wrote a portable copy with no account while looking for it (2026-12-02). Sabotaged (a group boundary between them): red. |
-| **`red_team_what_a_settings_control_did_is_said_where_the_person_looks`** | Five places where a control was silent now answer: the jump to the USB copy opens its closed group first; the USB copy's step shows its elapsed time; an old job's result no longer replaces this page's "asked"; Check for updates answers beside its button, not in the red line; replacing the keys asks in the page's language. Sabotaged (each one undone): red. |
+| **`red_team_what_a_settings_control_did_is_said_where_the_person_looks`** | Five places where a control was silent now answer: the jump to the USB copy opens its closed group first; the USB copy's step shows its elapsed time; an old job's result no longer replaces this page's "asked"; Check for updates answers beside its button, not in the red line; replacing the keys asks in the page's language. The lists that ask the node or the coordinator (trash, files, machines, devices, withdrawing one) and signing out say "One moment…" on their own line before the request and hold their card's buttons until it answers; a window that may be behind the browser is said to be in the taskbar or the Dock. Sabotaged (each one undone): red. |
 | `settings_is_one_column_of_cards_with_the_usb_copy_shown` | With the steps' list hidden, `main` spans the whole grid (Settings fell into the list's 260 px column on a 1440 px screen); every Settings heading is in a card of its own; the `#st-usb` section "Copy this account to a USB key" is shown (not `hidden`) and says that whoever opens the key with its passphrase IS the account. Sabotaged (the grid rule removed): red. |
 | **`red_team_the_usb_copy_answers_only_the_page_s_key_and_only_in_settings`** | GET and POST `/api/keys`, GET and POST `/api/copy-to-key` with no token or a wrong one are 403 and name no drive, and no copy is started; on the setup page all four are 404. Sabotaged with `scripts/sabotage.py` (the token check forced off; the Settings guard dropped from `/api/copy-to-key`, then from `/api/keys`): red each time. |
 | `a_key_without_room_or_already_holding_an_account_does_not_fit_and_says_why` | `/api/keys` with five stand-in drives on a real account: a roomy exFAT key fits; a FAT32 key with 512 bytes free does not (`why: room`, a reason with the free room, the FAT32 warning), before the programs are measured (the guess) and after (the stand-in's 1 KiB) -- a 1 MiB key passed or failed on which came first, red on ARM on 2026-10-29; a key holding an account does not (`why: account`); an NTFS key fits with the Mac warning; the account's own home does not (`why: inside`); the sizes and `copying` are in the reply. POST `/api/keys` (Another folder…) gives the same row for a chosen path, and `why: path` for a relative one. Sabotaged (the account check off; the room check off; the 1 MiB key back, red at the measured read every run): red. |
@@ -1686,7 +1686,7 @@ and 375 px (no horizontal scroll), which CI does not run.
 | `a_second_copy_while_one_runs_is_refused_and_the_page_follows_the_first` | Two POSTs at once: one 202, one 409, one spawn; the old run's "done" was removed so the poll says running with no progress; once the first process exits and the background run writes a step, a third POST is still 409 and `/api/keys` says `copying`; once the status says done, the poll shows its message and a new copy may start. Sabotaged (the running check off): red. |
 | **`red_team_a_copy_is_refused_while_the_last_one_started_has_not_spoken`** | The child the page started exits without a status written since (its background run starting, or a crash before its first step): a second POST is 409 and nothing is spawned, for two minutes; once a status written since says it ended, a new copy may start. Sabotaged (the two minutes at zero): red. |
 | `the_usb_section_has_a_handler_for_each_of_its_controls` | Every button and input of `#st-usb` (Another folder…, Copy here, the path, Refresh) has an `addEventListener` in app.js; app.js calls `/api/keys`, `/api/copy-to-key` and `/api/pick`, and goes to the section when the address says `section=key` or `#key`. |
-| `the_disks_section_hands_work_to_the_daemon_and_writes_a_portable_copy_itself` | Settings' Disks section: POST /api/disk for a vault move, a backup or a restore writes `<home>/job` for the running daemon and is refused with 409 when no daemon runs; a portable copy is written by the page itself; the job's result shows in /api/state `settings.job` and `settings.vault`. Sabotaged (409 check dropped): red. |
+| `the_disks_section_hands_work_to_the_daemon_and_writes_a_portable_copy_itself` | Settings' Disks section: POST /api/disk for a vault move, a backup or a restore writes `<home>/job` for the running daemon and is refused with 409 when no daemon runs; a portable copy is written by the page itself; the job's result shows in /api/state `settings.job` and `settings.vault`; the button that updates the drives plugged in sends its action with no path. Sabotaged (409 check dropped): red. |
 | **`red_team_every_feature_of_a_shell_is_named_in_the_page`** | Every field of `Features` has an element of `index.html` carrying `data-feature` of its name, and the page names no feature the shell lacks: a feature no element names cannot be hidden from a shell without it. Sabotaged (one name changed): red. |
 | **`red_team_an_iphone_is_refused_hosting_whatever_the_page_hides`** | `/api/hosting` answers 403 on an iPhone, which ends an app it does not show: a member would lend space nobody can reach. |
 | **`red_team_a_route_behind_a_missing_feature_refuses_whatever_the_page_hides`** | On a phone's features the routes of the folder, the disks, the USB key, another account and pause or the interval answer 403 with a sentence, syncing now stays, and a computer is refused a fingerprint it does not have: hiding is not the control. Sabotaged (each gate opened in turn, except the folder picker, which would open a real dialog): red. |
@@ -1762,10 +1762,29 @@ an export or a restore is asked through `<home>/job` and answered in
 | `without_the_release_the_copy_says_it_serves_this_system_only` | Offline or from a source build, the copy holds only this system's program and its README and the command output say it serves this system only. |
 | `a_portable_copy_needs_a_full_path` | A relative destination is refused, so the copy does not land wherever the launcher happens to run. |
 | `the_launcher_runs_the_account_on_the_key_or_opens_setup` | `itsanas.sh`, run for real through `sh` with a stand-in program that prints its arguments: with no arguments it runs `--home <key>/home setup` on an empty key and `daemon` once `home/keystore.bin` is there, so a double-click shows the account's sync in its window; `ITSaNAS.cmd` has the same branch. A program ending with 75 (an update was installed) is started again; any other failure is said and its code kept. Sabotaged (always setup): red. |
-| `the_launchers_restart_on_the_programs_own_code` | `ITSaNAS.cmd` and `itsanas.sh` both start the program again on `lifecycle::RESTART_EXIT`, the code it ends with after an update; a constant moved alone turns it red. |
+| `the_launchers_restart_on_the_programs_own_code` | `ITSaNAS.cmd` and `itsanas.sh` both start the program again on `lifecycle::RESTART_EXIT`, the code it ends with after the drive was updated; a constant moved alone turns it red. |
 | `the_windows_launcher_keeps_its_window_on_an_error` (windows) | `ITSaNAS.cmd`, run for real with `where.exe` as the stand-in program: double-clicked, a failure is said and waits for a key before the window closes, with the program's exit code kept; given a command it never waits. |
 | **`red_team_the_folder_shows_its_account_and_nothing_a_drive_adds`** | `ITSaNAS/` gets `itsanas.ico` and a `desktop.ini` naming it and the account (hidden and system, the folder marked read-only, or Explorer ignores it). An account name with a line break, read from a hostile drive, adds no line: an icon on a server would have Windows log in to it. The name is read from the drive's `config` only when that is a plain file of at most 1 MiB. Sabotaged (any name accepted; any size read): red. |
 | **`red_team_a_portable_copy_never_writes_through_a_link_on_the_key`** | A link planted at each name the copy writes -- `ITSaNAS`, `README.txt`, `itsanas.sh`, `ITSaNAS.cmd`, `itsanas.ico`, `desktop.ini`, `home`, `home/portable`, `bin`, a `bin/*.part` -- pointing at a victim's file or folder: `make_with` is refused each time, the victim's file is unchanged and not made executable, and nothing lands in the victim's folder. Sabotaged (`no_link` off): red. |
+
+## `portable::refresh` — bringing the drives' copies to this version (8)
+
+`crates/itsanas-cli/src/portable/refresh.rs`: the button in Settings, `itsanas
+portable --update`, and `itsanas update` on the drive itself. The programs come
+from `release_binaries`, whose checks against the signed manifest are in
+`update::tests`; here they are stand-ins. Asking the question in a real window,
+and a drive on a real port, are the owner's hand test.
+
+| Test | What it proves |
+| --- | --- |
+| `every_copy_on_the_drives_is_brought_to_this_version_and_keeps_its_home` | Three copies on one drive (at its root, in a folder per account and from before versions were written, in a folder the person renamed) are all found, the programs are fetched once, and programs, launchers and version are the new ones with nothing left over; keys and files are byte for byte what they were. A second call fetches nothing; a drive with no copy says so. |
+| **`red_team_an_update_that_fails_leaves_the_drive_as_it_was`** | With no network, or when one program cannot be written, the drive keeps every old program, its version and a clean `bin/`: none is swapped alone. Sabotaged (each swapped as it is written): red. |
+| **`red_team_a_drive_newer_than_the_computer_is_never_taken_back`** | A copy from a later release is left as it is and nothing is fetched: an older program may not read the home the newer one wrote. Sabotaged (any other version is behind): red. |
+| `a_copy_in_use_is_said_and_left` | A copy whose store is held is left alone and said to be in use; the other one on the drive is updated. Sabotaged (the lock not looked at): red. |
+| **`red_team_an_update_never_writes_through_a_link_on_the_drive`** (unix) | A link at `bin/VERSION`, at a program, at a launcher or at the README is refused and what it points at is unchanged; a copy that is itself behind a link is not one of the drive's. |
+| `the_windows_launcher_is_replaced_under_itself_only_when_it_can_be` | The drive's own program replaces `ITSaNAS.cmd` only when the one on the drive was written for it; a computer always may. Every line of the launcher that starts the program also leaves the file by a label. |
+| `the_windows_launcher_survives_being_replaced_while_it_runs` (windows) | Run for real with a stand-in that replaces the launcher and ends with 75, for texts 0 to 40 lines longer: the new one starts the program again and ends with its code. |
+| `a_program_on_a_drive_knows_its_copy_and_an_installed_one_has_none` | A program in `bin/` beside a portable home belongs to that copy, any other to none; Enter, `y`, `o` and their words accept the update, anything else does not. |
 
 ## `copy_to_key::tests` — this account on a USB key: its own passphrase, its own device, nothing written before the checks (26)
 

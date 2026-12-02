@@ -251,6 +251,31 @@ fn red_team_what_a_settings_control_did_is_said_where_the_person_looks() {
         "{check}"
     );
     assert!(super::INDEX_HTML.contains("id=\"st-update-said\""));
+    // What asks the node or the coordinator takes seconds: said on its own
+    // line at once, and its buttons wait.
+    for control in [
+        "trash(action",
+        "files(action",
+        "peers(action",
+        "showDevices(",
+        "withdrawDevice(",
+        "signOut(",
+    ] {
+        let body = &js[js
+            .find(&format!("async function {control}"))
+            .unwrap_or_else(|| panic!("no {control}"))..];
+        let body = &body[..body.find("\n  }\n").expect("end")];
+        let (waits, asks) = (body.find("busy("), body.find("await api("));
+        assert!(
+            waits.is_some() && waits < asks && body.contains("done()"),
+            "{control} is silent while it works"
+        );
+    }
+    assert!(super::INDEX_HTML.contains("id=\"signout-said\""));
+    assert!(
+        js.contains("t(startedText) + ' ' + t('If you cannot see it, look for ITSaNAS"),
+        "a window that opened behind the browser is not told of"
+    );
     assert!(
         js.contains("window.confirm(t('Replace the keys"),
         "the confirmation is in English only"

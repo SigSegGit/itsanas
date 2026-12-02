@@ -14,6 +14,16 @@
       "live": "grep -Eq '^v[0-9]+\\.[0-9]+\\.[0-9]+$'",
       "dead": "grep -Eq ''"
     },
+    "update: the coordinator under another project": {
+      "file": "scripts/fleet/update.sh",
+      "live": "${project:+-p \"$project\"} ",
+      "dead": ""
+    },
+    "update: the coordinator on another state": {
+      "file": "scripts/fleet/update.sh",
+      "live": "[ -z \"$state\" ] || export",
+      "dead": "true ||  export"
+    },
     "update: retries a failed build at once": {
       "file": "scripts/fleet/update.sh",
       "live": "[ $(($(date +%s) - was_time)) -lt \"$RETRY_AFTER\" ]",

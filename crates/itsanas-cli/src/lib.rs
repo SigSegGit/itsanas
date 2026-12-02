@@ -339,7 +339,9 @@ fn machine_wide(cli: &Cli) -> Option<Result<()>> {
         Command::Update { check } => Some(update::command(*check)),
         // Programs and launchers on a drive, no account: it refused on a
         // laptop with named instances only (USB key, 2026-12-02).
-        Command::Portable { dir } => Some(drive_commands::make_portable(dir)),
+        Command::Portable { dir, update } => {
+            Some(drive_commands::make_portable(dir.as_deref(), *update))
+        }
         Command::Migrate { name } => {
             // It moves ~/.itsanas and nothing else; ignoring an explicit home
             // would migrate a node the user did not name.

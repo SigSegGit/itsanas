@@ -324,12 +324,17 @@ pub(crate) enum Command {
     },
     /// Write a copy of ITSaNAS onto a drive, that runs where it is plugged in.
     ///
-    /// The copy is this program, for this system only, with a launcher that
-    /// keeps its home on the drive. It syncs your files and hosts nobody's;
-    /// its keys travel with it, sealed by your passphrase alone.
+    /// The copy is every system's program, with launchers that keep its home
+    /// on the drive. It syncs your files and hosts nobody's; its keys travel
+    /// with it, sealed by your passphrase alone.
     Portable {
-        /// The drive or directory to write `ITSaNAS/` into.
-        dir: PathBuf,
+        /// The drive or directory to write `ITSaNAS/` into, or to update.
+        #[arg(required_unless_present = "update")]
+        dir: Option<PathBuf>,
+        /// Bring the portable copies there, or on every drive plugged in, to
+        /// this program's version. Their accounts and files are not touched.
+        #[arg(long)]
+        update: bool,
     },
     /// Copy this account to a USB key that runs it on any computer.
     ///
