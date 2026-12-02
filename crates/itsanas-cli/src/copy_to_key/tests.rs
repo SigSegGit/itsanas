@@ -123,12 +123,11 @@ fn refusal(result: crate::error::Result<String>) -> String {
 
 #[test]
 fn a_keys_passphrase_is_long_new_and_not_a_pattern() {
-    let weak = |key: &str| weak_passphrase(key, MACHINE, "camille");
+    let weak = |key: &str| weak_passphrase(key, "camille");
     assert_eq!(weak(KEY), None);
     assert_eq!(weak("correct horse battery"), None);
     for refused in [
         "short one",
-        MACHINE,
         "aaaaaaaaaaaaaaaa",
         "abcabcabcabc",
         "123456789012",
@@ -140,9 +139,8 @@ fn a_keys_passphrase_is_long_new_and_not_a_pattern() {
         assert!(weak(refused).is_some(), "{refused:?} was accepted");
     }
     assert!(weak("short").is_some_and(|why| why.contains("12")));
-    assert!(weak(MACHINE).is_some_and(|why| why.contains("this machine's")));
     // A username too short to mean anything does not eat the passphrase.
-    assert_eq!(weak_passphrase(KEY, MACHINE, "a"), None);
+    assert_eq!(weak_passphrase(KEY, "a"), None);
 }
 
 #[test]
@@ -362,12 +360,13 @@ fn red_team_no_file_on_the_key_holds_the_24_words() {
     }
 }
 
-/// A WEAK KEY: a short passphrase, this machine's own, or a pattern is
-/// refused before anything is written on the drive.
+/// A WEAK KEY: a short passphrase or a pattern is refused before anything is
+/// written on the drive. This machine's own passphrase is not weak: the copy
+/// is made with it, and the key opens with it (Nicolas, 2026-12-02).
 #[test]
-fn red_team_a_weak_or_reused_key_passphrase_is_refused_before_anything_is_written() {
+fn red_team_a_weak_key_passphrase_is_refused_before_anything_is_written() {
     let world = World::new();
-    for weak in ["short", MACHINE, "123456789012", "camille12345"] {
+    for weak in ["short", "123456789012", "camille12345"] {
         let said = refusal(world.copy(MACHINE, weak));
         assert!(said.contains("Nothing was written"), "{weak:?}: {said}");
         assert!(
@@ -378,6 +377,10 @@ fn red_team_a_weak_or_reused_key_passphrase_is_refused_before_anything_is_writte
             "{weak:?} was refused after something was written"
         );
     }
+    world
+        .copy(MACHINE, MACHINE)
+        .expect("the machine's passphrase on the key");
+    assert!(itsanas_node::node::Identity::open(&world.key_home(), MACHINE).is_ok());
 }
 
 /// THE COPY THAT COPIES ITSELF: a key inside the account's home, vault or
@@ -738,17 +741,22 @@ fn red_team_a_copy_that_fails_after_sealing_leaves_no_keystore_and_a_retry_works
     assert!(itsanas_node::node::Identity::open(&world.key_home(), KEY).is_ok());
 }
 
-/// The machine's passphrase in other clothes -- another case, inside a
-/// longer one, holding the key's -- and a common base dressed with digits
-/// or symbols are refused.
+/// The key may have the machine's passphrase, as it is or inside a longer
+/// one: a person with one account on several machines keeps one long
+/// passphrase rather than several simpler ones, and whoever cracks the key
+/// is the account whatever its passphrase (Nicolas, 2026-12-02). A common
+/// base dressed with digits or symbols is still refused.
 #[test]
-fn a_keys_passphrase_is_not_the_machines_in_other_clothes_nor_a_common_base() {
-    let weak = |key: &str| weak_passphrase(key, MACHINE, "camille");
-    for refused in [
+fn a_keys_passphrase_may_be_the_machines_but_not_a_common_base() {
+    let weak = |key: &str| weak_passphrase(key, "camille");
+    for allowed in [
+        MACHINE,
         "THE PASSPHRASE OF THIS LAPTOP",
-        "The Passphrase Of This Laptop!",
         "my the passphrase of this laptop",
-        "passphrase of this",
+    ] {
+        assert_eq!(weak(allowed), None, "{allowed:?} was refused");
+    }
+    for refused in [
         "Password2026!!",
         "motdepasse1234",
         "AZERTY123456!",
@@ -758,13 +766,6 @@ fn a_keys_passphrase_is_not_the_machines_in_other_clothes_nor_a_common_base() {
     ] {
         assert!(weak(refused).is_some(), "{refused:?} was accepted");
     }
-    assert!(
-        weak("the passphrase of THIS laptop")
-            .is_some_and(|why| why.starts_with("is this machine's passphrase")),
-        "case is no disguise"
-    );
-    // A short machine passphrase is no reason to refuse every key holding it.
-    assert_eq!(weak_passphrase(KEY, "key", "camille"), None);
     assert_eq!(weak("password manager entries galore"), None);
 }
 

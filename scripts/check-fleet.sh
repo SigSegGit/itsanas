@@ -302,6 +302,18 @@ done
 grep -qF "SKIP  T: no agent here drives a trash" "$WORK/run.log" ||
     bad "a fleet of containers' agents ran no T and did not say so"
 
+# An agent from before `placement measured`, as the Pi and the VM ran from
+# 2026-11-11 to 2026-12-01: a FAIL, where a note hid it every night.
+mkdir -p "$WORK/oldfleet"
+cp "$RUN" scripts/fleet/planned-skips "$WORK/oldfleet/"
+sed 's/^    "placement measured")$/    "placement never")/' "$AGENT" >"$WORK/oldfleet/agent.sh"
+grep -q '"placement never")' "$WORK/oldfleet/agent.sh" || bad "the agent without placement was not made"
+saved_run=$RUN
+RUN="$WORK/oldfleet/run.sh"
+fleet "pi vm" ""
+expect fail "an agent that cannot set the placement is FAIL P" "^FAIL  P pi: its agent cannot set the placement" $?
+RUN=$saved_run
+
 machine tpi "$WORK/tsynced"
 trash_bin tpi
 machine tvm "$WORK/tsynced"
@@ -330,6 +342,18 @@ expect fail "a machine whose daemon runs another build is FAIL V" "^FAIL  V: the
 machine island "$WORK/island"
 fleet "pi island" ""
 expect fail "a file that never arrives is FAIL B" "^FAIL  B pi -> island" $?
+
+# O: the runner, away, writes first (B, F); then a file written at home must
+# reach it, which no row looked at before 2026-12-01 (#90).
+machine runner "$WORK/osynced"
+machine home "$WORK/osynced"
+fleet "runner home" ""
+expect pass "a file written at home reaches the away member: O passes" "" $?
+grep -qF "PASS  O home -> runner" "$WORK/run.log" || bad "the run from the runner has no O row: $(grep -E '^(PASS|FAIL|SKIP)' "$WORK/run.log")"
+machine runner "$WORK/oaway"
+machine home2 "$WORK/ohome"
+fleet "runner home2" ""
+expect fail "a file written at home that never reaches the away member is FAIL O" "^FAIL  O home2 -> runner" $?
 
 # A host whose chunks for test are the plain files: the canary is readable.
 mkdir -p "$WORK/leaky-other/vault/owners"
@@ -574,7 +598,11 @@ update_machine() {
         printf 'version = "0.1.15"\n' >Cargo.toml
         git add Cargo.toml && git commit -qm old && git tag v0.1.15
         printf 'version = "0.1.16"\n' >Cargo.toml
-        git add Cargo.toml && git commit -qm new && git tag v0.1.16
+        mkdir -p scripts/fleet
+        for script in fleet/agent.sh fleet/update.sh acceptance.sh; do
+            printf '# %s of 0.1.16\n' "$script" >"scripts/$script"
+        done
+        git add Cargo.toml scripts && git commit -qm new && git tag v0.1.16
     )
     git clone -q "$dir/origin" "$dir/checkout"
     git -C "$dir/checkout" reset -q --hard v0.1.15
@@ -620,6 +648,12 @@ out=$(update_settled u_behind)
 [ "${out%% *}" = UPDATED ] && ok "and says UPDATED" || bad "the update ended: $out $(cat "$WORK/u_behind/receipts/update.log")"
 [ "$(git -C "$WORK/u_behind/checkout" rev-parse HEAD)" = "$(git -C "$WORK/u_behind/origin" rev-parse v0.1.16)" ] &&
     ok "its checkout is at the release" || bad "the checkout is not at v0.1.16"
+# The agent of the release beside agent.conf: the one of 2026-11-11 refused
+# row P for two weeks because nothing but setup.sh ever replaced it.
+grep -qx '# fleet/agent.sh of 0.1.16' "$WORK/u_behind/agent.sh" 2>/dev/null &&
+    grep -qx '# fleet/update.sh of 0.1.16' "$WORK/u_behind/update.sh" 2>/dev/null &&
+    grep -qx '# acceptance.sh of 0.1.16' "$WORK/u_behind/acceptance.sh" 2>/dev/null &&
+    ok "and the release's agent replaces the one setup.sh installed" || bad "the agent was not replaced by the release's"
 update_calls u_behind | grep -q -- '-p itsanas-test .*up -d' && update_calls u_behind | grep -q -- '-p itsanas-other .*up -d' &&
     ok "every account's container came up on the new image" || bad "not every account came up: $(update_calls u_behind)"
 if update_calls u_behind | grep -q 'compose.yml'; then

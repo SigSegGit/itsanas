@@ -380,7 +380,7 @@ class E2eCase: XCTestCase {
 
     func openSettings() throws {
         app.buttons["files-settings"].tap()
-        try waitFor("Settings never opened", seconds: 60) { web("Security").exists }
+        try waitFor("Settings never opened", seconds: 60) { web("Account and security").exists }
     }
 
     /// Settings' section titled `title` opened, unless `inside` is already
@@ -419,12 +419,12 @@ class E2eCase: XCTestCase {
         }
     }
 
-    /// Settings, Security, the fingerprint box, until it says `on`; then back
+    /// Settings, Account and security, the fingerprint box, until it says `on`; then back
     /// to the file list.
     func setFinger(_ on: Bool) throws {
         try openSettings()
         let box = webContaining("Unlock with my fingerprint or face")
-        try openSection("Security", for: box)
+        try openSection("Account and security", for: box)
         // A checkbox's value reads "1" or 1, by iOS version.
         let isOn = { String(describing: box.value ?? "") == "1" }
         if isOn() != on { try tapSwitchOnPage(box, "the fingerprint box") }

@@ -147,4 +147,14 @@ until every_daemon_runs "$want"; do
     waited=$((waited + UPDATE_POLL))
 done
 docker image prune -f >/dev/null 2>&1
+# The agent from the same tag, as setup.sh installs it: nothing else updated
+# it, and the agent of 2026-11-11 answered row P "unknown request" for two
+# weeks after it was written, so `measured` never ran on the fleet. `install`
+# writes a new file, so this script, still running, keeps reading the old one.
+# Beside agent.conf, which is where setup.sh put them.
+AGENT_DIR=$(dirname "$CONF")
+for script in agent.sh update.sh; do
+    install -m 755 "$CHECKOUT/scripts/fleet/$script" "$AGENT_DIR/$script" || give_up "the agent of $TAG did not install"
+done
+install -m 644 "$CHECKOUT/scripts/acceptance.sh" "$AGENT_DIR/acceptance.sh" || give_up "the agent of $TAG did not install"
 printf 'UPDATED %s %s\n' "$TAG" "$(date +%s)" >"$STATE"

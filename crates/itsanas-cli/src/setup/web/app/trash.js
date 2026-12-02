@@ -130,6 +130,8 @@
     if (!go) { said.textContent = ''; return; }
     said.textContent = t(go[0]);
     const target = $(go[1]);
+    // Its card may be in a closed group: opened first, or the jump did nothing.
+    if (target) { reveal(target); }
     if (target && !target.closest('[hidden]')) { target.scrollIntoView({ block: 'center' }); target.focus(); }
   }
 

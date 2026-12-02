@@ -333,6 +333,11 @@ pub(super) fn this_listener(
 /// restarts every thirty seconds with "address in use" in a journal. The error
 /// now names a port that is free and not claimed by another node here, and the
 /// two commands that move this node to it.
+///
+/// A portable copy takes that free port itself and says so: it starts on
+/// whatever computer it is plugged into, beside the node installed there or
+/// the other account on the same drive, and what it publishes is the port it
+/// is bound to. Not for an address given with `--listen`: that one was asked.
 pub(super) fn bind_listener(node: &Node, address: &str) -> Result<PeerServer> {
     match PeerServer::bind(address) {
         Ok(server) => Ok(server),
@@ -344,6 +349,16 @@ pub(super) fn bind_listener(node: &Node, address: &str) -> Result<PeerServer> {
         {
             let free =
                 crate::first_free_port(&crate::sibling_ports(&node.home), crate::port_is_free);
+            if crate::portable::is_portable(&node.home)
+                && address == node.config.listen
+                && let Some(port) = free
+                && let Ok(asked) = crate::config::parse_listen(address)
+                && let Ok(server) =
+                    PeerServer::bind(std::net::SocketAddr::new(asked.ip(), port).to_string())
+            {
+                println!("  port      {port}, because {} is taken here", asked.port());
+                return Ok(server);
+            }
             Err(CliError::Usage(taken_port_message(address, &error, free)))
         }
         Err(other) => Err(other.into()),
@@ -373,6 +388,33 @@ pub(crate) fn taken_port_message(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Two accounts on one drive, or a drive plugged in where a node already
+    /// runs: a portable copy whose port is taken serves on a free one. An
+    /// installed node still stops and says so, and so does an address asked
+    /// for with `--listen`.
+    #[test]
+    fn a_portable_copy_whose_port_is_taken_serves_on_a_free_one() {
+        let room = tempfile::tempdir().expect("room");
+        let home = room.path().join("home");
+        let (mut node, _) = Node::create(&home, "a passphrase", "camille").expect("create");
+        let first = PeerServer::bind("0.0.0.0:0").expect("the other account");
+        let taken = first.local_addr().expect("address");
+        node.config.listen = taken.to_string();
+        let listen = node.config.listen.clone();
+
+        let refused = bind_listener(&node, &listen).expect_err("an installed node moved");
+        assert!(refused.to_string().contains("cannot serve"), "{refused}");
+
+        std::fs::write(home.join(crate::portable::MARKER), "").expect("marker");
+        let second = bind_listener(&node, &listen).expect("the second account did not start");
+        let port = second.local_addr().expect("address").port();
+        assert_ne!(port, taken.port());
+        assert!(crate::ports::PORT_SEARCH.contains(&port), "{port}");
+
+        let asked = format!("0.0.0.0:{port}");
+        assert!(bind_listener(&node, &asked).is_err(), "--listen was moved");
+    }
 
     /// The daemon's side of `red_team_an_address_that_is_this_node_is_never_dialled_for_another_device`
     /// (contact.rs): the port that makes an address this node is the one the

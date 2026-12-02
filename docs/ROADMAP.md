@@ -32,7 +32,7 @@ row was short by 19, and the coordinator row by 17. The counts live in one place
 now, and `scripts/check-counts.py` reads that place back against the source on
 every push.
 
-**1853 test functions, 21 of them `#[ignore]`d into the slow job, and 757 of
+**1866 test functions, 21 of them `#[ignore]`d into the slow job, and 763 of
 them red-team tests that pass when an attack fails.**
 
 **Nothing here should hold data you care about yet**, but the reason has
@@ -1715,8 +1715,8 @@ Major step: Rodin on the plan before the code.
   (Nicolas, 2026-10-22; the Settings section 2026-10-23). The design question is settled: a **local** copy, no
   coordinator escrow and no 24 words. Done: `itsanas copy-to-key DIR
   [--detach]` (`copy_to_key.rs`) asks this machine's passphrase and a new one
-  for the key in the system's own windows (12 characters at least, not this
-  machine's, not a pattern, not the username), checks the room (the signed
+  for the key in the system's own windows (12 characters at least, not a
+  pattern, not the username; this machine's own is allowed since 2026-12-02), checks the room (the signed
   release's size plus the account's content from the daemon's status), writes
   the all-systems portable copy, and seals the account in its home under the
   key's passphrase with a **device of its own**, the coordinator, and a synced

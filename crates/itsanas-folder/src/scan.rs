@@ -170,16 +170,63 @@ pub fn to_logical(root: &Path, file: &Path) -> Option<String> {
 /// Symlinks are skipped — see the module documentation for why that is a
 /// security property rather than a limitation.
 pub fn scan(root: &Path) -> Result<BTreeMap<String, DiskFile>> {
+    scan_with_refused(root).map(|(found, _)| found)
+}
+
+/// What a scan found, and the files whose names no machine of the account
+/// could hold, each with why: `(path, reason)`.
+pub type Scanned = (BTreeMap<String, DiskFile>, Vec<(String, String)>);
+
+/// [`scan`], also naming the files it leaves out for their names alone.
+///
+/// `notes.` and `CON.txt` written on Linux were left out of the account with
+/// nothing said, on the fleet's Pi on 2026-12-01 (test N, whose pass asks that
+/// a refusal be said, naming the file). Ignored names (`Thumbs.db`, `~$`
+/// files) are not refusals: nobody meant them to sync.
+pub fn scan_with_refused(root: &Path) -> Result<Scanned> {
     if !root.is_dir() {
         return Err(FolderError::NoFolder(root.to_owned()));
     }
 
     let mut found = BTreeMap::new();
-    walk(root, root, &mut found)?;
-    Ok(found)
+    let mut refused = Vec::new();
+    walk(root, root, &mut found, &mut refused)?;
+    Ok((found, refused))
 }
 
-fn walk(root: &Path, directory: &Path, out: &mut BTreeMap<String, DiskFile>) -> Result<()> {
+/// Why `file` under `root` cannot be in the account, when its name is the
+/// reason; `None` for a name that is ignored on purpose, or is fine.
+fn refused_name(root: &Path, file: &Path) -> Option<(String, String)> {
+    let relative = file.strip_prefix(root).ok()?;
+    let mut parts = Vec::new();
+    for component in relative.components() {
+        let Component::Normal(part) = component else {
+            return None;
+        };
+        let Some(part) = part.to_str() else {
+            let shown = relative.to_string_lossy().replace('\\', "/");
+            return Some((shown, "its name is not valid UTF-8".to_owned()));
+        };
+        if part == STAGING_DIR || is_ignored(part) {
+            return None;
+        }
+        parts.push(part);
+    }
+    let logical = parts.join("/");
+    match itsanas_store::path::validate(&logical) {
+        Err(itsanas_store::StoreError::InvalidPath(_, reason)) => {
+            Some((logical, reason.to_owned()))
+        }
+        _ => None,
+    }
+}
+
+fn walk(
+    root: &Path,
+    directory: &Path,
+    out: &mut BTreeMap<String, DiskFile>,
+    refused: &mut Vec<(String, String)>,
+) -> Result<()> {
     let entries = std::fs::read_dir(directory)
         .map_err(|error| FolderError::io(directory.to_owned(), error))?;
 
@@ -205,11 +252,12 @@ fn walk(root: &Path, directory: &Path, out: &mut BTreeMap<String, DiskFile>) -> 
             if path.file_name().and_then(|n| n.to_str()) == Some(STAGING_DIR) {
                 continue;
             }
-            walk(root, &path, out)?;
+            walk(root, &path, out, refused)?;
             continue;
         }
 
         let Some(logical) = to_logical(root, &path) else {
+            refused.extend(refused_name(root, &path));
             continue;
         };
 
@@ -428,6 +476,48 @@ mod tests {
             vec!["real.txt"],
             "a symlink was followed; it could point anywhere on the disk"
         );
+    }
+
+    /// Test N on the fleet's Pi, 2026-12-01: `notes.` and `CON.txt` stayed out
+    /// of the account and nothing said so. A refused name is named, with why;
+    /// a name ignored on purpose is not. Sabotage: `refused_name` answers
+    /// `None` for a store refusal (the files go quiet again).
+    #[test]
+    fn red_team_a_name_the_account_cannot_hold_is_said_not_dropped() {
+        let root = Path::new("folder");
+        let said = |name: &str| refused_name(root, &root.join(name)).map(|(path, _)| path);
+        assert_eq!(said("notes."), Some("notes.".to_owned()));
+        assert_eq!(said("N-test/CON.txt"), Some("N-test/CON.txt".to_owned()));
+        assert_eq!(said("Thumbs.db"), None, "an ignored name was reported");
+        assert_eq!(
+            said("~$rapport.docx"),
+            None,
+            "an editor's lock was reported"
+        );
+        assert_eq!(said("fine.txt"), None);
+        let (_, why) = refused_name(root, &root.join("notes.")).unwrap();
+        assert!(
+            why.contains("dot"),
+            "the reason does not say what is wrong: {why}"
+        );
+
+        // Through a real scan, where such a name can be on the disk.
+        #[cfg(unix)]
+        {
+            let dir = folder();
+            write(dir.path(), "notes.", b"x");
+            write(dir.path(), "fine.txt", b"y");
+            let (found, refused) = scan_with_refused(dir.path()).unwrap();
+            assert_eq!(found.keys().collect::<Vec<_>>(), vec!["fine.txt"]);
+            assert_eq!(
+                refused
+                    .iter()
+                    .map(|(path, _)| path.as_str())
+                    .collect::<Vec<_>>(),
+                vec!["notes."],
+                "a name the account cannot hold was dropped in silence"
+            );
+        }
     }
 
     #[test]

@@ -122,7 +122,8 @@ impl Folder {
     ) -> Result<ReconcileReport> {
         let mut report = ReconcileReport::default();
 
-        let on_disk = scan::scan(&self.root)?;
+        let (on_disk, refused) = scan::scan_with_refused(&self.root)?;
+        report.refused = refused;
         // Before anything is written: is this directory the folder, or is it a
         // mount point with nothing mounted on it?
         self.check_storage(store, &on_disk, deletions)?;

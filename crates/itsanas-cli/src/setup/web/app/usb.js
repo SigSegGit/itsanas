@@ -27,6 +27,8 @@
     ['enrolling', N('Enrolling the key with the coordinator')],
   ];
   let usbTimer = null;
+  let usbStep = null;
+  let usbStepSince = 0;
   let usbBusy = false;
   let usbFollowing = false;
   let usbPathTimer = null;
@@ -146,6 +148,7 @@
 
   function usbFollow() {
     usbFollowing = true;
+    usbStep = null;
     $('st-usb-run').hidden = false;
     if (!usbTimer) { usbTimer = setInterval(usbPoll, 1000); }
     usbPoll();
@@ -158,7 +161,10 @@
     const at = progress ? USB_STEPS.findIndex(function (s) { return s[0] === progress.step; }) : -1;
     $('st-usb-window').hidden = !(reply.running && !progress);
     if (reply.running) {
-      $('st-usb-step').textContent = at >= 0 ? t(USB_STEPS[at][1]) + '…' : t('Waiting for the passphrase windows…');
+      // The programs step downloads every system's program: its time is said,
+      // or it looks frozen for minutes.
+      if (at !== usbStep) { usbStep = at; usbStepSince = Date.now(); }
+      $('st-usb-step').textContent = (at >= 0 ? t(USB_STEPS[at][1]) + '…' : t('Waiting for the passphrase windows…')) + ' ' + elapsed(usbStepSince);
       $('st-usb-progress').value = Math.max(0, at);
       return;
     }
@@ -168,7 +174,7 @@
     $('st-usb-run').hidden = true;
     $('st-usb-step').textContent = '';
     if (progress && progress.done && !progress.error) {
-      $('st-usb-said').textContent = t('The key is ready. Unplug it safely before taking it out.');
+      $('st-usb-said').textContent = t('The key is ready, without your files yet: they come the first time you start it, on any computer with the network. Unplug it safely before taking it out.');
       $('st-usb-detail').textContent = said(progress.said);
     } else if (progress && progress.error) {
       $('st-usb-said').textContent = t('The copy stopped:') + ' ' + said(progress.error);

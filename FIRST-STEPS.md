@@ -283,8 +283,8 @@ with the reason beside it; an NTFS or FAT32 key is offered with a warning (see
 below). A key the list does not show (plugged in after the page opened):
 **Refresh**; a folder elsewhere: **Another folder...**. Two windows then ask,
 in turn, this machine's passphrase and a NEW one for the key (typed twice): at
-least 12 characters, not this machine's, not `123456789012`, not your
-username. The page never asks a passphrase; it shows each step of the copy
+least 12 characters, not `123456789012`, not your username; this machine's
+will do. The page never asks a passphrase; it shows each step of the copy
 and, at the end, where the key's files are. Nothing is written before both
 passphrases are right and the key has room for the programs and your files.
 (In a terminal, `itsanas copy-to-key /media/usb` does the same.) The key
@@ -294,7 +294,12 @@ with the coordinator at once, or the first time it is started if the
 coordinator could not be reached; it says which. On another computer:
 double-click `ITSaNAS.cmd` (Windows) or `itsanas.command` (Mac), or run
 `sh itsanas.sh` (Linux); type the key's passphrase, and the window shows the
-sync until you close it. **Whoever has the key and its passphrase has your
+sync until you close it. **The key holds none of your files until that first
+start**, which brings them into `ITSaNAS/Fichiers`: leave the window open until
+they are there. On Windows the folder carries the ITSaNAS icon and the
+account's name, and an error stays on screen until you press a key. Several
+accounts can share a drive, each in a folder of its own, and run at the same
+time: a copy whose port is taken uses the next free one. **Whoever has the key and its passphrase has your
 account**, and removing the key from your devices later does not lock them
 out: keep it like a house key. A key that already holds an account is never
 written over.

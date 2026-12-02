@@ -23,6 +23,7 @@
   };
   const initial = {};
   let settingsTimer = null;
+  let diskAsked = false;
 
   function renderSettings(settings) {
     const word = STATUS_WORDS[settings.status] || STATUS_WORDS.unknown;
@@ -36,21 +37,47 @@
     $('st-update').textContent = said(settings.update_notice || '');
     if (settings.vault) { delete $('st-vault').dataset.en; $('st-vault').textContent = settings.vault; }
     else { show($('st-vault'), N('the default place, next to the data of this machine')); }
-    if (settings.job) {
+    // An old result (yesterday's failure, a terminal's job) is not this
+    // page's answer: after "asked" it replaced it at once (2026-12-02).
+    if (settings.job && (diskAsked || settings.job.state === 'running')) {
       $('disk-said').textContent = (settings.job.state === 'failed' ? t('Failed:') + ' ' : '') + said(settings.job.said);
       document.querySelectorAll('[data-disk]').forEach(function (b) { b.disabled = settings.job.state === 'running'; });
     }
   }
 
+  // Said while a request runs, with the time it has taken: a portable copy
+  // downloads every system's program inside its request, and after the
+  // confirmation the page showed nothing for a minute (2026-12-02).
+  function elapsed(since) {
+    const s = Math.floor((Date.now() - since) / 1000);
+    return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+  }
+
+  function working(out, buttons) {
+    const started = Date.now();
+    buttons.forEach(function (b) { b.disabled = true; });
+    const tick = function () {
+      out.textContent = t('Working, do not close this page…') + ' ' + elapsed(started);
+    };
+    tick();
+    const timer = setInterval(tick, 1000);
+    return function () { clearInterval(timer); buttons.forEach(function (b) { b.disabled = false; }); };
+  }
+
   async function disk(form, sure) {
     if (!form.path) { $('disk-said').textContent = t('Choose a folder first.'); return; }
     if (sure && !window.confirm(t(sure))) { return; }
+    const done = working($('disk-said'), Array.from(document.querySelectorAll('[data-disk]')));
+    let text;
     try {
       const reply = await api('POST', '/api/disk', form);
-      $('disk-said').textContent = said(reply.said);
+      text = said(reply.said);
+      diskAsked = form.action !== 'portable';
     } catch (e) {
-      $('disk-said').textContent = e.message;
+      text = e.message;
     }
+    done();
+    $('disk-said').textContent = text;
     refreshSettings();
   }
 
@@ -197,7 +224,7 @@
   // A job that asks in a native window (/api/forgot, /api/words, /api/passphrase):
   // started here, followed through /api/state, and never given a secret.
   async function forgot() {
-    if (!window.confirm(N('Replace the keys on this machine with your 24 recovery words? A window asks for them, then for a new passphrase.'))) { return; }
+    if (!window.confirm(t('Replace the keys on this machine with your 24 recovery words? A window asks for them, then for a new passphrase.'))) { return; }
     await windowJob('/api/forgot', 'st-forgot', 'A window asks for your 24 words, then a new passphrase.');
   }
 

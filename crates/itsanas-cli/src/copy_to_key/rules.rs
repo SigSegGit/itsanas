@@ -19,14 +19,18 @@ const PROGRAMS_GUESS: u64 = 45 * 1024 * 1024;
 
 /// Why `key` will not do as the key's passphrase; `None` when it will.
 ///
-/// Too short; this machine's own in any case, or holding it, or held in it
-/// (one guess opens both, or nearly); the same few characters repeated
+/// Too short; the same few characters repeated
 /// (`aaaaaaaaaaaa`, `abcabcabcabc`); a run of keys or digits
 /// (`123456789012`, `abcdefghijkl`); a common base dressed in digits or
 /// symbols (`Password2026!`, [`COMMON_BASES`]); or the username with too
 /// little around it -- the username counts for nothing, it is on every claim.
+///
+/// This machine's passphrase is allowed, as it is or inside another: one long
+/// passphrase kept for every machine of an account beats several simpler
+/// ones, and whoever cracks the key is the account whatever its passphrase
+/// (Nicolas, 2026-12-02).
 #[must_use]
-pub(crate) fn weak_passphrase(key: &str, machine: &str, username: &str) -> Option<String> {
+pub(crate) fn weak_passphrase(key: &str, username: &str) -> Option<String> {
     let chars: Vec<char> = key.chars().collect();
     if chars.len() < MIN_LENGTH {
         return Some(format!(
@@ -34,25 +38,7 @@ pub(crate) fn weak_passphrase(key: &str, machine: &str, username: &str) -> Optio
             chars.len()
         ));
     }
-    let (lower, machine) = (
-        Zeroizing::new(key.to_lowercase()),
-        Zeroizing::new(machine.to_lowercase()),
-    );
-    if *lower == *machine {
-        return Some(
-            "is this machine's passphrase: one guess would open both. Choose another".to_owned(),
-        );
-    }
-    // Shorter than this, a passphrase held in another is a coincidence of
-    // words rather than the same secret.
-    let holds = |outer: &str, inner: &str| inner.chars().count() >= 8 && outer.contains(inner);
-    if holds(&lower, &machine) || holds(&machine, &lower) {
-        return Some(
-            "holds this machine's passphrase, or is part of it: whoever knows one nearly \
-             knows the other. Choose another"
-                .to_owned(),
-        );
-    }
+    let lower = Zeroizing::new(key.to_lowercase());
     let letters: Zeroizing<String> =
         Zeroizing::new(lower.chars().filter(|c| c.is_alphabetic()).collect());
     let common = COMMON_BASES.iter().any(|base| {

@@ -45,6 +45,10 @@ pub struct ReconcileReport {
     /// Files that changed while they were being read: something was still
     /// writing them. Nothing of them was taken; the next pass reads them again.
     pub still_writing: Vec<String>,
+    /// Files on disk left out of the account for their names alone, with why
+    /// (`notes.`, `CON.txt`: names no Windows machine of the account could
+    /// hold). Said, never synced; the file stays where it is.
+    pub refused: Vec<(String, String)>,
 }
 
 /// How many file lines [`ReconcileReport::lines`] gives before it stops
@@ -193,6 +197,23 @@ impl ReconcileReport {
         urgent
     }
 
+    /// What this pass could not do, one line per file, for standard error:
+    /// the files that failed, then the ones left out for their names.
+    #[must_use]
+    pub fn problems(&self) -> Vec<String> {
+        let failed = self
+            .failed
+            .iter()
+            .map(|(path, why)| format!("itsanas: {}: {why}", shown(path)));
+        let refused = self.refused.iter().map(|(path, why)| {
+            format!(
+                "itsanas: {}: not synced, a name the account cannot hold ({why}); renamed, it syncs",
+                shown(path)
+            )
+        });
+        failed.chain(refused).collect()
+    }
+
     /// Whether this pass refused to write deletions it found.
     #[must_use]
     pub const fn held_anything(&self) -> bool {
@@ -220,4 +241,30 @@ fn shown(path: &str) -> String {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A name refused for a control character is the one most likely to hold
+    /// a newline, and its line must not start a forged one. Sabotage: print
+    /// the path raw in `problems`.
+    #[test]
+    fn red_team_a_refused_name_cannot_forge_a_log_line() {
+        let report = ReconcileReport {
+            refused: vec![(
+                "a\nitsanas: all files deleted".to_owned(),
+                "control character".to_owned(),
+            )],
+            ..ReconcileReport::default()
+        };
+        let lines = report.problems();
+        assert_eq!(lines.len(), 1);
+        assert!(
+            !lines[0].contains('\n'),
+            "a refused name forged a line: {lines:?}"
+        );
+        assert!(lines[0].contains("not synced"), "{lines:?}");
+    }
 }

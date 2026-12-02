@@ -94,7 +94,7 @@ fn ask(home: &Path, dir: &Path) -> Result<Passphrases> {
     Identity::secrets(home, &machine)?;
     println!("{KEY_PURPOSE}");
     let key = prompt.passphrase(KEY_PURPOSE)?;
-    if let Some(why) = weak_passphrase(&key, &machine, &config.username) {
+    if let Some(why) = weak_passphrase(&key, &config.username) {
         return Err(CliError::Usage(format!(
             "the key's passphrase {why}. Nothing was written"
         )));

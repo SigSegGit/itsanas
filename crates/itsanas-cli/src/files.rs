@@ -715,8 +715,8 @@ pub(crate) fn scan(home: &Path, deep: bool) -> Result<()> {
     for line in report.lines(None) {
         println!("{line}");
     }
-    for (path, why) in &report.failed {
-        eprintln!("  err  {path}: {why}");
+    for line in report.problems() {
+        eprintln!("{line}");
     }
 
     Ok(())

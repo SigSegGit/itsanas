@@ -12,8 +12,8 @@
 //!    overwritten;
 //! 2. this machine's passphrase, which reads the secrets from the keystore
 //!    (the store stays the daemon's);
-//! 3. a new passphrase for the key, at least [`MIN_LENGTH`] characters and
-//!    neither this machine's nor a trivially weak one ([`weak_passphrase`]);
+//! 3. a passphrase for the key, at least [`MIN_LENGTH`] characters and not a
+//!    trivially weak one ([`weak_passphrase`]); this machine's will do;
 //! 4. room on the drive for the programs and the account's files ([`room`]);
 //! 5. the portable copy, then the account in its home: the master only, a
 //!    fresh device, the coordinator, the synced folder `ITSaNAS/Fichiers`;
@@ -83,7 +83,7 @@ pub(crate) const ON_STDIN: &str = "--passphrases-on-stdin";
 pub(crate) const KEY_PURPOSE: &str = "A NEW passphrase for the USB key, at least 12 characters. \
      Whoever opens this key with it IS your account: they can read and change all your files, \
      and removing the key from your devices later does not lock them out. Choose a long one \
-     that you use nowhere else, and not this machine's.";
+     that you use for nothing but ITSaNAS; this machine's passphrase will do.";
 
 /// The two passphrases of a copy, wiped when dropped.
 pub(crate) struct Passphrases {
@@ -181,7 +181,7 @@ fn copy_steps(
 
     status.step("passphrase", "opening this machine's keys");
     let secrets = Identity::secrets(home, &passes.machine)?;
-    if let Some(why) = weak_passphrase(&passes.key, &passes.machine, &config.username) {
+    if let Some(why) = weak_passphrase(&passes.key, &config.username) {
         return Err(CliError::Usage(format!(
             "the key's passphrase {why}. Nothing was written"
         )));
@@ -247,6 +247,9 @@ fn copy_steps(
         return Err(CliError::Usage(format!("{error}; {after}")));
     }
 
+    // Looks only: the key works without its name on its folder.
+    let _ = portable::dress(&root, Some(&config.username));
+
     status.step("enrolling", "enrolling the key with the coordinator");
     let enrolled = match &node.config.coordinator {
         None => "No coordinator is set, so it finds your other machines on the same network \
@@ -262,14 +265,15 @@ fn copy_steps(
     };
 
     Ok(format!(
-        "The key is ready, in {root}, with its own device {device}.\n\
+        "The key is ready, in {root}, with its own device {device}. Your files are not on it \
+         yet: they come the first time you start it.\n\
          {enrolled}.\n\
          {places_said}.\n\
          {made}.\n\
          {counted}.\n\
          To use it: on Windows double-click ITSaNAS.cmd; on a Mac double-click \
-         itsanas.command; on Linux run `sh itsanas.sh`. It asks the key's passphrase, not this \
-         machine's, and your files appear in {folder}.\n\
+         itsanas.command; on Linux run `sh itsanas.sh`. It asks the key's passphrase, then \
+         your files arrive in {folder}: leave its window open until they are there.\n\
          Whoever has this key and its passphrase has your account: removing it from your \
          devices does not lock them out. Keep it like a house key.",
         root = root.display(),

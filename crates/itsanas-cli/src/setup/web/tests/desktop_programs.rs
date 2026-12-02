@@ -77,6 +77,43 @@ fn red_team_a_chosen_path_never_lands_inside_a_script() {
     }
 }
 
+/// On Windows the chooser is the system's own folder window, in front of the
+/// page and on the screen: the old tree dialog (`FolderBrowserDialog`, all
+/// Windows PowerShell 5.1 has) opened behind the Settings window, larger than
+/// a 1382x864 screen, its OK button off it, and the person saw Browse do
+/// nothing (2026-12-02). Sabotage: drop `$owner.Show()`, or go back to the
+/// tree dialog.
+#[test]
+fn red_team_the_windows_folder_chooser_opens_in_front_and_on_the_screen() {
+    let command = super::picker_command("windows", Path::new(r"F:\"));
+    let script: String = command
+        .get_args()
+        .map(|arg| arg.to_string_lossy().into_owned())
+        .collect::<Vec<_>>()
+        .join(" ");
+    // IFileOpenDialog's class id: the Explorer window, sized for the screen.
+    assert!(
+        script.contains("DC1C5A9C-E88A-4dde-A5A1-60F82A20AEF7"),
+        "{script}"
+    );
+    assert!(script.contains("FOS_PICKFOLDERS"), "{script}");
+    assert!(
+        !script.contains("FolderBrowserDialog"),
+        "the tree dialog is back: {script}"
+    );
+    let shown = script
+        .find("$owner.Show()")
+        .expect("the owner window is never shown");
+    let asked = script
+        .find("Folder($owner.Handle")
+        .expect("the chooser has no owner");
+    assert!(
+        shown < asked,
+        "the owner must be on screen, topmost, before the chooser opens"
+    );
+    assert!(script.contains("$owner.TopMost = $true"), "{script}");
+}
+
 #[test]
 fn a_gtk_bookmark_escapes_what_a_url_cannot_hold() {
     assert_eq!(
