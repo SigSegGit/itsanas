@@ -1,12 +1,15 @@
 package fr.ngas.itsanas
 
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,6 +31,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.fragment.app.FragmentActivity
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -186,6 +190,20 @@ private fun App(shared: List<Uri>) {
         }
     }
 
+    // Asked for by the Settings page, which has no picker of its own.
+    val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
+        if (tree == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            try {
+                PhoneFolder.choose(context, tree)
+                PhoneFolder.sync(context)
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                complaint = error.message
+            }
+        }
+    }
+
     // What the page changed that this app also draws or keeps.
     LaunchedEffect(Unit) {
         Host.events.collect { (name, value) ->
@@ -207,6 +225,12 @@ private fun App(shared: List<Uri>) {
                             Updater.askedChecks += 1
                         }
                     }
+                    "folder-add" -> try {
+                        folderPicker.launch(null)
+                    } catch (none: ActivityNotFoundException) {
+                        complaint = none.message
+                    }
+
                     "closed" -> if (current is Screen.Page) {
                         screen = if (value == "done") {
                             // The engine leaves the node closed: open it here, or

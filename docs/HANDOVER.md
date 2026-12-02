@@ -31,6 +31,7 @@ history, not instructions.
   last changes on Ctrl-C; slow controls in Settings say they work. The fleet was red on the VM's
   coordinator only: it runs in another compose project than `update.sh` used. The VM keeps the old
   `update.sh` until it is copied there once (`scripts/fleet/setup.sh`), then 0.1.24 reaches it.
+  A phone sends several folders, listed in Settings, with no banner by default (§8 9 a).
 - **Last done (2026-11-28 and before):** an email address for the account (§8 21, coordinator
   protocol 2); the 37 red-team fixes and every source file under 1,000 lines (#471); the clean
   base (#470); the iPhone's rename and versions (#468). Details: HANDOVER-ARCHIVE.md.
@@ -759,8 +760,13 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
 
 9. **Three features Nicolas chose on 2026-11-03.**
 
-   a. 🟨 **A phone folder that syncs by itself** (issue 95; `PhoneFolder.kt`, `phone_folder.rs`).
-      **Left:** a real phone and its gallery.
+   a. 🟨 **Phone folders that sync by themselves** (issue 95; `PhoneFolder.kt`, `phone_folder.rs`).
+      Several since 2026-12-02: Settings → Your files lists them, adds and stops one, and says which
+      was not read whole; the line at the top of the Files screen is an option, off by default
+      (Nicolas). Each has a name of its own in `Phone/`, kept when it is stopped; one that fails
+      stops no other; removing the account forgets them. Android only: the iPhone's app has none.
+      **Left:** a real phone and its gallery; two phones of one account that both send a `Camera`
+      share `Phone/Camera`.
    b. 🟨 **Writing into the virtual drive** (`crates/itsanas-drive/src/writes.rs`). **Left:** no
       real Explorer or Office session has driven it, only a script against real ProjFS on the
       laptop; it does not run in CI; Windows refuses to rename a projected folder (error 50), so

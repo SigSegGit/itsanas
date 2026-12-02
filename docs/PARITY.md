@@ -66,6 +66,8 @@ the fingerprint); until the app does, `docs/HANDOVER.md` §8 says where it stand
 | `feature:keep_question` | ⬜ a computer keeps everything until Settings says otherwise | ⬜ a computer keeps everything until Settings says otherwise | ⬜ a computer keeps everything until Settings says otherwise | ✅ |
 | `feature:biometric` | ⬜ not in `Features::DESKTOP`; `Features::THIS_COMPUTER` adds Windows Hello, optional | ⬜ not in `Features::DESKTOP`; `Features::THIS_COMPUTER` adds Touch ID, optional | ⬜ no reader this program can ask | ✅ |
 | `feature:forgot_in_settings` | ✅ | ✅ | ✅ | ⬜ on a phone the node is open in the app itself and holds the store: "I forgot" is on its Unlock screen, with nothing open |
+| `feature:phone_folders` | ⬜ a computer syncs its folder both ways | ⬜ a computer syncs its folder both ways | ⬜ a computer syncs its folder both ways | ✅ |
+| Folders sent by themselves | ⬜ a computer syncs its folder both ways | ⬜ a computer syncs its folder both ways | ⬜ a computer syncs its folder both ways | ✅ |
 | `feature:remove_account` | ✅ | ✅ | ✅ | ✅ |
 | `feature:hosting` | ✅ | ✅ | ✅ | ✅ |
 | `feature:update_check` | ✅ | ✅ | ✅ | ✅ |

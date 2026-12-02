@@ -173,20 +173,10 @@ pub(super) fn state_json(ctx: &Context) -> String {
         ("theme", quote((*lock(&ctx.theme)).unwrap_or("system"))),
         (
             "host",
-            object(&[
-                (
-                    "biometric",
-                    optional(ctx.backends.host.value("biometric").as_deref()),
-                ),
-                (
-                    "metered",
-                    optional(ctx.backends.host.value("metered").as_deref()),
-                ),
-                (
-                    "battery",
-                    optional(ctx.backends.host.value("battery").as_deref()),
-                ),
-            ]),
+            object(
+                &["biometric", "metered", "battery", "folders", "folder-line"]
+                    .map(|name| (name, optional(ctx.backends.host.value(name).as_deref()))),
+            ),
         ),
         (
             "features",

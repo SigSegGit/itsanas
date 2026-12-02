@@ -6,41 +6,123 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import android.webkit.MimeTypeMap
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.IOException
 
 /**
- * The folder this phone keeps in the account. Only the walk is here, because only the
+ * The folders this phone sends to the account. Only the walk is here, because only the
  * application holds the system's permission: which files are new is the library's
  * (`phone_folder.rs`).
  */
 object PhoneFolder {
     private const val PREFERENCES = "phone-folder"
+
+    /** The one folder of 0.1.24 and before. */
     private const val TREE = "tree"
+    private const val FOLDERS = "folders"
+    private const val LINE = "line"
 
     /** One segment per batch, not per photo (issue 93), and a bounded cache meanwhile. */
     private const val BATCH_FILES = 64
     private const val BATCH_BYTES = 256L * 1024 * 1024
 
+    /** Two rounds at once would both copy the files that are new. */
+    private val turn = Mutex()
+
+    /** The folders the last round could not read: what Settings says beside them. */
+    @Volatile
+    private var unread = emptySet<Uri>()
+
+    /**
+     * A folder and its name under `Phone/`, which no other folder has. A stopped one keeps
+     * its name: chosen again, it goes on where it was instead of being copied twice.
+     */
+    class Chosen(val tree: Uri, val name: String, val on: Boolean)
+
     private fun preferences(context: Context) =
         context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
 
-    fun chosen(context: Context): Uri? =
-        preferences(context).getString(TREE, null)?.let(Uri::parse)
-
-    /** The folder's name, for the line on the Files screen. */
-    fun name(context: Context): String? = chosen(context)?.let { tree ->
-        runCatching { displayName(context, tree) }.getOrNull() ?: tree.lastPathSegment
+    @Synchronized
+    private fun known(context: Context): List<Chosen> {
+        val kept = preferences(context)
+        kept.getString(FOLDERS, null)?.let { text ->
+            val rows = JSONArray(text)
+            return (0 until rows.length()).map {
+                val row = rows.getJSONObject(it)
+                Chosen(Uri.parse(row.getString("tree")), row.getString("name"), row.getBoolean("on"))
+            }
+        }
+        val before = kept.getString(TREE, null)?.let(Uri::parse) ?: return emptyList()
+        // The name its files already went under. Kept only once its provider has said it:
+        // a guess made while a card is out would send them all again under another.
+        val said = runCatching { displayName(context, before) ?: "Folder" }
+        val one = listOf(Chosen(before, distinct(said.getOrElse { guessed(before) }, emptyList()), true))
+        if (said.isSuccess) keep(context, one)
+        return one
     }
 
+    @Synchronized
+    private fun keep(context: Context, folders: List<Chosen>) {
+        val rows = JSONArray()
+        folders.forEach {
+            rows.put(JSONObject().put("tree", it.tree.toString()).put("name", it.name).put("on", it.on))
+        }
+        preferences(context).edit().putString(FOLDERS, rows.toString()).remove(TREE).apply()
+    }
+
+    /** A folder's name from its address, for when its provider does not answer. */
+    private fun guessed(tree: Uri): String =
+        tree.lastPathSegment?.substringAfterLast(':')?.substringAfterLast('/')?.ifEmpty { null } ?: "Folder"
+
+    /** [name] as one part of an account path, unlike every name of [taken], on Windows too. */
+    internal fun distinct(name: String, taken: Collection<String>): String {
+        val plain = name.replace(Regex("[/\\\\\\p{Cntrl}]"), "_").trimStart('.').ifBlank { "Folder" }
+        fun free(candidate: String) = taken.none { it.equals(candidate, ignoreCase = true) }
+        return generateSequence(1) { it + 1 }
+            .map { if (it == 1) plain else "$plain ($it)" }
+            .first(::free)
+    }
+
+    fun folders(context: Context): List<Chosen> = known(context).filter { it.on }
+
+    /** The folders for the Settings page, which has no other way to know them. */
+    fun json(context: Context): String {
+        val rows = JSONArray()
+        folders(context).forEach {
+            rows.put(
+                JSONObject()
+                    .put("id", it.tree.toString())
+                    .put("name", it.name)
+                    .put("unread", it.tree in unread),
+            )
+        }
+        return rows.toString()
+    }
+
+    /** Whether the Files screen names the folders at its top: off until asked for. */
+    fun lineOn(context: Context): Boolean = preferences(context).getBoolean(LINE, false)
+
+    fun setLine(context: Context, on: Boolean) {
+        preferences(context).edit().putBoolean(LINE, on).apply()
+    }
+
+    /** What that line names; null when there is none to show. */
+    fun line(context: Context): String? =
+        if (lineOn(context)) folders(context).joinToString { it.name }.ifEmpty { null } else null
+
     /**
-     * Keep the system's permission across restarts, which a picker's answer does not.
-     * Writing too, so the trash can put back a file that left the folder; read alone
-     * when a provider grants no more, and the folder still syncs.
+     * One folder more; its name in the account. Keeps the system's permission across
+     * restarts, which a picker's answer does not. Writing too, so the trash can put back
+     * a file that left the folder; read alone when a provider grants no more, and the
+     * folder still syncs. Off the main thread: the provider is asked the folder's name,
+     * and one on a network takes its time.
      */
-    fun choose(context: Context, tree: Uri) {
+    suspend fun choose(context: Context, tree: Uri): String = withContext(Dispatchers.IO) {
         val both = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
         runCatching { context.contentResolver.takePersistableUriPermission(tree, both) }
             .recoverCatching {
@@ -49,13 +131,21 @@ object PhoneFolder {
                     Intent.FLAG_GRANT_READ_URI_PERMISSION,
                 )
             }
-        preferences(context).edit().putString(TREE, tree.toString()).apply()
+        add(context, tree, runCatching { displayName(context, tree) }.getOrNull() ?: guessed(tree))
     }
 
-    /** Whether the chosen folder may be written to: a choice made before 0.1.20 may not. */
-    fun writable(context: Context): Boolean = chosen(context)?.let { tree ->
+    @Synchronized
+    private fun add(context: Context, tree: Uri, called: String): String {
+        val all = known(context)
+        val others = all.filter { it.tree != tree }
+        val name = all.firstOrNull { it.tree == tree }?.name ?: distinct(called, others.map { it.name })
+        keep(context, others + Chosen(tree, name, true))
+        return name
+    }
+
+    /** Whether a folder may be written to: a choice made before 0.1.20 may not. */
+    private fun writable(context: Context, tree: Uri): Boolean =
         context.contentResolver.persistedUriPermissions.any { it.uri == tree && it.isWritePermission }
-    } ?: false
 
     /**
      * Write a file of the account back where it was in the chosen folder: Restore,
@@ -64,10 +154,11 @@ object PhoneFolder {
      * in again: the same bytes are already in the account.
      */
     suspend fun restore(context: Context, accountPath: String) = withContext(Dispatchers.IO) {
-        val tree = chosen(context) ?: error("no folder is chosen on this phone")
-        if (!writable(context)) throw SecurityException("not writable")
         val parts = accountPath.removePrefix("Phone/").split('/')
-        require(parts.size >= 2) { "$accountPath is not a file of the chosen folder" }
+        require(parts.size >= 2) { "$accountPath is not a file of a chosen folder" }
+        val tree = folders(context).firstOrNull { it.name == parts[0] }?.tree
+            ?: error("${parts[0]} is not a folder this phone sends")
+        if (!writable(context, tree)) throw SecurityException("not writable")
         var parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
         for (name in parts.subList(1, parts.size - 1)) {
             parent = child(context, tree, parent, name)
@@ -118,50 +209,93 @@ object PhoneFolder {
     }
 
     /** Files already in the account stay there: stopping is not deleting. */
-    fun stop(context: Context) {
-        chosen(context)?.let { tree ->
-            runCatching {
-                val granted = context.contentResolver.persistedUriPermissions
-                    .firstOrNull { it.uri == tree }
-                var flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
-                if (granted?.isWritePermission == true) flags = flags or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-                context.contentResolver.releasePersistableUriPermission(tree, flags)
-            }
-        }
-        preferences(context).edit().remove(TREE).apply()
+    @Synchronized
+    fun stop(context: Context, id: String) {
+        val all = known(context)
+        val folder = all.firstOrNull { it.on && it.tree.toString() == id } ?: return
+        release(context, folder.tree)
+        keep(context, all.map { if (it === folder) Chosen(it.tree, it.name, false) else it })
     }
 
-    /** Copy what the library asks for; how many came in. */
+    /** The account left this phone: another one set up here must not receive its folders. */
+    @Synchronized
+    fun forget(context: Context) {
+        folders(context).forEach { release(context, it.tree) }
+        preferences(context).edit().clear().apply()
+        unread = emptySet()
+    }
+
+    private fun release(context: Context, tree: Uri) {
+        runCatching {
+            val granted = context.contentResolver.persistedUriPermissions.firstOrNull { it.uri == tree }
+            var flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
+            if (granted?.isWritePermission == true) flags = flags or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            context.contentResolver.releasePersistableUriPermission(tree, flags)
+        }
+    }
+
+    /**
+     * Copy what the library asks for; how many came in. A folder that fails does not stop
+     * the others: the first failure is thrown once they are done. What could not be walked
+     * whole is not listed at all, so none of its files reads as gone from the phone.
+     */
     suspend fun sync(context: Context): Int = withContext(Dispatchers.IO) {
-        val tree = chosen(context) ?: return@withContext 0
-        val found = HashMap<String, Listed>()
-        val top = DocumentsContract.getTreeDocumentId(tree)
-        walk(context, tree, top, displayName(context, tree) ?: "Folder", found)
+        turn.withLock {
+            var failure: Exception? = null
+            val failed = HashSet<Uri>()
+            fun <T> each(folder: Chosen, work: () -> T): T? = try {
+                work()
+            } catch (error: Exception) {
+                // Stopped meanwhile: its permission is gone, which is what was asked.
+                if (folders(context).any { it.tree == folder.tree }) {
+                    failed.add(folder.tree)
+                    if (failure == null) failure = IOException("${folder.name}: ${error.message ?: error}", error)
+                }
+                null
+            }
+            val walked = folders(context).mapNotNull { folder ->
+                each(folder) {
+                    val files = HashMap<String, Listed>()
+                    walk(context, folder.tree, DocumentsContract.getTreeDocumentId(folder.tree), folder.name, files)
+                    folder to files
+                }
+            }
+            var count = 0
+            if (walked.isNotEmpty()) {
+                val listing = JSONArray()
+                walked.forEach { (_, files) -> files.forEach { (path, file) -> listing.put(file.json(path)) } }
+                val rows = JSONObject(Native.folderWanted(listing.toString())).getJSONArray("wanted")
+                val wanted = (0 until rows.length()).map { rows.getJSONObject(it).getString("path") }
+                walked.forEach { (folder, files) ->
+                    each(folder) { copy(context, wanted.filter { it in files }, files) { count += it } }
+                }
+            }
+            unread = failed
+            failure?.let { throw it }
+            count
+        }
+    }
 
-        val listing = JSONArray()
-        found.forEach { (path, file) -> listing.put(file.json(path)) }
-        val wanted = JSONObject(Native.folderWanted(listing.toString())).getJSONArray("wanted")
-
+    /** Copy [wanted] into the account, a batch at a time; [sent] hears how many each time. */
+    private fun copy(context: Context, wanted: List<String>, files: Map<String, Listed>, sent: (Int) -> Unit) {
         val staged = File(context.cacheDir, "staged").also { it.mkdirs() }
         val copies = ArrayList<File>()
-        val batch = JSONArray()
+        var batch = JSONArray()
         var bytes = 0L
-        var count = 0
         fun send() {
             try {
                 if (batch.length() > 0) Native.folderImport(batch.toString())
-                count += batch.length()
+                sent(batch.length())
             } finally {
                 copies.forEach { it.delete() }
                 copies.clear()
-                while (batch.length() > 0) batch.remove(0)
+                batch = JSONArray()
                 bytes = 0
             }
         }
         try {
-            for (index in 0 until wanted.length()) {
-                val path = wanted.getJSONObject(index).getString("path")
-                val file = found[path] ?: continue
+            for (path in wanted) {
+                val file = files.getValue(path)
                 val copy = File.createTempFile("folder", null, staged)
                 copies.add(copy)
                 context.contentResolver.openInputStream(file.uri).use { input ->
@@ -176,7 +310,6 @@ object PhoneFolder {
         } finally {
             copies.forEach { it.delete() }
         }
-        count
     }
 
     private class Listed(val uri: Uri, val size: Long, val modified: Long) {
@@ -212,7 +345,14 @@ object PhoneFolder {
             DocumentsContract.Document.COLUMN_SIZE,
             DocumentsContract.Document.COLUMN_LAST_MODIFIED,
         )
-        context.contentResolver.query(children, columns, null, null, null)?.use { rows ->
+        val cursor = context.contentResolver.query(children, columns, null, null, null)
+            ?: throw IOException("$prefix could not be listed")
+        cursor.use { rows ->
+            // A provider on a network answers what it has and fetches the rest: read as
+            // the whole folder, the files still to come would look erased from the phone.
+            if (rows.extras?.getBoolean(DocumentsContract.EXTRA_LOADING) == true) {
+                throw IOException("$prefix is still loading")
+            }
             while (rows.moveToNext()) {
                 val id = rows.getString(0)
                 val path = "$prefix/${rows.getString(1)}"
