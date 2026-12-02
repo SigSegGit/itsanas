@@ -46,7 +46,7 @@ fn red_team_a_host_answering_some_probes_is_measured_below_what_it_declared() {
     let mut budget = UnaskedBudget::with(u32::MAX, 16);
     let mut dialled = 0u32;
     for _ in 0..40 {
-        let probed = probe_once(&service, &mut budget, NOW, Instant::now(), |chosen| {
+        let probed = probe_once(&service, &mut budget, NOW, Instant::now(), |chosen, _| {
             assert_eq!(chosen.device, host);
             assert_eq!(chosen.declared, 990);
             dialled += 1;
@@ -67,6 +67,27 @@ fn red_team_a_host_answering_some_probes_is_measured_below_what_it_declared() {
         "30 of 40 is not at least {} per mille",
         row.lower_bound
     );
+}
+
+/// A host that was always there and then went is no longer probed once its
+/// announcement is too old, so nothing would lower its figure for ninety
+/// days: it is answered with none instead, and has its figure back once it
+/// is heard again. Sabotage: answer the counts whatever its silence.
+#[test]
+fn a_host_no_longer_heard_is_answered_with_no_measure() {
+    let directory = directory();
+    let service = CoordService::new(&directory);
+    let (host, asker) = host_and_asker(&directory);
+    for _ in 0..500 {
+        directory.record_probe(host, today(NOW), true).unwrap();
+    }
+    let heard = directory.last_seen(host).unwrap().expect("announced");
+    let probes = |now| match service.measured(asker, &[host], now).unwrap() {
+        Response::Measured(rows) => rows.first().map_or(0, |row| row.probes),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(probes(heard + PRESENCE_TTL), 500);
+    assert_eq!(probes(heard + PRESENCE_TTL + 1), 0);
 }
 
 /// A declaration with no probe behind it is answered as such: no probes,

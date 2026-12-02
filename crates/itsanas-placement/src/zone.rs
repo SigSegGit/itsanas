@@ -106,7 +106,9 @@ impl CopiesWhere {
                     if kept.len() >= wanted {
                         break;
                     }
-                    if is_apart(&ranked[at], &kept, bands) {
+                    // One not seen lately would keep a safe chunk waiting for
+                    // as long as it is away.
+                    if ranked[at].recent && is_apart(&ranked[at], &kept, bands) {
                         kept.push(ranked[at]);
                         ranked[new..=at].rotate_right(1);
                         new += 1;
@@ -263,7 +265,7 @@ mod tests {
     }
 
     #[test]
-    fn a_silent_or_unproven_host_is_no_different_band() {
+    fn a_silent_unproven_or_absent_host_is_no_different_band() {
         let bands = Bands::from([(device(1), 2), (device(2), 2), (device(4), 4)]);
         let held = [
             host(1, 1),
@@ -277,6 +279,12 @@ mod tests {
         let two = CopiesWhere::Bands(2);
         assert_eq!(two.order(&held, &mut ranked, &bands, None), 0);
         assert_eq!(devices(&ranked), [device(2), device(3)]);
+        // One of another band, away: nothing waits for it.
+        let away = Holding {
+            recent: false,
+            ..host(4, 4)
+        };
+        assert_eq!(two.order(&held[..1], &mut [away], &bands, None), 0);
         // The unproven one covers nothing: another host of its band is new.
         let mut ranked = vec![host(2, 2), host(5, 5)];
         let bands = Bands::from([(device(1), 2), (device(4), 4), (device(5), 4)]);

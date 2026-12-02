@@ -105,7 +105,7 @@ pub(super) const fn is_a_question(request: &Request) -> bool {
 /// The key [`NAME_QUESTIONS`](super::NAME_QUESTIONS) is counted under: an IPv4 address, or the /64
 /// an IPv6 one is in. A subscriber is handed a whole /64 and can use any of
 /// its 2^64 addresses, so counting each would count nothing.
-fn address_key(from: IpAddr) -> String {
+pub(super) fn address_key(from: IpAddr) -> String {
     match from {
         IpAddr::V4(v4) => v4.to_string(),
         IpAddr::V6(v6) => v6.to_ipv4_mapped().map_or_else(

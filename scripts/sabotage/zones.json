@@ -15,7 +15,7 @@
     "red_team_one_operators_machines",
     "copies_asked_for_in_two_bands",
     "a_copy_the_choice_is_kept_by",
-    "a_silent_or_unproven_host",
+    "a_silent_unproven_or_absent_host",
     "a_summer_clock_moves"
   ],
   "defences": {
@@ -48,6 +48,11 @@
       "file": "crates/itsanas-node/src/config/copies.rs",
       "live": "        .min()?;\n",
       "dead": "        .next()?;\n"
+    },
+    "zones: a safe chunk waits for a host that is away": {
+      "file": "crates/itsanas-placement/src/zone.rs",
+      "live": "if ranked[at].recent && is_apart",
+      "dead": "if is_apart"
     }
   }
 }

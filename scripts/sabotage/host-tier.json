@@ -12,7 +12,7 @@
   "defences": {
     "tier: placement ignores the member's level": {
       "file": "crates/itsanas-net/src/placement.rs",
-      "live": "        self.tier.order(&mut ranked, now_hour, &self.observed);\n",
+      "live": "        self.tier\n            .order(&mut ranked, now_hour, &self.reported.observed);\n",
       "dead": ""
     },
     "tier: a host meets a level it was never measured at": {

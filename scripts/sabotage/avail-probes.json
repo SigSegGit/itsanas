@@ -16,7 +16,9 @@
     "red_team_the_probes_of_a_host_are_kept",
     "red_team_unasked_probes_dial_only_live_hosts",
     "red_team_the_coordinators_answer_measures_only",
-    "red_team_a_declared_level_meets_nothing"
+    "red_team_a_declared_level_meets_nothing",
+    "red_team_a_host_that_takes_the_connection",
+    "a_host_no_longer_heard_is_answered"
   ],
   "defences": {
     "clock: a fixed gap between unasked probes": {
@@ -28,11 +30,6 @@
       "file": "crates/itsanas-coord/src/service/measure.rs",
       "live": "self.directory.record_probe(device, today(now), seen)",
       "dead": "self.directory.record_probe(device, today(now), seen || true)"
-    },
-    "budget: the device charged, not the address": {
-      "file": "crates/itsanas-coord/src/server/rounds.rs",
-      "live": "\n            && self.per_address.would_allow(&candidate.address, now)",
-      "dead": ""
     },
     "window: the measure counts days out of the window": {
       "file": "crates/itsanas-coord/src/directory/measure.rs",
@@ -58,6 +55,21 @@
       "file": "crates/itsanas-placement/src/tier.rs",
       "live": "            Self::AtLeast(floor) => got.is_some_and(|got| got >= floor),",
       "dead": "            Self::AtLeast(_) => true,"
+    },
+    "budget: the port counted with the address": {
+      "file": "crates/itsanas-coord/src/server/rounds.rs",
+      "live": "self.per_address.allow(&address_key(target.ip()), now)",
+      "dead": "self.per_address.allow(&format!(\"{} {target}\", address_key(target.ip())), now)"
+    },
+    "probe: no limit on the handshake": {
+      "file": "crates/itsanas-coord/src/server/probe.rs",
+      "live": "answers_within(&config, device, stream, expect, PROBE_TIMEOUT)",
+      "dead": "answers_within(&config, device, stream, expect, Duration::from_secs(60))"
+    },
+    "measure: a host gone for good keeps its figure": {
+      "file": "crates/itsanas-coord/src/service/measure.rs",
+      "live": "                (measure.probes, measure.seen) = (0, 0);\n",
+      "dead": ""
     }
   }
 }

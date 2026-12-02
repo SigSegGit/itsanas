@@ -12,17 +12,20 @@
 //! Bounded on every side: one probe at a time from this loop, sharing the
 //! in-flight slots of [`super::MAX_PROBES_IN_FLIGHT`] with the probes members
 //! ask for; on average one every [`PROBE_MEAN_GAP`]; at most
-//! [`UNASKED_PER_DAY`] a day of any one device and of any one address
-//! ([`UnaskedBudget`]), so a thousand enrolled devices announcing one
-//! address get it dialled no more than one device would; only devices with a
+//! [`UNASKED_PER_DAY`] a day of any one device and of any one machine's
+//! address, once resolved and whatever the port ([`UnaskedBudget`]), so a
+//! thousand enrolled devices announcing one machine, by every port and name
+//! it has, get it dialled no more than one device would; only devices with a
 //! live claim offering space, heard within the presence's time to live, at a
 //! public address ([`CoordService::probe_candidates`]).
 
+use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use itsanas_crypto::{DeviceId, DeviceKeys};
 
+use super::names::address_key;
 use super::now_unix;
 use super::probe::{InFlight, probe, resolve_probe_target};
 use crate::error::Result;
@@ -106,12 +109,18 @@ impl UnaskedBudget {
 
     fn would_allow(&mut self, candidate: &Candidate, now: Instant) -> bool {
         self.per_device.would_allow(&candidate.device.to_hex(), now)
-            && self.per_address.would_allow(&candidate.address, now)
     }
 
     fn charge(&mut self, candidate: &Candidate, now: Instant) {
         self.per_device.allow(&candidate.device.to_hex(), now);
-        self.per_address.allow(&candidate.address, now);
+    }
+
+    /// Those of `targets` that may still be dialled today, each charged to
+    /// its address: not to what was announced, which names one machine in as
+    /// many ways as it has ports and names.
+    fn allowed(&mut self, mut targets: Vec<SocketAddr>, now: Instant) -> Vec<SocketAddr> {
+        targets.retain(|target| self.per_address.allow(&address_key(target.ip()), now));
+        targets
     }
 }
 
@@ -167,13 +176,13 @@ fn pick<'a>(
 /// One unasked probe: whom, from a random place in the directory and a
 /// random roll; `dial` says whether the device answered as itself, or `None`
 /// when it was not tried (no free slot, an address that resolves somewhere
-/// private), which counts nothing. Returns who was probed and the outcome.
+/// private or was dialled enough today), which counts nothing. Returns who was probed and the outcome.
 pub fn probe_once(
     service: &CoordService<'_>,
     budget: &mut UnaskedBudget,
     now_unix: u64,
     now: Instant,
-    dial: impl FnOnce(&Candidate) -> Option<bool>,
+    dial: impl FnOnce(&Candidate, &mut UnaskedBudget) -> Option<bool>,
 ) -> Result<Option<(DeviceId, bool)>> {
     let (Some(start), Some(roll)) = (random::<32>(), random_u32()) else {
         return Ok(None);
@@ -183,7 +192,7 @@ pub fn probe_once(
         return Ok(None);
     };
     budget.charge(chosen, now);
-    let Some(seen) = dial(chosen) else {
+    let Some(seen) = dial(chosen, budget) else {
         return Ok(None);
     };
     service.record_probe(chosen.device, now_unix, seen)?;
@@ -210,17 +219,24 @@ pub(super) fn probe_rounds(
         }
         // No randomness, no probe: waiting a mean gap and asking again.
         due = now + clock.next_gap().unwrap_or(mean_gap);
-        let _ = probe_once(service, &mut budget, now_unix(), now, |candidate| {
-            let _slot = InFlight::take(in_flight)?;
-            let targets = dial_targets(service, &candidate.address)?;
-            Some(probe(&candidate.address, &targets, candidate.device, device).0)
-        });
+        let _ = probe_once(
+            service,
+            &mut budget,
+            now_unix(),
+            now,
+            |candidate, budget| {
+                let _slot = InFlight::take(in_flight)?;
+                let targets = budget.allowed(dial_targets(service, &candidate.address)?, now);
+                (!targets.is_empty())
+                    .then(|| probe(&candidate.address, &targets, candidate.device, device).0)
+            },
+        );
     }
 }
 
 /// Where to dial `address`, refusing a name that resolves somewhere private
 /// (`resolve_probe_target`), except on a test coordinator told to.
-fn dial_targets(service: &CoordService<'_>, address: &str) -> Option<Vec<std::net::SocketAddr>> {
+fn dial_targets(service: &CoordService<'_>, address: &str) -> Option<Vec<SocketAddr>> {
     #[cfg(feature = "hostile")]
     if service.dials_private() {
         use std::net::ToSocketAddrs;

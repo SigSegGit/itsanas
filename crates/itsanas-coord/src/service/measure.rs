@@ -94,7 +94,13 @@ impl CoordService<'_> {
             if out.iter().any(|row| row.device == *device) {
                 continue;
             }
-            let measure = self.directory.measure_of(*device, today(now))?;
+            let mut measure = self.directory.measure_of(*device, today(now))?;
+            // Silent too long to be probed, so nothing lowers its figure any
+            // more: no measure, rather than the one it left with.
+            let heard = self.directory.last_seen(*device)?.unwrap_or(0);
+            if now.saturating_sub(heard) > PRESENCE_TTL {
+                (measure.probes, measure.seen) = (0, 0);
+            }
             if measure.declared == 0 && measure.band.is_none() && measure.probes == 0 {
                 continue;
             }

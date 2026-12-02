@@ -70,39 +70,36 @@ fn a_host_declaring_more_is_probed_more_and_one_declaring_nothing_still_is() {
 }
 
 /// THE ATTACK: a probe is a dial to an address a member chose. A thousand
-/// enrolled devices announcing one address -- somebody else's -- would have
-/// had this coordinator dial it a thousand times as often as one device
-/// would. Counted per address as well as per device, it is dialled at most
-/// [`UNASKED_PER_DAY`] times a day, and a day later again; the memory of
-/// the budget is bounded and full refuses. Sabotage: charge the device
-/// only.
+/// enrolled devices announcing one machine -- somebody else's -- each by a
+/// port of its own, would have had this coordinator dial it a thousand times
+/// as often as one device would, and walk its ports. Counted per address
+/// once resolved, it is dialled at most [`UNASKED_PER_DAY`] times a day, and
+/// a day later again; another machine is not held up by it; the memory of
+/// the budget is bounded and full refuses. Sabotage: count the port too.
 #[test]
 fn red_team_a_thousand_devices_at_one_address_get_it_dialled_as_one_would() {
-    let candidates: Vec<Candidate> = (0..1000)
-        .map(|index| candidate(index, "198.51.100.7:22", 999))
-        .collect();
     let mut budget = UnaskedBudget::with(UNASKED_PER_DAY, UNASKED_TRACKED);
     let now = Instant::now();
-    let mut dialled = 0u32;
-    for roll in 0..10_000u32 {
-        let Some(chosen) = pick(
-            &candidates,
-            &mut budget,
-            roll.wrapping_mul(2_654_435_761),
-            now,
-        ) else {
-            break;
-        };
-        let chosen = chosen.clone();
-        budget.charge(&chosen, now);
-        dialled += 1;
+    let target = |text: String| text.parse::<SocketAddr>().expect("address");
+    let mut dialled = 0;
+    for port in 1..=1000 {
+        // A list of one machine's ports is as many dials.
+        let listed = vec![
+            target(format!("198.51.100.7:{port}")),
+            target(format!("198.51.100.7:{}", port + 1000)),
+        ];
+        dialled += budget.allowed(listed, now).len();
     }
     assert_eq!(
-        dialled, UNASKED_PER_DAY,
-        "one address dialled {dialled} times in a day"
+        dialled, UNASKED_PER_DAY as usize,
+        "one machine dialled {dialled} times in a day"
     );
-    assert!(
-        pick(&candidates, &mut budget, 0, now + DAY).is_some(),
+    let victim = target("198.51.100.7:22".to_owned());
+    let other = target("198.51.100.8:22".to_owned());
+    assert_eq!(budget.allowed(vec![victim, other], now), [other]);
+    assert_eq!(
+        budget.allowed(vec![victim], now + DAY),
+        [victim],
         "the day never reopened"
     );
 
