@@ -92,7 +92,16 @@ pub(crate) fn to_a_drive(home: &Path, command: Command) -> Result<()> {
 /// Whether a running daemon holds this node's store: disk work then goes
 /// through it (`jobs.rs`), which has the keys and the vault open already.
 /// `itsanas portable DIR`.
-pub(crate) fn make_portable(dir: &Path) -> Result<()> {
+pub(crate) fn make_portable(dir: Option<&Path>, update: bool) -> Result<()> {
+    let Some(dir) = dir.filter(|_| !update) else {
+        let said = portable::refresh::update(dir)?;
+        println!("{said}");
+        return if said.contains(portable::refresh::NOT_UPDATED) {
+            Err(CliError::Usage("not every drive was updated".to_owned()))
+        } else {
+            Ok(())
+        };
+    };
     let dir = std::path::absolute(dir).map_err(|source| CliError::Io {
         path: dir.to_owned(),
         source,

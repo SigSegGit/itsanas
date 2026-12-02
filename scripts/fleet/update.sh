@@ -127,7 +127,15 @@ cargo_says=$(sed -n 's/^version = "\(.*\)"/\1/p' "$CHECKOUT/Cargo.toml" | head -
 
 DOCKER_DIR="$CHECKOUT/install/docker"
 if [ "$COORDINATOR" = 1 ]; then
-    docker compose -f "$DOCKER_DIR/compose.yml" up -d --build || give_up "the coordinator did not build or start"
+    # Under the project and on the state directory it has now: under another
+    # project, docker refuses its name as taken (the VM, every night from
+    # 2026-12-01); on another directory it would be a new coordinator.
+    has() { docker inspect -f "$1" itsanas-coordinator 2>/dev/null; }
+    project=$(has '{{index .Config.Labels "com.docker.compose.project"}}')
+    state=$(has '{{range .Mounts}}{{if eq .Destination "/state"}}{{.Source}}{{end}}{{end}}')
+    [ -z "$state" ] || export ITSANAS_COORD_STATE="$state"
+    docker compose -f "$DOCKER_DIR/compose.yml" ${project:+-p "$project"} up -d --build ||
+        give_up "the coordinator did not build or start"
 fi
 # The same commands as fleet-docker.sh: one image, then every account on it.
 docker compose -f "$DOCKER_DIR/compose.client.yml" -p itsanas-build build || give_up "the client image did not build"

@@ -350,6 +350,11 @@
           <div class="controls"><input id="disk-portable" spellcheck="false" autocapitalize="none"><button type="button" id="disk-portable-browse">Browse&hellip;</button><button type="button" id="disk-portable-go">Write it</button></div>
           <p class="help">The program only, for every system (Windows, Mac, Linux), and no account: its first start on the drive sets one up or signs in. To carry this account with its files, use “Copy this account to a USB key”.</p>
         </div>
+        <div class="field">
+          <span class="label">Portable copies you already have</span>
+          <div class="controls"><button type="button" id="disk-portable-update">Update the drives plugged in</button></div>
+          <p class="help">Brings every portable ITSaNAS on them to this computer's version, for Windows, Mac and Linux. Their accounts and files are not touched. Close their window first.</p>
+        </div>
         <p id="disk-said" class="said" role="status" aria-live="polite"></p>
       </section>
       </details>
@@ -553,6 +558,7 @@
         <h2 id="st-h-signout">Sign out</h2>
         <p class="help">Stops ITSaNAS on this machine and forgets its passphrase. Your files and keys stay on this disk.</p>
         <div class="actions"><button type="button" class="danger" id="signout">Sign out</button><button type="button" id="close">Close</button></div>
+        <p id="signout-said" class="said" role="status" aria-live="polite"></p>
       </section>
       </details>
 

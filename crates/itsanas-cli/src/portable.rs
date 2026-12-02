@@ -24,6 +24,8 @@ use crate::{
     node::Node,
 };
 
+pub(crate) mod refresh;
+
 /// The directory made on the drive.
 pub const DIR: &str = "ITSaNAS";
 
@@ -159,9 +161,17 @@ fn readme() -> String {
      runs it in that window: closing the window stops it. With arguments it runs\r\n\
      that command, e.g. `sh itsanas.command status`.\r\n\
      \r\n\
-     Your files are not on this drive until you start it: the first start, with\r\n\
-     the network, brings them into the Fichiers folder. Leave the window open\r\n\
-     until they are there. Two accounts on one drive can run at the same time.\r\n\
+     Your files are in the Fichiers folder, which opens by itself: an ordinary\r\n\
+     folder, where you open, add, change and delete files as anywhere else. Your\r\n\
+     other machines follow while the window is open. The first start, with the\r\n\
+     network, brings the files there: wait until the window says UP TO DATE.\r\n\
+     To stop: press Ctrl-C in the window, wait for \"stopped.\", eject the drive.\r\n\
+     Two accounts on one drive can run at the same time.\r\n\
+     \r\n\
+     To update this drive: on a computer with ITSaNAS, Settings, \"USB keys and\r\n\
+     drives\", \"Update the drives plugged in\". Without one: when a newer version is\r\n\
+     out, this window asks at its next start, press Enter. Your files and your keys\r\n\
+     are not touched.\r\n\
      \r\n\
      Your keys live in the home folder next to it, sealed by your passphrase.\r\n\
      Whoever finds this drive can try passphrases offline for as long as they\r\n\
@@ -178,19 +188,21 @@ fn readme() -> String {
 /// holds none yet. Double-clicked, the window closes with the program, so an
 /// error would be gone before it is read: it waits for a key. Code 75
 /// ([`RESTART_EXIT`](crate::lifecycle::RESTART_EXIT)) asks for another start.
+/// The program can replace this very file (`refresh`), which `cmd` reads again
+/// by position after each line: so a line that runs it also leaves it.
 const CMD: &str = "@echo off\r\n\
     if \"%~1\"==\"\" goto plain\r\n\
-    \"%~dp0bin\\itsanas-x86_64-pc-windows-msvc.exe\" --home \"%~dp0home\" %*\r\n\
+    \"%~dp0bin\\itsanas-x86_64-pc-windows-msvc.exe\" --home \"%~dp0home\" %* & goto given\r\n\
+    :given\r\n\
     exit /b %errorlevel%\r\n\
     :plain\r\n\
     setlocal\r\n\
     title ITSaNAS - \"%~dp0\"\r\n\
     :again\r\n\
     if exist \"%~dp0home\\keystore.bin\" goto account\r\n\
-    \"%~dp0bin\\itsanas-x86_64-pc-windows-msvc.exe\" --home \"%~dp0home\" setup\r\n\
-    goto ended\r\n\
+    \"%~dp0bin\\itsanas-x86_64-pc-windows-msvc.exe\" --home \"%~dp0home\" setup & goto ended\r\n\
     :account\r\n\
-    \"%~dp0bin\\itsanas-x86_64-pc-windows-msvc.exe\" --home \"%~dp0home\" daemon\r\n\
+    \"%~dp0bin\\itsanas-x86_64-pc-windows-msvc.exe\" --home \"%~dp0home\" daemon --open-folder & goto ended\r\n\
     :ended\r\n\
     set ended=%errorlevel%\r\n\
     if \"%ended%\"==\"0\" exit /b 0\r\n\
@@ -226,7 +238,7 @@ fi
 # Ctrl-C stops the program, which takes a moment: wait for it, then end.
 trap : INT
 while :; do
-  if [ -f "$here/home/keystore.bin" ]; then run=daemon; else run=setup; fi
+  if [ -f "$here/home/keystore.bin" ]; then run="daemon --open-folder"; else run=setup; fi
   "$exe" --home "$here/home" $run
   ended=$?
   # 75 asks for another start: an update was installed.
@@ -318,6 +330,44 @@ pub(crate) fn dress(root: &Path, username: Option<&str>) -> Result<()> {
     Ok(())
 }
 
+/// Let the owner run the program or launcher being written.
+#[cfg(unix)]
+fn executable(file: &std::fs::File) -> std::io::Result<()> {
+    use std::os::unix::fs::PermissionsExt as _;
+    file.set_permissions(std::fs::Permissions::from_mode(0o755))
+}
+
+#[cfg(not(unix))]
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "the same signature as the Unix one"
+)]
+const fn executable(_file: &std::fs::File) -> std::io::Result<()> {
+    Ok(())
+}
+
+/// Write the launchers and the README, over the ones of an older version.
+/// `ITSaNAS.cmd` only when `cmd_too` (`refresh::may_replace_cmd`).
+fn launchers(root: &Path, cmd_too: bool) -> Result<()> {
+    // The layout before every system had its program.
+    for old in ["itsanas.exe", "itsanas", "itsanas.copy"] {
+        let _ = std::fs::remove_file(root.join(old));
+    }
+
+    for (name, text) in LAUNCHERS {
+        if name == LAUNCHERS[0].0 && !cmd_too {
+            continue;
+        }
+        // The mode is set through the new file's own handle, before it takes
+        // the launcher's name: a chmod by name would follow a link.
+        replace(&root.join(name), |file| {
+            std::io::Write::write_all(file, text.as_bytes())?;
+            executable(file)
+        })?;
+    }
+    replace_text(&root.join("README.txt"), &readme())
+}
+
 /// Make (or refresh) the portable copy in `dir`, with the programs of every
 /// system of this version's signed release; what to tell the person.
 ///
@@ -374,10 +424,13 @@ pub(crate) fn make_with(
     // on the kind that made it (Nicolas, 2026-10-22). Without the network or
     // a release (a build from source), this one program, and it says so.
     let systems = match fetch(&bin) {
-        Ok(names) => format!(
-            "every system ({} programs, each checked against the signed release)",
-            names.len()
-        ),
+        Ok(names) => {
+            refresh::mark(&root, Some(itsanas_release::Version::running()))?;
+            format!(
+                "every system ({} programs, each checked against the signed release)",
+                names.len()
+            )
+        }
         Err(why) => {
             let me = std::env::current_exe().map_err(io(Path::new("itsanas")))?;
             let name = format!(
@@ -387,15 +440,11 @@ pub(crate) fn make_with(
             );
             std::fs::create_dir_all(&bin).map_err(io(&bin))?;
             no_links_in(&bin)?;
+            refresh::mark(&root, None)?;
             let mut program = std::fs::File::open(&me).map_err(io(&me))?;
             replace(&bin.join(&name), |file| {
                 std::io::copy(&mut program, file)?;
-                #[cfg(unix)]
-                {
-                    use std::os::unix::fs::PermissionsExt as _;
-                    file.set_permissions(std::fs::Permissions::from_mode(0o755))?;
-                }
-                Ok(())
+                executable(file)
             })?;
             format!(
                 "{} only, because the other systems' programs could not be fetched ({why})",
@@ -403,25 +452,7 @@ pub(crate) fn make_with(
             )
         }
     };
-    // The layout before every system had its program.
-    for old in ["itsanas.exe", "itsanas", "itsanas.copy"] {
-        let _ = std::fs::remove_file(root.join(old));
-    }
-
-    for (name, text) in LAUNCHERS {
-        // The mode is set through the new file's own handle, before it takes
-        // the launcher's name: a chmod by name would follow a link.
-        replace(&root.join(name), |file| {
-            std::io::Write::write_all(file, text.as_bytes())?;
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt as _;
-                file.set_permissions(std::fs::Permissions::from_mode(0o755))?;
-            }
-            Ok(())
-        })?;
-    }
-    replace_text(&root.join("README.txt"), &readme())?;
+    launchers(&root, true)?;
     dress(&root, account_in(&home).as_deref())?;
 
     let mut said = format!(
@@ -557,7 +588,11 @@ mod tests {
         let home = root.join("home");
         assert!(launched().ends_with("/home setup"), "{}", launched());
         std::fs::write(home.join("keystore.bin"), b"sealed").expect("account");
-        assert!(launched().ends_with("/home daemon"), "{}", launched());
+        assert!(
+            launched().ends_with("/home daemon --open-folder"),
+            "{}",
+            launched()
+        );
 
         // Asked to restart (an update was installed), it starts again; on an
         // error it says so and keeps the program's code.
@@ -585,7 +620,7 @@ mod tests {
 
         assert!(
             CMD.contains("if exist \"%~dp0home\\keystore.bin\" goto account")
-                && CMD.contains("--home \"%~dp0home\" daemon"),
+                && CMD.contains("--home \"%~dp0home\" daemon --open-folder"),
             "{CMD}"
         );
     }

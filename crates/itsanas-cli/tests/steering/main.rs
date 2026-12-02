@@ -30,6 +30,8 @@
 //! Windows and macOS in CI: the job that runs ignored tests is Linux only.
 //! Run on Windows by hand on 2026-10-06.
 
+mod portable;
+
 use std::{
     net::TcpListener,
     path::{Path, PathBuf},
@@ -769,52 +771,6 @@ fn disk_jobs_go_through_the_running_daemon_which_carries_on_after_them() {
         &["backup", "restore", backup.to_str().expect("utf-8")],
     );
     assert!(said.contains("read "), "{said}");
-}
-
-/// A portable copy on a drive: its launcher keeps the home on the drive, and
-/// its daemon syncs this account's files and hosts nobody, because a drive
-/// that travels is no place for other people's data.
-#[test]
-#[ignore = "one Argon2id derivation and a running daemon; the release job runs it"]
-fn red_team_a_portable_copy_keeps_its_home_on_the_drive_and_hosts_nobody() {
-    let base = tempfile::tempdir().expect("temp dir");
-    let drive = base.path().join("drive");
-    let said = run(
-        &base.path().join("unused-home"),
-        &["portable", drive.to_str().expect("utf-8")],
-    );
-    assert!(said.contains("hosting anybody"), "{said}");
-    let home = drive.join("ITSaNAS").join("home");
-    run(&home, &["init", "--username", "portable"]);
-
-    #[cfg(unix)]
-    {
-        let output = std::process::Command::new("sh")
-            .arg(drive.join("ITSaNAS").join("itsanas.sh"))
-            .arg("status")
-            .env("ITSANAS_PASSPHRASE", PASSPHRASE)
-            .env_remove("ITSANAS_HOME")
-            .output()
-            .expect("the launcher");
-        assert!(
-            output.status.success(),
-            "the launcher did not find its home on the drive: {}{}",
-            String::from_utf8_lossy(&output.stdout),
-            String::from_utf8_lossy(&output.stderr)
-        );
-    }
-
-    let daemon = Daemon::start(&home, base.path().join("daemon.log"));
-    daemon.address();
-    let deadline = Instant::now() + PATIENCE;
-    while !daemon.log().contains("hosts nobody") && Instant::now() < deadline {
-        std::thread::sleep(Duration::from_millis(200));
-    }
-    assert!(
-        daemon.log().contains("  portable  yes"),
-        "the portable daemon did not say it hosts nobody\n--- daemon log\n{}",
-        daemon.log()
-    );
 }
 
 /// `itsanas update` and `signout` ask the daemon itself to restart or stop

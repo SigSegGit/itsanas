@@ -273,7 +273,7 @@ fn copy_steps(
          {counted}.\n\
          To use it: on Windows double-click ITSaNAS.cmd; on a Mac double-click \
          itsanas.command; on Linux run `sh itsanas.sh`. It asks the key's passphrase, then \
-         your files arrive in {folder}: leave its window open until they are there.\n\
+         your files arrive in {folder}, which opens by itself: wait until its window says UP TO DATE.\n\
          Whoever has this key and its passphrase has your account: removing it from your \
          devices does not lock them out. Keep it like a house key.",
         root = root.display(),

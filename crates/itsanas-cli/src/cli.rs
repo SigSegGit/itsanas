@@ -324,12 +324,17 @@ pub(crate) enum Command {
     },
     /// Write a copy of ITSaNAS onto a drive, that runs where it is plugged in.
     ///
-    /// The copy is this program, for this system only, with a launcher that
-    /// keeps its home on the drive. It syncs your files and hosts nobody's;
-    /// its keys travel with it, sealed by your passphrase alone.
+    /// The copy is every system's program, with launchers that keep its home
+    /// on the drive. It syncs your files and hosts nobody's; its keys travel
+    /// with it, sealed by your passphrase alone.
     Portable {
-        /// The drive or directory to write `ITSaNAS/` into.
-        dir: PathBuf,
+        /// The drive or directory to write `ITSaNAS/` into, or to update.
+        #[arg(required_unless_present = "update")]
+        dir: Option<PathBuf>,
+        /// Bring the portable copies there, or on every drive plugged in, to
+        /// this program's version. Their accounts and files are not touched.
+        #[arg(long)]
+        update: bool,
     },
     /// Copy this account to a USB key that runs it on any computer.
     ///
@@ -512,39 +517,7 @@ pub(crate) enum Command {
     /// simultaneously against the same node — the index is held under an
     /// exclusive lock — so two cron entries would fight. The daemon does both,
     /// and unlocks the keys once instead of on every scheduled sync.
-    Daemon {
-        #[arg(long)]
-        listen: Option<String>,
-        /// Seconds between sync rounds. Omit to let the sync policy decide.
-        ///
-        /// The policy in `itsanas-policy` is what the phone and the Mac shell
-        /// use too, so leaving this alone means every machine reaches the same
-        /// schedule from the same decision table instead of three copies of a
-        /// number that drift apart.
-        #[arg(long)]
-        interval: Option<u64>,
-        /// This connection is charged by the gigabyte.
-        ///
-        /// A laptop tethered to a phone, or a machine on a capped plan. The
-        /// daemon then exchanges the signed log — kilobytes — and downloads no
-        /// file contents at all, once a day rather than every five minutes.
-        ///
-        /// Asked for rather than detected: Windows and macOS both expose the
-        /// answer, but guessing it from the interface type is how a sync tool
-        /// ends up costing somebody fifty euros, and a phone's own hotspot is
-        /// Wi-Fi.
-        #[arg(long)]
-        metered: bool,
-        /// Do not announce this node on the local network, and do not listen
-        /// for others.
-        ///
-        /// Local discovery is what lets machines in one house find each other
-        /// with nothing configured. Turning it off means every peer has to be
-        /// added by hand, and is for networks where broadcast traffic is
-        /// unwelcome or where the node should not advertise that it exists.
-        #[arg(long)]
-        no_discovery: bool,
-    },
+    Daemon(DaemonArgs),
     /// Run one sync round against a peer.
     Sync {
         /// Peer address, e.g. `pi.local:9797`. Omit to use configured peers.
@@ -690,4 +663,46 @@ pub(crate) enum PeerAction {
         /// Their username, as registered with the coordinator.
         username: String,
     },
+}
+
+/// What `itsanas daemon` takes.
+#[derive(Debug, clap::Args)]
+pub(crate) struct DaemonArgs {
+    #[arg(long)]
+    pub(crate) listen: Option<String>,
+    /// Seconds between sync rounds. Omit to let the sync policy decide.
+    ///
+    /// The policy in `itsanas-policy` is what the phone and the Mac shell
+    /// use too, so leaving this alone means every machine reaches the same
+    /// schedule from the same decision table instead of three copies of a
+    /// number that drift apart.
+    #[arg(long)]
+    pub(crate) interval: Option<u64>,
+    /// This connection is charged by the gigabyte.
+    ///
+    /// A laptop tethered to a phone, or a machine on a capped plan. The
+    /// daemon then exchanges the signed log — kilobytes — and downloads no
+    /// file contents at all, once a day rather than every five minutes.
+    ///
+    /// Asked for rather than detected: Windows and macOS both expose the
+    /// answer, but guessing it from the interface type is how a sync tool
+    /// ends up costing somebody fifty euros, and a phone's own hotspot is
+    /// Wi-Fi.
+    #[arg(long)]
+    pub(crate) metered: bool,
+    /// Do not announce this node on the local network, and do not listen
+    /// for others.
+    ///
+    /// Local discovery is what lets machines in one house find each other
+    /// with nothing configured. Turning it off means every peer has to be
+    /// added by hand, and is for networks where broadcast traffic is
+    /// unwelcome or where the node should not advertise that it exists.
+    #[arg(long)]
+    pub(crate) no_discovery: bool,
+    /// Show the synced folder in the file manager once started.
+    ///
+    /// What a portable copy's launcher asks when it is double-clicked:
+    /// the person wants their files, not this window.
+    #[arg(long)]
+    pub(crate) open_folder: bool,
 }

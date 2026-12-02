@@ -6490,3 +6490,15 @@ one long conversation re-read its own context 1,885 times.
   old 37 files are modules of one concern each, pure moves, 1,780 tests passing before and
   after). Dead code removed: one protocol constant below the accepted window, three unused
   dependencies. Before: the iPhone's rename and versions (§8 15, #468).
+
+## Moved from HANDOVER.md on 2026-12-02
+
+- **Last done (2026-11-30):** a release-readiness pass before tagging 0.1.23 (0.1.22 was never
+  published: testers go from 0.1.21 to 0.1.23). A client now falls back to coordinator version 1
+  when an older coordinator refuses 2 (the live one was a build from before the window, and the
+  fleet's runner could not register for two days); a spent day is its own refusal and evicts
+  nothing; the fleet's update row runs even when the runner cannot join. RELEASING.md: rebuild the
+  coordinator before a release that raises `COORD_VERSION`.
+- **Last done (2026-11-29):** 0.1.23 prepared (#470 to #475): a host-side daily bound on traffic
+  (ROADMAP "What a member inside the rules can cost the others"). `feat/avail-probes` holds the
+  interrupted, untested start of §8 22 (e) and (b).

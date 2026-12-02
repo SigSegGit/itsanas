@@ -64,15 +64,28 @@
     return function () { clearInterval(timer); buttons.forEach(function (b) { b.disabled = false; }); };
   }
 
+  // A request that may take a while: said at once on its own line, and its card
+  // takes no second press meanwhile. What it returns puts back what was enabled.
+  function busy(line) {
+    const card = line.closest('section') || line.parentElement;
+    const off = Array.from(card.querySelectorAll('button')).filter(function (b) { return !b.disabled; });
+    off.forEach(function (b) { b.disabled = true; });
+    line.textContent = t('One moment…');
+    return function () {
+      off.forEach(function (b) { b.disabled = false; });
+      line.textContent = '';
+    };
+  }
+
   async function disk(form, sure) {
-    if (!form.path) { $('disk-said').textContent = t('Choose a folder first.'); return; }
+    if (form.path === '') { $('disk-said').textContent = t('Choose a folder first.'); return; }
     if (sure && !window.confirm(t(sure))) { return; }
     const done = working($('disk-said'), Array.from(document.querySelectorAll('[data-disk]')));
     let text;
     try {
       const reply = await api('POST', '/api/disk', form);
       text = said(reply.said);
-      diskAsked = form.action !== 'portable';
+      diskAsked = form.action.indexOf('portable') !== 0;
     } catch (e) {
       text = e.message;
     }
@@ -238,7 +251,7 @@
       line.textContent = said(e.message);
       return;
     }
-    line.textContent = t(startedText);
+    line.textContent = t(startedText) + ' ' + t('If you cannot see it, look for ITSaNAS in your taskbar / Dock.');
     for (;;) {
       await new Promise(function (resolve) { setTimeout(resolve, 1000); });
       const state = await refreshSettings();
@@ -260,9 +273,10 @@
   // list gave (/api/withdraw), never this machine's own. The same list opens
   // under a setup that stopped at the device limit.
   async function showDevices(list, line, keepSaid) {
-    if (!keepSaid) { line.textContent = ''; }
+    const done = busy(line);
     let reply;
-    try { reply = await api('GET', '/api/devices'); } catch (e) { line.textContent = e.message; return; }
+    try { reply = await api('GET', '/api/devices'); } catch (e) { done(); line.textContent = e.message; return; }
+    done();
     list.textContent = '';
     reply.devices.forEach(function (device) {
       const item = document.createElement('li');
@@ -288,8 +302,10 @@
 
   async function withdrawDevice(device, list, line) {
     if (!window.confirm(t('Withdraw this device? Nothing will dial it again. To use it again it must be set up afresh.') + '\n' + device.short)) { return; }
+    const done = busy(line);
     let reply;
-    try { reply = await api('POST', '/api/withdraw', { id: device.id }); } catch (e) { line.textContent = e.message; return; }
+    try { reply = await api('POST', '/api/withdraw', { id: device.id }); } catch (e) { done(); line.textContent = e.message; return; }
+    done();
     await showDevices(list, line, true);
     line.textContent = said(reply.said);
   }

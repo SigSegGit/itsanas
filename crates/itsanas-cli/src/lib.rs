@@ -23,6 +23,7 @@ pub mod account;
 mod app_mode;
 mod backup;
 mod bench;
+mod carried;
 mod control;
 mod copy_to_key;
 mod daemon;
@@ -338,7 +339,9 @@ fn machine_wide(cli: &Cli) -> Option<Result<()>> {
         Command::Update { check } => Some(update::command(*check)),
         // Programs and launchers on a drive, no account: it refused on a
         // laptop with named instances only (USB key, 2026-12-02).
-        Command::Portable { dir } => Some(drive_commands::make_portable(dir)),
+        Command::Portable { dir, update } => {
+            Some(drive_commands::make_portable(dir.as_deref(), *update))
+        }
         Command::Migrate { name } => {
             // It moves ~/.itsanas and nothing else; ignoring an explicit home
             // would migrate a node the user did not name.
@@ -442,12 +445,7 @@ fn command(home: &Path, instance: Option<&str>, command: Command) -> Result<()> 
         Command::Rejoin => rejoin(&home),
         Command::DeleteAccount { confirm, drain_for } => delete_account(&home, &confirm, drain_for),
         Command::Serve { listen } => serve(&home, listen.as_deref()),
-        Command::Daemon {
-            listen,
-            interval,
-            metered,
-            no_discovery,
-        } => start_daemon(&home, listen.as_deref(), interval, metered, !no_discovery),
+        Command::Daemon(args) => start_daemon(&home, &args),
         Command::Sync {
             address,
             metadata_only,

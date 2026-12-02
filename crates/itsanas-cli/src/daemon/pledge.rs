@@ -121,6 +121,19 @@ pub(super) struct Local {
     pub(super) app: AtomicBool,
     /// The other machines in application mode it found ([`crate::app_mode`]).
     pub(super) app_peers: std::sync::Mutex<crate::app_mode::AppPeers>,
+    /// Where a portable copy stands, for its window ([`crate::carried`]).
+    pub(super) carried: std::sync::Mutex<crate::carried::Carried>,
+    /// Asked to stop, a portable copy is doing one more round first.
+    pub(super) last_round: AtomicBool,
+}
+
+impl Local {
+    /// [`Local::carried`], whatever a panic left of its lock.
+    pub(super) fn carried(&self) -> std::sync::MutexGuard<'_, crate::carried::Carried> {
+        self.carried
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
 }
 
 /// [`Local`] for `node`. One per device and not one per process: a phone's
@@ -141,6 +154,8 @@ pub(super) fn local(node: &Node) -> &'static Local {
             introduced: std::sync::Mutex::new(None),
             app: AtomicBool::new(false),
             app_peers: std::sync::Mutex::new(crate::app_mode::AppPeers::default()),
+            carried: std::sync::Mutex::new(crate::carried::Carried::default()),
+            last_round: AtomicBool::new(false),
         }))
     })
 }

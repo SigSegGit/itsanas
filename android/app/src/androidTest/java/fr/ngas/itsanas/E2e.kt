@@ -238,8 +238,10 @@ object E2e {
     }
 
     /**
-     * For a click the page answers with window.confirm: a webClick looks for the
-     * web view again while the dialog holds the window, and does not find it.
+     * For a click the page answers with window.confirm, or that ends the page
+     * (Remove, Close on the final check): a webClick looks for the
+     * web view again when the dialog holds the window or the page is gone, and
+     * does not find it.
      */
     fun tapBehindConfirm(id: String) {
         reveal(id)

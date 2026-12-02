@@ -19,20 +19,20 @@ use crate::{
 };
 use crate::{coordinator, daemon, jobs, phone, setup};
 
-pub(crate) fn start_daemon(
-    home: &Path,
-    listen: Option<&str>,
-    interval: Option<u64>,
-    metered: bool,
-    discovery: bool,
-) -> Result<()> {
+pub(crate) fn start_daemon(home: &Path, args: &crate::cli::DaemonArgs) -> Result<()> {
     // Exit 0, not an error: `Restart=on-failure` and the logon task would
     // otherwise start it again every thirty seconds, for ever.
     if let Some(why) = departure_refusal(home) {
         eprintln!("itsanas: {why}");
         return Ok(());
     }
-    let interval = interval.map(|seconds| std::time::Duration::from_secs(seconds.max(1)));
+    if args.open_folder && crate::portable::refresh::offered(home) {
+        daemon::ask_restart();
+        return Ok(());
+    }
+    let interval = args
+        .interval
+        .map(|seconds| std::time::Duration::from_secs(seconds.max(1)));
     // Sealed, the system asks now; refused, this stops here and nothing runs on
     // an empty passphrase.
     let passphrase = if std::env::var(PASSPHRASE_ENV).map_or(true, |value| value.trim().is_empty())
@@ -66,8 +66,15 @@ pub(crate) fn start_daemon(
     // simply away -- its hosts' audits read it as unreachable, never as a
     // host that lost their data -- and it comes back by itself when the disk
     // does, with no service manager needed to restart it.
+    // Asked now: once the drive is gone, so is the file that says so.
+    let portable = crate::portable::is_portable(home);
+    let mut ran = false;
     loop {
         if !Node::exists(home) {
+            if portable && ran {
+                crate::carried::unplugged();
+                return Ok(());
+            }
             return Err(CliError::NoNode(home.to_path_buf()));
         }
         let node = match Node::open(home, &passphrase) {
@@ -82,7 +89,17 @@ pub(crate) fn start_daemon(
             }
             other => other?,
         };
-        daemon::run(&node, listen, interval, metered, discovery)?;
+        if args.open_folder && !ran {
+            crate::carried::show_files(&node);
+        }
+        ran = true;
+        daemon::run(
+            &node,
+            args.listen.as_deref(),
+            interval,
+            args.metered,
+            !args.no_discovery,
+        )?;
         if !daemon::resume_after_vault_pause() {
             return Ok(());
         }

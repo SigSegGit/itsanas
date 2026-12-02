@@ -52,7 +52,7 @@ pub use nodes::{Held, Nodes, Slot};
 
 mod account_actions;
 mod backends;
-mod desktop;
+pub(crate) mod desktop;
 mod preferences;
 mod routing;
 mod settings_actions;

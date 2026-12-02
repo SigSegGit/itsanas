@@ -169,12 +169,14 @@
         !window.confirm(t('It disappears from every machine of the account. There is no undo.') + '\n' + paths.join('\n'))) { return; }
     if (action === 'empty' && confirmFirst &&
         !window.confirm(t('Every file in the trash disappears from every machine of the account. There is no undo.'))) { return; }
+    const done = busy(line);
     let reply;
     try {
       reply = action
         ? await api('POST', '/api/trash', { action: action, paths: (paths || []).join('\n') })
         : await api('GET', '/api/trash');
-    } catch (e) { line.textContent = e.message; return; }
+    } catch (e) { done(); line.textContent = e.message; return; }
+    done();
     if (reply.started) {
       line.textContent = t('A window asks who you are.');
       await followJob(line);
@@ -241,11 +243,12 @@
   async function files(action, path, more) {
     const line = $('st-files-said');
     const list = $('st-files');
-    line.textContent = '';
+    const done = busy(line);
     let reply;
     try {
       reply = action ? await api('POST', '/api/files', Object.assign({ action: action, path: path }, more || {})) : await api('GET', '/api/files');
-    } catch (e) { line.textContent = e.message; return; }
+    } catch (e) { done(); line.textContent = e.message; return; }
+    done();
     list.textContent = '';
     reply.files.forEach(function (row) {
       const item = document.createElement('li');

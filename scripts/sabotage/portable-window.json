@@ -1,0 +1,53 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-cli",
+    "--lib",
+    "--",
+    "carried::"
+  ],
+  "defences": {
+    "carried: up to date with no machine reached": {
+      "file": "crates/itsanas-cli/src/carried.rs",
+      "live": "self.whole > 0 && ",
+      "dead": ""
+    },
+    "carried: up to date while a machine fell short": {
+      "file": "crates/itsanas-cli/src/carried.rs",
+      "live": "self.short == 0 && ",
+      "dead": ""
+    },
+    "carried: up to date with a change not sent": {
+      "file": "crates/itsanas-cli/src/carried.rs",
+      "live": " && !self.changed",
+      "dead": ""
+    },
+    "carried: up to date before a new machine is let in": {
+      "file": "crates/itsanas-cli/src/carried.rs",
+      "live": " && self.strays <= self.strays_before",
+      "dead": ""
+    },
+    "carried: a change no machine has counts as sent": {
+      "file": "crates/itsanas-cli/src/carried.rs",
+      "live": "        self.unsent &= !elsewhere;\n",
+      "dead": "        self.unsent = false;\n"
+    },
+    "carried: a refused change counts as sent": {
+      "file": "crates/itsanas-cli/src/carried.rs",
+      "live": "        && report.push.segments_accepted == report.push.segments_offered\n",
+      "dead": ""
+    },
+    "carried: the account is read again every round": {
+      "file": "crates/itsanas-cli/src/carried.rs",
+      "live": "        if self.said == Said::LetGo {\n",
+      "dead": "        if false {\n"
+    },
+    "carried: eject a drive whose files are only there": {
+      "file": "crates/itsanas-cli/src/carried.rs",
+      "live": "let next = if elsewhere {",
+      "dead": "let next = if elsewhere || files > 0 {"
+    }
+  }
+}
