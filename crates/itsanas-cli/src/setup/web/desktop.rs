@@ -59,6 +59,65 @@ pub(crate) fn browser_command(os: &str, url: &str) -> Command {
     command
 }
 
+/// The Windows folder chooser: the system's own folder window
+/// (`IFileOpenDialog`), owned by a topmost window shown at the centre of the
+/// screen, so it opens in front of the Settings window and fits the screen.
+/// `FolderBrowserDialog`, the tree dialog that is all Windows PowerShell 5.1
+/// offers, opened behind the page and larger than a laptop's screen
+/// (2026-12-02). The start folder comes from `ITSANAS_PICK_START`, never
+/// from the script's text.
+const WINDOWS_PICKER: &str = r#"[Console]::OutputEncoding = [Text.Encoding]::UTF8
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -TypeDefinition @'
+using System; using System.Runtime.InteropServices;
+[ComImport, Guid("DC1C5A9C-E88A-4dde-A5A1-60F82A20AEF7")] class FileOpenDialog {}
+[ComImport, Guid("42f85136-db7e-439c-85f1-e4075d135fc8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IFileDialog {
+  [PreserveSig] int Show(IntPtr parent);
+  void SetFileTypes(uint n, IntPtr f); void SetFileTypeIndex(uint i); void GetFileTypeIndex(out uint i);
+  void Advise(IntPtr e, out uint c); void Unadvise(uint c);
+  void SetOptions(uint o); void GetOptions(out uint o);
+  void SetDefaultFolder(IShellItem i); void SetFolder(IShellItem i);
+  void GetFolder(out IShellItem i); void GetCurrentSelection(out IShellItem i);
+  void SetFileName([MarshalAs(UnmanagedType.LPWStr)] string n); void GetFileName(out IntPtr n);
+  void SetTitle([MarshalAs(UnmanagedType.LPWStr)] string t);
+  void SetOkButtonLabel([MarshalAs(UnmanagedType.LPWStr)] string l);
+  void SetFileNameLabel([MarshalAs(UnmanagedType.LPWStr)] string l);
+  void GetResult(out IShellItem i);
+}
+[ComImport, Guid("43826D1E-E718-42EE-BC55-A1E261C37BFE"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IShellItem {
+  void BindToHandler(IntPtr c, ref Guid b, ref Guid r, out IntPtr p); void GetParent(out IShellItem i);
+  void GetDisplayName(uint s, [MarshalAs(UnmanagedType.LPWStr)] out string n);
+}
+public static class ItsanasPick {
+  const uint FOS_PICKFOLDERS = 0x20, FOS_FORCEFILESYSTEM = 0x40, FOS_PATHMUSTEXIST = 0x800;
+  const uint SIGDN_FILESYSPATH = 0x80058000;
+  [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = false)]
+  static extern void SHCreateItemFromParsingName(string p, IntPtr b, [In] ref Guid r, out IShellItem i);
+  public static string Folder(IntPtr owner, string start) {
+    IFileDialog d = (IFileDialog)new FileOpenDialog();
+    d.SetOptions(FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST);
+    d.SetTitle("ITSaNAS");
+    if (!String.IsNullOrEmpty(start)) {
+      try {
+        Guid g = typeof(IShellItem).GUID; IShellItem s;
+        SHCreateItemFromParsingName(start, IntPtr.Zero, ref g, out s); d.SetFolder(s);
+      } catch (Exception) { }
+    }
+    if (d.Show(owner) != 0) { return null; }
+    IShellItem r; d.GetResult(out r); string p; r.GetDisplayName(SIGDN_FILESYSPATH, out p); return p;
+  }
+}
+'@
+$owner = New-Object System.Windows.Forms.Form
+$owner.TopMost = $true; $owner.ShowInTaskbar = $false; $owner.FormBorderStyle = 'None'
+$owner.StartPosition = 'CenterScreen'; $owner.Width = 1; $owner.Height = 1; $owner.Opacity = 0
+$owner.Show(); $owner.Activate()
+$chosen = [ItsanasPick]::Folder($owner.Handle, $env:ITSANAS_PICK_START)
+$owner.Close()
+if ($chosen) { [Console]::Out.Write($chosen) }"#;
+
 /// The system's own folder chooser, started from `start`. Returns the
 /// program to run; the chosen path is its standard output. The start folder
 /// goes in an environment variable, never inside the script's text.
@@ -66,18 +125,7 @@ pub(crate) fn picker_command(os: &str, start: &Path) -> Command {
     let mut command = match os {
         "windows" => {
             let mut command = Command::new("powershell.exe");
-            command.args([
-                "-NoProfile",
-                "-STA",
-                "-Command",
-                "[Console]::OutputEncoding = [Text.Encoding]::UTF8; \
-                 Add-Type -AssemblyName System.Windows.Forms; \
-                 $d = New-Object System.Windows.Forms.FolderBrowserDialog; \
-                 $d.Description = 'ITSaNAS'; $d.ShowNewFolderButton = $true; \
-                 $d.SelectedPath = $env:ITSANAS_PICK_START; \
-                 $owner = New-Object System.Windows.Forms.Form; $owner.TopMost = $true; \
-                 if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.SelectedPath) }",
-            ]);
+            command.args(["-NoProfile", "-STA", "-Command", WINDOWS_PICKER]);
             command
         }
         "macos" => {

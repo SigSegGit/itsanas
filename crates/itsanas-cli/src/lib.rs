@@ -336,6 +336,9 @@ fn machine_wide(cli: &Cli) -> Option<Result<()>> {
             Some(parse_size(size).and_then(|size| bench::run(size, *quick)))
         }
         Command::Update { check } => Some(update::command(*check)),
+        // Programs and launchers on a drive, no account: it refused on a
+        // laptop with named instances only (USB key, 2026-12-02).
+        Command::Portable { dir } => Some(drive_commands::make_portable(dir)),
         Command::Migrate { name } => {
             // It moves ~/.itsanas and nothing else; ignoring an explicit home
             // would migrate a node the user did not name.
@@ -403,9 +406,11 @@ fn command(home: &Path, instance: Option<&str>, command: Command) -> Result<()> 
         | Command::SyncNow
         | Command::Interval { .. }
         | Command::App { .. }) => steer(&home, &command),
-        Command::Instances | Command::Migrate { .. } => {
-            unreachable!("answered before a home is resolved")
-        }
+        Command::Instances
+        | Command::Migrate { .. }
+        | Command::Update { .. }
+        | Command::Bench { .. }
+        | Command::Portable { .. } => unreachable!("answered before a home is resolved"),
         Command::Whoami => whoami(&home),
         Command::CheckPassphrase => check_passphrase(&home),
         Command::Ls => list(&home),
@@ -419,10 +424,7 @@ fn command(home: &Path, instance: Option<&str>, command: Command) -> Result<()> 
         Command::Folder { path, confirm } => folder(&home, path.as_deref(), confirm),
         Command::Backup { action } => backup_command(&home, action),
         Command::Email { action } => email_command(&home, action),
-        command
-        @ (Command::Portable { .. } | Command::CopyToKey { .. } | Command::Vault { .. }) => {
-            to_a_drive(&home, command)
-        }
+        command @ (Command::CopyToKey { .. } | Command::Vault { .. }) => to_a_drive(&home, command),
         Command::Scan { deep } => scan(&home, deep),
         Command::Space {
             pledge,
@@ -461,7 +463,6 @@ fn command(home: &Path, instance: Option<&str>, command: Command) -> Result<()> 
         Command::Peer { action } => peer(&home, action),
         Command::Words => words(&home),
         Command::Doctor { deep } => doctor(&home, deep),
-        Command::Update { .. } | Command::Bench { .. } => unreachable!("machine-wide"),
         Command::ConvertPacks => convert_packs(&home),
         Command::Gc { grace } => gc(&home, grace),
     }
@@ -509,6 +510,26 @@ mod tests {
             super::refuse_stranded(chosen.clone(), &profile, None).expect("no other home"),
             chosen
         );
+    }
+
+    /// `portable DIR` writes programs and launchers, no account: it refused on
+    /// the laptop, whose nodes are named instances only, as `bench` and
+    /// `update` once did (hand test with a USB key, 2026-12-02). Sabotage:
+    /// leave `Portable` out of `machine_wide`.
+    #[test]
+    fn writing_a_portable_copy_asks_for_no_home() {
+        use clap::Parser as _;
+        let base = tempfile::tempdir().expect("temp dir");
+        let file = base.path().join("a-file");
+        std::fs::write(&file, b"").expect("file");
+        // Under a file: refused at once, before any download.
+        let drive = file.join("drive");
+        let cli =
+            super::Cli::try_parse_from(["itsanas", "portable", drive.to_str().expect("utf-8")])
+                .expect("the command parses");
+        let done = super::machine_wide(&cli).expect("portable resolved a home first");
+        let said = done.expect_err("a drive under a file").to_string();
+        assert!(!said.contains("instance"), "{said}");
     }
 
     #[test]

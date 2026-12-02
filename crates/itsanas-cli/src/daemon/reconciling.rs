@@ -125,6 +125,24 @@ pub(crate) fn reconcile_once(node: &Node, folder: &Folder, deep: bool) {
     reconcile(node, folder, deep);
 }
 
+/// The problem lines of the last pass, so that a problem is said when it
+/// starts and not again every pass while it lasts: a case-only pair on the
+/// laptop wrote the same line into its log every round (2026-12-01).
+static SAID: std::sync::Mutex<std::collections::BTreeSet<String>> =
+    std::sync::Mutex::new(std::collections::BTreeSet::new());
+
+/// The lines of `report`'s problems not said by the pass before, `said`
+/// becoming this pass's: one that stops and comes back is said again.
+fn news(
+    said: &mut std::collections::BTreeSet<String>,
+    report: &itsanas_folder::ReconcileReport,
+) -> Vec<String> {
+    let now: std::collections::BTreeSet<String> = report.problems().into_iter().collect();
+    let fresh = now.difference(said).cloned().collect();
+    *said = now;
+    fresh
+}
+
 /// Whether a pass found something changed *here*: a file taken in from the
 /// folder or deleted from it. What it wrote out from the store came from
 /// elsewhere and has nobody to go to.
@@ -161,8 +179,11 @@ pub(super) fn reconcile(node: &Node, folder: &Folder, deep: bool) -> bool {
                 println!("  Nothing was removed from the account, here or anywhere else.");
                 println!("  If they really are meant to go: `itsanas folder --confirm`.");
             }
-            for (path, why) in &report.failed {
-                eprintln!("itsanas: {path}: {why}");
+            let mut said = SAID
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            for line in news(&mut said, &report) {
+                eprintln!("{line}");
             }
             changed_here(&report)
         }
@@ -176,6 +197,34 @@ pub(super) fn reconcile(node: &Node, folder: &Folder, deep: bool) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A problem is said when it starts, not every pass, and again when it
+    /// comes back after a pass without it. Sabotage: `news` answers every
+    /// problem of the pass (the case-pair line in the log every round).
+    #[test]
+    fn red_team_a_lasting_problem_is_said_once_and_again_when_it_returns() {
+        let mut report = itsanas_folder::ReconcileReport::default();
+        report
+            .refused
+            .push(("notes.".into(), "component ends with a space or dot".into()));
+        let mut said = std::collections::BTreeSet::new();
+        let first = news(&mut said, &report);
+        assert_eq!(first.len(), 1, "{first:?}");
+        assert!(
+            first[0].contains("notes.") && first[0].contains("not synced"),
+            "{first:?}"
+        );
+        assert!(
+            news(&mut said, &report).is_empty(),
+            "the same problem was said again"
+        );
+        let _ = news(&mut said, &itsanas_folder::ReconcileReport::default());
+        assert_eq!(
+            news(&mut said, &report).len(),
+            1,
+            "a problem that came back went unsaid"
+        );
+    }
 
     /// Only what changed here sends a round early: files written out from
     /// the store came from a peer, and two daemons answering each other's

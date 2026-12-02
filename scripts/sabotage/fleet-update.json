@@ -43,6 +43,11 @@
       "file": "scripts/fleet/run.sh",
       "live": "UPDATEFAILED*) row FAIL \"U $host: stays",
       "dead": "UPDATEFAILED*) row PASS \"U $host: stays"
+    },
+    "update: the agent stays the one setup.sh installed": {
+      "file": "scripts/fleet/update.sh",
+      "live": "for script in agent.sh update.sh; do\n",
+      "dead": "for script in; do\n"
     }
   }
 }

@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-11-30 — 1853 test functions across 49 binaries, 21 of them
-`#[ignore]`d, plus 2 doctests. 757 are red-team tests.**
+**Last updated: 2026-12-02 — 1861 test functions across 49 binaries, 21 of them
+`#[ignore]`d, plus 2 doctests. 762 are red-team tests.**
 
-**1737 of the 1853 tests have an entry of their own on this page** — an *entry*,
+**1745 of the 1861 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -178,11 +178,11 @@ guarantee and is not one.
 | `itsanas-coordinator` crash (`tests/crash.rs`) | 2 |
 | `itsanas-discover` unit | 52 |
 | `itsanas-policy` unit | 27 |
-| `itsanas-folder` unit | 34 |
+| `itsanas-folder` unit | 36 |
 | `itsanas-folder` integration (`tests/folder.rs`) | 29 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 8 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 404 |
+| `itsanas-cli` unit | 410 |
 | `itsanas-android` unit | 26 |
 | `itsanas-ios` unit | 23 |
 | `itsanas-drive` unit | 23 |
@@ -227,8 +227,8 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `placement-audit` | where copies go, audits, reliability, release | 51 |
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
 | `peers-sync` | two nodes over sockets, logs and convergence | 59 |
-| `local-store` | the index, packs, folders, the virtual drive, crash | 77 |
-| `local-control` | setup, secrets, the control socket, the daemon, updates | 247 |
+| `local-store` | the index, packs, folders, the virtual drive, crash | 79 |
+| `local-control` | setup, secrets, the control socket, the daemon, updates | 250 |
 
 Every automated test in ITSaNAS is listed here with the property it establishes.
 The rule this project holds itself to: **if you cannot state in one sentence
@@ -1402,7 +1402,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 
 ---
 
-# `itsanas-cli` — unit tests (404)
+# `itsanas-cli` — unit tests (410)
 
 ## `email` — the `itsanas email` command (1)
 
@@ -1621,7 +1621,7 @@ tested: no window was opened by a test.
 | `the_snapshot_count_is_read_as_the_daemon_writes_it` | The canary check parses the daemon's snapshot file count in the format the daemon writes; otherwise every setup would fail its last check. |
 | `the_folder_check_leaves_a_welcome_file_and_never_a_second_one` | Against a fake daemon counting the folder, the folder check passes, leaves `welcome.txt` (the witness the person opens on another machine), and a second run leaves no second file. |
 
-## `web` — the local setup and Settings page, its features, the name and space rules, the theme and the legal block (51)
+## `web` — the local setup and Settings page, its features, the name and space rules, the theme and the legal block (55)
 
 `crates/itsanas-cli/src/setup/web/` (tests in `web/tests/`). `itsanas setup`
 on a desktop and `itsanas settings` serve a page on 127.0.0.1 with a random
@@ -1673,6 +1673,10 @@ and 375 px (no horizontal scroll), which CI does not run.
 | `the_page_speaks_the_browser_s_language_until_one_is_chosen` | `language_of` picks, from `Accept-Language`, the most preferred language the page speaks by primary tag and `q` (French for `fr-FR`, `FR-ca`, `de,fr;q=0.8`; English for `en-GB,…,fr;q=0.8`; none for `de, *` or a bogus `q`), and GET / then starts `<html lang="fr" data-lang="fr">`; with no header the page is left to `navigator.language`. Sabotaged (no language accepted): red. |
 | `a_language_chosen_in_the_page_is_kept_in_the_node_s_home_and_wins_over_the_browser` | POST /api/language needs the key (403), refuses a language the page does not speak (400), and writes `fr` to `<home>/language`; the next server, for a browser asking English, serves French. During a setup, before the home exists, nothing is created for it (kept at the run's end). Sabotaged (choice not written): red. |
 | `what_settings_hears_from_the_server_has_a_french_translation` | On a node no daemon runs, every line Settings is told by pause (twice), resume (twice), sync now (paused and not) and interval auto, and the Disks refusal, is a key of the French table, so `said()` shows it in French. Sabotaged (one sentence's entry removed): red. |
+| **`red_team_the_windows_folder_chooser_opens_in_front_and_on_the_screen`** | On Windows, Browse opens the system's own folder window (`IFileOpenDialog`), owned by a topmost window shown at the centre of the screen. The old tree dialog opened behind Settings, larger than a 1382x864 screen with its OK button off it, so Browse seemed to do nothing (2026-12-02). Sabotaged (the owner never shown): red. |
+| `a_disk_action_says_it_is_working_and_the_portable_copy_says_what_it_writes` | A disk action shows "Working" with the elapsed time from the click until its answer: the portable copy downloads every system's program inside its request, and after the confirmation the page showed nothing for a minute. The portable row says it writes every system's program and no account. Sabotaged (no progress; "this kind of system only"): red. |
+| `the_usb_copy_and_the_portable_copy_are_in_one_group_the_account_first` | "Copy this account to a USB key" and the Disks card, with the portable copy, are in one group, "USB keys and drives", the account first. The USB copy was in Security, and the owner wrote a portable copy with no account while looking for it (2026-12-02). Sabotaged (a group boundary between them): red. |
+| **`red_team_what_a_settings_control_did_is_said_where_the_person_looks`** | Five places where a control was silent now answer: the jump to the USB copy opens its closed group first; the USB copy's step shows its elapsed time; an old job's result no longer replaces this page's "asked"; Check for updates answers beside its button, not in the red line; replacing the keys asks in the page's language. Sabotaged (each one undone): red. |
 | `settings_is_one_column_of_cards_with_the_usb_copy_shown` | With the steps' list hidden, `main` spans the whole grid (Settings fell into the list's 260 px column on a 1440 px screen); every Settings heading is in a card of its own; the `#st-usb` section "Copy this account to a USB key" is shown (not `hidden`) and says that whoever opens the key with its passphrase IS the account. Sabotaged (the grid rule removed): red. |
 | **`red_team_the_usb_copy_answers_only_the_page_s_key_and_only_in_settings`** | GET and POST `/api/keys`, GET and POST `/api/copy-to-key` with no token or a wrong one are 403 and name no drive, and no copy is started; on the setup page all four are 404. Sabotaged with `scripts/sabotage.py` (the token check forced off; the Settings guard dropped from `/api/copy-to-key`, then from `/api/keys`): red each time. |
 | `a_key_without_room_or_already_holding_an_account_does_not_fit_and_says_why` | `/api/keys` with five stand-in drives on a real account: a roomy exFAT key fits; a FAT32 key with 512 bytes free does not (`why: room`, a reason with the free room, the FAT32 warning), before the programs are measured (the guess) and after (the stand-in's 1 KiB) -- a 1 MiB key passed or failed on which came first, red on ARM on 2026-10-29; a key holding an account does not (`why: account`); an NTFS key fits with the Mac warning; the account's own home does not (`why: inside`); the sizes and `copying` are in the reply. POST `/api/keys` (Another folder…) gives the same row for a chosen path, and `why: path` for a relative one. Sabotaged (the account check off; the room check off; the 1 MiB key back, red at the measured read every run): red. |
@@ -1755,7 +1759,7 @@ and a stand-in coordinator. Each red-team test was sabotaged with
 
 | Test | What it proves |
 | --- | --- |
-| `a_keys_passphrase_is_long_new_and_not_a_pattern` | The key's passphrase rule, a pure function: under 12 characters, this machine's own, the same few characters repeated (`aaaa...`, `abcabc...`), a run of keys or digits with digits wrapping round (`123456789012`, `987654321098`), or the username with fewer than 12 characters besides it are refused; a long new phrase passes, and a one-letter username eats nothing. |
+| `a_keys_passphrase_is_long_new_and_not_a_pattern` | The key's passphrase rule, a pure function: under 12 characters, the same few characters repeated (`aaaa...`, `abcabc...`), a run of keys or digits with digits wrapping round (`123456789012`, `987654321098`), or the username with fewer than 12 characters besides it are refused; a long new phrase passes, and a one-letter username eats nothing. |
 | `the_key_must_hold_the_programs_and_the_files` | The room check, a pure function: the release's size plus the account's content against the drive's free bytes, refused with both figures when short; about 45 MiB counted for the programs when the release cannot say; a note, not a refusal, when the files' size is unknown; a drive whose free room cannot be read is refused, saying how much it needs (free space is readable on every system this ships for, so a silent drive is one failing under the copy). Sabotaged with `scripts/sabotage.py` (an unreadable drive let through): red. |
 | `the_accounts_size_is_read_from_the_daemons_status` | The account's content is read from the "your content" line of `status.snapshot`, which the daemon writes while it holds the store, rounded up by a tenth of its unit because `format_size` floors. |
 | `the_background_copy_reads_two_passphrases_and_nothing_else` | `--detach` hands the two passphrases to the background copy on its standard input, one a line; one line is refused, and the pair never prints. |
@@ -1766,7 +1770,7 @@ and a stand-in coordinator. Each red-team test was sabotaged with
 | **`red_team_the_key_opens_with_its_own_passphrase_only`** | The key's keystore opens with the key's passphrase and is `Unlock` with this machine's: one guessed passphrase does not open both. Sabotaged (sealed under the machine's): red. |
 | **`red_team_the_key_is_this_account_on_a_device_of_its_own`** | Opened, the key is the same user id and username as this machine and another device id: forgetting a lost key withdraws its enrolment, not this machine's. Sabotaged (the machine's keystore copied and re-sealed instead of a restore): red. |
 | **`red_team_no_file_on_the_key_holds_the_24_words`** | Every file on the drive, and the status file the page reads, is scanned for the 24 words, any three of them in a row with four separators, the master secret's bytes in clear, and both passphrases: none is there. Sabotaged (the words written beside the home): red. |
-| **`red_team_a_weak_or_reused_key_passphrase_is_refused_before_anything_is_written`** | A short passphrase, this machine's own, a run of digits and the username with digits are each refused with "Nothing was written", and the drive stays empty. Sabotaged (the rule skipped): red. |
+| **`red_team_a_weak_key_passphrase_is_refused_before_anything_is_written`** | A short passphrase, a run of digits and the username with digits are each refused with "Nothing was written", and the drive stays empty; this machine's own passphrase is accepted, and the key opens with it (Nicolas, 2026-12-02: one long passphrase for every machine beats several simpler ones). Sabotaged (the rule skipped): red. |
 | **`red_team_a_key_inside_the_accounts_home_or_folder_is_refused`** | A target inside this account's home, its synced folder, its vault, or the synced folder itself is refused as "inside", and no `ITSaNAS/` is made there; a relative path is refused; the drive is accepted. Sabotaged (the containment check off): red. |
 | `the_page_reads_back_each_step_the_copy_wrote` | `copy-to-key.status` as each step writes it reads back whole for the Settings page (quotes, line breaks, a backslash, a control character), a failed end with its error; a file that is not the copy's own reads as nothing, and a new run forgets the last one's. |
 | `each_refusal_of_a_target_says_its_kind` | Each refusal keeps its kind for the page to say in the person's language: `path` (relative, a line break), `inside` (this account's home), `account` (a key that holds one, also through `assess`), and none for a free drive. |
@@ -1780,7 +1784,7 @@ and a stand-in coordinator. Each red-team test was sabotaged with
 | **`red_team_a_full_account_refuses_the_key_before_a_byte_is_written`** | The key is a device of its own: on an account already holding `MAX_DEVICES_PER_ACCOUNT` live devices it was written whole (programs, sealed account) and then refused at enrolment. It is refused before a byte is written, saying to withdraw a device first, and the drive stays empty; with room, the copy says how many places are left after it (HANDOVER §8 0e step 7). Sabotaged (`>` for `>=`): red. |
 | **`red_team_a_copy_under_way_on_the_key_stops_a_second`** | A `.copy-lock` on the key stops a copy before it writes anything (no home, no programs), with "another copy to this key is under way", and the other copy's lock is left. Sabotaged (the lock not taken): red. |
 | **`red_team_a_copy_that_fails_after_sealing_leaves_no_keystore_and_a_retry_works`** | The synced folder cannot be made (a file in its place), after the keystore is written: the copy fails saying what it removed, the key's home holds no keystore and no config (nor the store and vault of a device that will never run), the lock is gone, and once the file is moved a retry succeeds and opens with the key's passphrase. Sabotaged (nothing removed): red. |
-| `a_keys_passphrase_is_not_the_machines_in_other_clothes_nor_a_common_base` | This machine's passphrase in capitals ("is this machine's passphrase"), holding it, or held in it (8 characters and more), and `password`, `motdepasse`, `azerty`, `qwerty`, `itsanas` or `123456` with only digits or symbols around them are refused; a short machine passphrase inside a long key, and a phrase that merely contains `password`, are not. Sabotaged three times (case kept; containment off; the bases off): red each. |
+| `a_keys_passphrase_may_be_the_machines_but_not_a_common_base` | This machine's passphrase, in any case or inside a longer one, is accepted for the key: whoever cracks the key is the account whatever its passphrase, and one long passphrase kept for every machine beats several simpler ones (Nicolas, 2026-12-02). `password`, `motdepasse`, `azerty`, `qwerty`, `itsanas` or `123456` with only digits or symbols around them are still refused, and a phrase that merely contains `password` is not. Sabotaged (the bases off): red. |
 
 ## `lifecycle` — asking a running daemon to stop or restart (2)
 
@@ -1980,10 +1984,11 @@ MVP.md test L: the snapshot's first line carries `copies HAVE of WANT [since T]`
 | --- | --- |
 | `shutdown_is_noticed_quickly_enough_to_feel_immediate` | A Ctrl-C that took a whole interval to be noticed would be indistinguishable from a hang. |
 
-## `reconciling` — what the folder changed (1)
+## `reconciling` — what the folder changed (2)
 
 | Test | What it proves |
 | --- | --- |
+| **`red_team_a_lasting_problem_is_said_once_and_again_when_it_returns`** | The daemon writes a pass's problems (a failed file, a refused name) when they start, not every pass while they last, and again when one comes back after a pass without it: a case-only pair wrote the same line into the laptop's log every round (2026-12-01). Sabotaged (every problem said every pass): red. |
 | `only_a_change_made_here_calls_for_an_early_round` | Only files taken in from the folder or deleted from it call for an early round; files written out from the store came from a peer, and two daemons answering each other's writes with rounds would never be quiet. Sabotaged (any change counts): red. |
 
 The daemon's real behaviour — that two nodes converge with nobody running
@@ -1992,7 +1997,7 @@ twenty lines around `session::round`, which the two-node suite covers
 thoroughly; a test with a fake clock around it would assert that the loop calls
 the function, which is not a property worth having a test for.
 
-## `lib` — leaving quietly when the pipe closes, and a node under the other home variable (3)
+## `lib` — leaving quietly when the pipe closes, a node under the other home variable, and a portable copy that needs no home (4)
 
 `itsanas status | head -20` printed twenty lines and then a Rust panic and a
 note about `RUST_BACKTRACE`. Rust disables SIGPIPE at startup, so `println!`
@@ -2001,6 +2006,7 @@ output of `install/provision.sh`, which pipes `status` into `head` itself.
 
 | Test | What it proves |
 | --- | --- |
+| `writing_a_portable_copy_asks_for_no_home` | `itsanas portable DIR` writes programs and launchers and no account, so it runs before any home is chosen: on the laptop, whose nodes are named instances only, it refused until `--instance` was given (a USB key, 2026-12-02). Sabotaged (`Portable` left out of `machine_wide`): red. |
 | **`a_panic_that_is_not_a_closed_pipe_is_never_swallowed`** | The dangerous half of the fix. A hook that exits 0 on the wrong panic turns a crash into a silent success, which is worse than the noise it removed. Five real panic messages must still reach the reader. |
 | `the_message_std_prints_when_a_pipe_closes_is_recognised` | The message copied from the Pi, and its Windows spelling, are both matched — only on the prefix, because the tail belongs to the platform. |
 | **`red_team_a_node_under_the_other_home_variable_is_not_shadowed`** | On Windows the CLI prefers `USERPROFILE`; a node made when `HOME` won is invisible there, and `init`/`login` would mint a second identity. A derived home with no node, when the other variable's home holds one at the same place, is refused with the path and `--home` named; an explicit `--home` is never second-guessed. Sabotaged (`stranded_node` never finding): red. |
@@ -2904,7 +2910,7 @@ The level a member chooses is an order, never an exclusion: hosts that meet it c
 | `the_cheapest_level_leaves_placements_order_alone` | `cheapest` does not reorder what placement ranked. |
 | `every_level_is_written_and_read_back_as_its_word` | Each level's name parses back to itself (`99.9%` too), and `99.99`, which nothing here can measure, is not a level. |
 
-# `itsanas-folder` — unit tests (34)
+# `itsanas-folder` — unit tests (36)
 
 ## `steady` — a file taken while it is still being written (1)
 
@@ -2929,18 +2935,25 @@ destructive if wrong.
 | **`no_input_combination_panics_or_is_undecided`** | All 27 shapes of the problem are decided. |
 | `a_new_local_file_is_imported` / `an_edited_local_file_is_imported` / `a_file_the_user_deleted_is_removed_from_the_store` / `a_remote_edit_is_written_out` / `a_remotely_deleted_file_is_removed_from_disk` / `two_different_edits_keep_both` / `both_sides_deleting_agrees` / `nothing_to_do_when_all_three_agree` | The ordinary cases. |
 
-## `scan` — reading the folder safely (13)
+## `scan` — reading the folder safely (14)
 
 | Test | What it proves |
 | --- | --- |
 | **`red_team_a_name_windows_cannot_hold_is_never_written_into_a_hidden_stream`** | A file another system names with one of `: * ? " < > |` is not written on Windows (`NotOnThisSystem`, the file stays in the account and the rest of the folder goes on): `12:30 notes.txt` from Linux or a Mac would have gone, unseen, into an NTFS stream of a file `12` (red team, 2026-11-23). Sabotaged (`fits` always true): red. |
 | **`a_logical_path_can_never_escape_the_folder`** | Traversal, absolute paths, drive letters and Windows device names all refused. These strings arrive in a peer's log, so a path that escaped would let a peer write anywhere on the disk. |
+| **`red_team_a_name_the_account_cannot_hold_is_said_not_dropped`** | A file on disk whose name the account refuses (`notes.`, `CON.txt`, a control character) is named with why by `scan_with_refused`; an ignored name (`Thumbs.db`, `~$` files) is not. On the fleet's Pi on 2026-12-01 (test N) both names were left out of the account and nothing said so. Sabotaged (`refused_name` answers `None`): red. |
 | **`symlinks_are_skipped_rather_than_followed`** (unix) | A link inside the folder pointing at `~/.ssh` would otherwise quietly upload a private key, and the user would see only a harmless-looking file. |
 | **`operating_system_debris_is_ignored`** | Every machine writes its own `.DS_Store`; syncing them means they fight forever. |
 | **`the_staging_directory_is_never_synced`** | Otherwise the folder syncs its own scratch space back and forth. |
 | **`nested_directories_become_slash_separated_logical_paths`** | Backslashes must not leak into logical paths, or one file has two names on two machines. |
 | `round_tripping_a_path_through_the_filesystem_and_back_is_stable` | The mapping is a genuine round trip. |
 | Others | Flat scans, empty folders, missing folders, sizes and mtimes, paths outside the root. |
+
+## `report` — what a pass says (1)
+
+| Test | What it proves |
+| --- | --- |
+| **`red_team_a_refused_name_cannot_forge_a_log_line`** | A refused name is the likeliest to hold a newline, and `ReconcileReport::problems` escapes it: a name cannot start a forged line in the daemon's log. Sabotaged (the path printed raw): red. |
 
 ## `watch` — noticing changes (5)
 

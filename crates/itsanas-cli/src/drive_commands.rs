@@ -75,7 +75,6 @@ pub(crate) fn backup_command(home: &Path, action: BackupAction) -> Result<()> {
 /// `portable`, `copy-to-key` and `vault`: what `run` sends to a drive.
 pub(crate) fn to_a_drive(home: &Path, command: Command) -> Result<()> {
     match command {
-        Command::Portable { dir } => make_portable(&dir),
         Command::CopyToKey {
             dir,
             detach,
@@ -86,7 +85,7 @@ pub(crate) fn to_a_drive(home: &Path, command: Command) -> Result<()> {
             same_disk,
             move_data,
         } => vault(home, path.as_deref(), same_disk, move_data),
-        _ => unreachable!("only portable, copy-to-key and vault are sent here"),
+        _ => unreachable!("only copy-to-key and vault are sent here"),
     }
 }
 

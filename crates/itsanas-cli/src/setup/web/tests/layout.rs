@@ -147,3 +147,112 @@ fn the_legal_texts_are_served_and_linked_from_both_screens() {
         "the privacy policy must be one tap away on the first screen and in Settings"
     );
 }
+
+/// A disk action says it is working, with the time it has taken, until its
+/// answer comes: "Put a portable ITSaNAS on a drive" downloads every system's
+/// program inside its request, and after the confirmation the page showed
+/// nothing for a minute (2026-12-02). Its help says what it writes: every
+/// system's program and no account, the account being the USB copy's job.
+/// Sabotage: call the API in `disk` without `working`; restore "this kind of
+/// system only".
+#[test]
+fn a_disk_action_says_it_is_working_and_the_portable_copy_says_what_it_writes() {
+    let js = super::APP_JS;
+    let disk = &js[js.find("async function disk(").expect("disk()")..];
+    let disk = &disk[..disk.find("\n  }\n").expect("end of disk()")];
+    let working = disk
+        .find("working($('disk-said')")
+        .expect("disk() shows no progress");
+    let asked = disk
+        .find("api('POST', '/api/disk'")
+        .expect("disk() asks nothing");
+    assert!(
+        working < asked,
+        "the progress starts after the request has ended"
+    );
+    assert!(
+        js.contains("setInterval(tick, 1000)"),
+        "the elapsed time does not tick"
+    );
+    let html = super::INDEX_HTML;
+    let row = &html[html
+        .find("for=\"disk-portable\"")
+        .expect("the portable row")..];
+    let row = &row[..row
+        .find("</div>\n        <p id")
+        .unwrap_or(row.len())
+        .min(700)];
+    assert!(!row.contains("this kind of system only"), "{row}");
+    assert!(
+        row.contains("every system") && row.contains("no account"),
+        "{row}"
+    );
+}
+
+/// The two ways to put ITSaNAS on a drive sit in one group, the USB copy of
+/// this account first: it was in "Security", three groups away from the
+/// portable copy in "Disks", and the owner wrote a portable copy with no
+/// account while looking for it (2026-12-02). Sabotage: move `#st-usb` back
+/// into another group.
+#[test]
+fn the_usb_copy_and_the_portable_copy_are_in_one_group_the_account_first() {
+    let html = super::INDEX_HTML;
+    let usb = html.find("id=\"st-usb\"").expect("the USB copy");
+    let group_start = html[..usb]
+        .rfind("<details class=\"group\"")
+        .expect("a group");
+    let group_end = group_start + html[group_start..].find("\n      </details>").expect("end");
+    let group = &html[group_start..group_end];
+    assert!(
+        group.contains("aria-labelledby=\"st-h-disks\""),
+        "the portable copy is in another group"
+    );
+    let usb = group.find("id=\"st-usb\"").expect("the USB copy");
+    let disks = group
+        .find("aria-labelledby=\"st-h-disks\"")
+        .expect("the disks card");
+    assert!(usb < disks, "the copy with the account must come first");
+    assert!(group.contains("USB"), "the group's title does not say USB");
+}
+
+/// What the audit of 2026-12-02 found silent, each now said where the person
+/// looks: "My own computers, now and then" opens the closed group before it
+/// jumps to the USB copy; the USB copy's step says how long it has run; an
+/// old job result does not replace this page's "asked"; "Check for updates"
+/// answers beside its button, not in the red line at the top; the keys'
+/// replacement asks in the page's language. Sabotage: drop any one of them.
+#[test]
+fn red_team_what_a_settings_control_did_is_said_where_the_person_looks() {
+    let js = super::APP_JS;
+    let disk_use = &js[js.find("function diskUse(").expect("diskUse")..];
+    let disk_use = &disk_use[..disk_use.find("\n  }\n").expect("end")];
+    let opened = disk_use
+        .find("reveal(target)")
+        .expect("the closed group is never opened");
+    let jumped = disk_use.find("scrollIntoView").expect("no jump");
+    assert!(
+        opened < jumped,
+        "the jump to a card in a closed group does nothing"
+    );
+    assert!(
+        js.contains("elapsed(usbStepSince)"),
+        "the USB copy's step has no time"
+    );
+    assert!(
+        js.contains("settings.job && (diskAsked || settings.job.state === 'running')"),
+        "an old job's result replaces this page's answer"
+    );
+    let check = &js[js
+        .find("$('st-check-update').addEventListener(")
+        .expect("handler")..];
+    let check = &check[..check.find("});").expect("end")];
+    assert!(
+        check.contains("$('st-update-said')") && !check.contains("say("),
+        "{check}"
+    );
+    assert!(super::INDEX_HTML.contains("id=\"st-update-said\""));
+    assert!(
+        js.contains("window.confirm(t('Replace the keys"),
+        "the confirmation is in English only"
+    );
+}

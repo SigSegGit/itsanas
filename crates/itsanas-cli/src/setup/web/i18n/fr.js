@@ -233,8 +233,12 @@ window.I18N = {
       'Mettre un ITSaNAS portable sur un disque',
     'Write it':
       'L’écrire',
-    'It runs on this kind of system only, syncs your files and hosts nothing for others. Its keys travel with the drive, protected by your passphrase alone.':
-      'Il ne tourne que sur ce type de système, synchronise vos fichiers et n’héberge ceux de personne. Ses clés voyagent avec le disque, protégées par votre seule phrase secrète.',
+    'The program only, for every system (Windows, Mac, Linux), and no account: its first start on the drive sets one up or signs in. To carry this account with its files, use “Copy this account to a USB key”.':
+      'Le programme seul, pour tous les systèmes (Windows, Mac, Linux), sans compte : son premier lancement sur le disque en crée un ou s’y connecte. Pour emporter ce compte avec ses fichiers, utilisez « Copier ce compte sur une clé USB ».',
+    'Press Apply to use it (ITSaNAS restarts).':
+      'Appuyez sur Appliquer pour l’utiliser (ITSaNAS redémarre).',
+    'Working, do not close this page…':
+      'En cours, ne fermez pas cette page…',
     'the default place, next to the data of this machine':
       'l’emplacement par défaut, à côté des données de cette machine',
     'Failed:':
@@ -588,13 +592,16 @@ window.I18N = {
     'In the trash': 'Dans la corbeille',
     'Delete the selected files for good': 'Supprimer définitivement la sélection',
     'Empty the trash': 'Vider la corbeille',
-    'Trash and deletes': 'Corbeille et suppressions',
-    'Syncing, the folder, start at login, files kept here, disks and colours.': 'Synchronisation, dossier, démarrage, fichiers gardés ici, disques et couleurs.',
-    'What a delete does on each machine, and what waits in the trash.': 'Ce que fait une suppression sur chaque machine, et ce qui attend dans la corbeille.',
+    'Your files': 'Vos fichiers',
+    'Appearance and about': 'Apparence et à propos',
+    'Account and security': 'Compte et sécurité',
+    'USB keys and drives': 'Clés USB et disques',
+    'Syncing, the folder and how it connects, start at login.': 'La synchronisation, le dossier et sa connexion, le démarrage à l’ouverture de session.',
+    'Files freed from this machine, what a delete does, and what waits in the trash.': 'Les fichiers libérés de cette machine, ce que fait une suppression, et ce qui attend dans la corbeille.',
     'The space and the resources this machine gives the network.': 'L’espace et les ressources que cette machine donne au réseau.',
-    'Unlocking, the 24 recovery words, the passphrase and a copy on a USB key.': 'Déverrouillage, les 24 mots de récupération, la phrase de passe et une copie sur clé USB.',
-    'The devices of this account, removing it, signing out.': 'Les appareils de ce compte, le retirer, se déconnecter.',
-    'The version, the licence and the legal texts.': 'La version, la licence et les textes légaux.',
+    'Unlocking, the 24 recovery words, the passphrase, the devices, removing the account, signing out.': 'Déverrouillage, les 24 mots de récupération, la phrase de passe, les appareils, retirer le compte, se déconnecter.',
+    'This account on a USB key, a portable ITSaNAS, a backup, where the space for others is kept.': 'Ce compte sur une clé USB, un ITSaNAS portable, une sauvegarde, l’emplacement de l’espace pour les autres.',
+    'The colours, the version, the licence and the legal texts.': 'Les couleurs, la version, la licence et les textes légaux.',
     'to the trash': 'à la corbeille',
     'at once, everywhere': 'aussitôt, partout',
     'from this machine only': 'de cette machine seulement',

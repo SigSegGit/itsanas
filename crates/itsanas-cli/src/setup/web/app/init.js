@@ -59,8 +59,12 @@
     });
     $('st-passphrase').addEventListener('click', function () { windowJob('/api/passphrase', 'st-passphrase', 'A window asks for the current passphrase, then a new one.'); });
     $('close').addEventListener('click', closePage);
-    $('st-folder-browse').addEventListener('click', function () { browse($('st-folder')); });
-    $('st-open-folder').addEventListener('click', function () { folderAction($('st-folder').value.trim(), false, $('st-said')); });
+    $('st-folder-browse').addEventListener('click', async function () {
+      const before = $('st-folder').value;
+      await browse($('st-folder'));
+      if ($('st-folder').value !== before) { $('st-folder-said').textContent = t('Press Apply to use it (ITSaNAS restarts).'); }
+    });
+    $('st-open-folder').addEventListener('click', function () { folderAction($('st-folder').value.trim(), false, $('st-folder-said')); });
     ['disk-move', 'disk-backup', 'disk-portable'].forEach(function (id) {
       $(id + '-browse').addEventListener('click', function () { browse($(id)); });
     });
@@ -137,8 +141,8 @@
     });
     $('st-check-update').addEventListener('click', function () {
       api('POST', '/api/host', { name: 'update' })
-        .then(function () { say(t('Asked. If a new version is out, it is installed and ITSaNAS restarts by itself.')); })
-        .catch(function (e) { say(e.message); });
+        .then(function () { $('st-update-said').textContent = t('Asked. If a new version is out, it is installed and ITSaNAS restarts by itself.'); })
+        .catch(function (e) { $('st-update-said').textContent = e.message; });
     });
     settingsTimer = setInterval(refreshSettings, 2000);
     if (state.run.phase === 'running') { $('st-run').hidden = false; settingsRun(); }

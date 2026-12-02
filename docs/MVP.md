@@ -671,6 +671,15 @@ already provide, and the write path can be twice as fast.
 Worth doing twice, since one trial of a race proves little. It is the only open
 question in this project that hardware answers and reasoning does not.
 
+**Done, twice, 2026-12-01.** Power pulled twice on the fleet's Raspberry Pi
+and twice on its VM host, during loops of 150 MB `put`s, each in blob files
+and in packs. With the flush, every acknowledged `put` read back byte for byte
+on every node after both cuts, and `doctor --deep` found only orphaned chunks
+(a few thousand per node), which `itsanas gc` reclaims. A build with the flushes removed was cut in the same second cut. On
+the Pi it came through clean. On the VM it lost acknowledged data: one file
+read back wrong in blob files, and 1,456 chunks of an acknowledged file were
+missing in packs. **The flush earns its keep, and the throughput cost stays.**
+
 ## 5. What "MVP" explicitly does not license
 
 A minimum viable product is a reduced scope, not a reduced standard. These stay,

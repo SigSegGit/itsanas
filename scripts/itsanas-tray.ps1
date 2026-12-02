@@ -351,17 +351,42 @@ $icon.Visible = $true
 
 $script:lastBrief = ''
 
+# A Windows toast, kept in the notification centre: a balloon is not, and with
+# "Do not disturb" on it was never seen at all (2026-12-01, a node with no
+# copy elsewhere, on the laptop). The balloon stays for a Windows without the
+# toast API.
+function Show-Notice([string]$Text) {
+    try {
+        [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null
+        [Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] | Out-Null
+        $xml = New-Object Windows.Data.Xml.Dom.XmlDocument
+        $body = [System.Security.SecurityElement]::Escape($Text)
+        $xml.LoadXml("<toast><visual><binding template=`"ToastGeneric`"><text>ITSaNAS</text><text>$body</text></binding></visual></toast>")
+        $powershell = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe'
+        [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($powershell).Show(
+            (New-Object Windows.UI.Notifications.ToastNotification $xml))
+    } catch {
+        $icon.ShowBalloonTip(20000, 'ITSaNAS', $Text, [System.Windows.Forms.ToolTipIcon]::Warning)
+    }
+}
+
 function Update-Icon {
     $brief = Get-Brief
     $state, $age = Split-Brief $brief
     $icon.Icon = $icons[(Get-Colour $state $brief)]
-    # A tooltip is capped at 63 characters by Windows.
+    # A tooltip is capped at 63 characters by Windows: cut at a word, said so,
+    # not mid-word ("copies elsewhe", 2026-12-01).
     $text = "${label}: $(Get-StateWords $brief)$(Format-Age $age)"
-    if ($text.Length -gt 63) { $text = $text.Substring(0, 63) }
+    if ($text.Length -gt 63) {
+        $cut = $text.Substring(0, 62)
+        $space = $cut.LastIndexOf(' ')
+        if ($space -gt 40) { $cut = $cut.Substring(0, $space) }
+        $text = "$cut$([char]0x2026)"
+    }
     $icon.Text = $text
     $said = Get-Notice $script:lastBrief $brief $label
     $script:lastBrief = $brief
-    if ($said) { $icon.ShowBalloonTip(20000, 'ITSaNAS', $said, [System.Windows.Forms.ToolTipIcon]::Warning) }
+    if ($said) { Show-Notice $said }
 }
 
 function Show-Message([string]$Text) {

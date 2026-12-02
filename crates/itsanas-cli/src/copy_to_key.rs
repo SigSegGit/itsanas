@@ -12,8 +12,8 @@
 //!    overwritten;
 //! 2. this machine's passphrase, which reads the secrets from the keystore
 //!    (the store stays the daemon's);
-//! 3. a new passphrase for the key, at least [`MIN_LENGTH`] characters and
-//!    neither this machine's nor a trivially weak one ([`weak_passphrase`]);
+//! 3. a passphrase for the key, at least [`MIN_LENGTH`] characters and not a
+//!    trivially weak one ([`weak_passphrase`]); this machine's will do;
 //! 4. room on the drive for the programs and the account's files ([`room`]);
 //! 5. the portable copy, then the account in its home: the master only, a
 //!    fresh device, the coordinator, the synced folder `ITSaNAS/Fichiers`;
@@ -83,7 +83,7 @@ pub(crate) const ON_STDIN: &str = "--passphrases-on-stdin";
 pub(crate) const KEY_PURPOSE: &str = "A NEW passphrase for the USB key, at least 12 characters. \
      Whoever opens this key with it IS your account: they can read and change all your files, \
      and removing the key from your devices later does not lock them out. Choose a long one \
-     that you use nowhere else, and not this machine's.";
+     that you use for nothing but ITSaNAS; this machine's passphrase will do.";
 
 /// The two passphrases of a copy, wiped when dropped.
 pub(crate) struct Passphrases {
@@ -181,7 +181,7 @@ fn copy_steps(
 
     status.step("passphrase", "opening this machine's keys");
     let secrets = Identity::secrets(home, &passes.machine)?;
-    if let Some(why) = weak_passphrase(&passes.key, &passes.machine, &config.username) {
+    if let Some(why) = weak_passphrase(&passes.key, &config.username) {
         return Err(CliError::Usage(format!(
             "the key's passphrase {why}. Nothing was written"
         )));

@@ -223,8 +223,12 @@ for host in "${up[@]}"; do
     out=$(ask "$host" placement measured 2>&1)
     case "$out" in
         PLACEMENT*) row PASS "P $host: ${out#PLACEMENT }" ;;
+        # A FAIL, not a note: said as a note every night from 2026-11-18 to
+        # 2026-12-01, it hid that `measured` never ran. Row U installs the
+        # release's agent, so after it an agent that does not know the
+        # request is one nothing updates.
         REFUSED*"unknown request"*)
-            say "note  P $host: its agent cannot set the placement (run scripts/fleet/setup.sh there again)"
+            row FAIL "P $host: its agent cannot set the placement (run scripts/fleet/setup.sh there again)"
             ;;
         *) row FAIL "P $host: $(printf '%s' "$out" | head -1)" ;;
     esac
@@ -384,6 +388,25 @@ else
             fi
         else
             row SKIP "F: B did not arrive everywhere, so there is nothing to delete everywhere"
+        fi
+    fi
+
+    # ---------------------------------------------- O: from home to the away member
+    # B and F only go out from the runner, so until 2026-12-01 nothing written at
+    # home was ever read away from it (MVP.md, test O; issue #90).
+    if [ "$writer" = runner ]; then
+        home=${others[0]}
+        out=$(ask "$home" B write 2>&1)
+        read -r verdict _ _ name _ sha _ <<<"$(printf '%s' "$out" | head -1)"
+        if [ "$verdict" != PASS ] || [ -z "${sha:-}" ]; then
+            row FAIL "O $home could not write: $(printf '%s' "$out" | head -1)"
+        else
+            if said=$(until_pass runner B check "$name" "$sha"); then
+                row PASS "O $home -> runner: $said"
+            else
+                row FAIL "O $home -> runner: $said"
+            fi
+            ask "$home" F delete "$name" >/dev/null 2>&1 || true
         fi
     fi
 

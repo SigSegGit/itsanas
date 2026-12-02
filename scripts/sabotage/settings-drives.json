@@ -1,0 +1,67 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-cli",
+    "--lib",
+    "--",
+    "writing_a_portable_copy_asks_for_no_home",
+    "red_team_the_windows_folder_chooser",
+    "a_disk_action_says_it_is_working",
+    "the_usb_copy_and_the_portable_copy_are_in_one_group",
+    "red_team_what_a_settings_control_did"
+  ],
+  "defences": {
+    "drives: portable asks for a home first": {
+      "file": "crates/itsanas-cli/src/lib.rs",
+      "live": "        Command::Portable { dir } => Some(drive_commands::make_portable(dir)),\n",
+      "dead": "        Command::Portable { .. } => None,\n"
+    },
+    "drives: the chooser's owner never shown": {
+      "file": "crates/itsanas-cli/src/setup/web/desktop.rs",
+      "live": "$owner.Show(); $owner.Activate()\n",
+      "dead": "$owner.Activate()\n"
+    },
+    "drives: a disk action shows nothing while it runs": {
+      "file": "crates/itsanas-cli/src/setup/web/app/settings.js",
+      "live": "    const done = working($('disk-said'), Array.from(document.querySelectorAll('[data-disk]')));\n",
+      "dead": "    const done = function () {};\n"
+    },
+    "drives: the portable help says one system": {
+      "file": "crates/itsanas-cli/src/setup/web/index.html",
+      "live": "The program only, for every system (Windows, Mac, Linux), and no account:",
+      "dead": "It runs on this kind of system only, and no account:"
+    },
+    "drives: the USB copy back in Security": {
+      "file": "crates/itsanas-cli/src/setup/web/index.html",
+      "live": "\n      <section class=\"card\" data-feature=\"disks\" aria-labelledby=\"st-h-disks\">\n",
+      "dead": "\n      </details>\n      <details class=\"group\" id=\"st-g-elsewhere\">\n      <section class=\"card\" data-feature=\"disks\" aria-labelledby=\"st-h-disks\">\n"
+    },
+    "drives: diskUse jumps into a closed group": {
+      "file": "crates/itsanas-cli/src/setup/web/app/trash.js",
+      "live": "    if (target) { reveal(target); }\n",
+      "dead": "    if (target) { void target; }\n"
+    },
+    "drives: the USB step has no time": {
+      "file": "crates/itsanas-cli/src/setup/web/app/usb.js",
+      "live": "+ ' ' + elapsed(usbStepSince);",
+      "dead": ";"
+    },
+    "drives: an old job result replaces the answer": {
+      "file": "crates/itsanas-cli/src/setup/web/app/settings.js",
+      "live": "    if (settings.job && (diskAsked || settings.job.state === 'running')) {\n",
+      "dead": "    if (settings.job) {\n"
+    },
+    "drives: the update check answers in the red line": {
+      "file": "crates/itsanas-cli/src/setup/web/app/init.js",
+      "live": "        .then(function () { $('st-update-said').textContent = t(",
+      "dead": "        .then(function () { say(t("
+    },
+    "drives: the keys' replacement asks in English": {
+      "file": "crates/itsanas-cli/src/setup/web/app/settings.js",
+      "live": "window.confirm(t('Replace the keys",
+      "dead": "window.confirm(N('Replace the keys"
+    }
+  }
+}

@@ -18,6 +18,11 @@
       "file": "scripts/fleet/agent.sh",
       "live": "f && /^  / { print \"figure \" substr($0, 3); next }",
       "dead": "f && /^  / { next }"
+    },
+    "run: an agent that cannot set the placement is a note": {
+      "file": "scripts/fleet/run.sh",
+      "live": "row FAIL \"P $host: its agent cannot set the placement",
+      "dead": "say \"note  P $host: its agent cannot set the placement"
     }
   }
 }

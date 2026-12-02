@@ -1,0 +1,32 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-folder",
+    "-p",
+    "itsanas-cli",
+    "--lib",
+    "--",
+    "red_team_a_name_the_account_cannot_hold",
+    "red_team_a_lasting_problem",
+    "red_team_a_refused_name_cannot_forge"
+  ],
+  "defences": {
+    "names: a refused name dropped in silence": {
+      "file": "crates/itsanas-folder/src/scan.rs",
+      "live": "        Err(itsanas_store::StoreError::InvalidPath(_, reason)) => {\n            Some((logical, reason.to_owned()))\n        }\n",
+      "dead": "        Err(itsanas_store::StoreError::InvalidPath(_, _reason)) => None,\n"
+    },
+    "names: every problem said every pass": {
+      "file": "crates/itsanas-cli/src/daemon/reconciling.rs",
+      "live": "    let fresh = now.difference(said).cloned().collect();\n",
+      "dead": "    let fresh = now.iter().cloned().collect();\n"
+    },
+    "names: a refused name printed raw": {
+      "file": "crates/itsanas-folder/src/report.rs",
+      "live": "                \"itsanas: {}: not synced, a name the account cannot hold ({why}); renamed, it syncs\",\n                shown(path)\n",
+      "dead": "                \"itsanas: {}: not synced, a name the account cannot hold ({why}); renamed, it syncs\",\n                path\n"
+    }
+  }
+}
