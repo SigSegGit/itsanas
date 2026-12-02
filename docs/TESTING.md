@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-02 — 1879 test functions across 49 binaries, 22 of them
-`#[ignore]`d, plus 2 doctests. 770 are red-team tests.**
+**Last updated: 2026-12-02 — 1881 test functions across 49 binaries, 22 of them
+`#[ignore]`d, plus 2 doctests. 771 are red-team tests.**
 
-**1763 of the 1879 tests have an entry of their own on this page** — an *entry*,
+**1765 of the 1881 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -182,7 +182,7 @@ guarantee and is not one.
 | `itsanas-folder` integration (`tests/folder.rs`) | 29 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 8 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 427 |
+| `itsanas-cli` unit | 429 |
 | `itsanas-android` unit | 26 |
 | `itsanas-ios` unit | 23 |
 | `itsanas-drive` unit | 23 |
@@ -228,7 +228,7 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
 | `peers-sync` | two nodes over sockets, logs and convergence | 59 |
 | `local-store` | the index, packs, folders, the virtual drive, crash | 79 |
-| `local-control` | setup, secrets, the control socket, the daemon, updates | 258 |
+| `local-control` | setup, secrets, the control socket, the daemon, updates | 259 |
 
 Every automated test in ITSaNAS is listed here with the property it establishes.
 The rule this project holds itself to: **if you cannot state in one sentence
@@ -1403,7 +1403,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 
 ---
 
-# `itsanas-cli` — unit tests (427)
+# `itsanas-cli` — unit tests (429)
 
 ## `email` — the `itsanas email` command (1)
 
@@ -1767,7 +1767,7 @@ an export or a restore is asked through `<home>/job` and answered in
 | **`red_team_the_folder_shows_its_account_and_nothing_a_drive_adds`** | `ITSaNAS/` gets `itsanas.ico` and a `desktop.ini` naming it and the account (hidden and system, the folder marked read-only, or Explorer ignores it). An account name with a line break, read from a hostile drive, adds no line: an icon on a server would have Windows log in to it. The name is read from the drive's `config` only when that is a plain file of at most 1 MiB. Sabotaged (any name accepted; any size read): red. |
 | **`red_team_a_portable_copy_never_writes_through_a_link_on_the_key`** | A link planted at each name the copy writes -- `ITSaNAS`, `README.txt`, `itsanas.sh`, `ITSaNAS.cmd`, `itsanas.ico`, `desktop.ini`, `home`, `home/portable`, `bin`, a `bin/*.part` -- pointing at a victim's file or folder: `make_with` is refused each time, the victim's file is unchanged and not made executable, and nothing lands in the victim's folder. Sabotaged (`no_link` off): red. |
 
-## `portable::refresh` — bringing the drives' copies to this version (8)
+## `portable::refresh` — bringing the drives' copies to this version (10)
 
 `crates/itsanas-cli/src/portable/refresh.rs`: the button in Settings, `itsanas
 portable --update`, and `itsanas update` on the drive itself. The programs come
@@ -1780,9 +1780,11 @@ and a drive on a real port, are the owner's hand test.
 | `every_copy_on_the_drives_is_brought_to_this_version_and_keeps_its_home` | Three copies on one drive (at its root, in a folder per account and from before versions were written, in a folder the person renamed) are all found, the programs are fetched once, and programs, launchers and version are the new ones with nothing left over; keys and files are byte for byte what they were. A second call fetches nothing; a drive with no copy says so. |
 | **`red_team_an_update_that_fails_leaves_the_drive_as_it_was`** | With no network, or when one program cannot be written, the drive keeps every old program, its version and a clean `bin/`: none is swapped alone. Sabotaged (each swapped as it is written): red. |
 | **`red_team_a_drive_newer_than_the_computer_is_never_taken_back`** | A copy from a later release is left as it is and nothing is fetched: an older program may not read the home the newer one wrote. Sabotaged (any other version is behind): red. |
-| `a_copy_in_use_is_said_and_left` | A copy whose store is held is left alone and said to be in use; the other one on the drive is updated. Sabotaged (the lock not looked at): red. |
+| `a_copy_in_use_is_said_and_left` | A copy whose store is held is left alone and said to be in use; the other one on the drive is updated. On Windows, one whose program runs but holds no store yet (a window at the passphrase) is in use too. Sabotaged (the lock not looked at): red. |
 | **`red_team_an_update_never_writes_through_a_link_on_the_drive`** (unix) | A link at `bin/VERSION`, at a program, at a launcher or at the README is refused and what it points at is unchanged; a copy that is itself behind a link is not one of the drive's. |
-| `the_windows_launcher_is_replaced_under_itself_only_when_it_can_be` | The drive's own program replaces `ITSaNAS.cmd` only when the one on the drive was written for it; a computer always may. Every line of the launcher that starts the program also leaves the file by a label. |
+| **`red_team_a_drive_file_of_any_size_is_not_read`** | A launcher on the drive larger than it can be, or that is no plain file, is not opened: the copy is behind. Sabotaged (the size not looked at): red. |
+| `an_update_that_stopped_half_way_is_offered_again` | The drive's window offers its own version when the other programs are older, and a newer release when its window found one; nothing otherwise. |
+| `the_windows_launcher_is_replaced_under_itself_only_when_it_can_be` | The drive's own program replaces `ITSaNAS.cmd` only when the one on the drive was written for it; a computer always may, and the drive is the same one whatever path names it. Every line of the launcher that starts the program also leaves the file by a label. |
 | `the_windows_launcher_survives_being_replaced_while_it_runs` (windows) | Run for real with a stand-in that replaces the launcher and ends with 75, for texts 0 to 40 lines longer: the new one starts the program again and ends with its code. |
 | `a_program_on_a_drive_knows_its_copy_and_an_installed_one_has_none` | A program in `bin/` beside a portable home belongs to that copy, any other to none; Enter, `y`, `o` and their words accept the update, anything else does not. |
 

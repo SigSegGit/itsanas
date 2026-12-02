@@ -21,9 +21,19 @@
       "live": "        _ if crate::daemon_holds(&home) => State::InUse,\n",
       "dead": ""
     },
+    "refresh: a file of any size is read": {
+      "file": "crates/itsanas-cli/src/portable/refresh.rs",
+      "live": "if !meta.is_file() || meta.len() > max {",
+      "dead": "if !meta.is_file() {"
+    },
+    "refresh: a window at the passphrase is not seen": {
+      "file": "crates/itsanas-cli/src/portable/refresh.rs",
+      "live": "&& program_runs(root) => State::InUse",
+      "dead": "&& program_runs(root) && false => State::InUse"
+    },
     "refresh: old launchers count as current": {
       "file": "crates/itsanas-cli/src/portable/refresh.rs",
-      "live": " && launchers_current(root) => State::Current",
+      "live": " && launchers_current(root, own) => State::Current",
       "dead": " || true => State::Current"
     },
     "refresh: half the programs stay on the drive": {
@@ -33,8 +43,8 @@
     },
     "refresh: the launcher is swapped under a window": {
       "file": "crates/itsanas-cli/src/portable/refresh.rs",
-      "live": "    own != Some(root)\n",
-      "dead": "    true || own != Some(root)\n"
+      "live": "    !own.is_some_and(|own| same(own, root))\n        || small",
+      "dead": "    true || small"
     },
     "refresh: an auto drive installs while it runs": {
       "file": "crates/itsanas-cli/src/update.rs",

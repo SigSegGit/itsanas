@@ -71,7 +71,7 @@ fn every_copy_on_the_drives_is_brought_to_this_version_and_keeps_its_home() {
     for root in [&first, &second, &third] {
         assert_eq!(program(root), "new", "{}", root.display());
         assert_eq!(version_of(root), Some(version("0.2.0")));
-        assert!(launchers_current(root));
+        assert!(launchers_current(root, None));
         assert_eq!(in_bin(root), NAMES.len() + 1, "something was left in bin/");
     }
     let keys = std::fs::read_to_string(first.join("home").join("keystore.bin"));
@@ -152,6 +152,22 @@ fn a_copy_in_use_is_said_and_left() {
     assert_eq!(program(&used), "old");
     assert_eq!(program(&free), "new");
     drop(running);
+
+    // Waiting at the passphrase, a window holds no store yet: the system says
+    // its program runs. A handle that lets nobody write stands in for that.
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt as _;
+        let window = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(1)
+            .open(used.join("bin").join(NAMES[0]))
+            .expect("program");
+        let state = || state_of(&used, version("0.2.0"), None);
+        assert_eq!(state(), State::InUse, "replaced under a waiting window");
+        drop(window);
+        assert_eq!(state(), State::Behind(Some(version("0.1.1"))));
+    }
 }
 
 /// A HOSTILE KEY again: a link where the update writes or reads is refused,
@@ -189,6 +205,39 @@ fn red_team_an_update_never_writes_through_a_link_on_the_drive() {
     assert_eq!(copies_at(drive.path()), Vec::<PathBuf>::new());
 }
 
+/// What a hostile drive calls its launcher may be of any size, or a pipe that
+/// blocks whoever opens it: it is not read, and the copy is behind.
+#[test]
+fn red_team_a_drive_file_of_any_size_is_not_read() {
+    let drive = tempfile::tempdir().expect("drive");
+    let root = copy(drive.path(), "0.2.0");
+    let state = || state_of(&root, version("0.2.0"), None);
+    assert_eq!(state(), State::Current);
+    let path = root.join("ITSaNAS.cmd");
+    let huge = std::fs::OpenOptions::new().write(true).open(&path);
+    huge.expect("launcher").set_len(1 << 20).expect("grown");
+    assert_eq!(small(&path, 64 * 1024), None, "read whole");
+    assert_eq!(state(), State::Behind(Some(version("0.2.0"))));
+    std::fs::remove_file(&path).expect("removed");
+    std::fs::create_dir(&path).expect("not a file");
+    assert_eq!(small(&path, u64::MAX), None);
+}
+
+/// An update that stopped after the first program is offered again: that one
+/// is the newest, so no newer release would ever be.
+#[test]
+fn an_update_that_stopped_half_way_is_offered_again() {
+    let drive = tempfile::tempdir().expect("drive");
+    let root = copy(drive.path(), "0.1.1");
+    let home = root.join("home");
+    let offer = || to_offer(&root, &home, version("0.2.0"));
+    assert_eq!(offer(), Some(version("0.2.0")));
+    mark(&root, Some(version("0.2.0"))).expect("marked");
+    assert_eq!(offer(), None, "asked for nothing");
+    std::fs::write(home.join(crate::update::NOTICE_FILE), "9.0.0\n").expect("notice");
+    assert_eq!(offer(), Some(version("9.0.0")));
+}
+
 /// The drive's own program replaces `ITSaNAS.cmd` while `cmd` runs it, so
 /// only one written for it: an older one is left for a computer to replace.
 #[test]
@@ -203,6 +252,18 @@ fn the_windows_launcher_is_replaced_under_itself_only_when_it_can_be() {
         "swapped under a window that runs it"
     );
     assert!(may_replace_cmd(&root, None), "a computer may");
+    // Reached by another spelling, it is still the one that runs.
+    let spelled = root.join("bin").join("..");
+    assert!(!may_replace_cmd(&spelled, Some(&root)), "by another path");
+    // Its own program then counts it as done; a computer does not.
+    mark(&root, Some(version("0.2.0"))).expect("marked");
+    let state = |own| state_of(&root, version("0.2.0"), own);
+    assert_eq!(
+        state(Some(&root)),
+        State::Current,
+        "fetched at every update"
+    );
+    assert_eq!(state(None), State::Behind(Some(version("0.2.0"))));
     // Every line that starts the program also leaves the file.
     for line in CMD.lines().filter(|line| line.contains("bin\\itsanas-")) {
         assert!(line.contains(" & goto "), "{line}");

@@ -37,14 +37,23 @@ const NONE_FOUND: &str = "No portable ITSaNAS was found on the drives plugged in
 /// How the answer says that a copy was not updated; the reason follows.
 pub(crate) const NOT_UPDATED: &str = "Not updated:";
 
-/// The version of the programs in `root`'s `bin/`, if the copy says.
-fn version_of(root: &Path) -> Option<Version> {
-    let path = root.join("bin").join(VERSION_FILE);
-    let meta = std::fs::symlink_metadata(&path).ok()?;
-    if !meta.is_file() || meta.len() > 64 {
+/// One update at a time in this program: two pages, or two clicks.
+static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// A small file of the drive's as text. The drive may be hostile: what is not
+/// a plain file (a pipe blocks whoever opens it) or holds over `max` is not
+/// opened.
+fn small(path: &Path, max: u64) -> Option<String> {
+    let meta = std::fs::symlink_metadata(path).ok()?;
+    if !meta.is_file() || meta.len() > max {
         return None;
     }
-    Version::parse(std::fs::read_to_string(path).ok()?.trim()).ok()
+    std::fs::read_to_string(path).ok()
+}
+
+/// The version of the programs in `root`'s `bin/`, if the copy says.
+fn version_of(root: &Path) -> Option<Version> {
+    Version::parse(small(&root.join("bin").join(VERSION_FILE), 64)?.trim()).ok()
 }
 
 /// Write that every program in `root` is from `version`, or, with `None`, that
@@ -67,6 +76,36 @@ pub(crate) fn copy_of(exe: &Path) -> Option<PathBuf> {
     let bin = exe.parent()?;
     let root = bin.parent()?;
     (bin.file_name()? == "bin" && is_portable(&root.join("home"))).then(|| root.to_owned())
+}
+
+/// The copy this program runs from.
+fn own_copy() -> Option<PathBuf> {
+    copy_of(&std::env::current_exe().ok()?)
+}
+
+/// Whether both are one folder, whatever letter case, `..` or mount point
+/// each was reached by.
+fn same(a: &Path, b: &Path) -> bool {
+    let real = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_owned());
+    real(a) == real(b)
+}
+
+/// Whether this system's program in `root` is running: waiting at the
+/// passphrase or in setup, where it holds no store yet. The system refuses to
+/// let a running program be written (Windows and Linux).
+fn program_runs(root: &Path) -> bool {
+    let Some(target) = crate::update::this_target() else {
+        return false;
+    };
+    let name = format!("itsanas-{target}{}", std::env::consts::EXE_SUFFIX);
+    let opened = std::fs::OpenOptions::new()
+        .write(true)
+        .open(root.join("bin").join(name));
+    opened.is_err_and(|error| {
+        error.kind() == std::io::ErrorKind::ExecutableFileBusy
+            // A sharing violation.
+            || (cfg!(windows) && error.raw_os_error() == Some(32))
+    })
 }
 
 /// Whether `dir` holds a portable copy, and is not a link to one elsewhere.
@@ -108,7 +147,7 @@ enum State {
     Refused(String),
 }
 
-fn state_of(root: &Path, running: Version) -> State {
+fn state_of(root: &Path, running: Version, own: Option<&Path>) -> State {
     let home = root.join("home");
     let checked = no_links_in(root)
         .and_then(|()| no_links_in(&root.join("bin")))
@@ -118,53 +157,65 @@ fn state_of(root: &Path, running: Version) -> State {
     }
     match version_of(root) {
         Some(version) if version > running => State::Newer(version),
-        Some(version) if version == running && launchers_current(root) => State::Current,
+        Some(version) if version == running && launchers_current(root, own) => State::Current,
         _ if crate::daemon_holds(&home) => State::InUse,
+        // The drive's own program updates itself, so it runs.
+        _ if !own.is_some_and(|own| same(own, root)) && program_runs(root) => State::InUse,
         version => State::Behind(version),
     }
 }
 
-/// Whether the launchers on the drive are this version's.
-fn launchers_current(root: &Path) -> bool {
-    LAUNCHERS
-        .iter()
-        .all(|(name, text)| std::fs::read(root.join(name)).is_ok_and(|on| on == text.as_bytes()))
+/// Whether the launchers on the drive are this version's, but for one this
+/// program may not replace.
+fn launchers_current(root: &Path, own: Option<&Path>) -> bool {
+    LAUNCHERS.iter().all(|(name, text)| {
+        small(&root.join(name), text.len() as u64).is_some_and(|on| on == *text)
+            || (*name == LAUNCHERS[0].0 && !may_replace_cmd(root, own))
+    })
 }
 
 /// Put `programs` (files in `from`) and this version's launchers in `root`.
-/// Every program is on the drive before the first old one is moved.
-fn bring(root: &Path, from: &Path, programs: &[String], running: Version) -> Result<()> {
+/// Every program is on the drive before the first old one is moved, and the
+/// version is written last: until then the copy says it is behind.
+fn bring(
+    root: &Path,
+    from: &Path,
+    programs: &[String],
+    running: Version,
+    own: Option<&Path>,
+) -> Result<()> {
     let bin = root.join("bin");
     let staged = |name: &str| bin.join(format!("{name}.new"));
-    let written = programs.iter().try_for_each(|name| {
-        let source = from.join(name);
-        let mut program = std::fs::File::open(&source).map_err(super::io(&source))?;
-        replace(&staged(name), |file| {
-            std::io::copy(&mut program, file)?;
-            super::executable(file)
-        })
-    });
-    if let Err(error) = written {
+    let put = || -> Result<()> {
+        for name in programs {
+            let source = from.join(name);
+            let mut program = std::fs::File::open(&source).map_err(super::io(&source))?;
+            replace(&staged(name), |file| {
+                std::io::copy(&mut program, file)?;
+                super::executable(file)
+            })?;
+        }
+        for name in programs {
+            let program = bin.join(name);
+            if cfg!(windows) && program.exists() {
+                // It may be this very program: moved aside, never written.
+                crate::update::replace(&program, &staged(name), &mut |from, to| {
+                    std::fs::rename(from, to)
+                })?;
+                crate::update::forget_the_old_program(&program);
+            } else {
+                std::fs::rename(staged(name), &program).map_err(super::io(&program))?;
+            }
+        }
+        Ok(())
+    };
+    if let Err(error) = put() {
         for name in programs {
             let _ = std::fs::remove_file(staged(name));
         }
         return Err(error);
     }
-    // Until every one is in place, the copy says it is behind.
-    mark(root, None)?;
-    for name in programs {
-        let program = bin.join(name);
-        if program.exists() {
-            crate::update::replace(&program, &staged(name), &mut |from, to| {
-                std::fs::rename(from, to)
-            })?;
-            crate::update::forget_the_old_program(&program);
-        } else {
-            std::fs::rename(staged(name), &program).map_err(super::io(&program))?;
-        }
-    }
-    let own = std::env::current_exe().ok().and_then(|exe| copy_of(&exe));
-    launchers(root, may_replace_cmd(root, own.as_deref()))?;
+    launchers(root, may_replace_cmd(root, own))?;
     dress(root, super::account_in(&root.join("home")).as_deref())?;
     mark(root, Some(running))
 }
@@ -172,9 +223,9 @@ fn bring(root: &Path, from: &Path, programs: &[String], running: Version) -> Res
 /// Whether `ITSaNAS.cmd` may be replaced: not by the drive's own program,
 /// which that file runs, unless it is written for it.
 fn may_replace_cmd(root: &Path, own: Option<&Path>) -> bool {
-    own != Some(root)
-        || std::fs::read_to_string(root.join(LAUNCHERS[0].0))
-            .is_ok_and(|text| text.contains(SAFE_WHILE_RUNNING))
+    !own.is_some_and(|own| same(own, root))
+        || small(&root.join(LAUNCHERS[0].0), 64 * 1024)
+            .is_some_and(|text| text.contains(SAFE_WHILE_RUNNING))
 }
 
 /// Bring every copy at `places` to `running`, whose programs `fetch` puts in
@@ -185,13 +236,21 @@ fn update_at(
     running: Version,
     fetch: impl FnOnce(&Path) -> Result<Vec<String>>,
 ) -> Result<String> {
+    let _one = ONE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let own = own_copy();
+    let own = own.as_deref();
     let mut copies: Vec<PathBuf> = places.iter().flat_map(|place| copies_at(place)).collect();
     copies.sort();
     copies.dedup();
     if copies.is_empty() {
         return Ok(NONE_FOUND.to_owned());
     }
-    let states: Vec<State> = copies.iter().map(|root| state_of(root, running)).collect();
+    let states: Vec<State> = copies
+        .iter()
+        .map(|root| state_of(root, running, own))
+        .collect();
     let private = tempfile::Builder::new()
         .prefix("itsanas-programs-")
         .tempdir()
@@ -203,6 +262,11 @@ fn update_at(
     };
     let said = copies.iter().zip(states).map(|(root, state)| {
         let root_said = root.display();
+        // The download took minutes: a window may have been opened meanwhile.
+        let state = match state {
+            State::Behind(_) => state_of(root, running, own),
+            other => other,
+        };
         match state {
             State::Current => format!("{root_said}\nAlready up to date."),
             State::Newer(version) => format!(
@@ -213,7 +277,8 @@ fn update_at(
             State::Refused(why) => format!("{root_said}\n{NOT_UPDATED}\n{why}"),
             State::Behind(from) => {
                 let done = programs.as_ref().map_err(Clone::clone).and_then(|names| {
-                    bring(root, private.path(), names, running).map_err(|error| error.to_string())
+                    bring(root, private.path(), names, running, own)
+                        .map_err(|error| error.to_string())
                 });
                 match (done, from) {
                     (Ok(()), Some(from)) => {
@@ -285,18 +350,28 @@ fn is_yes(answer: &str) -> bool {
     )
 }
 
+/// The version the drive at `root` can be brought to: a newer release its
+/// window found, or this program's own when the others are older (an update
+/// that stopped after the first).
+fn to_offer(root: &Path, home: &Path, running: Version) -> Option<Version> {
+    crate::update::notice_version(home)
+        .or_else(|| version_of(root).and_then(|on| (on < running).then_some(running)))
+}
+
 /// When a drive's copy starts in a window and a newer release is known, ask
 /// whether to update now; `true` when it did, and must start again. Asked
 /// before the passphrase, so that is typed once.
 pub(crate) fn offered(home: &Path) -> bool {
     use std::io::IsTerminal as _;
-    let own = std::env::current_exe().ok().and_then(|exe| copy_of(&exe));
-    if own.is_none_or(|root| root.join("home") != home) || !std::io::stdin().is_terminal() {
-        return false;
-    }
-    let Some(version) = crate::update::notice_version(home) else {
+    let Some(root) = own_copy().filter(|root| same(&root.join("home"), home)) else {
         return false;
     };
+    let Some(version) = to_offer(&root, home, Version::running()) else {
+        return false;
+    };
+    if !std::io::stdin().is_terminal() {
+        return false;
+    }
     print!("ITSaNAS {version} is out. Update this drive now? [Y/n] ");
     let _ = std::io::stdout().flush();
     let mut answer = String::new();
