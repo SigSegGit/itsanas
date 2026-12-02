@@ -25,11 +25,11 @@ done §8 items and steps and the resolved §9 and §10 entries are in
 [HANDOVER-ARCHIVE.md](HANDOVER-ARCHIVE.md), "Moved from HANDOVER.md on 2026-11-27", verbatim:
 history, not instructions.
 
-- **Last done (2026-12-02, after 0.1.24):** §8 22 (a) and (b): the availability a host declares,
+- **Last done (2026-12-02, in 0.1.24 too):** §8 22 (a) and (b): the availability a host declares,
   the coordinator's own unpredictable probes of it (coordinator protocol 3), and where an account's
   copies go (`copies_where`, six bands of time zones). Red-teamed: the probe's handshake now has a
   limit, and one machine is one address whatever its ports. A coordinator still on protocol 2
-  measures nothing until it is updated. One choice for the account, phones included.
+  measures nothing until it is updated. Phones: several folders, listed in Settings (§8 9 a).
 - **Last done (2026-12-02):** 0.1.24 prepared (#480 to #482 and the pull request after them).
   One button brings every portable copy on the drives plugged in to this version, and a drive
   offers it itself (`portable/refresh.rs`); the portable window says `UP TO DATE` and sends the
@@ -793,8 +793,13 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
 
 9. **Three features Nicolas chose on 2026-11-03.**
 
-   a. 🟨 **A phone folder that syncs by itself** (issue 95; `PhoneFolder.kt`, `phone_folder.rs`).
-      **Left:** a real phone and its gallery.
+   a. 🟨 **Phone folders that sync by themselves** (issue 95; `PhoneFolder.kt`, `phone_folder.rs`).
+      Several since 2026-12-02: Settings → Your files lists them, adds and stops one, and says which
+      was not read whole; the line at the top of the Files screen is an option, off by default
+      (Nicolas). Each has a name of its own in `Phone/`, kept when it is stopped; one that fails
+      stops no other; removing the account forgets them. Android only: the iPhone's app has none.
+      **Left:** a real phone and its gallery; two phones of one account that both send a `Camera`
+      share `Phone/Camera`.
    b. 🟨 **Writing into the virtual drive** (`crates/itsanas-drive/src/writes.rs`). **Left:** no
       real Explorer or Office session has driven it, only a script against real ProjFS on the
       laptop; it does not run in CI; Windows refuses to rename a projected folder (error 50), so

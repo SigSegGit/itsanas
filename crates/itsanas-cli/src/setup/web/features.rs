@@ -40,6 +40,10 @@ pub struct Features {
     pub biometric: bool,
     /// Download over mobile data, or only on Wi-Fi.
     pub metered: bool,
+    /// Folders of the phone whose new files go to the account by themselves:
+    /// the list, one more, stop one. A computer syncs a folder both ways, and
+    /// an iPhone's app has none.
+    pub phone_folders: bool,
     /// Remove the account from this machine, or delete it: the page stops the
     /// service, tells the network, erases the home and tells the shell. A
     /// computer removes a machine with `install/clean` and the tray, which also
@@ -66,6 +70,7 @@ impl Features {
         forgot_in_settings: true,
         biometric: false,
         metered: false,
+        phone_folders: false,
         remove_account: true,
         hosting: true,
         update_check: true,
@@ -85,6 +90,7 @@ impl Features {
         forgot_in_settings: false,
         biometric: true,
         metered: true,
+        phone_folders: true,
         remove_account: true,
         hosting: true,
         update_check: true,
@@ -96,6 +102,7 @@ impl Features {
     pub const IPHONE: Self = Self {
         hosting: false,
         metered: false,
+        phone_folders: false,
         biometric: false,
         update_check: false,
         ..Self::PHONE
@@ -103,7 +110,7 @@ impl Features {
 
     /// Every feature, by the name the page uses.
     #[must_use]
-    pub const fn all(self) -> [(&'static str, bool); 14] {
+    pub const fn all(self) -> [(&'static str, bool); 15] {
         [
             ("folder", self.folder),
             ("background_choice", self.background_choice),
@@ -116,6 +123,7 @@ impl Features {
             ("forgot_in_settings", self.forgot_in_settings),
             ("biometric", self.biometric),
             ("metered", self.metered),
+            ("phone_folders", self.phone_folders),
             ("remove_account", self.remove_account),
             ("hosting", self.hosting),
             ("update_check", self.update_check),
@@ -141,7 +149,8 @@ impl Features {
 pub trait Host: Send + Sync {
     fn event(&self, name: &str, value: &str);
     /// What the shell holds for a setting it owns (`biometric`, `metered`):
-    /// `on` or `off`, or `None` when it does not say.
+    /// `on` or `off`, or `None` when it does not say. `folders` is the list of
+    /// the phone's folders, as JSON.
     fn value(&self, _name: &str) -> Option<String> {
         None
     }
@@ -255,7 +264,10 @@ mod tests {
                 assert!(on_phone && on_desktop, "{name}");
                 continue;
             }
-            let phone_only = matches!(name, "keep_question" | "biometric" | "metered");
+            let phone_only = matches!(
+                name,
+                "keep_question" | "biometric" | "metered" | "phone_folders"
+            );
             assert_eq!(on_phone, phone_only, "{name} on a phone");
             assert_eq!(on_desktop, !phone_only, "{name} on a desktop");
         }

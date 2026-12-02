@@ -361,6 +361,16 @@
 
       <details class="group" id="st-g-trash">
         <summary><span class="group-title">Your files</span> <span class="group-help">Files freed from this machine, what a delete does, and what waits in the trash.</span></summary>
+      <section class="card" data-feature="phone_folders" aria-labelledby="st-h-phone-folders">
+        <h2 id="st-h-phone-folders">Folders sent by themselves</h2>
+        <p class="help">New files in these folders of the phone go to your account by themselves, under Phone. Erasing one on the phone leaves it in the account, and it shows in the trash.</p>
+        <ul id="st-phone-folders" class="devices"></ul>
+        <p id="st-phone-folders-none" class="help" hidden>No folder yet.</p>
+        <div class="controls"><button type="button" id="st-phone-folder-add">Add a folder</button></div>
+        <div class="field">
+          <label class="choice"><input type="checkbox" id="st-folder-line"> Name them at the top of the Files screen</label>
+        </div>
+      </section>
       <section class="card" data-feature="folder" aria-labelledby="st-h-files">
         <h2 id="st-h-files">Files on this machine</h2>
         <p class="help">A file freed here leaves this machine's folder and stays in the account, on its other machines. Keep it here to bring it back. Only a file already synced can be freed. Opening this list pauses ITSaNAS on this machine for a moment.</p>

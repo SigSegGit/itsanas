@@ -210,6 +210,78 @@ fn red_team_a_route_behind_a_missing_feature_refuses_whatever_the_page_hides() {
     );
 }
 
+/// The app's side of a phone's folders: what it names, and what it was told.
+#[derive(Default)]
+struct WithFolders(Mutex<Vec<(String, String)>>);
+
+impl Host for WithFolders {
+    fn event(&self, name: &str, value: &str) {
+        self.0
+            .lock()
+            .expect("lock")
+            .push((name.to_owned(), value.to_owned()));
+    }
+    fn value(&self, name: &str) -> Option<String> {
+        (name == "folders").then(|| r#"[{"id":"content://x/1","name":"A \"b\""}]"#.to_owned())
+    }
+}
+
+/// Sabotage: gate the folders on nothing, or send the app no id.
+#[test]
+fn red_team_a_phones_folders_are_listed_and_stopped_by_name_and_only_on_a_phone() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let home = dir.path().join("node");
+    std::fs::create_dir_all(&home).expect("home");
+    let app = Arc::new(WithFolders::default());
+    let told = Arc::clone(&app);
+    let page = Page::start_with(&home, dir.path(), Mode::Settings, &Seen::default(), |b| {
+        b.features = Features::PHONE;
+        b.phone = true;
+        b.host = told;
+    });
+    let state = page.api("GET", "/api/state", "").body;
+    let state: serde_json::Value = serde_json::from_str(&state).expect("the state is JSON");
+    let listed = state["host"]["folders"].as_str().expect("the app's list");
+    let listed: serde_json::Value = serde_json::from_str(listed).expect("the list is JSON");
+    assert_eq!(
+        listed[0]["name"], "A \"b\"",
+        "a folder's name did not reach the page"
+    );
+    for (body, status) in [
+        ("name=folder-add", 200),
+        ("name=folder-stop&value=content%3A%2F%2Fx%2F1", 200),
+        ("name=folder-stop", 400),
+        ("name=folder-line&value=on", 200),
+        ("name=folder-line&value=maybe", 400),
+    ] {
+        let reply = page.api("POST", "/api/host", body);
+        assert_eq!(reply.status, status, "{body}: {}", reply.body);
+    }
+    let heard = app.0.lock().expect("lock").clone();
+    let heard: Vec<(&str, &str)> = heard
+        .iter()
+        .map(|(name, value)| (name.as_str(), value.as_str()))
+        .collect();
+    assert_eq!(
+        heard,
+        [
+            ("folder-add", ""),
+            ("folder-stop", "content://x/1"),
+            ("folder-line", "on"),
+        ],
+        "the app was not told which folder to stop, or was told a refused answer"
+    );
+    let computer = Page::start(&home, dir.path(), Mode::Settings, &Seen::default());
+    for body in [
+        "name=folder-add",
+        "name=folder-stop&value=x",
+        "name=folder-line&value=on",
+    ] {
+        let reply = computer.api("POST", "/api/host", body);
+        assert_eq!(reply.status, 403, "a computer took {body}: {}", reply.body);
+    }
+}
+
 /// An installed service that remembers whether it starts at logon.
 struct Switched(Arc<Mutex<bool>>);
 

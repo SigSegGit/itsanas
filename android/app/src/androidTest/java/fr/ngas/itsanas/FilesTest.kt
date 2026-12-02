@@ -11,7 +11,9 @@ import androidx.test.espresso.intent.Intents
 import androidx.test.espresso.intent.matcher.IntentMatchers.hasAction
 import androidx.test.espresso.intent.Intents.intending
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -50,15 +52,8 @@ class FilesTest {
         File(top, ".pending-c.jpg").writeText("a photo still being taken")
 
         Intents.init()
-        val tree = android.provider.DocumentsContract.buildTreeDocumentUri(
-            "${E2e.context.packageName}.e2edocs",
-            "Camera",
-        )
-        intending(hasAction(Intent.ACTION_OPEN_DOCUMENT_TREE)).respondWith(
-            Instrumentation.ActivityResult(Activity.RESULT_OK, Intent().setData(tree)),
-        )
+        pickFolder("Camera")
         Flows.click(compose, "phone-folder")
-        Flows.waitTag(compose, "phone-folder-line", "the folder chosen is not shown as chosen")
         compose.waitUntil(60_000) {
             val listed = Native.list()
             listed.contains("Phone/Camera/a.jpg") && listed.contains("Phone/Camera/trip/b.jpg")
@@ -98,13 +93,101 @@ class FilesTest {
         compose.waitUntil(30_000) { rows("file-row") == 0 && rows("tree-at") == 1 }
         Flows.click(compose, "tree-up")
         Flows.waitNoTag(compose, "tree-at", "two steps up from two folders down is not the top of the account")
+        assertTrue("the Files screen names the folders before anybody asked", !Flows.has(compose, "phone-folder-line"))
+    }
 
-        Flows.click(compose, "phone-folder-stop")
-        Flows.waitNoTag(compose, "phone-folder-line", "Stop did not stop the folder")
+    private fun tree(id: String): Uri =
+        android.provider.DocumentsContract.buildTreeDocumentUri("${E2e.context.packageName}.e2edocs", id)
+
+    /** The system's picker answers this folder of `E2eDocuments`. */
+    private fun pickFolder(id: String) = intending(hasAction(Intent.ACTION_OPEN_DOCUMENT_TREE)).respondWith(
+        Instrumentation.ActivityResult(Activity.RESULT_OK, Intent().setData(tree(id))),
+    )
+
+    private fun folder(id: String, file: String) {
+        val dir = File(E2e.context.cacheDir, "e2e-tree/$id").apply { deleteRecursively() }
+        dir.mkdirs()
+        File(dir, file).writeText("in $id")
+    }
+
+    private fun listed() = E2e.js("document.getElementById('st-phone-folders').textContent").orEmpty()
+
+    /** Settings: a second folder beside the first, each stopped by itself, and the line when asked for. */
+    @Test
+    fun folders_are_added_and_stopped_one_by_one_in_settings() {
+        Flows.createAccount(compose, Flows.freshName())
+        folder("Camera", "a.jpg")
+        folder("Other/Camera", "a.jpg")
+        Intents.init()
+        pickFolder("Camera")
+        Flows.openSettings(compose)
+        E2e.tapId("st-phone-folder-add")
+        compose.waitUntil(60_000) { Native.list().contains("Phone/Camera/a.jpg") }
+        pickFolder("Other/Camera")
+        E2e.tapId("st-phone-folder-add")
+        compose.waitUntil(60_000) { Native.list().contains("Phone/Camera (2)/a.jpg") }
+        E2e.waitFor("Settings does not list the two folders") { listed().contains("Camera (2)") }
+        E2e.shotBoth("43-phone-folders")
+
+        E2e.tapId("st-folder-line")
+        E2e.waitFor("the choice to name the folders was not kept") { PhoneFolder.lineOn(E2e.context) }
+        E2e.tap("#st-phone-folders li:first-child button")
+        E2e.waitFor("Stop did not stop the first folder alone") {
+            PhoneFolder.folders(E2e.context).map { it.name } == listOf("Camera (2)")
+        }
+        androidx.test.espresso.Espresso.pressBack()
+        Flows.waitTag(compose, "phone-folder-line", "the folders are not named on the Files screen, though asked for")
         assertTrue(
-            "stopping the folder took its files out of the account",
+            "stopping a folder took its files out of the account",
             Native.list().contains("Phone/Camera/a.jpg"),
         )
+    }
+
+    /** What the list must keep whatever the screens do. */
+    @Test
+    fun a_folder_chosen_before_there_was_a_list_goes_on_and_one_that_fails_stops_no_other() {
+        Flows.createAccount(compose, Flows.freshName())
+        val context = E2e.context
+        fun choose(context: android.content.Context, tree: Uri) = runBlocking { PhoneFolder.choose(context, tree) }
+        fun names() = PhoneFolder.folders(context).map { it.name }
+        folder("Camera", "a.jpg")
+        folder("Other/camera", "b.jpg")
+        context.getSharedPreferences("phone-folder", android.content.Context.MODE_PRIVATE)
+            .edit().putString("tree", tree("Camera").toString()).commit()
+        assertEquals("the folder of the version before is forgotten by the update", listOf("Camera"), names())
+
+        choose(context, tree("Camera"))
+        assertEquals("the same folder twice is two", listOf("Camera"), names())
+        choose(context, tree("Other/camera"))
+        assertEquals("two folders would be one on Windows", listOf("Camera", "camera (2)"), names())
+
+        // Still loading from a network: not a folder whose files were erased.
+        folder("Cloud", "c.jpg")
+        choose(context, tree("Cloud"))
+        runBlocking { PhoneFolder.sync(context) }
+        assertTrue("the folder never reached the account", Native.list().contains("Phone/Cloud/c.jpg"))
+        File(E2e.context.cacheDir, "e2e-tree/Cloud/.loading").writeText("")
+        assertTrue(
+            "half a listing was taken for the whole folder",
+            runCatching { runBlocking { PhoneFolder.sync(context) } }.exceptionOrNull()?.message.orEmpty().startsWith("Cloud: "),
+        )
+        PhoneFolder.stop(context, tree("Cloud").toString())
+
+        // One whose provider is gone, as a card taken out is.
+        choose(context, android.provider.DocumentsContract.buildTreeDocumentUri("no.such.provider", "x"))
+        val failed = runCatching { runBlocking { PhoneFolder.sync(context) } }.exceptionOrNull()
+        assertTrue("a folder that cannot be read said nothing: $failed", failed?.message.orEmpty().startsWith("x: "))
+        assertTrue("Settings does not say which folder failed", PhoneFolder.json(context).contains("\"unread\":true"))
+        assertTrue(
+            "one folder that cannot be read kept the others out of the account",
+            Native.list().contains("Phone/Camera/a.jpg") && Native.list().contains("Phone/camera (2)/b.jpg"),
+        )
+
+        PhoneFolder.stop(context, tree("Other/camera").toString())
+        assertEquals("stopped, it must keep its name for when it is chosen again", "camera (2)", choose(context, tree("Other/camera")))
+
+        Host.event("account_removed", "")
+        assertEquals("the next account on this phone would receive these folders", emptyList<String>(), names())
     }
 
     @Test

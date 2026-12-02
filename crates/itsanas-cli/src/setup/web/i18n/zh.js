@@ -503,5 +503,12 @@
     'Newer than this computer: left as it is. Update ITSaNAS here first.': '比这台电脑更新：保持不变。请先更新这里的 ITSaNAS。',
     'Not updated:': '未更新：',
     'One moment…': '请稍候…',
+    'Folders sent by themselves': '自动发送的文件夹',
+    'New files in these folders of the phone go to your account by themselves, under Phone. Erasing one on the phone leaves it in the account, and it shows in the trash.': '手机上这些文件夹中的新文件会自动进入你的账户，放在 Phone 下。在手机上删除其中一个，它仍保留在账户中，并显示在回收站里。',
+    'No folder yet.': '还没有文件夹。',
+    'Add a folder': '添加文件夹',
+    'Name them at the top of the Files screen': '在“文件”屏幕顶部列出它们',
+    'not read whole the last time': '上次未能完整读取',
+    'Stop': '停止',
   },
 };

@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-02 — 1908 test functions across 49 binaries, 22 of them
-`#[ignore]`d, plus 2 doctests. 781 are red-team tests.**
+**Last updated: 2026-12-02 — 1909 test functions across 49 binaries, 22 of them
+`#[ignore]`d, plus 2 doctests. 782 are red-team tests.**
 
-**1792 of the 1908 tests have an entry of their own on this page** — an *entry*,
+**1793 of the 1909 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -182,7 +182,7 @@ guarantee and is not one.
 | `itsanas-folder` integration (`tests/folder.rs`) | 29 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 8 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 430 |
+| `itsanas-cli` unit | 431 |
 | `itsanas-android` unit | 26 |
 | `itsanas-ios` unit | 23 |
 | `itsanas-drive` unit | 23 |
@@ -228,7 +228,7 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
 | `peers-sync` | two nodes over sockets, logs and convergence | 59 |
 | `local-store` | the index, packs, folders, the virtual drive, crash | 79 |
-| `local-control` | setup, secrets, the control socket, the daemon, updates | 259 |
+| `local-control` | setup, secrets, the control socket, the daemon, updates | 260 |
 
 Every automated test in ITSaNAS is listed here with the property it establishes.
 The rule this project holds itself to: **if you cannot state in one sentence
@@ -1405,7 +1405,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 
 ---
 
-# `itsanas-cli` — unit tests (430)
+# `itsanas-cli` — unit tests (431)
 
 ## `email` — the `itsanas email` command (1)
 
@@ -1692,6 +1692,7 @@ and 375 px (no horizontal scroll), which CI does not run.
 | **`red_team_every_feature_of_a_shell_is_named_in_the_page`** | Every field of `Features` has an element of `index.html` carrying `data-feature` of its name, and the page names no feature the shell lacks: a feature no element names cannot be hidden from a shell without it. Sabotaged (one name changed): red. |
 | **`red_team_an_iphone_is_refused_hosting_whatever_the_page_hides`** | `/api/hosting` answers 403 on an iPhone, which ends an app it does not show: a member would lend space nobody can reach. |
 | **`red_team_a_route_behind_a_missing_feature_refuses_whatever_the_page_hides`** | On a phone's features the routes of the folder, the disks, the USB key, another account and pause or the interval answer 403 with a sentence, syncing now stays, and a computer is refused a fingerprint it does not have: hiding is not the control. Sabotaged (each gate opened in turn, except the folder picker, which would open a real dialog): red. |
+| **`red_team_a_phones_folders_are_listed_and_stopped_by_name_and_only_on_a_phone`** | The list the app gives reaches the page as the app wrote it, quotes in a name included; Add, Stop with its folder and the line on the Files screen reach the app; Stop with no folder and a value that is neither on nor off are refused and the app hears nothing; a computer refuses the three. |
 | **`red_team_a_fixed_coordinator_is_the_one_the_name_check_asks_whatever_the_form_says`** | With a coordinator the shell fixed, `/api/name` asks it and not the address in the form, and `/api/state` offers it: a phone cannot be pointed at a network of somebody else's naming. Sabotaged (form first; fixed one not offered): red. |
 | `the_name_check_tells_a_person_joining_what_the_account_s_machines_offer` | `/api/name` answers `taken`, `invalid` with the reason and other_pledge_bytes: the largest pledge of the account's machines only to a person joining, null for a new account, for a name nobody holds and for a name no coordinator would take. |
 | **`red_team_a_new_account_goes_on_only_after_the_network_says_the_name_is_free`** | The page asks again when Next is pressed, blocks a new account on anything but a free name, asks a person joining under a name no account has to tick "Continue with this name", and forgets the tick when the name changes. Sabotaged (each condition changed): red. |
@@ -1714,7 +1715,7 @@ the routes are driven by; `docs/PARITY.md` is read against it by
 
 | Test | What it proves |
 | --- | --- |
-| `a_phone_has_what_only_a_phone_has_and_a_computer_the_rest` | A phone has the keep question, the fingerprint and the mobile-data choice and lacks the folder, the disks, the key, the second account, pause and the advanced fields; a computer is the reverse. |
+| `a_phone_has_what_only_a_phone_has_and_a_computer_the_rest` | A phone has the keep question, the fingerprint, the mobile-data choice and the folders it sends and lacks the folder, the disks, the key, the second account, pause and the advanced fields; a computer is the reverse. |
 
 ## `jobs` — disk work handed to the running daemon (3)
 

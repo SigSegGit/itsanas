@@ -111,10 +111,44 @@
     }
   }
 
+  // The folders a phone sends, as its app last named them. Drawn again only
+  // when they change: this runs every two seconds, over a button being pressed.
+  let foldersShown = null;
+
+  function phoneFolders(host) {
+    if (host.folders === foldersShown) { return; }
+    foldersShown = host.folders;
+    const folders = JSON.parse(host.folders || '[]');
+    const list = $('st-phone-folders');
+    list.textContent = '';
+    $('st-phone-folders-none').hidden = folders.length > 0;
+    folders.forEach(function (folder) {
+      const item = document.createElement('li');
+      const label = document.createElement('span');
+      label.textContent = folder.name + (folder.unread ? ' — ' + t('not read whole the last time') : '');
+      item.appendChild(label);
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = t('Stop');
+      button.setAttribute('aria-label', t('Stop') + ' ' + folder.name);
+      button.addEventListener('click', function () { folderSetting('folder-stop', folder.id); });
+      item.appendChild(button);
+      list.appendChild(item);
+    });
+  }
+
+  async function folderSetting(name, value) {
+    try {
+      await api('POST', '/api/host', { name: name, value: value });
+    } catch (e) { say(e.message); return; }
+    refreshSettings();
+  }
+
   async function refreshSettings() {
     try {
       const state = await api('GET', '/api/state');
       renderSettings(state.settings);
+      phoneFolders(state.host);
       await renderHosting();
       return state;
     } catch (e) {

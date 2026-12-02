@@ -32,7 +32,7 @@ row was short by 19, and the coordinator row by 17. The counts live in one place
 now, and `scripts/check-counts.py` reads that place back against the source on
 every push.
 
-**1908 test functions, 22 of them `#[ignore]`d into the slow job, and 781 of
+**1909 test functions, 22 of them `#[ignore]`d into the slow job, and 782 of
 them red-team tests that pass when an attack fails.**
 
 **Nothing here should hold data you care about yet**, but the reason has
@@ -191,6 +191,10 @@ What is missing before this is a *network* rather than a personal sync tool:
   interchangeable: one is room for your own data, the other room you offer
   others. Having a terabyte free is not agreeing to lend a terabyte, and wanting
   two gigabytes of your own says nothing about either.
+
+  A phone sends as many folders as its owner grants, each under its own name in
+  `Phone/`: Settings lists them, adds and stops one, and the line that named the
+  folder on the Files screen is an option, off by default (2026-12-02).
 
   What is still missing around this, and the user has asked for all of it:
 
