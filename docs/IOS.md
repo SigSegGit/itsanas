@@ -223,7 +223,7 @@ and OK or KO, with a screenshot for a KO.
    USB, from the start: it keeps the app's log lines, collects its crash reports
    and ends with a verdict (background rounds seen, no crash, no panic). Open the
    account on the phone (log in, or create one).
-5. **A finger added.** In the app's Settings, Security, turn on the
+5. **A finger added.** In the app's Settings, Account and security, turn on the
    fingerprint; then add a fingerprint in iOS's Settings, Touch ID & Passcode,
    and come back to the app: no finger opens it, the passphrase does. Turn the
    fingerprint off and on again in the app's Settings: a finger opens it again.
@@ -237,13 +237,13 @@ and OK or KO, with a screenshot for a KO.
    its charger on Wi-Fi for an hour or more. The PC's log shows a line
    `ITSaNAS background` when iOS grants a round; open the app without pressing
    Sync: the new file is listed.
-7. **The same with Touch ID on** (Settings, Security, the fingerprint), as
+7. **The same with Touch ID on** (Settings, Account and security, the fingerprint), as
    step 6: the round still runs, and the app still asks for a finger when opened.
 
 And on Windows, for the passphrase sealed behind Windows Hello:
 
 10. On a PC brought to the release that carries it (`itsanas update`), in
-    Settings, Security, turn on Windows Hello, then
+    Settings, Account and security, turn on Windows Hello, then
     "Change my passphrase".
     Windows Hello is asked before anything changes; refuse it: the passphrase
     is unchanged and the old one still opens. Do it again and accept: sign out

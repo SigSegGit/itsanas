@@ -256,3 +256,33 @@ fn red_team_what_a_settings_control_did_is_said_where_the_person_looks() {
         "the confirmation is in English only"
     );
 }
+
+/// The iPhone's tests open Settings' groups by their titles, so renaming a
+/// group turns three of them red half an hour into a Mac job (2026-12-02,
+/// "Security"). Every title they open is a group of this page. Sabotage:
+/// rename a group here only.
+#[test]
+fn the_iphone_tests_open_groups_this_page_has() {
+    let tests = concat!(
+        include_str!("../../../../../../ios/ITSaNASUITests/E2e.swift"),
+        include_str!("../../../../../../ios/ITSaNASUITests/HandTest.swift"),
+    );
+    let mut titles: Vec<&str> = tests
+        .split("openSection(\"")
+        .skip(1)
+        .filter_map(|rest| rest.split('"').next())
+        .collect();
+    assert!(titles.len() >= 4, "the iPhone's tests open {titles:?} only");
+    let opening = tests
+        .split("\"Settings never opened\"")
+        .nth(1)
+        .and_then(|rest| rest.split("web(\"").nth(1))
+        .and_then(|rest| rest.split('"').next());
+    titles.push(opening.expect("what tells the iPhone's tests that Settings opened"));
+    for title in titles {
+        assert!(
+            super::INDEX_HTML.contains(&format!("<span class=\"group-title\">{title}</span>")),
+            "the iPhone's tests look for the group \"{title}\", which Settings does not have"
+        );
+    }
+}

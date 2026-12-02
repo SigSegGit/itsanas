@@ -10,6 +10,11 @@
     "red_team_the_folder_shows_its_account"
   ],
   "defences": {
+    "portable: a config of any size is read from the drive": {
+      "file": "crates/itsanas-cli/src/portable.rs",
+      "live": " || meta.len() > MAX_CONFIG",
+      "dead": ""
+    },
     "portable: a taken port stops the copy": {
       "file": "crates/itsanas-cli/src/daemon/reachability.rs",
       "live": "            if crate::portable::is_portable(&node.home)\n",

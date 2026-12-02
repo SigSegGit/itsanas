@@ -143,9 +143,10 @@ final class HandTest: E2eCase {
         Thread.sleep(forTimeInterval: 2)
         // A closed section hides its cards from this test as well as from a
         // person: open the ones that would hold what an iPhone cannot do.
-        try openSection("This machine", for: web("Appearance"))
-        try openSection("Security", for: webContaining("Unlock with my fingerprint or face"))
-        for heading in ["Disks", "Copy this account to a USB key", "Contribute to the network", "Advanced"] {
+        try openSection("This machine", for: web("Sync now", .button))
+        try openSection("Appearance and about", for: web("Appearance"))
+        try openSection("Account and security", for: webContaining("Unlock with my fingerprint or face"))
+        for heading in ["USB keys and drives", "Disks", "Copy this account to a USB key", "Contribute to the network", "Advanced"] {
             XCTAssertFalse(
                 web(heading).exists,
                 "Settings offers \"\(heading)\" on an iPhone, which cannot do it")
@@ -157,7 +158,7 @@ final class HandTest: E2eCase {
     func test9_signingOutLocksTheAppUntilThePassphrase() throws {
         try logIn()
         try openSettings()
-        try openSection("Account", for: web("Sign out", .button))
+        try openSection("Account and security", for: web("Sign out", .button))
         try tapOnPage(web("Sign out", .button), "Sign out")
         let ok = app.alerts.firstMatch.buttons["OK"]
         try waitFor("Sign out asked nothing, and did nothing") { ok.exists }

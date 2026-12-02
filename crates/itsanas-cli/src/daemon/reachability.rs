@@ -354,7 +354,7 @@ pub(super) fn bind_listener(node: &Node, address: &str) -> Result<PeerServer> {
                 && let Some(port) = free
                 && let Ok(asked) = crate::config::parse_listen(address)
                 && let Ok(server) =
-                    PeerServer::bind(&std::net::SocketAddr::new(asked.ip(), port).to_string())
+                    PeerServer::bind(std::net::SocketAddr::new(asked.ip(), port).to_string())
             {
                 println!("  port      {port}, because {} is taken here", asked.port());
                 return Ok(server);

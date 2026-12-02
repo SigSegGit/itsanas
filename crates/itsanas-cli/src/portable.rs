@@ -185,6 +185,7 @@ const CMD: &str = "@echo off\r\n\
     :plain\r\n\
     setlocal\r\n\
     title ITSaNAS - \"%~dp0\"\r\n\
+    :again\r\n\
     if exist \"%~dp0home\\keystore.bin\" goto account\r\n\
     \"%~dp0bin\\itsanas-x86_64-pc-windows-msvc.exe\" --home \"%~dp0home\" setup\r\n\
     goto ended\r\n\
@@ -193,7 +194,7 @@ const CMD: &str = "@echo off\r\n\
     :ended\r\n\
     set ended=%errorlevel%\r\n\
     if \"%ended%\"==\"0\" exit /b 0\r\n\
-    if \"%ended%\"==\"75\" goto plain\r\n\
+    if \"%ended%\"==\"75\" goto again\r\n\
     echo.\r\n\
     echo ITSaNAS stopped: the reason is above. Double-click ITSaNAS.cmd to start it again.\r\n\
     pause\r\n\
@@ -222,6 +223,8 @@ if [ ! -x "$exe" ]; then
   cp "$exe" "$tmp/$b" && chmod 700 "$tmp/$b" && exe="$tmp/$b" || exit 1
 fi
 [ $# -eq 0 ] || exec "$exe" --home "$here/home" "$@"
+# Ctrl-C stops the program, which takes a moment: wait for it, then end.
+trap : INT
 while :; do
   if [ -f "$here/home/keystore.bin" ]; then run=daemon; else run=setup; fi
   "$exe" --home "$here/home" $run
@@ -264,6 +267,19 @@ fn folder_look(username: Option<&str>) -> String {
         "[.ShellClassInfo]\r\nIconResource={},0\r\nLocalizedResourceName={name}\r\n",
         ICON.0
     )
+}
+
+/// Whose account is in the home on the drive, if one is. Read from a drive
+/// that may be hostile: a link (to `/dev/zero`, to a pipe) or a file larger
+/// than any configuration is not opened.
+fn account_in(home: &Path) -> Option<String> {
+    const MAX_CONFIG: u64 = 1024 * 1024;
+    let config = Node::config_path(home);
+    let meta = std::fs::symlink_metadata(&config).ok()?;
+    if !Node::exists(home) || !meta.is_file() || is_reparse(&meta) || meta.len() > MAX_CONFIG {
+        return None;
+    }
+    Config::load(&config).ok().map(|config| config.username)
 }
 
 /// Give the folder its icon and its account's name. A `.cmd` file cannot
@@ -406,13 +422,7 @@ pub(crate) fn make_with(
         })?;
     }
     replace_text(&root.join("README.txt"), &readme())?;
-    let account = Node::exists(&home)
-        .then(|| Config::load(&Node::config_path(&home)).ok())
-        .flatten();
-    dress(
-        &root,
-        account.as_ref().map(|config| config.username.as_str()),
-    )?;
+    dress(&root, account_in(&home).as_deref())?;
 
     let mut said = format!(
         "portable copy written to {} for {systems}: ITSaNAS.cmd on Windows, itsanas.command on \
@@ -615,7 +625,7 @@ mod tests {
     #[test]
     fn the_launchers_restart_on_the_programs_own_code() {
         let code = crate::lifecycle::RESTART_EXIT;
-        assert!(CMD.contains(&format!("==\"{code}\" goto plain")), "{CMD}");
+        assert!(CMD.contains(&format!("==\"{code}\" goto again")), "{CMD}");
         assert!(SH.contains(&format!("-eq {code} ] || break")), "{SH}");
     }
 
@@ -632,8 +642,17 @@ mod tests {
         assert!(look().contains("IconResource=itsanas.ico,0"));
         assert_eq!(std::fs::read(root.join(ICON.0)).expect("icon"), ICON.1);
 
-        dress(&root, Some("camille")).expect("dressed");
+        // Made again once an account is there: its name, unless what the drive
+        // gives as its configuration is no configuration.
+        let home = root.join("home");
+        Node::create(&home, "a passphrase", "camille").expect("account");
+        make_with(drive.path(), served).expect("refreshed");
         assert!(look().contains("LocalizedResourceName=ITSaNAS camille\r\n"));
+        let config = Node::config_path(&home);
+        let mut huge = std::fs::read(&config).expect("config");
+        huge.resize(2 * 1024 * 1024, b'\n');
+        std::fs::write(&config, huge).expect("config");
+        assert_eq!(account_in(&home), None, "a config of any size is read");
         #[cfg(windows)]
         {
             use std::os::windows::fs::MetadataExt as _;

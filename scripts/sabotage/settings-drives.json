@@ -10,9 +10,15 @@
     "red_team_the_windows_folder_chooser",
     "a_disk_action_says_it_is_working",
     "the_usb_copy_and_the_portable_copy_are_in_one_group",
+    "the_iphone_tests_open_groups",
     "red_team_what_a_settings_control_did"
   ],
   "defences": {
+    "drives: a group renamed under the iPhone's tests": {
+      "file": "crates/itsanas-cli/src/setup/web/index.html",
+      "live": "<span class=\"group-title\">Account and security</span>",
+      "dead": "<span class=\"group-title\">Security</span>"
+    },
     "drives: portable asks for a home first": {
       "file": "crates/itsanas-cli/src/lib.rs",
       "live": "        Command::Portable { dir } => Some(drive_commands::make_portable(dir)),\n",
