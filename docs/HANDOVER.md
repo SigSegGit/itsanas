@@ -36,9 +36,7 @@ history, not instructions.
   last changes on Ctrl-C; slow controls in Settings say they work. The fleet was red on the VM's
   coordinator only: it runs in another compose project than `update.sh` used. The VM keeps the old
   `update.sh` until it is copied there once (`scripts/fleet/setup.sh`), then 0.1.24 reaches it.
-- **Last done (2026-11-28 and before):** an email address for the account (§8 21, coordinator
-  protocol 2); the 37 red-team fixes and every source file under 1,000 lines (#471); the clean
-  base (#470); the iPhone's rename and versions (#468). Details: HANDOVER-ARCHIVE.md.
+- **Before:** an email address for the account (§8 21, coordinator protocol 2): HANDOVER-ARCHIVE.md.
 - **Last passes:** a whole-repository red team (eight lenses, each finding checked by a
   skeptic: 43 confirmed) and a Rodin consultation, 2026-11-27; their fixes are the PRs after #468.
   The `itsanas` skill (`.claude/skills/itsanas/SKILL.md` §3) says when the next ones run.
