@@ -318,16 +318,17 @@ The coordinator holds no keys, no chunks and no plaintext, and it can be
 switched off without stopping anything already known. That is deliberate;
 [DESIGN.md](DESIGN.md) §8 works through why it holds so little.
 
-**How available the hosts of your copies must be** is a choice of this
-machine's, in Settings → Copies of your files or in the config
-(`host_availability = 99`): cheapest (the default: any host that passes its
-audits), 90, 95, 99, 99.9 (never missed in four weeks) or best. This machine
-measures each host itself, hour by hour over four weeks; the hosts that meet
+**How available the hosts of your copies must be** is one choice for
+the account, in Settings → Copies of your files on any of its machines, a phone
+included (`host_availability = 99` in the config counts while the account has
+chosen nothing): cheapest (the default: any host that passes its
+audits), 90, 95, 99, 99.9 (never missed in four weeks) or best. Each machine
+measures its hosts itself, hour by hour over four weeks; the hosts that meet
 the level are tried first and the others still take copies when they are
 needed, so a strict level never leaves a file with too few.
 
 **Where your copies go** is another, beside it (`copies_where = 2` in the
-config): `anywhere` (the default), `near` (machines in this one's part of the
+config): `anywhere` (the default), `near` (machines in the sender's part of the
 world first), or at least `2` or `3` parts of the world, each copy with another
 member and on another network. The world is cut into six bands of time zones,
 numbered 0 (the Pacific and the west of America), 1 (the rest of America), 2

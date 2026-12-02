@@ -8,6 +8,8 @@
     "itsanas-net",
     "-p",
     "itsanas-node",
+    "-p",
+    "itsanas-cli",
     "--lib",
     "--test",
     "placement",
@@ -16,7 +18,8 @@
     "copies_asked_for_in_two_bands",
     "a_copy_the_choice_is_kept_by",
     "a_silent_unproven_or_absent_host",
-    "a_summer_clock_moves"
+    "a_summer_clock_moves",
+    "a_choice_made_on_a_phone"
   ],
   "defences": {
     "zones: one account counts as several places": {
@@ -53,6 +56,11 @@
       "file": "crates/itsanas-placement/src/zone.rs",
       "live": "if ranked[at].recent && is_apart",
       "dead": "if is_apart"
+    },
+    "copies: a phone's choice read by no other machine": {
+      "file": "crates/itsanas-cli/src/placing.rs",
+      "live": "        .ok()\n        .flatten()\n        .unwrap_or(Copies {",
+      "dead": "        .ok()\n        .and(None)\n        .unwrap_or(Copies {"
     }
   }
 }

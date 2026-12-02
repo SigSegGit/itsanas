@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-02 — 1906 test functions across 49 binaries, 22 of them
+**Last updated: 2026-12-02 — 1908 test functions across 49 binaries, 22 of them
 `#[ignore]`d, plus 2 doctests. 781 are red-team tests.**
 
-**1790 of the 1906 tests have an entry of their own on this page** — an *entry*,
+**1792 of the 1908 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -158,7 +158,7 @@ guarantee and is not one.
 | `itsanas-wire` unit | 17 |
 | `itsanas-tls` unit | 27 |
 | `itsanas-tls` handshake (`tests/handshake.rs`) | 5 |
-| `itsanas-store` unit | 240 |
+| `itsanas-store` unit | 241 |
 | `itsanas-store` keyed chunking (`tests/keyed_chunking.rs`) | 3 |
 | `itsanas-store` integration (`tests/store/main.rs`) | 53 (1 `#[ignore]`d) |
 | `itsanas-store` packs (`tests/packs.rs`) | 3 |
@@ -182,7 +182,7 @@ guarantee and is not one.
 | `itsanas-folder` integration (`tests/folder.rs`) | 29 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 8 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 429 |
+| `itsanas-cli` unit | 430 |
 | `itsanas-android` unit | 26 |
 | `itsanas-ios` unit | 23 |
 | `itsanas-drive` unit | 23 |
@@ -477,7 +477,7 @@ These protect the test data itself. See [TEST-USERS.md](TEST-USERS.md).
 
 ---
 
-# `itsanas-store` — unit tests (198, plus the 42 vault tests below)
+# `itsanas-store` — unit tests (199, plus the 42 vault tests below)
 
 | **`red_team_what_the_store_writes_to_disk_keeps_its_bytes`** | One sample of each type the store writes to its index, its segments and its protected list (`FileEntry`, `Tombstone`, `LogEntry`, `SegmentEnvelope`, `SegmentBody`, `LocalState`, `Reliability`, `Uptime`, the protected map), folded and pinned one row per type and format (`disk_bytes.rs`, §8 17): a format that moves without a reader for the old one is a node that cannot open what it wrote. Sabotaged (two fields of `Reliability` swapped): red. |
 | **`red_team_a_holder_silent_past_the_window_stops_counting_as_a_copy`** | The ledger was optimistic in the one direction that loses data. Repair drained `under_replicated`, which counted **every holder record whatever its age** — so a machine that died six months ago still counted as one of your three copies and repair never fired. The only thing that withdraws those records is a *failed audit*, which needs that machine to answer; a dead one never does. The account believed it had three copies, had one, and nothing said otherwise. |
@@ -743,6 +743,7 @@ with `scripts/sabotage.py`: each defence below turned its test red.
 | Test | What it proves |
 |---|---|
 | `every_choice_reads_back_and_the_default_is_a_year` | Each of the thirteen durations and `never` reads back as written; zero days is no choice; the default, a year, is one of those offered. |
+| `every_choice_of_copies_reads_back_and_two_read_as_the_stricter` | Every level with every place reads back as written; a word of another build is no choice; two choices made apart on two machines read as the stricter of each part. |
 | **`red_team_two_choices_read_as_the_one_that_keeps_more`** | Choices written apart read as the one that keeps more, `never` above all; none written reads as a year; a shorter choice is a loosening. |
 
 ## `trash` — the record every delete on a machine goes through (3)
@@ -1404,7 +1405,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 
 ---
 
-# `itsanas-cli` — unit tests (429)
+# `itsanas-cli` — unit tests (430)
 
 ## `email` — the `itsanas email` command (1)
 
@@ -1645,7 +1646,7 @@ and 375 px (no horizontal scroll), which CI does not run.
 | **`red_team_deleting_the_account_through_the_page_takes_its_own_name_typed`** | `/api/delete` with no name, a truncated one or another account's: refused, the home stays and the shell is told nothing; the account's own name deletes it, erases the home and tells the shell. Sabotaged (the typed name not compared): red. |
 | **`red_team_a_phone_refuses_to_replace_the_keys_under_an_open_node`** | `/api/forgot` answers 403 on a phone, whose open node would hold the store for good, and says to lock and choose I forgot. Sabotaged. |
 | **`red_team_a_computer_that_removes_the_account_leaves_no_service_behind`** | A computer removes the account from Settings as a phone does, and its scheduled task, unit or agent and the tray's start at logon go with it (`ServiceControl::uninstall`). Sabotaged (no `uninstall`): red. |
-| `the_copies_level_is_cheapest_until_chosen_and_only_a_level_offered_is_taken` | `GET /api/copies` shows `cheapest` and the levels offered; `POST hosts=99` is saved in the node's config; `where=2`, `declared=95` and `declared=off`, each sent alone, are saved and leave the level as it was; `hosts=99.99`, `where=4`, `declared=best` and a form with one good and one bad field are refused with 400. |
+| `the_copies_level_is_cheapest_until_chosen_and_only_a_level_offered_is_taken` | `GET /api/copies` shows `cheapest` and the levels offered; `POST hosts=99` and `where=2`, each sent alone, are saved for the whole account, and `declared=95` and `off` in this machine's config; `hosts=99.99`, `where=4`, `declared=best` and a form with one good and one bad field are refused with 400. A phone changes the level and the place, and is refused a declaration with 403, which changes nothing. |
 | **`machines_typed_on_the_page_are_kept_listed_and_forgotten`** | `/api/peers` adds an address to the node's file and lists it, refuses a parked `relay:` machine, forgets it, and is refused to a shell without Advanced. |
 | **`a_setup_that_stopped_at_the_device_limit_says_so_to_the_page`** | A failed run whose refusal names the device limit carries `atCap`, which opens the devices under the failure; any other refusal does not. |
 | **`red_team_another_account_never_takes_the_home_of_one_already_here`** | "Set up another account" (POST /api/another) refuses the name of an account already on this computer (409) and a name that is no instance name (400), and accepts a free one; Sabotaged (existing-home check dropped): red. |
@@ -2183,7 +2184,7 @@ output of `install/provision.sh`, which pipes `status` into `head` itself.
 | **`red_team_a_parked_machine_is_dialled_through_its_relay_and_pinned_or_not_at_all`** | A `relay:` address from the book is yielded only as `relay:<relay>@<where>` with the parked machine's key pinned, and dropped when the book cannot place the relay -- never dialled as a socket, never unpinned. Sabotaged (the address yielded as it is): red. |
 | **`red_team_an_unpinned_relay_address_is_refused_not_dialled_as_a_socket`** | `connect_peer` given a relayed address and no device to pin refuses it before any socket (`UNPINNED_RELAY`), as the daemon does; it dialled `relay:...` as a host name (the open point of 0.1.8). Sabotaged (the arm deleted): red. `peer add` refuses a `relay:` address with the same words; **not tested** (it needs a node on disk, an Argon2id derivation). |
 
-## `placing` — the measurement shown, and the daemon's share of placement (10)
+## `placing` — the measurement shown, and the daemon's share of placement (11)
 
 | Test | What it proves |
 | --- | --- |
@@ -2195,6 +2196,7 @@ output of `install/provision.sh`, which pipes `status` into `head` itself.
 | **`red_team_a_network_that_cannot_reach_99_percent_says_so`** | §8 7d. Chunks the census found short on availability with nothing left to try print as a `warning` line saying those files may be unreadable while the other machines are off; `everyone` prints none. |
 | **`red_team_an_own_device_known_only_by_its_claim_is_still_own`** | A device known only by a claim of the same account is own, so it is never placed. |
 | `measured_fills_the_slot_and_runs_the_census_and_everyone_empties_it` | The shared `Placement` slot is filled per round and the census runs in `measured`; in `everyone` the slot is empty, unless a level for the hosts is chosen: `everyone` with a level places by measure and fills the slot, and asks the coordinator's measure of the hosts once, which `cheapest` never does. |
+| `a_choice_made_on_a_phone_is_the_one_a_computer_places_by` | The account's choice, set on a phone and sent by one round, is what the computer reads, over its own configuration. Sabotaged (the configuration read alone): red. |
 | **`red_team_a_failed_dial_counts_against_a_known_device_and_writes_nothing_for_a_stranger`** | Dial failures become `note_unreached` for known devices only. |
 | **`red_team_the_phone_saves_pledge_and_keep_as_a_pair_and_says_so_in_its_words`** | `set_limits_on`, the body of `setLimits`, which the settings screen now calls: raising pledge and keep together is accepted (saved one after the other, the new keep was checked against the old pledge and refused); a pair that does not fit is refused naming the screen's field, not `itsanas space`; a negative pledge is refused rather than read as its absolute value (found by `itsanas-redteam`). Sabotaged three ways (keep checked against the old pledge; `SplitRefusal`'s own words; `unsigned_abs`): red. |
 | **`red_team_a_phone_keeps_what_the_account_earns_not_what_it_lends_itself`** | The phone's setters judge a keep against this phone's pledge plus what the account's other machines lend: beside 100 GiB, keep 42 GiB is accepted at a pledge of 0 and 43 refused, in the screen's words. The desktop's `check_split` is unchanged. Sabotaged (the phone's pledge alone): red. |

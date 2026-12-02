@@ -202,7 +202,6 @@ pub(super) fn api(ctx: &Arc<Context>, request: &Request) -> Response {
 pub(super) fn gate(features: Features, path: &str, request: &Request) -> Option<Response> {
     let (enabled, what) = match path {
         "/api/pick" => (features.folder, "folder to browse for"),
-        "/api/copies" => (features.advanced, "choice of the copies' hosts"),
         "/api/open" | "/api/pin" => (features.folder, "synced folder"),
         "/api/disk" => (features.disks, "disk to move or back up to"),
         "/api/keys" | "/api/copy-to-key" => (features.usb_key, "USB key to copy to"),

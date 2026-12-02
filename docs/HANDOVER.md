@@ -29,7 +29,7 @@ history, not instructions.
   the coordinator's own unpredictable probes of it (coordinator protocol 3), and where an account's
   copies go (`copies_where`, six bands of time zones). Red-teamed: the probe's handshake now has a
   limit, and one machine is one address whatever its ports. A coordinator still on protocol 2
-  measures nothing until it is updated. Next of §8 22: the phones (c).
+  measures nothing until it is updated. One choice for the account, phones included.
 - **Last done (2026-12-02):** 0.1.24 prepared (#480 to #482 and the pull request after them).
   One button brings every portable copy on the drives plugged in to this version, and a drive
   offers it itself (`portable/refresh.rs`); the portable window says `UP TO DATE` and sends the
@@ -672,8 +672,10 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
     "99.99 %: never missed in a year, at least N probes", and a three-month level for a
     newcomer: a change to what is written to disk, so a migration (§8 17); (g) checking a
     band against latency and the hours a host is on, as evidence only, never a penalty.
-    (f) the declaration and the level on phones (Settings → Copies of your files, the phone's
-    rounds asking `Measured`), and showing a host's measured bound in Settings.
+    (f) showing a host's measured bound in Settings. ✅ The level and the place are the account's
+    (`itsanas_store::copies`, an empty file `.itsanas/copies/99+2`), chosen on any machine: a phone
+    sends only to the account's own machines, which place the copies, so a choice of its own would
+    have changed nothing. `a_choice_made_on_a_phone_is_the_one_a_computer_places_by`.
 
 21. 🟨 **An email address for the account** (asked by Nicolas, 2026-11-28: sign-up and recovery
     by mail, Mailjet). Built on coordinator protocol 2 (`EMAIL_VERSION`): `itsanas email set`,

@@ -31,7 +31,7 @@ use itsanas_crypto::{DeviceId, UserId};
 use itsanas_net::{CensusReport, Placement, PlacementSlot};
 use itsanas_node::config::PlacementMode;
 use itsanas_placement::{CopiesWhere, HostTier, Uptime, WINDOW_HOURS, lost_after};
-use itsanas_store::{Store, holders::rows_per_round};
+use itsanas_store::{Store, copies::Copies, holders::rows_per_round};
 
 /// The slot the listener reads and each round replaces. One per process, like
 /// the claim book: a node runs one daemon.
@@ -87,6 +87,19 @@ pub fn own_devices(
             .map(|(device, _)| *device),
     );
     own
+}
+
+/// What the account asks of the hosts of its copies, chosen on any of its
+/// machines, a phone included; this machine's own configuration while the
+/// account chose nothing.
+pub fn copies_chosen(node: &itsanas_node::Node) -> Copies {
+    itsanas_store::copies::account(&node.store, &node.vault)
+        .ok()
+        .flatten()
+        .unwrap_or(Copies {
+            hosts: node.config.host_tier,
+            place: node.config.copies_where,
+        })
 }
 
 /// What a member asks of the hosts of its copies, and where the coordinator's
@@ -588,5 +601,43 @@ mod tests {
         assert_eq!(ring.attempted_hours(), 2, "the failed hour was tried");
         assert_eq!(ring.seen_hours(), 1);
         assert!(store.uptime(&stranger).expect("read").is_none());
+    }
+
+    /// A phone sends its files to the account's other machines, and they
+    /// place the copies: the choice made on it is the one they place by, over
+    /// their own configuration. Sabotage: read the configuration alone.
+    #[test]
+    fn a_choice_made_on_a_phone_is_the_one_a_computer_places_by() {
+        crate::testing::with_directory(|coordinator, _| {
+            let dir = tempfile::tempdir().expect("tempdir");
+            let (pi, phrase) =
+                crate::testing::phone(&dir.path().join("pi"), coordinator, "camille", None);
+            let (phone, _) = crate::testing::phone(
+                &dir.path().join("phone"),
+                coordinator,
+                "camille",
+                Some(&phrase),
+            );
+            assert_eq!(copies_chosen(&pi), Copies::default());
+            let asked = Copies {
+                hosts: HostTier::AtLeast(990),
+                place: CopiesWhere::Bands(2),
+            };
+            itsanas_store::copies::set(&phone.store, &phone.vault, asked).expect("chosen");
+            let pi_device = pi.store.device_id();
+            let totals = crate::testing::serving(&pi, |at| {
+                crate::rounds::run_round(
+                    &phone,
+                    &[(at.to_string(), Some(pi_device))],
+                    itsanas_net::session::Scope::Everything,
+                )
+            });
+            assert_eq!(totals.reached, 1, "{totals:?}");
+            assert_eq!(
+                copies_chosen(&pi),
+                asked,
+                "the computer places by its own configuration, whatever the phone chose"
+            );
+        });
     }
 }

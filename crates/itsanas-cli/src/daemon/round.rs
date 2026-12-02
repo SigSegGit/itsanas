@@ -163,13 +163,14 @@ pub(super) fn one_round(
     // What the coordinator says of the roster's hosts, asked only when a level
     // or a place is chosen; one that cannot say leaves this node's own measure
     // alone.
+    let copies = crate::placing::copies_chosen(node);
     let reported =
         |hosts: &[DeviceId]| itsanas_node::coordinator::measured(node, hosts).unwrap_or_default();
     crate::placing::begin_round(
         node.config.placement,
         &crate::placing::HostChoice {
-            tier: node.config.host_tier,
-            copies_where: node.config.copies_where,
+            tier: copies.hosts,
+            copies_where: copies.place,
             band: node.config.zone.band(),
             reported: &reported,
         },

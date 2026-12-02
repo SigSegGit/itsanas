@@ -519,8 +519,9 @@ fn the_stop_handle_ends_a_server_that_would_otherwise_wait_for_the_idle_exit() {
 }
 
 /// Settings → Copies: the level of availability asked of the hosts of this
-/// account's copies, `cheapest` until chosen, saved on this machine's node
-/// (so its next round places by it), and nothing but a level it offers.
+/// account's copies, `cheapest` until chosen, saved for the account (so the
+/// next round of each machine places by it), and nothing but a level it
+/// offers. A phone chooses it too, and declares nothing.
 #[test]
 fn the_copies_level_is_cheapest_until_chosen_and_only_a_level_offered_is_taken() {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -540,17 +541,16 @@ fn the_copies_level_is_cheapest_until_chosen_and_only_a_level_offered_is_taken()
 
     let saved = page.api("POST", "/api/copies", "hosts=99");
     assert_eq!(saved.status, 200, "{}", saved.body);
-    let tier = slot
-        .lock()
-        .expect("slot")
-        .clone()
-        .expect("node")
-        .config
-        .host_tier;
+    let chosen = || {
+        let node = slot.lock().expect("slot").clone().expect("node");
+        itsanas_store::copies::account(&node.store, &node.vault)
+            .expect("copies")
+            .map(itsanas_store::copies::Copies::word)
+    };
     assert_eq!(
-        tier,
-        itsanas_placement::HostTier::AtLeast(990),
-        "the level was not saved"
+        chosen().as_deref(),
+        Some("99+anywhere"),
+        "the level was not saved for the account"
     );
 
     // Where they go, and what this machine says it keeps: each alone, so the
@@ -569,4 +569,16 @@ fn the_copies_level_is_cheapest_until_chosen_and_only_a_level_offered_is_taken()
         let refused = page.api("POST", "/api/copies", form);
         assert_eq!(refused.status, 400, "{form} was taken");
     }
+
+    let home = dir.path().join("node");
+    let phone = Page::start_with(&home, dir.path(), Mode::Settings, &Seen::default(), |b| {
+        b.features = Features::PHONE;
+        b.nodes = Arc::new(super::Held(slot));
+    });
+    let refused = phone.api("POST", "/api/copies", "where=3&declared=99");
+    assert_eq!(refused.status, 403, "a phone declared what it keeps");
+    assert_eq!(chosen().as_deref(), Some("99+2"), "a refusal changed it");
+    let saved = phone.api("POST", "/api/copies", "hosts=cheapest&where=3");
+    assert_eq!(saved.status, 200, "{}", saved.body);
+    assert_eq!(chosen().as_deref(), Some("cheapest+3"));
 }
