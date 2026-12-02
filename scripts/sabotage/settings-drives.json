@@ -21,8 +21,8 @@
     },
     "drives: portable asks for a home first": {
       "file": "crates/itsanas-cli/src/lib.rs",
-      "live": "        Command::Portable { dir } => Some(drive_commands::make_portable(dir)),\n",
-      "dead": "        Command::Portable { .. } => None,\n"
+      "live": "            Some(drive_commands::make_portable(dir.as_deref(), *update))\n",
+      "dead": "            let _ = (dir, update);\n            None\n"
     },
     "drives: the chooser's owner never shown": {
       "file": "crates/itsanas-cli/src/setup/web/desktop.rs",

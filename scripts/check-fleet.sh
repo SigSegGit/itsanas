@@ -583,9 +583,7 @@ if [ "$1" = inspect ]; then
     exit 0
 fi
 echo "$*" >>"$FAKE_DOCKER_LOG"
-case "$*" in
-    *"/compose.yml "*) echo "coordinator state ${ITSANAS_COORD_STATE:-}" >>"$FAKE_DOCKER_LOG" ;;
-esac
+case "$*" in *"/compose.yml "*) echo "coordinator state ${ITSANAS_COORD_STATE:-}" >>"$FAKE_DOCKER_LOG" ;; esac
 case "$*" in
     *" build") [ -z "${FAKE_BUILD_FAILS:-}" ] || exit 1 ;;
     *" up -d")
