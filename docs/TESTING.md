@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-02 — 1861 test functions across 49 binaries, 21 of them
+**Last updated: 2026-12-02 — 1862 test functions across 49 binaries, 21 of them
 `#[ignore]`d, plus 2 doctests. 762 are red-team tests.**
 
-**1745 of the 1861 tests have an entry of their own on this page** — an *entry*,
+**1746 of the 1862 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -182,7 +182,7 @@ guarantee and is not one.
 | `itsanas-folder` integration (`tests/folder.rs`) | 29 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 8 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 410 |
+| `itsanas-cli` unit | 411 |
 | `itsanas-android` unit | 26 |
 | `itsanas-ios` unit | 23 |
 | `itsanas-drive` unit | 23 |
@@ -1402,7 +1402,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 
 ---
 
-# `itsanas-cli` — unit tests (410)
+# `itsanas-cli` — unit tests (411)
 
 ## `email` — the `itsanas email` command (1)
 
@@ -1675,6 +1675,7 @@ and 375 px (no horizontal scroll), which CI does not run.
 | `what_settings_hears_from_the_server_has_a_french_translation` | On a node no daemon runs, every line Settings is told by pause (twice), resume (twice), sync now (paused and not) and interval auto, and the Disks refusal, is a key of the French table, so `said()` shows it in French. Sabotaged (one sentence's entry removed): red. |
 | **`red_team_the_windows_folder_chooser_opens_in_front_and_on_the_screen`** | On Windows, Browse opens the system's own folder window (`IFileOpenDialog`), owned by a topmost window shown at the centre of the screen. The old tree dialog opened behind Settings, larger than a 1382x864 screen with its OK button off it, so Browse seemed to do nothing (2026-12-02). Sabotaged (the owner never shown): red. |
 | `a_disk_action_says_it_is_working_and_the_portable_copy_says_what_it_writes` | A disk action shows "Working" with the elapsed time from the click until its answer: the portable copy downloads every system's program inside its request, and after the confirmation the page showed nothing for a minute. The portable row says it writes every system's program and no account. Sabotaged (no progress; "this kind of system only"): red. |
+| `the_iphone_tests_open_groups_this_page_has` | Every Settings group the iPhone's UI tests open by its title, and the one that tells them Settings opened, is a group of `index.html`: renaming "Security" turned three of them red thirty minutes into a Mac job (2026-12-02). Sabotaged (a group renamed in the page only): red. |
 | `the_usb_copy_and_the_portable_copy_are_in_one_group_the_account_first` | "Copy this account to a USB key" and the Disks card, with the portable copy, are in one group, "USB keys and drives", the account first. The USB copy was in Security, and the owner wrote a portable copy with no account while looking for it (2026-12-02). Sabotaged (a group boundary between them): red. |
 | **`red_team_what_a_settings_control_did_is_said_where_the_person_looks`** | Five places where a control was silent now answer: the jump to the USB copy opens its closed group first; the USB copy's step shows its elapsed time; an old job's result no longer replaces this page's "asked"; Check for updates answers beside its button, not in the red line; replacing the keys asks in the page's language. Sabotaged (each one undone): red. |
 | `settings_is_one_column_of_cards_with_the_usb_copy_shown` | With the steps' list hidden, `main` spans the whole grid (Settings fell into the list's 260 px column on a 1440 px screen); every Settings heading is in a card of its own; the `#st-usb` section "Copy this account to a USB key" is shown (not `hidden`) and says that whoever opens the key with its passphrase IS the account. Sabotaged (the grid rule removed): red. |
