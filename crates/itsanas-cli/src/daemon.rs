@@ -106,7 +106,7 @@ use self::{
     reachability::{
         Reach, bind_lan, bind_listener, check_reachable, enrol_once, note_inbound, publish,
     },
-    reconciling::{open_folder, take_in, wait_for_work},
+    reconciling::{goes_on, left_out, open_folder, take_in, wait_for_work},
     round::{decide, one_round, say_if_alone},
     shutdown::{
         SHUTDOWN, StopEverythingOnDrop, install_signal_handler, stop_if_the_vault_came_or_went,
@@ -281,6 +281,9 @@ pub fn run(
         None => println!("  discovery off (--no-discovery)"),
     }
     println!();
+    if let Some(folder) = node.config.folder.as_deref().filter(|_| portable) {
+        println!("{}", crate::carried::welcome(folder));
+    }
     println!("Ctrl-C to stop.");
     println!();
 
@@ -514,7 +517,7 @@ fn sync_loop(
     let mut snap = SnapshotPace::default();
     let mut seen = Seen::default();
 
-    while !shutdown.load(Ordering::Relaxed) {
+    while goes_on(node, folder.as_ref(), shutdown, &mut last_full) {
         for said in steering.refresh(Control::read(&node.home), itsanas_discover::now_unix()) {
             println!("{said}");
         }
@@ -590,6 +593,7 @@ fn sync_loop(
             // wait for the next loop to see their peer's changes.
             if let Some((folder, _)) = folder.as_ref().filter(|_| !paused_since_round) {
                 reconcile_once(node, folder, false);
+                crate::carried::say_if_done(node, left_out(), &mut local(node).carried());
             }
         }
 

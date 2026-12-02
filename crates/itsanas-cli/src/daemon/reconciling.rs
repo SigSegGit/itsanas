@@ -9,7 +9,12 @@ use std::{
 use itsanas_folder::{Folder, Watcher, watch};
 use itsanas_net::session;
 
-use super::{SETTLE_LIMIT, SHUTDOWN_POLL, round::report_drain_refusals};
+use super::{
+    SETTLE_LIMIT, SHUTDOWN_POLL,
+    pledge::{local, vault_present},
+    round::report_drain_refusals,
+    shutdown::{PAUSED_FOR_VAULT, RESTART_ASKED},
+};
 use crate::{error::Result, node::Node};
 
 /// Take in what changed: the folder (or, with none, the disk's room), then
@@ -125,11 +130,57 @@ pub(crate) fn reconcile_once(node: &Node, folder: &Folder, deep: bool) {
     reconcile(node, folder, deep);
 }
 
+/// Whether the loop turns once more. Asked to stop, a portable copy looks at
+/// its folder and, when something done on it is on no other machine yet, does
+/// one last round: the drive leaves with whoever asked. `last_full` is
+/// cleared for that round to be due. Ctrl-C again during it ends it. Nothing
+/// is added when the program restarts, is paused, or lost the drive.
+pub(super) fn goes_on(
+    node: &Node,
+    folder: Option<&(Folder, Option<Watcher>)>,
+    shutdown: &AtomicBool,
+    last_full: &mut Option<Instant>,
+) -> bool {
+    let stopping = shutdown.load(Ordering::Relaxed);
+    let last = local(node).last_round.swap(false, Ordering::SeqCst);
+    if !stopping && !last {
+        return true;
+    }
+    shutdown.store(true, Ordering::SeqCst);
+    let Some((folder, _)) = folder.filter(|_| {
+        crate::portable::is_portable(&node.home)
+            && vault_present(&node.vault_dir())
+            && !PAUSED_FOR_VAULT.load(Ordering::SeqCst)
+            && !super::UPDATED.load(Ordering::SeqCst)
+            && !RESTART_ASKED.load(Ordering::SeqCst)
+            && !crate::control::paused_on_disk(&node.home)
+    }) else {
+        return false;
+    };
+    reconcile(node, folder, false);
+    if local(node).carried().unsent() && !last {
+        println!("sending your last changes first (Ctrl-C again to stop without)…");
+        local(node).last_round.store(true, Ordering::SeqCst);
+        *last_full = None;
+        shutdown.store(false, Ordering::SeqCst);
+        return true;
+    }
+    println!("{}", local(node).carried().parting());
+    false
+}
+
 /// The problem lines of the last pass, so that a problem is said when it
 /// starts and not again every pass while it lasts: a case-only pair on the
 /// laptop wrote the same line into its log every round (2026-12-01).
 static SAID: std::sync::Mutex<std::collections::BTreeSet<String>> =
     std::sync::Mutex::new(std::collections::BTreeSet::new());
+
+/// How many files the last pass could not take, each named when it began.
+pub(super) fn left_out() -> usize {
+    SAID.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .len()
+}
 
 /// The lines of `report`'s problems not said by the pass before, `said`
 /// becoming this pass's: one that stops and comes back is said again.
@@ -185,10 +236,19 @@ pub(super) fn reconcile(node: &Node, folder: &Folder, deep: bool) -> bool {
             for line in news(&mut said, &report) {
                 eprintln!("{line}");
             }
+            drop(said);
+            let here = changed_here(&report) || !report.still_writing.is_empty();
+            if report.held_anything() {
+                local(node).carried().failed();
+            }
+            if report.changed_anything() || here {
+                local(node).carried().moved(here);
+            }
             changed_here(&report)
         }
         Err(error) => {
             eprintln!("itsanas: folder scan failed: {error}");
+            local(node).carried().failed();
             false
         }
     }

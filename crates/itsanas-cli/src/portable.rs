@@ -159,9 +159,12 @@ fn readme() -> String {
      runs it in that window: closing the window stops it. With arguments it runs\r\n\
      that command, e.g. `sh itsanas.command status`.\r\n\
      \r\n\
-     Your files are not on this drive until you start it: the first start, with\r\n\
-     the network, brings them into the Fichiers folder. Leave the window open\r\n\
-     until they are there. Two accounts on one drive can run at the same time.\r\n\
+     Your files are in the Fichiers folder, which opens by itself: an ordinary\r\n\
+     folder, where you open, add, change and delete files as anywhere else. Your\r\n\
+     other machines follow while the window is open. The first start, with the\r\n\
+     network, brings the files there: wait until the window says UP TO DATE.\r\n\
+     To stop: press Ctrl-C in the window, wait for \"stopped.\", eject the drive.\r\n\
+     Two accounts on one drive can run at the same time.\r\n\
      \r\n\
      Your keys live in the home folder next to it, sealed by your passphrase.\r\n\
      Whoever finds this drive can try passphrases offline for as long as they\r\n\
@@ -190,7 +193,7 @@ const CMD: &str = "@echo off\r\n\
     \"%~dp0bin\\itsanas-x86_64-pc-windows-msvc.exe\" --home \"%~dp0home\" setup\r\n\
     goto ended\r\n\
     :account\r\n\
-    \"%~dp0bin\\itsanas-x86_64-pc-windows-msvc.exe\" --home \"%~dp0home\" daemon\r\n\
+    \"%~dp0bin\\itsanas-x86_64-pc-windows-msvc.exe\" --home \"%~dp0home\" daemon --open-folder\r\n\
     :ended\r\n\
     set ended=%errorlevel%\r\n\
     if \"%ended%\"==\"0\" exit /b 0\r\n\
@@ -226,7 +229,7 @@ fi
 # Ctrl-C stops the program, which takes a moment: wait for it, then end.
 trap : INT
 while :; do
-  if [ -f "$here/home/keystore.bin" ]; then run=daemon; else run=setup; fi
+  if [ -f "$here/home/keystore.bin" ]; then run="daemon --open-folder"; else run=setup; fi
   "$exe" --home "$here/home" $run
   ended=$?
   # 75 asks for another start: an update was installed.
@@ -557,7 +560,11 @@ mod tests {
         let home = root.join("home");
         assert!(launched().ends_with("/home setup"), "{}", launched());
         std::fs::write(home.join("keystore.bin"), b"sealed").expect("account");
-        assert!(launched().ends_with("/home daemon"), "{}", launched());
+        assert!(
+            launched().ends_with("/home daemon --open-folder"),
+            "{}",
+            launched()
+        );
 
         // Asked to restart (an update was installed), it starts again; on an
         // error it says so and keeps the program's code.
@@ -585,7 +592,7 @@ mod tests {
 
         assert!(
             CMD.contains("if exist \"%~dp0home\\keystore.bin\" goto account")
-                && CMD.contains("--home \"%~dp0home\" daemon"),
+                && CMD.contains("--home \"%~dp0home\" daemon --open-folder"),
             "{CMD}"
         );
     }

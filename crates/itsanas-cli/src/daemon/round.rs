@@ -130,6 +130,7 @@ pub(super) fn one_round(
     if stops_for_vault(node, shutdown) {
         return (BTreeSet::new(), false, None);
     }
+    local(node).carried().round();
     hold_the_pledge(node);
     // The coordinator first, and only with a reason: this machine has not
     // published since it started, has moved, owes its hourly publication, or
@@ -410,19 +411,7 @@ pub(super) fn sync_once(
         Err(error) => println!("{peer}: could not audit ({error})"),
     }
 
-    // The scope the policy chose. On a metered link this exchanges the log and
-    // downloads nothing, which is the difference between a tethered laptop
-    // costing kilobytes a day and costing whatever the store happens to weigh.
-    // `Nothing` maps to `Metadata`, not to `Everything`. It is unreachable
-    // today — `conditions()` never produces `Network::None` or `Power::Low`
-    // — and the version of this that said so in a comment mapped it to
-    // `Everything`, so the day somebody wires up metered detection the state
-    // meaning "do nothing" would have become the state meaning "download the
-    // lot". A fallback belongs on the cheap side of the choice it cannot make.
-    let wire = match scope {
-        PolicyScope::Metadata | PolicyScope::Nothing => session::Scope::Metadata,
-        PolicyScope::Everything => session::Scope::Everything,
-    };
+    let wire = on_the_wire(scope);
     // The round's placement, the same `Arc` for every push of the round;
     // `None` in `everyone`, which is the push as it always was.
     let placement = crate::placing::current();
@@ -436,6 +425,7 @@ pub(super) fn sync_once(
     ) {
         Ok((report, keeping)) => {
             report_round(peer, &report);
+            note_for_the_window(node, answered, wire, Some(&report));
             report_keeping(peer, &keeping);
             // A quiet round is the common case. Saying so every five minutes
             // would fill a journal with nothing and train the operator to
@@ -444,6 +434,7 @@ pub(super) fn sync_once(
         }
         Err(error) => {
             println!("{peer}: failed ({error})");
+            note_for_the_window(node, answered, wire, None);
             false
         }
     };
@@ -469,6 +460,40 @@ pub(super) fn sync_once(
         earned_trust,
         relayed,
     })
+}
+
+/// The scope the policy chose. On a metered link this exchanges the log and
+/// downloads nothing, which is the difference between a tethered laptop
+/// costing kilobytes a day and costing whatever the store happens to weigh.
+/// `Nothing` maps to `Metadata`, not to `Everything`. It is unreachable
+/// today — `conditions()` never produces `Network::None` or `Power::Low`
+/// — and the version of this that said so in a comment mapped it to
+/// `Everything`, so the day somebody wires up metered detection the state
+/// meaning "do nothing" would have become the state meaning "download the
+/// lot". A fallback belongs on the cheap side of the choice it cannot make.
+const fn on_the_wire(scope: PolicyScope) -> session::Scope {
+    match scope {
+        PolicyScope::Metadata | PolicyScope::Nothing => session::Scope::Metadata,
+        PolicyScope::Everything => session::Scope::Everything,
+    }
+}
+
+/// Tell the window's tally ([`crate::carried`]) how a session with a machine of
+/// the account went; `None` when it failed. Another account's host holds a
+/// part by design and says nothing about the whole.
+fn note_for_the_window(
+    node: &Node,
+    answered: DeviceId,
+    wire: session::Scope,
+    report: Option<&session::RoundReport>,
+) {
+    let ours = node.store.members();
+    if ours.is_ok_and(|members| members.contains(&answered)) {
+        local(node).carried().machine(
+            report.is_some_and(|report| crate::carried::whole(wire, report)),
+            report.map_or(0, |r| r.pull.refused_chains + r.pull.unrostered_chains),
+        );
+    }
 }
 
 /// Tell a host whose this device is and what it offers, before offering it

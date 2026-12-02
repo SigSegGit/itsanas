@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-02 — 1866 test functions across 49 binaries, 21 of them
-`#[ignore]`d, plus 2 doctests. 763 are red-team tests.**
+**Last updated: 2026-12-02 — 1871 test functions across 49 binaries, 22 of them
+`#[ignore]`d, plus 2 doctests. 767 are red-team tests.**
 
-**1750 of the 1866 tests have an entry of their own on this page** — an *entry*,
+**1755 of the 1871 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -182,7 +182,7 @@ guarantee and is not one.
 | `itsanas-folder` integration (`tests/folder.rs`) | 29 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 8 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 415 |
+| `itsanas-cli` unit | 419 |
 | `itsanas-android` unit | 26 |
 | `itsanas-ios` unit | 23 |
 | `itsanas-drive` unit | 23 |
@@ -196,7 +196,7 @@ guarantee and is not one.
 | `itsanas-node` recovery by name (`tests/recovery_by_name.rs`) | 1 |
 | `itsanas-node` recovery with a mailed code (`tests/email_recovery.rs`) | 1 |
 | `itsanas-cli` crash (`tests/crash.rs`) | 1 (1 `#[ignore]`d) |
-| `itsanas-cli` steering (`tests/steering.rs`) | 13 (13 `#[ignore]`d) |
+| `itsanas-cli` steering (`tests/steering/main.rs`) | 14 (14 `#[ignore]`d) |
 | `itsanas-cli` route (`tests/route.rs`) | 3 (3 `#[ignore]`d) |
 | `itsanas-cli` idle (`tests/idle.rs`) | 1 |
 | `itsanas-cli` setup (`tests/setup.rs`) | 1 (1 `#[ignore]`d) |
@@ -228,7 +228,7 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
 | `peers-sync` | two nodes over sockets, logs and convergence | 59 |
 | `local-store` | the index, packs, folders, the virtual drive, crash | 79 |
-| `local-control` | setup, secrets, the control socket, the daemon, updates | 251 |
+| `local-control` | setup, secrets, the control socket, the daemon, updates | 255 |
 
 Every automated test in ITSaNAS is listed here with the property it establishes.
 The rule this project holds itself to: **if you cannot state in one sentence
@@ -1373,9 +1373,9 @@ derivations; the release job runs them on Linux (about 7 s for the three).
 
 ---
 
-# `itsanas-cli` — the daemon loop, driven (13, `#[ignore]`d)
+# `itsanas-cli` — the daemon loop, driven (14, `#[ignore]`d)
 
-`tests/steering.rs`. The only tests that run `sync_loop`: each starts the real
+`tests/steering/main.rs`. The only tests that run `sync_loop`: each starts the real
 daemon on a throwaway node and reads the snapshot it writes every time round
 its loop -- the stamp says a loop went by, `files` what the store holds. One
 test per way a paused node could still move a file. Ignored because `init`, a
@@ -1394,6 +1394,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 | **`red_team_a_timed_pause_ends_by_itself_without_resume`** | A real daemon paused through a control file with until = now+4 takes in a file written during the pause by itself once the end passes, never before it and without `itsanas resume`, and logs "pause over, syncing resumed"; Sabotaged (until ignored; comparison inverted): red. |
 | `disk_jobs_go_through_the_running_daemon_which_carries_on_after_them` | A real daemon, `itsanas backup export`, `backup restore` and `vault NEW --move` while it runs: each writes `<home>/job`, the daemon runs it between rounds (move: closes the node, then restarts on the new vault), writes `job-result`, the CLI reads it and no passphrase is asked; afterwards the daemon still syncs. Sabotaged. |
 | **`red_team_a_portable_copy_keeps_its_home_on_the_drive_and_hosts_nobody`** | `itsanas portable DIR` writes `DIR/ITSaNAS/` with the program, a launcher passing `--home` next to itself, and `home/portable`; the daemon started from it keeps every file of its home on the drive and hosts nobody (client only). Sabotaged. |
+| **`red_team_a_portable_copy_says_when_it_is_done_and_when_it_was_unplugged`** | A portable copy and another machine of its account, two real daemons: once the round brought the file, its window says `UP TO DATE: the account's 1 file(s) are in …` and that the drive may be ejected. A file put on the drive just before it is stopped is sent first, in one last round, and the window says the drive can be ejected. Started again, its keys and its vault's marker go, as when the drive is pulled out: it says so and exits 0, where it told its owner to run `itsanas init` (2026-12-02). Sabotaged (the machine reached is not counted; no last round): red, both. |
 | **`red_team_a_daemon_asked_to_restart_or_stop_exits_with_the_code_that_says_so`** | A real daemon given `restart` in `<home>/lifecycle` exits 75 (the code Windows wrapper loop, systemd `Restart=on-failure` and launchd `SuccessfulExit=false` all start again), given `stop` exits 0 (none does), and the file is removed so the request acts once. From the 2026-10-22 hand test, where `update` said "restarted" and three daemons stayed on 0.1.8. |
 | **`red_team_a_round_that_reaches_the_account_stamps_the_contact`** | The wiring of `isolated` in the real `sync_loop`, which every unit test builds by hand (the review of #345: deleting the stamp left them all green and the alert dead). A daemon whose configured peer, a second device of the account, answers its round writes `reached T` on its header, T no earlier than its start; the peer, only dialled into, writes `reached never since T` -- an inbound connection is no contact. Sabotaged under WSL (the stamp dropped; stamped every round): red, both. |
 | **`red_team_a_running_daemon_says_when_its_vault_takes_no_write`** | Unix only (mode 0o555; skipped as root). The wiring of `unwritable`: a node pledging 100M whose vault root is made read-only after `init` and one `status` (its database file and the account's directories exist, so the daemon starts and its own `status` runs) has ` unwritable` on its header after the first round and `CANNOT KEEP    the vault at` in the snapshot `status` prints. Sabotaged under WSL (the `probe_vault` call dropped from `sync_loop`): red. |
@@ -1402,7 +1403,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 
 ---
 
-# `itsanas-cli` — unit tests (415)
+# `itsanas-cli` — unit tests (419)
 
 ## `email` — the `itsanas email` command (1)
 
@@ -1442,7 +1443,7 @@ What a tray, a wizard or a terminal asks of the running daemon, through a file
 in the home (`crates/itsanas-cli/src/control.rs`). The daemon holds the store's
 lock, so nothing else can open it; the file needs no socket and behaves the same
 on every platform. The loop's dispatch on these decisions has no test of its
-own here; `tests/steering.rs` drives the loop for the pause (above). Run end
+own here; `tests/steering/main.rs` drives the loop for the pause (above). Run end
 to end by hand on 2026-10-06 too: `sync-now` refused while paused, `interval 5s`
 refused, `1m` taken.
 
@@ -1737,6 +1738,19 @@ an export or a restore is asked through `<home>/job` and answered in
 | `linux_lists_what_the_desktop_mounted_for_the_person_and_under_mnt` | From a real-looking `/proc/mounts`: what is mounted under `/media/<user>/`, `/run/media/<user>/` and `/mnt/` is listed once, with `\040` read as a space; another person's key, a read-only DVD, snaps, tmpfs and `/mnt` itself are not (only local disk file systems are listed); with no user known only `/mnt`, and a user name holding a `/` is none. |
 | `macos_lists_its_volumes_never_the_system_a_disk_image_or_a_snapshot` | From a real-looking `mount`: the writable volumes under `/Volumes/` (a space in the name kept) are listed with their format; the system volume (`/`), the Data and VM volumes, a read-only disk image and the `nobrowse` Time Machine snapshots are not. |
 | **`red_team_a_network_share_under_mnt_is_never_listed_as_a_key`** | `nas:/x /mnt/nas nfs4` lists nothing, nor do `nfs`, `cifs`, `smb3`, `fuse.sshfs`, `fuse.rclone`, `9p`, `davfs` or `ceph` under `/mnt`: the account's master would land on somebody else's machine. `ext4`, `vfat`, `exfat`, `ntfs3`, `fuseblk`, `btrfs` and `xfs` are listed. Sabotaged (the allow-list off): red. |
+
+## `carried` — what a portable copy's window says (4)
+
+`crates/itsanas-cli/src/carried.rs`. Through a running daemon:
+`red_team_a_portable_copy_says_when_it_is_done_and_when_it_was_unplugged`
+(steering).
+
+| Test | What it proves |
+| --- | --- |
+| **`red_team_up_to_date_is_said_only_when_everything_is_here_and_sent`** | `UP TO DATE` is what somebody unplugs the drive on. It is said only after a round in which a machine of the account exchanged everything, none fell short, no folder pass failed and nothing changed here meanwhile; once, and again after news, without reading the account again in between. A log that was left out holds it back one round, not for ever: it may be a new machine's, or one removed long ago. Sabotaged (each condition dropped): red, each. |
+| **`red_team_the_last_words_say_when_a_change_did_not_go_out`** | Before `stopped.`, the window says whether the drive has everything and whether what was done on it went out: a change stays "on this drive only" until a round saw it on another machine. Sabotaged (cleared by any round): red. |
+| **`red_team_a_machine_that_refused_a_change_did_not_take_everything`** | A session counts as whole only when every file told of came, and every change made here was accepted: a refused deletion has no content whose copies would tell. Sabotaged (received files only): red. |
+| `the_drive_is_told_to_go_only_when_its_files_are_elsewhere_too` | The line counts the files found on the drive against the account's, and says the drive may be ejected only when everything is on another machine too; otherwise to leave the window open. |
 
 ## `portable` — a copy of the program for every system, keeping its home on the drive (8)
 

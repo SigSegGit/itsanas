@@ -295,9 +295,16 @@ coordinator could not be reached; it says which. On another computer:
 double-click `ITSaNAS.cmd` (Windows) or `itsanas.command` (Mac), or run
 `sh itsanas.sh` (Linux); type the key's passphrase, and the window shows the
 sync until you close it. **The key holds none of your files until that first
-start**, which brings them into `ITSaNAS/Fichiers`: leave the window open until
-they are there. On Windows the folder carries the ITSaNAS icon and the
-account's name, and an error stays on screen until you press a key. Several
+start**, which brings them into `ITSaNAS/Fichiers`: wait until the window says
+`UP TO DATE`.
+
+That folder opens by itself each time, and is an ordinary one: open, add, change
+and delete files in it, and your other machines follow while the window is open.
+To stop, press Ctrl-C in the window, wait for `stopped.`, and eject the drive. On
+a computer that already has the account, use its own synced folder: the drive is
+not needed there.
+
+On Windows the drive's folder carries the ITSaNAS icon and the account's name, and an error stays on screen until you press a key. Several
 accounts can share a drive, each in a folder of its own, and run at the same
 time: a copy whose port is taken uses the next free one. **Whoever has the key and its passphrase has your
 account**, and removing the key from your devices later does not lock them

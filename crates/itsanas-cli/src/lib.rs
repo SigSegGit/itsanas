@@ -23,6 +23,7 @@ pub mod account;
 mod app_mode;
 mod backup;
 mod bench;
+mod carried;
 mod control;
 mod copy_to_key;
 mod daemon;
@@ -442,12 +443,7 @@ fn command(home: &Path, instance: Option<&str>, command: Command) -> Result<()> 
         Command::Rejoin => rejoin(&home),
         Command::DeleteAccount { confirm, drain_for } => delete_account(&home, &confirm, drain_for),
         Command::Serve { listen } => serve(&home, listen.as_deref()),
-        Command::Daemon {
-            listen,
-            interval,
-            metered,
-            no_discovery,
-        } => start_daemon(&home, listen.as_deref(), interval, metered, !no_discovery),
+        Command::Daemon(args) => start_daemon(&home, &args),
         Command::Sync {
             address,
             metadata_only,
