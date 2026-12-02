@@ -246,6 +246,7 @@ pub fn run(
 
     println!("itsanas daemon");
     println!("  serving   {bound}");
+    println!("  account   {}", node.config.username);
     println!("  user id   {}", node.store.owner());
     println!("  device    {}", node.store.device_id());
     println!("  pledged   {}", format_size(node.config.pledge_bytes));
@@ -296,6 +297,13 @@ pub fn run(
         },
     );
 
+    if UPDATED.load(Ordering::SeqCst) && portable {
+        // No service here: the launcher starts it again on this code only,
+        // and shows any other failure as one.
+        println!("updated; starting the new version.");
+        shutdown::RESTART_ASKED.store(true, Ordering::SeqCst);
+        return Ok(());
+    }
     if UPDATED.load(Ordering::SeqCst) {
         // A failure code on purpose: the Windows wrapper, systemd's
         // Restart=on-failure and launchd's KeepAlive all start the program
