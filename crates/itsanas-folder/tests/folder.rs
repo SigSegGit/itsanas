@@ -334,6 +334,37 @@ fn a_delete_arriving_from_a_peer_removes_the_file_from_disk() {
     assert_eq!(read_disk(node.folder.root(), "a.txt"), None);
 }
 
+/// A file a limit sent away was reported as "deleted elsewhere": hundreds of
+/// lines saying an account lost photos it still has. Sabotage: report every
+/// file gone from the store as a delete.
+#[test]
+fn red_team_a_file_let_go_for_the_limit_is_not_reported_as_deleted() {
+    let node = node(61);
+    write_disk(node.folder.root(), "photo.jpg", b"pixels");
+    node.folder.reconcile(&node.store, false).unwrap();
+    let chunks = node.store.stat("photo.jpg").unwrap().unwrap().chunks;
+    for seed in [0xE1, 0xE2] {
+        let seed = itsanas_crypto::SecretBytes::new([seed; 32]);
+        let other = itsanas_crypto::DeviceKeys::from_seed(&seed).device_id();
+        node.store.record_holders(&chunks, &other).unwrap();
+        node.store.note_audit(&other, true).unwrap();
+    }
+    let now = itsanas_store::now_unix();
+    assert!(matches!(
+        node.store.release("photo.jpg", now).unwrap(),
+        itsanas_store::Release::Gone(_)
+    ));
+
+    let report = node.folder.reconcile(&node.store, false).unwrap();
+    assert_eq!(read_disk(node.folder.root(), "photo.jpg"), None);
+    assert_eq!(report.let_go, vec!["photo.jpg".to_owned()]);
+    assert_eq!(report.deleted_from_disk, Vec::<String>::new());
+    let said = format!("{} {:?}", report.summary(), report.lines(None));
+    assert!(said.contains("0 deleted remotely"), "{said}");
+    assert!(said.contains("1 let go (the account keeps them)"), "{said}");
+    assert!(!said.contains("deleted elsewhere"), "{said}");
+}
+
 #[test]
 fn reconciling_twice_does_nothing_the_second_time() {
     // A reconciler that is not idempotent means a daemon uploads the same

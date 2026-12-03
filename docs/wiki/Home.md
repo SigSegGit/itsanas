@@ -12,7 +12,7 @@ open anybody else's.
 > Keep another copy of anything you store with it.
 
 <!-- GENERATED:stats -->
-**1938 tests, 798 of them red-team** (a red-team test passes when the attack fails) · **11/16 milestones done**
+**1942 tests, 801 of them red-team** (a red-team test passes when the attack fails) · **11/16 milestones done**
 <!-- /GENERATED:stats -->
 
 ## The picture

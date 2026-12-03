@@ -80,13 +80,16 @@ pub fn fetch_only(
     client: &mut PeerClient,
     wanted: &BTreeSet<ChunkId>,
 ) -> Result<SyncReport> {
-    fetch_only_noting(store, vault, client, wanted, &mut BTreeSet::new())
+    let none = BTreeSet::new();
+    fetch_only_noting(store, vault, client, wanted, &none, &mut BTreeSet::new())
 }
 
 /// [`fetch_only`], adding to `refused` the devices whose chain it left out.
 ///
 /// For a round that refused chains at its [`refresh_tolerant`](super::refresh_tolerant) step already:
-/// its report then counts each device once across both.
+/// its report then counts each device once across both. `left` are the files
+/// this device chose not to have: one that needs no chunk from the peer (it is
+/// empty, or a kept file holds the same bytes) is not taken in either.
 ///
 /// # Errors
 ///
@@ -96,6 +99,7 @@ pub fn fetch_only_noting(
     vault: &Vault,
     client: &mut PeerClient,
     wanted: &BTreeSet<ChunkId>,
+    left: &BTreeSet<String>,
     refused: &mut BTreeSet<DeviceId>,
 ) -> Result<SyncReport> {
     let owner = store.owner();
@@ -137,6 +141,7 @@ pub fn fetch_only_noting(
     let source = SelectedChunks {
         client: RefCell::new(client),
         wanted,
+        left,
         served: RefCell::new(Vec::new()),
     };
     // Replaying this device's own chain as well, which the ordinary pull does
@@ -184,10 +189,15 @@ pub(super) fn kept(store: &Store, served: Vec<ChunkId>) -> Vec<ChunkId> {
 struct SelectedChunks<'a> {
     client: RefCell<&'a mut PeerClient>,
     wanted: &'a BTreeSet<ChunkId>,
+    left: &'a BTreeSet<String>,
     served: RefCell<Vec<ChunkId>>,
 }
 
 impl ChunkSource for SelectedChunks<'_> {
+    fn leaves_out(&self, path: &str) -> bool {
+        self.left.contains(path)
+    }
+
     fn fetch(&self, owner: UserId, address: &ChunkId) -> itsanas_sync::Result<Option<Vec<u8>>> {
         if !self.wanted.contains(address) {
             return Ok(None);

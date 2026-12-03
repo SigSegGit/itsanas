@@ -304,6 +304,15 @@ pub(super) fn settings_json(home: &Path) -> String {
             ),
         ),
         (
+            "locate",
+            quote(
+                config
+                    .as_ref()
+                    .map_or_else(Default::default, |c| c.locate)
+                    .name(),
+            ),
+        ),
+        (
             "update_notice",
             optional(crate::update::notice(home).as_deref()),
         ),

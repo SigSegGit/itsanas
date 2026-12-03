@@ -48,7 +48,7 @@ use crate::error::Result;
 /// What a selective round did, beyond the ordinary push and pull counters.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct KeepingReport {
-    /// Files fetched because the choice wanted them here.
+    /// Files that arrived because the choice wanted them here.
     pub fetched: usize,
     /// Files whose content was let go of.
     pub released: usize,
@@ -81,6 +81,82 @@ impl KeepingReport {
     pub const fn worth_reporting(&self) -> bool {
         self.fetched > 0 || self.released > 0 || self.not_safe_yet > 0 || self.challenges_failed > 0
     }
+}
+
+/// What this device is to have of its account, decided from the whole listing.
+struct Chosen {
+    /// Files that belong here.
+    kept: BTreeSet<String>,
+    /// Those of them whose content is not here yet.
+    to_fetch: Vec<String>,
+    /// Files that do not belong here, the ones freed by hand included.
+    left: BTreeSet<String>,
+    /// Those of them whose content is still here.
+    to_release: Vec<String>,
+    too_large: usize,
+    not_room: usize,
+    filtered: usize,
+}
+
+/// Apply `keeping` to every file the account has.
+///
+/// One function for the round and for the drain of the vault: two answers to
+/// "does this file belong here" is how one of them undoes the other.
+fn choose_here(store: &Store, vault: &Vault, keeping: &Keeping) -> Result<Chosen> {
+    let mut left = itsanas_store::freed::list(store.root());
+    let mut listing = itsanas_store::catalogue(store, vault)?;
+    // Freed by hand: no limit brings it back, and it takes no room in one. One
+    // whose copies were not proved yet when it was freed is let go by a round.
+    let (freed, files): (Vec<_>, Vec<_>) = std::mem::take(&mut listing.files)
+        .into_iter()
+        .partition(|known| left.contains(&known.path));
+    listing.files = files;
+    let still_here = freed
+        .into_iter()
+        .filter(|known| known.presence == Presence::Local)
+        .map(|known| known.path);
+    let candidates: Vec<Candidate<'_>> = listing
+        .files
+        .iter()
+        .map(|known| Candidate {
+            path: known.path.as_str(),
+            size: known.size,
+            modified_unix: known.modified_unix,
+            here: known.presence == Presence::Local,
+        })
+        .collect();
+    let choice = itsanas_policy::keeping::choose(&candidates, keeping);
+    let path = |index: usize| candidates[index].path.to_owned();
+    left.extend(choice.leave.iter().map(|(index, _)| path(*index)));
+    Ok(Chosen {
+        kept: choice.keep.iter().copied().map(path).collect(),
+        to_fetch: choice.to_fetch(&candidates).into_iter().map(path).collect(),
+        left,
+        to_release: choice
+            .to_release(&candidates)
+            .into_iter()
+            .map(path)
+            .chain(still_here)
+            .collect(),
+        too_large: choice.left_because(Left::TooLarge),
+        not_room: choice.left_because(Left::NoRoom),
+        filtered: choice.left_because(Left::Filtered),
+    })
+}
+
+/// Take in what peers pushed into this device's vault, and only what it is to
+/// have: what a round lets go of is still in the vault, and taken back here it
+/// would be let go again at the next round, for ever.
+///
+/// # Errors
+///
+/// If the vault or the store cannot be read or written.
+pub fn drain(store: &Store, vault: &Vault, keeping: &Keeping) -> Result<itsanas_sync::SyncReport> {
+    if keeping.is_everything() {
+        return Ok(session::drain_vault(store, vault)?);
+    }
+    let left = choose_here(store, vault, keeping)?.left;
+    Ok(session::drain_vault_without(store, vault, &left)?)
 }
 
 /// One round against `client`, honouring what this device was told to keep.
@@ -161,32 +237,22 @@ pub fn round_placed(
     }
     drop(fetched);
 
-    let listing = itsanas_store::catalogue(store, vault)?;
-    let candidates: Vec<Candidate<'_>> = listing
-        .files
-        .iter()
-        .map(|known| Candidate {
-            path: known.path.as_str(),
-            size: known.size,
-            modified_unix: known.modified_unix,
-            here: known.presence == Presence::Local,
-        })
-        .collect();
+    let chosen = choose_here(store, vault, keeping)?;
+    report.too_large = chosen.too_large;
+    report.not_room = chosen.not_room;
+    report.filtered = chosen.filtered;
 
-    let choice = itsanas_policy::keeping::choose(&candidates, keeping);
-    report.too_large = choice.left_because(Left::TooLarge);
-    report.not_room = choice.left_because(Left::NoRoom);
-    report.filtered = choice.left_because(Left::Filtered);
-
-    let wanted_paths: BTreeSet<String> = choice
-        .to_fetch(&candidates)
-        .into_iter()
-        .map(|index| candidates[index].path.to_owned())
-        .collect();
-    report.fetched = wanted_paths.len();
-
-    let wanted = itsanas_store::chunks_for_all(store, vault, &wanted_paths)?;
-    let pull = session::fetch_only_noting(store, vault, client, &wanted, &mut refused)?;
+    // Every kept file and not only the absent ones: one that is here may have
+    // been edited elsewhere, and its new chunks are wanted too. Those already
+    // here are not asked for.
+    let wanted = itsanas_store::chunks_for_all(store, vault, &chosen.kept)?;
+    let pull =
+        session::fetch_only_noting(store, vault, client, &wanted, &chosen.left, &mut refused)?;
+    // What arrived, not what was asked: a peer that has none of it would be
+    // reported as having brought it all, every round.
+    for path in &chosen.to_fetch {
+        report.fetched += usize::from(store.stat(path)?.is_some());
+    }
 
     // **Challenge before letting go, on the connection that is already open.**
     //
@@ -217,12 +283,7 @@ pub fn round_placed(
         Err(_) => report.challenges_failed = 0,
     }
 
-    let freed = release_all(
-        store,
-        &choice.to_release(&candidates),
-        &candidates,
-        &mut report,
-    )?;
+    let freed = release_all(store, &chosen.to_release, &mut report)?;
     report.told_the_peer = tell_the_peer(store, client, &freed);
 
     Ok((session::RoundReport { push, pull }, report))
@@ -231,16 +292,13 @@ pub fn round_placed(
 /// Let go of every file the choice left behind, and collect what was freed.
 fn release_all(
     store: &Store,
-    indices: &[usize],
-    candidates: &[Candidate<'_>],
+    paths: &[String],
     report: &mut KeepingReport,
 ) -> Result<Vec<ChunkId>> {
     let now = itsanas_discover::now_unix();
     let mut freed = Vec::new();
 
-    for index in indices {
-        let path = candidates[*index].path;
-
+    for path in paths {
         // The chunk ids have to be read before the release, because afterwards
         // the index no longer knows what the file was made of — and they are
         // what the peer has to be told.
@@ -632,6 +690,139 @@ mod tests {
             vec![stranger.device_id()],
             "the round left a chain out without naming its device"
         );
+    }
+
+    /// What the daemon does between two rounds, for a machine with a limit: it
+    /// takes in what peers pushed into its vault.
+    fn drain(small: &Machine, keeping: &Keeping) -> itsanas_sync::SyncReport {
+        super::drain(&small.store, &small.vault, keeping).expect("drain")
+    }
+
+    /// `big` pushes to `small`, whose vault then holds the sealed chunks of
+    /// the account's files, as a home machine's does.
+    fn push_to(small: &Machine, big: &Machine) {
+        with_server(small, |address| {
+            let mut client =
+                PeerClient::connect(address, &big.device, big.store.owner(), None).unwrap();
+            itsanas_net::session::push_scoped(
+                &big.store,
+                &mut client,
+                itsanas_net::session::Scope::Everything,
+            )
+            .expect("push");
+        });
+    }
+
+    /// The loop seen on a real machine told to keep 3 GiB: 399 files let go
+    /// after each round came back from its own vault before the next, and were
+    /// written to the folder and taken off it every few minutes. An empty file
+    /// needs no chunk, so it came back from every peer too.
+    /// Sabotage: drain with nothing left out, or fetch with nothing left out.
+    #[test]
+    fn red_team_a_file_let_go_does_not_come_back_from_this_machines_own_vault() {
+        let master = MasterSecret::from_bytes([0x91; 32]);
+        let big = machine(&master, 90);
+        let small = machine(&master, 91);
+        let keeping = Keeping {
+            only: vec!["kept".to_owned()],
+            ..Keeping::everything()
+        };
+        for (path, bytes) in [
+            ("kept/a.bin", vec![1u8; 100 * 1024]),
+            ("other/b.bin", vec![2u8; 100 * 1024]),
+            ("other/empty", Vec::new()),
+        ] {
+            big.store.write_file(path, &bytes).expect("write");
+        }
+        big.store.flush_segment().expect("flush");
+        push_to(&small, &big);
+
+        // Everything came in before the limit was set, as it did there.
+        itsanas_net::session::drain_vault(&small.store, &small.vault).expect("drain");
+        assert_eq!(small.store.list().expect("list").len(), 3);
+        note_a_second_holder(&small);
+        assert_eq!(sync(&small, &big, &keeping).released, 2);
+
+        for turn in 0..2 {
+            let drained = drain(&small, &keeping);
+            assert_eq!(drained.adopted, 0, "turn {turn}: taken back from the vault");
+            assert_eq!(drained.left_out, 2, "turn {turn}");
+            assert_eq!(
+                sync(&small, &big, &keeping),
+                KeepingReport {
+                    challenged: 1,
+                    filtered: 2,
+                    ..KeepingReport::default()
+                },
+                "turn {turn}: a round with nothing new moved a file"
+            );
+        }
+        assert_eq!(small.store.list().expect("list"), ["kept/a.bin"]);
+        // Left out, not lost, and not taken for work still to do.
+        let listing = itsanas_store::catalogue(&small.store, &small.vault).expect("catalogue");
+        assert_eq!(listing.files.len(), 3);
+        assert_eq!(drain(&small, &keeping).deferred, 0);
+
+        // The limit lifted, they come back.
+        assert_eq!(drain(&small, &Keeping::everything()).adopted, 2);
+    }
+
+    /// A file freed here by hand stays freed, with a limit or without one: it
+    /// came back from the vault, or from the next peer, and was freed again.
+    /// Sabotage: leave out nothing of `freed::list`.
+    #[test]
+    fn red_team_a_file_freed_here_stays_freed_across_rounds() {
+        let master = MasterSecret::from_bytes([0x92; 32]);
+        let big = machine(&master, 92);
+        let small = machine(&master, 93);
+        big.store
+            .write_file("film.mov", &vec![7u8; 100 * 1024])
+            .expect("write");
+        big.store.flush_segment().expect("flush");
+        push_to(&small, &big);
+        drain(&small, &Keeping::everything());
+        // The host has proved it holds the file, and so has another.
+        note_a_second_holder(&small);
+        sync(&small, &big, &tight());
+        itsanas_store::freed::add(small.store.root(), "film.mov").expect("free");
+        // Freed and not let go of yet: its copies were not proved at the time.
+        assert_eq!(sync(&small, &big, &tight()).released, 1, "still here");
+
+        for keeping in [Keeping::everything(), tight()] {
+            assert_eq!(drain(&small, &keeping).adopted, 0, "{keeping:?}: the vault");
+            sync(&small, &big, &keeping);
+            assert!(
+                small.store.list().expect("list").is_empty(),
+                "{keeping:?}: a peer brought back a file freed here"
+            );
+        }
+    }
+
+    /// The other half: what a machine with a limit does keep follows its
+    /// edits, from a peer as from its own vault.
+    #[test]
+    fn a_kept_file_follows_its_edits_under_a_limit() {
+        let master = MasterSecret::from_bytes([0x93; 32]);
+        let big = machine(&master, 94);
+        let small = machine(&master, 95);
+        let keeping = tight();
+        let edit = |byte: u8| {
+            big.store
+                .write_file("notes.txt", &vec![byte; 50 * 1024])
+                .expect("write");
+            big.store.flush_segment().expect("flush");
+        };
+        let here = || small.store.read_file("notes.txt").expect("read");
+
+        edit(1);
+        sync(&small, &big, &keeping);
+        edit(2);
+        sync(&small, &big, &keeping);
+        assert_eq!(here(), Some(vec![2u8; 50 * 1024]), "the edit a peer holds");
+        edit(3);
+        push_to(&small, &big);
+        drain(&small, &keeping);
+        assert_eq!(here(), Some(vec![3u8; 50 * 1024]), "the edit pushed here");
     }
 
     /// A device with no budget and no filter behaves exactly as it always did.

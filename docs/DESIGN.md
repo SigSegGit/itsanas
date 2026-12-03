@@ -1322,6 +1322,15 @@ the correct outcome: an over-full device is a nuisance and a lost file is not.
 The consequence, stated rather than buried: **on an account with only one other
 machine, nothing is ever released.**
 
+**What was let go of stays away.** A home machine also holds, in its vault, the
+sealed chunks the account's other machines pushed to it. `keeping::drain`, which
+takes those in between rounds, asks the same choice as the round
+(`choose_here`): without it the vault gave back what each round let go of, and the
+folder wrote and removed the same files for ever. A file left out is counted as
+left out, not as work deferred; a file freed by hand is left out everywhere,
+limit or not. The vault's own copy is hosting, counted in `pledge` and not in
+`keep` (§11.1), so letting go does not shrink it.
+
 Two consequences worth stating rather than discovering:
 
 * **On a device that mirrors a real folder, releasing removes the file from

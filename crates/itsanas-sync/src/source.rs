@@ -25,6 +25,16 @@ pub trait ChunkSource {
     /// ordinary and expected state — the device holding it is probably asleep.
     /// Reserve `Err` for a host that misbehaved.
     fn fetch(&self, owner: UserId, address: &ChunkId) -> Result<Option<Vec<u8>>>;
+
+    /// Whether this device left `path` elsewhere on purpose: over its limit,
+    /// or freed by its owner. A file not here is then not taken in, whatever
+    /// the source could serve; one that is here still follows its edits.
+    ///
+    /// By path and not by chunk: an empty file has no chunk to decline, and
+    /// one that shares its chunks with a kept file would be taken in anyway.
+    fn leaves_out(&self, _path: &str) -> bool {
+        false
+    }
 }
 
 /// A source that has nothing.
@@ -63,6 +73,10 @@ impl ChunkSource for AskedOnce<'_> {
         }
         self.inner.fetch(owner, address)
     }
+
+    fn leaves_out(&self, path: &str) -> bool {
+        self.inner.leaves_out(path)
+    }
 }
 
 impl ChunkSource for EmptySource {
@@ -74,5 +88,9 @@ impl ChunkSource for EmptySource {
 impl<T: ChunkSource + ?Sized> ChunkSource for &T {
     fn fetch(&self, owner: UserId, address: &ChunkId) -> Result<Option<Vec<u8>>> {
         (**self).fetch(owner, address)
+    }
+
+    fn leaves_out(&self, path: &str) -> bool {
+        (**self).leaves_out(path)
     }
 }

@@ -14,6 +14,9 @@ pub struct ReconcileReport {
     pub removed_from_store: Vec<String>,
     /// Files a peer deleted, now removed from disk.
     pub deleted_from_disk: Vec<String>,
+    /// Files this machine let go of to stay within what it keeps, removed
+    /// from disk. The account still has them, on its other machines.
+    pub let_go: Vec<String>,
     /// Paths where both sides had changed differently. The local version was
     /// moved aside; the value is where it went.
     pub kept_both: Vec<(String, String)>,
@@ -67,6 +70,7 @@ impl ReconcileReport {
             || !self.exported.is_empty()
             || !self.removed_from_store.is_empty()
             || !self.deleted_from_disk.is_empty()
+            || !self.let_go.is_empty()
             || !self.kept_both.is_empty()
     }
 
@@ -90,6 +94,13 @@ impl ReconcileReport {
         if here + elsewhere > 0 {
             let _ = write!(line, ", {} renamed", here + elsewhere);
         }
+        if !self.let_go.is_empty() {
+            let _ = write!(
+                line,
+                ", {} let go (the account keeps them)",
+                self.let_go.len()
+            );
+        }
         // Said, or a file a writer is still filling waits silently, and its
         // owner sees "0 in" with no idea why it is not on the other machines.
         if !self.still_writing.is_empty() {
@@ -106,7 +117,7 @@ impl ReconcileReport {
     /// it, renames as one line rather than a deletion and an addition.
     ///
     /// `limit` bounds the number of routine lines (renames, imports,
-    /// exports); the ones past it are counted in a last line rather than
+    /// exports, files let go); the ones past it are counted in a last line rather than
     /// dropped silently. Deletions and conflicts come first and are never
     /// bounded. Failures are not included:
     /// they go to standard error, where a caller already sends them.
@@ -182,6 +193,13 @@ impl ReconcileReport {
             if !moved_to_elsewhere.contains(path.as_str()) {
                 routine.push(format!("  out  {}", shown(path)));
             }
+        }
+
+        for path in &self.let_go {
+            routine.push(format!(
+                "  away {} (over what this machine keeps; the account keeps it)",
+                shown(path)
+            ));
         }
 
         if let Some(limit) = limit

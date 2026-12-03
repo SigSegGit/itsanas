@@ -99,6 +99,8 @@
     initial.coordinator = settings.coordinator || '';
     initial.updates = settings.updates || 'notify';
     $('st-updates').value = initial.updates;
+    // At once, from the configuration: the machines' list takes longer.
+    $('st-places-choice').value = settings.locate;
     $('st-folder').value = initial.folder;
     $('st-coordinator').value = initial.coordinator;
     const option = Array.from($('interval').options).find(function (o) { return o.value === settings.interval; });

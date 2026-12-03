@@ -11,6 +11,29 @@ both.
 
 ---
 
+## Moved from HANDOVER.md §0 on 2026-12-03
+
+- **Last done (2026-12-02):** 0.1.24 prepared (#480 to #482 and the pull request after them).
+  One button brings every portable copy on the drives plugged in to this version, and a drive
+  offers it itself (`portable/refresh.rs`); the portable window says `UP TO DATE` and sends the
+  last changes on Ctrl-C; slow controls in Settings say they work. The fleet was red on the VM's
+  coordinator only: it runs in another compose project than `update.sh` used. The VM keeps the old
+  `update.sh` until it is copied there once (`scripts/fleet/setup.sh`), then 0.1.24 reaches it.
+
+## 2026-12-03: the files that came and went for ever under a limit
+
+Found in a real machine's log while answering another question: 399 files, 363 MiB, let go at
+each round and written to the folder again before the next, each time logged as "deleted
+elsewhere". No peer and no network was involved. The machine's vault held the chunks its siblings
+had pushed, and the drain between rounds applied them without asking what the limit had chosen.
+The engine now asks the source by path (`ChunkSource::leaves_out`), because an empty file has no
+chunk to decline. Found on the way: a round with a limit never asked for the edits of a file it
+already held, and reported as fetched what it had only asked for.
+
+The same day, Settings → Where my machines are read as broken: opening it stops the service to
+read the positions, and until the answer the page showed its own "Nothing" and no machine, so a
+choice that was saved looked lost. The choice now comes with the page, and the wait is said.
+
 ## Moved from HANDOVER.md on 2026-11-27
 
 On 2026-11-27 HANDOVER.md was cut back to a handover: what follows left it, verbatim and in
