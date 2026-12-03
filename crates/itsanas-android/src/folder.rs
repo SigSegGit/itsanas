@@ -55,7 +55,8 @@ pub(super) fn folder_wanted(node: &Node, listing: &str) -> Answer {
 /// the phone and a log entry every machine of the account fetches. A file is
 /// recorded only once the store has it and the segment is sealed: a file
 /// refused for room is asked for again next round. The others of the batch go
-/// in all the same, and the first refusal is the answer, so a person sees it.
+/// in all the same, and the first refusal is in the answer, beside how many went
+/// in, so the application says it and goes on with the rest of the folder.
 pub(super) fn folder_import(node: &Node, batch: &str) -> Answer {
     let rows = folder_json(batch)?;
     let rows = rows
@@ -78,14 +79,14 @@ pub(super) fn folder_import(node: &Node, batch: &str) -> Answer {
         phone_folder::imported(&node.home, file)
             .map_err(|error| Failure::Usage(format!("could not record {}: {error}", file.path)))?;
     }
-    match refused.first() {
-        None => Ok(serde_json::json!({ "imported": taken.len() }).to_string()),
-        Some(first) => Err(Failure::Usage(format!(
+    let refusal = refused.first().map(|first| {
+        format!(
             "{} of {} files did not reach the account; the first: {first}",
             refused.len(),
             rows.len(),
-        ))),
-    }
+        )
+    });
+    Ok(serde_json::json!({ "imported": taken.len(), "refused": refusal }).to_string())
 }
 
 #[cfg(test)]
@@ -111,7 +112,11 @@ mod tests {
         assert_eq!(wanted(&node)["wanted"].as_array().unwrap().len(), 1);
 
         let missing = dir.path().join("gone.jpg");
-        assert!(folder_import(&node, &one(&missing)).is_err());
+        let said = folder_import(&node, &one(&missing)).unwrap();
+        assert!(
+            said.contains("\"imported\":0") && said.contains("Camera/a.jpg"),
+            "a photo that did not reach the account went unsaid: {said}"
+        );
         assert_eq!(
             wanted(&node)["wanted"].as_array().unwrap().len(),
             1,
@@ -130,6 +135,63 @@ mod tests {
             wanted(&node)["wanted"].as_array().unwrap().is_empty(),
             "an imported photo was asked for again: every round copies the whole folder"
         );
+    }
+
+    /// On a real phone, five documents whose names end with a dot were refused,
+    /// and each kept the rest of its folder out of that round (2026-12-03).
+    /// Sabotage: write them under their own name, or answer the refusal alone.
+    #[test]
+    fn red_team_a_document_named_with_a_last_dot_reaches_the_account() {
+        let dir = tempfile::tempdir().unwrap();
+        let (node, _) = Node::create(&dir.path().join("me"), "a passphrase", "camille").unwrap();
+        let source = dir.path().join("copy");
+        std::fs::write(&source, b"invoice").unwrap();
+        let row = |path: &str, source: &std::path::Path| {
+            serde_json::json!({
+                "file": {"path": path, "size": 7, "modified": 1},
+                "source": source,
+            })
+        };
+        let batch = serde_json::json!([
+            row("Docs/invoice.", &source),
+            row("Docs/gone.pdf", &dir.path().join("no such copy")),
+            row("Docs/plain.pdf", &source),
+        ]);
+        let said: serde_json::Value =
+            serde_json::from_str(&folder_import(&node, &batch.to_string()).unwrap()).unwrap();
+        assert_eq!(
+            said["imported"], 2,
+            "a file the phone holds is not in the account: {said}"
+        );
+        assert!(
+            said["refused"].as_str().unwrap().contains("Docs/gone.pdf"),
+            "the file left out is not named: {said}"
+        );
+        let file = FolderFile {
+            path: "Docs/invoice.".to_owned(),
+            size: 7,
+            modified: 1,
+        };
+        assert_eq!(
+            node.store.read_file(&file.in_account()).unwrap(),
+            Some(b"invoice".to_vec())
+        );
+        let listing = r#"[{"path":"Docs/invoice.","size":7,"modified":1}]"#;
+        assert!(
+            folder_wanted(&node, listing).unwrap().contains("[]"),
+            "a renamed file is asked for again: every round copies it"
+        );
+
+        // Gone from the phone: offered back under the name it had there.
+        folder_wanted(
+            &node,
+            r#"[{"path":"Docs/plain.pdf","size":7,"modified":1}]"#,
+        )
+        .unwrap();
+        let trash: serde_json::Value =
+            serde_json::from_str(&itsanas_cli::phone::trash_list(&node).unwrap()).unwrap();
+        assert_eq!(trash["left"][0], file.in_account());
+        assert_eq!(trash["left_on_phone"][0], "Docs/invoice.");
     }
 
     /// Issue 93: a first run of thousands of photos was one signed segment per

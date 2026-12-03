@@ -31,6 +31,12 @@ object PhoneFolder {
     private const val BATCH_FILES = 64
     private const val BATCH_BYTES = 256L * 1024 * 1024
 
+    /** This many unread in a row is the folder that does not answer, not a file. */
+    private const val UNREAD_IN_A_ROW = 16
+
+    /** This many batches in a row with nothing taken is an account without room. */
+    private const val REFUSED_IN_A_ROW = 2
+
     /** Two rounds at once would both copy the files that are new. */
     private val turn = Mutex()
 
@@ -149,13 +155,13 @@ object PhoneFolder {
 
     /**
      * Write a file of the account back where it was in the chosen folder: Restore,
-     * for a file that left it. `accountPath` is `Phone/<folder>/...`, the folder's
-     * own name first. Its next listing finds it, and nothing is lost if it is read
+     * for a file that left it. `onPhone` is `<folder>/...`, where it was: the account may
+     * hold it under another name. Its next listing finds it, and nothing is lost if it is read
      * in again: the same bytes are already in the account.
      */
-    suspend fun restore(context: Context, accountPath: String) = withContext(Dispatchers.IO) {
-        val parts = accountPath.removePrefix("Phone/").split('/')
-        require(parts.size >= 2) { "$accountPath is not a file of a chosen folder" }
+    suspend fun restore(context: Context, accountPath: String, onPhone: String) = withContext(Dispatchers.IO) {
+        val parts = onPhone.split('/')
+        require(parts.size >= 2) { "$onPhone is not a file of a chosen folder" }
         val tree = folders(context).firstOrNull { it.name == parts[0] }?.tree
             ?: error("${parts[0]} is not a folder this phone sends")
         if (!writable(context, tree)) throw SecurityException("not writable")
@@ -174,11 +180,7 @@ object PhoneFolder {
         val staged = File.createTempFile("restore", null, context.cacheDir)
         try {
             Native.get(accountPath, staged.absolutePath)
-            val mime = MimeTypeMap.getSingleton()
-                .getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase())
-                ?: "application/octet-stream"
-            val target = DocumentsContract.createDocument(context.contentResolver, parent, mime, name)
-                ?: error("$name could not be made in the folder")
+            val target = make(context, parent, name)
             context.contentResolver.openOutputStream(target).use { output ->
                 requireNotNull(output) { "$name could not be written" }
                 staged.inputStream().use { it.copyTo(output) }
@@ -186,6 +188,23 @@ object PhoneFolder {
         } finally {
             staged.delete()
         }
+    }
+
+    /**
+     * An empty file called [name], to the last character. The system's storage writes what it
+     * takes for the extension itself, and drops a last dot with an empty one: a type it does
+     * not know has it keep the name whole.
+     */
+    internal fun make(context: Context, parent: Uri, name: String): Uri {
+        val mime = if (name.endsWith('.')) {
+            "application/x-itsanas"
+        } else {
+            MimeTypeMap.getSingleton()
+                .getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase())
+                ?: "application/octet-stream"
+        }
+        return DocumentsContract.createDocument(context.contentResolver, parent, mime, name)
+            ?: error("$name could not be made in the folder")
     }
 
     /** The child of `parent` called `name`, if there is one. */
@@ -276,16 +295,34 @@ object PhoneFolder {
         }
     }
 
-    /** Copy [wanted] into the account, a batch at a time; [sent] hears how many each time. */
+    /**
+     * Copy [wanted] into the account, a batch at a time; [sent] hears how many each time.
+     * A file that cannot be read or is refused does not stop the ones after it: the first
+     * is thrown once they are done. Many in a row do stop it, and the order is another each
+     * round, so that those do not stand before the same files for ever.
+     */
     private fun copy(context: Context, wanted: List<String>, files: Map<String, Listed>, sent: (Int) -> Unit) {
         val staged = File(context.cacheDir, "staged").also { it.mkdirs() }
         val copies = ArrayList<File>()
         var batch = JSONArray()
         var bytes = 0L
+        var failure: Exception? = null
+        var unread = 0
+        var refusals = 0
         fun send() {
             try {
-                if (batch.length() > 0) Native.folderImport(batch.toString())
-                sent(batch.length())
+                if (batch.length() == 0) return
+                val answer = JSONObject(Native.folderImport(batch.toString()))
+                val taken = answer.getInt("imported")
+                sent(taken)
+                if (!answer.isNull("refused")) {
+                    val refused = IOException(answer.getString("refused"))
+                    refusals = if (taken == 0) refusals + 1 else 0
+                    if (refusals == REFUSED_IN_A_ROW) throw refused
+                    if (failure == null) failure = refused
+                } else {
+                    refusals = 0
+                }
             } finally {
                 copies.forEach { it.delete() }
                 copies.clear()
@@ -294,13 +331,21 @@ object PhoneFolder {
             }
         }
         try {
-            for (path in wanted) {
+            for (path in wanted.shuffled()) {
                 val file = files.getValue(path)
                 val copy = File.createTempFile("folder", null, staged)
                 copies.add(copy)
-                context.contentResolver.openInputStream(file.uri).use { input ->
-                    requireNotNull(input) { "$path could not be read" }
-                    copy.outputStream().use { input.copyTo(it) }
+                try {
+                    context.contentResolver.openInputStream(file.uri).use { input ->
+                        requireNotNull(input) { "$path could not be read" }
+                        copy.outputStream().use { input.copyTo(it) }
+                    }
+                    unread = 0
+                } catch (error: Exception) {
+                    copy.delete()
+                    if (failure == null) failure = IOException("$path: ${error.message ?: error}", error)
+                    if (++unread == UNREAD_IN_A_ROW) break
+                    continue
                 }
                 batch.put(JSONObject().put("file", file.json(path)).put("source", copy.absolutePath))
                 bytes += copy.length()
@@ -310,6 +355,7 @@ object PhoneFolder {
         } finally {
             copies.forEach { it.delete() }
         }
+        failure?.let { throw it }
     }
 
     private class Listed(val uri: Uri, val size: Long, val modified: Long) {

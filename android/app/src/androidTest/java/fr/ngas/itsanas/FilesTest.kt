@@ -4,6 +4,8 @@ import android.app.Activity
 import android.app.Instrumentation
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.provider.DocumentsContract
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -11,10 +13,12 @@ import androidx.test.espresso.intent.Intents
 import androidx.test.espresso.intent.matcher.IntentMatchers.hasAction
 import androidx.test.espresso.intent.Intents.intending
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assume
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -173,6 +177,15 @@ class FilesTest {
         )
         PhoneFolder.stop(context, tree("Cloud").toString())
 
+        // Names Android allows and Windows does not, and a file that cannot be read.
+        val camera = File(E2e.context.cacheDir, "e2e-tree/Camera")
+        listOf("invoice.", "z.jpg", "zz.jpg", ".unread-z.jpg").forEach { File(camera, it).writeText(it) }
+        val partly = runCatching { runBlocking { PhoneFolder.sync(context) } }.exceptionOrNull()
+        assertTrue("a file that could not be read went unsaid: $partly", partly?.message.orEmpty().contains("Camera/z.jpg"))
+        assertTrue("a file whose name ends with a dot is not in the account", Native.list().contains("Phone/Camera/invoice ("))
+        assertTrue("one unread file kept the others out of the account", Native.list().contains("Phone/Camera/zz.jpg"))
+        File(camera, ".unread-z.jpg").delete()
+
         // One whose provider is gone, as a card taken out is.
         choose(context, android.provider.DocumentsContract.buildTreeDocumentUri("no.such.provider", "x"))
         val failed = runCatching { runBlocking { PhoneFolder.sync(context) } }.exceptionOrNull()
@@ -188,6 +201,37 @@ class FilesTest {
 
         Host.event("account_removed", "")
         assertEquals("the next account on this phone would receive these folders", emptyList<String>(), names())
+    }
+
+    /** The phone's own storage, which the folder of the other tests is not: it edits names. */
+    @Test
+    fun a_file_put_back_on_the_phone_has_the_name_it_had() {
+        Assume.assumeTrue(Build.VERSION.SDK_INT >= 29)
+        val resolver = E2e.context.contentResolver
+        val storage = "com.android.externalstorage.documents"
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        automation.adoptShellPermissionIdentity(android.Manifest.permission.MANAGE_DOCUMENTS)
+        try {
+            val documents = DocumentsContract.buildDocumentUri(storage, "primary:Documents")
+            val folder = requireNotNull(
+                DocumentsContract.createDocument(resolver, documents, DocumentsContract.Document.MIME_TYPE_DIR, "itsanas-e2e"),
+            )
+            try {
+                val names = listOf("invoice.", "invoice", "report.pdf.", "report.pdf", "a.jpg", "b.unknown")
+                val made = names.map { name ->
+                    val column = arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                    resolver.query(PhoneFolder.make(E2e.context, folder, name), column, null, null, null)!!.use {
+                        it.moveToFirst()
+                        it.getString(0)
+                    }
+                }
+                assertEquals("a file put back is another file on the phone, and a second one in the account", names, made)
+            } finally {
+                DocumentsContract.deleteDocument(resolver, folder)
+            }
+        } finally {
+            automation.dropShellPermissionIdentity()
+        }
     }
 
     @Test

@@ -39,7 +39,9 @@ pub fn trash_list(node: &Node) -> Answer {
         .map(|file| file.path)
         .collect();
     let mut answer = trash_rows(node, &trashed)?;
-    answer["left"] = serde_json::json!(trash::left_the_folder(&node.home, &account));
+    let left = trash::left_the_folder(&node.home, &account);
+    answer["left_on_phone"] = serde_json::json!(crate::phone_folder::on_phone(&node.home, &left));
+    answer["left"] = serde_json::json!(left);
     Ok(answer.to_string())
 }
 
