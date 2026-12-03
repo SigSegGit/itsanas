@@ -499,6 +499,30 @@ the account's own machines in every round, and alone in a light round every
 minute and two seconds after a change. The others are dialled at the interval
 as before, so the cost of a minute stays between the machines that asked for it.
 
+### Where the account's machines are
+
+Off until a person turns it on, on the machine itself (`itsanas locate`, Settings
+→ Where my machines are; peer protocol 14, `itsanas_node::places`). Each machine
+then says one point of itself, rounded to a tenth of a degree before it leaves
+under `approximate`.
+
+- **Who reads it.** A row is sealed with a key derived from the account's, and
+  travels only between two live machines of the account's roster, on a
+  connection a round already opened (`Request::Places`). The coordinator, a
+  host and a relay see nothing of it, and nothing about it is in their messages.
+- **Who writes it.** A row is signed by the key of the machine it speaks of, so
+  another machine of the account passes it on and cannot change it.
+- **No trail.** One row per machine, a higher number replacing a lower one
+  wherever it arrives, at most one reading a quarter of an hour. It is not a
+  file of the account, whose versions would be a trail. Turning it off writes
+  an empty row, which replaces the position everywhere it had reached.
+- **When it arrives.** With the rounds, so seldom for a phone on mobile data
+  with a low battery and often for one that charges on Wi-Fi. Two machines of
+  the account must meet: a lost phone is found by a computer that is on, and
+  one that went silent keeps the last point it gave, shown with its date.
+- **What it decides.** Nothing. Placement reads the declared bands of time
+  zones, never a position.
+
 ### Replication now, erasure coding later
 
 Replication factor 3 is 3× overhead; RS(4,2) gives the same two-failure

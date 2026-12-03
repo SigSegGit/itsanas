@@ -141,6 +141,7 @@ pub(crate) fn serve(home: &Path, listen: Option<&str>) -> Result<()> {
         },
     )
     .with_owners(&owners)
+    .with_places(&node)
     .claiming(node.claim_bytes(itsanas_discover::now_unix()));
 
     println!("serving on {bound}");

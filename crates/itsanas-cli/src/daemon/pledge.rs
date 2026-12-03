@@ -89,6 +89,7 @@ pub(super) fn peer_service<'a>(
         },
     )
     .with_relay(board)
+    .with_places(node)
     .with_disk_room(disk_room)
     // Whose each device is and what it offers, as its claim said (§8 1c).
     .with_owners(owners(node))

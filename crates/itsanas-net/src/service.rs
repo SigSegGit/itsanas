@@ -107,6 +107,17 @@ pub trait Relay: Sync {
     fn presences_for(&self, caller: DeviceId) -> Option<Vec<Vec<u8>>>;
 }
 
+/// What a node knows of where its account's machines are, for
+/// [`Request::Places`]. A trait for the reason [`Relay`] is one.
+pub trait Places: Sync {
+    /// Take in `rows`, each checked on its own, and answer every row this
+    /// node then knows; `None`, having read none of them, if `caller` is not
+    /// a live machine of this node's account.
+    ///
+    /// `caller` is the device TLS proved, never one a request named.
+    fn exchange(&self, caller: DeviceId, rows: &[Vec<u8>]) -> Option<Vec<Vec<u8>>>;
+}
+
 /// The refusal to a read for an account the caller has not shown it belongs
 /// to. Names the fix, because the usual cause is an older client.
 pub const NOT_YOUR_ACCOUNT: &str = "present this account's claim first: only its own devices read what is held for it \
@@ -161,6 +172,7 @@ pub const fn read_owner(request: &Request) -> Option<UserId> {
         | Request::Draining { .. }
         | Request::Park
         | Request::AppMode
+        | Request::Places { .. }
         | Request::Splice { .. } => None,
     }
 }
@@ -309,6 +321,7 @@ pub struct PeerService<'a> {
     vault: &'a Vault,
     pledge: Pledge,
     relay: Option<&'a dyn Relay>,
+    places: Option<&'a dyn Places>,
     owners: Option<&'a dyn Owners>,
     /// The round's placement, swapped in by the daemon; empty, or absent,
     /// and `WantHosted` answers as before placement.
@@ -358,6 +371,7 @@ impl<'a> PeerService<'a> {
             vault,
             pledge,
             relay: None,
+            places: None,
             owners: None,
             placement: None,
             away: false,
@@ -386,6 +400,14 @@ impl<'a> PeerService<'a> {
     #[must_use]
     pub fn with_relay(mut self, relay: &'a dyn Relay) -> Self {
         self.relay = Some(relay);
+        self
+    }
+
+    /// Answer [`Request::Places`] from `places`. Without it, every such
+    /// request is refused with [`NO_BOOK`].
+    #[must_use]
+    pub fn with_places(mut self, places: &'a dyn Places) -> Self {
+        self.places = Some(places);
         self
     }
 
@@ -662,6 +684,7 @@ impl<'a> PeerService<'a> {
             }
 
             Request::Presences => Ok(self.presences(caller)),
+            Request::Places { rows } => Ok(self.places(caller, rows)),
 
             Request::Claim { claim } => Ok(self.claim(caller, claim)),
 

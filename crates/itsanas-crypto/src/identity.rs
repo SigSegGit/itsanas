@@ -401,6 +401,13 @@ impl UserKeys {
         kdf::derive(kdf::CTX_USER_CHUNKING, self.master.expose())
     }
 
+    /// This account's key for where its machines are; see
+    /// [`kdf::CTX_USER_PLACES`]. Never sent.
+    #[must_use]
+    pub fn places_key(&self) -> SymmetricKey {
+        kdf::derive(kdf::CTX_USER_PLACES, self.master.expose())
+    }
+
     /// Derive a shared secret with another user, for wrapping keys to them.
     ///
     /// # Errors

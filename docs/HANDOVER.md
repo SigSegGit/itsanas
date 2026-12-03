@@ -626,6 +626,18 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
    `config.rs`. (b), (c), (d) ✅ 2026-10-19; the coordinator's swarm-wide marking stays ⬜, and
    must never feed placement (§6).
 
+23. 🟨 **Where the account's machines are** (asked by Nicolas, 2026-12-03, for the version after
+    0.1.24). Built: `itsanas_node::places`, peer protocol 14 (`Request::Places`), `itsanas locate`,
+    Settings → Where my machines are (`/api/places`), Android `Whereabouts.kt`, Windows `Geolocator`
+    (`locating.rs`). Off by default, on from the machine itself only; approximate or exact; one
+    sealed and signed row per machine, no history; a silent machine keeps its last position, shown
+    with its date (Nicolas, 2026-12-03). How it works: DESIGN.md, "Where the account's machines
+    are". Plan `scripts/sabotage/places.json`.
+    **Left:** (a) a real phone, app closed, over a day: the position with its age on a computer;
+    (b) Windows' own answer on a real computer (`itsanas locate exact`): no test asks the system;
+    (c) a position read by the system on a Mac, on Linux and on an iPhone while its app is open
+    (today written by hand).
+
 22. 🟨 **Copies: how available their hosts must be, and where** (asked by Nicolas, 2026-11-28).
     (a) ✅ The level for the hosts: `host_availability = cheapest|90|95|99|99.9|best` in the
     config, Settings → Copies of your files (`/api/copies`, computers: a phone's rounds do not

@@ -20,7 +20,7 @@ mod file;
 mod homes;
 mod values;
 
-pub use copies::ZoneChoice;
+pub use copies::{LOCATE, Locate, ZoneChoice};
 pub use file::{PORTABLE_MARKER, parse_order};
 pub use homes::{
     default_home, instance_home, instance_home_in, node_homes, other_user_home, stranded_node,
@@ -241,6 +241,9 @@ pub struct Config {
     pub copies_where: itsanas_placement::CopiesWhere,
     /// The band of time zones this machine says it is in (`zone = auto`).
     pub zone: ZoneChoice,
+    /// What this machine tells the account's other machines of where it is
+    /// (`locate = approximate`); off until chosen here ([`crate::places`]).
+    pub locate: Locate,
     /// Hold the pledge on disk: a file the size of what is promised and not
     /// yet held, shrunk as chunks arrive ([`crate::pledges::reserve`]), so
     /// another program cannot take the space this machine promised. Off by
@@ -275,6 +278,7 @@ impl Default for Config {
             declared_availability: None,
             copies_where: itsanas_placement::CopiesWhere::Anywhere,
             zone: ZoneChoice::Auto,
+            locate: Locate::Off,
             reserve: false,
         }
     }

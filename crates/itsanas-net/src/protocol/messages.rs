@@ -6,8 +6,8 @@ use itsanas_store::SegmentEnvelope;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    MAX_CLAIM_BYTES, MAX_HAVE_BATCH, MAX_SEGMENT_BYTES, MAX_SEGMENTS_PER_REQUEST,
-    MIN_PROTOCOL_VERSION,
+    MAX_CLAIM_BYTES, MAX_HAVE_BATCH, MAX_RELAYED_ROW_BYTES, MAX_RELAYED_ROWS, MAX_SEGMENT_BYTES,
+    MAX_SEGMENTS_PER_REQUEST, MIN_PROTOCOL_VERSION,
 };
 
 /// What a node asks a peer for.
@@ -257,6 +257,13 @@ pub enum Request {
     ///
     /// Appended last: postcard numbers variants by position.
     AppMode,
+    /// Where this account's machines are, as the caller knows it: answered
+    /// with what this node knows ([`Response::Places`]), to a live machine of
+    /// its own account only. Each row is sealed with the account's key and
+    /// signed by the machine it speaks of (`itsanas_node::places`).
+    ///
+    /// Appended last: postcard numbers variants by position.
+    Places { rows: Vec<Vec<u8>> },
 }
 
 /// What a peer answers.
@@ -352,6 +359,16 @@ pub enum Response {
     AppMode {
         on: bool,
     },
+    /// The answer to [`Request::Places`], rows as the request's.
+    ///
+    /// Appended last: postcard numbers variants by position.
+    Places(Vec<Vec<u8>>),
+}
+
+/// Whether `rows` is a list a peer may send: few rows, each short.
+#[must_use]
+pub fn bounded_rows(rows: &[Vec<u8>]) -> bool {
+    rows.len() <= MAX_RELAYED_ROWS && rows.iter().all(|row| row.len() <= MAX_RELAYED_ROW_BYTES)
 }
 
 /// How far one device's chain has advanced, as a peer reports it.
@@ -393,6 +410,7 @@ impl Request {
             Self::HaveChunks { addresses, .. } => {
                 !addresses.is_empty() && addresses.len() <= MAX_HAVE_BATCH
             }
+            Self::Places { rows } => bounded_rows(rows),
             Self::StoreSegment { envelope } => envelope.sealed_body.len() <= MAX_SEGMENT_BYTES,
             _ => true,
         }

@@ -9,8 +9,8 @@ use crate::{
     protocol::{
         Head, PROTOCOL_WITH_APP_MODE, PROTOCOL_WITH_CHUNK_SUMMARY, PROTOCOL_WITH_CLAIMS,
         PROTOCOL_WITH_DRAINING, PROTOCOL_WITH_DROP_NOTICES, PROTOCOL_WITH_EVICTION,
-        PROTOCOL_WITH_LEAVING, PROTOCOL_WITH_PRESENCES, PROTOCOL_WITH_SUMMARY_ROOT, Request,
-        Response,
+        PROTOCOL_WITH_LEAVING, PROTOCOL_WITH_PLACES, PROTOCOL_WITH_PRESENCES,
+        PROTOCOL_WITH_SUMMARY_ROOT, Request, Response,
     },
 };
 
@@ -274,20 +274,35 @@ impl PeerClient {
             return Ok(None);
         }
         match self.request(&Request::Presences)? {
-            Response::Presences(rows)
-                if rows.len() <= crate::protocol::MAX_RELAYED_ROWS
-                    && rows
-                        .iter()
-                        .all(|row| row.len() <= crate::protocol::MAX_RELAYED_ROW_BYTES) =>
-            {
-                Ok(Some(rows))
-            }
+            Response::Presences(rows) if crate::protocol::bounded_rows(&rows) => Ok(Some(rows)),
             Response::Presences(_) => Err(NetError::UnexpectedResponse {
                 expected: "a bounded list of presences",
             }),
             Response::Refused(_) => Ok(None),
             _ => Err(NetError::UnexpectedResponse {
                 expected: "presences",
+            }),
+        }
+    }
+
+    /// Give the peer what this machine knows of where the account's machines
+    /// are and take what it knows. `None` when the peer is older than
+    /// [`PROTOCOL_WITH_PLACES`] (nothing is sent) or does not count this
+    /// device as its account's. The caller sends this to machines of its own
+    /// account only, and checks every row.
+    ///
+    /// # Errors
+    ///
+    /// If the connection fails or the answer is not a bounded list of places.
+    pub fn places(&mut self, rows: Vec<Vec<u8>>) -> Result<Option<Vec<Vec<u8>>>> {
+        if self.spoken < PROTOCOL_WITH_PLACES {
+            return Ok(None);
+        }
+        match self.request(&Request::Places { rows })? {
+            Response::Places(known) if crate::protocol::bounded_rows(&known) => Ok(Some(known)),
+            Response::Refused(_) => Ok(None),
+            _ => Err(NetError::UnexpectedResponse {
+                expected: "a bounded list of places",
             }),
         }
     }

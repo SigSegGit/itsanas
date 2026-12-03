@@ -32,7 +32,7 @@ row was short by 19, and the coordinator row by 17. The counts live in one place
 now, and `scripts/check-counts.py` reads that place back against the source on
 every push.
 
-**1909 test functions, 22 of them `#[ignore]`d into the slow job, and 782 of
+**1928 test functions, 22 of them `#[ignore]`d into the slow job, and 793 of
 them red-team tests that pass when an attack fails.**
 
 **Nothing here should hold data you care about yet**, but the reason has
@@ -54,6 +54,11 @@ What is missing before this is a *network* rather than a personal sync tool:
   (2026-10-19, HANDOVER §8 7) chooses hosts by measured availability and lets
   surplus copies go (`MayEvict`). It becomes the default only after a week of
   its figures on the fleet (§8 7(a)).
+- 🟨 **Where the account's machines are** (2026-12-03, HANDOVER §8 23): off by
+  default, each machine says one point of itself to the account's others, sealed
+  and signed, with no history (`itsanas locate`, Settings). Android and Windows
+  read it from the system; a Mac, Linux and an iPhone are told by hand. Not yet
+  watched on a real phone over a day.
 - 🟨 **Application mode** (2026-11-25, HANDOVER §8 00): `itsanas app on` for a
   machine that backs up a program's data. A new file goes out two seconds after
   it is written; the other machines in the mode that are of the account or hold

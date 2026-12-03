@@ -50,6 +50,12 @@ object Native {
         meteredUsed: Long,
     ): String
 
+    /** Whether the phone is worth asking where it is (Whereabouts). */
+    external fun placeDue(): Boolean
+
+    /** The system says the phone was at this point, [at] in unix seconds. */
+    external fun placeRead(latitude: Double, longitude: Double, accuracy: Double, at: Long): String
+
     /** Stop the hosting loop, and wait for it. */
     external fun hostStop(): String
 

@@ -38,6 +38,7 @@ mod host_run;
 mod jobs;
 mod lifecycle;
 pub mod limits;
+pub mod locating;
 mod natpmp;
 pub mod phone;
 pub mod phone_folder;
@@ -439,6 +440,7 @@ fn command(home: &Path, instance: Option<&str>, command: Command) -> Result<()> 
         }
         Command::Pledge { size } => pledge(&home, &size),
         Command::Device { what } => device(&home, &what),
+        Command::Locate { action } => locating::locate_command(&home, action.as_ref()),
         Command::Listen { address } => listen_on(&home, address.as_deref()),
         Command::Announce { address, forget } => announce_as(&home, address.as_deref(), forget),
         Command::Leave { drain_for } => leave(&home, drain_for),

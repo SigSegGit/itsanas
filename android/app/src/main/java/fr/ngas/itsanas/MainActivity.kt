@@ -1,5 +1,6 @@
 package fr.ngas.itsanas
 
+import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.res.Configuration
@@ -204,6 +205,23 @@ private fun App(shared: List<Uri>) {
         }
     }
 
+    // Chosen in Settings: where this phone is, for the account's other
+    // machines. In the background is a question of its own, asked second.
+    val behindPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        scope.launch(Dispatchers.IO) { Whereabouts.tell(context) }
+    }
+    val placePermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) {
+        if (!Whereabouts.allowed(context)) {
+            complaint = context.getString(R.string.place_denied)
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            behindPermission.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+        } else {
+            scope.launch(Dispatchers.IO) { Whereabouts.tell(context) }
+        }
+    }
+
     // What the page changed that this app also draws or keeps.
     LaunchedEffect(Unit) {
         Host.events.collect { (name, value) ->
@@ -225,6 +243,8 @@ private fun App(shared: List<Uri>) {
                             Updater.askedChecks += 1
                         }
                     }
+                    "locate" -> if (value != "off") placePermission.launch(Whereabouts.wanted(value))
+
                     "folder-add" -> try {
                         folderPicker.launch(null)
                     } catch (none: ActivityNotFoundException) {

@@ -62,6 +62,11 @@ pub const CTX_USER_LAN_TAG: &str = "itsanas v1 user local discovery tag key";
 /// why the chunker puts a PRF over a universal hash (`itsanas-store`,
 /// `chunker/keyed.rs`).
 pub const CTX_USER_CHUNKING: &str = "itsanas v1 user content-defined chunking key";
+/// Key that seals where this account's machines are ([`crate::seal`]).
+///
+/// Its own key, so that a position opens under nothing a file, a log segment
+/// or a beacon is sealed with, and the other way round.
+pub const CTX_USER_PLACES: &str = "itsanas v1 user machine places key";
 /// Wrapping key for the passphrase-protected keystore and its escrow copy.
 pub const CTX_KEYSTORE_WRAP: &str = "itsanas v1 keystore wrapping key";
 /// Prehash context for domain-separated signatures.
@@ -79,6 +84,7 @@ pub const ALL_CONTEXTS: &[&str] = &[
     CTX_USER_AUDIT_ORDER,
     CTX_USER_LAN_TAG,
     CTX_USER_CHUNKING,
+    CTX_USER_PLACES,
     CTX_KEYSTORE_WRAP,
     CTX_SIGNED_MESSAGE,
 ];

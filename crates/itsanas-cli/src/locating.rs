@@ -1,0 +1,354 @@
+//! Where this account's machines are, for a person: `itsanas locate`, the
+//! same on the Settings page, and what this computer's system knows of where
+//! it is. What is kept, who reads it and why no trail is left:
+//! [`itsanas_node::places`].
+
+use std::path::Path;
+
+use itsanas_node::config::Locate;
+use itsanas_node::places::Place;
+use serde_json::{Value, json};
+
+use crate::cli::LocateAction;
+use crate::error::{CliError, Result};
+use crate::node::Node;
+use crate::opening::open;
+use crate::status::describe_age;
+
+/// Whether this build asks its system where the machine is. A shell that
+/// knows otherwise (Android's) tells the node itself.
+pub const SYSTEM_KNOWS: bool = cfg!(any(windows, target_os = "android"));
+
+/// How far ahead of this clock a date may be before it is called wrong.
+const CLOCK_SLACK: u64 = 5 * 60;
+
+pub(crate) fn locate_command(home: &Path, action: Option<&LocateAction>) -> Result<()> {
+    let mut node = open(home)?;
+    match action {
+        None => {}
+        Some(LocateAction::Off) => {
+            node.choose_locate(Locate::Off)?;
+            println!("This machine says nothing of where it is any more.");
+            println!("The others forget it as each is next reached.");
+            return Ok(());
+        }
+        Some(LocateAction::Approximate) => choose(&mut node, Locate::Approximate)?,
+        Some(LocateAction::Exact) => choose(&mut node, Locate::Exact)?,
+        Some(LocateAction::At {
+            latitude,
+            longitude,
+        }) => write(&node, *latitude, *longitude)?,
+        Some(LocateAction::Auto) => {
+            node.place_typed(None)?;
+            read_for(&node)?;
+        }
+    }
+    print!("{}", listing(&node)?);
+    Ok(())
+}
+
+fn choose(node: &mut Node, choice: Locate) -> Result<()> {
+    node.choose_locate(choice)?;
+    read_for(node)
+}
+
+/// What the system says, now, or the sentence why it says nothing.
+fn read_for(node: &Node) -> Result<()> {
+    if wants_reading(node)?
+        && let Some(why) = take(node, read_now())?
+    {
+        println!("{why}");
+    }
+    Ok(())
+}
+
+/// Whether the choice made here waits for the system's position.
+pub(crate) fn wants_reading(node: &Node) -> Result<bool> {
+    Ok(node.config.locate != Locate::Off && !has_typed(node)?)
+}
+
+/// What the system says, waiting for it: some seconds, and as long as a
+/// question it puts to the person stays on the screen, so never with the node
+/// held.
+pub(crate) fn read_now() -> std::result::Result<Place, String> {
+    // A test asks no computer where it really is.
+    if SYSTEM_KNOWS && !cfg!(test) {
+        system::read()
+    } else {
+        Err("This system tells ITSaNAS no position: write one yourself.".to_owned())
+    }
+}
+
+/// Keep what [`read_now`] answered, or hand back why it answered nothing.
+pub(crate) fn take(
+    node: &Node,
+    read: std::result::Result<Place, String>,
+) -> Result<Option<String>> {
+    match read {
+        Ok(place) => {
+            node.place_read(place, itsanas_discover::now_unix())?;
+            Ok(None)
+        }
+        Err(why) => Ok(Some(why)),
+    }
+}
+
+fn has_typed(node: &Node) -> Result<bool> {
+    let me = node.store.device_id();
+    Ok(node
+        .places()?
+        .iter()
+        .any(|(device, place)| *device == me && place.typed))
+}
+
+/// A position a person wrote, as of now.
+pub(crate) fn write(node: &Node, latitude: f64, longitude: f64) -> Result<()> {
+    if node.config.locate == Locate::Off {
+        return Err(CliError::Usage(
+            "this machine says nothing of where it is: choose approximate or exact first"
+                .to_owned(),
+        ));
+    }
+    let place =
+        Place::at(latitude, longitude, 0.0, itsanas_discover::now_unix()).ok_or_else(|| {
+            CliError::Usage(
+            "a position is a latitude from -90 to 90 and a longitude from -180 to 180, in degrees"
+                .to_owned(),
+        )
+        })?;
+    node.place_typed(Some(place))?;
+    Ok(())
+}
+
+/// Have the position this machine gives read again when it is due, without
+/// waiting: what the system answers is taken at the next round.
+pub(crate) fn keep_current(node: &Node) {
+    if !cfg!(windows) || !node.place_due(itsanas_discover::now_unix()) {
+        return;
+    }
+    if let Some(place) = system::ask_aside() {
+        let _ = node.place_read(place, itsanas_discover::now_unix());
+    }
+}
+
+/// Where a tap shows `place` on a map: the phone's own map application, or a
+/// public map that is then told this one point. Nothing opens it by itself.
+fn map(place: &Place) -> String {
+    let (lat, lon) = (place.lat(), place.lon());
+    if cfg!(target_os = "android") {
+        format!("geo:{lat:.6},{lon:.6}?q={lat:.6},{lon:.6}")
+    } else {
+        format!(
+            "https://www.openstreetmap.org/?mlat={lat:.6}&mlon={lon:.6}#map=14/{lat:.6}/{lon:.6}"
+        )
+    }
+}
+
+/// The account's live machines: this one first, then those that give a
+/// position, then the silent ones.
+///
+/// # Errors
+///
+/// If the positions or the roster cannot be read.
+pub fn list(node: &Node) -> std::result::Result<Value, crate::failure::Failure> {
+    let now = itsanas_discover::now_unix();
+    let me = node.store.device_id();
+    let places: std::collections::BTreeMap<_, _> = node.places()?.into_iter().collect();
+    let mut devices = node.store.members()?;
+    devices.retain(|device| *device != me);
+    devices.insert(0, me);
+    devices.sort_by_key(|device| (*device != me, !places.contains_key(device)));
+    let mut machines = Vec::new();
+    for device in devices {
+        let place = places.get(&device).map(|place| {
+            json!({
+                "lat": place.lat(),
+                "lon": place.lon(),
+                "accuracy": place.accuracy_m,
+                "at": place.fixed_unix,
+                "typed": place.typed,
+                "map": map(place),
+                // Its clock or this one is wrong: said, never believed.
+                "ahead": place.fixed_unix > now.saturating_add(CLOCK_SLACK),
+            })
+        });
+        machines.push(json!({
+            "id": device.to_string(),
+            "short": device.short(),
+            "here": device == me,
+            "seen": node.store.last_seen(&device)?,
+            "place": place,
+        }));
+    }
+    Ok(json!({
+        "choice": node.config.locate.name(),
+        "automatic": SYSTEM_KNOWS,
+        "machines": machines,
+    }))
+}
+
+/// [`list`] for a terminal.
+fn listing(node: &Node) -> Result<String> {
+    use std::fmt::Write as _;
+    let now = itsanas_discover::now_unix();
+    let listed = list(node).map_err(|failure| CliError::Usage(failure.message()))?;
+    let mut out = format!(
+        "This machine gives its position: {}\n",
+        node.config.locate.name()
+    );
+    for machine in listed["machines"].as_array().into_iter().flatten() {
+        let _ = write!(out, "  {}", machine["short"].as_str().unwrap_or_default());
+        let place = &machine["place"];
+        if place.is_null() {
+            out.push_str("  gives no position");
+        } else {
+            let at = place["at"].as_u64().unwrap_or(0);
+            let age = if place["ahead"] == true {
+                "dated in the future: a clock is wrong".to_owned()
+            } else {
+                describe_age(now.saturating_sub(at))
+            };
+            let _ = write!(
+                out,
+                "  {:.5}, {:.5}  {}  {age}",
+                place["lat"].as_f64().unwrap_or(0.0),
+                place["lon"].as_f64().unwrap_or(0.0),
+                if place["typed"] == true {
+                    "written by hand".to_owned()
+                } else {
+                    format!("within {} m", place["accuracy"])
+                },
+            );
+        }
+        if machine["here"] == true {
+            out.push_str("  (this machine)");
+        }
+        out.push('\n');
+    }
+    Ok(out)
+}
+
+/// What Windows says. Its own consent: a person who turned location off there
+/// gives none here.
+#[cfg(all(windows, not(test)))]
+mod system {
+    use std::sync::{Mutex, PoisonError};
+    use std::time::{Duration, Instant};
+
+    use itsanas_node::places::Place;
+    use windows::Devices::Geolocation::{GeolocationAccessStatus, Geolocator};
+
+    /// A position the system already had, at most this old, is enough.
+    const FRESH: Duration = Duration::from_secs(15 * 60);
+    const PATIENCE: Duration = Duration::from_secs(15);
+    /// Between two questions of a daemon, answered or not.
+    const BETWEEN: Duration = Duration::from_secs(30 * 60);
+    /// From 1601, where Windows counts from, to 1970, in seconds.
+    const TO_UNIX: i64 = 11_644_473_600;
+
+    static ASKED: Mutex<(Option<Instant>, Option<Place>)> = Mutex::new((None, None));
+
+    pub(super) fn read() -> Result<Place, String> {
+        let denied = concat!(
+            "Windows gives no position: turn on location for desktop apps in Settings, ",
+            "Privacy & security, Location."
+        );
+        let asked = || -> windows::core::Result<Option<Place>> {
+            if Geolocator::RequestAccessAsync()?.get()? != GeolocationAccessStatus::Allowed {
+                return Ok(None);
+            }
+            let fix = Geolocator::new()?
+                .GetGeopositionAsyncWithAgeAndTimeout(FRESH.into(), PATIENCE.into())?
+                .get()?
+                .Coordinate()?;
+            let at = fix.Point()?.Position()?;
+            let seconds = fix.Timestamp()?.UniversalTime / 10_000_000 - TO_UNIX;
+            Ok(Place::at(
+                at.Latitude,
+                at.Longitude,
+                fix.Accuracy()?,
+                u64::try_from(seconds).unwrap_or(0),
+            ))
+        };
+        match asked() {
+            Ok(Some(place)) => Ok(place),
+            Ok(None) => Err(denied.to_owned()),
+            Err(why) => Err(format!("Windows gives no position now: {}", why.message())),
+        }
+    }
+
+    /// What the last question was answered, and the next one asked on a
+    /// thread of its own: a round never waits for a position.
+    pub(super) fn ask_aside() -> Option<Place> {
+        let mut asked = ASKED.lock().unwrap_or_else(PoisonError::into_inner);
+        if asked.0.is_none_or(|at| at.elapsed() >= BETWEEN) {
+            asked.0 = Some(Instant::now());
+            std::thread::spawn(|| {
+                if let Ok(place) = read() {
+                    ASKED.lock().unwrap_or_else(PoisonError::into_inner).1 = Some(place);
+                }
+            });
+        }
+        asked.1.take()
+    }
+}
+
+#[cfg(not(all(windows, not(test))))]
+mod system {
+    use itsanas_node::places::Place;
+
+    pub(super) fn read() -> Result<Place, String> {
+        Err("this system was not asked".to_owned())
+    }
+
+    pub(super) const fn ask_aside() -> Option<Place> {
+        None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn machine() -> (tempfile::TempDir, Node) {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (node, _) = Node::create(
+            &dir.path().join("node"),
+            crate::testing::PASSPHRASE,
+            "camille",
+        )
+        .expect("create");
+        (dir, node)
+    }
+
+    #[test]
+    fn a_position_is_written_only_once_the_choice_is_made_and_is_shown_with_its_age() {
+        let (_dir, mut node) = machine();
+        assert!(write(&node, 45.764, 4.8357).is_err(), "off, and taken");
+        assert!(listing(&node).expect("list").contains("gives no position"));
+        node.choose_locate(Locate::Exact).expect("choose");
+        assert!(write(&node, 91.0, 0.0).is_err(), "a point off the Earth");
+        write(&node, 45.764, -4.8357).expect("write");
+        let said = listing(&node).expect("list");
+        assert!(
+            said.contains("45.76400, -4.83570  written by hand  just now  (this machine)"),
+            "{said}"
+        );
+    }
+
+    /// A date in the future would read "just now" for as long as it is ahead.
+    /// Sabotage: take the age of any date.
+    #[test]
+    fn a_position_dated_in_the_future_is_called_wrong() {
+        let (_dir, mut node) = machine();
+        node.choose_locate(Locate::Exact).expect("choose");
+        let tomorrow = itsanas_discover::now_unix() + 86_400;
+        node.place_read(
+            Place::at(1.0, 2.0, 30.2, tomorrow).expect("a place"),
+            tomorrow,
+        )
+        .expect("read");
+        let said = listing(&node).expect("list");
+        assert!(said.contains("within 31 m  dated in the future"), "{said}");
+    }
+}

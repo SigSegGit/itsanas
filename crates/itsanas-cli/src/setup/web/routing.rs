@@ -22,6 +22,7 @@ use super::{
     http::{self, Request, Response},
     json::{self, field, object, quote},
     lock, node_call, ok_json,
+    places::{places, places_save},
     preferences::{choose_language, choose_theme, index_html},
     settings_actions::{
         autostart_change, autostart_json, copies_save, copies_values, disk_job, files_change,
@@ -146,6 +147,8 @@ pub(super) fn api(ctx: &Arc<Context>, request: &Request) -> Response {
         ("POST", "/api/hosting") if ctx.mode == Mode::Settings => hosting_save(ctx, request),
         ("GET", "/api/copies") if ctx.mode == Mode::Settings => copies_values(ctx),
         ("POST", "/api/copies") if ctx.mode == Mode::Settings => copies_save(ctx, request),
+        ("GET", "/api/places") if ctx.mode == Mode::Settings => places(ctx),
+        ("POST", "/api/places") if ctx.mode == Mode::Settings => places_save(ctx, request),
         ("POST", "/api/signout") if ctx.mode == Mode::Settings => sign_out(ctx),
         ("POST", "/api/disk") if ctx.mode == Mode::Settings => disk_job(ctx, request),
         ("POST", "/api/name") if ctx.mode == Mode::Setup => check_name(ctx, request),

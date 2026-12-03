@@ -23,6 +23,8 @@ the fingerprint); until the app does, `docs/HANDOVER.md` §8 says where it stand
 | Capability | Windows | macOS | Linux | Android |
 |---|---|---|---|---|
 | Copies of your files · `/api/copies` (how available their hosts must be, where they go: one choice for the account) | ✅ | ✅ | ✅ | ✅ |
+| Where my machines are · `/api/places` (the choice of this machine, the list of the account's, a position by hand, a map on a tap) | ✅ | ✅ | ✅ | ✅ |
+| Where my machines are: read from the system by itself | ✅ | ⬜ macOS gives a position to a signed application bundle only | ⬜ no location service every Linux has | ✅ |
 | Copies of your files: the availability this machine declares | ✅ | ✅ | ✅ | ⬜ a phone is not always on |
 | Contribute to the network · `/api/hosting` (the switch and its settings; the battery and mobile-data ones draw on a phone only) | ✅ | ✅ | ✅ | ✅ |
 | Welcome · `/api/state` · `/api/plan` · `/api/run` · `/api/quit` | ✅ | ✅ | ✅ | ✅ |
@@ -112,6 +114,7 @@ app, or it is not done there.
 | `itsanas trash` | ✅ | ✅ | ✅ | ✅ |
 | `itsanas vault` | ✅ | ✅ | ✅ | ⬜ a phone has one app-private store |
 | `itsanas backup` | ✅ | ✅ | ✅ | ⬜ a phone has no drive to back up to |
+| `itsanas locate` | ✅ | ✅ | ✅ | ✅ |
 | `itsanas email` | ✅ | ✅ | ✅ | ⬜ the phone app asks no address yet |
 | `itsanas portable` | ✅ | ✅ | ✅ | ⬜ a phone cannot write a program for another system onto a drive |
 | `itsanas copy-to-key` | ✅ | ✅ | ✅ | ⬜ a phone cannot write a program for another system onto a key |

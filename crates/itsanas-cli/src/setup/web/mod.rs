@@ -53,6 +53,7 @@ pub use nodes::{Held, Nodes, Slot};
 mod account_actions;
 mod backends;
 pub(crate) mod desktop;
+mod places;
 mod preferences;
 mod routing;
 mod settings_actions;
@@ -104,6 +105,7 @@ const APP_JS: &str = concat!(
     include_str!("app/setup.js"),
     include_str!("app/settings.js"),
     include_str!("app/trash.js"),
+    include_str!("app/places.js"),
     include_str!("app/account.js"),
     include_str!("app/usb.js"),
     include_str!("app/init.js"),

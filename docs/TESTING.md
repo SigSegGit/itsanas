@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-02 — 1909 test functions across 49 binaries, 22 of them
-`#[ignore]`d, plus 2 doctests. 782 are red-team tests.**
+**Last updated: 2026-12-02 — 1928 test functions across 49 binaries, 22 of them
+`#[ignore]`d, plus 2 doctests. 793 are red-team tests.**
 
-**1793 of the 1909 tests have an entry of their own on this page** — an *entry*,
+**1812 of the 1928 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -182,11 +182,11 @@ guarantee and is not one.
 | `itsanas-folder` integration (`tests/folder.rs`) | 29 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 8 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 431 |
+| `itsanas-cli` unit | 435 |
 | `itsanas-android` unit | 26 |
 | `itsanas-ios` unit | 23 |
 | `itsanas-drive` unit | 23 |
-| `itsanas-node` unit | 200 |
+| `itsanas-node` unit | 215 |
 | `itsanas-node` away-from-home (`tests/away_from_home.rs`) | 5 |
 | `itsanas-node` says-what-is-wrong (`tests/says_what_is_wrong.rs`) | 4 |
 | `itsanas-node` five devices (`tests/five_devices.rs`) | 4 |
@@ -221,14 +221,14 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | --- | --- | --- |
 | `wire` | peer and coordinator framing, versions, verb numbering | 9 |
 | `tls` | handshakes, session limits | 6 |
-| `identity` | keys, accounts, devices, claims, invitations | 87 |
+| `identity` | keys, accounts, devices, claims, invitations, where the account's machines are | 96 |
 | `coordinator` | directory, presences, accounting, the coordinator as an adversary | 110 |
 | `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 86 |
 | `placement-audit` | where copies go, audits, reliability, release | 53 |
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
 | `peers-sync` | two nodes over sockets, logs and convergence | 59 |
 | `local-store` | the index, packs, folders, the virtual drive, crash | 79 |
-| `local-control` | setup, secrets, the control socket, the daemon, updates | 260 |
+| `local-control` | setup, secrets, the control socket, the daemon, updates | 262 |
 
 Every automated test in ITSaNAS is listed here with the property it establishes.
 The rule this project holds itself to: **if you cannot state in one sentence
@@ -993,7 +993,7 @@ about reading.
 | **`a_proof_for_one_nonce_does_not_answer_another`** | Otherwise a host computes one proof, throws the chunk away, and answers every future challenge from cache. |
 | **`a_proof_requires_the_actual_bytes`** | A host that discarded the chunk fails. |
 | **`a_single_bit_of_difference_fails_the_challenge`** | Corruption is caught, not just deletion. |
-| `eviction_is_a_verb_of_the_current_version_and_of_no_older_one` | `MayEvict` exists from protocol 10 (`PROTOCOL_WITH_EVICTION`), `Claims` from 11 (`PROTOCOL_WITH_ROSTER`), `SummaryRoot` from 12 (`PROTOCOL_WITH_SUMMARY_ROOT`), `AppMode` from 13 (`PROTOCOL_WITH_APP_MODE`, the current version), appended so older numbers are unchanged. |
+| `eviction_is_a_verb_of_the_current_version_and_of_no_older_one` | `MayEvict` exists from protocol 10 (`PROTOCOL_WITH_EVICTION`), `Claims` from 11 (`PROTOCOL_WITH_ROSTER`), `SummaryRoot` from 12 (`PROTOCOL_WITH_SUMMARY_ROOT`), `AppMode` from 13 (`PROTOCOL_WITH_APP_MODE`), `Places` from 14 (`PROTOCOL_WITH_PLACES`, the current version), appended so older numbers are unchanged. |
 
 ## `message_tests` — every peer message on the wire, and its bounds (`protocol/`) (12)
 
@@ -1405,7 +1405,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 
 ---
 
-# `itsanas-cli` — unit tests (431)
+# `itsanas-cli` — unit tests (435)
 
 ## `email` — the `itsanas email` command (1)
 
@@ -1706,6 +1706,7 @@ and 375 px (no horizontal scroll), which CI does not run.
 | **`red_team_a_chosen_theme_is_in_the_first_byte_and_survives_the_next_page`** | The theme is in `<html data-theme>` from the first byte, kept in the node's home for the next page, told to the shell, and the dark colours follow the system unless light is chosen. Sabotaged (insertion, saving, telling, each CSS rule): red. |
 | **`red_team_the_page_links_only_the_licence_the_source_and_the_security_policy`** | The only links out of the page are the three of the legal block, each to the project, each opened in a tab of its own with `noopener noreferrer`, and no placeholder stands where a text should be. Sabotaged (a `rel` dropped): red. |
 | `forgetting_on_a_page_with_no_node_changes_nothing_and_says_so` | `POST /api/forgot` on Settings starts a job that fails with a sentence when there is no node, and the setup page has no such route. |
+| **`red_team_a_position_is_given_through_the_page_only_once_chosen_here`** | Settings' Where the machines are: off by default, and a point posted while it is off is refused and the app hears nothing; chosen, the point written (a decimal comma included) is listed as written by hand; given back to the system, it is gone; a word that is no choice, half a point and a point that is no number are refused. |
 
 ## `features` — what a shell has, as data (1)
 
@@ -1917,13 +1918,21 @@ MVP.md test L: the snapshot's first line carries `copies HAVE of WANT [since T]`
 |---|---|
 | **`red_team_a_round_names_the_files_it_brought_changed_and_removed`** | A phone's round names up to five files that arrived, changed or left and counts the rest, so a file arriving or edited on a computer is seen on the phone. Sabotaged (paths compared, not versions): red. |
 
-## `rounds` — one round per machine, a parked machine through its relay, the machines on this network (3)
+## `rounds` — one round per machine, a parked machine through its relay, the machines on this network, where the machines are (4)
 
 | Test | What it proves |
 |---|---|
 | **`red_team_a_phone_hears_its_accounts_machine_on_the_local_network`** | ROADMAP M12: a phone asks on its network (a beacon from its own port) and a daemon of its account answers it at once, so it hears the machine in a second rather than through a 30 s beacon interval; a phone of another account hears nothing. Sabotaged (the daemon answering nobody): red. |
 | **`red_team_a_machine_listed_at_two_addresses_gets_one_round`** | A machine listed at two addresses that both answer gets one round from a phone, not one at each: the phone pushed and pulled twice for one machine. Sabotaged (every address dialled): red. |
 | **`red_team_a_phone_dials_a_parked_machine_through_its_relay`** | A machine of the account the coordinator lists at `relay:<relay>@<address>` is among a phone's targets, pinned, in the form the relayed dial takes; the phone's own list dropped it, so away from home a phone reached no parked machine. Sabotaged (`relay:` dropped): red. |
+| **`red_team_a_round_tells_the_accounts_machine_where_the_phone_is`** | One round of a phone with a computer of its account, on the connection opened for it: the computer knows where the phone is. A peer that speaks protocol 13 is not asked, and its round goes on. Sabotaged (the exchange dropped; the version not looked at): red. |
+
+## `locating` — the `itsanas locate` command (2)
+
+| Test | What it proves |
+|---|---|
+| `a_position_is_written_only_once_the_choice_is_made_and_is_shown_with_its_age` | Writing a point while the choice is off is refused; once chosen, the list shows it with its age. Sabotaged (the choice not looked at): red. |
+| `a_position_dated_in_the_future_is_called_wrong` | A position dated more than the clock slack ahead is said to have a wrong date rather than shown as fresh. Sabotaged: red. |
 
 ## `freeing` — files that need not stay on this machine (2)
 
@@ -2269,7 +2278,7 @@ swapping the same two files back and forth.
 | `smallest_first_keeps_the_most_files_and_oldest_first_keeps_the_archive` | Same account, same budget, three orders, three different answers — which is the point. A device that ignored the setting would give the same answer to all three. |
 | `an_empty_choice_asks_for_nothing` | No work invented from an empty listing. |
 
-# `itsanas-node` — a node on disk (225)
+# `itsanas-node` — a node on disk (240)
 
 `src/`. Keystore, configuration, and the one sync round that honours what a
 device was told to keep. It lived inside the command-line binary until the
@@ -2632,13 +2641,37 @@ not read, the pledge kept whatever the free space.
 | --- | --- |
 | **`defaults_are_safe`** | Pledge defaults to zero and listen defaults to loopback. A node that has not said what it offers has not offered any. |
 
-## `config/copies` — how copies are placed, and what this machine says (4)
+## `places/tests` — where the account's machines are (14)
+
+`crates/itsanas-node/src/places.rs` (tests in `places/tests.rs`): two machines
+of one account and one of another, exchanging through `itsanas_net::Service`.
+The defences are in `scripts/sabotage/places.json`.
+
+| Test | What it proves |
+|---|---|
+| `a_machine_says_where_it_is_only_once_asked_to_and_the_others_read_it` | Off, the default, a reading is not kept and no row leaves; chosen, the account's other machine reads the same point. |
+| **`red_team_an_approximate_position_is_rounded_before_it_leaves_the_machine`** | Under `approximate` what is kept and sent is rounded to a tenth of a degree, with at least 10 km said; the exact point is nowhere in the row. Sabotaged (not rounded): red. |
+| **`red_team_a_stranger_learns_no_position_and_teaches_none`** | A machine of another account that asks gets no row, and the rows it sends are not kept. Sabotaged (whoever asks is answered): red. |
+| **`red_team_a_machine_of_the_account_cannot_move_another`** | A stolen machine holds the account's key and not the other machine's: a row about another, signed by itself, is dropped. Sabotaged (signature not checked): red. |
+| **`red_team_an_older_position_never_replaces_a_newer_one`** | Rows out of order keep the newest. Sabotaged (any different row taken): red. |
+| **`red_team_turning_it_off_erases_the_position_everywhere`** | Off reaches a machine through another that only passes rows on, and an old copy of the row does not bring the position back. |
+| **`red_team_the_choice_in_the_file_is_the_one_kept_to`** | The choice turned off in the file by hand: the next exchange sends no position. Sabotaged (rows sent as they were): red. |
+| **`red_team_a_withdrawn_machine_is_told_nothing_and_shown_no_more`** | A withdrawn machine's row leaves the list, and it is answered nothing. Sabotaged: red. |
+| `a_position_is_a_place_and_not_a_track` | One row a machine, replaced: no history, and a reading within 15 minutes of the last is not kept. |
+| `a_position_somebody_wrote_is_replaced_by_nobody_else` | A point a person wrote is not replaced by the system's reading until they take it back. |
+| `a_machine_whose_home_was_put_back_is_still_heard` | A home restored from a copy numbers its next row after the one the others hold, so it is heard at once. |
+| `a_file_that_does_not_read_and_a_point_off_the_earth_are_no_position` | A damaged file is an empty one; a latitude over 90, a longitude over 180 and a value that is no number are refused. |
+| **`red_team_the_file_holds_no_position_in_the_clear`** | The bytes of `<home>/places` hold neither the point nor the machine's identifier in the clear. |
+| **`red_team_one_wrong_date_does_not_freeze_the_position`** | A reading dated in the far future is kept with today's date, and one kept by a clock since set back holds up no later reading. Sabotaged (the date kept as given): red. |
+
+## `config/copies` — how copies are placed, and what this machine says (5)
 
 | Test | What it proves |
 | --- | --- |
 | `the_hosts_availability_is_cheapest_unless_chosen_and_survives_a_save` | The hosts-availability key is `cheapest` when absent and then not written (an older binary would refuse the key); `99` reads as 99 %, round-trips through a save, and a level not offered (`99.99`) is refused naming the six. |
 | `a_machine_declares_nothing_unless_it_says_so_and_a_save_keeps_it` | The declared-availability key is off when absent and then not written; `99.9` reads as 999 per mille and survives a save; `off` is nothing; `best`, `cheapest`, `99.99` and any other word are refused. |
 | `where_copies_go_and_the_zone_are_written_only_when_chosen` | `copies_where` is `anywhere` and `zone` is `auto` when absent, and then neither is written; `3` and `5` survive a save; `zone = off` says no band; `copies_where = 4`, `zone = 6` and a city's name are refused. |
+| `where_this_machine_is_stays_unsaid_until_chosen` | `locate` is `off` when absent and then not written, so an older program still reads the file; `approximate` and `exact` survive a save; any other word is refused. |
 | `a_summer_clock_moves_no_machine_to_another_band` | Paris is in band 2 and Sydney in band 5 in January and in July: the band comes from the standard offset. By the day's own offset every machine of western Europe would change band twice a year. |
 
 ## `file` — the `key = value` form, and where a portable home keeps its folder (21)

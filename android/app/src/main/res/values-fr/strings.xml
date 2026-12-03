@@ -156,4 +156,5 @@
     <string name="sync_arrived">%1$d fichier(s) arrivé(s)</string>
     <string name="biometric_prompt_enrol">Utilisez votre empreinte ou votre visage pour déverrouiller ITSaNAS</string>
     <string name="biometric_prompt_unlock">Déverrouiller ITSaNAS</string>
+    <string name="place_denied">Le téléphone ne laisse pas ITSaNAS savoir où il est. Autorisez-le dans les réglages du téléphone pour l’application, ou écrivez la position à la main.</string>
 </resources>

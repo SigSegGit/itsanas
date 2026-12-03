@@ -39,6 +39,10 @@
     $('st-traces-save').addEventListener('click', saveTraces);
     $('st-g-copies').addEventListener('toggle', function () { if ($('st-g-copies').open) { loadCopies(); } });
     $('st-copies-save').addEventListener('click', saveCopies);
+    $('st-g-places').addEventListener('toggle', function () { if ($('st-g-places').open) { places(null); } });
+    $('st-places-save').addEventListener('click', function () { places({ choice: $('st-places-choice').value }); });
+    $('st-places-write').addEventListener('click', function () { places({ lat: $('st-places-lat').value, lon: $('st-places-lon').value }); });
+    $('st-places-auto').addEventListener('click', function () { places({ by: 'system' }); });
     document.querySelectorAll('input[name="disk-use"]').forEach(function (box) {
       box.addEventListener('change', function () { diskUse(box.value); });
     });

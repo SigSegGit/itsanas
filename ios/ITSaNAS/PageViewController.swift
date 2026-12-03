@@ -130,6 +130,18 @@ final class PageViewController: UIViewController, WKUIDelegate {
         present(alert, animated: true)
     }
 
+    /// A link to another site (a map, the licence) opens in the browser: a web
+    /// view given no second one drops the tap, unseen.
+    func webView(
+        _ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+        for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures
+    ) -> WKWebView? {
+        if let url = navigationAction.request.url, url.scheme == "https" {
+            UIApplication.shared.open(url)
+        }
+        return nil
+    }
+
     /// The page's window.confirm, as a native alert.
     func webView(
         _ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,

@@ -114,6 +114,16 @@ pub fn serving_on<T>(
     serving_pledged(server, host, Pledge::gigabytes(1), body)
 }
 
+/// [`serving`] as a machine that speaks no newer protocol than `version`.
+pub fn serving_version<T>(
+    host: &Node,
+    version: u16,
+    body: impl FnOnce(std::net::SocketAddr) -> T,
+) -> T {
+    let server = PeerServer::bind("127.0.0.1:0").expect("bind");
+    serving_as(&server, host, Pledge::gigabytes(1), version, body)
+}
+
 /// [`serving_on`] at `pledge`: a new node pledges nothing.
 pub fn serving_pledged<T>(
     server: &PeerServer,
@@ -121,9 +131,21 @@ pub fn serving_pledged<T>(
     pledge: Pledge,
     body: impl FnOnce(std::net::SocketAddr) -> T,
 ) -> T {
+    serving_as(server, host, pledge, itsanas_net::PROTOCOL_VERSION, body)
+}
+
+fn serving_as<T>(
+    server: &PeerServer,
+    host: &Node,
+    pledge: Pledge,
+    version: u16,
+    body: impl FnOnce(std::net::SocketAddr) -> T,
+) -> T {
     let book = ClaimBook::new();
     let service = PeerService::new(&host.store, &host.vault, pledge)
         .with_owners(&book)
+        .with_places(host)
+        .speaking_at_most(version)
         .claiming(host.claim_bytes(itsanas_discover::now_unix()));
     let address = server.local_addr().expect("address");
     let shutdown = AtomicBool::new(false);
