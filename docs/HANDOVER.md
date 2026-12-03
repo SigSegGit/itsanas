@@ -626,7 +626,7 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
    `config.rs`. (b), (c), (d) ✅ 2026-10-19; the coordinator's swarm-wide marking stays ⬜, and
    must never feed placement (§6).
 
-23. 🟨 **Where the account's machines are** (asked by Nicolas, 2026-12-03, for the version after
+23. 🟨 **Where the account's machines are** (asked by Nicolas, 2026-12-03, in
     0.1.24). DESIGN.md, "Where the account's machines are", says how it works; plan
     `scripts/sabotage/places.json`. With it, asked the same day: a refused Android permission stops
     only its part and says so (`Permissions.kt`); the `play` build without the permissions Play
