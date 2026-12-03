@@ -3,6 +3,8 @@
     "cargo",
     "test",
     "-p",
+    "itsanas-net",
+    "-p",
     "itsanas-node",
     "-p",
     "itsanas-cli",
@@ -13,7 +15,8 @@
     "a_position_is",
     "a_position_dated",
     "locating::",
-    "a_refused_permission"
+    "a_refused_permission",
+    "a_list_of_rows"
   ],
   "defences": {
     "an approximate position is rounded": {
@@ -100,6 +103,11 @@
       "file": "crates/itsanas-cli/src/locating/route.rs",
       "live": "\"android\" => format!(\"geo:",
       "dead": "\"none\" => format!(\"geo:"
+    },
+    "a list of rows is given up while it is read": {
+      "file": "crates/itsanas-net/src/protocol/messages.rs",
+      "live": "if rows.len() == MAX_RELAYED_ROWS {",
+      "dead": "if rows.len() == usize::MAX {"
     }
   }
 }

@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-02 — 1933 test functions across 49 binaries, 22 of them
-`#[ignore]`d, plus 2 doctests. 793 are red-team tests.**
+**Last updated: 2026-12-02 — 1934 test functions across 49 binaries, 22 of them
+`#[ignore]`d, plus 2 doctests. 794 are red-team tests.**
 
-**1817 of the 1933 tests have an entry of their own on this page** — an *entry*,
+**1818 of the 1934 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -166,7 +166,7 @@ guarantee and is not one.
 | `itsanas-sync` convergence (`tests/convergence/main.rs`) | 29 |
 | `itsanas-sync` deletion rules (`tests/deletion.rs`) | 10 |
 | `itsanas-sync` replay from nothing (`tests/replay.rs`) | 3 |
-| `itsanas-net` unit | 80 |
+| `itsanas-net` unit | 81 |
 | `itsanas-net` two-node (`tests/two_nodes/main.rs`) | 84 |
 | `itsanas-net` relay (`tests/relay.rs`) | 7 |
 | `itsanas-net` eviction (`tests/eviction.rs`) | 2 |
@@ -219,7 +219,7 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 
 | Surface | What it attacks | Red-team tests |
 | --- | --- | --- |
-| `wire` | peer and coordinator framing, versions, verb numbering | 9 |
+| `wire` | peer and coordinator framing, versions, verb numbering | 10 |
 | `tls` | handshakes, session limits | 6 |
 | `identity` | keys, accounts, devices, claims, invitations, where the account's machines are | 96 |
 | `coordinator` | directory, presences, accounting, the coordinator as an adversary | 110 |
@@ -984,7 +984,7 @@ about reading.
 | **`red_team_a_rebuild_in_batches_agrees_with_the_disk_across_every_boundary`** | The rebuild after an unclean exit streams the index in batches instead of one map; stale rows must be removed in every batch, not only the first, and the total must agree with the disk across each batch boundary. Sabotaged by stopping stale removal after the first batch. |
 | `the_disk_check_keeps_every_row_whose_blob_is_there` | A healthy disk loses nothing to the check: every row examined, none removed, the summary unchanged. |
 
-# `itsanas-net` — unit tests (80)
+# `itsanas-net` — unit tests (81)
 
 ## `protocol` — storage challenges and the version gates (4)
 
@@ -995,7 +995,7 @@ about reading.
 | **`a_single_bit_of_difference_fails_the_challenge`** | Corruption is caught, not just deletion. |
 | `eviction_is_a_verb_of_the_current_version_and_of_no_older_one` | `MayEvict` exists from protocol 10 (`PROTOCOL_WITH_EVICTION`), `Claims` from 11 (`PROTOCOL_WITH_ROSTER`), `SummaryRoot` from 12 (`PROTOCOL_WITH_SUMMARY_ROOT`), `AppMode` from 13 (`PROTOCOL_WITH_APP_MODE`), `Places` from 14 (`PROTOCOL_WITH_PLACES`, the current version), appended so older numbers are unchanged. |
 
-## `message_tests` — every peer message on the wire, and its bounds (`protocol/`) (12)
+## `message_tests` — every peer message on the wire, and its bounds (`protocol/`) (13)
 
 | Test | What it proves |
 | --- | --- |
@@ -1009,6 +1009,7 @@ about reading.
 | **`red_team_every_variant_keeps_its_number_on_the_wire`** | postcard writes a variant as its position. Version 4 inserted `Response::ChunkSummary` before `WantHosted` and `Refused`, so a version-2 peer's `WantHosted` decoded as a `ChunkSummary` — "Hit the end of buffer" on every round of the fleet for a week — and its `Refused` as a `WantHosted`. Round trips cannot see this, since both ends compile the same enum; this pins the deployed numbers. Append, never insert. |
 | **`red_team_a_peer_from_before_the_current_wire_order_is_refused_at_hello`** | Versions 2 and 3 share the old order, so the floor is 4: such a peer is refused at the hello with a line naming both versions, instead of every later answer decoding as the wrong message. |
 | `a_refusal_carries_no_secret_material` | Documents that `Refused` is operator-facing only. |
+| **`red_team_a_list_of_rows_is_given_up_while_it_is_read`** | A list of rows (`Places`, `Presences`, `Claims`) is refused at the row past 256, while it is read: an empty row is one byte on the wire and 24 in memory, so a stranger's 8 MiB frame took about 200 MiB before the list was looked at. Sabotaged (the list read whole): red. |
 | **`red_team_a_permission_to_evict_is_bounded_like_every_list_that_changes_a_host`** | `MayEvict` carries at most 1024 chunks; a longer list is refused at decode. |
 | **`red_team_a_peer_message_that_changes_its_bytes_changes_the_version`** | The full bytes of one of every peer request and response, folded (FNV-1a), one row per published `PROTOCOL_VERSION` from 12, never edited, the last row the current version: the coordinator's twin. A field added to a message at the same version is read as garbage by every peer of the release before; the number test sees only a variant moved. Sabotaged (a `Head` written without its `length`): red. |
 

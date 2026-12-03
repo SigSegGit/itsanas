@@ -526,6 +526,24 @@ fn red_team_a_claim_to_hold_things_is_bounded_like_the_claim_to_have_dropped_the
     );
 }
 
+/// THE ATTACK: a stranger sends a frame of empty rows, one byte each on the
+/// wire and twenty-four in memory, and a small host runs out of it before the
+/// list is looked at. Sabotage: read the list whole.
+#[test]
+fn red_team_a_list_of_rows_is_given_up_while_it_is_read() {
+    let rows = |count| vec![Vec::new(); count];
+    let asked = |count| {
+        let frame = wire::encode(&Request::Places { rows: rows(count) }).expect("encode");
+        wire::decode::<Request>(&frame).is_ok()
+    };
+    assert!(asked(MAX_RELAYED_ROWS));
+    assert!(!asked(MAX_RELAYED_ROWS + 1), "read past the bound");
+    for answer in [Response::Presences, Response::Claims, Response::Places] {
+        let frame = wire::encode(&answer(rows(MAX_RELAYED_ROWS + 1))).expect("encode");
+        assert!(wire::decode::<Response>(&frame).is_err(), "read whole");
+    }
+}
+
 #[test]
 fn red_team_a_permission_to_evict_is_bounded_like_every_list_that_changes_a_host() {
     // `MayEvict` marks a row on the host for every id it names. Unbounded,
