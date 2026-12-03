@@ -10,6 +10,7 @@ import android.view.ViewGroup
 import android.webkit.WebView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.web.assertion.WebViewAssertions.webMatches
+import androidx.test.espresso.NoMatchingViewException
 import androidx.test.espresso.web.sugar.Web.onWebView
 import androidx.test.espresso.web.webdriver.DriverAtoms.findElement
 import androidx.test.espresso.web.webdriver.DriverAtoms.webClick
@@ -235,7 +236,26 @@ object E2e {
     /** A tap on the page's own element, found by css. */
     fun tap(css: String) {
         reveal(css)
-        onWebView().withElement(findElement(Locator.CSS_SELECTOR, css)).perform(webClick())
+        onPage { onWebView().withElement(findElement(Locator.CSS_SELECTOR, css)).perform(webClick()) }
+    }
+
+    /**
+     * A gesture on the page, once it is the window Espresso looks at. On a slow
+     * runner another window holds the focus for a moment, and one scenario in some
+     * forty then failed for want of a WebView, a different one each time. Nothing was
+     * done yet when that is thrown, so nothing is done twice; a window that stays in
+     * front of the page still fails.
+     */
+    private fun onPage(gesture: () -> Unit) {
+        val end = System.nanoTime() + 15_000_000_000L
+        while (true) {
+            try {
+                return gesture()
+            } catch (missing: NoMatchingViewException) {
+                if (System.nanoTime() > end) throw missing
+                Thread.sleep(250)
+            }
+        }
     }
 
     /**
@@ -280,15 +300,14 @@ object E2e {
 
     fun tapId(id: String) {
         reveal(id)
-        onWebView().withElement(findElement(Locator.ID, id)).perform(webClick())
+        onPage { onWebView().withElement(findElement(Locator.ID, id)).perform(webClick()) }
     }
 
     /** Type into a field of the page, key by key, after emptying it. */
     fun typeInto(id: String, text: String) {
         reveal(id)
-        onWebView().withElement(findElement(Locator.ID, id))
-            .perform(clearElement())
-            .perform(webKeys(text))
+        onPage { onWebView().withElement(findElement(Locator.ID, id)).perform(clearElement()) }
+        onPage { onWebView().withElement(findElement(Locator.ID, id)).perform(webKeys(text)) }
     }
 
     /** Kept for scenarios that assert on the DOM through Espresso rather than the script. */
