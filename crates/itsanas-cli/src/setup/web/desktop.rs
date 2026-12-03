@@ -342,14 +342,6 @@ pub(super) fn open(
         &crate::config::user_home(),
         Backends::of_this_machine(home, instance),
     )?;
-    if section == Some("map")
-        && desktop_here()
-        && let Some(map) = super::places::map_asked(&server.ctx)
-    {
-        println!("Opening the map of your machines in your browser.");
-        launch_browser(&map);
-        return Ok(true);
-    }
     let url = section_url(server.url(), section);
     if desktop_here() {
         println!("Opening ITSaNAS in your browser.");

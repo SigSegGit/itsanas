@@ -107,9 +107,7 @@ private fun PageView(url: String, onLeave: () -> Unit, modifier: Modifier) {
                         if ("${target.scheme}://${target.host}:${target.port}" == origin) return false
                         // Anything else is somebody else's page: the browser's.
                         runCatching {
-                            context.startActivity(
-                                Intent(Intent.ACTION_VIEW, target).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                            )
+                            context.startActivity(outside(context, target).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                         }
                         return true
                     }

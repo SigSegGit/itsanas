@@ -530,6 +530,12 @@
         <h2 id="st-h-places" tabindex="-1">Where my machines are</h2>
         <p class="help">Only the machines of your account can read a position. The last one is kept and no history. It travels when two of your machines sync, so a phone that is off or has no connection keeps the last one it gave.</p>
         <ul id="st-places" class="devices"></ul>
+        <div class="field" id="st-places-map">
+          <span class="label">All of them on one map</span>
+          <p class="help">A route through the positions of the last 24 hours, oldest first. It opens in Google Maps, which is then told all those points.</p>
+          <div class="controls"><a id="st-places-route" target="_blank" rel="noopener noreferrer" hidden>Open in Google Maps</a></div>
+          <p class="help" id="st-places-route-said"></p>
+        </div>
         <div class="field">
           <label for="st-places-choice">What this machine says of where it is</label>
           <div class="controls"><select id="st-places-choice" aria-describedby="st-places-help">
@@ -543,12 +549,6 @@
         <div class="field" id="st-permission-place" hidden>
           <p class="help" id="st-permission-place-said"></p>
           <div class="controls"><button type="button" id="st-permission-place-go">Change the permission</button></div>
-        </div>
-        <div class="field" data-feature="advanced" id="st-places-map">
-          <span class="label">All of them on one map</span>
-          <p class="help">A route through the positions of the last 24 hours, oldest first. It opens in Google Maps, which is then told those points. Once you have opened it here, "Map of my machines" in the menu of the ITSaNAS icon opens it at once.</p>
-          <div class="controls"><a id="st-places-route" target="_blank" rel="noopener noreferrer" hidden>Open in Google Maps</a></div>
-          <p class="help" id="st-places-route-said"></p>
         </div>
         <div class="field" id="st-places-hand" hidden>
           <span class="label">Write it by hand</span>

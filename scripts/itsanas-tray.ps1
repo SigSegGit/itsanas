@@ -226,7 +226,6 @@ function Get-Menu([string]$Brief, [string]$IntervalLine) {
         $menu += $every
         $menu += New-Entry 'sep' '' $null
         $menu += New-Entry 'item' 'Settings...' @('settings')
-        $menu += New-Entry 'item' 'Map of my machines...' @('settings', '--section', 'map')
         $menu += New-Entry 'item' 'Copy this account to a USB key...' @('settings', '--section', 'key')
         $menu += New-Entry 'item' 'Sign out...' @('signout') -Confirm
         $menu += New-Entry 'item' 'Remove this machine...' @('leave') -Confirm

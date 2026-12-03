@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-02 — 1932 test functions across 49 binaries, 22 of them
+**Last updated: 2026-12-02 — 1933 test functions across 49 binaries, 22 of them
 `#[ignore]`d, plus 2 doctests. 793 are red-team tests.**
 
-**1816 of the 1932 tests have an entry of their own on this page** — an *entry*,
+**1817 of the 1933 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -182,7 +182,7 @@ guarantee and is not one.
 | `itsanas-folder` integration (`tests/folder.rs`) | 29 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 8 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 439 |
+| `itsanas-cli` unit | 440 |
 | `itsanas-android` unit | 26 |
 | `itsanas-ios` unit | 23 |
 | `itsanas-drive` unit | 23 |
@@ -1405,7 +1405,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 
 ---
 
-# `itsanas-cli` — unit tests (439)
+# `itsanas-cli` — unit tests (440)
 
 ## `email` — the `itsanas email` command (1)
 
@@ -1707,7 +1707,7 @@ and 375 px (no horizontal scroll), which CI does not run.
 | **`red_team_a_chosen_theme_is_in_the_first_byte_and_survives_the_next_page`** | The theme is in `<html data-theme>` from the first byte, kept in the node's home for the next page, told to the shell, and the dark colours follow the system unless light is chosen. Sabotaged (insertion, saving, telling, each CSS rule): red. |
 | **`red_team_the_page_links_only_the_licence_the_source_and_the_security_policy`** | The only links out of the page are the three of the legal block, each to the project, each opened in a tab of its own with `noopener noreferrer`, and no placeholder stands where a text should be. Sabotaged (a `rel` dropped): red. |
 | `forgetting_on_a_page_with_no_node_changes_nothing_and_says_so` | `POST /api/forgot` on Settings starts a job that fails with a sentence when there is no node, and the setup page has no such route. |
-| **`red_team_a_position_is_given_through_the_page_only_once_chosen_here`** | Settings' Where the machines are: off by default, and a point posted while it is off is refused and the app hears nothing; chosen, the point written (a decimal comma included) is listed as written by hand; the icon's map opens by itself only once the page's was opened, and never with no position; given back to the system, it is gone; a word that is no choice, half a point and a point that is no number are refused. |
+| **`red_team_a_position_is_given_through_the_page_only_once_chosen_here`** | Settings' Where the machines are: off by default, and a point posted while it is off is refused and the app hears nothing; chosen, the point written (a decimal comma included) is listed as written by hand; the way to it and the route hold that point, and with no position there is no route; given back to the system, it is gone; a word that is no choice, half a point and a point that is no number are refused. |
 
 ## `features` — what a shell has, as data (1)
 
@@ -1935,13 +1935,14 @@ MVP.md test L: the snapshot's first line carries `copies HAVE of WANT [since T]`
 | `a_position_is_written_only_once_the_choice_is_made_and_is_shown_with_its_age` | Writing a point while the choice is off is refused; once chosen, the list shows it with its age. Sabotaged (the choice not looked at): red. |
 | `a_position_dated_in_the_future_is_called_wrong` | A position dated more than the clock slack ahead is said to have a wrong date rather than shown as fresh. Sabotaged: red. |
 
-## `locating/route` — one map of the account's machines (3)
+## `locating/route` — the way to the account's machines (4)
 
 | Test | What it proves |
 |---|---|
 | `the_map_goes_through_the_last_days_positions_oldest_first` | The address is a Google Maps route through the positions of the last 24 hours, oldest first, encoded; one a second older, and one dated tomorrow, are not on it; with none there is no map. Sabotaged (any age): red. |
 | `machines_at_one_place_are_one_point_and_one_point_is_no_route` | Three machines within 200 m are one point, and one point is a pin and no route; two a few metres apart on each side of the 180° line are one too. Sabotaged (every machine kept): red. |
-| `more_places_than_a_map_takes_leave_the_oldest_out_and_say_so` | Fifteen places give the eleven newest, nine of them stops, and say that four are left out. Sabotaged (no limit): red. |
+| `more_places_than_a_map_takes_leave_the_oldest_out_and_say_so` | Fifteen places give the eleven newest, nine of them stops, and say that four are left out; a phone's route takes five. Sabotaged (no limit): red. |
+| `the_way_there_is_any_application_on_android_and_one_address_elsewhere` | "Go there" is a `geo:` point with the machine's name on Android, Apple's maps on an iPhone and Google's directions on a computer, whatever the age of the position. Sabotaged (one address for all): red. |
 
 ## `freeing` — files that need not stay on this machine (2)
 

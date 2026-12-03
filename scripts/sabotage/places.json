@@ -83,18 +83,23 @@
     },
     "a map takes eleven places": {
       "file": "crates/itsanas-cli/src/locating/route.rs",
-      "live": "    kept.truncate(POINTS);\n",
+      "live": "    kept.truncate(points(os));\n",
       "dead": ""
-    },
-    "the icon opens the map only once a person did": {
-      "file": "crates/itsanas-cli/src/setup/web/places.rs",
-      "live": "if !locating::route::told(&ctx.home) {",
-      "dead": "if false {"
     },
     "a permission is one of the three": {
       "file": "crates/itsanas-cli/src/setup/web/settings_actions.rs",
       "live": "let Some(which @ (\"place\" | \"notify\" | \"install\")) = field",
       "dead": "let Some(which) = field"
+    },
+    "a phone's route takes five": {
+      "file": "crates/itsanas-cli/src/locating/route.rs",
+      "live": "matches!(os, \"android\" | \"ios\")",
+      "dead": "os == \"none\""
+    },
+    "Android chooses the application": {
+      "file": "crates/itsanas-cli/src/locating/route.rs",
+      "live": "\"android\" => format!(\"geo:",
+      "dead": "\"none\" => format!(\"geo:"
     }
   }
 }

@@ -17,29 +17,14 @@ pub(super) fn places(ctx: &Context) -> Response {
     node_call(ctx, |node| Ok(locating::list(node)?.to_string()))
 }
 
-/// The map a person asked the icon for, once they know what it tells Google:
-/// the page at that card otherwise, and when there is nothing to show.
-pub(super) fn map_asked(ctx: &Context) -> Option<String> {
-    if !locating::route::told(&ctx.home) {
-        return None;
-    }
-    let listed: serde_json::Value = serde_json::from_slice(&places(ctx).body).ok()?;
-    Some(listed["route"]["url"].as_str()?.to_owned())
-}
-
 /// `choice` (`off`, `approximate`, `exact`), then a position written by hand
-/// (`lat`, `lon`) or `by=system`, which takes it back, or `map=told`: the map
-/// was opened from the page. `trouble` in the answer
+/// (`lat`, `lon`) or `by=system`, which takes it back, `trouble` in the answer
 /// says why the system gives no position.
 pub(super) fn places_save(ctx: &Context, request: &Request) -> Response {
     let form = match json::parse_form(&request.body) {
         Ok(form) => form,
         Err(why) => return Response::refuse(400, &why),
     };
-    if field(&form, "map") == Some("told") {
-        locating::route::tell(&ctx.home);
-        return places(ctx);
-    }
     let choice = field(&form, "choice").map(Locate::parse);
     if choice == Some(None) {
         return Response::refuse(400, "that is not one of the choices offered");

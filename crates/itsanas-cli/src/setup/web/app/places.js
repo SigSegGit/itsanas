@@ -1,12 +1,14 @@
 
   // Where the account's machines are (/api/places). The choice is this
-  // machine's alone. A map is another site's: it opens on a tap, never by
-  // itself, and is then told that one point.
-  function mapLink(place) {
+  // machine's alone. The way there is another application's or another
+  // site's: it opens on a tap, never by itself, and is then told that point.
+  // One that may be kilometres off says so in the words that are tapped.
+  function wayLink(place) {
     const link = document.createElement('a');
-    link.textContent = t('Open in a map');
+    link.textContent = place.accuracy < 1000 ? t('Go there')
+      : t('Go there, to within {distance}').replace('{distance}', Math.round(place.accuracy / 1000) + ' km');
     link.rel = 'noopener noreferrer';
-    link.href = place.map;
+    link.href = place.way;
     link.target = '_blank';
     return link;
   }
@@ -76,7 +78,7 @@
       const label = document.createElement('span');
       label.textContent = placeWords(machine);
       item.appendChild(label);
-      if (machine.place) { item.append(' · ', mapLink(machine.place)); }
+      if (machine.place) { item.append(' · ', wayLink(machine.place)); }
       if (machine.here && machine.place) { typed = machine.place.typed; }
       list.appendChild(item);
     });

@@ -2,10 +2,12 @@ package fr.ngas.itsanas
 
 import android.app.Activity
 import android.app.Instrumentation
+import android.content.Intent
 import android.provider.Settings
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.espresso.intent.Intents
 import androidx.test.espresso.intent.Intents.intending
+import androidx.test.espresso.intent.matcher.IntentMatchers.anyIntent
 import androidx.test.espresso.intent.matcher.IntentMatchers.hasAction
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.json.JSONObject
@@ -103,8 +105,28 @@ class PermissionsTest {
             "no map application is offered the point",
             E2e.js("document.querySelector('#st-places a').href").orEmpty().contains("geo:45.8"),
         )
+        assertTrue("ten kilometres off, and the way there does not say it: ${places()}", places().contains("to within 10 km"))
+        assertTrue("no route is offered", E2e.visible("#st-places-route"))
+        E2e.js("document.getElementById('st-places-card').scrollIntoView()")
         E2e.shotBoth("44-places")
+        Intents.init()
+        try {
+            intending(anyIntent()).respondWith(Instrumentation.ActivityResult(Activity.RESULT_OK, null))
+            E2e.touch("#st-places a")
+            E2e.waitFor("nothing was asked for the way there") { Intents.getIntents().any { opens(it) != null } }
+            val opened = Intents.getIntents().firstNotNullOf { opens(it) }
+            assertTrue("the way goes elsewhere: $opened", opened.contains("45.800000,4.800000"))
+        } finally {
+            Intents.release()
+        }
         assertFalse("a position written by hand is asked of the system again", Native.placeDue())
+    }
+
+    /** The way there an intent opens: in an application chosen from a list, or on the web. */
+    private fun opens(intent: Intent): String? {
+        @Suppress("DEPRECATION")
+        val chosen = if (intent.action == Intent.ACTION_CHOOSER) intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT) else intent
+        return chosen?.dataString?.takeIf { it.startsWith("geo:") || it.contains("/maps/dir/") }
     }
 
     /** What a round says: this account has one machine, so it names that, each time. */

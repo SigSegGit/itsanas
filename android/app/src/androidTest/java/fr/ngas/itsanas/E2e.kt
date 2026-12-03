@@ -239,6 +239,27 @@ object E2e {
     }
 
     /**
+     * A finger on the glass: a link to another application opens for that
+     * alone, and a click made by a script opens nothing.
+     */
+    fun touch(css: String) {
+        reveal(css)
+        val at = js(
+            "(function(){var e=document.querySelector('$css');e.scrollIntoView({block:'center'});" +
+                "var r=e.getClientRects()[0];return [(r.left+r.right)/2/innerWidth,(r.top+r.bottom)/2/innerHeight].join(' ')})()",
+        ).orEmpty().trim('"').split(' ').map { it.toDouble() }
+        val corner = IntArray(2)
+        var size = 0 to 0
+        scenario?.onActivity { activity ->
+            findWebView(activity.window.decorView)?.let {
+                it.getLocationOnScreen(corner)
+                size = it.width to it.height
+            }
+        }
+        shell("input tap ${(corner[0] + at[0] * size.first).toInt()} ${(corner[1] + at[1] * size.second).toInt()}")
+    }
+
+    /**
      * For a click the page answers with window.confirm, or that ends the page
      * (Remove, Close on the final check): a webClick looks for the
      * web view again when the dialog holds the window or the page is gone, and

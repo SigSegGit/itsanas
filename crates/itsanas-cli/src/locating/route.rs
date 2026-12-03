@@ -1,10 +1,7 @@
-//! One map of the account's machines: the trays' "Map of my machines" and the
-//! same link on the Settings page. A route through the positions of the last
-//! day, oldest first, on Google Maps, which is then told those points: opened
-//! by a person, from the icon only once they have opened it from the page,
-//! where that is written.
-
-use std::path::Path;
+//! The way to one of the account's machines, and one route through all those
+//! that gave a position in the last day, oldest first. Each is another
+//! application's or another site's, which is then told those points: a person
+//! opens it, and nothing does by itself.
 
 use itsanas_node::places::Place;
 use serde_json::{Value, json};
@@ -15,15 +12,35 @@ use super::CLOCK_SLACK;
 const AGE: u64 = 24 * 3600;
 /// Machines closer than this are at one place: a route between them is none.
 const TOGETHER_M: f64 = 200.0;
-/// A start, nine stops and an end: what a Google Maps address takes.
-const POINTS: usize = 11;
-/// In a node's home once a person has opened the map from the page.
-const TOLD_FILE: &str = "map-told";
 
-/// The address of the map and how many places are on it, or `null` when no
+/// The system this runs on, as the addresses below know it.
+pub(super) const HERE: &str = std::env::consts::OS;
+
+/// A start, the stops Google Maps takes and an end: nine stops on a computer,
+/// three in a phone's browser.
+fn points(os: &str) -> usize {
+    if matches!(os, "android" | "ios") {
+        5
+    } else {
+        11
+    }
+}
+
+/// The way to `place`, where the machine `name` is. Android offers every
+/// application that gives directions; the others have one address each.
+pub(super) fn there(place: &Place, name: &str, os: &str) -> String {
+    let at = format!("{:.6},{:.6}", place.lat(), place.lon());
+    match os {
+        "android" => format!("geo:{at}?q={at}({name})"),
+        "ios" => format!("https://maps.apple.com/?daddr={at}"),
+        _ => format!("https://www.google.com/maps/dir/?api=1&destination={at}"),
+    }
+}
+
+/// The address of the route and how many places are on it, or `null` when no
 /// machine gave a position in the last day. `left` counts those that did not
 /// fit: the oldest.
-pub(super) fn of(places: impl IntoIterator<Item = Place>, now: u64) -> Value {
+pub(super) fn of(places: impl IntoIterator<Item = Place>, now: u64, os: &str) -> Value {
     let mut recent: Vec<Place> = places
         .into_iter()
         .filter(|place| {
@@ -38,8 +55,8 @@ pub(super) fn of(places: impl IntoIterator<Item = Place>, now: u64) -> Value {
             kept.push(place);
         }
     }
-    let left = kept.len().saturating_sub(POINTS);
-    kept.truncate(POINTS);
+    let left = kept.len().saturating_sub(points(os));
+    kept.truncate(points(os));
     kept.reverse();
     if kept.is_empty() {
         return Value::Null;
@@ -77,18 +94,6 @@ fn metres(one: &Place, other: &Place) -> f64 {
     (one.lat() - other.lat()).hypot(east) * DEGREE_M
 }
 
-/// Whether a person has opened the map from the page here, where what it
-/// tells Google is written.
-pub(crate) fn told(home: &Path) -> bool {
-    home.join(TOLD_FILE).exists()
-}
-
-/// They have.
-pub(crate) fn tell(home: &Path) {
-    // Not kept: the icon opens the page once more.
-    let _ = std::fs::write(home.join(TOLD_FILE), b"");
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -111,6 +116,7 @@ mod tests {
                 Place::at(51.0, 0.0, 1.0, NOW + 86_400).expect("a place"),
             ],
             NOW,
+            "linux",
         );
         assert_eq!(
             map["url"],
@@ -122,7 +128,7 @@ mod tests {
             )
         );
         assert_eq!((&map["points"], &map["left"]), (&json!(3), &json!(0)));
-        assert!(of([at(50.0, 8.0, AGE + 1)], NOW).is_null());
+        assert!(of([at(50.0, 8.0, AGE + 1)], NOW, "linux").is_null());
     }
 
     /// Three machines at home and nothing else: a route from home to home is
@@ -135,22 +141,47 @@ mod tests {
             at(45.765, 4.8357, 180),
         ];
         assert_eq!(
-            of(home, NOW)["url"],
+            of(home, NOW, "linux")["url"],
             "https://www.google.com/maps/search/?api=1&query=45.764000%2C4.835700"
         );
         // On each side of the line where the degrees start again.
         let line = [at(0.0, 179.9999, 60), at(0.0, -179.9999, 120)];
-        assert_eq!(of(line, NOW)["points"], 1);
+        assert_eq!(of(line, NOW, "linux")["points"], 1);
     }
 
     /// Past what an address takes, Google shows an error and no map.
     #[test]
     fn more_places_than_a_map_takes_leave_the_oldest_out_and_say_so() {
-        let many = (0..15_u32).map(|n| at(f64::from(n), 0.0, u64::from(n) * 60));
-        let map = of(many, NOW);
+        let many = || (0..15_u32).map(|n| at(f64::from(n), 0.0, u64::from(n) * 60));
+        let map = of(many(), NOW, "linux");
         assert_eq!((&map["points"], &map["left"]), (&json!(11), &json!(4)));
         let url = map["url"].as_str().expect("an address");
         assert_eq!(url.matches("%7C").count(), 8);
         assert!(url.contains("origin=10.000000%2C0.000000"), "{url}");
+        let phone = of(many(), NOW, "android");
+        assert_eq!((&phone["points"], &phone["left"]), (&json!(5), &json!(10)));
+        assert_eq!(of(many(), NOW, "ios"), phone);
+    }
+
+    /// Sabotage: give every system the same address.
+    #[test]
+    fn the_way_there_is_any_application_on_android_and_one_address_elsewhere() {
+        // Of any age: the date is beside it.
+        let place = at(45.764, -4.8357, 400 * 86_400);
+        let way = |os| there(&place, "pi", os);
+        assert_eq!(
+            way("android"),
+            "geo:45.764000,-4.835700?q=45.764000,-4.835700(pi)"
+        );
+        assert_eq!(
+            way("ios"),
+            "https://maps.apple.com/?daddr=45.764000,-4.835700"
+        );
+        for computer in ["windows", "macos", "linux"] {
+            assert_eq!(
+                way(computer),
+                "https://www.google.com/maps/dir/?api=1&destination=45.764000,-4.835700"
+            );
+        }
     }
 }

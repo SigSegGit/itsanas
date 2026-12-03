@@ -630,11 +630,13 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
     0.1.24). DESIGN.md, "Where the account's machines are", says how it works; plan
     `scripts/sabotage/places.json`. With it, asked the same day: a refused Android permission stops
     only its part and says so (`Permissions.kt`); the `play` build without the permissions Play
-    restricts (ANDROID-RELEASE.md §2); "Map of my machines..." in the three icons.
+    restricts (ANDROID-RELEASE.md §2); "Go there" beside each machine
+    and one route through all of them, in Settings on every system (no icon item: Nicolas, the same day).
     **Left:** (a) a real phone, app closed, over a day: the position with its age on a computer;
     (b) Windows' own answer on a real computer (`itsanas locate exact`): no test asks the system;
     (c) the system's position on a Mac, on Linux and on an iPhone (today written by hand);
-    (d) the map opened from a real icon.
+    (d) "Go there" on a real phone with several map applications, and the route from a real computer;
+    (e) the final APK installed on one phone first, its install screens noted, then announced.
 
 22. 🟨 **Copies: how available their hosts must be, and where** (asked by Nicolas, 2026-11-28).
     (a) ✅ The level for the hosts: `host_availability = cheapest|90|95|99|99.9|best` in the

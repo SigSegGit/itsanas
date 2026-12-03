@@ -295,7 +295,6 @@ def menu(brief, interval_line, label):
         )
         items.append(entry("sep", ""))
         items.append(entry("item", "Settings...", ["settings"]))
-        items.append(entry("item", "Map of my machines...", ["settings", "--section", "map"]))
         items.append(entry("item", "Copy this account to a USB key...", ["settings", "--section", "key"]))
         items.append(entry("item", "Sign out...", ["signout"], confirm=True))
         items.append(entry("item", "Remove this machine...", ["leave"], confirm=True))

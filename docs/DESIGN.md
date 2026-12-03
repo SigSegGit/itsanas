@@ -520,11 +520,15 @@ under `approximate`.
   with a low battery and often for one that charges on Wi-Fi. Two machines of
   the account must meet: a lost phone is found by a computer that is on, and
   one that went silent keeps the last point it gave, shown with its date.
-- **One map.** Settings and the computer icon's menu open a Google Maps route
-  through the positions of the last 24 hours, oldest first, machines within
-  200 m being one point and eleven points at most. Google then learns those
-  points, so the icon opens it by itself only once a person has opened it from
-  the page, where that is written.
+- **The way there.** Each machine of the list has its own: on Android in any
+  application that takes a `geo:` point, on an iPhone in Apple's maps, on a
+  computer in Google Maps. A position a kilometre off or more says how far in
+  the words that are tapped.
+- **All of them.** After the list, one Google Maps route through the positions
+  of the last 24 hours, oldest first, machines within 200 m being one point;
+  eleven points at most, five on a phone, the newest. No address shared by the
+  map applications holds more than one point. Google then learns them all:
+  that is written beside it, and nothing opens it but a tap.
 - **What it decides.** Nothing. Placement reads the declared bands of time
   zones, never a position.
 

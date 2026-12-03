@@ -133,19 +133,6 @@ pub(crate) fn keep_current(node: &Node) {
     }
 }
 
-/// Where a tap shows `place` on a map: the phone's own map application, or a
-/// public map that is then told this one point. Nothing opens it by itself.
-fn map(place: &Place) -> String {
-    let (lat, lon) = (place.lat(), place.lon());
-    if cfg!(target_os = "android") {
-        format!("geo:{lat:.6},{lon:.6}?q={lat:.6},{lon:.6}")
-    } else {
-        format!(
-            "https://www.openstreetmap.org/?mlat={lat:.6}&mlon={lon:.6}#map=14/{lat:.6}/{lon:.6}"
-        )
-    }
-}
-
 /// The account's live machines: this one first, then those that give a
 /// position, then the silent ones.
 ///
@@ -169,7 +156,7 @@ pub fn list(node: &Node) -> std::result::Result<Value, crate::failure::Failure> 
                 "accuracy": place.accuracy_m,
                 "at": place.fixed_unix,
                 "typed": place.typed,
-                "map": map(place),
+                "way": route::there(place, &device.short(), route::HERE),
                 // Its clock or this one is wrong: said, never believed.
                 "ahead": place.fixed_unix > now.saturating_add(CLOCK_SLACK),
             })
@@ -186,12 +173,7 @@ pub fn list(node: &Node) -> std::result::Result<Value, crate::failure::Failure> 
         "choice": node.config.locate.name(),
         "automatic": SYSTEM_KNOWS,
         "machines": machines,
-        // A phone opens its own map, one point at a time.
-        "route": if cfg!(target_os = "android") {
-            Value::Null
-        } else {
-            route::of(places.into_values(), now)
-        },
+        "route": route::of(places.into_values(), now, route::HERE),
     }))
 }
 
