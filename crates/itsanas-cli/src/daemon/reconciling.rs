@@ -7,7 +7,6 @@ use std::{
 };
 
 use itsanas_folder::{Folder, Watcher, watch};
-use itsanas_net::session;
 
 use super::{
     SETTLE_LIMIT, SHUTDOWN_POLL,
@@ -46,7 +45,7 @@ pub(super) fn take_in(node: &Node, folder: Option<&(Folder, Option<Watcher>)>, d
     // Without this a node that never dials anybody — because it has no
     // peers configured, or because its peers are behind NAT and can only
     // push — would hold its own data and never look at it.
-    match session::drain_vault(&node.store, &node.vault) {
+    match crate::keeping::drain(&node.store, &node.vault, &node.config.keeping()) {
         Ok(report) => {
             if report.changed_anything() {
                 println!(

@@ -616,7 +616,10 @@ fn red_team_a_position_is_given_through_the_page_only_once_chosen_here() {
         heard.0.lock().expect("heard").is_empty(),
         "told of a refusal"
     );
+    let first = || read(&page.api("GET", "/api/state", ""))["settings"]["locate"].clone();
+    assert_eq!(first(), "off");
     read(&page.api("POST", "/api/places", "choice=exact"));
+    assert_eq!(first(), "exact", "a page just opened shows another choice");
     let shown = read(&page.api("POST", "/api/places", "lat=45%2C764&lon=-4.8"));
     let mine = &shown["machines"][0];
     assert_eq!(mine["here"], true);

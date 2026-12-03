@@ -75,6 +75,9 @@ pub enum Applied {
         /// What this disk could still take for the account.
         room: u64,
     },
+    /// The file is not here and this device chose not to have it
+    /// ([`ChunkSource::leaves_out`]). Nothing is waited for: not a deferral.
+    LeftOut,
 }
 
 /// One operation's outcome, with the path it applied to.
@@ -101,6 +104,9 @@ pub struct SyncReport {
     pub deferred: usize,
     /// Of `deferred`, the files left elsewhere because this disk had no room.
     pub no_room: usize,
+    /// Files this device chose not to have. Not deferred: no later round is
+    /// expected to bring them.
+    pub left_out: usize,
     /// Device chains left out of this round because a segment on them failed
     /// its signature, its chain or its seal. Said apart from `deferred`: a
     /// sleeping peer fixes itself, a refused chain waits for an honest copy.
@@ -127,6 +133,7 @@ impl SyncReport {
                 self.deferred += 1;
                 self.no_room += 1;
             }
+            Applied::LeftOut => self.left_out += 1,
         }
     }
 
@@ -144,6 +151,7 @@ impl SyncReport {
             deletes_lost,
             deferred,
             no_room,
+            left_out,
             refused_chains,
             refused_devices,
             unrostered_chains,
@@ -155,6 +163,7 @@ impl SyncReport {
         self.deletes_lost += deletes_lost;
         self.deferred += deferred;
         self.no_room += no_room;
+        self.left_out += left_out;
         self.unrostered_chains += unrostered_chains;
         // Not summed. The refused chains are a set of devices, set whole by
         // `note_refused` once a round knows them all: two reports that each
@@ -422,6 +431,10 @@ fn apply_upsert(
             // comes back — see the module docs for why a race resurrects.
             CausalOrder::Before | CausalOrder::Concurrent => {}
         }
+    }
+
+    if local.is_none() && source.leaves_out(path) {
+        return Ok(Applied::LeftOut);
     }
 
     // Before the first chunk: a refusal half-way would leave fetched chunks

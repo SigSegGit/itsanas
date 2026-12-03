@@ -251,10 +251,19 @@ fn red_team_what_a_settings_control_did_is_said_where_the_person_looks() {
         "{check}"
     );
     assert!(super::INDEX_HTML.contains("id=\"st-update-said\""));
+    // The choice is shown before the machines' list, which takes seconds: left
+    // at the page's own "Nothing", it read as not kept (2026-12-03).
+    let fill = &js[js.find("function fillSettings(").expect("fillSettings")..];
+    let fill = &fill[..fill.find("\n  }\n").expect("end")];
+    assert!(
+        fill.contains("$('st-places-choice').value = settings.locate"),
+        "{fill}"
+    );
     // What asks the node or the coordinator takes seconds: said on its own
     // line at once, and its buttons wait.
     for control in [
         "trash(action",
+        "places(form",
         "files(action",
         "peers(action",
         "showDevices(",

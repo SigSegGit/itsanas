@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-02 — 1938 test functions across 49 binaries, 22 of them
-`#[ignore]`d, plus 2 doctests. 798 are red-team tests.**
+**Last updated: 2026-12-02 — 1942 test functions across 49 binaries, 22 of them
+`#[ignore]`d, plus 2 doctests. 801 are red-team tests.**
 
-**1822 of the 1938 tests have an entry of their own on this page** — an *entry*,
+**1826 of the 1942 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -179,14 +179,14 @@ guarantee and is not one.
 | `itsanas-discover` unit | 52 |
 | `itsanas-policy` unit | 27 |
 | `itsanas-folder` unit | 36 |
-| `itsanas-folder` integration (`tests/folder.rs`) | 29 |
+| `itsanas-folder` integration (`tests/folder.rs`) | 30 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 8 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
 | `itsanas-cli` unit | 441 |
 | `itsanas-android` unit | 27 |
 | `itsanas-ios` unit | 23 |
 | `itsanas-drive` unit | 23 |
-| `itsanas-node` unit | 215 |
+| `itsanas-node` unit | 218 |
 | `itsanas-node` away-from-home (`tests/away_from_home.rs`) | 5 |
 | `itsanas-node` says-what-is-wrong (`tests/says_what_is_wrong.rs`) | 4 |
 | `itsanas-node` five devices (`tests/five_devices.rs`) | 4 |
@@ -226,8 +226,8 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 86 |
 | `placement-audit` | where copies go, audits, reliability, release | 53 |
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
-| `peers-sync` | two nodes over sockets, logs and convergence | 59 |
-| `local-store` | the index, packs, folders, the virtual drive, crash | 81 |
+| `peers-sync` | two nodes over sockets, logs and convergence | 61 |
+| `local-store` | the index, packs, folders, the virtual drive, crash | 82 |
 | `local-control` | setup, secrets, the control socket, the daemon, updates | 264 |
 
 Every automated test in ITSaNAS is listed here with the property it establishes.
@@ -1683,7 +1683,7 @@ and 375 px (no horizontal scroll), which CI does not run.
 | `a_disk_action_says_it_is_working_and_the_portable_copy_says_what_it_writes` | A disk action shows "Working" with the elapsed time from the click until its answer: the portable copy downloads every system's program inside its request, and after the confirmation the page showed nothing for a minute. The portable row says it writes every system's program and no account. Sabotaged (no progress; "this kind of system only"): red. |
 | `the_iphone_tests_open_groups_this_page_has` | Every Settings group the iPhone's UI tests open by its title, and the one that tells them Settings opened, is a group of `index.html`: renaming "Security" turned three of them red thirty minutes into a Mac job (2026-12-02). Sabotaged (a group renamed in the page only): red. |
 | `the_usb_copy_and_the_portable_copy_are_in_one_group_the_account_first` | "Copy this account to a USB key" and the Disks card, with the portable copy, are in one group, "USB keys and drives", the account first. The USB copy was in Security, and the owner wrote a portable copy with no account while looking for it (2026-12-02). Sabotaged (a group boundary between them): red. |
-| **`red_team_what_a_settings_control_did_is_said_where_the_person_looks`** | Five places where a control was silent now answer: the jump to the USB copy opens its closed group first; the USB copy's step shows its elapsed time; an old job's result no longer replaces this page's "asked"; Check for updates answers beside its button, not in the red line; replacing the keys asks in the page's language. The lists that ask the node or the coordinator (trash, files, machines, devices, withdrawing one) and signing out say "One moment…" on their own line before the request and hold their card's buttons until it answers; a window that may be behind the browser is said to be in the taskbar or the Dock. Sabotaged (each one undone): red. |
+| **`red_team_what_a_settings_control_did_is_said_where_the_person_looks`** | Five places where a control was silent now answer: the jump to the USB copy opens its closed group first; the USB copy's step shows its elapsed time; an old job's result no longer replaces this page's "asked"; Check for updates answers beside its button, not in the red line; replacing the keys asks in the page's language. This machine's location choice is shown from its configuration before the list arrives. The lists that ask the node or the coordinator (trash, positions, files, machines, devices, withdrawing one) and signing out say "One moment…" on their own line before the request and hold their card's buttons until it answers; a window that may be behind the browser is said to be in the taskbar or the Dock. Sabotaged (each one undone): red. |
 | `settings_is_one_column_of_cards_with_the_usb_copy_shown` | With the steps' list hidden, `main` spans the whole grid (Settings fell into the list's 260 px column on a 1440 px screen); every Settings heading is in a card of its own; the `#st-usb` section "Copy this account to a USB key" is shown (not `hidden`) and says that whoever opens the key with its passphrase IS the account. Sabotaged (the grid rule removed): red. |
 | **`red_team_the_usb_copy_answers_only_the_page_s_key_and_only_in_settings`** | GET and POST `/api/keys`, GET and POST `/api/copy-to-key` with no token or a wrong one are 403 and name no drive, and no copy is started; on the setup page all four are 404. Sabotaged with `scripts/sabotage.py` (the token check forced off; the Settings guard dropped from `/api/copy-to-key`, then from `/api/keys`): red each time. |
 | `a_key_without_room_or_already_holding_an_account_does_not_fit_and_says_why` | `/api/keys` with five stand-in drives on a real account: a roomy exFAT key fits; a FAT32 key with 512 bytes free does not (`why: room`, a reason with the free room, the FAT32 warning), before the programs are measured (the guess) and after (the stand-in's 1 KiB) -- a 1 MiB key passed or failed on which came first, red on ARM on 2026-10-29; a key holding an account does not (`why: account`); an NTFS key fits with the Mac warning; the account's own home does not (`why: inside`); the sizes and `copying` are in the reply. POST `/api/keys` (Another folder…) gives the same row for a chosen path, and `why: path` for a relative one. Sabotaged (the account check off; the room check off; the 1 MiB key back, red at the measured read every run): red. |
@@ -2292,7 +2292,7 @@ swapping the same two files back and forth.
 | `smallest_first_keeps_the_most_files_and_oldest_first_keeps_the_archive` | Same account, same budget, three orders, three different answers — which is the point. A device that ignored the setting would give the same answer to all three. |
 | `an_empty_choice_asks_for_nothing` | No work invented from an empty listing. |
 
-# `itsanas-node` — a node on disk (240)
+# `itsanas-node` — a node on disk (243)
 
 `src/`. Keystore, configuration, and the one sync round that honours what a
 device was told to keep. It lived inside the command-line binary until the
@@ -2610,7 +2610,7 @@ contradicted; and what goes beyond what proof earns comes out of one share,
 | **`red_team_a_sibling_presenting_here_joins_the_roster_and_a_stranger_does_not`** | A machine only ever pushed to learns its siblings from the claims they present; another account's device presenting here joins nothing. |
 | **`red_team_only_a_confirmed_device_of_the_account_speaks_for_it`** | The `MayEvict` gate: only a confirmed device of the account speaks for it. |
 
-## `keeping` — a round on a device short of room (4)
+## `keeping` — a round on a device short of room (7)
 
 `src/keeping.rs`. Where the choice, the catalogue and a real socket meet. Both
 tests were confirmed by sabotage: removing the release, and removing the notice
@@ -2621,6 +2621,9 @@ to the peer, each turns the matching test red.
 | **`a_full_device_makes_room_for_a_better_ranked_file`** | The property that separates a budget from a ratchet. The first version filled up once and from then on nothing new could arrive, because nothing old could leave — measured on the trial device, told to keep 200 KiB and holding 907 KiB with no path back down. |
 | **`releasing_content_withdraws_this_device_from_the_peers_ledger`** | A device that lets go of content and does not say so becomes a liar, and the lie inflates the one number somebody consults before believing their data is safe. The audit would find it eventually: sixteen chunks per peer per round, which on a million-chunk account is most of a year. |
 | **`red_team_a_forged_chain_does_not_stop_a_budgeted_round`** | §8 2c, the phone's door. A budgeted round lists the account from its vault and fetches what it chose; a stranger's segment the host kept lands in that vault, and both the listing and the fetch failed on it, so every budgeted round errored for good and the phone fetched nothing again. Now the chosen file arrives and the round names the refused device. Sabotaged (the catalogue walk strict again; `fetch_only` back on one `apply_replaying`): red both times. Not proven here: the switch to `refresh_tolerant`, which no honest test server can reach (see `red_team_a_host_serving_a_forged_segment_loses_that_chain_not_the_call`). |
+| **`red_team_a_file_let_go_does_not_come_back_from_this_machines_own_vault`** | The loop of 2026-12-03: a machine told to keep 3 GiB let go of 399 files at each round, and its own vault, where peers had pushed them, gave them back before the next. Two further drains and rounds now move nothing, an empty file included; the files stay in the listing, and come back when the limit is lifted. Sabotage plan `scripts/sabotage/keeping.json`. |
+| **`red_team_a_file_freed_here_stays_freed_across_rounds`** | A file freed by hand came back from the vault or from the next peer and was freed again. With a limit or without one, neither brings it back, and a round under a limit lets go of one whose copies were not proved when it was freed. |
+| `a_kept_file_follows_its_edits_under_a_limit` | A round with a limit asked only for the files that were absent, so an edit of one it holds waited for a push. It now arrives from a peer and from the vault. |
 | `a_machine_with_room_takes_the_ordinary_path` | A laptop chooses nothing and takes the whole account, exactly as before the selective path existed. |
 
 ## `pledges` — what the other nodes on this disk promised, and whether its vault still takes a write (16)
@@ -3095,7 +3098,7 @@ destructive if wrong.
 
 ---
 
-# `itsanas-folder` — integration tests (29)
+# `itsanas-folder` — integration tests (30)
 
 | Test | What it proves |
 | --- | --- |
@@ -3105,6 +3108,7 @@ destructive if wrong.
 | **`red_team_a_file_deleted_from_the_folder_waits_in_the_trash_and_comes_back`** | A file deleted from the synced folder goes to the trash with no tombstone, is not written back by the next pass, and is written back once restored. Sabotaged (written at once): red. |
 | **`red_team_a_file_put_back_by_hand_leaves_the_trash`** | A trashed file put back on disk by hand leaves the trash and its new bytes reach the account as an edit, not a conflict. Sabotaged (no `take_out`): red. |
 | **`red_team_a_freed_file_is_never_trashed_nor_deleted_and_comes_back`** | `itsanas free` takes a file's copy off this folder and nothing else: later passes neither trash nor delete it, an edit made elsewhere leaves it freed, and `--keep` brings back the account's latest version. Sabotaged (the ledger entry kept, so the next pass reads a delete): red. |
+| **`red_team_a_file_let_go_for_the_limit_is_not_reported_as_deleted`** | A file that left for the limit was logged as "deleted elsewhere", as if the account had lost it. It is now said to be let go, with the account keeping it, and counts as no delete. Sabotage: report every file gone from the store as a delete. |
 | **`red_team_an_edit_not_yet_synced_is_not_freed`** | A file whose copy here differs from the account's is not freed, and stays on disk as edited. Sabotaged (no comparison): red. |
 | **`red_team_a_moved_file_does_not_leave_its_old_name_in_the_trash`** | A rename on disk is reported as one, and its old name is removed from the store at once rather than filling the trash. Sabotaged (no removal loop): red. |
 | **`an_imported_file_is_announced_to_peers_not_just_stored_locally`** | A real bug found by running two daemons: the reconciler wrote to the store but never sealed a log segment, so files looked synced on the machine that had them and existed nowhere else. |

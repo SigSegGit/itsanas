@@ -11,7 +11,8 @@
     "a_disk_action_says_it_is_working",
     "the_usb_copy_and_the_portable_copy_are_in_one_group",
     "the_iphone_tests_open_groups",
-    "red_team_what_a_settings_control_did"
+    "red_team_what_a_settings_control_did",
+    "red_team_a_position_is_given_through_the_page"
   ],
   "defences": {
     "drives: a group renamed under the iPhone's tests": {
@@ -68,6 +69,21 @@
       "file": "crates/itsanas-cli/src/setup/web/app/settings.js",
       "live": "window.confirm(t('Replace the keys",
       "dead": "window.confirm(N('Replace the keys"
+    },
+    "places: the choice waits for the list": {
+      "file": "crates/itsanas-cli/src/setup/web/app/settings.js",
+      "live": "    $('st-places-choice').value = settings.locate;\n",
+      "dead": ""
+    },
+    "places: the wait is not said": {
+      "file": "crates/itsanas-cli/src/setup/web/app/places.js",
+      "live": "const done = busy(line);",
+      "dead": "const done = function () {};"
+    },
+    "places: the page is told another choice": {
+      "file": "crates/itsanas-cli/src/setup/web/state.rs",
+      "live": ".map_or_else(Default::default, |c| c.locate)",
+      "dead": ".map_or_else(Default::default, |_| itsanas_node::config::Locate::Off)"
     }
   }
 }

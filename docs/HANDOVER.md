@@ -25,20 +25,20 @@ done §8 items and steps and the resolved §9 and §10 entries are in
 [HANDOVER-ARCHIVE.md](HANDOVER-ARCHIVE.md), "Moved from HANDOVER.md on 2026-11-27", verbatim:
 history, not instructions.
 
-- **Last done (2026-12-02, in 0.1.24 too):** §8 22 (a) and (b): the availability a host declares,
+- **Last done (2026-12-03, not released yet):** a machine with a limit (`keep`) took back from its
+  own vault what each round let go of, for ever; `keeping::drain` follows the limit now, freed files
+  stay freed, and the log no longer calls a file let go "deleted elsewhere". Settings shows this
+  machine's location choice at once, and says it works while the machines' list is read.
+  Open lead: a host's refusal nobody named reads "a segment that does not verify" for chunks too.
+- **Before (2026-12-02, in 0.1.24 too):** §8 22 (a) and (b): the availability a host declares,
   the coordinator's own unpredictable probes of it (coordinator protocol 3), and where an account's
   copies go (`copies_where`, six bands of time zones). Red-teamed: the probe's handshake now has a
   limit, and one machine is one address whatever its ports. A coordinator still on protocol 2
   measures nothing until it is updated. Phones: several folders, listed in Settings (§8 9 a).
-- **Last done (2026-12-02):** 0.1.24 prepared (#480 to #482 and the pull request after them).
-  One button brings every portable copy on the drives plugged in to this version, and a drive
-  offers it itself (`portable/refresh.rs`); the portable window says `UP TO DATE` and sends the
-  last changes on Ctrl-C; slow controls in Settings say they work. The fleet was red on the VM's
-  coordinator only: it runs in another compose project than `update.sh` used. The VM keeps the old
-  `update.sh` until it is copied there once (`scripts/fleet/setup.sh`), then 0.1.24 reaches it.
 - **Before:** an email address for the account (§8 21, coordinator protocol 2): HANDOVER-ARCHIVE.md.
 - **Last passes:** a whole-repository red team (eight lenses, each finding checked by a
   skeptic: 43 confirmed) and a Rodin consultation, 2026-11-27; their fixes are the PRs after #468.
+  The diff of the `keep` loop, 2026-12-03: one regression, fixed in it.
   The `itsanas` skill (`.claude/skills/itsanas/SKILL.md` §3) says when the next ones run.
 - **In flight:** NEXT, Nicolas's hand test with a partner's Mac (8.0c). `scripts/kit-day.sh`,
   started on every machine of the day at once (`--away` on the one away from home), runs B, O and

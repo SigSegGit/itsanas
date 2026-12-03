@@ -360,6 +360,7 @@ pub fn pull_scoped(
         let source = RemoteChunks {
             client: RefCell::new(client),
             served: RefCell::new(Vec::new()),
+            freed: itsanas_store::freed::list(store.root()),
         };
         let outcome = apply_per_chain(store, &fetched, &source, &mut refused, Replay::OthersOnly);
         let served = kept(store, source.served.into_inner());
@@ -417,7 +418,32 @@ pub fn pull_scoped(
 ///
 /// Chunks come from the vault, not the network: a peer that pushed a segment
 /// pushed the chunks with it, so nothing here needs anyone to be online.
+///
+/// Files freed here stay freed. A device with a limit calls
+/// [`drain_vault_without`] instead.
+///
+/// # Errors
+///
+/// If the vault cannot be read, or the store cannot be written.
 pub fn drain_vault(store: &Store, vault: &Vault) -> Result<SyncReport> {
+    drain_vault_without(store, vault, &itsanas_store::freed::list(store.root()))
+}
+
+/// [`drain_vault`], leaving the files of `left` that are not here where they
+/// are.
+///
+/// A file this device let go of is still in its vault when a peer pushed it
+/// there. Drained without this, it came back before the next round, which let
+/// it go again: the same files in and out of the folder for ever.
+///
+/// # Errors
+///
+/// If the vault cannot be read, or the store cannot be written.
+pub fn drain_vault_without(
+    store: &Store,
+    vault: &Vault,
+    left: &BTreeSet<String>,
+) -> Result<SyncReport> {
     let owner = store.owner();
     let mine = store.device_id();
 
@@ -440,7 +466,7 @@ pub fn drain_vault(store: &Store, vault: &Vault) -> Result<SyncReport> {
 
     // Per chain, as `pull_scoped`: anyone with a device key can push a forged
     // segment here, and as one batch it failed every drain for good.
-    let source = VaultChunks { vault, owner };
+    let source = VaultChunks { vault, owner, left };
     let mut refused = BTreeSet::new();
     let mut report = apply_per_chain(store, &segments, &source, &mut refused, Replay::OthersOnly)
         .map_err(|error| NetError::Refused(error.to_string()))?;
@@ -453,9 +479,14 @@ pub fn drain_vault(store: &Store, vault: &Vault) -> Result<SyncReport> {
 struct VaultChunks<'a> {
     vault: &'a Vault,
     owner: UserId,
+    left: &'a BTreeSet<String>,
 }
 
 impl ChunkSource for VaultChunks<'_> {
+    fn leaves_out(&self, path: &str) -> bool {
+        self.left.contains(path)
+    }
+
     fn fetch(&self, owner: UserId, address: &ChunkId) -> itsanas_sync::Result<Option<Vec<u8>>> {
         if owner != self.owner {
             return Ok(None);

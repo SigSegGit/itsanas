@@ -22,6 +22,7 @@
 //! which costs nothing to track and is correct after a crash.
 
 use std::cell::RefCell;
+use std::collections::BTreeSet;
 
 use itsanas_crypto::{ChunkId, UserId};
 use itsanas_store::{Store, Vault};
@@ -170,9 +171,15 @@ struct RemoteChunks<'a> {
     /// unreplicated, and `under_replicated` calls the entire store critical,
     /// on the one day a user most needs to be told the truth.
     served: RefCell<Vec<ChunkId>>,
+    /// Files freed here: absent on purpose, and not to be brought back.
+    freed: BTreeSet<String>,
 }
 
 impl ChunkSource for RemoteChunks<'_> {
+    fn leaves_out(&self, path: &str) -> bool {
+        self.freed.contains(path)
+    }
+
     fn fetch(&self, owner: UserId, address: &ChunkId) -> itsanas_sync::Result<Option<Vec<u8>>> {
         let fetched = self
             .client
@@ -277,7 +284,7 @@ mod sweep;
 pub use audit::{AuditReport, CHALLENGES_PER_ROUND, audit};
 pub use fetching::{fetch_only, fetch_only_noting, fetch_version};
 pub use host_for::{HostReport, host_for, host_for_bounded};
-pub use pulling::{drain_vault, pull, pull_scoped, refresh, refresh_tolerant};
+pub use pulling::{drain_vault, drain_vault_without, pull, pull_scoped, refresh, refresh_tolerant};
 pub use pushing::{push, push_placed, push_scoped};
 pub use repair::{REPAIR_FETCH_PER_ROUND, REPAIR_SCAN_PER_ROUND, RepairReport, repair};
 pub use sweep::FULL_RETRY;

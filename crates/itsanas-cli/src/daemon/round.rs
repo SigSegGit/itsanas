@@ -500,7 +500,12 @@ fn note_for_the_window(
     let ours = node.store.members();
     if ours.is_ok_and(|members| members.contains(&answered)) {
         local(node).carried().machine(
-            report.is_some_and(|report| crate::carried::whole(wire, report)),
+            // A copy with a limit has not everything while the limit leaves a
+            // file out; one freed by hand is missed by nobody.
+            report.is_some_and(|report| {
+                crate::carried::whole(wire, report)
+                    && (report.pull.left_out == 0 || node.config.keeping().is_everything())
+            }),
             report.map_or(0, |r| r.pull.refused_chains + r.pull.unrostered_chains),
         );
     }

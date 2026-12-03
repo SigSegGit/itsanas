@@ -89,7 +89,14 @@
   }
   async function places(form) {
     const line = $('st-places-said');
-    line.textContent = '';
-    try { showPlaces(form ? await api('POST', '/api/places', form) : await api('GET', '/api/places')); } catch (e) { line.textContent = e.message; return; }
+    const choice = $('st-places-choice');
+    // The service stops and starts again around the answer: seconds, in which
+    // an unsaid wait read as "no machine" and as a choice that was not kept.
+    const done = busy(line);
+    choice.disabled = true;
+    let reply;
+    try { reply = form ? await api('POST', '/api/places', form) : await api('GET', '/api/places'); } catch (e) { done(); line.textContent = e.message; return; } finally { choice.disabled = false; }
+    done();
+    showPlaces(reply);
     if (form && !line.textContent) { line.textContent = t('Saved.'); }
   }

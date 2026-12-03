@@ -1,0 +1,53 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-node",
+    "-p",
+    "itsanas-folder",
+    "--lib",
+    "--test",
+    "folder",
+    "--",
+    "keeping::",
+    "let_go"
+  ],
+  "defences": {
+    "the drain of the vault follows the limit": {
+      "file": "crates/itsanas-node/src/keeping.rs",
+      "live": "if keeping.is_everything() {\n        return Ok(session::drain_vault(store, vault)?);",
+      "dead": "if true {\n        return Ok(session::drain_vault(store, vault)?);"
+    },
+    "a round takes in no empty file the limit leaves out": {
+      "file": "crates/itsanas-net/src/session/fetching.rs",
+      "live": "        self.left.contains(path)",
+      "dead": "        false && self.left.contains(path)"
+    },
+    "a file freed by hand is left out of a limit's choice": {
+      "file": "crates/itsanas-node/src/keeping.rs",
+      "live": "let mut left = itsanas_store::freed::list(store.root());",
+      "dead": "let mut left = BTreeSet::<String>::new();"
+    },
+    "a file freed by hand is not pulled back from a peer": {
+      "file": "crates/itsanas-net/src/session.rs",
+      "live": "        self.freed.contains(path)",
+      "dead": "        false && self.freed.contains(path)"
+    },
+    "a kept file follows its edits": {
+      "file": "crates/itsanas-node/src/keeping.rs",
+      "live": "let wanted = itsanas_store::chunks_for_all(store, vault, &chosen.kept)?;",
+      "dead": "let absent: BTreeSet<String> = chosen.to_fetch.iter().cloned().collect();\n    let wanted = itsanas_store::chunks_for_all(store, vault, &absent)?;"
+    },
+    "a file let go is not called deleted": {
+      "file": "crates/itsanas-folder/src/lib.rs",
+      "live": "if store.tombstone(path)?.is_none() {",
+      "dead": "if false {"
+    },
+    "a file freed before its copies were proved is let go later": {
+      "file": "crates/itsanas-node/src/keeping.rs",
+      "live": "            .chain(still_here)\n",
+      "dead": "            .chain(still_here.take(0))\n"
+    }
+  }
+}

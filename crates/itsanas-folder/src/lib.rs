@@ -319,6 +319,12 @@ impl Folder {
             Decision::DeleteFromDisk => {
                 self.delete_from_disk(&real)?;
                 store.clear_local_state(path)?;
+                // A delete leaves a trace in the store; a file let go of
+                // ([`Store::release`]) leaves none, and is nobody's delete.
+                if store.tombstone(path)?.is_none() {
+                    report.let_go.push(path.to_owned());
+                    return Ok(());
+                }
                 report.deleted_from_disk.push(path.to_owned());
                 if let Some(hash) = ledger_hash {
                     contents.gone_elsewhere.push((path.to_owned(), hash));
