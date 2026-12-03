@@ -89,12 +89,16 @@ pub fn refresh_old_pledges(node: &Node, now: std::time::SystemTime) {
     }
 }
 
-/// What a phone's `put` answers, for every phone shell.
+/// What a phone's `put` answers, for every phone shell. The name is the one the
+/// file had in whatever application it came from, and goes in as every machine
+/// can hold it.
 pub fn put_file(node: &Node, path: &str, source: &str) -> Answer {
-    let entry = write_file(node, path, source)?;
+    let path = itsanas_store::path::holdable(path);
+    let entry = write_file(node, &path, source)?;
     node.store.flush_segment()?;
 
     Ok(serde_json::json!({
+        "path": path,
         "bytes": entry.size,
         "chunks": entry.chunks.len(),
     })

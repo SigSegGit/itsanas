@@ -30,8 +30,11 @@ import org.json.JSONObject
  * (`deletion.rs`), set per machine in Settings, Trash (HANDOVER §8 13).
  */
 object Trash {
-    /** `kind`: shared (the account's trash), here, waiting (to confirm), protected. */
-    class Row(val path: String, val daysLeft: Long?, val kind: String = "here")
+    /**
+     * `kind`: shared (the account's trash), here, waiting (to confirm), protected.
+     * `onPhone`: where a file that left its folder was, under its own name.
+     */
+    class Row(val path: String, val daysLeft: Long?, val kind: String = "here", val onPhone: String = "")
 
     /** This phone's rules, as the last answer said them; protective until then. */
     class Rules(val mode: String, val days: Long, val askAuth: Boolean, val confirm: Boolean)
@@ -81,7 +84,9 @@ object Trash {
             val row = trashed.getJSONObject(index)
             val kind = row.optString("kind", "here")
             Row(row.getString("path"), (row.getLong("due") - now) / (24 * 60 * 60), kind)
-        } + List(left.length()) { index -> Row(left.getString(index), null) }
+        } + List(left.length()) { index ->
+            Row(left.getString(index), null, onPhone = answer.getJSONArray("left_on_phone").getString(index))
+        }
     }
 }
 
@@ -156,7 +161,7 @@ fun TrashDialog(onClose: () -> Unit, onChanged: suspend () -> Unit, complain: (S
                                 {
                                     act {
                                         try {
-                                            PhoneFolder.restore(context, row.path)
+                                            PhoneFolder.restore(context, row.path, row.onPhone)
                                         } catch (refused: SecurityException) {
                                             complain(context.getString(R.string.trash_folder_not_writable))
                                             return@act

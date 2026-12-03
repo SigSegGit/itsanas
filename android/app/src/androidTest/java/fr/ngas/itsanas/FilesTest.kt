@@ -173,6 +173,15 @@ class FilesTest {
         )
         PhoneFolder.stop(context, tree("Cloud").toString())
 
+        // Names Android allows and Windows does not, and a file that cannot be read.
+        val camera = File(E2e.context.cacheDir, "e2e-tree/Camera")
+        listOf("invoice.", "z.jpg", "zz.jpg", ".unread-z.jpg").forEach { File(camera, it).writeText(it) }
+        val partly = runCatching { runBlocking { PhoneFolder.sync(context) } }.exceptionOrNull()
+        assertTrue("a file that could not be read went unsaid: $partly", partly?.message.orEmpty().contains("Camera/z.jpg"))
+        assertTrue("a file whose name ends with a dot is not in the account", Native.list().contains("Phone/Camera/invoice ("))
+        assertTrue("one unread file kept the others out of the account", Native.list().contains("Phone/Camera/zz.jpg"))
+        File(camera, ".unread-z.jpg").delete()
+
         // One whose provider is gone, as a card taken out is.
         choose(context, android.provider.DocumentsContract.buildTreeDocumentUri("no.such.provider", "x"))
         val failed = runCatching { runBlocking { PhoneFolder.sync(context) } }.exceptionOrNull()

@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-02 — 1934 test functions across 49 binaries, 22 of them
-`#[ignore]`d, plus 2 doctests. 794 are red-team tests.**
+**Last updated: 2026-12-02 — 1938 test functions across 49 binaries, 22 of them
+`#[ignore]`d, plus 2 doctests. 798 are red-team tests.**
 
-**1818 of the 1934 tests have an entry of their own on this page** — an *entry*,
+**1822 of the 1938 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -158,7 +158,7 @@ guarantee and is not one.
 | `itsanas-wire` unit | 17 |
 | `itsanas-tls` unit | 27 |
 | `itsanas-tls` handshake (`tests/handshake.rs`) | 5 |
-| `itsanas-store` unit | 241 |
+| `itsanas-store` unit | 243 |
 | `itsanas-store` keyed chunking (`tests/keyed_chunking.rs`) | 3 |
 | `itsanas-store` integration (`tests/store/main.rs`) | 53 (1 `#[ignore]`d) |
 | `itsanas-store` packs (`tests/packs.rs`) | 3 |
@@ -182,8 +182,8 @@ guarantee and is not one.
 | `itsanas-folder` integration (`tests/folder.rs`) | 29 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 8 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 440 |
-| `itsanas-android` unit | 26 |
+| `itsanas-cli` unit | 441 |
+| `itsanas-android` unit | 27 |
 | `itsanas-ios` unit | 23 |
 | `itsanas-drive` unit | 23 |
 | `itsanas-node` unit | 215 |
@@ -227,8 +227,8 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `placement-audit` | where copies go, audits, reliability, release | 53 |
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
 | `peers-sync` | two nodes over sockets, logs and convergence | 59 |
-| `local-store` | the index, packs, folders, the virtual drive, crash | 79 |
-| `local-control` | setup, secrets, the control socket, the daemon, updates | 262 |
+| `local-store` | the index, packs, folders, the virtual drive, crash | 81 |
+| `local-control` | setup, secrets, the control socket, the daemon, updates | 264 |
 
 Every automated test in ITSaNAS is listed here with the property it establishes.
 The rule this project holds itself to: **if you cannot state in one sentence
@@ -477,7 +477,7 @@ These protect the test data itself. See [TEST-USERS.md](TEST-USERS.md).
 
 ---
 
-# `itsanas-store` — unit tests (199, plus the 42 vault tests below)
+# `itsanas-store` — unit tests (201, plus the 42 vault tests below)
 
 | **`red_team_what_the_store_writes_to_disk_keeps_its_bytes`** | One sample of each type the store writes to its index, its segments and its protected list (`FileEntry`, `Tombstone`, `LogEntry`, `SegmentEnvelope`, `SegmentBody`, `LocalState`, `Reliability`, `Uptime`, the protected map), folded and pinned one row per type and format (`disk_bytes.rs`, §8 17): a format that moves without a reader for the old one is a node that cannot open what it wrote. Sabotaged (two fields of `Reliability` swapped): red. |
 | **`red_team_a_holder_silent_past_the_window_stops_counting_as_a_copy`** | The ledger was optimistic in the one direction that loses data. Repair drained `under_replicated`, which counted **every holder record whatever its age** — so a machine that died six months ago still counted as one of your three copies and repair never fired. The only thing that withdraws those records is a *failed audit*, which needs that machine to answer; a dead one never does. The account believed it had three copies, had one, and nothing said otherwise. |
@@ -674,7 +674,7 @@ something nobody looked at, and disagreeing for a reason that is not data.
 | **`red_team_a_chain_ending_at_the_last_sequence_is_refused_not_panicking`** | `validate_chain` returns an error, without panicking, for a validly signed segment whose last sequence is `u64::MAX`: the next-sequence check no longer overflows. |
 | **`red_team_a_signed_segment_ending_before_it_starts_is_refused`** | `verify_signature`, which `put_segment` runs before storing, rejects a validly signed envelope whose last sequence is lower than its first, so a host does not store such a segment. |
 
-## `path` — logical path validation (10)
+## `path` — logical path validation (12)
 
 Paths arrive from a peer's operation log, so they are attacker-controlled the
 moment the sync engine starts materialising files.
@@ -688,6 +688,8 @@ moment the sync engine starts materialising files.
 | **`windows_device_names_are_rejected`** | The Pi will happily create `com1.txt`; the laptop must never try to open a serial port. Includes negative cases (`console.txt`, `com10`) so the rule is not over-broad. |
 | **`trailing_spaces_and_dots_are_rejected`** | Windows silently strips these, so `evil.txt ` and `evil.txt` would collide on one device and not another. |
 | `control_characters_are_rejected` | NUL, newline, carriage return and tab refused. |
+| **`red_team_a_name_windows_cannot_hold_gets_one_every_machine_can`** | A trailing dot or space, a device name, a control character or too long a name, as a phone's applications write them: `holdable` gives each a name the store takes, the same every time, its own for each of sixteen files that differ by little, two of them too deep for the store, its extension kept. Sabotaged (no code in the name): red. |
+| **`red_team_only_a_name_is_made_holdable_never_a_way_out`** | `..`, an absolute path, an empty part and a backslash come out as they went in and stay refused; a name the store takes already is not touched, so no file enters an account twice. |
 | `malformed_separators_are_rejected` | Empty, doubled and trailing separators refused. |
 | `oversized_paths_and_components_are_rejected` | Bounds enforced, so one log entry cannot make the index enormous. |
 | `ordinary_paths_are_accepted` | The rules are not so strict that normal filenames — including Unicode and dotfiles — break. |
@@ -1406,7 +1408,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 
 ---
 
-# `itsanas-cli` — unit tests (440)
+# `itsanas-cli` — unit tests (441)
 
 ## `email` — the `itsanas email` command (1)
 
@@ -1893,12 +1895,13 @@ MVP.md test L: the snapshot's first line carries `copies HAVE of WANT [since T]`
 | `a_deep_folder_names_its_whole_path` | A folder two levels down carries the path that opens it. |
 | `a_size_no_real_account_has_does_not_panic` | Sizes that overflow a sum saturate. |
 
-## `phone_folder` — which files of a phone's chosen folder enter the account (3)
+## `phone_folder` — which files of a phone's chosen folder enter the account (4)
 
 | Test | What it proves |
 |---|---|
 | **`red_team_a_folder_file_is_copied_once_and_again_when_it_changes`** | A new file is asked for, a recorded one is not, a changed size or date is, and the newest line of the record wins. |
 | **`red_team_a_folder_name_cannot_climb_or_slip_in_hidden`** | A name with `..`, an empty part, a backslash, a tab or a newline stays out, and so do dotted names such as a photo still being taken. |
+| **`red_team_a_file_the_account_renamed_goes_back_under_its_own_name`** | A file the account holds under another name is put back on the phone under the one it had there. Sabotaged (the account's name put back): red. |
 | `a_torn_line_in_the_record_is_not_a_file_seen` | A record cut mid-line reads as not seen, so the file is copied again and nothing is lost. |
 
 ## `phone` — a sibling learnt through a third, a withdrawal learnt the same way, a chain served short, a delete for good reaching the computer, even one that pledges nothing (6)
@@ -2730,7 +2733,7 @@ The defences are in `scripts/sabotage/places.json`.
 | `sizes_format_readably` / `formatting_never_panics_at_the_extremes` | Output is legible at every magnitude. |
 | **`a_quoted_price_parses_back_to_no_less_than_the_price`** | A refusal names the pledge that would make a request legal and the command that sets it. `format_size` floors to a tenth, so at 30/70 the price of 31 GiB (72.33 GiB) read "72.3 GiB" and pledging exactly that was refused again; and the suggested `--pledge 93.0 GiB` never parsed at all. The quote is now a whole unit rounded up, and this checks it reads back as no less at every remainder — and pins `73G`, the figure the documents use. |
 
-# `itsanas-android` — the JNI boundary (26)
+# `itsanas-android` — the JNI boundary (27)
 
 `src/lib.rs` (the entry points), `src/folder.rs`, `src/update.rs`, `src/tests.rs` and
 `src/tests/`. The only crate that relaxes the unsafe lint, and the only one whose
@@ -2765,6 +2768,7 @@ from a host over a real socket, and one of them opened.
 | **`red_team_a_phone_says_its_vault_takes_no_write`** | `status_of` says `vaultRefuses` once a pledged vault refuses the write probe. |
 | **`red_team_a_phone_says_it_has_reached_nobody`** | `silentFor` is null on a first look, which starts the wait, so a phone whose sync never runs still ages; a round with no machine starts it too, and two days later `status_of` says so. A round that reached a machine is recorded (asserted in the budget-of-nothing test). |
 | **`red_team_a_folder_file_reaches_the_account_and_only_then_counts_as_seen`** | A copy that failed is asked for again; a copy that worked is read back from the account at its `Phone/` path and not asked for again. |
+| **`red_team_a_document_named_with_a_last_dot_reaches_the_account`** | A batch of `invoice.`, a copy that is gone and an ordinary file: two go in and the third is named in the answer; `invoice.` reads back, is not asked for again, and once gone from the phone is offered under the name it had there. |
 | **`red_team_a_batch_of_photos_is_one_segment_not_one_each`** | Five photos imported in one batch add one segment to the chain, not five (issue 93), and the last of them reads back from the account. Sabotaged (`write_file` seals its own segment): red. |
 | **`red_team_a_file_put_back_under_a_trashed_path_leaves_the_trash`** | A file trashed, then written again under the same path, leaves the trash, so the old delay never deletes the new file. Sabotaged (no `take_out` in `write_file`): red. |
 | **`red_team_a_folder_listing_that_makes_no_sense_is_refused`** | Bad JSON, a non-list and a negative size are errors, never a folder with nothing new. |

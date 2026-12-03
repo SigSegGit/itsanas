@@ -125,7 +125,8 @@ object Native {
     external fun folderWanted(listing: String): String
     /**
      * Put copied files of the folder into the account, in one segment, and record
-     * them: `[{"file":{...},"source":"..."}]`.
+     * them: `[{"file":{...},"source":"..."}]`. Answers `{"imported":n,"refused":...}`,
+     * the first file left out or null.
      */
     external fun folderImport(batch: String): String
 

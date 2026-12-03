@@ -152,6 +152,16 @@
       "live": ".all(|part| !part.is_empty() && !part.starts_with('.'))",
       "dead": ".all(|part| !part.is_empty() && part != \"..\")"
     },
+    "folder: a file goes back under the account's name": {
+      "file": "crates/itsanas-cli/src/phone_folder.rs",
+      "live": "            Some(own) => own.clone(),",
+      "dead": "            Some(_) => path.clone(),"
+    },
+    "folder: a name Windows cannot hold goes in as it is": {
+      "file": "crates/itsanas-cli/src/phone_folder.rs",
+      "live": "itsanas_store::path::holdable(&format!(\"{IN_ACCOUNT}/{path}\"))",
+      "dead": "format!(\"{IN_ACCOUNT}/{path}\")"
+    },
     "devices: a full page is complete": {
       "file": "crates/itsanas-cli/src/devices.rs",
       "live": "rows < itsanas_coord::protocol::MAX_PEERS_RETURNED",

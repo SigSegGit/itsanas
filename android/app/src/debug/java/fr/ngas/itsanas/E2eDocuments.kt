@@ -10,6 +10,7 @@ import android.provider.DocumentsContract.Document
 import android.provider.DocumentsContract.Root
 import android.provider.DocumentsProvider
 import java.io.File
+import java.io.FileNotFoundException
 
 /**
  * A folder for the end-to-end test to choose, in debug builds only: the real walk of
@@ -48,8 +49,12 @@ class E2eDocuments : DocumentsProvider() {
         documentId: String,
         mode: String,
         signal: CancellationSignal?,
-    ): ParcelFileDescriptor =
-        ParcelFileDescriptor.open(File(base, documentId), ParcelFileDescriptor.MODE_READ_ONLY)
+    ): ParcelFileDescriptor {
+        val file = File(base, documentId)
+        // `.unread-a.jpg` beside `a.jpg`: one its provider lists and cannot open.
+        if (File(file.parentFile, ".unread-${file.name}").exists()) throw FileNotFoundException(documentId)
+        return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+    }
 
     private fun cursor(projection: Array<out String>?) = MatrixCursor(
         projection ?: arrayOf(

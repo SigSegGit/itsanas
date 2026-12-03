@@ -810,7 +810,8 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
       was not read whole; the line at the top of the Files screen is an option, off by default
       (Nicolas). Each has a name of its own in `Phone/`, kept when it is stopped; one that fails
       stops no other; removing the account forgets them. Android only: the iPhone's app has none.
-      **Left:** a real phone and its gallery; two phones of one account that both send a `Camera`
+      Since 0.1.25 a name Windows cannot hold enters under another (`path::holdable`).
+      **Left:** a real phone and its gallery; `invoice.` put back there keeps its dot (untested); two phones of one account that both send a `Camera`
       share `Phone/Camera`.
    b. 🟨 **Writing into the virtual drive** (`crates/itsanas-drive/src/writes.rs`). **Left:** no
       real Explorer or Office session has driven it, only a script against real ProjFS on the

@@ -40,11 +40,36 @@ pub struct FolderFile {
 }
 
 impl FolderFile {
-    /// Where this file goes in the account.
+    /// Where this file goes in the account: where it is on the phone, or under
+    /// a name every machine can hold when its own is not one.
     #[must_use]
     pub fn in_account(&self) -> String {
-        format!("{IN_ACCOUNT}/{}", self.path)
+        account_path(&self.path)
     }
+}
+
+fn account_path(path: &str) -> String {
+    itsanas_store::path::holdable(&format!("{IN_ACCOUNT}/{path}"))
+}
+
+/// What each of `account`'s paths is called on this phone, for a file put back
+/// where it was: its own name, not the one the account holds it under.
+#[must_use]
+pub fn on_phone(home: &Path, account: &[String]) -> Vec<String> {
+    let renamed: HashMap<String, String> = recorded(home)
+        .into_keys()
+        .map(|path| (account_path(&path), path))
+        .collect();
+    account
+        .iter()
+        .map(|path| match renamed.get(path) {
+            Some(own) => own.clone(),
+            None => path
+                .strip_prefix(&format!("{IN_ACCOUNT}/"))
+                .unwrap_or(path)
+                .to_owned(),
+        })
+        .collect()
 }
 
 /// Whether a listed name may enter the account. A document provider is another
@@ -164,6 +189,23 @@ mod tests {
                  lands, or half-taken photos sync to every machine"
             );
         }
+    }
+
+    /// Sabotage: put the account's name back on the phone.
+    #[test]
+    fn red_team_a_file_the_account_renamed_goes_back_under_its_own_name() {
+        let home = tempfile::tempdir().expect("temp dir");
+        let odd = file("Docs/report.", 1, 1);
+        assert_ne!(odd.in_account(), "Phone/Docs/report.");
+        imported(home.path(), &odd).expect("record");
+        assert_eq!(
+            super::on_phone(
+                home.path(),
+                &[odd.in_account(), "Phone/Docs/plain.txt".to_owned()]
+            ),
+            ["Docs/report.", "Docs/plain.txt"],
+            "a file put back on the phone is another file there"
+        );
     }
 
     #[test]
