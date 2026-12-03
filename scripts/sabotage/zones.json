@@ -1,0 +1,66 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-placement",
+    "-p",
+    "itsanas-net",
+    "-p",
+    "itsanas-node",
+    "-p",
+    "itsanas-cli",
+    "--lib",
+    "--test",
+    "placement",
+    "--",
+    "red_team_one_operators_machines",
+    "copies_asked_for_in_two_bands",
+    "a_copy_the_choice_is_kept_by",
+    "a_silent_unproven_or_absent_host",
+    "a_summer_clock_moves",
+    "a_choice_made_on_a_phone"
+  ],
+  "defences": {
+    "zones: one account counts as several places": {
+      "file": "crates/itsanas-placement/src/zone.rs",
+      "live": "            || held.account == host.account\n",
+      "dead": ""
+    },
+    "zones: one network counts as several places": {
+      "file": "crates/itsanas-placement/src/zone.rs",
+      "live": "            || (host.network.is_some() && held.network == host.network)\n",
+      "dead": ""
+    },
+    "zones: an unproven copy covers a band": {
+      "file": "crates/itsanas-placement/src/zone.rs",
+      "live": "filter(|held| !held.own && held.proven)",
+      "dead": "filter(|held| !held.own)"
+    },
+    "zones: the band asked for is dropped once the chunk is safe": {
+      "file": "crates/itsanas-net/src/placement.rs",
+      "live": "self.verdict.satisfied() && !self.band_missing",
+      "dead": "self.verdict.satisfied()"
+    },
+    "zones: a copy the choice is kept by may go": {
+      "file": "crates/itsanas-placement/src/zone.rs",
+      "live": "after < wanted && after < apart(holdings, bands).len()",
+      "dead": "after < wanted && after > apart(holdings, bands).len()"
+    },
+    "zones: the day's offset, not the standard one": {
+      "file": "crates/itsanas-node/src/config/copies.rs",
+      "live": "        .min()?;\n",
+      "dead": "        .next()?;\n"
+    },
+    "zones: a safe chunk waits for a host that is away": {
+      "file": "crates/itsanas-placement/src/zone.rs",
+      "live": "if ranked[at].recent && is_apart",
+      "dead": "if is_apart"
+    },
+    "copies: a phone's choice read by no other machine": {
+      "file": "crates/itsanas-cli/src/placing.rs",
+      "live": "        .ok()\n        .flatten()\n        .unwrap_or(Copies {",
+      "dead": "        .ok()\n        .and(None)\n        .unwrap_or(Copies {"
+    }
+  }
+}

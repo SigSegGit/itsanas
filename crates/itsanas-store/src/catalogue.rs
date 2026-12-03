@@ -161,6 +161,20 @@ pub fn reserved(store: &Store, vault: &Vault) -> Result<Vec<String>> {
         .collect())
 }
 
+/// Make `word` the account's only choice under `prefix`: an empty file whose
+/// path says it, and none of the others.
+pub(crate) fn choose(store: &Store, vault: &Vault, prefix: &str, word: &str) -> Result<()> {
+    for path in reserved(store, vault)?
+        .iter()
+        .filter(|path| path.starts_with(prefix))
+    {
+        remove_known(store, vault, path)?;
+    }
+    store.write_file(&format!("{prefix}{word}"), b"")?;
+    store.flush_segment()?;
+    Ok(())
+}
+
 fn catalogue_with_reserved(store: &Store, vault: &Vault) -> Result<Catalogue> {
     let owner = store.owner();
     let mine = store.device_id();

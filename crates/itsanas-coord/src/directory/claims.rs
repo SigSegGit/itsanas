@@ -96,6 +96,12 @@ impl Directory {
             }
         }
 
+        // A withdrawn machine is probed no more, and what it declared or
+        // answered is nobody's business after it.
+        if changed && signed.claim.revoked {
+            super::measure::forget(&txn, key.as_slice())?;
+        }
+
         if changed {
             // In the same transaction as the claim itself. Two writes that can
             // land separately are two tables that can disagree, and the one

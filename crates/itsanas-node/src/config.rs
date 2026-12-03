@@ -15,10 +15,12 @@ use std::path::PathBuf;
 use itsanas_coord::accounting::Split;
 use itsanas_policy::keeping::{Keeping, Order};
 
+mod copies;
 mod file;
 mod homes;
 mod values;
 
+pub use copies::ZoneChoice;
 pub use file::{PORTABLE_MARKER, parse_order};
 pub use homes::{
     default_home, instance_home, instance_home_in, node_homes, other_user_home, stranded_node,
@@ -228,6 +230,17 @@ pub struct Config {
     /// machine measured them: tried first, never the only ones
     /// (`host_availability = 99`). Any level but `cheapest` places by measure.
     pub host_tier: itsanas_placement::HostTier,
+    /// The availability this machine says it keeps, per mille, for the
+    /// coordinator to probe it more often (`declared_availability = 99`);
+    /// `None` declares nothing. A declaration is never a measure: only the
+    /// probes are.
+    pub declared_availability: Option<itsanas_placement::PerMille>,
+    /// Where this account's copies should be: anywhere, near this machine, or
+    /// in several bands of time zones (`copies_where = 2`). A preference, as
+    /// `host_tier` is; any choice but `anywhere` places by measure.
+    pub copies_where: itsanas_placement::CopiesWhere,
+    /// The band of time zones this machine says it is in (`zone = auto`).
+    pub zone: ZoneChoice,
     /// Hold the pledge on disk: a file the size of what is promised and not
     /// yet held, shrunk as chunks arrive ([`crate::pledges::reserve`]), so
     /// another program cannot take the space this machine promised. Off by
@@ -259,6 +272,9 @@ impl Default for Config {
             updates: Updates::default(),
             placement: PlacementMode::default(),
             host_tier: itsanas_placement::HostTier::Cheapest,
+            declared_availability: None,
+            copies_where: itsanas_placement::CopiesWhere::Anywhere,
+            zone: ZoneChoice::Auto,
             reserve: false,
         }
     }

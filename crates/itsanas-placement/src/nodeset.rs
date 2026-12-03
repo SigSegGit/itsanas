@@ -311,6 +311,8 @@ mod tests {
             ("tier.rs", include_str!("tier.rs")),
             ("roster.rs", include_str!("roster.rs")),
             ("release.rs", include_str!("release.rs")),
+            ("wilson.rs", include_str!("wilson.rs")),
+            ("zone.rs", include_str!("zone.rs")),
         ];
 
         for (name, source) in modules {

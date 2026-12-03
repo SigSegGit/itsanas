@@ -192,3 +192,105 @@ fn red_team_a_restarted_coordinator_still_refuses_a_spent_escrow_budget() {
         );
     });
 }
+
+/// A machine of `owner` offering space, enrolled straight into `directory`
+/// and announced at `address` by the wall clock the server reads.
+fn offering_host(directory: &Directory, owner: &UserKeys, keys: &DeviceKeys, address: &str) {
+    let now = unix_now();
+    directory
+        .register(
+            &Registration {
+                username: "host".to_owned(),
+                user: owner.public(),
+                issued_unix: now,
+            }
+            .sign(owner),
+            now,
+        )
+        .expect("register");
+    directory
+        .claim(
+            &NodeClaim {
+                owner: owner.user_id(),
+                device: keys.device_id(),
+                pledged_bytes: 1 << 30,
+                issued_unix: now,
+                revoked: false,
+            }
+            .sign(owner),
+            now,
+        )
+        .expect("claim");
+    directory
+        .announce(
+            &Presence {
+                device: keys.device_id(),
+                address: address.to_owned(),
+                at_unix: now,
+                head: 0,
+            }
+            .sign(keys),
+            now,
+        )
+        .expect("announce");
+}
+
+/// Answer every connection to `listener` as `keys` until `stop`.
+fn answer_as(listener: &std::net::TcpListener, keys: &DeviceKeys, stop: &AtomicBool) {
+    let identity = itsanas_tls::Identity::generate().expect("identity");
+    let config = identity.server_config().expect("config");
+    while !stop.load(Ordering::Relaxed) {
+        match listener.accept() {
+            Ok((stream, _)) => {
+                let _ = stream.set_nonblocking(false);
+                let _ = itsanas_tls::accept_within(
+                    &config,
+                    keys,
+                    stream,
+                    Duration::from_secs(5),
+                    Duration::from_secs(5),
+                );
+            }
+            Err(_) => std::thread::sleep(Duration::from_millis(10)),
+        }
+    }
+}
+
+/// The serving process probes a host nobody asked about, with the handshake
+/// that proves the device, and counts what answered: the loop is wired into
+/// what runs, not only into a test of one step. The host listens on this
+/// machine, so the directory is told to let probes dial loopback, which no
+/// coordinator built to run can be. Sabotage: no probe loop in
+/// `serve_admitting`.
+#[test]
+fn red_team_a_serving_coordinator_probes_a_host_nobody_asked_about() {
+    let server = CoordServer::bind("127.0.0.1:0")
+        .expect("bind")
+        .with_unasked_probes(Some(Duration::from_millis(20)));
+    with_server(&server, |_, directory| {
+        directory.dial_private(true);
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        listener.set_nonblocking(true).expect("non-blocking");
+        let address = listener.local_addr().expect("address").to_string();
+        offering_host(directory, &user(0x71), &device(0x71), &address);
+        let host = device(0x71).device_id();
+        let stop = AtomicBool::new(false);
+        let measure = std::thread::scope(|scope| {
+            scope.spawn(|| answer_as(&listener, &device(0x71), &stop));
+            let started = Instant::now();
+            let mut measure = itsanas_coord::directory::Measure::default();
+            while started.elapsed() < Duration::from_secs(20) && measure.seen < 2 {
+                std::thread::sleep(Duration::from_millis(50));
+                measure = directory
+                    .measure_of(host, itsanas_coord::service::today(unix_now()))
+                    .expect("measure");
+            }
+            stop.store(true, Ordering::Relaxed);
+            measure
+        });
+        assert!(
+            measure.seen >= 2 && measure.seen == measure.probes,
+            "a host answering every probe was measured at {measure:?}"
+        );
+    });
+}

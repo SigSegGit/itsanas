@@ -478,8 +478,8 @@
       </section>
       </details>
 
-      <details class="group" id="st-g-copies" data-feature="advanced">
-        <summary><span class="group-title">Copies of your files</span> <span class="group-help">How available the machines that keep them must be. The default suits most people.</span></summary>
+      <details class="group" id="st-g-copies">
+        <summary><span class="group-title">Copies of your files</span> <span class="group-help">Which machines keep them, and where, for every machine of the account. The defaults suit most people.</span></summary>
       <section class="card" aria-labelledby="st-h-copies">
         <h2 id="st-h-copies">Copies of your files</h2>
         <div class="field">
@@ -492,9 +492,30 @@
             <option value="99.9">99.9 % or more: never missed in four weeks</option>
             <option value="best">The best measured</option>
           </select></div>
-          <p class="help" id="st-copies-help">Measured by this machine, hour by hour, over four weeks. The hosts that meet the level are tried first; others still take copies when needed, so a strict level never leaves a file with too few.</p>
+          <p class="help" id="st-copies-help">Measured by your own machines, hour by hour, over four weeks. The hosts that meet the level are tried first; others still take copies when needed, so a strict level never leaves a file with too few.</p>
         </div>
-        <div class="controls"><button type="button" id="st-copies-save">Save for this machine</button></div>
+        <div class="field">
+          <label for="st-copies-where">Where they go</label>
+          <div class="controls"><select id="st-copies-where" aria-describedby="st-copies-where-help">
+            <option value="anywhere">Anywhere</option>
+            <option value="near">Near my machines first</option>
+            <option value="2">In at least 2 parts of the world</option>
+            <option value="3">In at least 3 parts of the world</option>
+          </select></div>
+          <p class="help" id="st-copies-where-help">The world is cut into six bands of time zones, and each machine says the one of its own clock. Several parts of the world may take one or two copies more. With no machine there, your files are kept as safe as before.</p>
+        </div>
+        <div class="field" data-feature="advanced">
+          <label for="st-copies-declared">How available this machine will be for others</label>
+          <div class="controls"><select id="st-copies-declared" aria-describedby="st-copies-declared-help">
+            <option value="off">Say nothing</option>
+            <option value="90">At least 90 %</option>
+            <option value="95">At least 95 %</option>
+            <option value="99">At least 99 %</option>
+            <option value="99.9">At least 99.9 %</option>
+          </select></div>
+          <p class="help" id="st-copies-declared-help">For a machine that offers space and stays on. Saying it makes the network check more often, at random times, whether this machine answers. Only what those checks find counts.</p>
+        </div>
+        <div class="controls"><button type="button" id="st-copies-save">Save</button></div>
         <p id="st-copies-said" class="said" role="status" aria-live="polite"></p>
       </section>
       </details>

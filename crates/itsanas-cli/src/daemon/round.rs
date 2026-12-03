@@ -160,9 +160,20 @@ pub(super) fn one_round(
         node.store.owner(),
         node.store.members().unwrap_or_default(),
     );
+    // What the coordinator says of the roster's hosts, asked only when a level
+    // or a place is chosen; one that cannot say leaves this node's own measure
+    // alone.
+    let copies = crate::placing::copies_chosen(node);
+    let reported =
+        |hosts: &[DeviceId]| itsanas_node::coordinator::measured(node, hosts).unwrap_or_default();
     crate::placing::begin_round(
         node.config.placement,
-        node.config.host_tier,
+        &crate::placing::HostChoice {
+            tier: copies.hosts,
+            copies_where: copies.place,
+            band: node.config.zone.band(),
+            reported: &reported,
+        },
         &node.store,
         own,
         &accounts,

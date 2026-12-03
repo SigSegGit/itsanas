@@ -25,16 +25,18 @@ done §8 items and steps and the resolved §9 and §10 entries are in
 [HANDOVER-ARCHIVE.md](HANDOVER-ARCHIVE.md), "Moved from HANDOVER.md on 2026-11-27", verbatim:
 history, not instructions.
 
+- **Last done (2026-12-02, in 0.1.24 too):** §8 22 (a) and (b): the availability a host declares,
+  the coordinator's own unpredictable probes of it (coordinator protocol 3), and where an account's
+  copies go (`copies_where`, six bands of time zones). Red-teamed: the probe's handshake now has a
+  limit, and one machine is one address whatever its ports. A coordinator still on protocol 2
+  measures nothing until it is updated. Phones: several folders, listed in Settings (§8 9 a).
 - **Last done (2026-12-02):** 0.1.24 prepared (#480 to #482 and the pull request after them).
   One button brings every portable copy on the drives plugged in to this version, and a drive
   offers it itself (`portable/refresh.rs`); the portable window says `UP TO DATE` and sends the
   last changes on Ctrl-C; slow controls in Settings say they work. The fleet was red on the VM's
   coordinator only: it runs in another compose project than `update.sh` used. The VM keeps the old
   `update.sh` until it is copied there once (`scripts/fleet/setup.sh`), then 0.1.24 reaches it.
-  A phone sends several folders, listed in Settings, with no banner by default (§8 9 a).
-- **Last done (2026-11-28 and before):** an email address for the account (§8 21, coordinator
-  protocol 2); the 37 red-team fixes and every source file under 1,000 lines (#471); the clean
-  base (#470); the iPhone's rename and versions (#468). Details: HANDOVER-ARCHIVE.md.
+- **Before:** an email address for the account (§8 21, coordinator protocol 2): HANDOVER-ARCHIVE.md.
 - **Last passes:** a whole-repository red team (eight lenses, each finding checked by a
   skeptic: 43 confirmed) and a Rodin consultation, 2026-11-27; their fixes are the PRs after #468.
   The `itsanas` skill (`.claude/skills/itsanas/SKILL.md` §3) says when the next ones run.
@@ -348,7 +350,7 @@ Each of these has a test that fails if it is:
 | Concurrent edits keep both, winner chosen by a deterministic total order | A rule two devices could disagree about makes them overwrite each other forever | `the_winner_is_the_same_whichever_side_asks` |
 | A concurrent delete loses to an edit | An unexpected file costs a second; a lost edit is unrecoverable | `a_delete_racing_an_edit_never_destroys_the_edit` |
 | The network never deletes data as a punishment | Total economic failure returns a member to a local backup, nothing worse | `only_default_permits_reclaiming_...` |
-| Availability anyone else reports never reaches placement; what this device measured does. Decided by Nicolas, 2026-10-14 (it replaced "availability affects entitlement, never placement") | The decision that risks data must not depend on a number an untrusted party produced; what this node saw of a host over its own sessions, on its own clock, is not that. The coordinator's `AvailabilityRecord` is never read | ECONOMICS.md §3; `hours_this_node_did_not_try_are_not_counted_against_a_device`; `unknown_availability_counts_as_unreachable`; `no_floating_point_is_involved` with `the_float_guard_lists_every_module_of_the_crate`; and `red_team_no_coordinator_crate_can_reach_the_roster_builder` (2026-10-19), which fails if a coordinator crate becomes a dependency of the roster builder |
+| Availability anyone else reports never reaches placement; what this device measured does. Decided by Nicolas, 2026-10-14 (it replaced "availability affects entitlement, never placement") | The decision that risks data must not depend on a number an untrusted party produced; what this node saw of a host over its own sessions, on its own clock, is not that. The coordinator's `AvailabilityRecord` is never read. Since §8 22 (e) the Wilson bound of the coordinator's own probes and the band a host says order the candidates for a member who chose, and may ask for a copy more; they never change `assess`, `want` or which copies count | ECONOMICS.md §3; `hours_this_node_did_not_try_are_not_counted_against_a_device`; `unknown_availability_counts_as_unreachable`; `no_floating_point_is_involved` with `the_float_guard_lists_every_module_of_the_crate`; and `red_team_no_coordinator_crate_can_reach_the_roster_builder` (2026-10-19), which fails if a coordinator crate becomes a dependency of the roster builder |
 | Placement only adds copies | The one way placement could lose data is by taking a copy away, so there is exactly one removal path (next two rows) and a satisfied chunk asks for nothing | `a_satisfied_chunk_wants_nobody`; `repair_never_plans_a_deletion` |
 | A `MayEvict` mark never deletes; it is honoured only for the same account, and an owner marks at most 4096 chunks a day | A mark is permission, used only when that account's own next store hits `ACCOUNT_FULL`; a stranger or another account must not be able to empty a host, and a clock set back must not buy a fresh day | `red_team_eviction_deletes_nothing_when_the_marks_cannot_cover_the_need`; `red_team_permission_to_evict_is_refused_from_another_account_a_stranger_and_with_no_bound`; `red_team_eviction_never_takes_another_owners_chunks`; `red_team_an_owner_marks_at_most_a_days_cap_even_with_its_clock_set_back`; `red_team_a_peer_speaking_protocol_9_is_never_asked_to_evict` |
 | A release (the owner letting a host go) needs an audit passed within `LIVE_FOR`, a margin of one account and a quarter of the miss goal beyond the target, and a margin that already counts the account's own devices | Releasing on a stale record, or letting two own devices each release "the" spare copy, ends below the target. The owner stops counting the copy at once, conservatively, and releases a (chunk, host) once per `CONFIRMED_FOR` | `red_team_release_needs_an_audit_passed_within_live_for`; `release_picks_the_lowest_ranked_holder_and_only_with_margin`; `red_team_concurrent_own_devices_never_release_below_the_goal`; `red_team_release_needs_a_local_copy_and_margin_and_happens_once_per_confirmed_window` |
@@ -633,16 +635,47 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
     measure. `red_team_a_level_for_the_hosts_sends_the_next_copy_to_one_that_meets_it`, plan
     `scripts/sabotage/host-tier.json`. Hourly bits over four weeks cannot tell 99.9 % from
     99.99 %: one missed hour is 99.85 %, so 99.9 is "never missed" and nothing finer is offered.
-    **Left:** (b) where the copies are: anywhere (default), near this account's machines, at
-    least two time zones, three different ones; a host's time-zone band is not known today and
-    needs a peer message (a protocol step); (c) the balance: what a stricter choice asks against
+    (e, first part) ✅ A declared level and probes the host cannot predict (coordinator protocol
+    3, `PROBE_VERSION`): `declared_availability = off|90|95|99|99.9` in the config, sent at each
+    hourly publication as `Request::Declare` and kept per device (a table of its own, erased with the
+    device or the account). The serving coordinator dials hosts on its own (`server/rounds.rs`):
+    gaps drawn from the OS random source around a 5 s mean, hosts picked at random among those
+    offering space, heard within the presence's time to live, at a public address, weighted
+    toward a higher declaration, each probe the `CheckMe` handshake that proves the device,
+    sharing its in-flight slots; at most 288 a day per device and per address. Counts per day
+    over 90 days (`probe_days`, one row per device, bounded). `Request::Measured` (128 devices
+    at most, any live device) answers declared, probes, seen and the Wilson lower bound at
+    95 % (`itsanas_placement::wilson_lower`, integers). A member's node with a level asks it
+    once a round for the roster's first 512 hosts; `HostTier` takes the coordinator's bound
+    where this node's history is too short and the better of the two otherwise. A declaration
+    alone meets no level; the bound only orders candidates, never `assess` or `want` (§6).
+    `red_team_a_host_answering_some_probes_is_measured_below_what_it_declared`,
+    `red_team_the_unasked_probes_keep_no_period_a_host_could_learn`, plans
+    `scripts/sabotage/avail-probes.json` and `avail-probes-serving.json`. A coordinator that
+    lies about its counts can move a host up a member's order (not past its goal): the
+    coordinator is trusted for this figure, the node only cuts a bound to what the counts
+    support. Redeploy the coordinator before a release built on protocol 3.
+    (b) ✅ Where the copies go: `copies_where = anywhere|near|2|3` and Settings → Copies of your
+    files (`itsanas_placement::CopiesWhere`). Six bands of time zones; a machine that offers space
+    says the one of its system's standard offset (`zone = auto|off|0..5`, read with `jiff`) in the
+    same `Declare`, and `Measured` answers it. A preference, never a fence: hosts that bring a new
+    band come first, and a chunk already safe asks for one copy more per band missing while a host
+    can bring it (`Evaluation::band_missing`, `settled`); the copy that keeps the choice is not
+    released. Bands count apart only with another account and another network. The band is the
+    machine's own word: somebody who travels or uses a VPN is not penalised (Nicolas, 2026-11-28).
+    `red_team_one_operators_machines_are_one_place_whatever_bands_they_say`, plan
+    `scripts/sabotage/zones.json`.
+    **Left:** (c) the balance: what a stricter choice asks against
     what this account gives, and offering more space when it is short; (d) saying in Settings
     how much of the account meets the level; (e) a long record per host (a year, probed every
     quarter-hour by the coordinator and a few machines, not only when the owner dials) for
     "99.99 %: never missed in a year, at least N probes", and a three-month level for a
-    newcomer: a change to what is written to disk, so a migration (§8 17). Zones (b) come from
-    a fixed list of six bands, sent as a number, cross-checked against latency and the hours a
-    host is on, and two copies are apart only with a different band, operator and network.
+    newcomer: a change to what is written to disk, so a migration (§8 17); (g) checking a
+    band against latency and the hours a host is on, as evidence only, never a penalty.
+    (f) showing a host's measured bound in Settings. ✅ The level and the place are the account's
+    (`itsanas_store::copies`, an empty file `.itsanas/copies/99+2`), chosen on any machine: a phone
+    sends only to the account's own machines, which place the copies, so a choice of its own would
+    have changed nothing. `a_choice_made_on_a_phone_is_the_one_a_computer_places_by`.
 
 21. 🟨 **An email address for the account** (asked by Nicolas, 2026-11-28: sign-up and recovery
     by mail, Mailjet). Built on coordinator protocol 2 (`EMAIL_VERSION`): `itsanas email set`,

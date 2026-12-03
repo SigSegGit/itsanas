@@ -8,6 +8,7 @@
 use itsanas_crypto::{DeviceKeys, MasterSecret, SecretBytes, UserKeys};
 use serde::Serialize;
 
+use super::measure::{DeclaredRecord, MEASURE_FORMAT, ProbeDay, ProbeRecord};
 use super::{Account, AvailabilityRecord, DepartureRecord, LodgedInvitation, UsageRecord};
 use crate::claim::{ClaimedPresence, Departure, NodeClaim, Presence};
 
@@ -25,6 +26,8 @@ const PINNED: &[(&str, u64)] = &[
     ("DepartureRecord", 17_748_005_916_057_684_242),
     ("AvailabilityRecord", 16_448_725_866_307_916_807),
     ("UsageRecord", 18_053_223_756_777_079_223),
+    ("DeclaredRecord", 7_537_807_660_089_964_332),
+    ("ProbeRecord", 14_074_909_390_548_152_099),
 ];
 
 #[test]
@@ -56,7 +59,7 @@ fn red_team_what_the_coordinator_writes_to_disk_keeps_its_bytes() {
         uses: 3,
     }
     .sign(&owner);
-    let found = [
+    let mut found = vec![
         (
             "Account",
             folded(&Account {
@@ -111,5 +114,31 @@ fn red_team_what_the_coordinator_writes_to_disk_keeps_its_bytes() {
             }),
         ),
     ];
+    found.extend(measure_rows());
     itsanas_testkit::check_pinned(&found, PINNED);
+}
+
+/// The rows of `measure`'s tables, folded.
+fn measure_rows() -> [(&'static str, u64); 2] {
+    [
+        (
+            "DeclaredRecord",
+            folded(&DeclaredRecord {
+                format: MEASURE_FORMAT,
+                level: 990,
+                band: Some(2),
+            }),
+        ),
+        (
+            "ProbeRecord",
+            folded(&ProbeRecord {
+                format: MEASURE_FORMAT,
+                days: vec![ProbeDay {
+                    day: 19_675,
+                    probes: 12,
+                    seen: 11,
+                }],
+            }),
+        ),
+    ]
 }

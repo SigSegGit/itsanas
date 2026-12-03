@@ -11,6 +11,8 @@ use super::{
     node_call, ok_json,
 };
 use crate::{failure::Failure, node::Node};
+use itsanas_placement::{CopiesWhere, HostTier, TIERS};
+use itsanas_store::copies::{self, Copies};
 
 /// What a shell without [`Features::phone_folders`] is told it lacks.
 const FOLDERS: &str = "folder sent by itself";
@@ -229,39 +231,66 @@ pub(super) fn hosting_save(ctx: &Context, request: &Request) -> Response {
     })
 }
 
-/// How available the hosts of this account's copies must be, and the levels
-/// offered: read from the file, so asking disturbs no running loop.
+/// How available the hosts of this account's copies must be and where, and
+/// what this machine says it keeps, with the choices offered: read from the file, so asking disturbs no running loop.
 pub(super) fn copies_values(ctx: &Context) -> Response {
-    match itsanas_node::config::Config::load(&Node::config_path(&ctx.home)) {
-        Ok(config) => ok_json(copies_json(&config)),
-        Err(error) => Response::refuse(409, &error.to_string()),
-    }
+    node_call(ctx, |node| Ok(copies_json(node)))
 }
 
-/// `hosts`, a level's word (`cheapest`, `90` … `best`), saved for this
-/// machine: the next round places by it.
+/// `hosts`, a level's word (`cheapest`, `90` … `best`), and `where`, a place's
+/// (`anywhere`, `near`, `2`, `3`), saved for the whole account; `declared`, a
+/// level or `off`, for this machine, which no phone is asked. The next round
+/// of each machine places by them. One not sent stays as it is.
 pub(super) fn copies_save(ctx: &Context, request: &Request) -> Response {
     let form = match json::parse_form(&request.body) {
         Ok(form) => form,
         Err(why) => return Response::refuse(400, &why),
     };
-    let Some(tier) = field(&form, "hosts").and_then(itsanas_placement::HostTier::parse) else {
-        return Response::refuse(400, "hosts is one of the levels offered");
-    };
+    let hosts = field(&form, "hosts").map(HostTier::parse);
+    let place = field(&form, "where").map(CopiesWhere::parse);
+    let declared = field(&form, "declared").map(HostTier::parse_declared);
+    if hosts == Some(None) || place == Some(None) || declared == Some(None) {
+        return Response::refuse(400, "that is not one of the choices offered");
+    }
+    if declared.is_some()
+        && let Some(refusal) = Features::refuse(
+            ctx.backends.features.advanced,
+            "availability to declare: a phone is not always on",
+        )
+    {
+        return refusal;
+    }
     node_call(ctx, |node| {
-        node.config.host_tier = tier;
-        node.save_config()?;
-        Ok(copies_json(&node.config))
+        let now = crate::placing::copies_chosen(node);
+        let next = Copies {
+            hosts: hosts.flatten().unwrap_or(now.hosts),
+            place: place.flatten().unwrap_or(now.place),
+        };
+        if next != now {
+            copies::set(&node.store, &node.vault, next)?;
+        }
+        if let Some(declared) = declared.flatten() {
+            node.config.declared_availability = declared;
+            node.save_config()?;
+        }
+        Ok(copies_json(node))
     })
 }
 
-fn copies_json(config: &itsanas_node::config::Config) -> String {
+fn copies_json(node: &Node) -> String {
+    let copies = crate::placing::copies_chosen(node);
     object(&[
-        ("hosts", quote(config.host_tier.name())),
+        ("hosts", quote(copies.hosts.name())),
+        ("where", quote(copies.place.name())),
         (
-            "choices",
-            array(itsanas_placement::TIERS.iter().map(|(_, word)| quote(word))),
+            "declared",
+            quote(
+                node.config
+                    .declared_availability
+                    .map_or("off", |level| HostTier::AtLeast(level).name()),
+            ),
         ),
+        ("choices", array(TIERS.iter().map(|(_, word)| quote(word)))),
     ])
 }
 

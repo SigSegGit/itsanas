@@ -27,12 +27,20 @@ use crate::directory::{Account, SignedRegistration};
 use crate::invitation::{Secret, SignedInvitation};
 
 /// The protocol version this build speaks.
-pub const COORD_VERSION: u16 = 2;
+pub const COORD_VERSION: u16 = 3;
 
 /// The first version that speaks of email: [`Request::BindEmail`] and the
 /// messages after it, and [`Response::Email`]. A client asks them only once
 /// [`agreed`] reaches it; a coordinator older than this hangs up on them.
 pub const EMAIL_VERSION: u16 = 2;
+
+/// The first version that speaks of availability: [`Request::Declare`],
+/// [`Request::Measured`] and [`Response::Measured`]. A client asks them only
+/// once [`agreed`] reaches it.
+pub const PROBE_VERSION: u16 = 3;
+
+/// Devices one [`Request::Measured`] may ask about.
+pub const MAX_MEASURED_ASKED: usize = 128;
 
 /// Longest email address accepted on the wire (RFC 5321's path limit).
 pub const MAX_WIRE_EMAIL: usize = 254;
@@ -371,6 +379,46 @@ pub enum Request {
         /// The address the member gave.
         address: String,
     },
+
+    /// What the calling device says of itself, for a live device; nothing
+    /// checks either, and neither is a measure. From [`PROBE_VERSION`].
+    Declare {
+        /// The availability it keeps, per mille: one of the levels a member
+        /// may ask of hosts (`itsanas_placement::TIERS`), or zero for
+        /// nothing. It only makes this coordinator probe the device more
+        /// often, at times it cannot predict.
+        level: u16,
+        /// The band of time zones it is in (`itsanas_placement::Band`), or
+        /// `None` for nothing. It only orders the hosts of a member who asked
+        /// where their copies go.
+        band: Option<u8>,
+    },
+
+    /// What this coordinator's probes found of these devices, at most
+    /// [`MAX_MEASURED_ASKED`]. For a live device of any account: a member
+    /// asks about the hosts it places copies on. From [`PROBE_VERSION`].
+    Measured {
+        /// The devices asked about.
+        devices: Vec<DeviceId>,
+    },
+}
+
+/// One device, as [`Response::Measured`] reports it.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct MeasuredHost {
+    /// The device.
+    pub device: DeviceId,
+    /// What it declared, per mille; zero for nothing.
+    pub declared: u16,
+    /// The band it said it is in.
+    pub band: Option<u8>,
+    /// Probes over the coordinator's window (`directory::PROBE_DAYS`).
+    pub probes: u32,
+    /// Those it answered, as itself.
+    pub seen: u32,
+    /// The Wilson lower bound of `seen` in `probes`, per mille
+    /// (`itsanas_placement::wilson_lower`); zero with no probe.
+    pub lower_bound: u16,
 }
 
 /// An account's address as [`Response::Email`] reports it.
@@ -487,6 +535,10 @@ pub enum Response {
     /// The answer to [`Request::Email`]: the address bound, or none. From
     /// [`EMAIL_VERSION`].
     Email(Option<EmailStatus>),
+
+    /// The answer to [`Request::Measured`]: a row for each device asked
+    /// about that declared something or was probed. From [`PROBE_VERSION`].
+    Measured(Vec<MeasuredHost>),
 }
 
 /// How many hosts one [`Request::Hosts`] is told of.
@@ -544,434 +596,11 @@ impl Request {
             Self::AskRecovery { .. } => "ask-recovery",
             Self::RecoverEscrow { .. } => "recover-escrow",
             Self::RemindUsername { .. } => "remind-username",
+            Self::Declare { .. } => "declare",
+            Self::Measured { .. } => "measured",
         }
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use itsanas_crypto::ID_LEN;
-
-    use super::*;
-
-    #[test]
-    fn only_hello_and_escrow_retrieval_are_reachable_without_proving_anything() {
-        // The hostile-internet argument rests on this list being short. If a
-        // message is added and lands here by accident, a stranger on a public
-        // address can reach it — so the list is asserted rather than described.
-        assert!(Request::Hello { version: 1 }.is_open());
-        assert!(
-            Request::GetEscrow {
-                username: "a".to_owned()
-            }
-            .is_open()
-        );
-
-        assert!(
-            !Request::Lookup {
-                username: "a".to_owned()
-            }
-            .is_open()
-        );
-        assert!(
-            !Request::Peers {
-                user: UserId::from_bytes([0; ID_LEN])
-            }
-            .is_open()
-        );
-        assert!(
-            !Request::SignedPeers {
-                user: UserId::from_bytes([0; ID_LEN])
-            }
-            .is_open()
-        );
-        assert!(
-            !Request::ClaimedPeers {
-                user: UserId::from_bytes([0; ID_LEN])
-            }
-            .is_open()
-        );
-        assert!(!Request::PutEscrow { blob: None }.is_open());
-        let owner =
-            itsanas_crypto::UserKeys::derive(&itsanas_crypto::MasterSecret::from_bytes([9; 32]));
-        let claim = crate::claim::NodeClaim {
-            owner: owner.user_id(),
-            device: DeviceId::from_bytes([1; ID_LEN]),
-            pledged_bytes: 0,
-            issued_unix: 0,
-            revoked: false,
-        }
-        .sign(&owner);
-        assert!(!Request::Standing(Box::new(claim)).is_open());
-    }
-
-    #[test]
-    fn a_log_line_never_contains_anything_a_caller_wrote() {
-        // Otherwise a stranger picks their own username and writes into the
-        // operator's journal — newlines, escape sequences, whatever they like.
-        let hostile = Request::Lookup {
-            username: "\n\u{1b}[2Jroot: everything is fine".to_owned(),
-        };
-        assert_eq!(hostile.kind(), "lookup");
-    }
-
-    /// Every request and every response, each with its deployed number.
-    type Numbered = (Vec<(u8, Request)>, Vec<(u8, Response)>);
-
-    /// THE ATTACK: damaged bytes where a message is expected. A coordinator
-    /// decodes a request before it knows anything about the sender, and a
-    /// client decodes whatever answered at the address: a decoder that
-    /// panicked, hung or allocated without bound on a damaged message was a
-    /// crash anybody could send. Every message, many thousands of damaged
-    /// copies, both directions; each is decoded or refused, in bounded time.
-    #[test]
-    fn red_team_no_damaged_message_crashes_or_stalls_the_decoder() {
-        let (mut requests, mut responses) = one_of_each_numbered();
-        let (more_requests, more_responses) = deletions_numbered();
-        requests.extend(more_requests);
-        responses.extend(more_responses);
-        let (email_requests, email_responses) = emails_numbered();
-        requests.extend(email_requests);
-        responses.extend(email_responses);
-        let started = std::time::Instant::now();
-        let mut tried = 0usize;
-        for (seed, (_, request)) in (1u64..).zip(&requests) {
-            let honest = postcard::to_stdvec(request).expect("encode");
-            for damaged in itsanas_testkit::mutate::mutations(&honest, seed, 1500) {
-                let _ = postcard::from_bytes::<Request>(&damaged);
-                tried += 1;
-            }
-        }
-        for (seed, (_, response)) in (1000u64..).zip(&responses) {
-            let honest = postcard::to_stdvec(response).expect("encode");
-            for damaged in itsanas_testkit::mutate::mutations(&honest, seed, 1500) {
-                let _ = postcard::from_bytes::<Response>(&damaged);
-                tried += 1;
-            }
-        }
-        assert!(tried > 30_000, "only {tried} damaged messages were tried");
-        assert!(
-            started.elapsed() < std::time::Duration::from_secs(60),
-            "{tried} damaged messages took {:?}: some decode is far slower than its bytes",
-            started.elapsed()
-        );
-    }
-
-    /// One of every message, with the number it is deployed under.
-    /// The deletion messages, numbered apart so the list above stays short.
-    fn deletions_numbered() -> Numbered {
-        use itsanas_crypto::{MasterSecret, UserKeys};
-        let owner = UserKeys::derive(&MasterSecret::from_bytes([1; 32]));
-        let user = owner.user_id();
-        let gone = crate::claim::Deletion {
-            user,
-            username: "a".to_owned(),
-            at_unix: 0,
-        }
-        .sign(&owner);
-        (
-            vec![
-                (16, Request::DeleteAccount(Box::new(gone.clone()))),
-                (17, Request::Deleted { users: vec![user] }),
-            ],
-            vec![(13, Response::Deleted(vec![gone]))],
-        )
-    }
-
-    /// The email messages ([`EMAIL_VERSION`]), numbered apart.
-    fn emails_numbered() -> Numbered {
-        (
-            vec![
-                (18, Request::Hosts),
-                (
-                    19,
-                    Request::BindEmail {
-                        address: Some("a@b.example".to_owned()),
-                    },
-                ),
-                (
-                    20,
-                    Request::ConfirmEmail {
-                        code: "00000000".to_owned(),
-                    },
-                ),
-                (21, Request::Email),
-                (
-                    22,
-                    Request::AskRecovery {
-                        username: "a".to_owned(),
-                    },
-                ),
-                (
-                    23,
-                    Request::RecoverEscrow {
-                        username: "a".to_owned(),
-                        code: String::new(),
-                    },
-                ),
-                (
-                    24,
-                    Request::RemindUsername {
-                        address: "a@b.example".to_owned(),
-                    },
-                ),
-            ],
-            vec![(
-                15,
-                Response::Email(Some(EmailStatus {
-                    address: "a@b.example".to_owned(),
-                    verified: true,
-                })),
-            )],
-        )
-    }
-
-    fn one_of_each_numbered() -> Numbered {
-        use crate::{claim::NodeClaim, claim::Presence, directory::Registration};
-        use itsanas_crypto::{DeviceKeys, MasterSecret, SecretBytes, UserKeys};
-
-        let owner = UserKeys::derive(&MasterSecret::from_bytes([1; 32]));
-        let keys = DeviceKeys::from_seed(&SecretBytes::new([2; 32]));
-        let user = owner.user_id();
-        let registration = Registration {
-            username: "a".to_owned(),
-            user: owner.public(),
-            issued_unix: 0,
-        }
-        .sign(&owner);
-        let invitation = crate::invitation::Invitation {
-            inviter: user,
-            code: [0; 32],
-            issued_unix: 0,
-            expires_unix: 0,
-            uses: 1,
-        }
-        .sign(&owner);
-        let claim = NodeClaim {
-            owner: user,
-            device: keys.device_id(),
-            pledged_bytes: 0,
-            issued_unix: 0,
-            revoked: false,
-        }
-        .sign(&owner);
-        let presence = Presence {
-            device: keys.device_id(),
-            address: "a:1".to_owned(),
-            at_unix: 0,
-            head: 0,
-        }
-        .sign(&keys);
-        let departure = crate::claim::Departure {
-            device: keys.device_id(),
-            at_unix: 0,
-        }
-        .sign(&keys);
-
-        let requests = vec![
-            (0, Request::Hello { version: 1 }),
-            (1, Request::Register(Box::new(registration.clone()))),
-            (
-                2,
-                Request::RegisterInvited {
-                    registration: Box::new(registration),
-                    secret: [0; crate::invitation::SECRET_LEN],
-                },
-            ),
-            (3, Request::Invite(Box::new(invitation))),
-            (
-                4,
-                Request::Lookup {
-                    username: "a".to_owned(),
-                },
-            ),
-            (5, Request::Claim(Box::new(claim.clone()))),
-            (6, Request::Announce(Box::new(presence.clone()))),
-            (7, Request::Peers { user }),
-            (8, Request::PutEscrow { blob: None }),
-            (
-                9,
-                Request::GetEscrow {
-                    username: "a".to_owned(),
-                },
-            ),
-            (10, Request::Devices { user }),
-            (11, Request::CheckMe),
-            (12, Request::Depart(Box::new(departure))),
-            (13, Request::SignedPeers { user }),
-            (14, Request::ClaimedPeers { user }),
-            (15, Request::Standing(Box::new(claim.clone()))),
-        ];
-        let account = crate::directory::Account {
-            username: "a".to_owned(),
-            user: owner.public(),
-            registered_unix: 0,
-            escrow_enabled: false,
-        };
-        let responses = vec![
-            (0, Response::Welcome { version: 1 }),
-            (1, Response::Done),
-            (2, Response::Account(Box::new(account))),
-            (3, Response::Peers(vec![presence.presence.clone()])),
-            (4, Response::Escrow(Vec::new())),
-            (5, Response::Missing),
-            (6, Response::Refused(String::new())),
-            (7, Response::Devices(Vec::new())),
-            (
-                8,
-                Response::Reachable {
-                    reachable: false,
-                    detail: String::new(),
-                },
-            ),
-            (9, Response::Unknown(String::new())),
-            (10, Response::SignedPeers(vec![presence])),
-            (12, Response::Standing(Some(Box::new(claim)))),
-        ];
-        (requests, responses)
-    }
-
-    /// The bytes of every message, folded (FNV-1a: postcard writes fields in
-    /// declaration order, so the figure is the same on every build), one row
-    /// per published [`COORD_VERSION`]. A row is never edited once its
-    /// version shipped: new bytes are a new row, which the last-row check
-    /// below makes a new version.
-    const WIRE_BY_VERSION: &[(u16, u64)] = &[
-        (1, 3_629_543_649_988_875_695),
-        (2, 16_060_752_457_061_024_134),
-    ];
-
-    #[test]
-    fn red_team_a_message_that_changes_its_bytes_changes_the_version() {
-        // #435 added a field to a presence and left `COORD_VERSION` at 1: the
-        // first byte of every message stayed, which is all the test below
-        // pins, so nothing went red. Every client of the release before read
-        // the new listing as "Hit the end of buffer", and the fleet was red for
-        // a week, where a client speaking the old version would have been
-        // told "upgrade one side". Any change to what a message writes changes
-        // this figure: raise `COORD_VERSION`, make the directory read rows of
-        // the old version (or skip them, `Directory::presence_of`), and set the
-        // new figure here.
-        let (mut requests, mut responses) = one_of_each_numbered();
-        let (more_requests, more_responses) = deletions_numbered();
-        requests.extend(more_requests);
-        responses.extend(more_responses);
-        let (email_requests, email_responses) = emails_numbered();
-        requests.extend(email_requests);
-        responses.extend(email_responses);
-        let mut folded: u64 = 0xcbf2_9ce4_8422_2325;
-        let bytes = requests
-            .iter()
-            .map(|(_, request)| postcard::to_stdvec(request).unwrap())
-            .chain(
-                responses
-                    .iter()
-                    .map(|(_, response)| postcard::to_stdvec(response).unwrap()),
-            );
-        for message in bytes {
-            for byte in message {
-                folded = (folded ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3);
-            }
-        }
-        assert_eq!(
-            WIRE_BY_VERSION.last().map(|row| row.0),
-            Some(COORD_VERSION),
-            "COORD_VERSION has no row: add one with this build's figure, {folded}"
-        );
-        assert_eq!(
-            (COORD_VERSION, folded),
-            *WIRE_BY_VERSION.last().unwrap(),
-            "a coordinator message writes other bytes at the same version: every deployed client and coordinator of the release before reads it as garbage. A message that shipped keeps its bytes: add a new variant, raise COORD_VERSION, use it only when `agreed` reaches it, and add a row"
-        );
-    }
-
-    #[test]
-    fn red_team_coordinator_messages_keep_their_wire_numbers() {
-        // postcard writes a variant as its position in the enum. The peer
-        // protocol learnt this on the fleet: version 4 inserted a response
-        // mid-enum and every deployed peer read the ones after it as other
-        // messages for a week. This protocol had no such pin, and this change
-        // is the first to add a variant since the coordinator was deployed on
-        // the Raspberry Pi. A round trip cannot see a renumbering, because both
-        // ends compile the same enum; the first byte can.
-        let (mut requests, mut responses) = one_of_each_numbered();
-        let (more_requests, more_responses) = deletions_numbered();
-        requests.extend(more_requests);
-        responses.extend(more_responses);
-        let (email_requests, email_responses) = emails_numbered();
-        requests.extend(email_requests);
-        responses.extend(email_responses);
-        for (number, request) in &requests {
-            // An exhaustive match, so a new variant does not compile until it
-            // is given a number here.
-            match request {
-                Request::Hello { .. }
-                | Request::Register(_)
-                | Request::RegisterInvited { .. }
-                | Request::Invite(_)
-                | Request::Lookup { .. }
-                | Request::Claim(_)
-                | Request::Announce(_)
-                | Request::Peers { .. }
-                | Request::PutEscrow { .. }
-                | Request::GetEscrow { .. }
-                | Request::Devices { .. }
-                | Request::CheckMe
-                | Request::Depart(_)
-                | Request::SignedPeers { .. }
-                | Request::ClaimedPeers { .. }
-                | Request::Standing(_)
-                | Request::DeleteAccount(_)
-                | Request::Deleted { .. }
-                | Request::Hosts
-                | Request::BindEmail { .. }
-                | Request::ConfirmEmail { .. }
-                | Request::Email
-                | Request::AskRecovery { .. }
-                | Request::RecoverEscrow { .. }
-                | Request::RemindUsername { .. } => {}
-            }
-            assert_eq!(
-                postcard::to_stdvec(request).unwrap()[0],
-                *number,
-                "{} is written under a new number; a deployed coordinator reads it as a different request",
-                request.kind()
-            );
-        }
-
-        for (number, response) in &responses {
-            match response {
-                Response::Welcome { .. }
-                | Response::Done
-                | Response::Account(_)
-                | Response::Peers(_)
-                | Response::Escrow(_)
-                | Response::Missing
-                | Response::Refused(_)
-                | Response::Devices(_)
-                | Response::Reachable { .. }
-                | Response::Unknown(_)
-                | Response::SignedPeers(_)
-                | Response::ClaimedPeers(_)
-                | Response::Standing(_)
-                | Response::Deleted(_)
-                | Response::Hosts(_)
-                | Response::Email(_) => {}
-            }
-            assert_eq!(
-                postcard::to_stdvec(response).unwrap()[0],
-                *number,
-                "{response:?} is written under a new number; every deployed client reads it as a different answer"
-            );
-        }
-    }
-
-    #[test]
-    fn a_request_round_trips_through_postcard() {
-        let request = Request::Peers {
-            user: UserId::from_bytes([3; ID_LEN]),
-        };
-        let bytes = postcard::to_stdvec(&request).unwrap();
-        assert_eq!(postcard::from_bytes::<Request>(&bytes).unwrap(), request);
-    }
-}
+mod tests;

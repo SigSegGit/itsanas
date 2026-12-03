@@ -66,14 +66,22 @@
     }
   }
 
-  // How available the hosts of this account's copies must be (/api/copies).
+  // How available the hosts of the account's copies must be and where they
+  // are, for every machine of it, and what this one says it keeps, which a
+  // phone is not asked (/api/copies).
+  const copies = ['hosts', 'where', 'declared'];
+  function showCopies(reply) { copies.forEach(function (name) { $('st-copies-' + name).value = reply[name]; }); }
   async function loadCopies() {
-    try { $('st-copies-hosts').value = (await api('GET', '/api/copies')).hosts; } catch (e) { $('st-copies-said').textContent = e.message; }
+    try { showCopies(await api('GET', '/api/copies')); } catch (e) { $('st-copies-said').textContent = e.message; }
   }
   async function saveCopies() {
     const line = $('st-copies-said');
     line.textContent = '';
-    try { $('st-copies-hosts').value = (await api('POST', '/api/copies', { hosts: $('st-copies-hosts').value })).hosts; } catch (e) { line.textContent = e.message; return; }
+    const form = {};
+    copies.forEach(function (name) {
+      if (name !== 'declared' || !onPhone) { form[name] = $('st-copies-' + name).value; }
+    });
+    try { showCopies(await api('POST', '/api/copies', form)); } catch (e) { line.textContent = e.message; return; }
     line.textContent = t('Saved.');
   }
 

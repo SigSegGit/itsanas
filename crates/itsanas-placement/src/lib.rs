@@ -47,6 +47,8 @@ pub mod spreading;
 pub mod target;
 pub mod tier;
 pub mod uptime;
+pub mod wilson;
+pub mod zone;
 
 #[cfg(test)]
 mod fixtures;
@@ -59,7 +61,9 @@ pub use repair::{AtRisk, Census, DEFAULT_REPLICATION_FLOOR, Push, RepairPlan, pl
 pub use roster::{Host, Roster};
 pub use spreading::{Blocked, SHARE_DIVISOR, Spreading, critical_mass, space_needed, spreading};
 pub use target::{Account, GOAL, Goal, Holding, Verdict, Want, assess, want};
-pub use tier::{HostTier, TIERS};
+pub use tier::{HostTier, Observed, Reported, TIERS};
 pub use uptime::{
     MIN_ATTEMPTED_HOURS, MIN_SPAN_HOURS, PerMille, Unit, Uptime, WINDOW_HOURS, miss_ppm,
 };
+pub use wilson::wilson_lower;
+pub use zone::{BANDS, Band, Bands, CopiesWhere, PLACES, band_of_offset};

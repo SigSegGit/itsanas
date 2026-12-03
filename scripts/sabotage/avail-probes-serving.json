@@ -1,0 +1,19 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-coord",
+    "--test",
+    "coordinator",
+    "--",
+    "red_team_a_serving_coordinator_probes_a_host_nobody_asked_about"
+  ],
+  "defences": {
+    "server: no unasked probe loop in the serving process": {
+      "file": "crates/itsanas-coord/src/server.rs",
+      "live": "                    rounds::probe_rounds(service, device, in_flight, shutdown, mean);\n",
+      "dead": "                    let _ = (service, device, in_flight, shutdown, mean);\n"
+    }
+  }
+}

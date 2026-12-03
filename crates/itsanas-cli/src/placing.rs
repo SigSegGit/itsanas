@@ -30,8 +30,8 @@ use std::{
 use itsanas_crypto::{DeviceId, UserId};
 use itsanas_net::{CensusReport, Placement, PlacementSlot};
 use itsanas_node::config::PlacementMode;
-use itsanas_placement::{Uptime, WINDOW_HOURS, lost_after};
-use itsanas_store::{Store, holders::rows_per_round};
+use itsanas_placement::{CopiesWhere, HostTier, Uptime, WINDOW_HOURS, lost_after};
+use itsanas_store::{Store, copies::Copies, holders::rows_per_round};
 
 /// The slot the listener reads and each round replaces. One per process, like
 /// the claim book: a node runs one daemon.
@@ -89,6 +89,51 @@ pub fn own_devices(
     own
 }
 
+/// What the account asks of the hosts of its copies, chosen on any of its
+/// machines, a phone included; this machine's own configuration while the
+/// account chose nothing.
+pub fn copies_chosen(node: &itsanas_node::Node) -> Copies {
+    itsanas_store::copies::account(&node.store, &node.vault)
+        .ok()
+        .flatten()
+        .unwrap_or(Copies {
+            hosts: node.config.host_tier,
+            place: node.config.copies_where,
+        })
+}
+
+/// What a member asks of the hosts of its copies, and where the coordinator's
+/// word on them comes from: asked only when something other than the default
+/// was chosen, which reads none of it.
+pub struct HostChoice<'a> {
+    /// How available they must be ([`itsanas_placement::HostTier`]).
+    pub tier: HostTier,
+    /// Where they must be.
+    pub copies_where: CopiesWhere,
+    /// The band of time zones this machine is in.
+    pub band: Option<itsanas_placement::Band>,
+    /// What the coordinator says of the hosts given, once per round
+    /// (`itsanas_node::coordinator::measured`); empty when it cannot say.
+    pub reported: &'a dyn Fn(&[DeviceId]) -> itsanas_placement::Reported,
+}
+
+impl HostChoice<'_> {
+    /// Whether the member chose anything: choosing hosts is what only
+    /// measured placement does.
+    fn chosen(&self) -> bool {
+        self.tier != HostTier::Cheapest || self.copies_where != CopiesWhere::Anywhere
+    }
+}
+
+impl std::fmt::Debug for HostChoice<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("HostChoice")
+            .field("tier", &self.tier)
+            .field("copies_where", &self.copies_where)
+            .finish_non_exhaustive()
+    }
+}
+
 /// Start a round: in `measured`, freeze the placement, run the census slice
 /// and swap it into the slot; in `everyone`, empty the slot.
 ///
@@ -96,7 +141,7 @@ pub fn own_devices(
 /// in `REFRESH_AFTER` ([`rows_per_round`]). Returns what was put in the slot.
 pub fn begin_round(
     mode: PlacementMode,
-    tier: itsanas_placement::HostTier,
+    hosts: &HostChoice<'_>,
     store: &Store,
     own: BTreeSet<DeviceId>,
     accounts: &BTreeMap<DeviceId, UserId>,
@@ -106,12 +151,12 @@ pub fn begin_round(
     // Before anything else of the round, so the triggers of this round's
     // pushes already see the mode: armed in `measured`, emptied and disarmed
     // in `everyone`, where nothing would ever work the queue off.
-    // A level for the hosts means choosing them: only measured placement
-    // does, so any level but the default places by measure.
-    let mode = if tier == itsanas_placement::HostTier::Cheapest {
-        mode
-    } else {
+    // A level or a place for the hosts means choosing them: only measured
+    // placement does, so any choice but the default places by measure.
+    let mode = if hosts.chosen() {
         PlacementMode::Measured
+    } else {
+        mode
     };
     if let Err(error) = store.set_placement_measured(mode == PlacementMode::Measured) {
         eprintln!("itsanas: the placement queue could not be switched ({error})");
@@ -120,7 +165,13 @@ pub fn begin_round(
         PlacementMode::Everyone => None,
         PlacementMode::Measured => match Placement::build(store, own, accounts, now) {
             Ok(placement) => {
-                let placement = placement.with_tier(tier);
+                let mut placement = placement
+                    .with_tier(hosts.tier)
+                    .with_place(hosts.copies_where, hosts.band);
+                if hosts.chosen() {
+                    let reported = (hosts.reported)(&placement.hosts());
+                    placement = placement.with_reported(reported);
+                }
                 census(store, &placement, interval_secs);
                 Some(Arc::new(placement))
             }
@@ -471,9 +522,21 @@ mod tests {
         // A census slice of every chunk: an interval as long as a pass.
         let interval = itsanas_store::holders::REFRESH_AFTER;
 
+        let asked = std::cell::Cell::new(0u32);
+        let reported = |_: &[DeviceId]| {
+            asked.set(asked.get() + 1);
+            itsanas_placement::Reported::default()
+        };
+        let choice = |tier, copies_where| HostChoice {
+            tier,
+            copies_where,
+            band: None,
+            reported: &reported,
+        };
+        let cheapest = choice(HostTier::Cheapest, CopiesWhere::Anywhere);
         let placed = begin_round(
             PlacementMode::Measured,
-            itsanas_placement::HostTier::Cheapest,
+            &cheapest,
             &store,
             BTreeSet::new(),
             &BTreeMap::new(),
@@ -490,7 +553,7 @@ mod tests {
 
         let none = begin_round(
             PlacementMode::Everyone,
-            itsanas_placement::HostTier::Cheapest,
+            &cheapest,
             &store,
             BTreeSet::new(),
             &BTreeMap::new(),
@@ -502,19 +565,24 @@ mod tests {
 
         // A level for the hosts chooses them, which only measured placement
         // does: `everyone` with a level places by measure.
-        let chosen = begin_round(
-            PlacementMode::Everyone,
-            itsanas_placement::HostTier::AtLeast(990),
-            &store,
-            BTreeSet::new(),
-            &BTreeMap::new(),
-            now,
-            interval,
-        );
-        assert!(
-            chosen.is_some(),
-            "a level for the hosts was ignored under `everyone`"
-        );
+        assert_eq!(asked.get(), 0, "the cheapest level asked the coordinator");
+        for (times, picky) in [
+            (1, choice(HostTier::AtLeast(990), CopiesWhere::Anywhere)),
+            (2, choice(HostTier::Cheapest, CopiesWhere::Bands(2))),
+        ] {
+            let chosen = begin_round(
+                PlacementMode::Everyone,
+                &picky,
+                &store,
+                BTreeSet::new(),
+                &BTreeMap::new(),
+                3600,
+                interval,
+            );
+            assert!(chosen.is_some(), "{picky:?} was ignored under `everyone`");
+            // And a choice asks what the coordinator knows, once a round.
+            assert_eq!(asked.get(), times, "the coordinator was not asked");
+        }
     }
 
     #[test]
@@ -533,5 +601,43 @@ mod tests {
         assert_eq!(ring.attempted_hours(), 2, "the failed hour was tried");
         assert_eq!(ring.seen_hours(), 1);
         assert!(store.uptime(&stranger).expect("read").is_none());
+    }
+
+    /// A phone sends its files to the account's other machines, and they
+    /// place the copies: the choice made on it is the one they place by, over
+    /// their own configuration. Sabotage: read the configuration alone.
+    #[test]
+    fn a_choice_made_on_a_phone_is_the_one_a_computer_places_by() {
+        crate::testing::with_directory(|coordinator, _| {
+            let dir = tempfile::tempdir().expect("tempdir");
+            let (pi, phrase) =
+                crate::testing::phone(&dir.path().join("pi"), coordinator, "camille", None);
+            let (phone, _) = crate::testing::phone(
+                &dir.path().join("phone"),
+                coordinator,
+                "camille",
+                Some(&phrase),
+            );
+            assert_eq!(copies_chosen(&pi), Copies::default());
+            let asked = Copies {
+                hosts: HostTier::AtLeast(990),
+                place: CopiesWhere::Bands(2),
+            };
+            itsanas_store::copies::set(&phone.store, &phone.vault, asked).expect("chosen");
+            let pi_device = pi.store.device_id();
+            let totals = crate::testing::serving(&pi, |at| {
+                crate::rounds::run_round(
+                    &phone,
+                    &[(at.to_string(), Some(pi_device))],
+                    itsanas_net::session::Scope::Everything,
+                )
+            });
+            assert_eq!(totals.reached, 1, "{totals:?}");
+            assert_eq!(
+                copies_chosen(&pi),
+                asked,
+                "the computer places by its own configuration, whatever the phone chose"
+            );
+        });
     }
 }

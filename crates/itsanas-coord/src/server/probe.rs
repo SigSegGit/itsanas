@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use itsanas_crypto::{DeviceId, DeviceKeys};
-use itsanas_tls::{Identity, connect};
+use itsanas_tls::{Identity, answers_within};
 
 use super::now_unix;
 use crate::protocol::Response;
@@ -128,10 +128,10 @@ pub(super) fn answer_check_me(
 }
 
 /// One of the concurrent probe slots, given back when it is dropped.
-struct InFlight<'a>(&'a AtomicUsize);
+pub(super) struct InFlight<'a>(&'a AtomicUsize);
 
 impl<'a> InFlight<'a> {
-    fn take(count: &'a AtomicUsize) -> Option<Self> {
+    pub(super) fn take(count: &'a AtomicUsize) -> Option<Self> {
         // A compare-exchange loop rather than `fetch_update`: Rust 1.99
         // deprecated that name for `try_update`, which the MSRV (1.88) does
         // not have, and CI denies warnings on the newest stable.
@@ -194,12 +194,12 @@ pub const PROBE_TIMEOUT: Duration = Duration::from_secs(3);
 /// to prevent. Found by the Rodin audit of 2026-09-18, in a guard written the
 /// same afternoon, and demonstrated by the sabotage run reaching the real
 /// daemon on the machine the test ran on.
-fn resolve_probe_target(address: &str) -> std::result::Result<Vec<SocketAddr>, String> {
-    let targets: Vec<SocketAddr> = match itsanas_tls::reach::AddressList(address).to_socket_addrs()
-    {
-        Ok(found) => found.collect(),
-        Err(error) => return Err(format!("{address} does not resolve: {error}")),
-    };
+pub(super) fn resolve_probe_target(address: &str) -> std::result::Result<Vec<SocketAddr>, String> {
+    let mut targets: Vec<SocketAddr> =
+        match itsanas_tls::reach::AddressList(address).to_socket_addrs() {
+            Ok(found) => found.collect(),
+            Err(error) => return Err(format!("{address} does not resolve: {error}")),
+        };
     if targets.is_empty() {
         return Err(format!("{address} resolves to no address at all"));
     }
@@ -213,6 +213,8 @@ fn resolve_probe_target(address: &str) -> std::result::Result<Vec<SocketAddr>, S
         ));
     }
 
+    // A name may have any number of addresses, each worth a dial.
+    targets.truncate(itsanas_tls::reach::MAX_LISTED);
     Ok(targets)
 }
 
@@ -227,7 +229,7 @@ fn resolve_probe_target(address: &str) -> std::result::Result<Vec<SocketAddr>, S
 /// Takes resolved addresses rather than a string, so that the refusal to dial
 /// anything private happens once, in `resolve_probe_target`, on the only path
 /// that reaches here in production.
-fn probe(
+pub(super) fn probe(
     address: &str,
     targets: &[SocketAddr],
     expect: DeviceId,
@@ -264,8 +266,8 @@ fn probe(
         }
     };
 
-    match connect(&config, device, stream, Some(expect)) {
-        Ok(_) => (true, format!("{address} answered, and it is this device")),
+    match answers_within(&config, device, stream, expect, PROBE_TIMEOUT) {
+        Ok(()) => (true, format!("{address} answered, and it is this device")),
         Err(error) => (
             false,
             format!(
@@ -309,6 +311,27 @@ mod tests {
             }
         });
         (address, handle)
+    }
+
+    /// THE ATTACK: a host announces a port that takes the connection and then
+    /// says nothing. The dial had three seconds, the handshake had for ever:
+    /// the one thread of the unasked probes waited there, nobody else was
+    /// measured, and the coordinator never stopped. Sabotage: `connect`.
+    #[test]
+    fn red_team_a_host_that_takes_the_connection_and_says_nothing_ends_the_probe() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        let address = listener.local_addr().expect("address");
+        let (done, outcome) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let expected = keys(0x23).device_id();
+            let _ = done.send(probe("silent", &[address], expected, &keys(0xC0)).0);
+        });
+        let _held = listener.accept().expect("the probe dials");
+        assert_eq!(
+            outcome.recv_timeout(PROBE_TIMEOUT * 5),
+            Ok(false),
+            "the probe still waits for a host that says nothing"
+        );
     }
 
     #[test]

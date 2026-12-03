@@ -409,6 +409,31 @@ pub fn connect<S: Read + Write>(
     Ok(Authenticated { peer, connection })
 }
 
+/// Whether `expected` answers on `stream`, as itself, within `limit` in
+/// total: [`connect`] for a probe, which keeps nothing of the session.
+///
+/// [`connect`] alone waits as long as the peer likes, so a machine that takes
+/// the connection and says nothing would hold its caller for ever.
+///
+/// # Errors
+///
+/// As [`connect`], or the time is up.
+pub fn answers_within<S: Socket>(
+    config: &Arc<ClientConfig>,
+    device: &DeviceKeys,
+    stream: S,
+    expected: DeviceId,
+    limit: Duration,
+) -> Result<()> {
+    let bounded = Bounded {
+        stream,
+        until: Instant::now() + limit,
+        armed: Arc::new(AtomicBool::new(true)),
+        idle: None,
+    };
+    connect(config, device, bounded, Some(expected)).map(|_| ())
+}
+
 /// This session's channel binding material.
 fn exporter_of<T>(session: &rustls::ConnectionCommon<T>) -> Result<[u8; EXPORTER_LEN]> {
     session

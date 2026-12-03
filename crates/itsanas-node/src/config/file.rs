@@ -9,8 +9,7 @@ use itsanas_coord::accounting::Split;
 use itsanas_policy::keeping::Order;
 
 use super::{
-    Config, DEFAULT_CHARGING_MINUTES, DEFAULT_HOSTING, PlacementMode, Updates, parse_announce,
-    parse_listen,
+    Config, DEFAULT_CHARGING_MINUTES, DEFAULT_HOSTING, Updates, parse_announce, parse_listen,
 };
 use crate::error::{NodeError, Result};
 
@@ -57,38 +56,27 @@ fn parse_reserve(value: &str, line: usize) -> Result<bool> {
     }
 }
 
-/// The `placement` line, or why it is wrong.
-fn parse_placement(value: &str, line: usize) -> Result<PlacementMode> {
-    PlacementMode::parse(value).ok_or_else(|| {
-        NodeError::Config(format!(
-            "line {line}: placement must be everyone or measured, found {value:?}"
-        ))
-    })
-}
-
-/// The `host_availability` line, or why it is wrong.
-fn parse_host_tier(value: &str, line: usize) -> Result<itsanas_placement::HostTier> {
-    itsanas_placement::HostTier::parse(value).ok_or_else(|| {
-        let words: Vec<&str> = itsanas_placement::TIERS
-            .iter()
-            .map(|(_, word)| *word)
-            .collect();
-        NodeError::Config(format!(
-            "line {line}: host_availability must be one of {}, found {value:?}",
-            words.join(", ")
-        ))
-    })
-}
-
-/// One line of how this account's copies are placed, or `false` if it is
-/// not one of them.
-fn placement_line(config: &mut Config, key: &str, value: &str, number: usize) -> Result<bool> {
-    match key {
-        "placement" => config.placement = parse_placement(value, number + 1)?,
-        "host_availability" => config.host_tier = parse_host_tier(value, number + 1)?,
-        _ => return Ok(false),
-    }
-    Ok(true)
+/// The refusal of a line naming no setting this build knows.
+fn unknown_setting(number: usize, other: &str) -> NodeError {
+    // A backslash continuation here reached the repository with its second
+    // continuation eaten, so this line printed "peer," and twenty-six spaces
+    // before "coordinator". `concat!` cannot capture `other` implicitly,
+    // hence the explicit argument.
+    NodeError::Config(format!(
+        concat!(
+            "line {}: unknown setting {:?}. Known settings: ",
+            "username, pledge_bytes, split, keep_bytes, keep_order, ",
+            "contribute, battery_floor_percent, every_charging_minutes, ",
+            "metered_allowance_bytes, metered_period, ",
+            "keep_only, ",
+            "listen, announce, folder, vault, peer, ",
+            "coordinator, coordinator_device, updates, placement, ",
+            "host_availability, declared_availability, copies_where, ",
+            "zone, reserve"
+        ),
+        number + 1,
+        other
+    ))
 }
 
 /// One line of the hosting settings, or `false` if it is not one of them.
@@ -223,15 +211,7 @@ impl Config {
         if self.updates != Updates::default() {
             let _ = writeln!(out, "updates = {}", self.updates.name());
         }
-        // Same rule as `updates`: an older binary refuses the key, so a node
-        // that never chose measured placement must not write it.
-        if self.placement != PlacementMode::default() {
-            let _ = writeln!(out, "placement = {}", self.placement.name());
-        }
-        // Written only when chosen, as above.
-        if self.host_tier != itsanas_placement::HostTier::Cheapest {
-            let _ = writeln!(out, "host_availability = {}", self.host_tier.name());
-        }
+        super::copies::render(self, &mut out);
         // Same rule again: written only when chosen.
         if self.reserve {
             let _ = writeln!(out, "reserve = on");
@@ -333,28 +313,9 @@ impl Config {
                 "peer" => peers.push(value.to_owned()),
                 "updates" => config.updates = parse_updates(value, number + 1)?,
                 "reserve" => config.reserve = parse_reserve(value, number + 1)?,
-                other if placement_line(&mut config, other, value, number)? => {}
+                other if super::copies::line(&mut config, other, value, number)? => {}
                 other if hosting_line(&mut config, other, value, number)? => {}
-                other => {
-                    // A backslash continuation here reached the repository with
-                    // its second continuation eaten, so this line printed
-                    // "peer," and twenty-six spaces before "coordinator".
-                    // `concat!` cannot capture `other` implicitly, hence the
-                    // explicit argument.
-                    return Err(NodeError::Config(format!(
-                        concat!(
-                            "line {}: unknown setting {:?}. Known settings: ",
-                            "username, pledge_bytes, split, keep_bytes, keep_order, ",
-                            "contribute, battery_floor_percent, every_charging_minutes, ",
-                            "metered_allowance_bytes, metered_period, ",
-                            "keep_only, ",
-                            "listen, announce, folder, vault, peer, ",
-                            "coordinator, coordinator_device, updates, placement, reserve"
-                        ),
-                        number + 1,
-                        other
-                    )));
-                }
+                other => return Err(unknown_setting(number, other)),
             }
         }
 
@@ -468,6 +429,7 @@ fn relative_to(home: &Path, folder: &Path) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::config::PlacementMode;
 
     /// A power cut while the config is saved: the old config was truncated in
     /// place, then loaded as the defaults, and the node forgot its vault. A
@@ -543,29 +505,6 @@ mod tests {
         let on = Config::parse("reserve = on").unwrap();
         assert!(on.reserve && on.render().contains("reserve = on"));
         assert!(Config::parse("reserve = maybe").is_err());
-    }
-
-    #[test]
-    fn the_hosts_availability_is_cheapest_unless_chosen_and_survives_a_save() {
-        let plain = Config::parse("").unwrap();
-        assert_eq!(plain.host_tier, itsanas_placement::HostTier::Cheapest);
-        assert!(
-            !plain.render().contains("host_availability"),
-            "a node that never chose a level writes a key an older binary refuses"
-        );
-        let chosen = Config::parse("host_availability = 99").unwrap();
-        assert_eq!(chosen.host_tier, itsanas_placement::HostTier::AtLeast(990));
-        assert_eq!(
-            Config::parse(&chosen.render()).unwrap().host_tier,
-            chosen.host_tier
-        );
-        let wrong = Config::parse("host_availability = 99.99")
-            .unwrap_err()
-            .to_string();
-        assert!(
-            wrong.contains("cheapest, 90, 95, 99, 99.9, best"),
-            "{wrong}"
-        );
     }
 
     #[test]

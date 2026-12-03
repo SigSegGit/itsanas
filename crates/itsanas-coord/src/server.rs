@@ -44,6 +44,7 @@ use crate::service::{CoordService, EscrowLimiter, Expired, PROBE_TRACKED};
 mod client;
 mod names;
 mod probe;
+mod rounds;
 
 use names::{is_a_question, is_about_a_name};
 use probe::answer_check_me;
@@ -51,6 +52,9 @@ use probe::answer_check_me;
 pub use client::{CoordClient, Deadline};
 pub use names::NameBudget;
 pub use probe::{MAX_PROBES_IN_FLIGHT, PROBE_TIMEOUT, ProbeBudget};
+pub use rounds::{
+    PROBE_MEAN_GAP, ProbeClock, UNASKED_PER_DAY, UNASKED_TRACKED, UnaskedBudget, probe_once, weight,
+};
 
 /// Default port for a coordinator.
 pub const DEFAULT_COORD_PORT: u16 = 9898;
@@ -152,6 +156,8 @@ pub struct CoordServer {
     expire_every: Duration,
     name_questions: u32,
     outbox: Option<crate::mail::Outbox>,
+    /// The mean gap between unasked probes ([`rounds`]); `None` for none.
+    unasked_every: Option<Duration>,
 }
 
 impl CoordServer {
@@ -185,6 +191,7 @@ impl CoordServer {
             expire_every: EXPIRE_EVERY,
             name_questions: NAME_QUESTIONS,
             outbox: None,
+            unasked_every: Some(PROBE_MEAN_GAP),
         })
     }
 
@@ -220,6 +227,14 @@ impl CoordServer {
     #[must_use]
     pub fn with_outbox(mut self, outbox: crate::mail::Outbox) -> Self {
         self.outbox = Some(outbox);
+        self
+    }
+
+    /// Probe hosts unasked every `mean` on average, in place of
+    /// [`PROBE_MEAN_GAP`], or not at all with `None`; for tests.
+    #[must_use]
+    pub const fn with_unasked_probes(mut self, mean: Option<Duration>) -> Self {
+        self.unasked_every = mean;
         self
     }
 
@@ -299,6 +314,14 @@ impl CoordServer {
         let mut last_expired = Instant::now();
 
         std::thread::scope(|scope| {
+            // Hosts measured at times they cannot predict (`rounds`), beside
+            // the accept loop and sharing the probes' in-flight slots.
+            if let Some(mean) = self.unasked_every {
+                let (service, in_flight) = (&service, &in_flight);
+                scope.spawn(move || {
+                    rounds::probe_rounds(service, device, in_flight, shutdown, mean);
+                });
+            }
             while !shutdown.load(Ordering::Relaxed) {
                 if last_expired.elapsed() >= self.expire_every {
                     expire_once(&service, &mut on_event);

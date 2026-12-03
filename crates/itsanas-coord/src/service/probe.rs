@@ -51,31 +51,36 @@ impl CoordService<'_> {
         };
 
         let address = presence.presence.address;
-        // A list of addresses (HANDOVER §8 0u): every entry must be one, and
-        // no more of them than a dialler tries.
-        let entries: Vec<&str> = address.split(',').map(str::trim).collect();
-        if entries.len() > itsanas_tls::reach::MAX_LISTED
-            || entries.iter().any(|entry| {
-                entry.parse::<std::net::SocketAddr>().is_err() && !looks_like_host_port(entry)
-            })
-        {
-            return Ok(Probe::Refuse(format!(
-                "{address:?} is not an address this coordinator will dial"
-            )));
-        }
-        if itsanas_tls::reach::is_private_address(&address) {
-            return Ok(Probe::Refuse(format!(
-                concat!(
-                    "{} is private, so it means something only on the network it ",
-                    "was announced from; a coordinator elsewhere cannot tell you ",
-                    "anything about it"
-                ),
-                address
-            )));
-        }
-
-        Ok(Probe::Address(address))
+        Ok(refusal(&address).map_or(Probe::Address(address), Probe::Refuse))
     }
+}
+
+/// Why `address` is not one this coordinator dials, or `None` when it is:
+/// the same rule for a probe a member asked for and one it did not.
+pub(super) fn refusal(address: &str) -> Option<String> {
+    // A list of addresses (HANDOVER §8 0u): every entry must be one, and
+    // no more of them than a dialler tries.
+    let entries: Vec<&str> = address.split(',').map(str::trim).collect();
+    if entries.len() > itsanas_tls::reach::MAX_LISTED
+        || entries.iter().any(|entry| {
+            entry.parse::<std::net::SocketAddr>().is_err() && !looks_like_host_port(entry)
+        })
+    {
+        return Some(format!(
+            "{address:?} is not an address this coordinator will dial"
+        ));
+    }
+    if itsanas_tls::reach::is_private_address(address) {
+        return Some(format!(
+            concat!(
+                "{} is private, so it means something only on the network it ",
+                "was announced from; a coordinator elsewhere cannot tell you ",
+                "anything about it"
+            ),
+            address
+        ));
+    }
+    None
 }
 
 /// Whether a string is plausibly `host:port` with a name rather than a literal.

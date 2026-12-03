@@ -145,15 +145,7 @@ pub fn set_known(store: &Store, keep: Keep) -> Result<()> {
 ///
 /// When the store cannot be written.
 pub fn set(store: &Store, vault: &Vault, keep: Keep) -> Result<()> {
-    for path in crate::catalogue::reserved(store, vault)?
-        .iter()
-        .filter(|path| path.starts_with(PREFIX))
-    {
-        crate::remove_known(store, vault, path)?;
-    }
-    store.write_file(&format!("{PREFIX}{}", keep.word()), b"")?;
-    store.flush_segment()?;
-    Ok(())
+    crate::catalogue::choose(store, vault, PREFIX, &keep.word())
 }
 
 /// Let go of the traces older than the account keeps, at most once a day.

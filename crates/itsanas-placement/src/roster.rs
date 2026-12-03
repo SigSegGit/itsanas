@@ -88,6 +88,12 @@ impl Roster {
             .map(|index| &self.hosts[index])
     }
 
+    /// The hosts' devices, in device order.
+    pub fn devices(&self) -> impl Iterator<Item = DeviceId> + '_ {
+        self.hosts.iter().map(|host| host.device)
+    }
+
+    /// How many hosts.
     #[must_use]
     pub fn len(&self) -> usize {
         self.hosts.len()

@@ -156,3 +156,57 @@ fn red_team_a_level_for_the_hosts_sends_the_next_copy_to_one_that_meets_it() {
         "pick other seeds: rendezvous already ranks the 99 % host first"
     );
 }
+
+#[test]
+fn copies_asked_for_in_two_bands_get_one_in_the_second_and_then_are_left_alone() {
+    // Two proven hosts of one band hold the chunk: it is safe, and nothing
+    // more is asked for a member who chose nothing. Asked for two bands, the
+    // host of another band is wanted too and the chunk waits for it; once
+    // there, the chunk is settled, and that copy is not one to let go. With
+    // no host of another band, nothing waits: a preference, never a fence.
+    // Sabotage: settle on the verdict alone.
+    use itsanas_placement::{CopiesWhere, Reported};
+    let now = now_unix();
+    let me = node(0xA1, 1);
+    let chunk = write(&me, "notes/zone.bin", 17, 64 << 10)[0];
+    let (here, also_here, far) = (fake(0x71), fake(0x72), fake(0x73));
+    let mut accounts = BTreeMap::new();
+    for (device, account) in [(here, 0x81), (also_here, 0x82), (far, 0x83)] {
+        proven(&me.store, &device, now);
+        accounts.insert(device, user(account));
+    }
+    for device in [here, also_here] {
+        me.store
+            .record_holders_at(&[chunk], &device, now)
+            .expect("record");
+    }
+    let asked = |bands: &[(itsanas_crypto::DeviceId, u8)], place| {
+        placement(&me, &accounts, now)
+            .with_place(place, Some(2))
+            .with_reported(Reported {
+                bands: bands.iter().copied().collect(),
+                ..Reported::default()
+            })
+    };
+    let said = [(here, 2), (also_here, 2), (far, 5)];
+
+    let plain = asked(&said, CopiesWhere::Anywhere)
+        .evaluate(&me.store, &chunk)
+        .unwrap();
+    assert!(plain.settled() && plain.want.hosts.is_empty(), "{plain:?}");
+
+    let two = asked(&said, CopiesWhere::Bands(2));
+    let waiting = two.evaluate(&me.store, &chunk).unwrap();
+    assert!(waiting.verdict.satisfied(), "safe all the same");
+    assert_eq!(waiting.want.hosts, vec![far]);
+    assert!(!waiting.settled(), "the far copy would never be sent");
+    assert_eq!(two.census(&me.store, 1000).unwrap().unreachable, 0);
+
+    let nowhere_else = asked(&said[..2], CopiesWhere::Bands(2))
+        .evaluate(&me.store, &chunk)
+        .unwrap();
+    assert!(nowhere_else.settled(), "{nowhere_else:?}");
+
+    me.store.record_holders_at(&[chunk], &far, now).unwrap();
+    assert!(two.evaluate(&me.store, &chunk).unwrap().settled());
+}
