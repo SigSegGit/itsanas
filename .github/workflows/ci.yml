@@ -129,6 +129,11 @@ jobs:
       # sync notification was English on French phones, written in the Kotlin.
       - name: Every language of the Android app is complete
         run: python scripts/check-android-strings.py
+      # A permission more is one more reason for Android or Play to hold the
+      # installation back: none enters by itself. android.yml reads the merged
+      # manifests too, where a library's would show.
+      - name: The Android app asks for the permissions written down, and no other
+        run: python scripts/check-android-permissions.py
       # One interface on every platform: a feature lives in the library and a
       # shell draws only what it alone can. The list of what each platform has is
       # read against the commands, the page's headings and routes, and Features,

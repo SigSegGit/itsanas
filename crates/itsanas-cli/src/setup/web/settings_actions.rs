@@ -45,6 +45,18 @@ pub(super) fn host_setting(ctx: &Context, request: &Request) -> Response {
         ctx.backends.host.event(name, id);
         return ok_json(object(&[("name", quote(name))]));
     }
+    // What the phone's system allows is changed in its own settings, which the
+    // shell opens at the right page.
+    if field(&form, "name") == Some("permission") {
+        if let Some(refusal) = Features::refuse(features.metered, "permission to change") {
+            return refusal;
+        }
+        let Some(which @ ("place" | "notify" | "install")) = field(&form, "value") else {
+            return Response::refuse(400, "the permission is place, notify or install");
+        };
+        ctx.backends.host.event("permission", which);
+        return ok_json(object(&[("name", quote("permission"))]));
+    }
     let (name, enabled, what) = match field(&form, "name") {
         Some("biometric") => (
             "biometric",

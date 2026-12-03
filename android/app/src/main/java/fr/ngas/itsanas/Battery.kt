@@ -19,12 +19,12 @@ object Battery {
 
     /**
      * On: the system's own dialog asks the person. Off: only the system's list
-     * can take it back, so that list opens. The app is sideloaded, never on a
-     * store whose rules forbid the request.
+     * can take it back, so that list opens. The build for a store opens the
+     * list for both: its rules restrict the request.
      */
     @SuppressLint("BatteryLife")
     fun ask(context: Context, on: Boolean) {
-        val intent = if (on) {
+        val intent = if (on && !BuildConfig.STORE) {
             Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + context.packageName))
         } else {
             Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)

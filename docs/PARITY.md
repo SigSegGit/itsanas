@@ -115,6 +115,8 @@ app, or it is not done there.
 | `itsanas vault` | ✅ | ✅ | ✅ | ⬜ a phone has one app-private store |
 | `itsanas backup` | ✅ | ✅ | ✅ | ⬜ a phone has no drive to back up to |
 | `itsanas locate` | ✅ | ✅ | ✅ | ✅ |
+| One map of the machines seen in the last 24 hours, from the icon's menu (`itsanas settings --section map`) and Settings | ✅ | ✅ | ✅ | ⬜ a phone opens one position at a time in its own map application |
+| What the system refuses the app, where it is needed, with a button to its settings | ⬜ Windows' own refusal is said on the page, with where to change it | ⬜ asks the system for nothing | ⬜ asks the system for nothing | ✅ |
 | `itsanas email` | ✅ | ✅ | ✅ | ⬜ the phone app asks no address yet |
 | `itsanas portable` | ✅ | ✅ | ✅ | ⬜ a phone cannot write a program for another system onto a drive |
 | `itsanas copy-to-key` | ✅ | ✅ | ✅ | ⬜ a phone cannot write a program for another system onto a key |

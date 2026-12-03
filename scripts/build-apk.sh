@@ -17,7 +17,8 @@ gradle="${GRADLE:-D:/Android/gradle-8.10.2/bin/gradle}"
 
 # `release` and `debug` build an APK, which is what a phone installs directly.
 # `bundle` builds an Android App Bundle, which is the only thing Google Play
-# accepts for a new application and which a phone cannot install at all.
+# accepts for a new application and which a phone cannot install at all. It is
+# the `play` build: the release without the permissions Play restricts.
 variant="${1:-release}"
 
 if ! command -v cargo-ndk >/dev/null 2>&1; then
@@ -51,7 +52,7 @@ fi
 echo "== the application"
 cd "$here/android"
 if [ "$variant" = bundle ]; then
-    "$gradle" --no-daemon ":app:bundleRelease"
+    "$gradle" --no-daemon ":app:bundlePlay"
     echo
     find "$here/android/app/build/outputs/bundle" -name '*.aab' -newermt '-10 minutes' -print
 else

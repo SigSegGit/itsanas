@@ -15,6 +15,8 @@ use crate::node::Node;
 use crate::opening::open;
 use crate::status::describe_age;
 
+pub(crate) mod route;
+
 /// Whether this build asks its system where the machine is. A shell that
 /// knows otherwise (Android's) tells the node itself.
 pub const SYSTEM_KNOWS: bool = cfg!(any(windows, target_os = "android"));
@@ -184,6 +186,12 @@ pub fn list(node: &Node) -> std::result::Result<Value, crate::failure::Failure> 
         "choice": node.config.locate.name(),
         "automatic": SYSTEM_KNOWS,
         "machines": machines,
+        // A phone opens its own map, one point at a time.
+        "route": if cfg!(target_os = "android") {
+            Value::Null
+        } else {
+            route::of(places.into_values(), now)
+        },
     }))
 }
 

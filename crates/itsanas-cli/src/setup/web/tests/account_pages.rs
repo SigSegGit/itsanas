@@ -623,7 +623,17 @@ fn red_team_a_position_is_given_through_the_page_only_once_chosen_here() {
     assert_eq!(mine["place"]["lat"], 45.764);
     assert_eq!(mine["place"]["lon"], -4.8);
     assert_eq!(mine["place"]["typed"], true);
+    let map = shown["route"]["url"]
+        .as_str()
+        .expect("no map of the position");
+    assert!(map.ends_with("query=45.764000%2C-4.800000"), "{map}");
+    // The icon opens it by itself only after a person did, here.
+    let icon = || crate::setup::web::places::map_asked(&page.ctx);
+    assert_eq!(icon(), None, "Google told without a person having read it");
+    read(&page.api("POST", "/api/places", "map=told"));
+    assert_eq!(icon().as_deref(), Some(map));
     let back = read(&page.api("POST", "/api/places", "by=system"));
+    assert_eq!(icon(), None, "a map with no position on it");
     assert!(back["machines"][0]["place"].is_null(), "not taken back");
     assert_eq!(
         heard.0.lock().expect("heard").as_slice(),

@@ -627,16 +627,14 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
    must never feed placement (§6).
 
 23. 🟨 **Where the account's machines are** (asked by Nicolas, 2026-12-03, for the version after
-    0.1.24). Built: `itsanas_node::places`, peer protocol 14 (`Request::Places`), `itsanas locate`,
-    Settings → Where my machines are (`/api/places`), Android `Whereabouts.kt`, Windows `Geolocator`
-    (`locating.rs`). Off by default, on from the machine itself only; approximate or exact; one
-    sealed and signed row per machine, no history; a silent machine keeps its last position, shown
-    with its date (Nicolas, 2026-12-03). How it works: DESIGN.md, "Where the account's machines
-    are". Plan `scripts/sabotage/places.json`.
+    0.1.24). DESIGN.md, "Where the account's machines are", says how it works; plan
+    `scripts/sabotage/places.json`. With it, asked the same day: a refused Android permission stops
+    only its part and says so (`Permissions.kt`); the `play` build without the permissions Play
+    restricts (ANDROID-RELEASE.md §2); "Map of my machines..." in the three icons.
     **Left:** (a) a real phone, app closed, over a day: the position with its age on a computer;
     (b) Windows' own answer on a real computer (`itsanas locate exact`): no test asks the system;
-    (c) a position read by the system on a Mac, on Linux and on an iPhone while its app is open
-    (today written by hand).
+    (c) the system's position on a Mac, on Linux and on an iPhone (today written by hand);
+    (d) the map opened from a real icon.
 
 22. 🟨 **Copies: how available their hosts must be, and where** (asked by Nicolas, 2026-11-28).
     (a) ✅ The level for the hosts: `host_availability = cheapest|90|95|99|99.9|best` in the

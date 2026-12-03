@@ -213,9 +213,9 @@ private fun App(shared: List<Uri>) {
     val placePermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) {
-        if (!Whereabouts.allowed(context)) {
-            complaint = context.getString(R.string.place_denied)
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        // Refused, the page says what stops and how to change it (Permissions.kt).
+        if (!Whereabouts.allowed(context)) return@rememberLauncherForActivityResult
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !BuildConfig.STORE) {
             behindPermission.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
         } else {
             scope.launch(Dispatchers.IO) { Whereabouts.tell(context) }

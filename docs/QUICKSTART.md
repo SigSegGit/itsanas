@@ -329,7 +329,9 @@ itsanas locate                  # every machine: its position, how precise, how 
 
 Settings → Where my machines are does the same, phones included. Android and
 Windows say where they are by themselves, once you allow it; a Mac, a Linux
-machine and an iPhone are told by hand. Only your account's machines can read a
+machine and an iPhone are told by hand. On a computer, "Map of my machines..." in
+the icon's menu shows a route through the positions of the last 24 hours, in
+Google Maps; the first time it opens Settings, which says what Google is told. Only your account's machines can read a
 position, and only the last one is kept. It travels when two of them sync: turn
 it on before the phone is lost, and keep one of your machines running. A machine
 you withdraw (`itsanas device forget`) is shown no more, so look first.

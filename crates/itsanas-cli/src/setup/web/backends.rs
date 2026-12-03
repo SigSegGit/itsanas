@@ -131,6 +131,13 @@ impl Backends {
         self
     }
 
+    /// Whether this app looks for its own updates: not where a store does.
+    #[must_use]
+    pub fn with_updates(mut self, looked_for: bool) -> Self {
+        self.features.update_check = looked_for;
+        self
+    }
+
     pub(super) fn of_this_machine(home: &Path, instance: Option<&str>) -> Self {
         let native_prompt = || -> MakePrompt {
             Box::new(|| {

@@ -618,6 +618,7 @@ only their parse checks and printed menus run in `check-installers.sh`.
 
 All three trays (Windows, macOS, Linux) offer the same menu: open the folder,
 pause for 1 hour, 8 hours or until resumed, sync now, sync every, Settings...,
+Map of my machines..., Copy this account to a USB key...,
 Sign out... and Remove this machine... (each behind a dialog), open the log, restart, quit the icon.
 
 ## Setting up: `itsanas setup`

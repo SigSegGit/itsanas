@@ -121,6 +121,7 @@ object Host {
                 "theme" -> Appearance.follow(c, value)
                 "metered" -> Vault.setContentOnMetered(c, value == "on")
                 "battery" -> Battery.ask(c, value == "on")
+                "permission" -> Permissions.change(c, value)
                 "folder-line" -> PhoneFolder.setLine(c, value == "on")
                 "folder-stop" -> PhoneFolder.stop(c, value)
                 // Here, not on a screen: it must be done whatever is drawn.
@@ -139,6 +140,8 @@ object Host {
             "metered" -> if (Vault.contentOnMetered(c)) "on" else "off"
             "battery" -> if (Battery.unlimited(c)) "on" else "off"
             "theme" -> Appearance.word()
+            "permissions" -> Permissions.json(c)
+            "updates" -> if (BuildConfig.STORE) "off" else "on"
             "folders" -> PhoneFolder.json(c)
             "folder-line" -> if (PhoneFolder.lineOn(c)) "on" else "off"
             else -> null

@@ -149,6 +149,7 @@
       const state = await api('GET', '/api/state');
       renderSettings(state.settings);
       phoneFolders(state.host);
+      permissions(state.host);
       await renderHosting();
       return state;
     } catch (e) {

@@ -26,7 +26,46 @@
     }
     return words.join(' \u00b7 ');
   }
+  // What the phone's system allows, as its app last said: refused, a part of
+  // the app stops and the rest goes on. Each says what stops and opens the
+  // phone's own settings, where alone it is changed.
+  let placeAllowed = null;
+  let placeTyped = false;
+  function placePermission() {
+    const asked = $('st-places-choice').dataset.kept;
+    let why = '';
+    if (placeAllowed && !placeTyped && asked && asked !== 'off') {
+      if (placeAllowed.place === 'denied') {
+        why = 'The phone does not let ITSaNAS know where it is: it gives no new position. Everything else works.';
+      } else if (placeAllowed.place === 'off') {
+        why = 'Location is turned off on this phone: it gives no new position. Everything else works.';
+      } else if (asked === 'exact' && !placeAllowed.precise) {
+        why = 'The phone gives ITSaNAS an approximate position only, not the exact one you chose.';
+      } else if (placeAllowed.place === 'open') {
+        why = placeAllowed.store
+          ? 'This version of the app gives its position while it is open.'
+          : 'The phone gives its position while the app is open. To find it with the app closed, allow it all the time.';
+      }
+    }
+    $('st-permission-place').hidden = !why;
+    if (why) { show($('st-permission-place-said'), why); }
+    $('st-permission-place-go').hidden = Boolean(placeAllowed && placeAllowed.store && placeAllowed.place === 'open' && (asked !== 'exact' || placeAllowed.precise));
+  }
+  function permissions(host) {
+    placeAllowed = host.permissions ? JSON.parse(host.permissions) : null;
+    $('st-permission-notify').hidden = !placeAllowed || placeAllowed.notify;
+    $('st-permission-install').hidden = !placeAllowed || placeAllowed.store || placeAllowed.install;
+    placePermission();
+  }
+  function showRoute(route) {
+    $('st-places-route').hidden = !route;
+    if (route) { $('st-places-route').href = route.url; }
+    $('st-places-route-said').textContent = !route ? t('No machine gave a position in the last 24 hours.')
+      : route.left ? t('Not on it, the oldest places: {count}.').replace('{count}', route.left) : '';
+  }
   function showPlaces(reply) {
+    $('st-places-choice').dataset.kept = reply.choice;
+    showRoute(reply.route);
     $('st-places-choice').value = reply.choice;
     $('st-places-hand').hidden = reply.choice === 'off';
     const list = $('st-places');
@@ -42,6 +81,8 @@
       list.appendChild(item);
     });
     $('st-places-auto').hidden = !typed;
+    placeTyped = typed;
+    placePermission();
     $('st-places-said').textContent = reply.trouble ? said(reply.trouble) : '';
   }
   async function places(form) {

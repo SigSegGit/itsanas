@@ -158,5 +158,4 @@
     <string name="sync_arrived">%1$d file(s) arrived</string>
     <string name="biometric_prompt_enrol">Use your fingerprint or face to unlock ITSaNAS</string>
     <string name="biometric_prompt_unlock">Unlock ITSaNAS</string>
-    <string name="place_denied">The phone does not let ITSaNAS know where it is. Allow it in the phone settings for the app, or write the position by hand.</string>
 </resources>

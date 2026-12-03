@@ -11,7 +11,9 @@
     "places::",
     "a_round_tells_the_accounts",
     "a_position_is",
-    "a_position_dated"
+    "a_position_dated",
+    "locating::",
+    "a_refused_permission"
   ],
   "defences": {
     "an approximate position is rounded": {
@@ -68,6 +70,31 @@
       "file": "crates/itsanas-node/src/places.rs",
       "live": "let fixed_unix = place.fixed_unix.min(now);",
       "dead": "let fixed_unix = place.fixed_unix;"
+    },
+    "the map is of the last day": {
+      "file": "crates/itsanas-cli/src/locating/route.rs",
+      "live": "place.fixed_unix.saturating_add(AGE) >= now",
+      "dead": "place.fixed_unix.saturating_add(AGE) >= 1"
+    },
+    "machines at one place are one point": {
+      "file": "crates/itsanas-cli/src/locating/route.rs",
+      "live": "metres(had, &place) > TOGETHER_M",
+      "dead": "metres(had, &place) > -TOGETHER_M"
+    },
+    "a map takes eleven places": {
+      "file": "crates/itsanas-cli/src/locating/route.rs",
+      "live": "    kept.truncate(POINTS);\n",
+      "dead": ""
+    },
+    "the icon opens the map only once a person did": {
+      "file": "crates/itsanas-cli/src/setup/web/places.rs",
+      "live": "if !locating::route::told(&ctx.home) {",
+      "dead": "if false {"
+    },
+    "a permission is one of the three": {
+      "file": "crates/itsanas-cli/src/setup/web/settings_actions.rs",
+      "live": "let Some(which @ (\"place\" | \"notify\" | \"install\")) = field",
+      "dead": "let Some(which) = field"
     }
   }
 }

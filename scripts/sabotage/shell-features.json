@@ -80,8 +80,8 @@
     },
     "phone folders: the page is given no list": {
       "file": "crates/itsanas-cli/src/setup/web/state.rs",
-      "live": "\"battery\", \"folders\", \"folder-line\"]",
-      "dead": "\"battery\", \"folder-line\"]"
+      "live": "                    \"folders\",\n",
+      "dead": ""
     }
   }
 }

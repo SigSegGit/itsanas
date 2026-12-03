@@ -42,6 +42,11 @@
     $('st-g-places').addEventListener('toggle', function () { if ($('st-g-places').open) { places(null); } });
     $('st-places-save').addEventListener('click', function () { places({ choice: $('st-places-choice').value }); });
     $('st-places-write').addEventListener('click', function () { places({ lat: $('st-places-lat').value, lon: $('st-places-lon').value }); });
+    $('st-places-route').addEventListener('click', function () { api('POST', '/api/places', { map: 'told' }).catch(function () { /* the icon asks again */ }); });
+    ['place', 'notify', 'install'].forEach(function (name) {
+      $('st-permission-' + name + '-go').addEventListener('click', function () { folderSetting('permission', name); });
+    });
+    if (section === 'map') { openAt($('st-places-card'), $('st-h-places')); }
     $('st-places-auto').addEventListener('click', function () { places({ by: 'system' }); });
     document.querySelectorAll('input[name="disk-use"]').forEach(function (box) {
       box.addEventListener('change', function () { diskUse(box.value); });
@@ -116,6 +121,7 @@
       });
     });
     phoneFolders(state.host);
+    permissions(state.host);
     $('st-phone-folder-add').addEventListener('click', function () { folderSetting('folder-add', ''); });
     const room = Number(state.defaults.slider_max_gb) || 0;
     const slider = $('st-pledge-slider');

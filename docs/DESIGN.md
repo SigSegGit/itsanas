@@ -520,6 +520,11 @@ under `approximate`.
   with a low battery and often for one that charges on Wi-Fi. Two machines of
   the account must meet: a lost phone is found by a computer that is on, and
   one that went silent keeps the last point it gave, shown with its date.
+- **One map.** Settings and the computer icon's menu open a Google Maps route
+  through the positions of the last 24 hours, oldest first, machines within
+  200 m being one point and eleven points at most. Google then learns those
+  points, so the icon opens it by itself only once a person has opened it from
+  the page, where that is written.
 - **What it decides.** Nothing. Placement reads the declared bands of time
   zones, never a position.
 

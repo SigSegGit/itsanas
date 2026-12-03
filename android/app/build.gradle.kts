@@ -60,6 +60,9 @@ android {
 
         // The end-to-end protocol (src/androidTest, scripts/android-e2e.sh).
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // Whether a store installs and updates this build (`play` below).
+        buildConfigField("boolean", "STORE", "false")
     }
 
     signingConfigs {
@@ -99,6 +102,15 @@ android {
             } else {
                 signingConfigs.getByName("debug")
             }
+        }
+        // What goes to Google Play: the release without the permissions Play
+        // restricts (src/play/AndroidManifest.xml), and without what needs them.
+        // A build type and not a flavour, so that no path of `release`, which
+        // the signing machine builds, changes its name.
+        create("play") {
+            initWith(getByName("release"))
+            matchingFallbacks += "release"
+            buildConfigField("boolean", "STORE", "true")
         }
     }
 
