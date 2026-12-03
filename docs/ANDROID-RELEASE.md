@@ -106,7 +106,21 @@ Settings → Updates line, and anything on screen that needed a guess.
 bash scripts/build-apk.sh bundle
 ```
 
-That produces `android/app/build/outputs/bundle/release/app-release.aab`.
+That produces `android/app/build/outputs/bundle/play/app-play.aab`.
+
+It is the `play` build type: the release without the three permissions Google
+Play restricts. What each takes with it:
+
+| Not in `play` | So |
+| --- | --- |
+| `REQUEST_INSTALL_PACKAGES` | no update check in the app: Play updates it |
+| `ACCESS_BACKGROUND_LOCATION` | a position goes while the app is open, not with it closed |
+| `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` | the battery choice opens the system's list instead of asking |
+
+The APK of the releases keeps them. `scripts/check-android-permissions.py` holds
+the list of both builds, libraries included, so none enters without a decision.
+Never among them: SMS, accessibility, access to notifications, access to all
+files. The folder picker is enough.
 
 A **bundle** is what Google Play takes for a new application. It is not
 installable on a phone — for that, `bash scripts/build-apk.sh release` still
@@ -161,6 +175,12 @@ nothing — Play asks for a URL, not an argument. The text is
 application's entire purpose is keeping a folder in step with the member's own
 machines, which cannot be done from a job that the system may defer for hours.
 Google scrutinises `dataSync` specifically; expect to answer.
+
+**Location.** The app asks for the approximate and the precise position, only
+when the person turns on Settings → Where my machines are, so that their other
+machines can find this one. Off by default, sealed for the account, sent to no
+server in the clear. Play's form asks why the precise one is needed: a lost phone
+is not found within ten kilometres.
 
 **Encryption / export compliance.** The application uses cryptography and is
 open source under AGPL-3.0. That is the usual exemption, and the repository URL

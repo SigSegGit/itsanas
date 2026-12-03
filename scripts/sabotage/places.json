@@ -1,0 +1,113 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-net",
+    "-p",
+    "itsanas-node",
+    "-p",
+    "itsanas-cli",
+    "--lib",
+    "--",
+    "places::",
+    "a_round_tells_the_accounts",
+    "a_position_is",
+    "a_position_dated",
+    "locating::",
+    "a_refused_permission",
+    "a_list_of_rows"
+  ],
+  "defences": {
+    "an approximate position is rounded": {
+      "file": "crates/itsanas-node/src/places.rs",
+      "live": "Locate::Exact => Some(self),",
+      "dead": "Locate::Exact | Locate::Approximate if true => Some(self),\n            Locate::Exact => Some(self),"
+    },
+    "a stranger is answered no position": {
+      "file": "crates/itsanas-node/src/places.rs",
+      "live": "if !self.store.is_member(&caller).unwrap_or(false) {",
+      "dead": "if false {"
+    },
+    "a row is signed by the machine it speaks of": {
+      "file": "crates/itsanas-node/src/places.rs",
+      "live": "verify(row.device.as_bytes(), DOMAIN, &message, signature).ok()?;",
+      "dead": "let _ = verify(row.device.as_bytes(), DOMAIN, &message, signature);"
+    },
+    "an older row replaces nothing": {
+      "file": "crates/itsanas-node/src/places.rs",
+      "live": ".is_none_or(|(had, _)| had.seq < row.seq)",
+      "dead": ".is_none_or(|(had, _)| had.seq != row.seq)"
+    },
+    "off is the choice as it is now": {
+      "file": "crates/itsanas-node/src/places.rs",
+      "live": "        // The choice as it is now: one turned off in the file by hand, or\n        // whose erasing was cut short, gives no position.\n        self.say_place(|before| before)?;\n",
+      "dead": ""
+    },
+    "a withdrawn machine is shown no more": {
+      "file": "crates/itsanas-node/src/places.rs",
+      "live": "Ok(*device == self.store.device_id() || self.store.is_member(device)?)",
+      "dead": "Ok(*device == self.store.device_id() || self.store.is_member(device)? || true)"
+    },
+    "a round tells where the machines are": {
+      "file": "crates/itsanas-cli/src/rounds.rs",
+      "live": "        let _ = node.exchange_places(&mut client);\n",
+      "dead": ""
+    },
+    "an older peer is not asked": {
+      "file": "crates/itsanas-net/src/transport/asking.rs",
+      "live": "if self.spoken < PROTOCOL_WITH_PLACES {",
+      "dead": "if self.spoken < 1 {"
+    },
+    "nothing is written while the choice is off": {
+      "file": "crates/itsanas-cli/src/locating.rs",
+      "live": "    if node.config.locate == Locate::Off {\n        return Err",
+      "dead": "    if false {\n        return Err"
+    },
+    "a date in the future is called wrong": {
+      "file": "crates/itsanas-cli/src/locating.rs",
+      "live": "place.fixed_unix > now.saturating_add(CLOCK_SLACK)",
+      "dead": "place.fixed_unix == 0"
+    },
+    "one wrong date freezes nothing": {
+      "file": "crates/itsanas-node/src/places.rs",
+      "live": "let fixed_unix = place.fixed_unix.min(now);",
+      "dead": "let fixed_unix = place.fixed_unix;"
+    },
+    "the map is of the last day": {
+      "file": "crates/itsanas-cli/src/locating/route.rs",
+      "live": "place.fixed_unix.saturating_add(AGE) >= now",
+      "dead": "place.fixed_unix.saturating_add(AGE) >= 1"
+    },
+    "machines at one place are one point": {
+      "file": "crates/itsanas-cli/src/locating/route.rs",
+      "live": "metres(had, &place) > TOGETHER_M",
+      "dead": "metres(had, &place) > -TOGETHER_M"
+    },
+    "a map takes eleven places": {
+      "file": "crates/itsanas-cli/src/locating/route.rs",
+      "live": "    kept.truncate(points(os));\n",
+      "dead": ""
+    },
+    "a permission is one of the three": {
+      "file": "crates/itsanas-cli/src/setup/web/settings_actions.rs",
+      "live": "let Some(which @ (\"place\" | \"notify\" | \"install\")) = field",
+      "dead": "let Some(which) = field"
+    },
+    "a phone's route takes five": {
+      "file": "crates/itsanas-cli/src/locating/route.rs",
+      "live": "matches!(os, \"android\" | \"ios\")",
+      "dead": "os == \"none\""
+    },
+    "Android chooses the application": {
+      "file": "crates/itsanas-cli/src/locating/route.rs",
+      "live": "\"android\" => format!(\"geo:",
+      "dead": "\"none\" => format!(\"geo:"
+    },
+    "a list of rows is given up while it is read": {
+      "file": "crates/itsanas-net/src/protocol/messages.rs",
+      "live": "if rows.len() == MAX_RELAYED_ROWS {",
+      "dead": "if rows.len() == usize::MAX {"
+    }
+  }
+}

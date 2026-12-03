@@ -95,6 +95,8 @@ object Vault {
 
     /** Whether the hosting loop runs now, as the shared policy decides; its reason. */
     suspend fun hostTick(context: Context): Pair<Boolean, String> = withContext(Dispatchers.IO) {
+        // Before a round either way: the round is what carries it.
+        Whereabouts.tell(context)
         val battery = context.getSystemService(BatteryManager::class.java)
         val percent = battery?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: 100
         val json = JSONObject(

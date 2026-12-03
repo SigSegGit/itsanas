@@ -3,11 +3,12 @@
 
 use itsanas_crypto::{ChunkId, DeviceId, ObjectId, UserId};
 use itsanas_store::SegmentEnvelope;
-use serde::{Deserialize, Serialize};
+use serde::de::{Error as _, SeqAccess, Visitor};
+use serde::{Deserialize, Deserializer, Serialize};
 
 use super::{
-    MAX_CLAIM_BYTES, MAX_HAVE_BATCH, MAX_SEGMENT_BYTES, MAX_SEGMENTS_PER_REQUEST,
-    MIN_PROTOCOL_VERSION,
+    MAX_CLAIM_BYTES, MAX_HAVE_BATCH, MAX_RELAYED_ROW_BYTES, MAX_RELAYED_ROWS, MAX_SEGMENT_BYTES,
+    MAX_SEGMENTS_PER_REQUEST, MIN_PROTOCOL_VERSION,
 };
 
 /// What a node asks a peer for.
@@ -257,6 +258,16 @@ pub enum Request {
     ///
     /// Appended last: postcard numbers variants by position.
     AppMode,
+    /// Where this account's machines are, as the caller knows it: answered
+    /// with what this node knows ([`Response::Places`]), to a live machine of
+    /// its own account only. Each row is sealed with the account's key and
+    /// signed by the machine it speaks of (`itsanas_node::places`).
+    ///
+    /// Appended last: postcard numbers variants by position.
+    Places {
+        #[serde(deserialize_with = "few_rows")]
+        rows: Vec<Vec<u8>>,
+    },
 }
 
 /// What a peer answers.
@@ -297,7 +308,7 @@ pub enum Response {
     /// [`MAX_RELAYED_ROW_BYTES`](super::MAX_RELAYED_ROW_BYTES).
     ///
     /// Appended last: postcard numbers variants by position.
-    Presences(Vec<Vec<u8>>),
+    Presences(#[serde(deserialize_with = "few_rows")] Vec<Vec<u8>>),
     /// The answering host's own claim, encoded, in reply to
     /// [`Request::Claim`]. At most [`MAX_CLAIM_BYTES`].
     ///
@@ -341,7 +352,7 @@ pub enum Response {
     /// [`MAX_CLAIM_BYTES`].
     ///
     /// Appended last: postcard numbers variants by position.
-    Claims(Vec<Vec<u8>>),
+    Claims(#[serde(deserialize_with = "few_rows")] Vec<Vec<u8>>),
     /// The answer to [`Request::SummaryRoot`].
     ///
     /// Appended last: postcard numbers variants by position.
@@ -352,6 +363,42 @@ pub enum Response {
     AppMode {
         on: bool,
     },
+    /// The answer to [`Request::Places`], rows as the request's.
+    ///
+    /// Appended last: postcard numbers variants by position.
+    Places(#[serde(deserialize_with = "few_rows")] Vec<Vec<u8>>),
+}
+
+/// A list of rows, given up at the first one too many: an empty row is one
+/// byte on the wire and a whole `Vec` here, so a list bounded only once it is
+/// read lets a stranger's frame of 8 MiB take two hundred.
+fn few_rows<'de, D: Deserializer<'de>>(from: D) -> Result<Vec<Vec<u8>>, D::Error> {
+    struct Rows;
+    impl<'de> Visitor<'de> for Rows {
+        type Value = Vec<Vec<u8>>;
+
+        fn expecting(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            write!(out, "at most {MAX_RELAYED_ROWS} rows")
+        }
+
+        fn visit_seq<A: SeqAccess<'de>>(self, mut list: A) -> Result<Self::Value, A::Error> {
+            let mut rows = Vec::new();
+            while let Some(row) = list.next_element()? {
+                if rows.len() == MAX_RELAYED_ROWS {
+                    return Err(A::Error::invalid_length(rows.len() + 1, &self));
+                }
+                rows.push(row);
+            }
+            Ok(rows)
+        }
+    }
+    from.deserialize_seq(Rows)
+}
+
+/// Whether `rows` is a list a peer may send: few rows, each short.
+#[must_use]
+pub fn bounded_rows(rows: &[Vec<u8>]) -> bool {
+    rows.len() <= MAX_RELAYED_ROWS && rows.iter().all(|row| row.len() <= MAX_RELAYED_ROW_BYTES)
 }
 
 /// How far one device's chain has advanced, as a peer reports it.
@@ -393,6 +440,7 @@ impl Request {
             Self::HaveChunks { addresses, .. } => {
                 !addresses.is_empty() && addresses.len() <= MAX_HAVE_BATCH
             }
+            Self::Places { rows } => bounded_rows(rows),
             Self::StoreSegment { envelope } => envelope.sealed_body.len() <= MAX_SEGMENT_BYTES,
             _ => true,
         }

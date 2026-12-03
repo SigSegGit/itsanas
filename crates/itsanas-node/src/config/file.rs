@@ -72,7 +72,7 @@ fn unknown_setting(number: usize, other: &str) -> NodeError {
             "listen, announce, folder, vault, peer, ",
             "coordinator, coordinator_device, updates, placement, ",
             "host_availability, declared_availability, copies_where, ",
-            "zone, reserve"
+            "zone, locate, reserve"
         ),
         number + 1,
         other

@@ -96,13 +96,27 @@ impl PeerService<'_> {
             return Response::Refused(NO_BOOK.to_owned());
         };
         match relay.presences_for(caller) {
-            Some(rows) => Response::Presences(
-                rows.into_iter()
-                    .filter(|row| row.len() <= crate::protocol::MAX_RELAYED_ROW_BYTES)
-                    .take(crate::protocol::MAX_RELAYED_ROWS)
-                    .collect(),
-            ),
+            Some(rows) => Response::Presences(within_bounds(rows)),
             None => Response::Refused(NOT_YOURS.to_owned()),
         }
     }
+
+    /// Exchange where the account's machines are with one of them.
+    pub(super) fn places(&self, caller: DeviceId, rows: &[Vec<u8>]) -> Response {
+        let Some(places) = self.places else {
+            return Response::Refused(NO_BOOK.to_owned());
+        };
+        places.exchange(caller, rows).map_or_else(
+            || Response::Refused(NOT_YOURS.to_owned()),
+            |known| Response::Places(within_bounds(known)),
+        )
+    }
+}
+
+/// The rows the receiver accepts, rather than an answer it refuses whole.
+fn within_bounds(rows: Vec<Vec<u8>>) -> Vec<Vec<u8>> {
+    rows.into_iter()
+        .filter(|row| row.len() <= crate::protocol::MAX_RELAYED_ROW_BYTES)
+        .take(crate::protocol::MAX_RELAYED_ROWS)
+        .collect()
 }

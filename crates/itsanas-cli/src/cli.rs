@@ -65,6 +65,27 @@ pub(crate) enum BackupAction {
     Restore { dir: PathBuf },
 }
 
+/// What `itsanas locate` does; with none, it shows where the machines are.
+#[derive(Debug, Subcommand)]
+pub(crate) enum LocateAction {
+    /// Give no position, and have the other machines forget the last one.
+    Off,
+    /// Give a position rounded to about ten kilometres.
+    Approximate,
+    /// Give the position as this machine's system knows it.
+    Exact,
+    /// Write where this machine is, in degrees: `at 45.764 4.836`. For a
+    /// machine whose system does not know, or one that never moves.
+    At {
+        #[arg(allow_negative_numbers = true)]
+        latitude: f64,
+        #[arg(allow_negative_numbers = true)]
+        longitude: f64,
+    },
+    /// Forget the position written by hand, and ask the system again.
+    Auto,
+}
+
 /// What `itsanas email` does; with none, it shows the address bound.
 #[derive(Debug, Subcommand)]
 pub(crate) enum EmailAction {
@@ -321,6 +342,17 @@ pub(crate) enum Command {
     Email {
         #[command(subcommand)]
         action: Option<EmailAction>,
+    },
+    /// Show where this account's machines are, or say whether this one gives
+    /// its position.
+    ///
+    /// Off until you turn it on, on the machine itself. A position is read by
+    /// the machines of your account and by nobody else, and only the last one
+    /// is kept: there is no history. It reaches another of your machines when
+    /// the two sync.
+    Locate {
+        #[command(subcommand)]
+        action: Option<LocateAction>,
     },
     /// Write a copy of ITSaNAS onto a drive, that runs where it is plugged in.
     ///

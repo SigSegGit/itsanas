@@ -82,6 +82,8 @@ object Updater {
      * a failure too here; Settings -> Updates shows it in words.
      */
     suspend fun dueOffer(context: Context): Offer? {
+        // A store updates what it installed, and forbids anything else to.
+        if (BuildConfig.STORE) return null
         val prefs = context.getSharedPreferences("updates", Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()
         if (now - prefs.getLong("asked", 0L) < 24 * 60 * 60 * 1000L) return null

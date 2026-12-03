@@ -222,7 +222,11 @@ impl Host for WithFolders {
             .push((name.to_owned(), value.to_owned()));
     }
     fn value(&self, name: &str) -> Option<String> {
-        (name == "folders").then(|| r#"[{"id":"content://x/1","name":"A \"b\""}]"#.to_owned())
+        match name {
+            "folders" => Some(r#"[{"id":"content://x/1","name":"A \"b\""}]"#.to_owned()),
+            "permissions" => Some(r#"{"place":"denied"}"#.to_owned()),
+            _ => None,
+        }
     }
 }
 
@@ -280,6 +284,43 @@ fn red_team_a_phones_folders_are_listed_and_stopped_by_name_and_only_on_a_phone(
         let reply = computer.api("POST", "/api/host", body);
         assert_eq!(reply.status, 403, "a computer took {body}: {}", reply.body);
     }
+}
+
+/// What the phone refuses is changed in its own settings, which the app opens
+/// at the page asked for. Sabotage: hand the app any word.
+#[test]
+fn a_refused_permission_is_shown_and_the_app_told_which_to_change() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let home = dir.path().join("node");
+    std::fs::create_dir_all(&home).expect("home");
+    let app = Arc::new(WithFolders::default());
+    let told = Arc::clone(&app);
+    let page = Page::start_with(&home, dir.path(), Mode::Settings, &Seen::default(), |b| {
+        b.features = Features::PHONE;
+        b.host = told;
+    });
+    let state: serde_json::Value =
+        serde_json::from_str(&page.api("GET", "/api/state", "").body).expect("JSON");
+    let allowed = state["host"]["permissions"]
+        .as_str()
+        .expect("the app's say");
+    assert!(allowed.contains("denied"), "{allowed}");
+    for (body, status) in [
+        ("name=permission&value=place", 200),
+        ("name=permission&value=notify", 200),
+        ("name=permission&value=install", 200),
+        ("name=permission&value=contacts", 400),
+        ("name=permission", 400),
+    ] {
+        let reply = page.api("POST", "/api/host", body);
+        assert_eq!(reply.status, status, "{body}: {}", reply.body);
+    }
+    let heard = app.0.lock().expect("lock").clone();
+    let heard: Vec<&str> = heard.iter().map(|(_, value)| value.as_str()).collect();
+    assert_eq!(heard, ["place", "notify", "install"]);
+    let computer = Page::start(&home, dir.path(), Mode::Settings, &Seen::default());
+    let reply = computer.api("POST", "/api/host", "name=permission&value=place");
+    assert_eq!(reply.status, 403, "{}", reply.body);
 }
 
 /// An installed service that remembers whether it starts at logon.

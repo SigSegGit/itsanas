@@ -50,6 +50,54 @@ impl ZoneChoice {
     }
 }
 
+/// What this machine says of where it is, to the account's machines alone.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Locate {
+    /// Nothing.
+    #[default]
+    Off,
+    /// To about ten kilometres, rounded before it leaves the machine.
+    Approximate,
+    /// As its system knows it.
+    Exact,
+}
+
+/// The choices, with their word in the configuration.
+pub const LOCATE: [(Locate, &str); 3] = [
+    (Locate::Off, "off"),
+    (Locate::Approximate, "approximate"),
+    (Locate::Exact, "exact"),
+];
+
+impl Locate {
+    /// The word this choice is written as.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        LOCATE
+            .iter()
+            .find(|(choice, _)| *choice == self)
+            .map_or("off", |(_, word)| word)
+    }
+
+    /// The choice a word names, or `None`.
+    #[must_use]
+    pub fn parse(word: &str) -> Option<Self> {
+        LOCATE
+            .iter()
+            .find(|(_, name)| *name == word.trim())
+            .map(|(choice, _)| *choice)
+    }
+}
+
+/// The `locate` line, or why it is wrong.
+fn parse_locate(value: &str, line: usize) -> Result<Locate> {
+    Locate::parse(value).ok_or_else(|| {
+        NodeError::Config(format!(
+            "line {line}: locate must be off, approximate or exact, found {value:?}"
+        ))
+    })
+}
+
 /// The band of the system's time zone.
 fn system_band() -> Option<Band> {
     band_of(
@@ -123,6 +171,7 @@ pub(super) fn line(config: &mut Config, key: &str, value: &str, number: usize) -
         }
         "copies_where" => config.copies_where = parse_where(value, number + 1)?,
         "zone" => config.zone = ZoneChoice::parse(value, number + 1)?,
+        "locate" => config.locate = parse_locate(value, number + 1)?,
         _ => return Ok(false),
     }
     Ok(true)
@@ -152,6 +201,9 @@ pub(super) fn render(config: &Config, out: &mut String) {
         ZoneChoice::Set(band) => {
             let _ = writeln!(out, "zone = {band}");
         }
+    }
+    if config.locate != Locate::Off {
+        let _ = writeln!(out, "locate = {}", config.locate.name());
     }
 }
 
@@ -207,6 +259,19 @@ mod tests {
                 "{wrong} was taken as a declaration"
             );
         }
+    }
+
+    #[test]
+    fn where_this_machine_is_stays_unsaid_until_chosen() {
+        let plain = Config::parse("").unwrap();
+        assert_eq!(plain.locate, Locate::Off);
+        assert!(!plain.render().contains("locate"));
+        for (choice, word) in LOCATE {
+            let chosen = Config::parse(&format!("locate = {word}")).unwrap();
+            assert_eq!(chosen.locate, choice);
+            assert_eq!(Config::parse(&chosen.render()).unwrap().locate, choice);
+        }
+        assert!(Config::parse("locate = on").is_err());
     }
 
     #[test]

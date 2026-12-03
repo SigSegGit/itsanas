@@ -582,3 +582,58 @@ fn the_copies_level_is_cheapest_until_chosen_and_only_a_level_offered_is_taken()
     assert_eq!(saved.status, 200, "{}", saved.body);
     assert_eq!(chosen().as_deref(), Some("cheapest+3"));
 }
+
+/// Where the machines are, through the page: nothing until the choice is made
+/// on this machine, a position by hand with a comma or a point, taken back,
+/// and the app told of the choice so that it asks the system's permission.
+/// Sabotage: save the position whatever the choice.
+#[test]
+fn red_team_a_position_is_given_through_the_page_only_once_chosen_here() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let home = dir.path().join("node");
+    let (node, _) = itsanas_node::Node::create(&home, PASSPHRASE, "camille").expect("create");
+    let heard = Heard::default();
+    let page = phone_page(&home, dir.path(), node, &heard);
+    let read = |reply: &super::Reply| -> serde_json::Value {
+        assert_eq!(reply.status, 200, "{}", reply.body);
+        serde_json::from_str(&reply.body).expect("the list is JSON")
+    };
+    let shown = read(&page.api("GET", "/api/places", ""));
+    assert_eq!(shown["choice"], "off");
+    assert!(shown["machines"][0]["place"].is_null());
+    assert_eq!(
+        page.api("POST", "/api/places", "lat=45.7&lon=4.8").status,
+        409
+    );
+    for wrong in ["choice=on", "choice=exact&lat=45.7", "lat=x&lon=4.8"] {
+        assert_eq!(
+            page.api("POST", "/api/places", wrong).status,
+            400,
+            "{wrong}"
+        );
+    }
+    assert!(
+        heard.0.lock().expect("heard").is_empty(),
+        "told of a refusal"
+    );
+    read(&page.api("POST", "/api/places", "choice=exact"));
+    let shown = read(&page.api("POST", "/api/places", "lat=45%2C764&lon=-4.8"));
+    let mine = &shown["machines"][0];
+    assert_eq!(mine["here"], true);
+    assert_eq!(mine["place"]["lat"], 45.764);
+    assert_eq!(mine["place"]["lon"], -4.8);
+    assert_eq!(mine["place"]["typed"], true);
+    let map = shown["route"]["url"]
+        .as_str()
+        .expect("no map of the position");
+    assert!(map.ends_with("query=45.764000%2C-4.800000"), "{map}");
+    let way = mine["place"]["way"].as_str().expect("no way there");
+    assert!(way.contains("45.764000,-4.800000"), "{way}");
+    let back = read(&page.api("POST", "/api/places", "by=system"));
+    assert!(back["route"].is_null(), "a map with no position on it");
+    assert!(back["machines"][0]["place"].is_null(), "not taken back");
+    assert_eq!(
+        heard.0.lock().expect("heard").as_slice(),
+        [("locate".to_owned(), "exact".to_owned())]
+    );
+}

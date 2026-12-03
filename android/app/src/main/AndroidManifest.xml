@@ -21,11 +21,28 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- Whereabouts.kt: asked only when the person chooses, in Settings, to
+         let the account's other machines see where this phone is. Background,
+         so that a phone forgotten somewhere is found with the app closed. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+    <uses-feature android:name="android.hardware.location" android:required="false" />
+
     <!-- The application updates itself from its signed GitHub release, since
          it is installed by hand and not from Play (Updater.kt). Android still
          asks the person before each install, and installs only an APK signed
          with the same key as this one. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+    <!-- Whether an application here gives directions (Sharing.kt): no
+         permission, and nothing else about them is seen. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="geo" />
+        </intent>
+    </queries>
 
     <application
         android:allowBackup="false"

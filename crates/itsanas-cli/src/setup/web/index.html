@@ -240,6 +240,10 @@
           <label class="choice"><input type="checkbox" id="st-battery"> Work in the background without the system's battery limits</label>
           <p class="help">Otherwise the phone runs ITSaNAS only a few times a day once the app has not been opened for a while. The system asks you to confirm; turning it off is done in the phone's own settings.</p>
         </div>
+        <div class="field" id="st-permission-notify" hidden>
+          <p class="help">The phone does not let ITSaNAS show notifications. Syncing goes on: you see neither its progress nor its alerts outside the app.</p>
+          <div class="controls"><button type="button" id="st-permission-notify-go">Change the permission</button></div>
+        </div>
         <div class="field" data-feature="advanced">
           <label for="st-coordinator">Coordinator address</label>
           <div class="controls"><input id="st-coordinator" spellcheck="false" autocapitalize="none"></div>
@@ -520,6 +524,45 @@
       </section>
       </details>
 
+      <details class="group" id="st-g-places">
+        <summary><span class="group-title">Where my machines are</span> <span class="group-help">The last position each gave, to find one again or to see how they are spread. Off until you turn it on.</span></summary>
+      <section class="card" id="st-places-card" aria-labelledby="st-h-places">
+        <h2 id="st-h-places" tabindex="-1">Where my machines are</h2>
+        <p class="help">Only the machines of your account can read a position. The last one is kept and no history. It travels when two of your machines sync, so a phone that is off or has no connection keeps the last one it gave.</p>
+        <ul id="st-places" class="devices"></ul>
+        <div class="field" id="st-places-map">
+          <span class="label">All of them on one map</span>
+          <p class="help">A route through the positions of the last 24 hours, oldest first. It opens in Google Maps, which is then told all those points.</p>
+          <div class="controls"><a id="st-places-route" target="_blank" rel="noopener noreferrer" hidden>Open in Google Maps</a></div>
+          <p class="help" id="st-places-route-said"></p>
+        </div>
+        <div class="field">
+          <label for="st-places-choice">What this machine says of where it is</label>
+          <div class="controls"><select id="st-places-choice" aria-describedby="st-places-help">
+            <option value="off">Nothing</option>
+            <option value="approximate">Approximately: to about ten kilometres</option>
+            <option value="exact">Its exact position</option>
+          </select><button type="button" id="st-places-save">Save</button></div>
+          <p class="help" id="st-places-help">This can only be turned on here, on this machine. Turning it off also makes the others forget its last position, as each is next reached.</p>
+          <p class="help" data-feature="phone_folders">The phone asks you to allow the location. If you refuse, everything else goes on working.</p>
+        </div>
+        <div class="field" id="st-permission-place" hidden>
+          <p class="help" id="st-permission-place-said"></p>
+          <div class="controls"><button type="button" id="st-permission-place-go">Change the permission</button></div>
+        </div>
+        <div class="field" id="st-places-hand" hidden>
+          <span class="label">Write it by hand</span>
+          <p class="help">For a machine whose system does not know where it is, or one that never moves. In degrees, as a map gives them.</p>
+          <label for="st-places-lat">Latitude</label>
+          <input id="st-places-lat" inputmode="text" autocomplete="off">
+          <label for="st-places-lon">Longitude</label>
+          <input id="st-places-lon" inputmode="text" autocomplete="off">
+          <div class="controls"><button type="button" id="st-places-write">Use this position</button><button type="button" id="st-places-auto" hidden>Ask the system again</button></div>
+        </div>
+        <p id="st-places-said" class="said" role="status" aria-live="polite"></p>
+      </section>
+      </details>
+
       <details class="group" id="st-g-account">
         <summary><span class="group-title">Account and security</span> <span class="group-help">Unlocking, the 24 recovery words, the passphrase, the devices, removing the account, signing out.</span></summary>
       <section class="card" aria-labelledby="st-h-security">
@@ -616,6 +659,10 @@
         <details class="legal" data-legal="/legal/privacy"><summary>Privacy policy</summary><pre></pre></details>
         <details class="legal" data-legal="/legal/terms"><summary>Terms of use</summary><pre></pre></details>
         <div class="field" data-feature="update_check"><button type="button" id="st-check-update">Check for updates</button><p id="st-update-said" class="said" role="status" aria-live="polite"></p></div>
+        <div class="field" id="st-permission-install" hidden>
+          <p class="help">The phone does not let ITSaNAS install its updates. Everything else works: a new version is still announced, and you can download it from the project's releases.</p>
+          <div class="controls"><button type="button" id="st-permission-install-go">Change the permission</button></div>
+        </div>
         <ul class="links">
           <li><a href="https://github.com/SigSegGit/itsanas/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">Licence (AGPL-3.0)</a></li>
           <li><a href="https://github.com/SigSegGit/itsanas" target="_blank" rel="noopener noreferrer">Source code</a></li>

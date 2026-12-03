@@ -40,6 +40,19 @@ internal fun share(context: android.content.Context, file: java.io.File) {
     context.startActivity(Intent.createChooser(intent, file.name))
 }
 
+/**
+ * An address that is not the page's: the browser's, and a point on the map
+ * (`geo:`) any application's that takes one, asked each time. A phone with none
+ * has the way there on the web.
+ */
+internal fun outside(context: android.content.Context, target: Uri): Intent {
+    val view = Intent(Intent.ACTION_VIEW, target)
+    if (target.scheme != "geo") return view
+    if (view.resolveActivity(context.packageManager) != null) return Intent.createChooser(view, null)
+    val point = target.schemeSpecificPart.substringBefore('?')
+    return Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/dir/?api=1&destination=$point"))
+}
+
 /** Send a file elsewhere -- messaging, mail, Bluetooth -- as any app on the phone does. */
 internal fun send(context: android.content.Context, file: java.io.File) {
     context.startActivity(Intent.createChooser(sending(context, file), file.name))

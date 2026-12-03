@@ -65,6 +65,14 @@
       if (node.tagName === 'DETAILS') { node.open = true; }
     }
   }
+  // Where a tray's item opens the page: the card in sight, the keyboard on it.
+  function openAt(card, heading) {
+    reveal(card);
+    card.classList.add('highlight');
+    card.scrollIntoView({ block: 'start' });
+    heading.focus({ preventScroll: true });
+    setTimeout(function () { card.classList.remove('highlight'); }, 4000);
+  }
   window.itsanasReveal = function (id) { reveal($(id) || document.querySelector(id)); return true; };
 
   // ------------------------------------------------------------- languages

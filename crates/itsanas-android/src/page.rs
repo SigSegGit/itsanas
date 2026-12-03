@@ -42,7 +42,11 @@ pub(super) fn start_page(home: &Path, mode: &str, biometric: bool) -> Answer {
         Arc::new(Held(&NODE)),
         (network.address, network.device),
     )
-    .with_biometric(biometric);
+    .with_biometric(biometric)
+    // A build for a store is updated by it.
+    .with_updates(
+        itsanas_cli::shell::Host::value(&host::PhoneHost, "updates").as_deref() != Some("off"),
+    );
     let server = Server::bind(home, None, mode, home, backends)?;
     let url = server.url();
     *PAGE

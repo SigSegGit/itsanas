@@ -318,6 +318,24 @@ The coordinator holds no keys, no chunks and no plaintext, and it can be
 switched off without stopping anything already known. That is deliberate;
 [DESIGN.md](DESIGN.md) §8 works through why it holds so little.
 
+**Where your machines are** is for finding a phone again, or seeing how your
+machines are spread. It is off until you turn it on, on the machine itself:
+
+```sh
+itsanas locate exact            # or: approximate (about ten kilometres), off
+itsanas locate at 45.764 4.836  # a machine whose system does not know, or that never moves
+itsanas locate                  # every machine: its position, how precise, how old
+```
+
+Settings → Where my machines are does the same, phones included. Android and
+Windows say where they are by themselves, once you allow it; a Mac, a Linux
+machine and an iPhone are told by hand. "Go there" beside a machine
+opens the way to it, on Android in the application you choose, and after the list
+one Google Maps route goes through the positions of the last 24 hours. Only your account's machines can read a
+position, and only the last one is kept. It travels when two of them sync: turn
+it on before the phone is lost, and keep one of your machines running. A machine
+you withdraw (`itsanas device forget`) is shown no more, so look first.
+
 **How available the hosts of your copies must be** is one choice for
 the account, in Settings → Copies of your files on any of its machines, a phone
 included (`host_availability = 99` in the config counts while the account has

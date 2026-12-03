@@ -139,6 +139,8 @@ pub fn run_round(
         };
         met.insert(client.peer_device());
         let _ = node.introduce(&mut client, itsanas_discover::now_unix());
+        // A position not exchanged waits for the next round; the files do not.
+        let _ = node.exchange_places(&mut client);
 
         match itsanas_node::round(
             &node.store,
@@ -189,6 +191,51 @@ mod tests {
             assert_eq!(
                 totals.reached, 1,
                 "a machine listed at two addresses got a round at each: a phone's sync pushes and pulls twice for one machine ({totals:?})"
+            );
+        });
+    }
+
+    /// A phone tells the machine it syncs with where it is, and a machine
+    /// that does not know positions yet is synced with all the same.
+    /// Sabotage: exchange no position in a round.
+    #[test]
+    fn red_team_a_round_tells_the_accounts_machine_where_the_phone_is() {
+        crate::testing::with_directory(|coordinator, _| {
+            let dir = tempfile::tempdir().expect("tempdir");
+            let home = |name: &str| dir.path().join(name);
+            let (pi, phrase) = crate::testing::phone(&home("pi"), coordinator, "camille", None);
+            let (mut phone, _) =
+                crate::testing::phone(&home("phone"), coordinator, "camille", Some(&phrase));
+            phone
+                .choose_locate(itsanas_node::config::Locate::Exact)
+                .expect("choose");
+            let place = itsanas_node::places::Place::at(45.764, 4.8357, 20.0, crate::testing::NOW)
+                .expect("a place");
+            phone.place_read(place, crate::testing::NOW).expect("read");
+            let round = |version| {
+                crate::testing::serving_version(&pi, version, |at| {
+                    run_round(
+                        &phone,
+                        &[(at.to_string(), Some(pi.store.device_id()))],
+                        itsanas_net::session::Scope::Everything,
+                    )
+                })
+            };
+            let before = itsanas_net::protocol::PROTOCOL_WITH_PLACES - 1;
+            assert_eq!(
+                round(before).reached,
+                1,
+                "an older machine is not synced with"
+            );
+            assert!(
+                pi.places().expect("places").is_empty(),
+                "asked of one that cannot know"
+            );
+            assert_eq!(round(itsanas_net::PROTOCOL_VERSION).reached, 1);
+            assert_eq!(
+                pi.places().expect("places"),
+                [(phone.store.device_id(), place)],
+                "the machine it synced with does not know where the phone is"
             );
         });
     }

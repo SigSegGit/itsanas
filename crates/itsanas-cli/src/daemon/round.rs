@@ -130,8 +130,7 @@ pub(super) fn one_round(
     if stops_for_vault(node, shutdown) {
         return (BTreeSet::new(), false, None);
     }
-    local(node).carried().round();
-    hold_the_pledge(node);
+    begin(node);
     // The coordinator first, and only with a reason: this machine has not
     // published since it started, has moved, owes its hourly publication, or
     // last round reached a machine of the account at none of its addresses
@@ -507,6 +506,13 @@ fn note_for_the_window(
     }
 }
 
+/// What a round does here before it speaks to anybody.
+fn begin(node: &Node) {
+    local(node).carried().round();
+    hold_the_pledge(node);
+    crate::locating::keep_current(node);
+}
+
 /// Tell a host whose this device is and what it offers, before offering it
 /// anything (§8 1c). A refusal is said once here rather than once per chunk.
 ///
@@ -537,6 +543,10 @@ pub(crate) fn present_claim(node: &Node, peer: &str, client: &mut PeerClient) {
     siblings.extend(client.claims(node.store.owner()).unwrap_or_default());
     if let Err(error) = node.admit_roster(&siblings) {
         println!("{peer}: this account's device list could not be updated ({error})");
+    }
+    // On the roster just read: a withdrawn machine is told nothing.
+    if let Err(error) = node.exchange_places(client) {
+        println!("{peer}: could not say where the account's machines are ({error})");
     }
 }
 

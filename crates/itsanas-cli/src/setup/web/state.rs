@@ -174,8 +174,15 @@ pub(super) fn state_json(ctx: &Context) -> String {
         (
             "host",
             object(
-                &["biometric", "metered", "battery", "folders", "folder-line"]
-                    .map(|name| (name, optional(ctx.backends.host.value(name).as_deref()))),
+                &[
+                    "biometric",
+                    "metered",
+                    "battery",
+                    "folders",
+                    "folder-line",
+                    "permissions",
+                ]
+                .map(|name| (name, optional(ctx.backends.host.value(name).as_deref()))),
             ),
         ),
         (

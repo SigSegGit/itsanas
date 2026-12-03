@@ -204,13 +204,6 @@
       if (path) { usbCopy(path); }
     });
     usbScan();
-    if (section === 'key') {
-      const card = $('st-usb');
-      reveal(card);
-      card.classList.add('highlight');
-      card.scrollIntoView({ block: 'start' });
-      $('st-h-usb').focus({ preventScroll: true });
-      setTimeout(function () { card.classList.remove('highlight'); }, 4000);
-    }
+    if (section === 'key') { openAt($('st-usb'), $('st-h-usb')); }
   }
 

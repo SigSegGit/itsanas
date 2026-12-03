@@ -27,6 +27,12 @@ Le service d'annuaire ne reçoit aucun contenu lisible de vos fichiers. Vos fich
 - **Une machine qui garde vos copies** voit votre identifiant de compte et d'appareil, votre adresse IP, les tailles et les heures, jamais le contenu.
 - **Une machine qui relaie** voit des données chiffrées, les appareils, les adresses IP, les heures et les volumes.
 
+## La position de vos machines
+
+Une machine ne dit où elle est que si vous l'activez sur elle, dans « Où sont mes machines » ou avec `itsanas locate` : désactivé au départ, à une dizaine de kilomètres près ou exactement, au choix. La position vient du système de la machine, ou de vous si vous l'écrivez. Elle est chiffrée avec la clé de votre compte et ne va qu'à vos autres machines : ni le service d'annuaire, ni les autres membres, ni les machines qui gardent vos copies ne la reçoivent. Seule la dernière est gardée, sans historique. Désactiver l'option l'efface sur la machine, puis sur chacune des autres à leur prochaine synchronisation.
+
+« S'y rendre » ouvre l'application de cartes que vous choisissez sur Android, Plans sur iPhone et Google Maps sur un ordinateur ou un téléphone Android sans application de cartes : ce service reçoit alors ce point et votre adresse IP. « Ouvrir dans Google Maps » ouvre Google Maps, qui reçoit alors toutes les positions des dernières 24 heures et votre adresse IP. Rien ne les ouvre sans votre geste.
+
 ## Les e-mails
 
 Les messages partent par Mailjet, sous-traitant de l'envoi : Mailjet reçoit l'adresse, l'objet et le texte de chaque message, qui contient un code ou votre nom de compte. Aucun message ne contient de clé ni de contenu de fichier.
