@@ -30,7 +30,7 @@ pub(crate) use self::passphrase_file::{
 };
 pub(crate) use self::texts::{
     autostart_desktop, launchd_daemon_plist, launchd_menubar_plist, ps_quote, systemd_unit,
-    windows_task_script, windows_tray_script, windows_wrapper,
+    windows_task_refresh_script, windows_task_script, windows_tray_script, windows_wrapper,
 };
 
 use std::{
@@ -419,13 +419,33 @@ impl Platform {
             .paths
             .state_dir(self.os)
             .join(format!("run-daemon{}.ps1", self.names.suffix));
-        match refresh_file(&wrapper, &windows_wrapper(&self.names)) {
+        let said = match refresh_file(&wrapper, &windows_wrapper(&self.names)) {
             Ok(true) => Some(format!(
                 "wrapper {} brought up to date (used from the next logon)",
                 wrapper.display()
             )),
             Ok(false) => None,
             Err(error) => Some(format!("could not update {}: {error}", wrapper.display())),
+        };
+        if !wrapper.exists() {
+            return said;
+        }
+        // The task too: one registered before it lost its time limit and
+        // gained its repetition keeps the old settings until re-registered.
+        let task = match run_powershell(&windows_task_refresh_script(&self.names, &wrapper)) {
+            Ok(out) if out.contains("re-registered") => Some(format!(
+                "task {} registered again (no time limit, back within five minutes if killed)",
+                self.names.task
+            )),
+            Ok(_) => None,
+            Err(error) => Some(format!(
+                "could not register task {} again: {error}",
+                self.names.task
+            )),
+        };
+        match (said, task) {
+            (Some(said), Some(task)) => Some(format!("{said}; {task}")),
+            (said, task) => said.or(task),
         }
     }
 

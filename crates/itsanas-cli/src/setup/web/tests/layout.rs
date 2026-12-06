@@ -320,3 +320,86 @@ fn the_iphone_tests_open_groups_this_page_has() {
         );
     }
 }
+
+/// Each status word says what it detected and what to do: "stale" gives the
+/// minutes, "exposed" the copies and why, "short" the pledge to lower (and
+/// the other nodes of this machine, which share a disk's room), "unknown" that
+/// nothing was written yet. The state carries the age and the other nodes.
+#[test]
+fn the_status_words_say_what_they_detect_and_what_to_do() {
+    let js = super::APP_JS;
+    for said in [
+        "stale: [N('Running, but its status has not been updated for {n} min: restart it if this lasts')",
+        "exposed: [N('Running, but fewer than 2 complete copies of your files are elsewhere right now: your other machines are unreachable or refusing, or there is none yet (itsanas status says which)')",
+        "short: [N('Running, but this disk no longer has room for what it pledged: lower the pledge')",
+        "unknown: [N('No status yet: the service has not written one')",
+        "settings.status === 'short' && settings.several_homes",
+        "$('st-status').textContent = statusWords(settings, word[0]);",
+    ] {
+        assert!(js.contains(said), "no {said:?} in the page's script");
+    }
+    for old in [
+        "it has not synced for a while",
+        "add a machine to this account so copies exist elsewhere",
+        "Cannot tell right now",
+    ] {
+        assert!(!js.contains(old), "{old:?} is still said");
+    }
+    let dir = tempfile::tempdir().expect("tempdir");
+    let home = dir.path().join(".itsanas");
+    itsanas_node::Node::create(&home, PASSPHRASE, "camille").expect("create");
+    let page = Page::start(&home, dir.path(), Mode::Settings, &Seen::default());
+    let settings = |page: &Page| -> serde_json::Value {
+        let state: serde_json::Value =
+            serde_json::from_str(&page.api("GET", "/api/state", "").body).expect("JSON");
+        state["settings"].clone()
+    };
+    let alone = settings(&page);
+    assert_eq!(alone["several_homes"], false, "{alone}");
+    assert!(
+        alone["status_age"].is_null(),
+        "not running, no age: {alone}"
+    );
+    itsanas_node::Node::create(&dir.path().join(".itsanas-test"), PASSPHRASE, "camille")
+        .expect("create");
+    assert_eq!(
+        settings(&page)["several_homes"],
+        true,
+        "another node beside it"
+    );
+}
+
+/// The places' list took seconds with nothing in it, and the choice showed
+/// its first option, "Nothing", until the state came: it read as off. A
+/// machine with no position said "gives no position" for four cases.
+#[test]
+fn the_places_say_one_moment_and_why_a_machine_gives_no_position() {
+    let html = super::INDEX_HTML;
+    assert!(
+        html.contains("<ul id=\"st-places\" class=\"devices\"><li>One moment&hellip;</li></ul>"),
+        "the list is empty while it loads"
+    );
+    assert!(
+        html.contains(
+            "<select id=\"st-places-choice\" aria-describedby=\"st-places-help\" disabled>"
+        ),
+        "the choice can be changed before it is known"
+    );
+    let js = super::APP_JS;
+    let fill = &js[js.find("function fillSettings(").expect("fillSettings")..];
+    let fill = &fill[..fill.find("\n  }\n").expect("end")];
+    assert!(fill.contains("choiceLoaded();"), "{fill}");
+    assert!(
+        js.contains("finally { choice.disabled = !choiceKnown; }"),
+        "a request answered before the state enables the choice"
+    );
+    for phrase in [
+        "waiting: N('no position yet: waiting for the first one')",
+        "off: N('gives no position: its choice is off')",
+        "t('has said nothing of its position yet')",
+        "t('never heard from by this machine')",
+        "words.push(silence(machine));",
+    ] {
+        assert!(js.contains(phrase), "no {phrase:?}");
+    }
+}

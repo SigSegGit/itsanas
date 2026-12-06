@@ -536,13 +536,6 @@ if (-not $NoTask) {
         '# and every cleaner on the machine feel free to empty.',
         '$log = "$env:LOCALAPPDATA\itsanas\daemon$instanceSuffix.log"',
         '',
-        '# One rotation, so a node left running for a year does not fill a disk',
-        '# with its own chatter, and so the previous run is still readable after a',
-        '# restart.',
-        'if ((Test-Path $log) -and ((Get-Item $log).Length -gt 5MB)) {',
-        '    Move-Item -LiteralPath $log -Destination "$log.1" -Force',
-        '}',
-        '',
         '# Through Out-File rather than `*>> $log`, which writes UTF-16 on',
         '# Windows PowerShell. The log was legible in Notepad and came back as',
         '# spaced-out gibberish from grep, tail and every other tool anybody',
@@ -565,9 +558,18 @@ if (-not $NoTask) {
         '# ten minutes of starting. At most 3 immediate restarts in 60 s: past',
         '# that, 75 is a failure too, so a daemon that asks at every start does not',
         '# restart every second for ever.',
+        '# The wrapper''s own lines carry the time, so a log says when it was restarted.',
         '$pause = 10',
         '$asked = @()',
+        '"$(Get-Date -Format s) wrapper started" | Out-File -LiteralPath $log -Encoding utf8 -Append',
         'while ($true) {',
+        '    # One rotation, before every start and not only the wrapper''s first, so',
+        '    # a node left running for a year does not fill a disk with its own',
+        '    # chatter (a wrapper that lived through weeks of restarts let its log',
+        '    # reach 20 MB), and so the previous run is still readable after a restart.',
+        '    if ((Test-Path $log) -and ((Get-Item $log).Length -gt 5MB)) {',
+        '        Move-Item -LiteralPath $log -Destination "$log.1" -Force',
+        '    }',
         '    $started = Get-Date',
         '    # 2>&1 with each line turned back into its text: redirected, a native',
         '    # program''s stderr line is an ErrorRecord, which Out-File writes as a',
@@ -582,17 +584,17 @@ if (-not $NoTask) {
         '        $asked = @($asked | Where-Object { ($now - $_).TotalSeconds -lt 60 })',
         '        if ($asked.Count -lt 3) {',
         '            $asked += $now',
-        '            ''daemon asked to restart (exit 75); restarting now'' |',
+        '            "$(Get-Date -Format s) daemon asked to restart (exit 75); restarting now" |',
         '                Out-File -LiteralPath $log -Encoding utf8 -Append',
         '            $pause = 10',
         '            Start-Sleep -Seconds 1',
         '            continue',
         '        }',
-        '        ''daemon asked to restart (exit 75) more than 3 times in 60 s; pausing as after a failure'' |',
+        '        "$(Get-Date -Format s) daemon asked to restart (exit 75) more than 3 times in 60 s; pausing as after a failure" |',
         '            Out-File -LiteralPath $log -Encoding utf8 -Append',
         '    }',
         '    if (((Get-Date) - $started).TotalMinutes -ge 10) { $pause = 10 }',
-        '    "daemon exited with $code; restarting in $pause s" |',
+        '    "$(Get-Date -Format s) daemon exited with $code; restarting in $pause s" |',
         '        Out-File -LiteralPath $log -Encoding utf8 -Append',
         '    Start-Sleep -Seconds $pause',
         '    $pause = [Math]::Min($pause * 2, 300)',
@@ -608,8 +610,17 @@ if (-not $NoTask) {
     $action = New-ScheduledTaskAction -Execute 'conhost.exe' `
         -Argument "--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$wrapper`""
     $trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
+    # Every five minutes after logon as well: the wrapper and its daemon were
+    # once killed together with nothing written, and nothing started them
+    # again until the next logon. A live wrapper is kept (IgnoreNew), so the
+    # repetition only brings back a dead one.
+    $trigger.Repetition = (New-ScheduledTaskTrigger -Once -At (Get-Date) `
+        -RepetitionInterval (New-TimeSpan -Minutes 5)).Repetition
+    # No time limit: the default of 72 hours stops the task, and the daemon
+    # with it.
     $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries `
-        -DontStopIfGoingOnBatteries -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)
+        -DontStopIfGoingOnBatteries -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1) `
+        -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew
     $before = Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
 
     try {

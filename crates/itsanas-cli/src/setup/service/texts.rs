@@ -64,9 +64,6 @@ pub(crate) fn windows_wrapper(names: &Names) -> String {
         "$passphraseFile = \"$env:LOCALAPPDATA\\itsanas\\passphrase$instanceSuffix.txt\"",
         "if (Test-Path -LiteralPath $passphraseFile) { $env:ITSANAS_PASSPHRASE = Get-Content -LiteralPath $passphraseFile -Raw }",
         "$log = \"$env:LOCALAPPDATA\\itsanas\\daemon$instanceSuffix.log\"",
-        "if ((Test-Path $log) -and ((Get-Item $log).Length -gt 5MB)) {",
-        "    Move-Item -LiteralPath $log -Destination \"$log.1\" -Force",
-        "}",
         "# The daemon writes UTF-8. PowerShell decodes it with the console's code page,",
         "# the OEM one unless told otherwise, and the log read as mojibake.",
         "try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }",
@@ -77,9 +74,16 @@ pub(crate) fn windows_wrapper(names: &Names) -> String {
         "# anything else a failure, restarted after a pause that grows to five",
         "# minutes while the daemon keeps failing within ten minutes of starting.",
         "# At most 3 immediate restarts in 60 s: past that, 75 is a failure too.",
+        "# The wrapper's own lines carry the time, so a log says when it was restarted.",
         "$pause = 10",
         "$asked = @()",
+        "\"$(Get-Date -Format s) wrapper started\" | Out-File -LiteralPath $log -Encoding utf8 -Append",
         "while ($true) {",
+        "    # Rotated before every start, not only the wrapper's first: a wrapper",
+        "    # that lives through weeks of restarts let its log reach 20 MB.",
+        "    if ((Test-Path $log) -and ((Get-Item $log).Length -gt 5MB)) {",
+        "        Move-Item -LiteralPath $log -Destination \"$log.1\" -Force",
+        "    }",
         "    $started = Get-Date",
         "    # 2>&1 with each line turned back into its text: redirected, a native",
         "    # program's stderr line is an ErrorRecord, which Out-File writes as a",
@@ -94,17 +98,17 @@ pub(crate) fn windows_wrapper(names: &Names) -> String {
         "        $asked = @($asked | Where-Object { ($now - $_).TotalSeconds -lt 60 })",
         "        if ($asked.Count -lt 3) {",
         "            $asked += $now",
-        "            'daemon asked to restart (exit 75); restarting now' |",
+        "            \"$(Get-Date -Format s) daemon asked to restart (exit 75); restarting now\" |",
         "                Out-File -LiteralPath $log -Encoding utf8 -Append",
         "            $pause = 10",
         "            Start-Sleep -Seconds 1",
         "            continue",
         "        }",
-        "        'daemon asked to restart (exit 75) more than 3 times in 60 s; pausing as after a failure' |",
+        "        \"$(Get-Date -Format s) daemon asked to restart (exit 75) more than 3 times in 60 s; pausing as after a failure\" |",
         "            Out-File -LiteralPath $log -Encoding utf8 -Append",
         "    }",
         "    if (((Get-Date) - $started).TotalMinutes -ge 10) { $pause = 10 }",
-        "    \"daemon exited with $code; restarting in $pause s\" |",
+        "    \"$(Get-Date -Format s) daemon exited with $code; restarting in $pause s\" |",
         "        Out-File -LiteralPath $log -Encoding utf8 -Append",
         "    Start-Sleep -Seconds $pause",
         "    $pause = [Math]::Min($pause * 2, 300)",
@@ -117,16 +121,51 @@ pub(crate) fn windows_wrapper(names: &Names) -> String {
 /// The script that registers the Windows task: `provision.ps1`'s action,
 /// trigger and settings (conhost `--headless`, so no black window anybody
 /// closes; at logon; on battery too).
+///
+/// No time limit, where the default of 72 hours stops the task and the
+/// daemon under it; and a repetition every five minutes after logon, so a
+/// wrapper killed with its daemon comes back (`IgnoreNew` leaves a live one
+/// alone). Field fact: four daemons and their wrappers died together with
+/// no exit line, and nothing started them again until the next logon.
 pub(crate) fn windows_task_script(names: &Names, wrapper: &Path) -> String {
     format!(
+        "$ErrorActionPreference = 'Stop'\n{}",
+        task_registration(names, wrapper)
+    )
+}
+
+/// The script `update` runs: the task registered again, as
+/// [`windows_task_script`] registers it, when it exists and lacks the
+/// settings above, and `re-registered` printed. A task `setup` never made
+/// is left alone, and one already current is not touched.
+pub(crate) fn windows_task_refresh_script(names: &Names, wrapper: &Path) -> String {
+    format!(
         "$ErrorActionPreference = 'Stop'\n\
-         $taskName = {task}\n\
+         $old = Get-ScheduledTask -TaskName {task} -ErrorAction SilentlyContinue\n\
+         $current = $old -and ($old.Settings.ExecutionTimeLimit -eq 'PT0S') -and \
+         @($old.Triggers | Where-Object {{ $_.Repetition.Interval -eq 'PT5M' }}).Count -gt 0\n\
+         if ($old -and -not $current) {{\n\
+         {registration}\
+         're-registered'\n\
+         }}\n",
+        task = ps_quote(&names.task),
+        registration = task_registration(names, wrapper),
+    )
+}
+
+/// The lines that define and register the task, shared by the two above.
+fn task_registration(names: &Names, wrapper: &Path) -> String {
+    format!(
+        "$taskName = {task}\n\
          $wrapper = {wrapper}\n\
          $action = New-ScheduledTaskAction -Execute 'conhost.exe' `\n    \
          -Argument \"--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File `\"$wrapper`\"\"\n\
          $trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME\n\
+         $trigger.Repetition = (New-ScheduledTaskTrigger -Once -At (Get-Date) `\n    \
+         -RepetitionInterval (New-TimeSpan -Minutes 5)).Repetition\n\
          $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries `\n    \
-         -DontStopIfGoingOnBatteries -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)\n\
+         -DontStopIfGoingOnBatteries -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1) `\n    \
+         -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew\n\
          Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger `\n    \
          -Settings $settings -Force -Description 'ITSaNAS peer-to-peer storage daemon' | Out-Null\n",
         task = ps_quote(&names.task),
@@ -360,7 +399,7 @@ mod tests {
         let window = at("$asked = @($asked | Where-Object { ($now - $_).TotalSeconds -lt 60 })");
         let limit = at("if ($asked.Count -lt 3) {");
         let over = at(
-            "'daemon asked to restart (exit 75) more than 3 times in 60 s; pausing as after a failure' |",
+            "\"$(Get-Date -Format s) daemon asked to restart (exit 75) more than 3 times in 60 s; pausing as after a failure\" |",
         );
         assert!(
             restart < window && window < limit && limit < over && over < failure,
@@ -426,7 +465,8 @@ mod tests {
         assert!(code > daemon);
         assert_eq!(lines[code + 1], "if ($code -eq 0) { break }", "0 stops");
         let restart = at("if ($code -eq 75) {");
-        let failure = at("\"daemon exited with $code; restarting in $pause s\" |");
+        let failure =
+            at("\"$(Get-Date -Format s) daemon exited with $code; restarting in $pause s\" |");
         assert!(restart < failure, "75 is decided before the failure path");
         let branch = &lines[restart..failure];
         assert!(
@@ -488,6 +528,76 @@ mod tests {
         );
     }
 
+    /// The task registered by `setup` and by `update` has no time limit (the
+    /// default 72 hours stopped the daemon tree) and repeats every five
+    /// minutes after logon, keeping a live wrapper, so a killed one returns.
+    #[test]
+    fn the_windows_task_neither_expires_nor_stays_dead() {
+        let names = Names::of(Some("test"));
+        let wrapper = Path::new(r"C:\x\run.ps1");
+        for script in [
+            windows_task_script(&names, wrapper),
+            windows_task_refresh_script(&names, wrapper),
+        ] {
+            for needle in [
+                "-ExecutionTimeLimit ([TimeSpan]::Zero)",
+                "-MultipleInstances IgnoreNew",
+                "-RepetitionInterval (New-TimeSpan -Minutes 5)).Repetition",
+                "$trigger.Repetition = ",
+            ] {
+                assert!(script.contains(needle), "no {needle:?} in:\n{script}");
+            }
+        }
+        let refresh = windows_task_refresh_script(&names, wrapper);
+        assert!(
+            refresh.contains("$old.Settings.ExecutionTimeLimit -eq 'PT0S'")
+                && refresh.contains("$_.Repetition.Interval -eq 'PT5M'")
+                && refresh.contains("if ($old -and -not $current) {"),
+            "update re-registers a task setup never made, or one already current: {refresh}"
+        );
+    }
+
+    /// A daemon log reached 20 MB: the 5 MB rotation ran only when the
+    /// wrapper started, and a wrapper lives through weeks of restarts. It now
+    /// runs before every start, and the wrapper's own lines carry the time.
+    /// Sabotage: move the rotation back above the loop.
+    #[test]
+    fn red_team_the_wrapper_rotates_inside_its_loop() {
+        let script = windows_wrapper(&Names::of(Some("test")));
+        let lines: Vec<&str> = script.lines().map(str::trim).collect();
+        let at = |needle: &str| {
+            lines
+                .iter()
+                .position(|line| line.starts_with(needle))
+                .unwrap_or_else(|| panic!("no line starts with {needle:?}:\n{script}"))
+        };
+        let rotation = at("if ((Test-Path $log) -and ((Get-Item $log).Length -gt 5MB)) {");
+        let looped = at("while ($true) {");
+        let daemon = at("& \"$env:LOCALAPPDATA\\Programs\\itsanas\\bin\\itsanas.exe\" daemon");
+        assert!(
+            looped < rotation && rotation < daemon,
+            "the log is rotated only when the wrapper starts, not before each daemon start:\n{script}"
+        );
+        assert_eq!(
+            script.matches("-gt 5MB").count(),
+            1,
+            "one rotation, in the loop"
+        );
+        assert!(
+            at("\"$(Get-Date -Format s) wrapper started\" |") < looped,
+            "the wrapper does not say when it started"
+        );
+        for line in lines
+            .iter()
+            .filter(|line| line.ends_with('|') && line.contains("daemon "))
+        {
+            assert!(
+                line.starts_with("\"$(Get-Date -Format s) ") || line.starts_with("& "),
+                "a line of the wrapper's own has no time: {line}"
+            );
+        }
+    }
+
     #[test]
     fn names_and_paths_are_quoted_where_they_land() {
         let names = Names::of(Some("o-brien"));
@@ -547,6 +657,10 @@ mod tests {
                 (
                     "task",
                     windows_task_script(&names, Path::new(r"C:\O'x\run.ps1")),
+                ),
+                (
+                    "task refresh",
+                    windows_task_refresh_script(&names, Path::new(r"C:\O'x\run.ps1")),
                 ),
                 (
                     "tray",

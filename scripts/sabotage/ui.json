@@ -1,0 +1,30 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-cli",
+    "--lib",
+    "--",
+    "red_team_the_wrapper_rotates_inside_its_loop",
+    "the_windows_task_neither_expires_nor_stays_dead",
+    "a_machine_without_a_position_says_whether_it_waits_is_off_or_was_never_heard"
+  ],
+  "defences": {
+    "the wrapper rotates its log before every daemon start": {
+      "file": "crates/itsanas-cli/src/setup/service/texts.rs",
+      "live": "        \"while ($true) {\",\n        \"    # Rotated before every start, not only the wrapper's first: a wrapper\",\n        \"    # that lives through weeks of restarts let its log reach 20 MB.\",\n        \"    if ((Test-Path $log) -and ((Get-Item $log).Length -gt 5MB)) {\",\n        \"        Move-Item -LiteralPath $log -Destination \\\"$log.1\\\" -Force\",\n        \"    }\",\n",
+      "dead": "        \"if ((Test-Path $log) -and ((Get-Item $log).Length -gt 5MB)) {\",\n        \"    Move-Item -LiteralPath $log -Destination \\\"$log.1\\\" -Force\",\n        \"}\",\n        \"while ($true) {\",\n"
+    },
+    "the task has no time limit": {
+      "file": "crates/itsanas-cli/src/setup/service/texts.rs",
+      "live": " `\\n    \\\n         -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew\\n\\\n",
+      "dead": "\\n\\\n"
+    },
+    "a machine whose row withholds its position is off, not unheard": {
+      "file": "crates/itsanas-node/src/places.rs",
+      "live": "            .filter(|(_, (row, _))| row.place.is_none())\n",
+      "dead": "            .filter(|(_, (row, _))| row.place.is_none() && false)\n"
+    }
+  }
+}
