@@ -1,0 +1,44 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-android",
+    "-p",
+    "itsanas-cli",
+    "--lib",
+    "--",
+    "red_team_a_long_call_leaves",
+    "red_team_two_rounds_asked_at_once",
+    "red_team_a_change_waits_for_the_round",
+    "red_team_a_change_refused_for_a_running_round",
+    "red_team_a_logout_waits_for_the_round"
+  ],
+  "defences": {
+    "a call holds the node lock only to take a handle": {
+      "file": "crates/itsanas-android/src/lib.rs",
+      "live": "        .clone()\n        .ok_or(Failure::Closed)?;\n    body(&node)\n}",
+      "dead": "        .clone()\n        .ok_or(Failure::Closed)?;\n    let _held = NODE.lock();\n    body(&node)\n}"
+    },
+    "rounds take turns": {
+      "file": "crates/itsanas-android/src/lib.rs",
+      "live": "    let _turn = ROUND\n        .lock()\n        .unwrap_or_else(std::sync::PoisonError::into_inner);\n    body()",
+      "dead": "    body()"
+    },
+    "a change waits for the round that holds the node": {
+      "file": "crates/itsanas-cli/src/account.rs",
+      "live": "            .is_none_or(|node| std::sync::Arc::strong_count(node) == 1)",
+      "dead": "            .is_none_or(|_| true)"
+    },
+    "a change refused for a round says so": {
+      "file": "crates/itsanas-cli/src/account.rs",
+      "live": "            return Err(Failure::Usage(STILL_SYNCING.to_owned()));",
+      "dead": "            return Err(Failure::Closed);"
+    },
+    "a logout waits for the round": {
+      "file": "crates/itsanas-cli/src/account.rs",
+      "live": "    crate::host_run::stop_current();\n    let mut guard = lock_alone(slot, ALONE_PATIENCE)?;\n    if guard.as_ref().is_none_or(|node| node.home != home) {\n        return Err(Failure::Closed);\n    }\n    let Some(node) = guard.take()",
+      "dead": "    crate::host_run::stop_current();\n    let mut guard = lock(slot)?;\n    if guard.as_ref().is_none_or(|node| node.home != home) {\n        return Err(Failure::Closed);\n    }\n    let Some(node) = guard.take()"
+    }
+  }
+}

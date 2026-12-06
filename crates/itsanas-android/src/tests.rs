@@ -3,6 +3,7 @@
 //! `tests/`.
 
 mod limits;
+mod lock;
 mod logout;
 mod rounds;
 mod status;

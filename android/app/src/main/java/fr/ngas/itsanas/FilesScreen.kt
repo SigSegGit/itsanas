@@ -35,6 +35,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -157,6 +158,23 @@ internal fun Files(shared: List<Uri>, onSettings: () -> Unit, complain: (String)
     }
 
     var folderLine by remember { mutableStateOf(PhoneFolder.line(context)) }
+    // A folder copies in the background: the screen stays usable, says how far it
+    // is, and shows the new files once it is done.
+    val importing by PhoneFolder.importing.collectAsState()
+    var wasImporting by remember { mutableStateOf(false) }
+    LaunchedEffect(importing.running) {
+        if (wasImporting && !importing.running) {
+            importing.failure?.let { complain(it) }
+            try {
+                refresh()
+            } catch (error: Exception) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                complain(error.message ?: "could not read the account")
+            }
+            syncOnce()
+        }
+        wasImporting = importing.running
+    }
     val folderPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocumentTree()
     ) { tree ->
@@ -168,14 +186,7 @@ internal fun Files(shared: List<Uri>, onSettings: () -> Unit, complain: (String)
                 folderLine = PhoneFolder.line(context)
                 // Said once, and gone: the list of the folders is in Settings.
                 scope.launch { snackbar.showSnackbar(context.getString(R.string.phone_folder_on, name)) }
-                try {
-                    PhoneFolder.sync(context)
-                } catch (error: Exception) {
-                    if (error is kotlinx.coroutines.CancellationException) throw error
-                    complain(error.message ?: "could not read that folder")
-                }
-                refresh()
-                syncOnce()
+                PhoneFolder.syncInBackground(context)
             } catch (error: Exception) {
                 if (error is kotlinx.coroutines.CancellationException) throw error
                 complain(error.message ?: "could not read the account")
@@ -253,6 +264,23 @@ internal fun Files(shared: List<Uri>, onSettings: () -> Unit, complain: (String)
                     Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("phone-folder-line"),
                     style = MaterialTheme.typography.labelSmall,
                 )
+            }
+            if (importing.running) {
+                Text(
+                    if (importing.total > 0) {
+                        stringResource(R.string.phone_folder_adding, importing.done, importing.total)
+                    } else {
+                        stringResource(R.string.phone_folder_reading)
+                    },
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("phone-folder-adding"),
+                    style = MaterialTheme.typography.labelSmall,
+                )
+                if (importing.total > 0) {
+                    LinearProgressIndicator(
+                        progress = { importing.done.toFloat() / importing.total },
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    )
+                }
             }
             status?.silentFor?.let {
                 Surface(color = MaterialTheme.colorScheme.tertiaryContainer) {

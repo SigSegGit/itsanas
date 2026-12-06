@@ -90,6 +90,39 @@ pub fn lock(
         .map_err(|_| Failure::Usage("the node lock was poisoned by a panic".to_owned()))
 }
 
+/// How long a change waits for a phone's sync round to give the node back.
+pub const ALONE_PATIENCE: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// What a change says when a round still holds the node after the wait.
+pub const STILL_SYNCING: &str =
+    "a sync round is still using this account; nothing was changed. Try again in a minute.";
+
+/// The slot's guard once nothing else holds its node, waiting up to
+/// `patience`. A phone's app keeps its lock only to take a handle, so a sync
+/// round can hold the node for minutes: a change, a logout or a close waits
+/// for it, since erasing a home a round still writes to would leave half an
+/// account behind. Nothing new can take the node while the guard is held.
+pub fn lock_alone(
+    slot: &crate::shell::Slot,
+    patience: std::time::Duration,
+) -> Result<std::sync::MutexGuard<'_, Option<std::sync::Arc<Node>>>, Failure> {
+    let until = std::time::Instant::now() + patience;
+    loop {
+        let guard = lock(slot)?;
+        if guard
+            .as_ref()
+            .is_none_or(|node| std::sync::Arc::strong_count(node) == 1)
+        {
+            return Ok(guard);
+        }
+        drop(guard);
+        if std::time::Instant::now() >= until {
+            return Err(Failure::Usage(STILL_SYNCING.to_owned()));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    }
+}
+
 // ------------------------------------------------- asked before anything else
 
 /// Whether `username` can be taken at the coordinator at `address`. A name no
@@ -227,7 +260,7 @@ pub fn logout_into(slot: &crate::shell::Slot, home: &Path, now: u64) -> Answer {
     // Before the lock: the loop holds the store, and would go on answering for
     // an account that has left this phone.
     crate::host_run::stop_current();
-    let mut guard = lock(slot)?;
+    let mut guard = lock_alone(slot, ALONE_PATIENCE)?;
     if guard.as_ref().is_none_or(|node| node.home != home) {
         return Err(Failure::Closed);
     }
@@ -254,7 +287,7 @@ pub fn logout_into(slot: &crate::shell::Slot, home: &Path, now: u64) -> Answer {
 /// the account's own name, typed, gets this far; a refusal leaves everything.
 pub fn delete_account(slot: &crate::shell::Slot, home: &Path, confirm: &str, now: u64) -> Answer {
     crate::host_run::stop_current();
-    let mut guard = lock(slot)?;
+    let mut guard = lock_alone(slot, ALONE_PATIENCE)?;
     if guard.as_ref().is_none_or(|node| node.home != home) {
         return Err(Failure::Closed);
     }

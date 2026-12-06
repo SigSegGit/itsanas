@@ -11,6 +11,16 @@ both.
 
 ---
 
+## 2026-12-06: §8 4, moved verbatim
+
+4. ✅ **Verification at a terabyte.** The criterion: under 100 MB a day to verify under a terabyte
+   (DESIGN.md §6.5).
+   a. ✅ Within a differing bucket, ask only about chunks with no fresh record (2026-10-04).
+   b. ✅ Stop re-offering a peer the chunks it refused (2026-10-04).
+   c. ✅ The full walk itself (2026-10-04).
+
+---
+
 ## Moved from HANDOVER.md §0 on 2026-12-06
 
 - **Before (2026-12-02, in 0.1.24 too):** §8 22 (a) and (b): the availability a host declares,

@@ -593,11 +593,7 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
    e. ✅ The macOS installer puts `itsanas` on the PATH and waits for Apple's tools (2026-10-05).
    f. ✅ The account device roster (§10 item 7, option 2; 2026-10-19, #293).
 
-4. ✅ **Verification at a terabyte.** The criterion: under 100 MB a day to verify under a terabyte
-   (DESIGN.md §6.5).
-   a. ✅ Within a differing bucket, ask only about chunks with no fresh record (2026-10-04).
-   b. ✅ Stop re-offering a peer the chunks it refused (2026-10-04).
-   c. ✅ The full walk itself (2026-10-04).
+4. ✅ **Verification at a terabyte** (2026-10-04; archived 2026-12-06).
 
 5. **A real phone**, and a release signing key for the APK that Nicolas holds
    (v0.1.0 ships with the development key).
@@ -622,9 +618,11 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
    must never feed placement (§6).
 
 24. 🟨 **Field fixes of 2026-12-06: open checks.** Real Windows: stop file plus the 5-minute
-    repetition, and a disabled task kept disabled by `update`. Android: the `with_node` lock is not yet
-    released during a round (planned, not done). Phone folder import to the service with a count (not
-    done). Pi: its USB disk fails (hardware).
+    repetition, and a disabled task kept disabled by `update`. Android: the node lock is held only to
+    take a handle, rounds take turns (`one_round`), a Settings change waits up to a minute for a round
+    (`nodes::alone`); a chosen folder copies off the screen with a count (`PhoneFolder.importing`).
+    **Left:** both checked on a real phone; the copy's count in the notification too. Pi: its USB disk
+    fails (hardware).
 
 23. 🟨 **Where the account's machines are** (asked by Nicolas, 2026-12-03, in
     0.1.24). DESIGN.md, "Where the account's machines are", says how it works; plan

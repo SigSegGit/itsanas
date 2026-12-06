@@ -137,3 +137,37 @@ fn a_phone_with_no_machine_is_told_its_files_are_only_here() {
     assert_eq!(said["onlyHere"], said["liveChunks"], "{said}");
     assert_eq!(said["heldForOthers"], 0, "{said}");
 }
+
+/// A logout asked during a round waits for it before erasing the home: a
+/// round still writing to a home being erased leaves half an account behind.
+/// Sabotage: `logout_into` takes `lock` instead of `lock_alone`.
+#[test]
+fn red_team_a_logout_waits_for_the_round_that_holds_the_node() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().join("node");
+    let (mut node, _) = Node::create(&home, PASSPHRASE, "camille").expect("create");
+    node.config.coordinator = Some("127.0.0.1:1".to_owned());
+    let slot = Mutex::new(Some(Arc::new(node)));
+    let round = slot.lock().unwrap().clone().expect("node");
+    // The round watches its home for longer than a logout takes.
+    let erased_under_it = Arc::new(AtomicBool::new(false));
+    let seen = Arc::clone(&erased_under_it);
+    let watched = home.join("config");
+    let running = std::thread::spawn(move || {
+        for _ in 0..100 {
+            if !watched.exists() {
+                seen.store(true, Ordering::SeqCst);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        drop(round);
+    });
+    let outcome = logout_into(&slot, &home, NOW + 1);
+    running.join().unwrap();
+    assert!(
+        !erased_under_it.load(Ordering::SeqCst),
+        "the home was erased while a round still held the node"
+    );
+    outcome.expect("logout");
+}

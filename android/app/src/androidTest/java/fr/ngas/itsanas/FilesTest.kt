@@ -166,6 +166,17 @@ class FilesTest {
         choose(context, tree("Cloud"))
         runBlocking { PhoneFolder.sync(context) }
         assertTrue("the folder never reached the account", Native.list().contains("Phone/Cloud/c.jpg"))
+        val told = PhoneFolder.importing.value
+        assertTrue("the copy did not say how far it went: $told", !told.running && told.total == 1 && told.done == 1)
+
+        // Chosen from a screen: copied off it, the screen free meanwhile.
+        folder("Late", "d.jpg")
+        choose(context, tree("Late"))
+        PhoneFolder.syncInBackground(context)
+        E2e.waitFor("a folder copied in the background never reached the account") {
+            !PhoneFolder.importing.value.running && Native.list().contains("Phone/Late/d.jpg")
+        }
+        PhoneFolder.stop(context, tree("Late").toString())
         File(E2e.context.cacheDir, "e2e-tree/Cloud/.loading").writeText("")
         assertTrue(
             "half a listing was taken for the whole folder",

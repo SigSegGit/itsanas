@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-06 — 1969 test functions across 49 binaries, 22 of them
-`#[ignore]`d, plus 2 doctests. 813 are red-team tests.**
+**Last updated: 2026-12-06 — 1974 test functions across 49 binaries, 22 of them
+`#[ignore]`d, plus 2 doctests. 818 are red-team tests.**
 
-**1853 of the 1969 tests have an entry of their own on this page** — an *entry*,
+**1858 of the 1974 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -182,8 +182,8 @@ guarantee and is not one.
 | `itsanas-folder` integration (`tests/folder.rs`) | 30 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 8 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 461 |
-| `itsanas-android` unit | 27 |
+| `itsanas-cli` unit | 463 |
+| `itsanas-android` unit | 30 |
 | `itsanas-ios` unit | 23 |
 | `itsanas-drive` unit | 23 |
 | `itsanas-node` unit | 218 |
@@ -228,7 +228,7 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
 | `peers-sync` | two nodes over sockets, logs and convergence | 62 |
 | `local-store` | the index, packs, folders, the virtual drive, crash | 83 |
-| `local-control` | setup, secrets, the control socket, the daemon, updates | 273 |
+| `local-control` | setup, secrets, the control socket, the daemon, updates | 278 |
 
 Every automated test in ITSaNAS is listed here with the property it establishes.
 The rule this project holds itself to: **if you cannot state in one sentence
@@ -1419,7 +1419,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 
 ---
 
-# `itsanas-cli` — unit tests (461)
+# `itsanas-cli` — unit tests (463)
 
 ## `email` — the `itsanas email` command (1)
 
@@ -2777,7 +2777,7 @@ The defences are in `scripts/sabotage/places.json`.
 | `sizes_format_readably` / `formatting_never_panics_at_the_extremes` | Output is legible at every magnitude. |
 | **`a_quoted_price_parses_back_to_no_less_than_the_price`** | A refusal names the pledge that would make a request legal and the command that sets it. `format_size` floors to a tenth, so at 30/70 the price of 31 GiB (72.33 GiB) read "72.3 GiB" and pledging exactly that was refused again; and the suggested `--pledge 93.0 GiB` never parsed at all. The quote is now a whole unit rounded up, and this checks it reads back as no less at every remainder — and pins `73G`, the figure the documents use. |
 
-# `itsanas-android` — the JNI boundary (27)
+# `itsanas-android` — the JNI boundary (30)
 
 `src/lib.rs` (the entry points), `src/folder.rs`, `src/update.rs`, `src/tests.rs` and
 `src/tests/`. The only crate that relaxes the unsafe lint, and the only one whose
@@ -2816,6 +2816,11 @@ from a host over a real socket, and one of them opened.
 | **`red_team_a_batch_of_photos_is_one_segment_not_one_each`** | Five photos imported in one batch add one segment to the chain, not five (issue 93), and the last of them reads back from the account. Sabotaged (`write_file` seals its own segment): red. |
 | **`red_team_a_file_put_back_under_a_trashed_path_leaves_the_trash`** | A file trashed, then written again under the same path, leaves the trash, so the old delay never deletes the new file. Sabotaged (no `take_out` in `write_file`): red. |
 | **`red_team_a_folder_listing_that_makes_no_sense_is_refused`** | Bad JSON, a non-list and a negative size are errors, never a folder with nothing new. |
+| **`red_team_a_long_call_leaves_the_node_to_the_other_calls`** | A call holds the node lock only to take a handle: inside one, the lock is free. A sync round held it for minutes and the app froze behind it (field report 2026-12-06). Sabotaged (`body` run under the guard): red. |
+| **`red_team_two_rounds_asked_at_once_take_turns`** | Four rounds asked at once through `one_round` never run two at a time, now that the node lock no longer orders them. Sabotaged (no `ROUND`): red. |
+| **`red_team_a_change_waits_for_the_round_that_holds_the_node`** | A Settings change asked while a round holds the phone's node waits for it and then runs, instead of answering "no account is open". Sabotaged (one try): red. |
+| **`red_team_a_change_refused_for_a_running_round_says_so`** | A round that keeps the node past the wait is named in the refusal, not taken for a closed account. Sabotaged (`Failure::Closed`): red. |
+| **`red_team_a_logout_waits_for_the_round_that_holds_the_node`** | A logout asked while a round holds the node waits for it (`lock_alone`) before erasing the home: the round watches its home for five seconds and it is never gone under it. Sabotaged (`lock`): red. |
 | **`red_team_the_phone_refuses_limits_its_disk_cannot_hold`** | `set_limits_on` with what is free given, because a real disk check would fail on a small runner: a pledge past what is free, and a pair past what the disk holds, are refused naming the Settings sections, and leave the file and the node as they were. Sabotaged twice (each check): red. |
 | **`red_team_a_file_is_fetched_from_a_machine_known_only_from_the_coordinator`** | `get` dials who `sync` dials, through one `targets`: a real sibling that announced itself, nothing typed in, a metadata round that lists the file and a fetch that brings it. It said "no machine configured" beside a running machine, as the round had. Sabotaged (`config.peers` alone): red. |
 | **`red_team_a_round_enrols_the_phone_and_reads_what_its_machines_pledge`** | A round enrols the phone with no step for a person (marker written, device live) and reads what the account's machines pledge, even with nobody to dial, and says so without mentioning an invitation. Sabotaged twice (no `ensure_enrolled`; no `refresh_others_pledged`): red. |

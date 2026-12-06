@@ -21,9 +21,8 @@ pub use account_files::{
     refresh_old_pledges, rename, versions_of, write_file,
 };
 pub use deletes::{
-    became_word, delete_for_good, purged_trash, trash_delete, trash_delete_many, trash_failed,
-    trash_keep, trash_list, trash_put, trash_put_many, trash_record, trash_restore_in, trash_rows,
-    unix_now,
+    became_word, purged_trash, trash_delete, trash_delete_many, trash_failed, trash_keep,
+    trash_list, trash_put, trash_put_many, trash_record, trash_restore_in, trash_rows, unix_now,
 };
 pub use round::{Versions, changes, sync_node};
 

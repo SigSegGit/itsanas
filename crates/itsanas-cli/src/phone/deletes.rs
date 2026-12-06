@@ -235,10 +235,3 @@ pub fn purged_trash(node: &Node) -> Result<BTreeMap<String, u64>, Failure> {
     hidden.extend(shared);
     Ok(hidden)
 }
-
-pub fn delete_for_good(node: &Node, path: &str) -> Result<(), Failure> {
-    if itsanas_store::remove_known(&node.store, &node.vault, path)? {
-        node.store.flush_segment()?;
-    }
-    trash::take_out(&node.home, path).map_err(|error| trash_failed(&error))
-}
