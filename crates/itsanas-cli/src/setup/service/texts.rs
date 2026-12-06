@@ -75,10 +75,21 @@ pub(crate) fn windows_wrapper(names: &Names) -> String {
         "# minutes while the daemon keeps failing within ten minutes of starting.",
         "# At most 3 immediate restarts in 60 s: past that, 75 is a failure too.",
         "# The wrapper's own lines carry the time, so a log says when it was restarted.",
+        "# A stop on purpose (exit 0 below, or `itsanas` ending the task to work on",
+        "# its home or its program) leaves this file. The task's five-minute",
+        "# repetition then starts nothing until the next boot or the next start asked",
+        "# for, which removes it.",
+        "$stopFlag = \"$env:LOCALAPPDATA\\itsanas\\stopped$instanceSuffix\"",
+        "if (Test-Path -LiteralPath $stopFlag) {",
+        "    $boot = (Get-CimInstance Win32_OperatingSystem).LastBootUpTime",
+        "    if ((Get-Item -LiteralPath $stopFlag).LastWriteTime -gt $boot) { exit 0 }",
+        "    Remove-Item -LiteralPath $stopFlag -Force",
+        "}",
         "$pause = 10",
         "$asked = @()",
         "\"$(Get-Date -Format s) wrapper started\" | Out-File -LiteralPath $log -Encoding utf8 -Append",
         "while ($true) {",
+        "    if (Test-Path -LiteralPath $stopFlag) { break }",
         "    # Rotated before every start, not only the wrapper's first: a wrapper",
         "    # that lives through weeks of restarts let its log reach 20 MB.",
         "    if ((Test-Path $log) -and ((Get-Item $log).Length -gt 5MB)) {",
@@ -92,7 +103,7 @@ pub(crate) fn windows_wrapper(names: &Names) -> String {
         "        ForEach-Object { \"$_\" } |",
         "        Out-File -LiteralPath $log -Encoding utf8 -Append",
         "    $code = $LASTEXITCODE",
-        "    if ($code -eq 0) { break }",
+        "    if ($code -eq 0) { Set-Content -LiteralPath $stopFlag -Value stopped; break }",
         "    if ($code -eq 75) {",
         "        $now = Get-Date",
         "        $asked = @($asked | Where-Object { ($now - $_).TotalSeconds -lt 60 })",
@@ -125,8 +136,9 @@ pub(crate) fn windows_wrapper(names: &Names) -> String {
 /// No time limit, where the default of 72 hours stops the task and the
 /// daemon under it; and a repetition every five minutes after logon, so a
 /// wrapper killed with its daemon comes back (`IgnoreNew` leaves a live one
-/// alone). Field fact: four daemons and their wrappers died together with
-/// no exit line, and nothing started them again until the next logon.
+/// alone; the wrapper's stop file keeps a stop on purpose stopped). Field
+/// fact: four daemons and their wrappers died together with no exit line,
+/// and nothing started them again until the next logon.
 pub(crate) fn windows_task_script(names: &Names, wrapper: &Path) -> String {
     format!(
         "$ErrorActionPreference = 'Stop'\n{}",
@@ -136,8 +148,9 @@ pub(crate) fn windows_task_script(names: &Names, wrapper: &Path) -> String {
 
 /// The script `update` runs: the task registered again, as
 /// [`windows_task_script`] registers it, when it exists and lacks the
-/// settings above, and `re-registered` printed. A task `setup` never made
-/// is left alone, and one already current is not touched.
+/// settings above, and `re-registered` printed. `-Force` registers it
+/// enabled, so a task the user had disabled is disabled again. A task
+/// `setup` never made is left alone, and one already current is not touched.
 pub(crate) fn windows_task_refresh_script(names: &Names, wrapper: &Path) -> String {
     format!(
         "$ErrorActionPreference = 'Stop'\n\
@@ -146,6 +159,7 @@ pub(crate) fn windows_task_refresh_script(names: &Names, wrapper: &Path) -> Stri
          @($old.Triggers | Where-Object {{ $_.Repetition.Interval -eq 'PT5M' }}).Count -gt 0\n\
          if ($old -and -not $current) {{\n\
          {registration}\
+         if ($old.State -eq 'Disabled') {{ Disable-ScheduledTask -TaskName $taskName | Out-Null }}\n\
          're-registered'\n\
          }}\n",
         task = ps_quote(&names.task),
@@ -463,7 +477,11 @@ mod tests {
         );
         let code = at("$code = $LASTEXITCODE");
         assert!(code > daemon);
-        assert_eq!(lines[code + 1], "if ($code -eq 0) { break }", "0 stops");
+        assert_eq!(
+            lines[code + 1],
+            "if ($code -eq 0) { Set-Content -LiteralPath $stopFlag -Value stopped; break }",
+            "0 stops"
+        );
         let restart = at("if ($code -eq 75) {");
         let failure =
             at("\"$(Get-Date -Format s) daemon exited with $code; restarting in $pause s\" |");
@@ -554,6 +572,64 @@ mod tests {
                 && refresh.contains("$_.Repetition.Interval -eq 'PT5M'")
                 && refresh.contains("if ($old -and -not $current) {"),
             "update re-registers a task setup never made, or one already current: {refresh}"
+        );
+    }
+
+    /// The task's five-minute repetition must not undo a stop on purpose:
+    /// `itsanas` ends the task to work on the home or the program, and a
+    /// daemon that exits 0 (stop asked, vault left) is done. A stop file,
+    /// written by exit 0 and by `stop()`, makes a repeated start exit at
+    /// once and the loop end; one older than this boot is dropped, so a
+    /// logon after a restart starts the daemon. Sabotage: drop the check at
+    /// the wrapper's start, or the write on exit 0.
+    #[test]
+    fn red_team_a_stop_on_purpose_survives_the_repetition() {
+        let script = windows_wrapper(&Names::of(Some("test")));
+        let lines: Vec<&str> = script.lines().map(str::trim).collect();
+        let at = |needle: &str| {
+            lines
+                .iter()
+                .position(|line| line.starts_with(needle))
+                .unwrap_or_else(|| panic!("no line starts with {needle:?}:\n{script}"))
+        };
+        let flag = at("$stopFlag = \"$env:LOCALAPPDATA\\itsanas\\stopped$instanceSuffix\"");
+        let check = at("if (Test-Path -LiteralPath $stopFlag) {");
+        let fresh = at("if ((Get-Item -LiteralPath $stopFlag).LastWriteTime -gt $boot) { exit 0 }");
+        let looped = at("while ($true) {");
+        assert!(
+            flag < check && check < fresh && fresh < looped,
+            "a repeated start does not honour a stop on purpose:\n{script}"
+        );
+        assert_eq!(
+            lines[looped + 1],
+            "if (Test-Path -LiteralPath $stopFlag) { break }",
+            "a stop asked while the wrapper waits does not end its loop"
+        );
+        let code = at("$code = $LASTEXITCODE");
+        assert!(
+            lines[code + 1].contains("Set-Content -LiteralPath $stopFlag")
+                && lines[code + 1].contains("break"),
+            "exit 0 leaves no stop file, so the repetition brings the daemon back: {}",
+            lines[code + 1]
+        );
+    }
+
+    /// `update` re-registers an old task with `-Force`, which enables it: a
+    /// task the user had disabled must come out disabled. Sabotage: drop the
+    /// `Disable-ScheduledTask` line.
+    #[test]
+    fn red_team_update_keeps_a_disabled_task_disabled() {
+        let refresh =
+            windows_task_refresh_script(&Names::of(Some("test")), Path::new(r"C:\x\run.ps1"));
+        let register = refresh
+            .find("Register-ScheduledTask")
+            .expect("the refresh registers");
+        let disable = refresh
+            .find("if ($old.State -eq 'Disabled') { Disable-ScheduledTask -TaskName $taskName")
+            .unwrap_or_else(|| panic!("a disabled task comes back enabled:\n{refresh}"));
+        assert!(
+            register < disable && disable < refresh.find("'re-registered'").expect("said"),
+            "the task is disabled before it is registered again:\n{refresh}"
         );
     }
 

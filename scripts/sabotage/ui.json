@@ -8,13 +8,16 @@
     "--",
     "red_team_the_wrapper_rotates_inside_its_loop",
     "the_windows_task_neither_expires_nor_stays_dead",
-    "a_machine_without_a_position_says_whether_it_waits_is_off_or_was_never_heard"
+    "a_machine_without_a_position_says_whether_it_waits_is_off_or_was_never_heard",
+    "red_team_a_stop_on_purpose_survives_the_repetition",
+    "red_team_update_keeps_a_disabled_task_disabled",
+    "the_stop_file_is_the_wrappers_and_a_start_lifts_it"
   ],
   "defences": {
     "the wrapper rotates its log before every daemon start": {
       "file": "crates/itsanas-cli/src/setup/service/texts.rs",
-      "live": "        \"while ($true) {\",\n        \"    # Rotated before every start, not only the wrapper's first: a wrapper\",\n        \"    # that lives through weeks of restarts let its log reach 20 MB.\",\n        \"    if ((Test-Path $log) -and ((Get-Item $log).Length -gt 5MB)) {\",\n        \"        Move-Item -LiteralPath $log -Destination \\\"$log.1\\\" -Force\",\n        \"    }\",\n",
-      "dead": "        \"if ((Test-Path $log) -and ((Get-Item $log).Length -gt 5MB)) {\",\n        \"    Move-Item -LiteralPath $log -Destination \\\"$log.1\\\" -Force\",\n        \"}\",\n        \"while ($true) {\",\n"
+      "live": "        \"while ($true) {\",\n        \"    if (Test-Path -LiteralPath $stopFlag) { break }\",\n        \"    # Rotated before every start, not only the wrapper's first: a wrapper\",\n        \"    # that lives through weeks of restarts let its log reach 20 MB.\",\n        \"    if ((Test-Path $log) -and ((Get-Item $log).Length -gt 5MB)) {\",\n        \"        Move-Item -LiteralPath $log -Destination \\\"$log.1\\\" -Force\",\n        \"    }\",\n",
+      "dead": "        \"if ((Test-Path $log) -and ((Get-Item $log).Length -gt 5MB)) {\",\n        \"    Move-Item -LiteralPath $log -Destination \\\"$log.1\\\" -Force\",\n        \"}\",\n        \"while ($true) {\",\n        \"    if (Test-Path -LiteralPath $stopFlag) { break }\",\n"
     },
     "the task has no time limit": {
       "file": "crates/itsanas-cli/src/setup/service/texts.rs",
@@ -25,6 +28,21 @@
       "file": "crates/itsanas-node/src/places.rs",
       "live": "            .filter(|(_, (row, _))| row.place.is_none())\n",
       "dead": "            .filter(|(_, (row, _))| row.place.is_none() && false)\n"
+    },
+    "a repeated start honours a stop file younger than this boot": {
+      "file": "crates/itsanas-cli/src/setup/service/texts.rs",
+      "live": "\"    if ((Get-Item -LiteralPath $stopFlag).LastWriteTime -gt $boot) { exit 0 }\",\n",
+      "dead": "\"    if ((Get-Item -LiteralPath $stopFlag).LastWriteTime -gt $boot) { }\",\n"
+    },
+    "exit 0 leaves the stop file": {
+      "file": "crates/itsanas-cli/src/setup/service/texts.rs",
+      "live": "\"    if ($code -eq 0) { Set-Content -LiteralPath $stopFlag -Value stopped; break }\",\n",
+      "dead": "\"    if ($code -eq 0) { break }\",\n"
+    },
+    "update disables again a task the user had disabled": {
+      "file": "crates/itsanas-cli/src/setup/service/texts.rs",
+      "live": "         if ($old.State -eq 'Disabled') {{ Disable-ScheduledTask -TaskName $taskName | Out-Null }}\\n\\\n",
+      "dead": ""
     }
   }
 }
