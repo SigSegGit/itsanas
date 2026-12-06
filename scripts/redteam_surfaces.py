@@ -34,6 +34,7 @@ SURFACES = [
         'itsanas-net/src/protocol/',
         'itsanas-coord/src/protocol.rs',
         'itsanas-coord/src/protocol/',
+        'itsanas-wire/src/stream.rs',
     ]),
     ('tls', 'handshakes, session limits', [
         'itsanas-tls/src/limits.rs',
@@ -175,6 +176,7 @@ SURFACES = [
         'itsanas-cli/src/daemon/',
         'itsanas-cli/src/phone_folder.rs',
         'itsanas-cli/src/trash.rs',
+        'itsanas-cli/src/deleting.rs',
         'itsanas-cli/src/phone.rs',
         'itsanas-cli/src/phone/',
         'itsanas-cli/src/rounds.rs',

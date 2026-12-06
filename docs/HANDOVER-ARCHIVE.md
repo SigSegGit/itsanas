@@ -11,6 +11,19 @@ both.
 
 ---
 
+## Moved from HANDOVER.md §0 on 2026-12-06
+
+- **Before (2026-12-02, in 0.1.24 too):** §8 22 (a) and (b): the availability a host declares,
+  the coordinator's own unpredictable probes of it (coordinator protocol 3), and where an account's
+  copies go (`copies_where`, six bands of time zones). Red-teamed: the probe's handshake now has a
+  limit, and one machine is one address whatever its ports. A coordinator still on protocol 2
+  measures nothing until it is updated. Phones: several folders, listed in Settings (§8 9 a).
+- **Last done (2026-12-03, not released yet):** a machine with a limit (`keep`) took back from its
+  own vault what each round let go of, for ever; `keeping::drain` follows the limit now, freed files
+  stay freed, and the log no longer calls a file let go "deleted elsewhere". Settings shows this
+  machine's location choice at once, and says it works while the machines' list is read.
+  Open lead: a host's refusal nobody named reads "a segment that does not verify" for chunks too.
+
 ## Moved from HANDOVER.md §0 on 2026-12-03
 
 - **Last done (2026-12-02):** 0.1.24 prepared (#480 to #482 and the pull request after them).

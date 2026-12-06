@@ -25,20 +25,15 @@ done §8 items and steps and the resolved §9 and §10 entries are in
 [HANDOVER-ARCHIVE.md](HANDOVER-ARCHIVE.md), "Moved from HANDOVER.md on 2026-11-27", verbatim:
 history, not instructions.
 
-- **Last done (2026-12-03, not released yet):** a machine with a limit (`keep`) took back from its
-  own vault what each round let go of, for ever; `keeping::drain` follows the limit now, freed files
-  stay freed, and the log no longer calls a file let go "deleted elsewhere". Settings shows this
-  machine's location choice at once, and says it works while the machines' list is read.
-  Open lead: a host's refusal nobody named reads "a segment that does not verify" for chunks too.
-- **Before (2026-12-02, in 0.1.24 too):** §8 22 (a) and (b): the availability a host declares,
-  the coordinator's own unpredictable probes of it (coordinator protocol 3), and where an account's
-  copies go (`copies_where`, six bands of time zones). Red-teamed: the probe's handshake now has a
-  limit, and one machine is one address whatever its ports. A coordinator still on protocol 2
-  measures nothing until it is updated. Phones: several folders, listed in Settings (§8 9 a).
+- **Last done (2026-12-06, not released yet):** field fixes: no stale answer after a timeout,
+  honest host refusals and no chunk flood after a lasting one, a Windows task that neither expires
+  nor stays dead (a stop file), status words, location states, a mass delete in one segment, and a
+  node that backs off under io pressure and stops cleanly after six capped rounds.
 - **Before:** an email address for the account (§8 21, coordinator protocol 2): HANDOVER-ARCHIVE.md.
 - **Last passes:** a whole-repository red team (eight lenses, each finding checked by a
   skeptic: 43 confirmed) and a Rodin consultation, 2026-11-27; their fixes are the PRs after #468.
   The diff of the `keep` loop, 2026-12-03: one regression, fixed in it.
+  Red team of each of the four batches, 2026-12-06: six findings fixed in them.
   The `itsanas` skill (`.claude/skills/itsanas/SKILL.md` §3) says when the next ones run.
 - **In flight:** NEXT, Nicolas's hand test with a partner's Mac (8.0c). `scripts/kit-day.sh`,
   started on every machine of the day at once (`--away` on the one away from home), runs B, O and
@@ -625,6 +620,11 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
    notes; the week counts from the first run that sets it, then the default changes in
    `config.rs`. (b), (c), (d) ✅ 2026-10-19; the coordinator's swarm-wide marking stays ⬜, and
    must never feed placement (§6).
+
+24. 🟨 **Field fixes of 2026-12-06: open checks.** Real Windows: stop file plus the 5-minute
+    repetition, and a disabled task kept disabled by `update`. Android: the `with_node` lock is not yet
+    released during a round (planned, not done). Phone folder import to the service with a count (not
+    done). Pi: its USB disk fails (hardware).
 
 23. 🟨 **Where the account's machines are** (asked by Nicolas, 2026-12-03, in
     0.1.24). DESIGN.md, "Where the account's machines are", says how it works; plan
