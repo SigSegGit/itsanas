@@ -1,0 +1,40 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-wire",
+    "-p",
+    "itsanas-net",
+    "--lib",
+    "--test",
+    "two_nodes",
+    "--",
+    "red_team_an_answer_late_after_a_timeout",
+    "red_team_a_host_lending_no_more",
+    "every_host_refusal_has_its_own_kind",
+    "a_host_whose_storage_fails_says_so"
+  ],
+  "defences": {
+    "an exchange after a failed one is refused, never answered with the late reply": {
+      "file": "crates/itsanas-wire/src/stream.rs",
+      "live": "        self.desynced = answer.is_err();",
+      "dead": "        self.desynced = false && answer.is_err();"
+    },
+    "a lasting refusal ends the chunk offers to that host this round": {
+      "file": "crates/itsanas-net/src/session/sweep.rs",
+      "live": "        full.yes |= day_spent || lasting;",
+      "dead": "        full.yes |= day_spent;"
+    },
+    "a host lending no more on promises is named as such": {
+      "file": "crates/itsanas-net/src/transport/client.rs",
+      "live": "            (UNPROVEN_FULL, Self::Unproven),",
+      "dead": "            (UNPROVEN_FULL, Self::Other),"
+    },
+    "a host's storage failure is not sent as a segment at fault": {
+      "file": "crates/itsanas-net/src/service/storing.rs",
+      "live": "        _ => HOST_STORAGE_FAILING.to_owned(),",
+      "dead": "        _ => format!(\"{SEGMENT_REJECTED}: {error}\"),"
+    }
+  }
+}

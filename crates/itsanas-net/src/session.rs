@@ -88,9 +88,49 @@ pub struct PushReport {
     pub refused: usize,
     /// Why the first refusal happened, if there was one.
     pub refusal: Option<Refusal>,
+    /// How many offers were refused for each kind of refusal: a round that
+    /// met two reasons says both, not only the first.
+    pub refusals: RefusalCounts,
     /// Copies this push told a full host it may drop (§E), each one this
     /// device holds and placement keeps with margin elsewhere.
     pub released: usize,
+}
+
+/// Refused offers, counted per kind of [`Refusal`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RefusalCounts([usize; Refusal::ALL.len()]);
+
+impl RefusalCounts {
+    fn slot(kind: Refusal) -> usize {
+        Refusal::ALL
+            .iter()
+            .position(|known| *known == kind)
+            .unwrap_or_default()
+    }
+
+    /// Count one more offer refused for `kind`.
+    pub fn count(&mut self, kind: Refusal) {
+        let slot = &mut self.0[Self::slot(kind)];
+        *slot = slot.saturating_add(1);
+    }
+
+    /// How many offers were refused for `kind`.
+    #[must_use]
+    pub fn of(&self, kind: Refusal) -> usize {
+        self.0[Self::slot(kind)]
+    }
+
+    /// Every kind met, with its count, most refused first.
+    #[must_use]
+    pub fn met(&self) -> Vec<(Refusal, usize)> {
+        let mut met: Vec<(Refusal, usize)> = Refusal::ALL
+            .iter()
+            .map(|kind| (*kind, self.of(*kind)))
+            .filter(|(_, count)| *count > 0)
+            .collect();
+        met.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
+        met
+    }
 }
 
 impl PushReport {
@@ -102,6 +142,7 @@ impl PushReport {
             Offer::Refused(why) => {
                 self.refused += 1;
                 self.refusal.get_or_insert(why);
+                self.refusals.count(why);
                 false
             }
         }

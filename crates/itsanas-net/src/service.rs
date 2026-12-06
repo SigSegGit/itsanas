@@ -63,6 +63,24 @@ pub const UNCONFIRMED: &str = "this host has not confirmed this device with the 
 pub const CONTRADICTED: &str = "a device of this account failed this host's storage audits; \
      it stores here only what its devices have proved they hold for this host";
 
+/// What a host answers when the share of its pledge it lends on promises
+/// alone is used up. Written by the node's claim book; here because the
+/// offering side reads it back as [`crate::transport::Refusal::Unproven`].
+pub const UNPROVEN_FULL: &str =
+    "this host lends no more on promises alone: host something for it to earn more";
+
+/// The start of a host's refusal of a segment that does not verify or does
+/// not follow its chain, followed by the store's words. The only refusal the
+/// offering side reads as [`crate::transport::Refusal::Rejected`]: something
+/// was wrong with what was sent.
+pub const SEGMENT_REJECTED: &str = "segment rejected";
+
+/// What a host answers when its own disk or index failed while storing:
+/// nothing was wrong with what was sent. Read back as
+/// [`crate::transport::Refusal::HostFailing`]; the store's words stay on the
+/// host, since a path on its disk is nobody else's business.
+pub const HOST_STORAGE_FAILING: &str = "this host's storage failed while storing";
+
 /// How much foreign data this node has agreed to hold, in bytes.
 ///
 /// Enforced when accepting, not when serving: a node that has already taken

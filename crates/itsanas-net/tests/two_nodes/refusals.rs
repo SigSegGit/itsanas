@@ -221,6 +221,76 @@ fn red_team_a_host_that_refuses_everything_is_not_reported_as_nothing_to_send() 
     });
 }
 
+/// A host that lends no more on promises: every store is refused with
+/// `UNPROVEN_FULL`, as a node's claim book refuses it.
+struct LendsNoMore;
+
+impl itsanas_net::Owners for LendsNoMore {
+    fn may_read(&self, _: itsanas_crypto::DeviceId, _: itsanas_crypto::UserId) -> bool {
+        true
+    }
+
+    fn present(&self, _: itsanas_crypto::DeviceId, _: &[u8], _: &Vault) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn admits(
+        &self,
+        _: itsanas_crypto::DeviceId,
+        _: itsanas_crypto::UserId,
+        _: u64,
+        _: &Store,
+        _: &Vault,
+        _: u64,
+    ) -> Result<(), String> {
+        Err(itsanas_net::UNPROVEN_FULL.to_owned())
+    }
+}
+
+#[test]
+fn red_team_a_host_lending_no_more_is_offered_one_chunk() {
+    // The field logs: a host that lent no more on promises was offered every
+    // chunk the account had, about nine hundred bodies a round per peer, each
+    // refused, and the owner read "a segment that does not verify". The first
+    // lasting refusal ends the offers to that host for the round, as a full
+    // pledge already did, and it is named for what it is. Sabotage: drop
+    // `lasting` from `full.yes` in the sweep.
+    let host = node(&MasterSecret::from_bytes([0xB8; 32]), 34);
+    let owner = node(&alice(), 35);
+    for index in 0..4 {
+        owner
+            .store
+            .write_file(
+                &format!("waiting-{index}.txt"),
+                format!("chunk number {index} waits for a host").as_bytes(),
+            )
+            .unwrap();
+    }
+    owner.store.flush_segment().unwrap();
+
+    let server = PeerServer::bind("127.0.0.1:0").expect("bind loopback");
+    let address = server.local_addr().expect("local address");
+    let shutdown = AtomicBool::new(false);
+    let service =
+        PeerService::new(&host.store, &host.vault, Pledge::gigabytes(1)).with_owners(&LendsNoMore);
+    let report = std::thread::scope(|scope| {
+        scope.spawn(|| {
+            let _ = server.serve_until(&service, &host.device, &shutdown);
+        });
+        let _stop = StopOnDrop(&shutdown, address);
+        let mut client =
+            PeerClient::connect(address, &owner.device, owner.store.owner(), None).unwrap();
+        session::push(&owner.store, &mut client).unwrap()
+    });
+
+    assert_eq!(report.refusal, Some(Refusal::Unproven), "{report:?}");
+    assert_eq!(
+        report.chunks_offered, 1,
+        "the sender kept offering chunks to a host that lends no more: {report:?}"
+    );
+    assert_eq!(host.vault.stats().unwrap().bytes, 0);
+}
+
 #[test]
 fn a_malformed_request_gets_a_refusal_rather_than_a_dropped_connection() {
     // A peer must not be able to kill a connection, and thereby a sync round,

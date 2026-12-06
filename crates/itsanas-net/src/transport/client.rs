@@ -33,13 +33,14 @@ pub enum Offer {
 
 /// Why a peer refused an offer.
 ///
-/// Two cases rather than the peer's sentence, so a report stays `Copy` and a
+/// Kinds rather than the peer's sentence, so a report stays `Copy` and a
 /// hostile peer's text never reaches a log line through this path.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refusal {
     /// It has no room left under its pledge, or pledged nothing.
     PledgeFull,
-    /// Any other refusal: a segment that does not verify or does not chain.
+    /// A segment that does not verify or does not follow its chain: the one
+    /// kind that says what was sent is wrong (`SEGMENT_REJECTED`).
     Rejected,
     /// It has room, but not for this account: the account has stored there
     /// what its pledge earns (§8 1c).
@@ -69,6 +70,21 @@ pub enum Refusal {
     /// on a spent day dropped copies that could not be put back before
     /// tomorrow.
     DailyShare,
+    /// The host lends no more on promises alone (`UNPROVEN_FULL`): this
+    /// account earns more there by hosting something for it.
+    Unproven,
+    /// The host stores only for a device that presents its account's claim
+    /// (`UPDATE_REQUIRED`): one of the two runs an older ITSaNAS.
+    UpdateRequired,
+    /// The host's hosting disk is away (`HOSTING_AWAY`), a USB disk
+    /// unplugged: not here for now, nothing lost.
+    Away,
+    /// The host's own storage failed while storing (`HOST_STORAGE_FAILING`):
+    /// nothing was wrong with what was sent.
+    HostFailing,
+    /// A refusal whose words this version does not know: an older or newer
+    /// host, or a reason with no kind of its own. Its log says why.
+    Other,
 }
 
 impl Offer {
@@ -76,31 +92,77 @@ impl Offer {
         match answer {
             Response::Stored { accepted: true } => Ok(Self::Taken),
             Response::Stored { accepted: false } => Ok(Self::AlreadyHeld),
-            Response::Refused(reason) if reason == crate::service::PLEDGE_EXHAUSTED => {
-                Ok(Self::Refused(Refusal::PledgeFull))
-            }
-            // A prefix, not an equality: the host appends what the account
-            // holds and what it earned, for the operator's log.
-            Response::Refused(reason) if reason.starts_with(crate::service::ACCOUNT_FULL) => {
-                Ok(Self::Refused(Refusal::AccountFull))
-            }
-            // A day's share spent: this host takes nothing more from it
-            // today, and evicting copies would not make room.
-            Response::Refused(reason) if reason.starts_with(crate::service::DAILY_SHARE) => {
-                Ok(Self::Refused(Refusal::DailyShare))
-            }
-            Response::Refused(reason) if reason == crate::service::UNCONFIRMED => {
-                Ok(Self::Refused(Refusal::Unconfirmed))
-            }
-            Response::Refused(reason) if reason == crate::service::WITHDRAWN => {
-                Ok(Self::Refused(Refusal::Withdrawn))
-            }
-            Response::Refused(reason) if reason == crate::service::CONTRADICTED => {
-                Ok(Self::Refused(Refusal::Contradicted))
-            }
-            Response::Refused(_) => Ok(Self::Refused(Refusal::Rejected)),
+            Response::Refused(reason) => Ok(Self::Refused(Refusal::from_text(&reason))),
             _ => Err(NetError::UnexpectedResponse { expected: "stored" }),
         }
+    }
+}
+
+impl Refusal {
+    /// Every kind, once.
+    pub const ALL: [Self; 12] = [
+        Self::PledgeFull,
+        Self::Rejected,
+        Self::AccountFull,
+        Self::Unconfirmed,
+        Self::Withdrawn,
+        Self::Contradicted,
+        Self::DailyShare,
+        Self::Unproven,
+        Self::UpdateRequired,
+        Self::Away,
+        Self::HostFailing,
+        Self::Other,
+    ];
+
+    /// The kind of a host's refusal, from its text.
+    ///
+    /// Texts, not a wire type, so an older host is still read: one whose
+    /// words this version does not know is [`Self::Other`], never
+    /// [`Self::Rejected`], which says the sender was at fault.
+    fn from_text(reason: &str) -> Self {
+        use crate::service::{
+            ACCOUNT_FULL, CONTRADICTED, DAILY_SHARE, HOST_STORAGE_FAILING, HOSTING_AWAY,
+            PLEDGE_EXHAUSTED, SEGMENT_REJECTED, UNCONFIRMED, UNPROVEN_FULL, UPDATE_REQUIRED,
+            WITHDRAWN,
+        };
+        // Prefixes, where a host appends figures or the store's words for
+        // the operator's log; equality where the text is the whole answer.
+        let prefixed = [
+            (ACCOUNT_FULL, Self::AccountFull),
+            (DAILY_SHARE, Self::DailyShare),
+            (SEGMENT_REJECTED, Self::Rejected),
+        ];
+        let exact = [
+            (PLEDGE_EXHAUSTED, Self::PledgeFull),
+            (UNCONFIRMED, Self::Unconfirmed),
+            (WITHDRAWN, Self::Withdrawn),
+            (CONTRADICTED, Self::Contradicted),
+            (UNPROVEN_FULL, Self::Unproven),
+            (UPDATE_REQUIRED, Self::UpdateRequired),
+            (HOSTING_AWAY, Self::Away),
+            (HOST_STORAGE_FAILING, Self::HostFailing),
+        ];
+        prefixed
+            .iter()
+            .find(|(text, _)| reason.starts_with(text))
+            .or_else(|| exact.iter().find(|(text, _)| reason == *text))
+            .map_or(Self::Other, |(_, kind)| *kind)
+    }
+
+    /// Whether every further offer to this host this round would be refused
+    /// the same way, so offering on only sends bytes to be refused.
+    ///
+    /// A full pledge, a full account and a spent day are handled where they
+    /// are met, each with its own consequence; these say nothing about what
+    /// was sent, and nothing the next chunk changes. Before them a host that
+    /// lent no more on promises was offered every chunk the account had.
+    #[must_use]
+    pub const fn is_lasting(self) -> bool {
+        matches!(
+            self,
+            Self::Unproven | Self::UpdateRequired | Self::Away | Self::HostFailing | Self::Other
+        )
     }
 }
 
@@ -385,7 +447,7 @@ mod tests {
                 crate::service::UPDATE_REQUIRED.to_owned()
             ))
             .unwrap(),
-            Offer::Refused(Refusal::Rejected),
+            Offer::Refused(Refusal::UpdateRequired),
             "a refusal that is not about room read as one that is"
         );
     }
@@ -409,5 +471,53 @@ mod tests {
                 "the owner was told its segments were bad when the host said: {text}"
             );
         }
+    }
+
+    /// Every refusal a host words has its own kind, and only a segment the
+    /// host found wrong reads as [`Refusal::Rejected`]: the owner was told
+    /// "a segment that does not verify" for a host that lent no more on
+    /// promises, one that wanted an update, one whose disk was away or
+    /// failing, and every reason this version had no word for. Sabotage:
+    /// drop any arm of `Refusal::from_text`, or read an unknown text as
+    /// `Rejected`.
+    #[test]
+    fn every_host_refusal_has_its_own_kind() {
+        let kind = |text: &str| Refusal::from_text(text);
+        assert_eq!(kind(crate::service::UNPROVEN_FULL), Refusal::Unproven);
+        assert_eq!(
+            kind(crate::service::UPDATE_REQUIRED),
+            Refusal::UpdateRequired
+        );
+        assert_eq!(kind(crate::service::HOSTING_AWAY), Refusal::Away);
+        assert_eq!(
+            kind(crate::service::HOST_STORAGE_FAILING),
+            Refusal::HostFailing
+        );
+        let chain = format!(
+            "{}: segment ab12 claims to follow cd34, but the previous segment on this chain is ef56",
+            crate::service::SEGMENT_REJECTED
+        );
+        assert_eq!(kind(&chain), Refusal::Rejected);
+        for unknown in [
+            "this device's claim is for another account",
+            "index database: the disk is full",
+            "segment ab12 claims to follow cd34",
+        ] {
+            assert_eq!(
+                kind(unknown),
+                Refusal::Other,
+                "a refusal this version cannot name was blamed on what was sent: {unknown}"
+            );
+        }
+        for lasting in [
+            Refusal::Unproven,
+            Refusal::UpdateRequired,
+            Refusal::Away,
+            Refusal::HostFailing,
+            Refusal::Other,
+        ] {
+            assert!(lasting.is_lasting(), "{lasting:?}");
+        }
+        assert!(!Refusal::Rejected.is_lasting());
     }
 }

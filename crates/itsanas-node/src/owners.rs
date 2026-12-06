@@ -126,9 +126,9 @@ const RECOUNT_ON_REFUSAL: Duration = Duration::from_secs(1);
 /// What a host answers an account past what its pledge earns. Defined in the
 /// net crate, whose client and service both read it back.
 pub use itsanas_net::service::ACCOUNT_FULL;
-/// What a host answers when the share lent on promises is used up.
-pub const UNPROVEN_FULL: &str =
-    "this host lends no more on promises alone: host something for it to earn more";
+/// What a host answers when the share lent on promises is used up. Defined
+/// in the net crate, whose client reads it back.
+pub use itsanas_net::service::UNPROVEN_FULL;
 /// How long a coordinator's word that a device is live lets it store here.
 /// [`ClaimBook::due`] asks again after half of it, ageing confirmations
 /// first, so a coordinator that answers every round lets none lapse while

@@ -119,9 +119,26 @@ pub(crate) fn describe_left_out(listing: &itsanas_store::catalogue::Catalogue) -
 /// The line a round prints when a peer refused what it was offered, if it did.
 ///
 /// Without it a host refusing everything produced the line an idle round
-/// produces, `sent 0 B`, and the owner believed nothing was pending.
+/// produces, `sent 0 B`, and the owner believed nothing was pending. Each
+/// kind met is counted: a round that met two reasons used to name only the
+/// first.
 pub(crate) fn describe_refusal(push: &itsanas_net::PushReport) -> Option<String> {
-    let why = match push.refusal? {
+    let first = push.refusal?;
+    let met = push.refusals.met();
+    let why = match met.as_slice() {
+        [] | [_] => refusal_words(first).to_owned(),
+        several => several
+            .iter()
+            .map(|(kind, count)| format!("{count} because {}", refusal_words(*kind)))
+            .collect::<Vec<_>>()
+            .join("; "),
+    };
+    Some(format!("refused {} offer(s): {why}", push.refused))
+}
+
+/// What one kind of refusal means, and what to do about it if anything.
+pub(crate) const fn refusal_words(kind: itsanas_net::Refusal) -> &'static str {
+    match kind {
         itsanas_net::Refusal::PledgeFull => {
             "its pledge is full or zero, so it hosts nothing more; on that machine, `itsanas pledge <size>`"
         }
@@ -135,9 +152,7 @@ pub(crate) fn describe_refusal(push: &itsanas_net::PushReport) -> Option<String>
             "it rejected them: a segment that does not verify, or does not follow its chain"
         }
         itsanas_net::Refusal::Unconfirmed => {
-            "it hosts another account only once its coordinator has confirmed this device; \
-             both machines need `itsanas coordinator <host:port> --device <id>`, and the next \
-             round tries again"
+            "it hosts another account only once its coordinator has confirmed this device; both machines need `itsanas coordinator <host:port> --device <id>`, and the next round tries again"
         }
         itsanas_net::Refusal::Withdrawn => {
             "its coordinator says this device was withdrawn from the account"
@@ -148,8 +163,23 @@ pub(crate) fn describe_refusal(push: &itsanas_net::PushReport) -> Option<String>
         itsanas_net::Refusal::DailyShare => {
             "this account has sent it today's share and it is busy; it takes the rest tomorrow, nothing is lost"
         }
-    };
-    Some(format!("refused {} offer(s): {why}", push.refused))
+        itsanas_net::Refusal::Unproven => {
+            "it lends no more on promises alone; this account earns more room there as its machines host for others and pass their audits"
+        }
+        itsanas_net::Refusal::UpdateRequired => {
+            "it stores only for devices that present their account's claim; update ITSaNAS on this machine"
+        }
+        itsanas_net::Refusal::Away => {
+            "its hosting disk is away; the next round tries again once it is back"
+        }
+        itsanas_net::Refusal::HostFailing => {
+            "that machine's storage is failing; nothing was wrong with what was sent"
+        }
+        // Not "that machine's log says why" either: it logs no refusal.
+        itsanas_net::Refusal::Other => {
+            "it refused them for a reason this version does not name, most likely because the two machines run different versions of ITSaNAS"
+        }
+    }
 }
 
 #[cfg(test)]
@@ -294,6 +324,40 @@ mod tests {
         assert!(
             crate::daemon::refusal_due(Some(now), now + crate::daemon::OUTAGE_QUIET_FOR_TESTS),
             "a refusal that is still going on was never reported again"
+        );
+    }
+
+    /// Every kind of refusal has its own line, and a round that met several
+    /// says each with its count. Sabotage: word `Other` as a rejection, or
+    /// print only the first kind met.
+    #[test]
+    fn every_refusal_kind_has_its_own_line_and_several_are_counted() {
+        use itsanas_net::Refusal;
+        let words: Vec<&str> = Refusal::ALL
+            .iter()
+            .map(|kind| super::refusal_words(*kind))
+            .collect();
+        let distinct: std::collections::BTreeSet<&&str> = words.iter().collect();
+        assert_eq!(distinct.len(), words.len(), "two kinds share a line");
+        assert!(
+            !super::refusal_words(Refusal::Other).contains("rejected"),
+            "a refusal this version cannot name was blamed on what was sent"
+        );
+        assert!(super::refusal_words(Refusal::HostFailing).contains("storage is failing"));
+
+        let mut push = itsanas_net::PushReport {
+            refused: 3,
+            refusal: Some(Refusal::UpdateRequired),
+            ..itsanas_net::PushReport::default()
+        };
+        push.refusals.count(Refusal::UpdateRequired);
+        push.refusals.count(Refusal::HostFailing);
+        push.refusals.count(Refusal::HostFailing);
+        let line = super::describe_refusal(&push).unwrap_or_default();
+        assert!(
+            line.starts_with("refused 3 offer(s): 2 because that machine's storage is failing")
+                && line.contains("; 1 because it stores only for devices"),
+            "a round that met two reasons did not count each: {line:?}"
         );
     }
 }

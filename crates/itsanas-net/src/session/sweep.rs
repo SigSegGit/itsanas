@@ -236,6 +236,11 @@ pub(crate) fn ask(
         // A spent day refuses every further offer until tomorrow, placed or
         // not; it is no reason to evict (`share_spent` stays as it was).
         let day_spent = matches!(offer, Offer::Refused(Refusal::DailyShare));
+        // A host that lends no more on promises, wants an update, has its
+        // disk away or failing, or refuses for a reason this version cannot
+        // name, refuses the next chunk the same way: about nine hundred
+        // refused chunk bodies a round per peer before this.
+        let lasting = matches!(offer, Offer::Refused(why) if why.is_lasting());
         if report.record(offer) {
             report.chunks_accepted += 1;
             report.bytes_sent = report.bytes_sent.saturating_add(len);
@@ -245,7 +250,7 @@ pub(crate) fn ask(
             store.note_peer_full(&peer, full.now)?;
             full.yes = true;
         }
-        full.yes |= day_spent;
+        full.yes |= day_spent || lasting;
         full.share_spent |= account_full;
     }
 
