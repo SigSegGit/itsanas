@@ -32,7 +32,7 @@ row was short by 19, and the coordinator row by 17. The counts live in one place
 now, and `scripts/check-counts.py` reads that place back against the source on
 every push.
 
-**1977 test functions, 22 of them `#[ignore]`d into the slow job, and 821 of
+**1984 test functions, 22 of them `#[ignore]`d into the slow job, and 827 of
 them red-team tests that pass when an attack fails.**
 
 **Nothing here should hold data you care about yet**, but the reason has
@@ -1702,8 +1702,8 @@ Decided by Nicolas, in this order:
    promise at once (`red_team_space_apply_cannot_promise_what_another_node_on_the_disk_promised`).
    On the phone, `setLimits`, which its settings screen calls, asks the same
    question in its own words; `setKeep` and `setPledge` check the split only.
-2. ✅ **Done 2026-11-23 — reservation, opt-in** (`reserve = on` in the node's
-   config; `pledges::reserve`, called before each round). A file of
+2. ✅ **Done 2026-11-23 — reservation**, opt-in at first, **on by default
+   since 2026-12-06** (`reserve = off` in the node's config gives it back; `pledges::reserve`, called before each round). A file of
    "pledged − held − one round's intake (1 GB)", allocated with `fs4`
    (`fallocate` on Linux and Android, `F_PREALLOCATE` on macOS, the file's
    allocation on Windows), shrunk as chunks arrive, never grown into the

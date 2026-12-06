@@ -1,0 +1,18 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-node",
+    "--lib",
+    "--",
+    "red_team_the_reserve_is_free_to_the_pledge_it_holds"
+  ],
+  "defences": {
+    "the reserve is free to the pledge it holds": {
+      "file": "crates/itsanas-node/src/pledges.rs",
+      "live": "        .map(|free| free.saturating_add(reserved(&vault)));",
+      "dead": "        .map(|free| free.saturating_add(0));"
+    }
+  }
+}

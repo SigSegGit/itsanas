@@ -1,0 +1,29 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-store",
+    "--lib",
+    "--",
+    "red_team_records_written_at_once_all_land",
+    "red_team_files_freed_at_once_all_stay_freed"
+  ],
+  "defences": {
+    "each write has a temporary name of its own": {
+      "file": "crates/itsanas-store/src/trash.rs",
+      "live": "    let temporary = dir.join(format!(\"{name}.{}-{n}.new\", std::process::id()));",
+      "dead": "    let _ = n;\n    let temporary = dir.join(format!(\"{name}.new\"));"
+    },
+    "one edit of a record at a time": {
+      "file": "crates/itsanas-store/src/trash.rs",
+      "live": "    EDITS\n        .lock()\n        .unwrap_or_else(std::sync::PoisonError::into_inner)\n}",
+      "dead": "    let _ = &EDITS;\n    Box::leak(Box::new(std::sync::Mutex::new(()))).lock().unwrap()\n}"
+    },
+    "the freed record is edited one at a time": {
+      "file": "crates/itsanas-store/src/freed.rs",
+      "live": "    let _turn = crate::trash::edit();\n    let mut freed = list(dir);\n    freed.insert(path.to_owned());",
+      "dead": "    let mut freed = list(dir);\n    freed.insert(path.to_owned());"
+    }
+  }
+}

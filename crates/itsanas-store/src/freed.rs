@@ -34,6 +34,7 @@ pub fn add(dir: &Path, path: &str) -> std::io::Result<()> {
             "a path with a line break cannot be freed",
         ));
     }
+    let _turn = crate::trash::edit();
     let mut freed = list(dir);
     freed.insert(path.to_owned());
     save(dir, &freed)
@@ -45,6 +46,7 @@ pub fn add(dir: &Path, path: &str) -> std::io::Result<()> {
 ///
 /// When the record cannot be written.
 pub fn take_out(dir: &Path, path: &str) -> std::io::Result<()> {
+    let _turn = crate::trash::edit();
     let mut freed = list(dir);
     if freed.remove(path) {
         save(dir, &freed)
@@ -60,4 +62,30 @@ fn save(dir: &Path, freed: &BTreeSet<String>) -> std::io::Result<()> {
         text.push('\n');
     }
     crate::trash::write_all(dir, RECORD, &text)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Files freed from many calls at once all stay freed: the phone's calls
+    /// no longer wait for each other, and two edits of the record read the
+    /// same list and the second write dropped the first's path (red team
+    /// 2026-12-06).
+    #[test]
+    fn red_team_files_freed_at_once_all_stay_freed() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::thread::scope(|scope| {
+            for thread in 0..8 {
+                let dir = dir.path();
+                scope.spawn(move || {
+                    for n in 0..25 {
+                        add(dir, &format!("{thread}/{n}")).expect("an add failed");
+                        take_out(dir, &format!("{thread}/gone")).expect("a take out failed");
+                    }
+                });
+            }
+        });
+        assert_eq!(list(dir.path()).len(), 200, "a freed file was lost");
+    }
 }

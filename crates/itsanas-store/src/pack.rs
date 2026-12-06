@@ -152,7 +152,15 @@ impl Packs {
             let _ = txn.open_table(META)?;
         }
         txn.commit()?;
-        let last = Self::pack_numbers(&dir)?.into_iter().max().unwrap_or(1);
+        let numbers = Self::pack_numbers(&dir)?;
+        let mut last = numbers.iter().copied().max().unwrap_or(1);
+        // Compaction can remove the newest pack. Its number is never written
+        // to again: the mark may still name it, and the replay starts there,
+        // so records appended to a lower pack would never be read back.
+        let mark = Self::read_mark(&db)?;
+        if !numbers.contains(&mark.0) && mark.0 >= last && mark != (1, 0) {
+            last = mark.0 + 1;
+        }
         let len = fs::metadata(Self::pack_path_in(&dir, last)).map_or(0, |meta| meta.len());
         let packs = Arc::new(Self {
             dir,

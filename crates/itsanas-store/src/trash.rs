@@ -55,8 +55,13 @@ pub(crate) fn write_all(dir: &Path, name: &str, text: impl AsRef<[u8]>) -> std::
     // Renamed into place: a torn file would hide or show the wrong files. The
     // bytes reach the disk before the rename publishes them, or a power cut
     // can leave the new name on an empty file.
+    // A name of its own per write: two writers sharing one temporary name
+    // each renamed it, and the second found nothing to rename (phone e2e,
+    // 2026-12-06, once the phone's calls stopped waiting for each other).
+    static WRITES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let n = WRITES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     std::fs::create_dir_all(dir)?;
-    let temporary = dir.join(format!("{name}.new"));
+    let temporary = dir.join(format!("{name}.{}-{n}.new", std::process::id()));
     let mut file = std::fs::File::create(&temporary)?;
     file.write_all(text.as_ref())?;
     file.sync_all()?;
@@ -66,6 +71,17 @@ pub(crate) fn write_all(dir: &Path, name: &str, text: impl AsRef<[u8]>) -> std::
     #[cfg(unix)]
     std::fs::File::open(dir)?.sync_all()?;
     Ok(())
+}
+
+/// One edit of a record at a time in this process: two read the record, each
+/// changed it, and the second write dropped the first's change. Shared by
+/// every record kept beside the store (the trash, the protected files, the
+/// noted trash, the freed files): none of them takes it twice.
+pub(crate) fn edit() -> std::sync::MutexGuard<'static, ()> {
+    static EDITS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    EDITS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 fn save(dir: &Path, trashed: &BTreeMap<String, u64>) -> std::io::Result<()> {
@@ -102,6 +118,7 @@ pub fn put_many<'a>(
     days: u64,
 ) -> std::io::Result<()> {
     let due = now.saturating_add(days.min(MAX_DAYS).saturating_mul(DAY));
+    let _turn = edit();
     let mut trashed = list(dir);
     for path in paths {
         if path.contains(['\n', '\r', '\t']) {
@@ -133,6 +150,7 @@ pub fn take_out_many<'a>(
     dir: &Path,
     paths: impl IntoIterator<Item = &'a str>,
 ) -> std::io::Result<()> {
+    let _turn = edit();
     let mut trashed = list(dir);
     let before = trashed.len();
     for path in paths {
@@ -288,6 +306,27 @@ fn delete_chosen(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn red_team_records_written_at_once_all_land() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::thread::scope(|scope| {
+            for thread in 0..8 {
+                let dir = dir.path();
+                scope.spawn(move || {
+                    for n in 0..25 {
+                        put(dir, &format!("{thread}/{n}"), 1_000, 30).expect("a put failed");
+                    }
+                    // Records written apart from one another: no turn between
+                    // them, only their temporary names.
+                    for n in 0..200 {
+                        set_days(dir, n).expect("a write failed");
+                    }
+                });
+            }
+        });
+        assert_eq!(list(dir.path()).len(), 200, "a put was lost");
+    }
 
     #[test]
     fn a_trashed_file_comes_due_after_its_days_and_not_before() {

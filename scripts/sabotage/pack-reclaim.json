@@ -1,0 +1,37 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-node",
+    "-p",
+    "itsanas-store",
+    "--",
+    "red_team_what_a_round_lets_go_of_leaves_the_disk",
+    "red_team_compaction_closes_a_current_pack_that_is_mostly_dead",
+    "gc_counts_the_pack_bytes_a_release_left_behind",
+    "red_team_a_pack_number_compaction_removed_is_never_reused"
+  ],
+  "defences": {
+    "a round that lets go compacts its packs": {
+      "file": "crates/itsanas-node/src/keeping.rs",
+      "live": "    if !freed.is_empty() {\n        let _ = store.compact_packs();\n    }",
+      "dead": "    if freed.is_empty() {\n        let _ = store.compact_packs();\n    }"
+    },
+    "a mostly dead current pack is closed before compaction": {
+      "file": "crates/itsanas-store/src/pack/compaction.rs",
+      "live": "            if size > 0 && live.saturating_mul(2) < size {\n                *current = (current.0 + 1, 0);\n            }",
+      "dead": "            if size > 0 && live.saturating_mul(2) < size {\n                *current = (current.0, current.1);\n            }"
+    },
+    "gc counts what compaction gave back": {
+      "file": "crates/itsanas-store/src/store/housekeeping.rs",
+      "live": "        report.bytes_reclaimed = report.bytes_reclaimed.saturating_add(compacted);",
+      "dead": "        let _ = compacted;"
+    },
+    "a removed pack number is never reused": {
+      "file": "crates/itsanas-store/src/pack.rs",
+      "live": "            last = mark.0 + 1;",
+      "dead": "            let _ = mark;"
+    }
+  }
+}

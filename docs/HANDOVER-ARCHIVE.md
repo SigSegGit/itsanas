@@ -11,6 +11,26 @@ both.
 
 ---
 
+
+## Moved from HANDOVER.md §8 on 2026-12-06
+
+1. ✅ **Enforce the space split** (asked for by Nicolas on 2026-09-14). All four steps built; hosts
+   bound each owner since 2026-10-04 (#220-#224).
+   a. ✅ The split as a value (2026-09-14).
+   b. ✅ Bound writes on the honest client (disk and pull halves, 2026-09-30).
+   c. ✅ Bound owners on the host — the part a rebuilt client cannot delete (first part
+      2026-10-04; (i) and (ii) 2026-10-05; (iii) judged not worth its table, 2026-10-05).
+   d. ✅ `ECONOMICS.md` §1 back to ✅ built (2026-10-05).
+
+2. ✅ **Finish the red team, one surface per session, by hand.** Every step built.
+   a. ✅ Integrity, by hand: what a hostile peer can make this node believe (2026-09-30).
+   b. ✅ Confidentiality, by hand: what a host learns, alone or comparing notes (2026-09-30).
+   d. ✅ At most `MAX_DEVICES_PER_ACCOUNT` live devices per account (2026-10-01; 20 since
+      2026-11-20).
+   c. ✅ A hostile host cannot stall a whole pull with one refused segment (2026-10-01).
+   e. ✅ The Android app can withdraw a device (2026-10-01).
+
+
 ## 2026-12-06: §8 4, moved verbatim
 
 4. ✅ **Verification at a terabyte.** The criterion: under 100 MB a day to verify under a terabyte

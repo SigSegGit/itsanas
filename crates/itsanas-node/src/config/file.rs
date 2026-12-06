@@ -213,8 +213,8 @@ impl Config {
         }
         super::copies::render(self, &mut out);
         // Same rule again: written only when chosen.
-        if self.reserve {
-            let _ = writeln!(out, "reserve = on");
+        if !self.reserve {
+            let _ = writeln!(out, "reserve = off");
         }
 
         out
@@ -499,11 +499,15 @@ mod tests {
     }
 
     #[test]
-    fn reserve_is_off_unless_the_file_says_on() {
-        assert!(!Config::default().reserve);
+    fn reserve_is_on_unless_the_file_says_off() {
+        assert!(Config::default().reserve);
         assert!(!Config::default().render().contains("reserve"));
-        let on = Config::parse("reserve = on").unwrap();
-        assert!(on.reserve && on.render().contains("reserve = on"));
+        assert!(
+            Config::parse("").unwrap().reserve,
+            "an old config without the line"
+        );
+        let off = Config::parse("reserve = off").unwrap();
+        assert!(!off.reserve && off.render().contains("reserve = off"));
         assert!(Config::parse("reserve = maybe").is_err());
     }
 

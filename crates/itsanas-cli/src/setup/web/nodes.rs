@@ -35,7 +35,7 @@ pub(super) fn alone<T>(
     patience: Duration,
     body: impl FnOnce(&mut Node) -> Result<T, Failure>,
 ) -> Result<T, Failure> {
-    let mut held = crate::account::lock_alone(slot, patience)?;
+    let mut held = crate::account::lock_alone(slot, patience, || {})?;
     match held.as_mut().and_then(std::sync::Arc::get_mut) {
         Some(node) => body(node),
         None => Err(Failure::Closed),

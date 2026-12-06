@@ -102,12 +102,18 @@ pub const STILL_SYNCING: &str =
 /// round can hold the node for minutes: a change, a logout or a close waits
 /// for it, since erasing a home a round still writes to would leave half an
 /// account behind. Nothing new can take the node while the guard is held.
+///
+/// `quiet` runs before each look: what it stops (the hosting loop) cannot
+/// take the node again while the guard is not held (red team 2026-12-06: a
+/// host tick in a 200 ms gap started the loop again, and the wait ran out).
 pub fn lock_alone(
     slot: &crate::shell::Slot,
     patience: std::time::Duration,
+    quiet: fn(),
 ) -> Result<std::sync::MutexGuard<'_, Option<std::sync::Arc<Node>>>, Failure> {
     let until = std::time::Instant::now() + patience;
     loop {
+        quiet();
         let guard = lock(slot)?;
         if guard
             .as_ref()
@@ -259,8 +265,7 @@ fn farewell(node: &Node, now: u64) -> Farewell {
 pub fn logout_into(slot: &crate::shell::Slot, home: &Path, now: u64) -> Answer {
     // Before the lock: the loop holds the store, and would go on answering for
     // an account that has left this phone.
-    crate::host_run::stop_current();
-    let mut guard = lock_alone(slot, ALONE_PATIENCE)?;
+    let mut guard = lock_alone(slot, ALONE_PATIENCE, crate::host_run::stop_current)?;
     if guard.as_ref().is_none_or(|node| node.home != home) {
         return Err(Failure::Closed);
     }
@@ -286,8 +291,7 @@ pub fn logout_into(slot: &crate::shell::Slot, home: &Path, now: u64) -> Answer {
 /// Delete the whole account at the coordinator, then log this phone out. Only
 /// the account's own name, typed, gets this far; a refusal leaves everything.
 pub fn delete_account(slot: &crate::shell::Slot, home: &Path, confirm: &str, now: u64) -> Answer {
-    crate::host_run::stop_current();
-    let mut guard = lock_alone(slot, ALONE_PATIENCE)?;
+    let mut guard = lock_alone(slot, ALONE_PATIENCE, crate::host_run::stop_current)?;
     if guard.as_ref().is_none_or(|node| node.home != home) {
         return Err(Failure::Closed);
     }

@@ -246,12 +246,14 @@ pub extern "system" fn Java_fr_ngas_itsanas_Native_close(
     _class: JClass,
 ) -> jstring {
     answer(&mut env, || {
-        // The loop holds the node too: it ends before the node can close.
-        itsanas_cli::shell::host_stop();
-        // A round still running is waited for: a node opened again at once
-        // would find its store still held.
-        let mut guard =
-            itsanas_cli::account::lock_alone(&NODE, itsanas_cli::account::ALONE_PATIENCE)?;
+        // The loop holds the node too: it ends before the node can close, at
+        // each look. A round still running is waited for: a node opened again
+        // at once would find its store still held.
+        let mut guard = itsanas_cli::account::lock_alone(
+            &NODE,
+            itsanas_cli::account::ALONE_PATIENCE,
+            itsanas_cli::shell::host_stop,
+        )?;
         *guard = None;
         Ok("{}".to_owned())
     })

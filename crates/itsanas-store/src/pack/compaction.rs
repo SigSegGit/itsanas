@@ -22,12 +22,28 @@ impl Packs {
     /// At every point the row names bytes that exist. (The first version
     /// removed the row, then put the copy: a crash between the two lost the
     /// chunk, the old record being before the mark the replay starts from.)
+    ///
+    /// The current pack is closed first when it is itself less than half
+    /// alive: a node that lets go of much of what it fetched in the same
+    /// pack would otherwise keep the dead bytes until the pack filled.
     pub fn compact(&self) -> Result<u64> {
-        let current = self
-            .current
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .0;
+        let current = {
+            let mut current = self
+                .current
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let size = fs::metadata(self.pack_path(current.0)).map_or(0, |meta| meta.len());
+            let live = {
+                let txn = self.db.begin_read()?;
+                txn.open_table(LIVE)?
+                    .get(current.0)?
+                    .map_or(0, |v| v.value())
+            };
+            if size > 0 && live.saturating_mul(2) < size {
+                *current = (current.0 + 1, 0);
+            }
+            current.0
+        };
         let mut freed = 0u64;
         for pack in Self::pack_numbers(&self.dir)? {
             if pack >= current {
@@ -234,6 +250,31 @@ mod tests {
     }
 
     #[test]
+    fn red_team_compaction_closes_a_current_pack_that_is_mostly_dead() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let packs = Packs::open(dir.path()).expect("open");
+        let chunk = vec![7u8; 1 << 20];
+        for byte in 0..10u8 {
+            packs.put(&address(byte), &chunk).unwrap();
+        }
+        for byte in 0..8u8 {
+            packs.remove(&address(byte)).unwrap();
+        }
+        let before = fs::metadata(packs.pack_path(1)).unwrap().len();
+        assert_eq!(
+            packs.compact().unwrap(),
+            before,
+            "the dead current pack stayed on disk"
+        );
+        for byte in 8..10u8 {
+            assert_eq!(
+                packs.get(&address(byte)).unwrap().as_deref(),
+                Some(chunk.as_slice())
+            );
+        }
+    }
+
+    #[test]
     fn red_team_compaction_never_leaves_a_chunk_without_bytes_its_row_names() {
         // Rodin, 2026-10-13: the first compaction removed the row, then put
         // the copy; a crash between the two lost the chunk for good. Here
@@ -273,5 +314,35 @@ mod tests {
             Some(&b"moved"[..])
         );
         assert!(!packs.pack_path(1).exists(), "the dead pack was kept");
+    }
+
+    /// A pack compaction removed is never written to again: the durable mark
+    /// still names it, the replay starts there, and records appended to a
+    /// lower number would never be read back after a crash (red team
+    /// 2026-12-06).
+    #[test]
+    fn red_team_a_pack_number_compaction_removed_is_never_reused() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let packs = Packs::open(dir.path()).expect("open");
+        for byte in 0..4u8 {
+            packs.put(&address(byte), &[byte; 1000]).unwrap();
+        }
+        packs.flush().unwrap();
+        for byte in 0..4u8 {
+            packs.remove(&address(byte)).unwrap();
+        }
+        packs.compact().unwrap();
+        assert!(!packs.pack_path(1).exists(), "the dead pack was kept");
+        drop(packs);
+        let packs = Packs::open(dir.path()).expect("reopen");
+        packs.put(&address(9), b"after").unwrap();
+        assert!(
+            !packs.pack_path(1).exists(),
+            "a removed pack number was written to again"
+        );
+        assert_eq!(
+            packs.get(&address(9)).unwrap().as_deref(),
+            Some(&b"after"[..])
+        );
     }
 }

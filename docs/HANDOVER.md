@@ -25,6 +25,11 @@ done §8 items and steps and the resolved §9 and §10 entries are in
 [HANDOVER-ARCHIVE.md](HANDOVER-ARCHIVE.md), "Moved from HANDOVER.md on 2026-11-27", verbatim:
 history, not instructions.
 
+- **Also 2026-12-06, PR 491:** what a round lets go of leaves the disk (packs compacted after a
+  release, the current pack closed when mostly dead; one node had 106 GB of dead packs), the pledge
+  reserve on by default (`reserve = off` gives it back), trash records safe under concurrent calls
+  (the phone's calls no longer wait for each other), alerts for a broken promise, phone rounds off
+  the lock. Open from it: a view of which machine holds what for whom, used against pledged (§8 23).
 - **Last done (2026-12-06, not released yet):** field fixes: no stale answer after a timeout,
   honest host refusals and no chunk flood after a lasting one, a Windows task that neither expires
   nor stays dead (a stop file), status words, location states, a mass delete in one segment, and a
@@ -33,7 +38,7 @@ history, not instructions.
 - **Last passes:** a whole-repository red team (eight lenses, each finding checked by a
   skeptic: 43 confirmed) and a Rodin consultation, 2026-11-27; their fixes are the PRs after #468.
   The diff of the `keep` loop, 2026-12-03: one regression, fixed in it.
-  Red team of each of the four batches, 2026-12-06: six findings fixed in them.
+  Red team of each of the five batches of 2026-12-06: twelve findings, all fixed in them.
   The `itsanas` skill (`.claude/skills/itsanas/SKILL.md` §3) says when the next ones run.
 - **In flight:** NEXT, Nicolas's hand test with a partner's Mac (8.0c). `scripts/kit-day.sh`,
   started on every machine of the day at once (`--away` on the one away from home), runs B, O and
@@ -569,22 +574,8 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
    g. ✅ Accounts and devices, red-teamed and repaired (2026-09-15).
    h. ✅ Two accounts on one machine, then the full fleet protocol (2026-09-15).
 
-1. ✅ **Enforce the space split** (asked for by Nicolas on 2026-09-14). All four steps built; hosts
-   bound each owner since 2026-10-04 (#220-#224).
-   a. ✅ The split as a value (2026-09-14).
-   b. ✅ Bound writes on the honest client (disk and pull halves, 2026-09-30).
-   c. ✅ Bound owners on the host — the part a rebuilt client cannot delete (first part
-      2026-10-04; (i) and (ii) 2026-10-05; (iii) judged not worth its table, 2026-10-05).
-   d. ✅ `ECONOMICS.md` §1 back to ✅ built (2026-10-05).
-
-2. ✅ **Finish the red team, one surface per session, by hand.** Every step built.
-   a. ✅ Integrity, by hand: what a hostile peer can make this node believe (2026-09-30).
-   b. ✅ Confidentiality, by hand: what a host learns, alone or comparing notes (2026-09-30).
-   d. ✅ At most `MAX_DEVICES_PER_ACCOUNT` live devices per account (2026-10-01; 20 since
-      2026-11-20).
-   c. ✅ A hostile host cannot stall a whole pull with one refused segment (2026-10-01).
-   e. ✅ The Android app can withdraw a device (2026-10-01).
-
+1. ✅ **Enforce the space split** — archived 2026-12-06.
+2. ✅ **Finish the red team, one surface per session** — archived 2026-12-06.
 3. **The open findings** listed in ROADMAP.md, one per session. Steps (a) to (f) built.
    a. ✅ `pledge` and the Android setters keep the split (2026-09-30).
    b. ✅ A store the host will refuse costs no walk of its vault (2026-09-30).
@@ -617,6 +608,13 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
    `config.rs`. (b), (c), (d) ✅ 2026-10-19; the coordinator's swarm-wide marking stays ⬜, and
    must never feed placement (§6).
 
+25. ⬜ **Which machine holds what, for whom, against what it promised** (asked by Nicolas,
+   2026-12-06). A view, per machine of the account, of the accounts it hosts, the bytes held for
+   each, and held against pledged; and per own file, the machines holding its chunks. The data is
+   there (`pledge.state`, the holders a due walk proves, `Vault::held_bytes`); nothing draws it.
+   Also from that day: the Pi's USB disk keeps resetting under load and the board reports past
+   under-voltage, so its supply is the first suspect; a Yi camera (MIPS, 64 MB RAM) cannot run the
+   node as it is (the key derivation alone takes 64 MiB): a host-only build would be needed.
 24. 🟨 **Field fixes of 2026-12-06: open checks.** Real Windows: stop file plus the 5-minute
     repetition, and a disabled task kept disabled by `update`. Android: the node lock is held only to
     take a handle, rounds take turns (`one_round`), a Settings change waits up to a minute for a round

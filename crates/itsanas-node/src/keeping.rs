@@ -285,6 +285,13 @@ pub fn round_placed(
 
     let freed = release_all(store, &chosen.to_release, &mut report)?;
     report.told_the_peer = tell_the_peer(store, client, &freed);
+    // What was let go is still on disk until its pack is rewritten. After the
+    // peer was told, and never failing the round: a full or failing disk is
+    // where compaction fails, and the release it follows has happened (red
+    // team 2026-12-06). The next release, or `itsanas gc`, tries again.
+    if !freed.is_empty() {
+        let _ = store.compact_packs();
+    }
 
     Ok((session::RoundReport { push, pull }, report))
 }
@@ -320,7 +327,6 @@ fn release_all(
             Release::NotHere => {}
         }
     }
-
     Ok(freed)
 }
 
@@ -796,6 +802,51 @@ mod tests {
                 "{keeping:?}: a peer brought back a file freed here"
             );
         }
+    }
+
+    /// What a round lets go of leaves the disk too, not only the index: a
+    /// node that kept its dead pack bytes filled the disk it had promised
+    /// (field report 2026-12-06, 106 GB of dead packs).
+    #[test]
+    fn red_team_what_a_round_lets_go_of_leaves_the_disk() {
+        let master = MasterSecret::from_bytes([0x94; 32]);
+        let big = machine(&master, 96);
+        let small = machine(&master, 97);
+        let roomy = Keeping {
+            budget: Some(8 << 20),
+            ..tight()
+        };
+        let noise: Vec<u8> = (0..2_000_000u32)
+            .map(|i| i.wrapping_mul(2_654_435_761).to_le_bytes()[3])
+            .collect();
+        big.store.write_file("film.mov", &noise).expect("write");
+        big.store.flush_segment().expect("flush");
+        push_to(&small, &big);
+        drain(&small, &Keeping::everything());
+        note_a_second_holder(&small);
+        sync(&small, &big, &roomy);
+        let on_disk = || walkdir_size(small.store.root());
+        let before = on_disk();
+        itsanas_store::freed::add(small.store.root(), "film.mov").expect("free");
+        assert_eq!(sync(&small, &big, &roomy).released, 1, "let go");
+        let after = on_disk();
+        assert!(
+            after + 1_000_000 < before,
+            "released bytes stayed on disk: {before} then {after}"
+        );
+    }
+
+    fn walkdir_size(dir: &std::path::Path) -> u64 {
+        std::fs::read_dir(dir).map_or(0, |entries| {
+            entries
+                .flatten()
+                .map(|entry| match entry.metadata() {
+                    Ok(meta) if meta.is_dir() => walkdir_size(&entry.path()),
+                    Ok(meta) => meta.len(),
+                    Err(_) => 0,
+                })
+                .sum()
+        })
     }
 
     /// The other half: what a machine with a limit does keep follows its

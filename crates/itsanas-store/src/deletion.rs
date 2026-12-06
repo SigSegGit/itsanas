@@ -547,6 +547,11 @@ pub fn due_shared(store: &Store, vault: &Vault, now: u64) -> crate::Result<Vec<S
 ///
 /// When the note cannot be written.
 pub fn note_shared(dir: &std::path::Path, shared: &BTreeMap<String, u64>) -> std::io::Result<()> {
+    let _turn = trash::edit();
+    write_noted(dir, shared)
+}
+
+fn write_noted(dir: &std::path::Path, shared: &BTreeMap<String, u64>) -> std::io::Result<()> {
     let mut text = String::new();
     for (path, due) in shared {
         text.push_str(&due.to_string());
@@ -572,9 +577,10 @@ pub fn noted_shared(dir: &std::path::Path) -> BTreeMap<String, u64> {
 
 /// Take `path` off the noted trash ([`noted_shared`]), if it is on it.
 fn forget_noted(dir: &std::path::Path, path: &str) -> std::io::Result<()> {
+    let _turn = trash::edit();
     let mut noted = noted_shared(dir);
     if noted.remove(path).is_some() {
-        note_shared(dir, &noted)?;
+        write_noted(dir, &noted)?;
     }
     Ok(())
 }
@@ -763,6 +769,7 @@ pub fn protect(
     let Some(entry) = store.stat(path)? else {
         return Ok(());
     };
+    let _turn = trash::edit();
     let mut kept = read_protected(store.root()).map_err(|error| StoreError::io(path, error))?;
     let due = now.saturating_add(days.clamp(1, trash::MAX_DAYS).saturating_mul(trash::DAY));
     kept.insert(path.clone(), (due, entry));
@@ -776,8 +783,8 @@ pub fn protect(
 ///
 /// When the store cannot be written.
 pub fn restore_protected(store: &Store, path: &str) -> crate::Result<bool> {
-    let mut kept = read_protected(store.root()).map_err(|error| StoreError::io(path, error))?;
-    let Some((_, entry)) = kept.remove(path) else {
+    let read = || read_protected(store.root()).map_err(|error| StoreError::io(path, error));
+    let Some((_, entry)) = read()?.remove(path) else {
         return Ok(false);
     };
     // Still a file here (the delete lost to an edit it did not see): nothing to
@@ -786,6 +793,10 @@ pub fn restore_protected(store: &Store, path: &str) -> crate::Result<bool> {
         store.republish(path, &entry)?;
         store.flush_segment()?;
     }
+    // Read again under the turn: what changed while it was published stays.
+    let _turn = trash::edit();
+    let mut kept = read()?;
+    kept.remove(path);
     save_protected(store.root(), &kept).map_err(|error| StoreError::io(path, error))?;
     Ok(true)
 }
@@ -800,6 +811,7 @@ pub fn release_protected(
     paths: Option<&[String]>,
     now: u64,
 ) -> std::io::Result<usize> {
+    let _turn = trash::edit();
     let mut kept = read_protected(dir)?;
     let before = kept.len();
     kept.retain(|path, (due, _)| match paths {

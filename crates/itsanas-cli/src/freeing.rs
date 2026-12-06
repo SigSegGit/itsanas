@@ -39,14 +39,23 @@ pub fn free(node: &Node, path: &str) -> Result<String, Failure> {
         .map_err(usage)?;
     Ok(match node.store.release(path, itsanas_store::now_unix())? {
         Release::Gone(report) => format!(
-            "{path} is freed here: it left the folder, and {} left this machine. It stays in the account.",
-            format_size(report.bytes)
+            "{path} is freed here: it left the folder, and {} left this machine. It stays in the account.{}",
+            format_size(report.bytes),
+            reclaimed(node)
         ),
         Release::NotSafeYet { .. } => format!(
             "{path} left the folder. Its sealed copy stays on this machine until other machines prove they hold it; it goes then, by itself."
         ),
         Release::NotHere => format!("{path} left the folder. It stays in the account."),
     })
+}
+
+/// Rewrite the packs a release left half dead; said only when it fails.
+fn reclaimed(node: &Node) -> String {
+    match node.store.compact_packs() {
+        Ok(_) => String::new(),
+        Err(error) => format!(" Its bytes stay on disk for now: {error}"),
+    }
 }
 
 /// Keep `path` here again: the next pass writes it into the folder, fetched
@@ -71,13 +80,19 @@ pub fn keep(node: &Node, path: &str) -> Result<String, Failure> {
 /// proved. Quiet when there is nothing to do; a file not yet safe waits.
 pub fn release_all(node: &Node) {
     let now = itsanas_store::now_unix();
+    let mut any = false;
     for path in freed::list(node.store.root()) {
         if let Ok(Release::Gone(report)) = node.store.release(&path, now) {
+            any = true;
             println!(
                 "freed {path}: {} left this machine",
                 format_size(report.bytes)
             );
         }
+    }
+    // A release leaves its bytes in their pack until the pack is rewritten.
+    if any && let Err(error) = node.store.compact_packs() {
+        eprintln!("itsanas: what was freed stays on disk for now: {error}");
     }
 }
 
@@ -93,8 +108,9 @@ pub fn release_here(node: &Node, path: &str) -> Result<String, Failure> {
         Release::Gone(report) => (
             true,
             format!(
-                "{} freed on this device. The file stays in the account; fetch it to bring it back.",
-                format_size(report.bytes)
+                "{} freed on this device. The file stays in the account; fetch it to bring it back.{}",
+                format_size(report.bytes),
+                reclaimed(node)
             ),
         ),
         Release::NotSafeYet { .. } => (

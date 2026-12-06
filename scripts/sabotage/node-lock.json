@@ -37,7 +37,7 @@
     },
     "a logout waits for the round": {
       "file": "crates/itsanas-cli/src/account.rs",
-      "live": "    crate::host_run::stop_current();\n    let mut guard = lock_alone(slot, ALONE_PATIENCE)?;\n    if guard.as_ref().is_none_or(|node| node.home != home) {\n        return Err(Failure::Closed);\n    }\n    let Some(node) = guard.take()",
+      "live": "    let mut guard = lock_alone(slot, ALONE_PATIENCE, crate::host_run::stop_current)?;\n    if guard.as_ref().is_none_or(|node| node.home != home) {\n        return Err(Failure::Closed);\n    }\n    let Some(node) = guard.take()",
       "dead": "    crate::host_run::stop_current();\n    let mut guard = lock(slot)?;\n    if guard.as_ref().is_none_or(|node| node.home != home) {\n        return Err(Failure::Closed);\n    }\n    let Some(node) = guard.take()"
     }
   }

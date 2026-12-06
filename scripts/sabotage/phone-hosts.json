@@ -25,8 +25,8 @@
     },
     "hosting: signing out ends the loop": {
       "file": "crates/itsanas-cli/src/account.rs",
-      "live": "    // an account that has left this phone.\n    crate::host_run::stop_current();",
-      "dead": "    // an account that has left this phone."
+      "live": "    // an account that has left this phone.\n    let mut guard = lock_alone(slot, ALONE_PATIENCE, crate::host_run::stop_current)?;",
+      "dead": "    // an account that has left this phone.\n    let mut guard = lock_alone(slot, ALONE_PATIENCE, || {})?;"
     }
   }
 }

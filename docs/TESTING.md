@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-06 — 1977 test functions across 49 binaries, 22 of them
-`#[ignore]`d, plus 2 doctests. 821 are red-team tests.**
+**Last updated: 2026-12-06 — 1984 test functions across 49 binaries, 22 of them
+`#[ignore]`d, plus 2 doctests. 827 are red-team tests.**
 
-**1861 of the 1977 tests have an entry of their own on this page** — an *entry*,
+**1868 of the 1984 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -158,9 +158,9 @@ guarantee and is not one.
 | `itsanas-wire` unit | 18 |
 | `itsanas-tls` unit | 27 |
 | `itsanas-tls` handshake (`tests/handshake.rs`) | 5 |
-| `itsanas-store` unit | 245 |
+| `itsanas-store` unit | 249 |
 | `itsanas-store` keyed chunking (`tests/keyed_chunking.rs`) | 3 |
-| `itsanas-store` integration (`tests/store/main.rs`) | 54 (1 `#[ignore]`d) |
+| `itsanas-store` integration (`tests/store/main.rs`) | 55 (1 `#[ignore]`d) |
 | `itsanas-store` packs (`tests/packs.rs`) | 3 |
 | `itsanas-sync` unit | 13 |
 | `itsanas-sync` convergence (`tests/convergence/main.rs`) | 29 |
@@ -186,7 +186,7 @@ guarantee and is not one.
 | `itsanas-android` unit | 31 |
 | `itsanas-ios` unit | 23 |
 | `itsanas-drive` unit | 23 |
-| `itsanas-node` unit | 218 |
+| `itsanas-node` unit | 220 |
 | `itsanas-node` away-from-home (`tests/away_from_home.rs`) | 5 |
 | `itsanas-node` says-what-is-wrong (`tests/says_what_is_wrong.rs`) | 4 |
 | `itsanas-node` five devices (`tests/five_devices.rs`) | 4 |
@@ -223,11 +223,11 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `tls` | handshakes, session limits | 6 |
 | `identity` | keys, accounts, devices, claims, invitations, where the account's machines are | 96 |
 | `coordinator` | directory, presences, accounting, the coordinator as an adversary | 110 |
-| `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 86 |
+| `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 87 |
 | `placement-audit` | where copies go, audits, reliability, release | 53 |
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
-| `peers-sync` | two nodes over sockets, logs and convergence | 62 |
-| `local-store` | the index, packs, folders, the virtual drive, crash | 83 |
+| `peers-sync` | two nodes over sockets, logs and convergence | 63 |
+| `local-store` | the index, packs, folders, the virtual drive, crash | 87 |
 | `local-control` | setup, secrets, the control socket, the daemon, updates | 281 |
 
 Every automated test in ITSaNAS is listed here with the property it establishes.
@@ -477,7 +477,7 @@ These protect the test data itself. See [TEST-USERS.md](TEST-USERS.md).
 
 ---
 
-# `itsanas-store` — unit tests (203, plus the 42 vault tests below)
+# `itsanas-store` — unit tests (207, plus the 42 vault tests below)
 
 | **`red_team_what_the_store_writes_to_disk_keeps_its_bytes`** | One sample of each type the store writes to its index, its segments and its protected list (`FileEntry`, `Tombstone`, `LogEntry`, `SegmentEnvelope`, `SegmentBody`, `LocalState`, `Reliability`, `Uptime`, the protected map), folded and pinned one row per type and format (`disk_bytes.rs`, §8 17): a format that moves without a reader for the old one is a node that cannot open what it wrote. Sabotaged (two fields of `Reliability` swapped): red. |
 | **`red_team_a_holder_silent_past_the_window_stops_counting_as_a_copy`** | The ledger was optimistic in the one direction that loses data. Repair drained `under_replicated`, which counted **every holder record whatever its age** — so a machine that died six months ago still counted as one of your three copies and repair never fired. The only thing that withdraws those records is a *failed audit*, which needs that machine to answer; a dead one never does. The account believed it had three copies, had one, and nothing said otherwise. |
@@ -728,13 +728,15 @@ with `scripts/sabotage.py`: each defence below turned its test red.
 | **`red_team_a_torn_append_is_dead_space_not_a_shifted_pack`** | A crash (or a full disk) mid-append leaves bytes no row names; the next record must land after them at the offset its row records, not at the store's idea of the length. Sabotaged (ignore the file's real end): red. |
 | **`red_team_rows_a_crash_took_are_rebuilt_and_removed_chunks_stay_removed`** | Rows are committed without waiting for the disk between marks; at open, the records after the last durable mark are replayed, so none is lost, a removed chunk never returns, and a cut-short tail invents nothing. Sabotaged (no replay; removal not moving the mark; mark before the torn tail): red each. |
 
-## `compaction` — a mostly dead pack rewritten (4)
+## `compaction` — a mostly dead pack rewritten (6)
 
 `crates/itsanas-store/src/pack/compaction.rs`.
 
 | Test | What it proves |
 | --- | --- |
 | **`red_team_compaction_frees_a_dead_pack_and_keeps_every_live_chunk`** | A closed pack eight tenths dead is rewritten and deleted, every live chunk still reads, and the byte total is exact. Sabotaged (drop the copy): red. |
+| **`red_team_a_pack_number_compaction_removed_is_never_reused`** | A pack compaction removed, the newest, is never written to again after a reopen: the durable mark still names it and the replay starts there, so records appended to a lower number would never be read back after a crash. Sabotaged (reuse the highest pack left): red. |
+| **`red_team_compaction_closes_a_current_pack_that_is_mostly_dead`** | The pack being written to, eight tenths dead, is closed and rewritten by compaction rather than kept until it fills; the live chunks still read. Sabotaged (never close it): red. |
 | **`red_team_compaction_never_leaves_a_chunk_without_bytes_its_row_names`** | Compaction used to remove a chunk's row before writing its copy, so a crash between the two lost the chunk. Now the copy is appended and the row moved in one durable commit. The test simulates a crash after the copy is appended but before its commit, reopens, and the chunk still reads; a full compaction then keeps it and frees the dead pack. Rodin's finding. |
 | `a_read_from_a_place_compaction_moved_does_not_drop_the_moved_row` | A read from a place taken before a chunk was relocated, with the old pack file deleted, returns the relocated bytes and leaves the chunk count at one: a read that finds its record gone drops the row only if it still names the place read. |
 | `a_relocation_after_a_remove_brings_nothing_back` | Compaction relocating a chunk that was removed after it read the chunk leaves the chunk count and total bytes at zero, and `get` returns nothing: a row that was removed is not moved back. |
@@ -749,10 +751,12 @@ with `scripts/sabotage.py`: each defence below turned its test red.
 | `every_choice_of_copies_reads_back_and_two_read_as_the_stricter` | Every level with every place reads back as written; a word of another build is no choice; two choices made apart on two machines read as the stricter of each part. |
 | **`red_team_two_choices_read_as_the_one_that_keeps_more`** | Choices written apart read as the one that keeps more, `never` above all; none written reads as a year; a shorter choice is a loosening. |
 
-## `trash` — the record every delete on a machine goes through (3)
+## `trash` — the record every delete on a machine goes through (4)
 
 | Test | What it proves |
 |---|---|
+| **`red_team_files_freed_at_once_all_stay_freed`** | Eight threads free files and keep others at once: every freed file stays in the record. The freed, protected and noted-trash records share the trash's one edit at a time. Sabotaged (no turn in `freed::add`): red. |
+| **`red_team_records_written_at_once_all_land`** | Eight threads put files in the trash and set its days at once: no write fails and no put is lost. Each write has a temporary name of its own and an edit of the record is one at a time (phone e2e: two calls renaming one temporary file, the second found nothing). Sabotaged (one shared temporary name; no turn): red. |
 | `a_trashed_file_comes_due_after_its_days_and_not_before` | A delete waits for its delay, and then happens: earlier loses a file the person could still want, never keeps taking their space. |
 | `a_restored_file_never_comes_due` | Restoring cancels the delete: otherwise a file brought back would vanish when the delay ran out. |
 | `the_wait_is_thirty_days_until_a_person_sets_it_and_stays_in_bounds` | Thirty days by default; zero is kept as "off", not turned into one; a wait past `MAX_DAYS` is cut to it; a path with a line break is refused rather than trashing another file. |
@@ -788,7 +792,7 @@ holds a copy of.
 
 ---
 
-# `itsanas-store` — integration tests (54)
+# `itsanas-store` — integration tests (55)
 
 Full path from plaintext to disk and back. `tests/store/`.
 
@@ -927,6 +931,7 @@ failure reproduces exactly. `tests/convergence/`, one module per family of scena
 | **`a_full_corpus_converges_across_three_devices_with_partitions`** | The realistic end-to-end case: a real data set written across three devices that are never all online together, converging byte-identically. |
 | **`version_vectors_order_sequential_writes_and_flag_concurrent_ones`** | The underlying primitive, checked at the level of real stores rather than in isolation. |
 | **`content_is_not_released_until_two_other_machines_have_it`** | The one store operation that destroys data if it is wrong. A device with a limit has to be able to let go of files, and the difference between that and eating the second copy to make room is this check — one remaining copy is not a floor, it is the last one. Asserts the refusal at zero holders *and* at one. Confirmed by sabotage: removing the guard turns this and the next test red. |
+| `gc_counts_the_pack_bytes_a_release_left_behind` | What a release left dead in the packs counts in what `itsanas gc` says it gave back: a gc that freed 100 GB said "reclaimed 0 B". |
 | **`a_holder_nobody_has_heard_from_does_not_authorise_letting_go`** | An acknowledgement is evidence about the past. `coverage` already refuses to count a silent machine as a copy; letting go of local content on the strength of one is worse, because it acts on the belief rather than reporting it. Reachable only by moving the clock, because recording a holder *is* contact. |
 | **`red_team_a_stranger_that_only_claims_to_hold_a_chunk_cannot_make_it_releasable`** | The worst finding of the sweep, and it needed no bug in the crypto, the transport or the accounting — two throwaway keypairs. `Request::Hosted` records a holder for any device that completes a handshake; the answer to "what stops a liar?" was the owner's storage challenges, and `session::audit` ran only from `sync_once`, which only ever runs against peers this node **dials**. A device that only ever dials in appeared in no peer list and was never challenged once. So: mint two keys, ask `WantHosted` for the chunks with fewest copies, answer `Hosted` holding nothing, and the owner believed two live fresh holders existed. A device over its keep budget then deleted its only copy — free, remote, permanent, and invisible, because `coverage` and `status` both read the same ledger. Releasing now counts **proved** holders: ones that have answered a challenge, which costs holding the bytes. The test asserts all three steps of the ladder — nothing on two liars, still nothing on one proved, gone on two. |
 | **`releasing_one_file_leaves_a_chunk_another_file_still_uses`** | Deduplication means two paths can share a chunk. Freeing by path rather than by reference would empty half of a file the device was told to keep, and the damage would surface only the next time somebody opened it. |
@@ -2335,7 +2340,7 @@ swapping the same two files back and forth.
 | `smallest_first_keeps_the_most_files_and_oldest_first_keeps_the_archive` | Same account, same budget, three orders, three different answers — which is the point. A device that ignored the setting would give the same answer to all three. |
 | `an_empty_choice_asks_for_nothing` | No work invented from an empty listing. |
 
-# `itsanas-node` — a node on disk (243)
+# `itsanas-node` — a node on disk (245)
 
 `src/`. Keystore, configuration, and the one sync round that honours what a
 device was told to keep. It lived inside the command-line binary until the
@@ -2653,7 +2658,7 @@ contradicted; and what goes beyond what proof earns comes out of one share,
 | **`red_team_a_sibling_presenting_here_joins_the_roster_and_a_stranger_does_not`** | A machine only ever pushed to learns its siblings from the claims they present; another account's device presenting here joins nothing. |
 | **`red_team_only_a_confirmed_device_of_the_account_speaks_for_it`** | The `MayEvict` gate: only a confirmed device of the account speaks for it. |
 
-## `keeping` — a round on a device short of room (7)
+## `keeping` — a round on a device short of room (8)
 
 `src/keeping.rs`. Where the choice, the catalogue and a real socket meet. Both
 tests were confirmed by sabotage: removing the release, and removing the notice
@@ -2666,10 +2671,11 @@ to the peer, each turns the matching test red.
 | **`red_team_a_forged_chain_does_not_stop_a_budgeted_round`** | §8 2c, the phone's door. A budgeted round lists the account from its vault and fetches what it chose; a stranger's segment the host kept lands in that vault, and both the listing and the fetch failed on it, so every budgeted round errored for good and the phone fetched nothing again. Now the chosen file arrives and the round names the refused device. Sabotaged (the catalogue walk strict again; `fetch_only` back on one `apply_replaying`): red both times. Not proven here: the switch to `refresh_tolerant`, which no honest test server can reach (see `red_team_a_host_serving_a_forged_segment_loses_that_chain_not_the_call`). |
 | **`red_team_a_file_let_go_does_not_come_back_from_this_machines_own_vault`** | The loop of 2026-12-03: a machine told to keep 3 GiB let go of 399 files at each round, and its own vault, where peers had pushed them, gave them back before the next. Two further drains and rounds now move nothing, an empty file included; the files stay in the listing, and come back when the limit is lifted. Sabotage plan `scripts/sabotage/keeping.json`. |
 | **`red_team_a_file_freed_here_stays_freed_across_rounds`** | A file freed by hand came back from the vault or from the next peer and was freed again. With a limit or without one, neither brings it back, and a round under a limit lets go of one whose copies were not proved when it was freed. |
+| **`red_team_what_a_round_lets_go_of_leaves_the_disk`** | A 2 MB file a round lets go of leaves the disk in the same round: its pack bytes are given back, not only its index rows (field report: 106 GB of dead packs). Sabotaged (no compaction after a release): red. |
 | `a_kept_file_follows_its_edits_under_a_limit` | A round with a limit asked only for the files that were absent, so an edit of one it holds waited for a push. It now arrives from a peer and from the vault. |
 | `a_machine_with_room_takes_the_ordinary_path` | A laptop chooses nothing and takes the whole account, exactly as before the selective path existed. |
 
-## `pledges` — what the other nodes on this disk promised, and whether its vault still takes a write (16)
+## `pledge_tests` — what the other nodes on this disk promised, and whether its vault still takes a write (17)
 
 `src/pledges.rs`. Two accounts on the Freebox VM each pledged 30 GB on a disk
 that could not hold 60 (ROADMAP, "Pledges are not reserved"). Each red-team
@@ -2679,6 +2685,7 @@ not read, the pledge kept whatever the free space.
 | Test | What it proves |
 | --- | --- |
 | **`red_team_the_reserve_holds_the_pledge_and_never_the_owners_last_space`** | `reserve = on`: a file the size of what is promised and not held, less a round's intake, allocated on disk; it shrinks as chunks arrive, never grows into the space kept free for the machine's owner, and goes when nothing is left to hold (ROADMAP "Pledges are not reserved", step 2). The pledge checks, the room for incoming chunks and `status` count it as free to the pledge. Sabotaged (the cap by what is free dropped): red. |
+| **`red_team_the_reserve_is_free_to_the_pledge_it_holds`** | A pledge that fits only with the space its reserve file holds is not short: the tray, `status` and the phone did not say the promise was broken for a machine whose reserve, now on by default, took that space. Sabotaged (the reserve not counted): red. |
 | `the_same_promise_is_written_once_a_step_and_a_new_one_at_once` | The daemon published its promise several times a round, each a file rewritten for nothing: the same promise inside `PUBLISH_STEP` (an hour, against a seven-day staleness) is not written, a changed one is at once, an unchanged one again after the step, and a lost shared entry is written back. Sabotaged (always write): red. |
 | **`red_team_a_sibling_promise_on_the_same_disk_is_counted`** | A second home on the same disk sees the first one's pledge, so `itsanas pledge` refuses to promise the same free space twice. |
 | **`red_team_a_shared_entry_from_another_container_is_counted_and_a_stale_one_named`** | A Docker client sees a neighbour container's promise through `ITSANAS_PLEDGES_DIR`; an entry not updated for seven days is not counted and is named, so a removed container neither holds the disk for ever nor vanishes unsaid. |
@@ -2751,7 +2758,7 @@ The defences are in `scripts/sabotage/places.json`.
 | `a_config_round_trips` / `comments_and_blank_lines_are_ignored` / `several_peers_accumulate` / `a_missing_file_reads_as_defaults` | The format works. |
 | **`a_listen_address_nobody_can_bind_is_refused_when_the_file_is_read`** | A `listen` line was stored without being parsed, so `listen = localhost:9797` was accepted and failed later at `serve`. Under systemd with `Restart=on-failure` that is a unit dying every thirty seconds with the reason in a journal nobody opens. The test carries its own control: the same file with a bindable address must still load. |
 | `an_address_that_loads_is_stored_exactly_as_written` | Validation does not rewrite the value. IPv6 has several spellings of one address, and a node that publishes one form while its owner reads another has two answers to one question. |
-| `reserve_is_off_unless_the_file_says_on` | `reserve` is off by default and not written; `reserve = on` reads and writes back; any other value is refused. |
+| `reserve_is_on_unless_the_file_says_off` | `reserve` is on by default, also for an old config without the line, and not written; `reserve = off` reads and writes back; any other value is refused. |
 | `placement_is_everyone_unless_the_file_says_measured` | `placement = everyone | measured`; absent means `everyone`, and the setting round-trips through the file. |
 | **`red_team_an_unknown_placement_is_refused_naming_the_two_choices`** | Any other value is refused where the file is read, naming both choices. |
 | **`red_team_a_save_never_rewrites_the_old_config_in_place`** | Saving a config replaces the file by name and never writes into the old one: a hard link to the old config still reads the old username, the new config loads, and a stale partial `config.new` beside it is replaced and gone. |
