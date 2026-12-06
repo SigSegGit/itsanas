@@ -314,41 +314,13 @@ pub(super) fn decide(
     steering.next_with(Instant::now(), rounds, base, app && app_peers_known(node))
 }
 
-/// One round against one peer. Never propagates an error.
-///
-/// A peer being unreachable is the normal state of this network, not a fault:
-/// the whole design is built around machines that are usually off. Treating it
-/// as an error would mean the daemon exits every time someone shuts a laptop.
-///
-/// `expect` pins which device must answer. The device is reported even when the
-/// round then failed — reaching a machine and falling out with it says nothing
-/// about whether the machine exists — but `earned_trust` is only set when the
-/// peer stored something of ours or served us our own work.
-pub(super) fn sync_once(
-    node: &Node,
-    peer: &str,
-    through: Option<&(DeviceId, String)>,
-    expect: Option<DeviceId>,
-    announce_failure: bool,
-    ask_presences: bool,
-    scope: PolicyScope,
-) -> Option<Outcome> {
-    // Bounded as a whole: one peer that stalls must not hold the round, and
-    // with it the folder pass and every other peer (PEER_SESSION_BUDGET).
-    let mut client = match dial(node, peer, through, expect) {
-        Ok(client) => client,
-        Err(error) => {
-            if announce_failure {
-                println!("{peer}: unreachable ({error})");
-            }
-            crate::placing::unreached(&node.store, expect);
-            return None;
-        }
-    };
-    let answered = client.peer_device();
-    present_claim(node, peer, &mut client);
-    let app_answer = ask_app_mode(node, peer, &mut client);
-
+/// Repair from the peer, then audit it. Neither while this machine is
+/// overloaded ([`super::strain`]): both read the disk it is short of, and a
+/// round that leaves them out loses a few challenges, not a copy.
+fn hold_to_account(node: &Node, peer: &str, client: &mut PeerClient) {
+    if local(node).strained.load(Ordering::Relaxed) {
+        return;
+    }
     // Make the peer prove it still holds what the ledger says it took, a
     // handful of chunks per round. Without this the ledger is a list of
     // promises with nothing checking any of them, and a node believes its data
@@ -361,7 +333,7 @@ pub(super) fn sync_once(
     // the live chunks examined, a handful of chunks asked for. The peer is
     // doing this for free, and a node that lost a whole disk wants a restore,
     // not a repair.
-    match session::repair(&node.store, &mut client, session::REPAIR_SCAN_PER_ROUND) {
+    match session::repair(&node.store, client, session::REPAIR_SCAN_PER_ROUND) {
         Ok(report) if report.changed_anything() => {
             if report.restored > 0 {
                 println!(
@@ -383,7 +355,7 @@ pub(super) fn sync_once(
         Err(error) => println!("{peer}: could not repair ({error})"),
     }
 
-    match session::audit(&node.store, &mut client, session::CHALLENGES_PER_ROUND) {
+    match session::audit(&node.store, client, session::CHALLENGES_PER_ROUND) {
         Ok(report) if report.found_a_liar() => {
             println!(
                 "{peer}: FAILED {} of {} storage challenges — it is not holding \
@@ -420,6 +392,44 @@ pub(super) fn sync_once(
         // hung up, or this device may no longer hold a copy to check against.
         Err(error) => println!("{peer}: could not audit ({error})"),
     }
+}
+
+/// One round against one peer. Never propagates an error.
+///
+/// A peer being unreachable is the normal state of this network, not a fault:
+/// the whole design is built around machines that are usually off. Treating it
+/// as an error would mean the daemon exits every time someone shuts a laptop.
+///
+/// `expect` pins which device must answer. The device is reported even when the
+/// round then failed — reaching a machine and falling out with it says nothing
+/// about whether the machine exists — but `earned_trust` is only set when the
+/// peer stored something of ours or served us our own work.
+pub(super) fn sync_once(
+    node: &Node,
+    peer: &str,
+    through: Option<&(DeviceId, String)>,
+    expect: Option<DeviceId>,
+    announce_failure: bool,
+    ask_presences: bool,
+    scope: PolicyScope,
+) -> Option<Outcome> {
+    // Bounded as a whole: one peer that stalls must not hold the round, and
+    // with it the folder pass and every other peer (PEER_SESSION_BUDGET).
+    let mut client = match dial(node, peer, through, expect) {
+        Ok(client) => client,
+        Err(error) => {
+            if announce_failure {
+                println!("{peer}: unreachable ({error})");
+            }
+            crate::placing::unreached(&node.store, expect);
+            return None;
+        }
+    };
+    let answered = client.peer_device();
+    present_claim(node, peer, &mut client);
+    let app_answer = ask_app_mode(node, peer, &mut client);
+
+    hold_to_account(node, peer, &mut client);
 
     let wire = on_the_wire(scope);
     // The round's placement, the same `Arc` for every push of the round;

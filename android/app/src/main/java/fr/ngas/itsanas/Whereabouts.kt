@@ -20,8 +20,9 @@ import java.util.concurrent.TimeUnit
  * often on a low battery or mobile data, and only while the choice is on.
  *
  * What another application already had is enough when it is recent. A new
- * position is asked of the system only while the phone charges or this app is
- * in front, at most every half hour, and never of the GPS alone.
+ * position is asked of the system only while the phone charges, this app is
+ * in front, or the person allowed the position at all times; at most every
+ * half hour, and never of the GPS alone.
  */
 object Whereabouts {
     private const val RECENT_MS = 60 * 60 * 1000L
@@ -48,13 +49,25 @@ object Whereabouts {
         runCatching {
             if (!allowed(context) || !Native.placeDue()) return
             val known = latest(context)
-            val asked = inFront() || Vault.charging(context)
-            val place = if (asked && (known == null || age(known) > RECENT_MS)) current(context) ?: known else known
+            val background = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.ACCESS_BACKGROUND_LOCATION,
+            ) == PackageManager.PERMISSION_GRANTED
+            val ask = asks(inFront(), Vault.charging(context), background, known?.let(::age))
+            val place = if (ask) current(context) ?: known else known
             if (place != null) {
                 Native.placeRead(place.latitude, place.longitude, place.accuracy.toDouble(), place.time / 1000)
             }
         }
     }
+
+    /**
+     * Whether to ask the system for a new position: only when none is known
+     * ([ageMs] null) or the one known is over an hour old, and only in front,
+     * on the charger, or with the position allowed at all times.
+     */
+    fun asks(inFront: Boolean, charging: Boolean, background: Boolean, ageMs: Long?): Boolean =
+        (inFront || charging || background) && (ageMs == null || ageMs > RECENT_MS)
 
     private fun inFront(): Boolean {
         val state = ActivityManager.RunningAppProcessInfo()
