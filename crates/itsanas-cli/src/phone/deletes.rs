@@ -156,7 +156,10 @@ pub fn trash_delete(node: &Node, path: &str) -> Answer {
 pub fn trash_delete_many(node: &Node, paths: &[String]) -> Answer {
     use itsanas_store::deletion;
     let shared = deletion::shared(&node.store, &node.vault)?;
-    let protected = deletion::protected(node.store.root());
+    // Unreadable is not empty: a protected file read as absent would be
+    // deleted on every machine.
+    let protected =
+        deletion::read_protected(node.store.root()).map_err(|error| trash_failed(&error))?;
     let (in_shared, rest): (Vec<String>, Vec<String>) = paths
         .iter()
         .cloned()

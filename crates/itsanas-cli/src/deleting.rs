@@ -539,4 +539,28 @@ mod tests {
             );
         }
     }
+
+    /// A protected-files record that cannot be read stops a delete for good
+    /// before anything goes: read as empty, it would send a file this machine
+    /// keeps to the tombstones, and every machine would delete it. Sabotage:
+    /// `trash_delete_many` reading the record with `deletion::protected`.
+    #[test]
+    fn red_team_an_unreadable_protected_record_deletes_nothing() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let home = dir.path().join("me");
+        let (node, _) = itsanas_node::Node::create(&home, "a passphrase", "camille").expect("node");
+        node.store
+            .write_file("kept.txt", b"kept here")
+            .expect("write");
+        node.store.flush_segment().expect("seal");
+        std::fs::write(node.store.root().join("protected"), [0xff; 7]).expect("garbage");
+
+        let answer = crate::phone::trash_delete_many(&node, &["kept.txt".to_owned()]);
+
+        assert!(answer.is_err(), "an unreadable record was read as empty");
+        assert!(
+            node.store.tombstone("kept.txt").expect("read").is_none(),
+            "a file was deleted for good on every machine"
+        );
+    }
 }

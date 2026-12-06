@@ -4,16 +4,22 @@
     "test",
     "-p",
     "itsanas-store",
-    "--test",
-    "store",
+    "-p",
+    "itsanas-cli",
     "--",
-    "red_team_a_mass_delete"
+    "red_team_a_mass_delete",
+    "red_team_an_unreadable_protected_record"
   ],
   "defences": {
     "a mass delete seals one segment for all its files": {
       "file": "crates/itsanas-store/src/trash.rs",
       "live": "        crate::deletion::trash_shared(store, path, now, rules.days)?;\n    }\n    store.flush_segment()?;",
       "dead": "        crate::deletion::trash_shared(store, path, now, rules.days)?;\n        store.flush_segment()?;\n    }\n    store.flush_segment()?;"
+    },
+    "an unreadable protected record stops a delete for good": {
+      "file": "crates/itsanas-cli/src/phone/deletes.rs",
+      "live": "    let protected =\n        deletion::read_protected(node.store.root()).map_err(|error| trash_failed(&error))?;",
+      "dead": "    let protected = deletion::protected(node.store.root());"
     }
   }
 }
