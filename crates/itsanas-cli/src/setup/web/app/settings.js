@@ -33,6 +33,43 @@
     }
     return text;
   }
+  // At the top of the page while a promise to others is broken, with what to
+  // do: the status word alone went unseen (field report 2026-12-06).
+  const ALERTS = {
+    short: N('This disk no longer has room for what this machine promised to the other machines of the account. It takes no new data for them until there is room. Free some room on this disk, or lower the pledge to what fits.'),
+    unwritable: N('This disk refuses every write: what this machine keeps for others fails. Check the disk: full, read-only after errors, or a loose cable. itsanas status says why.'),
+    lowdisk: N('This disk is nearly full: the writes of this machine fail next. Free some room on it.'),
+  };
+
+  function renderAlert(settings, status) {
+    const alert = ALERTS[status];
+    $('st-alert').hidden = !alert;
+    if (!alert) { return; }
+    $('st-alert-text').textContent = t(alert);
+    const fits = status === 'short' && typeof settings.pledge_fits_gb === 'number';
+    $('st-alert-fit').hidden = !fits;
+    if (fits) {
+      $('st-alert-fit').dataset.gb = settings.pledge_fits_gb;
+      $('st-alert-fit').textContent = t(N('Lower the pledge to {n} GB')).replace('{n}', settings.pledge_fits_gb);
+    }
+  }
+
+  async function lowerToFit() {
+    const gb = $('st-alert-fit').dataset.gb;
+    if (!gb || !window.confirm(t(N('Promise {n} GB to the other machines of the account instead? What this machine already keeps for them stays.')).replace('{n}', gb))) { return; }
+    $('st-alert-fit').disabled = true;
+    try {
+      await api('POST', '/api/run', { pledge: gb + 'G' });
+      $('st-said').textContent = t('ITSaNAS restarts (a few seconds).');
+      $('st-run').hidden = false;
+      settingsRun();
+    } catch (e) {
+      $('st-said').textContent = e.message;
+    } finally {
+      $('st-alert-fit').disabled = false;
+    }
+  }
+
   const initial = {};
   let settingsTimer = null;
   let diskAsked = false;
@@ -43,6 +80,7 @@
     show($('st-status'), word[0]);
     $('st-status').textContent = statusWords(settings, word[0]);
     $('st-dot').className = 'dot ' + word[1];
+    renderAlert(settings, status);
     $('pause').hidden = settings.paused;
     $('pause-for').hidden = settings.paused;
     $('resume').hidden = !settings.paused;

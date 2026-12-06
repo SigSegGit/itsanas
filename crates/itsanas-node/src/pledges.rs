@@ -105,13 +105,16 @@ pub fn own(home: &Path) -> Option<Promise> {
 /// Whether the disk under `home` can no longer hold this node's pledge.
 #[must_use]
 pub fn short_of_pledge(home: &Path) -> bool {
-    own(home).is_some_and(|promise| {
-        keepable(
-            promise.pledge,
-            promise.held,
-            fs4::available_space(crate::node::existing_ancestor(&vault_of(home))).ok(),
-        ) < promise.pledge
-    })
+    pledge_that_fits(home).is_some()
+}
+
+/// The pledge the disk under `home` can still hold, when below the one made.
+#[must_use]
+pub fn pledge_that_fits(home: &Path) -> Option<u64> {
+    let free = fs4::available_space(crate::node::existing_ancestor(&vault_of(home))).ok();
+    own(home)
+        .map(|promise| (keepable(promise.pledge, promise.held, free), promise.pledge))
+        .and_then(|(fits, pledge)| (fits < pledge).then_some(fits))
 }
 
 /// Where the node at `home` keeps its vault, read from its configuration:

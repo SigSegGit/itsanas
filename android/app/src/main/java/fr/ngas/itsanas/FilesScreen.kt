@@ -302,6 +302,14 @@ internal fun Files(shared: List<Uri>, onSettings: () -> Unit, complain: (String)
                     )
                 }
             }
+            status?.takeIf { it.pledgeShort && !it.vaultRefuses }?.let {
+                Surface(color = MaterialTheme.colorScheme.tertiaryContainer) {
+                    Text(
+                        stringResource(R.string.pledge_short),
+                        Modifier.fillMaxWidth().padding(16.dp).testTag("pledge-short"),
+                    )
+                }
+            }
             status?.takeIf { it.vaultRefuses }?.let {
                 Surface(color = MaterialTheme.colorScheme.tertiaryContainer) {
                     Text(

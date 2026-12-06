@@ -279,6 +279,12 @@ pub(super) fn settings_json(home: &Path) -> String {
         ),
         ("status_age", status_age(&brief)),
         ("several_homes", several_homes(home).to_string()),
+        // What a pledge the disk can no longer hold can be lowered to, in GB.
+        (
+            "pledge_fits_gb",
+            itsanas_node::pledges::pledge_that_fits(home)
+                .map_or_else(|| "null".to_owned(), |fits| (fits >> 30).to_string()),
+        ),
         ("running", running.to_string()),
         (
             "paused",

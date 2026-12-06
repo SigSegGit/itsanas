@@ -43,6 +43,11 @@ var EXPOSED_ADVICE = 'Add a machine to this account, or keep its other machines 
 // (ARCHITECTURE §7), in the menu and in its one notification.
 var FAILING_ADVICE = 'itsanas status says which.';
 var LOW_DISK_ADVICE = 'Free some room: writes fail when the disk is full.';
+// A promise to others broken: said at once, and again every 12 hours while it
+// lasts, since one notification is easy to miss (field report 2026-12-06).
+var SHORT_ADVICE = 'Free some room on this disk, or lower the pledge in Settings.';
+var UNWRITABLE_ADVICE = 'Check this disk: itsanas status says why, and Settings says what to do.';
+var REMIND_AFTER = 43200;
 var ISOLATED_ADVICE = "Check that this machine is online, and that the account's other machines are on.";
 
 var COLOURS = {
@@ -137,6 +142,7 @@ function stateWords(brief) {
     if (failing !== null) { return failing + ' machine(s) failed a storage check (itsanas status says which)'; }
     var low = lowDiskOf(brief);
     if (low !== null) { return 'only ' + low + ' MB free on its disk'; }
+    if (splitBrief(brief)[0] === 'short') { return 'its disk no longer has room for what it promised to others'; }
     var copies = copiesOf(brief);
     if (copies === null) { return splitBrief(brief)[0]; }
     if (copies[0] === 0) { return 'only on this machine (0 of ' + copies[1] + ' copies elsewhere)'; }
@@ -147,7 +153,9 @@ function stateWords(brief) {
 // becomes exposed, again only if it loses a copy. A menu bar item just
 // started has no previous, so a person logging in is told once. The same
 // for a node that reaches nobody: once, when it starts.
-function notice(previous, brief, label) {
+function notice(previous, brief, label, saidAgo) {
+    // Still wrong 12 hours after it was said: said again.
+    if ((saidAgo || 0) >= REMIND_AFTER) { previous = ''; }
     var silent = silentOf(brief);
     if (silent !== null) {
         if (silentOf(previous) !== null) { return null; }
@@ -159,10 +167,18 @@ function notice(previous, brief, label) {
         if (failedBefore !== null && failedBefore >= failing) { return null; }
         return label + ': ' + failing + ' machine(s) failed a storage check: what they hold no longer counts as a copy. ' + FAILING_ADVICE;
     }
+    if (splitBrief(brief)[0] === 'unwritable') {
+        if (splitBrief(previous)[0] === 'unwritable') { return null; }
+        return label + ': its disk refuses every write: what it keeps for others fails. ' + UNWRITABLE_ADVICE;
+    }
     var low = lowDiskOf(brief);
     if (low !== null) {
         if (lowDiskOf(previous) !== null) { return null; }
         return label + ': only ' + low + ' MB free on its disk. ' + LOW_DISK_ADVICE;
+    }
+    if (splitBrief(brief)[0] === 'short') {
+        if (splitBrief(previous)[0] === 'short') { return null; }
+        return label + ': its disk no longer has room for what it promised to others. ' + SHORT_ADVICE;
     }
     var now = copiesOf(brief);
     if (now === null) { return null; }
@@ -208,6 +224,8 @@ function menuModel(brief, intervalLine, label) {
     ];
     if (copiesOf(brief) !== null) { items.push(entry('status', EXPOSED_ADVICE)); }
     if (silentOf(brief) !== null) { items.push(entry('status', ISOLATED_ADVICE)); }
+    if (splitBrief(brief)[0] === 'short') { items.push(entry('status', SHORT_ADVICE)); }
+    if (splitBrief(brief)[0] === 'unwritable') { items.push(entry('status', UNWRITABLE_ADVICE)); }
     items.push(entry('sep', ''));
     if (state === 'signed-out') {
         items.push(entry('item', 'Sign in...', ['signin']));
@@ -273,7 +291,7 @@ function labelFor(instance) {
 }
 
 function parseArguments(argv) {
-    var parsed = { instance: '', brief: null, interval: '', describing: false, previous: '' };
+    var parsed = { instance: '', brief: null, interval: '', describing: false, previous: '', saidAgo: 0 };
     for (var i = 0; i < argv.length; i++) {
         if (argv[i] === '--describe' && i + 1 < argv.length) {
             parsed.brief = argv[++i];
@@ -282,6 +300,8 @@ function parseArguments(argv) {
             parsed.interval = argv[++i];
         } else if (argv[i] === '--previous' && i + 1 < argv.length) {
             parsed.previous = argv[++i];
+        } else if (argv[i] === '--said-ago' && i + 1 < argv.length) {
+            parsed.saidAgo = parseInt(argv[++i], 10) || 0;
         } else {
             parsed.instance = argv[i];
         }
@@ -292,7 +312,7 @@ function parseArguments(argv) {
 function describeMain(argv) {
     var parsed = parseArguments(argv);
     var label = labelFor(parsed.instance);
-    var said = notice(parsed.previous, parsed.brief, label);
+    var said = notice(parsed.previous, parsed.brief, label, parsed.saidAgo);
     var lines = ['icon ' + colour(splitBrief(parsed.brief)[0], parsed.brief)]
         .concat(said ? ['notice ' + said] : [])
         .concat(describe(menuModel(parsed.brief, parsed.interval, labelFor(parsed.instance)), parsed.instance));
@@ -399,6 +419,7 @@ function run(argv) {
     var target;
 
     var lastBrief = '';
+    var lastSaidAt = 0;
 
     function update() {
         var brief = (itsanas(['status', '--brief']) || '').trim();
@@ -406,9 +427,10 @@ function run(argv) {
         var split = splitBrief(brief);
         statusItem.button.attributedTitle = dot(colour(split[0], brief));
         statusItem.button.toolTip = label + ': ' + stateWords(brief) + formatAge(split[1]);
-        var said = notice(lastBrief, brief, label);
+        var now = Math.floor(Date.now() / 1000);
+        var said = notice(lastBrief, brief, label, now - lastSaidAt);
         lastBrief = brief;
-        if (said) { shell.displayNotification(said, { withTitle: 'ITSaNAS' }); }
+        if (said) { shell.displayNotification(said, { withTitle: 'ITSaNAS' }); lastSaidAt = now; }
         actions = [];
         var menu = $.NSMenu.alloc.initWithTitle(label);
         addEntries(menu, menuModel(brief, interval, label), target);

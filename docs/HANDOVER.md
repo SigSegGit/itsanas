@@ -621,8 +621,9 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
     repetition, and a disabled task kept disabled by `update`. Android: the node lock is held only to
     take a handle, rounds take turns (`one_round`), a Settings change waits up to a minute for a round
     (`nodes::alone`); a chosen folder copies off the screen with a count (`PhoneFolder.importing`).
-    **Left:** both checked on a real phone; the copy's count in the notification too. Pi: its USB disk
-    fails (hardware).
+    A promise broken (`short`, `unwritable`) is notified by every tray and the phone, again every 12 h,
+    and topped in Settings with "Lower the pledge to N GB". **Left:** all of it on real machines; the
+    copy's count in the notification. Pi: its USB disk fails (hardware).
 
 23. 🟨 **Where the account's machines are** (asked by Nicolas, 2026-12-03, in
     0.1.24). DESIGN.md, "Where the account's machines are", says how it works; plan

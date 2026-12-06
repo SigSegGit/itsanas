@@ -43,7 +43,12 @@ cd "$(dirname "$0")/.."
 failed=0
 
 say() { printf '  %s\n' "$*"; }
-bad() { printf '  FAIL %s\n' "$*"; failed=1; }
+bad() {
+    printf '  FAIL %s\n' "$*"
+    # The shape cargo prints, so scripts/sabotage.py sees which check went red.
+    printf 'test check-installers: %s ... FAILED\n' "$(printf '%s' "$*" | head -1)"
+    failed=1
+}
 
 shopt -s nullglob
 SH_SCRIPTS=(install/*.sh)
@@ -56,7 +61,8 @@ fi
 
 # The checks, one file per concern, run in this order in this shell: they
 # share `say`, `bad`, `failed` and the variables one sets for the next.
-for part in parse undo script-text refusals throwaway-homes trays release; do
+# CHECK_INSTALLERS_PARTS runs some of them alone (a sabotage plan, a quick look).
+for part in ${CHECK_INSTALLERS_PARTS:-parse undo script-text refusals throwaway-homes trays release}; do
     # shellcheck source=/dev/null
     . "scripts/check-installers/$part.sh"
 done

@@ -35,7 +35,9 @@ param(
     # With -Describe: what `itsanas interval` would have said.
     [string]$Interval = '',
     # With -Describe: the brief of the poll before, for the notification.
-    [string]$Previous = ''
+    [string]$Previous = '',
+    # With -Describe: seconds since the last notification, for the reminder.
+    [int64]$SaidAgo = 0
 )
 
 $ErrorActionPreference = 'Stop'
@@ -57,6 +59,11 @@ $exposedAdvice = 'Add a machine to this account, or keep its other machines on, 
 # (ARCHITECTURE §7), in the menu and in its one notification.
 $failingAdvice = "itsanas status says which."
 $lowDiskAdvice = "Free some room: writes fail when the disk is full."
+# A promise to others broken: said at once, and again every 12 hours while it
+# lasts, since one notification is easy to miss (field report 2026-12-06).
+$shortAdvice = "Free some room on this disk, or lower the pledge in Settings."
+$unwritableAdvice = "Check this disk: itsanas status says why, and Settings says what to do."
+$remindAfter = 43200
 $isolatedAdvice = "Check that this machine is online, and that the account's other machines are on."
 
 # ---------------------------------------------------------------- the model
@@ -130,6 +137,7 @@ function Get-StateWords([string]$Brief) {
     if ($null -ne $failing) { return "$failing machine(s) failed a storage check (itsanas status says which)" }
     $low = Get-LowDisk $Brief
     if ($null -ne $low) { return "only $low MB free on its disk" }
+    if ((Split-Brief $Brief)[0] -eq 'short') { return 'its disk no longer has room for what it promised to others' }
     $copies = Get-Copies $Brief
     if ($null -eq $copies) { return (Split-Brief $Brief)[0] }
     if ($copies[0] -eq 0) { return "only on this machine (0 of $($copies[1]) copies elsewhere)" }
@@ -140,7 +148,9 @@ function Get-StateWords([string]$Brief) {
 # becomes exposed, again only if it loses a copy. An icon just started has no
 # previous brief, so a person logging on is told once. The same for a node
 # that reaches nobody: once, when it starts.
-function Get-Notice([string]$Before, [string]$Brief, [string]$Label) {
+function Get-Notice([string]$Before, [string]$Brief, [string]$Label, [int64]$SaidAgo = 0) {
+    # Still wrong 12 hours after it was said: said again.
+    if ($SaidAgo -ge $remindAfter) { $Before = '' }
     $silent = Get-Silent $Brief
     if ($null -ne $silent) {
         if ($null -ne (Get-Silent $Before)) { return $null }
@@ -154,10 +164,18 @@ function Get-Notice([string]$Before, [string]$Brief, [string]$Label) {
         if ($null -ne $failedBefore -and $failedBefore -ge $failing) { return $null }
         return "${Label}: $failing machine(s) failed a storage check: what they hold no longer counts as a copy. $failingAdvice"
     }
+    if ((Split-Brief $Brief)[0] -eq 'unwritable') {
+        if ((Split-Brief $Before)[0] -eq 'unwritable') { return $null }
+        return "${Label}: its disk refuses every write: what it keeps for others fails. $unwritableAdvice"
+    }
     $low = Get-LowDisk $Brief
     if ($null -ne $low) {
         if ($null -ne (Get-LowDisk $Before)) { return $null }
         return "${Label}: only $low MB free on its disk. $lowDiskAdvice"
+    }
+    if ((Split-Brief $Brief)[0] -eq 'short') {
+        if ((Split-Brief $Before)[0] -eq 'short') { return $null }
+        return "${Label}: its disk no longer has room for what it promised to others. $shortAdvice"
     }
     $now = Get-Copies $Brief
     if ($null -eq $now) { return $null }
@@ -202,6 +220,8 @@ function Get-Menu([string]$Brief, [string]$IntervalLine) {
     $menu += New-Entry 'status' "${label}: $(Get-StateWords $Brief)$(Format-Age $age)" $null
     if ($null -ne (Get-Copies $Brief)) { $menu += New-Entry 'status' $exposedAdvice $null }
     if ($null -ne (Get-Silent $Brief)) { $menu += New-Entry 'status' $isolatedAdvice $null }
+    if ($state -eq 'short') { $menu += New-Entry 'status' $shortAdvice $null }
+    if ($state -eq 'unwritable') { $menu += New-Entry 'status' $unwritableAdvice $null }
     $menu += New-Entry 'sep' '' $null
     if ($state -eq 'signed-out') {
         $menu += New-Entry 'item' 'Sign in...' @('signin')
@@ -264,7 +284,7 @@ function Write-Menu($Entries, [string]$Indent) {
 if ($PSBoundParameters.ContainsKey('Describe')) {
     $state, $age = Split-Brief $Describe
     "icon $(Get-Colour $state $Describe)"
-    $said = Get-Notice $Previous $Describe $label
+    $said = Get-Notice $Previous $Describe $label $SaidAgo
     if ($said) { "notice $said" }
     Write-Menu (Get-Menu $Describe $Interval) ''
     exit 0
@@ -350,6 +370,7 @@ $icon = New-Object System.Windows.Forms.NotifyIcon
 $icon.Visible = $true
 
 $script:lastBrief = ''
+$script:lastSaidAt = 0
 
 # A Windows toast, kept in the notification centre: a balloon is not, and with
 # "Do not disturb" on it was never seen at all (2026-12-01, a node with no
@@ -384,9 +405,10 @@ function Update-Icon {
         $text = "$cut$([char]0x2026)"
     }
     $icon.Text = $text
-    $said = Get-Notice $script:lastBrief $brief $label
+    $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+    $said = Get-Notice $script:lastBrief $brief $label ($now - $script:lastSaidAt)
     $script:lastBrief = $brief
-    if ($said) { Show-Notice $said }
+    if ($said) { Show-Notice $said; $script:lastSaidAt = $now }
 }
 
 function Show-Message([string]$Text) {

@@ -102,3 +102,18 @@ fn red_team_a_phone_says_a_machine_failed_its_storage_check() {
         "a machine stopped holding this phone's files and the phone says nothing: {status}"
     );
 }
+
+/// A pledge the phone's disk can no longer hold is said on the Files screen,
+/// not only in Settings. Sabotage: hard-code `pledgeShort` to false.
+#[test]
+fn red_team_a_phone_says_its_disk_no_longer_holds_its_pledge() {
+    let dir = tempfile::tempdir().unwrap();
+    let (node, _) = Node::create(&dir.path().join("me"), "a passphrase", "camille").unwrap();
+    assert_eq!(answer(&status_of(&node).unwrap())["pledgeShort"], false);
+    std::fs::write(
+        node.home.join(itsanas_node::pledges::STATE_FILE),
+        format!("pledge={}\nheld=0\nupdated=1\n", u64::MAX / 2),
+    )
+    .unwrap();
+    assert_eq!(answer(&status_of(&node).unwrap())["pledgeShort"], true);
+}

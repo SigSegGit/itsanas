@@ -1,0 +1,44 @@
+{
+  "command": [
+    "bash",
+    "-c",
+    "CHECK_INSTALLERS_PARTS=trays bash scripts/check-installers.sh"
+  ],
+  "defences": {
+    "py: short is notified": {
+      "file": "scripts/itsanas-tray.py",
+      "live": "        if split_brief(previous)[0] == \"short\":\n            return None\n        return",
+      "dead": "        if True:\n            return None\n        return"
+    },
+    "py: the reminder after 12 hours": {
+      "file": "scripts/itsanas-tray.py",
+      "live": "    if said_ago >= REMIND_AFTER:\n        previous = \"\"",
+      "dead": "    if False:\n        previous = \"\""
+    },
+    "js: unwritable is notified": {
+      "file": "scripts/itsanas-menubar.js",
+      "live": "        if (splitBrief(previous)[0] === 'unwritable') { return null; }",
+      "dead": "        return null;"
+    },
+    "js: the reminder after 12 hours": {
+      "file": "scripts/itsanas-menubar.js",
+      "live": "    if ((saidAgo || 0) >= REMIND_AFTER) { previous = ''; }",
+      "dead": "    if (false) { previous = ''; }"
+    },
+    "ps1: short is notified": {
+      "file": "scripts/itsanas-tray.ps1",
+      "live": "        if ((Split-Brief $Before)[0] -eq 'short') { return $null }",
+      "dead": "        return $null"
+    },
+    "ps1: the reminder after 12 hours": {
+      "file": "scripts/itsanas-tray.ps1",
+      "live": "    if ($SaidAgo -ge $remindAfter) { $Before = '' }",
+      "dead": "    if ($false) { $Before = '' }"
+    },
+    "py: the advice in the menu": {
+      "file": "scripts/itsanas-tray.py",
+      "live": "        items.append(entry(\"status\", SHORT_ADVICE))",
+      "dead": "        pass"
+    }
+  }
+}

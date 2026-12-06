@@ -403,3 +403,45 @@ fn the_places_say_one_moment_and_why_a_machine_gives_no_position() {
         assert!(js.contains(phrase), "no {phrase:?}");
     }
 }
+
+/// A pledge the disk can no longer hold is said at the top of Settings, with
+/// the pledge that fits one click away; the status word alone went unseen
+/// (field report 2026-12-06). Sabotage: `pledge_fits_gb` always `null`, or
+/// `renderAlert` never called.
+#[test]
+fn red_team_a_broken_pledge_is_said_at_the_top_with_the_pledge_that_fits() {
+    let js = super::APP_JS;
+    for said in [
+        "renderAlert(settings, status);",
+        "$('st-alert-fit').addEventListener('click', lowerToFit);",
+        "await api('POST', '/api/run', { pledge: gb + 'G' });",
+    ] {
+        assert!(js.contains(said), "no {said:?} in the page's script");
+    }
+    for id in ["id=\"st-alert\"", "id=\"st-alert-fit\""] {
+        assert!(super::INDEX_HTML.contains(id), "no {id} in the page");
+    }
+    let dir = tempfile::tempdir().expect("tempdir");
+    let home = dir.path().join(".itsanas");
+    itsanas_node::Node::create(&home, PASSPHRASE, "camille").expect("create");
+    let page = Page::start(&home, dir.path(), Mode::Settings, &Seen::default());
+    let fits = |page: &Page| -> serde_json::Value {
+        let state: serde_json::Value =
+            serde_json::from_str(&page.api("GET", "/api/state", "").body).expect("JSON");
+        state["settings"]["pledge_fits_gb"].clone()
+    };
+    assert!(
+        fits(&page).is_null(),
+        "a node that keeps its pledge is offered another"
+    );
+    std::fs::write(
+        home.join(itsanas_node::pledges::STATE_FILE),
+        format!("pledge={}\nheld=0\nupdated=1\n", u64::MAX / 2),
+    )
+    .expect("pledge state");
+    assert!(
+        fits(&page).as_u64().is_some(),
+        "a pledge the disk cannot hold is not offered the one that fits: {}",
+        fits(&page)
+    );
+}

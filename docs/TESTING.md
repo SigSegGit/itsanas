@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-06 — 1974 test functions across 49 binaries, 22 of them
-`#[ignore]`d, plus 2 doctests. 818 are red-team tests.**
+**Last updated: 2026-12-06 — 1977 test functions across 49 binaries, 22 of them
+`#[ignore]`d, plus 2 doctests. 821 are red-team tests.**
 
-**1858 of the 1974 tests have an entry of their own on this page** — an *entry*,
+**1861 of the 1977 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -182,8 +182,8 @@ guarantee and is not one.
 | `itsanas-folder` integration (`tests/folder.rs`) | 30 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 8 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 463 |
-| `itsanas-android` unit | 30 |
+| `itsanas-cli` unit | 465 |
+| `itsanas-android` unit | 31 |
 | `itsanas-ios` unit | 23 |
 | `itsanas-drive` unit | 23 |
 | `itsanas-node` unit | 218 |
@@ -228,7 +228,7 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
 | `peers-sync` | two nodes over sockets, logs and convergence | 62 |
 | `local-store` | the index, packs, folders, the virtual drive, crash | 83 |
-| `local-control` | setup, secrets, the control socket, the daemon, updates | 278 |
+| `local-control` | setup, secrets, the control socket, the daemon, updates | 281 |
 
 Every automated test in ITSaNAS is listed here with the property it establishes.
 The rule this project holds itself to: **if you cannot state in one sentence
@@ -1419,7 +1419,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 
 ---
 
-# `itsanas-cli` — unit tests (463)
+# `itsanas-cli` — unit tests (465)
 
 ## `email` — the `itsanas email` command (1)
 
@@ -1728,6 +1728,8 @@ and 375 px (no horizontal scroll), which CI does not run.
 | `forgetting_on_a_page_with_no_node_changes_nothing_and_says_so` | `POST /api/forgot` on Settings starts a job that fails with a sentence when there is no node, and the setup page has no such route. |
 | **`red_team_a_position_is_given_through_the_page_only_once_chosen_here`** | Settings' Where the machines are: off by default, and a point posted while it is off is refused and the app hears nothing; chosen, the point written (a decimal comma included) is listed as written by hand; the way to it and the route hold that point, and with no position there is no route; given back to the system, it is gone; a word that is no choice, half a point and a point that is no number are refused. |
 | `the_status_words_say_what_they_detect_and_what_to_do` | Settings' status words (stale, exposed, short, unknown) each say what was detected and what to do, and the older wordings ("it has not synced for a while", "Cannot tell right now") are gone from the page's script; a `short` status on a machine with several homes says so. |
+| **`red_team_a_broken_pledge_is_said_at_the_top_with_the_pledge_that_fits`** | A pledge the disk can no longer hold is said at the top of Settings (`renderAlert`), with a button that lowers it to `pledge_fits_gb`, which the state gives for such a node and `null` for one that keeps its pledge. The status word alone went unseen (field report 2026-12-06). Sabotaged (`pledge_fits_gb` always null; `renderAlert` not called): red. |
+| **`red_team_a_broken_promise_is_said_when_it_starts_and_every_12_hours`** | `phone::alerts::due`: the phone notifies a vault that refuses writes, a pledge its disk no longer holds or a full disk when it starts, not every round, again after 12 hours while it lasts, at once for another kind, and at once again once it was fixed and comes back. Sabotaged (no reminder; a fixed trouble never forgotten): red. |
 | `the_places_say_one_moment_and_why_a_machine_gives_no_position` | The Where the machines are list says "One moment" while it loads and its choice stays disabled until the state is known, and a machine without a position says which of waiting, off, silent or never heard applies, not one "gives no position" for all four. |
 
 ## `features` — what a shell has, as data (1)
@@ -2777,7 +2779,7 @@ The defences are in `scripts/sabotage/places.json`.
 | `sizes_format_readably` / `formatting_never_panics_at_the_extremes` | Output is legible at every magnitude. |
 | **`a_quoted_price_parses_back_to_no_less_than_the_price`** | A refusal names the pledge that would make a request legal and the command that sets it. `format_size` floors to a tenth, so at 30/70 the price of 31 GiB (72.33 GiB) read "72.3 GiB" and pledging exactly that was refused again; and the suggested `--pledge 93.0 GiB` never parsed at all. The quote is now a whole unit rounded up, and this checks it reads back as no less at every remainder — and pins `73G`, the figure the documents use. |
 
-# `itsanas-android` — the JNI boundary (30)
+# `itsanas-android` — the JNI boundary (31)
 
 `src/lib.rs` (the entry points), `src/folder.rs`, `src/update.rs`, `src/tests.rs` and
 `src/tests/`. The only crate that relaxes the unsafe lint, and the only one whose
@@ -2810,6 +2812,7 @@ from a host over a real socket, and one of them opened.
 | **`red_team_a_phone_says_its_files_are_not_safe_yet`** | `status_of` says `safe:false` and `copiesWanted:2` for a file on the phone alone, from the rule the CLI uses, and `safe:true` for an empty account. |
 | **`red_team_a_phone_says_a_machine_failed_its_storage_check`** | `status_of` says `failing:0`, then `failing:1` once a machine fails a storage challenge, from the same `machines_failing` the desktop's snapshot uses. |
 | **`red_team_a_phone_says_its_vault_takes_no_write`** | `status_of` says `vaultRefuses` once a pledged vault refuses the write probe. |
+| **`red_team_a_phone_says_its_disk_no_longer_holds_its_pledge`** | `status_of` says `pledgeShort` once the disk cannot hold the pledge, for the line on the Files screen. Sabotaged (always false): red. |
 | **`red_team_a_phone_says_it_has_reached_nobody`** | `silentFor` is null on a first look, which starts the wait, so a phone whose sync never runs still ages; a round with no machine starts it too, and two days later `status_of` says so. A round that reached a machine is recorded (asserted in the budget-of-nothing test). |
 | **`red_team_a_folder_file_reaches_the_account_and_only_then_counts_as_seen`** | A copy that failed is asked for again; a copy that worked is read back from the account at its `Phone/` path and not asked for again. |
 | **`red_team_a_document_named_with_a_last_dot_reaches_the_account`** | A batch of `invoice.`, a copy that is gone and an ordinary file: two go in and the third is named in the answer; `invoice.` reads back, is not asked for again, and once gone from the phone is offered under the name it had there. |

@@ -33,6 +33,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 
 # The words of the two dialogs, the same on every platform.
 PAUSE_WORDS = (
@@ -57,6 +58,11 @@ EXPOSED_ADVICE = (
 # (ARCHITECTURE §7), in the menu and in its one notification.
 FAILING_ADVICE = "itsanas status says which."
 LOW_DISK_ADVICE = "Free some room: writes fail when the disk is full."
+# A promise to others broken: said at once, and again every 12 hours while it
+# lasts, since one notification is easy to miss (field report 2026-12-06).
+SHORT_ADVICE = "Free some room on this disk, or lower the pledge in Settings."
+UNWRITABLE_ADVICE = "Check this disk: itsanas status says why, and Settings says what to do."
+REMIND_AFTER = 43200
 ISOLATED_ADVICE = "Check that this machine is online, and that the account's other machines are on."
 NO_TOOLKIT = (
     "itsanas-tray: no GTK for Python here (python3-gi), so no tray icon; "
@@ -165,6 +171,8 @@ def state_words(brief):
     low = low_disk_of(brief)
     if low is not None:
         return "only %d MB free on its disk" % low
+    if state == "short":
+        return "its disk no longer has room for what it promised to others"
     copies = copies_of(brief)
     if copies is None:
         return state
@@ -174,13 +182,16 @@ def state_words(brief):
     return "not safe yet (%d of %d copies elsewhere)" % (have, want)
 
 
-def notice(previous, brief, label):
+def notice(previous, brief, label, said_ago=0):
     """The notification to show when `brief` follows `previous`, or None.
 
     Once when a node becomes exposed, and again only if it loses a copy: an
     alarm repeated every 30 s is one nobody reads. A tray just started has
     no previous, so a person logging in to an exposed node is told once.
-    The same for a node that reaches nobody: once, when it starts."""
+    The same for a node that reaches nobody: once, when it starts. Still
+    wrong 12 hours after it was said: said again."""
+    if said_ago >= REMIND_AFTER:
+        previous = ""
     silent = silent_of(brief)
     if silent is not None:
         if silent_of(previous) is not None:
@@ -199,11 +210,19 @@ def notice(previous, brief, label):
             failing,
             FAILING_ADVICE,
         )
+    if split_brief(brief)[0] == "unwritable":
+        if split_brief(previous)[0] == "unwritable":
+            return None
+        return "%s: its disk refuses every write: what it keeps for others fails. %s" % (label, UNWRITABLE_ADVICE)
     low = low_disk_of(brief)
     if low is not None:
         if low_disk_of(previous) is not None:
             return None
         return "%s: only %d MB free on its disk. %s" % (label, low, LOW_DISK_ADVICE)
+    if split_brief(brief)[0] == "short":
+        if split_brief(previous)[0] == "short":
+            return None
+        return "%s: its disk no longer has room for what it promised to others. %s" % (label, SHORT_ADVICE)
     now = copies_of(brief)
     if now is None:
         return None
@@ -267,6 +286,10 @@ def menu(brief, interval_line, label):
         items.append(entry("status", EXPOSED_ADVICE))
     if silent_of(brief) is not None:
         items.append(entry("status", ISOLATED_ADVICE))
+    if split_brief(brief)[0] == "short":
+        items.append(entry("status", SHORT_ADVICE))
+    if split_brief(brief)[0] == "unwritable":
+        items.append(entry("status", UNWRITABLE_ADVICE))
     items.append(entry("sep", ""))
     if state == "signed-out":
         items.append(entry("item", "Sign in...", ["signin"]))
@@ -370,6 +393,7 @@ class Tray:
         self.exe = itsanas_binary()
         self.watched = None
         self.last_brief = ""
+        self.last_said_at = 0
         self.icons = write_icons()
         self.indicator = None
         self.status_icon = None
@@ -445,8 +469,11 @@ class Tray:
         self.menu = gtk_menu
         icon = self.icons[colour(state, brief)]
         tip = "%s: %s%s" % (self.label, state_words(brief), format_age(age))
-        said = notice(self.last_brief, brief, self.label)
+        now = int(time.time())
+        said = notice(self.last_brief, brief, self.label, now - self.last_said_at)
         self.last_brief = brief
+        if said:
+            self.last_said_at = now
         if said and shutil.which("notify-send"):
             detach(["notify-send", "--app-name=ITSaNAS", "--urgency=critical", self.label, said])
         if self.indicator is not None:
@@ -642,7 +669,7 @@ def load_appindicator():
 
 
 def main(argv):
-    instance, brief, interval, describing, previous = "", None, "", False, ""
+    instance, brief, interval, describing, previous, said_ago = "", None, "", False, "", 0
     rest = list(argv)
     while rest:
         word = rest.pop(0)
@@ -652,6 +679,8 @@ def main(argv):
             interval = rest.pop(0)
         elif word == "--previous" and rest:
             previous = rest.pop(0)
+        elif word == "--said-ago" and rest:
+            said_ago = int(rest.pop(0))
         elif word in ("-h", "--help"):
             print(__doc__.strip().splitlines()[0])
             print("usage: itsanas-tray.py [NAME] [--describe BRIEF [--interval LINE] [--previous BRIEF]]")
@@ -661,7 +690,7 @@ def main(argv):
     if describing:
         label = "ITSaNAS %s" % instance if instance else "ITSaNAS"
         print("icon " + colour(split_brief(brief)[0], brief))
-        said = notice(previous, brief, label)
+        said = notice(previous, brief, label, said_ago)
         if said:
             print("notice " + said)
         print("\n".join(describe(menu(brief, interval, label), instance)))

@@ -59,6 +59,10 @@
     <string name="not_synced_hours">Not synced with any of your machines for %1$d h. Check that this phone is online and that your other machines are on.</string>
     <string name="not_synced_days">Not synced with any of your machines for %1$d days. Check that this phone is online and that your other machines are on.</string>
     <string name="machines_failing">Machines that failed a storage check: %1$d. What they hold no longer counts as a copy of your files.</string>
+    <string name="pledge_short">This phone no longer has room for what it promised to the other machines of the account. Free some room, or lower the pledge in Settings.</string>
+    <string name="alert_low_disk">This phone is nearly full: its own writes fail next. Free some room.</string>
+    <string name="alert_title">ITSaNAS needs you</string>
+    <string name="alert_channel">Problems to fix</string>
     <string name="vault_refuses">This phone can no longer write what it promised to hold for others.</string>
     <string name="low_disk">Only %1$s free on this phone. Free some room: saving fails when it is full.</string>
     <string name="not_safe_yet">Your files are not safe yet: %1$d of the %2$d copies they need exist outside this phone. If you lose it now, what is missing is gone.</string>
