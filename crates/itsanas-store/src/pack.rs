@@ -143,7 +143,7 @@ impl Packs {
         }
         #[cfg(test)]
         OPENED.with(|opened| opened.set(opened.get() + 1));
-        let db = Database::create(dir.join("index.redb"))?;
+        let db = crate::database::open_db(&dir.join("index.redb"))?;
         let txn = db.begin_write()?;
         {
             let _ = txn.open_table(CHUNKS)?;

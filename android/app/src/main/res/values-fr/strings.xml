@@ -80,6 +80,7 @@
     <string name="rename_help">Une barre oblique le range dans un dossier, sur chaque machine.</string>
     <string name="rename_confirm">Renommer</string>
     <string name="files_freed">%1$d libéré(s) · %2$d gardé(s) ici tant qu’aucune autre machine ne les a</string>
+    <string name="deleting_n">Suppression de %1$d fichiers…</string>
     <string name="delete_title_many">Supprimer %1$d fichiers ?</string>
     <string name="file_fetch">Récupérer et ouvrir</string>
     <string name="file_delete">Supprimer</string>

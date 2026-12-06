@@ -504,10 +504,27 @@ pub fn untrash_edited_known(store: &Store) -> crate::Result<Vec<String>> {
 ///
 /// When the store cannot be read or written.
 pub fn purge(store: &Store, vault: &Vault, path: &str) -> crate::Result<bool> {
-    let removed = crate::remove_known(store, vault, path)?;
+    let removed = purge_many(store, vault, &[path.to_owned()])? == 1;
     store.flush_segment()?;
-    take_markers(store, vault, path)?;
-    store.flush_segment()?;
+    Ok(removed)
+}
+
+/// [`purge`] for many paths, nothing sealed: the caller flushes once. In the
+/// log every tombstone still comes before the markers that go with it, which
+/// the machines applying it read in that order. How many files were deleted.
+///
+/// # Errors
+///
+/// When the store cannot be read or written.
+pub fn purge_many(store: &Store, vault: &Vault, paths: &[String]) -> crate::Result<usize> {
+    let named: BTreeSet<&str> = paths.iter().map(String::as_str).collect();
+    let removed = crate::remove_known_many(store, vault, named.iter().copied())?;
+    let markers = markers(store, vault)?;
+    let going = markers
+        .iter()
+        .filter(|(_, trashed)| named.contains(trashed.path.as_str()))
+        .map(|(marker, _)| marker.as_str());
+    crate::remove_known_many(store, vault, going)?;
     Ok(removed)
 }
 

@@ -260,9 +260,7 @@ pub fn purge(node: &Node, paths: &[String]) -> Result<String, Failure> {
     if paths.is_empty() {
         return Ok("The trash is empty.".to_owned());
     }
-    for path in paths {
-        crate::phone::trash_delete(node, path)?;
-    }
+    crate::phone::trash_delete_many(node, paths)?;
     Ok(match paths.len() {
         1 => format!("{} is deleted for good.", paths[0]),
         count => format!("{count} files are deleted for good."),
@@ -496,4 +494,49 @@ fn run_on(node: &Node, action: TrashAction) -> Result<String, Failure> {
             format!("{}\n", set_traces(node, traces_from(&word)?)?)
         }
     })
+}
+
+#[cfg(test)]
+mod tests {
+    /// Emptying many files out of the trash seals one segment, not two per
+    /// file: a few hundred would push this device's chain past what a listing
+    /// walks. Sabotage: `trash_delete_many` calling `trash_delete` per path.
+    #[test]
+    fn purging_many_from_the_trash_writes_one_segment() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let home = dir.path().join("me");
+        let (node, _) = itsanas_node::Node::create(&home, "a passphrase", "camille").expect("node");
+        let paths: Vec<String> = (0..40).map(|n| format!("old/{n:02}.txt")).collect();
+        for path in &paths {
+            node.store.write_file(path, path.as_bytes()).expect("write");
+        }
+        node.store.flush_segment().expect("seal");
+        itsanas_store::trash::delete_many(
+            &node.store,
+            &node.vault,
+            &paths,
+            itsanas_store::now_unix(),
+        )
+        .expect("into the trash");
+        super::everything(&node).expect("the trash, read once");
+        let before = node.store.segments().expect("segments").len();
+
+        super::purge(&node, &paths).expect("purge");
+
+        assert_eq!(
+            node.store.segments().expect("segments").len(),
+            before + 1,
+            "each file purged sealed its own segments"
+        );
+        assert!(
+            super::everything(&node).expect("the trash").is_empty(),
+            "a purged file is still in the trash"
+        );
+        for path in &paths {
+            assert!(
+                node.store.tombstone(path).expect("read").is_some(),
+                "{path} was not deleted for good"
+            );
+        }
+    }
 }

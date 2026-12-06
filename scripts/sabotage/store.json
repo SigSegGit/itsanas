@@ -1,0 +1,19 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-store",
+    "--test",
+    "store",
+    "--",
+    "red_team_a_mass_delete"
+  ],
+  "defences": {
+    "a mass delete seals one segment for all its files": {
+      "file": "crates/itsanas-store/src/trash.rs",
+      "live": "        crate::deletion::trash_shared(store, path, now, rules.days)?;\n    }\n    store.flush_segment()?;",
+      "dead": "        crate::deletion::trash_shared(store, path, now, rules.days)?;\n        store.flush_segment()?;\n    }\n    store.flush_segment()?;"
+    }
+  }
+}

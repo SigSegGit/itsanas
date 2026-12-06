@@ -397,7 +397,7 @@ impl Vault {
         let root = root.as_ref().to_owned();
         std::fs::create_dir_all(&root).map_err(|error| StoreError::io(root.clone(), error))?;
 
-        let db = Database::create(root.join("vault.redb"))?;
+        let db = crate::database::open_db(&root.join("vault.redb"))?;
         let txn = db.begin_write()?;
         {
             let _ = txn.open_table(SEGMENTS)?;

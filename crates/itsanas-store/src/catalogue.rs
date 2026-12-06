@@ -291,17 +291,42 @@ pub fn chunks_for(store: &Store, vault: &Vault, path: &str) -> Result<Option<Vec
 ///
 /// When the store or the vault cannot be read or written.
 pub fn remove_known(store: &Store, vault: &Vault, path: &str) -> Result<bool> {
-    if store.stat(path)?.is_some() {
-        return store.remove_file(path);
+    Ok(remove_known_many(store, vault, [path])? == 1)
+}
+
+/// [`remove_known`] for many paths, the vault walked once for all of them and
+/// nothing sealed: the caller flushes once. A path named twice is deleted
+/// once. Answers how many were deleted.
+///
+/// # Errors
+///
+/// When the store or the vault cannot be read or written.
+pub fn remove_known_many<'a>(
+    store: &Store,
+    vault: &Vault,
+    paths: impl IntoIterator<Item = &'a str>,
+) -> Result<usize> {
+    let paths: std::collections::BTreeSet<&str> = paths.into_iter().collect();
+    // Removing one path writes an entry for that path only, so one walk
+    // answers for every other path of the batch.
+    let mut walked: Option<BTreeMap<String, Latest>> = None;
+    let mut removed = 0;
+    for path in paths {
+        if store.stat(path)?.is_some() {
+            removed += usize::from(store.remove_file(path)?);
+            continue;
+        }
+        if walked.is_none() {
+            walked = Some(walk_vault(store, vault, store.owner(), store.device_id())?.latest);
+        }
+        let Some(latest) = walked.as_ref().and_then(|from_log| from_log.get(path)) else {
+            continue;
+        };
+        if still_a_file(store, path, latest)?.is_some() {
+            removed += usize::from(store.remove_unheld(path, &latest.version)?);
+        }
     }
-    let from_log = walk_vault(store, vault, store.owner(), store.device_id())?.latest;
-    let Some(latest) = from_log.get(path) else {
-        return Ok(false);
-    };
-    if still_a_file(store, path, latest)?.is_none() {
-        return Ok(false);
-    }
-    store.remove_unheld(path, &latest.version)
+    Ok(removed)
 }
 
 /// One version of a file, as some device's log wrote it.

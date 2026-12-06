@@ -14,6 +14,7 @@ use itsanas_store::{ChunkerConfig, Store};
 mod budget;
 mod collection;
 mod corpus;
+mod deleting;
 mod durability;
 mod holdings;
 mod integrity;

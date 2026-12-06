@@ -409,7 +409,7 @@ impl Index {
         let started = std::time::Instant::now();
         let mut tries: u64 = 0;
         let db = loop {
-            match Database::create(path) {
+            match crate::database::open_db(path) {
                 Ok(db) => break db,
                 Err(redb::DatabaseError::DatabaseAlreadyOpen)
                     if started.elapsed() < LOCK_PATIENCE =>

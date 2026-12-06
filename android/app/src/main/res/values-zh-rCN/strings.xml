@@ -82,6 +82,7 @@
     <string name="rename_help">加入斜杠会将它移入文件夹，在所有设备上生效。</string>
     <string name="rename_confirm">重命名</string>
     <string name="files_freed">已释放 %1$d 个 · %2$d 个暂留在此，直到其他设备保存了它们</string>
+    <string name="deleting_n">正在删除 %1$d 个文件…</string>
     <string name="delete_title_many">删除 %1$d 个文件？</string>
     <string name="file_fetch">获取并打开</string>
     <string name="file_delete">删除</string>
