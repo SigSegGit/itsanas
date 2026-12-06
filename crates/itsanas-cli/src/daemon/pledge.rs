@@ -126,6 +126,9 @@ pub(super) struct Local {
     pub(super) carried: std::sync::Mutex<crate::carried::Carried>,
     /// Asked to stop, a portable copy is doing one more round first.
     pub(super) last_round: AtomicBool,
+    /// The machine is overloaded ([`super::strain`]): no audits, no repairs
+    /// and no new hosting, from the rounds or the listener.
+    pub(super) strained: AtomicBool,
 }
 
 impl Local {
@@ -157,6 +160,7 @@ pub(super) fn local(node: &Node) -> &'static Local {
             app_peers: std::sync::Mutex::new(crate::app_mode::AppPeers::default()),
             carried: std::sync::Mutex::new(crate::carried::Carried::default()),
             last_round: AtomicBool::new(false),
+            strained: AtomicBool::new(false),
         }))
     })
 }
@@ -211,8 +215,26 @@ pub(super) fn check_standing(node: &Node) {
 /// (Rodin, 2026-10-13). None either while the policy says answers only: an
 /// audit reads what is held and is not an offer, so it is still answered, with
 /// no refusal that could pass for one.
+/// No room either while the machine is overloaded: a new chunk to store is
+/// more of the disk it is short of.
 pub(super) fn disk_room(node: &Node) -> impl Fn() -> Option<u64> + Sync + use<> {
-    room_at(node.vault_dir(), &local(node).answers_only)
+    unless_strained(
+        &local(node).strained,
+        room_at(node.vault_dir(), &local(node).answers_only),
+    )
+}
+
+/// `room`, or none while `strained` is up.
+fn unless_strained(
+    strained: &'static AtomicBool,
+    room: impl Fn() -> Option<u64> + Sync,
+) -> impl Fn() -> Option<u64> + Sync {
+    move || {
+        if strained.load(Ordering::Relaxed) {
+            return Some(0);
+        }
+        room()
+    }
 }
 
 /// [`disk_room`], given the vault and the flag.
@@ -274,6 +296,9 @@ pub(super) fn hold_the_pledge(node: &Node) {
 }
 
 pub(super) fn take_on_hosting(node: &Node, peer: &str, client: &mut PeerClient) {
+    if local(node).strained.load(Ordering::Relaxed) {
+        return;
+    }
     let pledge = Pledge::bytes(keepable_pledge(node));
     let bound: (&dyn itsanas_net::Owners, &itsanas_store::Store) = (owners(node), &node.store);
     match session::host_for_bounded(&node.vault, client, pledge, Some(bound)) {
@@ -483,6 +508,21 @@ mod tests {
             Some(0),
             "chunks were still accepted into a vault whose disk dropped: they would land on \
              the system disk and vanish under the mount when it returns"
+        );
+    }
+
+    #[test]
+    fn red_team_an_overloaded_machine_takes_no_new_chunk_to_host() {
+        static STRAINED: AtomicBool = AtomicBool::new(false);
+        let room = unless_strained(&STRAINED, || Some(1 << 30));
+        assert_eq!(room(), Some(1 << 30));
+        STRAINED.store(true, Ordering::Relaxed);
+        assert_eq!(room(), Some(0), "an overloaded machine still offered room");
+        STRAINED.store(false, Ordering::Relaxed);
+        assert_eq!(
+            room(),
+            Some(1 << 30),
+            "the room did not come back with calm"
         );
     }
 }

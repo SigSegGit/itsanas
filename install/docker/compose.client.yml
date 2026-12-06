@@ -14,6 +14,9 @@ services:
       dockerfile: install/docker/Dockerfile.client
     image: itsanas-client:local
     restart: unless-stopped
+    # Time to finish the round and close the store. Docker's default, 10 s,
+    # kills it mid-round, and the next start repairs the whole database file.
+    stop_grace_period: 60s
     # The host's network: local discovery broadcasts on the LAN and UPnP
     # opens the box's port, neither of which crosses Docker's bridge.
     network_mode: host
