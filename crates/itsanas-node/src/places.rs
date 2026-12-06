@@ -176,6 +176,23 @@ impl Node {
             .collect())
     }
 
+    /// Every machine of the account whose last word is that it gives no
+    /// position: its choice is off, or was turned off. A machine never heard
+    /// from is not here.
+    ///
+    /// # Errors
+    ///
+    /// If the file or the roster cannot be read.
+    pub fn places_withheld(&self) -> Result<Vec<DeviceId>> {
+        let _one = WRITING.lock().unwrap_or_else(PoisonError::into_inner);
+        Ok(self
+            .known_places()?
+            .into_iter()
+            .filter(|(_, (row, _))| row.place.is_none())
+            .map(|(device, _)| device)
+            .collect())
+    }
+
     /// This machine's system says, at `now`, that it is at `place`. Returns
     /// whether that was news: nothing is written while the choice is off, over
     /// a position a person wrote, nor within [`SPACING`] of the last.

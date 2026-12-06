@@ -45,6 +45,8 @@ $nodeHome = Join-Path $env:USERPROFILE ".itsanas-$instance"
 $folder = Join-Path $env:USERPROFILE "ITSaNAS-$instance"
 $bin = Join-Path $env:LOCALAPPDATA 'Programs\itsanas\bin\itsanas.exe'
 $secretFile = Join-Path $env:LOCALAPPDATA "itsanas\passphrase-$instance.txt"
+# Left by a stop on purpose; the task's wrapper starts nothing while it is there.
+$stopFile = Join-Path $env:LOCALAPPDATA "itsanas\stopped-$instance"
 $taskName = "ITSaNAS-$instance"
 $hostName = $env:COMPUTERNAME.ToLower()
 
@@ -66,7 +68,7 @@ function Show-Status {
     Line (Test-Path -LiteralPath (Join-Path $nodeHome 'keystore.bin')) "account        essai, node in $nodeHome"
     $task = Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
     $running = ($null -ne $task -and $task.State -eq 'Running')
-    Line $running $(if ($running) { 'daemon         running' } else { "daemon         stopped -- Start-ScheduledTask $taskName" })
+    Line $running $(if ($running) { 'daemon         running' } else { "daemon         stopped -- Remove-Item $stopFile -ErrorAction SilentlyContinue; Start-ScheduledTask $taskName" })
     $others = @(Get-ChildItem -LiteralPath $folder -Filter 'bonjour-depuis-*.txt' -ErrorAction SilentlyContinue |
         ForEach-Object { $_.BaseName -replace '^bonjour-depuis-', '' } | Where-Object { $_ -ne $hostName })
     if ($others.Count -gt 0) { Line $true "other machines $($others.Count): $($others -join ', ')" }
@@ -98,6 +100,7 @@ if (-not (Test-Path -LiteralPath $provision)) {
 
 if ($Fresh -and (Test-Path -LiteralPath $nodeHome)) {
     Write-Host ""; Write-Host '==> Archiving the earlier test bed'
+    Set-Content -LiteralPath $stopFile -Value stopped -ErrorAction SilentlyContinue
     Stop-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
     $archive = Join-Path $env:USERPROFILE ("itsanas-archive-" + (Get-Date -Format 'yyyy-MM-dd-HHmmss'))
     New-Item -ItemType Directory -Path $archive | Out-Null

@@ -529,7 +529,7 @@
       <section class="card" id="st-places-card" aria-labelledby="st-h-places">
         <h2 id="st-h-places" tabindex="-1">Where my machines are</h2>
         <p class="help">Only the machines of your account can read a position. The last one is kept and no history. It travels when two of your machines sync, so a phone that is off or has no connection keeps the last one it gave.</p>
-        <ul id="st-places" class="devices"></ul>
+        <ul id="st-places" class="devices"><li>One moment&hellip;</li></ul>
         <div class="field" id="st-places-map">
           <span class="label">All of them on one map</span>
           <p class="help">A route through the positions of the last 24 hours, oldest first. It opens in Google Maps, which is then told all those points.</p>
@@ -538,7 +538,7 @@
         </div>
         <div class="field">
           <label for="st-places-choice">What this machine says of where it is</label>
-          <div class="controls"><select id="st-places-choice" aria-describedby="st-places-help">
+          <div class="controls"><select id="st-places-choice" aria-describedby="st-places-help" disabled>
             <option value="off">Nothing</option>
             <option value="approximate">Approximately: to about ten kilometres</option>
             <option value="exact">Its exact position</option>

@@ -12,11 +12,21 @@
     link.target = '_blank';
     return link;
   }
+  // A machine with no position says which of four cases it is.
+  const PLACE_SILENCE = {
+    waiting: N('no position yet: waiting for the first one'),
+    off: N('gives no position: its choice is off'),
+  };
+  function silence(machine) {
+    if (PLACE_SILENCE[machine.said]) { return t(PLACE_SILENCE[machine.said]); }
+    if (machine.said !== 'unheard') { return t('gives no position'); }
+    return machine.seen ? t('has said nothing of its position yet') : t('never heard from by this machine');
+  }
   function placeWords(machine) {
     const place = machine.place;
     const words = [machine.short + (machine.here ? ' \u00b7 ' + t('this machine') : '')];
     if (!place) {
-      words.push(t('gives no position'));
+      words.push(silence(machine));
     } else {
       words.push(place.lat.toFixed(5) + ', ' + place.lon.toFixed(5));
       words.push(place.typed ? t('written by hand')
@@ -65,7 +75,15 @@
     $('st-places-route-said').textContent = !route ? t('No machine gave a position in the last 24 hours.')
       : route.left ? t('Not on it, the oldest places: {count}.').replace('{count}', route.left) : '';
   }
+  // The choice stays disabled until this machine's state or its places have
+  // said what it is: before, the select showed its first option as the choice.
+  let choiceKnown = false;
+  function choiceLoaded() {
+    choiceKnown = true;
+    $('st-places-choice').disabled = false;
+  }
   function showPlaces(reply) {
+    choiceLoaded();
     $('st-places-choice').dataset.kept = reply.choice;
     showRoute(reply.route);
     $('st-places-choice').value = reply.choice;
@@ -95,7 +113,7 @@
     const done = busy(line);
     choice.disabled = true;
     let reply;
-    try { reply = form ? await api('POST', '/api/places', form) : await api('GET', '/api/places'); } catch (e) { done(); line.textContent = e.message; return; } finally { choice.disabled = false; }
+    try { reply = form ? await api('POST', '/api/places', form) : await api('GET', '/api/places'); } catch (e) { done(); line.textContent = e.message; return; } finally { choice.disabled = !choiceKnown; }
     done();
     showPlaces(reply);
     if (form && !line.textContent) { line.textContent = t('Saved.'); }
