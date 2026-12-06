@@ -126,6 +126,13 @@ impl<'txn> ShortQueue<'txn> {
         }
         Ok(())
     }
+
+    /// Take `key` off the queue: nothing names it any more. Allowed whether
+    /// armed or not.
+    pub(super) fn remove(&mut self, key: &[u8]) -> Result<()> {
+        self.table.remove(key)?;
+        Ok(())
+    }
 }
 
 /// Add `chunk` to the queue if it is live and not already queued.
@@ -140,7 +147,8 @@ pub(super) fn enqueue_in(
     now: u64,
 ) -> Result<()> {
     let key = chunk.as_bytes().as_slice();
-    if !short.armed || refs.get(key)?.is_none() {
+    // Zero references is a chunk on its way to collection: no copy is wanted.
+    if !short.armed || refs.get(key)?.is_none_or(|count| count.value() == 0) {
         return Ok(());
     }
     short.insert_new(key, now)
@@ -296,6 +304,35 @@ mod tests {
         assert_eq!(
             index.released_at(&chunk(2), &device(5)).expect("read"),
             Some(T0)
+        );
+    }
+
+    /// A chunk no file names any more is not worth a copy elsewhere: it leaves
+    /// the queue with its last reference, and a later trigger does not put it
+    /// back. Otherwise the push loop placed deleted content until the
+    /// collector came round.
+    #[test]
+    fn a_chunk_whose_last_reference_goes_leaves_the_queue() {
+        let (_dir, index) = index();
+        file(&index, "a", &[chunk(1), chunk(2)]);
+        file(&index, "b", &[chunk(2)]);
+        assert_eq!(queued(&index), vec![chunk(1), chunk(2)]);
+        let tombstone = crate::oplog::Tombstone {
+            version: crate::version::VersionVector::new(),
+            removed_unix: T0,
+            author: device(1),
+        };
+        index.remove_file("a", &tombstone).expect("remove");
+        assert_eq!(
+            queued(&index),
+            vec![chunk(2)],
+            "a chunk no file names is still queued for placement"
+        );
+        index.enqueue_short(&[chunk(1)], T0).expect("enqueue again");
+        assert_eq!(
+            queued(&index),
+            vec![chunk(2)],
+            "a chunk no file names was queued again"
         );
     }
 

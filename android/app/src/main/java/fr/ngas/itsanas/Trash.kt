@@ -48,6 +48,18 @@ object Trash {
         JSONObject(Native.trashPut(path, "0")).optString("became")
     }
 
+    /** Delete many in one call, as this phone's rules say; what each became, in order. */
+    suspend fun putMany(paths: List<String>): List<String> = withContext(Dispatchers.IO) {
+        val became = JSONObject(Native.trashPutMany(org.json.JSONArray(paths).toString()))
+            .optJSONArray("became") ?: org.json.JSONArray()
+        List(became.length()) { became.getString(it) }
+    }
+
+    /** Delete many files of the trash for good in one call. */
+    suspend fun deleteMany(paths: List<String>) = withContext(Dispatchers.IO) {
+        Native.trashDeleteMany(org.json.JSONArray(paths).toString())
+    }
+
     /** At once, from the record. */
     suspend fun recorded(context: Context): List<Row> = withContext(Dispatchers.IO) {
         parse(Native.trashRecord(Vault.home(context).absolutePath))
@@ -99,6 +111,8 @@ fun TrashDialog(onClose: () -> Unit, onChanged: suspend () -> Unit, complain: (S
     // What a delete for good would delete: one row, or the whole trash.
     var doomed by remember { mutableStateOf<List<Trash.Row>?>(null) }
     var proving by remember { mutableStateOf<(suspend () -> Unit)?>(null) }
+    // How many files a delete for good is taking, while it runs.
+    var deleting by remember { mutableStateOf(0) }
 
     suspend fun reload() {
         rows = Trash.recorded(context)
@@ -125,6 +139,7 @@ fun TrashDialog(onClose: () -> Unit, onChanged: suspend () -> Unit, complain: (S
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(stringResource(R.string.trash_rules_where), style = MaterialTheme.typography.labelSmall)
+                if (deleting > 0) Text(stringResource(R.string.deleting_n, deleting), Modifier.testTag("trash-deleting"))
                 if (rows?.isEmpty() == true) Text(stringResource(R.string.trash_empty))
                 val forGood = rows.orEmpty().filter { it.daysLeft != null }
                 if (forGood.isNotEmpty()) {
@@ -201,7 +216,14 @@ fun TrashDialog(onClose: () -> Unit, onChanged: suspend () -> Unit, complain: (S
     // phone's own check when they ask that, once for the whole selection.
     fun deleteForGood(chosen: List<Trash.Row>) {
         val action: suspend () -> Unit = {
-            act { withContext(Dispatchers.IO) { chosen.forEach { Native.trashDelete(it.path) } } }
+            act {
+                deleting = chosen.size
+                try {
+                    Trash.deleteMany(chosen.map { it.path })
+                } finally {
+                    deleting = 0
+                }
+            }
         }
         if (Trash.rules.askAuth) proving = action else scope.launch { action() }
     }

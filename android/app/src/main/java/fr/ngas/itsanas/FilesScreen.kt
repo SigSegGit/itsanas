@@ -63,6 +63,8 @@ internal fun Files(shared: List<Uri>, onSettings: () -> Unit, complain: (String)
     var level by remember { mutableStateOf(Level("", emptyList(), emptyList())) }
     var status by remember { mutableStateOf<Status?>(null) }
     var busy by remember { mutableStateOf(false) }
+    // How many files a delete is taking, while it runs.
+    var deleting by remember { mutableStateOf(0) }
     // The files a delete asks about: one from its row, or every chosen one.
     var confirmDelete by remember { mutableStateOf(emptyList<Known>()) }
     var renaming by remember { mutableStateOf<Known?>(null) }
@@ -291,6 +293,12 @@ internal fun Files(shared: List<Uri>, onSettings: () -> Unit, complain: (String)
             if (busy) {
                 LinearProgressIndicator(Modifier.fillMaxWidth().padding(8.dp))
             }
+            if (deleting > 0) {
+                Text(
+                    stringResource(R.string.deleting_n, deleting),
+                    Modifier.padding(horizontal = 16.dp).testTag("deleting"),
+                )
+            }
 
             if (level.at.isNotEmpty()) {
                 Row(
@@ -507,8 +515,13 @@ internal fun Files(shared: List<Uri>, onSettings: () -> Unit, complain: (String)
                     confirmDelete = emptyList()
                     scope.launch {
                         try {
-                            // Every file goes, then one word if any waits.
-                            val became = doomed.map { Trash.put(it.path) }
+                            // Every file goes in one call, then one word if any waits.
+                            deleting = doomed.size
+                            val became = try {
+                                Trash.putMany(doomed.map { it.path })
+                            } finally {
+                                deleting = 0
+                            }
                             chosen = chosen - doomed.map { it.path }.toSet()
                             if ("waiting" in became) complain(trashContext.getString(R.string.delete_waiting))
                             refresh()

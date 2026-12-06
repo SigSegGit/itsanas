@@ -410,6 +410,8 @@ impl Index {
             }
 
             if updated == 0 {
+                // No file names it: a copy elsewhere is wanted no more.
+                short.remove(key)?;
                 unreferenced.insert(key, timestamp)?;
                 dropped.push(ChunkId::from_bytes(*chunk));
             } else {

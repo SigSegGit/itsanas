@@ -63,8 +63,8 @@ use std::sync::{Arc, Mutex};
 use folder::{folder_import, folder_wanted};
 use itsanas_cli::phone::{
     bring_back, get_file, list_at, network_in, open_into, passphrase_rule, put_file, rename,
-    status_of, sync_node, trash_delete, trash_keep, trash_list, trash_put, use_coordinator,
-    versions_of,
+    status_of, sync_node, trash_delete, trash_delete_many, trash_keep, trash_list, trash_put,
+    trash_put_many, use_coordinator, versions_of,
 };
 use itsanas_cli::shell::{Answer, Failure, Network, check_words};
 #[cfg(test)]
@@ -634,6 +634,41 @@ pub extern "system" fn Java_fr_ngas_itsanas_Native_trashPut(
             .parse()
             .map_err(|_| Failure::Usage("the days are a whole number".to_owned()))?;
         with_node(|node| trash_put(node, &path, days))
+    })
+}
+
+/// Paths sent as a JSON array of strings.
+fn paths_of(json: &str) -> Result<Vec<String>, Failure> {
+    serde_json::from_str(json)
+        .map_err(|_| Failure::Usage("the paths are a JSON list of strings".to_owned()))
+}
+
+/// Delete many files at once, by this machine's rules, one segment for all:
+/// `{"became": [word, ...]}` in the order sent.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_ngas_itsanas_Native_trashPutMany(
+    mut env: JNIEnv,
+    _class: JClass,
+    paths: JString,
+) -> jstring {
+    let paths = text(&mut env, &paths, "the paths");
+    answer(&mut env, move || {
+        let paths = paths_of(&paths?)?;
+        with_node(|node| trash_put_many(node, &paths))
+    })
+}
+
+/// Delete many files of the trash for good at once, one segment for all.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_ngas_itsanas_Native_trashDeleteMany(
+    mut env: JNIEnv,
+    _class: JClass,
+    paths: JString,
+) -> jstring {
+    let paths = text(&mut env, &paths, "the paths");
+    answer(&mut env, move || {
+        let paths = paths_of(&paths?)?;
+        with_node(|node| trash_delete_many(node, &paths))
     })
 }
 

@@ -19,13 +19,13 @@
     },
     "delete: an unknown path gets a tombstone": {
       "file": "crates/itsanas-store/src/catalogue.rs",
-      "live": "    let Some(latest) = from_log.get(path) else {\n        return Ok(false);\n    };\n    if still_a_file(store, path, latest)?.is_none() {",
-      "dead": "    let Some(latest) = from_log.get(path) else {\n        return store.remove_unheld(path, &VersionVector::new());\n    };\n    if still_a_file(store, path, latest)?.is_none() {"
+      "live": "        let Some(latest) = walked.as_ref().and_then(|from_log| from_log.get(path)) else {\n            continue;\n        };",
+      "dead": "        let Some(latest) = walked.as_ref().and_then(|from_log| from_log.get(path)) else {\n            removed += usize::from(store.remove_unheld(path, &VersionVector::new())?);\n            continue;\n        };"
     },
     "delete: only what is held": {
       "file": "crates/itsanas-store/src/catalogue.rs",
-      "live": "    store.remove_unheld(path, &latest.version)\n",
-      "dead": "    let _ = latest;\n    Ok(false)\n"
+      "live": "            removed += usize::from(store.remove_unheld(path, &latest.version)?);\n",
+      "dead": "            let _ = latest;\n"
     },
     "delete: a concurrent delete hides the edit": {
       "file": "crates/itsanas-store/src/catalogue.rs",

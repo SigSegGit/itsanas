@@ -121,6 +121,12 @@ object Native {
 
     external fun trashDelete(path: String): String
 
+    /** Delete many at once, one segment for all; [pathsJson] is a JSON list: `{"became":[word,...]}`. */
+    external fun trashPutMany(pathsJson: String): String
+
+    /** Delete many files of the trash for good at once; [pathsJson] is a JSON list. */
+    external fun trashDeleteMany(pathsJson: String): String
+
     /** Which files of the chosen folder to copy: `{"wanted":[...]}`. */
     external fun folderWanted(listing: String): String
     /**
