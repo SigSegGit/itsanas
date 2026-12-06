@@ -8,11 +8,13 @@
 //!
 //! After each full round the daemon reads what the kernel says of the whole
 //! machine (`/proc/pressure/io`, `/proc/loadavg`: host-wide, even inside a
-//! container) and how long the round took. Strained, the wait before the next
+//! container) and how long the round took; a slow round counts only when the
+//! kernel says the machine is busy too. Strained, the wait before the next
 //! scheduled round doubles, up to an hour, and the round leaves out what reads
 //! the disk for others: audits and repairs, the deep re-hash, and new hosting.
 //! The machine's own new files still go out. Calm again, all of it comes back
-//! at once. Still at the cap after [`GIVE_UP_AFTER`] rounds, the daemon stops
+//! at once; neither calm nor strained for [`EASE_AFTER`] rounds, the wait
+//! comes down one step. Still at the cap after [`GIVE_UP_AFTER`] rounds, the daemon stops
 //! the way Ctrl-C stops it, so the store needs no repair, and asks its service
 //! manager for a fresh start; the level is kept in the home, so that start
 //! begins backed off.
@@ -44,6 +46,9 @@ const FILE: &str = "strain";
 const IO_STRAINED: f32 = 25.0;
 const IO_CALM: f32 = 10.0;
 
+/// Rounds neither strained nor calm after which the level comes down one.
+pub(super) const EASE_AFTER: u8 = 3;
+
 /// What one look at the machine found.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) struct Sample {
@@ -59,18 +64,21 @@ pub(super) struct Sample {
 }
 
 impl Sample {
+    /// A slow round alone is no overload: a first upload over a slow link, or
+    /// a peer that never answers, makes it long on an idle machine. It counts
+    /// only when the kernel says the machine is busy too; where the kernel
+    /// says nothing (Windows, macOS), it never does.
     fn strained(&self, interval: Duration) -> bool {
         self.io_some_avg10.is_some_and(|io| io >= IO_STRAINED)
             || self
                 .load1
                 .is_some_and(|load| load > 2.0 * cores(self.cores))
-            || self.round_took > interval
+            || (self.round_took > interval && !self.calm())
     }
 
-    fn calm(&self, interval: Duration) -> bool {
+    fn calm(&self) -> bool {
         self.io_some_avg10.is_none_or(|io| io < IO_CALM)
             && self.load1.is_none_or(|load| load < cores(self.cores))
-            && self.round_took < interval / 2
     }
 
     /// The first reason it is strained, for the line that says so.
@@ -99,6 +107,8 @@ fn cores(count: usize) -> f32 {
 pub(super) struct Strain {
     level: u8,
     at_cap: u8,
+    /// Rounds in a row neither strained nor calm.
+    between: u8,
 }
 
 impl Strain {
@@ -111,8 +121,16 @@ impl Strain {
                 self.at_cap = self.at_cap.saturating_add(1);
             }
             self.level = (self.level + 1).min(CAP);
-        } else if sample.calm(interval) {
+            self.between = 0;
+        } else if sample.calm() {
             *self = Self::default();
+        } else if self.holding() {
+            self.between += 1;
+            if self.between >= EASE_AFTER {
+                self.level -= 1;
+                self.at_cap = 0;
+                self.between = 0;
+            }
         }
         match (was, self.holding()) {
             (false, true) => Some(format!(
@@ -148,7 +166,7 @@ impl Strain {
             .unwrap_or(0);
         Self {
             level: level.min(CAP),
-            at_cap: 0,
+            ..Self::default()
         }
     }
 
@@ -222,6 +240,25 @@ pub(super) fn first_deep(device: &itsanas_crypto::DeviceId, every: Duration) -> 
     Duration::from_secs(u64::from(u16::from_be_bytes([high, low])) % every.as_secs().max(1))
 }
 
+/// Whether a deep re-hash runs now, and when the next one is due. One left
+/// out while overloaded moves to this machine's own point after now
+/// (`offset`, from [`first_deep`]): machines that ease together would
+/// otherwise all re-hash on the same pass, the storm that strained them.
+fn deep_plan(
+    due_at: Instant,
+    now: Instant,
+    (paused, holding): (bool, bool),
+    offset: Duration,
+) -> (bool, Instant) {
+    if paused || now < due_at {
+        (false, due_at)
+    } else if holding {
+        (false, now + offset)
+    } else {
+        (true, now + DEEP_SCAN_EVERY)
+    }
+}
+
 /// What the loop keeps of the machine's strain.
 #[derive(Debug)]
 pub(super) struct Watch {
@@ -232,6 +269,8 @@ pub(super) struct Watch {
     started: Instant,
     /// When the next deep re-hash is due.
     next_deep: Instant,
+    /// This machine's point of the hour for a deep re-hash.
+    deep_offset: Duration,
     /// This machine's files changed since the last full round.
     own_change: bool,
 }
@@ -254,13 +293,15 @@ impl Watch {
             .strained
             .store(strain.holding(), Ordering::Relaxed);
         let started = Instant::now();
+        let deep_offset = first_deep(&node.store.device_id(), DEEP_SCAN_EVERY);
         Self {
             strain,
             on,
             started,
             // Not at once: machines started together would re-hash together,
             // at boot and then every hour.
-            next_deep: started + first_deep(&node.store.device_id(), DEEP_SCAN_EVERY),
+            next_deep: started + deep_offset,
+            deep_offset,
             own_change: false,
         }
     }
@@ -268,11 +309,13 @@ impl Watch {
     /// Whether this pass re-hashes every file. Not while paused, and not
     /// while overloaded: it reads every file.
     pub(super) fn deep_due(&mut self, paused: bool) -> bool {
-        let now = Instant::now();
-        let due = !paused && !self.strain.holding() && now >= self.next_deep;
-        if due {
-            self.next_deep = now + DEEP_SCAN_EVERY;
-        }
+        let (due, next) = deep_plan(
+            self.next_deep,
+            Instant::now(),
+            (paused, self.strain.holding()),
+            self.deep_offset,
+        );
+        self.next_deep = next;
         due
     }
 
@@ -388,20 +431,101 @@ mod tests {
     }
 
     #[test]
-    fn a_load_twice_the_cores_or_a_round_longer_than_the_interval_strains_too() {
+    fn a_load_twice_the_cores_or_a_slow_round_on_a_busy_machine_strains_too() {
         let mut by_load = Strain::default();
         let line = by_load.after_round(&sample(0.0, 9.0), FIVE_MIN).unwrap();
         assert!(line.contains("load 9.0 on 4 cores"), "{line}");
 
         let mut by_round = Strain::default();
-        let slow = Sample {
+        let slow_and_busy = Sample {
+            round_took: Duration::from_secs(400),
+            ..sample(15.0, 1.0)
+        };
+        let line = by_round.after_round(&slow_and_busy, FIVE_MIN).unwrap();
+        assert!(line.contains("a round took 400 s"), "{line}");
+    }
+
+    #[test]
+    fn red_team_a_slow_round_on_an_idle_machine_is_no_overload() {
+        // A first upload over a slow link, or peers that never answer: every
+        // round outlasts the interval while the disk and processors idle.
+        let idle_slow = Sample {
+            round_took: Duration::from_secs(290),
+            ..sample(1.0, 0.5)
+        };
+        let no_kernel_slow = Sample {
             io_some_avg10: None,
             load1: None,
             cores: 4,
-            round_took: Duration::from_secs(400),
+            round_took: Duration::from_secs(290),
         };
-        let line = by_round.after_round(&slow, FIVE_MIN).unwrap();
-        assert!(line.contains("a round took 400 s"), "{line}");
+        let interval = Duration::from_secs(60);
+        for slow in [idle_slow, no_kernel_slow] {
+            let mut strain = Strain::default();
+            for _ in 0..usize::from(CAP + GIVE_UP_AFTER) + 2 {
+                assert_eq!(strain.after_round(&slow, interval), None);
+            }
+            assert!(!strain.holding(), "{slow:?}");
+            assert!(!strain.gives_up(), "{slow:?}");
+        }
+    }
+
+    #[test]
+    fn red_team_a_machine_neither_strained_nor_calm_comes_down_step_by_step() {
+        let mut strain = Strain::default();
+        for _ in 0..CAP {
+            strain.after_round(&sample(70.0, 1.0), FIVE_MIN);
+        }
+        assert_eq!(strain.stretch(FIVE_MIN), LONGEST);
+        // io pressure 15%: under the strained mark, over the calm one.
+        for _ in 0..EASE_AFTER - 1 {
+            strain.after_round(&sample(15.0, 1.0), FIVE_MIN);
+        }
+        assert_eq!(strain.stretch(FIVE_MIN), LONGEST);
+        strain.after_round(&sample(15.0, 1.0), FIVE_MIN);
+        assert_eq!(strain.stretch(FIVE_MIN), 8 * FIVE_MIN);
+        for _ in 0..3 * EASE_AFTER {
+            strain.after_round(&sample(15.0, 1.0), FIVE_MIN);
+        }
+        assert!(!strain.holding());
+        // A strained round in between starts the count again.
+        strain.after_round(&sample(70.0, 1.0), FIVE_MIN);
+        strain.after_round(&sample(15.0, 1.0), FIVE_MIN);
+        strain.after_round(&sample(70.0, 1.0), FIVE_MIN);
+        for _ in 0..EASE_AFTER - 1 {
+            strain.after_round(&sample(15.0, 1.0), FIVE_MIN);
+        }
+        assert_eq!(strain.stretch(FIVE_MIN), 4 * FIVE_MIN);
+    }
+
+    #[test]
+    fn red_team_a_deep_re_hash_left_out_while_overloaded_does_not_run_in_step() {
+        let hour = DEEP_SCAN_EVERY;
+        let due_at = Instant::now();
+        let eased = due_at + Duration::from_secs(1);
+        let offsets = [17u8, 200].map(|byte| first_deep(&super::super::tests::id(byte), hour));
+        assert_ne!(offsets[0], offsets[1]);
+
+        let next = offsets.map(|offset| {
+            let (due, next) = deep_plan(due_at, due_at, (false, true), offset);
+            assert!(!due, "not while overloaded");
+            next
+        });
+        assert_ne!(next[0], next[1], "each machine to its own point");
+        // Eased one second later, neither re-hashes on that pass unless its
+        // own point has come; each does when it has.
+        for (offset, at) in offsets.iter().zip(next) {
+            let (due, _) = deep_plan(at, eased, (false, false), *offset);
+            assert_eq!(due, eased >= at);
+            let (due, then) = deep_plan(at, at.max(eased), (false, false), *offset);
+            assert!(due);
+            assert_eq!(then, at.max(eased) + hour);
+        }
+        // Paused, nothing moves.
+        assert_eq!(
+            deep_plan(due_at, eased, (true, false), offsets[0]),
+            (false, due_at)
+        );
     }
 
     #[test]

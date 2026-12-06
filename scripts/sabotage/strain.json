@@ -39,6 +39,21 @@
       "file": "crates/itsanas-cli/src/daemon/strain.rs",
       "live": "            level: level.min(CAP),",
       "dead": "            level: level.min(0),"
+    },
+    "a slow round on an idle machine is no overload": {
+      "file": "crates/itsanas-cli/src/daemon/strain.rs",
+      "live": "            || (self.round_took > interval && !self.calm())",
+      "dead": "            || self.round_took > interval"
+    },
+    "a machine neither strained nor calm comes down step by step": {
+      "file": "crates/itsanas-cli/src/daemon/strain.rs",
+      "live": "            if self.between >= EASE_AFTER {",
+      "dead": "            if false && self.between >= EASE_AFTER {"
+    },
+    "a deep re-hash left out while overloaded moves to the machine's own point": {
+      "file": "crates/itsanas-cli/src/daemon/strain.rs",
+      "live": "        (false, now + offset)",
+      "dead": "        (false, due_at)"
     }
   }
 }
