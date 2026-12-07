@@ -1,0 +1,24 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-release",
+    "--test",
+    "release",
+    "--",
+    "red_team_an_unattended_release"
+  ],
+  "defences": {
+    "unattended: keygen never takes the variable": {
+      "file": "crates/itsanas-release/src/main.rs",
+      "live": "    rpassword::prompt_password(prompt)\n",
+      "dead": "    std::env::var(PASSPHRASE_VAR)\n        .ok()\n        .map_or_else(|| rpassword::prompt_password(prompt), Ok)\n"
+    },
+    "unattended: sign reads the variable": {
+      "file": "crates/itsanas-release/src/main.rs",
+      "live": "Ok(value) if !value.is_empty() => Ok(Zeroizing::new(value)),",
+      "dead": "Ok(value) if value.is_empty() => Ok(Zeroizing::new(value)),"
+    }
+  }
+}

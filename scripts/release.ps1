@@ -31,6 +31,12 @@
 #>
 param(
     [int] $Pr = 0,
+    # Ask nothing at the end: the passphrase comes as -Passphrase (a
+    # SecureString) or in $env:ITSANAS_RELEASE_PASSPHRASE, is checked against
+    # the key before anything is tagged, and leaves the environment at once
+    # (sign-release.ps1 -Unattended).
+    [switch] $Unattended,
+    [securestring] $Passphrase,
     [string] $Repo = $(if ($env:ITSANAS_REPO) { $env:ITSANAS_REPO } else { 'SigSegGit/itsanas' })
 )
 
@@ -67,6 +73,21 @@ if (-not (Get-Command gh -ErrorAction SilentlyContinue)) {
 if (git status --porcelain) {
     git status --short
     Stop-Plain "uncommitted changes in $(Get-Location): commit or stash them first"
+}
+
+if ($Unattended -and -not $Passphrase -and $env:ITSANAS_RELEASE_PASSPHRASE) {
+    $Passphrase = ConvertTo-SecureString $env:ITSANAS_RELEASE_PASSPHRASE -AsPlainText -Force
+}
+# Out of the environment before anything starts: cargo, gh and every build
+# script would inherit it.
+Remove-Item Env:ITSANAS_RELEASE_PASSPHRASE -ErrorAction SilentlyContinue
+if ($Unattended) {
+    if (-not $Passphrase) { Stop-Plain 'unattended, but no passphrase was given: nothing was tagged' }
+    # Checked first: a wrong passphrase found after the 20-minute build would
+    # leave a tagged, unsigned draft and nobody awake to type it.
+    Say 'Unattended: checking the passphrase opens the release key'
+    & (Join-Path $PSScriptRoot 'sign-release.ps1') -CheckKeyOnly -Passphrase $Passphrase -Repo $Repo
+    if ($LASTEXITCODE -ne 0) { Stop-Plain 'the passphrase does not open the release key: nothing was tagged' }
 }
 
 if ($Pr -gt 0) {
@@ -141,4 +162,4 @@ Invoke-Checked "the Release workflow failed: gh run view $run -R $Repo --log-fai
 
 Say "Signing and publishing $tag"
 [console]::Beep(880, 300); [console]::Beep(1320, 300)
-& (Join-Path $PSScriptRoot 'sign-release.ps1') -Tag $tag -Repo $Repo
+& (Join-Path $PSScriptRoot 'sign-release.ps1') -Tag $tag -Repo $Repo -Unattended:$Unattended -Passphrase $Passphrase

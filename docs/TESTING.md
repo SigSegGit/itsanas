@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-07 — 1991 test functions across 49 binaries, 22 of them
-`#[ignore]`d, plus 2 doctests. 833 are red-team tests.**
+**Last updated: 2026-12-07 — 1992 test functions across 49 binaries, 22 of them
+`#[ignore]`d, plus 2 doctests. 834 are red-team tests.**
 
-**1875 of the 1991 tests have an entry of their own on this page** — an *entry*,
+**1876 of the 1992 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -200,7 +200,7 @@ guarantee and is not one.
 | `itsanas-cli` route (`tests/route.rs`) | 3 (3 `#[ignore]`d) |
 | `itsanas-cli` idle (`tests/idle.rs`) | 1 |
 | `itsanas-cli` setup (`tests/setup.rs`) | 1 (1 `#[ignore]`d) |
-| `itsanas-release` release (`tests/release.rs`) | 18 |
+| `itsanas-release` release (`tests/release.rs`) | 19 |
 | `itsanas-testkit` unit | 8 |
 
 These counts are mechanical — regenerate them with
@@ -228,7 +228,7 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
 | `peers-sync` | two nodes over sockets, logs and convergence | 63 |
 | `local-store` | the index, packs, folders, the virtual drive, crash | 90 |
-| `local-control` | setup, secrets, the control socket, the daemon, updates | 284 |
+| `local-control` | setup, secrets, the control socket, the daemon, updates | 285 |
 
 Every automated test in ITSaNAS is listed here with the property it establishes.
 The rule this project holds itself to: **if you cannot state in one sentence
@@ -3897,7 +3897,7 @@ the `slow-tests` CI job runs it in release.
 
 ---
 
-# `itsanas-release` — signed release manifests (18)
+# `itsanas-release` — signed release manifests (19)
 
 `crates/itsanas-release` (`tests/release.rs`): the manifest (`itsanas-release 1`,
 one `file` line per target with size, BLAKE3 and SHA-256), its Ed25519
@@ -3919,6 +3919,7 @@ holds Nicolas's public key since 2026-10-07.
 | **`red_team_an_older_or_equal_version_is_refused_as_a_downgrade`** | A genuinely signed but older or equal release is refused, so an attacker cannot replay an old vulnerable binary; Sabotaged (<= turned into <; version fields reordered): red. |
 | **`red_team_a_file_whose_size_or_hashes_do_not_match_is_refused`** | A downloaded binary whose size, BLAKE3 or SHA-256 differs from the signed manifest is refused, not installed; Sabotaged (BLAKE3 check off; SHA-256 check off): red. |
 | **`red_team_a_truncated_download_is_refused`** | A download cut short is refused before install, so a flaky network never leaves a half binary in place; Sabotaged (size check accepts smaller files): red. |
+| **`red_team_an_unattended_release_opens_the_key_but_never_makes_one`** | The release tool run with no terminal (no console on Windows, its own session on Linux): with the right passphrase in `ITSANAS_RELEASE_PASSPHRASE`, `check-key` opens the key file (and stops only because the test key is not the pinned one); a wrong one opens nothing; `keygen` with the variable set makes no key. Sabotaged (`keygen` reading the variable; `sign` ignoring it): red. |
 | **`red_team_the_key_file_with_a_wrong_passphrase_is_refused`** | A stolen key file without the passphrase (or a tampered one) signs nothing and fails in one plain line; Sabotaged (unlock failure falls back to a zero key): red. |
 | **`red_team_with_no_release_key_pinned_every_manifest_is_refused`** | A build with no release key pinned refuses every manifest with "no release key pinned yet" instead of a misleading forgery error; Sabotaged (None yields an empty trust): red. |
 | `the_release_key_is_pinned_until_nicolas_changes_it_on_purpose` | RELEASE_KEY's value is pinned against the hex keygen printed, and is a valid Ed25519 key, so changing the key every node trusts is a visible decision in a diff and a typo cannot make every node refuse every release; Sabotaged (one byte changed): red. |

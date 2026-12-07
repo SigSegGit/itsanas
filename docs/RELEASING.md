@@ -70,6 +70,14 @@ the only questions come at the end, after a beep. The steps by hand:
 It needs `gh` logged in (`gh auth login`) and Rust (it builds the signing tool
 from the checkout, so the code that touches the key is the reviewed code).
 
+**Unattended.** `release.ps1 -Unattended` asks nothing: the passphrase is
+read from `ITSANAS_RELEASE_PASSPHRASE`, typed hidden into that PowerShell
+window only (never into a profile or a file), and checked against the key file with `itsanas-release check-key`
+before anything is tagged. `sign-release.ps1 -Unattended` then signs and
+publishes without the question. `keygen` never reads the variable, and an
+unattended run with no key file stops: a key is made by hand. Close the
+window afterwards; the variable goes with it.
+
 5. Last, `sign-release.ps1` runs `scripts\mirror-release.ps1`, which copies
    the published release to the **mirror**: `releases/` on the official
    coordinator's host, over HTTPS, for networks that cannot reach GitHub.
