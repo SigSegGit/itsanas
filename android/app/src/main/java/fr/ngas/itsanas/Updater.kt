@@ -42,6 +42,8 @@ object Updater {
     /** A newer release the signed manifest offers. */
     data class Offer(
         val version: String,
+        /** The APK's file in the release, as the signed manifest names it. */
+        val name: String,
         val size: Long,
         val manifest: String,
         val signature: String,
@@ -69,7 +71,7 @@ object Updater {
             return@withContext if (!answer.getBoolean("update")) {
                 null
             } else {
-                Offer(answer.getString("version"), answer.getLong("size"), manifest, signature, source)
+                Offer(answer.getString("version"), answer.getString("name"), answer.getLong("size"), manifest, signature, source)
             }
         }
         throw failure ?: java.io.IOException("no release source")
@@ -114,7 +116,7 @@ object Updater {
             val order = listOf(offer.source) + SOURCES.filter { it != offer.source }
             val checked = order.any { source ->
                 try {
-                    file.writeBytes(fetch("$source/itsanas-android-apk"))
+                    file.writeBytes(fetch("$source/${offer.name}"))
                     // Throws unless this is byte for byte the APK the signature names.
                     Native.checkApk(offer.manifest, offer.signature, file.path)
                     true

@@ -11,14 +11,16 @@ A prototype: keep another copy of anything you put in it (below).
 
 | Your device | What to do |
 |---|---|
-| **Android phone** | On the **[latest release](https://github.com/SigSegGit/itsanas/releases/latest)**, under Assets, tap the file ending in **`-Android.apk`** (`ITSaNAS-0.1.27-Android.apk`, say), then see the three steps below. |
-| **Windows PC** | On the **[latest release](https://github.com/SigSegGit/itsanas/releases/latest)**, download the file ending in **`-Windows-Setup.exe`** and open it. If Windows says it protected your PC: **More info**, then **Run anyway**. |
+| **Android phone** | Open the **[latest release](https://github.com/SigSegGit/itsanas/releases/latest)** and tap the **Android** link at the top (`ITSaNAS-<version>-Android.apk`), then see the three steps below. |
+| **Windows PC** | Open the **[latest release](https://github.com/SigSegGit/itsanas/releases/latest)**, click the **Windows** link at the top (`ITSaNAS-<version>-Windows-Setup.exe`) and open it. If Windows says it protected your PC: **More info**, then **Run anyway**. |
 | **Mac** | Open **Terminal** (Applications, Utilities) and paste: `curl -fsSL https://raw.githubusercontent.com/SigSegGit/itsanas/main/install/get.sh \| sh` |
 | **Linux** | In a terminal: `curl -fsSL https://raw.githubusercontent.com/SigSegGit/itsanas/main/install/get.sh \| sh` |
 | **iPhone** | Not downloadable yet: it is built on a Mac ([docs/IOS.md](docs/IOS.md)). |
 
-Each one ends on the setup page, which asks the rest. The other files of a
-release are for the automatic updates of machines already installed.
+Each one ends on the setup page, which asks the rest. Every file of a release
+is named `ITSaNAS-<version>-<platform>`; the others are for the installers and
+the automatic updates. A machine on 0.1.26 or older is installed once more the
+same way, over the old version.
 
 **Android, the three steps.** (1) When the download ends, open it from the
 notification, or from the **Files** app, **Downloads**. If the phone offers a
@@ -63,7 +65,7 @@ reboots — and your data stays in sync.
 > Joining is by invitation from an existing member, also tested between two
 > machines through a real coordinator.
 >
-> 1996 tests, 835 of them red-team — a red-team test **passes when the attack
+> 1998 tests, 835 of them red-team — a red-team test **passes when the attack
 > fails**. See [docs/TESTING.md](docs/TESTING.md), which lists every one of them
 > with the property it establishes.
 >

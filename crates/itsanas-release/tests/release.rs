@@ -5,8 +5,8 @@ use std::fs;
 use std::path::PathBuf;
 
 use itsanas_release::{
-    ANDROID_TARGET, FileEntry, Manifest, RELEASE_KEY, ReleaseError, ReleaseKey, Trust, Version,
-    android_update, check_draft, verify_release, verify_signed,
+    ANDROID_TARGET, FileEntry, Manifest, RELEASE_KEY, ReleaseError, ReleaseKey, TARGETS, Trust,
+    Version, android_update, check_draft, release_file_name, verify_release, verify_signed,
 };
 
 /// A temporary directory removed on drop, so no test leaves files behind.
@@ -337,6 +337,9 @@ fn a_next_key_named_by_a_signed_manifest_is_trusted_by_learn() {
 
     let mut later = r.manifest.clone();
     later.version = v("0.3.0");
+    for file in &mut later.files {
+        file.name = release_file_name(later.version, &file.target);
+    }
     let later_text = later.to_text();
     let (_, later_sig) = new.sign_manifest(later_text.as_bytes()).unwrap();
     assert_eq!(
@@ -397,7 +400,7 @@ fn red_team_a_draft_whose_manifest_version_is_not_the_tag_is_not_signable() {
 fn a_manifest_names_only_files_derived_from_their_target() {
     let r = release("0.2.0");
     let text = String::from_utf8(r.text.clone()).unwrap();
-    let evil = text.replace("itsanas-x86_64-unknown-linux-gnu ", "../../.profile ");
+    let evil = text.replace("ITSaNAS-0.2.0-Linux-x64 ", "../../.profile ");
     assert!(
         matches!(Manifest::parse(&evil), Err(ReleaseError::Damaged(_))),
         "a manifest could name the file it is saved as: a signed release could write anywhere on a tester's disk"
@@ -436,7 +439,7 @@ fn android_release(version: &str, key: &ReleaseKey) -> (Scratch, Vec<u8>, String
     )
     .unwrap();
     fs::write(
-        dir.0.join("itsanas-android-apk"),
+        dir.0.join(format!("ITSaNAS-{version}-Android.apk")),
         b"PK apk bytes".repeat(300),
     )
     .unwrap();
@@ -461,7 +464,7 @@ fn red_team_a_phone_installs_only_a_newer_signed_apk() {
         .expect("a good release")
         .expect("a newer release with an APK is offered");
     assert_eq!(offered.target, ANDROID_TARGET);
-    assert_eq!(offered.name, "itsanas-android-apk");
+    assert_eq!(offered.name, "ITSaNAS-0.1.14-Android.apk");
 
     assert_eq!(
         android_update(&text, &signature, &trust(&key), v("0.1.14")).unwrap(),
@@ -496,10 +499,7 @@ fn red_team_a_phone_installs_only_a_newer_signed_apk() {
     );
 }
 
-/// The APK's manifest entry parses on a node that predates it: a name
-/// `....apk` would have made every 0.1.13 node reject the manifest, and
-/// with it its own desktop update. Sabotage: name the file
-/// `itsanas-android.apk` in `from_dir` -- the manifest no longer parses.
+/// A desktop node reads a manifest that carries the APK, and finds both.
 #[test]
 fn red_team_the_apk_entry_does_not_break_an_older_node_reading_the_manifest() {
     let key = ReleaseKey::generate().unwrap();
@@ -535,15 +535,16 @@ fn red_team_a_newer_version_always_has_a_larger_android_code() {
     );
 }
 
-/// A manifest with every kind of line, as the first release with a key wrote
-/// it. The parser is strict on purpose, an unknown line being damage, so a
+/// A manifest with every kind of line, as 0.1.27 wrote it (the first with
+/// files named for a person, the one break Nicolas accepted on 2026-12-07:
+/// machines on 0.1.26 or older reinstall once). The parser is strict on purpose, an unknown line being damage, so a
 /// new kind of line in a manifest is an update that every older release
 /// refuses for ever: the member who opens the app once a month is never
 /// updated again (HANDOVER §8 18). A new platform is only another `file` line.
 const EVERY_LINE: &str = "itsanas-release 1
 version 0.1.22
-file x86_64-pc-windows-msvc itsanas-x86_64-pc-windows-msvc.exe 12 0101010101010101010101010101010101010101010101010101010101010101 0202020202020202020202020202020202020202020202020202020202020202
-file aarch64-unknown-linux-ohos itsanas-aarch64-unknown-linux-ohos 34 0303030303030303030303030303030303030303030303030303030303030303 0404040404040404040404040404040404040404040404040404040404040404
+file x86_64-pc-windows-msvc ITSaNAS-0.1.22-Windows-x64.exe 12 0101010101010101010101010101010101010101010101010101010101010101 0202020202020202020202020202020202020202020202020202020202020202
+file aarch64-unknown-linux-ohos ITSaNAS-0.1.22-aarch64-unknown-linux-ohos 34 0303030303030303030303030303030303030303030303030303030303030303 0404040404040404040404040404040404040404040404040404040404040404
 next-key 0505050505050505050505050505050505050505050505050505050505050505
 ";
 
@@ -560,7 +561,7 @@ fn red_team_every_older_release_still_reads_the_manifests_written_today() {
         version: v("9.9.9"),
         files: vec![FileEntry {
             target: ANDROID_TARGET.to_owned(),
-            name: format!("itsanas-{ANDROID_TARGET}"),
+            name: "ITSaNAS-9.9.9-Android.apk".to_owned(),
             size: 1,
             blake3: [6; 32],
             sha256: [7; 32],
@@ -641,4 +642,85 @@ fn red_team_an_unattended_release_opens_the_key_but_never_makes_one() {
     let keygen = release_tool(&["keygen", "--out", made.to_str().unwrap()], passphrase);
     assert!(!keygen.status.success(), "keygen ran with no terminal");
     assert!(!made.exists(), "keygen made a key from the environment");
+}
+
+/// Every file of a release says the program, the platform and the version,
+/// so a person on the release page cannot take one for another; the build's
+/// names are renamed, not copied, so no generic name is left to upload; and a
+/// manifest naming a file any other way (the old `itsanas-<target>`, or
+/// another version's name) is damage. Sabotage: copy instead of rename in
+/// `from_dir` -- red on the leftover; or drop `{version}` from
+/// `release_file_name` -- red on the names.
+#[test]
+fn a_release_file_says_the_program_the_platform_and_the_version() {
+    let dir = Scratch::new("names");
+    for target in TARGETS {
+        let exe = if target.contains("windows") {
+            ".exe"
+        } else {
+            ""
+        };
+        fs::write(dir.0.join(format!("itsanas-{target}{exe}")), target).unwrap();
+    }
+    fs::write(dir.0.join("ITSaNAS-0.1.27-Android.apk"), b"PK").unwrap();
+    let manifest = Manifest::from_dir(v("0.1.27"), &dir.0).expect("manifest");
+    let names: Vec<&str> = manifest.files.iter().map(|f| f.name.as_str()).collect();
+    assert_eq!(
+        names,
+        [
+            "ITSaNAS-0.1.27-Linux-x64",
+            "ITSaNAS-0.1.27-Linux-ARM64",
+            "ITSaNAS-0.1.27-Windows-x64.exe",
+            "ITSaNAS-0.1.27-macOS-AppleSilicon",
+            "ITSaNAS-0.1.27-macOS-Intel",
+            "ITSaNAS-0.1.27-Android.apk",
+        ]
+    );
+    let mut left: Vec<String> = fs::read_dir(&dir.0)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect();
+    left.sort();
+    let mut expected: Vec<String> = names.iter().map(|n| (*n).to_owned()).collect();
+    expected.sort();
+    assert_eq!(
+        left, expected,
+        "a generic name was left beside the release names"
+    );
+
+    let text = manifest.to_text();
+    for (old, bad) in [
+        (
+            "ITSaNAS-0.1.27-Linux-x64 ",
+            "itsanas-x86_64-unknown-linux-gnu ",
+        ),
+        ("ITSaNAS-0.1.27-Linux-x64 ", "ITSaNAS-0.1.26-Linux-x64 "),
+    ] {
+        assert!(
+            matches!(
+                Manifest::parse(&text.replace(old, bad)),
+                Err(ReleaseError::Damaged(_))
+            ),
+            "a manifest naming {bad} was accepted"
+        );
+    }
+    // A release up to 0.1.26, named the old way, still reads: a build of this
+    // code checks its own release and fills a portable key from it.
+    let old = text
+        .replace("version 0.1.27", "version 0.1.26")
+        .replace(
+            "ITSaNAS-0.1.27-Linux-x64 ",
+            "itsanas-x86_64-unknown-linux-gnu ",
+        )
+        .replace("ITSaNAS-0.1.27-Android.apk ", "itsanas-android-apk ")
+        .replace(
+            "ITSaNAS-0.1.27-Windows-x64.exe ",
+            "itsanas-x86_64-pc-windows-msvc.exe ",
+        )
+        .replace("ITSaNAS-0.1.27-", "ITSaNAS-0.1.26-");
+    Manifest::parse(&old).expect("a 0.1.26 manifest named the old way");
+    assert_eq!(
+        release_file_name(v("0.1.27"), "riscv64gc-unknown-linux-gnu"),
+        "ITSaNAS-0.1.27-riscv64gc-unknown-linux-gnu"
+    );
 }

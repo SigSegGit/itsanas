@@ -24,7 +24,7 @@
 //! ```text
 //! itsanas-release 1
 //! version 0.2.0
-//! file x86_64-unknown-linux-gnu itsanas-x86_64-unknown-linux-gnu 1234 <blake3> <sha256>
+//! file x86_64-unknown-linux-gnu ITSaNAS-0.2.0-Linux-x64 1234 <blake3> <sha256>
 //! next-key <hex>            (optional: the key that signs the releases after this one)
 //! ```
 //!
@@ -65,15 +65,46 @@ pub const TARGETS: [&str; 5] = [
 ];
 
 /// The Android application's entry in a release: target `android-apk`, file
-/// `itsanas-android-apk`.
-///
-/// Not `....apk`: a manifest file name must be `itsanas-<target>` or
-/// `itsanas-<target>.exe`, and a 0.1.13 node rejects the whole manifest over a
-/// name it does not expect -- every desktop update would have stopped the
-/// release the phone joined. Android installs from a stream, so the name does
-/// not matter to it; the release also carries a copy named
-/// `ITSaNAS-<version>-Android.apk` for a person downloading it by hand.
+/// `ITSaNAS-<version>-Android.apk`.
 pub const ANDROID_TARGET: &str = "android-apk";
+
+/// The platform part of a release file's name, as a person looks for it on
+/// the release page: the system, then the processor where it has more than
+/// one. A target this table does not know is named by itself, so a new
+/// platform is still only another `file` line.
+fn platform(target: &str) -> &str {
+    match target {
+        "x86_64-unknown-linux-gnu" => "Linux-x64",
+        "aarch64-unknown-linux-gnu" => "Linux-ARM64",
+        "x86_64-pc-windows-msvc" => "Windows-x64.exe",
+        "aarch64-apple-darwin" => "macOS-AppleSilicon",
+        "x86_64-apple-darwin" => "macOS-Intel",
+        ANDROID_TARGET => "Android.apk",
+        other => other,
+    }
+}
+
+/// The name of `target`'s file in release `version`:
+/// `ITSaNAS-<version>-<platform>[.<extension>]`, the program, the platform
+/// and the version, so a person downloading by hand cannot take one for
+/// another. Since 0.1.27; a manifest names its files this way and no other.
+#[must_use]
+pub fn release_file_name(version: Version, target: &str) -> String {
+    format!("ITSaNAS-{version}-{}", platform(target))
+}
+
+/// The name a build gives `target`'s program, and the name a machine keeps it
+/// under where it holds several (a portable key's `bin/`):
+/// `itsanas-<target>[.exe]`. Never a release file's name.
+#[must_use]
+pub fn program_name(target: &str) -> String {
+    let exe = if target.contains("-windows-") {
+        ".exe"
+    } else {
+        ""
+    };
+    format!("itsanas-{target}{exe}")
+}
 
 /// First line of every manifest. A format change bumps the number, so an old
 /// node refuses a manifest it would misread instead of guessing.
@@ -274,22 +305,27 @@ pub struct Manifest {
 }
 
 impl Manifest {
-    /// Build the manifest for the binaries in `dir`, named
-    /// `itsanas-<target>[.exe]` as the release workflow names them.
+    /// Build the manifest for the files in `dir`. A build's program
+    /// ([`program_name`]) is renamed, not copied, to its release name
+    /// ([`release_file_name`]) first, so the directory uploaded holds only
+    /// names a person can read.
     pub fn from_dir(version: Version, dir: &Path) -> Result<Self> {
         let mut files = Vec::new();
         for target in TARGETS.iter().copied().chain([ANDROID_TARGET]) {
-            for name in [format!("itsanas-{target}"), format!("itsanas-{target}.exe")] {
-                let path = dir.join(&name);
-                if path.is_file() {
-                    files.push(FileEntry::measure(target, &path)?);
-                    break;
-                }
+            let path = dir.join(release_file_name(version, target));
+            let built = dir.join(program_name(target));
+            if !path.is_file() && built.is_file() {
+                std::fs::rename(&built, &path).map_err(|e| {
+                    ReleaseError::Io(format!("could not rename {}: {e}", built.display()))
+                })?;
+            }
+            if path.is_file() {
+                files.push(FileEntry::measure(target, &path)?);
             }
         }
         if files.is_empty() {
             return Err(ReleaseError::Io(format!(
-                "no file named itsanas-<target> in {}: nothing to put in a release",
+                "no file named ITSaNAS-{version}-<platform> or itsanas-<target> in {}: nothing to put in a release",
                 dir.display()
             )));
         }
@@ -351,7 +387,7 @@ impl Manifest {
             let words: Vec<&str> = line.split(' ').collect();
             match words.as_slice() {
                 ["file", target, name, size, blake, sha] => {
-                    let entry = parse_file_line(target, name, size, blake, sha)
+                    let entry = parse_file_line(version, target, name, size, blake, sha)
                         .map_err(|why| damaged(number, why))?;
                     if files.iter().any(|f| f.target == entry.target) {
                         return Err(damaged(number, "the same target twice"));
@@ -404,6 +440,7 @@ pub fn check_draft(dir: &Path, tag: &str) -> Result<Manifest> {
 }
 
 fn parse_file_line(
+    version: Version,
     target: &str,
     name: &str,
     size: &str,
@@ -420,8 +457,17 @@ fn parse_file_line(
     // The name is derived from the target, never free text: an installer saves
     // the download under this name, and a name like `../../.profile` would let
     // a manifest choose where on a tester's disk a file lands.
-    let plain = format!("itsanas-{target}");
-    if name != plain && name != format!("{plain}.exe") {
+    // Up to 0.1.26 a release named its files `itsanas-<target>[.exe]`: a
+    // build of this code still reads its own older releases (its update
+    // check, a portable key's programs).
+    let legacy = version
+        < (Version {
+            major: 0,
+            minor: 1,
+            patch: 27,
+        })
+        && (name == program_name(target) || name == format!("itsanas-{target}.exe"));
+    if name != release_file_name(version, target) && !legacy {
         return Err("a file name that does not match its target");
     }
     if size.is_empty() || !size.bytes().all(|b| b.is_ascii_digit()) {

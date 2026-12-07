@@ -482,7 +482,10 @@ impl<'a> Updater<'a> {
                     entry.name
                 ))));
             }
-            let partial = dir.join(format!("{}.part", entry.name));
+            // Kept under the program's own name, whatever the release calls
+            // it: a portable key's launchers pick `itsanas-<target>`.
+            let local = itsanas_release::program_name(&entry.target);
+            let partial = dir.join(format!("{local}.part"));
             let checked = self
                 .fetch
                 .get(
@@ -494,14 +497,14 @@ impl<'a> Updater<'a> {
                 .and_then(|()| entry.check_file(&partial).map_err(|e| refused(&e)))
                 .and_then(|()| make_executable(&partial))
                 .and_then(|()| {
-                    let final_path = dir.join(&entry.name);
+                    let final_path = dir.join(&local);
                     std::fs::rename(&partial, &final_path).map_err(io_error(&final_path))
                 });
             if let Err(error) = checked {
                 let _ = std::fs::remove_file(&partial);
                 return Err(error);
             }
-            names.push(entry.name.clone());
+            names.push(local);
         }
         Ok(names)
     }

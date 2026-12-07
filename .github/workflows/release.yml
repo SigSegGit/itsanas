@@ -160,7 +160,8 @@ jobs:
           path: dist
           merge-multiple: true
       # The manifest is written by the same code that will verify it, from the
-      # bytes that are about to be uploaded: nothing in between to drift.
+      # bytes that are about to be uploaded: nothing in between to drift. It
+      # renames each binary to ITSaNAS-<version>-<platform> (docs/RELEASING.md).
       - name: Manifest
         run: cargo run --release --locked -p itsanas-release -- manifest --version "$GITHUB_REF_NAME" --dir dist
       # All five or nothing: a release missing a platform would leave those

@@ -33,7 +33,7 @@ STUB
 chmod 755 "$getbed/stub/uname" "$getbed/stub/curl"
 printf '{\n  "tag_name": "v9.9.9",\n  "draft": false\n}\n' > "$getbed/rel/release.json"
 printf '#!/bin/sh\necho new-release\n' > "$getbed/good"
-bin_name=itsanas-x86_64-unknown-linux-gnu
+bin_name=ITSaNAS-9.9.9-Linux-x64
 if command -v sha256sum >/dev/null 2>&1; then
     good_sha=$(sha256sum "$getbed/good" | cut -d' ' -f1)
 else
@@ -95,7 +95,7 @@ if command -v pwsh >/dev/null 2>&1; then
     psbed=$(mktemp -d)
     mkdir -p "$psbed/rel" "$psbed/prefix/bin"
     printf 'MZ pretend windows binary, new-release\n' > "$psbed/good"
-    ps_name=itsanas-x86_64-pc-windows-msvc.exe
+    ps_name=ITSaNAS-9.9.9-Windows-x64.exe
     if command -v sha256sum >/dev/null 2>&1; then
         ps_sha=$(sha256sum "$psbed/good" | cut -d' ' -f1)
     else
@@ -218,9 +218,9 @@ STUB
     for case in flipped tag; do
         rm -f "$signbed/published.log"
         if [ "$case" = flipped ]; then
-            printf 'linux binarY\n' > "$signbed/draft/itsanas-x86_64-unknown-linux-gnu"; tag=v0.2.0
+            printf 'linux binarY\n' > "$signbed/draft/ITSaNAS-0.2.0-Linux-x64"; tag=v0.2.0
         else
-            printf 'linux binary\n' > "$signbed/draft/itsanas-x86_64-unknown-linux-gnu"; tag=v0.3.0
+            printf 'linux binary\n' > "$signbed/draft/ITSaNAS-0.2.0-Linux-x64"; tag=v0.3.0
         fi
         if sign_run "$tag" || grep -q 'Sign it and publish it?' "$signbed/out" \
             || [ -e "$signbed/published.log" ] || [ -e "$signbed/draft/manifest.txt.sig" ]; then

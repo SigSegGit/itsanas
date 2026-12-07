@@ -182,7 +182,7 @@ try {
     # Every binary too, not only the manifest: a draft is writable by anyone
     # with write access to the repository, so the manifest is signed only once
     # each binary it lists has been measured here and found identical.
-    & gh release download $Tag -R $Repo -p manifest.txt -p 'itsanas-*' -D $work
+    & gh release download $Tag -R $Repo -p manifest.txt -p 'ITSaNAS-*' -D $work
     if ($LASTEXITCODE -ne 0) { Stop-Plain "could not download release ${Tag}: did the release workflow finish? Look at its run on GitHub" }
     $manifest = Join-Path $work 'manifest.txt'
     Invoke-ReleaseTool @('check', '--dir', $work, '--tag', $Tag)
@@ -219,13 +219,12 @@ try {
         & $gitBash ((Join-Path $checkout 'scripts/build-apk.sh').Replace('\', '/')) release
         if ($LASTEXITCODE -ne 0) { Stop-Plain 'the Android application did not build (the reason is just above): fix it, or pass -NoApk; nothing was signed' }
         $apk = Join-Path $checkout 'android/app/build/outputs/apk/release/app-release.apk'
-        Copy-Item -LiteralPath $apk -Destination (Join-Path $work 'itsanas-android-apk')
-        # The one a person downloads, named for the program, the platform
-        # and the version; itsanas-android-apk is the updaters' name.
+        # One file, named for the program, the platform and the version: the
+        # one a person downloads and the one the phones' updater fetches.
         Copy-Item -LiteralPath $apk -Destination (Join-Path $work "ITSaNAS-$version-Android.apk")
         Invoke-ReleaseTool @('manifest', '--version', $version, '--dir', $work)
         if ($LASTEXITCODE -ne 0) { Stop-Plain 'the manifest could not take the Android application: nothing was signed' }
-        & gh release upload $Tag -R $Repo (Join-Path $work 'itsanas-android-apk') (Join-Path $work "ITSaNAS-$version-Android.apk") $manifest --clobber
+        & gh release upload $Tag -R $Repo (Join-Path $work "ITSaNAS-$version-Android.apk") $manifest --clobber
         if ($LASTEXITCODE -ne 0) { Stop-Plain "the Android application could not be uploaded to ${Tag}: run this again, it is safe" }
         Invoke-ReleaseTool @('check', '--dir', $work, '--tag', $Tag)
         if ($LASTEXITCODE -ne 0) { Stop-Plain 'the manifest with the Android application does not match the files: nothing was signed' }
@@ -252,7 +251,16 @@ try {
     }
     & gh release upload $Tag -R $Repo "$manifest.sig" --clobber
     if ($LASTEXITCODE -ne 0) { Stop-Plain "the signature could not be uploaded to ${Tag}: run this again, it is safe" }
-    & gh release edit $Tag -R $Repo --draft=false --notes-file (Join-Path $checkout 'install/release-notes.md')
+    # The notes with this release's tag and version in each direct link.
+    $notes = Join-Path $work 'notes.md'
+    # No Android link when this release carries no APK (-NoApk).
+    $text = (Get-Content -Raw -LiteralPath (Join-Path $checkout 'install/release-notes.md')).Replace('{tag}', $Tag).Replace('{version}', $version)
+    if (-not ($lines | Where-Object { $_ -like 'file android-apk *' })) {
+        $text = (($text -split "`n") | Where-Object { $_ -notlike '*-Android.apk*' }) -join "`n"
+    }
+    # Without a byte-order mark, which Windows PowerShell's utf8 would write.
+    [System.IO.File]::WriteAllText($notes, $text, (New-Object System.Text.UTF8Encoding $false))
+    & gh release edit $Tag -R $Repo --draft=false --notes-file $notes
     if ($LASTEXITCODE -ne 0) { Stop-Plain "signed and uploaded, but $Tag is still a draft: run this again, or publish it on GitHub" }
 
     Write-Host ''

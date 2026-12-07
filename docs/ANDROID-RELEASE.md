@@ -62,15 +62,17 @@ updates itself from there (built 2026-10-31, `Updater.kt`):
   compiled into the build (`itsanas_release::android_update`, the check a
   desktop node makes before it replaces its binary), then whether the release
   is newer and carries an APK.
-- **Install** downloads `itsanas-android-apk`, has the core check it against
+- **Install** downloads the file the signed manifest names
+  (`ITSaNAS-<version>-Android.apk`), has the core check it against
   the size and both hashes the signature covers (`checkApk`), and hands it to
   Android's installer. Android asks the person, and installs only an APK
   signed with **the same key as the installed one**.
 - The release carries the APK because `sign-release.ps1` builds it on
   Nicolas's PC, where the key is, after checking the draft and before signing
   (`-NoApk` leaves it out). It is in the manifest as target `android-apk`, file
-  `itsanas-android-apk` -- a `....apk` name would make every 0.1.13 node reject
-  the manifest -- and beside it as `ITSaNAS-<version>.apk` for a person.
+  `ITSaNAS-<version>-Android.apk`, the one a person downloads too. Up to 0.1.26
+  it was `itsanas-android-apk`: a phone on one of those finds no update and
+  installs the new APK by hand once, over the old one.
 - `versionCode` is `MAJOR * 1_000_000 + MINOR * 1_000 + PATCH`, read from the
   workspace version: it was 1 for every build before, and Android refuses an
   update that does not raise it.
@@ -87,7 +89,7 @@ first phone that should keep its updates installs anything.
    privacy → Auto Blocker → off (it can go back on after the install; updates
    from the application itself then still ask).
 2. Get the APK onto the phone: open the release page on the phone and download
-   `ITSaNAS-<version>.apk`, or copy it over USB into `Download`.
+   `ITSaNAS-<version>-Android.apk`, or copy it over USB into `Download`.
 3. Open it from **My Files** (or the browser's downloads). Android asks to
    allow that app to install apps: allow it, go back, **Install**. Play
    Protect may say it does not know the developer: **More details → Install

@@ -81,7 +81,7 @@ impl World {
     fn publish_as(&self, v: &str, program: &[u8], key: &ReleaseKey, latest: bool) -> Vec<u8> {
         let release = self.served.root.join(format!("download/v{v}"));
         std::fs::create_dir_all(&release).expect("release dir");
-        let binary = release.join(format!("itsanas-{TARGET}"));
+        let binary = release.join(itsanas_release::release_file_name(version(v), TARGET));
         std::fs::write(&binary, program).expect("binary");
         let manifest = Manifest {
             version: version(v),
@@ -195,7 +195,7 @@ fn red_team_a_modified_manifest_with_a_valid_signature_is_refused() {
     let evil = b"a different program of exactly the same length as release 0.2.0's";
     let forged = FileEntry {
         target: TARGET.to_owned(),
-        name: format!("itsanas-{TARGET}"),
+        name: itsanas_release::release_file_name(version("0.2.0"), TARGET),
         size: evil.len() as u64,
         blake3: *blake3::hash(evil).as_bytes(),
         sha256: [7; 32],
@@ -241,10 +241,10 @@ fn red_team_an_older_release_is_never_installed() {
 fn red_team_a_download_whose_hash_differs_is_refused() {
     let world = World::new();
     world.publish("0.2.0", NEW_PROGRAM);
-    let binary = world
-        .served
-        .root
-        .join(format!("download/v0.2.0/itsanas-{TARGET}"));
+    let binary = world.served.root.join(format!(
+        "download/v0.2.0/{}",
+        itsanas_release::release_file_name(version("0.2.0"), TARGET)
+    ));
     let mut swapped = NEW_PROGRAM.to_vec();
     swapped[0] ^= 1;
     std::fs::write(&binary, swapped).expect("swap");
@@ -260,10 +260,10 @@ fn red_team_a_download_whose_hash_differs_is_refused() {
 fn red_team_a_truncated_update_is_never_put_in_place() {
     let world = World::new();
     world.publish("0.2.0", NEW_PROGRAM);
-    let binary = world
-        .served
-        .root
-        .join(format!("download/v0.2.0/itsanas-{TARGET}"));
+    let binary = world.served.root.join(format!(
+        "download/v0.2.0/{}",
+        itsanas_release::release_file_name(version("0.2.0"), TARGET)
+    ));
     std::fs::write(&binary, &NEW_PROGRAM[..NEW_PROGRAM.len() / 2]).expect("truncate");
     let said = refusal(world.update());
     assert!(
@@ -821,4 +821,25 @@ fn the_environment_turns_the_daily_look_off_in_a_container() {
         Updates::Notify,
         "an unreadable configuration no longer falls back to the default"
     );
+}
+
+/// A portable key keeps each system's program under `itsanas-<target>`, the
+/// name its launchers pick, whatever the release calls the file
+/// (`ITSaNAS-<version>-<platform>` since 0.1.27). Sabotage: keep
+/// `entry.name` in `release_binaries` -- the launchers then find nothing.
+#[test]
+fn a_key_keeps_each_program_under_the_name_its_launchers_pick() {
+    let world = World::new();
+    let key = tempfile::tempdir().expect("key");
+    let names = world
+        .updater()
+        .release_binaries(key.path())
+        .expect("the running release's programs");
+    let local = itsanas_release::program_name(TARGET);
+    assert_eq!(names, std::slice::from_ref(&local));
+    assert_eq!(
+        std::fs::read(key.path().join(&local)).expect("the program under its own name"),
+        OLD_PROGRAM
+    );
+    assert_eq!(std::fs::read_dir(key.path()).expect("key").count(), 1);
 }

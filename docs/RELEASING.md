@@ -10,6 +10,27 @@ The manifest format, the verification order and the red-team tests are in
 `crates/itsanas-release` (its `lib.rs` header says why each step comes where it
 does).
 
+**File names.** Since 0.1.27 every file of a release is named
+`ITSaNAS-<version>-<platform>[.<extension>]`, and no other name is published:
+
+| File | For |
+|---|---|
+| `ITSaNAS-<version>-Android.apk` | a phone, by hand or by its own updater |
+| `ITSaNAS-<version>-Windows-Setup.exe` | a PC, by hand (the installer) |
+| `ITSaNAS-<version>-Windows-x64.exe` | `get.ps1` and the updater |
+| `ITSaNAS-<version>-macOS-AppleSilicon`, `-macOS-Intel` | `get.sh` and the updater |
+| `ITSaNAS-<version>-Linux-x64`, `-Linux-ARM64` | `get.sh` and the updater |
+
+The build names each program `itsanas-<target>`; `itsanas-release manifest`
+renames it (`release_file_name`), and a manifest naming a file any other way is
+refused (`a_release_file_says_the_program_the_platform_and_the_version`). A
+portable key still keeps each program as `itsanas-<target>` in its `bin/`.
+Releases up to 0.1.26 used `itsanas-<target>` and `itsanas-android-apk` (still
+read in their own manifests): a machine on one of them refuses a newer manifest and is installed once more by
+hand (decided 2026-12-07). The release notes (`install/release-notes.md`) link
+each device's file directly; the signing scripts fill in `{tag}` and
+`{version}`.
+
 ## Once: the release key (Nicolas)
 
 Double-click `scripts\sign-release.cmd` (or `sh scripts/sign-release.sh`). With

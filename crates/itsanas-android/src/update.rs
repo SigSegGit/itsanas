@@ -21,6 +21,7 @@ pub(super) fn update_offer(
         Some(entry) => serde_json::json!({
             "update": true,
             "version": manifest.version.to_string(),
+            "name": entry.name,
             "size": entry.size,
             "sha256": entry.sha256.iter().fold(String::new(), |mut hex, byte| {
                 let _ = std::fmt::Write::write_fmt(&mut hex, format_args!("{byte:02x}"));
@@ -94,6 +95,10 @@ mod tests {
         assert_eq!(offer["update"], true);
         assert_eq!(offer["version"], "0.1.14");
         assert_eq!(offer["size"], apk.len());
+        // The file to fetch, as the release names it: the updater no longer
+        // knows one name of its own (0.1.27). Sabotage: drop "name" from
+        // `update_offer` -- red here, and the phone fetches nothing.
+        assert_eq!(offer["name"], "ITSaNAS-0.1.14-Android.apk");
 
         let download = dir.path().join("download");
         std::fs::write(&download, &apk).unwrap();

@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-07 — 1996 test functions across 49 binaries, 22 of them
+**Last updated: 2026-12-07 — 1998 test functions across 49 binaries, 22 of them
 `#[ignore]`d, plus 2 doctests. 835 are red-team tests.**
 
-**1880 of the 1996 tests have an entry of their own on this page** — an *entry*,
+**1882 of the 1998 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -182,7 +182,7 @@ guarantee and is not one.
 | `itsanas-folder` integration (`tests/folder.rs`) | 30 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 8 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 473 |
+| `itsanas-cli` unit | 474 |
 | `itsanas-android` unit | 31 |
 | `itsanas-ios` unit | 23 |
 | `itsanas-drive` unit | 23 |
@@ -200,7 +200,7 @@ guarantee and is not one.
 | `itsanas-cli` route (`tests/route.rs`) | 3 (3 `#[ignore]`d) |
 | `itsanas-cli` idle (`tests/idle.rs`) | 1 |
 | `itsanas-cli` setup (`tests/setup.rs`) | 1 (1 `#[ignore]`d) |
-| `itsanas-release` release (`tests/release.rs`) | 19 |
+| `itsanas-release` release (`tests/release.rs`) | 20 |
 | `itsanas-testkit` unit | 8 |
 
 These counts are mechanical — regenerate them with
@@ -1425,7 +1425,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 
 ---
 
-# `itsanas-cli` — unit tests (473)
+# `itsanas-cli` — unit tests (474)
 
 ## `email` — the `itsanas email` command (1)
 
@@ -1549,7 +1549,7 @@ person and a fake service manager; no real window or service is ever opened.
 | **`red_team_a_refused_passphrase_is_asked_again_with_the_reason_and_three_refusals_stop_the_run`** | A new passphrase that breaks the rule is asked again, with the reason in an event that never holds what was typed, instead of ending a long setup; three refusals stop it with nothing written. Sabotaged (one attempt; the reason not said): red. |
 | **`red_team_forgetting_the_passphrase_replaces_the_keys_only_for_the_account_s_own_words`** | `forgot` leaves the node byte for byte as it was, and the service unstopped, for the words of another account, words that do not parse and a passphrase refused three times; the account's own words give the same account and a new device under the new passphrase, keep what was set up, store the passphrase for the service and start it. Sabotaged (owner comparison, store, stop, attempts): red. |
 
-## `update::tests` — the self-update: only a signed, newer, intact release replaces the program, and every node back on it, checked where the program cannot write, never in a container (19)
+## `update::tests` — the self-update: only a signed, newer, intact release replaces the program, and every node back on it, checked where the program cannot write, never in a container (20)
 
 `crates/itsanas-cli/src/update.rs` (tests in `update/tests.rs`). `itsanas
 update [--check]` and the daemon's daily look. The tests serve a fake release
@@ -1570,6 +1570,7 @@ with `scripts/sabotage.py`: every defence below turned its test red.
 | **`red_team_an_older_release_is_never_installed`** | A correctly signed 0.0.9 offered to 0.1.0 is "up to date", and `install` refuses it on its own as not newer: an old release with a known bug cannot be replayed. Sabotaged twice (check's version floor; install's guard): red both. |
 | **`red_team_a_download_whose_hash_differs_is_refused`** | A binary swapped on the server after signing (same size, one bit) is "not the file that was signed". Sabotaged (download not checked): red. |
 | **`red_team_a_truncated_update_is_never_put_in_place`** | Half the binary is "incomplete", never put in place: half a program is a machine that no longer starts. Sabotaged (as above): red. |
+| `a_key_keeps_each_program_under_the_name_its_launchers_pick` | A portable key keeps each system's program as `itsanas-<target>`, the name its launchers pick, though the release calls it `ITSaNAS-<version>-<platform>`. Sabotaged (the release's name kept): red. |
 | **`red_team_a_build_not_installed_from_a_release_never_updates_itself`** | A program whose bytes are not its own version's released binary (built from source) refuses to update; one running under a cargo `target/` directory does not even look. Sabotaged (origin check removed; target/ test removed): red both. The same test also holds `check()` to the same answer: a source build is told `NotFromRelease`, not "update available" it will then refuse every day, while a release install still hears `Available` (sabotaged: `Available` on error, red). |
 | **`red_team_a_network_drop_never_calls_a_release_install_a_source_build`** | `check` fetches the manifest twice: the newest, then the running version's own, to learn whether this program is that release. When the second fetch fails for want of a network, the check fails "could not check for an update", to be retried; it used to answer `NotFromRelease`, telling a release install it never updates itself. Only a 404 (the server answering that there is no such release) means not-from-release. Sabotaged by treating every fetch error as missing: red. |
 | **`red_team_a_machine_that_cannot_reach_github_updates_from_the_mirror`** | GitHub does not answer (a network in China), the copy under `releases/` on the coordinator's host does: the update is found and installed from it, signature and hashes checked as from GitHub. With GitHub as the only source the machine stayed on its release for ever. Sabotaged (only the first source tried): red. |
@@ -3900,7 +3901,7 @@ the `slow-tests` CI job runs it in release.
 
 ---
 
-# `itsanas-release` — signed release manifests (19)
+# `itsanas-release` — signed release manifests (20)
 
 `crates/itsanas-release` (`tests/release.rs`): the manifest (`itsanas-release 1`,
 one `file` line per target with size, BLAKE3 and SHA-256), its Ed25519
@@ -3913,7 +3914,7 @@ holds Nicolas's public key since 2026-10-07.
 | Test | What it proves |
 | --- | --- |
 | **`red_team_a_phone_installs_only_a_newer_signed_apk`** | The phone's update check (`android_update`): a newer signed release with an APK is offered with the entry its download is checked against; the same version, an older one or a release without an APK is nothing to do; a release signed by another key is an error, never "up to date". Sabotaged (a bad signature read as no update; the version comparison dropped): red. |
-| **`red_team_the_apk_entry_does_not_break_an_older_node_reading_the_manifest`** | A manifest carrying the APK (`android-apk`, `itsanas-android-apk`) still verifies for a desktop node: a `....apk` name would have made every 0.1.13 node reject the manifest and its own update. Sabotaged (the target renamed `android.apk`): red. |
+| **`red_team_the_apk_entry_does_not_break_an_older_node_reading_the_manifest`** | A manifest carrying the APK (`android-apk`, `ITSaNAS-<version>-Android.apk`) still verifies for a desktop node, which finds both its binary and the APK. Sabotaged (the target renamed `android.apk`): red. |
 | **`red_team_every_older_release_still_reads_the_manifests_written_today`** | A manifest with every kind of line, written out as the first keyed release wrote it, still parses and is written back byte for byte, and a manifest written today holds no other kind of line: the parser is strict, so a new line kind is an update every older release refuses for ever (§8 18). A new platform is another `file` line. Sabotaged (a `signed-at` line added): red. |
 | **`red_team_a_newer_version_always_has_a_larger_android_code`** | `Version::android_code` rises with every version (Android installs an update only over a smaller `versionCode`, which was 1 for every build), and a version that does not fit has none. Sabotaged (`MAJOR * 1000 + MINOR`): red. |
 | `a_release_signed_by_the_trusted_key_is_accepted_end_to_end` | The honest path holds: manifest from a dir, sealed key signs it, verify_release + check_file accept the real binary (a refusal here would block every tester's update). |
@@ -3929,7 +3930,8 @@ holds Nicolas's public key since 2026-10-07.
 | `a_next_key_named_by_a_signed_manifest_is_trusted_by_learn` | `Trust::learn` adds a key named by a manifest the old key signed, for that `Trust` value. Rotation itself is not built: nothing calls `learn` outside tests, nothing persists a learned key, and the old key is never dropped; Sabotaged (next key not stored): red. |
 | **`red_team_a_draft_with_one_binary_byte_flipped_is_not_signable`** | `itsanas-release check` (run by `sign-release.sh`/`.ps1` before the key is touched) refuses a draft whose binary differs from its manifest by one byte, or is missing, so a draft edited by anyone with repository write access is never signed; Sabotaged (file check skipped): red. |
 | **`red_team_a_draft_whose_manifest_version_is_not_the_tag_is_not_signable`** | A draft of tag v0.3.0 carrying a manifest for 0.2.0 is refused before signing, so a replayed or hand-made manifest is not signed; Sabotaged (version comparison off): red. |
-| `a_manifest_names_only_files_derived_from_their_target` | A manifest line whose file name is not itsanas-<target>[.exe] is refused, so a signed manifest cannot point an installer at another file; Sabotaged (name check off): red. |
+| `a_manifest_names_only_files_derived_from_their_target` | A manifest line whose file name is not `ITSaNAS-<version>-<platform>` is refused, so a signed manifest cannot point an installer at another file; Sabotaged (name check off): red. |
+| `a_release_file_says_the_program_the_platform_and_the_version` | Every file of a release is named `ITSaNAS-<version>-<platform>` (Linux-x64, Linux-ARM64, Windows-x64.exe, macOS-AppleSilicon, macOS-Intel, Android.apk), the build's `itsanas-<target>` renamed and not copied, and a manifest naming the old name or another version's is damage; a release up to 0.1.26, named the old way, still reads. Sabotaged (copy instead of rename; version dropped from the name; the old names refused): red. |
 | `versions_compare_as_numbers_not_as_text` | 0.10.0 is newer than 0.9.0 and non-digit parts are refused, so the downgrade rule cannot be fooled by text ordering; Sabotaged (field order swapped; digits-only check off): red. |
 
 ---

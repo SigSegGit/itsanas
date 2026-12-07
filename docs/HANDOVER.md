@@ -26,7 +26,8 @@ done §8 items and steps and the resolved §9 and §10 entries are in
 history, not instructions.
 
 - **2026-12-07, PRs 493-494 and after:** who holds what (§8 25); an unattended release (0.1.26);
-  the Mac's `~/Applications/ITSaNAS.app` (setup, update, `tray-autostart.sh`), never seen on a Mac.
+  the Mac's `~/Applications/ITSaNAS.app` (setup, update, `tray-autostart.sh`), never seen on a Mac;
+  release files `ITSaNAS-<version>-<platform>` from 0.1.27 (RELEASING.md): 0.1.26 machines reinstall once.
 - **Last done (2026-12-06, PR 491, 0.1.26):** freed space leaves the disk, the pledge reserve on
   by default, records safe under parallel calls, broken-promise alerts, phone rounds off the lock;
   before it, field fixes (stale answers, host refusals, the Windows task, io back-off).
