@@ -1,12 +1,11 @@
 # Agents
 
-Three agents work on this repository. Each has one job; none of them replaces
+Two agents work on this repository. Each has one job; none of them replaces
 the test suite, which remains the only thing that proves a property holds.
 
 | Agent | Role | Runs where | Entry point |
 |---|---|---|---|
 | **Claude Code** | Architecture and implementation, test first | developer machine | the session itself; resumes from `docs/HANDOVER.md` |
-| **AI code reviewer** (provider-agnostic) | CI gatekeeper: reviews the diff of every PR and every push to `main` | GitHub Actions | `.github/workflows/ai-code-reviewer.yml` → `scripts/ci_code_reviewer.py` |
 | **Aider + local Qwen** | Local operations and pre-push review, offline, no per-token cost | developer machine, LM Studio | `scripts/local_ai_helper.sh`, hook in `docs/LOCAL_AI_HOOKS.md` |
 
 ## Public repository: what no agent writes here
@@ -51,10 +50,12 @@ prints about 800 `PASS` lines that say nothing the summary does not. No test in
 CI may run longer than three minutes; `scripts/check-test-budget.py` enforces
 it on every nextest profile CI uses.
 
-**Code self-review is delegated to CI.** The routine critique of a change — the
-second reading looking for missing tests, unbounded memory, P2P security
-holes — is the AI code reviewer's job on the PR, not a Claude Code pass per
-commit.
+**No routine self-review pass.** The second reading of a change is the
+`redteam` subagent on the `itsanas` skill's triggers, and the gates of
+`scripts/preflight.sh` and CI; not a Claude Code pass per commit. The AI code
+reviewer that commented every PR from CI was removed on 2026-12-07: over the 40
+PRs before, about 25 BLOCKERs and 50 MAJORs led to one real fix, and each cost a
+session tokens to answer (Nicolas).
 
 **Merging with planned skips.** A PR's CI is green when every check is a
 success or a *skip the CI planned*: skipped jobs count as green only if
@@ -142,43 +143,6 @@ the code is final: catalogue, counts, stale prose, gates), `persona-user`
 or decides. Nicolas's user-level roster in `~/.claude/agents/` is superseded
 by these where names overlap; `itsanas-lead` and `agents-curator` were
 judged redundant with Rodin on 2026-10-04.
-
-## AI code reviewer (CI)
-
-- Sends **only** `git diff <base>...HEAD`, never the repository, capped at
-  `AI_MAX_DIFF_CHARS` (default 120 000 characters, lockfiles excluded). Over
-  the cap, a file that no longer fits is dropped whole (a later, smaller one may
-  still fit) and the PR comment lists every file left out.
-- Reviews three axes: TDD (does a test fail if the change is reverted), memory
-  and resources, network/P2P security.
-- Provider chosen by repository configuration, through the OpenAI-compatible
-  API of any of them — OpenAI, Gemini, DeepSeek, Kimi:
-
-  | Name | Kind | Required | Example |
-  |---|---|---|---|
-  | `AI_API_KEY` | secret | yes | provider's API key |
-  | `AI_MODEL_NAME` | variable | yes | a list, e.g. `gemini-flash-lite-latest,gemma-4-31b-it,gemini-3.8-flash` |
-  | `AI_BASE_URL` | variable | no | empty = OpenAI; `https://generativelanguage.googleapis.com/v1beta/openai/`, `https://api.deepseek.com`, `https://api.moonshot.ai/v1` |
-
-  Dependabot PRs see only the **Dependabot** secret store, not Actions secrets
-  or variables: the same three names are copied there, all as secrets, and the
-  workflow reads `vars.X || secrets.X`. Rotate the key in both stores.
-
-- **Fails loudly.** A missing key, an API error, an empty answer or a failed
-  comment post turns the job red with the reason in the log. `AI_MODEL_NAME` is
-  a comma-separated list tried in order: a model that is overloaded (503/429,
-  after retries at 10 and 20 s), missing (404) or slow (90 s) hands over to the
-  next, and when none answers the job goes red and **lists the models the key
-  can use**. Gemini's free tier kept three flash models at 503 for minutes on
-  its first evening, which is why the list exists and why light models come
-  first. An empty diff is the only green run without a review, and the log
-  says so.
-- Its findings are **advice**: the job goes red for a broken reviewer, not for
-  what the reviewer says. A BLOCKER in its comment is for a human, or Claude
-  Code, to answer on the PR.
-- A PR from a fork gets no secrets from GitHub, so the job fails on it. That is
-  the price of using `pull_request` rather than `pull_request_target`, which
-  would hand the repository's key to code from a stranger.
 
 ## Aider + local Qwen
 
