@@ -66,6 +66,26 @@ function Invoke-Checked {
     if ($LASTEXITCODE -ne 0) { Stop-Plain $What }
 }
 
+# A job no runner took (GitHub's macOS capacity, 2026-12-07) ends the run
+# cancelled, which is not the code's fault: those jobs run again, three times
+# at most. A job that failed stops the release: a runner that ran it found a
+# bug. Returns whether the run ended green.
+function Wait-ReleaseRun {
+    param([string] $Run, [string] $Repo)
+    for ($attempt = 1; ; $attempt++) {
+        gh run watch $Run -R $Repo --exit-status --interval 30 | Out-Host
+        if ($LASTEXITCODE -eq 0) { return $true }
+        $jobs = (gh run view $Run -R $Repo --json jobs | ConvertFrom-Json).jobs
+        $failed = @($jobs | Where-Object { $_.conclusion -eq 'failure' })
+        $lost = @($jobs | Where-Object { $_.conclusion -eq 'cancelled' })
+        if ($failed.Count -gt 0 -or $lost.Count -eq 0 -or $attempt -gt 3) { return $false }
+        Say "No runner took $(($lost | ForEach-Object { $_.name }) -join ', '): running them again ($attempt of 3)"
+        gh run rerun $Run -R $Repo --failed | Out-Host
+        if ($LASTEXITCODE -ne 0) { return $false }
+        Start-Sleep -Seconds 10
+    }
+}
+
 Set-Location (Split-Path -Parent $PSScriptRoot)
 if (-not (Get-Command gh -ErrorAction SilentlyContinue)) {
     Stop-Plain 'gh is not installed: winget install GitHub.cli, then gh auth login'
@@ -156,8 +176,8 @@ for ($i = 0; $i -lt 60 -and -not $run; $i++) {
     if (-not $run) { Start-Sleep -Seconds 5 }
 }
 if (-not $run) { Stop-Plain "no Release run started for $tag after 5 minutes: https://github.com/$Repo/actions" }
-Invoke-Checked "the Release workflow failed: gh run view $run -R $Repo --log-failed" {
-    gh run watch $run -R $Repo --exit-status --interval 30
+if (-not (Wait-ReleaseRun -Run $run -Repo $Repo)) {
+    Stop-Plain "the Release workflow failed: gh run view $run -R $Repo --log-failed"
 }
 
 Say "Signing and publishing $tag"
