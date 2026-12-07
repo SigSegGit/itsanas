@@ -32,6 +32,14 @@
 
 .PARAMETER Tag
     Sign this draft instead of the newest one.
+
+.PARAMETER Unattended
+    Ask nothing: sign and publish without the question, with the passphrase
+    given as -Passphrase (a SecureString) or in $env:ITSANAS_RELEASE_PASSPHRASE.
+    Stops if there is none or no key file: a key is never made unattended.
+
+.PARAMETER CheckKeyOnly
+    Unattended, and only check that the passphrase opens the release key.
 #>
 param(
     [string] $Key = $(if ($env:ITSANAS_RELEASE_KEY) { $env:ITSANAS_RELEASE_KEY } else { "$env:USERPROFILE\itsanas-release-key\release-signing.key" }),
@@ -39,11 +47,25 @@ param(
     [string] $Repo = $(if ($env:ITSANAS_REPO) { $env:ITSANAS_REPO } else { 'SigSegGit/itsanas' }),
     # Leave the Android application out of this release (a PC without the
     # Android SDK). Phones then see no update until the next one carries it.
-    [switch] $NoApk
+    [switch] $NoApk,
+    [switch] $Unattended,
+    [switch] $CheckKeyOnly,
+    [securestring] $Passphrase
 )
 
 $ErrorActionPreference = 'Stop'
 $checkout = Split-Path -Parent $PSScriptRoot
+if ($CheckKeyOnly) { $Unattended = $true }
+
+# The passphrase never stays in the environment: everything this script
+# starts (cargo, gradle, gh, their build scripts) would inherit it. It is
+# taken out here and put back for the one itsanas-release call that needs it
+# (Invoke-WithPassphrase). An attended run drops a stale one, so the tool
+# asks at the terminal as it always did.
+if ($Unattended -and -not $Passphrase -and $env:ITSANAS_RELEASE_PASSPHRASE) {
+    $Passphrase = ConvertTo-SecureString $env:ITSANAS_RELEASE_PASSPHRASE -AsPlainText -Force
+}
+Remove-Item Env:ITSANAS_RELEASE_PASSPHRASE -ErrorAction SilentlyContinue
 
 # One plain line and a way out, never a stack trace: this is double-clicked.
 function Stop-Plain {
@@ -80,6 +102,25 @@ function Invoke-ReleaseTool {
     & cargo run -q --release --manifest-path (Join-Path $checkout 'Cargo.toml') -p itsanas-release -- @Arguments
 }
 
+# Built first, with no passphrase anywhere; then the binary alone runs with
+# it in its environment, removed again whatever happens.
+function Invoke-WithPassphrase {
+    param([string[]] $Arguments)
+    & cargo build -q --release --manifest-path (Join-Path $checkout 'Cargo.toml') -p itsanas-release
+    if ($LASTEXITCODE -ne 0) { return }
+    $targetDir = $(if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $checkout 'target' })
+    $exe = Join-Path $targetDir 'release/itsanas-release'
+    if ($env:OS -eq 'Windows_NT') { $exe += '.exe' }
+    $plain = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($Passphrase)
+    try {
+        $env:ITSANAS_RELEASE_PASSPHRASE = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($plain)
+        & $exe @Arguments
+    } finally {
+        Remove-Item Env:ITSANAS_RELEASE_PASSPHRASE -ErrorAction SilentlyContinue
+        [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($plain)
+    }
+}
+
 if (-not (Get-Command gh -ErrorAction SilentlyContinue)) {
     Stop-Plain 'the GitHub command line (gh) is not installed: winget install GitHub.cli, then gh auth login'
 }
@@ -98,6 +139,17 @@ if ($ghAuth -ne 0) {
 }
 
 # ------------------------------------------------------------ the key, once
+if ($Unattended -and -not $Passphrase) {
+    Stop-Plain 'unattended, but no passphrase was given: nothing was signed'
+}
+if ($Unattended -and -not (Test-Path -LiteralPath $Key)) {
+    Stop-Plain "unattended, and there is no release key at ${Key}: a key is made by hand, never unattended"
+}
+if ($CheckKeyOnly) {
+    Invoke-WithPassphrase @('check-key', '--key', $Key)
+    if ($LASTEXITCODE -ne 0) { Stop-Plain 'the passphrase does not open the release key (the reason is just above)' }
+    exit 0
+}
 if (-not (Test-Path -LiteralPath $Key)) {
     Write-Host "There is no release key at $Key."
     Write-Host 'The release key signs every ITSaNAS version; nodes install only what it signed.'
@@ -182,11 +234,17 @@ try {
     Write-Host ''
     Write-Host "Draft ${Tag}: ITSaNAS $version, $($targets.Count) binaries:"
     $targets | ForEach-Object { Write-Host "  $_" }
-    if (-not (Confirm-Yes 'Sign it and publish it?' 'type y to sign and publish, n to stop')) {
+    if ($Unattended) {
+        Write-Host 'Unattended: signing and publishing without asking.'
+    } elseif (-not (Confirm-Yes 'Sign it and publish it?' 'type y to sign and publish, n to stop')) {
         Stop-Plain 'nothing was signed or published'
     }
 
-    Invoke-ReleaseTool @('sign', $manifest, '--key', $Key)
+    if ($Unattended) {
+        Invoke-WithPassphrase @('sign', $manifest, '--key', $Key)
+    } else {
+        Invoke-ReleaseTool @('sign', $manifest, '--key', $Key)
+    }
     if ($LASTEXITCODE -ne 0) {
         Stop-Plain 'not signed (the reason is just above): nothing was published'
     }

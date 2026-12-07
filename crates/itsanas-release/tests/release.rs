@@ -575,3 +575,70 @@ fn red_team_every_older_release_still_reads_the_manifests_written_today() {
         );
     }
 }
+
+/// The release tool run with no terminal, as an unattended release runs it:
+/// no console on Windows; on Linux in a session of its own (`setsid`), so
+/// `/dev/tty` cannot open even when the tests run from a terminal.
+fn release_tool(args: &[&str], passphrase: &str) -> std::process::Output {
+    let tool = env!("CARGO_BIN_EXE_itsanas-release");
+    let setsid = std::path::Path::new("/usr/bin/setsid");
+    let mut command = if cfg!(target_os = "linux") && setsid.exists() {
+        let mut wrapped = std::process::Command::new(setsid);
+        wrapped.arg(tool);
+        wrapped
+    } else {
+        std::process::Command::new(tool)
+    };
+    command
+        .args(args)
+        .env("ITSANAS_RELEASE_PASSPHRASE", passphrase)
+        .stdin(std::process::Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt as _;
+        // No console at all: CREATE_NO_WINDOW would give a hidden one to wait on.
+        const DETACHED_PROCESS: u32 = 0x0000_0008;
+        command.creation_flags(DETACHED_PROCESS);
+    }
+    command.output().expect("the release tool runs")
+}
+
+#[test]
+fn red_team_an_unattended_release_opens_the_key_but_never_makes_one() {
+    let scratch = Scratch::new("unattended");
+    let key = ReleaseKey::generate().unwrap();
+    let passphrase = "correct horse battery staple";
+    let key_file = scratch.0.join("release-signing.key");
+    fs::write(&key_file, key.seal(passphrase).unwrap()).unwrap();
+    let key_arg = key_file.to_str().unwrap();
+
+    // The right passphrase from the variable opens the file with no terminal:
+    // what stops it is that this test key is not the pinned one.
+    let right = release_tool(&["check-key", "--key", key_arg], passphrase);
+    let said = String::from_utf8_lossy(&right.stderr);
+    assert!(
+        said.contains("is not the release key this checkout trusts"),
+        "the passphrase in the variable did not open the key: {said}"
+    );
+    let wrong = release_tool(
+        &["check-key", "--key", key_arg],
+        "correct horse battery stapler",
+    );
+    let said = String::from_utf8_lossy(&wrong.stderr);
+    assert!(
+        !wrong.status.success() && said.contains("wrong passphrase"),
+        "a wrong passphrase in the variable was not refused as one: {said}"
+    );
+
+    // keygen never takes it: a key sealed under a passphrase nobody typed.
+    // Only where the tool can be started with no terminal at all; elsewhere
+    // (macOS from a terminal) it would wait at the prompt.
+    let no_terminal = cfg!(windows) || std::path::Path::new("/usr/bin/setsid").exists();
+    if !no_terminal {
+        return;
+    }
+    let made = scratch.0.join("new.key");
+    let keygen = release_tool(&["keygen", "--out", made.to_str().unwrap()], passphrase);
+    assert!(!keygen.status.success(), "keygen ran with no terminal");
+    assert!(!made.exists(), "keygen made a key from the environment");
+}

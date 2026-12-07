@@ -4,7 +4,10 @@
 //! Nicolas normally never types these: `scripts/sign-release.*` runs them, and
 //! the release workflow runs `manifest`. Every failure is one line on stderr
 //! saying what to do; the passphrase is read hidden from the terminal, never
-//! from an argument or the environment, and never printed.
+//! from an argument, and never printed. An unattended release
+//! (`scripts/release.ps1 -Unattended`) gives `sign` and `check-key` the
+//! passphrase in [`PASSPHRASE_VAR`] instead, set for that one window only;
+//! `keygen` never reads it.
 
 use std::fs;
 use std::io::Write as _;
@@ -21,6 +24,12 @@ use zeroize::Zeroizing;
 /// A passphrase shorter than this is refused at keygen. It guards every
 /// member's machine, so it gets the bar the account passphrase gets.
 const MIN_PASSPHRASE_CHARS: usize = 12;
+
+/// Where an unattended release puts the passphrase: read by `sign` and
+/// `check-key` when set, never by `keygen`, which always asks twice at the
+/// terminal (a key sealed under a passphrase nobody typed is a key nobody can
+/// open again).
+const PASSPHRASE_VAR: &str = "ITSANAS_RELEASE_PASSPHRASE";
 
 #[derive(Parser)]
 #[command(
@@ -70,6 +79,13 @@ enum Command {
         #[arg(long)]
         key: PathBuf,
     },
+    /// Open the key file and check it is the key this checkout trusts, signing
+    /// nothing: an unattended release checks its passphrase with it first
+    CheckKey {
+        /// The sealed key file keygen wrote
+        #[arg(long)]
+        key: PathBuf,
+    },
     /// Check a manifest's signature
     Verify {
         manifest: PathBuf,
@@ -89,6 +105,9 @@ fn main() -> ExitCode {
         Command::Manifest { version, dir, out } => manifest(&version, &dir, out),
         Command::Check { dir, tag } => check(&dir, &tag),
         Command::Sign { manifest, key } => sign(&manifest, &key),
+        Command::CheckKey { key } => open_key(&key).map(|_| {
+            println!("The passphrase opens the release key this checkout trusts.");
+        }),
         Command::Verify {
             manifest,
             signature,
@@ -222,10 +241,19 @@ fn check(dir: &Path, tag: &str) -> Result<(), ReleaseError> {
     Ok(())
 }
 
-fn sign(manifest_path: &Path, key_path: &Path) -> Result<(), ReleaseError> {
-    let bytes = read(manifest_path)?;
+/// The release key's passphrase: from [`PASSPHRASE_VAR`] when it is set,
+/// else asked hidden at the terminal.
+fn key_passphrase() -> Result<Zeroizing<String>, ReleaseError> {
+    match std::env::var(PASSPHRASE_VAR) {
+        Ok(value) if !value.is_empty() => Ok(Zeroizing::new(value)),
+        _ => ask("Release key passphrase: "),
+    }
+}
+
+/// The key file opened, and refused unless it is the key nodes trust.
+fn open_key(key_path: &Path) -> Result<ReleaseKey, ReleaseError> {
     let sealed = read(key_path)?;
-    let passphrase = ask("Release key passphrase: ")?;
+    let passphrase = key_passphrase()?;
     let key = ReleaseKey::unseal(&sealed, &passphrase)?;
     // A signature by a key the nodes do not trust would publish a release
     // every node refuses. Say so now, while nothing is uploaded.
@@ -237,6 +265,12 @@ fn sign(manifest_path: &Path, key_path: &Path) -> Result<(), ReleaseError> {
             key_path.display()
         )));
     }
+    Ok(key)
+}
+
+fn sign(manifest_path: &Path, key_path: &Path) -> Result<(), ReleaseError> {
+    let bytes = read(manifest_path)?;
+    let key = open_key(key_path)?;
     let (manifest, signature) = key.sign_manifest(&bytes)?;
     let sig_path = PathBuf::from(format!("{}.sig", manifest_path.display()));
     write(&sig_path, signature.as_bytes())?;
