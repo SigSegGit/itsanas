@@ -246,8 +246,10 @@ pub struct Config {
     pub locate: Locate,
     /// Hold the pledge on disk: a file the size of what is promised and not
     /// yet held, shrunk as chunks arrive ([`crate::pledges::reserve`]), so
-    /// another program cannot take the space this machine promised. Off by
-    /// default: it costs the space on day one (`reserve = on`).
+    /// another program cannot take the space this machine promised. On by
+    /// default since 2026-12-06 (a promise the disk had quietly given away
+    /// to other programs was found only when it broke); `reserve = off`
+    /// gives the space back.
     pub reserve: bool,
 }
 
@@ -279,7 +281,7 @@ impl Default for Config {
             copies_where: itsanas_placement::CopiesWhere::Anywhere,
             zone: ZoneChoice::Auto,
             locate: Locate::Off,
-            reserve: false,
+            reserve: true,
         }
     }
 }

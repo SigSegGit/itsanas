@@ -63,8 +63,8 @@ use std::sync::{Arc, Mutex};
 use folder::{folder_import, folder_wanted};
 use itsanas_cli::phone::{
     bring_back, get_file, list_at, network_in, open_into, passphrase_rule, put_file, rename,
-    status_of, sync_node, trash_delete, trash_keep, trash_list, trash_put, use_coordinator,
-    versions_of,
+    status_of, sync_node, trash_delete, trash_delete_many, trash_keep, trash_list, trash_put,
+    trash_put_many, use_coordinator, versions_of,
 };
 use itsanas_cli::shell::{Answer, Failure, Network, check_words};
 #[cfg(test)]
@@ -147,12 +147,30 @@ fn home_of(env: &mut JNIEnv, home: &JString<'_>) -> Result<PathBuf, Failure> {
 }
 
 /// Do something with the open node.
+///
+/// The lock is held only to take a handle, never for the call: a sync round
+/// lasts minutes, and every other call (the files list, a delete, the
+/// status) waited behind it, so the app froze while it ran (field report
+/// 2026-12-06). Rounds wait for each other in [`one_round`] instead.
 fn with_node<T>(body: impl FnOnce(&Node) -> Result<T, Failure>) -> Result<T, Failure> {
-    let guard = NODE
+    let node = NODE
         .lock()
-        .map_err(|_| Failure::Usage("the node lock was poisoned by a panic".to_owned()))?;
-    let node = guard.as_ref().ok_or(Failure::Closed)?;
-    body(node)
+        .map_err(|_| Failure::Usage("the node lock was poisoned by a panic".to_owned()))?
+        .clone()
+        .ok_or(Failure::Closed)?;
+    body(&node)
+}
+
+/// One sync round or folder batch at a time: the service and the screen can
+/// both ask for one, and two at once would fetch and write the same things.
+static ROUND: Mutex<()> = Mutex::new(());
+
+/// Run `body` once no other round runs.
+fn one_round<T>(body: impl FnOnce() -> Result<T, Failure>) -> Result<T, Failure> {
+    let _turn = ROUND
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    body()
 }
 
 // ---------------------------------------------------------------- lifecycle
@@ -228,11 +246,14 @@ pub extern "system" fn Java_fr_ngas_itsanas_Native_close(
     _class: JClass,
 ) -> jstring {
     answer(&mut env, || {
-        // The loop holds the node too: it ends before the node can close.
-        itsanas_cli::shell::host_stop();
-        let mut guard = NODE
-            .lock()
-            .map_err(|_| Failure::Usage("the node lock was poisoned by a panic".to_owned()))?;
+        // The loop holds the node too: it ends before the node can close, at
+        // each look. A round still running is waited for: a node opened again
+        // at once would find its store still held.
+        let mut guard = itsanas_cli::account::lock_alone(
+            &NODE,
+            itsanas_cli::account::ALONE_PATIENCE,
+            itsanas_cli::shell::host_stop,
+        )?;
         *guard = None;
         Ok("{}".to_owned())
     })
@@ -544,7 +565,7 @@ pub extern "system" fn Java_fr_ngas_itsanas_Native_folderImport(
     let batch = text(&mut env, &batch, "the batch");
     answer(&mut env, move || {
         let batch = batch?;
-        with_node(|node| folder_import(node, &batch))
+        one_round(|| with_node(|node| folder_import(node, &batch)))
     })
 }
 
@@ -637,6 +658,41 @@ pub extern "system" fn Java_fr_ngas_itsanas_Native_trashPut(
     })
 }
 
+/// Paths sent as a JSON array of strings.
+fn paths_of(json: &str) -> Result<Vec<String>, Failure> {
+    serde_json::from_str(json)
+        .map_err(|_| Failure::Usage("the paths are a JSON list of strings".to_owned()))
+}
+
+/// Delete many files at once, by this machine's rules, one segment for all:
+/// `{"became": [word, ...]}` in the order sent.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_ngas_itsanas_Native_trashPutMany(
+    mut env: JNIEnv,
+    _class: JClass,
+    paths: JString,
+) -> jstring {
+    let paths = text(&mut env, &paths, "the paths");
+    answer(&mut env, move || {
+        let paths = paths_of(&paths?)?;
+        with_node(|node| trash_put_many(node, &paths))
+    })
+}
+
+/// Delete many files of the trash for good at once, one segment for all.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_ngas_itsanas_Native_trashDeleteMany(
+    mut env: JNIEnv,
+    _class: JClass,
+    paths: JString,
+) -> jstring {
+    let paths = text(&mut env, &paths, "the paths");
+    answer(&mut env, move || {
+        let paths = paths_of(&paths?)?;
+        with_node(|node| trash_delete_many(node, &paths))
+    })
+}
+
 /// What is in the trash, and what left the chosen folder.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_fr_ngas_itsanas_Native_trashList(
@@ -726,7 +782,19 @@ pub extern "system" fn Java_fr_ngas_itsanas_Native_sync(
     let metadata_only = metadata_only != 0;
 
     answer(&mut env, move || {
-        with_node(|node| sync_node(node, metadata_only, itsanas_discover::now_unix()))
+        one_round(|| with_node(|node| sync_node(node, metadata_only, itsanas_discover::now_unix())))
+    })
+}
+
+/// What the phone must put in a notification now, if anything:
+/// `{"alert": "unwritable" | "short" | "lowdisk" | null}`.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_ngas_itsanas_Native_alertDue(
+    mut env: JNIEnv,
+    _class: JClass,
+) -> jstring {
+    answer(&mut env, || {
+        with_node(|node| itsanas_cli::phone::alert_due(node, itsanas_discover::now_unix()))
     })
 }
 

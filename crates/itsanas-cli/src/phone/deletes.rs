@@ -17,6 +17,14 @@ pub fn trash_put(node: &Node, path: &str, _days: u64) -> Answer {
     Ok(serde_json::json!({ "became": became_word(became) }).to_string())
 }
 
+/// Delete many files at once, by this machine's rules: one segment for all of
+/// them. What each became, in the order given: `{"became": [word, ...]}`.
+pub fn trash_put_many(node: &Node, paths: &[String]) -> Answer {
+    let became = itsanas_store::trash::delete_many(&node.store, &node.vault, paths, unix_now())?;
+    let words: Vec<&str> = became.into_iter().map(became_word).collect();
+    Ok(serde_json::json!({ "became": words }).to_string())
+}
+
 /// The word a page or a phone shows for what a delete became.
 #[must_use]
 pub const fn became_word(became: itsanas_store::trash::Deleted) -> &'static str {
@@ -139,16 +147,38 @@ pub fn trash_restore_in(node: &Node, path: &str) -> Answer {
 /// every machine; a protected one is let go here; one waiting here is deleted
 /// from every machine.
 pub fn trash_delete(node: &Node, path: &str) -> Answer {
+    trash_delete_many(node, &[path.to_owned()])
+}
+
+/// [`trash_delete`] for many files: the trash read once, each file deleted
+/// or let go, and one segment sealed for all of them, where each file sealed
+/// two before and a few hundred pushed the chain past what a listing walks.
+pub fn trash_delete_many(node: &Node, paths: &[String]) -> Answer {
     use itsanas_store::deletion;
-    let named = [path.to_owned()];
-    if deletion::shared(&node.store, &node.vault)?.contains_key(path) {
-        deletion::purge(&node.store, &node.vault, path)?;
-    } else if deletion::release_protected(node.store.root(), Some(&named), unix_now())
-        .map_err(|error| trash_failed(&error))?
-        == 0
-    {
-        delete_for_good(node, path)?;
+    let shared = deletion::shared(&node.store, &node.vault)?;
+    // Unreadable is not empty: a protected file read as absent would be
+    // deleted on every machine.
+    let protected =
+        deletion::read_protected(node.store.root()).map_err(|error| trash_failed(&error))?;
+    let (in_shared, rest): (Vec<String>, Vec<String>) = paths
+        .iter()
+        .cloned()
+        .partition(|path| shared.contains_key(path));
+    let (kept_here, others): (Vec<String>, Vec<String>) = rest
+        .into_iter()
+        .partition(|path| protected.contains_key(path));
+    deletion::purge_many(&node.store, &node.vault, &in_shared)?;
+    if !kept_here.is_empty() {
+        deletion::release_protected(node.store.root(), Some(&kept_here), unix_now())
+            .map_err(|error| trash_failed(&error))?;
     }
+    itsanas_store::remove_known_many(&node.store, &node.vault, others.iter().map(String::as_str))?;
+    node.store.flush_segment()?;
+    itsanas_store::trash::take_out_many(
+        &trash::record_dir(&node.home),
+        others.iter().map(String::as_str),
+    )
+    .map_err(|error| trash_failed(&error))?;
     Ok("{}".to_owned())
 }
 
@@ -175,13 +205,22 @@ pub fn unix_now() -> u64 {
 pub fn purged_trash(node: &Node) -> Result<BTreeMap<String, u64>, Failure> {
     use itsanas_store::deletion;
     let now = unix_now();
-    for path in trash::due(&node.home, now) {
-        delete_for_good(node, &path)?;
+    let due = trash::due(&node.home, now);
+    if !due.is_empty() {
+        itsanas_store::remove_known_many(&node.store, &node.vault, due.iter().map(String::as_str))?;
+        node.store.flush_segment()?;
+        itsanas_store::trash::take_out_many(
+            &trash::record_dir(&node.home),
+            due.iter().map(String::as_str),
+        )
+        .map_err(|error| trash_failed(&error))?;
     }
     // Before the purge: a file edited elsewhere since it was trashed is wanted.
     deletion::untrash_edited(&node.store, &node.vault)?;
-    for path in deletion::due_shared(&node.store, &node.vault, now)? {
-        deletion::purge(&node.store, &node.vault, &path)?;
+    let due = deletion::due_shared(&node.store, &node.vault, now)?;
+    if !due.is_empty() {
+        deletion::purge_many(&node.store, &node.vault, &due)?;
+        node.store.flush_segment()?;
     }
     deletion::release_protected(node.store.root(), None, now)
         .map_err(|error| trash_failed(&error))?;
@@ -195,11 +234,4 @@ pub fn purged_trash(node: &Node) -> Result<BTreeMap<String, u64>, Failure> {
     deletion::note_shared(node.store.root(), &shared).map_err(|error| trash_failed(&error))?;
     hidden.extend(shared);
     Ok(hidden)
-}
-
-pub fn delete_for_good(node: &Node, path: &str) -> Result<(), Failure> {
-    if itsanas_store::remove_known(&node.store, &node.vault, path)? {
-        node.store.flush_segment()?;
-    }
-    trash::take_out(&node.home, path).map_err(|error| trash_failed(&error))
 }

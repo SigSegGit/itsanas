@@ -292,9 +292,11 @@ pub fn render(
     }
     let _ = writeln!(out, "  placement       {}", mode.name());
     if mode == PlacementMode::Measured {
+        // Below goal is a placement still to do, not a missing copy: the
+        // word "short" read as a loss.
         let _ = writeln!(
             out,
-            "  short           {short} chunks short of their target"
+            "  below goal      {short} chunks below their goal of copies (not a loss: see copies)"
         );
         match census {
             Some(Census { report, live }) => {
@@ -399,7 +401,7 @@ mod tests {
 
         assert!(text.contains("not enough history yet"), "{text}");
         assert!(text.contains("placement       everyone"), "{text}");
-        assert!(!text.contains("short of their target"), "{text}");
+        assert!(!text.contains("below goal"), "{text}");
     }
 
     #[test]
@@ -415,7 +417,12 @@ mod tests {
         };
         let text = render(PlacementMode::Measured, &[], 5, Some(census), START * HOUR);
 
-        assert!(text.contains("5 chunks short of their target"), "{text}");
+        assert!(
+            text.contains(
+                "below goal      5 chunks below their goal of copies (not a loss: see copies)"
+            ),
+            "{text}"
+        );
         assert!(
             text.contains("12 of 4000 live chunks examined last round (3 short, 9 settled)"),
             "{text}"

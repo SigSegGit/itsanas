@@ -52,6 +52,7 @@ pub mod blob;
 pub mod catalogue;
 pub mod chunker;
 pub mod copies;
+mod database;
 pub mod deletion;
 pub mod error;
 pub mod freed;
@@ -109,7 +110,7 @@ pub const REPLICATION_TARGET: usize = 3;
 pub use blob::BlobStore;
 pub use catalogue::{
     Known, Presence, Renamed, Version, absent_count, bring_back_version, catalogue, chunks_for,
-    chunks_for_all, remove_known, rename_known, versions,
+    chunks_for_all, remove_known, remove_known_many, rename_known, versions,
 };
 pub use chunker::split_stream;
 pub use chunker::{Chunk, ChunkerConfig, Chunks};

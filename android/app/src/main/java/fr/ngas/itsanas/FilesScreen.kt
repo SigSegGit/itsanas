@@ -35,6 +35,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -63,6 +64,8 @@ internal fun Files(shared: List<Uri>, onSettings: () -> Unit, complain: (String)
     var level by remember { mutableStateOf(Level("", emptyList(), emptyList())) }
     var status by remember { mutableStateOf<Status?>(null) }
     var busy by remember { mutableStateOf(false) }
+    // How many files a delete is taking, while it runs.
+    var deleting by remember { mutableStateOf(0) }
     // The files a delete asks about: one from its row, or every chosen one.
     var confirmDelete by remember { mutableStateOf(emptyList<Known>()) }
     var renaming by remember { mutableStateOf<Known?>(null) }
@@ -155,6 +158,23 @@ internal fun Files(shared: List<Uri>, onSettings: () -> Unit, complain: (String)
     }
 
     var folderLine by remember { mutableStateOf(PhoneFolder.line(context)) }
+    // A folder copies in the background: the screen stays usable, says how far it
+    // is, and shows the new files once it is done.
+    val importing by PhoneFolder.importing.collectAsState()
+    var wasImporting by remember { mutableStateOf(false) }
+    LaunchedEffect(importing.running) {
+        if (wasImporting && !importing.running) {
+            importing.failure?.let { complain(it) }
+            try {
+                refresh()
+            } catch (error: Exception) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                complain(error.message ?: "could not read the account")
+            }
+            syncOnce()
+        }
+        wasImporting = importing.running
+    }
     val folderPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocumentTree()
     ) { tree ->
@@ -166,14 +186,7 @@ internal fun Files(shared: List<Uri>, onSettings: () -> Unit, complain: (String)
                 folderLine = PhoneFolder.line(context)
                 // Said once, and gone: the list of the folders is in Settings.
                 scope.launch { snackbar.showSnackbar(context.getString(R.string.phone_folder_on, name)) }
-                try {
-                    PhoneFolder.sync(context)
-                } catch (error: Exception) {
-                    if (error is kotlinx.coroutines.CancellationException) throw error
-                    complain(error.message ?: "could not read that folder")
-                }
-                refresh()
-                syncOnce()
+                PhoneFolder.syncInBackground(context)
             } catch (error: Exception) {
                 if (error is kotlinx.coroutines.CancellationException) throw error
                 complain(error.message ?: "could not read the account")
@@ -252,6 +265,23 @@ internal fun Files(shared: List<Uri>, onSettings: () -> Unit, complain: (String)
                     style = MaterialTheme.typography.labelSmall,
                 )
             }
+            if (importing.running) {
+                Text(
+                    if (importing.total > 0) {
+                        stringResource(R.string.phone_folder_adding, importing.done, importing.total)
+                    } else {
+                        stringResource(R.string.phone_folder_reading)
+                    },
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("phone-folder-adding"),
+                    style = MaterialTheme.typography.labelSmall,
+                )
+                if (importing.total > 0) {
+                    LinearProgressIndicator(
+                        progress = { importing.done.toFloat() / importing.total },
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    )
+                }
+            }
             status?.silentFor?.let {
                 Surface(color = MaterialTheme.colorScheme.tertiaryContainer) {
                     Text(
@@ -269,6 +299,14 @@ internal fun Files(shared: List<Uri>, onSettings: () -> Unit, complain: (String)
                     Text(
                         stringResource(R.string.machines_failing, it.failing),
                         Modifier.fillMaxWidth().padding(16.dp).testTag("machines-failing"),
+                    )
+                }
+            }
+            status?.takeIf { it.pledgeShort && !it.vaultRefuses }?.let {
+                Surface(color = MaterialTheme.colorScheme.tertiaryContainer) {
+                    Text(
+                        stringResource(R.string.pledge_short),
+                        Modifier.fillMaxWidth().padding(16.dp).testTag("pledge-short"),
                     )
                 }
             }
@@ -290,6 +328,12 @@ internal fun Files(shared: List<Uri>, onSettings: () -> Unit, complain: (String)
             }
             if (busy) {
                 LinearProgressIndicator(Modifier.fillMaxWidth().padding(8.dp))
+            }
+            if (deleting > 0) {
+                Text(
+                    stringResource(R.string.deleting_n, deleting),
+                    Modifier.padding(horizontal = 16.dp).testTag("deleting"),
+                )
             }
 
             if (level.at.isNotEmpty()) {
@@ -507,8 +551,13 @@ internal fun Files(shared: List<Uri>, onSettings: () -> Unit, complain: (String)
                     confirmDelete = emptyList()
                     scope.launch {
                         try {
-                            // Every file goes, then one word if any waits.
-                            val became = doomed.map { Trash.put(it.path) }
+                            // Every file goes in one call, then one word if any waits.
+                            deleting = doomed.size
+                            val became = try {
+                                Trash.putMany(doomed.map { it.path })
+                            } finally {
+                                deleting = 0
+                            }
                             chosen = chosen - doomed.map { it.path }.toSet()
                             if ("waiting" in became) complain(trashContext.getString(R.string.delete_waiting))
                             refresh()

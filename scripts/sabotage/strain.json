@@ -1,0 +1,59 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-cli",
+    "--lib",
+    "--",
+    "daemon::strain::",
+    "overloaded"
+  ],
+  "defences": {
+    "an overloaded machine offers no room to host": {
+      "file": "crates/itsanas-cli/src/daemon/pledge.rs",
+      "live": "        if strained.load(Ordering::Relaxed) {\n            return Some(0);\n        }\n        room()",
+      "dead": "        if false && strained.load(Ordering::Relaxed) {\n            return Some(0);\n        }\n        room()"
+    },
+    "io pressure counts as overload": {
+      "file": "crates/itsanas-cli/src/daemon/strain.rs",
+      "live": "        self.io_some_avg10.is_some_and(|io| io >= IO_STRAINED)",
+      "dead": "        self.io_some_avg10.is_some_and(|io| io >= IO_STRAINED * 10.0)"
+    },
+    "a strained machine waits longer between rounds": {
+      "file": "crates/itsanas-cli/src/daemon/strain.rs",
+      "live": "        base.saturating_mul(1 << self.level).min(LONGEST.max(base))",
+      "dead": "        base.min(LONGEST.max(base))"
+    },
+    "a scheduled round waits for the stretched interval, not one this machine's change brought forward": {
+      "file": "crates/itsanas-cli/src/daemon/strain.rs",
+      "live": "self.holding() && next == Next::Round && !own_change && now < since + self.stretch(interval)",
+      "dead": "self.holding() && next == Next::Round && now < since + self.stretch(interval)"
+    },
+    "a machine that never eases gives up": {
+      "file": "crates/itsanas-cli/src/daemon/strain.rs",
+      "live": "        self.at_cap >= GIVE_UP_AFTER",
+      "dead": "        false && self.at_cap >= GIVE_UP_AFTER"
+    },
+    "a restart begins backed off": {
+      "file": "crates/itsanas-cli/src/daemon/strain.rs",
+      "live": "            level: level.min(CAP),",
+      "dead": "            level: level.min(0),"
+    },
+    "a slow round on an idle machine is no overload": {
+      "file": "crates/itsanas-cli/src/daemon/strain.rs",
+      "live": "            || (self.round_took > interval && !self.calm())",
+      "dead": "            || self.round_took > interval"
+    },
+    "a machine neither strained nor calm comes down step by step": {
+      "file": "crates/itsanas-cli/src/daemon/strain.rs",
+      "live": "            if self.between >= EASE_AFTER {",
+      "dead": "            if false && self.between >= EASE_AFTER {"
+    },
+    "a deep re-hash left out while overloaded moves to the machine's own point": {
+      "file": "crates/itsanas-cli/src/daemon/strain.rs",
+      "live": "        (false, now + offset)",
+      "dead": "        (false, due_at)"
+    }
+  }
+}

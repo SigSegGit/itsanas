@@ -245,6 +245,23 @@ pub(super) fn run_json(run: &Run) -> String {
     ])
 }
 
+/// Seconds since the status was written, when the brief status says: "stale"
+/// tells how long, and an "unknown" with an age is a control file that does
+/// not read, not a status never written. JSON `null` otherwise.
+fn status_age(brief: &str) -> String {
+    brief
+        .split_whitespace()
+        .nth(1)
+        .and_then(|age| age.parse::<u64>().ok())
+        .map_or_else(|| "null".to_owned(), |age| age.to_string())
+}
+
+/// Whether other nodes live beside `home`: they may share its disk's room.
+fn several_homes(home: &Path) -> bool {
+    home.parent()
+        .is_some_and(|base| itsanas_node::config::node_homes(base).len() > 1)
+}
+
 /// What Settings shows: the tray's one word, and what can be changed.
 pub(super) fn settings_json(home: &Path) -> String {
     let running = Node::exists(home) && itsanas_store::Store::is_locked(Node::store_path(home));
@@ -259,6 +276,14 @@ pub(super) fn settings_json(home: &Path) -> String {
         (
             "status",
             quote(brief.split_whitespace().next().unwrap_or("unknown")),
+        ),
+        ("status_age", status_age(&brief)),
+        ("several_homes", several_homes(home).to_string()),
+        // What a pledge the disk can no longer hold can be lowered to, in GB.
+        (
+            "pledge_fits_gb",
+            itsanas_node::pledges::pledge_that_fits(home)
+                .map_or_else(|| "null".to_owned(), |fits| (fits >> 30).to_string()),
         ),
         ("running", running.to_string()),
         (

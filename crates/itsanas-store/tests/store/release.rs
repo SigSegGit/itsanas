@@ -467,3 +467,42 @@ fn a_reachable_machine_with_stale_records_does_not_authorise_a_release() {
         }
     }
 }
+
+/// What a release left dead in the packs counts in what `gc` says it gave
+/// back: a gc that freed 100 GB of a node's disk said "reclaimed 0 B" (field
+/// report 2026-12-06), counting only the chunks it removed itself.
+#[test]
+fn gc_counts_the_pack_bytes_a_release_left_behind() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let master = MasterSecret::generate().expect("master secret");
+    let store = store_for(&master, dir.path());
+    store
+        .write_file("report.pdf", &vec![7u8; 300_000])
+        .expect("write");
+    let chunks = store
+        .stat("report.pdf")
+        .expect("stat")
+        .expect("here")
+        .chunks;
+    for _ in 0..2 {
+        let holder = DeviceKeys::generate().expect("device key").device_id();
+        store.record_holders(&chunks, &holder).expect("record");
+        store.note_audit(&holder, true).expect("audit");
+    }
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("a clock after 1970")
+        .as_secs();
+    assert!(matches!(
+        store.release("report.pdf", now).expect("release"),
+        itsanas_store::Release::Gone(_)
+    ));
+    let report = store
+        .collect_garbage(std::time::Duration::from_secs(10 * 365 * 86_400))
+        .expect("gc");
+    assert!(
+        report.bytes_reclaimed >= 300_000,
+        "gc gave back a released file's bytes and said {}",
+        report.bytes_reclaimed
+    );
+}

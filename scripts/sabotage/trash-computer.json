@@ -10,8 +10,8 @@
   "defences": {
     "trash: a delete by default is written at once": {
       "file": "crates/itsanas-store/src/trash.rs",
-      "live": "    crate::deletion::trash_shared(store, path, now, rules.days)?;\n    store.flush_segment()?;\n    Ok(Deleted::Trashed)",
-      "dead": "    crate::remove_known(store, vault, path)?;\n    store.flush_segment()?;\n    Ok(Deleted::Trashed)"
+      "live": "    for path in chosen {\n        crate::deletion::trash_shared(store, path, now, rules.days)?;\n    }",
+      "dead": "    for path in chosen {\n        crate::remove_known(store, vault, path)?;\n    }"
     },
     "page: the trash deletes a file nobody trashed": {
       "file": "crates/itsanas-cli/src/deleting.rs",

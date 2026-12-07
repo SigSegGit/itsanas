@@ -48,6 +48,18 @@ object Trash {
         JSONObject(Native.trashPut(path, "0")).optString("became")
     }
 
+    /** Delete many in one call, as this phone's rules say; what each became, in order. */
+    suspend fun putMany(paths: List<String>): List<String> = withContext(Dispatchers.IO) {
+        val became = JSONObject(Native.trashPutMany(org.json.JSONArray(paths).toString()))
+            .optJSONArray("became") ?: org.json.JSONArray()
+        List(became.length()) { became.getString(it) }
+    }
+
+    /** Delete many files of the trash for good in one call. */
+    suspend fun deleteMany(paths: List<String>) = withContext(Dispatchers.IO) {
+        Native.trashDeleteMany(org.json.JSONArray(paths).toString())
+    }
+
     /** At once, from the record. */
     suspend fun recorded(context: Context): List<Row> = withContext(Dispatchers.IO) {
         parse(Native.trashRecord(Vault.home(context).absolutePath))
@@ -55,8 +67,7 @@ object Trash {
 
     /**
      * The same, on the calling thread: a small file, no node. The dialog's first
-     * rows come from here: on an emulator, a coroutine started as the dialog opened
-     * did not return for 30 s while a round ran, and the trash looked empty.
+     * rows come from here, so it never opens on "empty" before the node answers.
      */
     fun recordedNow(context: Context): List<Row>? =
         runCatching { parse(Native.trashRecord(Vault.home(context).absolutePath)) }.getOrNull()
@@ -99,6 +110,8 @@ fun TrashDialog(onClose: () -> Unit, onChanged: suspend () -> Unit, complain: (S
     // What a delete for good would delete: one row, or the whole trash.
     var doomed by remember { mutableStateOf<List<Trash.Row>?>(null) }
     var proving by remember { mutableStateOf<(suspend () -> Unit)?>(null) }
+    // How many files a delete for good is taking, while it runs.
+    var deleting by remember { mutableStateOf(0) }
 
     suspend fun reload() {
         rows = Trash.recorded(context)
@@ -119,20 +132,26 @@ fun TrashDialog(onClose: () -> Unit, onChanged: suspend () -> Unit, complain: (S
 
     LaunchedEffect(Unit) { act { } }
 
+    // Read here, not only inside the dialog's own window: that window may start
+    // watching after a quick answer was written, and would keep the old rows.
+    val shownRows = rows
+    val shownDeleting = deleting
+
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text(stringResource(R.string.trash_title)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(stringResource(R.string.trash_rules_where), style = MaterialTheme.typography.labelSmall)
-                if (rows?.isEmpty() == true) Text(stringResource(R.string.trash_empty))
-                val forGood = rows.orEmpty().filter { it.daysLeft != null }
+                if (shownDeleting > 0) Text(stringResource(R.string.deleting_n, shownDeleting), Modifier.testTag("trash-deleting"))
+                if (shownRows?.isEmpty() == true) Text(stringResource(R.string.trash_empty))
+                val forGood = shownRows.orEmpty().filter { it.daysLeft != null }
                 if (forGood.isNotEmpty()) {
                     TextButton({ doomed = forGood }, Modifier.testTag("trash-empty")) {
                         Text(stringResource(R.string.trash_empty_all))
                     }
                 }
-                rows.orEmpty().forEach { row ->
+                shownRows.orEmpty().forEach { row ->
                     Text(row.path)
                     Text(
                         when {
@@ -201,7 +220,14 @@ fun TrashDialog(onClose: () -> Unit, onChanged: suspend () -> Unit, complain: (S
     // phone's own check when they ask that, once for the whole selection.
     fun deleteForGood(chosen: List<Trash.Row>) {
         val action: suspend () -> Unit = {
-            act { withContext(Dispatchers.IO) { chosen.forEach { Native.trashDelete(it.path) } } }
+            act {
+                deleting = chosen.size
+                try {
+                    Trash.deleteMany(chosen.map { it.path })
+                } finally {
+                    deleting = 0
+                }
+            }
         }
         if (Trash.rules.askAuth) proving = action else scope.launch { action() }
     }

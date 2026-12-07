@@ -13,6 +13,7 @@ use itsanas_node::Node;
 use crate::shell::{Answer, Failure, Network, describe};
 
 mod account_files;
+mod alerts;
 mod deletes;
 mod round;
 
@@ -20,9 +21,10 @@ pub use account_files::{
     PLEDGES_FRESH_FOR, bring_back, fetch, get_file, list_all, list_at, put_file,
     refresh_old_pledges, rename, versions_of, write_file,
 };
+pub use alerts::alert_due;
 pub use deletes::{
-    became_word, delete_for_good, purged_trash, trash_delete, trash_failed, trash_keep, trash_list,
-    trash_put, trash_record, trash_restore_in, trash_rows, unix_now,
+    became_word, purged_trash, trash_delete, trash_delete_many, trash_failed, trash_keep,
+    trash_list, trash_put, trash_put_many, trash_record, trash_restore_in, trash_rows, unix_now,
 };
 pub use round::{Versions, changes, sync_node};
 
@@ -141,6 +143,7 @@ pub fn status_of(node: &Node) -> Answer {
         "safe": crate::account_is_safe(&coverage),
         "failing": crate::machines_failing(node, itsanas_discover::now_unix())?,
         "vaultRefuses": crate::vault_refuses(node).is_some(),
+        "pledgeShort": itsanas_node::pledges::short_of_pledge(&node.home),
         "lowDisk": itsanas_node::pledges::low_on_disk(&node.home),
         "silentFor": crate::phone_silence(&node.home, itsanas_discover::now_unix()),
     })

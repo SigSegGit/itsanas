@@ -197,7 +197,7 @@ private fun App(shared: List<Uri>) {
         scope.launch {
             try {
                 PhoneFolder.choose(context, tree)
-                PhoneFolder.sync(context)
+                PhoneFolder.syncInBackground(context)
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
                 complaint = error.message

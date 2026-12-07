@@ -12,13 +12,13 @@
   "defences": {
     "day share: read as a full account": {
       "file": "crates/itsanas-net/src/transport/client.rs",
-      "live": "                Ok(Self::Refused(Refusal::DailyShare))\n",
-      "dead": "                Ok(Self::Refused(Refusal::AccountFull))\n"
+      "live": "            (DAILY_SHARE, Self::DailyShare),\n",
+      "dead": "            (DAILY_SHARE, Self::AccountFull),\n"
     },
     "day share: the sender offers on into a spent day": {
       "file": "crates/itsanas-net/src/session/sweep.rs",
-      "live": "        full.yes |= day_spent;\n",
-      "dead": ""
+      "live": "        full.yes |= day_spent || lasting;\n",
+      "dead": "        full.yes |= lasting;\n"
     }
   }
 }

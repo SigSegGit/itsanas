@@ -56,9 +56,7 @@ impl ClaimBook {
         } else {
             Split::DEFAULT.room_earned(standing.pledged)
         };
-        let mine = vault
-            .held_bytes_for(owner)
-            .map_err(|error| error.to_string())?;
+        let mine = vault.held_bytes_for(owner).map_err(|_| storage_failing())?;
         let after = mine.saturating_add(incoming);
         if after > allowance {
             let why = if standing.contradicted {
@@ -198,18 +196,14 @@ fn standing(
     };
     let now = now_unix();
     for (device, held) in book.iter().filter(|(_, held)| held.owner == owner) {
-        let record = store
-            .reliability(device)
-            .map_err(|error| error.to_string())?;
+        let record = store.reliability(device).map_err(|_| storage_failing())?;
         standing.contradicted |= record.paused;
         // Records this host wrote itself, for a device its audits have not
         // paused. Never a flag: one passed audit proves one chunk.
         let proved = if record.paused {
             0
         } else {
-            store
-                .bytes_held_by(device)
-                .map_err(|error| error.to_string())?
+            store.bytes_held_by(device).map_err(|_| storage_failing())?
         };
         standing.proved = standing.proved.saturating_add(proved);
         standing.pledged =
@@ -244,8 +238,15 @@ fn standing(
 fn refused_lately(store: &Store, device: &DeviceId, now: u64) -> Result<bool, String> {
     Ok(store
         .peer_full_since(device)
-        .map_err(|error| error.to_string())?
+        .map_err(|_| storage_failing())?
         .is_some_and(|since| since >= now.saturating_sub(itsanas_net::session::FULL_RETRY)))
+}
+
+/// The refusal when this host's own store fails to answer: said as the
+/// host's fault ([`itsanas_net::HOST_STORAGE_FAILING`]), never in the store's
+/// words, which a sender read as "what you sent is wrong".
+fn storage_failing() -> String {
+    itsanas_net::HOST_STORAGE_FAILING.to_owned()
 }
 
 /// The host's clock, as the push path stamps refusals with it. Zero on a
@@ -269,9 +270,7 @@ fn lent_on_promise(
     let mut total = 0u64;
     for owner in owners.into_iter().filter(|owner| *owner != store.owner()) {
         let proved = standing(book, owner, store)?.proved;
-        let held = vault
-            .held_bytes_for(owner)
-            .map_err(|error| error.to_string())?;
+        let held = vault.held_bytes_for(owner).map_err(|_| storage_failing())?;
         total = total.saturating_add(held.saturating_sub(Split::DEFAULT.room_earned(proved)));
     }
     Ok(total)

@@ -49,11 +49,17 @@
 
     <string name="files_empty">Rien ici pour l\'instant. Ajoutez un fichier, ou synchronisez avec l\'une de vos machines.</string>
     <string name="phone_folder_choose">Envoyer un dossier de plus de ce téléphone dans votre compte</string>
+    <string name="phone_folder_adding">Ajout depuis vos dossiers : %1$d fichiers sur %2$d</string>
+    <string name="phone_folder_reading">Lecture de vos dossiers…</string>
     <string name="phone_folder_on">Les nouveaux fichiers de %1$s vont seuls dans votre compte. En effacer un de ce dossier du téléphone le laisse dans le compte, et il apparaît dans la corbeille.</string>
     <string name="phone_folder_line">Envoyés seuls dans votre compte : %1$s</string>
     <string name="not_synced_hours">Aucune synchronisation avec vos machines depuis %1$d h. Vérifiez que ce téléphone est en ligne et que vos autres machines sont allumées.</string>
     <string name="not_synced_days">Aucune synchronisation avec vos machines depuis %1$d jours. Vérifiez que ce téléphone est en ligne et que vos autres machines sont allumées.</string>
     <string name="machines_failing">Machines ayant échoué à une vérification de stockage : %1$d. Ce qu\'elles gardent ne compte plus comme une copie de vos fichiers.</string>
+    <string name="pledge_short">Ce téléphone n’a plus la place de ce qu’il a promis aux autres machines du compte. Libérez de la place, ou baissez la promesse dans les Réglages.</string>
+    <string name="alert_low_disk">Ce téléphone est presque plein : ses propres écritures échoueront ensuite. Libérez de la place.</string>
+    <string name="alert_title">ITSaNAS a besoin de vous</string>
+    <string name="alert_channel">Problèmes à régler</string>
     <string name="vault_refuses">Ce téléphone ne peut plus écrire ce qu\'il a promis de garder pour les autres.</string>
     <string name="low_disk">Plus que %1$s de libre sur ce téléphone. Libérez de la place : l\'enregistrement échoue quand il est plein.</string>
     <string name="not_safe_yet">Vos fichiers ne sont pas encore en sécurité : %1$d des %2$d copies nécessaires existent hors de ce téléphone. Si vous le perdez maintenant, ce qui manque est perdu.</string>
@@ -80,6 +86,7 @@
     <string name="rename_help">Une barre oblique le range dans un dossier, sur chaque machine.</string>
     <string name="rename_confirm">Renommer</string>
     <string name="files_freed">%1$d libéré(s) · %2$d gardé(s) ici tant qu’aucune autre machine ne les a</string>
+    <string name="deleting_n">Suppression de %1$d fichiers…</string>
     <string name="delete_title_many">Supprimer %1$d fichiers ?</string>
     <string name="file_fetch">Récupérer et ouvrir</string>
     <string name="file_delete">Supprimer</string>

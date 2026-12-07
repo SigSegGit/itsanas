@@ -75,6 +75,7 @@ mod reconciling;
 mod round;
 mod shutdown;
 mod snapshot;
+mod strain;
 
 pub(crate) use self::disk_work::take_pending_move;
 #[cfg(test)]
@@ -112,6 +113,7 @@ use self::{
         SHUTDOWN, StopEverythingOnDrop, install_signal_handler, stop_if_the_vault_came_or_went,
     },
     snapshot::{Outage, Seen, SnapshotPace, last_contact},
+    strain::Watch,
 };
 use crate::{
     config::format_size,
@@ -451,7 +453,7 @@ fn serve_and_round(node: &Node, server: &PeerServer, lan: Option<&Lan>, beat: Be
 
         sync_loop(
             node,
-            base,
+            (base, updates_itself),
             plan_scope,
             shutdown,
             &neighbourhood,
@@ -463,10 +465,12 @@ fn serve_and_round(node: &Node, server: &PeerServer, lan: Option<&Lan>, beat: Be
 }
 
 /// Reconcile the folder, sync with peers, and wait for whichever comes first.
+/// `watch_load`: whether it backs off when the machine is overloaded
+/// (`strain.rs`); a daemon does, a phone's shell leaves that to its system.
 #[allow(clippy::too_many_arguments)]
 fn sync_loop(
     node: &Node,
-    base: Duration,
+    (base, watch_load): (Duration, bool),
     scope: PolicyScope,
     shutdown: &AtomicBool,
     neighbourhood: &Neighbourhood,
@@ -490,7 +494,8 @@ fn sync_loop(
     let mut last_round: Option<Instant> = None;
     // The last full round: light ones (application mode) do not put it off.
     let mut last_full: Option<Instant> = None;
-    let mut next_deep = Instant::now();
+    // The machine's load, and when the next deep re-hash is due.
+    let mut watch = Watch::start(node, watch_load, base);
     let mut warned_alone = false;
     let mut outage = Outage::new();
     let mut reach = Reach::new();
@@ -519,16 +524,13 @@ fn sync_loop(
         // meanwhile are found by the first scan after `resume`, and what peers
         // pushed waits in the vault, where it already is safe.
         let paused = steering.paused();
-        let deep = !paused && Instant::now() >= next_deep;
-        if deep {
-            next_deep = Instant::now() + DEEP_SCAN_EVERY;
-        }
-        let changed_here = !paused && take_in(node, folder.as_ref(), deep);
+        let changed_here = !paused && take_in(node, folder.as_ref(), watch.deep_due(paused));
         if changed_here {
             steering.changed_here(Instant::now());
         }
 
         let next = decide(node, &mut steering, scope, (last_round, last_full), base);
+        let next = watch.gate(next, changed_here, last_full, interval);
         if next == Next::Light {
             light_round(node, shutdown, folder.as_ref(), scope);
             last_round = Some(Instant::now());
@@ -542,6 +544,7 @@ fn sync_loop(
             last_round = Some(Instant::now());
         }
         if next == Next::Round {
+            let began = Instant::now();
             let (reached, in_touch, announced) = one_round(
                 node,
                 shutdown,
@@ -555,6 +558,7 @@ fn sync_loop(
             );
             last_round = Some(Instant::now());
             last_full = last_round;
+            watch.after_round(node, (began.elapsed(), interval), shutdown);
             // What `isolated` ages (`steering.rs`'s
             // red_team_a_round_that_reaches_the_account_stamps_the_contact).
             seen.reached = last_contact(in_touch, seen.reached);
@@ -562,6 +566,8 @@ fn sync_loop(
             // A pause asked for during the round: `halted` stopped the dialling,
             // and nothing after it may touch the folder or the store either.
             let paused_since_round = control::paused_on_disk(&node.home);
+            // The unstretched interval: overloaded, the slice a round checks
+            // stays the same and the rounds are fewer, so the disk reads less.
             if !paused_since_round {
                 check_disks(node, interval, &mut own_check);
                 probe_vault(node, &mut seen.unwritable);
@@ -598,7 +604,7 @@ fn sync_loop(
             &seen,
         );
 
-        let next_sync = last_round.map_or_else(Instant::now, |last| last + interval);
+        let next_sync = watch.next_sync(last_round, interval);
         wait_for_work(folder.as_ref(), next_sync, shutdown);
         between_rounds(node, shutdown);
         stop_if_the_vault_came_or_went(node, shutdown);

@@ -5,7 +5,12 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.webkit.MimeTypeMap
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -39,6 +44,28 @@ object PhoneFolder {
 
     /** Two rounds at once would both copy the files that are new. */
     private val turn = Mutex()
+
+    /**
+     * Where the copy of the folders stands, for a screen to show: a large folder takes
+     * minutes, and the screen that asked for it stayed frozen until the last file
+     * (field report 2026-12-06). [failure] is the last run's, once it is over.
+     */
+    data class Importing(val done: Int = 0, val total: Int = 0, val running: Boolean = false, val failure: String? = null)
+
+    private val state = MutableStateFlow(Importing())
+    val importing: StateFlow<Importing> = state
+
+    /** Outlives the screen that asked: leaving it does not stop the copy. */
+    private val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** [sync] off the screen; [importing] says how far it is and how it ended. */
+    fun syncInBackground(context: Context) {
+        val app = context.applicationContext
+        background.launch {
+            // Its failure is in [importing] already.
+            runCatching { sync(app) }
+        }
+    }
 
     /** The folders the last round could not read: what Settings says beside them. */
     @Volatile
@@ -260,39 +287,56 @@ object PhoneFolder {
      */
     suspend fun sync(context: Context): Int = withContext(Dispatchers.IO) {
         turn.withLock {
-            var failure: Exception? = null
-            val failed = HashSet<Uri>()
-            fun <T> each(folder: Chosen, work: () -> T): T? = try {
-                work()
+            state.value = Importing(running = true)
+            try {
+                syncLocked(context).also { state.value = state.value.copy(running = false) }
             } catch (error: Exception) {
-                // Stopped meanwhile: its permission is gone, which is what was asked.
-                if (folders(context).any { it.tree == folder.tree }) {
-                    failed.add(folder.tree)
-                    if (failure == null) failure = IOException("${folder.name}: ${error.message ?: error}", error)
-                }
-                null
+                // Set with the end, so a screen that sees it end reads why.
+                state.value = state.value.copy(running = false, failure = error.message ?: error.toString())
+                throw error
             }
-            val walked = folders(context).mapNotNull { folder ->
-                each(folder) {
-                    val files = HashMap<String, Listed>()
-                    walk(context, folder.tree, DocumentsContract.getTreeDocumentId(folder.tree), folder.name, files)
-                    folder to files
-                }
-            }
-            var count = 0
-            if (walked.isNotEmpty()) {
-                val listing = JSONArray()
-                walked.forEach { (_, files) -> files.forEach { (path, file) -> listing.put(file.json(path)) } }
-                val rows = JSONObject(Native.folderWanted(listing.toString())).getJSONArray("wanted")
-                val wanted = (0 until rows.length()).map { rows.getJSONObject(it).getString("path") }
-                walked.forEach { (folder, files) ->
-                    each(folder) { copy(context, wanted.filter { it in files }, files) { count += it } }
-                }
-            }
-            unread = failed
-            failure?.let { throw it }
-            count
         }
+    }
+
+    private fun syncLocked(context: Context): Int {
+        var failure: Exception? = null
+        val failed = HashSet<Uri>()
+        fun <T> each(folder: Chosen, work: () -> T): T? = try {
+            work()
+        } catch (error: Exception) {
+            // Stopped meanwhile: its permission is gone, which is what was asked.
+            if (folders(context).any { it.tree == folder.tree }) {
+                failed.add(folder.tree)
+                if (failure == null) failure = IOException("${folder.name}: ${error.message ?: error}", error)
+            }
+            null
+        }
+        val walked = folders(context).mapNotNull { folder ->
+            each(folder) {
+                val files = HashMap<String, Listed>()
+                walk(context, folder.tree, DocumentsContract.getTreeDocumentId(folder.tree), folder.name, files)
+                folder to files
+            }
+        }
+        var count = 0
+        if (walked.isNotEmpty()) {
+            val listing = JSONArray()
+            walked.forEach { (_, files) -> files.forEach { (path, file) -> listing.put(file.json(path)) } }
+            val rows = JSONObject(Native.folderWanted(listing.toString())).getJSONArray("wanted")
+            val wanted = (0 until rows.length()).map { rows.getJSONObject(it).getString("path") }
+            state.value = Importing(total = wanted.size, running = true)
+            walked.forEach { (folder, files) ->
+                each(folder) {
+                    copy(context, wanted.filter { it in files }, files) {
+                        count += it
+                        state.value = state.value.copy(done = count)
+                    }
+                }
+            }
+        }
+        unread = failed
+        failure?.let { throw it }
+        return count
     }
 
     /**

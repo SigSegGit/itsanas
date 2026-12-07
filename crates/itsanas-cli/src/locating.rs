@@ -133,6 +133,41 @@ pub(crate) fn keep_current(node: &Node) {
     }
 }
 
+/// What a machine's row says of its position, as far as this one knows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Said {
+    /// A position, shown.
+    Given,
+    /// This machine: its choice is on and no position has come yet.
+    Waiting,
+    /// Its choice is off: this machine's, or another's last word.
+    Off,
+    /// Another machine this one has never had a word from.
+    Unheard,
+}
+
+impl Said {
+    const fn name(self) -> &'static str {
+        match self {
+            Self::Given => "given",
+            Self::Waiting => "waiting",
+            Self::Off => "off",
+            Self::Unheard => "unheard",
+        }
+    }
+
+    /// The phrase a terminal prints for a machine with no position, `seen`
+    /// when this machine has heard from it at all (the page says the same).
+    fn phrase(name: &str, seen: bool) -> &'static str {
+        match name {
+            "waiting" => "no position yet: waiting for the first one",
+            "off" => "gives no position: its choice is off",
+            _ if seen => "has said nothing of its position yet",
+            _ => "never heard from by this machine",
+        }
+    }
+}
+
 /// The account's live machines: this one first, then those that give a
 /// position, then the silent ones.
 ///
@@ -143,6 +178,7 @@ pub fn list(node: &Node) -> std::result::Result<Value, crate::failure::Failure> 
     let now = itsanas_discover::now_unix();
     let me = node.store.device_id();
     let places: std::collections::BTreeMap<_, _> = node.places()?.into_iter().collect();
+    let withheld = node.places_withheld()?;
     let mut devices = node.store.members()?;
     devices.retain(|device| *device != me);
     devices.insert(0, me);
@@ -161,11 +197,25 @@ pub fn list(node: &Node) -> std::result::Result<Value, crate::failure::Failure> 
                 "ahead": place.fixed_unix > now.saturating_add(CLOCK_SLACK),
             })
         });
+        let said = if place.is_some() {
+            Said::Given
+        } else if device == me {
+            if node.config.locate == Locate::Off {
+                Said::Off
+            } else {
+                Said::Waiting
+            }
+        } else if withheld.contains(&device) {
+            Said::Off
+        } else {
+            Said::Unheard
+        };
         machines.push(json!({
             "id": device.to_string(),
             "short": device.short(),
             "here": device == me,
             "seen": node.store.last_seen(&device)?,
+            "said": said.name(),
             "place": place,
         }));
     }
@@ -190,7 +240,14 @@ fn listing(node: &Node) -> Result<String> {
         let _ = write!(out, "  {}", machine["short"].as_str().unwrap_or_default());
         let place = &machine["place"];
         if place.is_null() {
-            out.push_str("  gives no position");
+            let _ = write!(
+                out,
+                "  {}",
+                Said::phrase(
+                    machine["said"].as_str().unwrap_or_default(),
+                    !machine["seen"].is_null()
+                )
+            );
         } else {
             let at = place["at"].as_u64().unwrap_or(0);
             let age = if place["ahead"] == true {
@@ -315,7 +372,11 @@ mod tests {
     fn a_position_is_written_only_once_the_choice_is_made_and_is_shown_with_its_age() {
         let (_dir, mut node) = machine();
         assert!(write(&node, 45.764, 4.8357).is_err(), "off, and taken");
-        assert!(listing(&node).expect("list").contains("gives no position"));
+        assert!(
+            listing(&node)
+                .expect("list")
+                .contains("gives no position: its choice is off")
+        );
         node.choose_locate(Locate::Exact).expect("choose");
         assert!(write(&node, 91.0, 0.0).is_err(), "a point off the Earth");
         write(&node, 45.764, -4.8357).expect("write");
@@ -324,6 +385,81 @@ mod tests {
             said.contains("45.76400, -4.83570  written by hand  just now  (this machine)"),
             "{said}"
         );
+    }
+
+    /// "Gives no position" covered four cases: a machine whose choice is on
+    /// and waits for its first position, one whose choice is off, another
+    /// that said it gives none, and one this machine never heard from.
+    #[test]
+    fn a_machine_without_a_position_says_whether_it_waits_is_off_or_was_never_heard() {
+        let (dir, mut laptop) = machine();
+        let now = itsanas_discover::now_unix();
+        let phrase = laptop.user.master().to_recovery_phrase().expect("phrase");
+        let sibling = |name: &str| {
+            let node = Node::restore(
+                &dir.path().join(name),
+                crate::testing::PASSPHRASE,
+                "camille",
+                &phrase,
+            )
+            .expect("restore");
+            laptop
+                .admit_roster(&[node.claim_bytes(now)])
+                .expect("admit");
+            node.admit_roster(&[laptop.claim_bytes(now)])
+                .expect("admit");
+            node
+        };
+        let (mut phone, mut pi, tablet) = (sibling("phone"), sibling("pi"), sibling("tablet"));
+        phone.choose_locate(Locate::Exact).expect("choose");
+        phone
+            .place_read(Place::at(45.7, 4.8, 10.0, now).expect("a place"), now)
+            .expect("read");
+        pi.choose_locate(Locate::Exact).expect("choose");
+        pi.place_read(Place::at(48.8, 2.3, 10.0, now).expect("a place"), now)
+            .expect("read");
+        pi.choose_locate(Locate::Off).expect("choose");
+        for other in [&phone, &pi] {
+            laptop
+                .take_places(&other.place_rows().expect("rows"))
+                .expect("take");
+        }
+        let said = |laptop: &Node| -> Vec<(String, String)> {
+            list(laptop).expect("list")["machines"]
+                .as_array()
+                .expect("machines")
+                .iter()
+                .map(|m| {
+                    (
+                        m["id"].as_str().unwrap_or_default().to_owned(),
+                        m["said"].as_str().unwrap_or_default().to_owned(),
+                    )
+                })
+                .collect()
+        };
+        let of = |node: &Node, all: &[(String, String)]| {
+            let id = node.store.device_id().to_string();
+            all.iter().find(|(seen, _)| *seen == id).map_or_else(
+                || panic!("{id} not listed: {all:?}"),
+                |(_, said)| said.clone(),
+            )
+        };
+        let all = said(&laptop);
+        assert_eq!(of(&laptop, &all), "off", "this machine's choice is off");
+        assert_eq!(of(&phone, &all), "given");
+        assert_eq!(of(&pi, &all), "off", "its row says it gives none");
+        assert_eq!(of(&tablet, &all), "unheard", "never heard from");
+        laptop.choose_locate(Locate::Exact).expect("choose");
+        let all = said(&laptop);
+        assert_eq!(of(&laptop, &all), "waiting", "on, and no position yet");
+        let text = listing(&laptop).expect("list");
+        for phrase in [
+            "no position yet: waiting for the first one",
+            "gives no position: its choice is off",
+            "never heard from by this machine",
+        ] {
+            assert!(text.contains(phrase), "no {phrase:?} in:\n{text}");
+        }
     }
 
     /// A date in the future would read "just now" for as long as it is ahead.

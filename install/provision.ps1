@@ -268,6 +268,10 @@ $wasRunning = $false
 $task = Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
 if ($null -ne $task -and $task.State -eq 'Running') {
     $wasRunning = $true
+    # The stop file first: the task's five-minute repetition would otherwise
+    # start the daemon again while this script works on the store.
+    New-Item -ItemType Directory -Force -Path $secretDir | Out-Null
+    Set-Content -LiteralPath (Join-Path $secretDir "stopped$suffix") -Value stopped
     Stop-ScheduledTask -TaskName $taskName
     Write-Ok "stopped the $taskName task so the store can be opened"
 }
@@ -536,13 +540,6 @@ if (-not $NoTask) {
         '# and every cleaner on the machine feel free to empty.',
         '$log = "$env:LOCALAPPDATA\itsanas\daemon$instanceSuffix.log"',
         '',
-        '# One rotation, so a node left running for a year does not fill a disk',
-        '# with its own chatter, and so the previous run is still readable after a',
-        '# restart.',
-        'if ((Test-Path $log) -and ((Get-Item $log).Length -gt 5MB)) {',
-        '    Move-Item -LiteralPath $log -Destination "$log.1" -Force',
-        '}',
-        '',
         '# Through Out-File rather than `*>> $log`, which writes UTF-16 on',
         '# Windows PowerShell. The log was legible in Notepad and came back as',
         '# spaced-out gibberish from grep, tail and every other tool anybody',
@@ -565,9 +562,29 @@ if (-not $NoTask) {
         '# ten minutes of starting. At most 3 immediate restarts in 60 s: past',
         '# that, 75 is a failure too, so a daemon that asks at every start does not',
         '# restart every second for ever.',
+        '# The wrapper''s own lines carry the time, so a log says when it was restarted.',
+        '# A stop on purpose (exit 0 below, or itsanas ending the task to work on',
+        '# its home or its program) leaves this file. The task''s five-minute',
+        '# repetition then starts nothing until the next boot or the next start',
+        '# asked for, which removes it.',
+        '$stopFlag = "$env:LOCALAPPDATA\itsanas\stopped$instanceSuffix"',
+        'if (Test-Path -LiteralPath $stopFlag) {',
+        '    $boot = (Get-CimInstance Win32_OperatingSystem).LastBootUpTime',
+        '    if ((Get-Item -LiteralPath $stopFlag).LastWriteTime -gt $boot) { exit 0 }',
+        '    Remove-Item -LiteralPath $stopFlag -Force',
+        '}',
         '$pause = 10',
         '$asked = @()',
+        '"$(Get-Date -Format s) wrapper started" | Out-File -LiteralPath $log -Encoding utf8 -Append',
         'while ($true) {',
+        '    if (Test-Path -LiteralPath $stopFlag) { break }',
+        '    # One rotation, before every start and not only the wrapper''s first, so',
+        '    # a node left running for a year does not fill a disk with its own',
+        '    # chatter (a wrapper that lived through weeks of restarts let its log',
+        '    # reach 20 MB), and so the previous run is still readable after a restart.',
+        '    if ((Test-Path $log) -and ((Get-Item $log).Length -gt 5MB)) {',
+        '        Move-Item -LiteralPath $log -Destination "$log.1" -Force',
+        '    }',
         '    $started = Get-Date',
         '    # 2>&1 with each line turned back into its text: redirected, a native',
         '    # program''s stderr line is an ErrorRecord, which Out-File writes as a',
@@ -576,23 +593,23 @@ if (-not $NoTask) {
         '        ForEach-Object { "$_" } |',
         '        Out-File -LiteralPath $log -Encoding utf8 -Append',
         '    $code = $LASTEXITCODE',
-        '    if ($code -eq 0) { break }',
+        '    if ($code -eq 0) { Set-Content -LiteralPath $stopFlag -Value stopped; break }',
         '    if ($code -eq 75) {',
         '        $now = Get-Date',
         '        $asked = @($asked | Where-Object { ($now - $_).TotalSeconds -lt 60 })',
         '        if ($asked.Count -lt 3) {',
         '            $asked += $now',
-        '            ''daemon asked to restart (exit 75); restarting now'' |',
+        '            "$(Get-Date -Format s) daemon asked to restart (exit 75); restarting now" |',
         '                Out-File -LiteralPath $log -Encoding utf8 -Append',
         '            $pause = 10',
         '            Start-Sleep -Seconds 1',
         '            continue',
         '        }',
-        '        ''daemon asked to restart (exit 75) more than 3 times in 60 s; pausing as after a failure'' |',
+        '        "$(Get-Date -Format s) daemon asked to restart (exit 75) more than 3 times in 60 s; pausing as after a failure" |',
         '            Out-File -LiteralPath $log -Encoding utf8 -Append',
         '    }',
         '    if (((Get-Date) - $started).TotalMinutes -ge 10) { $pause = 10 }',
-        '    "daemon exited with $code; restarting in $pause s" |',
+        '    "$(Get-Date -Format s) daemon exited with $code; restarting in $pause s" |',
         '        Out-File -LiteralPath $log -Encoding utf8 -Append',
         '    Start-Sleep -Seconds $pause',
         '    $pause = [Math]::Min($pause * 2, 300)',
@@ -608,14 +625,24 @@ if (-not $NoTask) {
     $action = New-ScheduledTaskAction -Execute 'conhost.exe' `
         -Argument "--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$wrapper`""
     $trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
+    # Every five minutes after logon as well: the wrapper and its daemon were
+    # once killed together with nothing written, and nothing started them
+    # again until the next logon. A live wrapper is kept (IgnoreNew), so the
+    # repetition only brings back a dead one.
+    $trigger.Repetition = (New-ScheduledTaskTrigger -Once -At (Get-Date) `
+        -RepetitionInterval (New-TimeSpan -Minutes 5)).Repetition
+    # No time limit: the default of 72 hours stops the task, and the daemon
+    # with it.
     $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries `
-        -DontStopIfGoingOnBatteries -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)
+        -DontStopIfGoingOnBatteries -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1) `
+        -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew
     $before = Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
 
     try {
         Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger `
             -Settings $settings -Force `
             -Description 'ITSaNAS peer-to-peer storage daemon' | Out-Null
+        Remove-Item -LiteralPath (Join-Path $secretDir "stopped$suffix") -Force -ErrorAction SilentlyContinue
         Start-ScheduledTask -TaskName $taskName
         Start-Sleep -Seconds 3
         # The task's own state as well as a process: with several nodes here, some
@@ -784,7 +811,8 @@ if ($taskOk) {
     # task command for a daemon this script started by hand is the same kind of
     # lie as printing a log path nothing writes to.
     if ($daemonIsTask) {
-        Write-Host "       Stop it:   Stop-ScheduledTask -TaskName $taskName"
+        # The stop file too, or the task's five-minute repetition starts it again.
+        Write-Host "       Stop it:   Set-Content `$env:LOCALAPPDATA\itsanas\stopped$suffix stopped; Stop-ScheduledTask -TaskName $taskName"
     } else {
         Write-Host "       Stop it:   Stop-Process -Name itsanas"
         Write-Host "                  (it is a plain process: this run put back the"

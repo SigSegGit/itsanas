@@ -1,0 +1,42 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-cli",
+    "-p",
+    "itsanas-android",
+    "--lib",
+    "--",
+    "red_team_a_broken_pledge_is_said_at_the_top",
+    "red_team_a_broken_promise_is_said_when_it_starts",
+    "red_team_a_phone_says_its_disk_no_longer_holds"
+  ],
+  "defences": {
+    "Settings is given the pledge that fits": {
+      "file": "crates/itsanas-cli/src/setup/web/state.rs",
+      "live": "            itsanas_node::pledges::pledge_that_fits(home)\n                .map_or_else(",
+      "dead": "            None::<u64>\n                .map_or_else("
+    },
+    "Settings draws the alert": {
+      "file": "crates/itsanas-cli/src/setup/web/app/settings.js",
+      "live": "    renderAlert(settings, status);\n",
+      "dead": "\n"
+    },
+    "the phone says it again after 12 hours": {
+      "file": "crates/itsanas-cli/src/phone/alerts.rs",
+      "live": "            .is_some_and(|at| now.saturating_sub(at) < REMIND_AFTER);",
+      "dead": "            .is_some();"
+    },
+    "the phone forgets a fixed trouble": {
+      "file": "crates/itsanas-cli/src/phone/alerts.rs",
+      "live": "        let _ = std::fs::remove_file(&path);",
+      "dead": "        let _ = &path;"
+    },
+    "the phone says its pledge is short": {
+      "file": "crates/itsanas-cli/src/phone.rs",
+      "live": "        \"pledgeShort\": itsanas_node::pledges::short_of_pledge(&node.home),",
+      "dead": "        \"pledgeShort\": false,"
+    }
+  }
+}

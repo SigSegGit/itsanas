@@ -15,7 +15,7 @@
 //! which a second open would refuse. So the record is a small text file in the
 //! store's directory, rewritten whole and renamed into place.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::Path;
 
 use crate::{Store, error::StoreError, vault::Vault};
@@ -55,8 +55,13 @@ pub(crate) fn write_all(dir: &Path, name: &str, text: impl AsRef<[u8]>) -> std::
     // Renamed into place: a torn file would hide or show the wrong files. The
     // bytes reach the disk before the rename publishes them, or a power cut
     // can leave the new name on an empty file.
+    // A name of its own per write: two writers sharing one temporary name
+    // each renamed it, and the second found nothing to rename (phone e2e,
+    // 2026-12-06, once the phone's calls stopped waiting for each other).
+    static WRITES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let n = WRITES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     std::fs::create_dir_all(dir)?;
-    let temporary = dir.join(format!("{name}.new"));
+    let temporary = dir.join(format!("{name}.{}-{n}.new", std::process::id()));
     let mut file = std::fs::File::create(&temporary)?;
     file.write_all(text.as_ref())?;
     file.sync_all()?;
@@ -66,6 +71,17 @@ pub(crate) fn write_all(dir: &Path, name: &str, text: impl AsRef<[u8]>) -> std::
     #[cfg(unix)]
     std::fs::File::open(dir)?.sync_all()?;
     Ok(())
+}
+
+/// One edit of a record at a time in this process: two read the record, each
+/// changed it, and the second write dropped the first's change. Shared by
+/// every record kept beside the store (the trash, the protected files, the
+/// noted trash, the freed files): none of them takes it twice.
+pub(crate) fn edit() -> std::sync::MutexGuard<'static, ()> {
+    static EDITS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    EDITS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 fn save(dir: &Path, trashed: &BTreeMap<String, u64>) -> std::io::Result<()> {
@@ -86,17 +102,33 @@ fn save(dir: &Path, trashed: &BTreeMap<String, u64>) -> std::io::Result<()> {
 /// When the record cannot be written, or `path` holds a line break, which
 /// would make one line say two things. The file then stays where it was.
 pub fn put(dir: &Path, path: &str, now: u64, days: u64) -> std::io::Result<()> {
-    if path.contains(['\n', '\r', '\t']) {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::InvalidInput,
-            "a path in the trash holds no tab or line break",
-        ));
-    }
+    put_many(dir, [path], now, days)
+}
+
+/// [`put`] for many paths, the record written once. None is put when one of
+/// them holds a line break.
+///
+/// # Errors
+///
+/// As [`put`].
+pub fn put_many<'a>(
+    dir: &Path,
+    paths: impl IntoIterator<Item = &'a str>,
+    now: u64,
+    days: u64,
+) -> std::io::Result<()> {
+    let due = now.saturating_add(days.min(MAX_DAYS).saturating_mul(DAY));
+    let _turn = edit();
     let mut trashed = list(dir);
-    trashed.insert(
-        path.to_owned(),
-        now.saturating_add(days.min(MAX_DAYS).saturating_mul(DAY)),
-    );
+    for path in paths {
+        if path.contains(['\n', '\r', '\t']) {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "a path in the trash holds no tab or line break",
+            ));
+        }
+        trashed.insert(path.to_owned(), due);
+    }
     save(dir, &trashed)
 }
 
@@ -106,8 +138,25 @@ pub fn put(dir: &Path, path: &str, now: u64, days: u64) -> std::io::Result<()> {
 ///
 /// When the record cannot be written; the file then stays in the trash.
 pub fn take_out(dir: &Path, path: &str) -> std::io::Result<()> {
+    take_out_many(dir, [path])
+}
+
+/// [`take_out`] for many paths, the record written once.
+///
+/// # Errors
+///
+/// As [`take_out`].
+pub fn take_out_many<'a>(
+    dir: &Path,
+    paths: impl IntoIterator<Item = &'a str>,
+) -> std::io::Result<()> {
+    let _turn = edit();
     let mut trashed = list(dir);
-    if trashed.remove(path).is_some() {
+    let before = trashed.len();
+    for path in paths {
+        trashed.remove(path);
+    }
+    if trashed.len() != before {
         save(dir, &trashed)?;
     }
     Ok(())
@@ -166,33 +215,90 @@ pub enum Deleted {
 ///
 /// When the log cannot be read, or the trash or the store cannot be written.
 pub fn delete(store: &Store, vault: &Vault, path: &str, now: u64) -> crate::Result<Deleted> {
-    let known = crate::catalogue(store, vault)?
+    Ok(delete_many(store, vault, &[path.to_owned()], now)?
+        .pop()
+        .unwrap_or(Deleted::Unknown))
+}
+
+/// [`delete`] for many paths at once: the catalogue built once, the rules read
+/// once, and at most one segment sealed for all of them. What each path
+/// became, in the order given.
+///
+/// One segment per file, as each delete wrote its own, pushed a few hundred
+/// deletes past the segments a listing walks
+/// ([`crate::catalogue::MAX_SEGMENTS_WALKED`]): every listing after came out
+/// short.
+///
+/// # Errors
+///
+/// When the log cannot be read, or the trash or the store cannot be written.
+pub fn delete_many(
+    store: &Store,
+    vault: &Vault,
+    paths: &[String],
+    now: u64,
+) -> crate::Result<Vec<Deleted>> {
+    let known: HashSet<String> = crate::catalogue(store, vault)?
         .files
+        .into_iter()
+        .map(|file| file.path)
+        .collect();
+    let is_known = |path: &str| known.contains(path) && !crate::deletion::is_reserved(path);
+    let chosen: BTreeSet<&str> = paths
         .iter()
-        .any(|file| file.path == path);
-    if !known || crate::deletion::is_reserved(path) {
-        return Ok(Deleted::Unknown);
-    }
+        .map(String::as_str)
+        .filter(|path| is_known(path))
+        .collect();
+    let became = if chosen.is_empty() {
+        Deleted::Unknown
+    } else {
+        delete_chosen(store, vault, &chosen, now)?
+    };
+    Ok(paths
+        .iter()
+        .map(|path| {
+            if is_known(path) {
+                became
+            } else {
+                Deleted::Unknown
+            }
+        })
+        .collect())
+}
+
+/// Delete files the account has, all by this machine's rules, which are the
+/// same for each.
+fn delete_chosen(
+    store: &Store,
+    vault: &Vault,
+    chosen: &BTreeSet<&str>,
+    now: u64,
+) -> crate::Result<Deleted> {
     let rules = crate::deletion::rules_here(store, vault)?;
+    let off = days(store.root()) == 0;
     // `trash days 0` before the rules existed meant "no trash": it still does.
-    let direct =
-        rules.mode == crate::deletion::Mode::Direct || rules.days == 0 || days(store.root()) == 0;
-    if direct && rules.ask_auth && days(store.root()) != 0 {
-        put(store.root(), path, now, MAX_DAYS).map_err(|error| StoreError::io(path, error))?;
+    let direct = rules.mode == crate::deletion::Mode::Direct || rules.days == 0 || off;
+    let failed = |error| StoreError::io(chosen.first().copied().unwrap_or_default(), error);
+    if direct && rules.ask_auth && !off {
+        put_many(store.root(), chosen.iter().copied(), now, MAX_DAYS).map_err(failed)?;
         return Ok(Deleted::Waiting);
     }
     if direct {
-        crate::remove_known(store, vault, path)?;
+        crate::remove_known_many(store, vault, chosen.iter().copied())?;
         store.flush_segment()?;
         return Ok(Deleted::Everywhere);
     }
     if rules.mode == crate::deletion::Mode::Local {
-        crate::freed::add(store.root(), path).map_err(|error| StoreError::io(path, error))?;
-        store.clear_local_state(path)?;
-        store.release(path, now)?;
+        for path in chosen {
+            crate::freed::add(store.root(), path).map_err(|error| StoreError::io(path, error))?;
+            store.clear_local_state(path)?;
+            store.release(path, now)?;
+        }
         return Ok(Deleted::HereOnly);
     }
-    crate::deletion::trash_shared(store, path, now, rules.days)?;
+    for path in chosen {
+        crate::deletion::trash_shared(store, path, now, rules.days)?;
+    }
     store.flush_segment()?;
     Ok(Deleted::Trashed)
 }
@@ -200,6 +306,27 @@ pub fn delete(store: &Store, vault: &Vault, path: &str, now: u64) -> crate::Resu
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn red_team_records_written_at_once_all_land() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::thread::scope(|scope| {
+            for thread in 0..8 {
+                let dir = dir.path();
+                scope.spawn(move || {
+                    for n in 0..25 {
+                        put(dir, &format!("{thread}/{n}"), 1_000, 30).expect("a put failed");
+                    }
+                    // Records written apart from one another: no turn between
+                    // them, only their temporary names.
+                    for n in 0..200 {
+                        set_days(dir, n).expect("a write failed");
+                    }
+                });
+            }
+        });
+        assert_eq!(list(dir.path()).len(), 200, "a put was lost");
+    }
 
     #[test]
     fn a_trashed_file_comes_due_after_its_days_and_not_before() {

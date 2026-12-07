@@ -30,7 +30,7 @@ pub(crate) use self::passphrase_file::{
 };
 pub(crate) use self::texts::{
     autostart_desktop, launchd_daemon_plist, launchd_menubar_plist, ps_quote, systemd_unit,
-    windows_task_script, windows_tray_script, windows_wrapper,
+    windows_task_refresh_script, windows_task_script, windows_tray_script, windows_wrapper,
 };
 
 use std::{
@@ -230,6 +230,13 @@ impl Paths {
         }
     }
 
+    /// The file that tells the Windows wrapper its node was stopped on
+    /// purpose, so the task's repetition starts nothing: `stopped-NAME`.
+    pub(crate) fn stop_flag(&self, names: &Names) -> PathBuf {
+        self.state_dir("windows")
+            .join(format!("stopped{}", names.suffix))
+    }
+
     /// The passphrase file the service of `names` reads.
     pub(crate) fn passphrase_file(&self, os: &str, names: &Names) -> PathBuf {
         let dir = self.state_dir(os);
@@ -320,6 +327,21 @@ fn install_program(bin_dir: &Path, name: &str) -> Result<PathBuf> {
     std::fs::copy(&current, &pending).map_err(io(&pending))?;
     std::fs::rename(&pending, &target).map_err(io(&target))?;
     Ok(target)
+}
+
+/// Leave (`true`) or take away the stop file at `flag`; a missing one is
+/// already taken away.
+fn hold_stopped(flag: &Path, stopped: bool) -> std::io::Result<()> {
+    if stopped {
+        if let Some(dir) = flag.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        return std::fs::write(flag, "stopped");
+    }
+    match std::fs::remove_file(flag) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
+    }
 }
 
 fn write_file(path: &Path, text: &str) -> Result<()> {
@@ -419,13 +441,33 @@ impl Platform {
             .paths
             .state_dir(self.os)
             .join(format!("run-daemon{}.ps1", self.names.suffix));
-        match refresh_file(&wrapper, &windows_wrapper(&self.names)) {
+        let said = match refresh_file(&wrapper, &windows_wrapper(&self.names)) {
             Ok(true) => Some(format!(
                 "wrapper {} brought up to date (used from the next logon)",
                 wrapper.display()
             )),
             Ok(false) => None,
             Err(error) => Some(format!("could not update {}: {error}", wrapper.display())),
+        };
+        if !wrapper.exists() {
+            return said;
+        }
+        // The task too: one registered before it lost its time limit and
+        // gained its repetition keeps the old settings until re-registered.
+        let task = match run_powershell(&windows_task_refresh_script(&self.names, &wrapper)) {
+            Ok(out) if out.contains("re-registered") => Some(format!(
+                "task {} registered again (no time limit, back within five minutes if killed)",
+                self.names.task
+            )),
+            Ok(_) => None,
+            Err(error) => Some(format!(
+                "could not register task {} again: {error}",
+                self.names.task
+            )),
+        };
+        match (said, task) {
+            (Some(said), Some(task)) => Some(format!("{said}; {task}")),
+            (said, task) => said.or(task),
         }
     }
 
@@ -590,7 +632,13 @@ impl ServiceControl for Platform {
 
     fn start(&self) -> Result<()> {
         match self.os {
-            "windows" => tool("schtasks", &["/Run", "/TN", &self.names.task]).map(|_| ()),
+            "windows" => {
+                // A start asked for lifts a stop on purpose, or the wrapper
+                // it starts would end at once.
+                let flag = self.paths.stop_flag(&self.names);
+                hold_stopped(&flag, false).map_err(io(&flag))?;
+                tool("schtasks", &["/Run", "/TN", &self.names.task]).map(|_| ())
+            }
             "macos" => {
                 let domain = Self::gui_domain()?;
                 let _ = tool(
@@ -617,7 +665,14 @@ impl ServiceControl for Platform {
 
     fn stop(&self) -> Result<()> {
         match self.os {
-            "windows" => tool("schtasks", &["/End", "/TN", &self.names.task]).map(|_| ()),
+            "windows" => {
+                // Before the end, so the task's five-minute repetition does
+                // not start the daemon again in the middle of the work this
+                // stop is for (red team, 2026-12-06).
+                let flag = self.paths.stop_flag(&self.names);
+                hold_stopped(&flag, true).map_err(io(&flag))?;
+                tool("schtasks", &["/End", "/TN", &self.names.task]).map(|_| ())
+            }
             "macos" => {
                 let domain = Self::gui_domain()?;
                 tool(
@@ -677,6 +732,7 @@ impl ServiceControl for Platform {
             "windows" => {
                 tool("schtasks", &["/Delete", "/TN", &self.names.task, "/F"])
                     .map_err(failed("the background service was not removed"))?;
+                let _ = hold_stopped(&self.paths.stop_flag(&self.names), false);
                 run_powershell(&format!(
                     "Remove-Item -LiteralPath (Join-Path ([Environment]::GetFolderPath('Startup')) {}) -ErrorAction SilentlyContinue",
                     ps_quote(&self.names.tray_shortcut)
@@ -781,6 +837,30 @@ mod tests {
             windows_wrapper(&tester).contains("$instanceSuffix = '-tester'"),
             "the task of instance tester would start the default node"
         );
+    }
+
+    /// The stop file `stop()` leaves is the one the wrapper reads, and
+    /// `start()` takes it away.
+    #[test]
+    fn the_stop_file_is_the_wrappers_and_a_start_lifts_it() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let paths = Paths {
+            user_home: dir.path().to_owned(),
+            local_app_data: Some(dir.path().join("Local")),
+            prefix: None,
+        };
+        let names = Names::of(Some("tester"));
+        let flag = paths.stop_flag(&names);
+        assert_eq!(flag, dir.path().join("Local/itsanas/stopped-tester"));
+        assert!(
+            windows_wrapper(&names)
+                .contains("\"$env:LOCALAPPDATA\\itsanas\\stopped$instanceSuffix\"")
+        );
+        hold_stopped(&flag, true).expect("stop");
+        assert!(flag.exists(), "a stop left no file for the wrapper");
+        hold_stopped(&flag, false).expect("start");
+        assert!(!flag.exists(), "a start left the node stopped");
+        hold_stopped(&flag, false).expect("a start with no stop file is fine");
     }
 
     #[test]

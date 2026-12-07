@@ -24,6 +24,14 @@ pub enum StreamError {
 
     #[error("the connection closed part-way through a message")]
     TruncatedClose,
+
+    /// An earlier exchange on this connection failed, so its answer may still
+    /// be on the way: the next read could take it for the answer to the next
+    /// request. The connection is done; a new one starts in step.
+    #[error(
+        "an earlier request on this connection went unanswered; it is out of step and used no more"
+    )]
+    Desynced,
 }
 
 /// One end of a framed conversation.
@@ -31,6 +39,9 @@ pub enum StreamError {
 pub struct Connection<S> {
     stream: S,
     reader: FrameReader,
+    /// An [`Connection::exchange`] failed part-way: a late answer to it may
+    /// still arrive, and must never be read as the answer to the next one.
+    desynced: bool,
 }
 
 impl<S: Read + Write> Connection<S> {
@@ -39,6 +50,7 @@ impl<S: Read + Write> Connection<S> {
         Self {
             stream,
             reader: FrameReader::new(),
+            desynced: false,
         }
     }
 
@@ -91,12 +103,26 @@ impl<S: Read + Write> Connection<S> {
     }
 
     /// Send a request and wait for its answer.
+    ///
+    /// Once one exchange fails -- a write error, a read timeout, a frame that
+    /// does not decode -- every later one fails with
+    /// [`StreamError::Desynced`] without touching the stream. A timed-out
+    /// request's answer arriving late was read as the answer to the next
+    /// request, and every request after it was answered with the one before.
+    /// [`Connection::receive`] is left alone: a listener polls with read
+    /// timeouts on purpose, between requests, where nothing is owed.
     pub fn exchange<Q: Serialize, A: DeserializeOwned>(
         &mut self,
         request: &Q,
     ) -> Result<A, StreamError> {
-        self.send(request)?;
-        self.receive()?.ok_or(StreamError::TruncatedClose)
+        if self.desynced {
+            return Err(StreamError::Desynced);
+        }
+        let answer = self
+            .send(request)
+            .and_then(|()| self.receive()?.ok_or(StreamError::TruncatedClose));
+        self.desynced = answer.is_err();
+        answer
     }
 }
 
@@ -189,6 +215,63 @@ mod tests {
             connection.receive::<Message>(),
             Err(StreamError::TruncatedClose)
         ));
+    }
+
+    /// A stream that times out once, then has `then` to read.
+    struct LateAnswers {
+        timed_out: bool,
+        then: Vec<u8>,
+        at: usize,
+    }
+
+    impl Read for LateAnswers {
+        fn read(&mut self, out: &mut [u8]) -> std::io::Result<usize> {
+            if !self.timed_out {
+                self.timed_out = true;
+                return Err(std::io::ErrorKind::TimedOut.into());
+            }
+            let take = (self.then.len() - self.at).min(out.len());
+            out[..take].copy_from_slice(&self.then[self.at..self.at + take]);
+            self.at += take;
+            Ok(take)
+        }
+    }
+
+    impl Write for LateAnswers {
+        fn write(&mut self, data: &[u8]) -> std::io::Result<usize> {
+            Ok(data.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    /// The field logs: a claim timed out, then places, challenge and heads
+    /// each got the answer to the request before it. Sabotage: never set
+    /// `desynced`, and the second exchange reads the first one's answer.
+    #[test]
+    fn red_team_an_answer_late_after_a_timeout_is_never_taken_for_the_next_one() {
+        let mut then = wire::encode(&message(1)).unwrap();
+        then.extend(wire::encode(&message(2)).unwrap());
+        let mut connection = Connection::new(LateAnswers {
+            timed_out: false,
+            then,
+            at: 0,
+        });
+
+        assert!(matches!(
+            connection.exchange::<_, Message>(&message(10)),
+            Err(StreamError::Io(_))
+        ));
+        let second = connection.exchange::<_, Message>(&message(20));
+        assert!(
+            matches!(second, Err(StreamError::Desynced)),
+            "the answer to a timed-out request was taken for the next one's: {second:?}"
+        );
+
+        // Polling is not an exchange: a listener's read timeout between
+        // requests owes nothing, and reading on is still allowed.
+        assert_eq!(connection.receive::<Message>().unwrap(), Some(message(1)));
     }
 
     #[test]

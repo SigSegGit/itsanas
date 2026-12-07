@@ -134,6 +134,7 @@ class SyncService : Service() {
                     }
                 }
                 update(getString(R.string.sync_hosting), hosting.second)
+                alert()
                 delay(HOST_LOOK_MS)
                 continue
             }
@@ -160,6 +161,7 @@ class SyncService : Service() {
                 error.message ?: getString(R.string.sync_round_failed)
             }
             update(getString(if (plan.movesContent) R.string.sync_synced else R.string.sync_checked), line)
+            alert()
 
             // A look a minute at most, so a phone plugged in starts hosting
             // without waiting for its next two-hour round. The round itself
@@ -201,6 +203,41 @@ class SyncService : Service() {
         }
     }
 
+    /**
+     * A promise to others this phone no longer keeps, in a notification of its own that
+     * makes a sound: when it starts and every 12 hours while it lasts (the core decides,
+     * `phone/alerts.rs`). The line on the Files screen alone went unseen.
+     */
+    private fun alert() {
+        if (destroyed) return
+        val kind = try {
+            val answer = org.json.JSONObject(Native.alertDue())
+            if (answer.isNull("alert")) return else answer.getString("alert")
+        } catch (error: Throwable) {
+            if (error is CancellationException) throw error
+            return
+        }
+        val text = when (kind) {
+            "unwritable" -> R.string.vault_refuses
+            "short" -> R.string.pledge_short
+            "lowdisk" -> R.string.alert_low_disk
+            else -> return
+        }
+        val manager = getSystemService(NotificationManager::class.java) ?: return
+        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        manager.notify(
+            NOTIFICATION + 2,
+            NotificationCompat.Builder(this, ALERTS)
+                .setContentTitle(getString(R.string.alert_title))
+                .setContentText(getString(text))
+                .setStyle(NotificationCompat.BigTextStyle().bigText(getString(text)))
+                .setSmallIcon(R.drawable.ic_stat_itsanas)
+                .setContentIntent(open)
+                .setAutoCancel(true)
+                .build(),
+        )
+    }
+
     private fun update(title: String, text: String) {
         // A notification posted after onDestroy would outlive the service.
         if (destroyed) return
@@ -234,6 +271,9 @@ class SyncService : Service() {
                 description = getString(R.string.sync_channel_help)
             }
         )
+        manager.createNotificationChannel(
+            NotificationChannel(ALERTS, getString(R.string.alert_channel), NotificationManager.IMPORTANCE_HIGH)
+        )
     }
 
     override fun onDestroy() {
@@ -248,6 +288,7 @@ class SyncService : Service() {
 
     companion object {
         private const val CHANNEL = "sync"
+        private const val ALERTS = "alerts"
         /** Whether the service is up, so the worker leaves the work to it. */
         @Volatile
         var running = false

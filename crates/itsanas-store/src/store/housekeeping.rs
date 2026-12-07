@@ -15,6 +15,18 @@ use crate::{
 impl Store {
     // --------------------------------------------------------- housekeeping
 
+    /// Give back to the disk what releases left dead in pack files: a pack
+    /// less than half alive is rewritten. A release removes a chunk's row, not
+    /// its bytes, and nothing else ran between `gc` by hand: a machine that let
+    /// go of files to stay under its limit grew by what it let go of, 106 GB
+    /// for 2.5 GB kept (field report 2026-12-06). Returns the bytes given back.
+    pub fn compact_packs(&self) -> Result<u64> {
+        let _guard = self.write_lock.lock().map_err(|_| {
+            StoreError::Corrupt("the store write lock was poisoned by a panic".to_owned())
+        })?;
+        self.blobs.compact()
+    }
+
     /// Delete chunks that have been unreferenced for longer than `grace`.
     ///
     /// The grace period exists because "unreferenced" is a local judgement made
@@ -49,8 +61,11 @@ impl Store {
             self.index.forget_chunk(&address)?;
         }
         // In pack files a removed chunk is dead space until its pack is
-        // rewritten; blob files gave the bytes back at `remove`.
-        self.blobs.compact()?;
+        // rewritten; blob files gave the bytes back at `remove`. What that
+        // gives back counts too: a gc that freed 100 GB said "0 B" (field
+        // report 2026-12-06), the dead bytes having been left by releases.
+        let compacted = self.blobs.compact()?;
+        report.bytes_reclaimed = report.bytes_reclaimed.saturating_add(compacted);
 
         Ok(report)
     }

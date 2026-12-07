@@ -205,7 +205,7 @@ configuration, no blessing and no central decision.
 The intended behaviour: placement falls back to three replicas chosen normally,
 the coordinator marks the swarm `anchorless`, and clients warn that files may be
 unreadable when peers are asleep. (With `placement = measured` the nearest
-thing that runs is `status` saying how many chunks are short of their target
+thing that runs is `status` saying how many chunks are below their goal of copies
 (`measured_shows_the_short_queue_and_the_census_slice`) and the copy cap of 12;
 and, since 2026-10-19, a `warning` line in `status` for the chunks no host left
 can make 99 % reachable, saying those files may be unreadable while the other

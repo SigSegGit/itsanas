@@ -7,10 +7,11 @@
     'catching-up': [N('Back after a long silence: catching up with your other machines'), ''],
     // A copied key image in use on two disks: this one writes nothing.
     twin: [N('Another disk holds this machine’s identity: it writes nothing until one of the two is set up afresh'), 'bad'],
-    stale: [N('Running, but it has not synced for a while'), 'bad'],
+    // Each bad word says what was detected and what to do about it.
+    stale: [N('Running, but its status has not been updated for {n} min: restart it if this lasts'), 'bad'],
     // MVP.md test L: the daemon runs, the person's files are not elsewhere yet.
-    exposed: [N('Running, but your files are not safe yet: add a machine to this account so copies exist elsewhere'), 'bad'],
-    short: [N('Running, but this disk can no longer hold what it promised to others'), 'bad'],
+    exposed: [N('Running, but fewer than 2 complete copies of your files are elsewhere right now: your other machines are unreachable or refusing, or there is none yet (itsanas status says which)'), 'bad'],
+    short: [N('Running, but this disk no longer has room for what it pledged: lower the pledge'), 'bad'],
     // ARCHITECTURE §7: rounds that reach no other machine for hours, and a
     // vault that refuses the daemon's write probe.
     isolated: [N('Running, but it has not reached any of your other machines for hours: check that this machine is online'), 'bad'],
@@ -19,16 +20,67 @@
     lowdisk: [N('Running, but this disk is nearly full: free some room before writes start to fail'), 'bad'],
     stopped: [N('Not running'), 'bad'],
     departed: [N('This machine has left the network'), 'bad'],
-    unknown: [N('Cannot tell right now'), ''],
+    unknown: [N('No status yet: the service has not written one'), ''],
+    // "unknown" with an age: the status is there, the control file is not read.
+    unreadable: [N('Running, but its control file cannot be read: it keeps what it last understood'), 'bad'],
   };
+  // The word with what it measured: the minutes of a stale status, and the
+  // other nodes of this machine, which share a disk's room.
+  function statusWords(settings, english) {
+    let text = t(english).replace('{n}', Math.max(1, Math.round((settings.status_age || 0) / 60)));
+    if (settings.status === 'short' && settings.several_homes) {
+      text += ' ' + t(N('The other instances on this machine share this room if they are on the same disk.'));
+    }
+    return text;
+  }
+  // At the top of the page while a promise to others is broken, with what to
+  // do: the status word alone went unseen (field report 2026-12-06).
+  const ALERTS = {
+    short: N('This disk no longer has room for what this machine promised to the other machines of the account. It takes no new data for them until there is room. Free some room on this disk, or lower the pledge to what fits.'),
+    unwritable: N('This disk refuses every write: what this machine keeps for others fails. Check the disk: full, read-only after errors, or a loose cable. itsanas status says why.'),
+    lowdisk: N('This disk is nearly full: the writes of this machine fail next. Free some room on it.'),
+  };
+
+  function renderAlert(settings, status) {
+    const alert = ALERTS[status];
+    $('st-alert').hidden = !alert;
+    if (!alert) { return; }
+    $('st-alert-text').textContent = t(alert);
+    const fits = status === 'short' && typeof settings.pledge_fits_gb === 'number';
+    $('st-alert-fit').hidden = !fits;
+    if (fits) {
+      $('st-alert-fit').dataset.gb = settings.pledge_fits_gb;
+      $('st-alert-fit').textContent = t(N('Lower the pledge to {n} GB')).replace('{n}', settings.pledge_fits_gb);
+    }
+  }
+
+  async function lowerToFit() {
+    const gb = $('st-alert-fit').dataset.gb;
+    if (!gb || !window.confirm(t(N('Promise {n} GB to the other machines of the account instead? What this machine already keeps for them stays.')).replace('{n}', gb))) { return; }
+    $('st-alert-fit').disabled = true;
+    try {
+      await api('POST', '/api/run', { pledge: gb + 'G' });
+      $('st-said').textContent = t('ITSaNAS restarts (a few seconds).');
+      $('st-run').hidden = false;
+      settingsRun();
+    } catch (e) {
+      $('st-said').textContent = e.message;
+    } finally {
+      $('st-alert-fit').disabled = false;
+    }
+  }
+
   const initial = {};
   let settingsTimer = null;
   let diskAsked = false;
 
   function renderSettings(settings) {
-    const word = STATUS_WORDS[settings.status] || STATUS_WORDS.unknown;
+    const status = settings.status === 'unknown' && typeof settings.status_age === 'number' ? 'unreadable' : settings.status;
+    const word = STATUS_WORDS[status] || STATUS_WORDS.unknown;
     show($('st-status'), word[0]);
+    $('st-status').textContent = statusWords(settings, word[0]);
     $('st-dot').className = 'dot ' + word[1];
+    renderAlert(settings, status);
     $('pause').hidden = settings.paused;
     $('pause-for').hidden = settings.paused;
     $('resume').hidden = !settings.paused;
@@ -101,6 +153,7 @@
     $('st-updates').value = initial.updates;
     // At once, from the configuration: the machines' list takes longer.
     $('st-places-choice').value = settings.locate;
+    choiceLoaded();
     $('st-folder').value = initial.folder;
     $('st-coordinator').value = initial.coordinator;
     const option = Array.from($('interval').options).find(function (o) { return o.value === settings.interval; });

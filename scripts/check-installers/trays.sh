@@ -129,11 +129,11 @@ if command -v pwsh >/dev/null 2>&1; then
     fi
 fi
 
-tray_menu() {  # $1 tray, $2 instance, $3 brief, $4 interval line, $5 the brief before
+tray_menu() {  # $1 tray, $2 instance, $3 brief, $4 interval line, $5 the brief before, $6 seconds since the last notice
     case "$1" in
-        py) "$PY" scripts/itsanas-tray.py ${2:+"$2"} --describe "$3" --interval "$4" --previous "${5:-}" ;;
-        js) node scripts/itsanas-menubar.js ${2:+"$2"} --describe "$3" --interval "$4" --previous "${5:-}" ;;
-        ps1) pwsh -NoProfile -File scripts/itsanas-tray.ps1 ${2:+-Instance "$2"} -Describe "$3" -Interval "$4" -Previous "${5:-}" ;;
+        py) "$PY" scripts/itsanas-tray.py ${2:+"$2"} --describe "$3" --interval "$4" --previous "${5:-}" --said-ago "${6:-0}" ;;
+        js) node scripts/itsanas-menubar.js ${2:+"$2"} --describe "$3" --interval "$4" --previous "${5:-}" --said-ago "${6:-0}" ;;
+        ps1) pwsh -NoProfile -File scripts/itsanas-tray.ps1 ${2:+-Instance "$2"} -Describe "$3" -Interval "$4" -Previous "${5:-}" -SaidAgo "${6:-0}" ;;
     esac 2>&1 | tr -d '\r'
 }
 if [ -n "$PY" ]; then
@@ -142,7 +142,7 @@ if [ -n "$PY" ]; then
     command -v node >/dev/null 2>&1 && others="$others js"
     command -v pwsh >/dev/null 2>&1 && others="$others ps1"
     briefs=('healthy 30' 'paused 4000' 'stale 900' 'stopped' 'departed' 'signed-out' '')
-    briefs+=('exposed 30 0 2' 'exposed 30 1 2' 'isolated 30 25200' 'isolated 30 400000' 'unwritable 30' 'failing 30 2' 'lowdisk 30 104857600')
+    briefs+=('exposed 30 0 2' 'exposed 30 1 2' 'isolated 30 25200' 'isolated 30 400000' 'unwritable 30' 'failing 30 2' 'lowdisk 30 104857600' 'short 30')
     briefs+=('catching-up 30 600' 'twin 30')
     for brief in "${briefs[@]}"; do
         for instance in '' b; do
@@ -239,6 +239,30 @@ if [ -n "$PY" ]; then
         if tray_menu "$tray" '' 'lowdisk 30 94857600' 'auto: x' 'lowdisk 30 104857600' | grep -q '^notice '; then
             bad "the $tray tray notifies again for a disk still below the reserve: an alarm every poll"; menus_ok=0
         fi
+        # A promise to others broken (field report 2026-12-06): said when it
+        # starts, in the menu with what to do, not every poll, and again
+        # after 12 hours while it lasts.
+        short=$(tray_menu "$tray" '' 'short 30' 'auto: x' 'healthy 30')
+        wanted=('icon orange' 'status ITSaNAS: its disk no longer has room for what it promised to others (30 s ago)'
+                'status Free some room on this disk, or lower the pledge in Settings.'
+                'notice ITSaNAS: its disk no longer has room for what it promised to others. Free some room on this disk, or lower the pledge in Settings.')
+        for line in "${wanted[@]}"; do
+            printf '%s\n' "$short" | grep -qxF -- "$line" || { bad "the $tray tray of a node short of its pledge lacks: $line"; menus_ok=0; }
+        done
+        unwritable=$(tray_menu "$tray" '' 'unwritable 30' 'auto: x' 'healthy 30')
+        said=('status Check this disk: itsanas status says why, and Settings says what to do.'
+              'notice ITSaNAS: its disk refuses every write: what it keeps for others fails. Check this disk: itsanas status says why, and Settings says what to do.')
+        for line in "${said[@]}"; do
+            printf '%s\n' "$unwritable" | grep -qxF -- "$line" || { bad "the $tray tray of a node whose disk refuses writes lacks: $line"; menus_ok=0; }
+        done
+        for word in short unwritable; do
+            if tray_menu "$tray" '' "$word 30" 'auto: x' "$word 60" 600 | grep -q '^notice '; then
+                bad "the $tray tray notifies '$word' again at the next poll: an alarm every poll"; menus_ok=0
+            fi
+            if ! tray_menu "$tray" '' "$word 30" 'auto: x' "$word 60" 43200 | grep -q '^notice '; then
+                bad "the $tray tray never reminds of '$word' while it lasts: one missed notice and it goes unseen"; menus_ok=0
+            fi
+        done
     done
     paused=$(tray_menu py '' 'paused 60' 'auto: x')
     for line in 'icon blue' 'item Resume syncing -> itsanas resume' '  item Automatic -> itsanas interval auto [checked]'; do

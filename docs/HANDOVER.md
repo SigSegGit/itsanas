@@ -25,20 +25,20 @@ done §8 items and steps and the resolved §9 and §10 entries are in
 [HANDOVER-ARCHIVE.md](HANDOVER-ARCHIVE.md), "Moved from HANDOVER.md on 2026-11-27", verbatim:
 history, not instructions.
 
-- **Last done (2026-12-03, not released yet):** a machine with a limit (`keep`) took back from its
-  own vault what each round let go of, for ever; `keeping::drain` follows the limit now, freed files
-  stay freed, and the log no longer calls a file let go "deleted elsewhere". Settings shows this
-  machine's location choice at once, and says it works while the machines' list is read.
-  Open lead: a host's refusal nobody named reads "a segment that does not verify" for chunks too.
-- **Before (2026-12-02, in 0.1.24 too):** §8 22 (a) and (b): the availability a host declares,
-  the coordinator's own unpredictable probes of it (coordinator protocol 3), and where an account's
-  copies go (`copies_where`, six bands of time zones). Red-teamed: the probe's handshake now has a
-  limit, and one machine is one address whatever its ports. A coordinator still on protocol 2
-  measures nothing until it is updated. Phones: several folders, listed in Settings (§8 9 a).
+- **Also 2026-12-06, PR 491:** what a round lets go of leaves the disk (packs compacted after a
+  release, the current pack closed when mostly dead; one node had 106 GB of dead packs), the pledge
+  reserve on by default (`reserve = off` gives it back), records safe under parallel calls, alerts
+  for a broken promise, phone rounds off the lock (versions and trash dialogs now read their list
+  outside the dialog window, which missed a quick answer). Next: who holds what, vs pledged (§8 25).
+- **Last done (2026-12-06, not released yet):** field fixes: no stale answer after a timeout,
+  honest host refusals and no chunk flood after a lasting one, a Windows task that neither expires
+  nor stays dead (a stop file), status words, location states, a mass delete in one segment, and a
+  node that backs off under io pressure and stops cleanly after six capped rounds.
 - **Before:** an email address for the account (§8 21, coordinator protocol 2): HANDOVER-ARCHIVE.md.
 - **Last passes:** a whole-repository red team (eight lenses, each finding checked by a
   skeptic: 43 confirmed) and a Rodin consultation, 2026-11-27; their fixes are the PRs after #468.
   The diff of the `keep` loop, 2026-12-03: one regression, fixed in it.
+  Red team of each of the five batches of 2026-12-06: twelve findings, all fixed in them.
   The `itsanas` skill (`.claude/skills/itsanas/SKILL.md` §3) says when the next ones run.
 - **In flight:** NEXT, Nicolas's hand test with a partner's Mac (8.0c). `scripts/kit-day.sh`,
   started on every machine of the day at once (`--away` on the one away from home), runs B, O and
@@ -574,22 +574,8 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
    g. ✅ Accounts and devices, red-teamed and repaired (2026-09-15).
    h. ✅ Two accounts on one machine, then the full fleet protocol (2026-09-15).
 
-1. ✅ **Enforce the space split** (asked for by Nicolas on 2026-09-14). All four steps built; hosts
-   bound each owner since 2026-10-04 (#220-#224).
-   a. ✅ The split as a value (2026-09-14).
-   b. ✅ Bound writes on the honest client (disk and pull halves, 2026-09-30).
-   c. ✅ Bound owners on the host — the part a rebuilt client cannot delete (first part
-      2026-10-04; (i) and (ii) 2026-10-05; (iii) judged not worth its table, 2026-10-05).
-   d. ✅ `ECONOMICS.md` §1 back to ✅ built (2026-10-05).
-
-2. ✅ **Finish the red team, one surface per session, by hand.** Every step built.
-   a. ✅ Integrity, by hand: what a hostile peer can make this node believe (2026-09-30).
-   b. ✅ Confidentiality, by hand: what a host learns, alone or comparing notes (2026-09-30).
-   d. ✅ At most `MAX_DEVICES_PER_ACCOUNT` live devices per account (2026-10-01; 20 since
-      2026-11-20).
-   c. ✅ A hostile host cannot stall a whole pull with one refused segment (2026-10-01).
-   e. ✅ The Android app can withdraw a device (2026-10-01).
-
+1. ✅ **Enforce the space split** — archived 2026-12-06.
+2. ✅ **Finish the red team, one surface per session** — archived 2026-12-06.
 3. **The open findings** listed in ROADMAP.md, one per session. Steps (a) to (f) built.
    a. ✅ `pledge` and the Android setters keep the split (2026-09-30).
    b. ✅ A store the host will refuse costs no walk of its vault (2026-09-30).
@@ -598,11 +584,7 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
    e. ✅ The macOS installer puts `itsanas` on the PATH and waits for Apple's tools (2026-10-05).
    f. ✅ The account device roster (§10 item 7, option 2; 2026-10-19, #293).
 
-4. ✅ **Verification at a terabyte.** The criterion: under 100 MB a day to verify under a terabyte
-   (DESIGN.md §6.5).
-   a. ✅ Within a differing bucket, ask only about chunks with no fresh record (2026-10-04).
-   b. ✅ Stop re-offering a peer the chunks it refused (2026-10-04).
-   c. ✅ The full walk itself (2026-10-04).
+4. ✅ **Verification at a terabyte** (2026-10-04; archived 2026-12-06).
 
 5. **A real phone**, and a release signing key for the APK that Nicolas holds
    (v0.1.0 ships with the development key).
@@ -625,6 +607,21 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
    notes; the week counts from the first run that sets it, then the default changes in
    `config.rs`. (b), (c), (d) ✅ 2026-10-19; the coordinator's swarm-wide marking stays ⬜, and
    must never feed placement (§6).
+
+25. ⬜ **Which machine holds what, for whom, against what it promised** (asked by Nicolas,
+   2026-12-06). A view, per machine of the account, of the accounts it hosts, the bytes held for
+   each, and held against pledged; and per own file, the machines holding its chunks. The data is
+   there (`pledge.state`, the holders a due walk proves, `Vault::held_bytes`); nothing draws it.
+   Also from that day: the Pi's USB disk keeps resetting under load and the board reports past
+   under-voltage, so its supply is the first suspect; a Yi camera (MIPS, 64 MB RAM) cannot run the
+   node as it is (the key derivation alone takes 64 MiB): a host-only build would be needed.
+24. 🟨 **Field fixes of 2026-12-06: open checks.** Real Windows: stop file plus the 5-minute
+    repetition, and a disabled task kept disabled by `update`. Android: the node lock is held only to
+    take a handle, rounds take turns (`one_round`), a Settings change waits up to a minute for a round
+    (`nodes::alone`); a chosen folder copies off the screen with a count (`PhoneFolder.importing`).
+    A promise broken (`short`, `unwritable`) is notified by every tray and the phone, again every 12 h,
+    and topped in Settings with "Lower the pledge to N GB". **Left:** all of it on real machines; the
+    copy's count in the notification. Pi: its USB disk fails (hardware).
 
 23. 🟨 **Where the account's machines are** (asked by Nicolas, 2026-12-03, in
     0.1.24). DESIGN.md, "Where the account's machines are", says how it works; plan

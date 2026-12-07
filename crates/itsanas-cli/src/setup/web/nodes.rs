@@ -27,6 +27,21 @@ use crate::{
 /// The slot a node is held in, shared with `account::logout_into`.
 pub type Slot = Mutex<Option<std::sync::Arc<Node>>>;
 
+/// Run `body` on the node once nothing else holds it, waiting up to
+/// `patience` ([`crate::account::lock_alone`]): a round that holds it is
+/// waited for, not taken for a closed account.
+pub(super) fn alone<T>(
+    slot: &Slot,
+    patience: Duration,
+    body: impl FnOnce(&mut Node) -> Result<T, Failure>,
+) -> Result<T, Failure> {
+    let mut held = crate::account::lock_alone(slot, patience, || {})?;
+    match held.as_mut().and_then(std::sync::Arc::get_mut) {
+        Some(node) => body(node),
+        None => Err(Failure::Closed),
+    }
+}
+
 /// The node behind the page.
 pub trait Nodes: Send + Sync {
     /// The slot the node is taken from.
@@ -165,5 +180,52 @@ impl Nodes for Opened {
 
     fn keep_stopped(&self) {
         self.restart.store(false, Ordering::SeqCst);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Arc;
+
+    fn held() -> (tempfile::TempDir, Slot) {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (node, _) =
+            Node::create(&dir.path().join("me"), "a passphrase", "camille").expect("node");
+        (dir, Mutex::new(Some(Arc::new(node))))
+    }
+
+    /// A change asked while a round holds the node waits for it, and then
+    /// runs. Sabotage: `alone` tries once and answers `Failure::Closed`.
+    #[test]
+    fn red_team_a_change_waits_for_the_round_that_holds_the_node() {
+        let (_dir, slot) = held();
+        let round = slot.lock().unwrap().clone().expect("node");
+        let ends = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(300));
+            drop(round);
+        });
+        let outcome = alone(&slot, Duration::from_secs(10), |_| Ok(7));
+        ends.join().unwrap();
+        assert_eq!(
+            outcome.ok(),
+            Some(7),
+            "the change did not wait for the round"
+        );
+    }
+
+    /// A round that keeps the node past the wait is named, not taken for a
+    /// closed account. Sabotage: answer `Failure::Closed` after the wait.
+    #[test]
+    fn red_team_a_change_refused_for_a_running_round_says_so() {
+        let (_dir, slot) = held();
+        let _round = slot.lock().unwrap().clone();
+        match alone(&slot, Duration::from_millis(300), |_| Ok(())) {
+            Err(Failure::Usage(text)) => assert_eq!(text, crate::account::STILL_SYNCING),
+            other => panic!(
+                "not refused for the round: {:?}",
+                other.err().map(|f| f.message())
+            ),
+        }
     }
 }

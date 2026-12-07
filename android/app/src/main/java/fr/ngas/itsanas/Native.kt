@@ -81,6 +81,9 @@ object Native {
 
     external fun status(): String
 
+    /** `{"alert": "unwritable" | "short" | "lowdisk" | null}`: what to notify now. */
+    external fun alertDue(): String
+
     /** JSON: whether the signed release offers a newer APK (see [Updater]). */
     external fun checkUpdate(manifest: String, signature: String): String
 
@@ -120,6 +123,12 @@ object Native {
     external fun trashKeep(home: String, path: String): String
 
     external fun trashDelete(path: String): String
+
+    /** Delete many at once, one segment for all; [pathsJson] is a JSON list: `{"became":[word,...]}`. */
+    external fun trashPutMany(pathsJson: String): String
+
+    /** Delete many files of the trash for good at once; [pathsJson] is a JSON list. */
+    external fun trashDeleteMany(pathsJson: String): String
 
     /** Which files of the chosen folder to copy: `{"wanted":[...]}`. */
     external fun folderWanted(listing: String): String
@@ -184,6 +193,7 @@ data class Status(
     val safe: Boolean,
     val failing: Int,
     val vaultRefuses: Boolean,
+    val pledgeShort: Boolean,
     val lowDisk: Long?,
     val silentFor: Long?,
 )
@@ -241,6 +251,7 @@ object Answers {
             safe = o.getBoolean("safe"),
             failing = o.getInt("failing"),
             vaultRefuses = o.getBoolean("vaultRefuses"),
+            pledgeShort = o.optBoolean("pledgeShort"),
             lowDisk = if (o.isNull("lowDisk")) null else o.getLong("lowDisk"),
             silentFor = if (o.isNull("silentFor")) null else o.getLong("silentFor"),
         )

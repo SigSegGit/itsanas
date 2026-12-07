@@ -13,6 +13,7 @@
       if ($('interval').value) { control({ action: 'interval', every: $('interval').value }); }
     });
     $('apply').addEventListener('click', apply);
+    $('st-alert-fit').addEventListener('click', lowerToFit);
     $('signout').addEventListener('click', signOut);
     $('st-forgot').addEventListener('click', forgot);
     $('st-words').addEventListener('click', function () { windowJob('/api/words', 'st-words', 'A window asks for your passphrase, then shows your 24 words.'); });

@@ -5,7 +5,10 @@ use itsanas_crypto::{ChunkId, DeviceId, UserId};
 
 use crate::{error::Result, protocol::Response};
 
-use super::{ACCOUNT_FULL, NOT_YOURS_TO_EVICT, PLEDGE_EXHAUSTED, PeerService};
+use super::{
+    ACCOUNT_FULL, HOST_STORAGE_FAILING, NOT_YOURS_TO_EVICT, PLEDGE_EXHAUSTED, PeerService,
+    SEGMENT_REJECTED,
+};
 
 impl PeerService<'_> {
     /// Store one chunk for `owner`, within the host's pledge and the
@@ -50,7 +53,7 @@ impl PeerService<'_> {
         // operator learns to stop reading the log.
         match self.vault.put_segment(envelope) {
             Ok(accepted) => Ok(Response::Stored { accepted }),
-            Err(error) => Ok(Response::Refused(error.to_string())),
+            Err(error) => Ok(Response::Refused(segment_refusal(&error))),
         }
     }
 
@@ -95,7 +98,11 @@ impl PeerService<'_> {
                 return Ok(refusal);
             }
         }
-        self.vault.put_chunk(owner, address, sealed)?;
+        // A disk that fails is this host's problem: said so, rather than
+        // dropping the connection the sender's whole round runs on.
+        if self.vault.put_chunk(owner, address, sealed).is_err() {
+            return Ok(Response::Refused(HOST_STORAGE_FAILING.to_owned()));
+        }
         Ok(Response::Stored { accepted: true })
     }
 
@@ -161,6 +168,22 @@ impl PeerService<'_> {
     }
 }
 
+/// The refusal of a segment `put_segment` failed on: [`SEGMENT_REJECTED`]
+/// and the store's words when the segment itself is at fault -- a signature,
+/// a chain, bytes that do not decode -- and [`HOST_STORAGE_FAILING`] when
+/// this host's disk or index is. A sender reads the first as "what you sent
+/// is wrong" and the second as "that machine is failing".
+pub(super) fn segment_refusal(error: &itsanas_store::StoreError) -> String {
+    use itsanas_store::StoreError;
+    match error {
+        StoreError::SegmentSignature { .. }
+        | StoreError::SegmentChainBroken { .. }
+        | StoreError::Crypto(_)
+        | StoreError::Encoding(_) => format!("{SEGMENT_REJECTED}: {error}"),
+        _ => HOST_STORAGE_FAILING.to_owned(),
+    }
+}
+
 /// Bytes an account-full refusal says must go before `incoming` fits:
 /// `mine + incoming - allowance`, read from "`{why}: {mine} of {allowance}
 /// bytes ...`". Falls back to `incoming` for a message of another shape,
@@ -180,4 +203,37 @@ pub(super) fn overage(why: &str, incoming: u64) -> u64 {
         }
     }
     incoming
+}
+
+#[cfg(test)]
+mod tests {
+    use itsanas_store::StoreError;
+
+    use super::{HOST_STORAGE_FAILING, SEGMENT_REJECTED, segment_refusal};
+
+    /// A host whose disk fails while storing a segment says so, and only a
+    /// segment that is itself wrong is refused as one. The sender was told
+    /// "a segment that does not verify, or does not follow its chain" for an
+    /// error on the host's own disk. Sabotage: send the store's words for
+    /// every error, as before.
+    #[test]
+    fn a_host_whose_storage_fails_says_so() {
+        let disk = StoreError::BareIo(std::io::Error::other("the disk is full"));
+        assert_eq!(segment_refusal(&disk), HOST_STORAGE_FAILING);
+
+        let chain = StoreError::SegmentChainBroken {
+            segment: "ab12".to_owned(),
+            expected: "cd34".to_owned(),
+            found: "ef56".to_owned(),
+        };
+        let said = segment_refusal(&chain);
+        assert!(
+            said.starts_with(SEGMENT_REJECTED) && said.contains("claims to follow"),
+            "a broken chain was not refused as a segment at fault: {said}"
+        );
+        let forged = StoreError::SegmentSignature {
+            segment: "ab12".to_owned(),
+        };
+        assert!(segment_refusal(&forged).starts_with(SEGMENT_REJECTED));
+    }
 }

@@ -13,26 +13,29 @@ use super::{CHUNKS, HEADER, HEADER_LEN, MAX_RECORD, META, Packs, Place};
 use crate::error::{Result, StoreError};
 
 impl Packs {
+    /// The durable mark: the pack and offset the replay starts from.
+    pub(super) fn read_mark(db: &redb::Database) -> Result<(u32, u64)> {
+        let txn = db.begin_read()?;
+        let meta = txn.open_table(META)?;
+        Ok(meta.get("mark")?.map_or((1, 0), |row| {
+            let bytes = row.value();
+            let pack = bytes
+                .get(..4)
+                .and_then(|b| b.try_into().ok())
+                .map_or(1, u32::from_le_bytes);
+            let offset = bytes
+                .get(4..12)
+                .and_then(|b| b.try_into().ok())
+                .map_or(0, u64::from_le_bytes);
+            (pack, offset)
+        }))
+    }
+
     /// Rebuild the rows of every whole record after the durable mark that has
     /// none: the ones a crash took with a commit that did not wait for the
     /// disk. A record cut short by the crash ends the replay of its pack.
     pub(super) fn replay(&self) -> Result<()> {
-        let (mark_pack, mark_offset) = {
-            let txn = self.db.begin_read()?;
-            let meta = txn.open_table(META)?;
-            meta.get("mark")?.map_or((1, 0), |row| {
-                let bytes = row.value();
-                let pack = bytes
-                    .get(..4)
-                    .and_then(|b| b.try_into().ok())
-                    .map_or(1, u32::from_le_bytes);
-                let offset = bytes
-                    .get(4..12)
-                    .and_then(|b| b.try_into().ok())
-                    .map_or(0, u64::from_le_bytes);
-                (pack, offset)
-            })
-        };
+        let (mark_pack, mark_offset) = Self::read_mark(&self.db)?;
         let mut packs: Vec<u32> = Self::pack_numbers(&self.dir)?
             .into_iter()
             .filter(|&pack| pack >= mark_pack)

@@ -38,13 +38,14 @@ pub use error::{NetError, Result};
 pub use placement::{CensusReport, Evaluation, Placement, PlacementSlot};
 pub use protocol::{Head, PROTOCOL_VERSION, Request, Response, challenge_holds, challenge_proof};
 pub use service::{
-    ACCOUNT_FULL, CONTRADICTED, DAILY_SHARE, HOSTING_AWAY, NOT_YOUR_ACCOUNT, Owners, PeerService,
-    Places, Pledge, Relay, UNCONFIRMED, UPDATE_REQUIRED, Unscoped, WITHDRAWN,
+    ACCOUNT_FULL, CONTRADICTED, DAILY_SHARE, HOST_STORAGE_FAILING, HOSTING_AWAY, NOT_YOUR_ACCOUNT,
+    Owners, PeerService, Places, Pledge, Relay, SEGMENT_REJECTED, UNCONFIRMED, UNPROVEN_FULL,
+    UPDATE_REQUIRED, Unscoped, WITHDRAWN,
 };
 pub use session::{
-    AuditReport, CHALLENGES_PER_ROUND, HostReport, PushReport, RoundReport, Scope, audit,
-    drain_vault, fetch_only, host_for, pull, pull_scoped, push, push_placed, push_scoped, refresh,
-    round, round_scoped,
+    AuditReport, CHALLENGES_PER_ROUND, HostReport, PushReport, RefusalCounts, RoundReport, Scope,
+    audit, drain_vault, fetch_only, host_for, pull, pull_scoped, push, push_placed, push_scoped,
+    refresh, round, round_scoped,
 };
 pub use transport::{IO_TIMEOUT, Offer, PEER_SESSION_BUDGET, PeerClient, PeerServer, Refusal};
 pub use wire::{FrameReader, MAX_FRAME_LEN, WIRE_VERSION};
