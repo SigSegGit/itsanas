@@ -110,14 +110,35 @@ fn icns(png: &[u8]) -> Vec<u8> {
     out
 }
 
-/// Whether the bundle at `app` is ours (or absent): its `Info.plist` names
-/// [`BUNDLE_ID`].
+/// Whether the bundle at `app` is ours (or absent): the value of its
+/// `CFBundleIdentifier` is [`BUNDLE_ID`] or `BUNDLE_ID.NAME`. The value
+/// itself, not the text anywhere in the file: a program of the person's may
+/// mention ours in a note or an identifier that starts like it.
 fn ours_or_absent(app: &Path) -> bool {
     if !app.exists() {
         return true;
     }
-    std::fs::read_to_string(app.join("Contents/Info.plist"))
-        .is_ok_and(|plist| plist.contains(&format!("<string>{BUNDLE_ID}")))
+    std::fs::read_to_string(app.join("Contents/Info.plist")).is_ok_and(|plist| is_ours(&plist))
+}
+
+fn is_ours(plist: &str) -> bool {
+    let value = plist
+        .split_once("<key>CFBundleIdentifier</key>")
+        .and_then(|(_, rest)| rest.trim_start().strip_prefix("<string>"))
+        .and_then(|rest| rest.split_once("</string>"))
+        .map(|(value, _)| value);
+    value.is_some_and(|id| {
+        id == BUNDLE_ID
+            || id
+                .strip_prefix(BUNDLE_ID)
+                .and_then(|rest| rest.strip_prefix('.'))
+                .is_some_and(|name| {
+                    !name.is_empty()
+                        && name
+                            .bytes()
+                            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+                })
+    })
 }
 
 fn io(path: &Path) -> impl FnOnce(std::io::Error) -> CliError + '_ {
@@ -348,6 +369,17 @@ mod tests {
         let exe = dir.path().join("itsanas");
         let menubar = dir.path().join("net.itsanas.menubar.plist");
         assert_eq!(write(&apps, &names, &exe, &menubar).expect("write"), None);
+        for near in [
+            "<key>CFBundleIdentifier</key>\n<string>com.example.mine</string>\n\
+             <key>Note</key>\n<string>net.itsanas.app</string>",
+            "<key>CFBundleIdentifier</key>\n<string>net.itsanas.application</string>",
+        ] {
+            assert!(
+                !is_ours(near),
+                "a program of the person's was taken for ours: {near}"
+            );
+        }
+        assert!(is_ours(&info_plist(&Names::of(Some("b")))));
         std::fs::write(&menubar, "plist").expect("menubar");
         assert_eq!(refresh(&apps, &names, &exe, &menubar), None);
         remove(&apps, &names).expect("remove");

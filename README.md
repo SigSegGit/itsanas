@@ -11,15 +11,14 @@ A prototype: keep another copy of anything you put in it (below).
 
 | Your device | What to do |
 |---|---|
-| **Android phone** | Tap **[ITSaNAS-Android.apk](https://github.com/SigSegGit/itsanas/releases/latest/download/ITSaNAS-Android.apk)**, then see the three steps below. |
-| **Windows PC** | Download **[ITSaNAS-Windows-Setup.exe](https://github.com/SigSegGit/itsanas/releases/latest/download/ITSaNAS-Windows-Setup.exe)** and open it. If Windows says it protected your PC: **More info**, then **Run anyway**. |
+| **Android phone** | On the **[latest release](https://github.com/SigSegGit/itsanas/releases/latest)**, under Assets, tap the file ending in **`-Android.apk`** (`ITSaNAS-0.1.27-Android.apk`, say), then see the three steps below. |
+| **Windows PC** | On the **[latest release](https://github.com/SigSegGit/itsanas/releases/latest)**, download the file ending in **`-Windows-Setup.exe`** and open it. If Windows says it protected your PC: **More info**, then **Run anyway**. |
 | **Mac** | Open **Terminal** (Applications, Utilities) and paste: `curl -fsSL https://raw.githubusercontent.com/SigSegGit/itsanas/main/install/get.sh \| sh` |
 | **Linux** | In a terminal: `curl -fsSL https://raw.githubusercontent.com/SigSegGit/itsanas/main/install/get.sh \| sh` |
 | **iPhone** | Not downloadable yet: it is built on a Mac ([docs/IOS.md](docs/IOS.md)). |
 
 Each one ends on the setup page, which asks the rest. The other files of a
-[release](https://github.com/SigSegGit/itsanas/releases/latest) are for the
-automatic updates of machines already installed.
+release are for the automatic updates of machines already installed.
 
 **Android, the three steps.** (1) When the download ends, open it from the
 notification, or from the **Files** app, **Downloads**. If the phone offers a

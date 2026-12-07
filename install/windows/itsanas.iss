@@ -1,5 +1,5 @@
-; ITSaNAS-Windows-Setup.exe: the clickable Windows installer, the same name
-; in every release so that releases/latest/download/ links to it (HANDOVER §8 0w (6b), 1).
+; ITSaNAS-<version>-Windows-Setup.exe: the clickable Windows installer; its name
+; says the program, the platform and the version (HANDOVER §8 0w (6b), 1).
 ;
 ; Built by .github/workflows/release.yml from the release's own
 ; itsanas-x86_64-pc-windows-msvc.exe, byte for byte, so the installed program
@@ -28,7 +28,7 @@ DefaultDirName={localappdata}\Programs\itsanas\bin
 DisableDirPage=yes
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
-OutputBaseFilename=ITSaNAS-Windows-Setup
+OutputBaseFilename=ITSaNAS-{#AppVersion}-Windows-Setup
 SetupIconFile=..\..\docs\assets\itsanas.ico
 UninstallDisplayIcon={app}\itsanas.exe
 Compression=lzma2

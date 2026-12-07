@@ -33,9 +33,9 @@ arrives on the machine rather than being inferred from a laptop. Skip it with
 
 ## For testers: no compiler needed
 
-A phone or a Windows PC installs from the files the README's "Install" table
-links: `ITSaNAS-Android.apk` and `ITSaNAS-Windows-Setup.exe`, the same names in
-every release, so `releases/latest/download/` always reaches them. Each release
+A phone or a Windows PC installs from the file of the latest release whose
+name says its platform: `ITSaNAS-<version>-Android.apk` or
+`ITSaNAS-<version>-Windows-Setup.exe` (the README's "Install" table). Each release
 says the same per device: `install/release-notes.md` is its text, published by
 `scripts/sign-release.ps1` and `scripts/sign-release.sh`.
 

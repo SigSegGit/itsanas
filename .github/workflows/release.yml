@@ -119,7 +119,7 @@ jobs:
   # install from it updates itself like one from get.ps1). Inno Setup is on
   # the windows-latest image; installed if it is not.
   setup-exe:
-    name: Windows installer (ITSaNAS-Windows-Setup.exe)
+    name: Windows installer (ITSaNAS-<version>-Windows-Setup.exe)
     needs: build
     runs-on: windows-latest
     steps:

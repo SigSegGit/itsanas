@@ -91,7 +91,10 @@ is_tray_agent() { [ -f "$1" ] && grep -q 'itsanas-menubar.js' "$1"; }
 # its Info.plist names net.itsanas.app (a program of the person's may share
 # the name).
 APP_DIR="$HOME/Applications"
-is_our_app() { grep -q '<string>net.itsanas.app' "$1/Contents/Info.plist" 2>/dev/null; }
+is_our_app() {
+    sed -n '/<key>CFBundleIdentifier<\/key>/{n;p;q;}' "$1/Contents/Info.plist" 2>/dev/null \
+        | grep -Eq '^ *<string>net\.itsanas\.app(\.[a-z0-9-]+)?</string> *$'
+}
 # One node's: $1 is the instance, empty for the default node.
 tray_files() {
     if [ -f "$AUTOSTART_DIR/itsanas-tray${1:+-$1}.desktop" ]; then

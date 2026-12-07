@@ -59,9 +59,12 @@ esac
 desktop_file() { printf '%s/itsanas-tray%s.desktop' "$AUTOSTART" "${1:+-$1}"; }
 agent_label() { printf 'net.itsanas.menubar%s' "${1:+.$1}"; }
 app_dir() { printf '%s/ITSaNAS%s.app' "$APPS" "${1:+-$1}"; }
-# Ours, or nothing there: only a bundle whose Info.plist names net.itsanas.app.
+# Ours, or nothing there: only a bundle whose CFBundleIdentifier is
+# net.itsanas.app or net.itsanas.app.NAME (the value, not the text anywhere in
+# the file); install/clean.sh and mac_app.rs decide it the same way.
 app_ours_or_absent() {
-    [ ! -e "$1" ] || grep -q '<string>net.itsanas.app' "$1/Contents/Info.plist" 2>/dev/null
+    [ ! -e "$1" ] || sed -n '/<key>CFBundleIdentifier<\/key>/{n;p;q;}' "$1/Contents/Info.plist" 2>/dev/null \
+        | grep -Eq '^ *<string>net\.itsanas\.app(\.[a-z0-9-]+)?</string> *$'
 }
 
 # A path that needs escaping in a .desktop Exec line or a plist is refused

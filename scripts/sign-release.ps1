@@ -220,12 +220,12 @@ try {
         if ($LASTEXITCODE -ne 0) { Stop-Plain 'the Android application did not build (the reason is just above): fix it, or pass -NoApk; nothing was signed' }
         $apk = Join-Path $checkout 'android/app/build/outputs/apk/release/app-release.apk'
         Copy-Item -LiteralPath $apk -Destination (Join-Path $work 'itsanas-android-apk')
-        # The copy a person downloads: one name in every release, so the
-        # README's releases/latest/download/ link always reaches it.
-        Copy-Item -LiteralPath $apk -Destination (Join-Path $work 'ITSaNAS-Android.apk')
+        # The one a person downloads, named for the program, the platform
+        # and the version; itsanas-android-apk is the updaters' name.
+        Copy-Item -LiteralPath $apk -Destination (Join-Path $work "ITSaNAS-$version-Android.apk")
         Invoke-ReleaseTool @('manifest', '--version', $version, '--dir', $work)
         if ($LASTEXITCODE -ne 0) { Stop-Plain 'the manifest could not take the Android application: nothing was signed' }
-        & gh release upload $Tag -R $Repo (Join-Path $work 'itsanas-android-apk') (Join-Path $work 'ITSaNAS-Android.apk') $manifest --clobber
+        & gh release upload $Tag -R $Repo (Join-Path $work 'itsanas-android-apk') (Join-Path $work "ITSaNAS-$version-Android.apk") $manifest --clobber
         if ($LASTEXITCODE -ne 0) { Stop-Plain "the Android application could not be uploaded to ${Tag}: run this again, it is safe" }
         Invoke-ReleaseTool @('check', '--dir', $work, '--tag', $Tag)
         if ($LASTEXITCODE -ne 0) { Stop-Plain 'the manifest with the Android application does not match the files: nothing was signed' }

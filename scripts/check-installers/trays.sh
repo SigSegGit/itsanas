@@ -378,7 +378,7 @@ printf '<plist><string>itsanas daemon</string></plist>\n' > "$daemon_plist"
 # And a program of the person's called ITSaNAS.app: never replaced nor removed.
 mkdir -p "$traydesk/home2/Applications/ITSaNAS.app/Contents"
 theirs="$traydesk/home2/Applications/ITSaNAS.app/Contents/Info.plist"
-printf '<plist><string>com.example.mine</string></plist>\n' > "$theirs"
+printf '<plist><dict>\n<key>CFBundleIdentifier</key>\n<string>com.example.mine</string>\n<key>Note</key>\n<string>net.itsanas.app</string>\n</dict></plist>\n' > "$theirs"
 env HOME="$traydesk/home2" PATH="$traydesk/fake:/usr/bin:/bin" ITSANAS_TRAY_OS=Darwin \
     sh scripts/tray-autostart.sh install </dev/null >/dev/null 2>&1
 grep -q 'itsanas daemon' "$daemon_plist" \
