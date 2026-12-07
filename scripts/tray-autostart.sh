@@ -207,21 +207,26 @@ write_app() {
 </dict>
 </plist>
 APP_PLIST
-    # HOME and ITSANAS_BIN passed plain_path: no quote, $, backquote or
-    # backslash, so single quotes hold them as they are.
-    exe=${ITSANAS_BIN:-$HOME/.local/bin/itsanas}
+    # Each word single-quoted with ' as '\'' (sh_quote in mac_app.rs):
+    # plain_path lets a ' through, and macos.sh --prefix "Nico's apps" is a
+    # real path (red team, 2026-12-07).
+    q_exe=$(sq "${ITSANAS_BIN:-$HOME/.local/bin/itsanas}")
+    q_label=$(sq "$1")
+    q_plist=$(sq "$2")
+    q_name=$(sq "$NAME")
     cat > "$pending/Contents/MacOS/ITSaNAS" <<APP_LAUNCHER
 #!/bin/sh
 # ITSaNAS: starts this node's menu-bar item if it is not running, and
 # opens Settings. Written by itsanas setup or scripts/tray-autostart.sh.
 domain="gui/\$(id -u)"
-label='$1'
+label=$q_label
 if ! launchctl print "\$domain/\$label" >/dev/null 2>&1; then
-    launchctl bootstrap "\$domain" '$2' >/dev/null 2>&1
+    launchctl bootstrap "\$domain" $q_plist >/dev/null 2>&1
 fi
-exe='$exe'
+launchctl kickstart "\$domain/\$label" >/dev/null 2>&1
+exe=$q_exe
 [ -n "\${ITSANAS_BIN:-}" ] && exe=\$ITSANAS_BIN
-"\$exe"${NAME:+ --instance '$NAME'} settings </dev/null >/dev/null 2>&1 &
+"\$exe"${NAME:+ --instance $q_name} settings </dev/null >/dev/null 2>&1 &
 exit 0
 APP_LAUNCHER
     chmod 755 "$pending/Contents/MacOS/ITSaNAS"
@@ -235,6 +240,9 @@ APP_LAUNCHER
     mv "$pending" "$app" || fail "could not put the application at $app"
     say "the application is in $app (Launchpad, Spotlight)"
 }
+
+# A shell single-quoted word: nothing inside is interpreted.
+sq() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
 
 remove_app() {
     app_ours_or_absent "$1" && rm -rf "$1"

@@ -441,16 +441,17 @@ impl Platform {
     /// new one runs from the next logon.
     /// The macOS application of a node whose menu-bar item is installed,
     /// made or brought up to date by `update` (a Mac set up before it existed
-    /// had nothing to open from Launchpad).
-    pub(crate) fn refresh_mac_app(&self) -> Option<String> {
+    /// had nothing to open from Launchpad). `exe` is the program `update`
+    /// just replaced in place: `macos.sh --prefix` puts it where no setting
+    /// remembers (red team, 2026-12-07).
+    pub(crate) fn refresh_mac_app(&self, exe: &Path) -> Option<String> {
         if self.os != "macos" {
             return None;
         }
-        let exe = self.paths.bin_dir(self.os).join("itsanas");
         mac_app::refresh(
             &mac_app::applications_dir(&self.paths.user_home),
             &self.names,
-            &exe,
+            exe,
             &self.plist_path(&self.names.menubar_label),
         )
     }

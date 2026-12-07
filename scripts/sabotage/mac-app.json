@@ -23,6 +23,11 @@
       "file": "crates/itsanas-cli/src/setup/service/mac_app.rs",
       "live": "    if !menubar_plist.exists() {\n        return None;\n    }",
       "dead": "    if menubar_plist.exists() {\n        return None;\n    }"
+    },
+    "mac app: a quit menu-bar item is started again": {
+      "file": "crates/itsanas-cli/src/setup/service/mac_app.rs",
+      "live": "launchctl kickstart \\\"$domain/$label\\\" >/dev/null",
+      "dead": "launchctl list \\\"$domain/$label\\\" >/dev/null"
     }
   }
 }

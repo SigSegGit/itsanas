@@ -68,6 +68,10 @@ pub(crate) fn info_plist(names: &Names) -> String {
 
 /// The script the bundle runs: the menu-bar item started if it is not
 /// running, Settings opened in the background, and nothing left running here.
+///
+/// Loaded is not running: after "Quit the icon" launchd keeps the job, so a
+/// `bootstrap` alone would start nothing (red team, 2026-12-07); `kickstart`
+/// without `-k` starts it and leaves a running one alone.
 pub(crate) fn launcher(names: &Names, exe: &Path, menubar_plist: &Path) -> String {
     let instance = names.instance.as_deref().map_or_else(String::new, |name| {
         format!(" --instance {}", sh_quote(name))
@@ -81,6 +85,7 @@ pub(crate) fn launcher(names: &Names, exe: &Path, menubar_plist: &Path) -> Strin
          if ! launchctl print \"$domain/$label\" >/dev/null 2>&1; then\n\
          \x20   launchctl bootstrap \"$domain\" {plist} >/dev/null 2>&1\n\
          fi\n\
+         launchctl kickstart \"$domain/$label\" >/dev/null 2>&1\n\
          exe={exe}\n\
          [ -n \"${{ITSANAS_BIN:-}}\" ] && exe=$ITSANAS_BIN\n\
          \"$exe\"{instance} settings </dev/null >/dev/null 2>&1 &\n\
@@ -235,6 +240,10 @@ mod tests {
             let script =
                 std::fs::read_to_string(app.join("Contents/MacOS/ITSaNAS")).expect("launcher");
             assert!(script.contains(&format!("label='{label}'")), "{script}");
+            assert!(
+                script.contains("launchctl kickstart \"$domain/$label\""),
+                "a menu-bar item quit from its menu stays loaded and would not start: {script}"
+            );
             assert_eq!(
                 script.contains("--instance 'b' settings"),
                 instance.is_some(),
@@ -300,6 +309,12 @@ mod tests {
                 menubar.display()
             )),
             "a stopped menu-bar item was not started: {said}"
+        );
+        assert!(
+            said.contains(&format!(
+                "launchctl kickstart {domain}/net.itsanas.menubar.b"
+            )),
+            "a menu-bar item quit from its menu stays loaded, and was not started again: {said}"
         );
         assert!(
             said.contains("itsanas --instance b settings"),

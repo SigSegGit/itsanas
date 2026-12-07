@@ -350,6 +350,25 @@ until grep -q 'settings' "$traydesk/app.log" 2>/dev/null || [ $tries -ge 30 ]; d
 done
 grep -qx 'itsanas --instance b settings' "$traydesk/app.log" 2>/dev/null \
     || { bad "opening ITSaNAS-b.app did not open instance b's Settings"; desk_ok=0; }
+grep -q "^launchctl kickstart gui/[0-9]*/net.itsanas.menubar.b\$" "$traydesk/calls.log" 2>/dev/null \
+    || { bad "opening ITSaNAS-b.app does not start a menu-bar item quit from its menu (still loaded)"; desk_ok=0; }
+# red_team: a ' in the program's path (macos.sh --prefix "Nico's apps") stays
+# inside the launcher's quotes: neither a syntax error nor a command.
+quote_home="$traydesk/home3"
+quote_bin="$traydesk/it's x/itsanas"
+mkdir -p "$quote_home" "$traydesk/it's x"
+printf '#!/bin/sh\necho "itsanas $*" >> "%s/quote.log"\n' "$traydesk" > "$quote_bin"
+chmod +x "$quote_bin"
+env HOME="$quote_home" PATH="$traydesk/fake:/usr/bin:/bin" ITSANAS_TRAY_OS=Darwin ITSANAS_BIN="$quote_bin" \
+    sh scripts/tray-autostart.sh install </dev/null >/dev/null 2>&1
+env HOME="$quote_home" PATH="$traydesk/fake:/usr/bin:/bin" \
+    sh "$quote_home/Applications/ITSaNAS.app/Contents/MacOS/ITSaNAS" </dev/null >/dev/null 2>&1
+tries=0
+until grep -q 'settings' "$traydesk/quote.log" 2>/dev/null || [ $tries -ge 30 ]; do
+    sleep 0.1; tries=$((tries + 1))
+done
+grep -qx 'itsanas settings' "$traydesk/quote.log" 2>/dev/null \
+    || { bad "red_team: a ' in ITSANAS_BIN broke the application's launcher"; desk_ok=0; }
 # The daemon of an instance named menubar owns net.itsanas.menubar.plist on a
 # Mac (testbed.sh): the default node's menu-bar item must not write over it,
 # and cleaning that instance must not take the default node's item.
