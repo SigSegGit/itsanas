@@ -71,8 +71,9 @@ pub const TARGETS: [&str; 5] = [
 /// `itsanas-<target>.exe`, and a 0.1.13 node rejects the whole manifest over a
 /// name it does not expect -- every desktop update would have stopped the
 /// release the phone joined. Android installs from a stream, so the name does
-/// not matter to it; the release also carries a copy named `ITSaNAS-<v>.apk`
-/// for a person downloading it by hand.
+/// not matter to it; the release also carries a copy named `ITSaNAS-Android.apk`
+/// for a person downloading it by hand (the same name in every release, for
+/// the README's `releases/latest/download/` link).
 pub const ANDROID_TARGET: &str = "android-apk";
 
 /// First line of every manifest. A format change bumps the number, so an old

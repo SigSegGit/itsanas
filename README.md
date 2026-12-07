@@ -5,6 +5,31 @@
 **A peer-to-peer cloud where people trade disk space, and hosting someone's data
 gives you no way to read it.**
 
+## Install
+
+A prototype: keep another copy of anything you put in it (below).
+
+| Your device | What to do |
+|---|---|
+| **Android phone** | Tap **[ITSaNAS-Android.apk](https://github.com/SigSegGit/itsanas/releases/latest/download/ITSaNAS-Android.apk)**, then see the three steps below. |
+| **Windows PC** | Download **[ITSaNAS-Windows-Setup.exe](https://github.com/SigSegGit/itsanas/releases/latest/download/ITSaNAS-Windows-Setup.exe)** and open it. If Windows says it protected your PC: **More info**, then **Run anyway**. |
+| **Mac** | Open **Terminal** (Applications, Utilities) and paste: `curl -fsSL https://raw.githubusercontent.com/SigSegGit/itsanas/main/install/get.sh \| sh` |
+| **Linux** | In a terminal: `curl -fsSL https://raw.githubusercontent.com/SigSegGit/itsanas/main/install/get.sh \| sh` |
+| **iPhone** | Not downloadable yet: it is built on a Mac ([docs/IOS.md](docs/IOS.md)). |
+
+Each one ends on the setup page, which asks the rest. The other files of a
+[release](https://github.com/SigSegGit/itsanas/releases/latest) are for the
+automatic updates of machines already installed.
+
+**Android, the three steps.** (1) When the download ends, open it from the
+notification, or from the **Files** app, **Downloads**. If the phone offers a
+list of apps to open it with, choose **Package installer**; if none fits, open
+it from Files. (2) The phone asks to allow installing from that app (your
+browser or Files): allow it. (3) A phone warns about any app that does not come
+from its store; some (Xiaomi) offer to block it or to scan it first: choose to
+**install anyway**. An app installed this way updates itself from Settings,
+Updates.
+
 You pledge some of your disk and bandwidth. Other members do the same. Your
 files live encrypted on their machines, theirs live encrypted on yours, and
 nobody can open anybody else's. Devices come and go — laptops sleep, a Pi

@@ -33,9 +33,13 @@ arrives on the machine rather than being inferred from a laptop. Skip it with
 
 ## For testers: no compiler needed
 
-Once a signed release is published (none is yet: Nicolas must first generate
-his release key, HANDOVER §10), one line installs the latest one and starts
-`itsanas setup`:
+A phone or a Windows PC installs from the files the README's "Install" table
+links: `ITSaNAS-Android.apk` and `ITSaNAS-Windows-Setup.exe`, the same names in
+every release, so `releases/latest/download/` always reaches them. Each release
+says the same per device: `install/release-notes.md` is its text, published by
+`scripts/sign-release.ps1` and `scripts/sign-release.sh`.
+
+One line installs the latest signed release and starts `itsanas setup`:
 
 ```powershell
 irm https://raw.githubusercontent.com/SigSegGit/itsanas/main/install/get.ps1 | iex
