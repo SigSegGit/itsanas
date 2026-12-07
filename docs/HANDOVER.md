@@ -25,8 +25,8 @@ done §8 items and steps and the resolved §9 and §10 entries are in
 [HANDOVER-ARCHIVE.md](HANDOVER-ARCHIVE.md), "Moved from HANDOVER.md on 2026-11-27", verbatim:
 history, not instructions.
 
-- **2026-12-07, PR after 491:** who holds what, for whom, against what it promised (§8 25):
-  `itsanas holdings` and the Settings section "Who holds what".
+- **2026-12-07, PRs 493-494 and after:** who holds what (§8 25); an unattended release (0.1.26);
+  the Mac's `~/Applications/ITSaNAS.app` (setup, update, `tray-autostart.sh`), never seen on a Mac.
 - **Last done (2026-12-06, PR 491, 0.1.26):** freed space leaves the disk, the pledge reserve on
   by default, records safe under parallel calls, broken-promise alerts, phone rounds off the lock;
   before it, field fixes (stale answers, host refusals, the Windows task, io back-off).

@@ -19,9 +19,11 @@
 //! readable by this account alone, which the service reads at start: the trade
 //! every background service makes, and the one the installers already made.
 //!
-//! The texts are in [`texts`], the passphrase file in [`passphrase_file`];
-//! this module names things and runs the platform's tools.
+//! The texts are in [`texts`], the passphrase file in [`passphrase_file`],
+//! the macOS application bundle in [`mac_app`]; this module names things and
+//! runs the platform's tools.
 
+mod mac_app;
 mod passphrase_file;
 mod texts;
 
@@ -142,6 +144,8 @@ pub(crate) struct Names {
     pub(crate) tray_shortcut: String,
     /// The Linux autostart entry of the tray.
     pub(crate) autostart_file: String,
+    /// The macOS application bundle in `~/Applications`.
+    pub(crate) mac_app: String,
 }
 
 impl Names {
@@ -160,6 +164,7 @@ impl Names {
                 menubar_label: "net.itsanas.menubar".to_owned(),
                 tray_shortcut: "ITSaNAS tray.lnk".to_owned(),
                 autostart_file: "itsanas-tray.desktop".to_owned(),
+                mac_app: "ITSaNAS.app".to_owned(),
                 suffix,
             },
             Some(name) => Self {
@@ -170,6 +175,7 @@ impl Names {
                 menubar_label: format!("net.itsanas.menubar.{name}"),
                 tray_shortcut: format!("ITSaNAS tray ({name}).lnk"),
                 autostart_file: format!("itsanas-tray-{name}.desktop"),
+                mac_app: format!("ITSaNAS-{name}.app"),
                 instance: instance.clone(),
                 suffix,
             },
@@ -433,6 +439,22 @@ impl Platform {
     /// after #305 fixed the wrapper, and treated exit 75 as a failure. A
     /// wrapper's loop already running keeps the text it started with; the
     /// new one runs from the next logon.
+    /// The macOS application of a node whose menu-bar item is installed,
+    /// made or brought up to date by `update` (a Mac set up before it existed
+    /// had nothing to open from Launchpad).
+    pub(crate) fn refresh_mac_app(&self) -> Option<String> {
+        if self.os != "macos" {
+            return None;
+        }
+        let exe = self.paths.bin_dir(self.os).join("itsanas");
+        mac_app::refresh(
+            &mac_app::applications_dir(&self.paths.user_home),
+            &self.names,
+            &exe,
+            &self.plist_path(&self.names.menubar_label),
+        )
+    }
+
     pub(crate) fn refresh_windows_wrapper(&self) -> Option<String> {
         if self.os != "windows" {
             return None;
@@ -570,6 +592,10 @@ impl Platform {
             )
             .map_err(failed("launchd refused the menu-bar item"))?;
             let _ = write!(said, ", menu-bar item ({})", self.names.menubar_label);
+            let apps = mac_app::applications_dir(&self.paths.user_home);
+            if let Some(app) = mac_app::write(&apps, &self.names, &exe, &menubar)? {
+                let _ = write!(said, ", application {}", app.display());
+            }
         }
         Ok(said)
     }
@@ -747,7 +773,11 @@ impl ServiceControl for Platform {
                     }
                 }
                 gone(self.plist_path(&self.names.launchd_label))?;
-                gone(self.plist_path(&self.names.menubar_label))
+                gone(self.plist_path(&self.names.menubar_label))?;
+                mac_app::remove(
+                    &mac_app::applications_dir(&self.paths.user_home),
+                    &self.names,
+                )
             }
             _ => {
                 let _ = Self::systemctl(&["disable", "--now", &self.names.systemd_service]);
@@ -812,6 +842,8 @@ mod tests {
         assert_eq!(tester.tray_shortcut, "ITSaNAS tray (tester).lnk");
         assert_eq!(tester.menubar_label, "net.itsanas.menubar.tester");
         assert_eq!(tester.autostart_file, "itsanas-tray-tester.desktop");
+        assert_eq!(tester.mac_app, "ITSaNAS-tester.app");
+        assert_eq!(Names::of(None).mac_app, "ITSaNAS.app");
         let default = Names::of(None);
         assert_eq!(default.task, "ITSaNAS");
         assert_eq!(default.launchd_label, "net.itsanas.daemon");

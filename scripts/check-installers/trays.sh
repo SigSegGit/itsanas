@@ -322,34 +322,69 @@ grep -q '<string>b</string>' "$agent_b" 2>/dev/null && grep -q 'itsanas-menubar.
 if command -v plutil >/dev/null 2>&1 && ! plutil -lint "$agent_b" >/dev/null 2>&1; then
     bad "plutil rejects $agent_b"; desk_ok=0
 fi
+# The menu-bar item is shown at once, not from the next login only (a Mac
+# with no icon at all, hand report 2026-12-07).
+grep -q "^launchctl bootstrap gui/[0-9]* $agent_b\$" "$traydesk/calls.log" 2>/dev/null \
+    || { bad "instance b's menu-bar item was written but not started"; desk_ok=0; }
+# The application Launchpad lists, one per node, opening that node's Settings.
+app_b="$th/Applications/ITSaNAS-b.app"
+for app in "$th/Applications/ITSaNAS.app" "$app_b"; do
+    grep -q '<string>net.itsanas.app' "$app/Contents/Info.plist" 2>/dev/null \
+        && grep -q '<string>ITSaNAS</string>' "$app/Contents/Info.plist" \
+        && [ -x "$app/Contents/MacOS/ITSaNAS" ] \
+        || { bad "${app#"$th"/} is missing or is not a bundle that runs its launcher"; desk_ok=0; }
+done
+if command -v plutil >/dev/null 2>&1 && ! plutil -lint "$app_b/Contents/Info.plist" >/dev/null 2>&1; then
+    bad "plutil rejects $app_b/Contents/Info.plist"; desk_ok=0
+fi
+grep -q -- '--instance' "$th/Applications/ITSaNAS.app/Contents/MacOS/ITSaNAS" 2>/dev/null \
+    && { bad "the default node's application opens a named instance"; desk_ok=0; }
+mkdir -p "$traydesk/bin"
+printf '#!/bin/sh\necho "itsanas $*" >> "%s/app.log"\n' "$traydesk" > "$traydesk/bin/itsanas"
+chmod +x "$traydesk/bin/itsanas"
+env HOME="$th" PATH="$traydesk/fake:/usr/bin:/bin" ITSANAS_BIN="$traydesk/bin/itsanas" \
+    sh "$app_b/Contents/MacOS/ITSaNAS" </dev/null >/dev/null 2>&1
+tries=0
+until grep -q 'settings' "$traydesk/app.log" 2>/dev/null || [ $tries -ge 30 ]; do
+    sleep 0.1; tries=$((tries + 1))
+done
+grep -qx 'itsanas --instance b settings' "$traydesk/app.log" 2>/dev/null \
+    || { bad "opening ITSaNAS-b.app did not open instance b's Settings"; desk_ok=0; }
 # The daemon of an instance named menubar owns net.itsanas.menubar.plist on a
 # Mac (testbed.sh): the default node's menu-bar item must not write over it,
 # and cleaning that instance must not take the default node's item.
 mkdir -p "$traydesk/home2/Library/LaunchAgents"
 daemon_plist="$traydesk/home2/Library/LaunchAgents/net.itsanas.menubar.plist"
 printf '<plist><string>itsanas daemon</string></plist>\n' > "$daemon_plist"
+# And a program of the person's called ITSaNAS.app: never replaced nor removed.
+mkdir -p "$traydesk/home2/Applications/ITSaNAS.app/Contents"
+theirs="$traydesk/home2/Applications/ITSaNAS.app/Contents/Info.plist"
+printf '<plist><string>com.example.mine</string></plist>\n' > "$theirs"
 env HOME="$traydesk/home2" PATH="$traydesk/fake:/usr/bin:/bin" ITSANAS_TRAY_OS=Darwin \
     sh scripts/tray-autostart.sh install </dev/null >/dev/null 2>&1
 grep -q 'itsanas daemon' "$daemon_plist" \
     || { bad "the default node's menu-bar item overwrote the LaunchAgent of an instance named menubar"; desk_ok=0; }
+env HOME="$traydesk/home2" PATH="$traydesk/fake:/usr/bin:/bin" sh install/clean.sh --yes </dev/null >/dev/null 2>&1
+grep -q 'com.example.mine' "$theirs" 2>/dev/null \
+    || { bad "red_team: a program of the person's at ~/Applications/ITSaNAS.app was replaced or removed"; desk_ok=0; }
 tray_run sh install/clean.sh --yes --instance b \
     || { bad "clean.sh --instance b failed:"; sed 's/^/    /' "$traydesk/out"; desk_ok=0; }
-for gone in "$desktop_b" "$agent_b"; do
+for gone in "$desktop_b" "$agent_b" "$app_b"; do
     [ -e "$gone" ] && { bad "clean.sh --instance b left ${gone#"$th"/}: an icon for a node that is gone"; desk_ok=0; }
 done
 for kept in "$th/.config/autostart/itsanas-tray.desktop" "$th/Library/LaunchAgents/net.itsanas.menubar.plist" \
-            "$th/.local/share/itsanas/itsanas-tray.py"; do
+            "$th/.local/share/itsanas/itsanas-tray.py" "$th/Applications/ITSaNAS.app/Contents/MacOS/ITSaNAS"; do
     [ -e "$kept" ] || { bad "clean.sh --instance b removed ${kept#"$th"/}, which the default node's icon needs"; desk_ok=0; }
 done
 tray_run sh install/clean.sh --yes \
     || { bad "clean.sh --yes failed:"; sed 's/^/    /' "$traydesk/out"; desk_ok=0; }
-left=$(find "$th/.config/autostart" "$th/Library/LaunchAgents" "$th/.local/share/itsanas" -type f 2>/dev/null)
+left=$(find "$th/.config/autostart" "$th/Library/LaunchAgents" "$th/.local/share/itsanas" "$th/Applications" -type f 2>/dev/null)
 if [ -n "$left" ]; then
     bad "clean.sh --yes left tray files behind, starting an icon for a program that is gone:"
     printf '%s\n' "$left" | sed 's/^/    /'
     desk_ok=0
 fi
-[ "$desk_ok" -eq 1 ] && say "tray autostart: written per instance on a Mac and a Linux desktop, none headless, b cleaned alone, all cleaned"
+[ "$desk_ok" -eq 1 ] && say "tray autostart: written per instance on a Mac and a Linux desktop, none headless, the Mac's shown at once with its application, b cleaned alone, all cleaned, a program of the person's kept"
 # red_team: ITSANAS_BIN comes from macos.sh --prefix or provision.sh. A newline
 # in it would split the Exec line and add keys of its own; a % is a field code
 # that makes the entry silently not start. Both must be refused, nothing written.

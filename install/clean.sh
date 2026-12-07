@@ -87,6 +87,11 @@ AUTOSTART_DIR="$HOME/.config/autostart"
 AGENT_DIR="$HOME/Library/LaunchAgents"
 TRAY_SHARE="$HOME/.local/share/itsanas"
 is_tray_agent() { [ -f "$1" ] && grep -q 'itsanas-menubar.js' "$1"; }
+# The application tray-autostart.sh and `itsanas setup` write: ours only when
+# its Info.plist names net.itsanas.app (a program of the person's may share
+# the name).
+APP_DIR="$HOME/Applications"
+is_our_app() { grep -q '<string>net.itsanas.app' "$1/Contents/Info.plist" 2>/dev/null; }
 # One node's: $1 is the instance, empty for the default node.
 tray_files() {
     if [ -f "$AUTOSTART_DIR/itsanas-tray${1:+-$1}.desktop" ]; then
@@ -94,6 +99,9 @@ tray_files() {
     fi
     if is_tray_agent "$AGENT_DIR/net.itsanas.menubar${1:+.$1}.plist"; then
         printf '%s\n' "$AGENT_DIR/net.itsanas.menubar${1:+.$1}.plist"
+    fi
+    if is_our_app "$APP_DIR/ITSaNAS${1:+-$1}.app"; then
+        printf '%s\n' "$APP_DIR/ITSaNAS${1:+-$1}.app"
     fi
 }
 # Every node's, and the copies of the scripts they run.
@@ -105,6 +113,9 @@ all_tray_files() {
     for file in "$AGENT_DIR"/net.itsanas.menubar.plist "$AGENT_DIR"/net.itsanas.menubar.*.plist; do
         if is_tray_agent "$file"; then printf '%s\n' "$file"; fi
     done
+    for app in "$APP_DIR"/ITSaNAS.app "$APP_DIR"/ITSaNAS-*.app; do
+        if is_our_app "$app"; then printf '%s\n' "$app"; fi
+    done
 }
 remove_tray_file() {
     case "$1" in
@@ -112,7 +123,10 @@ remove_tray_file() {
                      launchctl bootout "gui/$(id -u)/$(basename "$1" .plist)" >/dev/null 2>&1 || true
                  fi ;;
     esac
-    rm -f "$1"
+    case "$1" in
+        *.app) rm -rf "$1" ;;
+        *) rm -f "$1" ;;
+    esac
 }
 plan_tray_file() { plan "remove the tray icon's $1"; }
 # Calls $1 on each line of $TRAYS. Not `while read`: piped to sh, standard
