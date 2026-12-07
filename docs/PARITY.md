@@ -24,6 +24,7 @@ the fingerprint); until the app does, `docs/HANDOVER.md` §8 says where it stand
 |---|---|---|---|---|
 | Copies of your files · `/api/copies` (how available their hosts must be, where they go: one choice for the account) | ✅ | ✅ | ✅ | ✅ |
 | Where my machines are · `/api/places` (the choice of this machine, the list of the account's, a position by hand, a map on a tap) | ✅ | ✅ | ✅ | ✅ |
+| Who holds what · `/api/holdings` (what this machine holds for each account, other nodes promising on its disk, the machines holding this account and what they pledge) | ✅ | ✅ | ✅ | ✅ |
 | Where my machines are: read from the system by itself | ✅ | ⬜ macOS gives a position to a signed application bundle only | ⬜ no location service every Linux has | ✅ |
 | Copies of your files: the availability this machine declares | ✅ | ✅ | ✅ | ⬜ a phone is not always on |
 | Contribute to the network · `/api/hosting` (the switch and its settings; the battery and mobile-data ones draw on a phone only) | ✅ | ✅ | ✅ | ✅ |
@@ -116,6 +117,7 @@ app, or it is not done there.
 | `itsanas vault` | ✅ | ✅ | ✅ | ⬜ a phone has one app-private store |
 | `itsanas backup` | ✅ | ✅ | ✅ | ⬜ a phone has no drive to back up to |
 | `itsanas locate` | ✅ | ✅ | ✅ | ✅ |
+| `itsanas holdings` | ✅ | ✅ | ✅ | ✅ |
 | The way to a machine, and one route through those of the last 24 hours (Settings) | ✅ | ✅ | ✅ | ✅ |
 | What the system refuses the app, where it is needed, with a button to its settings | ⬜ Windows' own refusal is said on the page, with where to change it | ⬜ asks the system for nothing | ⬜ asks the system for nothing | ✅ |
 | `itsanas email` | ✅ | ✅ | ✅ | ⬜ the phone app asks no address yet |

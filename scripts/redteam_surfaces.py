@@ -156,6 +156,8 @@ SURFACES = [
         'itsanas-cli/src/lib.rs',
         'itsanas-cli/src/cli.rs',
         'itsanas-cli/src/coverage.rs',
+        'itsanas-cli/src/holdings.rs',
+        'itsanas-cli/src/holdings/',
         'itsanas-cli/src/device_command.rs',
         'itsanas-cli/src/doctor.rs',
         'itsanas-cli/src/drive_commands.rs',

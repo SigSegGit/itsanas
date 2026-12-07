@@ -640,3 +640,30 @@ fn red_team_a_position_is_given_through_the_page_only_once_chosen_here() {
         [("locate".to_owned(), "exact".to_owned())]
     );
 }
+
+/// The page shows who holds what as the command does, read from what this
+/// node keeps, and names another account by its short id only. Sabotage:
+/// leave the route out of the Settings page.
+#[test]
+fn red_team_the_page_shows_who_holds_what_with_short_ids() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let home = dir.path().join("node");
+    let (node, _) = itsanas_node::Node::create(&home, PASSPHRASE, "camille").expect("create");
+    let other = itsanas_crypto::UserId::from_bytes([7; 32]);
+    node.vault
+        .put_chunk(
+            other,
+            &itsanas_crypto::ChunkId::from_bytes([1; 32]),
+            &[0u8; 2000],
+        )
+        .expect("put");
+    let heard = Heard::default();
+    let page = phone_page(&home, dir.path(), node, &heard);
+    let reply = page.api("GET", "/api/holdings", "");
+    assert_eq!(reply.status, 200, "{}", reply.body);
+    assert!(!reply.body.contains(&other.to_hex()), "{}", reply.body);
+    let shown: serde_json::Value = serde_json::from_str(&reply.body).expect("JSON");
+    assert_eq!(shown["accounts"][0]["account"], other.short());
+    assert_eq!(shown["accounts"][0]["thisAccount"], false);
+    assert_eq!(shown["machines"][0]["thisMachine"], true);
+}

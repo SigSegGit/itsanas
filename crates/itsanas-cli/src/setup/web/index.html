@@ -567,6 +567,23 @@
       </section>
       </details>
 
+      <details class="group" id="st-g-holdings">
+        <summary><span class="group-title">Who holds what</span> <span class="group-help">What this machine holds for each account, and which machines hold this account, against what each promised.</span></summary>
+      <section class="card" id="st-holdings-card" aria-labelledby="st-h-holdings">
+        <h2 id="st-h-holdings" tabindex="-1">Who holds what</h2>
+        <p class="help">Read from what this machine keeps: opening this asks no other machine. What another machine holds for each account is known on that machine: open this page there.</p>
+        <span class="label">Held here, for each account</span>
+        <ul id="st-holdings-here" class="devices"><li>One moment&hellip;</li></ul>
+        <div id="st-holdings-disk-block" hidden>
+          <span class="label">Other nodes promising on this disk</span>
+          <ul id="st-holdings-disk" class="devices"></ul>
+        </div>
+        <span class="label">Who holds the chunks of this account</span>
+        <ul id="st-holdings-machines" class="devices"></ul>
+        <p id="st-holdings-said" class="said" role="status" aria-live="polite"></p>
+      </section>
+      </details>
+
       <details class="group" id="st-g-account">
         <summary><span class="group-title">Account and security</span> <span class="group-help">Unlocking, the 24 recovery words, the passphrase, the devices, removing the account, signing out.</span></summary>
       <section class="card" aria-labelledby="st-h-security">

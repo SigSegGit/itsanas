@@ -32,6 +32,7 @@ mod losses;
 mod peer_notes;
 mod placement;
 mod roster;
+mod shares;
 mod upgrade;
 pub use placement::{CensusRow, ShortPage, TRIGGER_LIMIT};
 use placement::{DEVICE_NETWORK, DEVICE_PASSED, DEVICE_UPTIME, RELEASED, SHORT_SINCE};

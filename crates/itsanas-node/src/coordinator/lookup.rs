@@ -427,6 +427,8 @@ pub(super) fn remember_pledges(node: &Node, devices: &[EnrolledDevice]) -> Resul
             total.saturating_add(enrolled.pledged_bytes)
         });
     node.remember_others_pledged(others)?;
+    // Best effort: the list is for a person to read, the sum is what counts.
+    let _ = node.remember_listed(devices, itsanas_store::now_unix());
     Ok(others)
 }
 

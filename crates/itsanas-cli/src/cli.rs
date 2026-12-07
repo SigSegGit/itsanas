@@ -354,6 +354,19 @@ pub(crate) enum Command {
         #[command(subcommand)]
         action: Option<LocateAction>,
     },
+    /// Show which machine holds what, for whom, against what it promised.
+    ///
+    /// What this machine holds for each account, the other nodes promising on
+    /// its disk, and how many of this account's chunks each machine holds.
+    /// With a PATH, the machines holding that file's chunks. Read from what
+    /// this node keeps: it dials nobody.
+    Holdings {
+        /// One file of this account.
+        path: Option<String>,
+        /// Print JSON instead of text.
+        #[arg(long)]
+        json: bool,
+    },
     /// Write a copy of ITSaNAS onto a drive, that runs where it is plugged in.
     ///
     /// The copy is every system's program, with launchers that keep its home

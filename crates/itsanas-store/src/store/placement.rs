@@ -215,4 +215,24 @@ impl Store {
     pub fn coverage(&self, now: u64) -> Result<Coverage> {
         self.index.coverage(now)
     }
+
+    /// Every machine recorded as holding some of this account. See
+    /// [`Index::held_by_each`](crate::index::Index::held_by_each).
+    ///
+    /// # Errors
+    ///
+    /// If the index cannot be read.
+    pub fn held_by_each(&self, now: u64) -> Result<Vec<crate::HeldBy>> {
+        self.index.held_by_each(now)
+    }
+
+    /// How many of `chunks` are distinct, and how many of those each other
+    /// machine holds. See [`Index::holders_of_chunks`](crate::index::Index::holders_of_chunks).
+    ///
+    /// # Errors
+    ///
+    /// If the index cannot be read.
+    pub fn holders_of_chunks(&self, chunks: &[ChunkId]) -> Result<(u64, Vec<(DeviceId, u64)>)> {
+        self.index.holders_of_chunks(chunks)
+    }
 }

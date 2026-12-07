@@ -287,3 +287,88 @@ fn red_team_a_machine_silent_past_a_week_is_named_resting_the_most_silent_first(
         "not the machines silent past a week, the most silent first"
     );
 }
+
+/// Each machine's share of this account, by the rule `status` counts copies
+/// by: heard from within `CONFIRMED_FOR`, not draining. A machine silent for
+/// longer, or draining, still shows what it is recorded as holding, but not as
+/// counted. Sabotage: count every holder, whatever its last word.
+#[test]
+fn red_team_each_holder_is_counted_by_the_rule_status_uses() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let master = MasterSecret::generate().expect("master secret");
+    let store = store_for(&master, dir.path());
+    store
+        .write_file("one.bin", &testkit::filler("held-by-each", 600 * 1024))
+        .expect("write");
+    let chunks = store.stat("one.bin").expect("stat").expect("here").chunks;
+    assert!(chunks.len() >= 3, "the fixture needs three chunks");
+
+    let now = itsanas_store::now_unix();
+    let (fresh, silent, draining) = (
+        DeviceKeys::generate().expect("key").device_id(),
+        DeviceKeys::generate().expect("key").device_id(),
+        DeviceKeys::generate().expect("key").device_id(),
+    );
+    store
+        .record_holders_at(&chunks[..2], &fresh, now)
+        .expect("record");
+    let long_ago = now - itsanas_store::holders::CONFIRMED_FOR - 60;
+    store
+        .record_holders_at(&chunks, &silent, long_ago)
+        .expect("record");
+    store
+        .record_holders_at(&chunks, &draining, now)
+        .expect("record");
+    assert!(
+        store
+            .note_draining(&draining, now + 3600, now)
+            .expect("drain")
+    );
+
+    let each = store.held_by_each(now).expect("held by each");
+    let row = |device| {
+        each.iter()
+            .find(|row| row.device == device)
+            .expect("listed")
+    };
+    assert_eq!((row(fresh).chunks, row(fresh).counted), (2, true));
+    assert_eq!(
+        (
+            row(silent).chunks,
+            row(silent).counted,
+            row(silent).last_seen
+        ),
+        (chunks.len() as u64, false, Some(long_ago))
+    );
+    assert_eq!(
+        (row(draining).chunks, row(draining).counted),
+        (chunks.len() as u64, false)
+    );
+    assert_eq!(each.len(), 3, "a device that holds nothing is not listed");
+}
+
+/// Who holds a file's chunks, each chunk counted once however often the file
+/// names it, and in one read. Sabotage: count the file's chunk list as given.
+#[test]
+fn red_team_a_file_s_holders_count_each_chunk_once() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let master = MasterSecret::generate().expect("master secret");
+    let store = store_for(&master, dir.path());
+    store
+        .write_file("one.bin", &testkit::filler("file-holders", 600 * 1024))
+        .expect("write");
+    let chunks = store.stat("one.bin").expect("stat").expect("here").chunks;
+    let (one, two) = (
+        DeviceKeys::generate().expect("key").device_id(),
+        DeviceKeys::generate().expect("key").device_id(),
+    );
+    store.record_holders(&chunks, &one).expect("record");
+    store.record_holders(&chunks[..1], &two).expect("record");
+
+    let mut doubled = chunks.clone();
+    doubled.extend_from_slice(&chunks);
+    let (distinct, held) = store.holders_of_chunks(&doubled).expect("holders");
+    assert_eq!(distinct, chunks.len() as u64);
+    assert!(held.contains(&(one, chunks.len() as u64)), "{held:?}");
+    assert!(held.contains(&(two, 1)), "{held:?}");
+}

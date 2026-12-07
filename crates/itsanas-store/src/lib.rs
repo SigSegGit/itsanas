@@ -115,7 +115,7 @@ pub use catalogue::{
 pub use chunker::split_stream;
 pub use chunker::{Chunk, ChunkerConfig, Chunks};
 pub use error::{Result, StoreError};
-pub use holders::{AtRisk, AuditCursor, Coverage, Holder, HolderEvidence};
+pub use holders::{AtRisk, AuditCursor, Coverage, HeldBy, Holder, HolderEvidence};
 pub use index::{HolderOrderings, Index, now_unix};
 pub use local::LocalState;
 pub use oplog::{
