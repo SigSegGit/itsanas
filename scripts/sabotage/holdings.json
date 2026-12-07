@@ -1,0 +1,59 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-store",
+    "-p",
+    "itsanas-node",
+    "-p",
+    "itsanas-cli",
+    "--lib",
+    "--test",
+    "store",
+    "--",
+    "red_team_each_holder_is_counted",
+    "red_team_a_file_s_holders",
+    "red_team_the_listed_machines_read_back",
+    "red_team_another_account_is_named",
+    "red_team_each_holder_is_listed",
+    "red_team_the_page_shows_who_holds_what"
+  ],
+  "defences": {
+    "holdings: liveness by the coverage rule": {
+      "file": "crates/itsanas-store/src/index/shares.rs",
+      "live": "let counted = last_seen",
+      "dead": "let counted = true || last_seen"
+    },
+    "holdings: a file's chunk counted once": {
+      "file": "crates/itsanas-store/src/index/shares.rs",
+      "live": "let distinct: BTreeSet<&ChunkId> = chunks.iter().collect();",
+      "dead": "let distinct: Vec<&ChunkId> = chunks.iter().collect();"
+    },
+    "holdings: no address kept": {
+      "file": "crates/itsanas-node/src/node/listed.rs",
+      "live": "\"{} {} {silent}\",\n                device.device.to_hex(),\n                device.pledged_bytes\n",
+      "dead": "\"{} {} {silent} {:?}\",\n                device.device.to_hex(),\n                device.pledged_bytes,\n                device.address\n"
+    },
+    "holdings: an account by its short id": {
+      "file": "crates/itsanas-cli/src/holdings.rs",
+      "live": "account: owner.short(),",
+      "dead": "account: owner.to_hex(),"
+    },
+    "holdings: the listed pledge shown": {
+      "file": "crates/itsanas-cli/src/holdings.rs",
+      "live": "pledged: promise.map(|(pledged, _)| pledged),",
+      "dead": "pledged: None,"
+    },
+    "holdings: another account's machine said": {
+      "file": "crates/itsanas-cli/src/holdings.rs",
+      "live": "same_account: members.contains(&held.device),",
+      "dead": "same_account: true,"
+    },
+    "holdings: the page's route": {
+      "file": "crates/itsanas-cli/src/setup/web/routing.rs",
+      "live": "        (\"GET\", \"/api/holdings\") if ctx.mode == Mode::Settings => holdings_view(ctx),\n",
+      "dead": ""
+    }
+  }
+}

@@ -34,6 +34,7 @@ mod drives;
 pub mod failure;
 pub mod file_tree;
 pub mod freeing;
+pub mod holdings;
 mod host_run;
 mod jobs;
 mod lifecycle;
@@ -441,6 +442,7 @@ fn command(home: &Path, instance: Option<&str>, command: Command) -> Result<()> 
         Command::Pledge { size } => pledge(&home, &size),
         Command::Device { what } => device(&home, &what),
         Command::Locate { action } => locating::locate_command(&home, action.as_ref()),
+        Command::Holdings { path, json } => holdings::command(&home, path.as_deref(), json),
         Command::Listen { address } => listen_on(&home, address.as_deref()),
         Command::Announce { address, forget } => announce_as(&home, address.as_deref(), forget),
         Command::Leave { drain_for } => leave(&home, drain_for),

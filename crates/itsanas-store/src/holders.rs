@@ -222,6 +222,19 @@ pub fn split(bytes: &[u8]) -> Option<(ChunkId, DeviceId)> {
     Some((ChunkId::from_bytes(chunk), DeviceId::from_bytes(device)))
 }
 
+/// One machine's share of this account, as [`crate::Index::held_by_each`] reads it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HeldBy {
+    /// The machine.
+    pub device: DeviceId,
+    /// How many of this account's chunks it is recorded as holding.
+    pub chunks: u64,
+    /// Whether its copies count, by the rule [`Coverage`] counts them by.
+    pub counted: bool,
+    /// When it last confirmed anything, if it ever did.
+    pub last_seen: Option<u64>,
+}
+
 /// One device known to hold a chunk, and when that was last confirmed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Holder {

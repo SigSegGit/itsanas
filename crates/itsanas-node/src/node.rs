@@ -45,11 +45,13 @@ use crate::{
 
 mod identity;
 mod lifecycle;
+mod listed;
 mod roster;
 mod space;
 mod vault;
 
 pub use identity::{EncodedSecrets, Identity};
+pub use listed::{Listed, MAX_LISTED};
 pub use space::SplitRefusal;
 pub(crate) use space::{existing_ancestor, same_volume};
 

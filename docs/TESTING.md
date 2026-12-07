@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-06 — 1984 test functions across 49 binaries, 22 of them
-`#[ignore]`d, plus 2 doctests. 827 are red-team tests.**
+**Last updated: 2026-12-07 — 1991 test functions across 49 binaries, 22 of them
+`#[ignore]`d, plus 2 doctests. 833 are red-team tests.**
 
-**1868 of the 1984 tests have an entry of their own on this page** — an *entry*,
+**1875 of the 1991 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -160,7 +160,7 @@ guarantee and is not one.
 | `itsanas-tls` handshake (`tests/handshake.rs`) | 5 |
 | `itsanas-store` unit | 249 |
 | `itsanas-store` keyed chunking (`tests/keyed_chunking.rs`) | 3 |
-| `itsanas-store` integration (`tests/store/main.rs`) | 55 (1 `#[ignore]`d) |
+| `itsanas-store` integration (`tests/store/main.rs`) | 57 (1 `#[ignore]`d) |
 | `itsanas-store` packs (`tests/packs.rs`) | 3 |
 | `itsanas-sync` unit | 13 |
 | `itsanas-sync` convergence (`tests/convergence/main.rs`) | 29 |
@@ -182,11 +182,11 @@ guarantee and is not one.
 | `itsanas-folder` integration (`tests/folder.rs`) | 30 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 8 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 465 |
+| `itsanas-cli` unit | 469 |
 | `itsanas-android` unit | 31 |
 | `itsanas-ios` unit | 23 |
 | `itsanas-drive` unit | 23 |
-| `itsanas-node` unit | 220 |
+| `itsanas-node` unit | 221 |
 | `itsanas-node` away-from-home (`tests/away_from_home.rs`) | 5 |
 | `itsanas-node` says-what-is-wrong (`tests/says_what_is_wrong.rs`) | 4 |
 | `itsanas-node` five devices (`tests/five_devices.rs`) | 4 |
@@ -227,8 +227,8 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `placement-audit` | where copies go, audits, reliability, release | 53 |
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
 | `peers-sync` | two nodes over sockets, logs and convergence | 63 |
-| `local-store` | the index, packs, folders, the virtual drive, crash | 87 |
-| `local-control` | setup, secrets, the control socket, the daemon, updates | 281 |
+| `local-store` | the index, packs, folders, the virtual drive, crash | 90 |
+| `local-control` | setup, secrets, the control socket, the daemon, updates | 284 |
 
 Every automated test in ITSaNAS is listed here with the property it establishes.
 The rule this project holds itself to: **if you cannot state in one sentence
@@ -792,7 +792,7 @@ holds a copy of.
 
 ---
 
-# `itsanas-store` — integration tests (55)
+# `itsanas-store` — integration tests (57)
 
 Full path from plaintext to disk and back. `tests/store/`.
 
@@ -834,6 +834,8 @@ Full path from plaintext to disk and back. `tests/store/`.
 
 ---
 | **`red_team_a_node_does_not_tell_its_own_account_it_holds_what_its_disk_lost`** | Found by Rodin on the 4c plan: a machine answers its own account's summary from its index, so a Pi whose disk lost a blob kept agreeing with the laptop, which re-stamped it as a copy. `Store::check_disk` records the loss and `held_summary` leaves it out, while `chunk_summary` -- the set this node wants held -- keeps it. Sabotaged by counting losses in `held_summary`. |
+| **`red_team_each_holder_is_counted_by_the_rule_status_uses`** | `held_by_each` lists every machine recorded as holding this account's chunks with its count, from the per-device totals (no scan of the records), and calls its copies counted by the rule `status` uses: heard within 14 days, not draining, not paused. A silent machine and a draining one are listed and not counted. Sabotaged (every holder counted): red. |
+| **`red_team_a_file_s_holders_count_each_chunk_once`** | Of one file, `holders_of_chunks` gives its distinct chunks and how many each machine holds: a chunk the file uses twice counts once, so no machine is shown holding more of a file than the file has. Sabotaged (no deduplication): red. |
 
 # `itsanas-sync` — unit tests (13)
 
@@ -1424,7 +1426,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 
 ---
 
-# `itsanas-cli` — unit tests (465)
+# `itsanas-cli` — unit tests (469)
 
 ## `email` — the `itsanas email` command (1)
 
@@ -1648,7 +1650,7 @@ tested: no window was opened by a test.
 | `the_snapshot_count_is_read_as_the_daemon_writes_it` | The canary check parses the daemon's snapshot file count in the format the daemon writes; otherwise every setup would fail its last check. |
 | `the_folder_check_leaves_a_welcome_file_and_never_a_second_one` | Against a fake daemon counting the folder, the folder check passes, leaves `welcome.txt` (the witness the person opens on another machine), and a second run leaves no second file. |
 
-## `web` — the local setup and Settings page, its features, the name and space rules, the theme and the legal block (57)
+## `web` — the local setup and Settings page, its features, the name and space rules, the theme and the legal block (58)
 
 `crates/itsanas-cli/src/setup/web/` (tests in `web/tests/`). `itsanas setup`
 on a desktop and `itsanas settings` serve a page on 127.0.0.1 with a random
@@ -1666,6 +1668,7 @@ and 375 px (no horizontal scroll), which CI does not run.
 | **`red_team_no_response_ever_carries_a_recovery_word_or_the_passphrase`** | Two whole setups driven through the page's HTTP API with a scripted person in place of the window; then Show my 24 words and Change my passphrase on each account; every byte that came back (static files, plan, every state poll, run reply, those two jobs) holds neither passphrase nor the 24-word phrase, nor any word of it the other run did not also say; Sabotaged (engine emits the phrase in an event, so in the state JSON): red. |
 | **`red_team_a_mistyped_passphrase_shows_no_words_asks_no_new_one_and_stores_nothing`** | Settings' Show my 24 words and Change my passphrase on a mistyped passphrase: no window shows the words, no new passphrase is asked, the copy the service reads is not replaced and the keystore is not re-sealed. Sabotaged (no proof of the current passphrase before the new one is asked): red. |
 | **`red_team_the_page_withdraws_a_listed_full_id_and_never_this_machine_nor_a_stray_one`** | Settings' device list against a real coordinator, an account of two machines and another account's: an abbreviated id, this machine and another account's device are each refused and stay live; the listed full id of the other machine is withdrawn. Sabotaged (the `known` check dropped): red. |
+| **`red_team_the_page_shows_who_holds_what_with_short_ids`** | `/api/holdings` answers on the Settings page with what this machine holds per account, its pledge and the machines holding the account, by short id only; the page has the section. Sabotaged (the route dropped): red. |
 | **`red_team_removing_the_account_through_the_page_needs_its_name_where_pieces_are_only_here`** | A phone's page over a held node and a real coordinator, with a file only this node has: the check reports the pieces as only here; no name, a truncated name and another name are each refused with the home, the slot and the shell untouched; the right name erases the home, frees the device's place and tells the shell. Sabotaged (the name is not required): red. |
 | **`red_team_deleting_the_account_through_the_page_takes_its_own_name_typed`** | `/api/delete` with no name, a truncated one or another account's: refused, the home stays and the shell is told nothing; the account's own name deletes it, erases the home and tells the shell. Sabotaged (the typed name not compared): red. |
 | **`red_team_a_phone_refuses_to_replace_the_keys_under_an_open_node`** | `/api/forgot` answers 403 on a phone, whose open node would hold the store for good, and says to lock and choose I forgot. Sabotaged. |
@@ -1956,6 +1959,16 @@ MVP.md test L: the snapshot's first line carries `copies HAVE of WANT [since T]`
 | **`red_team_a_machine_listed_at_two_addresses_gets_one_round`** | A machine listed at two addresses that both answer gets one round from a phone, not one at each: the phone pushed and pulled twice for one machine. Sabotaged (every address dialled): red. |
 | **`red_team_a_phone_dials_a_parked_machine_through_its_relay`** | A machine of the account the coordinator lists at `relay:<relay>@<address>` is among a phone's targets, pinned, in the form the relayed dial takes; the phone's own list dropped it, so away from home a phone reached no parked machine. Sabotaged (`relay:` dropped): red. |
 | **`red_team_a_round_tells_the_accounts_machine_where_the_phone_is`** | One round of a phone with a computer of its account, on the connection opened for it: the computer knows where the phone is. A peer that speaks protocol 13 is not asked, and its round goes on. Sabotaged (the exchange dropped; the version not looked at): red. |
+
+## `holdings` — `itsanas holdings`: who holds what, for whom, against what it promised (3)
+
+`src/holdings.rs`. Read from what this node keeps, never from the network.
+
+| Test | What it proves |
+|---|---|
+| **`red_team_another_account_is_named_by_its_short_id_only`** | An account this machine hosts is named by its short id in the text and the JSON, never its full id: the output is pasted into messages. Sabotaged (the full id): red. |
+| **`red_team_each_holder_is_listed_with_its_share_and_its_pledge`** | This machine comes first; each other machine holding the account's chunks is listed with its count, whether it counts, whether it is of this account, and the pledge the coordinator last listed for it. Sabotaged (the listed pledge dropped; every holder called the account's own): red. |
+| `hosting_off_is_said` | A machine that hosts nobody says "hosting is off" and what it still holds, rather than a figure held of 0 pledged. |
 
 ## `locating` — the `itsanas locate` command (3)
 
@@ -2340,12 +2353,21 @@ swapping the same two files back and forth.
 | `smallest_first_keeps_the_most_files_and_oldest_first_keeps_the_archive` | Same account, same budget, three orders, three different answers — which is the point. A device that ignored the setting would give the same answer to all three. |
 | `an_empty_choice_asks_for_nothing` | No work invented from an empty listing. |
 
-# `itsanas-node` — a node on disk (245)
+# `itsanas-node` — a node on disk (246)
 
 `src/`. Keystore, configuration, and the one sync round that honours what a
 device was told to keep. It lived inside the command-line binary until the
 Android shell needed exactly the same things: two implementations of the
 passphrase handling is one too many.
+
+## `listed` — the account's machines as the coordinator last listed them (1)
+
+`src/node/listed.rs`. Kept on each round that reaches the coordinator, so the
+holdings view shows what each machine pledges without dialling anyone.
+
+| Test | What it proves |
+|---|---|
+| **`red_team_the_listed_machines_read_back_without_their_addresses`** | Each machine's id, pledge and silence read back as written, and the file never holds the address the coordinator gave: the view needs no address, and a file in the node's home is copied into reports. Sabotaged (the address written): red. |
 
 ## `coordinator` — publishing an address, and whose deletion a host believes (2)
 

@@ -25,15 +25,11 @@ done §8 items and steps and the resolved §9 and §10 entries are in
 [HANDOVER-ARCHIVE.md](HANDOVER-ARCHIVE.md), "Moved from HANDOVER.md on 2026-11-27", verbatim:
 history, not instructions.
 
-- **Also 2026-12-06, PR 491:** what a round lets go of leaves the disk (packs compacted after a
-  release, the current pack closed when mostly dead; one node had 106 GB of dead packs), the pledge
-  reserve on by default (`reserve = off` gives it back), records safe under parallel calls, alerts
-  for a broken promise, phone rounds off the lock (versions and trash dialogs now read their list
-  outside the dialog window, which missed a quick answer). Next: who holds what, vs pledged (§8 25).
-- **Last done (2026-12-06, not released yet):** field fixes: no stale answer after a timeout,
-  honest host refusals and no chunk flood after a lasting one, a Windows task that neither expires
-  nor stays dead (a stop file), status words, location states, a mass delete in one segment, and a
-  node that backs off under io pressure and stops cleanly after six capped rounds.
+- **2026-12-07, PR after 491:** who holds what, for whom, against what it promised (§8 25):
+  `itsanas holdings` and the Settings section "Who holds what".
+- **Last done (2026-12-06, PR 491, 0.1.26):** freed space leaves the disk, the pledge reserve on
+  by default, records safe under parallel calls, broken-promise alerts, phone rounds off the lock;
+  before it, field fixes (stale answers, host refusals, the Windows task, io back-off).
 - **Before:** an email address for the account (§8 21, coordinator protocol 2): HANDOVER-ARCHIVE.md.
 - **Last passes:** a whole-repository red team (eight lenses, each finding checked by a
   skeptic: 43 confirmed) and a Rodin consultation, 2026-11-27; their fixes are the PRs after #468.
@@ -608,13 +604,18 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
    `config.rs`. (b), (c), (d) ✅ 2026-10-19; the coordinator's swarm-wide marking stays ⬜, and
    must never feed placement (§6).
 
-25. ⬜ **Which machine holds what, for whom, against what it promised** (asked by Nicolas,
-   2026-12-06). A view, per machine of the account, of the accounts it hosts, the bytes held for
-   each, and held against pledged; and per own file, the machines holding its chunks. The data is
-   there (`pledge.state`, the holders a due walk proves, `Vault::held_bytes`); nothing draws it.
-   Also from that day: the Pi's USB disk keeps resetting under load and the board reports past
-   under-voltage, so its supply is the first suspect; a Yi camera (MIPS, 64 MB RAM) cannot run the
-   node as it is (the key derivation alone takes 64 MiB): a host-only build would be needed.
+25. 🟨 **Which machine holds what, for whom, against what it promised** (asked by Nicolas,
+   2026-12-06). Built: `itsanas holdings [PATH] [--json]` and the Settings section "Who holds what"
+   (`/api/holdings`), read from what the node keeps, dialling nobody (`src/holdings.rs`): what this
+   machine holds per account (short ids), held against pledged or "hosting is off", the other nodes
+   promising on its disk (`pledges::others`), and each machine holding this account's chunks with
+   its count, counted by the `status` rule (`Index::held_by_each`) and its pledge as the last round
+   listed it (`node/listed.rs`, no address kept). With PATH, per machine, how many of the file's
+   distinct chunks it holds (`holders_of_chunks`). Plan `scripts/sabotage/holdings.json`.
+   **Left:** what another machine holds for each account is known there only (no machine publishes
+   a per-account split; `pledge.state` has totals); Android shows it through the web Settings page.
+   Also from that day: the Pi's USB disk keeps resetting under load (supply first suspect); a Yi
+   camera (MIPS, 64 MB RAM) cannot run the node (the key derivation alone takes 64 MiB).
 24. 🟨 **Field fixes of 2026-12-06: open checks.** Real Windows: stop file plus the 5-minute
     repetition, and a disabled task kept disabled by `update`. Android: the node lock is held only to
     take a handle, rounds take turns (`one_round`), a Settings change waits up to a minute for a round
