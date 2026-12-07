@@ -104,7 +104,7 @@ NAME`, start it again. Withdrawn devices stay withdrawn.
 
 ### The easy way: `itsanas setup`
 
-On Windows, the easiest is **`ITSaNAS-Setup-<version>.exe`** from the
+On Windows, the easiest is **`ITSaNAS-<version>-Windows-Setup.exe`** from the
 [latest release](https://github.com/SigSegGit/itsanas/releases/latest): it
 installs for your account only and opens the setup page (not code-signed yet,
 so Windows SmartScreen says "unknown publisher" the first time: *More info*,

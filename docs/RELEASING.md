@@ -92,7 +92,7 @@ window afterwards; the variable goes with it.
 
 ## Installing a release (testers)
 
-Windows, by clicking: `ITSaNAS-Setup-<version>.exe` from the release
+Windows, by clicking: `ITSaNAS-<version>-Windows-Setup.exe` from the release
 (Inno Setup, built by `release.yml` around the release's own Windows binary,
 byte for byte, so it updates itself like one from `get.ps1`; not code-signed,
 so SmartScreen warns once). Or in PowerShell:

@@ -10,7 +10,14 @@
 # has its own: the Startup shortcut install/provision.ps1 writes.
 #
 #   macOS  ~/Library/LaunchAgents/net.itsanas.menubar[.NAME].plist, running
-#          osascript -l JavaScript ~/.local/share/itsanas/itsanas-menubar.js [NAME]
+#          osascript -l JavaScript ~/.local/share/itsanas/itsanas-menubar.js [NAME],
+#          shown at once (launchctl bootstrap), and the application
+#          ~/Applications/ITSaNAS[-NAME].app that Launchpad and Spotlight list:
+#          opened, it starts that item if it is not running and opens Settings.
+#          It is the bundle `itsanas setup` writes
+#          (crates/itsanas-cli/src/setup/service/mac_app.rs); one whose
+#          Info.plist does not name net.itsanas.app is the person's, and is
+#          never replaced or removed.
 #   Linux  ~/.config/autostart/itsanas-tray[-NAME].desktop (the XDG autostart
 #          every desktop reads), running
 #          python3 ~/.local/share/itsanas/itsanas-tray.py [NAME]
@@ -38,6 +45,7 @@ HERE=$(CDPATH='' cd -- "$(dirname -- "$0")" 2>/dev/null && pwd)
 SHARE="$HOME/.local/share/itsanas"
 AUTOSTART="$HOME/.config/autostart"
 AGENTS="$HOME/Library/LaunchAgents"
+APPS="$HOME/Applications"
 
 say() { printf '  %s\n' "$*"; }
 fail() { printf 'tray-autostart: %s\n' "$*" >&2; exit 2; }
@@ -50,6 +58,14 @@ esac
 
 desktop_file() { printf '%s/itsanas-tray%s.desktop' "$AUTOSTART" "${1:+-$1}"; }
 agent_label() { printf 'net.itsanas.menubar%s' "${1:+.$1}"; }
+app_dir() { printf '%s/ITSaNAS%s.app' "$APPS" "${1:+-$1}"; }
+# Ours, or nothing there: only a bundle whose CFBundleIdentifier is
+# net.itsanas.app or net.itsanas.app.NAME (the value, not the text anywhere in
+# the file); install/clean.sh and mac_app.rs decide it the same way.
+app_ours_or_absent() {
+    [ ! -e "$1" ] || sed -n '/<key>CFBundleIdentifier<\/key>/{n;p;q;}' "$1/Contents/Info.plist" 2>/dev/null \
+        | grep -Eq '^ *<string>net\.itsanas\.app(\.[a-z0-9-]+)?</string> *$'
+}
 
 # A path that needs escaping in a .desktop Exec line or a plist is refused
 # rather than escaped: three escaping rules deep, a mistake starts nothing and
@@ -145,7 +161,95 @@ PLIST_TAIL
         fail "plutil says $file is malformed"
     fi
     say "the menu-bar item starts at each login: $file"
-    say "to show it now: launchctl bootstrap gui/\$(id -u) $file"
+    # And now: launchd takes it in the session that has a menu bar. Over ssh
+    # with nobody at the screen there is none, and it shows from the next login.
+    if command -v launchctl >/dev/null 2>&1; then
+        launchctl bootout "gui/$(id -u)/$label" >/dev/null 2>&1 || true
+        if launchctl bootstrap "gui/$(id -u)" "$file" >/dev/null 2>&1; then
+            say "the menu-bar item is showing"
+        else
+            say "to show it now: launchctl bootstrap gui/\$(id -u) $file"
+        fi
+    fi
+    write_app "$label" "$file"
+}
+
+# The application bundle: what scripts/../crates/itsanas-cli/src/setup/
+# service/mac_app.rs writes, line for line in its launcher.
+write_app() {
+    app=$(app_dir "$NAME")
+    if ! app_ours_or_absent "$app"; then
+        say "$app is another program; ITSaNAS's application was not written"
+        return 0
+    fi
+    pending="$APPS/.$(basename "$app").new"
+    rm -rf "$pending"
+    mkdir -p "$pending/Contents/MacOS" "$pending/Contents/Resources" || fail "could not create $pending"
+    id=net.itsanas.app${NAME:+.$NAME}
+    cat > "$pending/Contents/Info.plist" <<APP_PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key>
+  <string>$id</string>
+  <key>CFBundleName</key>
+  <string>ITSaNAS${NAME:+ $NAME}</string>
+  <key>CFBundleDisplayName</key>
+  <string>ITSaNAS${NAME:+ $NAME}</string>
+  <key>CFBundleExecutable</key>
+  <string>ITSaNAS</string>
+  <key>CFBundleIconFile</key>
+  <string>ITSaNAS</string>
+  <key>CFBundlePackageType</key>
+  <string>APPL</string>
+  <key>CFBundleVersion</key>
+  <string>1</string>
+  <key>LSUIElement</key>
+  <true/>
+</dict>
+</plist>
+APP_PLIST
+    # Each word single-quoted with ' as '\'' (sh_quote in mac_app.rs):
+    # plain_path lets a ' through, and macos.sh --prefix "Nico's apps" is a
+    # real path (red team, 2026-12-07).
+    q_exe=$(sq "${ITSANAS_BIN:-$HOME/.local/bin/itsanas}")
+    q_label=$(sq "$1")
+    q_plist=$(sq "$2")
+    q_name=$(sq "$NAME")
+    cat > "$pending/Contents/MacOS/ITSaNAS" <<APP_LAUNCHER
+#!/bin/sh
+# ITSaNAS: starts this node's menu-bar item if it is not running, and
+# opens Settings. Written by itsanas setup or scripts/tray-autostart.sh.
+domain="gui/\$(id -u)"
+label=$q_label
+if ! launchctl print "\$domain/\$label" >/dev/null 2>&1; then
+    launchctl bootstrap "\$domain" $q_plist >/dev/null 2>&1
+fi
+launchctl kickstart "\$domain/\$label" >/dev/null 2>&1
+exe=$q_exe
+[ -n "\${ITSANAS_BIN:-}" ] && exe=\$ITSANAS_BIN
+"\$exe"${NAME:+ --instance $q_name} settings </dev/null >/dev/null 2>&1 &
+exit 0
+APP_LAUNCHER
+    chmod 755 "$pending/Contents/MacOS/ITSaNAS"
+    # sips is Apple's: an .icns from the project's icon. Without it the
+    # application has the generic icon and works the same.
+    if [ -r "$HERE/../docs/assets/icon.png" ] && command -v sips >/dev/null 2>&1; then
+        sips -s format icns "$HERE/../docs/assets/icon.png" \
+            --out "$pending/Contents/Resources/ITSaNAS.icns" >/dev/null 2>&1 || true
+    fi
+    rm -rf "$app"
+    mv "$pending" "$app" || fail "could not put the application at $app"
+    say "the application is in $app (Launchpad, Spotlight)"
+}
+
+# A shell single-quoted word: nothing inside is interpreted.
+sq() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
+
+remove_app() {
+    app_ours_or_absent "$1" && rm -rf "$1"
+    return 0
 }
 
 # Only a plist that runs the menu-bar script is ours: net.itsanas.menubar is
@@ -161,6 +265,7 @@ remove_agent() {
 remove_one() {
     rm -f "$(desktop_file "$1")"
     remove_agent "$AGENTS/$(agent_label "$1").plist"
+    remove_app "$(app_dir "$1")"
 }
 
 case "$ACTION" in
@@ -176,6 +281,9 @@ case "$ACTION" in
             rm -f "$AUTOSTART"/itsanas-tray.desktop "$AUTOSTART"/itsanas-tray-*.desktop
             for file in "$AGENTS"/net.itsanas.menubar.plist "$AGENTS"/net.itsanas.menubar.*.plist; do
                 remove_agent "$file"
+            done
+            for app in "$APPS"/ITSaNAS.app "$APPS"/ITSaNAS-*.app; do
+                remove_app "$app"
             done
             rm -f "$SHARE/itsanas-tray.py" "$SHARE/itsanas-menubar.js"
         else

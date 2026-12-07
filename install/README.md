@@ -33,9 +33,13 @@ arrives on the machine rather than being inferred from a laptop. Skip it with
 
 ## For testers: no compiler needed
 
-Once a signed release is published (none is yet: Nicolas must first generate
-his release key, HANDOVER §10), one line installs the latest one and starts
-`itsanas setup`:
+A phone or a Windows PC installs from the file of the latest release whose
+name says its platform: `ITSaNAS-<version>-Android.apk` or
+`ITSaNAS-<version>-Windows-Setup.exe` (the README's "Install" table). Each release
+says the same per device: `install/release-notes.md` is its text, published by
+`scripts/sign-release.ps1` and `scripts/sign-release.sh`.
+
+One line installs the latest signed release and starts `itsanas setup`:
 
 ```powershell
 irm https://raw.githubusercontent.com/SigSegGit/itsanas/main/install/get.ps1 | iex
@@ -612,6 +616,15 @@ write these through `scripts/tray-autostart.sh`; on Linux nothing is written
 when neither `DISPLAY` nor `WAYLAND_DISPLAY` is set (a Pi, a server). An
 existing `net.itsanas.menubar*.plist` that does not run the menu-bar script is
 never overwritten (it is the daemon agent of an instance named "menubar").
+On a Mac the menu-bar item is shown at once, and the application
+`~/Applications/ITSaNAS.app` (`ITSaNAS-NAME.app` for an instance) is written
+beside it: Launchpad and Spotlight list it, and opening it starts that node's
+menu-bar item if it is not running and opens Settings. `itsanas setup` writes
+the same bundle, and `itsanas update` writes it on a Mac whose menu-bar item
+is installed. A bundle whose `Info.plist` does not name `net.itsanas.app` is
+another program, never replaced or removed. To add it to a Mac already set up,
+with the program as it is, from a checkout:
+`sh scripts/tray-autostart.sh install [NAME]`.
 `clean.sh --instance NAME` removes only that node's autostart; `clean.sh --yes`
 removes all of them. **Neither has run on a real Mac or Linux desktop yet**:
 only their parse checks and printed menus run in `check-installers.sh`.

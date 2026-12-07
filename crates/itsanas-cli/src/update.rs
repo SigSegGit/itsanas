@@ -853,6 +853,12 @@ fn restart_every_node(version: &str) {
         if let Some(said) = service.refresh_windows_wrapper() {
             println!("{name}: {said}");
         }
+        if let Some(said) = std::env::current_exe()
+            .ok()
+            .and_then(|exe| service.refresh_mac_app(&exe))
+        {
+            println!("{name}: {said}");
+        }
         let said = restart_line(
             &name,
             &home,

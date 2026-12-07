@@ -1,0 +1,33 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-cli",
+    "--lib",
+    "--",
+    "mac_app::tests"
+  ],
+  "defences": {
+    "mac app: a program of the person's is never replaced": {
+      "file": "crates/itsanas-cli/src/setup/service/mac_app.rs",
+      "live": "    if !app.exists() {\n        return true;\n    }",
+      "dead": "    if true {\n        return true;\n    }"
+    },
+    "mac app: an instance opens its own Settings": {
+      "file": "crates/itsanas-cli/src/setup/service/mac_app.rs",
+      "live": "format!(\" --instance {}\", sh_quote(name))",
+      "dead": "format!(\" {}\", sh_quote(name))"
+    },
+    "mac app: an update makes it where a menu-bar item is": {
+      "file": "crates/itsanas-cli/src/setup/service/mac_app.rs",
+      "live": "    if !menubar_plist.exists() {\n        return None;\n    }",
+      "dead": "    if menubar_plist.exists() {\n        return None;\n    }"
+    },
+    "mac app: a quit menu-bar item is started again": {
+      "file": "crates/itsanas-cli/src/setup/service/mac_app.rs",
+      "live": "launchctl kickstart \\\"$domain/$label\\\" >/dev/null",
+      "dead": "launchctl list \\\"$domain/$label\\\" >/dev/null"
+    }
+  }
+}

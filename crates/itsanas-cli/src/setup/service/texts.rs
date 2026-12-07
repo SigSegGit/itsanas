@@ -16,7 +16,7 @@ pub(crate) fn ps_quote(text: &str) -> String {
 }
 
 /// Text safe inside an XML element.
-fn xml_escape(text: &str) -> String {
+pub(super) fn xml_escape(text: &str) -> String {
     text.replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
