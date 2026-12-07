@@ -614,8 +614,9 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
    distinct chunks it holds (`holders_of_chunks`). Plan `scripts/sabotage/holdings.json`.
    **Left:** what another machine holds for each account is known there only (no machine publishes
    a per-account split; `pledge.state` has totals); Android shows it through the web Settings page.
-   Also from that day: the Pi's USB disk keeps resetting under load (supply first suspect); a Yi
-   camera (MIPS, 64 MB RAM) cannot run the node (the key derivation alone takes 64 MiB).
+26. ⬜ **The phone as the account's library** (Nicolas, 2026-12-07; spec and order in
+    [PHONE-LIBRARY.md](PHONE-LIBRARY.md), Rodin consulted): measure, back up in place, sorting in one
+    click, suggested folders, a phone that hosts on battery to 20%, a streamed restore, offload last.
 24. 🟨 **Field fixes of 2026-12-06: open checks.** Real Windows: stop file plus the 5-minute
     repetition, and a disabled task kept disabled by `update`. Android: the node lock is held only to
     take a handle, rounds take turns (`one_round`), a Settings change waits up to a minute for a round
@@ -711,7 +712,7 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
     demand; (c) the network keeps far more capacity than data, the margin stated as a number with
     its arithmetic; (d) the Apple developer membership waits for this. First step when it is
     opened: a design with Rodin, the attacks first, and nothing public says it exists before it
-    does (AGENTS.md).
+    does (AGENTS.md). 2026-12-07: a door in for phone owners, once sorting (§8 26 B) is offered.
 
 19. 🟨 **A phone in China** (asked by Nicolas, 2026-11-23; a tester in China, on a Huawei). Done in
     0.1.22: the page and the native screens speak Simplified Chinese

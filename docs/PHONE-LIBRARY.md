@@ -1,0 +1,153 @@
+# The phone as the account's library
+
+How ITSaNAS serves the people the network is most likely to be made of: a
+phone with a large library of photos and videos, little time to sort it, and a
+second machine that is not always on, or none.
+
+> **A specification, decided by Nicolas on 2026-12-07; nothing in it is built
+> yet** unless a line says ✅ with its test. Each part is ⬜ until then.
+> [HANDOVER.md](HANDOVER.md) §8 26 orders the work; [ROADMAP.md](ROADMAP.md)
+> is the authority on status.
+
+## The case
+
+A beta tester: a 512 GB Android phone holding 150 GB of photos and 90 GB of
+videos, 130 GB free; up to a thousand photos a day when travelling; a 500 GB
+laptop that is rarely on; a power bank and a large data plan. She has never
+sorted her library and wants a constant backup without choosing file by file.
+
+## What the code does today (2026-12-07)
+
+- **A phone folder is an import, not a backup in place.** `PhoneFolder.copy`
+  stages each file and `Store::write_stream` seals every chunk into the app's
+  own store (`crates/itsanas-store/src/store/write.rs`). The phone holds the
+  original and a sealed copy, until `Store::release` lets the copy go once two
+  holders proved it (`SAFE_TO_RELEASE`). For 240 GB, the disk is full on the
+  first day.
+- **The bargain** (`Split::DEFAULT`, 30 parts own for 70 offered,
+  `crates/itsanas-coord/src/accounting.rs`) already assumes the owner keeps a
+  copy: the network then holds two, break-even is 33/67. Data a device has
+  released costs three copies; 25/75 breaks even on it. 240 GB kept on the
+  phone needs 560 GB offered; 130 GB offered earns about 56 GB.
+- **A phone hosts new data only while charging on an unmetered network**, and
+  moves its own files over mobile data only if asked, once a day in the
+  background (`itsanas-policy`).
+- **Upload**: one 64 KiB chunk per round trip, one peer at a time, 300 s per
+  peer per round (`PEER_SESSION_BUDGET`). Not measured on a phone.
+- **No gallery link, no duplicate finder.** Identical chunks are already
+  stored once per account, and each file carries a whole-file `content_hash`.
+- **A restore** reads a whole file into memory (`get_file`): a 4 GB video does
+  not fit.
+
+## Decisions (Nicolas, 2026-12-07)
+
+1. **The phone is a host, not only a source.** In Europe today a phone is
+   reachable more than 95% of the time. It hosts on battery down to a
+   **degraded mode at 20%**, not only while charging, and it accepts the
+   network's **regulation transfers over mobile data**: audits, repairs and
+   rebalancing of other members' chunks, within its data allowance. A restore
+   of several gigabytes is not regulation; it waits for an unmetered network or
+   for the owner asking.
+2. **Sorting is part of the service.** Her real problem is that she never
+   sorts. Until the network can carry people who keep everything, ITSaNAS
+   leads gently towards managing data well: it measures what sorting would
+   free, and offers it in one click.
+3. **Who the network is for.** Most of its capacity will come from people who
+   offer terabytes, to rent space out or to secure their own data. Most of its
+   people will be phone owners: either with a large machine that is not always
+   on and no wish to sync by hand, or with a phone that has more free space to
+   share than data to save, once sorting has helped them across.
+
+## The parts
+
+Each part is useful alone; the order is in HANDOVER §8 26.
+
+### 0. Measure first ⬜
+
+Before building, on a real phone with the current release: one month of
+photos (about 10 GB) backed up over 4G and over Wi-Fi, with the time, the
+battery spent and the data used. The numbers decide whether part D is a
+setting or a rewrite.
+
+### A. Back up in place: the original is the local copy ⬜
+
+Sealing is deterministic, so a sealed chunk can be made again from the
+plaintext at any time. For a phone folder the store keeps the index entry and
+the chunk ids and no sealed blob; a chunk is sealed from the original when a
+host asks for it (upload, repair, audit), through a bounded staging area that
+empties as hosts acknowledge.
+
+- An original that changes or goes before its chunks are proved elsewhere is
+  "not backed up yet", and the phone says so.
+- The original is the owner's copy for `REPLICATION_TARGET`, as the sealed
+  copy is today; audits and repairs re-derive the ciphertext from it.
+- Gain: 240 GB no longer spent twice; the free space can be offered.
+
+### B. Sorting, measured, in one click ⬜
+
+- **Exact duplicates**: the same `content_hash` at two paths (a photo saved by
+  WhatsApp and by the camera, an export, a copy). Listed with the space they
+  take; "keep the oldest, remove the others" in one click. Cheap: the hash is
+  in the index already.
+- **Bursts and near-duplicates**: ten shots of one scene, grouped by a
+  perceptual hash of a small preview; the sharpest kept, the rest offered for
+  removal.
+- **What is not hers**: forwarded media (WhatsApp, Telegram), screenshots,
+  downloads, shown apart with their size; off by default in the backup.
+- **The gain stated first**: "Removing 3 400 duplicates and 8 100 burst shots
+  frees 41 GB on this phone and 41 GB of backup: you would need 96 GB less
+  space offered." Then one button. Every removal goes through Android's own
+  confirmation (`MediaStore.createDeleteRequest`) and the phone's trash.
+- **Automatic, as far as it is safe**: exact duplicates may be removed
+  without asking each time once she has said yes once; near-duplicates are
+  always a suggestion.
+
+### C. What to back up, suggested ⬜
+
+On first run and in Settings, the phone's media by folder, with sizes, read
+from MediaStore (`READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO`,
+`ACCESS_MEDIA_LOCATION` to keep the position in the photos): the camera
+ticked, forwarded media, screenshots and downloads not; the total set against
+what the account can hold, and against what sorting (part B) would free. The
+folder picker stays for anything else.
+
+### D. A constant backup, and a phone that hosts ⬜
+
+- The policy (`itsanas-policy`) follows decision 1: hosting on battery down to
+  20%, degraded mode below (answer audits only); regulation transfers on
+  mobile data within an allowance; her own new photos sent every round on
+  mobile data within that allowance, not once a day.
+- While the backlog is not empty, the service keeps a session open instead of
+  a round every two hours, within Android's six-hour daily `dataSync` budget;
+  the first big backup is planned for nights on Wi-Fi, with an estimate shown.
+- Throughput: several `store_chunk` in flight per session, two or three hosts
+  at once, a longer `PEER_SESSION_BUDGET` while the backlog is large; newest
+  first, photos before videos.
+
+### E. Restore, whole ⬜
+
+A restore streams each file to disk instead of reading it into memory, and is
+tested on the whole library onto an empty phone: a backup is proved by its
+restore.
+
+### F. Free the phone, keep the memories ⬜
+
+Last, behind its own red team. A file leaves the phone only when holders
+proved it **at that moment** (not a proof from days ago), when the original has
+not changed since its chunks were sent, and with the files that make one
+memory together (a motion photo's image and video, a burst). The app keeps a
+small sealed preview of each, shown in its own Gallery, the full file fetched
+on a tap; a reduced copy left in the system gallery is a choice she makes, at
+its cost in space. Data released this way costs the network three copies: the
+bargain for it is the stricter split, and the screen says so before she
+confirms.
+
+## What can go wrong
+
+- An original edited in place after its chunks were sent: the index must not
+  serve the old chunks as the current file, nor remove the new one.
+- A removal of a duplicate whose "copy" is the only one that is backed up.
+- MediaStore ids reused after a delete; SD cards; HEIC and motion photos.
+- Previews are personal data: sealed like everything else.
+- A backlog of 240 GB must never spend the data plan beyond its allowance nor
+  the battery below its floor.
