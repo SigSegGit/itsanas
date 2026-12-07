@@ -1,8 +1,8 @@
 # Local AI: Aider + LM Studio, and a pre-push hook
 
 A local model reviews what you are about to push, costs nothing per token, and
-sends nothing off the machine. It is an **advisor, not a gate**: the gate is
-the CI job `.github/workflows/ai-code-reviewer.yml` (see [`AGENTS.md`](../AGENTS.md)).
+sends nothing off the machine. It is an **advisor, not a gate**: the gates are
+`scripts/preflight.sh` and CI (see [`AGENTS.md`](../AGENTS.md)).
 
 ## 1. Manual use
 
