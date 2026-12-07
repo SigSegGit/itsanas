@@ -218,7 +218,15 @@ LINE=$(awk -v t="$TARGET" '$1 == "file" && $2 == t { print; exit }' "$WORK/manif
 NAME=$(printf '%s\n' "$LINE" | awk '{ print $3 }')
 SIZE=$(printf '%s\n' "$LINE" | awk '{ print $4 }')
 SHA=$(printf '%s\n' "$LINE" | awk '{ print $6 }')
-[ "$NAME" = "itsanas-$TARGET" ] || fail "the manifest of $TAG is damaged: try again later"
+# The name is derived from the target, never free text: it becomes a path
+# here. ITSaNAS-<version>-<platform> since 0.1.27; itsanas-<target> before.
+case "$TARGET" in
+    x86_64-unknown-linux-gnu) PLATFORM=Linux-x64 ;;
+    aarch64-unknown-linux-gnu) PLATFORM=Linux-ARM64 ;;
+    aarch64-apple-darwin) PLATFORM=macOS-AppleSilicon ;;
+    *) PLATFORM=macOS-Intel ;;
+esac
+[ "$NAME" = "ITSaNAS-${TAG#v}-$PLATFORM" ] || [ "$NAME" = "itsanas-$TARGET" ]     || fail "the manifest of $TAG is damaged: try again later"
 
 say "Downloading ITSaNAS ${TAG#v} for $TARGET..."
 fetch "$BASE/$NAME" "$WORK/$NAME" \

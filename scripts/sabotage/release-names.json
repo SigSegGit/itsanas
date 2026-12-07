@@ -1,0 +1,32 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-release",
+    "--test",
+    "release"
+  ],
+  "defences": {
+    "release names: the build's name is renamed, not copied": {
+      "file": "crates/itsanas-release/src/lib.rs",
+      "live": "                std::fs::rename(&built, &path).map_err(|e| {",
+      "dead": "                std::fs::copy(&built, &path).map(drop).map_err(|e| {"
+    },
+    "release names: the version is in the name": {
+      "file": "crates/itsanas-release/src/lib.rs",
+      "live": "    format!(\"ITSaNAS-{version}-{}\", platform(target))",
+      "dead": "    drop(version);\n    format!(\"ITSaNAS-{}\", platform(target))"
+    },
+    "release names: a manifest names its files one way only": {
+      "file": "crates/itsanas-release/src/lib.rs",
+      "live": "    if name != release_file_name(version, target) && !legacy {",
+      "dead": "    if name != release_file_name(version, target) && !legacy && !name.starts_with(\"itsanas-\") {"
+    },
+    "release names: a release up to 0.1.26 still reads": {
+      "file": "crates/itsanas-release/src/lib.rs",
+      "live": "        && (name == program_name(target) || name == format!(\"itsanas-{target}.exe\"));",
+      "dead": "        && false;"
+    }
+  }
+}

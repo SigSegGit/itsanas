@@ -1,0 +1,18 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-cli",
+    "--lib",
+    "--",
+    "update::tests::a_key_keeps"
+  ],
+  "defences": {
+    "portable key: each program under its launcher's name": {
+      "file": "crates/itsanas-cli/src/update.rs",
+      "live": "                    let final_path = dir.join(&local);",
+      "dead": "                    let final_path = dir.join(&entry.name);"
+    }
+  }
+}

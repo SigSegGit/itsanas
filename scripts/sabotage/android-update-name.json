@@ -1,0 +1,18 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-android",
+    "--lib",
+    "--",
+    "update::"
+  ],
+  "defences": {
+    "phone update: the offer names the file to fetch": {
+      "file": "crates/itsanas-android/src/update.rs",
+      "live": "            \"name\": entry.name,\n",
+      "dead": ""
+    }
+  }
+}

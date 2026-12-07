@@ -131,7 +131,10 @@ function Get-VerifiedBinary {
     $name = $fields[2]
     $size = [int64] $fields[3]
     $sha = $fields[5]
-    if ($name -ne "itsanas-$Target.exe") { Stop-Plain "the manifest of $($Release.Tag) is damaged: try again later" }
+    # Derived from the target, never free text: it becomes a path here.
+    # ITSaNAS-<version>-Windows-x64.exe since 0.1.27; itsanas-<target>.exe before.
+    $named = "ITSaNAS-$($Release.Tag.TrimStart('v'))-Windows-x64.exe"
+    if ($name -ne $named -and $name -ne "itsanas-$Target.exe") { Stop-Plain "the manifest of $($Release.Tag) is damaged: try again later" }
 
     Write-Host "Downloading ITSaNAS $($Release.Tag.TrimStart('v')) for $Target..."
     $file = Join-Path $Work $name

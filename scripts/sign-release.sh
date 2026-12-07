@@ -92,7 +92,7 @@ trap 'rm -rf "$WORK"' EXIT INT TERM
 # Every binary too, not only the manifest: a draft is writable by anyone with
 # write access to the repository, so the manifest is signed only once each
 # binary it lists has been measured here and found identical.
-gh release download "$TAG" -R "$REPO" -p manifest.txt -p 'itsanas-*' -D "$WORK" \
+gh release download "$TAG" -R "$REPO" -p manifest.txt -p 'ITSaNAS-*' -D "$WORK" \
     || fail "could not download release $TAG: did the release workflow finish? Look at its run on GitHub"
 MANIFEST="$WORK/manifest.txt"
 release_tool check --dir "$WORK" --tag "$TAG" \
@@ -110,7 +110,13 @@ release_tool sign "$MANIFEST" --key "$KEY" \
     || fail "not signed (the reason is just above): nothing was published"
 gh release upload "$TAG" -R "$REPO" "$MANIFEST.sig" --clobber \
     || fail "the signature could not be uploaded to $TAG: run this again, it is safe"
-gh release edit "$TAG" -R "$REPO" --draft=false --notes-file "$(dirname -- "$0")/../install/release-notes.md" \
+# The notes with this release's tag and version in each direct link.
+# No Android link when this release carries no APK.
+case "${TAG#v}" in *[!0-9.]*|'') fail "$TAG is not a release tag (vX.Y.Z)" ;; esac
+case "$VERSION" in *[!0-9.]*|'') fail "the manifest's version $VERSION is not X.Y.Z" ;; esac
+sed -e "s/{tag}/$TAG/g" -e "s/{version}/$VERSION/g" "$(dirname -- "$0")/../install/release-notes.md" > "$WORK/notes.md"
+grep -q '^file android-apk ' "$MANIFEST" || { grep -v -- '-Android.apk' "$WORK/notes.md" > "$WORK/notes2.md"; mv "$WORK/notes2.md" "$WORK/notes.md"; }
+gh release edit "$TAG" -R "$REPO" --draft=false --notes-file "$WORK/notes.md" \
     || fail "signed and uploaded, but $TAG is still a draft: run this again, or publish it on GitHub"
 
 echo
