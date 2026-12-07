@@ -324,3 +324,57 @@ else
 fi
 [ "$confirm_ok" -eq 1 ] && say "red_team: the signing question drops waiting keys (PowerShell) and asks again on an empty line, three times at most"
 rm -rf "$confirmbed"
+
+# release.ps1 waits for the Release workflow. A job no runner took (GitHub's
+# macOS capacity) ends the run cancelled: it runs again, three times at most,
+# and the release goes on; a job that failed stops it. On 2026-12-07 the two
+# Mac builds of v0.1.27 were never picked up and the whole release stopped.
+# Sabotage: drop the rerun in Wait-ReleaseRun -- red on the first case; or
+# rerun a failed job too -- red on the second.
+if command -v pwsh >/dev/null 2>&1; then
+    waitbed=$(mktemp -d)
+    cat > "$waitbed/check.ps1" <<'PS'
+param([string] $Script)
+$ast = [System.Management.Automation.Language.Parser]::ParseFile($Script, [ref]$null, [ref]$null)
+$fn = $ast.Find({ param($node)
+    $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Wait-ReleaseRun' }, $true)
+if (-not $fn) { 'release.ps1 has no Wait-ReleaseRun'; exit 1 }
+. ([scriptblock]::Create($fn.Extent.Text))
+function Say { param([string] $Message) }
+function Start-Sleep { param([int] $Seconds) }
+function gh {
+    switch ($args[1]) {
+        'watch' {
+            $script:watches++
+            $global:LASTEXITCODE = if ($script:watches -gt $script:case.Green) { 0 } else { 1 }
+        }
+        'view' {
+            $global:LASTEXITCODE = 0
+            @{ jobs = @(@{ name = 'Build x86_64-unknown-linux-gnu'; conclusion = 'success' },
+                        @{ name = 'Build aarch64-apple-darwin'; conclusion = $script:case.Ending }) } | ConvertTo-Json -Depth 4
+        }
+        'rerun' { $script:reruns++; $global:LASTEXITCODE = 0 }
+    }
+}
+$failures = @()
+foreach ($case in @(
+        @{ Name = 'a lost Mac job'; Ending = 'cancelled'; Green = 1; Want = $true; Reruns = 1 },
+        @{ Name = 'a failed build'; Ending = 'failure'; Green = 1; Want = $false; Reruns = 0 },
+        @{ Name = 'never a runner'; Ending = 'cancelled'; Green = 99; Want = $false; Reruns = 3 })) {
+    $script:case = $case; $script:watches = 0; $script:reruns = 0
+    $got = Wait-ReleaseRun -Run 1 -Repo 'o/r'
+    if ($got -ne $case.Want -or $script:reruns -ne $case.Reruns) {
+        $failures += "$($case.Name): $got after $($script:reruns) rerun(s); wanted $($case.Want) after $($case.Reruns)"
+    }
+}
+if ($failures) { $failures; exit 1 }
+PS
+    if psout=$(pwsh -NoProfile -File "$waitbed/check.ps1" -Script scripts/release.ps1 2>&1); then
+        say "red_team: release.ps1 runs again a job no runner took, three times at most, and stops on a failed one"
+    else
+        bad "red_team: release.ps1's Wait-ReleaseRun:"; printf '%s\n' "$psout" | sed 's/^/    /'
+    fi
+    rm -rf "$waitbed"
+else
+    say "pwsh is not here; release.ps1's Wait-ReleaseRun was not run"
+fi

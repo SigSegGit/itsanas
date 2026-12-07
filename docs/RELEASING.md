@@ -67,7 +67,9 @@ All of it is one command in PowerShell, `scripts\release.ps1 -Pr <the PR
 bumping the version>` (or double-click `scripts\release.cmd` to release `main`
 as it is). It turns on the PR's auto-merge and waits until GitHub has merged it, updates `main`, tags the
 version `Cargo.toml` says, deletes a tag of that version left on another
-commit and its draft, waits for the workflow, then runs `sign-release.ps1`:
+commit and its draft, waits for the workflow (a job no runner took, as GitHub's Mac runners
+sometimes leave one, runs again, three times at most; a job that failed stops
+it), then runs `sign-release.ps1`:
 the only questions come at the end, after a beep. The steps by hand:
 
 1. Bump `version` under `[workspace.package]` in `Cargo.toml`, merge.
