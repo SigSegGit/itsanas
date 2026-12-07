@@ -27,9 +27,9 @@ history, not instructions.
 
 - **Also 2026-12-06, PR 491:** what a round lets go of leaves the disk (packs compacted after a
   release, the current pack closed when mostly dead; one node had 106 GB of dead packs), the pledge
-  reserve on by default (`reserve = off` gives it back), trash records safe under concurrent calls
-  (the phone's calls no longer wait for each other), alerts for a broken promise, phone rounds off
-  the lock. Open from it: a view of which machine holds what for whom, used against pledged (§8 23).
+  reserve on by default (`reserve = off` gives it back), records safe under parallel calls, alerts
+  for a broken promise, phone rounds off the lock (versions and trash dialogs now read their list
+  outside the dialog window, which missed a quick answer). Next: who holds what, vs pledged (§8 25).
 - **Last done (2026-12-06, not released yet):** field fixes: no stale answer after a timeout,
   honest host refusals and no chunk flood after a lasting one, a Windows task that neither expires
   nor stays dead (a stop file), status words, location states, a mass delete in one segment, and a

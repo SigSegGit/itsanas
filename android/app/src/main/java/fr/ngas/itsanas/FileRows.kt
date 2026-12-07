@@ -159,18 +159,23 @@ internal fun FileRow(
 internal fun VersionsDialog(file: Known, onClose: () -> Unit, onBack: (String) -> Unit) {
     var listed by remember(file.path) { mutableStateOf<org.json.JSONArray?>(null) }
     LaunchedEffect(file.path) {
-        listed = withContext(Dispatchers.IO) {
+        val read = withContext(Dispatchers.IO) {
             runCatching { org.json.JSONObject(Native.versions(file.path)).getJSONArray("versions") }
                 .getOrDefault(org.json.JSONArray())
         }
+        // Written on the main thread and read below, outside the dialog: a list read
+        // only inside the dialog's own window, written from the reading thread before
+        // that window watched it, stayed "Reading the account…" for good once the
+        // core answered at once (PR 491, VersionsTest).
+        withContext(Dispatchers.Main) { listed = read }
     }
+    val versions = listed
     val format = remember { java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT) }
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text(stringResource(R.string.versions_title, file.name)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                val versions = listed
                 if (versions == null) {
                     Text(stringResource(R.string.versions_reading))
                 } else {

@@ -67,8 +67,7 @@ object Trash {
 
     /**
      * The same, on the calling thread: a small file, no node. The dialog's first
-     * rows come from here: on an emulator, a coroutine started as the dialog opened
-     * did not return for 30 s while a round ran, and the trash looked empty.
+     * rows come from here, so it never opens on "empty" before the node answers.
      */
     fun recordedNow(context: Context): List<Row>? =
         runCatching { parse(Native.trashRecord(Vault.home(context).absolutePath)) }.getOrNull()
@@ -133,21 +132,26 @@ fun TrashDialog(onClose: () -> Unit, onChanged: suspend () -> Unit, complain: (S
 
     LaunchedEffect(Unit) { act { } }
 
+    // Read here, not only inside the dialog's own window: that window may start
+    // watching after a quick answer was written, and would keep the old rows.
+    val shownRows = rows
+    val shownDeleting = deleting
+
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text(stringResource(R.string.trash_title)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(stringResource(R.string.trash_rules_where), style = MaterialTheme.typography.labelSmall)
-                if (deleting > 0) Text(stringResource(R.string.deleting_n, deleting), Modifier.testTag("trash-deleting"))
-                if (rows?.isEmpty() == true) Text(stringResource(R.string.trash_empty))
-                val forGood = rows.orEmpty().filter { it.daysLeft != null }
+                if (shownDeleting > 0) Text(stringResource(R.string.deleting_n, shownDeleting), Modifier.testTag("trash-deleting"))
+                if (shownRows?.isEmpty() == true) Text(stringResource(R.string.trash_empty))
+                val forGood = shownRows.orEmpty().filter { it.daysLeft != null }
                 if (forGood.isNotEmpty()) {
                     TextButton({ doomed = forGood }, Modifier.testTag("trash-empty")) {
                         Text(stringResource(R.string.trash_empty_all))
                     }
                 }
-                rows.orEmpty().forEach { row ->
+                shownRows.orEmpty().forEach { row ->
                     Text(row.path)
                     Text(
                         when {
