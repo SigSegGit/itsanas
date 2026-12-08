@@ -120,7 +120,9 @@ docker info >/dev/null 2>&1 || give_up "docker does not answer this user"
 free=$(df -Pk "$CHECKOUT" | awk 'NR==2 {print $4}')
 [ "${free:-0}" -ge "$MIN_FREE_KB" ] || give_up "under $((MIN_FREE_KB / 1048576)) GB free for the build"
 
-git -C "$CHECKOUT" fetch --quiet --tags origin || give_up "git fetch failed"
+# --force: a tag redone on another commit (release.ps1 after a failed attempt)
+# replaces the one fetched before; the merge below is still fast-forward only.
+git -C "$CHECKOUT" fetch --quiet --tags --force origin || give_up "git fetch failed"
 git -C "$CHECKOUT" merge --ff-only --quiet "refs/tags/$TAG" || give_up "the checkout does not fast-forward to the tag"
 cargo_says=$(sed -n 's/^version = "\(.*\)"/\1/p' "$CHECKOUT/Cargo.toml" | head -1)
 [ "$cargo_says" = "$want" ] || give_up "the tag's Cargo.toml says another version"

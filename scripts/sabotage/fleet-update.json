@@ -58,6 +58,11 @@
       "file": "scripts/fleet/update.sh",
       "live": "for script in agent.sh update.sh; do\n",
       "dead": "for script in; do\n"
+    },
+    "update: a redone tag refused": {
+      "file": "scripts/fleet/update.sh",
+      "live": "fetch --quiet --tags --force origin",
+      "dead": "fetch --quiet --tags origin"
     }
   }
 }
