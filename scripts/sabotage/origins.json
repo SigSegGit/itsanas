@@ -1,0 +1,22 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-store",
+    "--lib",
+    "origins"
+  ],
+  "defences": {
+    "origins: messaging media is forwarded": {
+      "file": "crates/itsanas-store/src/origins.rs",
+      "live": "    if has(&MESSAGING) {",
+      "dead": "    if false && has(&MESSAGING) {"
+    },
+    "origins: the totals leave out the owner's own": {
+      "file": "crates/itsanas-store/src/origins.rs",
+      "live": ".filter(|file| origin(&file.path) == Some(wanted))",
+      "dead": ".filter(|file| origin(&file.path) != Some(wanted))"
+    }
+  }
+}

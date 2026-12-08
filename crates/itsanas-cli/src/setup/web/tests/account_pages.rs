@@ -689,4 +689,5 @@ fn the_page_lists_the_duplicates_with_the_space_they_take() {
     let shown: serde_json::Value = serde_json::from_str(&reply.body).expect("JSON");
     assert_eq!(shown["freed"], 9, "{shown}");
     assert_eq!(shown["groups"].as_array().map(Vec::len), Some(1), "{shown}");
+    assert_eq!(shown["notTaken"][0]["origin"], "forwarded", "{shown}");
 }

@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-08 — 2006 test functions across 50 binaries, 22 of them
+**Last updated: 2026-12-09 — 2008 test functions across 50 binaries, 22 of them
 `#[ignore]`d, plus 2 doctests. 838 are red-team tests.**
 
-**1890 of the 2006 tests have an entry of their own on this page** — an *entry*,
+**1892 of the 2008 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -158,7 +158,7 @@ guarantee and is not one.
 | `itsanas-wire` unit | 18 |
 | `itsanas-tls` unit | 27 |
 | `itsanas-tls` handshake (`tests/handshake.rs`) | 5 |
-| `itsanas-store` unit | 251 |
+| `itsanas-store` unit | 253 |
 | `itsanas-store` keyed chunking (`tests/keyed_chunking.rs`) | 3 |
 | `itsanas-store` integration (`tests/store/main.rs`) | 57 (1 `#[ignore]`d) |
 | `itsanas-store` packs (`tests/packs.rs`) | 3 |
@@ -479,7 +479,7 @@ These protect the test data itself. See [TEST-USERS.md](TEST-USERS.md).
 
 ---
 
-# `itsanas-store` — unit tests (209, plus the 42 vault tests below)
+# `itsanas-store` — unit tests (211, plus the 42 vault tests below)
 
 | **`red_team_what_the_store_writes_to_disk_keeps_its_bytes`** | One sample of each type the store writes to its index, its segments and its protected list (`FileEntry`, `Tombstone`, `LogEntry`, `SegmentEnvelope`, `SegmentBody`, `LocalState`, `Reliability`, `Uptime`, the protected map), folded and pinned one row per type and format (`disk_bytes.rs`, §8 17): a format that moves without a reader for the old one is a node that cannot open what it wrote. Sabotaged (two fields of `Reliability` swapped): red. |
 | **`red_team_a_holder_silent_past_the_window_stops_counting_as_a_copy`** | The ledger was optimistic in the one direction that loses data. Repair drained `under_replicated`, which counted **every holder record whatever its age** — so a machine that died six months ago still counted as one of your three copies and repair never fired. The only thing that withdraws those records is a *failed audit*, which needs that machine to answer; a dead one never does. The account believed it had three copies, had one, and nothing said otherwise. |
@@ -753,7 +753,7 @@ with `scripts/sabotage.py`: each defence below turned its test red.
 | `every_choice_of_copies_reads_back_and_two_read_as_the_stricter` | Every level with every place reads back as written; a word of another build is no choice; two choices made apart on two machines read as the stricter of each part. |
 | **`red_team_two_choices_read_as_the_one_that_keeps_more`** | Choices written apart read as the one that keeps more, `never` above all; none written reads as a year; a shorter choice is a loosening. |
 
-## `duplicates` — the same content at several paths (2)
+## `duplicates` and `origins` — the same content at several paths, and what is not the owner's own (4)
 
 `src/duplicates.rs`, by the whole-file hash each entry records (PHONE-LIBRARY.md, part B).
 
@@ -761,6 +761,8 @@ with `scripts/sabotage.py`: each defence below turned its test red.
 |---|---|
 | `the_same_content_at_two_paths_is_one_duplicate_and_the_oldest_is_kept` | Two paths with one hash are one group, the oldest first (the one to keep), and it frees one copy; a file of the same size and another hash is no duplicate. Sabotaged (single files kept as groups; the newest first): red. |
 | `the_largest_gain_comes_first_and_empty_files_are_no_duplicates` | Groups come by the space they free, three copies free two, and empty files, which all share one hash, are left out. |
+| `messaging_screenshots_and_downloads_are_told_from_the_camera_by_their_path` | WhatsApp, Telegram and Signal folders are forwarded media, a `Screenshots` folder or a `Screenshot` name a screenshot, `Download(s)` a download, case ignored; the camera's folder and a file merely named after an application are none. Sabotaged (the messaging row dropped): red. |
+| `the_totals_count_each_origin_and_leave_out_the_owners_own` | One total per origin that has files, in a fixed order, the camera's photos counted in none. Sabotaged (the filter inverted): red. |
 
 ## `trash` — the record every delete on a machine goes through (4)
 

@@ -26,6 +26,16 @@
       "file": "crates/itsanas-policy/src/lib.rs",
       "live": "    if !settings.contribute {\n        return answers(",
       "dead": "    if false {\n        return answers("
+    },
+    "policy: a phone in its battery reserve only answers": {
+      "file": "crates/itsanas-policy/src/lib.rs",
+      "live": "} else if percent <= RESERVE_PERCENT {",
+      "dead": "} else if false {"
+    },
+    "policy: a phone on battery above its reserve takes in": {
+      "file": "crates/itsanas-policy/src/lib.rs",
+      "live": "        Power::OnBattery => HostPlan {\n            work: HostWork::Everything,",
+      "dead": "        Power::OnBattery => HostPlan {\n            work: HostWork::AnswersOnly,"
     }
   }
 }

@@ -61,6 +61,7 @@ pub mod holders;
 pub mod index;
 pub mod local;
 pub mod oplog;
+pub mod origins;
 pub mod pack;
 pub mod path;
 pub mod reliability;
@@ -116,6 +117,7 @@ pub use catalogue::{
 pub use chunker::split_stream;
 pub use chunker::{Chunk, ChunkerConfig, Chunks};
 pub use duplicates::{Duplicate, duplicates};
+pub use origins::{Origin, OriginTotal, not_taken};
 pub use error::{Result, StoreError};
 pub use holders::{AtRisk, AuditCursor, Coverage, HeldBy, Holder, HolderEvidence};
 pub use index::{HolderOrderings, Index, now_unix};
