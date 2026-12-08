@@ -875,6 +875,10 @@ on 2026-11-27".
   `red_team_a_host_of_another_account_learns_a_withdrawal_from_a_sibling`).
 - **No file-level sharing between users.** Not needed for mutual storage;
   `UserKeys::agree` exists, is tested, and is deliberately unused until it is.
+- **No post-quantum key exchange on the wire.** The TLS sessions use rustls's *ring* provider,
+  deprecated in rustls 0.23.48 because *ring* has no hybrid ML-KEM exchange; the provider that
+  has it, aws-lc-rs, needs cmake and a C toolchain on every cross target (Pi, Android, iOS).
+  Kept with `#[allow(deprecated)]` in `itsanas-tls/src/session.rs` until that trade is weighed.
 
 ## 10. Open, waiting on Nicolas
 
@@ -922,8 +926,7 @@ Resolved items keep their number and one line; their full text is in
    environment breaks the same day rather than at the nightly. **Skip** or
    **keep**.
 
-12. ✅ **Who signs a self-updating release?** (§8 0t.) Decided 2026-10-06 (Nicolas): his key, on
-   his PC.
+12. ✅ **Who signs a self-updating release?** Archived 2026-12-08.
 
 13. **Run the expensive tests on Windows and macOS too** (2026-10-06, from
    #243's review). `slow-tests` is `runs-on: ubuntu-latest`, so the
@@ -946,12 +949,8 @@ Resolved items keep their number and one line; their full text is in
    Cost: the three release builds, about twice the job's minutes on macOS.
    **Add** or **keep Linux only**.
 14. ✅ **Generate the release key** (§8 0w (3); done 2026-10-07, pinned in `RELEASE_KEY`).
-15. ✅ **Clean removal: drain or refuse?** (§8 0w (7).) Decided 2026-10-07: (b), drain. Idea for a
-   later version, **not decided**: as a last resort the coordinator takes the chunks no host
-   accepted (sealed, so unreadable to it) until a new host is found; to be weighed (and Rodin'd)
-   before anything is built.
-16. ✅ **Two accounts on one network: one household** (answered 2026-10-19, built the same day,
-   `households` in `itsanas-placement/src/target.rs`).
+15. ✅ **Clean removal: drain or refuse?** Archived 2026-12-08.
+16. ✅ **Two accounts on one network: one household.** Archived 2026-12-08.
 
 ## 11. Working style Nicolas expects
 

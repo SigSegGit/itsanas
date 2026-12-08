@@ -11,6 +11,20 @@ both.
 
 ---
 
+## Moved from HANDOVER.md §10 on 2026-12-08
+
+12. ✅ **Who signs a self-updating release?** (§8 0t.) Decided 2026-10-06 (Nicolas): his key, on
+   his PC.
+
+15. ✅ **Clean removal: drain or refuse?** (§8 0w (7).) Decided 2026-10-07: (b), drain. Idea for a
+   later version, **not decided**: as a last resort the coordinator takes the chunks no host
+   accepted (sealed, so unreadable to it) until a new host is found; to be weighed (and Rodin'd)
+   before anything is built.
+16. ✅ **Two accounts on one network: one household** (answered 2026-10-19, built the same day,
+   `households` in `itsanas-placement/src/target.rs`).
+
+---
+
 
 ## Moved from HANDOVER.md §8 on 2026-12-06
 
