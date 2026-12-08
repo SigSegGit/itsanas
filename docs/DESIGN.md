@@ -1070,7 +1070,9 @@ Three sources of an answer, and the design uses all three in order of what they
 cost:
 
 1. **Free: what already arrived.** A connection accepted from a public address
-   *is* proof that this machine is reachable from outside its own network. The
+   *is* proof that this machine is reachable from outside its own network, in
+   the caller's address family: only an IPv4 one ends a park on a relay, since
+   a caller without IPv6 cannot use a way in that works over IPv6 alone. The
    listener counts those (`itsanas_net::transport::Witness`); a node with an
    announced address and none of them has something wrong between it and the
    internet, and it knows this without asking anybody.

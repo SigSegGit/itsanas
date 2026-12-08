@@ -34,10 +34,13 @@ history, not instructions.
 - **2026-12-08:** rustls kept on *ring* (#500, §9); the fleet's run log prints `<addr>`, never an address;
   CI deletes the `main` caches a newer one replaced (`prune-caches.yml`); a phone's `get` streams to disk
   and `itsanas duplicates` / Settings → Duplicates list exact duplicates (§8 26, parts E and B).
+- **2026-12-08, the Pi back:** the fleet found a node reached over IPv6 only that stopped parking, out of
+  reach of the IPv4-only runner; only an IPv4 proof ends a park now, relays known by IPv6 only go last.
 - **Last passes:** a whole-repository red team (eight lenses, each finding checked by a
   skeptic: 43 confirmed) and a Rodin consultation, 2026-11-27; their fixes are the PRs after #468.
   The diff of the `keep` loop, 2026-12-03: one regression, fixed in it.
   Red team of each of the five batches of 2026-12-06: twelve findings, all fixed in them.
+  Red team of the IPv4-proof park, 2026-12-08 (workflow, a skeptic per finding): three fixed in it, two in §9.
   The `itsanas` skill (`.claude/skills/itsanas/SKILL.md` §3) says when the next ones run.
 - **In flight:** NEXT, Nicolas's hand test with a partner's Mac (8.0c). `scripts/kit-day.sh`,
   started on every machine of the day at once (`--away` on the one away from home), runs B, O and
@@ -828,6 +831,10 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
 The gaps fixed since are in [HANDOVER-ARCHIVE.md](HANDOVER-ARCHIVE.md), "Moved from HANDOVER.md
 on 2026-11-27".
 
+- **Left open by the 2026-12-08 red team of the IPv4-proof park:** a dual-stack server whose route to
+  the coordinator publishes IPv6 stays parked (publishing its public IPv4 too would end that, a
+  presence change); the outside-caller count never resets, so a forward that moves away later leaves
+  a node unparked until it restarts.
 - **Left open by the 2026-11-27 red team**, each with its reason: the device proof is not bound
   to a role in its signed domain (a listener echoing the caller's own proof is refused by
   checking the device id instead; binding the role changes the wire and needs a version step);

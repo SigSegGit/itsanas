@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-08 — 2003 test functions across 50 binaries, 22 of them
-`#[ignore]`d, plus 2 doctests. 835 are red-team tests.**
+**Last updated: 2026-12-08 — 2006 test functions across 50 binaries, 22 of them
+`#[ignore]`d, plus 2 doctests. 838 are red-team tests.**
 
-**1887 of the 2003 tests have an entry of their own on this page** — an *entry*,
+**1890 of the 2006 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -166,7 +166,7 @@ guarantee and is not one.
 | `itsanas-sync` convergence (`tests/convergence/main.rs`) | 29 |
 | `itsanas-sync` deletion rules (`tests/deletion.rs`) | 10 |
 | `itsanas-sync` replay from nothing (`tests/replay.rs`) | 3 |
-| `itsanas-net` unit | 83 |
+| `itsanas-net` unit | 84 |
 | `itsanas-net` two-node (`tests/two_nodes/main.rs`) | 85 |
 | `itsanas-net` relay (`tests/relay.rs`) | 7 |
 | `itsanas-net` eviction (`tests/eviction.rs`) | 2 |
@@ -182,11 +182,11 @@ guarantee and is not one.
 | `itsanas-folder` integration (`tests/folder.rs`) | 30 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 8 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 476 |
+| `itsanas-cli` unit | 477 |
 | `itsanas-android` unit | 31 |
 | `itsanas-ios` unit | 23 |
 | `itsanas-drive` unit | 23 |
-| `itsanas-node` unit | 221 |
+| `itsanas-node` unit | 222 |
 | `itsanas-node` away-from-home (`tests/away_from_home.rs`) | 5 |
 | `itsanas-node` says-what-is-wrong (`tests/says_what_is_wrong.rs`) | 4 |
 | `itsanas-node` five devices (`tests/five_devices.rs`) | 4 |
@@ -222,14 +222,14 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | --- | --- | --- |
 | `wire` | peer and coordinator framing, versions, verb numbering | 11 |
 | `tls` | handshakes, session limits | 6 |
-| `identity` | keys, accounts, devices, claims, invitations, where the account's machines are | 96 |
+| `identity` | keys, accounts, devices, claims, invitations, where the account's machines are | 97 |
 | `coordinator` | directory, presences, accounting, the coordinator as an adversary | 110 |
-| `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 87 |
+| `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 88 |
 | `placement-audit` | where copies go, audits, reliability, release | 53 |
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
 | `peers-sync` | two nodes over sockets, logs and convergence | 63 |
 | `local-store` | the index, packs, folders, the virtual drive, crash | 90 |
-| `local-control` | setup, secrets, the control socket, the daemon, updates | 286 |
+| `local-control` | setup, secrets, the control socket, the daemon, updates | 287 |
 
 Every automated test in ITSaNAS is listed here with the property it establishes.
 The rule this project holds itself to: **if you cannot state in one sentence
@@ -1012,7 +1012,7 @@ about reading.
 | **`red_team_a_rebuild_in_batches_agrees_with_the_disk_across_every_boundary`** | The rebuild after an unclean exit streams the index in batches instead of one map; stale rows must be removed in every batch, not only the first, and the total must agree with the disk across each batch boundary. Sabotaged by stopping stale removal after the first batch. |
 | `the_disk_check_keeps_every_row_whose_blob_is_there` | A healthy disk loses nothing to the check: every row examined, none removed, the summary unchanged. |
 
-# `itsanas-net` — unit tests (83)
+# `itsanas-net` — unit tests (84)
 
 ## `protocol` — storage challenges and the version gates (4)
 
@@ -1105,12 +1105,13 @@ about reading.
 | **`red_team_eviction_is_asked_for_the_real_overage`** | Evicting for an `ACCOUNT_FULL` store frees what the incoming chunk exceeds the cap by, not a blanket amount. |
 | `a_full_account_makes_room_from_its_own_marks_and_never_from_anothers` | A store refused for `ACCOUNT_FULL` evicts that account's marked chunks and is admitted once more; it never touches another account. |
 
-## `server` — binding, and who counts as a caller from outside (`transport/`) (3)
+## `server` — binding, and who counts as a caller from outside (`transport/`) (4)
 
 | Test | What it proves |
 | --- | --- |
 | `binding_a_public_address_no_longer_needs_an_override` | Documents a deliberate *removal*. Binding a public address used to be refused, because the transport leaked chunk identifiers and sizes to anyone on the path. TLS closed that, so the refusal became cargo cult and was deleted. The test exists so that nobody restores the refusal believing it was ever a security control. |
 | `loopback_still_binds` | The ordinary case did not regress while the above changed. |
+| **`red_team_a_caller_over_ipv6_is_no_proof_for_an_ipv4_caller`** | Fleet run 48122608388: a home node reached once over IPv6 from another house took it as proof its way in works and stopped parking, and the IPv4-only runner could not reach it. `Witness::from_outside_v4` counts only outside callers over IPv4, an IPv4-mapped caller on a dual-stack socket included; a LAN caller counts in neither. Sabotaged (every outside caller counted as IPv4; `to_canonical` dropped): red each. |
 | **`red_team_a_neighbour_on_the_same_ipv6_network_is_not_a_caller_from_outside`** | `Witness::saw` counts a caller from the IPv6 /64 of the address it reached (`on_link`) as inside: a machine of this house, or the home coordinator's probe, dialling the global IPv6 address used to prove the way in works, and the laptop stopped parking on a relay while the router dropped every other house. A caller from another IPv6 network still counts from outside, and two IPv4-mapped addresses are compared as IPv4 (they share `::ffff:0:0/96`). Sabotaged (`on_link` dropped from `saw`): red; (`to_canonical` dropped): red. |
 
 ## `client` — what a refusal reaches the owner as (`transport/`) (4)
@@ -1448,7 +1449,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 
 ---
 
-# `itsanas-cli` — unit tests (476)
+# `itsanas-cli` — unit tests (477)
 
 ## `email` — the `itsanas email` command (1)
 
@@ -2114,7 +2115,7 @@ MVP.md test L: the snapshot's first line carries `copies HAVE of WANT [since T]`
 | **`red_team_an_idle_daemon_writes_its_snapshot_a_few_times_a_round_not_every_pass`** | The idle bench read with inotify, 2026-10-27: `status.snapshot` was rewritten at every pass of the loop, every two seconds whatever the interval -- 43200 a day, 150 a five-minute round at some 4 KB of journal each, and the whole status counted again each time (164 KB a round at a one-minute round). A day of two-second passes through `snapshot_due`: written after every round (off the half-minute grid), at once when the interval changes, at most every `SNAPSHOT_EVERY` (30 s) otherwise, and never longer than that or a round. 164 to 50 KB a round at a one-minute round on the bench. Sabotaged (a round is no news; the interval change ignored; no shorter wait at a short round; written at every pass): red each. The wiring in `sync_loop` is `red_team_an_idle_daemon_leaves_its_snapshot_alone_between_rounds`'s. |
 | `the_snapshot_says_which_version_wrote_it_and_still_reads_as_before` | The snapshot's first line ends `version <the running daemon's version>`, after the words every reader parses (`brief_status` reads `snapshot <t> every <s>` in that order, `snapshot_counts` the stamp and the file count): an `update` that restarted nothing left three laptop daemons on 0.1.8 (hand test, 2026-10-22), and the fleet run's V row compares this across machines. Sabotaged (no version; the version before `every`): red both. |
 
-## `parking` — parking on a relay, a router port that reaches another machine, and never parking on itself (6)
+## `parking` — parking on a relay, a router port that reaches another machine, and never parking on itself (7)
 
 | Test | What it proves |
 | --- | --- |
@@ -2122,7 +2123,8 @@ MVP.md test L: the snapshot's first line carries `copies HAVE of WANT [since T]`
 | **`red_team_a_router_port_that_reaches_another_machine_is_withdrawn`** | Hand test, 2026-10-22: the home address's port 9799 answered as the VM, which a hand-made forward sends it to, while a daemon there published it as its own. A port the router said it opened (`UPnP`, NAT-PMP) that the coordinator's probe disproves (another device answered, or nothing did) is no longer published (`hear_reachability`, `withdraw_found`): every member was dialling the wrong machine at every round, and the machine, believing itself reachable, never parked on a relay. Also in the list form with this machine's IPv6 address. A written `announce` is reported and kept; a probe that reached this device, an `Unknown` answer and an old coordinator withdraw nothing. Sabotaged (never withdraw; withdraw an `announce` too): red both. |
 | **`red_team_once_every_relay_has_failed_the_first_is_tried_again`** | The skip list rotates: a machine with one relay that refused once parks on it again. Sabotage: no `failed.clear()` (red). |
 | **`red_team_a_machine_never_parks_on_itself`** | The book lists this machine too; it never parks on its own listener. Sabotage: the `me` filter removed (red). |
-| **`red_team_a_global_ipv6_address_alone_does_not_stop_a_machine_parking`** | `needs_relay`, what the parking thread asks: a direct address that is a global IPv6 one proves nothing, so with no router port and no caller from outside the machine parks. Since #346 the Windows laptop at home has such an address, and taken as proof it stopped parking while Windows Defender Firewall (no rule) or the router's IPv6 firewall dropped every other house. One caller from outside, a public IPv4 address, or a router port still mean no relay. Sabotaged (the IPv6 clause of `proves_nothing` dropped): red. |
+| **`red_team_a_global_ipv6_address_alone_does_not_stop_a_machine_parking`** | `needs_relay`, what the parking thread asks: a direct address that is a global IPv6 one proves nothing, so with no router port and no caller from outside the machine parks. Since #346 the Windows laptop at home has such an address, and taken as proof it stopped parking while Windows Defender Firewall (no rule) or the router's IPv6 firewall dropped every other house. One caller from outside over IPv4, a public IPv4 address, or a router port still mean no relay. Sabotaged (the IPv6 clause of `proves_nothing` dropped): red. |
+| **`red_team_a_node_reached_only_over_ipv6_keeps_its_park`** | Fleet run 48122608388, 2026-12-08: the VM's test node, reached over IPv6 from another house and with no IPv4 way in (the house's forward of its port went to the Pi), stopped parking, and the fleet's IPv4-only runner could not reach it (B runner → vm red). Only an IPv4 proof ends a park, so a dual-stack server whose route to the coordinator published IPv6 stays parked too: nothing names its IPv4. (A first version let a public IPv4 on an adapter end the park; the red team showed such a server then published IPv6 only and lost its IPv4 callers.) |
 | **`red_team_a_parked_machine_parks_again_after_each_caller_and_withdraws_when_reached`** | One caller per park, so it parks again after each; once reachable it stops and withdraws its `relay:` address. Sabotage: no re-park (red); no final withdrawal (red). |
 
 ## `reachability` — the enrolment at start, and the daemon taking itself at its own addresses (3)
@@ -2389,7 +2391,7 @@ swapping the same two files back and forth.
 | `smallest_first_keeps_the_most_files_and_oldest_first_keeps_the_archive` | Same account, same budget, three orders, three different answers — which is the point. A device that ignored the setting would give the same answer to all three. |
 | `an_empty_choice_asks_for_nothing` | No work invented from an empty listing. |
 
-# `itsanas-node` — a node on disk (246)
+# `itsanas-node` — a node on disk (247)
 
 `src/`. Keystore, configuration, and the one sync round that honours what a
 device was told to keep. It lived inside the command-line binary until the
@@ -2553,7 +2555,7 @@ here reads a peer's clock or trusts the coordinator's order.
 | `a_machine_that_fails_at_three_addresses_in_one_round_missed_once` | A round's failures at a LAN address, a public one and a relay are one miss, not three: counted per address, the first wait was four minutes instead of one. Sabotaged (counted per address): red. |
 | **`red_team_a_machine_toggling_every_round_cannot_hold_the_wait_at_two_minutes`** | Red team, 2026-10-23: both fall-backs are somebody else's word, and a machine answering one round in two while the coordinator lists a new port beside it at every read held the wait at two minutes: 719 reads in a day at a round every 30 s. `RESET_FLOOR` allows one fall-back per ten minutes, so at most three reads per ten minutes (the fall-back's, two and six minutes after it): N = 432 a day at 30 s rounds, and the 288 rounds of a day at five minutes. Measured: 312 and 143. Sabotaged (floor at zero): red. |
 
-## `relay` — relays and introduced hosts (13)
+## `relay` — relays and introduced hosts (14)
 
 `src/contact/relay.rs`.
 
@@ -2562,6 +2564,7 @@ here reads a peer's clock or trusts the coordinator's order.
 | **`red_team_an_introduced_host_that_is_off_is_not_dialled_every_round`** | A host of another account the coordinator still names, off for a day of 30 s rounds: dialled between 48 and 60 times (a minute doubling to the half hour), not 2880. Sabotaged (`introduced_due` ignores the wait): red. |
 | `an_introduced_host_that_answers_is_due_again_at_the_next_round` | A host with twenty misses in a row that answers in a round is due at the next one, not after the half hour. Sabotaged (`round_reached` keeps its wait): red. |
 | **`red_team_a_relayed_presence_says_how_long_its_devices_log_is`** | With no coordinator, a sibling's relayed presence hands on how long the device signed its log; a row whose signature fails counts for nothing, and the heads are handed over once. Sabotaged (no relayed head kept): red. |
+| **`red_team_a_relay_with_an_ipv4_address_comes_before_one_known_by_ipv6_only`** | `relay_choices` puts a relay known by IPv6 only after the others, within the account's own machines and within other accounts' hosts: parked on it, a node is still out of reach of every caller without IPv6. Own machines still come first, and a name, which may resolve to IPv4, is not sent last. Sabotaged (no sort of the own machines; the whole list sorted at once; a name ranked as IPv6 only): red each. |
 | **`red_team_a_host_of_another_account_relays_only_after_the_accounts_own_machines`** | §8 0v. Hosts of other accounts the round reached and that proved themselves come after every machine of the account as relays, a host on a private address is never offered, and a quiet round does not drop a host (a day without proof does). Sabotaged (hosts first; hosts cleared every round): red. |
 | **`red_team_a_relay_the_account_knows_is_dialled_at_the_books_address`** | §8 0v. A `relay:<id>@<at>` presence is dialled through the relay at the book's address when the relay is a machine of the account, whatever address the presence carries; a host of another account, in no book, is dialled at the carried address with its key pinned; an unknown relay with no address is not dialled; the relay chosen to park on is the first public, non-relay address. Sabotaged (private addresses allowed as relay): red. |
 | **`a_newer_address_relayed_by_a_machine_of_the_account_joins_the_book`** | §8 0o 2b.3 (c), the point of the step: the Pi moved while the coordinator was down, a machine of the account that reached it says where, and `Contact::relayed` keeps the newer address -- behind the one that worked, and relayable onward. |
