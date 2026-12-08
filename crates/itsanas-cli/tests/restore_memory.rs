@@ -29,6 +29,14 @@ fn reset_peak() -> bool {
 
 #[test]
 fn a_phone_restores_a_large_file_without_holding_it_in_memory() {
+    // Not under an emulator: CI's ARM job runs the tests in
+    // `qemu-aarch64-static` (`QEMU_LD_PREFIX` set), where sealing 32 MB twice
+    // outlasted the three-minute budget, and resident memory there counts the
+    // emulator's translated code too (`tests/idle.rs`). The x86 legs run it.
+    if std::env::var_os("QEMU_LD_PREFIX").is_some() {
+        println!("under an emulator: skipped, the native legs run it");
+        return;
+    }
     let dir = tempfile::tempdir().expect("tempdir");
     let home = dir.path().join("home");
     let (node, _) = Node::create(&home, "a passphrase", "camille").expect("create");

@@ -1394,7 +1394,7 @@ destination, renamed over it once the whole content matched its hash
 
 | Test | What it proves |
 |---|---|
-| `a_phone_restores_a_large_file_without_holding_it_in_memory` | A 32 MB file restored through `get_file` is the file, and the peak resident memory, reset before the restore, grows by less than 16 MB (Linux, read from `/proc`; skipped elsewhere). Red before the change: the whole file was read into memory, 64 MB more for a 64 MB file. |
+| `a_phone_restores_a_large_file_without_holding_it_in_memory` | A 32 MB file restored through `get_file` is the file, and the peak resident memory, reset before the restore, grows by less than 16 MB (Linux, read from `/proc`; skipped elsewhere; the whole test skipped under the ARM job's emulator, where it outlasted the three-minute budget). Red before the change: the whole file was read into memory, 64 MB more for a 64 MB file. |
 
 # `itsanas-cli` — test C's route, two accounts on one machine (3, `#[ignore]`d)
 
