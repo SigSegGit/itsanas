@@ -68,6 +68,13 @@ fn the_disks_section_hands_work_to_the_daemon_and_writes_a_portable_copy_itself(
     let body = format!("action=portable&path={}", drive.display()).replace('\\', "%5C");
     let made = page.api("POST", "/api/disk", &body);
     assert_eq!(made.status, 200, "{}", made.body);
+    // A unit test reaches no release server: what is published (or a slow
+    // mirror) must not decide whether this passes.
+    assert!(
+        made.body.contains("could not be fetched"),
+        "the key was made from a real release download: {}",
+        made.body
+    );
     assert!(crate::portable::is_portable(
         &drive.join(crate::portable::DIR).join("home")
     ));
