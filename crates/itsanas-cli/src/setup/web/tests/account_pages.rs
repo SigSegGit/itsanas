@@ -667,3 +667,26 @@ fn red_team_the_page_shows_who_holds_what_with_short_ids() {
     assert_eq!(shown["accounts"][0]["thisAccount"], false);
     assert_eq!(shown["machines"][0]["thisMachine"], true);
 }
+
+/// The page lists the account's exact duplicates as the command does, the
+/// oldest to keep first. Sabotage: leave the route out of the Settings page.
+#[test]
+fn the_page_lists_the_duplicates_with_the_space_they_take() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let home = dir.path().join("node");
+    let (node, _) = itsanas_node::Node::create(&home, PASSPHRASE, "camille").expect("create");
+    node.store
+        .write_file("DCIM/IMG_1.jpg", b"one photo")
+        .expect("write");
+    node.store
+        .write_file("WhatsApp/IMG-1.jpg", b"one photo")
+        .expect("write");
+    node.store.flush_segment().expect("flush");
+    let heard = Heard::default();
+    let page = phone_page(&home, dir.path(), node, &heard);
+    let reply = page.api("GET", "/api/duplicates", "");
+    assert_eq!(reply.status, 200, "{}", reply.body);
+    let shown: serde_json::Value = serde_json::from_str(&reply.body).expect("JSON");
+    assert_eq!(shown["freed"], 9, "{shown}");
+    assert_eq!(shown["groups"].as_array().map(Vec::len), Some(1), "{shown}");
+}

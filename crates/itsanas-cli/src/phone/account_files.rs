@@ -7,24 +7,56 @@ use super::{purged_trash, trash_failed};
 use crate::shell::{Answer, Failure, NO_MACHINE_YET, targets};
 use crate::trash;
 
-/// What a phone's `get` answers, for every phone shell.
+/// What a phone's `get` answers, for every phone shell. The file goes to disk
+/// a chunk at a time: a 4 GB video restored onto a phone must not need 4 GB of
+/// memory (PHONE-LIBRARY.md, part E).
 pub fn get_file(node: &Node, path: &str, destination: &str) -> Answer {
-    let content = match node.store.read_file(path)? {
-        Some(content) => content,
-        None => fetch(node, path)?,
+    let bytes = if let Some(bytes) = write_out(node, path, destination)? {
+        bytes
+    } else {
+        fetch(node, path)?;
+        write_out(node, path, destination)?
+            .ok_or_else(|| Failure::Usage(format!("no such file: {path}")))?
     };
+    Ok(serde_json::json!({ "bytes": bytes }).to_string())
+}
 
-    std::fs::write(destination, &content)
-        .map_err(|error| Failure::Usage(format!("could not write {destination}: {error}")))?;
+/// The entry of `path` when every one of its chunks is on this device.
+fn whole_here(node: &Node, path: &str) -> Result<Option<itsanas_store::FileEntry>, Failure> {
+    Ok(node
+        .store
+        .stat(path)?
+        .filter(|entry| entry.chunks.iter().all(|chunk| node.store.has_chunk(chunk))))
+}
 
-    Ok(serde_json::json!({ "bytes": content.len() }).to_string())
+/// Write `path` to `destination` when this device holds all of it: streamed
+/// into a temporary file beside the destination, renamed over it only once the
+/// whole content matched its hash, so a failed restore leaves nothing half
+/// written in its place.
+fn write_out(node: &Node, path: &str, destination: &str) -> Result<Option<u64>, Failure> {
+    let Some(entry) = whole_here(node, path)? else {
+        return Ok(None);
+    };
+    let unwritable = |error: &dyn std::fmt::Display| {
+        Failure::Usage(format!("could not write {destination}: {error}"))
+    };
+    let target = std::path::Path::new(destination);
+    let beside = target
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or_else(|| std::path::Path::new("."));
+    let mut temporary = tempfile::NamedTempFile::new_in(beside).map_err(|e| unwritable(&e))?;
+    node.store
+        .read_stream(path, std::io::BufWriter::new(temporary.as_file_mut()))?;
+    temporary.persist(target).map_err(|e| unwritable(&e))?;
+    Ok(Some(entry.size))
 }
 
 /// Fetch a file this device knows about and has not downloaded.
 ///
 /// The same walk `itsanas get` does: resolve the chunks from the log, ask each
 /// of the account's machines in turn, stop at the first that serves them.
-pub fn fetch(node: &Node, path: &str) -> Result<Vec<u8>, Failure> {
+pub fn fetch(node: &Node, path: &str) -> Result<(), Failure> {
     let Some(chunks) = itsanas_store::chunks_for(&node.store, &node.vault, path)? else {
         return Err(Failure::Usage(format!("no such file: {path}")));
     };
@@ -59,8 +91,8 @@ pub fn fetch(node: &Node, path: &str) -> Result<Vec<u8>, Failure> {
             continue;
         }
 
-        if let Some(content) = node.store.read_file(path)? {
-            return Ok(content);
+        if whole_here(node, path)?.is_some() {
+            return Ok(());
         }
     }
 

@@ -31,7 +31,9 @@ history, not instructions.
 - **Last done (2026-12-06, PR 491, 0.1.26):** freed space leaves the disk, the pledge reserve on
   by default, records safe under parallel calls, broken-promise alerts, phone rounds off the lock;
   before it, field fixes (stale answers, host refusals, the Windows task, io back-off).
-- **2026-12-08:** rustls kept on *ring* (#500, §9); the fleet's run log prints `<addr>`, never an address.
+- **2026-12-08:** rustls kept on *ring* (#500, §9); the fleet's run log prints `<addr>`, never an address;
+  CI deletes the `main` caches a newer one replaced (`prune-caches.yml`); a phone's `get` streams to disk
+  and `itsanas duplicates` / Settings → Duplicates list exact duplicates (§8 26, parts E and B).
 - **Last passes:** a whole-repository red team (eight lenses, each finding checked by a
   skeptic: 43 confirmed) and a Rodin consultation, 2026-11-27; their fixes are the PRs after #468.
   The diff of the `keep` loop, 2026-12-03: one regression, fixed in it.
@@ -574,13 +576,7 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
 
 1. ✅ **Enforce the space split** — archived 2026-12-06.
 2. ✅ **Finish the red team, one surface per session** — archived 2026-12-06.
-3. **The open findings** listed in ROADMAP.md, one per session. Steps (a) to (f) built.
-   a. ✅ `pledge` and the Android setters keep the split (2026-09-30).
-   b. ✅ A store the host will refuse costs no walk of its vault (2026-09-30).
-   c. ✅ Chunk-size sequences stop fingerprinting files (keyed chunking, 2026-10-20).
-   d. ✅ The LAN beacon stops grouping an account's machines (2026-09-30).
-   e. ✅ The macOS installer puts `itsanas` on the PATH and waits for Apple's tools (2026-10-05).
-   f. ✅ The account device roster (§10 item 7, option 2; 2026-10-19, #293).
+3. ✅ **The open findings** listed in ROADMAP.md, (a) to (f) — archived 2026-12-08.
 
 4. ✅ **Verification at a terabyte** (2026-10-04; archived 2026-12-06).
 
@@ -616,9 +612,12 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
    distinct chunks it holds (`holders_of_chunks`). Plan `scripts/sabotage/holdings.json`.
    **Left:** what another machine holds for each account is known there only (no machine publishes
    a per-account split; `pledge.state` has totals); Android shows it through the web Settings page.
-26. ⬜ **The phone as the account's library** (Nicolas, 2026-12-07; spec and order in
+26. 🟨 **The phone as the account's library** (Nicolas, 2026-12-07; spec and order in
     [PHONE-LIBRARY.md](PHONE-LIBRARY.md), Rodin consulted): measure, back up in place, sorting in one
     click, suggested folders, a phone that hosts on battery to 20%, a streamed restore, offload last.
+    Built 2026-12-08: the streamed restore (`phone::get_file`, part E) and exact duplicates listed with
+    their gain (`itsanas duplicates`, `/api/duplicates`, part B). **Left:** the measure on a real phone
+    (part 0), the removal through Android's confirmation, then A, C, D and F in the spec's order.
 24. 🟨 **Field fixes of 2026-12-06: open checks.** Real Windows: stop file plus the 5-minute
     repetition, and a disabled task kept disabled by `update`. Android: the node lock is held only to
     take a handle, rounds take turns (`one_round`), a Settings change waits up to a minute for a round

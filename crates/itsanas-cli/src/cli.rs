@@ -367,6 +367,16 @@ pub(crate) enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// List the files of this account whose content another holds.
+    ///
+    /// Exact duplicates only, by the whole-file hash: the one to keep first
+    /// (the oldest), the copies under it, and what removing the copies would
+    /// free on a machine that holds them all. Removes nothing.
+    Duplicates {
+        /// Print JSON instead of text.
+        #[arg(long)]
+        json: bool,
+    },
     /// Write a copy of ITSaNAS onto a drive, that runs where it is plugged in.
     ///
     /// The copy is every system's program, with launchers that keep its home

@@ -11,6 +11,18 @@ both.
 
 ---
 
+## Moved from HANDOVER.md §8 on 2026-12-08 (item 3)
+
+3. **The open findings** listed in ROADMAP.md, one per session. Steps (a) to (f) built.
+   a. ✅ `pledge` and the Android setters keep the split (2026-09-30).
+   b. ✅ A store the host will refuse costs no walk of its vault (2026-09-30).
+   c. ✅ Chunk-size sequences stop fingerprinting files (keyed chunking, 2026-10-20).
+   d. ✅ The LAN beacon stops grouping an account's machines (2026-09-30).
+   e. ✅ The macOS installer puts `itsanas` on the PATH and waits for Apple's tools (2026-10-05).
+   f. ✅ The account device roster (§10 item 7, option 2; 2026-10-19, #293).
+
+---
+
 ## Moved from HANDOVER.md §10 on 2026-12-08
 
 12. ✅ **Who signs a self-updating release?** (§8 0t.) Decided 2026-10-06 (Nicolas): his key, on

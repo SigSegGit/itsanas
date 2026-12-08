@@ -577,5 +577,11 @@
     'another account': '另一个账户',
     'left out, not updated for a week': '已忽略，一周未更新',
     'The pledges of the machines of this account appear after a round reaches the coordinator.': '本账户各机器的承诺会在一次同步连上协调服务器后显示。',
+    'Duplicates': '重复文件',
+    'The files of this account whose content another holds, and the space removing the copies would free.': '本账户中内容与另一文件相同的文件，以及删除副本可释放的空间。',
+    'The same content at two paths or more, found by its fingerprint, never by its name. The oldest comes first and is the one to keep. Nothing is removed from here.': '同一内容位于两个或更多路径，按指纹识别，从不按名称。最早的排在最前，是要保留的那个。这里不会删除任何内容。',
+    'copy: {path}': '副本：{path}',
+    'Removing the copies frees {size} on a machine that holds them all.': '删除副本可在保存全部文件的机器上释放 {size}。',
+    'No file of this account has the content of another.': '本账户中没有内容与另一文件相同的文件。',
   },
 };
