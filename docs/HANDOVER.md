@@ -914,16 +914,7 @@ Resolved items keep their number and one line; their full text is in
 8. ✅ **May an agreeing bucket hash re-stamp holder records?** (§8 4c.) Decided 2026-10-04, yes,
    with the host-side check.
 9. ✅ **Chunk sizes as a fingerprint (§8 3c).** Decided 2026-10-06 (Nicolas): keyed chunking.
-10. **Make the skip verifier a required check** (selective CI, 2026-10-06).
-   Branch protection requires lint, the three `Test (...)` legs and
-   `acceptance-local`, and GitHub counts a skipped required check as passing.
-   `merge-when-green.sh` refuses a skip unless `No warnings anywhere in this
-   run` passed, but a merge by hand is held by nothing of the kind. Closed
-   question: **add** that check to the required list (a hand merge then waits
-   for the whole run, about the time the slowest job takes), or **leave** it
-   and accept that only agent merges are guarded. Changing protection is
-   Nicolas's to do; no agent touches it.
-
+10. ✅ **Make the skip verifier a required check**: `main` requires it alone (AGENTS.md). Archived 2026-12-08.
 11. **Skip the push-to-`main` run when the merged tree was already tested**
    (§8 6c). Halves the cost of a merge; loses the second full run that catches
    environment breaks the same day rather than at the nightly. **Skip** or
