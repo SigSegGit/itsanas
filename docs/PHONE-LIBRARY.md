@@ -83,7 +83,13 @@ empties as hosts acknowledge.
   copy is today; audits and repairs re-derive the ciphertext from it.
 - Gain: 240 GB no longer spent twice; the free space can be offered.
 
-### B. Sorting, measured, in one click ⬜
+### B. Sorting, measured, in one click 🟨
+
+Built (2026-12-08): exact duplicates listed, the oldest to keep first, with the
+space removing the copies frees: `itsanas duplicates [--json]` and Settings →
+Duplicates (`/api/duplicates`), every system, the phone through its Settings
+page (`itsanas_store::duplicates`). Left: the removal itself, bursts, what is
+not hers, and the gain against the space offered.
 
 - **Exact duplicates**: the same `content_hash` at two paths (a photo saved by
   WhatsApp and by the camera, an export, a copy). Listed with the space they
@@ -124,7 +130,12 @@ folder picker stays for anything else.
   at once, a longer `PEER_SESSION_BUDGET` while the backlog is large; newest
   first, photos before videos.
 
-### E. Restore, whole ⬜
+### E. Restore, whole 🟨
+
+Built (2026-12-08): a phone's `get` streams each file into a temporary file
+beside the destination, renamed once its hash matched
+(`a_phone_restores_a_large_file_without_holding_it_in_memory`). Left: the
+whole library restored onto an empty phone.
 
 A restore streams each file to disk instead of reading it into memory, and is
 tested on the whole library onto an empty phone: a backup is proved by its

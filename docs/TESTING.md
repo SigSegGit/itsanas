@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-07 — 1998 test functions across 49 binaries, 22 of them
+**Last updated: 2026-12-08 — 2003 test functions across 50 binaries, 22 of them
 `#[ignore]`d, plus 2 doctests. 835 are red-team tests.**
 
-**1882 of the 1998 tests have an entry of their own on this page** — an *entry*,
+**1887 of the 2003 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -158,7 +158,7 @@ guarantee and is not one.
 | `itsanas-wire` unit | 18 |
 | `itsanas-tls` unit | 27 |
 | `itsanas-tls` handshake (`tests/handshake.rs`) | 5 |
-| `itsanas-store` unit | 249 |
+| `itsanas-store` unit | 251 |
 | `itsanas-store` keyed chunking (`tests/keyed_chunking.rs`) | 3 |
 | `itsanas-store` integration (`tests/store/main.rs`) | 57 (1 `#[ignore]`d) |
 | `itsanas-store` packs (`tests/packs.rs`) | 3 |
@@ -182,7 +182,7 @@ guarantee and is not one.
 | `itsanas-folder` integration (`tests/folder.rs`) | 30 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 8 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 474 |
+| `itsanas-cli` unit | 476 |
 | `itsanas-android` unit | 31 |
 | `itsanas-ios` unit | 23 |
 | `itsanas-drive` unit | 23 |
@@ -199,6 +199,7 @@ guarantee and is not one.
 | `itsanas-cli` steering (`tests/steering/main.rs`) | 14 (14 `#[ignore]`d) |
 | `itsanas-cli` route (`tests/route.rs`) | 3 (3 `#[ignore]`d) |
 | `itsanas-cli` idle (`tests/idle.rs`) | 1 |
+| `itsanas-cli` restore memory (`tests/restore_memory.rs`) | 1 |
 | `itsanas-cli` setup (`tests/setup.rs`) | 1 (1 `#[ignore]`d) |
 | `itsanas-release` release (`tests/release.rs`) | 20 |
 | `itsanas-testkit` unit | 8 |
@@ -478,7 +479,7 @@ These protect the test data itself. See [TEST-USERS.md](TEST-USERS.md).
 
 ---
 
-# `itsanas-store` — unit tests (207, plus the 42 vault tests below)
+# `itsanas-store` — unit tests (209, plus the 42 vault tests below)
 
 | **`red_team_what_the_store_writes_to_disk_keeps_its_bytes`** | One sample of each type the store writes to its index, its segments and its protected list (`FileEntry`, `Tombstone`, `LogEntry`, `SegmentEnvelope`, `SegmentBody`, `LocalState`, `Reliability`, `Uptime`, the protected map), folded and pinned one row per type and format (`disk_bytes.rs`, §8 17): a format that moves without a reader for the old one is a node that cannot open what it wrote. Sabotaged (two fields of `Reliability` swapped): red. |
 | **`red_team_a_holder_silent_past_the_window_stops_counting_as_a_copy`** | The ledger was optimistic in the one direction that loses data. Repair drained `under_replicated`, which counted **every holder record whatever its age** — so a machine that died six months ago still counted as one of your three copies and repair never fired. The only thing that withdraws those records is a *failed audit*, which needs that machine to answer; a dead one never does. The account believed it had three copies, had one, and nothing said otherwise. |
@@ -751,6 +752,15 @@ with `scripts/sabotage.py`: each defence below turned its test red.
 | `every_choice_reads_back_and_the_default_is_a_year` | Each of the thirteen durations and `never` reads back as written; zero days is no choice; the default, a year, is one of those offered. |
 | `every_choice_of_copies_reads_back_and_two_read_as_the_stricter` | Every level with every place reads back as written; a word of another build is no choice; two choices made apart on two machines read as the stricter of each part. |
 | **`red_team_two_choices_read_as_the_one_that_keeps_more`** | Choices written apart read as the one that keeps more, `never` above all; none written reads as a year; a shorter choice is a loosening. |
+
+## `duplicates` — the same content at several paths (2)
+
+`src/duplicates.rs`, by the whole-file hash each entry records (PHONE-LIBRARY.md, part B).
+
+| Test | What it proves |
+|---|---|
+| `the_same_content_at_two_paths_is_one_duplicate_and_the_oldest_is_kept` | Two paths with one hash are one group, the oldest first (the one to keep), and it frees one copy; a file of the same size and another hash is no duplicate. Sabotaged (single files kept as groups; the newest first): red. |
+| `the_largest_gain_comes_first_and_empty_files_are_no_duplicates` | Groups come by the space they free, three copies free two, and empty files, which all share one hash, are left out. |
 
 ## `trash` — the record every delete on a machine goes through (4)
 
@@ -1374,6 +1384,17 @@ two real daemons) are `scripts/idle-writes.sh` with `CHECK=1`, a step of the
 |---|---|
 | `an_idle_phone_sync_costs_few_bytes_and_keeps_no_memory` | No idle round moves content; one costs at most 8 KiB on Wi-Fi (5.7 KB since peer protocol 12 sends the summary's root first; 13.9 KB before) and 8 KiB metered, coordinator included; the 80 rounds after the 40th keep at most 512 KiB of resident memory (Linux, in a child run with glibc's per-thread arenas and stack cache off, which grew 573 KB on x86 with no leak; 0 B since; not under CI's ARM emulator, whose own translated code grew 28 MB). Sabotaged (32 KB leaked a round; `reconcile` not asking the root): red each. |
 
+# `itsanas-cli` — a restore streamed to disk (1)
+
+`tests/restore_memory.rs`. A phone's `get` (`phone::get_file`, every phone
+shell's) writes the file a chunk at a time into a temporary file beside the
+destination, renamed over it once the whole content matched its hash
+(PHONE-LIBRARY.md, part E).
+
+| Test | What it proves |
+|---|---|
+| `a_phone_restores_a_large_file_without_holding_it_in_memory` | A 32 MB file restored through `get_file` is the file, and the peak resident memory, reset before the restore, grows by less than 16 MB (Linux, read from `/proc`; skipped elsewhere). Red before the change: the whole file was read into memory, 64 MB more for a 64 MB file. |
+
 # `itsanas-cli` — test C's route, two accounts on one machine (3, `#[ignore]`d)
 
 `tests/route.rs`. The fleet's test C rests on one route: another account's node on
@@ -1427,7 +1448,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 
 ---
 
-# `itsanas-cli` — unit tests (474)
+# `itsanas-cli` — unit tests (476)
 
 ## `email` — the `itsanas email` command (1)
 
@@ -1674,6 +1695,7 @@ and 375 px (no horizontal scroll), which CI does not run.
 | **`red_team_no_response_ever_carries_a_recovery_word_or_the_passphrase`** | Two whole setups driven through the page's HTTP API with a scripted person in place of the window; then Show my 24 words and Change my passphrase on each account; every byte that came back (static files, plan, every state poll, run reply, those two jobs) holds neither passphrase nor the 24-word phrase, nor any word of it the other run did not also say; Sabotaged (engine emits the phrase in an event, so in the state JSON): red. |
 | **`red_team_a_mistyped_passphrase_shows_no_words_asks_no_new_one_and_stores_nothing`** | Settings' Show my 24 words and Change my passphrase on a mistyped passphrase: no window shows the words, no new passphrase is asked, the copy the service reads is not replaced and the keystore is not re-sealed. Sabotaged (no proof of the current passphrase before the new one is asked): red. |
 | **`red_team_the_page_withdraws_a_listed_full_id_and_never_this_machine_nor_a_stray_one`** | Settings' device list against a real coordinator, an account of two machines and another account's: an abbreviated id, this machine and another account's device are each refused and stay live; the listed full id of the other machine is withdrawn. Sabotaged (the `known` check dropped): red. |
+| `the_page_lists_the_duplicates_with_the_space_they_take` | `/api/duplicates` answers on the Settings page with the account's exact duplicates and the space removing the copies frees. Sabotaged (the route dropped): red. |
 | **`red_team_the_page_shows_who_holds_what_with_short_ids`** | `/api/holdings` answers on the Settings page with what this machine holds per account, its pledge and the machines holding the account, by short id only; the page has the section. Sabotaged (the route dropped): red. |
 | **`red_team_removing_the_account_through_the_page_needs_its_name_where_pieces_are_only_here`** | A phone's page over a held node and a real coordinator, with a file only this node has: the check reports the pieces as only here; no name, a truncated name and another name are each refused with the home, the slot and the shell untouched; the right name erases the home, frees the device's place and tells the shell. Sabotaged (the name is not required): red. |
 | **`red_team_deleting_the_account_through_the_page_takes_its_own_name_typed`** | `/api/delete` with no name, a truncated one or another account's: refused, the home stays and the shell is told nothing; the account's own name deletes it, erases the home and tells the shell. Sabotaged (the typed name not compared): red. |
@@ -1965,6 +1987,14 @@ MVP.md test L: the snapshot's first line carries `copies HAVE of WANT [since T]`
 | **`red_team_a_machine_listed_at_two_addresses_gets_one_round`** | A machine listed at two addresses that both answer gets one round from a phone, not one at each: the phone pushed and pulled twice for one machine. Sabotaged (every address dialled): red. |
 | **`red_team_a_phone_dials_a_parked_machine_through_its_relay`** | A machine of the account the coordinator lists at `relay:<relay>@<address>` is among a phone's targets, pinned, in the form the relayed dial takes; the phone's own list dropped it, so away from home a phone reached no parked machine. Sabotaged (`relay:` dropped): red. |
 | **`red_team_a_round_tells_the_accounts_machine_where_the_phone_is`** | One round of a phone with a computer of its account, on the connection opened for it: the computer knows where the phone is. A peer that speaks protocol 13 is not asked, and its round goes on. Sabotaged (the exchange dropped; the version not looked at): red. |
+
+## `duplicates` — `itsanas duplicates`: the account's exact duplicates (1)
+
+`src/duplicates.rs`. Read from the account's log; removes nothing.
+
+| Test | What it proves |
+|---|---|
+| `a_file_put_twice_under_two_names_is_listed_once_with_what_it_frees` | Two files of one content written under two paths are one group in the JSON (`freed` is one copy) and in the text; a file held once is not listed. |
 
 ## `holdings` — `itsanas holdings`: who holds what, for whom, against what it promised (3)
 

@@ -86,6 +86,8 @@ pub struct Known {
     pub modified_unix: u64,
     /// Whether the content is here.
     pub presence: Presence,
+    /// The whole-file hash the writing device recorded.
+    pub content_hash: [u8; 32],
 }
 
 /// What the log says about one path, while the walk is in progress.
@@ -193,6 +195,7 @@ fn catalogue_with_reserved(store: &Store, vault: &Vault) -> Result<Catalogue> {
                 size: entry.size,
                 modified_unix: entry.modified_unix,
                 presence: Presence::Local,
+                content_hash: entry.content_hash,
             },
         );
     }
@@ -214,7 +217,8 @@ fn catalogue_with_reserved(store: &Store, vault: &Vault) -> Result<Catalogue> {
         let Some(entry) = &latest.file else {
             continue;
         };
-        let (size, modified_unix) = (entry.size, entry.modified_unix);
+        let (size, modified_unix, content_hash) =
+            (entry.size, entry.modified_unix, entry.content_hash);
 
         // A delete recorded *here* that the remote edit did not see. The
         // asymmetry is deliberate and documented in `sync`: a delete concurrent
@@ -236,6 +240,7 @@ fn catalogue_with_reserved(store: &Store, vault: &Vault) -> Result<Catalogue> {
                 size,
                 modified_unix,
                 presence: Presence::Absent,
+                content_hash,
             },
         );
     }

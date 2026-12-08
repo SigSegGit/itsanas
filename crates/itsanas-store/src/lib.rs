@@ -54,6 +54,7 @@ pub mod chunker;
 pub mod copies;
 mod database;
 pub mod deletion;
+pub mod duplicates;
 pub mod error;
 pub mod freed;
 pub mod holders;
@@ -114,6 +115,7 @@ pub use catalogue::{
 };
 pub use chunker::split_stream;
 pub use chunker::{Chunk, ChunkerConfig, Chunks};
+pub use duplicates::{Duplicate, duplicates};
 pub use error::{Result, StoreError};
 pub use holders::{AtRisk, AuditCursor, Coverage, HeldBy, Holder, HolderEvidence};
 pub use index::{HolderOrderings, Index, now_unix};
