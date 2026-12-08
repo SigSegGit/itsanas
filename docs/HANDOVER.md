@@ -34,6 +34,9 @@ history, not instructions.
 - **2026-12-08:** rustls kept on *ring* (#500, §9); the fleet's run log prints `<addr>`, never an address;
   CI deletes the `main` caches a newer one replaced (`prune-caches.yml`); a phone's `get` streams to disk
   and `itsanas duplicates` / Settings → Duplicates list exact duplicates (§8 26, parts E and B).
+- **2026-12-09, `feat/phone-library-2`:** a phone hosts on battery down to a 20% reserve; Settings →
+  Duplicates shows forwarded media, screenshots and downloads; the plan to ask a machine where it is
+  now (§8 27, Rodin consulted: the ask travels with the positions, no new poll).
 - **2026-12-08, the Pi back:** the fleet found a node reached over IPv6 only that stopped parking, out of
   reach of the IPv4-only runner; only an IPv4 proof ends a park now, relays known by IPv6 only go last.
 - **Last passes:** a whole-repository red team (eight lenses, each finding checked by a
@@ -601,6 +604,15 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
    `config.rs`. (b), (c), (d) ✅ 2026-10-19; the coordinator's swarm-wide marking stays ⬜, and
    must never feed placement (§6).
 
+27. ⬜ **Ask a machine where it is, now** (asked by Nicolas, 2026-12-09; plan in
+    [LOCATE-ON-DEMAND.md](LOCATE-ON-DEMAND.md), Rodin consulted on it the same day). An ask signed
+    by the asking machine travels in the `Places` exchange, held by the machines that are on, 24 h at
+    most; a machine whose "answer" switch is on (off by default) reads its position at once when its
+    next round meets the ask, says it, and shows who asked. **First:** what a peer at 14 does with a
+    row it cannot open (`take_places`), which decides the encoding; then the switch, the ask, the
+    Android reading past `SPACING`, the notification. **Then:** measure the delay on the phone in
+    deep Doze (`dumpsys deviceidle force-idle`) before any direct ask to a parked machine.
+
 25. 🟨 **Which machine holds what, for whom, against what it promised** (asked by Nicolas,
    2026-12-06). Built: `itsanas holdings [PATH] [--json]` and the Settings section "Who holds what"
    (`/api/holdings`), read from what the node keeps, dialling nobody (`src/holdings.rs`): what this
@@ -615,8 +627,11 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
     [PHONE-LIBRARY.md](PHONE-LIBRARY.md), Rodin consulted): measure, back up in place, sorting in one
     click, suggested folders, a phone that hosts on battery to 20%, a streamed restore, offload last.
     Built 2026-12-08: the streamed restore (`phone::get_file`, part E) and exact duplicates listed with
-    their gain (`itsanas duplicates`, `/api/duplicates`, part B). **Left:** the measure on a real phone
-    (part 0), the removal through Android's confirmation, then A, C, D and F in the spec's order.
+    their gain (`itsanas duplicates`, `/api/duplicates`, part B). 2026-12-09: what is not the owner's
+    own (forwarded, screenshots, downloads) with its size (`itsanas_store::origins`, part B), and a
+    phone hosting on battery down to a 20% reserve (`Power::Reserve`, part D). **Left:** the measure
+    on a real phone (part 0), the removal through Android's confirmation, bursts, then A, C, the rest
+    of D (regulation on mobile data) and F.
 24. 🟨 **Field fixes of 2026-12-06: open checks.** Real Windows: stop file plus the 5-minute
     repetition, and a disabled task kept disabled by `update`. Android: the node lock is held only to
     take a handle, rounds take turns (`one_round`), a Settings change waits up to a minute for a round
@@ -827,6 +842,10 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
 The gaps fixed since are in [HANDOVER-ARCHIVE.md](HANDOVER-ARCHIVE.md), "Moved from HANDOVER.md
 on 2026-11-27".
 
+- **The phone's background job ignores the policy's pace** (Rodin, 2026-12-09): `SyncWorker` runs a
+  round on every pass (15 min nominal) whatever `Plan.every` says, so on mobile data the file list is
+  fetched every quarter of an hour, not "once a day" as `BACKGROUND_METERED` and the reason shown say.
+  Kilobytes each; either the worker keeps the pace or the words change. Test first.
 - **Left open by the 2026-12-08 red team of the IPv4-proof park:** a dual-stack server whose route to
   the coordinator publishes IPv6 stays parked (publishing its public IPv4 too would end that, a
   presence change); the outside-caller count never resets, so a forward that moves away later leaves
