@@ -132,8 +132,43 @@ def main():
         print("A mention is not an invocation. Put it behind a `run:`.")
         return 1
 
+    unbounded = cache_saved_off_main(workflows)
+    if unbounded:
+        print("Rust caches a pull request saves, past the repository's 10 GB:")
+        for where in unbounded:
+            print(f"  {where}")
+        print()
+        print(
+            "Each pull request's run saved about 2.3 GB of Rust cache, and GitHub\n"
+            "evicts the least recently used past 10 GB. On 2026-12-08 that took\n"
+            "the fleet runner's sealed home, read once a night, and the runner\n"
+            "came back as a new device with an empty store. Give the step\n"
+            f"`with: save-if: {SAVE_IF}`: a pull request still reads main's cache."
+        )
+        return 1
+
     print(f"CI runs all {len(found)} gates in scripts/, discovered rather than listed")
     return 0
+
+
+SAVE_IF = "${{ github.ref == 'refs/heads/main' }}"
+
+
+def cache_saved_off_main(workflows):
+    """Each `Swatinem/rust-cache` step of a workflow a pull request runs
+    (directly, or called from one) that does not save on main alone."""
+    found = []
+    for path in workflows:
+        lines = path.read_text(encoding="utf-8").splitlines()
+        if not any(line.strip() in ("pull_request:", "workflow_call:") for line in lines):
+            continue
+        for number, line in enumerate(lines):
+            if "Swatinem/rust-cache@" not in line.split("#", 1)[0]:
+                continue
+            step = lines[number + 1 : number + 5]
+            if not any(s.split("#", 1)[0].strip() == f"save-if: {SAVE_IF}" for s in step):
+                found.append(f"{path.name}:{number + 1}")
+    return found
 
 
 if __name__ == "__main__":

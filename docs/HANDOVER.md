@@ -97,15 +97,10 @@ image's, rebuilt from `~/itsanas`, and `itsanas update` does not apply there
 of this list said "release, then `itsanas update`", which was wrong. Access (key,
 user, host and the two SSH ports): the owner's private notes, outside this repository (an agent session finds them through its memory).
 
-0a. **Release 0.1.20, everywhere, then the hand test with a partner's Mac** (§8 0c). 0.1.20
-   carries what 0.1.19 lacks: the trash on every machine and its rules (§8 13), files freed
-   from a machine (§8 11), Start at login per account (§8 12), one system unlock for every
-   account at sign-in (§8 10d), sharing both ways on a phone, several files at once on
-   Android (§8 14), and a phone that hosts said hosting (#416). The whole run, every command
-   in order with its expected result and the report to send back, is in the owner's private
-   notes (`RECETTE-0.1.20.md`). It starts here: the release (it waits for the version PR's
-   merge), the laptop, then the fleet run, which brings the Pi and the VM to the release
-   (run `scripts/fleet/setup.sh` on each first if the agent predates the trash):
+0a. **The hand test with a partner's Mac, on the latest release** (§8 0c). The whole run, every
+   command in order with its expected result and the report to send back, is the latest
+   `RECETTE-*.md` of the owner's private notes. A new release first if `main` is ahead of it,
+   then the laptop, then the fleet run, which brings the VM (and the Pi) to the release:
 
        cd D:\GitHub\itsanas; git switch main; git pull; .\scripts\release.cmd
 
@@ -130,6 +125,12 @@ user, host and the two SSH ports): the owner's private notes, outside this repos
 
    Then, in the browser, add a Board view grouped by Status and a Roadmap
    view: `gh` cannot create views.
+
+5. **The Pi back on the fleet after its move to an NVMe disk** (2026-12-08, under way). Until
+   then the fleet's Pi rows are planned SKIPs (`scripts/fleet/planned-skips`), and B, O and C
+   FAIL: the runner, behind NAT, reaches the VM only through the Pi's relay (2026-12-06 went
+   through it; 12-07 it was dying, 12-08 off). Once it answers, remove those two lines and this
+   item. A port forwarded to a node on the VM too would end that single path.
 
 ---
 
