@@ -1,0 +1,36 @@
+name: Prune superseded caches
+
+# Each Cargo.lock change on main saves a new set of Rust caches, about 4.4 GB,
+# and the set it replaces stays until GitHub's 10 GB cap evicts the least
+# recently used: on 2026-12-08 that took the fleet runner's home, and the
+# runner lost its identity. After every CI run on main this deletes the caches
+# of main that a newer one of the same family has replaced
+# (scripts/prune-caches.py; its self-test runs in CI).
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: prune-caches
+  cancel-in-progress: false
+
+jobs:
+  prune:
+    name: Delete the main caches a newer one replaced
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Delete the stale caches
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: python3 scripts/prune-caches.py

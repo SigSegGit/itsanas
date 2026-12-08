@@ -183,6 +183,8 @@ jobs:
         run: python scripts/check-sabotage-plans.py
       - name: A failed build verifies a defence only when the plan expects it
         run: python scripts/test_sabotage.py
+      - name: Only a superseded main cache is pruned
+        run: python scripts/prune-caches.py --self-test
       - name: Every public method has a call site
         run: python scripts/check-wired.py
       # A job here once ran for five hours before a person stopped it.
