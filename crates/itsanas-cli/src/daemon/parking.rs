@@ -229,15 +229,21 @@ pub(super) fn unreachable(node: &Node, server: &PeerServer) -> bool {
         .unwrap_or_default();
     needs_relay(
         coordinator::found_address().as_deref(),
-        server.witness().from_outside(),
+        server.witness().from_outside_v4(),
         coordinator::direct_address(&node.config, &listen).as_deref(),
     )
 }
 
 /// Whether nothing can dial this machine directly: no port the router
-/// opened (`found`), no caller from outside its network ever arrived
-/// (`from_outside`), and the address it would publish (`direct`) proves
-/// nothing by itself. A machine with a public IPv4 address, or a forward
+/// opened (`found`), no caller from outside its network ever arrived over
+/// IPv4 (`outside_v4`), and the address it would publish (`direct`) proves
+/// nothing by itself.
+///
+/// IPv4, because a caller without IPv6 is the one a relay is for: a CI
+/// runner, many mobile and carrier networks. A node reached over IPv6 from
+/// another house stopped parking on that proof alone, and the fleet's
+/// IPv4-only runner could not reach it at all (fleet run 48122608388,
+/// 2026-12-08). It parks now, slower for its IPv6 callers, never unreachable. A machine with a public IPv4 address, or a forward
 /// somebody made by hand, never parks: a relay is slower than a direct path,
 /// and an address replaced by `relay:` is one same-LAN machines would
 /// hairpin through.
@@ -247,21 +253,23 @@ pub(super) fn unreachable(node: &Node, server: &PeerServer) -> bool {
 /// (RFC 6092 asks it to by default) and so does Windows Defender Firewall
 /// without a rule, which the installer only suggests. Taken as reachable, a
 /// laptop with IPv6 stopped parking and was dialled at an address that
-/// answered nobody from another house. So it parks until a caller from
-/// outside has arrived: the coordinator's probe of the first publication
-/// (which names the IPv6 address, before the first park a minute later),
-/// or a peer, over IPv6 or over a forward. A caller from this machine's own
-/// /64 does not count (`itsanas_net::transport::Witness`). Once parked, the
-/// presence names the relay only, so a machine whose way in does work but
-/// whose coordinator shares its /64 stays parked: slower, never unreachable.
-pub(super) fn needs_relay(found: Option<&str>, from_outside: u64, direct: Option<&str>) -> bool {
+/// answered nobody from another house. Nor is a caller from outside over
+/// IPv6: it proves IPv6 callers get in, never an IPv4-only one. So a machine
+/// parks until a caller from outside has arrived over IPv4 (the coordinator's
+/// probe of an IPv4 address, or a peer over a forward); a caller from this
+/// machine's own /64 or LAN does not count (`itsanas_net::transport::Witness`).
+/// Once parked, the presence names the relay only, so a machine reached over
+/// IPv6 alone, or a dual-stack server whose route to the coordinator
+/// published IPv6, stays parked: slower for its IPv6 callers, never
+/// unreachable.
+pub(super) fn needs_relay(found: Option<&str>, outside_v4: u64, direct: Option<&str>) -> bool {
     let proves_nothing = |address: &str| {
         itsanas_node::coordinator::is_private_address(address)
             || address
                 .split(',')
                 .any(|entry| matches!(entry.trim().parse(), Ok(std::net::SocketAddr::V6(_))))
     };
-    found.is_none() && from_outside == 0 && direct.is_none_or(proves_nothing)
+    found.is_none() && outside_v4 == 0 && direct.is_none_or(proves_nothing)
 }
 
 #[cfg(test)]
@@ -287,8 +295,8 @@ mod tests {
         );
         assert!(
             !needs_relay(None, 1, Some(laptop)),
-            "a caller from outside reached the IPv6 address and the machine still parked: \
-             its peers took a slower relay for a way in that works"
+            "an IPv4 caller from outside reached the machine and it still parked: its \
+             peers took a slower relay for a way in that works"
         );
         assert!(
             !needs_relay(None, 0, Some("88.170.12.34:9797")),
@@ -303,6 +311,28 @@ mod tests {
                 Some(&format!("88.170.12.34:9797,{laptop}"))
             ),
             "a machine whose router opened its port parked because the list also named IPv6"
+        );
+    }
+
+    /// Fleet run 48122608388, 2026-12-08. A home node reached over IPv6 from
+    /// another house had no IPv4 way in (the house's forward of its port went
+    /// to another machine), stopped parking on that proof, and the fleet's
+    /// IPv4-only runner could not reach it. Only an IPv4 proof ends a park.
+    /// Sabotage: pass the witness's every outside caller (`from_outside`) to
+    /// `needs_relay` in `unreachable`; this test reads the same counter.
+    #[test]
+    fn red_team_a_node_reached_only_over_ipv6_keeps_its_park() {
+        let vm = "[2a01:e0a:1045:9d30::22]:9798";
+        let witness = itsanas_net::transport::Witness::default();
+        assert!(
+            needs_relay(None, witness.from_outside_v4(), Some(vm)),
+            "a home node reached over IPv6 only stopped parking: an IPv4-only caller \
+             cannot reach it, and nothing else can tell it so"
+        );
+        assert!(
+            needs_relay(None, 0, Some("[2001:db8:1::40]:9797")),
+            "a dual-stack server that published its IPv6 address stopped parking: \
+             nothing names its IPv4, so an IPv4-only caller has no way in"
         );
     }
 

@@ -32,7 +32,7 @@ row was short by 19, and the coordinator row by 17. The counts live in one place
 now, and `scripts/check-counts.py` reads that place back against the source on
 every push.
 
-**2003 test functions, 22 of them `#[ignore]`d into the slow job, and 835 of
+**2006 test functions, 22 of them `#[ignore]`d into the slow job, and 838 of
 them red-team tests that pass when an attack fails.**
 
 **Nothing here should hold data you care about yet**, but the reason has
@@ -867,7 +867,8 @@ device and reaching a different one is refused.
   a renumbered prefix). A global IPv6 address is not taken as proof of a
   way in: a firewall (Windows Defender's, a home router's) may drop every
   caller, so such a node still parks on a relay until a caller from
-  outside its own /64 has arrived
+  outside has arrived over IPv4, the family an IPv4-only caller needs
+  (fleet run 48122608388)
   (`red_team_a_global_ipv6_address_alone_does_not_stop_a_machine_parking`,
   `red_team_a_neighbour_on_the_same_ipv6_network_is_not_a_caller_from_outside`); NAT-PMP is tried after
   UPnP; every dialler accepts a list of addresses, and announcing a router's

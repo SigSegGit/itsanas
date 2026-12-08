@@ -46,6 +46,10 @@ use super::{IO_TIMEOUT, PEER_SESSION_BUDGET};
 pub struct Witness {
     /// Connections from an address outside any private range.
     from_outside: AtomicU64,
+    /// Of those, the ones that came over IPv4 (an IPv4-mapped caller on a
+    /// dual-stack socket included): the only proof an IPv4-only caller can
+    /// reach this machine too ([`Self::from_outside_v4`]).
+    outside_v4: AtomicU64,
     /// Connections from a private, loopback or link-local address, or from
     /// the IPv6 /64 the connection arrived on ([`on_link`]).
     from_inside: AtomicU64,
@@ -57,6 +61,9 @@ impl Witness {
         let counter = if itsanas_tls::reach::is_private_ip(from) || on_link(from, to) {
             &self.from_inside
         } else {
+            if from.to_canonical().is_ipv4() {
+                self.outside_v4.fetch_add(1, Ordering::Relaxed);
+            }
             &self.from_outside
         };
         counter.fetch_add(1, Ordering::Relaxed);
@@ -66,6 +73,17 @@ impl Witness {
     #[must_use]
     pub fn from_outside(&self) -> u64 {
         self.from_outside.load(Ordering::Relaxed)
+    }
+
+    /// How many of [`Self::from_outside`] came over IPv4.
+    ///
+    /// A caller from another house over IPv6 proves that IPv6 callers get in,
+    /// and says nothing to one that has no IPv6: a CI runner, many mobile and
+    /// carrier networks. A machine whose only proof is IPv6 stopped parking on
+    /// a relay and was unreachable from all of those (fleet run 48122608388).
+    #[must_use]
+    pub fn from_outside_v4(&self) -> u64 {
+        self.outside_v4.load(Ordering::Relaxed)
     }
 
     /// How many have arrived from this network, or from this machine.
@@ -560,6 +578,42 @@ fn limits() -> ConnectionLimits {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Fleet run 48122608388, 2026-12-08: a home node reached once over IPv6
+    /// from another house took that as proof its way in works, stopped
+    /// parking on a relay, and the IPv4-only runner could not reach it at all.
+    /// Sabotage: count every outside caller as IPv4, or drop `to_canonical`
+    /// (an IPv4 caller on a dual-stack socket then counts as IPv6).
+    #[test]
+    fn red_team_a_caller_over_ipv6_is_no_proof_for_an_ipv4_caller() {
+        let here: IpAddr = "2a01:e0a:1045:9d30:4839:531c:38a0:648f".parse().unwrap();
+        let witness = Witness::default();
+        witness.saw("2a01:cb00:1:2::5".parse().unwrap(), Some(here));
+        assert_eq!(witness.from_outside(), 1);
+        assert_eq!(
+            witness.from_outside_v4(),
+            0,
+            "a caller from another house over IPv6 counted as proof for IPv4 callers: \
+             the node stops parking and nobody without IPv6 reaches it"
+        );
+        witness.saw(
+            "192.168.1.20".parse().unwrap(),
+            Some("192.168.1.5".parse().unwrap()),
+        );
+        assert_eq!(
+            witness.from_outside_v4(),
+            0,
+            "a caller from this LAN proves nothing"
+        );
+        let mapped_here: IpAddr = "::ffff:203.0.113.5".parse().unwrap();
+        witness.saw("::ffff:198.51.100.9".parse().unwrap(), Some(mapped_here));
+        assert_eq!(
+            witness.from_outside_v4(),
+            1,
+            "a public IPv4 caller on a dual-stack socket was not counted as IPv4: a \
+             forwarded port that works would keep the node parked"
+        );
+    }
 
     #[test]
     fn red_team_a_neighbour_on_the_same_ipv6_network_is_not_a_caller_from_outside() {

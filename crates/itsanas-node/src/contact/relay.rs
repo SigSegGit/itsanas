@@ -11,6 +11,15 @@ use itsanas_crypto::{DeviceId, UserId};
 use super::{Contact, HOST_RELAY_FOR, MAX_DEVICES, quiet_for};
 use crate::coordinator::is_private_address;
 
+/// Whether every entry of an address list is an IPv6 literal: a relay a
+/// caller with no IPv6 cannot dial. A name may resolve to IPv4, so it counts
+/// as dialable.
+fn ipv6_only(address: &str) -> bool {
+    address
+        .split(',')
+        .all(|entry| matches!(entry.trim().parse(), Ok(std::net::SocketAddr::V6(_))))
+}
+
 impl Contact {
     /// The machine of the account to park on when this one cannot be
     /// reached (§8 0v): the first, in dialling order, with an address that
@@ -28,15 +37,22 @@ impl Contact {
     ///
     /// The account's own machines first; then hosts of other accounts the
     /// last round reached ([`Self::hosts_reached`]), which relay for an
-    /// account whose claim they confirmed, under a lower cap.
+    /// account whose claim they confirmed, under a lower cap. Before both, a
+    /// relay with a public IPv4 address: one known only by IPv6 cannot be
+    /// reached by a caller without IPv6, the caller a park is mostly for
+    /// (fleet run 48122608388).
     #[must_use]
     pub fn relay_choices(&self) -> Vec<(DeviceId, String)> {
         let mut choices: Vec<_> = self.candidates();
+        // Stable: the dialling order holds within each half.
+        choices.sort_by_key(|(_, address)| ipv6_only(address));
+        let own = choices.len();
         for (device, address, _) in &self.hosts {
             if !choices.iter().any(|(known, _)| known == device) {
                 choices.push((*device, address.clone()));
             }
         }
+        choices[own..].sort_by_key(|(_, address)| ipv6_only(address));
         choices.retain(|(_, address)| {
             !address.starts_with(RELAY_PREFIX) && !is_private_address(address)
         });
@@ -396,6 +412,58 @@ mod tests {
             contact.relay_choice(),
             Some((relay, "203.0.113.5:9797".to_owned())),
             "a machine parked on a private address, or on another relay"
+        );
+    }
+
+    /// Fleet run 48122608388: parked on a relay known only by IPv6, a node is
+    /// still out of reach of every caller without IPv6. The account's own
+    /// machines still come before another account's host, and a name, which
+    /// may resolve to IPv4, is not sent last. Sabotage: drop the sort of the
+    /// own machines by `ipv6_only` in `relay_choices`; sort the whole list
+    /// instead of each half.
+    #[test]
+    fn red_team_a_relay_with_an_ipv4_address_comes_before_one_known_by_ipv6_only() {
+        let mut contact = Contact::new();
+        let ipv6_only = device(3);
+        let dual = device(4);
+        contact.read(
+            &[
+                (ipv6_only, "[2a01:cb00:1:2::5]:9797".to_owned()),
+                (dual, "203.0.113.5:9798,[2a01:e0a:1:2::9]:9798".to_owned()),
+            ],
+            &[],
+            &[],
+            Instant::now(),
+        );
+        let choices = contact.relay_choices();
+        assert_eq!(choices.len(), 2, "{choices:?}");
+        assert_eq!(
+            choices[0].0, dual,
+            "a relay known only by IPv6 came first: an IPv4-only caller cannot reach \
+             the node parked on it"
+        );
+
+        let mut contact = Contact::new();
+        let named = device(5);
+        contact.read(
+            &[
+                (ipv6_only, "[2a01:cb00:1:2::5]:9797".to_owned()),
+                (named, "nas.example.org:9797".to_owned()),
+            ],
+            &[],
+            &[],
+            Instant::now(),
+        );
+        contact.hosts_reached(
+            vec![(device(9), "198.51.100.7:9797".to_owned())],
+            Instant::now(),
+        );
+        let choices = contact.relay_choices();
+        assert_eq!(
+            choices.iter().map(|(d, _)| *d).collect::<Vec<_>>(),
+            vec![named, ipv6_only, device(9)],
+            "another account's host came before the account's own machines, or a \
+             relay known by name was ranked as IPv6 only"
         );
     }
 

@@ -453,7 +453,7 @@ is wrong looks exactly like one who is switched off.
 Two sources, in order of cost. The **free** one is what already arrived: the
 listener counts connections by whether their source address is private or
 public, so a connection from outside is proof the way in works and costs nothing
-to notice. The **paid** one is `Request::CheckMe`, which makes the coordinator
+to notice; for parking, only one that came over IPv4 counts. The **paid** one is `Request::CheckMe`, which makes the coordinator
 dial the address this device *announced* — never one the caller names — and
 complete a device-authenticated handshake, because an open port proves something
 is there and a handshake proves it is you. A forward pointing at the wrong

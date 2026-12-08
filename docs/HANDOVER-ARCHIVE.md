@@ -11,6 +11,20 @@ both.
 
 ---
 
+## Moved from HANDOVER.md §10 on 2026-12-08 (item 10)
+
+10. **Make the skip verifier a required check** (selective CI, 2026-10-06).
+   Branch protection requires lint, the three `Test (...)` legs and
+   `acceptance-local`, and GitHub counts a skipped required check as passing.
+   `merge-when-green.sh` refuses a skip unless `No warnings anywhere in this
+   run` passed, but a merge by hand is held by nothing of the kind. Closed
+   question: **add** that check to the required list (a hand merge then waits
+   for the whole run, about the time the slowest job takes), or **leave** it
+   and accept that only agent merges are guarded. Changing protection is
+   Nicolas's to do; no agent touches it.
+
+---
+
 ## Moved from HANDOVER.md §8 on 2026-12-08 (item 3)
 
 3. **The open findings** listed in ROADMAP.md, one per session. Steps (a) to (f) built.

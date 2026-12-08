@@ -34,10 +34,13 @@ history, not instructions.
 - **2026-12-08:** rustls kept on *ring* (#500, §9); the fleet's run log prints `<addr>`, never an address;
   CI deletes the `main` caches a newer one replaced (`prune-caches.yml`); a phone's `get` streams to disk
   and `itsanas duplicates` / Settings → Duplicates list exact duplicates (§8 26, parts E and B).
+- **2026-12-08, the Pi back:** the fleet found a node reached over IPv6 only that stopped parking, out of
+  reach of the IPv4-only runner; only an IPv4 proof ends a park now, relays known by IPv6 only go last.
 - **Last passes:** a whole-repository red team (eight lenses, each finding checked by a
   skeptic: 43 confirmed) and a Rodin consultation, 2026-11-27; their fixes are the PRs after #468.
   The diff of the `keep` loop, 2026-12-03: one regression, fixed in it.
   Red team of each of the five batches of 2026-12-06: twelve findings, all fixed in them.
+  Red team of the IPv4-proof park, 2026-12-08 (workflow, a skeptic per finding): three fixed in it, two in §9.
   The `itsanas` skill (`.claude/skills/itsanas/SKILL.md` §3) says when the next ones run.
 - **In flight:** NEXT, Nicolas's hand test with a partner's Mac (8.0c). `scripts/kit-day.sh`,
   started on every machine of the day at once (`--away` on the one away from home), runs B, O and
@@ -824,6 +827,10 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
 The gaps fixed since are in [HANDOVER-ARCHIVE.md](HANDOVER-ARCHIVE.md), "Moved from HANDOVER.md
 on 2026-11-27".
 
+- **Left open by the 2026-12-08 red team of the IPv4-proof park:** a dual-stack server whose route to
+  the coordinator publishes IPv6 stays parked (publishing its public IPv4 too would end that, a
+  presence change); the outside-caller count never resets, so a forward that moves away later leaves
+  a node unparked until it restarts.
 - **Left open by the 2026-11-27 red team**, each with its reason: the device proof is not bound
   to a role in its signed domain (a listener echoing the caller's own proof is refused by
   checking the device id instead; binding the role changes the wire and needs a version step);
@@ -907,16 +914,7 @@ Resolved items keep their number and one line; their full text is in
 8. ✅ **May an agreeing bucket hash re-stamp holder records?** (§8 4c.) Decided 2026-10-04, yes,
    with the host-side check.
 9. ✅ **Chunk sizes as a fingerprint (§8 3c).** Decided 2026-10-06 (Nicolas): keyed chunking.
-10. **Make the skip verifier a required check** (selective CI, 2026-10-06).
-   Branch protection requires lint, the three `Test (...)` legs and
-   `acceptance-local`, and GitHub counts a skipped required check as passing.
-   `merge-when-green.sh` refuses a skip unless `No warnings anywhere in this
-   run` passed, but a merge by hand is held by nothing of the kind. Closed
-   question: **add** that check to the required list (a hand merge then waits
-   for the whole run, about the time the slowest job takes), or **leave** it
-   and accept that only agent merges are guarded. Changing protection is
-   Nicolas's to do; no agent touches it.
-
+10. ✅ **Make the skip verifier a required check**: `main` requires it alone (AGENTS.md). Archived 2026-12-08.
 11. **Skip the push-to-`main` run when the merged tree was already tested**
    (§8 6c). Halves the cost of a merge; loses the second full run that catches
    environment breaks the same day rather than at the nightly. **Skip** or
