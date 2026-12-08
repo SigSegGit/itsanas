@@ -54,6 +54,8 @@ history, not instructions.
   (carrier NAT, common in China) share the name-question budget; a proof of work past it would let
   them through but would let a GPU list names cheaply (ROADMAP "Names a stranger can list").
 - **Traps that still bite:**
+  - The fleet runner, behind NAT, reaches the VM only through the Pi's relay: the Pi down (its disk
+    moved, 2026-12-08) turns B, O and C red. A port forwarded to a node on the VM would end that.
   - **Read the fleet before anything** (`gh run list --workflow fleet.yml --limit 3`, and issue
     "fleet: red"): it was red seven days with an issue nobody read.
   - The fleet agents rebuild on a release tag only: a fix reaches the VM's coordinator and the
@@ -130,12 +132,6 @@ user, host and the two SSH ports): the owner's private notes, outside this repos
 
    Then, in the browser, add a Board view grouped by Status and a Roadmap
    view: `gh` cannot create views.
-
-5. **The Pi back on the fleet after its move to an NVMe disk** (2026-12-08, under way). Until
-   then the fleet's Pi rows are planned SKIPs (`scripts/fleet/planned-skips`), and B, O and C
-   FAIL: the runner, behind NAT, reaches the VM only through the Pi's relay (2026-12-06 went
-   through it; 12-07 it was dying, 12-08 off). Once it answers, remove those two lines and this
-   item. A port forwarded to a node on the VM too would end that single path.
 
 ---
 
