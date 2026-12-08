@@ -31,7 +31,7 @@ history, not instructions.
 - **Last done (2026-12-06, PR 491, 0.1.26):** freed space leaves the disk, the pledge reserve on
   by default, records safe under parallel calls, broken-promise alerts, phone rounds off the lock;
   before it, field fixes (stale answers, host refusals, the Windows task, io back-off).
-- **Before:** an email address for the account (§8 21, coordinator protocol 2): HANDOVER-ARCHIVE.md.
+- **2026-12-08:** rustls kept on *ring* (#500, §9); the fleet's run log prints `<addr>`, never an address.
 - **Last passes:** a whole-repository red team (eight lenses, each finding checked by a
   skeptic: 43 confirmed) and a Rodin consultation, 2026-11-27; their fixes are the PRs after #468.
   The diff of the `keep` loop, 2026-12-03: one regression, fixed in it.

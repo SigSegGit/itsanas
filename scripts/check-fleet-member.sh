@@ -51,6 +51,12 @@ case "$1" in
         if [ "${TEST_DAEMON_HANG:-}" = 1 ]; then
             exec sleep 60
         fi
+        if [ "${TEST_DAEMON_ADDRS:-}" = 1 ]; then
+            for _ in 1 2; do
+                echo "192.0.2.7:9798,[2001:db8::7]:9798: failed (network: unreachable)"
+                echo "relay via 2001:db8:0:1::5 and 198.51.100.9 refused"
+            done
+        fi
         printf 'device : %s\n' "$TEST_DEVICE_ID" >"$ITSANAS_HOME/status.snapshot"
         ;;
     *) exit 2 ;;
@@ -79,7 +85,8 @@ run_member() {
         TEST_REGISTER_FAIL="${TEST_REGISTER_FAIL:-}" \
         TEST_FOLDER_FAIL="${TEST_FOLDER_FAIL:-}" \
         TEST_DAEMON_HANG="${TEST_DAEMON_HANG:-}" \
-        bash scripts/fleet/member.sh start >"$OUT" 2>&1
+        TEST_DAEMON_ADDRS="${TEST_DAEMON_ADDRS:-}" \
+        bash scripts/fleet/member.sh "${1:-start}" >"$OUT" 2>&1
 }
 
 echo "fresh registration removes only valid Fleet-state IDs before registration"
@@ -194,6 +201,23 @@ else
     bad "signal cleanup failed (exit $runner_status): $(cat "$OUT")"
 fi
 unset TEST_DAEMON_HANG
+
+echo "the daemon's log reaches the public run log without an address"
+# The fleet's log is public; on 2026-12-07 it printed a home's address.
+set_case addresses
+TEST_DAEMON_ADDRS=1
+if run_member && run_member stop; then
+    if grep -Eq '192\.0\.2|198\.51\.100|2001:db8' "$OUT"; then
+        bad "an address reached the run log: $(grep -E '192\.0\.2|198\.51\.100|2001:db8' "$OUT" | head -2)"
+    elif grep -Fq '<addr>' "$OUT"; then
+        ok "the repeated lines and the last lines print <addr>, never the address"
+    else
+        bad "the daemon's lines were not printed at all: $(cat "$OUT")"
+    fi
+else
+    bad "member with an address-logging daemon did not start or stop: $(cat "$OUT")"
+fi
+unset TEST_DAEMON_ADDRS
 
 echo
 if [ "$failures" -eq 0 ]; then

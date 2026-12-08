@@ -70,6 +70,15 @@ FOLDER="$DIR/folder"
 die() { echo "fleet member: $*" >&2; exit 1; }
 say() { echo "fleet member: $*"; }
 node() { ITSANAS_HOME="$HOME_DIR" ITSANAS_PASSPHRASE="$(cat "$DIR/passphrase")" "$BIN" "$@" </dev/null; }
+# What reaches the run's log, which is public, without a network address:
+# a member's peers are people's homes. IPv6 bracketed, full or with `::`, then
+# IPv4, each with its port.
+blank_addresses() {
+    sed -E 's/\[[0-9a-fA-F:.]+\](:[0-9]+)?/<addr>/g
+        s/\b([0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}\b/<addr>/g
+        s/\b([0-9a-fA-F]{1,4}:){1,6}:([0-9a-fA-F]{1,4}(:[0-9a-fA-F]{1,4})*)?/<addr>/g
+        s/\b[0-9]{1,3}(\.[0-9]{1,3}){3}(:[0-9]+)?/<addr>/g' "$@"
+}
 seal() { openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:FLEET_HOME_KEY "$@"; }
 
 # The device's id, from the snapshot ("device   <id>") or from what `login`
@@ -193,7 +202,7 @@ start() {
         [ -s "$HOME_DIR/status.snapshot" ] && break
         sleep 1
     done
-    [ -s "$HOME_DIR/status.snapshot" ] || { tail -30 "$DIR/daemon.log"; die "the daemon took no round in two minutes"; }
+    [ -s "$HOME_DIR/status.snapshot" ] || { tail -30 "$DIR/daemon.log" | blank_addresses; die "the daemon took no round in two minutes"; }
 
     cat >"$DIR/agent.conf" <<EOF
 FOLDER="$FOLDER"
@@ -227,11 +236,10 @@ stop() {
         # "that do not check out", a park refused) and nothing said so.
         # Addresses and counts are blanked so one kind of line is one row.
         echo "fleet member: the daemon's lines that repeated, most first:"
-        sed -E 's/[0-9a-f]{12,}/<id>/g; s/\[[0-9a-f:]+\]:[0-9]+|[0-9]+(\.[0-9]+){3}(:[0-9]+)?/<addr>/g; s/[0-9]+/<n>/g' \
-            "$DIR/daemon.log" 2>/dev/null | sort | uniq -c | sort -rn | awk '$1 > 1' | head -12 |
+        blank_addresses "$DIR/daemon.log" 2>/dev/null | sed -E 's/[0-9a-f]{12,}/<id>/g; s/[0-9]+/<n>/g' | sort | uniq -c | sort -rn | awk '$1 > 1' | head -12 |
             cut -c1-200 | sed 's/^/  /'
         echo "fleet member: the daemon's last lines:"
-        tail -40 "$DIR/daemon.log" 2>/dev/null | sed 's/^/  /'
+        tail -40 "$DIR/daemon.log" 2>/dev/null | blank_addresses | sed 's/^/  /'
     fi
     if [ -n "${FLEET_HOME_KEY:-}" ] && [ -d "$HOME_DIR" ] && [ -s "$DIR/passphrase" ]; then
         mkdir -p "$STATE"
