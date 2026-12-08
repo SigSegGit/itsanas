@@ -76,6 +76,10 @@ impl Identity {
         })
     }
 
+    // rustls 0.23.48 deprecates the ring provider for its lack of a
+    // post-quantum key exchange; the one that has it, aws-lc-rs, needs cmake
+    // and a C toolchain on every cross target (Cargo.toml). HANDOVER §9.
+    #[allow(deprecated)]
     fn provider() -> Arc<CryptoProvider> {
         Arc::new(ring::default_provider())
     }
