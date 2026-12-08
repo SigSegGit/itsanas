@@ -185,11 +185,19 @@ impl Fetch for Mirrored {
 }
 
 /// GitHub, then the mirror on the coordinator's host.
+#[cfg(not(test))]
 pub(crate) fn releases() -> Mirrored {
     Mirrored::new(vec![
         Box::new(Curl::at(RELEASES)),
         Box::new(Curl::at(mirror())),
     ])
+}
+
+/// In a unit test, a closed local port: no test hangs on a slow mirror or
+/// changes outcome when a release is published.
+#[cfg(test)]
+pub(crate) fn releases() -> Mirrored {
+    Mirrored::new(vec![Box::new(Curl::at("https://127.0.0.1:9/"))])
 }
 
 /// Whether a fetch failed because the server answered that the file is not
