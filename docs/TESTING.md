@@ -1210,7 +1210,7 @@ Real stores, real chunking, real sealing, real signatures, real TCP.
 | **`an_audit_never_asks_about_a_chunk_it_could_not_check`** | Verifying a proof means re-deriving the sealed bytes locally. Challenging on a chunk this device has collected would fail for a reason that is nothing to do with the peer, and would withdraw an honest record. |
 | `an_audit_confirms_a_host_that_is_still_holding_the_data` | The ordinary path: evidence becomes proof, for the moment it is asked. |
 | **`a_metadata_round_makes_the_file_listable_before_it_is_downloaded`** | The behaviour everyone expects from a phone: everything listed, tap one to download it. Before the catalogue, a metadata round left the file invisible — deferred means no index entry, and a client on a metered connection could show nothing at all. |
-| **`red_team_a_phone_hosts_another_account_and_on_battery_only_answers`** | The daemon's loop on a phone's node: another account stores chunks on it and audits them, and on battery it answers the audit and takes in nothing new. |
+| **`red_team_a_phone_hosts_another_account_and_in_its_reserve_only_answers`** | The daemon's loop on a phone's node: another account stores chunks on it and audits them, and in its battery reserve (20% or less) it answers the audit and takes in nothing new. |
 | **`red_team_the_coordinator_introduces_hosts_that_offer_space_and_nothing_else`** | A member is told of another account's machine that offers space: not their own, not one offering nothing, no address leading to a private network. |
 | **`red_team_release_does_not_rest_on_silent_low_presence_holders`** | Holders that passed audits and then went silent for over `LIVE_FOR` no longer allow a release. |
 | **`red_team_switching_off_declares_nothing_and_forgets_nothing`** | Switched off, a machine declares no space and keeps the value; every setting survives the file. |
@@ -1227,8 +1227,8 @@ Real stores, real chunking, real sealing, real signatures, real TCP.
 | **`red_team_a_personal_device_runs_no_loop`** | Switched off with nothing held, the loop stops and no listener stays open. |
 | **`red_team_hosting_never_spends_a_low_battery_or_an_unallowed_data_plan`** | Over every combination of conditions and settings: nothing runs at the battery floor or with no network, and a metered link never takes in or goes past its allowance. |
 | **`red_team_switching_off_keeps_answering_for_what_it_holds`** | Switched off while holding other members' copies, a machine goes on answering for them. |
-| `charging_takes_in_and_a_battery_only_answers` | The two modes: charging on a free connection takes in, on battery it answers only. |
-| `the_floor_decides_low_and_charging_never_is` | The owner's battery floor decides `Low`; charging never is. |
+| `a_phone_on_battery_takes_in_and_its_reserve_only_answers` | The three modes: charging or on battery above the reserve, on a free connection, a phone takes in; in its reserve (`RESERVE_PERCENT`, 20%) it answers only. |
+| `the_floor_decides_low_the_reserve_follows_and_charging_never_is` | The owner's battery floor decides `Low`, the reserve above it up to 20%; charging never is. |
 | **`red_team_a_file_only_listed_here_can_be_deleted_from_the_account`** | A phone that holds only the listing deletes a file: it stops being listed, and the deletion reaches the machine that holds it. |
 | **`red_team_a_delete_of_a_listed_file_loses_to_an_edit_it_did_not_see`** | An edit the phone had not seen survives its deletion on the laptop, and is listed on the phone again. |
 | `deleting_what_the_account_does_not_have_deletes_nothing` | A path nobody has gets no tombstone. |

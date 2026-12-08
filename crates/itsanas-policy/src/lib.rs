@@ -64,6 +64,10 @@ pub enum Network {
 pub enum Power {
     /// Below the point where the system starts refusing background work.
     Low,
+    /// On battery, above the floor and at or below [`RESERVE_PERCENT`]: the
+    /// degraded mode, where hosting answers for what it holds and takes in
+    /// nothing new.
+    Reserve,
     /// Running on battery, with room.
     OnBattery,
     /// Plugged in. The moment to do anything expensive.
@@ -113,7 +117,7 @@ impl Network {
 
 impl Power {
     /// Every variant. See [`Network::ALL`].
-    pub const ALL: [Self; 3] = [Self::Low, Self::OnBattery, Self::Charging];
+    pub const ALL: [Self; 4] = [Self::Low, Self::Reserve, Self::OnBattery, Self::Charging];
 }
 
 impl Attention {
@@ -235,15 +239,24 @@ impl Period {
     }
 }
 
+/// Battery percentage at or below which a machine on battery hosts in degraded
+/// mode ([`Power::Reserve`]): it answers audits and takes in nothing new.
+/// Nicolas, 2026-12-07 (PHONE-LIBRARY.md, decision 1): a phone hosts on battery
+/// down to 20%.
+pub const RESERVE_PERCENT: u8 = 20;
+
 impl Power {
     /// The state a shell reads off its battery, against the owner's floor.
     /// Charging is never low: the battery is the one thing it is not spending.
+    /// A floor at or above [`RESERVE_PERCENT`] leaves no reserve.
     #[must_use]
     pub const fn of(percent: u8, charging: bool, floor: u8) -> Self {
         if charging {
             Self::Charging
         } else if percent <= floor {
             Self::Low
+        } else if percent <= RESERVE_PERCENT {
+            Self::Reserve
         } else {
             Self::OnBattery
         }
@@ -321,14 +334,21 @@ pub fn hosting(conditions: Conditions, settings: Settings, facts: HostFacts) -> 
     if !settings.contribute {
         return answers("switched off: answering for what it holds until others have copies");
     }
-    if conditions.power == Power::Charging {
-        return HostPlan {
+    match conditions.power {
+        Power::Charging => HostPlan {
             work: HostWork::Everything,
             every: Some(settings.every_charging),
             because: "charging, on an unmetered connection",
-        };
+        },
+        Power::OnBattery => HostPlan {
+            work: HostWork::Everything,
+            every: Some(settings.every_on_battery),
+            because: "on battery above its reserve, on an unmetered connection",
+        },
+        Power::Reserve | Power::Low => {
+            answers("battery in its reserve: answering for what it holds only")
+        }
     }
-    answers("on battery: answering only")
 }
 
 /// How much of a sync to do.
@@ -676,13 +696,16 @@ mod tests {
         );
     }
 
-    /// The two modes Nicolas asked to measure: plugged in on Wi-Fi it takes in,
-    /// on battery on Wi-Fi it only answers. Sabotage: swap the last two rows.
+    /// A phone hosts on battery (PHONE-LIBRARY.md, decision 1): charging or on
+    /// battery above the reserve it takes in, in the reserve it only answers.
+    /// Sabotage: the `Power::Reserve` row of `hosting` removed, or `OnBattery`
+    /// back to answering only.
     #[test]
-    fn charging_takes_in_and_a_battery_only_answers() {
+    fn a_phone_on_battery_takes_in_and_its_reserve_only_answers() {
         let facts = HostFacts::default();
         let charging = at(Network::Unmetered, Power::Charging, Attention::Background);
         let battery = at(Network::Unmetered, Power::OnBattery, Attention::Background);
+        let reserve = at(Network::Unmetered, Power::Reserve, Attention::Background);
         let settings = Settings::default();
         assert_eq!(
             hosting(charging, settings, facts).work,
@@ -690,8 +713,12 @@ mod tests {
         );
         assert_eq!(
             hosting(battery, settings, facts).work,
-            HostWork::AnswersOnly
+            HostWork::Everything,
+            "a phone on battery above its reserve refused new data"
         );
+        let degraded = hosting(reserve, settings, facts);
+        assert_eq!(degraded.work, HostWork::AnswersOnly);
+        assert!(degraded.because.contains("reserve"), "{degraded:?}");
         // Two different things to tell a person: not allowed, and spent.
         let data = at(Network::Metered, Power::OnBattery, Attention::Background);
         assert!(
@@ -703,10 +730,13 @@ mod tests {
     }
 
     #[test]
-    fn the_floor_decides_low_and_charging_never_is() {
+    fn the_floor_decides_low_the_reserve_follows_and_charging_never_is() {
         assert_eq!(Power::of(15, false, 15), Power::Low);
-        assert_eq!(Power::of(16, false, 15), Power::OnBattery);
+        assert_eq!(Power::of(16, false, 15), Power::Reserve);
+        assert_eq!(Power::of(RESERVE_PERCENT, false, 15), Power::Reserve);
+        assert_eq!(Power::of(RESERVE_PERCENT + 1, false, 15), Power::OnBattery);
         assert_eq!(Power::of(30, false, 40), Power::Low);
+        assert_eq!(Power::of(41, false, 40), Power::OnBattery);
         assert_eq!(Power::of(5, true, 15), Power::Charging);
     }
 

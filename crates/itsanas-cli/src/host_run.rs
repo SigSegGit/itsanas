@@ -168,7 +168,7 @@ mod tests {
     /// Sabotage: make `tick` start nothing; set `answers_only` to false; take
     /// `answers_only` out of `room_at`.
     #[test]
-    fn red_team_a_phone_hosts_another_account_and_on_battery_only_answers() {
+    fn red_team_a_phone_hosts_another_account_and_in_its_reserve_only_answers() {
         with_directory(|coordinator, _| {
             let dir = tempfile::tempdir().expect("scratch");
             let (mut host, _) = phone(&dir.path().join("host"), coordinator, "hostphone", None);
@@ -235,7 +235,7 @@ mod tests {
             let plan = tick(
                 &mut run,
                 &host,
-                on(Power::OnBattery),
+                on(Power::Reserve),
                 Settings::default(),
                 0,
                 false,
@@ -244,7 +244,7 @@ mod tests {
             let audit = owner_round(&owner, &address);
             assert!(
                 audit.asked > 0 && audit.failed == 0,
-                "on battery a phone must still answer for what it holds: {audit:?}"
+                "in its battery reserve a phone must still answer for what it holds: {audit:?}"
             );
             owner
                 .store
