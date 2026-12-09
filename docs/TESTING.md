@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-09 — 2030 test functions across 50 binaries, 22 of them
+**Last updated: 2026-12-09 — 2031 test functions across 50 binaries, 22 of them
 `#[ignore]`d, plus 2 doctests. 843 are red-team tests.**
 
-**1914 of the 2030 tests have an entry of their own on this page** — an *entry*,
+**1915 of the 2031 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -182,7 +182,7 @@ guarantee and is not one.
 | `itsanas-folder` integration (`tests/folder.rs`) | 30 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 8 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 486 |
+| `itsanas-cli` unit | 487 |
 | `itsanas-android` unit | 33 |
 | `itsanas-ios` unit | 23 |
 | `itsanas-drive` unit | 23 |
@@ -1451,7 +1451,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 
 ---
 
-# `itsanas-cli` — unit tests (486)
+# `itsanas-cli` — unit tests (487)
 
 ## `email` — the `itsanas email` command (1)
 
@@ -1579,7 +1579,7 @@ person and a fake service manager; no real window or service is ever opened.
 | **`red_team_a_refused_passphrase_is_asked_again_with_the_reason_and_three_refusals_stop_the_run`** | A new passphrase that breaks the rule is asked again, with the reason in an event that never holds what was typed, instead of ending a long setup; three refusals stop it with nothing written. Sabotaged (one attempt; the reason not said): red. |
 | **`red_team_forgetting_the_passphrase_replaces_the_keys_only_for_the_account_s_own_words`** | `forgot` leaves the node byte for byte as it was, and the service unstopped, for the words of another account, words that do not parse and a passphrase refused three times; the account's own words give the same account and a new device under the new passphrase, keep what was set up, store the passphrase for the service and start it. Sabotaged (owner comparison, store, stop, attempts): red. |
 
-## `update::tests` — the self-update: only a signed, newer, intact release replaces the program, and every node back on it, checked where the program cannot write, never in a container (20)
+## `update::tests` — the self-update: only a signed, newer, intact release replaces the program, and every node back on it, checked where the program cannot write, never in a container (21)
 
 `crates/itsanas-cli/src/update.rs` (tests in `update/tests.rs`). `itsanas
 update [--check]` and the daemon's daily look. The tests serve a fake release
@@ -1614,6 +1614,7 @@ with `scripts/sabotage.py`: every defence below turned its test red.
 | `the_daily_look_follows_the_setting` | `off` makes no request and clears the notice; `notify` writes the version `status` shows and installs nothing; `auto` installs and clears the notice. |
 | **`red_team_a_node_left_stopped_by_an_update_has_its_service_started`** | After `itsanas update`, a daemon that stopped for its restart and that nothing started again within a minute has its service started by `update` (`schtasks /Run`, `systemctl --user start`, launchd's bootstrap: `ServiceControl::start`, as `signin` does), which then watches it come back and says that it started it; a failed start, a node that does not come back, or no service installed each say so and name `signin`; any other outcome leaves the service alone. One of three laptop daemons stayed down after 0.1.10 to 0.1.11 (hand test, 2026-10-22). Against a stand-in service. Sabotaged (no `start()`): red. |
 | `the_release_size_is_the_signed_manifests_sum` | `copy-to-key` counts the room the programs need from the running version's signed manifest, its sizes added up; a manifest signed by another key gives no figure. |
+| `unit_tests_reach_no_release_server_whatever_is_published` | A unit build's release source is a closed local port: the latest manifest, which the real server always has, does not arrive, whatever version is published. Sabotaged (`releases()` on the real server): red. |
 
 ## `answers` — the unattended answers file (2)
 

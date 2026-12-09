@@ -13,6 +13,29 @@ both.
 
 ## Moved from HANDOVER.md on 2026-12-09 (§0 entries, §8 7 and 8)
 
+    b. ✅ One switch, "Contribute to the network", on by default.
+
+    e. ✅ Legal texts: `docs/legal/`, embedded, on the first screen and in Settings.
+    f. ✅ The Android logo.
+
+    g. Then 8.0c, Nicolas's hand test with the partner, and two modes to measure on it: plugged in on
+       Wi-Fi, and on battery on Wi-Fi answering only.
+
+  The diff of the `keep` loop, 2026-12-03: one regression, fixed in it.
+  Red team of each of the five batches of 2026-12-06: twelve findings, all fixed in them.
+
+28. ⬜ **Hosts that say where they are, or that do not** (asked by Nicolas, 2026-12-09, for later).
+    An account may choose `hosts_located = any|located|unlocated`: send its chunks only to hosts
+    that give their position, or only to hosts that refuse to. A host declares it in the hourly
+    `Request::Declare` beside its band (§8 22 (b)), as a coarse place it agrees to show (country
+    or region, a decision of its own), never its `places` row, which stays the account's. **Unlike
+    §8 22, a fence, not an order**: say what a chunk short of such hosts does (stays short and says
+    so, or waits). Each change, the account's choice and the host's declaration, at most once in
+    36 h, checked by the coordinator (the time of the last change kept with the declaration and
+    the account; a change sooner refused with the hour it becomes possible), so a host cannot flip
+    to draw data and an account cannot make the network move its chunks twice a day. Needs: Rodin
+    on the plan, a coordinator protocol step, a red team (placement, coordinator).
+
 - **2026-12-08:** rustls kept on *ring* (#500, §9); the fleet's run log prints `<addr>`, never an address;
   CI deletes the `main` caches a newer one replaced (`prune-caches.yml`); a phone's `get` streams to disk
   and `itsanas duplicates` / Settings → Duplicates list exact duplicates (§8 26, parts E and B).

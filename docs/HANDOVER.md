@@ -30,8 +30,6 @@ history, not instructions.
   now (§8 27, Rodin consulted: the ask travels with the positions, no new poll). Version 0.1.28.
 - **Last passes:** a whole-repository red team (eight lenses, each finding checked by a
   skeptic: 43 confirmed) and a Rodin consultation, 2026-11-27; their fixes are the PRs after #468.
-  The diff of the `keep` loop, 2026-12-03: one regression, fixed in it.
-  Red team of each of the five batches of 2026-12-06: twelve findings, all fixed in them.
   Red team of the IPv4-proof park, 2026-12-08 (workflow, a skeptic per finding): three fixed in it, two in §9.
   2026-12-09: Rodin on the plan of §8 27; red team of the battery reserve and origins: three fixed, one in §9.
   The `itsanas` skill (`.claude/skills/itsanas/SKILL.md` §3) says when the next ones run.
@@ -590,6 +588,13 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
 7. 🟨 **Availability-aware placement** (built 2026-10-19; text archived 2026-12-09). Left: (a) a week
    of `measured` on the fleet (row P) before it becomes the default in `config.rs`.
 
+28. ⬜ **Hosts that say where they are, or that do not** (Nicolas, 2026-12-09, for later). An
+    account sends only to hosts that give a coarse place (country or region, declared beside the
+    band of §8 22 (b), never their `places` row), or only to hosts that refuse: a fence, not an
+    order, so say what a chunk short of them does. The account's choice and the host's declaration
+    change at most once in 36 h, checked by the coordinator. Needs Rodin on the plan, a coordinator
+    protocol step and a red team.
+
 27. 🟨 **Ask a machine where it is, now: where is my data** (Nicolas, 2026-12-09; plan in
     [LOCATE-ON-DEMAND.md](LOCATE-ON-DEMAND.md), Rodin consulted on it the same day). Built on
     `feat/round-pace`: the ask as a row of its own in the `Places` list (`places/asks.rs`, no new
@@ -788,21 +793,17 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
 
     a. 🟨 **A phone hosts.** `host_until`, `host_run`, `hosting`, built; hosts between accounts
        (`Request::Hosts`) built. **Left:** not run across two real networks.
-    b. ✅ One switch, "Contribute to the network", on by default.
     c. 🟨 **Android 15's six hours.** `onTimeout`, `onTaskRemoved`, not sticky; `SyncWorker`
        (`ServiceLimitTest`, `WorkerTest`). Not run: the worker scheduled by the system itself
        over hours.
     d. 🟨 **Windows Hello and Touch ID**, optional, off by default (`setup/unlock.rs`;
        `red_team_three_accounts_at_sign_in_ask_the_system_once`). The logic is tested with
        stand-in gates; neither system's own prompt has run.
-    e. ✅ Legal texts: `docs/legal/`, embedded, on the first screen and in Settings.
-    f. ✅ The Android logo.
     h. 🟨 **The fleet's F row with the trash.** Built 2026-11-10, green on the fleet with 0.1.19;
        row T (2026-11-18) runs the purge. **Left:** row T has not yet run on the fleet: its first
        nightly run after merge is the test; the containers' agent offers no T, the laptop is its
        only writer.
-    g. Then 8.0c, Nicolas's hand test with the partner, and two modes to measure on it: plugged in on
-       Wi-Fi, and on battery on Wi-Fi answering only.
+    g. Then 8.0c, the hand test, measuring a phone plugged in and on battery (both host on Wi-Fi).
 
 9. **Three features Nicolas chose on 2026-11-03.**
 
