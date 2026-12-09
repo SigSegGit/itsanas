@@ -102,6 +102,7 @@ SURFACES = [
         'itsanas-cli/src/placing.rs',
         'itsanas-cli/src/host_run.rs',
         'itsanas-policy/src/lib.rs',
+        'itsanas-policy/src/tests.rs',
     ]),
     ('reach', 'LAN discovery, UPnP and NAT-PMP, relays, address classes', [
         'itsanas-discover/src/',
