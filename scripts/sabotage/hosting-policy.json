@@ -29,7 +29,7 @@
     },
     "policy: a phone in its battery reserve only answers": {
       "file": "crates/itsanas-policy/src/lib.rs",
-      "live": "} else if percent <= RESERVE_PERCENT {",
+      "live": "} else if percent <= reserve_top(floor) {",
       "dead": "} else if false {"
     },
     "policy: a phone on battery above its reserve takes in": {

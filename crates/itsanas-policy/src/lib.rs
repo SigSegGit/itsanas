@@ -64,7 +64,8 @@ pub enum Network {
 pub enum Power {
     /// Below the point where the system starts refusing background work.
     Low,
-    /// On battery, above the floor and at or below [`RESERVE_PERCENT`]: the
+    /// On battery, above the floor and at or below [`RESERVE_PERCENT`], or
+    /// [`RESERVE_SPAN`] points above the floor when that is higher: the
     /// degraded mode, where hosting answers for what it holds and takes in
     /// nothing new.
     Reserve,
@@ -164,7 +165,8 @@ pub struct Settings {
     /// How often the loop runs a round while charging on a free connection.
     pub every_charging: Duration,
 
-    /// How often it does otherwise. Mostly it waits and answers.
+    /// How often it does otherwise: on battery it hosts at this pace, and
+    /// answers only in its reserve.
     pub every_on_battery: Duration,
 
     /// Bytes hosting may move over a metered connection per
@@ -245,21 +247,35 @@ impl Period {
 /// down to 20%.
 pub const RESERVE_PERCENT: u8 = 20;
 
+/// The narrowest reserve above the owner's floor: an owner who raised the
+/// floor to 40 still gets a degraded mode before it, up to 45.
+pub const RESERVE_SPAN: u8 = 5;
+
 impl Power {
     /// The state a shell reads off its battery, against the owner's floor.
     /// Charging is never low: the battery is the one thing it is not spending.
-    /// A floor at or above [`RESERVE_PERCENT`] leaves no reserve.
+    /// The reserve reaches [`RESERVE_PERCENT`], and never less than
+    /// [`RESERVE_SPAN`] points above the floor.
     #[must_use]
     pub const fn of(percent: u8, charging: bool, floor: u8) -> Self {
         if charging {
             Self::Charging
         } else if percent <= floor {
             Self::Low
-        } else if percent <= RESERVE_PERCENT {
+        } else if percent <= reserve_top(floor) {
             Self::Reserve
         } else {
             Self::OnBattery
         }
+    }
+}
+
+const fn reserve_top(floor: u8) -> u8 {
+    let above = floor.saturating_add(RESERVE_SPAN);
+    if above > RESERVE_PERCENT {
+        above
+    } else {
+        RESERVE_PERCENT
     }
 }
 
@@ -736,7 +752,13 @@ mod tests {
         assert_eq!(Power::of(RESERVE_PERCENT, false, 15), Power::Reserve);
         assert_eq!(Power::of(RESERVE_PERCENT + 1, false, 15), Power::OnBattery);
         assert_eq!(Power::of(30, false, 40), Power::Low);
-        assert_eq!(Power::of(41, false, 40), Power::OnBattery);
+        assert_eq!(
+            Power::of(41, false, 40),
+            Power::Reserve,
+            "a raised floor keeps a reserve"
+        );
+        assert_eq!(Power::of(45, false, 40), Power::Reserve);
+        assert_eq!(Power::of(46, false, 40), Power::OnBattery);
         assert_eq!(Power::of(5, true, 15), Power::Charging);
     }
 

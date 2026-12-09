@@ -11,6 +11,36 @@ both.
 
 ---
 
+## Moved from HANDOVER.md on 2026-12-09 (§0 entries, §8 7 and 8)
+
+- **2026-12-08:** rustls kept on *ring* (#500, §9); the fleet's run log prints `<addr>`, never an address;
+  CI deletes the `main` caches a newer one replaced (`prune-caches.yml`); a phone's `get` streams to disk
+  and `itsanas duplicates` / Settings → Duplicates list exact duplicates (§8 26, parts E and B).
+
+- **2026-12-08, the Pi back:** the fleet found a node reached over IPv6 only that stopped parking, out of
+  reach of the IPv4-only runner; only an IPv4 proof ends a park now, relays known by IPv6 only go last.
+
+7. ✅ **Availability-aware placement.** Built 2026-10-19. `placement = everyone | measured`,
+   default `everyone`. Left: (a) 🟨 run `measured` on the fleet before it is ever the default, and
+   read the `status` figures (`up N %`, `longest absence`, chunks short) for a week first: started
+   2026-11-18, every fleet run sets it on the `test` accounts (row P) and prints the figures as
+   notes; the week counts from the first run that sets it, then the default changes in
+   `config.rs`. (b), (c), (d) ✅ 2026-10-19; the coordinator's swarm-wide marking stays ⬜, and
+   must never feed placement (§6).
+
+8. ✅ **Removable disks** (2026-10-19, all four uses Nicolas listed). Open: a real disk pulled
+   mid-write (8.0c, by hand).
+
+- **2026-12-07, PRs 493-494 and after:** who holds what (§8 25); an unattended release (0.1.26);
+  the Mac's `~/Applications/ITSaNAS.app` (setup, update, `tray-autostart.sh`), never seen on a Mac;
+  release files `ITSaNAS-<version>-<platform>` from 0.1.27 (RELEASING.md): 0.1.26 machines reinstall once.
+
+- **Last done (2026-12-06, PR 491, 0.1.26):** freed space leaves the disk, the pledge reserve on
+  by default, records safe under parallel calls, broken-promise alerts, phone rounds off the lock;
+  before it, field fixes (stale answers, host refusals, the Windows task, io back-off).
+
+---
+
 ## Moved from HANDOVER.md §10 on 2026-12-08 (item 10)
 
 10. **Make the skip verifier a required check** (selective CI, 2026-10-06).

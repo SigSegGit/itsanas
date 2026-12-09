@@ -25,25 +25,15 @@ done §8 items and steps and the resolved §9 and §10 entries are in
 [HANDOVER-ARCHIVE.md](HANDOVER-ARCHIVE.md), "Moved from HANDOVER.md on 2026-11-27", verbatim:
 history, not instructions.
 
-- **2026-12-07, PRs 493-494 and after:** who holds what (§8 25); an unattended release (0.1.26);
-  the Mac's `~/Applications/ITSaNAS.app` (setup, update, `tray-autostart.sh`), never seen on a Mac;
-  release files `ITSaNAS-<version>-<platform>` from 0.1.27 (RELEASING.md): 0.1.26 machines reinstall once.
-- **Last done (2026-12-06, PR 491, 0.1.26):** freed space leaves the disk, the pledge reserve on
-  by default, records safe under parallel calls, broken-promise alerts, phone rounds off the lock;
-  before it, field fixes (stale answers, host refusals, the Windows task, io back-off).
-- **2026-12-08:** rustls kept on *ring* (#500, §9); the fleet's run log prints `<addr>`, never an address;
-  CI deletes the `main` caches a newer one replaced (`prune-caches.yml`); a phone's `get` streams to disk
-  and `itsanas duplicates` / Settings → Duplicates list exact duplicates (§8 26, parts E and B).
 - **2026-12-09, `feat/phone-library-2`:** a phone hosts on battery down to a 20% reserve; Settings →
   Duplicates shows forwarded media, screenshots and downloads; the plan to ask a machine where it is
-  now (§8 27, Rodin consulted: the ask travels with the positions, no new poll).
-- **2026-12-08, the Pi back:** the fleet found a node reached over IPv6 only that stopped parking, out of
-  reach of the IPv4-only runner; only an IPv4 proof ends a park now, relays known by IPv6 only go last.
+  now (§8 27, Rodin consulted: the ask travels with the positions, no new poll). Version 0.1.28.
 - **Last passes:** a whole-repository red team (eight lenses, each finding checked by a
   skeptic: 43 confirmed) and a Rodin consultation, 2026-11-27; their fixes are the PRs after #468.
   The diff of the `keep` loop, 2026-12-03: one regression, fixed in it.
   Red team of each of the five batches of 2026-12-06: twelve findings, all fixed in them.
   Red team of the IPv4-proof park, 2026-12-08 (workflow, a skeptic per finding): three fixed in it, two in §9.
+  2026-12-09: Rodin on the plan of §8 27; red team of the battery reserve and origins: three fixed, one in §9.
   The `itsanas` skill (`.claude/skills/itsanas/SKILL.md` §3) says when the next ones run.
 - **In flight:** NEXT, Nicolas's hand test with a partner's Mac (8.0c). `scripts/kit-day.sh`,
   started on every machine of the day at once (`--away` on the one away from home), runs B, O and
@@ -596,13 +586,8 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
       on `main` is half of what catches environment breaks (ROADMAP,
       "Selective CI"). Asked in §10 item 11; do not build before the answer.
 
-7. ✅ **Availability-aware placement.** Built 2026-10-19. `placement = everyone | measured`,
-   default `everyone`. Left: (a) 🟨 run `measured` on the fleet before it is ever the default, and
-   read the `status` figures (`up N %`, `longest absence`, chunks short) for a week first: started
-   2026-11-18, every fleet run sets it on the `test` accounts (row P) and prints the figures as
-   notes; the week counts from the first run that sets it, then the default changes in
-   `config.rs`. (b), (c), (d) ✅ 2026-10-19; the coordinator's swarm-wide marking stays ⬜, and
-   must never feed placement (§6).
+7. 🟨 **Availability-aware placement** (built 2026-10-19; text archived 2026-12-09). Left: (a) a week
+   of `measured` on the fleet (row P) before it becomes the default in `config.rs`.
 
 27. ⬜ **Ask a machine where it is, now** (asked by Nicolas, 2026-12-09; plan in
     [LOCATE-ON-DEMAND.md](LOCATE-ON-DEMAND.md), Rodin consulted on it the same day). An ask signed
@@ -751,8 +736,7 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
     the public announcement a version may break compatibility; gate for the announcement, not for
     the next release.
 
-17. ✅ **Pin the bytes of what is written to disk, as the wire's are** (Rodin, 2026-11-23; done the
-    same day: `red_team_what_the_store_writes_to_disk_keeps_its_bytes` and three more).
+17. ✅ **Pin the bytes written to disk** (2026-11-23, `red_team_what_the_store_writes_to_disk_keeps_its_bytes`).
 
 16. ⬜ **A small database's backup in a dedicated account, and companies as hosts** (asked by
     Nicolas, 2026-11-23). First the owner's own case: itsaresume's data kept by a dedicated
@@ -834,14 +818,17 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
    c. 🟨 **Small residues.** **Left, on purpose:** the desktop `show_words` debt needs a native
       window per platform, which nothing here can test before a release.
 
-8. ✅ **Removable disks** (2026-10-19, all four uses Nicolas listed). Open: a real disk pulled
-   mid-write (8.0c, by hand).
+8. ✅ **Removable disks** (archived 2026-12-09). Open: a real disk pulled mid-write (8.0c, by hand).
 
 ## 9. Known gaps, deliberately open
 
 The gaps fixed since are in [HANDOVER-ARCHIVE.md](HANDOVER-ARCHIVE.md), "Moved from HANDOVER.md
 on 2026-11-27".
 
+- **Left open by the 2026-12-09 red team of the battery reserve:** no hysteresis at the reserve's
+  edge (a reading wavering 20/21% stops and restarts the hosting loop each tick; on battery the level
+  only falls, so it crosses once), and a loop started above it hosts until the next tick (60 s with
+  the service, the 9-minute window from the worker).
 - **The phone's background job ignores the policy's pace** (Rodin, 2026-12-09): `SyncWorker` runs a
   round on every pass (15 min nominal) whatever `Plan.every` says, so on mobile data the file list is
   fetched every quarter of an hour, not "once a day" as `BACKGROUND_METERED` and the reason shown say.
