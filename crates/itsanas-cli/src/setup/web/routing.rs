@@ -240,14 +240,11 @@ pub(super) fn gate(features: Features, path: &str, request: &Request) -> Option<
         // Sync now stays: it is what a phone's own button does.
         "/api/control" => {
             let form = json::parse_form(&request.body).unwrap_or_default();
-            let timed = matches!(
-                field(&form, "action"),
-                Some("pause" | "resume" | "interval")
-            );
-            (
-                features.sync_controls || !timed,
-                "pause or schedule for syncing",
-            )
+            match field(&form, "action") {
+                Some("pause" | "resume") => (features.sync_controls, "pause for syncing"),
+                Some("interval") => (features.pace, "schedule for syncing"),
+                _ => (true, ""),
+            }
         }
         _ => return None,
     };

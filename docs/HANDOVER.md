@@ -432,7 +432,8 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
     is.
     (i) ✅ **The switch, the reciprocity, the light round and the readout** (#464): `itsanas app
       on|off`, peer protocol 13 `Request::AppMode`, privileged hosts dialled first, a light round
-      every `APP_INTERVAL`, `newest M` on the snapshot's first line; see HANDOVER-ARCHIVE.md.
+      every `APP_INTERVAL` (or the chosen interval if shorter; every `APP_LIVE`, 10 s, when the
+      pace slider says live), `newest M` on the snapshot's first line; see HANDOVER-ARCHIVE.md.
     (ii) **Measured placement prefers compatible hosts.** In `measured`, `Placement::build`
       (`itsanas-placement`, called from `placing::begin_round`) ranks hosts by measured uptime
       already; for an account whose machine is in application mode, rank the privileged hosts
@@ -829,10 +830,6 @@ on 2026-11-27".
   edge (a reading wavering 20/21% stops and restarts the hosting loop each tick; on battery the level
   only falls, so it crosses once), and a loop started above it hosts until the next tick (60 s with
   the service, the 9-minute window from the worker).
-- **The phone's background job ignores the policy's pace** (Rodin, 2026-12-09): `SyncWorker` runs a
-  round on every pass (15 min nominal) whatever `Plan.every` says, so on mobile data the file list is
-  fetched every quarter of an hour, not "once a day" as `BACKGROUND_METERED` and the reason shown say.
-  Kilobytes each; either the worker keeps the pace or the words change. Test first.
 - **Left open by the 2026-12-08 red team of the IPv4-proof park:** a dual-stack server whose route to
   the coordinator publishes IPv6 stays parked (publishing its public IPv4 too would end that, a
   presence change); the outside-caller count never resets, so a forward that moves away later leaves

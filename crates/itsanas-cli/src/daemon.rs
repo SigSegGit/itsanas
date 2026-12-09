@@ -519,7 +519,6 @@ fn sync_loop(
         for said in steering.refresh(Control::read(&node.home), itsanas_discover::now_unix()) {
             println!("{said}");
         }
-        let interval = steering.interval(base);
         // Paused, nothing touches the folder or the store: edits made
         // meanwhile are found by the first scan after `resume`, and what peers
         // pushed waits in the vault, where it already is safe.
@@ -530,6 +529,8 @@ fn sync_loop(
         }
 
         let next = decide(node, &mut steering, scope, (last_round, last_full), base);
+        // After `decide`: "live" depends on application mode being in force.
+        let interval = steering.interval(base);
         let next = watch.gate(next, changed_here, last_full, interval);
         if next == Next::Light {
             light_round(node, shutdown, folder.as_ref(), scope);

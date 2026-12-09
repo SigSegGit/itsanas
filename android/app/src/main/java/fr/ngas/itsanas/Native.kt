@@ -142,6 +142,7 @@ object Native {
     external fun sync(metadataOnly: Boolean): String
 
     external fun plan(
+        home: String,
         metered: Boolean,
         charging: Boolean,
         batteryLow: Boolean,

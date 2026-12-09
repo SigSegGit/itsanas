@@ -496,8 +496,34 @@ backs up a program's data. Each session it asks its peer whether it runs in the
 mode too (`Request::AppMode`); the ones that do, and that are machines of the
 account or hold some of its data, are its privileged hosts: dialled right after
 the account's own machines in every round, and alone in a light round every
-minute and two seconds after a change. The others are dialled at the interval
-as before, so the cost of a minute stays between the machines that asked for it.
+minute (or the chosen interval, if shorter) and two seconds after a change. The
+others are dialled at the interval as before, so the cost of a minute stays
+between the machines that asked for it.
+
+### The round pace, chosen per machine
+
+Settings has one slider for how often this machine syncs, on every platform:
+auto, 1 day, 12 h, 6 h, 2 h, 1 h, 30 min, 15 min, 10 min, 5 min, 3 min, 2 min,
+1 min, and, in application mode only, 30 s and live. The steps are one table in
+Rust (`control::STEPS`), served to the page by `/api/state`; the choice goes
+into the machine's control file (`interval`, and `live 1`, which an older daemon
+skips), as `itsanas interval` writes it, which refuses 30 s and live outside
+application mode and says why. A minute is the floor without the mode, 30 s with
+it (`PLAIN_MIN`, `MIN_INTERVAL`). Live is a light round every 10 s (`APP_LIVE`)
+and a full round every 30 s while application mode is in force -- on, syncing in
+full, not paused -- and a minute otherwise
+(`live_lights_app_peers_every_ten_seconds`).
+
+The policy takes the choice as `Settings::every`: it sets the pace of a
+backgrounded phone and of a service on a free link, and never beats a guard: on
+a metered link the background stays once a day, on a low battery every two
+hours at least (`LOW_BATTERY`), and somebody watching is never slowed
+(`red_team_a_chosen_interval_never_beats_the_metered_once_a_day`,
+`red_team_a_chosen_interval_never_beats_a_low_battery`). Auto is a quarter of an
+hour in the background (`BACKGROUND_FREE`). A phone reads its control file into
+its plan (`the_phone_plan_reads_the_machine_s_interval`); its background job runs
+a round only when the pace says one is due, and a pace under fifteen minutes,
+below what `WorkManager` wakes, starts the foreground service.
 
 ### Where the account's machines are
 

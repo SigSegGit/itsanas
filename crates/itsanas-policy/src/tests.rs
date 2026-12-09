@@ -230,7 +230,7 @@ fn red_team_a_low_battery_slows_background_work_to_changes_and_never_stops_a_per
         Scope::Metadata,
         "below its floor a phone stopped instead of checking for changes"
     );
-    assert_eq!(background.every, Some(BACKGROUND_FREE));
+    assert_eq!(background.every, Some(LOW_BATTERY));
 
     let foreground = plan(
         at(Network::Unmetered, Power::Low, Attention::Foreground),
@@ -375,24 +375,28 @@ fn every_combination_produces_a_plan_with_a_reason() {
             for attention in Attention::ALL {
                 for content_on_metered in [false, true] {
                     for background in [false, true] {
-                        let plan = plan(
-                            at(network, power, attention),
-                            Settings {
-                                content_on_metered,
-                                background,
-                                ..Settings::default()
-                            },
-                        );
-                        assert!(
-                            !plan.because.is_empty(),
-                            "{network:?} {power:?} {attention:?} had no reason"
-                        );
-                        assert_eq!(
-                            plan.scope.connects(),
-                            plan.every.is_some(),
-                            "{network:?} {power:?} {attention:?}: a plan that connects needs \
-                             an interval, and one that does not must not have one"
-                        );
+                        for every in CHOICES {
+                            let plan = plan(
+                                at(network, power, attention),
+                                Settings {
+                                    content_on_metered,
+                                    background,
+                                    every,
+                                    ..Settings::default()
+                                },
+                            );
+                            assert!(
+                                !plan.because.is_empty(),
+                                "{network:?} {power:?} {attention:?} {every:?} had no reason"
+                            );
+                            assert_eq!(
+                                plan.scope.connects(),
+                                plan.every.is_some(),
+                                "{network:?} {power:?} {attention:?} {every:?}: a plan that \
+                                 connects needs an interval, and one that does not must not \
+                                 have one"
+                            );
+                        }
                     }
                 }
             }
@@ -426,4 +430,118 @@ fn a_day_of_metered_checking_is_not_measurable_on_a_data_plan() {
         bytes < 4 * 1024 * 1024,
         "{bytes} bytes a month of background checking on mobile data"
     );
+}
+
+/// Auto, the shortest step a person can choose without application mode, and
+/// the longest.
+const CHOICES: [Option<Duration>; 3] = [
+    None,
+    Some(Duration::from_secs(60)),
+    Some(Duration::from_secs(86_400)),
+];
+
+fn chosen(every: u64) -> Settings {
+    Settings {
+        every: Some(Duration::from_secs(every)),
+        ..Settings::default()
+    }
+}
+
+/// The slider's step is the pace of a backgrounded phone and of a service on
+/// a free link, both ways: shorter and longer than the policy's own, and the
+/// sentence says the choice set it.
+#[test]
+fn a_chosen_interval_sets_the_free_background_pace() {
+    for attention in [Attention::Background, Attention::Unattended] {
+        for every in [60, 600, 6 * 3600] {
+            let got = plan(
+                at(Network::Unmetered, Power::OnBattery, attention),
+                chosen(every),
+            );
+            assert_eq!(got.scope, Scope::Everything);
+            assert_eq!(
+                got.every,
+                Some(Duration::from_secs(every)),
+                "{attention:?}: the chosen {every} s was not the pace"
+            );
+            assert!(
+                got.because.contains("you chose"),
+                "{attention:?}: {}",
+                got.because
+            );
+        }
+        let auto = plan(
+            at(Network::Unmetered, Power::OnBattery, attention),
+            Settings::default(),
+        );
+        assert!(!auto.because.contains("you chose"), "{}", auto.because);
+    }
+    assert_eq!(BACKGROUND_FREE, Duration::from_secs(15 * 60));
+    let charging = hosting(
+        at(Network::Unmetered, Power::Charging, Attention::Background),
+        chosen(600),
+        HostFacts::default(),
+    );
+    assert_eq!(charging.every, Some(Duration::from_secs(600)));
+}
+
+/// On mobile data the background checks once a day whatever the slider says:
+/// a one-minute choice made on Wi-Fi must not become a radio woken every
+/// minute on a data plan. Sabotage: the metered rows take the choice.
+#[test]
+fn red_team_a_chosen_interval_never_beats_the_metered_once_a_day() {
+    for attention in [Attention::Background, Attention::Unattended] {
+        for content_on_metered in [false, true] {
+            for every in [60, 3600, 86_400] {
+                let settings = Settings {
+                    content_on_metered,
+                    ..chosen(every)
+                };
+                let got = plan(at(Network::Metered, Power::OnBattery, attention), settings);
+                assert_eq!(
+                    got.every,
+                    Some(BACKGROUND_METERED),
+                    "{attention:?} {content_on_metered}: a chosen {every} s beat once a day"
+                );
+                assert!(!got.because.contains("you chose"), "{}", got.because);
+            }
+        }
+    }
+}
+
+/// Below its floor, unwatched, a machine checks for changes every two hours at
+/// most often, whatever pace was chosen; a longer choice is kept. Sabotage:
+/// the low-battery row takes the choice.
+#[test]
+fn red_team_a_chosen_interval_never_beats_a_low_battery() {
+    for attention in [Attention::Background, Attention::Unattended] {
+        for every in [60, 900] {
+            let got = plan(at(Network::Unmetered, Power::Low, attention), chosen(every));
+            assert_eq!(got.scope, Scope::Metadata);
+            assert_eq!(
+                got.every,
+                Some(LOW_BATTERY),
+                "{attention:?}: a chosen {every} s beat a low battery"
+            );
+        }
+        let longer = plan(
+            at(Network::Unmetered, Power::Low, attention),
+            chosen(86_400),
+        );
+        assert_eq!(longer.every, Some(Duration::from_secs(86_400)));
+    }
+    assert_eq!(LOW_BATTERY, Duration::from_secs(2 * 3600));
+}
+
+/// Somebody looking at the application is never made to wait for a long
+/// choice: the slider is for when nobody watches.
+#[test]
+fn a_person_watching_is_not_slowed_by_a_long_choice() {
+    for network in [Network::Unmetered, Network::Metered] {
+        let got = plan(
+            at(network, Power::OnBattery, Attention::Foreground),
+            chosen(86_400),
+        );
+        assert_eq!(got.every, Some(WATCHING), "{network:?}");
+    }
 }

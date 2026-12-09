@@ -21,8 +21,11 @@ pub struct Features {
     pub background_choice: bool,
     /// The coordinator's address and the updates choice (the invitation stays).
     pub advanced: bool,
-    /// Pause and the interval: a phone runs on the policy's schedule.
+    /// Pause: a phone runs on the policy's schedule.
     pub sync_controls: bool,
+    /// The round-pace slider: this machine's interval, which a phone gives its
+    /// policy. An iPhone has no background to pace.
+    pub pace: bool,
     /// Move the vault, back up, a portable copy.
     pub disks: bool,
     /// Copy this account to a USB key.
@@ -63,6 +66,7 @@ impl Features {
         background_choice: true,
         advanced: true,
         sync_controls: true,
+        pace: true,
         disks: true,
         usb_key: true,
         another_account: true,
@@ -83,6 +87,7 @@ impl Features {
         background_choice: false,
         advanced: false,
         sync_controls: false,
+        pace: true,
         disks: false,
         usb_key: false,
         another_account: false,
@@ -101,6 +106,7 @@ impl Features {
     /// has no mobile-data policy because it has no background sync.
     pub const IPHONE: Self = Self {
         hosting: false,
+        pace: false,
         metered: false,
         phone_folders: false,
         biometric: false,
@@ -110,12 +116,13 @@ impl Features {
 
     /// Every feature, by the name the page uses.
     #[must_use]
-    pub const fn all(self) -> [(&'static str, bool); 15] {
+    pub const fn all(self) -> [(&'static str, bool); 16] {
         [
             ("folder", self.folder),
             ("background_choice", self.background_choice),
             ("advanced", self.advanced),
             ("sync_controls", self.sync_controls),
+            ("pace", self.pace),
             ("disks", self.disks),
             ("usb_key", self.usb_key),
             ("another_account", self.another_account),
@@ -250,9 +257,9 @@ mod tests {
         let phone = Features::PHONE.all();
         let desktop = Features::DESKTOP.all();
         for ((name, on_phone), (_, on_desktop)) in phone.into_iter().zip(desktop) {
-            // Every Android phone and computer lends space and checks for
-            // updates; only an iPhone cannot.
-            if matches!(name, "hosting" | "update_check") {
+            // Every Android phone and computer lends space, checks for
+            // updates and paces its rounds; only an iPhone cannot.
+            if matches!(name, "hosting" | "update_check" | "pace") {
                 assert!(on_phone && on_desktop, "{name}");
                 assert!(
                     Features::IPHONE.all().contains(&(name, false)),

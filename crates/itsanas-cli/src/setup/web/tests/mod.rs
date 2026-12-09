@@ -17,6 +17,7 @@ mod languages;
 mod layout;
 mod names;
 mod native_windows;
+mod pace;
 mod shell_features;
 mod trash_and_versions;
 mod usb_copy;

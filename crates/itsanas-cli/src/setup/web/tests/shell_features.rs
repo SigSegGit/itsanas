@@ -159,7 +159,6 @@ fn red_team_a_route_behind_a_missing_feature_refuses_whatever_the_page_hides() {
         ("POST", "/api/copy-to-key", "path=x"),
         ("POST", "/api/another", "name=other"),
         ("POST", "/api/control", "action=pause"),
-        ("POST", "/api/control", "action=interval&every=1h"),
     ] {
         let reply = page.api(method, path, body);
         assert_eq!(

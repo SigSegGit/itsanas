@@ -1,0 +1,37 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-cli",
+    "--lib",
+    "control::"
+  ],
+  "defences": {
+    "pace: a minute is the floor outside application mode": {
+      "file": "crates/itsanas-cli/src/control.rs",
+      "live": "        let floor = if self.app_mode() {\n            MIN_INTERVAL\n        } else {\n            PLAIN_MIN\n        };",
+      "dead": "        let floor = MIN_INTERVAL;"
+    },
+    "pace: 30 s is refused outside application mode": {
+      "file": "crates/itsanas-cli/src/control/durations.rs",
+      "live": "let floor = if app { MIN_INTERVAL } else { PLAIN_MIN };",
+      "dead": "let floor = if app { MIN_INTERVAL } else { MIN_INTERVAL };"
+    },
+    "pace: live is refused outside application mode": {
+      "file": "crates/itsanas-cli/src/control/durations.rs",
+      "live": "        Every::Live if !app => Err(needs_app_mode(\"live\")),\n",
+      "dead": ""
+    },
+    "pace: live only while application mode is in force": {
+      "file": "crates/itsanas-cli/src/control/schedule.rs",
+      "live": "self.current.every() == Every::Live && self.engaged && self.app_mode() && !self.paused()",
+      "dead": "self.current.every() == Every::Live && self.app_mode() && !self.paused()"
+    },
+    "pace: live lights its peers every ten seconds": {
+      "file": "crates/itsanas-cli/src/control/schedule.rs",
+      "live": "            APP_LIVE\n",
+      "dead": "            APP_LIVE * 6\n"
+    }
+  }
+}

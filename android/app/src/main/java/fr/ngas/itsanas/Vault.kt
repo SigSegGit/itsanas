@@ -153,10 +153,27 @@ object Vault {
         return due
     }
 
+    /**
+     * Whether a round is due at the policy's pace, counted from the last one this
+     * phone ran ([noteRound]). A minute early counts: the worker is woken every
+     * fifteen minutes or so, never on the second.
+     */
+    fun roundDue(context: Context, everySeconds: Long?): Boolean {
+        val every = everySeconds ?: return true
+        val last = hosting(context).getLong("lastRound", 0L)
+        return System.currentTimeMillis() - last >= every * 1000L - 60_000L
+    }
+
+    /** A round just ran, by the worker or by the service. */
+    fun noteRound(context: Context) {
+        hosting(context).edit().putLong("lastRound", System.currentTimeMillis()).apply()
+    }
+
     /** What the shared policy says to do now, and why, in one sentence. */
     suspend fun plan(context: Context, foreground: Boolean): Plan = withContext(Dispatchers.IO) {
         val json = JSONObject(
             Native.plan(
+                home(context).absolutePath,
                 metered(context),
                 charging(context),
                 batteryLow(context),

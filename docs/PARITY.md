@@ -38,7 +38,8 @@ the fingerprint); until the app does, `docs/HANDOVER.md` §8 says where it stand
 | Files kept here | ✅ | ✅ | ✅ | ✅ |
 | Ready · Final check · This page is closed | ✅ | ✅ | ✅ | ✅ |
 | Settings | ✅ | ✅ | ✅ | ✅ |
-| Syncing · `/api/control` (pause, interval, sync now) | ✅ | ✅ | ✅ | ⬜ a phone syncs on the policy's schedule and has its own Sync button; pause and the interval are hidden |
+| Syncing · `/api/control` (pause, sync now) | ✅ | ✅ | ✅ | ⬜ a phone syncs on the policy's schedule and has its own Sync button; pause is hidden |
+| The round-pace slider in Settings · `/api/control` `interval` (auto, 1 day to 1 min; 30 s and live with application mode) | ✅ | ✅ | ✅ | ✅ |
 | This machine | ✅ | ✅ | ✅ | ✅ |
 | Disks · `/api/disk` | ✅ | ✅ | ✅ | ⬜ a phone has one app-private store: no vault to move, no backup drive, no portable copy |
 | Copy this account to a USB key · `/api/keys` · `/api/copy-to-key` | ✅ | ✅ | ✅ | ⬜ a phone cannot write a program for another system onto a key |
@@ -66,6 +67,7 @@ the fingerprint); until the app does, `docs/HANDOVER.md` §8 says where it stand
 | `feature:background_choice` | ✅ | ✅ | ✅ | ⬜ the app's sync service always runs; there is no logon to choose at |
 | `feature:advanced` | ✅ | ✅ | ✅ | ⬜ a phone is built for one network and updates through the app, not the node |
 | `feature:sync_controls` | ✅ | ✅ | ✅ | ⬜ a phone syncs on the policy's schedule |
+| `feature:pace` | ✅ | ✅ | ✅ | ✅ |
 | `feature:disks` | ✅ | ✅ | ✅ | ⬜ a phone has one app-private store |
 | `feature:usb_key` | ✅ | ✅ | ✅ | ⬜ a phone cannot write a program for another system onto a key |
 | `feature:another_account` | ✅ | ✅ | ✅ | ⬜ a phone keeps one account |
@@ -102,7 +104,7 @@ app, or it is not done there.
 | `itsanas pause` | ✅ | ✅ | ✅ | ⬜ a phone syncs on the policy's schedule |
 | `itsanas resume` | ✅ | ✅ | ✅ | ⬜ a phone syncs on the policy's schedule |
 | `itsanas sync-now` | ✅ | ✅ | ✅ | ✅ |
-| `itsanas interval` | ✅ | ✅ | ✅ | ⬜ a phone syncs on the policy's schedule |
+| `itsanas interval` | ✅ | ✅ | ✅ | ⬜ terminal only: a phone sets its pace on the Settings slider |
 | `itsanas app` | ✅ | ✅ | ✅ | ⬜ a phone syncs on the policy's schedule, never every minute |
 | `itsanas whoami` | ✅ | ✅ | ✅ | ⬜ terminal only: the account's name is on the screen already |
 | `itsanas check-passphrase` | ✅ | ✅ | ✅ | ✅ |

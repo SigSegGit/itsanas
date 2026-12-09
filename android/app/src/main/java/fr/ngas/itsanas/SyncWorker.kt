@@ -12,7 +12,9 @@ import kotlinx.coroutines.delay
 /**
  * The background once the app is closed. The system gives it about ten minutes,
  * every fifteen or so: the policy decides what runs in them, the same one as
- * while the app is open. Nothing here reopens what the person closed.
+ * while the app is open, and at its pace: a round once a day on mobile data is
+ * once a day, not each time the system wakes this. Hosting is looked at every
+ * time. Nothing here reopens what the person closed.
  */
 class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
@@ -37,12 +39,15 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         runCatching { Native.trashList() }
         val plan = Vault.plan(context, foreground = false)
         if (!plan.connects) return Result.success()
-        if (plan.movesContent) runCatching { PhoneFolder.sync(context) }
-        if (Vault.hostTick(context).first) {
+        val hosting = Vault.hostTick(context).first
+        val due = Vault.roundDue(context, plan.everySeconds)
+        if (plan.movesContent && (hosting || due)) runCatching { PhoneFolder.sync(context) }
+        if (hosting) {
             delay(inputData.getLong(WINDOW_KEY, WINDOW_MS))
             if (!SyncService.running) runCatching { Native.hostStop() }
-        } else {
+        } else if (due) {
             runCatching { Account.syncNow(metadataOnly = !plan.movesContent) }
+            Vault.noteRound(context)
         }
         return Result.success()
     }

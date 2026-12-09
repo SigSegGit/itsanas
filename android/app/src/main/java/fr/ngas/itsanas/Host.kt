@@ -124,6 +124,9 @@ object Host {
                 "permission" -> Permissions.change(c, value)
                 "folder-line" -> PhoneFolder.setLine(c, value == "on")
                 "folder-stop" -> PhoneFolder.stop(c, value)
+                // Under fifteen minutes only the foreground service keeps the
+                // pace: WorkManager wakes nothing more often.
+                "pace" -> if (value == "live" || (value.toLongOrNull() ?: Long.MAX_VALUE) < 15 * 60) SyncService.start(c)
                 // Here, not on a screen: it must be done whatever is drawn.
                 "removed", "account_removed" -> PhoneFolder.forget(c)
             }

@@ -569,6 +569,22 @@ It then exchanges the signed log, which is kilobytes, and downloads no file
 contents at all. `--interval <seconds>` overrides the schedule when you want to
 decide yourself; the reason line still says what the policy would have chosen.
 
+A running machine's pace is also chosen with `itsanas interval` (or the slider
+under Settings → Syncing, the same on a phone): `auto`, or `1d` down to `1m`,
+and, in application mode only (`itsanas app on`), `30s` and `live`:
+
+```text
+$ itsanas interval 10m
+The daemon syncs every 10 min.
+$ itsanas interval live
+live needs application mode (`itsanas app on`): a round dials every machine the account knows, so outside it once a minute is the most a machine asks of the others
+```
+
+A chosen pace never beats the guards: on mobile data the background still
+checks once a day, and on a low battery every two hours at most. On a phone, a
+pace under fifteen minutes keeps a notification (Android's background jobs wake
+no more often), and Android stops it after about six hours a day.
+
 This is asked for rather than detected. Windows and macOS both expose whether a
 connection is metered, and reading it here would mean a platform crate for one
 flag — but guessing it from the interface type is how a sync tool ends up

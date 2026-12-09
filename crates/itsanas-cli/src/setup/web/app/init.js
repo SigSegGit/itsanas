@@ -9,9 +9,8 @@
     $('pause').addEventListener('click', function () { control({ action: 'pause', for: $('pause-for').value }); });
     $('resume').addEventListener('click', function () { control({ action: 'resume' }); });
     $('sync-now').addEventListener('click', function () { control({ action: 'sync-now' }); });
-    $('interval-save').addEventListener('click', function () {
-      if ($('interval').value) { control({ action: 'interval', every: $('interval').value }); }
-    });
+    $('st-pace-slider').addEventListener('input', showPaceValue);
+    $('st-pace-save').addEventListener('click', savePace);
     $('apply').addEventListener('click', apply);
     $('st-alert-fit').addEventListener('click', lowerToFit);
     $('signout').addEventListener('click', signOut);

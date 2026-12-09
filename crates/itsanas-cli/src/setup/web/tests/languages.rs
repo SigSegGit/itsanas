@@ -209,6 +209,19 @@ fn every_language_of_the_page_says_all_the_french_one_says() {
     }
 }
 
+/// The slider's words come from the server's table, through `t(step.words)`,
+/// which the scan of the script cannot see: each is checked here.
+#[test]
+fn every_pace_step_is_said_in_every_language() {
+    for lang in ["fr", "zh"] {
+        let keys: BTreeSet<String> = table_of(lang).into_iter().map(|(key, _)| key).collect();
+        for step in crate::control::STEPS {
+            let words = super::super::pace::words(step);
+            assert!(keys.contains(&words), "{lang} has no {words:?}");
+        }
+    }
+}
+
 #[test]
 fn every_text_of_the_page_has_a_french_translation() {
     let french = french_keys();

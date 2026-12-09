@@ -209,19 +209,11 @@
         <div class="field">
           <div class="controls"><button type="button" id="sync-now">Sync now</button></div>
         </div>
-        <div class="field" data-feature="sync_controls">
-          <label for="interval">Check for changes</label>
-          <div class="controls">
-            <select id="interval">
-              <option value="auto">automatically</option>
-              <option value="5m">every 5 minutes</option>
-              <option value="15m">every 15 minutes</option>
-              <option value="1h">every hour</option>
-              <option value="6h">every 6 hours</option>
-              <option value="1d">once a day</option>
-            </select>
-            <button type="button" id="interval-save">Save</button>
-          </div>
+        <div class="field" data-feature="pace">
+          <label for="st-pace-slider">Check for changes</label>
+          <div class="row slider"><input id="st-pace-slider" type="range" min="0" max="12" step="1" aria-describedby="st-pace-help"><output id="st-pace-value" for="st-pace-slider"></output></div>
+          <p class="help" id="st-pace-help">Below 15 min a phone keeps a notification, and Android stops it after about 6 hours a day. On mobile data the background checks once a day; on a low battery, every 2 hours at most.</p>
+          <div class="controls"><button type="button" id="st-pace-save">Save</button></div>
         </div>
       </section>
 

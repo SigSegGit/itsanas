@@ -28,6 +28,17 @@ pub use deletes::{
 };
 pub use round::{Versions, changes, sync_node};
 
+/// The round pace chosen for this machine on the Settings slider, from the
+/// control file of `home`, held at its floors: what a phone gives the policy as
+/// [`itsanas_policy::Settings::every`]. `None` is auto, and so is a file that
+/// cannot be read: the policy's own pace is the safe one.
+#[must_use]
+pub fn chosen_pace(home: &Path) -> Option<std::time::Duration> {
+    crate::control::Control::read(home)
+        .ok()
+        .and_then(|control| control.chosen())
+}
+
 #[must_use]
 pub fn passphrase_rule() -> String {
     serde_json::json!({

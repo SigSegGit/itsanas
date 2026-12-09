@@ -88,14 +88,14 @@ pub enum Attention {
     /// A service: the Pi in the cupboard, the VM on the Freebox, `itsanas
     /// daemon` under systemd. It looks like [`Attention::Background`] and is
     /// not, and conflating the two is how this crate would have given a
-    /// permanently-powered machine on ethernet a two-hour sync interval.
+    /// permanently-powered machine on ethernet a phone's background interval.
     ///
     /// That interval is not a considered choice about ethernet. It is the
     /// smallest number that survives Android's Doze and iOS's background
     /// budget. A machine subject to neither should not inherit it: in a
     /// household where the Pi is the always-on node, it is the difference
-    /// between an edit reaching the other laptop in five minutes and in two
-    /// hours.
+    /// between an edit reaching the other laptop in five minutes and in a
+    /// quarter of an hour, or two hours as it once was.
     ///
     /// What this does **not** buy is permission to spend money. On a metered
     /// connection an unattended service behaves exactly like a background app,
@@ -176,6 +176,12 @@ pub struct Settings {
 
     /// What [`Settings::metered_allowance`] is counted over.
     pub metered_period: Period,
+
+    /// The round pace the person chose on this machine's slider; `None` is
+    /// auto, the policy's own. A choice sets the pace on a free link and
+    /// charging hosting; it never beats a guard: a metered link stays once a
+    /// day, a low battery every [`LOW_BATTERY`] at least.
+    pub every: Option<Duration>,
 }
 
 impl Settings {
@@ -186,9 +192,10 @@ impl Settings {
         contribute: true,
         battery_floor_percent: 15,
         every_charging: SERVICE,
-        every_on_battery: BACKGROUND_FREE,
+        every_on_battery: HOSTING_ON_BATTERY,
         metered_allowance: 0,
         metered_period: Period::Month,
+        every: None,
     };
 }
 
@@ -353,7 +360,7 @@ pub fn hosting(conditions: Conditions, settings: Settings, facts: HostFacts) -> 
     match conditions.power {
         Power::Charging => HostPlan {
             work: HostWork::Everything,
-            every: Some(settings.every_charging),
+            every: Some(settings.every.unwrap_or(settings.every_charging)),
             because: "charging, on an unmetered connection",
         },
         Power::OnBattery => HostPlan {
@@ -419,12 +426,22 @@ pub struct Plan {
 /// is politeness towards the battery and the peers.
 pub const WATCHING: Duration = Duration::from_secs(30);
 
-/// How often to sync in the background on a connection that is free.
+/// How often to sync in the background on a connection that is free, unless
+/// the person chose otherwise ([`Settings::every`]).
 ///
-/// Two hours. Comfortably above the fifteen-minute floor every mobile platform
-/// imposes on periodic background work, and frequent enough that a laptop
-/// picking up a phone's edits finds them within a working morning.
-pub const BACKGROUND_FREE: Duration = Duration::from_secs(2 * 60 * 60);
+/// A quarter of an hour: the floor every mobile platform imposes on periodic
+/// background work, so the phone's job runs a round each time it is woken
+/// (Nicolas, 2026-12-09; it was two hours).
+pub const BACKGROUND_FREE: Duration = Duration::from_secs(15 * 60);
+
+/// How often a machine below its battery floor checks for changes, unwatched,
+/// whatever pace was chosen: the list costs kilobytes, the radio does not.
+pub const LOW_BATTERY: Duration = Duration::from_secs(2 * 60 * 60);
+
+/// How often a machine on battery above its reserve hosts
+/// ([`Settings::every_on_battery`]): two hours, the pace hosting had before
+/// [`BACKGROUND_FREE`] became a quarter of an hour.
+pub const HOSTING_ON_BATTERY: Duration = Duration::from_secs(2 * 60 * 60);
 
 /// How often to check the file list in the background on an expensive
 /// connection.
@@ -436,7 +453,7 @@ pub const BACKGROUND_METERED: Duration = Duration::from_secs(24 * 60 * 60);
 /// How often an unattended service syncs on a connection that is free.
 ///
 /// Five minutes. A machine that is plugged in and unrestricted has no reason to
-/// wait two hours, and the number is chosen so that somebody who edits a file
+/// wait as long as a backgrounded phone, and the number is chosen so that somebody who edits a file
 /// on the laptop finds it on the Pi before they have finished wondering whether
 /// it worked.
 ///
@@ -477,7 +494,11 @@ pub fn plan(conditions: Conditions, settings: Settings) -> Plan {
     if !watching && conditions.power == Power::Low {
         return Plan {
             scope: Scope::Metadata,
-            every: Some(BACKGROUND_FREE),
+            every: Some(
+                settings
+                    .every
+                    .map_or(LOW_BATTERY, |chosen| chosen.max(LOW_BATTERY)),
+            ),
             because: "battery is low — checking for changes only",
         };
     }
@@ -496,11 +517,20 @@ pub fn plan(conditions: Conditions, settings: Settings) -> Plan {
     let metered = conditions.network == Network::Metered;
     let content_allowed = !metered || settings.content_on_metered;
 
+    let chosen = settings.every;
+    // The person's pace on a free link; a guard's when it is slower.
+    let free = |own: Duration| chosen.unwrap_or(own);
+    let metered_pace = Some(chosen.map_or(BACKGROUND_METERED, |c| c.max(BACKGROUND_METERED)));
+    let watching_pace = Some(chosen.map_or(WATCHING, |c| c.min(WATCHING)));
+    let mine =
+        |own: &'static str, theirs: &'static str| if chosen.is_some() { theirs } else { own };
+
     match (watching, metered) {
-        // Watching, connection is free: as close to live as it gets.
+        // Watching, connection is free: as close to live as it gets, and no
+        // choice slows a person who is waiting.
         (true, false) => Plan {
             scope: Scope::Everything,
-            every: Some(WATCHING),
+            every: watching_pace,
             because: "open, on an unmetered connection",
         },
 
@@ -509,12 +539,12 @@ pub fn plan(conditions: Conditions, settings: Settings) -> Plan {
         // has said they do not mind, in which case they do not mind.
         (true, true) if !content_allowed => Plan {
             scope: Scope::Metadata,
-            every: Some(WATCHING),
+            every: watching_pace,
             because: "open, but this connection is metered — tap a file to download it",
         },
         (true, true) => Plan {
             scope: Scope::Everything,
-            every: Some(WATCHING),
+            every: watching_pace,
             because: "open, and you have allowed downloads over metered connections",
         },
 
@@ -523,8 +553,11 @@ pub fn plan(conditions: Conditions, settings: Settings) -> Plan {
         // reason to wait is politeness towards the peers.
         (false, false) if service => Plan {
             scope: Scope::Everything,
-            every: Some(SERVICE),
-            because: "running as a service on an unmetered connection",
+            every: Some(free(SERVICE)),
+            because: mine(
+                "running as a service on an unmetered connection",
+                "running as a service on an unmetered connection, at the pace you chose",
+            ),
         },
 
         // Background, connection is free. Charging is the moment to do the
@@ -532,25 +565,27 @@ pub fn plan(conditions: Conditions, settings: Settings) -> Plan {
         // never syncs unless plugged in, which is not what anybody wants.
         (false, false) => Plan {
             scope: Scope::Everything,
-            every: Some(BACKGROUND_FREE),
-            because: if conditions.power == Power::Charging {
-                "charging, on an unmetered connection"
-            } else {
-                "on an unmetered connection"
+            every: Some(free(BACKGROUND_FREE)),
+            because: match (conditions.power == Power::Charging, chosen.is_some()) {
+                (true, false) => "charging, on an unmetered connection",
+                (true, true) => "charging, on an unmetered connection, at the pace you chose",
+                (false, false) => "on an unmetered connection",
+                (false, true) => "on an unmetered connection, at the pace you chose",
             },
         },
 
-        // Background, connection costs money. Once a day, list only. This is
-        // the row that decides whether somebody trusts the application on their
-        // phone, so it is the most conservative one here.
+        // Background, connection costs money. Once a day, list only, whatever
+        // pace was chosen. This is the row that decides whether somebody
+        // trusts the application on their phone, so it is the most
+        // conservative one here.
         (false, true) if !content_allowed => Plan {
             scope: Scope::Metadata,
-            every: Some(BACKGROUND_METERED),
+            every: metered_pace,
             because: "metered connection — checking for changes only, once a day",
         },
         (false, true) => Plan {
             scope: Scope::Everything,
-            every: Some(BACKGROUND_METERED),
+            every: metered_pace,
             because: "metered connection, and you have allowed downloads over it",
         },
     }

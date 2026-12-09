@@ -67,10 +67,15 @@
       "live": "            $first.UseSystemPasswordChar = -not $show.Checked\n",
       "dead": ""
     },
-    "gate: pause and interval": {
+    "gate: pause": {
       "file": "crates/itsanas-cli/src/setup/web/routing.rs",
-      "live": "features.sync_controls || !timed,",
-      "dead": "true || !timed,"
+      "live": "Some(\"pause\" | \"resume\") => (features.sync_controls, \"pause for syncing\"),",
+      "dead": "Some(\"pause\" | \"resume\") => (true, \"pause for syncing\"),"
+    },
+    "gate: the pace slider": {
+      "file": "crates/itsanas-cli/src/setup/web/routing.rs",
+      "live": "Some(\"interval\") => (features.pace, \"schedule for syncing\"),",
+      "dead": "Some(\"interval\") => (true, \"schedule for syncing\"),"
     },
     "host: biometric on a computer": {
       "file": "crates/itsanas-cli/src/setup/web/settings_actions.rs",
