@@ -62,9 +62,10 @@ thief turns it off.
    system's last known fix with its own date, shown first by the asker. Below
    the battery floor and not charging, the last known fix only. A position
    written by hand stays; `Approximate` still rounds.
-5. **Seen by whoever holds the phone.** Each ask served shows a notification
-   on the asked machine naming the asking one, for as long as the switch is
-   on. It is what keeps the switch from being a quiet tracker.
+5. **Who may ask** (Nicolas, 2026-12-09). Only a machine of the same
+   account, proved by its key, behind the account's passphrase: that is the
+   protection. A notice on the asked machine naming the asker is an option of
+   that machine, off by default, not a condition of answering.
 6. **Versioning.** The ask needs its own encoding (a peer at 14 must not choke
    on it): read first what `take_places` does with a row it cannot open, then
    either a separate list in a new protocol 15 request or a row variant

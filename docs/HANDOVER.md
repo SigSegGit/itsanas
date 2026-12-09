@@ -593,7 +593,7 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
     [LOCATE-ON-DEMAND.md](LOCATE-ON-DEMAND.md), Rodin consulted on it the same day). An ask signed
     by the asking machine travels in the `Places` exchange, held by the machines that are on, 24 h at
     most; a machine whose "answer" switch is on (off by default) reads its position at once when its
-    next round meets the ask, says it, and shows who asked. **First:** what a peer at 14 does with a
+    next round meets the ask and says it; a notice naming the asker is an option, off by default (Nicolas). **First:** what a peer at 14 does with a
     row it cannot open (`take_places`), which decides the encoding; then the switch, the ask, the
     Android reading past `SPACING`, the notification. **Then:** measure the delay on the phone in
     deep Doze (`dumpsys deviceidle force-idle`) before any direct ask to a parked machine.
