@@ -26,13 +26,20 @@ default, set only on that machine.
   data does not host by default (`metered_allowance = 0`); its background job
   still runs a metadata round, positions included, on every pass.
 
-## Why build it
+## Why build it (Nicolas, 2026-12-09)
 
-Google's Find My Device does more on most Android phones (a real push, and
-other phones' radios when this one is offline). The case it leaves is a phone
-without Google services, such as the Huawei of §8 19, and an account that
-wants one view of its machines. It finds a phone **mislaid**, not stolen: a
-thief turns it off.
+**Where is my data**, the question at the heart of a peer-to-peer network of
+NAS, not only "where is my phone". Any machine of the account that knows its
+position answers: a phone, a computer, and the portable copy on a USB drive
+wherever it was plugged in (it says the position of the computer it runs on).
+A mislaid phone is one case; a drive left in another office is another. A
+thief who turns a machine off is out of reach, as with any such service.
+
+Later, the same view for the chunks: which machine of the account holds what
+(`itsanas holdings`, §8 25) placed on the map, so a professional can show
+where their data is. The hosts of other members are not the account's
+machines: their position is theirs, and a map of them would need their own
+consent and a coarser grain (country or region), a decision of its own.
 
 ## The plan (after Rodin, 2026-12-09)
 
@@ -40,7 +47,7 @@ thief turns it off.
    false, its line in the file, a checkbox in Settings → Where my machines are,
    usable only when "Say where this machine is" is not Off. Nothing received
    from another machine changes it. Offered where the system gives a position:
-   Android and Windows. Its help says what it needs: the passphrase remembered
+   Android, Windows, and a portable copy on Windows. Its help says what it needs: the passphrase remembered
    (a phone restarted without it no longer answers) and a machine of the
    account that is on.
 2. **The ask travels like a position.** `itsanas locate ask MACHINE` and an

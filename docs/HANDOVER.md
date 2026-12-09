@@ -589,7 +589,7 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
 7. 🟨 **Availability-aware placement** (built 2026-10-19; text archived 2026-12-09). Left: (a) a week
    of `measured` on the fleet (row P) before it becomes the default in `config.rs`.
 
-27. ⬜ **Ask a machine where it is, now** (asked by Nicolas, 2026-12-09; plan in
+27. ⬜ **Ask a machine where it is, now: where is my data** (Nicolas, 2026-12-09; plan in
     [LOCATE-ON-DEMAND.md](LOCATE-ON-DEMAND.md), Rodin consulted on it the same day). An ask signed
     by the asking machine travels in the `Places` exchange, held by the machines that are on, 24 h at
     most; a machine whose "answer" switch is on (off by default) reads its position at once when its
