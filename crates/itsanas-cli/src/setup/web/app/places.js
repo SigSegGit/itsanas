@@ -36,7 +36,26 @@
     if (!machine.here && machine.seen) {
       words.push(t('last heard from {when}').replace('{when}', new Date(machine.seen * 1000).toLocaleString()));
     }
+    if (machine.asked) {
+      words.push(t('asked {when}: it answers at its next round, if it allows it').replace('{when}', new Date(machine.asked * 1000).toLocaleString()));
+    }
     return words.join(' \u00b7 ');
+  }
+  // Another machine of the account is asked where it is now: it answers at
+  // its next round, if its own switch allows it.
+  function askButton(machine) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = t('Ask where it is now');
+    button.addEventListener('click', async function () {
+      const line = $('st-places-said');
+      button.disabled = true;
+      let reply;
+      try { reply = await api('POST', '/api/places/ask', { device: machine.id }); } catch (e) { button.disabled = false; line.textContent = said(e.message); return; }
+      showPlaces(reply);
+      line.textContent = t('Asked. It answers at its next round that meets this ask, if it allows it: the ask holds 24 hours.');
+    });
+    return button;
   }
   // What the phone's system allows, as its app last said: refused, a part of
   // the app stops and the rest goes on. Each says what stops and opens the
@@ -88,6 +107,8 @@
     showRoute(reply.route);
     $('st-places-choice').value = reply.choice;
     $('st-places-hand').hidden = reply.choice === 'off';
+    $('st-places-answer').checked = Boolean(reply.answer);
+    $('st-places-answer').disabled = reply.choice === 'off';
     const list = $('st-places');
     list.textContent = '';
     let typed = false;
@@ -97,6 +118,7 @@
       label.textContent = placeWords(machine);
       item.appendChild(label);
       if (machine.place) { item.append(' · ', wayLink(machine.place)); }
+      if (!machine.here) { item.append(' ', askButton(machine)); }
       if (machine.here && machine.place) { typed = machine.place.typed; }
       list.appendChild(item);
     });

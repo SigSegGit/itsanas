@@ -17,6 +17,22 @@ pub(super) fn places(ctx: &Context) -> Response {
     node_call(ctx, |node| Ok(locating::list(node)?.to_string()))
 }
 
+/// Ask `device`, another live machine of this account, where it is now: the
+/// list comes back with the ask pending beside it.
+pub(super) fn places_ask(ctx: &Context, request: &Request) -> Response {
+    let form = match json::parse_form(&request.body) {
+        Ok(form) => form,
+        Err(why) => return Response::refuse(400, &why),
+    };
+    let Some(device) = field(&form, "device").map(str::to_owned) else {
+        return Response::refuse(400, "which machine to ask");
+    };
+    node_call(ctx, |node| {
+        locating::ask::ask(node, &device).map_err(|why| Failure::Usage(why.to_string()))?;
+        Ok(locating::list(node)?.to_string())
+    })
+}
+
 /// `choice` (`off`, `approximate`, `exact`), then a position written by hand
 /// (`lat`, `lon`) or `by=system`, which takes it back, `trouble` in the answer
 /// says why the system gives no position.
@@ -36,6 +52,12 @@ pub(super) fn places_save(ctx: &Context, request: &Request) -> Response {
         _ => return Response::refuse(400, "a latitude and a longitude, in degrees"),
     };
     let back = field(&form, "by") == Some("system");
+    let answer = match field(&form, "answer") {
+        None => None,
+        Some("on") => Some(true),
+        Some("off") => Some(false),
+        Some(_) => return Response::refuse(400, "answer is on or off"),
+    };
     let mut waits = false;
     let mut response = node_call(ctx, |node| {
         if let Some(choice) = choice.flatten()
@@ -47,6 +69,9 @@ pub(super) fn places_save(ctx: &Context, request: &Request) -> Response {
             locating::write(node, lat, lon).map_err(|why| Failure::Usage(why.to_string()))?;
         } else if back {
             node.place_typed(None)?;
+        }
+        if let Some(on) = answer {
+            locating::ask::answer(node, on).map_err(|why| Failure::Usage(why.to_string()))?;
         }
         waits = locating::wants_reading(node).map_err(|why| Failure::Usage(why.to_string()))?;
         Ok(locating::list(node)?.to_string())

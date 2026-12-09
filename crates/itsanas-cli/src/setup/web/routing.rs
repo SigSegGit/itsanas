@@ -24,7 +24,7 @@ use super::{
     http::{self, Request, Response},
     json::{self, field, object, quote},
     lock, node_call, ok_json,
-    places::{places, places_save},
+    places::{places, places_ask, places_save},
     preferences::{choose_language, choose_theme, index_html},
     settings_actions::{
         autostart_change, autostart_json, copies_save, copies_values, disk_job, files_change,
@@ -151,6 +151,7 @@ pub(super) fn api(ctx: &Arc<Context>, request: &Request) -> Response {
         ("POST", "/api/copies") if ctx.mode == Mode::Settings => copies_save(ctx, request),
         ("GET", "/api/places") if ctx.mode == Mode::Settings => places(ctx),
         ("POST", "/api/places") if ctx.mode == Mode::Settings => places_save(ctx, request),
+        ("POST", "/api/places/ask") if ctx.mode == Mode::Settings => places_ask(ctx, request),
         ("GET", "/api/holdings") if ctx.mode == Mode::Settings => holdings_view(ctx),
         ("GET", "/api/duplicates") if ctx.mode == Mode::Settings => duplicates_view(ctx),
         ("POST", "/api/signout") if ctx.mode == Mode::Settings => sign_out(ctx),

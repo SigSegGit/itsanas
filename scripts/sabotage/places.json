@@ -41,7 +41,7 @@
     },
     "off is the choice as it is now": {
       "file": "crates/itsanas-node/src/places.rs",
-      "live": "        // The choice as it is now: one turned off in the file by hand, or\n        // whose erasing was cut short, gives no position.\n        self.say_place(|before| before)?;\n",
+      "live": "        // The choice as it is now: one turned off in the file by hand, or\n        // whose erasing was cut short, gives no position.\n        self.say_place(false, |before| before)?;\n",
       "dead": ""
     },
     "a withdrawn machine is shown no more": {

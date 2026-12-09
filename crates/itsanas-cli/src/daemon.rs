@@ -516,9 +516,7 @@ fn sync_loop(
     let mut seen = Seen::default();
 
     while goes_on(node, folder.as_ref(), shutdown, &mut last_full) {
-        for said in steering.refresh(Control::read(&node.home), itsanas_discover::now_unix()) {
-            println!("{said}");
-        }
+        steer(node, &mut steering);
         // Paused, nothing touches the folder or the store: edits made
         // meanwhile are found by the first scan after `resume`, and what peers
         // pushed waits in the vault, where it already is safe.
@@ -609,6 +607,17 @@ fn sync_loop(
         wait_for_work(folder.as_ref(), next_sync, shutdown);
         between_rounds(node, shutdown);
         stop_if_the_vault_came_or_went(node, shutdown);
+    }
+}
+
+/// Read the control file and say what changed; asked where it is by another
+/// machine of the account, read now, and the answer leaves in a round now.
+fn steer(node: &Node, steering: &mut Steering) {
+    for said in steering.refresh(Control::read(&node.home), itsanas_discover::now_unix()) {
+        println!("{said}");
+    }
+    if crate::locating::ask::answer_asked(node) {
+        steering.round_soon();
     }
 }
 

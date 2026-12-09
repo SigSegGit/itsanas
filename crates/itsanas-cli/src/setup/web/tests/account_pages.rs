@@ -691,3 +691,62 @@ fn the_page_lists_the_duplicates_with_the_space_they_take() {
     assert_eq!(shown["groups"].as_array().map(Vec::len), Some(1), "{shown}");
     assert_eq!(shown["notTaken"][0]["origin"], "forwarded", "{shown}");
 }
+
+/// "Ask where it is now" asks another machine of the account and the list
+/// says the ask waits beside it; this machine, a stranger and no machine are
+/// refused. The answer switch needs a position given first. Sabotage: leave
+/// the ask route out of the Settings page.
+#[test]
+fn the_ask_button_asks_another_machine_and_the_list_says_it_waits() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let home = dir.path().join("node");
+    let (node, phrase) = itsanas_node::Node::create(&home, PASSPHRASE, "camille").expect("create");
+    let phone =
+        itsanas_node::Node::restore(&dir.path().join("phone"), PASSPHRASE, "camille", &phrase.0)
+            .expect("restore");
+    let now = itsanas_discover::now_unix();
+    node.admit_roster(&[phone.claim_bytes(now)]).expect("admit");
+    let mine = node.store.device_id().to_string();
+    let heard = Heard::default();
+    let page = phone_page(&home, dir.path(), node, &heard);
+    let asked = page.api(
+        "POST",
+        "/api/places/ask",
+        &format!("device={}", phone.store.device_id().short()),
+    );
+    assert_eq!(asked.status, 200, "{}", asked.body);
+    let shown: serde_json::Value = serde_json::from_str(&asked.body).expect("the list is JSON");
+    let theirs = shown["machines"]
+        .as_array()
+        .expect("machines")
+        .iter()
+        .find(|m| m["id"] == phone.store.device_id().to_string())
+        .expect("the phone listed");
+    assert!(
+        theirs["asked"].as_u64().is_some(),
+        "no ask pending: {theirs}"
+    );
+    assert_eq!(shown["answer"], false);
+    for wrong in [
+        format!("device={mine}"),
+        format!("device={}", "ab".repeat(32)),
+        String::new(),
+    ] {
+        let said = page.api("POST", "/api/places/ask", &wrong);
+        assert!(
+            said.status == 400 || said.status == 409,
+            "{wrong}: {}",
+            said.status
+        );
+    }
+    assert_eq!(
+        page.api("POST", "/api/places", "answer=on").status,
+        409,
+        "on while off"
+    );
+    page.api("POST", "/api/places", "choice=approximate");
+    let on: serde_json::Value =
+        serde_json::from_str(&page.api("POST", "/api/places", "answer=on").body).expect("JSON");
+    assert_eq!(on["answer"], true);
+    assert_eq!(page.api("POST", "/api/places", "answer=maybe").status, 400);
+}

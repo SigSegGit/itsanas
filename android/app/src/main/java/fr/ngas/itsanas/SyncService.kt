@@ -155,6 +155,7 @@ class SyncService : Service() {
             } else {
                 null
             }
+            Whereabouts.takeOwed() // this round carries what hostTick read
             val line = try {
                 val report = Account.syncNow(metadataOnly = !plan.movesContent)
                 Vault.noteRound(this)
@@ -186,6 +187,15 @@ class SyncService : Service() {
                 false
             }
             if (hosting) return
+            // Asked where it is: the answer just read leaves now, not at the
+            // end of the pace.
+            if (Whereabouts.takeOwed()) {
+                try {
+                    Account.syncNow(metadataOnly = true)
+                } catch (error: Throwable) {
+                    if (error is CancellationException) throw error
+                }
+            }
         }
     }
 

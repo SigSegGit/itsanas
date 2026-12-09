@@ -57,6 +57,7 @@ mod page;
 #[cfg(test)]
 mod tests;
 mod update;
+mod whereabouts;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -309,44 +310,6 @@ pub extern "system" fn Java_fr_ngas_itsanas_Native_hostTick(
             "periodSeconds": settings.metered_period.seconds(),
         })
         .to_string())
-    })
-}
-
-/// Whether the phone is worth asking where it is: the choice is on here, and
-/// the last position is old enough.
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_fr_ngas_itsanas_Native_placeDue(
-    _env: JNIEnv,
-    _class: JClass,
-) -> jboolean {
-    let due = std::panic::catch_unwind(|| {
-        with_node(|node| Ok(node.place_due(itsanas_discover::now_unix()))).unwrap_or(false)
-    });
-    u8::from(due.unwrap_or(false))
-}
-
-/// The phone's system says it was at this point, `at` in unix seconds.
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_fr_ngas_itsanas_Native_placeRead(
-    mut env: JNIEnv,
-    _class: JClass,
-    latitude: jni::sys::jdouble,
-    longitude: jni::sys::jdouble,
-    accuracy: jni::sys::jdouble,
-    at: jni::sys::jlong,
-) -> jstring {
-    answer(&mut env, move || {
-        let place = itsanas_node::places::Place::at(
-            latitude,
-            longitude,
-            accuracy,
-            u64::try_from(at).unwrap_or(0),
-        );
-        let told = with_node(|node| match place {
-            Some(place) => Ok(node.place_read(place, itsanas_discover::now_unix())?),
-            None => Ok(false),
-        })?;
-        Ok(told.to_string())
     })
 }
 

@@ -48,6 +48,7 @@
       $('st-permission-' + name + '-go').addEventListener('click', function () { folderSetting('permission', name); });
     });
     $('st-places-auto').addEventListener('click', function () { places({ by: 'system' }); });
+    $('st-places-answer').addEventListener('change', function () { places({ answer: $('st-places-answer').checked ? 'on' : 'off' }); });
     document.querySelectorAll('input[name="disk-use"]').forEach(function (box) {
       box.addEventListener('change', function () { diskUse(box.value); });
     });

@@ -557,6 +557,22 @@ under `approximate`.
   that is written beside it, and nothing opens it but a tap.
 - **What it decides.** Nothing. Placement reads the declared bands of time
   zones, never a position.
+- **Asked where it is, now** (`itsanas_node::places::asks`). A machine of the
+  account asks another where it is: the ask is a row of its own, signed by the
+  asker and sealed with the same key under another purpose, exchanged in the
+  same `Places` list after the positions. A machine of the version before
+  cannot open it and skips it, as it skips any row it cannot open, so the
+  protocol stays at 14. It is held and passed on only between two live
+  machines of the account, about a third: one ask per asked machine, the
+  newest kept, for 24 hours, and gone wherever a row of the asked machine
+  newer than the asker knew arrives. The asked machine answers only if a
+  person turned on `answer_locate` on it and its position is not off; nothing
+  received turns it on. Its answer is a new row read past the quarter of an
+  hour once (a position written by hand is said again as it is), and a round
+  carries it at once: the daemon's next round on Windows, one more round of
+  metadata on Android, whose background job hears the account at every pass
+  while it answers. An asker that did not know the asked machine's last row
+  sees its ask closed by that row: the newest position, not a new reading.
 
 ### Replication now, erasure coding later
 

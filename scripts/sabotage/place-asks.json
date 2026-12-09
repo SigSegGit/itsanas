@@ -1,0 +1,87 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-node",
+    "-p",
+    "itsanas-cli",
+    "-p",
+    "itsanas-android",
+    "--lib",
+    "--",
+    "places::",
+    "locating::",
+    "whereabouts::",
+    "an_answer_to_an_ask",
+    "the_ask_button",
+    "answering_where"
+  ],
+  "defences": {
+    "an ask comes from a live machine of the account": {
+      "file": "crates/itsanas-node/src/places/asks.rs",
+      "live": "Ok(ask.asker != ask.asked && self.places_of(&ask.asker)? && self.places_of(&ask.asked)?)",
+      "dead": "Ok(ask.asker != ask.asked && self.places_of(&ask.asked)?)"
+    },
+    "the switch off answers nothing": {
+      "file": "crates/itsanas-node/src/places/asks.rs",
+      "live": "if !self.config.answer_locate || self.config.locate == Locate::Off {",
+      "dead": "if self.config.locate == Locate::Off {"
+    },
+    "an asked reading skips SPACING": {
+      "file": "crates/itsanas-node/src/places.rs",
+      "live": "let spacing = if asked.is_some() { 0 } else { SPACING };",
+      "dead": "let spacing = if asked.is_some() { SPACING } else { SPACING };"
+    },
+    "an asked reading of the same point is written": {
+      "file": "crates/itsanas-node/src/places.rs",
+      "live": "if place == before && !force {",
+      "dead": "if place == before {"
+    },
+    "a written position answers as it is": {
+      "file": "crates/itsanas-node/src/places/asks.rs",
+      "live": "        if typed {\n            self.say_place(true, |before| before)?;",
+      "dead": "        if typed && false {\n            self.say_place(true, |before| before)?;"
+    },
+    "an ask expires": {
+      "file": "crates/itsanas-node/src/places/asks.rs",
+      "live": "self.made_unix.min(now).saturating_add(ASK_LIFE) > now",
+      "dead": "self.made_unix.min(now).saturating_add(ASK_LIFE) > 0"
+    },
+    "a newer position closes an ask": {
+      "file": "crates/itsanas-node/src/places/asks.rs",
+      "live": ".is_none_or(|(row, _)| row.seq <= self.after_seq)",
+      "dead": ".is_none_or(|(row, _)| row.seq > 0 || row.seq <= self.after_seq)"
+    },
+    "a row that does not open is skipped, not refused": {
+      "file": "crates/itsanas-node/src/places.rs",
+      "live": "            let Some(row) = self.open_place(sealed) else {\n                continue;\n            };",
+      "dead": "            let Some(row) = self.open_place(sealed) else {\n                return Err(NodeError::Usage(\"a row that does not open\".to_owned()));\n            };"
+    },
+    "the answer switch is written down": {
+      "file": "crates/itsanas-node/src/config/copies.rs",
+      "live": "out.push_str(\"answer_locate = on\\n\");",
+      "dead": "out.push_str(\"\");"
+    },
+    "an answer calls a round at once": {
+      "file": "crates/itsanas-cli/src/control/schedule.rs",
+      "live": "    pub fn round_soon(&mut self) {\n        self.lifted = true;",
+      "dead": "    pub fn round_soon(&mut self) {\n        self.lifted |= false;"
+    },
+    "the page has the ask route": {
+      "file": "crates/itsanas-cli/src/setup/web/routing.rs",
+      "live": "(\"POST\", \"/api/places/ask\") if ctx.mode == Mode::Settings =>",
+      "dead": "(\"POST\", \"/api/places/ask\") if ctx.mode == Mode::Setup =>"
+    },
+    "the command asks only a machine of the account": {
+      "file": "crates/itsanas-cli/src/locating/ask.rs",
+      "live": "if !node.place_ask(&asked, itsanas_discover::now_unix())? {",
+      "dead": "if !node.place_ask(&asked, itsanas_discover::now_unix())? && asked == me {"
+    },
+    "the phone listens only when it answers": {
+      "file": "crates/itsanas-android/src/whereabouts.rs",
+      "live": "config.answer_locate && config.locate != itsanas_node::config::Locate::Off",
+      "dead": "config.answer_locate"
+    }
+  }
+}

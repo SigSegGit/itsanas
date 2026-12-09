@@ -24,6 +24,11 @@
 //! A position arrives when two machines of the account meet. A machine that
 //! went silent keeps the last one it gave, shown with its age. A withdrawn
 //! machine is shown no more, and keeps what it knew before it was withdrawn.
+//!
+//! # Asked where it is
+//!
+//! Another machine of the account may ask this one where it is now
+//! ([`asks`]); it answers only if a person allowed it here.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -36,6 +41,10 @@ use serde::{Deserialize, Serialize};
 use crate::config::Locate;
 use crate::error::{NodeError, Result};
 use crate::node::Node;
+
+pub mod asks;
+
+pub use asks::{ASK_LIFE, ASKS_FILE, Pending};
 
 /// In a node's home, the sealed rows.
 pub const FILE: &str = "places";
@@ -201,16 +210,22 @@ impl Node {
     /// set back holds nothing up: either would freeze the position for as long
     /// as it was ahead.
     ///
+    /// Asked where it is ([`Node::place_asked`]), it reads past [`SPACING`]
+    /// once and writes a newer row even for the same point, a position a
+    /// person wrote included: that row is the answer, and closes the ask.
+    ///
     /// # Errors
     ///
     /// If the file cannot be read or written.
     pub fn place_read(&self, place: Place, now: u64) -> Result<bool> {
         let fixed_unix = place.fixed_unix.min(now);
-        self.say_place(|before| match before {
+        let asked = self.unanswered(now)?;
+        let spacing = if asked.is_some() { 0 } else { SPACING };
+        let told = self.say_place(asked.is_some(), |before| match before {
             Some(had)
                 if had.typed
                     || (had.fixed_unix <= now
-                        && fixed_unix < had.fixed_unix.saturating_add(SPACING)) =>
+                        && fixed_unix < had.fixed_unix.saturating_add(spacing)) =>
             {
                 before
             }
@@ -219,7 +234,11 @@ impl Node {
                 fixed_unix,
                 ..place
             }),
-        })
+        })?;
+        if let Some(ask) = asked {
+            self.ask_served(ask, now)?;
+        }
+        Ok(told)
     }
 
     /// A person wrote where this machine is, or (`None`) takes it back for
@@ -229,7 +248,7 @@ impl Node {
     ///
     /// If the file cannot be read or written.
     pub fn place_typed(&self, place: Option<Place>) -> Result<bool> {
-        self.say_place(|_| {
+        self.say_place(false, |_| {
             place.map(|place| Place {
                 typed: true,
                 ..place
@@ -249,16 +268,21 @@ impl Node {
         self.save_config()?;
         // A rounded position stays rounded: the next reading is taken at once
         // rather than after `SPACING`.
-        self.say_place(|before| before.filter(|place| place.typed || !finer))?;
+        self.say_place(false, |before| before.filter(|place| place.typed || !finer))?;
         Ok(())
     }
 
     /// Whether the system is worth asking where this machine is at `now`: the
-    /// choice is on, nobody wrote the position, and the last is `SPACING` old.
+    /// choice is on, and another machine asked where it is
+    /// ([`Node::place_asked`]) or nobody wrote the position and the last is
+    /// `SPACING` old.
     #[must_use]
     pub fn place_due(&self, now: u64) -> bool {
         if self.config.locate == Locate::Off {
             return false;
+        }
+        if self.place_asked(now) {
+            return true;
         }
         let me = self.store.device_id();
         self.places()
@@ -273,15 +297,20 @@ impl Node {
     }
 
     /// Replace this machine's own row by what `next` makes of its position,
-    /// under the choice made here, if that says anything new.
-    fn say_place(&self, next: impl FnOnce(Option<Place>) -> Option<Place>) -> Result<bool> {
+    /// under the choice made here, if that says anything new or (`force`)
+    /// to answer an ask.
+    fn say_place(
+        &self,
+        force: bool,
+        next: impl FnOnce(Option<Place>) -> Option<Place>,
+    ) -> Result<bool> {
         let _one = WRITING.lock().unwrap_or_else(PoisonError::into_inner);
         let mut known = self.known_places()?;
         let me = self.store.device_id();
         let had = known.get(&me).map(|(row, _)| *row);
         let before = had.and_then(|row| row.place);
         let place = next(before).and_then(|place| place.under(self.config.locate));
-        if place == before {
+        if place == before && !force {
             return Ok(false);
         }
         let row = Row {
@@ -295,7 +324,8 @@ impl Node {
         Ok(true)
     }
 
-    /// The rows to give a machine of the account.
+    /// The rows to give a machine of the account: the positions, then the
+    /// asks that hold, [`MAX_RELAYED_ROWS`] in all.
     ///
     /// # Errors
     ///
@@ -303,29 +333,45 @@ impl Node {
     pub fn place_rows(&self) -> Result<Vec<Vec<u8>>> {
         // The choice as it is now: one turned off in the file by hand, or
         // whose erasing was cut short, gives no position.
-        self.say_place(|before| before)?;
-        let _one = WRITING.lock().unwrap_or_else(PoisonError::into_inner);
-        Ok(self
-            .known_places()?
-            .into_values()
-            .map(|(_, sealed)| sealed)
-            .collect())
+        self.say_place(false, |before| before)?;
+        let mut rows: Vec<Vec<u8>> = {
+            let _one = WRITING.lock().unwrap_or_else(PoisonError::into_inner);
+            self.known_places()?
+                .into_values()
+                .map(|(_, sealed)| sealed)
+                .take(MAX_RELAYED_ROWS)
+                .collect()
+        };
+        let room = MAX_RELAYED_ROWS.saturating_sub(rows.len());
+        rows.extend(self.ask_rows(room, itsanas_discover::now_unix())?);
+        Ok(rows)
     }
 
     /// Take in what another machine of the account knows. A row that does not
     /// open with the account's key, is not signed by the machine it speaks
     /// of, speaks of a machine that is not a live one of the account, or is
-    /// no newer than the one known, changes nothing.
+    /// no newer than the one known, changes nothing. The asks among them are
+    /// taken after the positions ([`asks`]), and one for this machine with a
+    /// position a person wrote is answered at once.
     ///
     /// # Errors
     ///
     /// If the file or the roster cannot be read or written.
     pub fn take_places(&self, rows: &[Vec<u8>]) -> Result<()> {
+        let rows = &rows[..rows.len().min(MAX_RELAYED_ROWS)];
+        let now = itsanas_discover::now_unix();
+        self.take_rows(rows)?;
+        self.take_asks(rows, now)?;
+        self.answer_typed(now)
+    }
+
+    /// The positions among `rows`.
+    fn take_rows(&self, rows: &[Vec<u8>]) -> Result<()> {
         let _one = WRITING.lock().unwrap_or_else(PoisonError::into_inner);
         let mut known = self.known_places()?;
         let me = self.store.device_id();
         let mut changed = false;
-        for sealed in rows.iter().take(MAX_RELAYED_ROWS) {
+        for sealed in rows {
             let Some(row) = self.open_place(sealed) else {
                 continue;
             };

@@ -2,8 +2,7 @@
 
 Asked by Nicolas on 2026-12-09. A lost phone with battery left and a data
 allowance should be found on demand, not by hoping it said where it was
-recently. **Nothing on this page is built yet** unless a line says ✅ with
-its test.
+recently. A line marked ✅ is built, and names its test; the rest is not.
 
 ## The case
 
@@ -79,6 +78,44 @@ consent and a coarser grain (country or region), a decision of its own.
    skipped by older peers.
 7. **A direct ask to a machine that hosts** (parked on a relay) waits until
    the delay of 3 is measured on a real phone in deep Doze.
+
+## What is built (2026-12-09)
+
+- ✅ **The switch.** `answer_locate`, off by default, written only when on;
+  `itsanas locate answer on|off`, refused while the position is off; a
+  checkbox in Settings → Where my machines are, disabled while it is Off
+  (`answering_where_this_machine_is_is_off_until_chosen_and_kept`,
+  `the_ask_button_asks_another_machine_and_the_list_says_it_waits`).
+- ✅ **The ask.** A row of its own (`places/asks.rs`: asker, asked, the `seq`
+  the asker knew, when), signed under `itsanas v1 machine place ask`, sealed
+  with the places key under `machine-place-ask`, kept in `<home>/place-asks`,
+  sent after the positions in the same `Places` list within its 256 rows.
+  `itsanas locate ask MACHINE` and "Ask where it is now" (`POST
+  /api/places/ask`), the ask shown pending in the list
+  (`red_team_a_strangers_ask_is_refused_and_never_relayed`,
+  `red_team_a_machine_is_asked_by_its_id_and_only_one_of_the_account`,
+  `an_ask_expires_and_goes_when_a_newer_position_arrives`).
+- ✅ **Versioning** (plan 6): the row variant. `take_places` of a peer at 14
+  skips a row it cannot open, and an ask does not open as a position
+  (`an_older_peer_ignores_an_ask_among_positions`).
+- ✅ **The answer.** `Node::place_asked`; `place_read` asked reads past
+  `SPACING` once and writes a newer row even for the same point; a position
+  written by hand is said again as it is when the ask arrives
+  (`red_team_the_switch_off_reads_nothing_for_an_ask`,
+  `an_asked_reading_lands_within_spacing`,
+  `a_typed_position_is_kept_when_asked_and_the_ask_closes`).
+- ✅ **Carried at once.** On Windows, a portable copy included, the daemon
+  reads at once and calls a full round (`Steering::round_soon`,
+  `an_answer_to_an_ask_calls_one_round_at_once`). On Android, `Whereabouts`
+  asks the system once past the hour and the half hour, within the same
+  permissions and above the battery floor; the background job runs a round of
+  metadata at every pass while the phone answers (`placeListens`,
+  `the_phone_listens_for_an_ask_only_when_it_answers`) and one more after an
+  answer. The Kotlin is compiled, not run.
+- **Left:** the delay measured on a real phone in deep Doze (plan 7); the
+  notice on the asked machine naming the asker (an option, off by default);
+  a phone that hosts from the background job carries its answer at its own
+  next round; the chunk map.
 
 ## Tests that must bite
 

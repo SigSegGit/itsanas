@@ -360,3 +360,5 @@ fn red_team_one_wrong_date_does_not_freeze_the_position() {
     assert!(m.phone.place_read(paris, NOW + SPACING).expect("read"));
     assert_eq!(seen(&m.phone, &m.phone), Some(paris));
 }
+
+mod asking;

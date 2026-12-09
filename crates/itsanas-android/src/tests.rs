@@ -140,7 +140,11 @@ fn red_team_a_release_build_cannot_be_pointed_at_another_coordinator() {
 #[test]
 fn every_kotlin_native_call_has_its_rust_entry_point_and_back() {
     let kotlin = include_str!("../../../android/app/src/main/java/fr/ngas/itsanas/Native.kt");
-    let rust = concat!(include_str!("lib.rs"), include_str!("pace.rs"));
+    let rust = concat!(
+        include_str!("lib.rs"),
+        include_str!("pace.rs"),
+        include_str!("whereabouts.rs")
+    );
     let mut declared: Vec<&str> = kotlin
         .lines()
         .filter_map(|line| line.trim().strip_prefix("external fun "))

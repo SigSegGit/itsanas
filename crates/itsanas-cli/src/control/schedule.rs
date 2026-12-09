@@ -217,6 +217,13 @@ impl Steering {
         self.changed.get_or_insert(now);
     }
 
+    /// A full round at once, as when a pause ends: this machine answered
+    /// another that asked where it is, and the answer leaves now rather than
+    /// at the end of the interval.
+    pub fn round_soon(&mut self) {
+        self.lifted = true;
+    }
+
     /// What to do now, given when the last round ended.
     ///
     /// A pause that just ended is due at once, like a "sync now". A change
@@ -455,6 +462,19 @@ mod tests {
             ..Control::default()
         });
         assert_eq!(steering.interval(BASE), MAX_INTERVAL);
+    }
+
+    /// An answer to "where are you" leaves in a round at once, and one
+    /// answer is one round. Sabotage: make `round_soon` do nothing.
+    #[test]
+    fn an_answer_to_an_ask_calls_one_round_at_once() {
+        let start = Instant::now();
+        let (mut steering, _) = Steering::start(Ok(Control::default()), NOW);
+        let soon = start + Duration::from_secs(2);
+        assert_eq!(steering.next(soon, Some(start), BASE), Next::Wait);
+        steering.round_soon();
+        assert_eq!(steering.next(soon, Some(start), BASE), Next::Round);
+        assert_eq!(steering.next(soon, Some(soon), BASE), Next::Wait);
     }
 
     /// One click on "sync now" is one round, not one per loop.

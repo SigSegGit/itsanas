@@ -590,14 +590,16 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
 7. 🟨 **Availability-aware placement** (built 2026-10-19; text archived 2026-12-09). Left: (a) a week
    of `measured` on the fleet (row P) before it becomes the default in `config.rs`.
 
-27. ⬜ **Ask a machine where it is, now: where is my data** (Nicolas, 2026-12-09; plan in
-    [LOCATE-ON-DEMAND.md](LOCATE-ON-DEMAND.md), Rodin consulted on it the same day). An ask signed
-    by the asking machine travels in the `Places` exchange, held by the machines that are on, 24 h at
-    most; a machine whose "answer" switch is on (off by default) reads its position at once when its
-    next round meets the ask and says it; a notice naming the asker is an option, off by default (Nicolas). **First:** what a peer at 14 does with a
-    row it cannot open (`take_places`), which decides the encoding; then the switch, the ask, the
-    Android reading past `SPACING`, the notification. **Then:** measure the delay on the phone in
-    deep Doze (`dumpsys deviceidle force-idle`) before any direct ask to a parked machine.
+27. 🟨 **Ask a machine where it is, now: where is my data** (Nicolas, 2026-12-09; plan in
+    [LOCATE-ON-DEMAND.md](LOCATE-ON-DEMAND.md), Rodin consulted on it the same day). Built on
+    `feat/round-pace`: the ask as a row of its own in the `Places` list (`places/asks.rs`, no new
+    protocol: a peer at 14 skips it), `answer_locate` and its switch (`itsanas locate answer`,
+    Settings), `itsanas locate ask` and "Ask where it is now" (`/api/places/ask`), the reading past
+    `SPACING` once, the daemon's round at once on Windows, and on Android a fresh fix once and a
+    round of metadata at every pass while the phone answers. Plan `scripts/sabotage/place-asks.json`.
+    **Left:** measure the delay on the phone in deep Doze (`dumpsys deviceidle force-idle`) before any
+    direct ask to a parked machine; the notice naming the asker (optional, off by default); the
+    chunk map later.
 
 25. 🟨 **Which machine holds what, for whom, against what it promised** (asked by Nicolas,
    2026-12-06). Built: `itsanas holdings [PATH] [--json]` and the Settings section "Who holds what"

@@ -98,6 +98,17 @@ fn parse_locate(value: &str, line: usize) -> Result<Locate> {
     })
 }
 
+/// The `answer_locate` line, or why it is wrong.
+fn parse_answer(value: &str, line: usize) -> Result<bool> {
+    match value {
+        "on" => Ok(true),
+        "off" => Ok(false),
+        _ => Err(NodeError::Config(format!(
+            "line {line}: answer_locate must be on or off, found {value:?}"
+        ))),
+    }
+}
+
 /// The band of the system's time zone.
 fn system_band() -> Option<Band> {
     band_of(
@@ -172,6 +183,7 @@ pub(super) fn line(config: &mut Config, key: &str, value: &str, number: usize) -
         "copies_where" => config.copies_where = parse_where(value, number + 1)?,
         "zone" => config.zone = ZoneChoice::parse(value, number + 1)?,
         "locate" => config.locate = parse_locate(value, number + 1)?,
+        "answer_locate" => config.answer_locate = parse_answer(value, number + 1)?,
         _ => return Ok(false),
     }
     Ok(true)
@@ -204,6 +216,9 @@ pub(super) fn render(config: &Config, out: &mut String) {
     }
     if config.locate != Locate::Off {
         let _ = writeln!(out, "locate = {}", config.locate.name());
+    }
+    if config.answer_locate {
+        out.push_str("answer_locate = on\n");
     }
 }
 
@@ -272,6 +287,21 @@ mod tests {
             assert_eq!(Config::parse(&chosen.render()).unwrap().locate, choice);
         }
         assert!(Config::parse("locate = on").is_err());
+    }
+
+    /// Off unless written here, and kept across a save. Sabotage: render
+    /// nothing for it.
+    #[test]
+    fn answering_where_this_machine_is_is_off_until_chosen_and_kept() {
+        let plain = Config::parse("").unwrap();
+        assert!(!plain.answer_locate);
+        assert!(!Config::default().answer_locate);
+        assert!(!plain.render().contains("answer_locate"));
+        let chosen = Config::parse("locate = exact\nanswer_locate = on").unwrap();
+        assert!(chosen.answer_locate);
+        assert!(Config::parse(&chosen.render()).unwrap().answer_locate);
+        assert!(!Config::parse("answer_locate = off").unwrap().answer_locate);
+        assert!(Config::parse("answer_locate = yes").is_err());
     }
 
     #[test]
