@@ -588,6 +588,16 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
 7. 🟨 **Availability-aware placement** (built 2026-10-19; text archived 2026-12-09). Left: (a) a week
    of `measured` on the fleet (row P) before it becomes the default in `config.rs`.
 
+29. ⬜ **The phone runs in the background, with no notification** (Nicolas, 2026-12-10, next PR).
+    A Xiaomi on HyperOS ran ITSaNAS only when opened: Autostart off and its battery saver stop
+    WorkManager once the process dies. Build: wake on new media (content-URI trigger), a dead-man
+    alarm every 2 h, re-arm after update; the foreground service goes (under 15 min the pace holds
+    on screen only); a one-row-at-a-time setup checklist (battery exemption, the maker's Autostart
+    and battery screens, lock in Recents, unused-app pause) with a pass count to check it; the phone
+    names a gap of `SILENT_AFTER` once. Real-Xiaomi list: AppOps 10008 readable, each intent
+    resolves, WhatsApp `.crypt14` wakes it, a three-night soak. The answer switch's help must also
+    say it hears the account at every pass, on mobile data too (Rodin, 2026-12-10).
+
 28. ⬜ **Hosts that say where they are, or that do not** (Nicolas, 2026-12-09, for later). An
     account sends only to hosts that give a coarse place (country or region, declared beside the
     band of §8 22 (b), never their `places` row), or only to hosts that refuse: a fence, not an
@@ -907,19 +917,9 @@ Resolved items keep their number and one line; their full text is in
    Nothing built; what an "occasional check" compares, and how often, is the
    first design question of the session that builds ECONOMICS §3.
 4. ✅ **Merging**: the agent merges once CI is green (2026-09-17); the rule now lives in AGENTS.md.
-5. **Whether `install/macos.sh` works.** It has run on a CI runner and never on
-   a Mac. The second person's machine is a Mac, so this is on the critical path
-   of the pilot rather than a nicety.
-   🟨 **Ran on a partner's Apple-silicon Mac, 2026-10-05**: build, install and
-   smoke test pass (`--yes --no-service`, from the `main` tarball). Not seen:
-   the fresh-Mac path (tools and Rust were most likely present, 29 s in all),
-   the LaunchAgent, an Intel Mac. Found: the PATH (§8 3e).
+5. 🟨 **`install/macos.sh`** ran on a partner's Mac (2026-10-05); the fresh-Mac path is archived 2026-12-10.
 6. ✅ **`main` is protected** (enabled 2026-09-16, `enforce_admins` on).
-7. ✅ **A host can re-sign a genuine segment body under its own key**: option 2, the account
-   device roster, decided 2026-10-05 and built 2026-10-19, both halves (§8 3f).
-8. ✅ **May an agreeing bucket hash re-stamp holder records?** (§8 4c.) Decided 2026-10-04, yes,
-   with the host-side check.
-9. ✅ **Chunk sizes as a fingerprint (§8 3c).** Decided 2026-10-06 (Nicolas): keyed chunking.
+7.–9. ✅ Decided and built (device roster, re-stamping, keyed chunking); archived 2026-12-10.
 10. ✅ **Make the skip verifier a required check**: `main` requires it alone (AGENTS.md). Archived 2026-12-08.
 11. **Skip the push-to-`main` run when the merged tree was already tested**
    (§8 6c). Halves the cost of a merge; loses the second full run that catches

@@ -6661,3 +6661,18 @@ one long conversation re-read its own context 1,885 times.
 - **Last done (2026-11-29):** 0.1.23 prepared (#470 to #475): a host-side daily bound on traffic
   (ROADMAP "What a member inside the rules can cost the others"). `feat/avail-probes` holds the
   interrupted, untested start of §8 22 (e) and (b).
+
+## Moved from HANDOVER.md on 2026-12-10
+
+7. ✅ **A host can re-sign a genuine segment body under its own key**: option 2, the account
+   device roster, decided 2026-10-05 and built 2026-10-19, both halves (§8 3f).
+8. ✅ **May an agreeing bucket hash re-stamp holder records?** (§8 4c.) Decided 2026-10-04, yes,
+   with the host-side check.
+9. ✅ **Chunk sizes as a fingerprint (§8 3c).** Decided 2026-10-06 (Nicolas): keyed chunking.
+5. **Whether `install/macos.sh` works.** It has run on a CI runner and never on
+   a Mac. The second person's machine is a Mac, so this is on the critical path
+   of the pilot rather than a nicety.
+   🟨 **Ran on a partner's Apple-silicon Mac, 2026-10-05**: build, install and
+   smoke test pass (`--yes --no-service`, from the `main` tarball). Not seen:
+   the fresh-Mac path (tools and Rust were most likely present, 29 s in all),
+   the LaunchAgent, an Intel Mac. Found: the PATH (§8 3e).
