@@ -146,6 +146,14 @@ def low_disk_of(brief):
     return None
 
 
+def unseen_of(brief):
+    """`unseen AGE SILENT MACHINE`: a machine of the account unheard for over 30 hours."""
+    parts = (brief or "").split()
+    if len(parts) >= 4 and parts[0] == "unseen" and parts[2].isdigit():
+        return int(parts[2]), parts[3]
+    return None
+
+
 def format_silence(seconds):
     """Hours, then days: the shortest silence said is six hours."""
     if seconds < 48 * 3600:
@@ -171,6 +179,12 @@ def state_words(brief):
     low = low_disk_of(brief)
     if low is not None:
         return "only %d MB free on its disk" % low
+    unseen = unseen_of(brief)
+    if unseen is not None:
+        return "%s not seen for %s: its files since then are not backed up here" % (
+            unseen[1],
+            format_silence(unseen[0]),
+        )
     if state == "short":
         return "its disk no longer has room for what it promised to others"
     copies = copies_of(brief)

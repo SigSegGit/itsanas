@@ -54,8 +54,9 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             if (!SyncService.running) runCatching { Native.hostStop() }
         } else if (due) {
             Whereabouts.takeOwed() // this round carries what hostTick read
+            // Stamped only when it ran: a round that failed is still due.
             runCatching { Account.syncNow(metadataOnly = !plan.movesContent) }
-            Vault.noteRound(context)
+                .onSuccess { Vault.noteRound(context) }
         } else if (Native.placeListens()) {
             Whereabouts.takeOwed()
             runCatching { Account.syncNow(metadataOnly = true) }

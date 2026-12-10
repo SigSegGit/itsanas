@@ -108,6 +108,12 @@ pub fn wanted(home: &Path, listed: Vec<FolderFile>) -> Vec<FolderFile> {
         .collect()
 }
 
+/// Files were imported into `node`'s store: a hosting loop running for it
+/// sends them in a round soon, not at its own pace.
+pub fn sent_in(node: &itsanas_node::Node) {
+    crate::daemon::note_written(node);
+}
+
 /// Record a file the store has taken.
 ///
 /// # Errors

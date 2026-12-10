@@ -171,6 +171,7 @@ window.I18N = {
     'Lower the pledge to {n} GB': 'Baisser la promesse à {n} Go',
     'Promise {n} GB to the other machines of the account instead? What this machine already keeps for them stays.': 'Promettre plutôt {n} Go aux autres machines du compte ? Ce que cette machine garde déjà pour elles reste.',
     'Running, but this disk is nearly full: free some room before writes start to fail': 'En marche, mais ce disque est presque plein : libérez de la place avant que les écritures n\'échouent',
+    'Running, but a machine of your account has not been seen for more than a day: its files since then are not backed up here (itsanas status says which)': 'En marche, mais une machine de votre compte n\'a pas été vue depuis plus d\'un jour : ses fichiers depuis ne sont pas sauvegardés ici (itsanas status dit laquelle)',
     'Not running': 'Arrêté',
     'This machine has left the network': 'Cette machine a quitté le réseau',
     'No status yet: the service has not written one': 'Pas encore d’état : le service n’en a écrit aucun',

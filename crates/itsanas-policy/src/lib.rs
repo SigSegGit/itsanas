@@ -450,6 +450,13 @@ pub const HOSTING_ON_BATTERY: Duration = Duration::from_secs(2 * 60 * 60);
 /// small enough that a month of it is not measurable on any data plan.
 pub const BACKGROUND_METERED: Duration = Duration::from_secs(24 * 60 * 60);
 
+/// How long a machine of the account may go unheard before the others say
+/// so: thirty hours. A phone on mobile data rounds once a day
+/// ([`BACKGROUND_METERED`]), and a day would cry wolf over a phone doing
+/// exactly what it was told; past thirty hours what it wrote since is on it
+/// alone. Desktops and phones read the same number.
+pub const SILENT_AFTER: Duration = Duration::from_secs(30 * 60 * 60);
+
 /// How often an unattended service syncs on a connection that is free.
 ///
 /// Five minutes. A machine that is plugged in and unrestricted has no reason to
@@ -492,13 +499,11 @@ pub fn plan(conditions: Conditions, settings: Settings) -> Plan {
     // edit made elsewhere until it is charged (Nicolas, 2026-11-11). A service
     // is not exempt; hosting stops either way (`hosting`).
     if !watching && conditions.power == Power::Low {
+        // On a metered link too, the slower guard holds: once a day.
+        let floor = guard(conditions).unwrap_or(LOW_BATTERY);
         return Plan {
             scope: Scope::Metadata,
-            every: Some(
-                settings
-                    .every
-                    .map_or(LOW_BATTERY, |chosen| chosen.max(LOW_BATTERY)),
-            ),
+            every: Some(settings.every.map_or(floor, |chosen| chosen.max(floor))),
             because: "battery is low — checking for changes only",
         };
     }
@@ -588,6 +593,24 @@ pub fn plan(conditions: Conditions, settings: Settings) -> Plan {
             every: metered_pace,
             because: "metered connection, and you have allowed downloads over it",
         },
+    }
+}
+
+/// The pace a guard holds, unwatched, that no chosen pace beats: once a day
+/// on a metered link ([`BACKGROUND_METERED`]), else every two hours below
+/// the battery floor ([`LOW_BATTERY`]). `None` when nothing guards: watched,
+/// or on a free link above the floor. What [`plan`] holds its rows to, and
+/// what a loop that runs at a choice of its own holds that choice to.
+#[must_use]
+pub fn guard(conditions: Conditions) -> Option<Duration> {
+    if conditions.attention == Attention::Foreground {
+        None
+    } else if conditions.network == Network::Metered {
+        Some(BACKGROUND_METERED)
+    } else if conditions.power == Power::Low {
+        Some(LOW_BATTERY)
+    } else {
+        None
     }
 }
 

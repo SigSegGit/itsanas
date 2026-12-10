@@ -533,6 +533,33 @@ fn red_team_a_chosen_interval_never_beats_a_low_battery() {
     assert_eq!(LOW_BATTERY, Duration::from_secs(2 * 3600));
 }
 
+/// A low battery on a metered link checks once a day, not every two hours:
+/// the slower guard holds, and no choice beats it. Sabotage: hold a low
+/// battery to its own guard whatever the link.
+#[test]
+fn red_team_a_low_battery_on_a_metered_link_checks_once_a_day() {
+    for attention in [Attention::Background, Attention::Unattended] {
+        for settings in [Settings::default(), chosen(60)] {
+            let got = plan(at(Network::Metered, Power::Low, attention), settings);
+            assert_eq!(got.scope, Scope::Metadata);
+            assert_eq!(
+                got.every,
+                Some(BACKGROUND_METERED),
+                "{attention:?} {:?}: a low battery on a metered link checked more than once a day",
+                settings.every
+            );
+        }
+        assert_eq!(
+            guard(at(Network::Metered, Power::Low, attention)),
+            Some(BACKGROUND_METERED)
+        );
+    }
+    assert_eq!(
+        guard(at(Network::Metered, Power::Low, Attention::Foreground)),
+        None
+    );
+}
+
 /// Somebody looking at the application is never made to wait for a long
 /// choice: the slider is for when nobody watches.
 #[test]

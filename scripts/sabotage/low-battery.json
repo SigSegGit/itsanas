@@ -10,13 +10,18 @@
   "defences": {
     "policy: below the floor a phone checks for changes": {
       "file": "crates/itsanas-policy/src/lib.rs",
-      "live": "            scope: Scope::Metadata,\n            every: Some(\n                settings\n                    .every\n                    .map_or(LOW_BATTERY, |chosen| chosen.max(LOW_BATTERY)),\n            ),\n            because: \"battery is low",
+      "live": "            scope: Scope::Metadata,\n            every: Some(settings.every.map_or(floor, |chosen| chosen.max(floor))),\n            because: \"battery is low",
       "dead": "            scope: Scope::Nothing,\n            every: None,\n            because: \"battery is low"
     },
     "policy: a chosen pace never beats a low battery": {
       "file": "crates/itsanas-policy/src/lib.rs",
-      "live": ".map_or(LOW_BATTERY, |chosen| chosen.max(LOW_BATTERY)),",
-      "dead": ".unwrap_or(LOW_BATTERY),"
+      "live": "every: Some(settings.every.map_or(floor, |chosen| chosen.max(floor))),",
+      "dead": "every: settings.every.or(Some(floor)),"
+    },
+    "policy: a low battery on a metered link is once a day": {
+      "file": "crates/itsanas-policy/src/lib.rs",
+      "live": "let floor = guard(conditions).unwrap_or(LOW_BATTERY);",
+      "dead": "let floor = LOW_BATTERY;"
     }
   }
 }

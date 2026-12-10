@@ -143,6 +143,7 @@ if [ -n "$PY" ]; then
     command -v pwsh >/dev/null 2>&1 && others="$others ps1"
     briefs=('healthy 30' 'paused 4000' 'stale 900' 'stopped' 'departed' 'signed-out' '')
     briefs+=('exposed 30 0 2' 'exposed 30 1 2' 'isolated 30 25200' 'isolated 30 400000' 'unwritable 30' 'failing 30 2' 'lowdisk 30 104857600' 'short 30')
+    briefs+=('unseen 30 110000 0a0a0a0a0a0a')
     briefs+=('catching-up 30 600' 'twin 30')
     for brief in "${briefs[@]}"; do
         for instance in '' b; do
@@ -239,6 +240,12 @@ if [ -n "$PY" ]; then
         if tray_menu "$tray" '' 'lowdisk 30 94857600' 'auto: x' 'lowdisk 30 104857600' | grep -q '^notice '; then
             bad "the $tray tray notifies again for a disk still below the reserve: an alarm every poll"; menus_ok=0
         fi
+        # A machine of the account unheard for over 30 hours: orange, named, and
+        # what it means (its files since are on it alone).
+        unseen=$(tray_menu "$tray" '' 'unseen 30 110000 0a0a0a0a0a0a' 'auto: x' 'healthy 30')
+        for line in 'icon orange' 'status ITSaNAS: 0a0a0a0a0a0a not seen for 30 h: its files since then are not backed up here (30 s ago)'; do
+            printf '%s\n' "$unseen" | grep -qxF -- "$line" || { bad "the $tray tray of a node with a machine unseen for over 30 hours lacks: $line"; menus_ok=0; }
+        done
         # A promise to others broken (field report 2026-12-06): said when it
         # starts, in the menu with what to do, not every poll, and again
         # after 12 hours while it lasts.

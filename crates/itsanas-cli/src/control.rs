@@ -266,11 +266,15 @@ impl Control {
     /// minute, or [`MIN_INTERVAL`] in application mode. `None` is auto.
     #[must_use]
     pub fn chosen(&self) -> Option<Duration> {
-        let floor = if self.app_mode() {
-            MIN_INTERVAL
-        } else {
-            PLAIN_MIN
-        };
+        self.chosen_in(self.app_mode())
+    }
+
+    /// [`Self::chosen`], with application mode in force (`app`) or not, as
+    /// the daemon knows it: set in the file is not enough, a metered link or
+    /// a pause takes it out of force, and the half-minute floor with it.
+    #[must_use]
+    pub fn chosen_in(&self, app: bool) -> Option<Duration> {
+        let floor = if app { MIN_INTERVAL } else { PLAIN_MIN };
         match self.every() {
             Every::Auto => None,
             Every::Live => Some(floor),

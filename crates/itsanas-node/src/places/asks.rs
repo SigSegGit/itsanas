@@ -18,7 +18,9 @@
 //!
 //! One ask per asked machine, the newest replacing the others. It goes
 //! [`ASK_LIFE`] after it was made, or as soon as the asked machine's row is
-//! newer than the one the asker knew.
+//! newer than the one the asker knew. An ask dated more than [`SKEW`] ahead
+//! of the reader's clock is refused: kept, it would never expire, and as the
+//! newest it would shut out every honest ask for that machine.
 //!
 //! [`SPACING`]: super::SPACING
 
@@ -40,6 +42,10 @@ pub const ASKS_FILE: &str = "place-asks";
 /// How long an ask holds, in seconds, after it was made.
 pub const ASK_LIFE: u64 = 24 * 60 * 60;
 
+/// How far ahead of the reader's clock an ask may be dated, in seconds: two
+/// machines' clocks differ by that much, not by days.
+pub const SKEW: u64 = 5 * 60;
+
 const DOMAIN: &str = "itsanas v1 machine place ask";
 const PURPOSE: &str = "machine-place-ask";
 
@@ -56,10 +62,12 @@ pub(super) struct Ask {
 }
 
 impl Ask {
-    /// Whether it still holds at `now`, given the rows known: not expired, a
-    /// date ahead read as `now`, and not answered.
+    /// Whether it still holds at `now`, given the rows known: dated no more
+    /// than [`SKEW`] ahead, not expired counting from its own date, and not
+    /// answered.
     fn holds(&self, now: u64, known: &Known) -> bool {
-        self.made_unix.min(now).saturating_add(ASK_LIFE) > now
+        self.made_unix <= now.saturating_add(SKEW)
+            && self.made_unix.saturating_add(ASK_LIFE) > now
             && known
                 .get(&self.asked)
                 .is_none_or(|(row, _)| row.seq <= self.after_seq)

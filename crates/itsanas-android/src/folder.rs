@@ -75,6 +75,9 @@ pub(super) fn folder_import(node: &Node, batch: &str) -> Answer {
         }
     }
     node.store.flush_segment()?;
+    if !taken.is_empty() {
+        phone_folder::sent_in(node);
+    }
     for file in &taken {
         phone_folder::imported(&node.home, file)
             .map_err(|error| Failure::Usage(format!("could not record {}: {error}", file.path)))?;

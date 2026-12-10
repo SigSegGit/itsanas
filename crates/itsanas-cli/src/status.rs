@@ -155,7 +155,8 @@ pub(crate) fn render_status_and_copies(
     listening: Option<&str>,
     unwritable: Option<&str>,
 ) -> Result<(String, Option<safety::Copies>)> {
-    let mut out = String::new();
+    // A machine of the account unheard for over 30 hours comes first (`unseen.rs`).
+    let mut out = crate::unseen::lines(node, itsanas_discover::now_unix());
 
     // A local macro, so the body below reads the way it did when it printed.
     // Defined after `out` because a macro_rules body resolves names where it is
@@ -470,6 +471,13 @@ pub(crate) fn brief_status(home: &Path, running: bool, now: u64) -> String {
                     "lowdisk {age} {}",
                     safety::low_disk(header).unwrap_or_default()
                 )
+            }
+            // A machine of the account unheard for 30 h: what it wrote
+            // since is on it alone (`unseen.rs`). The silence and the machine
+            // follow.
+            Ok(_) if crate::unseen::in_header(header).is_some() => {
+                let (silent, machine) = crate::unseen::in_header(header).unwrap_or_default();
+                format!("unseen {age} {silent} {machine}")
             }
             // Running, but the disk can no longer hold what it promised: not
             // green (`status` says CANNOT KEEP and why).

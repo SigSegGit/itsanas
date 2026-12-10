@@ -158,10 +158,18 @@ object Vault {
      * phone ran ([noteRound]). A minute early counts: the worker is woken every
      * fifteen minutes or so, never on the second.
      */
-    fun roundDue(context: Context, everySeconds: Long?): Boolean {
+    fun roundDue(context: Context, everySeconds: Long?): Boolean =
+        roundDueAt(System.currentTimeMillis(), hosting(context).getLong("lastRound", 0L), everySeconds)
+
+    /**
+     * [roundDue] at [nowMs], the last round at [lastMs]. A last round in the
+     * future -- the clock was set back -- is due now: waiting for the clock to
+     * catch up could be days without a round.
+     */
+    fun roundDueAt(nowMs: Long, lastMs: Long, everySeconds: Long?): Boolean {
         val every = everySeconds ?: return true
-        val last = hosting(context).getLong("lastRound", 0L)
-        return System.currentTimeMillis() - last >= every * 1000L - 60_000L
+        val elapsed = nowMs - lastMs
+        return elapsed < 0 || elapsed >= every * 1000L - 60_000L
     }
 
     /** A round just ran, by the worker or by the service. */

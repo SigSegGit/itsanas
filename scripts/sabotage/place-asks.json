@@ -45,8 +45,8 @@
     },
     "an ask expires": {
       "file": "crates/itsanas-node/src/places/asks.rs",
-      "live": "self.made_unix.min(now).saturating_add(ASK_LIFE) > now",
-      "dead": "self.made_unix.min(now).saturating_add(ASK_LIFE) > 0"
+      "live": "&& self.made_unix.saturating_add(ASK_LIFE) > now",
+      "dead": "&& self.made_unix.saturating_add(ASK_LIFE) > 0"
     },
     "a newer position closes an ask": {
       "file": "crates/itsanas-node/src/places/asks.rs",
@@ -82,6 +82,11 @@
       "file": "crates/itsanas-android/src/whereabouts.rs",
       "live": "config.answer_locate && config.locate != itsanas_node::config::Locate::Off",
       "dead": "config.answer_locate"
+    },
+    "an ask dated ahead is refused": {
+      "file": "crates/itsanas-node/src/places/asks.rs",
+      "live": "self.made_unix <= now.saturating_add(SKEW)",
+      "dead": "self.made_unix.min(now) <= now.saturating_add(SKEW)"
     }
   }
 }

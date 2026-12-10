@@ -199,7 +199,7 @@ pub(crate) enum Command {
     /// Show this node's identity, contents and hosting.
     Status {
         /// One line for a tray icon or a script: `healthy`, `paused`,
-        /// `exposed`, `isolated`, `failing`, `unwritable`, `lowdisk`, `short`,
+        /// `exposed`, `isolated`, `failing`, `unwritable`, `lowdisk`, `unseen`, `short`,
         /// `stale`, `stopped`, `departed` or `unknown`, then the snapshot's
         /// age in seconds when there is one. Never asks for a passphrase.
         #[arg(long)]

@@ -32,11 +32,15 @@ import java.util.concurrent.TimeUnit
  */
 object Whereabouts {
     private const val RECENT_MS = 60 * 60 * 1000L
-    private const val BETWEEN_MS = 30 * 60 * 1000L
+    internal const val BETWEEN_MS = 30 * 60 * 1000L
     private const val PATIENCE_S = 10L
 
     @Volatile
     private var askedAt = Long.MIN_VALUE
+
+    /** When an ask last skipped the half hour: once per half hour at most. */
+    @Volatile
+    private var pressedAt = Long.MIN_VALUE
 
     @Volatile
     private var owed = false
@@ -89,6 +93,18 @@ object Whereabouts {
     fun asks(inFront: Boolean, charging: Boolean, background: Boolean, ageMs: Long?, pressed: Boolean = false): Boolean =
         (inFront || charging || background) && (pressed || ageMs == null || ageMs > RECENT_MS)
 
+    /**
+     * Whether the system may be asked for a position at [now] (its clock since
+     * start): half an hour after the last request ([askedAt]); asked by another
+     * machine ([pressed]), sooner, but that skip at most once per half hour
+     * ([pressedAt]). An ask that no fix answers must not become a request to
+     * the system every minute.
+     */
+    fun mayAsk(now: Long, askedAt: Long, pressedAt: Long, pressed: Boolean): Boolean {
+        fun past(at: Long) = at == Long.MIN_VALUE || now - at >= BETWEEN_MS
+        return past(askedAt) || (pressed && past(pressedAt))
+    }
+
     private fun inFront(): Boolean {
         val state = ActivityManager.RunningAppProcessInfo()
         ActivityManager.getMyMemoryState(state)
@@ -110,11 +126,12 @@ object Whereabouts {
     private fun current(context: Context, pressed: Boolean): Location? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
         val now = SystemClock.elapsedRealtime()
-        if (!pressed && askedAt != Long.MIN_VALUE && now - askedAt < BETWEEN_MS) return null
+        if (!mayAsk(now, askedAt, pressedAt, pressed)) return null
         val manager = context.getSystemService(LocationManager::class.java) ?: return null
         val fused = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) listOf(LocationManager.FUSED_PROVIDER) else emptyList()
         val provider = (fused + LocationManager.NETWORK_PROVIDER).firstOrNull { manager.isProviderEnabled(it) } ?: return null
         askedAt = now
+        if (pressed) pressedAt = now
         val stop = CancellationSignal()
         val answer = CompletableFuture<Location?>()
         manager.getCurrentLocation(provider, stop, Runnable::run) { answer.complete(it) }

@@ -145,6 +145,7 @@
     'Lower the pledge to {n} GB': '将承诺降低到 {n} GB',
     'Promise {n} GB to the other machines of the account instead? What this machine already keeps for them stays.': '改为向账户的其他机器承诺 {n} GB？本机已为它们保存的内容会保留。',
     'Running, but this disk is nearly full: free some room before writes start to fail': '正在运行，但此磁盘快满了：请在写入开始失败之前释放一些空间',
+    'Running, but a machine of your account has not been seen for more than a day: its files since then are not backed up here (itsanas status says which)': '正在运行，但您账户中的一台机器已超过一天未见：它此后的文件未在此备份（itsanas status 会说明是哪台）',
     'Not running': '未运行',
     'This machine has left the network': '此设备已离开网络',
     'No status yet: the service has not written one': '尚无状态：服务还没有写入状态',

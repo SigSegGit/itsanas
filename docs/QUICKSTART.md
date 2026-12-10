@@ -589,7 +589,8 @@ live needs application mode (`itsanas app on`): a round dials every machine the 
 ```
 
 A chosen pace never beats the guards: on mobile data the background still
-checks once a day, and on a low battery every two hours at most. On a phone, a
+checks once a day (`itsanas daemon --metered` too), on a low battery every two
+hours at most, and a phone that hosts on battery keeps its hosting pace. On a phone, a
 pace under fifteen minutes keeps a notification (Android's background jobs wake
 no more often), and Android stops it after about six hours a day.
 

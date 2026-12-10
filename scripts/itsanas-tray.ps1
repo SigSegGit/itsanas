@@ -120,6 +120,15 @@ function Get-LowDisk([string]$Brief) {
     return $null
 }
 
+# `unseen AGE SILENT MACHINE`: a machine of the account unheard for over 30 hours.
+function Get-Unseen([string]$Brief) {
+    $parts = "$Brief".Trim() -split '\s+'
+    if ($parts.Count -ge 4 -and $parts[0] -eq 'unseen' -and $parts[2] -match '^\d+$') {
+        return @([int64]$parts[2], $parts[3])
+    }
+    return $null
+}
+
 # Hours, then days: the shortest silence said is six hours.
 function Format-Silence([int64]$Seconds) {
     if ($Seconds -lt 48 * 3600) { return "$([math]::Floor($Seconds / 3600)) h" }
@@ -137,6 +146,8 @@ function Get-StateWords([string]$Brief) {
     if ($null -ne $failing) { return "$failing machine(s) failed a storage check (itsanas status says which)" }
     $low = Get-LowDisk $Brief
     if ($null -ne $low) { return "only $low MB free on its disk" }
+    $unseen = Get-Unseen $Brief
+    if ($null -ne $unseen) { return "$($unseen[1]) not seen for $(Format-Silence $unseen[0]): its files since then are not backed up here" }
     if ((Split-Brief $Brief)[0] -eq 'short') { return 'its disk no longer has room for what it promised to others' }
     $copies = Get-Copies $Brief
     if ($null -eq $copies) { return (Split-Brief $Brief)[0] }

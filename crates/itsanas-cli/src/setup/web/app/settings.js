@@ -18,6 +18,8 @@
     unwritable: [N('Running, but this disk refuses every write: what it promised to others fails'), 'bad'],
     failing: [N('Running, but a machine failed a storage check: what it holds no longer counts as a copy'), 'bad'],
     lowdisk: [N('Running, but this disk is nearly full: free some room before writes start to fail'), 'bad'],
+    // A machine of the account unheard for over 30 hours (`unseen.rs`, `SILENT_AFTER`).
+    unseen: [N('Running, but a machine of your account has not been seen for more than a day: its files since then are not backed up here (itsanas status says which)'), 'bad'],
     stopped: [N('Not running'), 'bad'],
     departed: [N('This machine has left the network'), 'bad'],
     unknown: [N('No status yet: the service has not written one'), ''],
