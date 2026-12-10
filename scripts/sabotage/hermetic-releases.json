@@ -6,7 +6,7 @@
     "itsanas-cli",
     "--lib",
     "--",
-    "shell_features::the_disks_section_hands_work_to_the_daemon"
+    "update::tests::unit_tests_reach_no_release_server_whatever_is_published"
   ],
   "defences": {
     "unit tests: no release server reached": {

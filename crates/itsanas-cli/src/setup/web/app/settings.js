@@ -18,6 +18,8 @@
     unwritable: [N('Running, but this disk refuses every write: what it promised to others fails'), 'bad'],
     failing: [N('Running, but a machine failed a storage check: what it holds no longer counts as a copy'), 'bad'],
     lowdisk: [N('Running, but this disk is nearly full: free some room before writes start to fail'), 'bad'],
+    // A machine of the account unheard for over 30 hours (`unseen.rs`, `SILENT_AFTER`).
+    unseen: [N('Running, but a machine of your account has not been seen for more than a day: its files since then are not backed up here (itsanas status says which)'), 'bad'],
     stopped: [N('Not running'), 'bad'],
     departed: [N('This machine has left the network'), 'bad'],
     unknown: [N('No status yet: the service has not written one'), ''],
@@ -156,14 +158,28 @@
     choiceLoaded();
     $('st-folder').value = initial.folder;
     $('st-coordinator').value = initial.coordinator;
-    const option = Array.from($('interval').options).find(function (o) { return o.value === settings.interval; });
-    if (!option && settings.interval !== 'auto') {
-      const now = document.createElement('option');
-      now.value = '';
-      now.textContent = t('every') + ' ' + settings.interval + ' ' + t('(now)');
-      $('interval').prepend(now);
-      $('interval').value = '';
-    }
+    showPace(settings.pace);
+  }
+
+  // How often this machine syncs (`itsanas interval`): one slider over the
+  // steps the server sends, slowest first; 30 s and live come only with
+  // application mode. A pace that is not a step stays said until moved.
+  let paceSteps = [];
+  function showPaceValue() {
+    const step = paceSteps[Number($('st-pace-slider').value)];
+    $('st-pace-value').textContent = step ? t(step.words) : '';
+  }
+  function showPace(pace) {
+    paceSteps = pace.steps || [];
+    $('st-pace-slider').max = String(Math.max(paceSteps.length - 1, 0));
+    const at = paceSteps.findIndex(function (step) { return step.every === pace.at; });
+    $('st-pace-slider').value = String(Math.max(at, 0));
+    showPaceValue();
+    if (at < 0) { $('st-pace-value').textContent = t('every') + ' ' + pace.at_words + ' ' + t('(now)'); }
+  }
+  function savePace() {
+    const step = paceSteps[Number($('st-pace-slider').value)];
+    if (step) { control({ action: 'interval', every: step.every }); }
   }
 
   // The folders a phone sends, as its app last named them. Drawn again only

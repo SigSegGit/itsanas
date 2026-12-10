@@ -220,6 +220,20 @@ pub fn conditions(metered: bool) -> Conditions {
     }
 }
 
+/// What a daemon holds a chosen pace to: once a day on a metered link
+/// (`itsanas_policy::guard`), nothing on a free one.
+fn guard_floor(metered: bool) -> Duration {
+    itsanas_policy::guard(conditions(metered)).unwrap_or(Duration::ZERO)
+}
+
+/// Files were written into `node`'s store from outside the loop -- a
+/// phone's folders -- and the loop running for it sends them in a round
+/// soon, a change in its own folder would be: a phone hosting on battery
+/// rounds every two hours, and its worker's window is nine minutes.
+pub(crate) fn note_written(node: &Node) {
+    local(node).written.store(true, Ordering::SeqCst);
+}
+
 /// Run until interrupted.
 ///
 /// `interval` overrides the policy's own schedule when the operator passed
@@ -253,6 +267,7 @@ pub fn run(
     println!("  device    {}", node.store.device_id());
     println!("  pledged   {}", format_size(node.config.pledge_bytes));
     let plan = itsanas_policy::plan(conditions(metered), itsanas_policy::Settings::default());
+    let floor = guard_floor(metered);
     let interval = base_interval(interval, plan.every, portable);
     println!("  interval  {}s", interval.as_secs());
     if let Some(line) = portable_line(portable) {
@@ -295,6 +310,7 @@ pub fn run(
         lan.as_ref(),
         Beat {
             base: interval,
+            floor,
             scope: plan.scope,
             shutdown,
             updates_itself: true,
@@ -318,6 +334,8 @@ pub fn run(
 #[derive(Clone, Copy)]
 struct Beat<'a> {
     base: Duration,
+    /// What a guard of the policy holds a chosen pace to ([`Steering::hold_at`]).
+    floor: Duration,
     scope: PolicyScope,
     shutdown: &'a AtomicBool,
     /// Whether this program replaces itself. A phone's is installed by its
@@ -333,6 +351,9 @@ struct Beat<'a> {
 #[derive(Debug)]
 pub struct Hosting<'a> {
     pub every: Duration,
+    /// No chosen pace is faster: [`Self::every`] unless the phone charges on
+    /// an unmetered link, where hosting already took the choice in.
+    pub floor: Duration,
     pub scope: PolicyScope,
     /// Answers for what it holds and takes in nothing new.
     pub answers_only: bool,
@@ -362,6 +383,7 @@ pub fn host_until(node: &Node, hosting: &Hosting<'_>) -> Result<()> {
         lan.as_ref(),
         Beat {
             base: hosting.every,
+            floor: hosting.floor,
             scope: hosting.scope,
             shutdown: hosting.shutdown,
             updates_itself: false,
@@ -375,6 +397,7 @@ pub fn host_until(node: &Node, hosting: &Hosting<'_>) -> Result<()> {
 fn serve_and_round(node: &Node, server: &PeerServer, lan: Option<&Lan>, beat: Beat<'_>) {
     let Beat {
         base,
+        floor,
         scope: plan_scope,
         shutdown,
         updates_itself,
@@ -453,7 +476,7 @@ fn serve_and_round(node: &Node, server: &PeerServer, lan: Option<&Lan>, beat: Be
 
         sync_loop(
             node,
-            (base, updates_itself),
+            (base, floor, updates_itself),
             plan_scope,
             shutdown,
             &neighbourhood,
@@ -470,7 +493,7 @@ fn serve_and_round(node: &Node, server: &PeerServer, lan: Option<&Lan>, beat: Be
 #[allow(clippy::too_many_arguments)]
 fn sync_loop(
     node: &Node,
-    (base, watch_load): (Duration, bool),
+    (base, floor, watch_load): (Duration, Duration, bool),
     scope: PolicyScope,
     shutdown: &AtomicBool,
     neighbourhood: &Neighbourhood,
@@ -488,6 +511,7 @@ fn sync_loop(
     };
 
     let mut steering = start_steering(node);
+    steering.hold_at(floor);
     // No round yet, so the first is due at once rather than a full interval
     // from now. A daemon restarted after a config change should act on it
     // now, and someone watching the first run should see something happen.
@@ -516,10 +540,7 @@ fn sync_loop(
     let mut seen = Seen::default();
 
     while goes_on(node, folder.as_ref(), shutdown, &mut last_full) {
-        for said in steering.refresh(Control::read(&node.home), itsanas_discover::now_unix()) {
-            println!("{said}");
-        }
-        let interval = steering.interval(base);
+        steer(node, &mut steering);
         // Paused, nothing touches the folder or the store: edits made
         // meanwhile are found by the first scan after `resume`, and what peers
         // pushed waits in the vault, where it already is safe.
@@ -530,6 +551,8 @@ fn sync_loop(
         }
 
         let next = decide(node, &mut steering, scope, (last_round, last_full), base);
+        // After `decide`: "live" depends on application mode being in force.
+        let interval = steering.interval(base);
         let next = watch.gate(next, changed_here, last_full, interval);
         if next == Next::Light {
             light_round(node, shutdown, folder.as_ref(), scope);
@@ -611,6 +634,20 @@ fn sync_loop(
     }
 }
 
+/// Read the control file and say what changed; asked where it is by another
+/// machine of the account, read now, and the answer leaves in a round now.
+fn steer(node: &Node, steering: &mut Steering) {
+    for said in steering.refresh(Control::read(&node.home), itsanas_discover::now_unix()) {
+        println!("{said}");
+    }
+    if local(node).written.swap(false, Ordering::SeqCst) {
+        steering.changed_here(Instant::now());
+    }
+    if crate::locating::ask::answer_asked(node) {
+        steering.round_soon();
+    }
+}
+
 /// What the person asked through `itsanas pause`, `resume`, `sync-now` and
 /// `interval`, from a terminal or a tray, while this process holds the store
 /// (`control.rs`).
@@ -674,6 +711,57 @@ mod tests {
         assert_eq!(base_interval(Some(asked), None, true), asked);
         let policy = Duration::from_secs(900);
         assert_eq!(base_interval(None, Some(policy), true), policy);
+    }
+
+    /// `--metered` holds a chosen pace to once a day; a free link holds it
+    /// to nothing. Sabotage: no floor on a metered link.
+    #[test]
+    fn red_team_a_metered_daemon_holds_a_choice_to_once_a_day() {
+        assert_eq!(guard_floor(true), itsanas_policy::BACKGROUND_METERED);
+        assert_eq!(guard_floor(false), Duration::ZERO);
+        let mut steering = Steering::start(
+            Ok(Control {
+                interval: Some(60),
+                ..Control::default()
+            }),
+            0,
+        )
+        .0;
+        steering.hold_at(guard_floor(true));
+        assert!(
+            steering.interval(itsanas_policy::BACKGROUND_METERED)
+                >= itsanas_policy::BACKGROUND_METERED,
+            "`itsanas daemon --metered` dialled every minute"
+        );
+    }
+
+    /// A file a phone's folder wrote into the store while its loop hosts is
+    /// sent in a round a few seconds later, not at the loop's two-hour
+    /// pace; with nothing written, nothing is due. Sabotage: drop the flag
+    /// in `steer`.
+    #[test]
+    fn red_team_a_file_written_while_hosting_goes_out_in_a_round_soon() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (node, _) =
+            Node::create(&dir.path().join("phone"), "a passphrase here", "camille").expect("node");
+        let base = itsanas_policy::HOSTING_ON_BATTERY;
+        let round = |written: bool| {
+            let mut steering = start_steering(&node);
+            steering.hold_at(base);
+            if written {
+                note_written(&node);
+            }
+            steer(&node, &mut steering);
+            let now = Instant::now();
+            let last = now.checked_sub(Duration::from_secs(120)).unwrap_or(now);
+            steering.next(now + control::SETTLE, Some(last), base)
+        };
+        assert_eq!(round(false), Next::Wait);
+        assert_eq!(
+            round(true),
+            Next::Round,
+            "the phone's new files waited for the next two-hour round"
+        );
     }
 
     /// The banner says a portable copy is one, on stdout with the rest.

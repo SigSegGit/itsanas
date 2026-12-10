@@ -15,6 +15,7 @@ use crate::node::Node;
 use crate::opening::open;
 use crate::status::describe_age;
 
+pub(crate) mod ask;
 pub(crate) mod route;
 
 /// Whether this build asks its system where the machine is. A shell that
@@ -43,6 +44,11 @@ pub(crate) fn locate_command(home: &Path, action: Option<&LocateAction>) -> Resu
         Some(LocateAction::Auto) => {
             node.place_typed(None)?;
             read_for(&node)?;
+        }
+        Some(LocateAction::Answer { switch }) => ask::answer(&mut node, switch == "on")?,
+        Some(LocateAction::Ask { machine }) => {
+            let asked = ask::ask(&node, machine)?;
+            println!("Asked {} where it is. {}", asked.short(), ask::ASKED);
         }
     }
     print!("{}", listing(&node)?);
@@ -125,10 +131,11 @@ pub(crate) fn write(node: &Node, latitude: f64, longitude: f64) -> Result<()> {
 /// Have the position this machine gives read again when it is due, without
 /// waiting: what the system answers is taken at the next round.
 pub(crate) fn keep_current(node: &Node) {
-    if !cfg!(windows) || !node.place_due(itsanas_discover::now_unix()) {
+    let now = itsanas_discover::now_unix();
+    if !cfg!(windows) || !node.place_due(now) {
         return;
     }
-    if let Some(place) = system::ask_aside() {
+    if let Some(place) = system::ask_aside(node.place_asked(now)) {
         let _ = node.place_read(place, itsanas_discover::now_unix());
     }
 }
@@ -179,6 +186,11 @@ pub fn list(node: &Node) -> std::result::Result<Value, crate::failure::Failure> 
     let me = node.store.device_id();
     let places: std::collections::BTreeMap<_, _> = node.places()?.into_iter().collect();
     let withheld = node.places_withheld()?;
+    let asks: std::collections::BTreeMap<_, _> = node
+        .place_asks(now)?
+        .into_iter()
+        .map(|pending| (pending.asked, pending.made_unix))
+        .collect();
     let mut devices = node.store.members()?;
     devices.retain(|device| *device != me);
     devices.insert(0, me);
@@ -217,10 +229,12 @@ pub fn list(node: &Node) -> std::result::Result<Value, crate::failure::Failure> 
             "seen": node.store.last_seen(&device)?,
             "said": said.name(),
             "place": place,
+            "asked": asks.get(&device),
         }));
     }
     Ok(json!({
         "choice": node.config.locate.name(),
+        "answer": node.config.answer_locate,
         "automatic": SYSTEM_KNOWS,
         "machines": machines,
         "route": route::of(places.into_values(), now, route::HERE),
@@ -233,8 +247,13 @@ fn listing(node: &Node) -> Result<String> {
     let now = itsanas_discover::now_unix();
     let listed = list(node).map_err(|failure| CliError::Usage(failure.message()))?;
     let mut out = format!(
-        "This machine gives its position: {}\n",
-        node.config.locate.name()
+        "This machine gives its position: {}\nIt answers when another of your machines asks where it is: {}\n",
+        node.config.locate.name(),
+        if node.config.answer_locate {
+            "on"
+        } else {
+            "off"
+        }
     );
     for machine in listed["machines"].as_array().into_iter().flatten() {
         let _ = write!(out, "  {}", machine["short"].as_str().unwrap_or_default());
@@ -270,6 +289,13 @@ fn listing(node: &Node) -> Result<String> {
         if machine["here"] == true {
             out.push_str("  (this machine)");
         }
+        if let Some(at) = machine["asked"].as_u64() {
+            let _ = write!(
+                out,
+                "\n    asked where it is {}: it answers at its next round, if it allows it",
+                describe_age(now.saturating_sub(at))
+            );
+        }
         out.push('\n');
     }
     Ok(out)
@@ -292,6 +318,9 @@ mod system {
     const BETWEEN: Duration = Duration::from_secs(30 * 60);
     /// From 1601, where Windows counts from, to 1970, in seconds.
     const TO_UNIX: i64 = 11_644_473_600;
+
+    /// Between two questions of a daemon that was asked where it is.
+    const PRESSED: Duration = Duration::from_secs(60);
 
     static ASKED: Mutex<(Option<Instant>, Option<Place>)> = Mutex::new((None, None));
 
@@ -325,11 +354,17 @@ mod system {
     }
 
     /// What the last question was answered, and the next one asked on a
-    /// thread of its own: a round never waits for a position.
-    pub(super) fn ask_aside() -> Option<Place> {
+    /// thread of its own: a round never waits for a position. `pressed`, an
+    /// ask of another machine waits: a minute between two questions rather
+    /// than half an hour, and what was answered before is not the answer.
+    pub(super) fn ask_aside(pressed: bool) -> Option<Place> {
         let mut asked = ASKED.lock().unwrap_or_else(PoisonError::into_inner);
-        if asked.0.is_none_or(|at| at.elapsed() >= BETWEEN) {
+        let between = if pressed { PRESSED } else { BETWEEN };
+        if asked.0.is_none_or(|at| at.elapsed() >= between) {
             asked.0 = Some(Instant::now());
+            if pressed {
+                asked.1 = None;
+            }
             std::thread::spawn(|| {
                 if let Ok(place) = read() {
                     ASKED.lock().unwrap_or_else(PoisonError::into_inner).1 = Some(place);
@@ -348,7 +383,7 @@ mod system {
         Err("this system was not asked".to_owned())
     }
 
-    pub(super) const fn ask_aside() -> Option<Place> {
+    pub(super) const fn ask_aside(_pressed: bool) -> Option<Place> {
         None
     }
 }

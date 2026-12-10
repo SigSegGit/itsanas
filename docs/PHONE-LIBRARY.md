@@ -124,7 +124,8 @@ folder picker stays for anything else.
   mobile data within an allowance; her own new photos sent every round on
   mobile data within that allowance, not once a day.
 - While the backlog is not empty, the service keeps a session open instead of
-  a round every two hours, within Android's six-hour daily `dataSync` budget;
+  a round every fifteen minutes (or the pace chosen on the Settings slider), within Android's
+  six-hour daily `dataSync` budget;
   the first big backup is planned for nights on Wi-Fi, with an estimate shown.
 - Throughput: several `store_chunk` in flight per session, two or three hosts
   at once, a longer `PEER_SESSION_BUDGET` while the backlog is large; newest

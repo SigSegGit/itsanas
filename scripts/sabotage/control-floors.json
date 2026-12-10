@@ -1,0 +1,65 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-cli",
+    "--lib",
+    "--",
+    "control::",
+    "daemon::tests::red_team_a_",
+    "host_run::tests::red_team_a_chosen"
+  ],
+  "defences": {
+    "pace: a minute is the floor outside application mode": {
+      "file": "crates/itsanas-cli/src/control.rs",
+      "live": "let floor = if app { MIN_INTERVAL } else { PLAIN_MIN };",
+      "dead": "let floor = MIN_INTERVAL;"
+    },
+    "pace: 30 s is refused outside application mode": {
+      "file": "crates/itsanas-cli/src/control/durations.rs",
+      "live": "let floor = if app { MIN_INTERVAL } else { PLAIN_MIN };",
+      "dead": "let floor = if app { MIN_INTERVAL } else { MIN_INTERVAL };"
+    },
+    "pace: live is refused outside application mode": {
+      "file": "crates/itsanas-cli/src/control/durations.rs",
+      "live": "        Every::Live if !app => Err(needs_app_mode(\"live\")),\n",
+      "dead": ""
+    },
+    "pace: live only while application mode is in force": {
+      "file": "crates/itsanas-cli/src/control/schedule.rs",
+      "live": "self.engaged && self.app_mode() && !self.paused()",
+      "dead": "self.app_mode() && !self.paused()"
+    },
+    "pace: live lights its peers every ten seconds": {
+      "file": "crates/itsanas-cli/src/control/schedule.rs",
+      "live": "            APP_LIVE\n",
+      "dead": "            APP_LIVE * 6\n"
+    },
+    "pace: a choice never beats the guard's floor": {
+      "file": "crates/itsanas-cli/src/control/schedule.rs",
+      "live": ".map_or(base, |chosen| chosen.max(self.floor))",
+      "dead": ".map_or(base, |chosen| chosen)"
+    },
+    "pace: 30 s only while application mode is in force": {
+      "file": "crates/itsanas-cli/src/control/schedule.rs",
+      "live": ".chosen_in(self.in_force())",
+      "dead": ".chosen_in(self.app_mode())"
+    },
+    "pace: a metered daemon holds a choice to once a day": {
+      "file": "crates/itsanas-cli/src/daemon.rs",
+      "live": "itsanas_policy::guard(conditions(metered)).unwrap_or(Duration::ZERO)",
+      "dead": "Duration::ZERO"
+    },
+    "pace: hosting holds a choice to its pace": {
+      "file": "crates/itsanas-cli/src/host_run.rs",
+      "live": "    } else {\n        every\n    }",
+      "dead": "    } else {\n        Duration::ZERO\n    }"
+    },
+    "pace: a phone's new files go out in a round soon": {
+      "file": "crates/itsanas-cli/src/daemon.rs",
+      "live": "    if local(node).written.swap(false, Ordering::SeqCst) {",
+      "dead": "    if false && local(node).written.swap(false, Ordering::SeqCst) {"
+    }
+  }
+}

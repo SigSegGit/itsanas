@@ -25,12 +25,16 @@ the fingerprint); until the app does, `docs/HANDOVER.md` §8 says where it stand
 | Copies of your files · `/api/copies` (how available their hosts must be, where they go: one choice for the account) | ✅ | ✅ | ✅ | ✅ |
 | Where my machines are · `/api/places` (the choice of this machine, the list of the account's, a position by hand, a map on a tap) | ✅ | ✅ | ✅ | ✅ |
 | Who holds what · `/api/holdings` (what this machine holds for each account, other nodes promising on its disk, the machines holding this account and what they pledge) | ✅ | ✅ | ✅ | ✅ |
-| Duplicates · `/api/duplicates` (the account's files whose content another holds, the oldest to keep first, and the space removing the copies frees) | ✅ | ✅ | ✅ | ✅ |
+| Duplicates · `/api/duplicates` (the account's files whose content another holds, the oldest to keep first, and the space removing the copies frees; then forwarded media, screenshots and downloads with their size) | ✅ | ✅ | ✅ | ✅ |
+| Where my machines are: ask another machine where it is now · `/api/places/ask` (the button beside each machine, the ask shown pending) | ✅ | ✅ | ✅ | ✅ |
+| Where my machines are: answer when another machine asks, the switch of this machine (`answer=on` on `/api/places`) | ✅ | ✅ | ✅ | ✅ |
+| Where my machines are: answer an ask with a reading taken at once | ✅ | ⬜ macOS gives a position to a signed application bundle only | ⬜ no location service every Linux has | ✅ |
 | Where my machines are: read from the system by itself | ✅ | ⬜ macOS gives a position to a signed application bundle only | ⬜ no location service every Linux has | ✅ |
 | Copies of your files: the availability this machine declares | ✅ | ✅ | ✅ | ⬜ a phone is not always on |
 | Contribute to the network · `/api/hosting` (the switch and its settings; the battery and mobile-data ones draw on a phone only) | ✅ | ✅ | ✅ | ✅ |
 | Welcome · `/api/state` · `/api/plan` · `/api/run` · `/api/quit` | ✅ | ✅ | ✅ | ✅ |
 | A promise to others broken, at the top of Settings with what to do (lower the pledge to what fits), and notified when it starts and every 12 hours (the tray icon; on a phone, a notification of its own) | ✅ | ✅ | ✅ | ✅ |
+| A machine of the account unheard for over 30 hours (`SILENT_AFTER`): named in `itsanas status`, "its files since then are not backed up here", and the tray orange (`unseen`) | ✅ | ✅ | ✅ | ⬜ the phone draws no tray and says nothing of it yet; it is to read the same `SILENT_AFTER` |
 | Your account · `/api/name` · `/api/suggest` (existing account first, a positive check before a new one) | ✅ | ✅ | ✅ | ✅ |
 | The space slider in Settings · `/api/space-default` | ⬜ a computer types the space | ⬜ a computer types the space | ⬜ a computer types the space | ✅ |
 | Your folder and your space · `/api/free` | ✅ | ✅ | ✅ | ⬜ a phone picks its folder in the app, under Files |
@@ -38,7 +42,8 @@ the fingerprint); until the app does, `docs/HANDOVER.md` §8 says where it stand
 | Files kept here | ✅ | ✅ | ✅ | ✅ |
 | Ready · Final check · This page is closed | ✅ | ✅ | ✅ | ✅ |
 | Settings | ✅ | ✅ | ✅ | ✅ |
-| Syncing · `/api/control` (pause, interval, sync now) | ✅ | ✅ | ✅ | ⬜ a phone syncs on the policy's schedule and has its own Sync button; pause and the interval are hidden |
+| Syncing · `/api/control` (pause, sync now) | ✅ | ✅ | ✅ | ⬜ a phone syncs on the policy's schedule and has its own Sync button; pause is hidden |
+| The round-pace slider in Settings · `/api/control` `interval` (auto, 1 day to 1 min; 30 s and live with application mode) | ✅ | ✅ | ✅ | ✅ |
 | This machine | ✅ | ✅ | ✅ | ✅ |
 | Disks · `/api/disk` | ✅ | ✅ | ✅ | ⬜ a phone has one app-private store: no vault to move, no backup drive, no portable copy |
 | Copy this account to a USB key · `/api/keys` · `/api/copy-to-key` | ✅ | ✅ | ✅ | ⬜ a phone cannot write a program for another system onto a key |
@@ -66,6 +71,7 @@ the fingerprint); until the app does, `docs/HANDOVER.md` §8 says where it stand
 | `feature:background_choice` | ✅ | ✅ | ✅ | ⬜ the app's sync service always runs; there is no logon to choose at |
 | `feature:advanced` | ✅ | ✅ | ✅ | ⬜ a phone is built for one network and updates through the app, not the node |
 | `feature:sync_controls` | ✅ | ✅ | ✅ | ⬜ a phone syncs on the policy's schedule |
+| `feature:pace` | ✅ | ✅ | ✅ | ✅ |
 | `feature:disks` | ✅ | ✅ | ✅ | ⬜ a phone has one app-private store |
 | `feature:usb_key` | ✅ | ✅ | ✅ | ⬜ a phone cannot write a program for another system onto a key |
 | `feature:another_account` | ✅ | ✅ | ✅ | ⬜ a phone keeps one account |
@@ -102,7 +108,7 @@ app, or it is not done there.
 | `itsanas pause` | ✅ | ✅ | ✅ | ⬜ a phone syncs on the policy's schedule |
 | `itsanas resume` | ✅ | ✅ | ✅ | ⬜ a phone syncs on the policy's schedule |
 | `itsanas sync-now` | ✅ | ✅ | ✅ | ✅ |
-| `itsanas interval` | ✅ | ✅ | ✅ | ⬜ a phone syncs on the policy's schedule |
+| `itsanas interval` | ✅ | ✅ | ✅ | ⬜ terminal only: a phone sets its pace on the Settings slider |
 | `itsanas app` | ✅ | ✅ | ✅ | ⬜ a phone syncs on the policy's schedule, never every minute |
 | `itsanas whoami` | ✅ | ✅ | ✅ | ⬜ terminal only: the account's name is on the screen already |
 | `itsanas check-passphrase` | ✅ | ✅ | ✅ | ✅ |
@@ -119,6 +125,8 @@ app, or it is not done there.
 | `itsanas vault` | ✅ | ✅ | ✅ | ⬜ a phone has one app-private store |
 | `itsanas backup` | ✅ | ✅ | ✅ | ⬜ a phone has no drive to back up to |
 | `itsanas locate` | ✅ | ✅ | ✅ | ✅ |
+| `itsanas locate ask` | ✅ | ✅ | ✅ | ✅ |
+| `itsanas locate answer` | ✅ | ✅ | ✅ | ✅ |
 | `itsanas holdings` | ✅ | ✅ | ✅ | ✅ |
 | `itsanas duplicates` | ✅ | ✅ | ✅ | ✅ |
 | The way to a machine, and one route through those of the last 24 hours (Settings) | ✅ | ✅ | ✅ | ✅ |

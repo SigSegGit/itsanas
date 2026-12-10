@@ -218,7 +218,7 @@ pub(super) fn write_snapshot(
     let alerts = crate::safety::alert_words(
         crate::machines_failing(node, now).unwrap_or(0),
         itsanas_node::pledges::low_on_disk(&node.home),
-    );
+    ) + &crate::unseen::word(&crate::unseen::of_node(node, now));
     // What the icon says in a colour, `status` says in words.
     let silence = crate::safety::isolated_for(&reached, now, interval.as_secs())
         .map(crate::safety::silence_line)

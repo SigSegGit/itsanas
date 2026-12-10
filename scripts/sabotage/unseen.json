@@ -1,0 +1,22 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-cli",
+    "--lib",
+    "unseen::"
+  ],
+  "defences": {
+    "unseen: a machine unheard for over 30 hours is never green": {
+      "file": "crates/itsanas-cli/src/status.rs",
+      "live": "Ok(_) if crate::unseen::in_header(header).is_some() => {",
+      "dead": "Ok(_) if false && crate::unseen::in_header(header).is_some() => {"
+    },
+    "unseen: the list's own age counts": {
+      "file": "crates/itsanas-cli/src/unseen.rs",
+      "live": "row.silent_for?.saturating_add(now.saturating_sub(at))",
+      "dead": "row.silent_for?.saturating_add(0)"
+    }
+  }
+}

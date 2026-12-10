@@ -26,6 +26,26 @@
       "file": "crates/itsanas-policy/src/lib.rs",
       "live": "    if !settings.contribute {\n        return answers(",
       "dead": "    if false {\n        return answers("
+    },
+    "policy: a phone in its battery reserve only answers": {
+      "file": "crates/itsanas-policy/src/lib.rs",
+      "live": "} else if percent <= reserve_top(floor) {",
+      "dead": "} else if false && percent <= reserve_top(floor) {"
+    },
+    "policy: a phone on battery above its reserve takes in": {
+      "file": "crates/itsanas-policy/src/lib.rs",
+      "live": "        Power::OnBattery => HostPlan {\n            work: HostWork::Everything,",
+      "dead": "        Power::OnBattery => HostPlan {\n            work: HostWork::AnswersOnly,"
+    },
+    "policy: a chosen pace never beats once a day on a metered link": {
+      "file": "crates/itsanas-policy/src/lib.rs",
+      "live": "let metered_pace = Some(chosen.map_or(BACKGROUND_METERED, |c| c.max(BACKGROUND_METERED)));",
+      "dead": "let metered_pace = Some(chosen.unwrap_or(BACKGROUND_METERED));"
+    },
+    "policy: a chosen pace sets the free background pace": {
+      "file": "crates/itsanas-policy/src/lib.rs",
+      "live": "let free = |own: Duration| chosen.unwrap_or(own);",
+      "dead": "let free = |own: Duration| own;"
     }
   }
 }

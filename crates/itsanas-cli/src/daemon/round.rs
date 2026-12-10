@@ -306,6 +306,7 @@ pub(super) fn decide(
 ) -> Next {
     let rounds = control::Rounds { any, full };
     let app = steering.app_mode() && scope == PolicyScope::Everything && !steering.paused();
+    steering.engage(app);
     local(node).app.store(app, Ordering::Relaxed);
     owners(node).set_app_mode(app);
     if !scope.connects() {

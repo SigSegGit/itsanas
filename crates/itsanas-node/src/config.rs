@@ -244,6 +244,10 @@ pub struct Config {
     /// What this machine tells the account's other machines of where it is
     /// (`locate = approximate`); off until chosen here ([`crate::places`]).
     pub locate: Locate,
+    /// Whether this machine answers when another of the account asks where
+    /// it is, now (`answer_locate = on`): off until chosen here, and only
+    /// while `locate` is not off ([`crate::places::asks`]).
+    pub answer_locate: bool,
     /// Hold the pledge on disk: a file the size of what is promised and not
     /// yet held, shrunk as chunks arrive ([`crate::pledges::reserve`]), so
     /// another program cannot take the space this machine promised. On by
@@ -281,6 +285,7 @@ impl Default for Config {
             copies_where: itsanas_placement::CopiesWhere::Anywhere,
             zone: ZoneChoice::Auto,
             locate: Locate::Off,
+            answer_locate: false,
             reserve: true,
         }
     }

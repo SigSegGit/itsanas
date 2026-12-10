@@ -25,22 +25,13 @@ done §8 items and steps and the resolved §9 and §10 entries are in
 [HANDOVER-ARCHIVE.md](HANDOVER-ARCHIVE.md), "Moved from HANDOVER.md on 2026-11-27", verbatim:
 history, not instructions.
 
-- **2026-12-07, PRs 493-494 and after:** who holds what (§8 25); an unattended release (0.1.26);
-  the Mac's `~/Applications/ITSaNAS.app` (setup, update, `tray-autostart.sh`), never seen on a Mac;
-  release files `ITSaNAS-<version>-<platform>` from 0.1.27 (RELEASING.md): 0.1.26 machines reinstall once.
-- **Last done (2026-12-06, PR 491, 0.1.26):** freed space leaves the disk, the pledge reserve on
-  by default, records safe under parallel calls, broken-promise alerts, phone rounds off the lock;
-  before it, field fixes (stale answers, host refusals, the Windows task, io back-off).
-- **2026-12-08:** rustls kept on *ring* (#500, §9); the fleet's run log prints `<addr>`, never an address;
-  CI deletes the `main` caches a newer one replaced (`prune-caches.yml`); a phone's `get` streams to disk
-  and `itsanas duplicates` / Settings → Duplicates list exact duplicates (§8 26, parts E and B).
-- **2026-12-08, the Pi back:** the fleet found a node reached over IPv6 only that stopped parking, out of
-  reach of the IPv4-only runner; only an IPv4 proof ends a park now, relays known by IPv6 only go last.
+- **2026-12-09, `feat/phone-library-2`:** a phone hosts on battery down to a 20% reserve; Settings →
+  Duplicates shows forwarded media, screenshots and downloads; the plan to ask a machine where it is
+  now (§8 27, Rodin consulted: the ask travels with the positions, no new poll). Version 0.1.28.
 - **Last passes:** a whole-repository red team (eight lenses, each finding checked by a
   skeptic: 43 confirmed) and a Rodin consultation, 2026-11-27; their fixes are the PRs after #468.
-  The diff of the `keep` loop, 2026-12-03: one regression, fixed in it.
-  Red team of each of the five batches of 2026-12-06: twelve findings, all fixed in them.
   Red team of the IPv4-proof park, 2026-12-08 (workflow, a skeptic per finding): three fixed in it, two in §9.
+  2026-12-09: Rodin on the plan of §8 27; red team of the battery reserve and origins: three fixed, one in §9.
   The `itsanas` skill (`.claude/skills/itsanas/SKILL.md` §3) says when the next ones run.
 - **In flight:** NEXT, Nicolas's hand test with a partner's Mac (8.0c). `scripts/kit-day.sh`,
   started on every machine of the day at once (`--away` on the one away from home), runs B, O and
@@ -439,7 +430,8 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
     is.
     (i) ✅ **The switch, the reciprocity, the light round and the readout** (#464): `itsanas app
       on|off`, peer protocol 13 `Request::AppMode`, privileged hosts dialled first, a light round
-      every `APP_INTERVAL`, `newest M` on the snapshot's first line; see HANDOVER-ARCHIVE.md.
+      every `APP_INTERVAL` (or the chosen interval if shorter; every `APP_LIVE`, 10 s, when the
+      pace slider says live), `newest M` on the snapshot's first line; see HANDOVER-ARCHIVE.md.
     (ii) **Measured placement prefers compatible hosts.** In `measured`, `Placement::build`
       (`itsanas-placement`, called from `placing::begin_round`) ranks hosts by measured uptime
       already; for an account whose machine is in application mode, rank the privileged hosts
@@ -593,13 +585,36 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
       on `main` is half of what catches environment breaks (ROADMAP,
       "Selective CI"). Asked in §10 item 11; do not build before the answer.
 
-7. ✅ **Availability-aware placement.** Built 2026-10-19. `placement = everyone | measured`,
-   default `everyone`. Left: (a) 🟨 run `measured` on the fleet before it is ever the default, and
-   read the `status` figures (`up N %`, `longest absence`, chunks short) for a week first: started
-   2026-11-18, every fleet run sets it on the `test` accounts (row P) and prints the figures as
-   notes; the week counts from the first run that sets it, then the default changes in
-   `config.rs`. (b), (c), (d) ✅ 2026-10-19; the coordinator's swarm-wide marking stays ⬜, and
-   must never feed placement (§6).
+7. 🟨 **Availability-aware placement** (built 2026-10-19; text archived 2026-12-09). Left: (a) a week
+   of `measured` on the fleet (row P) before it becomes the default in `config.rs`.
+
+29. ⬜ **The phone runs in the background, with no notification** (Nicolas, 2026-12-10, next PR).
+    A Xiaomi on HyperOS ran ITSaNAS only when opened: Autostart off and its battery saver stop
+    WorkManager once the process dies. Build: wake on new media (content-URI trigger), a dead-man
+    alarm every 2 h, re-arm after update; the foreground service goes (under 15 min the pace holds
+    on screen only); a one-row-at-a-time setup checklist (battery exemption, the maker's Autostart
+    and battery screens, lock in Recents, unused-app pause) with a pass count to check it; the phone
+    names a gap of `SILENT_AFTER` once. Real-Xiaomi list: AppOps 10008 readable, each intent
+    resolves, WhatsApp `.crypt14` wakes it, a three-night soak. The answer switch's help must also
+    say it hears the account at every pass, on mobile data too (Rodin, 2026-12-10).
+
+28. ⬜ **Hosts that say where they are, or that do not** (Nicolas, 2026-12-09, for later). An
+    account sends only to hosts that give a coarse place (country or region, declared beside the
+    band of §8 22 (b), never their `places` row), or only to hosts that refuse: a fence, not an
+    order, so say what a chunk short of them does. The account's choice and the host's declaration
+    change at most once in 36 h, checked by the coordinator. Needs Rodin on the plan, a coordinator
+    protocol step and a red team.
+
+27. 🟨 **Ask a machine where it is, now: where is my data** (Nicolas, 2026-12-09; plan in
+    [LOCATE-ON-DEMAND.md](LOCATE-ON-DEMAND.md), Rodin consulted on it the same day). Built on
+    `feat/round-pace`: the ask as a row of its own in the `Places` list (`places/asks.rs`, no new
+    protocol: a peer at 14 skips it), `answer_locate` and its switch (`itsanas locate answer`,
+    Settings), `itsanas locate ask` and "Ask where it is now" (`/api/places/ask`), the reading past
+    `SPACING` once, the daemon's round at once on Windows, and on Android a fresh fix once and a
+    round of metadata at every pass while the phone answers. Plan `scripts/sabotage/place-asks.json`.
+    **Left:** measure the delay on the phone in deep Doze (`dumpsys deviceidle force-idle`) before any
+    direct ask to a parked machine; the notice naming the asker (optional, off by default); the
+    chunk map later.
 
 25. 🟨 **Which machine holds what, for whom, against what it promised** (asked by Nicolas,
    2026-12-06). Built: `itsanas holdings [PATH] [--json]` and the Settings section "Who holds what"
@@ -615,8 +630,11 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
     [PHONE-LIBRARY.md](PHONE-LIBRARY.md), Rodin consulted): measure, back up in place, sorting in one
     click, suggested folders, a phone that hosts on battery to 20%, a streamed restore, offload last.
     Built 2026-12-08: the streamed restore (`phone::get_file`, part E) and exact duplicates listed with
-    their gain (`itsanas duplicates`, `/api/duplicates`, part B). **Left:** the measure on a real phone
-    (part 0), the removal through Android's confirmation, then A, C, D and F in the spec's order.
+    their gain (`itsanas duplicates`, `/api/duplicates`, part B). 2026-12-09: what is not the owner's
+    own (forwarded, screenshots, downloads) with its size (`itsanas_store::origins`, part B), and a
+    phone hosting on battery down to a 20% reserve (`Power::Reserve`, part D). **Left:** the measure
+    on a real phone (part 0), the removal through Android's confirmation, bursts, then A, C, the rest
+    of D (regulation on mobile data) and F.
 24. 🟨 **Field fixes of 2026-12-06: open checks.** Real Windows: stop file plus the 5-minute
     repetition, and a disabled task kept disabled by `update`. Android: the node lock is held only to
     take a handle, rounds take turns (`one_round`), a Settings change waits up to a minute for a round
@@ -736,8 +754,7 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
     the public announcement a version may break compatibility; gate for the announcement, not for
     the next release.
 
-17. ✅ **Pin the bytes of what is written to disk, as the wire's are** (Rodin, 2026-11-23; done the
-    same day: `red_team_what_the_store_writes_to_disk_keeps_its_bytes` and three more).
+17. ✅ **Pin the bytes written to disk** (2026-11-23, `red_team_what_the_store_writes_to_disk_keeps_its_bytes`).
 
 16. ⬜ **A small database's backup in a dedicated account, and companies as hosts** (asked by
     Nicolas, 2026-11-23). First the owner's own case: itsaresume's data kept by a dedicated
@@ -786,21 +803,17 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
 
     a. 🟨 **A phone hosts.** `host_until`, `host_run`, `hosting`, built; hosts between accounts
        (`Request::Hosts`) built. **Left:** not run across two real networks.
-    b. ✅ One switch, "Contribute to the network", on by default.
     c. 🟨 **Android 15's six hours.** `onTimeout`, `onTaskRemoved`, not sticky; `SyncWorker`
        (`ServiceLimitTest`, `WorkerTest`). Not run: the worker scheduled by the system itself
        over hours.
     d. 🟨 **Windows Hello and Touch ID**, optional, off by default (`setup/unlock.rs`;
        `red_team_three_accounts_at_sign_in_ask_the_system_once`). The logic is tested with
        stand-in gates; neither system's own prompt has run.
-    e. ✅ Legal texts: `docs/legal/`, embedded, on the first screen and in Settings.
-    f. ✅ The Android logo.
     h. 🟨 **The fleet's F row with the trash.** Built 2026-11-10, green on the fleet with 0.1.19;
        row T (2026-11-18) runs the purge. **Left:** row T has not yet run on the fleet: its first
        nightly run after merge is the test; the containers' agent offers no T, the laptop is its
        only writer.
-    g. Then 8.0c, Nicolas's hand test with the partner, and two modes to measure on it: plugged in on
-       Wi-Fi, and on battery on Wi-Fi answering only.
+    g. Then 8.0c, the hand test, measuring a phone plugged in and on battery (both host on Wi-Fi).
 
 9. **Three features Nicolas chose on 2026-11-03.**
 
@@ -819,14 +832,17 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
    c. 🟨 **Small residues.** **Left, on purpose:** the desktop `show_words` debt needs a native
       window per platform, which nothing here can test before a release.
 
-8. ✅ **Removable disks** (2026-10-19, all four uses Nicolas listed). Open: a real disk pulled
-   mid-write (8.0c, by hand).
+8. ✅ **Removable disks** (archived 2026-12-09). Open: a real disk pulled mid-write (8.0c, by hand).
 
 ## 9. Known gaps, deliberately open
 
 The gaps fixed since are in [HANDOVER-ARCHIVE.md](HANDOVER-ARCHIVE.md), "Moved from HANDOVER.md
 on 2026-11-27".
 
+- **Left open by the 2026-12-09 red team of the battery reserve:** no hysteresis at the reserve's
+  edge (a reading wavering 20/21% stops and restarts the hosting loop each tick; on battery the level
+  only falls, so it crosses once), and a loop started above it hosts until the next tick (60 s with
+  the service, the 9-minute window from the worker).
 - **Left open by the 2026-12-08 red team of the IPv4-proof park:** a dual-stack server whose route to
   the coordinator publishes IPv6 stays parked (publishing its public IPv4 too would end that, a
   presence change); the outside-caller count never resets, so a forward that moves away later leaves
@@ -901,19 +917,9 @@ Resolved items keep their number and one line; their full text is in
    Nothing built; what an "occasional check" compares, and how often, is the
    first design question of the session that builds ECONOMICS §3.
 4. ✅ **Merging**: the agent merges once CI is green (2026-09-17); the rule now lives in AGENTS.md.
-5. **Whether `install/macos.sh` works.** It has run on a CI runner and never on
-   a Mac. The second person's machine is a Mac, so this is on the critical path
-   of the pilot rather than a nicety.
-   🟨 **Ran on a partner's Apple-silicon Mac, 2026-10-05**: build, install and
-   smoke test pass (`--yes --no-service`, from the `main` tarball). Not seen:
-   the fresh-Mac path (tools and Rust were most likely present, 29 s in all),
-   the LaunchAgent, an Intel Mac. Found: the PATH (§8 3e).
+5. 🟨 **`install/macos.sh`** ran on a partner's Mac (2026-10-05); the fresh-Mac path is archived 2026-12-10.
 6. ✅ **`main` is protected** (enabled 2026-09-16, `enforce_admins` on).
-7. ✅ **A host can re-sign a genuine segment body under its own key**: option 2, the account
-   device roster, decided 2026-10-05 and built 2026-10-19, both halves (§8 3f).
-8. ✅ **May an agreeing bucket hash re-stamp holder records?** (§8 4c.) Decided 2026-10-04, yes,
-   with the host-side check.
-9. ✅ **Chunk sizes as a fingerprint (§8 3c).** Decided 2026-10-06 (Nicolas): keyed chunking.
+7.–9. ✅ Decided and built (device roster, re-stamping, keyed chunking); archived 2026-12-10.
 10. ✅ **Make the skip verifier a required check**: `main` requires it alone (AGENTS.md). Archived 2026-12-08.
 11. **Skip the push-to-`main` run when the merged tree was already tested**
    (§8 6c). Halves the cost of a merge; loses the second full run that catches

@@ -49,6 +49,7 @@ SURFACES = [
         'itsanas-node/src/contact.rs',
         'itsanas-node/src/contact/',
         'itsanas-node/src/places/',
+        'itsanas-cli/src/locating/ask.rs',
         'itsanas-cli/src/copy_to_key/',
         'itsanas-cli/src/drives.rs',
         'itsanas-cli/src/devices.rs',
@@ -102,6 +103,7 @@ SURFACES = [
         'itsanas-cli/src/placing.rs',
         'itsanas-cli/src/host_run.rs',
         'itsanas-policy/src/lib.rs',
+        'itsanas-policy/src/tests.rs',
     ]),
     ('reach', 'LAN discovery, UPnP and NAT-PMP, relays, address classes', [
         'itsanas-discover/src/',
@@ -171,6 +173,7 @@ SURFACES = [
         'itsanas-cli/src/registration.rs',
         'itsanas-cli/src/space.rs',
         'itsanas-cli/src/status.rs',
+        'itsanas-cli/src/unseen.rs',
         'itsanas-cli/src/steering.rs',
         'itsanas-cli/src/syncing.rs',
         'itsanas-cli/src/control.rs',

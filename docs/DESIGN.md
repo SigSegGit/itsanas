@@ -496,8 +496,48 @@ backs up a program's data. Each session it asks its peer whether it runs in the
 mode too (`Request::AppMode`); the ones that do, and that are machines of the
 account or hold some of its data, are its privileged hosts: dialled right after
 the account's own machines in every round, and alone in a light round every
-minute and two seconds after a change. The others are dialled at the interval
-as before, so the cost of a minute stays between the machines that asked for it.
+minute (or the chosen interval, if shorter) and two seconds after a change. The
+others are dialled at the interval as before, so the cost of a minute stays
+between the machines that asked for it.
+
+### The round pace, chosen per machine
+
+Settings has one slider for how often this machine syncs, on every platform:
+auto, 1 day, 12 h, 6 h, 2 h, 1 h, 30 min, 15 min, 10 min, 5 min, 3 min, 2 min,
+1 min, and, in application mode only, 30 s and live. The steps are one table in
+Rust (`control::STEPS`), served to the page by `/api/state`; the choice goes
+into the machine's control file (`interval`, and `live 1`, which an older daemon
+skips), as `itsanas interval` writes it, which refuses 30 s and live outside
+application mode and says why. A minute is the floor without the mode, 30 s with
+it while the mode is in force -- set in the file is not enough
+(`PLAIN_MIN`, `MIN_INTERVAL`,
+`red_team_half_a_minute_only_while_application_mode_is_in_force`). Live is a light round every 10 s (`APP_LIVE`)
+and a full round every 30 s while application mode is in force -- on, syncing in
+full, not paused -- and a minute otherwise
+(`live_lights_app_peers_every_ten_seconds`).
+
+The policy takes the choice as `Settings::every`: it sets the pace of a
+backgrounded phone and of a service on a free link, and never beats a guard: on
+a metered link the background stays once a day, a low battery too, else every
+two hours at least (`LOW_BATTERY`), and somebody watching is never slowed
+(`red_team_a_chosen_interval_never_beats_the_metered_once_a_day`,
+`red_team_a_chosen_interval_never_beats_a_low_battery`,
+`red_team_a_low_battery_on_a_metered_link_checks_once_a_day`). The same guard
+holds a loop that reads the choice itself (`itsanas_policy::guard`,
+`Steering::hold_at`): `itsanas daemon --metered` rounds once a day whatever the
+slider says, and a phone hosting on battery or within a metered allowance at
+its hosting pace, which only charging on Wi-Fi gives up to the choice
+(`red_team_a_chosen_pace_never_beats_the_guards_floor`,
+`red_team_a_metered_daemon_holds_a_choice_to_once_a_day`,
+`red_team_a_chosen_pace_never_beats_hosting_on_battery`). A file a phone's
+folders bring in while it hosts goes out in a round seconds later, not at that
+pace (`red_team_a_file_written_while_hosting_goes_out_in_a_round_soon`). Auto is a quarter of an
+hour in the background (`BACKGROUND_FREE`). A phone reads its control file into
+its plan (`the_phone_plan_reads_the_machine_s_interval`); its background job runs
+a round only when the pace says one is due, stamps it only when it ran, and
+takes a last round dated ahead (the clock set back) as due
+(`a_round_stamped_in_the_future_is_due_now`); a pace under fifteen minutes,
+below what `WorkManager` wakes, starts the foreground service.
 
 ### Where the account's machines are
 
@@ -531,6 +571,27 @@ under `approximate`.
   that is written beside it, and nothing opens it but a tap.
 - **What it decides.** Nothing. Placement reads the declared bands of time
   zones, never a position.
+- **Asked where it is, now** (`itsanas_node::places::asks`). A machine of the
+  account asks another where it is: the ask is a row of its own, signed by the
+  asker and sealed with the same key under another purpose, exchanged in the
+  same `Places` list after the positions. A machine of the version before
+  cannot open it and skips it, as it skips any row it cannot open, so the
+  protocol stays at 14. It is held and passed on only between two live
+  machines of the account, about a third: one ask per asked machine, the
+  newest kept, for 24 hours from its own date, and gone wherever a row of the
+  asked machine newer than the asker knew arrives. An ask dated more than five
+  minutes ahead of the reader's clock is refused: it would never expire, and
+  would shut out every honest ask for that machine
+  (`red_team_a_future_dated_ask_is_refused_and_does_not_block_a_newer_one`). The asked machine answers only if a
+  person turned on `answer_locate` on it and its position is not off; nothing
+  received turns it on. Its answer is a new row read past the quarter of an
+  hour once (a position written by hand is said again as it is), and a round
+  carries it at once: the daemon's next round on Windows, one more round of
+  metadata on Android, whose background job hears the account at every pass
+  while it answers. An ask no fix answers asks the system for a new position
+  once per half hour, not at every pass
+  (`an_unanswered_ask_asks_the_system_once_per_half_hour`). An asker that did not know the asked machine's last row
+  sees its ask closed by that row: the newest position, not a new reading.
 
 ### Replication now, erasure coding later
 

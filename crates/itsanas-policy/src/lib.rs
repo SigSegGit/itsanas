@@ -64,6 +64,11 @@ pub enum Network {
 pub enum Power {
     /// Below the point where the system starts refusing background work.
     Low,
+    /// On battery, above the floor and at or below [`RESERVE_PERCENT`], or
+    /// [`RESERVE_SPAN`] points above the floor when that is higher: the
+    /// degraded mode, where hosting answers for what it holds and takes in
+    /// nothing new.
+    Reserve,
     /// Running on battery, with room.
     OnBattery,
     /// Plugged in. The moment to do anything expensive.
@@ -83,14 +88,14 @@ pub enum Attention {
     /// A service: the Pi in the cupboard, the VM on the Freebox, `itsanas
     /// daemon` under systemd. It looks like [`Attention::Background`] and is
     /// not, and conflating the two is how this crate would have given a
-    /// permanently-powered machine on ethernet a two-hour sync interval.
+    /// permanently-powered machine on ethernet a phone's background interval.
     ///
     /// That interval is not a considered choice about ethernet. It is the
     /// smallest number that survives Android's Doze and iOS's background
     /// budget. A machine subject to neither should not inherit it: in a
     /// household where the Pi is the always-on node, it is the difference
-    /// between an edit reaching the other laptop in five minutes and in two
-    /// hours.
+    /// between an edit reaching the other laptop in five minutes and in a
+    /// quarter of an hour, or two hours as it once was.
     ///
     /// What this does **not** buy is permission to spend money. On a metered
     /// connection an unattended service behaves exactly like a background app,
@@ -113,7 +118,7 @@ impl Network {
 
 impl Power {
     /// Every variant. See [`Network::ALL`].
-    pub const ALL: [Self; 3] = [Self::Low, Self::OnBattery, Self::Charging];
+    pub const ALL: [Self; 4] = [Self::Low, Self::Reserve, Self::OnBattery, Self::Charging];
 }
 
 impl Attention {
@@ -160,7 +165,8 @@ pub struct Settings {
     /// How often the loop runs a round while charging on a free connection.
     pub every_charging: Duration,
 
-    /// How often it does otherwise. Mostly it waits and answers.
+    /// How often it does otherwise: on battery it hosts at this pace, and
+    /// answers only in its reserve.
     pub every_on_battery: Duration,
 
     /// Bytes hosting may move over a metered connection per
@@ -170,6 +176,12 @@ pub struct Settings {
 
     /// What [`Settings::metered_allowance`] is counted over.
     pub metered_period: Period,
+
+    /// The round pace the person chose on this machine's slider; `None` is
+    /// auto, the policy's own. A choice sets the pace on a free link and
+    /// charging hosting; it never beats a guard: a metered link stays once a
+    /// day, a low battery every [`LOW_BATTERY`] at least.
+    pub every: Option<Duration>,
 }
 
 impl Settings {
@@ -180,9 +192,10 @@ impl Settings {
         contribute: true,
         battery_floor_percent: 15,
         every_charging: SERVICE,
-        every_on_battery: BACKGROUND_FREE,
+        every_on_battery: HOSTING_ON_BATTERY,
         metered_allowance: 0,
         metered_period: Period::Month,
+        every: None,
     };
 }
 
@@ -235,18 +248,41 @@ impl Period {
     }
 }
 
+/// Battery percentage at or below which a machine on battery hosts in degraded
+/// mode ([`Power::Reserve`]): it answers audits and takes in nothing new.
+/// Nicolas, 2026-12-07 (PHONE-LIBRARY.md, decision 1): a phone hosts on battery
+/// down to 20%.
+pub const RESERVE_PERCENT: u8 = 20;
+
+/// The narrowest reserve above the owner's floor: an owner who raised the
+/// floor to 40 still gets a degraded mode before it, up to 45.
+pub const RESERVE_SPAN: u8 = 5;
+
 impl Power {
     /// The state a shell reads off its battery, against the owner's floor.
     /// Charging is never low: the battery is the one thing it is not spending.
+    /// The reserve reaches [`RESERVE_PERCENT`], and never less than
+    /// [`RESERVE_SPAN`] points above the floor.
     #[must_use]
     pub const fn of(percent: u8, charging: bool, floor: u8) -> Self {
         if charging {
             Self::Charging
         } else if percent <= floor {
             Self::Low
+        } else if percent <= reserve_top(floor) {
+            Self::Reserve
         } else {
             Self::OnBattery
         }
+    }
+}
+
+const fn reserve_top(floor: u8) -> u8 {
+    let above = floor.saturating_add(RESERVE_SPAN);
+    if above > RESERVE_PERCENT {
+        above
+    } else {
+        RESERVE_PERCENT
     }
 }
 
@@ -321,14 +357,21 @@ pub fn hosting(conditions: Conditions, settings: Settings, facts: HostFacts) -> 
     if !settings.contribute {
         return answers("switched off: answering for what it holds until others have copies");
     }
-    if conditions.power == Power::Charging {
-        return HostPlan {
+    match conditions.power {
+        Power::Charging => HostPlan {
             work: HostWork::Everything,
-            every: Some(settings.every_charging),
+            every: Some(settings.every.unwrap_or(settings.every_charging)),
             because: "charging, on an unmetered connection",
-        };
+        },
+        Power::OnBattery => HostPlan {
+            work: HostWork::Everything,
+            every: Some(settings.every_on_battery),
+            because: "on battery above its reserve, on an unmetered connection",
+        },
+        Power::Reserve | Power::Low => {
+            answers("battery in its reserve: answering for what it holds only")
+        }
     }
-    answers("on battery: answering only")
 }
 
 /// How much of a sync to do.
@@ -383,12 +426,22 @@ pub struct Plan {
 /// is politeness towards the battery and the peers.
 pub const WATCHING: Duration = Duration::from_secs(30);
 
-/// How often to sync in the background on a connection that is free.
+/// How often to sync in the background on a connection that is free, unless
+/// the person chose otherwise ([`Settings::every`]).
 ///
-/// Two hours. Comfortably above the fifteen-minute floor every mobile platform
-/// imposes on periodic background work, and frequent enough that a laptop
-/// picking up a phone's edits finds them within a working morning.
-pub const BACKGROUND_FREE: Duration = Duration::from_secs(2 * 60 * 60);
+/// A quarter of an hour: the floor every mobile platform imposes on periodic
+/// background work, so the phone's job runs a round each time it is woken
+/// (Nicolas, 2026-12-09; it was two hours).
+pub const BACKGROUND_FREE: Duration = Duration::from_secs(15 * 60);
+
+/// How often a machine below its battery floor checks for changes, unwatched,
+/// whatever pace was chosen: the list costs kilobytes, the radio does not.
+pub const LOW_BATTERY: Duration = Duration::from_secs(2 * 60 * 60);
+
+/// How often a machine on battery above its reserve hosts
+/// ([`Settings::every_on_battery`]): two hours, the pace hosting had before
+/// [`BACKGROUND_FREE`] became a quarter of an hour.
+pub const HOSTING_ON_BATTERY: Duration = Duration::from_secs(2 * 60 * 60);
 
 /// How often to check the file list in the background on an expensive
 /// connection.
@@ -397,10 +450,17 @@ pub const BACKGROUND_FREE: Duration = Duration::from_secs(2 * 60 * 60);
 /// small enough that a month of it is not measurable on any data plan.
 pub const BACKGROUND_METERED: Duration = Duration::from_secs(24 * 60 * 60);
 
+/// How long a machine of the account may go unheard before the others say
+/// so: thirty hours. A phone on mobile data rounds once a day
+/// ([`BACKGROUND_METERED`]), and a day would cry wolf over a phone doing
+/// exactly what it was told; past thirty hours what it wrote since is on it
+/// alone. Desktops and phones read the same number.
+pub const SILENT_AFTER: Duration = Duration::from_secs(30 * 60 * 60);
+
 /// How often an unattended service syncs on a connection that is free.
 ///
 /// Five minutes. A machine that is plugged in and unrestricted has no reason to
-/// wait two hours, and the number is chosen so that somebody who edits a file
+/// wait as long as a backgrounded phone, and the number is chosen so that somebody who edits a file
 /// on the laptop finds it on the Pi before they have finished wondering whether
 /// it worked.
 ///
@@ -439,9 +499,11 @@ pub fn plan(conditions: Conditions, settings: Settings) -> Plan {
     // edit made elsewhere until it is charged (Nicolas, 2026-11-11). A service
     // is not exempt; hosting stops either way (`hosting`).
     if !watching && conditions.power == Power::Low {
+        // On a metered link too, the slower guard holds: once a day.
+        let floor = guard(conditions).unwrap_or(LOW_BATTERY);
         return Plan {
             scope: Scope::Metadata,
-            every: Some(BACKGROUND_FREE),
+            every: Some(settings.every.map_or(floor, |chosen| chosen.max(floor))),
             because: "battery is low — checking for changes only",
         };
     }
@@ -460,11 +522,20 @@ pub fn plan(conditions: Conditions, settings: Settings) -> Plan {
     let metered = conditions.network == Network::Metered;
     let content_allowed = !metered || settings.content_on_metered;
 
+    let chosen = settings.every;
+    // The person's pace on a free link; a guard's when it is slower.
+    let free = |own: Duration| chosen.unwrap_or(own);
+    let metered_pace = Some(chosen.map_or(BACKGROUND_METERED, |c| c.max(BACKGROUND_METERED)));
+    let watching_pace = Some(chosen.map_or(WATCHING, |c| c.min(WATCHING)));
+    let mine =
+        |own: &'static str, theirs: &'static str| if chosen.is_some() { theirs } else { own };
+
     match (watching, metered) {
-        // Watching, connection is free: as close to live as it gets.
+        // Watching, connection is free: as close to live as it gets, and no
+        // choice slows a person who is waiting.
         (true, false) => Plan {
             scope: Scope::Everything,
-            every: Some(WATCHING),
+            every: watching_pace,
             because: "open, on an unmetered connection",
         },
 
@@ -473,12 +544,12 @@ pub fn plan(conditions: Conditions, settings: Settings) -> Plan {
         // has said they do not mind, in which case they do not mind.
         (true, true) if !content_allowed => Plan {
             scope: Scope::Metadata,
-            every: Some(WATCHING),
+            every: watching_pace,
             because: "open, but this connection is metered — tap a file to download it",
         },
         (true, true) => Plan {
             scope: Scope::Everything,
-            every: Some(WATCHING),
+            every: watching_pace,
             because: "open, and you have allowed downloads over metered connections",
         },
 
@@ -487,8 +558,11 @@ pub fn plan(conditions: Conditions, settings: Settings) -> Plan {
         // reason to wait is politeness towards the peers.
         (false, false) if service => Plan {
             scope: Scope::Everything,
-            every: Some(SERVICE),
-            because: "running as a service on an unmetered connection",
+            every: Some(free(SERVICE)),
+            because: mine(
+                "running as a service on an unmetered connection",
+                "running as a service on an unmetered connection, at the pace you chose",
+            ),
         },
 
         // Background, connection is free. Charging is the moment to do the
@@ -496,27 +570,47 @@ pub fn plan(conditions: Conditions, settings: Settings) -> Plan {
         // never syncs unless plugged in, which is not what anybody wants.
         (false, false) => Plan {
             scope: Scope::Everything,
-            every: Some(BACKGROUND_FREE),
-            because: if conditions.power == Power::Charging {
-                "charging, on an unmetered connection"
-            } else {
-                "on an unmetered connection"
+            every: Some(free(BACKGROUND_FREE)),
+            because: match (conditions.power == Power::Charging, chosen.is_some()) {
+                (true, false) => "charging, on an unmetered connection",
+                (true, true) => "charging, on an unmetered connection, at the pace you chose",
+                (false, false) => "on an unmetered connection",
+                (false, true) => "on an unmetered connection, at the pace you chose",
             },
         },
 
-        // Background, connection costs money. Once a day, list only. This is
-        // the row that decides whether somebody trusts the application on their
-        // phone, so it is the most conservative one here.
+        // Background, connection costs money. Once a day, list only, whatever
+        // pace was chosen. This is the row that decides whether somebody
+        // trusts the application on their phone, so it is the most
+        // conservative one here.
         (false, true) if !content_allowed => Plan {
             scope: Scope::Metadata,
-            every: Some(BACKGROUND_METERED),
+            every: metered_pace,
             because: "metered connection — checking for changes only, once a day",
         },
         (false, true) => Plan {
             scope: Scope::Everything,
-            every: Some(BACKGROUND_METERED),
+            every: metered_pace,
             because: "metered connection, and you have allowed downloads over it",
         },
+    }
+}
+
+/// The pace a guard holds, unwatched, that no chosen pace beats: once a day
+/// on a metered link ([`BACKGROUND_METERED`]), else every two hours below
+/// the battery floor ([`LOW_BATTERY`]). `None` when nothing guards: watched,
+/// or on a free link above the floor. What [`plan`] holds its rows to, and
+/// what a loop that runs at a choice of its own holds that choice to.
+#[must_use]
+pub fn guard(conditions: Conditions) -> Option<Duration> {
+    if conditions.attention == Attention::Foreground {
+        None
+    } else if conditions.network == Network::Metered {
+        Some(BACKGROUND_METERED)
+    } else if conditions.power == Power::Low {
+        Some(LOW_BATTERY)
+    } else {
+        None
     }
 }
 
@@ -547,416 +641,4 @@ pub fn asked_for_it(conditions: Conditions) -> Plan {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn at(network: Network, power: Power, attention: Attention) -> Conditions {
-        Conditions {
-            network,
-            power,
-            attention,
-        }
-    }
-
-    #[test]
-    fn nothing_is_moved_over_a_metered_connection_unless_it_was_asked_for() {
-        // The rule people actually care about. A tool that quietly spent a
-        // data allowance is uninstalled once and remembered for years, and no
-        // amount of correctness elsewhere buys that back.
-        for power in [Power::Low, Power::OnBattery, Power::Charging] {
-            for attention in [Attention::Foreground, Attention::Background] {
-                let plan = plan(at(Network::Metered, power, attention), Settings::default());
-                assert!(
-                    !plan.scope.moves_content(),
-                    "content moved over a metered connection: {power:?} {attention:?} -> {plan:?}"
-                );
-            }
-        }
-    }
-
-    /// Every combination gives a plan with its sentence, and the three things
-    /// that must never happen do not: a battery at its floor or a data plan with
-    /// no allowance spent on hosting, or anything taken in over a metered link.
-    /// Sabotage: drop the `Power::Low` row, or the allowance rows of `hosting`.
-    #[test]
-    fn red_team_hosting_never_spends_a_low_battery_or_an_unallowed_data_plan() {
-        let allowances = [0, 1 << 20];
-        for network in Network::ALL {
-            for power in Power::ALL {
-                for attention in Attention::ALL {
-                    for contribute in [false, true] {
-                        for still_holding in [false, true] {
-                            for metered_allowance in allowances {
-                                for metered_used in [0, 1 << 20] {
-                                    for metered_period in Period::ALL {
-                                        let settings = Settings {
-                                            contribute,
-                                            metered_allowance,
-                                            metered_period,
-                                            ..Settings::default()
-                                        };
-                                        let facts = HostFacts {
-                                            still_holding,
-                                            metered_used,
-                                        };
-                                        let got =
-                                            hosting(at(network, power, attention), settings, facts);
-                                        let case = format!(
-                                            "{network:?} {power:?} {attention:?} {settings:?} \
-                                             {facts:?} -> {got:?}"
-                                        );
-                                        assert!(!got.because.is_empty(), "no reason: {case}");
-                                        assert_eq!(
-                                            got.every.is_none(),
-                                            got.work == HostWork::Nothing,
-                                            "a running loop needs a pace: {case}"
-                                        );
-                                        if power == Power::Low || network == Network::None {
-                                            assert_eq!(
-                                                got.work,
-                                                HostWork::Nothing,
-                                                "ran on an empty battery or no network: {case}"
-                                            );
-                                        }
-                                        if network == Network::Metered {
-                                            assert_ne!(
-                                                got.work,
-                                                HostWork::Everything,
-                                                "took in chunks on somebody's data plan: {case}"
-                                            );
-                                            if metered_used >= metered_allowance {
-                                                assert_eq!(
-                                                    got.work,
-                                                    HostWork::Nothing,
-                                                    "spent a data plan past its allowance: {case}"
-                                                );
-                                            }
-                                        }
-                                        if !contribute {
-                                            assert_ne!(
-                                                got.work,
-                                                HostWork::Everything,
-                                                "took in new data while switched off: {case}"
-                                            );
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    /// Switched off, a machine that holds other members' copies still answers
-    /// for them on a free connection, or its owner would be judged to have lost
-    /// them; holding nothing, it is simply a personal device. Sabotage: move
-    /// the `!settings.contribute` row above the facts, or drop it.
-    #[test]
-    fn red_team_switching_off_keeps_answering_for_what_it_holds() {
-        let wifi = at(Network::Unmetered, Power::Charging, Attention::Background);
-        let off = Settings {
-            contribute: false,
-            ..Settings::default()
-        };
-        let holding = HostFacts {
-            still_holding: true,
-            metered_used: 0,
-        };
-        assert_eq!(
-            hosting(wifi, off, holding).work,
-            HostWork::AnswersOnly,
-            "switching off stopped answering: owners lose the copy with no word to them"
-        );
-        assert_eq!(
-            hosting(wifi, off, HostFacts::default()).work,
-            HostWork::Nothing,
-            "a personal device kept a listener open for nobody"
-        );
-    }
-
-    /// The two modes Nicolas asked to measure: plugged in on Wi-Fi it takes in,
-    /// on battery on Wi-Fi it only answers. Sabotage: swap the last two rows.
-    #[test]
-    fn charging_takes_in_and_a_battery_only_answers() {
-        let facts = HostFacts::default();
-        let charging = at(Network::Unmetered, Power::Charging, Attention::Background);
-        let battery = at(Network::Unmetered, Power::OnBattery, Attention::Background);
-        let settings = Settings::default();
-        assert_eq!(
-            hosting(charging, settings, facts).work,
-            HostWork::Everything
-        );
-        assert_eq!(
-            hosting(battery, settings, facts).work,
-            HostWork::AnswersOnly
-        );
-        // Two different things to tell a person: not allowed, and spent.
-        let data = at(Network::Metered, Power::OnBattery, Attention::Background);
-        assert!(
-            hosting(data, settings, facts)
-                .because
-                .contains("not allowed"),
-            "a plan that never allowed hosting was said to have spent its allowance"
-        );
-    }
-
-    #[test]
-    fn the_floor_decides_low_and_charging_never_is() {
-        assert_eq!(Power::of(15, false, 15), Power::Low);
-        assert_eq!(Power::of(16, false, 15), Power::OnBattery);
-        assert_eq!(Power::of(30, false, 40), Power::Low);
-        assert_eq!(Power::of(5, true, 15), Power::Charging);
-    }
-
-    #[test]
-    fn the_file_list_still_arrives_on_a_metered_connection() {
-        // Refusing everything would be safe and useless: the phone would show
-        // a stale list, which is indistinguishable from a broken application.
-        // Log segments are kilobytes.
-        let plan = plan(
-            at(Network::Metered, Power::OnBattery, Attention::Foreground),
-            Settings::default(),
-        );
-        assert_eq!(plan.scope, Scope::Metadata);
-        assert!(plan.every.is_some());
-    }
-
-    #[test]
-    fn allowing_metered_downloads_actually_allows_them() {
-        // A setting that does nothing is worse than no setting.
-        let settings = Settings {
-            content_on_metered: true,
-            ..Settings::default()
-        };
-        for attention in [Attention::Foreground, Attention::Background] {
-            let plan = plan(at(Network::Metered, Power::OnBattery, attention), settings);
-            assert_eq!(plan.scope, Scope::Everything, "{attention:?}");
-        }
-    }
-
-    #[test]
-    fn an_open_application_on_free_wifi_syncs_almost_live() {
-        let plan = plan(
-            at(Network::Unmetered, Power::OnBattery, Attention::Foreground),
-            Settings::default(),
-        );
-        assert_eq!(plan.scope, Scope::Everything);
-        assert_eq!(plan.every, Some(WATCHING));
-    }
-
-    #[test]
-    fn red_team_a_low_battery_slows_background_work_to_changes_and_never_stops_a_person() {
-        // Somebody who opened the application is waiting and can see their own
-        // battery indicator. Refusing to work while they watch is how a tool
-        // gets a reputation for being broken. Unwatched, below the floor, it
-        // lists changes now and then and moves no content.
-        // Sabotage: the low row back to `Scope::Nothing`, or to `Everything`.
-        let background = plan(
-            at(Network::Unmetered, Power::Low, Attention::Background),
-            Settings::default(),
-        );
-        assert_eq!(
-            background.scope,
-            Scope::Metadata,
-            "below its floor a phone stopped instead of checking for changes"
-        );
-        assert_eq!(background.every, Some(BACKGROUND_FREE));
-
-        let foreground = plan(
-            at(Network::Unmetered, Power::Low, Attention::Foreground),
-            Settings::default(),
-        );
-        assert!(foreground.scope.connects());
-    }
-
-    #[test]
-    fn a_service_on_ethernet_does_not_inherit_a_phone_s_interval() {
-        // The Pi in the cupboard and the VM on the Freebox are the always-on
-        // machines a household syncs through. Two hours is not a considered
-        // choice about ethernet; it is the smallest number that survives
-        // Android Doze. Applying it to a permanently-powered machine would make
-        // an edit on the laptop take up to two hours to reach the other laptop,
-        // through a node that was awake the whole time.
-        let service = plan(
-            at(Network::Unmetered, Power::Charging, Attention::Unattended),
-            Settings::default(),
-        );
-        assert_eq!(service.scope, Scope::Everything);
-        assert_eq!(service.every, Some(SERVICE));
-        assert!(
-            SERVICE < BACKGROUND_FREE,
-            "a service waits as long as a backgrounded phone, which is the \
-             restriction it does not have"
-        );
-    }
-
-    #[test]
-    fn a_service_on_a_metered_link_is_no_less_careful_than_a_phone() {
-        // Being a service buys freedom from the *platform*, not from the data
-        // plan. A laptop tethered to a phone, running the daemon, must not
-        // start uploading forty gigabytes because it is technically a service.
-        let tethered = plan(
-            at(Network::Metered, Power::Charging, Attention::Unattended),
-            Settings::default(),
-        );
-        assert_eq!(tethered.scope, Scope::Metadata);
-        assert_eq!(tethered.every, Some(BACKGROUND_METERED));
-    }
-
-    #[test]
-    fn a_service_moves_no_content_when_the_battery_is_nearly_gone() {
-        // A laptop running the daemon on three per cent lists changes only,
-        // exactly as a backgrounded app would. Nothing about being a service
-        // makes the battery bigger.
-        let dying = plan(
-            at(Network::Unmetered, Power::Low, Attention::Unattended),
-            Settings::default(),
-        );
-        assert_eq!(dying.scope, Scope::Metadata);
-    }
-
-    #[test]
-    fn switching_background_syncing_off_does_not_stop_a_daemon_somebody_started() {
-        // That switch means "do not work unless I am looking at the app".
-        // Running `itsanas daemon` is the deliberate act it exists to require,
-        // so it does not also have to be granted. A daemon that silently did
-        // nothing because of a phone setting would be a support case nobody
-        // could diagnose.
-        let started = plan(
-            at(Network::Unmetered, Power::Charging, Attention::Unattended),
-            Settings {
-                background: false,
-                ..Settings::default()
-            },
-        );
-        assert_eq!(started.scope, Scope::Everything);
-
-        // The same setting still silences a backgrounded application.
-        let app = plan(
-            at(Network::Unmetered, Power::Charging, Attention::Background),
-            Settings {
-                background: false,
-                ..Settings::default()
-            },
-        );
-        assert_eq!(app.scope, Scope::Nothing);
-    }
-
-    #[test]
-    fn no_network_means_no_plan_and_no_button() {
-        for attention in [Attention::Foreground, Attention::Background] {
-            assert_eq!(
-                plan(
-                    at(Network::None, Power::Charging, attention),
-                    Settings::default()
-                )
-                .scope,
-                Scope::Nothing
-            );
-        }
-        assert_eq!(
-            asked_for_it(at(Network::None, Power::Charging, Attention::Foreground)).scope,
-            Scope::Nothing
-        );
-    }
-
-    #[test]
-    fn the_button_works_even_when_the_schedule_would_not() {
-        // A button that does nothing teaches people the application is broken.
-        // Somebody pressing it on mobile data with a flat battery has decided,
-        // and second-guessing them is not this crate's job.
-        let hostile = at(Network::Metered, Power::Low, Attention::Foreground);
-        assert_eq!(plan(hostile, Settings::default()).scope, Scope::Metadata);
-        assert_eq!(asked_for_it(hostile).scope, Scope::Everything);
-    }
-
-    #[test]
-    fn switching_background_syncing_off_leaves_the_foreground_alone() {
-        let settings = Settings {
-            background: false,
-            ..Settings::default()
-        };
-        assert_eq!(
-            plan(
-                at(Network::Unmetered, Power::Charging, Attention::Background),
-                settings
-            )
-            .scope,
-            Scope::Nothing
-        );
-        assert!(
-            plan(
-                at(Network::Unmetered, Power::Charging, Attention::Foreground),
-                settings
-            )
-            .scope
-            .connects()
-        );
-    }
-
-    #[test]
-    fn every_combination_produces_a_plan_with_a_reason() {
-        // Totality, asserted. A sync tool that silently does nothing in some
-        // unconsidered corner is the failure this crate exists to prevent, and
-        // "silently" is the operative word: every state has to be explainable
-        // to the person looking at it.
-        for network in Network::ALL {
-            for power in Power::ALL {
-                for attention in Attention::ALL {
-                    for content_on_metered in [false, true] {
-                        for background in [false, true] {
-                            let plan = plan(
-                                at(network, power, attention),
-                                Settings {
-                                    content_on_metered,
-                                    background,
-                                    ..Settings::default()
-                                },
-                            );
-                            assert!(
-                                !plan.because.is_empty(),
-                                "{network:?} {power:?} {attention:?} had no reason"
-                            );
-                            assert_eq!(
-                                plan.scope.connects(),
-                                plan.every.is_some(),
-                                "{network:?} {power:?} {attention:?}: a plan that connects needs \
-                                 an interval, and one that does not must not have one"
-                            );
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn background_intervals_sit_above_every_platform_floor() {
-        // Android, iOS and every desktop scheduler refuse periodic background
-        // work more often than about a quarter of an hour. An interval below
-        // that is not honoured — it is silently stretched, and the application
-        // then behaves differently from what this crate says.
-        let floor = Duration::from_secs(15 * 60);
-        assert!(BACKGROUND_FREE >= floor);
-        assert!(BACKGROUND_METERED >= floor);
-        assert!(
-            WATCHING < floor,
-            "the foreground interval is not subject to that floor and should not be padded to it"
-        );
-    }
-
-    #[test]
-    fn a_day_of_metered_checking_is_not_measurable_on_a_data_plan() {
-        // The claim made in this module's documentation, checked rather than
-        // asserted in prose. One metadata round is a handful of signed log
-        // segments; call it 64 KiB to be pessimistic.
-        let rounds_per_month = 30 * 24 * 60 * 60 / BACKGROUND_METERED.as_secs();
-        let bytes = rounds_per_month * 64 * 1024;
-        assert!(
-            bytes < 4 * 1024 * 1024,
-            "{bytes} bytes a month of background checking on mobile data"
-        );
-    }
-}
+mod tests;

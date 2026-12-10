@@ -843,3 +843,18 @@ fn a_key_keeps_each_program_under_the_name_its_launchers_pick() {
     );
     assert_eq!(std::fs::read_dir(key.path()).expect("key").count(), 1);
 }
+
+/// What every unit test fetches from is a closed local port, whatever is
+/// published: the latest manifest, which a real release server always has,
+/// does not arrive. Sabotage: `releases()` on the real server.
+#[test]
+fn unit_tests_reach_no_release_server_whatever_is_published() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let got = Fetch::get(
+        &super::releases(),
+        "latest/download/manifest.txt",
+        &dir.path().join("manifest.txt"),
+        1 << 20,
+    );
+    assert!(got.is_err(), "a unit test fetched the published manifest");
+}

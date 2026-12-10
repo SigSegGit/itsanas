@@ -61,6 +61,7 @@ pub mod holders;
 pub mod index;
 pub mod local;
 pub mod oplog;
+pub mod origins;
 pub mod pack;
 pub mod path;
 pub mod reliability;
@@ -123,6 +124,7 @@ pub use local::LocalState;
 pub use oplog::{
     FileEntry, LogEntry, Operation, SegmentBody, SegmentEnvelope, Tombstone, validate_chain,
 };
+pub use origins::{Origin, OriginTotal, not_taken};
 pub use reliability::{FAILURES_BEFORE_PAUSE, PROBATION_CEILING, Reliability};
 pub use store::{
     FolderCopy, GcReport, IntegrityReport, Release, ReleaseReport, Store, StoreStats, WriteBudget,

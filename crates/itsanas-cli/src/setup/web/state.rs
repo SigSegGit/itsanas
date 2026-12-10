@@ -270,8 +270,8 @@ pub(super) fn settings_json(home: &Path) -> String {
     let config = Config::load(&Node::config_path(home)).ok();
     let interval = control
         .as_ref()
-        .and_then(|control| control.interval)
-        .map_or_else(|| "auto".to_owned(), crate::control::describe_every);
+        .map_or(crate::control::Every::Auto, crate::control::Control::every)
+        .describe();
     object(&[
         (
             "status",
@@ -294,6 +294,7 @@ pub(super) fn settings_json(home: &Path) -> String {
                 .to_string(),
         ),
         ("interval", quote(&interval)),
+        ("pace", super::pace::pace_json(home)),
         (
             "pledge",
             quote(&format_size(config.as_ref().map_or(0, |c| c.pledge_bytes))),

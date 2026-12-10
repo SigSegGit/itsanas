@@ -24,12 +24,14 @@ import kotlinx.coroutines.launch
  *
  * # Why a foreground service and not `WorkManager`
  *
- * `WorkManager` is the right tool for "do this once, eventually". This is a
- * loop that dials several machines, and its interval comes from the shared
- * policy rather than from Android — five minutes when the application is open
- * and the connection is free, once a day on a metered one. A foreground service
- * with a notification is also the honest arrangement: a program that moves
- * somebody's data over their connection should be visible while it does it.
+ * `WorkManager` is the right tool for "do this once, eventually", and it wakes
+ * nothing more often than every fifteen minutes. This is a loop that dials
+ * several machines, and its interval comes from the shared policy rather than
+ * from Android — a quarter of an hour on a free connection, or the pace chosen
+ * on the Settings slider, which can be shorter (choosing one starts this
+ * service), and once a day on a metered one. A foreground service with a
+ * notification is also the honest arrangement: a program that moves somebody's
+ * data over their connection should be visible while it does it.
  *
  * # The interval is asked for, not chosen here
  *
@@ -153,8 +155,10 @@ class SyncService : Service() {
             } else {
                 null
             }
+            Whereabouts.takeOwed() // this round carries what hostTick read
             val line = try {
                 val report = Account.syncNow(metadataOnly = !plan.movesContent)
+                Vault.noteRound(this)
                 folderFailed?.let { getString(R.string.sync_folder_failed, it) } ?: summarise(report, plan.because)
             } catch (error: Throwable) {
                 if (error is CancellationException) throw error
@@ -164,8 +168,8 @@ class SyncService : Service() {
             alert()
 
             // A look a minute at most, so a phone plugged in starts hosting
-            // without waiting for its next two-hour round. The round itself
-            // keeps the policy's pace.
+            // without waiting for its next round. The round itself keeps the
+            // policy's pace.
             pace(plan.everySeconds?.times(1000) ?: RETRY_MS)
         }
     }
@@ -183,6 +187,15 @@ class SyncService : Service() {
                 false
             }
             if (hosting) return
+            // Asked where it is: the answer just read leaves now, not at the
+            // end of the pace.
+            if (Whereabouts.takeOwed()) {
+                try {
+                    Account.syncNow(metadataOnly = true)
+                } catch (error: Throwable) {
+                    if (error is CancellationException) throw error
+                }
+            }
         }
     }
 

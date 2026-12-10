@@ -325,7 +325,15 @@ machines are spread. It is off until you turn it on, on the machine itself:
 itsanas locate exact            # or: approximate (about ten kilometres), off
 itsanas locate at 45.764 4.836  # a machine whose system does not know, or that never moves
 itsanas locate                  # every machine: its position, how precise, how old
+itsanas locate answer on        # this machine answers when another of yours asks where it is
+itsanas locate ask 3f9a0c       # ask that machine (the start of its id, as listed) where it is now
 ```
+
+A machine answers an ask only if `answer on` was chosen on it, and only while it
+gives its position. It hears the ask at its next round that meets one of your
+machines, reads its position at once and says it; the ask holds 24 hours.
+Settings has the same: the switch under the choice, and "Ask where it is now"
+beside each machine.
 
 Settings → Where my machines are does the same, phones included. Android and
 Windows say where they are by themselves, once you allow it; a Mac, a Linux
@@ -568,6 +576,23 @@ itsanas daemon --metered
 It then exchanges the signed log, which is kilobytes, and downloads no file
 contents at all. `--interval <seconds>` overrides the schedule when you want to
 decide yourself; the reason line still says what the policy would have chosen.
+
+A running machine's pace is also chosen with `itsanas interval` (or the slider
+under Settings → Syncing, the same on a phone): `auto`, or `1d` down to `1m`,
+and, in application mode only (`itsanas app on`), `30s` and `live`:
+
+```text
+$ itsanas interval 10m
+The daemon syncs every 10 min.
+$ itsanas interval live
+live needs application mode (`itsanas app on`): a round dials every machine the account knows, so outside it once a minute is the most a machine asks of the others
+```
+
+A chosen pace never beats the guards: on mobile data the background still
+checks once a day (`itsanas daemon --metered` too), on a low battery every two
+hours at most, and a phone that hosts on battery keeps its hosting pace. On a phone, a
+pace under fifteen minutes keeps a notification (Android's background jobs wake
+no more often), and Android stops it after about six hours a day.
 
 This is asked for rather than detected. Windows and macOS both expose whether a
 connection is metered, and reading it here would mean a platform crate for one

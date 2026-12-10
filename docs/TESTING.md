@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-08 — 2006 test functions across 50 binaries, 22 of them
-`#[ignore]`d, plus 2 doctests. 838 are red-team tests.**
+**Last updated: 2026-12-10 — 2040 test functions across 50 binaries, 22 of them
+`#[ignore]`d, plus 2 doctests. 851 are red-team tests.**
 
-**1890 of the 2006 tests have an entry of their own on this page** — an *entry*,
+**1924 of the 2040 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -158,7 +158,7 @@ guarantee and is not one.
 | `itsanas-wire` unit | 18 |
 | `itsanas-tls` unit | 27 |
 | `itsanas-tls` handshake (`tests/handshake.rs`) | 5 |
-| `itsanas-store` unit | 251 |
+| `itsanas-store` unit | 253 |
 | `itsanas-store` keyed chunking (`tests/keyed_chunking.rs`) | 3 |
 | `itsanas-store` integration (`tests/store/main.rs`) | 57 (1 `#[ignore]`d) |
 | `itsanas-store` packs (`tests/packs.rs`) | 3 |
@@ -177,16 +177,16 @@ guarantee and is not one.
 | `itsanas-coordinator` unit | 4 |
 | `itsanas-coordinator` crash (`tests/crash.rs`) | 2 |
 | `itsanas-discover` unit | 52 |
-| `itsanas-policy` unit | 27 |
+| `itsanas-policy` unit | 32 |
 | `itsanas-folder` unit | 36 |
 | `itsanas-folder` integration (`tests/folder.rs`) | 30 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 8 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 477 |
-| `itsanas-android` unit | 31 |
+| `itsanas-cli` unit | 494 |
+| `itsanas-android` unit | 33 |
 | `itsanas-ios` unit | 23 |
 | `itsanas-drive` unit | 23 |
-| `itsanas-node` unit | 222 |
+| `itsanas-node` unit | 230 |
 | `itsanas-node` away-from-home (`tests/away_from_home.rs`) | 5 |
 | `itsanas-node` says-what-is-wrong (`tests/says_what_is_wrong.rs`) | 4 |
 | `itsanas-node` five devices (`tests/five_devices.rs`) | 4 |
@@ -222,14 +222,14 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | --- | --- | --- |
 | `wire` | peer and coordinator framing, versions, verb numbering | 11 |
 | `tls` | handshakes, session limits | 6 |
-| `identity` | keys, accounts, devices, claims, invitations, where the account's machines are | 97 |
+| `identity` | keys, accounts, devices, claims, invitations, where the account's machines are | 101 |
 | `coordinator` | directory, presences, accounting, the coordinator as an adversary | 110 |
 | `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 88 |
-| `placement-audit` | where copies go, audits, reliability, release | 53 |
+| `placement-audit` | where copies go, audits, reliability, release | 57 |
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
 | `peers-sync` | two nodes over sockets, logs and convergence | 63 |
 | `local-store` | the index, packs, folders, the virtual drive, crash | 90 |
-| `local-control` | setup, secrets, the control socket, the daemon, updates | 287 |
+| `local-control` | setup, secrets, the control socket, the daemon, updates | 292 |
 
 Every automated test in ITSaNAS is listed here with the property it establishes.
 The rule this project holds itself to: **if you cannot state in one sentence
@@ -479,7 +479,7 @@ These protect the test data itself. See [TEST-USERS.md](TEST-USERS.md).
 
 ---
 
-# `itsanas-store` — unit tests (209, plus the 42 vault tests below)
+# `itsanas-store` — unit tests (211, plus the 42 vault tests below)
 
 | **`red_team_what_the_store_writes_to_disk_keeps_its_bytes`** | One sample of each type the store writes to its index, its segments and its protected list (`FileEntry`, `Tombstone`, `LogEntry`, `SegmentEnvelope`, `SegmentBody`, `LocalState`, `Reliability`, `Uptime`, the protected map), folded and pinned one row per type and format (`disk_bytes.rs`, §8 17): a format that moves without a reader for the old one is a node that cannot open what it wrote. Sabotaged (two fields of `Reliability` swapped): red. |
 | **`red_team_a_holder_silent_past_the_window_stops_counting_as_a_copy`** | The ledger was optimistic in the one direction that loses data. Repair drained `under_replicated`, which counted **every holder record whatever its age** — so a machine that died six months ago still counted as one of your three copies and repair never fired. The only thing that withdraws those records is a *failed audit*, which needs that machine to answer; a dead one never does. The account believed it had three copies, had one, and nothing said otherwise. |
@@ -753,7 +753,7 @@ with `scripts/sabotage.py`: each defence below turned its test red.
 | `every_choice_of_copies_reads_back_and_two_read_as_the_stricter` | Every level with every place reads back as written; a word of another build is no choice; two choices made apart on two machines read as the stricter of each part. |
 | **`red_team_two_choices_read_as_the_one_that_keeps_more`** | Choices written apart read as the one that keeps more, `never` above all; none written reads as a year; a shorter choice is a loosening. |
 
-## `duplicates` — the same content at several paths (2)
+## `duplicates` and `origins` — the same content at several paths, and what is not the owner's own (4)
 
 `src/duplicates.rs`, by the whole-file hash each entry records (PHONE-LIBRARY.md, part B).
 
@@ -761,6 +761,8 @@ with `scripts/sabotage.py`: each defence below turned its test red.
 |---|---|
 | `the_same_content_at_two_paths_is_one_duplicate_and_the_oldest_is_kept` | Two paths with one hash are one group, the oldest first (the one to keep), and it frees one copy; a file of the same size and another hash is no duplicate. Sabotaged (single files kept as groups; the newest first): red. |
 | `the_largest_gain_comes_first_and_empty_files_are_no_duplicates` | Groups come by the space they free, three copies free two, and empty files, which all share one hash, are left out. |
+| `messaging_screenshots_and_downloads_are_told_from_the_camera_by_their_path` | WhatsApp, Telegram and Signal folders are forwarded media, a `Screenshots` folder or a `Screenshot` name a screenshot, `Download(s)` a download, case ignored; the camera's folder and a file merely named after an application are none. Sabotaged (the messaging row dropped): red. |
+| `the_totals_count_each_origin_and_leave_out_the_owners_own` | One total per origin that has files, in a fixed order, the camera's photos counted in none. Sabotaged (the filter inverted): red. |
 
 ## `trash` — the record every delete on a machine goes through (4)
 
@@ -1210,7 +1212,7 @@ Real stores, real chunking, real sealing, real signatures, real TCP.
 | **`an_audit_never_asks_about_a_chunk_it_could_not_check`** | Verifying a proof means re-deriving the sealed bytes locally. Challenging on a chunk this device has collected would fail for a reason that is nothing to do with the peer, and would withdraw an honest record. |
 | `an_audit_confirms_a_host_that_is_still_holding_the_data` | The ordinary path: evidence becomes proof, for the moment it is asked. |
 | **`a_metadata_round_makes_the_file_listable_before_it_is_downloaded`** | The behaviour everyone expects from a phone: everything listed, tap one to download it. Before the catalogue, a metadata round left the file invisible — deferred means no index entry, and a client on a metered connection could show nothing at all. |
-| **`red_team_a_phone_hosts_another_account_and_on_battery_only_answers`** | The daemon's loop on a phone's node: another account stores chunks on it and audits them, and on battery it answers the audit and takes in nothing new. |
+| **`red_team_a_phone_hosts_another_account_and_in_its_reserve_only_answers`** | The daemon's loop on a phone's node: another account stores chunks on it and audits them, and in its battery reserve (20% or less) it answers the audit and takes in nothing new. |
 | **`red_team_the_coordinator_introduces_hosts_that_offer_space_and_nothing_else`** | A member is told of another account's machine that offers space: not their own, not one offering nothing, no address leading to a private network. |
 | **`red_team_release_does_not_rest_on_silent_low_presence_holders`** | Holders that passed audits and then went silent for over `LIVE_FOR` no longer allow a release. |
 | **`red_team_switching_off_declares_nothing_and_forgets_nothing`** | Switched off, a machine declares no space and keeps the value; every setting survives the file. |
@@ -1224,11 +1226,12 @@ Real stores, real chunking, real sealing, real signatures, real TCP.
 | `a_key_protected_for_this_user_comes_back_and_is_not_kept_in_clear` | Windows only: the key kept for the next start goes through DPAPI for this user and comes back the same, and the protected bytes do not hold it. |
 | `the_legal_texts_are_served_and_linked_from_both_screens` | The three texts are in the program, and on the first screen and in Settings. |
 | **`red_team_signing_out_stops_the_loop`** | Signing out on the page ends the loop, whichever shell started it. |
+| **`red_team_a_chosen_pace_never_beats_hosting_on_battery`** | The hosting loop holds a chosen minute to its hosting pace on battery, in the reserve and on a metered link; charging on Wi-Fi it holds nothing, hosting having taken the choice in. Sabotaged (no floor while hosting): red. |
 | **`red_team_a_personal_device_runs_no_loop`** | Switched off with nothing held, the loop stops and no listener stays open. |
 | **`red_team_hosting_never_spends_a_low_battery_or_an_unallowed_data_plan`** | Over every combination of conditions and settings: nothing runs at the battery floor or with no network, and a metered link never takes in or goes past its allowance. |
 | **`red_team_switching_off_keeps_answering_for_what_it_holds`** | Switched off while holding other members' copies, a machine goes on answering for them. |
-| `charging_takes_in_and_a_battery_only_answers` | The two modes: charging on a free connection takes in, on battery it answers only. |
-| `the_floor_decides_low_and_charging_never_is` | The owner's battery floor decides `Low`; charging never is. |
+| `a_phone_on_battery_takes_in_and_its_reserve_only_answers` | The three modes: charging or on battery above the reserve, on a free connection, a phone takes in; in its reserve (`RESERVE_PERCENT`, 20%) it answers only. |
+| `the_floor_decides_low_the_reserve_follows_and_charging_never_is` | The owner's battery floor decides `Low`, the reserve above it up to 20%; charging never is. |
 | **`red_team_a_file_only_listed_here_can_be_deleted_from_the_account`** | A phone that holds only the listing deletes a file: it stops being listed, and the deletion reaches the machine that holds it. |
 | **`red_team_a_delete_of_a_listed_file_loses_to_an_edit_it_did_not_see`** | An edit the phone had not seen survives its deletion on the laptop, and is listed on the phone again. |
 | `deleting_what_the_account_does_not_have_deletes_nothing` | A path nobody has gets no tombstone. |
@@ -1449,7 +1452,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 
 ---
 
-# `itsanas-cli` — unit tests (477)
+# `itsanas-cli` — unit tests (494)
 
 ## `email` — the `itsanas email` command (1)
 
@@ -1501,22 +1504,28 @@ refused, `1m` taken.
 | `writing_replaces_the_file_whole_and_a_missing_file_asks_nothing` | No file is "nothing asked"; a write replaces the whole file through a temporary name, and leaves no temporary behind. |
 | **`red_team_a_control_file_that_grew_still_says_paused`** | The daemon reads the file every two seconds, so one that grew by accident (a log redirected into it) is read only up to 4096 bytes -- the whole lines that fit -- and still says the `paused 1` written first. The first version refused such a file, which every reader then had to guess about, and three guessed "not paused". A multi-byte character split by the limit changes nothing; exactly 4096 bytes is read whole; UTF-16 (PowerShell 5's `Out-File`) is refused rather than read as nothing asked. Sabotaged (refuse past the limit; skip the NUL check): red. |
 
-## `durations` — durations and dates in words (2)
+## `durations` — durations and dates in words, the pace slider's steps (4)
 
 `crates/itsanas-cli/src/control/durations.rs`.
 
 | Test | What it proves |
 |---|---|
-| `a_person_types_durations_and_learns_the_bounds` | `10m`, `1h`, `90`, `1d`, `auto` parse; `5s` and `2d` are refused with the bounds named rather than clamped to a number nobody typed. |
+| `a_person_types_durations_and_learns_the_bounds` | `10m`, `1h`, `90`, `1d`, `auto` parse; `5s` and `2d` are refused with the bounds named rather than clamped to a number nobody typed: a minute outside application mode, 30 s in it. |
+| `thirty_seconds_and_live_need_application_mode` | `30s`, `45` and `live` are refused outside application mode with a sentence naming it, and taken in it; of the fifteen slider steps (`STEPS`), the last two, and only they, need it. Sabotaged (the floor at 30 s without the mode; the `live` refusal dropped): red. |
+| `every_slider_step_parses_and_describes_back` | Every step of the one table the page and the phone are served (auto, 1 day … 1 min, 30 s, live) reads back from what the page posts and from its own words, which are listed. |
 | `a_pause_is_asked_for_in_words_and_said_back_in_dates` | `pause --for` accepts 1m..30d in the parse_every style and refuses anything else with the bounds and the open-ended alternative; the end is said back as a UTC date plus "in N min", and u64::MAX gives no date and no overflow. |
 
-## `schedule` — when the daemon's next round runs: a pause, a sync now, a change settling, light rounds (11)
+## `schedule` — when the daemon's next round runs: a pause, a sync now, a change settling, light rounds, live, an answer to an ask, a guard's floor (15)
 
 `crates/itsanas-cli/src/control/schedule.rs`.
 
 | Test | What it proves |
 |---|---|
-| **`red_team_a_control_file_cannot_make_the_daemon_dial_in_a_tight_loop`** | `interval 0`, `1` or `29` -- typed, or a tray's bug -- is held at the 30-second floor, so two seconds after a round nothing is due; a huge one is held at a day. Without the floor, a daemon dials every machine of the account every two seconds. Sabotaged (no clamp): red. |
+| **`red_team_a_chosen_pace_never_beats_the_guards_floor`** | A minute chosen, under a guard of once a day (metered) or two hours (hosting on battery): the interval and the light interval are the guard's, and a minute after a round nothing is due; a choice of three days is held at a day. Sabotaged (the choice replacing the floor): red. |
+| **`red_team_half_a_minute_only_while_application_mode_is_in_force`** | 30 s with application mode on in the file but not in force (not engaged, or paused) is a minute; engaged, it is 30 s. Sabotaged (application mode read from the file alone): red. |
+| **`red_team_a_control_file_cannot_make_the_daemon_dial_in_a_tight_loop`** | `interval 0`, `1` or `29` -- typed, or a tray's bug -- is held at the floor, a minute (`PLAIN_MIN`) outside application mode and 30 s in it, so two seconds after a round nothing is due; `interval 45` is a minute without the mode and 45 s with it, and `live` without it a minute; a huge one is held at a day. Without the floor, a daemon dials every machine of the account every two seconds. Sabotaged (no clamp; the 30-second floor without the mode): red. |
+| `live_lights_app_peers_every_ten_seconds` | "Live" with application mode in force (on, syncing in full, not paused: `Steering::engage`) is, over a minute, four light rounds (`APP_LIVE`, 10 s) and two full ones (30 s); not in force it is one full round a minute and no light one; outside the mode a minute. Sabotaged (live without the mode in force; the light round at a minute): red. |
+| `an_answer_to_an_ask_calls_one_round_at_once` | A machine that answered "where are you" (`Steering::round_soon`) has a full round due at once, and one answer is one round. Sabotaged (`round_soon` doing nothing): red. |
 | **`red_team_one_sync_now_is_one_round_never_a_loop`** | One "sync now" is one round: the same stamp read again is not a second, a stamp already in the file when the daemon starts is not replayed, and a stamp from a clock that went back still counts. Sabotaged (any stamp is a request): red. |
 | `a_local_change_is_sent_after_a_short_settle_not_a_whole_interval` | A file saved here is due for a round 5 s (`SETTLE`) after the change, not at the end of the interval (hand test, 2026-10-22: five minutes for a laptop's file to reach a key); one change is one round. Sabotaged (no early round; no settle; change not cleared by the round): red. |
 | **`red_team_a_folder_that_never_stops_changing_costs_a_round_per_half_minute_at_most`** | A folder rewritten every second for five minutes gives 9 or 10 rounds, not 300: the early round waits at least `MIN_INTERVAL` (30 s) after the last one, and the first change since the last round counts, so a folder that never settles is still sent out. Sabotaged (no floor; last change instead of first): red. |
@@ -1573,7 +1582,7 @@ person and a fake service manager; no real window or service is ever opened.
 | **`red_team_a_refused_passphrase_is_asked_again_with_the_reason_and_three_refusals_stop_the_run`** | A new passphrase that breaks the rule is asked again, with the reason in an event that never holds what was typed, instead of ending a long setup; three refusals stop it with nothing written. Sabotaged (one attempt; the reason not said): red. |
 | **`red_team_forgetting_the_passphrase_replaces_the_keys_only_for_the_account_s_own_words`** | `forgot` leaves the node byte for byte as it was, and the service unstopped, for the words of another account, words that do not parse and a passphrase refused three times; the account's own words give the same account and a new device under the new passphrase, keep what was set up, store the passphrase for the service and start it. Sabotaged (owner comparison, store, stop, attempts): red. |
 
-## `update::tests` — the self-update: only a signed, newer, intact release replaces the program, and every node back on it, checked where the program cannot write, never in a container (20)
+## `update::tests` — the self-update: only a signed, newer, intact release replaces the program, and every node back on it, checked where the program cannot write, never in a container (21)
 
 `crates/itsanas-cli/src/update.rs` (tests in `update/tests.rs`). `itsanas
 update [--check]` and the daemon's daily look. The tests serve a fake release
@@ -1608,6 +1617,7 @@ with `scripts/sabotage.py`: every defence below turned its test red.
 | `the_daily_look_follows_the_setting` | `off` makes no request and clears the notice; `notify` writes the version `status` shows and installs nothing; `auto` installs and clears the notice. |
 | **`red_team_a_node_left_stopped_by_an_update_has_its_service_started`** | After `itsanas update`, a daemon that stopped for its restart and that nothing started again within a minute has its service started by `update` (`schtasks /Run`, `systemctl --user start`, launchd's bootstrap: `ServiceControl::start`, as `signin` does), which then watches it come back and says that it started it; a failed start, a node that does not come back, or no service installed each say so and name `signin`; any other outcome leaves the service alone. One of three laptop daemons stayed down after 0.1.10 to 0.1.11 (hand test, 2026-10-22). Against a stand-in service. Sabotaged (no `start()`): red. |
 | `the_release_size_is_the_signed_manifests_sum` | `copy-to-key` counts the room the programs need from the running version's signed manifest, its sizes added up; a manifest signed by another key gives no figure. |
+| `unit_tests_reach_no_release_server_whatever_is_published` | A unit build's release source is a closed local port: the latest manifest, which the real server always has, does not arrive, whatever version is published. Sabotaged (`releases()` on the real server): red. |
 
 ## `answers` — the unattended answers file (2)
 
@@ -1678,7 +1688,7 @@ tested: no window was opened by a test.
 | `the_snapshot_count_is_read_as_the_daemon_writes_it` | The canary check parses the daemon's snapshot file count in the format the daemon writes; otherwise every setup would fail its last check. |
 | `the_folder_check_leaves_a_welcome_file_and_never_a_second_one` | Against a fake daemon counting the folder, the folder check passes, leaves `welcome.txt` (the witness the person opens on another machine), and a second run leaves no second file. |
 
-## `web` — the local setup and Settings page, its features, the name and space rules, the theme and the legal block (58)
+## `web` — the local setup and Settings page, its features, the name and space rules, the theme and the legal block, the pace slider (62)
 
 `crates/itsanas-cli/src/setup/web/` (tests in `web/tests/`). `itsanas setup`
 on a desktop and `itsanas settings` serve a page on 127.0.0.1 with a random
@@ -1725,6 +1735,9 @@ and 375 px (no horizontal scroll), which CI does not run.
 | `the_page_proposes_the_built_in_coordinator_and_the_code_s_split` | /api/state proposes `DEFAULT_COORDINATOR` and the split of `Split::DEFAULT`, so the space page's "you get" is the code's bargain. |
 | **`red_team_a_chosen_path_never_lands_inside_a_script`** | On the three systems the folder chooser gets its start folder through an environment variable, never inside its script, so a folder name cannot run as code. Sabotaged (path in an argument): red. |
 | `a_gtk_bookmark_escapes_what_a_url_cannot_hold` | A space or an accent in the folder is percent-encoded in the GTK bookmark line. |
+| `every_pace_step_is_said_in_every_language` | The slider's words come from the server's table through `t(step.words)`, which the scan of the script cannot see: each step's words is a key of the French and the Chinese tables. |
+| `the_pace_slider_posts_seconds_and_hides_thirty_seconds_and_live_without_app_mode` | `/api/state` sends the slider's thirteen steps, auto to 1 min, without application mode, and fifteen with it (30 s and live last); posting `every=600` writes `interval 600` in the control file and reads back as the step in force; 30 s and live are refused (409, "application mode") without the mode and `live` is taken with it. Sabotaged (every step sent whatever the mode): red. |
+| `a_phone_is_told_the_pace_and_an_iphone_has_none` | An Android phone has the slider (`Features::pace`), and the app is told `pace` with the step, so a pace under fifteen minutes starts its foreground service; an iPhone is refused the route (403). Sabotaged (the gate always open; the app not told): red. |
 | `every_text_of_the_page_has_a_french_translation` | Every text between tags, placeholder and label of the page, and every `t('...')`, `N('...')` (a table's text, translated where shown) and `say('...')` string of app.js, is a key of the French table as i18n.js is parsed entry by entry (no longer a substring search, which a French value could satisfy). Sabotaged (one entry removed): red. |
 | `every_language_of_the_page_says_all_the_french_one_says` | Every language of `LANGUAGES` other than English and French (Chinese, `zh`, since 2026-11-23) has exactly the French table's keys, none empty, each value with the `{slots}` of its key, and an `<option>` in the page's list; a browser asking `zh-CN` first gets Chinese. French is what every other test holds against the page, so a language equal to it is complete. Sabotaged (one Chinese entry removed; `{size}` dropped from one; the option removed): red each. |
 | `the_french_table_has_one_entry_per_english_text_and_none_empty` | i18n.js parses whole (an unreadable line fails, it is not skipped), holds over a hundred entries, no English key twice (the browser would silently keep the last) and no empty French value. Sabotaged (a key repeated): red. |
@@ -1764,6 +1777,7 @@ and 375 px (no horizontal scroll), which CI does not run.
 | **`red_team_the_page_links_only_the_licence_the_source_and_the_security_policy`** | The only links out of the page are the three of the legal block, each to the project, each opened in a tab of its own with `noopener noreferrer`, and no placeholder stands where a text should be. Sabotaged (a `rel` dropped): red. |
 | `forgetting_on_a_page_with_no_node_changes_nothing_and_says_so` | `POST /api/forgot` on Settings starts a job that fails with a sentence when there is no node, and the setup page has no such route. |
 | **`red_team_a_position_is_given_through_the_page_only_once_chosen_here`** | Settings' Where the machines are: off by default, and a point posted while it is off is refused and the app hears nothing; chosen, the point written (a decimal comma included) is listed as written by hand; the way to it and the route hold that point, and with no position there is no route; given back to the system, it is gone; a word that is no choice, half a point and a point that is no number are refused. |
+| `the_ask_button_asks_another_machine_and_the_list_says_it_waits` | Settings' "Ask where it is now" (`POST /api/places/ask`) asks another machine of the account by the start of its id and the list says the ask waits beside it; this machine, a stranger and no machine are refused; the answer switch (`answer=on`) is refused while this machine gives no position, kept once it does, and a word other than on or off is refused. Sabotaged (no ask route on Settings): red. |
 | `the_status_words_say_what_they_detect_and_what_to_do` | Settings' status words (stale, exposed, short, unknown) each say what was detected and what to do, and the older wordings ("it has not synced for a while", "Cannot tell right now") are gone from the page's script; a `short` status on a machine with several homes says so. |
 | **`red_team_a_broken_pledge_is_said_at_the_top_with_the_pledge_that_fits`** | A pledge the disk can no longer hold is said at the top of Settings (`renderAlert`), with a button that lowers it to `pledge_fits_gb`, which the state gives for such a node and `null` for one that keeps its pledge. The status word alone went unseen (field report 2026-12-06). Sabotaged (`pledge_fits_gb` always null; `renderAlert` not called): red. |
 | **`red_team_a_broken_promise_is_said_when_it_starts_and_every_12_hours`** | `phone::alerts::due`: the phone notifies a vault that refuses writes, a pledge its disk no longer holds or a full disk when it starts, not every round, again after 12 hours while it lasts, at once for another kind, and at once again once it was fixed and comes back. Sabotaged (no reminder; a fixed trouble never forgotten): red. |
@@ -2015,6 +2029,12 @@ MVP.md test L: the snapshot's first line carries `copies HAVE of WANT [since T]`
 | `a_position_dated_in_the_future_is_called_wrong` | A position dated more than the clock slack ahead is said to have a wrong date rather than shown as fresh. Sabotaged: red. |
 | `a_machine_without_a_position_says_whether_it_waits_is_off_or_was_never_heard` | Each machine of the account is in one of four states: given (has a position), waiting, off (its row withholds a position, from `places_withheld`), or unheard. The CLI prints one phrase for each. Sabotaged (a withheld row not counted as off): red. |
 
+## `locating/ask` — asking another machine where it is, now (1)
+
+| Test | What it proves |
+|---|---|
+| **`red_team_a_machine_is_asked_by_its_id_and_only_one_of_the_account`** | `itsanas locate ask` takes the start of a machine's id; this machine and a stranger's id are refused and nothing is asked; the machine asked holds the ask, naming the asker, after one exchange. Sabotaged (what `place_ask` answers ignored): red. |
+
 ## `locating/route` — the way to the account's machines (4)
 
 | Test | What it proves |
@@ -2047,12 +2067,14 @@ MVP.md test L: the snapshot's first line carries `copies HAVE of WANT [since T]`
 | **`red_team_an_unreadable_protected_record_deletes_nothing`** | A protected-files record that cannot be read stops a delete for good before anything is removed: an error, and no tombstone for the file kept here. Sabotage: `trash_delete_many` reading the record with `deletion::protected`. |
 | `purging_many_from_the_trash_writes_one_segment` | Emptying 40 files out of the trash seals one segment, empties the trash and leaves a tombstone for each file. |
 
-## `daemon` — the interval, and a portable copy's pace and banner (3)
+## `daemon` — the interval, the guard's floor, a portable copy's pace and banner, a phone's files sent while it hosts (5)
 
 | Test | What it proves |
 | --- | --- |
 | `the_default_interval_is_neither_a_busy_loop_nor_an_hour` | Too short and three machines polling each other is a constant load on a Pi; too long and the thing feels broken. |
 | `a_portable_copy_syncs_every_minute_unless_told_otherwise` | A portable copy's base interval is 60 s, not 300 s; `--interval` and the policy's own schedule still win. Sabotaged (portable ignored): red. |
+| **`red_team_a_metered_daemon_holds_a_choice_to_once_a_day`** | `itsanas daemon --metered` holds the slider's minute to once a day (`itsanas_policy::guard`); a free link holds it to nothing. Before, a chosen pace replaced the base and a metered daemon dialled every minute. Sabotaged (no floor on a metered link): red. |
+| **`red_team_a_file_written_while_hosting_goes_out_in_a_round_soon`** | A file a phone's folders write into the store while its loop hosts (`phone_folder::sent_in`) makes a round due a settle later, under a two-hour hosting pace; with nothing written, nothing is due. Before, the worker's nine-minute window ended with the files on the phone alone. Sabotaged (the flag dropped in `steer`): red. |
 | `a_portable_copy_says_so_in_its_banner` | The banner, on stdout, has a `portable  yes … hosts nobody` line for a portable copy and none otherwise. It used to be one stderr line before the banner, skipped when the vault's disk was away, and a hand test never saw it. Sabotaged: red. |
 
 ## `strain` — a machine that cannot keep up (8)
@@ -2290,6 +2312,15 @@ output of `install/provision.sh`, which pipes `status` into `head` itself.
 | `a_snapshot_without_a_stamp_is_printed_but_not_dated` | A snapshot written by an older version has no time on its first line. Printing it is right; inventing an age for it is not, because the age is the only thing telling a reader whether to trust the numbers under it. |
 | `a_node_that_has_never_synced_says_so_rather_than_printing_nothing` | A node whose daemon has not finished a round yet has no snapshot. Succeeding with empty output would read as a healthy node with nothing to report, which is the opposite of the truth. |
 
+## `unseen` — a machine of the account unheard for over 30 hours (2)
+
+`crates/itsanas-cli/src/unseen.rs`.
+
+| Test | What it proves |
+|---|---|
+| `a_machine_long_unheard_is_found_and_this_one_never_is` | From the list the last round kept: a machine silent for more than `SILENT_AFTER` (30 h; a phone on mobile data rounds once a day), counting the list's own age, is said, longest first, with `status`'s line ("not seen for 25 h: its files since then are not backed up here") and the header's ` unseen SECONDS MACHINE`; this machine, one heard within the day and one never heard are not. Sabotaged (the list's age dropped): red. |
+| **`red_team_a_machine_long_unseen_is_never_drawn_green`** | A fresh snapshot with `unseen 110000 MACHINE` is `unseen 60 110000 MACHINE`, orange on every tray with the machine named, never `healthy`. Before, a phone the system had not let run for days left the laptop green. Sabotaged (the `unseen` arm dropped): red. |
+
 ## `steering` — steering the daemon: `pause`, `resume`, `sync-now`, `interval`, `app` (3)
 
 | Test | What it proves |
@@ -2346,18 +2377,18 @@ output of `install/provision.sh`, which pipes `status` into `head` itself.
 | `the_list_marks_this_phone_among_the_account_s_devices` | The devices screen's list: both devices of the account, this phone marked once, `complete` true when enrolled. |
 | **`red_team_the_phone_s_setters_keep_the_split`** | `set_pledge` and `set_keep`, the bodies of `setPledge` and `setKeep`, refuse a pledge under what keep needs and a keep the pledge does not earn, and leave the node file and the node in memory (a process-wide mutex, saved by the next setter) as they were; with no keep, both go through. Reaches the two functions, **not the JNI shims** that lock the node and call them -- those are covered only by reading. Sabotaged five ways (either call dropped; either call moved below its assignments; `check_split` always `Ok`): red. |
 
-# `itsanas-policy` — when to sync, and how much (27)
+# `itsanas-policy` — when to sync, and how much (32)
 
 `src/lib.rs`. A decision table with an argument attached to every row, and no
 dependency on anything — so the phone, the Mac shell and `itsanas daemon` reach
 the same schedule instead of each keeping its own number. The daemon is what
 uses it today: `itsanas daemon` prints the interval, the scope and the reason.
 
-## `plan` — when to sync (15)
+## `plan` — when to sync (19)
 
 | Test | What it proves |
 | --- | --- |
-| **`every_combination_produces_a_plan_with_a_reason`** | Totality. A sync tool that silently does nothing in some unconsidered corner is the failure this crate exists to prevent, and "silently" is the operative word: every state has to be explainable to the person looking at it. It walks `Network::ALL`, `Power::ALL` and `Attention::ALL` rather than lists written out here, because the list written out here is the one somebody forgets — it went on checking two `Attention` variants after a third was added, and passed. |
+| **`every_combination_produces_a_plan_with_a_reason`** | Totality, for auto, a minute and a day chosen (`Settings::every`) too. A sync tool that silently does nothing in some unconsidered corner is the failure this crate exists to prevent, and "silently" is the operative word: every state has to be explainable to the person looking at it. It walks `Network::ALL`, `Power::ALL` and `Attention::ALL` rather than lists written out here, because the list written out here is the one somebody forgets — it went on checking two `Attention` variants after a third was added, and passed. |
 | **`a_service_on_ethernet_does_not_inherit_a_phone_s_interval`** | The Pi in the cupboard is not a backgrounded app. Two hours is not a considered choice about ethernet; it is the smallest number that survives Android Doze, and applying it to a permanently-powered machine would make an edit take up to two hours to cross a household through a node that was awake the whole time. |
 | **`a_service_on_a_metered_link_is_no_less_careful_than_a_phone`** | Being a service buys freedom from the *platform*, not from the data plan. A laptop tethered to a phone must not start uploading forty gigabytes because it is technically a daemon. |
 | **`a_service_moves_no_content_when_the_battery_is_nearly_gone`** | Below the floor a service lists changes only, as a backgrounded app does: nothing about being a service makes the battery bigger. |
@@ -2365,9 +2396,14 @@ uses it today: `itsanas daemon` prints the interval, the scope and the reason.
 | **`nothing_is_moved_over_a_metered_connection_unless_it_was_asked_for`** | The row that decides whether somebody trusts this on their phone. A tool that silently spent a data allowance would be uninstalled once and remembered for years. |
 | **`the_file_list_still_arrives_on_a_metered_connection`** | The other half: knowing *what* changed is kilobytes and always happens. Metadata and content are separate purchases. |
 | `allowing_metered_downloads_actually_allows_them` | Somebody with an unlimited plan who says so is believed. |
-| **`red_team_a_low_battery_slows_background_work_to_changes_and_never_stops_a_person`** | Below its floor, unwatched, a phone checks for changes every two hours and moves no content, rather than stopping (Nicolas, 2026-11-11); somebody watching is never refused. Sabotaged (the row back to nothing, or to everything): red. |
+| **`red_team_a_low_battery_slows_background_work_to_changes_and_never_stops_a_person`** | Below its floor, unwatched, a phone checks for changes every two hours (`LOW_BATTERY`) and moves no content, rather than stopping (Nicolas, 2026-11-11); somebody watching is never refused. Sabotaged (the row back to nothing, or to everything): red. |
 | **`the_button_works_even_when_the_schedule_would_not`** | A button that does nothing teaches people the application is broken. Neither a low battery nor a metered connection overrides a deliberate act; only having no network does. |
 | `an_open_application_on_free_wifi_syncs_almost_live` | The case everybody judges the product on. |
+| `a_chosen_interval_sets_the_free_background_pace` | The pace chosen on the slider (`Settings::every`: 1 min, 10 min, 6 h) is the pace of a backgrounded phone and of a service on a free link, and the sentence says "at the pace you chose"; auto keeps the policy's own (`BACKGROUND_FREE`, a quarter of an hour) and says nothing of a choice; charging, hosting takes the choice too. Sabotaged (the choice ignored): red. |
+| **`red_team_a_chosen_interval_never_beats_the_metered_once_a_day`** | On a metered link, backgrounded or a service, with or without downloads allowed, a choice of a minute, an hour or a day is still once a day (`BACKGROUND_METERED`), and the sentence does not claim the choice. Sabotaged (the metered rows take the choice): red. |
+| **`red_team_a_low_battery_on_a_metered_link_checks_once_a_day`** | Below the floor on a metered link, unwatched, the pace is once a day (`BACKGROUND_METERED`), by default and with a minute chosen; `guard` says the same, and nothing when watched. Before, the low-battery row came first and checked every two hours. Sabotaged (a low battery held to its own guard whatever the link): red. |
+| **`red_team_a_chosen_interval_never_beats_a_low_battery`** | Below its floor, unwatched, a choice of a minute or a quarter of an hour is still every two hours (`LOW_BATTERY`); a choice of a day is kept. Sabotaged (the low-battery row takes the choice): red. |
+| `a_person_watching_is_not_slowed_by_a_long_choice` | A choice of a day leaves the open application at `WATCHING`, on a free link and a metered one: the slider is for when nobody watches. |
 | `no_network_means_no_plan_and_no_button` | The one state where there is nothing to honour. |
 | `switching_background_syncing_off_leaves_the_foreground_alone` | The setting is about the background, and only the background. |
 | **`background_intervals_sit_above_every_platform_floor`** | Every mobile platform imposes a fifteen-minute floor on periodic background work. An interval below it is not a schedule, it is a number the operating system ignores. |
@@ -2391,7 +2427,7 @@ swapping the same two files back and forth.
 | `smallest_first_keeps_the_most_files_and_oldest_first_keeps_the_archive` | Same account, same budget, three orders, three different answers — which is the point. A device that ignored the setting would give the same answer to all three. |
 | `an_empty_choice_asks_for_nothing` | No work invented from an empty listing. |
 
-# `itsanas-node` — a node on disk (247)
+# `itsanas-node` — a node on disk (255)
 
 `src/`. Keystore, configuration, and the one sync round that honours what a
 device was told to keep. It lived inside the command-line binary until the
@@ -2769,7 +2805,7 @@ not read, the pledge kept whatever the free space.
 | --- | --- |
 | **`defaults_are_safe`** | Pledge defaults to zero and listen defaults to loopback. A node that has not said what it offers has not offered any. |
 
-## `places/tests` — where the account's machines are (14)
+## `places/tests` — where the account's machines are, and asking one where it is (21)
 
 `crates/itsanas-node/src/places.rs` (tests in `places/tests.rs`): two machines
 of one account and one of another, exchanging through `itsanas_net::Service`.
@@ -2792,7 +2828,20 @@ The defences are in `scripts/sabotage/places.json`.
 | **`red_team_the_file_holds_no_position_in_the_clear`** | The bytes of `<home>/places` hold neither the point nor the machine's identifier in the clear. |
 | **`red_team_one_wrong_date_does_not_freeze_the_position`** | A reading dated in the far future is kept with today's date, and one kept by a clock since set back holds up no later reading. Sabotaged (the date kept as given): red. |
 
-## `config/copies` — how copies are placed, and what this machine says (5)
+Asking a machine where it is, now (`places/asks.rs`, tests in
+`places/tests/asking.rs`); the defences are in `scripts/sabotage/place-asks.json`.
+
+| Test | What it proves |
+|---|---|
+| **`red_team_a_strangers_ask_is_refused_and_never_relayed`** | An ask from another account's machine (it does not open) and one signed by a machine of this account that is not on its roster are neither held nor passed on by the laptop or the phone, and the phone reads nothing for them; a stranger is not asked. Sabotaged (the asker not checked): red. |
+| **`red_team_the_switch_off_reads_nothing_for_an_ask`** | With `answer_locate` off the phone holds the ask and passes it on, but is not asked, not due, and a reading within `SPACING` is not kept; the switch on and its position off answers nothing either. Sabotaged (the switch not looked at): red. |
+| `an_asked_reading_lands_within_spacing` | Asked, a reading a minute after the last is kept and reaches the asker, which then holds no ask; `SPACING` is back once answered; asked again, the same point at the same date is still a newer row that closes the ask. Sabotaged (`SPACING` kept when asked; the same point not written): red. |
+| `a_typed_position_is_kept_when_asked_and_the_ask_closes` | A position a person wrote answers as it is: the phone says it again in a newer row as the ask arrives, no reading replaces it, and the asker's ask closes. Sabotaged (no answer for a written position): red. |
+| `an_ask_expires_and_goes_when_a_newer_position_arrives` | An ask holds 24 hours (`ASK_LIFE`) from its own date, five minutes ahead (`SKEW`) but not an hour, and goes on each machine as soon as the asked machine's row there is newer than the one the asker knew. Sabotaged (no expiry; any row closing it or none): red. |
+| **`red_team_a_future_dated_ask_is_refused_and_does_not_block_a_newer_one`** | Asks dated `u64::MAX` and ten days ahead are not held, and an honest ask made after them is the one held. Before, a date ahead was read as now: the ask never expired and, as the newest, shut out every honest ask for that machine. Sabotaged (a date ahead read as now): red. |
+| `an_older_peer_ignores_an_ask_among_positions` | An ask does not open as a position, and a peer of the version before, whose `take_places` was `take_rows`, takes the positions of a list holding one and skips the ask. Sabotaged (a row that does not open refuses the list): red. |
+
+## `config/copies` — how copies are placed, and what this machine says (6)
 
 | Test | What it proves |
 | --- | --- |
@@ -2800,6 +2849,7 @@ The defences are in `scripts/sabotage/places.json`.
 | `a_machine_declares_nothing_unless_it_says_so_and_a_save_keeps_it` | The declared-availability key is off when absent and then not written; `99.9` reads as 999 per mille and survives a save; `off` is nothing; `best`, `cheapest`, `99.99` and any other word are refused. |
 | `where_copies_go_and_the_zone_are_written_only_when_chosen` | `copies_where` is `anywhere` and `zone` is `auto` when absent, and then neither is written; `3` and `5` survive a save; `zone = off` says no band; `copies_where = 4`, `zone = 6` and a city's name are refused. |
 | `where_this_machine_is_stays_unsaid_until_chosen` | `locate` is `off` when absent and then not written, so an older program still reads the file; `approximate` and `exact` survive a save; any other word is refused. |
+| `answering_where_this_machine_is_is_off_until_chosen_and_kept` | `answer_locate` is off by default and when absent, and then not written; `on` survives a save, `off` is off, and any other word is refused. Sabotaged (not written): red. |
 | `a_summer_clock_moves_no_machine_to_another_band` | Paris is in band 2 and Sydney in band 5 in January and in July: the band comes from the standard offset. By the day's own offset every machine of western Europe would change band twice a year. |
 
 ## `file` — the `key = value` form, and where a portable home keeps its folder (21)
@@ -2847,9 +2897,9 @@ The defences are in `scripts/sabotage/places.json`.
 | `sizes_format_readably` / `formatting_never_panics_at_the_extremes` | Output is legible at every magnitude. |
 | **`a_quoted_price_parses_back_to_no_less_than_the_price`** | A refusal names the pledge that would make a request legal and the command that sets it. `format_size` floors to a tenth, so at 30/70 the price of 31 GiB (72.33 GiB) read "72.3 GiB" and pledging exactly that was refused again; and the suggested `--pledge 93.0 GiB` never parsed at all. The quote is now a whole unit rounded up, and this checks it reads back as no less at every remainder — and pins `73G`, the figure the documents use. |
 
-# `itsanas-android` — the JNI boundary (31)
+# `itsanas-android` — the JNI boundary (33)
 
-`src/lib.rs` (the entry points), `src/folder.rs`, `src/update.rs`, `src/tests.rs` and
+`src/lib.rs` (the entry points), `src/pace.rs` (the plan), `src/whereabouts.rs` (where the phone is, and whether it was asked), `src/folder.rs`, `src/update.rs`, `src/tests.rs` and
 `src/tests/`. The only crate that relaxes the unsafe lint, and the only one whose
 contract is with another language. What every shell shares (the account, the
 devices, the limits, the machines to dial) moved to the `itsanas-cli` unit tests
@@ -2869,6 +2919,8 @@ from a host over a real socket, and one of them opened.
 | **`red_team_unlocking_while_the_sync_service_holds_the_node_opens_nothing_twice`** | The owner's phone stuck on Unlock (2026-10-31): the sync service kept the node open in the process and a second open was refused as "already open", the automatic unlock and the typed one alike. `open_into` answers the node already held for that home, and lets go of another before opening. Sabotaged (opening before letting go, no reuse, as before): red with the phone's own error. |
 | **`red_team_the_phone_installs_only_the_apk_the_signed_release_names`** | The application's own update (`checkUpdate`, `checkApk`): a newer signed release's APK is offered with its size, the downloaded file is accepted only when it is that APK, a file changed after the check is refused, the running version is not offered, and another key's release is an error. Sabotaged (`check_file` dropped): red. |
 | **`a_plan_is_reported_with_the_names_kotlin_reads`** | The field names are a contract with another language, and a rename here fails silently over there — the application would show an empty reason and no interval, and nothing would say why. |
+| `the_phone_plan_reads_the_machine_s_interval` | The phone's plan reads the pace chosen for it from the control file of its node's home: none is the policy's quarter of an hour, `interval 600` is 600 s, `interval 30` and `live` are a minute outside application mode and `live` 30 s in it; on a metered link it stays once a day. Sabotaged (the choice left out of the phone's settings): red. |
+| `the_phone_listens_for_an_ask_only_when_it_answers` | The phone's background job hears the account at every pass (`placeListens`) only when `answer_locate` is on and its position is not off. Sabotaged (the switch alone): red. |
 | **`asking_a_closed_node_says_so_rather_than_crashing`** | Every entry point can be called before an account is open, because Android restarts a process whenever it likes. It has to answer with a sentence a person can act on, not with a panic crossing into the JVM. |
 | **`red_team_a_new_or_restored_phone_node_is_on_the_official_coordinator`** | `restore_account` and `open_into`, the bodies of `login` and `open` (a new account comes through `login` too), with the network the shims pass: the node carries exactly the official coordinator (`itsanas.ngas.fr:9898`) and its pinned device, in memory and in the saved config. The app has no field for another coordinator any more (`setCoordinator` is gone), so an address typed on a user's say-so cannot send the account to someone else's network. Sabotaged three ways (no `pin` on open; none on restore; `network()` answering another by default): red. |
 | **`red_team_a_release_build_cannot_be_pointed_at_another_coordinator`** | `useCoordinatorForTests` exists on both sides so Kotlin and Rust agree on the native calls, and it refuses unless compiled for debugging, since it is what the row above forbids. A source check holds the shim to `cfg!(debug_assertions)`. Sabotaged twice (the `debug_build` test; the shim passing `true`): red. |

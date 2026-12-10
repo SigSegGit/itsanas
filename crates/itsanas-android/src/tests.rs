@@ -24,20 +24,13 @@ use itsanas_node::coordinator;
 /// a rename here fails silently over there.
 #[test]
 fn a_plan_is_reported_with_the_names_kotlin_reads() {
-    let plan = itsanas_policy::plan(
-        itsanas_policy::Conditions {
-            network: itsanas_policy::Network::Metered,
-            power: itsanas_policy::Power::OnBattery,
-            attention: itsanas_policy::Attention::Background,
-        },
-        itsanas_policy::Settings::default(),
-    );
-
-    let rendered = serde_json::json!({
-        "scope": "metadata",
-        "everySeconds": plan.every.map(|every| every.as_secs()),
-        "because": plan.because,
-    });
+    let dir = tempfile::tempdir().expect("tempdir");
+    let metered = pace::Seen {
+        metered: true,
+        ..pace::Seen::default()
+    };
+    let rendered: serde_json::Value =
+        serde_json::from_str(&pace::plan_json(pace::plan_at(dir.path(), metered))).expect("JSON");
 
     assert_eq!(rendered["scope"], "metadata");
     assert_eq!(rendered["everySeconds"], 24 * 60 * 60);
@@ -46,6 +39,38 @@ fn a_plan_is_reported_with_the_names_kotlin_reads() {
             .as_str()
             .is_some_and(|why| !why.is_empty()),
         "a plan with no reason leaves the application with nothing to show"
+    );
+}
+
+/// The phone's background follows the pace chosen on its Settings slider,
+/// held at the control file's floors, and a metered link stays once a day.
+/// Sabotage: leave `every` out of the phone's settings.
+#[test]
+fn the_phone_plan_reads_the_machine_s_interval() {
+    use std::time::Duration;
+    let dir = tempfile::tempdir().expect("tempdir");
+    let free = pace::Seen::default();
+    let every = |control: &str| {
+        std::fs::write(dir.path().join("control"), control).expect("control");
+        pace::plan_at(dir.path(), free).every
+    };
+    assert_eq!(every(""), Some(itsanas_policy::BACKGROUND_FREE));
+    assert_eq!(
+        every("interval 600\n"),
+        Some(Duration::from_secs(600)),
+        "the phone ignored the pace chosen for it"
+    );
+    assert_eq!(every("interval 30\n"), Some(Duration::from_secs(60)));
+    assert_eq!(every("live 1\n"), Some(Duration::from_secs(60)));
+    assert_eq!(every("live 1\napp 1\n"), Some(Duration::from_secs(30)));
+    std::fs::write(dir.path().join("control"), "interval 60\n").expect("control");
+    let metered = pace::Seen {
+        metered: true,
+        ..free
+    };
+    assert_eq!(
+        pace::plan_at(dir.path(), metered).every,
+        Some(itsanas_policy::BACKGROUND_METERED)
     );
 }
 
@@ -115,7 +140,11 @@ fn red_team_a_release_build_cannot_be_pointed_at_another_coordinator() {
 #[test]
 fn every_kotlin_native_call_has_its_rust_entry_point_and_back() {
     let kotlin = include_str!("../../../android/app/src/main/java/fr/ngas/itsanas/Native.kt");
-    let rust = include_str!("lib.rs");
+    let rust = concat!(
+        include_str!("lib.rs"),
+        include_str!("pace.rs"),
+        include_str!("whereabouts.rs")
+    );
     let mut declared: Vec<&str> = kotlin
         .lines()
         .filter_map(|line| line.trim().strip_prefix("external fun "))

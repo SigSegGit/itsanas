@@ -79,6 +79,7 @@ mod steering;
 mod syncing;
 #[cfg(test)]
 mod test_fixtures;
+mod unseen;
 
 // What the daemon, `setup`, the phone and the other modules reach as
 // `crate::name`, from where it now lives.

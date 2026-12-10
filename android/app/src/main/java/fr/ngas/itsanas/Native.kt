@@ -53,6 +53,12 @@ object Native {
     /** Whether the phone is worth asking where it is (Whereabouts). */
     external fun placeDue(): Boolean
 
+    /** Whether another machine of the account asked where the phone is now, and it answers. */
+    external fun placeAsked(): Boolean
+
+    /** Whether the phone answers when asked: its background job then hears the account every pass. */
+    external fun placeListens(): Boolean
+
     /** The system says the phone was at this point, [at] in unix seconds. */
     external fun placeRead(latitude: Double, longitude: Double, accuracy: Double, at: Long): String
 
@@ -142,6 +148,7 @@ object Native {
     external fun sync(metadataOnly: Boolean): String
 
     external fun plan(
+        home: String,
         metered: Boolean,
         charging: Boolean,
         batteryLow: Boolean,

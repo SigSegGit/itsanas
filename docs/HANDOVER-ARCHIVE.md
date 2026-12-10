@@ -11,6 +11,59 @@ both.
 
 ---
 
+## Moved from HANDOVER.md on 2026-12-09 (§0 entries, §8 7 and 8)
+
+    b. ✅ One switch, "Contribute to the network", on by default.
+
+    e. ✅ Legal texts: `docs/legal/`, embedded, on the first screen and in Settings.
+    f. ✅ The Android logo.
+
+    g. Then 8.0c, Nicolas's hand test with the partner, and two modes to measure on it: plugged in on
+       Wi-Fi, and on battery on Wi-Fi answering only.
+
+  The diff of the `keep` loop, 2026-12-03: one regression, fixed in it.
+  Red team of each of the five batches of 2026-12-06: twelve findings, all fixed in them.
+
+28. ⬜ **Hosts that say where they are, or that do not** (asked by Nicolas, 2026-12-09, for later).
+    An account may choose `hosts_located = any|located|unlocated`: send its chunks only to hosts
+    that give their position, or only to hosts that refuse to. A host declares it in the hourly
+    `Request::Declare` beside its band (§8 22 (b)), as a coarse place it agrees to show (country
+    or region, a decision of its own), never its `places` row, which stays the account's. **Unlike
+    §8 22, a fence, not an order**: say what a chunk short of such hosts does (stays short and says
+    so, or waits). Each change, the account's choice and the host's declaration, at most once in
+    36 h, checked by the coordinator (the time of the last change kept with the declaration and
+    the account; a change sooner refused with the hour it becomes possible), so a host cannot flip
+    to draw data and an account cannot make the network move its chunks twice a day. Needs: Rodin
+    on the plan, a coordinator protocol step, a red team (placement, coordinator).
+
+- **2026-12-08:** rustls kept on *ring* (#500, §9); the fleet's run log prints `<addr>`, never an address;
+  CI deletes the `main` caches a newer one replaced (`prune-caches.yml`); a phone's `get` streams to disk
+  and `itsanas duplicates` / Settings → Duplicates list exact duplicates (§8 26, parts E and B).
+
+- **2026-12-08, the Pi back:** the fleet found a node reached over IPv6 only that stopped parking, out of
+  reach of the IPv4-only runner; only an IPv4 proof ends a park now, relays known by IPv6 only go last.
+
+7. ✅ **Availability-aware placement.** Built 2026-10-19. `placement = everyone | measured`,
+   default `everyone`. Left: (a) 🟨 run `measured` on the fleet before it is ever the default, and
+   read the `status` figures (`up N %`, `longest absence`, chunks short) for a week first: started
+   2026-11-18, every fleet run sets it on the `test` accounts (row P) and prints the figures as
+   notes; the week counts from the first run that sets it, then the default changes in
+   `config.rs`. (b), (c), (d) ✅ 2026-10-19; the coordinator's swarm-wide marking stays ⬜, and
+   must never feed placement (§6).
+
+8. ✅ **Removable disks** (2026-10-19, all four uses Nicolas listed). Open: a real disk pulled
+   mid-write (8.0c, by hand).
+
+- **2026-12-07, PRs 493-494 and after:** who holds what (§8 25); an unattended release (0.1.26);
+  the Mac's `~/Applications/ITSaNAS.app` (setup, update, `tray-autostart.sh`), never seen on a Mac;
+  release files `ITSaNAS-<version>-<platform>` from 0.1.27 (RELEASING.md): 0.1.26 machines reinstall once.
+
+- **Last done (2026-12-06, PR 491, 0.1.26):** freed space leaves the disk, the pledge reserve on
+  by default, records safe under parallel calls, broken-promise alerts, phone rounds off the lock;
+  before it, field fixes (stale answers, host refusals, the Windows task, io back-off).
+
+---
+
 ## Moved from HANDOVER.md §10 on 2026-12-08 (item 10)
 
 10. **Make the skip verifier a required check** (selective CI, 2026-10-06).
@@ -6608,3 +6661,18 @@ one long conversation re-read its own context 1,885 times.
 - **Last done (2026-11-29):** 0.1.23 prepared (#470 to #475): a host-side daily bound on traffic
   (ROADMAP "What a member inside the rules can cost the others"). `feat/avail-probes` holds the
   interrupted, untested start of §8 22 (e) and (b).
+
+## Moved from HANDOVER.md on 2026-12-10
+
+7. ✅ **A host can re-sign a genuine segment body under its own key**: option 2, the account
+   device roster, decided 2026-10-05 and built 2026-10-19, both halves (§8 3f).
+8. ✅ **May an agreeing bucket hash re-stamp holder records?** (§8 4c.) Decided 2026-10-04, yes,
+   with the host-side check.
+9. ✅ **Chunk sizes as a fingerprint (§8 3c).** Decided 2026-10-06 (Nicolas): keyed chunking.
+5. **Whether `install/macos.sh` works.** It has run on a CI runner and never on
+   a Mac. The second person's machine is a Mac, so this is on the critical path
+   of the pilot rather than a nicety.
+   🟨 **Ran on a partner's Apple-silicon Mac, 2026-10-05**: build, install and
+   smoke test pass (`--yes --no-service`, from the `main` tarball). Not seen:
+   the fresh-Mac path (tools and Rust were most likely present, 29 s in all),
+   the LaunchAgent, an Intel Mac. Found: the PATH (§8 3e).

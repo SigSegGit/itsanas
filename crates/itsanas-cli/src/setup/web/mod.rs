@@ -46,6 +46,7 @@ mod hosting;
 mod http;
 mod json;
 mod nodes;
+mod pace;
 
 pub use features::{Features, Host, NoHost};
 pub use nodes::{Held, Nodes, Slot};

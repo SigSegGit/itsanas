@@ -4,7 +4,7 @@
 
 use std::time::{Duration, Instant};
 
-use super::{APP_INTERVAL, APP_SETTLE, Control, MAX_INTERVAL, MIN_INTERVAL, SETTLE};
+use super::{APP_INTERVAL, APP_LIVE, APP_SETTLE, Control, Every, MIN_INTERVAL, SETTLE};
 
 /// What the daemon should do this time round its loop.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -22,6 +22,9 @@ pub enum Next {
 }
 
 /// The daemon's reading of the control file, kept between reads.
+// Independent facts read at different moments, not a state machine in
+// disguise: an enum would only hide which is which.
+#[allow(clippy::struct_excessive_bools)]
 #[derive(Debug)]
 pub struct Steering {
     current: Control,
@@ -43,6 +46,13 @@ pub struct Steering {
     /// key). Never sooner than [`MIN_INTERVAL`] after the last round, so a
     /// folder rewritten every second costs a round per half minute at most.
     changed: Option<Instant>,
+    /// Whether application mode is in force this turn: on in the file, the
+    /// machine syncing in full and not paused ([`Self::engage`]). "Live"
+    /// runs only then.
+    engaged: bool,
+    /// The pace a guard holds this loop to ([`Self::hold_at`]): no choice
+    /// is faster. Zero when nothing guards.
+    floor: Duration,
 }
 
 impl Steering {
@@ -78,6 +88,8 @@ impl Steering {
             holding: current.pause_holds(now_unix),
             lifted: false,
             changed: None,
+            engaged: false,
+            floor: Duration::ZERO,
         };
         (steering, said)
     }
@@ -127,12 +139,17 @@ impl Steering {
     }
 
     fn interval_change(&self, fresh: &Control) -> Option<String> {
-        (self.current.interval != fresh.interval).then(|| match fresh.interval {
-            Some(_) => format!(
+        (self.current.every() != fresh.every()).then(|| match fresh.every() {
+            Every::Seconds(_) => format!(
                 "syncing every {}s, as asked (`itsanas interval`)",
-                clamp(fresh.interval).map_or(0, |every| every.as_secs())
+                fresh.chosen().map_or(0, |every| every.as_secs())
             ),
-            None => "syncing on the daemon's own interval again".to_owned(),
+            Every::Live => concat!(
+                "syncing live, as asked: the machines in application mode every 10 s and ",
+                "everybody every 30 s while application mode is in force, else every minute"
+            )
+            .to_owned(),
+            Every::Auto => "syncing on the daemon's own interval again".to_owned(),
         })
     }
 
@@ -148,10 +165,55 @@ impl Steering {
         self.current.lasts(now_unix)
     }
 
-    /// The interval in force: the person's choice, bounded, else `base`.
+    /// Hold every chosen pace to `floor` at least: what a guard of the
+    /// policy says (a metered link once a day, a low battery, a phone
+    /// hosting on battery), which the slider never beats. Zero when nothing
+    /// guards.
+    pub fn hold_at(&mut self, floor: Duration) {
+        self.floor = floor;
+    }
+
+    /// The interval of full rounds in force: the person's choice, held at
+    /// its floors ([`Control::chosen_in`], the half minute only while
+    /// application mode is in force) and at the guard's ([`Self::hold_at`]),
+    /// else `base`. "Live" is [`MIN_INTERVAL`] while application mode is in
+    /// force, and a minute otherwise.
     #[must_use]
     pub fn interval(&self, base: Duration) -> Duration {
-        clamp(self.current.interval).unwrap_or(base)
+        self.current
+            .chosen_in(self.in_force())
+            .map_or(base, |chosen| chosen.max(self.floor))
+    }
+
+    /// How often a light round dials the machines in application mode:
+    /// [`APP_LIVE`] when live, else [`APP_INTERVAL`] or the full interval if
+    /// that is shorter; never sooner than the guard's floor.
+    #[must_use]
+    pub fn light_interval(&self, base: Duration) -> Duration {
+        let light = if self.live() {
+            APP_LIVE
+        } else {
+            APP_INTERVAL.min(self.interval(base))
+        };
+        light.max(self.floor)
+    }
+
+    /// Say whether application mode is in force this turn: on in the file,
+    /// syncing in full, not paused. The daemon's `decide` tells it before
+    /// asking what is next.
+    pub fn engage(&mut self, engaged: bool) {
+        self.engaged = engaged;
+    }
+
+    /// Whether "live" runs now: chosen, and application mode in force.
+    fn live(&self) -> bool {
+        self.current.every() == Every::Live && self.in_force()
+    }
+
+    /// Whether application mode is in force: on in the file, engaged by the
+    /// daemon (syncing in full) and not paused.
+    fn in_force(&self) -> bool {
+        self.engaged && self.app_mode() && !self.paused()
     }
 
     /// Whether this machine runs in application mode, as the file said last.
@@ -172,6 +234,13 @@ impl Steering {
     /// stops changing still has its round.
     pub fn changed_here(&mut self, now: Instant) {
         self.changed.get_or_insert(now);
+    }
+
+    /// A full round at once, as when a pause ends: this machine answered
+    /// another that asked where it is, and the answer leaves now rather than
+    /// at the end of the interval.
+    pub fn round_soon(&mut self) {
+        self.lifted = true;
     }
 
     /// What to do now, given when the last round ended.
@@ -225,8 +294,8 @@ impl Steering {
             .full
             .is_none_or(|last| now >= last + self.interval(base));
         let due = asked || lifted || full_due || (early && !light);
-        let light_due =
-            light && (early || last_round.is_none_or(|last| now >= last + APP_INTERVAL));
+        let light_due = light
+            && (early || last_round.is_none_or(|last| now >= last + self.light_interval(base)));
         match (due, light_due, self.paused()) {
             // Paused, nothing moves: not even to the machines that asked for
             // a minute.
@@ -253,13 +322,11 @@ pub struct Rounds {
     pub full: Option<Instant>,
 }
 
-fn clamp(seconds: Option<u64>) -> Option<Duration> {
-    seconds.map(|seconds| Duration::from_secs(seconds).clamp(MIN_INTERVAL, MAX_INTERVAL))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::control::{MAX_INTERVAL, PLAIN_MIN};
+    use itsanas_policy::{BACKGROUND_METERED, HOSTING_ON_BATTERY};
 
     const BASE: Duration = Duration::from_secs(300);
 
@@ -365,28 +432,136 @@ mod tests {
     }
 
     /// `interval 0` in the file -- typed, or a tray's bug -- would be a daemon
-    /// dialling every machine of the account in a tight loop.
+    /// dialling every machine of the account in a tight loop. Outside
+    /// application mode the floor is a minute, in it half a minute.
     #[test]
     fn red_team_a_control_file_cannot_make_the_daemon_dial_in_a_tight_loop() {
         let start = Instant::now();
-        for asked in [0, 1, 29] {
-            let mut steering = steering(Control {
-                interval: Some(asked),
-                ..Control::default()
-            });
-            assert_eq!(steering.interval(BASE), MIN_INTERVAL);
-            assert_eq!(
-                steering.next(start + Duration::from_secs(2), Some(start), BASE),
-                Next::Wait,
-                "`interval {asked}` started a round two seconds after the last: \
+        let plain = steering(Control {
+            interval: Some(45),
+            ..Control::default()
+        });
+        assert_eq!(
+            plain.interval(BASE),
+            PLAIN_MIN,
+            "45 s outside application mode was taken: every machine dialled twice a minute"
+        );
+        let mut app = steering(Control {
+            interval: Some(45),
+            app: Some(1),
+            ..Control::default()
+        });
+        app.engage(true);
+        assert_eq!(app.interval(BASE), Duration::from_secs(45));
+        let live = steering(Control {
+            live: Some(1),
+            ..Control::default()
+        });
+        assert_eq!(
+            live.interval(BASE),
+            PLAIN_MIN,
+            "live outside application mode"
+        );
+        for (app, floor) in [(None, PLAIN_MIN), (Some(1), MIN_INTERVAL)] {
+            for asked in [0, 1, 29] {
+                let mut steering = steering(Control {
+                    interval: Some(asked),
+                    app,
+                    ..Control::default()
+                });
+                steering.engage(true);
+                assert_eq!(steering.interval(BASE), floor);
+                assert_eq!(
+                    steering.next(start + Duration::from_secs(2), Some(start), BASE),
+                    Next::Wait,
+                    "`interval {asked}` started a round two seconds after the last: \
                  a daemon hammering its peers"
-            );
+                );
+            }
         }
         let steering = steering(Control {
             interval: Some(u64::MAX),
             ..Control::default()
         });
         assert_eq!(steering.interval(BASE), MAX_INTERVAL);
+    }
+
+    /// THE ATTACK: a minute chosen on Wi-Fi, then the daemon runs on a
+    /// metered link (`--metered`), or a phone hosts on battery: the choice
+    /// is held to the guard's pace, both for the interval and for when the
+    /// next round is due. Sabotage: let the choice replace the floor.
+    #[test]
+    fn red_team_a_chosen_pace_never_beats_the_guards_floor() {
+        let start = Instant::now();
+        for floor in [BACKGROUND_METERED, HOSTING_ON_BATTERY] {
+            let mut steering = steering(Control {
+                interval: Some(60),
+                ..Control::default()
+            });
+            steering.hold_at(floor);
+            assert!(
+                steering.interval(floor) >= floor,
+                "a 60 s choice beat a guard of {floor:?}"
+            );
+            assert!(steering.light_interval(floor) >= floor);
+            assert_eq!(
+                steering.next(start + Duration::from_secs(61), Some(start), floor),
+                Next::Wait,
+                "a round a minute after the last, under a guard of {floor:?}"
+            );
+            // A longer choice is kept.
+            let mut slow = steering_with(Some(3 * 86_400));
+            slow.hold_at(floor);
+            assert_eq!(slow.interval(floor), MAX_INTERVAL.max(floor));
+        }
+    }
+
+    fn steering_with(seconds: Option<u64>) -> Steering {
+        steering(Control {
+            interval: seconds,
+            ..Control::default()
+        })
+    }
+
+    /// Application mode set in the file but not in force -- a metered link,
+    /// a pause -- gives no half-minute: a 30 s choice is a minute. Sabotage:
+    /// read application mode from the file alone.
+    #[test]
+    fn red_team_half_a_minute_only_while_application_mode_is_in_force() {
+        let app = Control {
+            interval: Some(30),
+            app: Some(1),
+            ..Control::default()
+        };
+        let mut idle = steering(app);
+        idle.engage(false);
+        assert_eq!(
+            idle.interval(BASE),
+            PLAIN_MIN,
+            "30 s with application mode not in force"
+        );
+        let mut paused = steering(Control {
+            paused_since: Some(NOW),
+            ..app
+        });
+        paused.engage(true);
+        assert_eq!(paused.interval(BASE), PLAIN_MIN, "30 s while paused");
+        let mut engaged = steering(app);
+        engaged.engage(true);
+        assert_eq!(engaged.interval(BASE), MIN_INTERVAL);
+    }
+
+    /// An answer to "where are you" leaves in a round at once, and one
+    /// answer is one round. Sabotage: make `round_soon` do nothing.
+    #[test]
+    fn an_answer_to_an_ask_calls_one_round_at_once() {
+        let start = Instant::now();
+        let (mut steering, _) = Steering::start(Ok(Control::default()), NOW);
+        let soon = start + Duration::from_secs(2);
+        assert_eq!(steering.next(soon, Some(start), BASE), Next::Wait);
+        steering.round_soon();
+        assert_eq!(steering.next(soon, Some(start), BASE), Next::Round);
+        assert_eq!(steering.next(soon, Some(soon), BASE), Next::Wait);
     }
 
     /// One click on "sync now" is one round, not one per loop.
@@ -649,5 +824,64 @@ mod tests {
             .pause_holds(NOW),
             "an `until` with no pause paused the node"
         );
+    }
+
+    /// Live, in application mode in force: the machines in application mode
+    /// every ten seconds and a full round every thirty. Not in force -- off,
+    /// on a metered link, paused -- it is a full round a minute.
+    #[test]
+    fn live_lights_app_peers_every_ten_seconds() {
+        let count = |steering: &mut Steering, peers: bool| {
+            let start = Instant::now();
+            let mut rounds = Rounds {
+                any: Some(start),
+                full: Some(start),
+            };
+            let (mut light, mut full) = (0, 0);
+            for second in 1..=60 {
+                let now = start + Duration::from_secs(second);
+                match steering.next_with(now, rounds, BASE, peers) {
+                    Next::Light => {
+                        light += 1;
+                        rounds.any = Some(now);
+                    }
+                    Next::Round => {
+                        full += 1;
+                        rounds = Rounds {
+                            any: Some(now),
+                            full: Some(now),
+                        };
+                    }
+                    Next::Wait | Next::Publish => {}
+                }
+            }
+            (light, full)
+        };
+        let live = Control {
+            app: Some(1),
+            live: Some(1),
+            ..Control::default()
+        };
+        let mut engaged = steering(live);
+        engaged.engage(true);
+        assert_eq!(
+            count(&mut engaged, true),
+            (4, 2),
+            "a minute live: a light round every ten seconds, a full one every thirty"
+        );
+        let mut idle = steering(live);
+        idle.engage(false);
+        assert_eq!(
+            count(&mut idle, false),
+            (0, 1),
+            "live with application mode not in force was faster than a minute"
+        );
+        let mut off = steering(Control {
+            live: Some(1),
+            ..Control::default()
+        });
+        off.engage(true);
+        assert_eq!(off.interval(BASE), PLAIN_MIN);
+        assert_eq!(off.light_interval(BASE), APP_INTERVAL);
     }
 }

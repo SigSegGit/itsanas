@@ -125,6 +125,15 @@ function lowDiskOf(brief) {
     return null;
 }
 
+// `unseen AGE SILENT MACHINE`: a machine of the account unheard for over 30 hours.
+function unseenOf(brief) {
+    var parts = String(brief || '').trim().split(/\s+/);
+    if (parts.length >= 4 && parts[0] === 'unseen' && /^\d+$/.test(parts[2])) {
+        return [parseInt(parts[2], 10), parts[3]];
+    }
+    return null;
+}
+
 // Hours, then days: the shortest silence said is six hours.
 function formatSilence(seconds) {
     if (seconds < 48 * 3600) { return Math.floor(seconds / 3600) + ' h'; }
@@ -142,6 +151,8 @@ function stateWords(brief) {
     if (failing !== null) { return failing + ' machine(s) failed a storage check (itsanas status says which)'; }
     var low = lowDiskOf(brief);
     if (low !== null) { return 'only ' + low + ' MB free on its disk'; }
+    var unseen = unseenOf(brief);
+    if (unseen !== null) { return unseen[1] + ' not seen for ' + formatSilence(unseen[0]) + ': its files since then are not backed up here'; }
     if (splitBrief(brief)[0] === 'short') { return 'its disk no longer has room for what it promised to others'; }
     var copies = copiesOf(brief);
     if (copies === null) { return splitBrief(brief)[0]; }

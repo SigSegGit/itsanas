@@ -4,7 +4,9 @@ use itsanas_net::Places as _;
 use super::*;
 
 const PASS: &str = "a passphrase for a test and nowhere else";
-const NOW: u64 = 1_800_000_000;
+/// The tests' clock: the real one, read once, since what crosses an
+/// exchange is read against the real clock (an ask dated ahead is refused).
+static NOW: std::sync::LazyLock<u64> = std::sync::LazyLock::new(itsanas_discover::now_unix);
 
 struct Machines {
     _dir: tempfile::TempDir,
@@ -30,8 +32,8 @@ fn machines() -> Machines {
 }
 
 fn meet(one: &Node, other: &Node) {
-    one.admit_roster(&[other.claim_bytes(NOW)]).expect("admit");
-    other.admit_roster(&[one.claim_bytes(NOW)]).expect("admit");
+    one.admit_roster(&[other.claim_bytes(*NOW)]).expect("admit");
+    other.admit_roster(&[one.claim_bytes(*NOW)]).expect("admit");
 }
 
 fn lyon(at: u64) -> Place {
@@ -61,16 +63,16 @@ fn seen(by: &Node, of: &Node) -> Option<Place> {
 fn a_machine_says_where_it_is_only_once_asked_to_and_the_others_read_it() {
     let mut m = machines();
     assert!(
-        !m.phone.place_read(lyon(NOW), NOW).expect("read"),
+        !m.phone.place_read(lyon(*NOW), *NOW).expect("read"),
         "off, and said"
     );
     assert!(!m.phone.home.join(FILE).exists(), "off, and written down");
     m.phone.choose_locate(Locate::Exact).expect("choose");
-    assert!(m.phone.place_read(lyon(NOW), NOW).expect("read"));
+    assert!(m.phone.place_read(lyon(*NOW), *NOW).expect("read"));
     assert!(exchange(&m.laptop, &m.phone));
     let got = seen(&m.laptop, &m.phone).expect("the phone's place");
     assert_eq!((got.lat_e7, got.lon_e7), (457_640_430, 48_356_590));
-    assert_eq!((got.accuracy_m, got.fixed_unix), (13, NOW));
+    assert_eq!((got.accuracy_m, got.fixed_unix), (13, *NOW));
     // The choice itself is in the file, for the next start.
     let reopened = crate::config::Config::load(&Node::config_path(&m.phone.home)).expect("load");
     assert_eq!(reopened.locate, Locate::Exact);
@@ -82,7 +84,7 @@ fn a_machine_says_where_it_is_only_once_asked_to_and_the_others_read_it() {
 fn red_team_an_approximate_position_is_rounded_before_it_leaves_the_machine() {
     let mut m = machines();
     m.phone.choose_locate(Locate::Exact).expect("choose");
-    m.phone.place_read(lyon(NOW), NOW).expect("read");
+    m.phone.place_read(lyon(*NOW), *NOW).expect("read");
     m.phone.choose_locate(Locate::Approximate).expect("choose");
     let own = seen(&m.phone, &m.phone).expect("own");
     assert_eq!(
@@ -92,9 +94,9 @@ fn red_team_an_approximate_position_is_rounded_before_it_leaves_the_machine() {
     );
     // Back to exact, the next reading is taken: not the rounded one for a while.
     m.phone.choose_locate(Locate::Exact).expect("choose");
-    assert!(m.phone.place_due(NOW));
-    assert!(m.phone.place_read(lyon(NOW), NOW).expect("read"));
-    let south = Place::at(-33.868_8, -70.66, 5.0, NOW).expect("a place");
+    assert!(m.phone.place_due(*NOW));
+    assert!(m.phone.place_read(lyon(*NOW), *NOW).expect("read"));
+    let south = Place::at(-33.868_8, -70.66, 5.0, *NOW).expect("a place");
     let rounded = south.under(Locate::Approximate).expect("a place");
     assert_eq!(
         (rounded.lat_e7, rounded.lon_e7),
@@ -108,9 +110,9 @@ fn red_team_an_approximate_position_is_rounded_before_it_leaves_the_machine() {
 fn red_team_a_stranger_learns_no_position_and_teaches_none() {
     let mut m = machines();
     m.phone.choose_locate(Locate::Exact).expect("choose");
-    m.phone.place_read(lyon(NOW), NOW).expect("read");
+    m.phone.place_read(lyon(*NOW), *NOW).expect("read");
     m.stranger.choose_locate(Locate::Exact).expect("choose");
-    m.stranger.place_read(lyon(NOW), NOW).expect("read");
+    m.stranger.place_read(lyon(*NOW), *NOW).expect("read");
     let theirs = m.stranger.place_rows().expect("rows");
     assert_eq!(
         m.phone.exchange(m.stranger.store.device_id(), &theirs),
@@ -132,7 +134,7 @@ fn red_team_a_stranger_learns_no_position_and_teaches_none() {
 fn red_team_a_machine_of_the_account_cannot_move_another() {
     let mut m = machines();
     m.laptop.choose_locate(Locate::Exact).expect("choose");
-    m.laptop.place_read(lyon(NOW), NOW).expect("read");
+    m.laptop.place_read(lyon(*NOW), *NOW).expect("read");
     exchange(&m.laptop, &m.phone);
     // The phone seals a newer row about the laptop, with its own key.
     let forged = m
@@ -140,7 +142,7 @@ fn red_team_a_machine_of_the_account_cannot_move_another() {
         .seal_place(Row {
             device: m.laptop.store.device_id(),
             seq: 99,
-            place: Place::at(0.0, 0.0, 1.0, NOW + 1),
+            place: Place::at(0.0, 0.0, 1.0, *NOW + 1),
         })
         .expect("seal");
     m.phone
@@ -161,9 +163,9 @@ fn red_team_a_machine_of_the_account_cannot_move_another() {
 fn red_team_an_older_position_never_replaces_a_newer_one() {
     let mut m = machines();
     m.phone.choose_locate(Locate::Exact).expect("choose");
-    m.phone.place_read(lyon(NOW), NOW).expect("read");
+    m.phone.place_read(lyon(*NOW), *NOW).expect("read");
     let old = m.phone.place_rows().expect("rows");
-    let paris = Place::at(48.85, 2.35, 10.0, NOW + SPACING).expect("a place");
+    let paris = Place::at(48.85, 2.35, 10.0, *NOW + SPACING).expect("a place");
     assert!(m.phone.place_read(paris, paris.fixed_unix).expect("read"));
     exchange(&m.laptop, &m.phone);
     m.laptop.take_places(&old).expect("take");
@@ -187,7 +189,7 @@ fn red_team_turning_it_off_erases_the_position_everywhere() {
     meet(&m.laptop, &pi);
     meet(&m.phone, &pi);
     m.phone.choose_locate(Locate::Exact).expect("choose");
-    m.phone.place_read(lyon(NOW), NOW).expect("read");
+    m.phone.place_read(lyon(*NOW), *NOW).expect("read");
     let old = m.phone.place_rows().expect("rows");
     exchange(&m.laptop, &m.phone);
     exchange(&pi, &m.laptop);
@@ -199,7 +201,7 @@ fn red_team_turning_it_off_erases_the_position_everywhere() {
     m.phone.choose_locate(Locate::Off).expect("choose");
     assert!(
         !m.phone
-            .place_read(lyon(NOW + SPACING), NOW + SPACING)
+            .place_read(lyon(*NOW + SPACING), *NOW + SPACING)
             .expect("read")
     );
     exchange(&m.laptop, &m.phone);
@@ -216,7 +218,7 @@ fn red_team_turning_it_off_erases_the_position_everywhere() {
 fn red_team_the_choice_in_the_file_is_the_one_kept_to() {
     let mut m = machines();
     m.phone.choose_locate(Locate::Exact).expect("choose");
-    m.phone.place_read(lyon(NOW), NOW).expect("read");
+    m.phone.place_read(lyon(*NOW), *NOW).expect("read");
     m.phone.config.locate = Locate::Off;
     exchange(&m.laptop, &m.phone);
     assert_eq!(seen(&m.laptop, &m.phone), None);
@@ -228,11 +230,11 @@ fn red_team_the_choice_in_the_file_is_the_one_kept_to() {
 fn red_team_a_withdrawn_machine_is_told_nothing_and_shown_no_more() {
     let mut m = machines();
     m.laptop.choose_locate(Locate::Exact).expect("choose");
-    m.laptop.place_read(lyon(NOW), NOW).expect("read");
+    m.laptop.place_read(lyon(*NOW), *NOW).expect("read");
     m.phone.choose_locate(Locate::Exact).expect("choose");
-    m.phone.place_read(lyon(NOW), NOW).expect("read");
+    m.phone.place_read(lyon(*NOW), *NOW).expect("read");
     exchange(&m.laptop, &m.phone);
-    let mut claim: SignedClaim = postcard::from_bytes(&m.phone.claim_bytes(NOW)).expect("claim");
+    let mut claim: SignedClaim = postcard::from_bytes(&m.phone.claim_bytes(*NOW)).expect("claim");
     claim.claim.revoked = true;
     let gone = postcard::to_stdvec(&claim.claim.sign(&m.laptop.user)).expect("encode");
     m.laptop.admit_roster(&[gone]).expect("withdraw");
@@ -250,19 +252,19 @@ fn red_team_a_withdrawn_machine_is_told_nothing_and_shown_no_more() {
 fn a_position_is_a_place_and_not_a_track() {
     let mut m = machines();
     m.phone.choose_locate(Locate::Exact).expect("choose");
-    assert!(m.phone.place_read(lyon(NOW), NOW).expect("read"));
-    let next = |seconds| Place::at(48.85, 2.35, 10.0, NOW + seconds).expect("a place");
+    assert!(m.phone.place_read(lyon(*NOW), *NOW).expect("read"));
+    let next = |seconds| Place::at(48.85, 2.35, 10.0, *NOW + seconds).expect("a place");
     assert!(
         !m.phone
-            .place_read(next(SPACING - 1), NOW + SPACING - 1)
+            .place_read(next(SPACING - 1), *NOW + SPACING - 1)
             .expect("read"),
         "too soon"
     );
-    assert!(!m.phone.place_due(NOW + SPACING - 1));
-    assert!(m.phone.place_due(NOW + SPACING));
+    assert!(!m.phone.place_due(*NOW + SPACING - 1));
+    assert!(m.phone.place_due(*NOW + SPACING));
     assert!(
         m.phone
-            .place_read(next(SPACING), NOW + SPACING)
+            .place_read(next(SPACING), *NOW + SPACING)
             .expect("read")
     );
     assert_eq!(m.phone.place_rows().expect("rows").len(), 1, "a trail");
@@ -272,8 +274,8 @@ fn a_position_is_a_place_and_not_a_track() {
 fn a_position_somebody_wrote_is_replaced_by_nobody_else() {
     let mut m = machines();
     m.laptop.choose_locate(Locate::Exact).expect("choose");
-    assert!(m.laptop.place_typed(Some(lyon(NOW))).expect("typed"));
-    let read = Place::at(48.85, 2.35, 10.0, NOW + 10 * SPACING).expect("a place");
+    assert!(m.laptop.place_typed(Some(lyon(*NOW))).expect("typed"));
+    let read = Place::at(48.85, 2.35, 10.0, *NOW + 10 * SPACING).expect("a place");
     assert!(!m.laptop.place_read(read, read.fixed_unix).expect("read"));
     assert!(seen(&m.laptop, &m.laptop).is_some_and(|place| place.typed));
     m.laptop.place_typed(None).expect("taken back");
@@ -289,12 +291,12 @@ fn a_machine_whose_home_was_put_back_is_still_heard() {
     m.phone.choose_locate(Locate::Exact).expect("choose");
     for step in 0..4 {
         m.phone
-            .place_read(lyon(NOW + step * SPACING), NOW + step * SPACING)
+            .place_read(lyon(*NOW + step * SPACING), *NOW + step * SPACING)
             .expect("read");
     }
     exchange(&m.laptop, &m.phone);
     std::fs::remove_file(m.phone.home.join(FILE)).expect("remove");
-    let paris = Place::at(48.85, 2.35, 10.0, NOW + 9 * SPACING).expect("a place");
+    let paris = Place::at(48.85, 2.35, 10.0, *NOW + 9 * SPACING).expect("a place");
     m.phone.place_read(paris, paris.fixed_unix).expect("read");
     exchange(&m.phone, &m.laptop);
     exchange(&m.phone, &m.laptop);
@@ -305,9 +307,9 @@ fn a_machine_whose_home_was_put_back_is_still_heard() {
 fn a_file_that_does_not_read_and_a_point_off_the_earth_are_no_position() {
     let mut m = machines();
     for (lat, lon) in [(90.1, 0.0), (0.0, -180.1), (f64::NAN, 0.0)] {
-        assert_eq!(Place::at(lat, lon, 1.0, NOW), None);
+        assert_eq!(Place::at(lat, lon, 1.0, *NOW), None);
     }
-    let wide = Place::at(0.0, 0.0, f64::NAN, NOW).expect("a place");
+    let wide = Place::at(0.0, 0.0, f64::NAN, *NOW).expect("a place");
     assert_eq!(wide.accuracy_m, u32::MAX);
     let off = m
         .phone
@@ -316,7 +318,7 @@ fn a_file_that_does_not_read_and_a_point_off_the_earth_are_no_position() {
             seq: 1,
             place: Some(Place {
                 lat_e7: 900_000_001,
-                ..lyon(NOW)
+                ..lyon(*NOW)
             }),
         })
         .expect("seal");
@@ -324,7 +326,7 @@ fn a_file_that_does_not_read_and_a_point_off_the_earth_are_no_position() {
     assert_eq!(seen(&m.laptop, &m.phone), None);
     m.phone.choose_locate(Locate::Exact).expect("choose");
     std::fs::write(m.phone.home.join(FILE), b"not rows").expect("write");
-    assert!(m.phone.place_read(lyon(NOW), NOW).expect("read"));
+    assert!(m.phone.place_read(lyon(*NOW), *NOW).expect("read"));
     assert!(seen(&m.phone, &m.phone).is_some());
 }
 
@@ -333,7 +335,7 @@ fn a_file_that_does_not_read_and_a_point_off_the_earth_are_no_position() {
 fn red_team_the_file_holds_no_position_in_the_clear() {
     let mut m = machines();
     m.phone.choose_locate(Locate::Exact).expect("choose");
-    m.phone.place_read(lyon(NOW), NOW).expect("read");
+    m.phone.place_read(lyon(*NOW), *NOW).expect("read");
     let bytes = std::fs::read(m.phone.home.join(FILE)).expect("read");
     let point = postcard::to_stdvec(&(457_640_430_i32, 48_356_590_i32)).expect("encode");
     let device = *m.phone.store.device_id().as_bytes();
@@ -347,16 +349,18 @@ fn red_team_the_file_holds_no_position_in_the_clear() {
 fn red_team_one_wrong_date_does_not_freeze_the_position() {
     let mut m = machines();
     m.phone.choose_locate(Locate::Exact).expect("choose");
-    assert!(m.phone.place_read(lyon(u64::MAX), NOW).expect("read"));
+    assert!(m.phone.place_read(lyon(u64::MAX), *NOW).expect("read"));
     assert_eq!(
         seen(&m.phone, &m.phone).map(|place| place.fixed_unix),
-        Some(NOW)
+        Some(*NOW)
     );
     // The clock was two days ahead, and is set right.
-    let later = NOW + 2 * 86_400;
+    let later = *NOW + 2 * 86_400;
     assert!(m.phone.place_read(lyon(later), later).expect("read"));
-    let paris = Place::at(48.85, 2.35, 10.0, NOW + SPACING).expect("a place");
-    assert!(m.phone.place_due(NOW + SPACING), "never asked again");
-    assert!(m.phone.place_read(paris, NOW + SPACING).expect("read"));
+    let paris = Place::at(48.85, 2.35, 10.0, *NOW + SPACING).expect("a place");
+    assert!(m.phone.place_due(*NOW + SPACING), "never asked again");
+    assert!(m.phone.place_read(paris, *NOW + SPACING).expect("read"));
     assert_eq!(seen(&m.phone, &m.phone), Some(paris));
 }
+
+mod asking;

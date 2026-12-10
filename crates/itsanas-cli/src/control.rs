@@ -7,8 +7,9 @@
 //! directory is already the boundary of trust -- whoever can write in it can
 //! read the keystore -- so a small file there is a control channel with no
 //! socket to secure, no port to collide with a second node, and the same
-//! behaviour wherever this daemon runs: Windows, macOS, Linux, Termux. (The
-//! Android app has a loop of its own, which does not read it yet.)
+//! behaviour wherever this daemon runs: Windows, macOS, Linux, Termux. The
+//! Android app has a loop of its own, and reads the pace chosen here into the
+//! policy's (`itsanas-android`, `pace.rs`).
 //!
 //! How long a request waits: an idle daemon looks every two seconds
 //! (`wait_for_work`). During a round, a pause is looked for again before each
@@ -24,6 +25,7 @@
 //! paused 1759750000      # since when, Unix seconds; absent = syncing
 //! until 1759757200       # when the pause ends by itself; absent = until resumed
 //! interval 600           # seconds the person chose; absent = --interval or the policy
+//! live 1                 # "live", application mode only; an older daemon skips it
 //! sync-now 1759750123    # when "sync now" was last asked for
 //! ```
 //!
@@ -48,7 +50,9 @@ use std::{
 mod durations;
 mod schedule;
 
-pub use durations::{describe_every, describe_moment, describe_wait, parse_every, parse_pause};
+pub use durations::{
+    Every, STEPS, describe_every, describe_moment, describe_wait, parse_every, parse_pause,
+};
 pub use schedule::{Next, Rounds, Steering};
 
 /// The file, in the node's home.
@@ -62,7 +66,8 @@ pub const CONTROL: &str = "control";
 /// growth, and every reader of a refused file has to guess (#243's review).
 pub const MAX_CONTROL_BYTES: u64 = 4096;
 
-/// The shortest interval a person can ask for.
+/// The shortest interval a person can ask for, in application mode; outside
+/// it, [`PLAIN_MIN`].
 ///
 /// Every round dials each machine the account knows that is on or due its
 /// next try (`contact::QUIET_AFTER_MISS`), so the floor is what
@@ -72,6 +77,16 @@ pub const MAX_CONTROL_BYTES: u64 = 4096;
 /// its own floor of one second: test rigs need it, and a person never types
 /// it into a tray.
 pub const MIN_INTERVAL: Duration = Duration::from_secs(30);
+
+/// The shortest interval outside application mode: a minute. A round dials
+/// every machine the account knows, and only the machines in application mode
+/// asked to be dialled more often (Nicolas, 2026-12-09).
+pub const PLAIN_MIN: Duration = Duration::from_secs(60);
+
+/// How often a machine set to "live" dials the other machines in application
+/// mode, while it is in that mode, syncs in full and is not paused; its full
+/// rounds then come every [`MIN_INTERVAL`]. Otherwise "live" is a minute.
+pub const APP_LIVE: Duration = Duration::from_secs(10);
 
 /// How long a change found in the folder is left to settle before the round
 /// that sends it out: a save is often several writes, and a copy of many
@@ -119,6 +134,9 @@ pub struct Control {
     /// `1` while this machine runs in application mode (`itsanas app on`);
     /// anything else, or nothing, is off.
     pub app: Option<u64>,
+    /// `1` when the person chose "live" ([`APP_LIVE`]); it overrides
+    /// `interval`.
+    pub live: Option<u64>,
 }
 
 impl Control {
@@ -187,6 +205,7 @@ impl Control {
                 "interval" => &mut control.interval,
                 "sync-now" => &mut control.sync_asked,
                 "app" => &mut control.app,
+                "live" => &mut control.live,
                 _ => continue,
             };
             let number = value
@@ -208,6 +227,7 @@ impl Control {
             ("interval", self.interval),
             ("sync-now", self.sync_asked),
             ("app", self.app),
+            ("live", self.live),
         ] {
             if let Some(value) = value {
                 let _ = writeln!(text, "{key} {value}");
@@ -220,6 +240,48 @@ impl Control {
     #[must_use]
     pub fn app_mode(&self) -> bool {
         self.app == Some(1)
+    }
+
+    /// What the person chose on the slider, as written.
+    #[must_use]
+    pub fn every(&self) -> Every {
+        match (self.live, self.interval) {
+            (Some(1), _) => Every::Live,
+            (_, Some(seconds)) => Every::Seconds(seconds),
+            (_, None) => Every::Auto,
+        }
+    }
+
+    /// Write a choice: `live` clears the interval, and anything else `live`.
+    pub fn choose(&mut self, every: Every) {
+        (self.interval, self.live) = match every {
+            Every::Auto => (None, None),
+            Every::Seconds(seconds) => (Some(seconds), None),
+            Every::Live => (None, Some(1)),
+        };
+    }
+
+    /// The pace the choice sets, held at its floors: [`PLAIN_MIN`] outside
+    /// application mode and [`MIN_INTERVAL`] in it, a day at most; "live" is a
+    /// minute, or [`MIN_INTERVAL`] in application mode. `None` is auto.
+    #[must_use]
+    pub fn chosen(&self) -> Option<Duration> {
+        self.chosen_in(self.app_mode())
+    }
+
+    /// [`Self::chosen`], with application mode in force (`app`) or not, as
+    /// the daemon knows it: set in the file is not enough, a metered link or
+    /// a pause takes it out of force, and the half-minute floor with it.
+    #[must_use]
+    pub fn chosen_in(&self, app: bool) -> Option<Duration> {
+        let floor = if app { MIN_INTERVAL } else { PLAIN_MIN };
+        match self.every() {
+            Every::Auto => None,
+            Every::Live => Some(floor),
+            Every::Seconds(seconds) => {
+                Some(Duration::from_secs(seconds).clamp(floor, MAX_INTERVAL))
+            }
+        }
     }
 
     /// Whether the pause holds at `now_unix`: written, and either open-ended
@@ -282,6 +344,7 @@ mod tests {
             interval: Some(600),
             sync_asked: Some(1_759_750_123),
             app: Some(1),
+            live: Some(1),
         };
         assert_eq!(Control::parse(&control.render()), Ok(control));
         let newer = "paused 5\nbandwidth 20M\n# a comment\n\ninterval 60 # one minute\n";
@@ -293,6 +356,7 @@ mod tests {
                 interval: Some(60),
                 sync_asked: None,
                 app: None,
+                live: None,
             }),
             "a key from a newer tray stopped an older daemon reading the rest"
         );

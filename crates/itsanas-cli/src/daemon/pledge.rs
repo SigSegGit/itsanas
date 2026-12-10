@@ -129,6 +129,10 @@ pub(super) struct Local {
     /// The machine is overloaded ([`super::strain`]): no audits, no repairs
     /// and no new hosting, from the rounds or the listener.
     pub(super) strained: AtomicBool,
+    /// Files were written into the store from outside the loop (a phone's
+    /// folders, [`super::note_written`]): the loop sends them in a round
+    /// soon, as it does a change in its own folder.
+    pub(super) written: AtomicBool,
 }
 
 impl Local {
@@ -161,6 +165,7 @@ pub(super) fn local(node: &Node) -> &'static Local {
             carried: std::sync::Mutex::new(crate::carried::Carried::default()),
             last_round: AtomicBool::new(false),
             strained: AtomicBool::new(false),
+            written: AtomicBool::new(false),
         }))
     })
 }

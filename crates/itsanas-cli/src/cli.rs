@@ -84,6 +84,16 @@ pub(crate) enum LocateAction {
     },
     /// Forget the position written by hand, and ask the system again.
     Auto,
+    /// Whether this machine answers when another of your machines asks where
+    /// it is now: `answer on` or `answer off` (off until chosen here).
+    Answer {
+        #[arg(value_parser = ["on", "off"])]
+        switch: String,
+    },
+    /// Ask another of your machines where it is now, by its id or the start
+    /// of it, as `itsanas locate` lists it. It answers at its next round, if
+    /// it allows it.
+    Ask { machine: String },
 }
 
 /// What `itsanas email` does; with none, it shows the address bound.
@@ -189,7 +199,7 @@ pub(crate) enum Command {
     /// Show this node's identity, contents and hosting.
     Status {
         /// One line for a tray icon or a script: `healthy`, `paused`,
-        /// `exposed`, `isolated`, `failing`, `unwritable`, `lowdisk`, `short`,
+        /// `exposed`, `isolated`, `failing`, `unwritable`, `lowdisk`, `unseen`, `short`,
         /// `stale`, `stopped`, `departed` or `unknown`, then the snapshot's
         /// age in seconds when there is one. Never asks for a passphrase.
         #[arg(long)]

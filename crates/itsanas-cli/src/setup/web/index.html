@@ -209,19 +209,11 @@
         <div class="field">
           <div class="controls"><button type="button" id="sync-now">Sync now</button></div>
         </div>
-        <div class="field" data-feature="sync_controls">
-          <label for="interval">Check for changes</label>
-          <div class="controls">
-            <select id="interval">
-              <option value="auto">automatically</option>
-              <option value="5m">every 5 minutes</option>
-              <option value="15m">every 15 minutes</option>
-              <option value="1h">every hour</option>
-              <option value="6h">every 6 hours</option>
-              <option value="1d">once a day</option>
-            </select>
-            <button type="button" id="interval-save">Save</button>
-          </div>
+        <div class="field" data-feature="pace">
+          <label for="st-pace-slider">Check for changes</label>
+          <div class="row slider"><input id="st-pace-slider" type="range" min="0" max="12" step="1" aria-describedby="st-pace-help"><output id="st-pace-value" for="st-pace-slider"></output></div>
+          <p class="help" id="st-pace-help">Below 15 min a phone keeps a notification, and Android stops it after about 6 hours a day. On mobile data the background checks once a day; on a low battery, every 2 hours at most.</p>
+          <div class="controls"><button type="button" id="st-pace-save">Save</button></div>
         </div>
       </section>
 
@@ -550,6 +542,10 @@
           <p class="help" id="st-places-help">This can only be turned on here, on this machine. Turning it off also makes the others forget its last position, as each is next reached.</p>
           <p class="help" data-feature="phone_folders">The phone asks you to allow the location. If you refuse, everything else goes on working.</p>
         </div>
+        <div class="field">
+          <label class="choice"><input type="checkbox" id="st-places-answer" aria-describedby="st-places-answer-help" disabled> Answer when another of my machines asks where this one is</label>
+          <p class="help" id="st-places-answer-help">Off until you turn it on here. When another machine of your account asks, this one reads its position at once and says it at its next round. A phone needs its passphrase remembered, and one of your machines must be on.</p>
+        </div>
         <div class="field" id="st-permission-place" hidden>
           <p class="help" id="st-permission-place-said"></p>
           <div class="controls"><button type="button" id="st-permission-place-go">Change the permission</button></div>
@@ -591,6 +587,9 @@
         <p class="help">The same content at two paths or more, found by its fingerprint, never by its name. The oldest comes first and is the one to keep. Nothing is removed from here.</p>
         <ul id="st-duplicates-list" class="devices"><li>One moment&hellip;</li></ul>
         <p id="st-duplicates-said" class="said" role="status" aria-live="polite"></p>
+        <h3>Not taken by you</h3>
+        <p class="help">Media received through a messaging application, screenshots and downloads, told apart by their folder. They are backed up like the rest.</p>
+        <ul id="st-not-taken-list" class="devices"></ul>
       </section>
       </details>
 

@@ -1,0 +1,27 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-store",
+    "--lib",
+    "origins"
+  ],
+  "defences": {
+    "origins: messaging media is forwarded": {
+      "file": "crates/itsanas-store/src/origins.rs",
+      "live": "    if has(&MESSAGING) {",
+      "dead": "    if false && has(&MESSAGING) {"
+    },
+    "origins: the totals leave out the owner's own": {
+      "file": "crates/itsanas-store/src/origins.rs",
+      "live": "        if let Some(found) = origin(&file.path) {",
+      "dead": "        if let Some(found) = origin(&file.path).or(Some(Origin::Download)) {"
+    },
+    "origins: a folder counts by its whole name": {
+      "file": "crates/itsanas-store/src/origins.rs",
+      "live": "folders.iter().any(|folder| names.contains(folder))",
+      "dead": "folders.iter().any(|folder| names.iter().any(|n| folder.starts_with(n)))"
+    }
+  }
+}

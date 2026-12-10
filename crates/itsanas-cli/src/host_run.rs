@@ -8,7 +8,7 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 use itsanas_node::Node;
-use itsanas_policy::{Conditions, HostFacts, HostPlan, HostWork, Scope, Settings};
+use itsanas_policy::{Conditions, HostFacts, HostPlan, HostWork, Network, Power, Scope, Settings};
 
 use crate::daemon::{Hosting, host_until};
 
@@ -17,6 +17,7 @@ use crate::daemon::{Hosting, host_until};
 pub struct HostRun {
     work: HostWork,
     every: Duration,
+    floor: Duration,
     scope: Scope,
     stop: Arc<AtomicBool>,
     thread: JoinHandle<()>,
@@ -50,25 +51,40 @@ pub fn tick(
     };
     let plan = itsanas_policy::hosting(conditions, settings, facts);
     let scope = itsanas_policy::plan(conditions, settings).scope;
+    let floor = plan
+        .every
+        .map_or(Duration::ZERO, |every| floor(conditions, every));
     let unchanged = current.as_ref().is_some_and(|run| {
         !run.thread.is_finished()
             && run.work == plan.work
             && Some(run.every) == plan.every
+            && run.floor == floor
             && run.scope == scope
     });
     if !unchanged {
         stop(current);
         if let Some(every) = plan.every.filter(|_| plan.work != HostWork::Nothing) {
-            *current = Some(start(node, plan.work, every, scope, local_network));
+            *current = Some(start(node, (plan.work, every, floor), scope, local_network));
         }
     }
     plan
 }
 
+/// What a chosen pace is held to while hosting: the hosting pace itself,
+/// except charging on an unmetered link, where `itsanas_policy::hosting`
+/// already took the choice in. On battery or within a metered allowance the
+/// slider never makes a phone's rounds faster than its hosting.
+fn floor(conditions: Conditions, every: Duration) -> Duration {
+    if conditions.power == Power::Charging && conditions.network == Network::Unmetered {
+        Duration::ZERO
+    } else {
+        every
+    }
+}
+
 fn start(
     node: &Arc<Node>,
-    work: HostWork,
-    every: Duration,
+    (work, every, floor): (HostWork, Duration, Duration),
     scope: Scope,
     local_network: bool,
 ) -> HostRun {
@@ -78,6 +94,7 @@ fn start(
         std::thread::spawn(move || {
             let hosting = Hosting {
                 every,
+                floor,
                 scope,
                 answers_only: work == HostWork::AnswersOnly,
                 local_network,
@@ -91,6 +108,7 @@ fn start(
     HostRun {
         work,
         every,
+        floor,
         scope,
         stop,
         thread,
@@ -168,7 +186,7 @@ mod tests {
     /// Sabotage: make `tick` start nothing; set `answers_only` to false; take
     /// `answers_only` out of `room_at`.
     #[test]
-    fn red_team_a_phone_hosts_another_account_and_on_battery_only_answers() {
+    fn red_team_a_phone_hosts_another_account_and_in_its_reserve_only_answers() {
         with_directory(|coordinator, _| {
             let dir = tempfile::tempdir().expect("scratch");
             let (mut host, _) = phone(&dir.path().join("host"), coordinator, "hostphone", None);
@@ -235,7 +253,7 @@ mod tests {
             let plan = tick(
                 &mut run,
                 &host,
-                on(Power::OnBattery),
+                on(Power::Reserve),
                 Settings::default(),
                 0,
                 false,
@@ -244,7 +262,7 @@ mod tests {
             let audit = owner_round(&owner, &address);
             assert!(
                 audit.asked > 0 && audit.failed == 0,
-                "on battery a phone must still answer for what it holds: {audit:?}"
+                "in its battery reserve a phone must still answer for what it holds: {audit:?}"
             );
             owner
                 .store
@@ -350,6 +368,36 @@ mod tests {
                 "signed out, and the loop still answers for the account that left"
             );
         });
+    }
+
+    /// THE ATTACK: a minute chosen on the slider, and the phone hosts on
+    /// battery or within a metered allowance: its rounds stay at the hosting
+    /// pace. Charging on Wi-Fi, hosting took the choice in already, and
+    /// nothing more holds it. Sabotage: no floor while hosting.
+    #[test]
+    fn red_team_a_chosen_pace_never_beats_hosting_on_battery() {
+        let every = itsanas_policy::HOSTING_ON_BATTERY;
+        assert_eq!(floor(on(Power::OnBattery), every), every);
+        assert_eq!(floor(on(Power::Reserve), every), every);
+        let metered = Conditions {
+            network: Network::Metered,
+            ..on(Power::Charging)
+        };
+        assert_eq!(floor(metered, every), every);
+        assert_eq!(floor(on(Power::Charging), every), Duration::ZERO);
+        let mut steering = crate::control::Steering::start(
+            Ok(crate::control::Control {
+                interval: Some(60),
+                ..crate::control::Control::default()
+            }),
+            0,
+        )
+        .0;
+        steering.hold_at(floor(on(Power::OnBattery), every));
+        assert!(
+            steering.interval(every) >= every,
+            "a phone hosting on battery ran its rounds at the slider's minute"
+        );
     }
 
     /// Off, with nothing held, nothing runs, and an earlier run is stopped.

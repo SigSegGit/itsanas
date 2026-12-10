@@ -531,6 +531,7 @@ Conditions that must eventually alert:
 | A proof-of-storage challenge fails | A host is not holding what it claims. ✅ `failing`: the tray and a notification until an answered round pays it off, `status` names the machine, the phone says how many |
 | Local pledged space exhausted or unwritable | Node can no longer meet its side of the bargain. ✅ both: free space short of the pledge (`short`) and a vault that refuses the write probe (`unwritable`), the tray orange and `status` CANNOT KEEP |
 | Local free space below reserve | Host is about to start failing writes. ✅ `lowdisk`, on the home's disk or the vault's: the tray and a notification, a line on the phone |
+| A machine of the account unheard for over 30 hours (`SILENT_AFTER`: a phone on mobile data rounds once a day) | What it wrote since is on it alone. ✅ `unseen`: the tray orange, and `status` names it, "not seen for N h: its files since then are not backed up here" (`red_team_a_machine_long_unseen_is_never_drawn_green`) |
 
 ## 8. What is deliberately not protected
 

@@ -52,10 +52,12 @@
 
 mod folder;
 mod host;
+mod pace;
 mod page;
 #[cfg(test)]
 mod tests;
 mod update;
+mod whereabouts;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -308,44 +310,6 @@ pub extern "system" fn Java_fr_ngas_itsanas_Native_hostTick(
             "periodSeconds": settings.metered_period.seconds(),
         })
         .to_string())
-    })
-}
-
-/// Whether the phone is worth asking where it is: the choice is on here, and
-/// the last position is old enough.
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_fr_ngas_itsanas_Native_placeDue(
-    _env: JNIEnv,
-    _class: JClass,
-) -> jboolean {
-    let due = std::panic::catch_unwind(|| {
-        with_node(|node| Ok(node.place_due(itsanas_discover::now_unix()))).unwrap_or(false)
-    });
-    u8::from(due.unwrap_or(false))
-}
-
-/// The phone's system says it was at this point, `at` in unix seconds.
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_fr_ngas_itsanas_Native_placeRead(
-    mut env: JNIEnv,
-    _class: JClass,
-    latitude: jni::sys::jdouble,
-    longitude: jni::sys::jdouble,
-    accuracy: jni::sys::jdouble,
-    at: jni::sys::jlong,
-) -> jstring {
-    answer(&mut env, move || {
-        let place = itsanas_node::places::Place::at(
-            latitude,
-            longitude,
-            accuracy,
-            u64::try_from(at).unwrap_or(0),
-        );
-        let told = with_node(|node| match place {
-            Some(place) => Ok(node.place_read(place, itsanas_discover::now_unix())?),
-            None => Ok(false),
-        })?;
-        Ok(told.to_string())
     })
 }
 
@@ -860,64 +824,5 @@ pub extern "system" fn Java_fr_ngas_itsanas_Native_checkApk(
             itsanas_release::Version::running(),
             Path::new(&path?),
         )
-    })
-}
-
-// ----------------------------------------------------------------- settings
-
-/// What the sync policy says to do right now, and why.
-///
-/// The shell reports the conditions it can see — Android answers "is this
-/// connection metered" directly — and gets back an interval, a scope and a
-/// sentence to show. Deciding this in Kotlin would mean a second copy of a
-/// decision table that a desktop daemon has already been exercising.
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_fr_ngas_itsanas_Native_plan(
-    mut env: JNIEnv,
-    _class: JClass,
-    metered: jboolean,
-    charging: jboolean,
-    battery_low: jboolean,
-    foreground: jboolean,
-    content_on_metered: jboolean,
-) -> jstring {
-    answer(&mut env, move || {
-        let conditions = itsanas_policy::Conditions {
-            network: if metered != 0 {
-                itsanas_policy::Network::Metered
-            } else {
-                itsanas_policy::Network::Unmetered
-            },
-            power: if battery_low != 0 {
-                itsanas_policy::Power::Low
-            } else if charging != 0 {
-                itsanas_policy::Power::Charging
-            } else {
-                itsanas_policy::Power::OnBattery
-            },
-            attention: if foreground != 0 {
-                itsanas_policy::Attention::Foreground
-            } else {
-                itsanas_policy::Attention::Background
-            },
-        };
-
-        let settings = itsanas_policy::Settings {
-            content_on_metered: content_on_metered != 0,
-            background: true,
-            ..itsanas_policy::Settings::default()
-        };
-
-        let plan = itsanas_policy::plan(conditions, settings);
-        Ok(serde_json::json!({
-            "scope": match plan.scope {
-                itsanas_policy::Scope::Nothing => "nothing",
-                itsanas_policy::Scope::Metadata => "metadata",
-                itsanas_policy::Scope::Everything => "everything",
-            },
-            "everySeconds": plan.every.map(|every| every.as_secs()),
-            "because": plan.because,
-        })
-        .to_string())
     })
 }

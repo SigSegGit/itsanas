@@ -327,7 +327,14 @@ pub(super) fn steer(ctx: &Context, request: &Request) -> Response {
         _ => return Response::refuse(400, "no such action"),
     };
     match crate::steer_said(&ctx.home, &command) {
-        Ok(said) => ok_json(object(&[("said", quote(&said))])),
+        Ok(said) => {
+            // A phone keeps its pace under fifteen minutes with its
+            // foreground service only (WorkManager's floor): it is told.
+            if let crate::Command::Interval { every: Some(every) } = &command {
+                ctx.backends.host.event("pace", every);
+            }
+            ok_json(object(&[("said", quote(&said))]))
+        }
         Err(error) => Response::refuse(409, &error.to_string()),
     }
 }

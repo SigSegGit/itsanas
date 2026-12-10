@@ -109,24 +109,33 @@ pub(crate) fn steer_said(home: &Path, command: &Command) -> Result<String> {
             "Asked; the round starts within two seconds.".to_owned()
         }
         Command::Interval { every: None } => {
-            return Ok(match control.interval {
-                Some(every) => format!(
+            return Ok(match control.every() {
+                control::Every::Seconds(every) => format!(
                     "every {} (set with `itsanas interval`; `itsanas interval auto` undoes it)",
                     control::describe_every(every)
                 ),
-                None => {
+                control::Every::Live => {
+                    "live (set with `itsanas interval`; `itsanas interval auto` undoes it)"
+                        .to_owned()
+                }
+                control::Every::Auto => {
                     "auto: the daemon's own setting (`--interval`, else the sync policy)".to_owned()
                 }
             });
         }
         Command::Interval { every: Some(every) } => {
-            let every = control::parse_every(every).map_err(CliError::Usage)?;
-            control.interval = every;
+            let every = control::parse_every(every, control.app_mode()).map_err(CliError::Usage)?;
+            control.choose(every);
             match every {
-                Some(every) => {
+                control::Every::Seconds(every) => {
                     format!("The daemon syncs every {}.", control::describe_every(every))
                 }
-                None => "The daemon syncs on its own setting again.".to_owned(),
+                control::Every::Live => concat!(
+                    "The daemon syncs live: the other machines in application mode every ",
+                    "10 s, everybody every 30 s."
+                )
+                .to_owned(),
+                control::Every::Auto => "The daemon syncs on its own setting again.".to_owned(),
             }
         }
         Command::App { state } => app_mode(&mut control, state.as_deref())?,

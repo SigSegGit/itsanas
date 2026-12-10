@@ -9,9 +9,8 @@
     $('pause').addEventListener('click', function () { control({ action: 'pause', for: $('pause-for').value }); });
     $('resume').addEventListener('click', function () { control({ action: 'resume' }); });
     $('sync-now').addEventListener('click', function () { control({ action: 'sync-now' }); });
-    $('interval-save').addEventListener('click', function () {
-      if ($('interval').value) { control({ action: 'interval', every: $('interval').value }); }
-    });
+    $('st-pace-slider').addEventListener('input', showPaceValue);
+    $('st-pace-save').addEventListener('click', savePace);
     $('apply').addEventListener('click', apply);
     $('st-alert-fit').addEventListener('click', lowerToFit);
     $('signout').addEventListener('click', signOut);
@@ -49,6 +48,7 @@
       $('st-permission-' + name + '-go').addEventListener('click', function () { folderSetting('permission', name); });
     });
     $('st-places-auto').addEventListener('click', function () { places({ by: 'system' }); });
+    $('st-places-answer').addEventListener('change', function () { places({ answer: $('st-places-answer').checked ? 'on' : 'off' }); });
     document.querySelectorAll('input[name="disk-use"]').forEach(function (box) {
       box.addEventListener('change', function () { diskUse(box.value); });
     });
