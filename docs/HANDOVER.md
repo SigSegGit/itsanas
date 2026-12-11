@@ -597,6 +597,8 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
     names a gap of `SILENT_AFTER` once. Real-Xiaomi list: AppOps 10008 readable, each intent
     resolves, WhatsApp `.crypt14` wakes it, a three-night soak. The answer switch's help must also
     say it hears the account at every pass, on mobile data too (Rodin, 2026-12-10).
+    Also: say when the phone folder is not read or never chosen. A 0.1.27 signed with another key
+    forced an uninstall (2026-12-11), losing the device: every published APK one key, checked.
 
 28. ⬜ **Hosts that say where they are, or that do not** (Nicolas, 2026-12-09, for later). An
     account sends only to hosts that give a coarse place (country or region, declared beside the
@@ -918,8 +920,7 @@ Resolved items keep their number and one line; their full text is in
    first design question of the session that builds ECONOMICS §3.
 4. ✅ **Merging**: the agent merges once CI is green (2026-09-17); the rule now lives in AGENTS.md.
 5. 🟨 **`install/macos.sh`** ran on a partner's Mac (2026-10-05); the fresh-Mac path is archived 2026-12-10.
-6. ✅ **`main` is protected** (enabled 2026-09-16, `enforce_admins` on).
-7.–9. ✅ Decided and built (device roster, re-stamping, keyed chunking); archived 2026-12-10.
+6.–9. ✅ `main` protected; device roster, re-stamping, keyed chunking built; archived.
 10. ✅ **Make the skip verifier a required check**: `main` requires it alone (AGENTS.md). Archived 2026-12-08.
 11. **Skip the push-to-`main` run when the merged tree was already tested**
    (§8 6c). Halves the cost of a merge; loses the second full run that catches
