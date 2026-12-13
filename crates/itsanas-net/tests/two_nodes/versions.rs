@@ -392,3 +392,44 @@ fn a_file_only_listed_here_is_fetched_from_a_host() {
         "a host keeping every chunk of the file gave nothing"
     );
 }
+
+/// The same file added twice is two versions and one of them is the file: with
+/// both called current, neither offered to come back (PR 512, on the emulator).
+/// Written apart on two machines it is one file, and still one is current.
+/// Sabotage: call current every version of the content the file has.
+#[test]
+fn red_team_one_version_alone_is_current_when_the_content_is_the_same() {
+    let master = alice();
+    let (laptop, phone) = (node(&master, 1), node(&master, 2));
+    let current = |node: &Node| {
+        let listed = itsanas_store::versions(&node.store, &node.vault, "plan.txt");
+        let listed = listed.expect("versions");
+        let current: Vec<bool> = listed.iter().map(|version| version.current).collect();
+        current
+    };
+    let write = |node: &Node| {
+        node.store
+            .write_file("plan.txt", b"one plan")
+            .expect("write")
+    };
+    write(&laptop);
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    write(&laptop);
+    assert_eq!(
+        current(&laptop),
+        [true, false],
+        "added twice on one machine"
+    );
+
+    write(&phone);
+    for node in [&laptop, &phone] {
+        node.store.flush_segment().expect("flush");
+    }
+    pull_all(&laptop, &phone);
+    pull_all(&phone, &laptop);
+    for node in [&laptop, &phone] {
+        let marks = current(node);
+        assert_eq!(marks.len(), 3);
+        assert_eq!(marks.iter().filter(|now| **now).count(), 1, "{marks:?}");
+    }
+}

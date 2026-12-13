@@ -96,7 +96,7 @@ class SettingsTest {
 
     /** The page reloads every two seconds, on a real phone over what was being typed. */
     @Test
-    fun what_is_typed_in_the_settings_stays_and_apply_keeps_it() {
+    fun what_is_typed_in_the_settings_stays_and_save_keeps_it() {
         Flows.createAccount(compose, Flows.freshName())
         Flows.openSettings(compose)
         E2e.waitFor("the settings never showed the minutes") { E2e.visible("#st-charging") && !fieldIs("st-charging", "") }
@@ -106,10 +106,10 @@ class SettingsTest {
         E2e.js("document.getElementById('st-period').value = 'day'")
         E2e.pause(5_000)
         assertTyped("five seconds after typing")
-        E2e.tapId("apply")
-        E2e.waitFor("Apply said nothing") { E2e.textOf("#st-said").isNotEmpty() }
+        E2e.tapId("st-contribute-save")
+        E2e.waitFor("Save kept nothing: ${E2e.textOf("#st-contribute-said")}") { E2e.textOf("#st-contribute-said").startsWith("Saved") }
         E2e.pause(5_000)
-        assertTyped("five seconds after Apply")
+        assertTyped("five seconds after Save")
     }
 
     /** An emulator's disk may hold under 10 GB, so the slider moves to 0, which always exists. */
@@ -120,7 +120,7 @@ class SettingsTest {
         E2e.waitFor("the settings never showed the space slider") { E2e.visible("#st-pledge-slider") }
         E2e.js("document.getElementById('st-pledge-slider').value = '0'")
         E2e.js("document.getElementById('st-pledge-slider').dispatchEvent(new Event('input'))")
-        E2e.waitFor("moving the slider did not reach the field, so Apply would change nothing") { fieldIs("st-pledge", "0") }
+        E2e.waitFor("moving the slider did not reach the field, so Save would change nothing") { fieldIs("st-pledge", "0") }
         assertTrue("the slider does not say what the offer earns", E2e.textOf("#st-pledge-earns").isNotEmpty())
         E2e.tapId("st-pledge-same")
         E2e.waitFor("the default button said nothing") { E2e.textOf("#st-pledge-said").isNotEmpty() }

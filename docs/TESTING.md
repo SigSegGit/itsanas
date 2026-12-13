@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-13 — 2055 test functions across 50 binaries, 22 of them
-`#[ignore]`d, plus 2 doctests. 863 are red-team tests.**
+**Last updated: 2026-12-13 — 2056 test functions across 50 binaries, 22 of them
+`#[ignore]`d, plus 2 doctests. 864 are red-team tests.**
 
-**1939 of the 2055 tests have an entry of their own on this page** — an *entry*,
+**1940 of the 2056 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -167,7 +167,7 @@ guarantee and is not one.
 | `itsanas-sync` deletion rules (`tests/deletion.rs`) | 10 |
 | `itsanas-sync` replay from nothing (`tests/replay.rs`) | 3 |
 | `itsanas-net` unit | 84 |
-| `itsanas-net` two-node (`tests/two_nodes/main.rs`) | 85 |
+| `itsanas-net` two-node (`tests/two_nodes/main.rs`) | 86 |
 | `itsanas-net` relay (`tests/relay.rs`) | 7 |
 | `itsanas-net` eviction (`tests/eviction.rs`) | 2 |
 | `itsanas-net` placement (`tests/placement/main.rs`) | 20 |
@@ -227,7 +227,7 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 88 |
 | `placement-audit` | where copies go, audits, reliability, release | 57 |
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
-| `peers-sync` | two nodes over sockets, logs and convergence | 64 |
+| `peers-sync` | two nodes over sockets, logs and convergence | 65 |
 | `local-store` | the index, packs, folders, the virtual drive, crash | 90 |
 | `local-control` | setup, secrets, the control socket, the daemon, updates | 301 |
 
@@ -1181,7 +1181,7 @@ and is catalogued with that crate.
 
 ---
 
-# `itsanas-net` — two-node tests (85)
+# `itsanas-net` — two-node tests (86)
 
 Real stores, real chunking, real sealing, real signatures, real TCP.
 `tests/two_nodes/`.
@@ -1286,6 +1286,7 @@ Real stores, real chunking, real sealing, real signatures, real TCP.
 | **`a_node_on_every_interface_serves_an_ipv6_caller_and_an_ipv4_one`** | A `PeerServer` bound to `0.0.0.0:0` serves a caller dialling `[::1]` and one dialling `127.0.0.1` on the same port (skipped with no IPv6). On Windows those are two sockets; red there before the fix (refused), and sabotaged by accepting from the first socket only: red. |
 | `a_replacement_device_pulls_a_whole_corpus_back_from_a_stranger_in_measured_mode` | The restore test again with `placement = measured`: a stranger the restored account never measured is outside the roster and still takes every chunk that had no proven copy anywhere. |
 | **`red_team_a_version_brought_back_after_a_newer_edit_arrived_is_the_one_shown`** | When the laptop makes a newer edit between the phone listing an essay's versions and bringing one back, the version that reaches the laptop is the one the phone was shown (brought back by its id, not its list position), and an id that names no version brings nothing back. |
+| **`red_team_one_version_alone_is_current_when_the_content_is_the_same`** | A file added twice with the same content is two versions with one current, so the earlier one can be brought back; written apart on two machines, it is one file and still one version is current. Found by `VersionsTest` on the emulator: both were called current and neither offered Bring back. Sabotaged (every version of that content called current): red. |
 | **`red_team_a_host_lending_no_more_is_offered_one_chunk`** | Over a real socket, a host whose claim book refuses every store with `UNPROVEN_FULL` is offered one chunk of the four waiting, stores nothing, and the push reports `Refusal::Unproven`. In the field, about nine hundred refused chunk bodies went to such a host per round, and the owner read "a segment that does not verify". Sabotaged (`lasting` dropped from `full.yes` in the sweep): red. |
 
 ---

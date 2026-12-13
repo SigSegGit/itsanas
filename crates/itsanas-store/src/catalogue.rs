@@ -415,15 +415,7 @@ pub fn versions(store: &Store, vault: &Vault, path: &str) -> Result<Vec<Version>
                 size: entry.size,
                 author: entry.author,
                 here: entry.chunks.iter().all(|chunk| store.has_chunk(chunk)),
-                current: match &held {
-                    // Same content written twice apart is one file, whose
-                    // version has seen both ([`Store::stat`]).
-                    Some((version, hash)) => {
-                        *version == entry.version
-                            || (*hash == entry.content_hash && version.dominates(&entry.version))
-                    }
-                    None => Some(&entry.version) == current.as_ref(),
-                },
+                current: false,
                 entry,
             });
         }
@@ -451,11 +443,22 @@ pub fn versions(store: &Store, vault: &Vault, path: &str) -> Result<Vec<Version>
         keep(store.open_segment(&envelope)?.entries);
     }
     keep(store.unsealed_entries()?);
-    found.sort_by(|a, b| {
-        b.modified_unix
-            .cmp(&a.modified_unix)
-            .then(b.current.cmp(&a.current))
-    });
+    found.sort_by_key(|version| std::cmp::Reverse(version.modified_unix));
+    let is = |now: &VersionVector| found.iter().position(|one| one.entry.version == *now);
+    let now = match &held {
+        // The same content written apart on two machines is one file, whose
+        // version has seen both and is in no log: its newest writing is it.
+        Some((version, hash)) => is(version).or_else(|| {
+            found.iter().position(|one| {
+                one.entry.content_hash == *hash && version.dominates(&one.entry.version)
+            })
+        }),
+        None => current.as_ref().and_then(is),
+    };
+    if let Some(now) = now {
+        found[now].current = true;
+        found.sort_by_key(|version| (std::cmp::Reverse(version.modified_unix), !version.current));
+    }
     Ok(found)
 }
 

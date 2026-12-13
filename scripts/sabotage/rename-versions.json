@@ -30,6 +30,11 @@
       "file": "crates/itsanas-store/src/catalogue.rs",
       "live": "    if !chosen.here {\n        return Ok(false);\n    }\n",
       "dead": ""
+    },
+    "versions: one alone is current": {
+      "file": "crates/itsanas-store/src/catalogue.rs",
+      "live": "        found[now].current = true;",
+      "dead": "        let hash = found[now].entry.content_hash;\n        found.iter_mut().for_each(|one| one.current = one.entry.content_hash == hash);"
     }
   }
 }

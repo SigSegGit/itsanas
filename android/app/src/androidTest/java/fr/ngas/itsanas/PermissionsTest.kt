@@ -100,7 +100,9 @@ class PermissionsTest {
         E2e.typeInto("st-places-lon", "4.836")
         E2e.tapId("st-places-write")
         // Rounded before it is kept: the exact point is nowhere.
-        E2e.waitFor("the page does not show the position: ${places()}") { places().contains("45.80000, 4.80000") }
+        E2e.waitFor("the page does not show the position: ${places()}") {
+            E2e.js("(document.querySelector('#st-places a') || {}).title").orEmpty().contains("45.80000, 4.80000")
+        }
         assertTrue(
             "no map application is offered the point",
             E2e.js("document.querySelector('#st-places a').href").orEmpty().contains("geo:45.8"),
