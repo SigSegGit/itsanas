@@ -150,7 +150,7 @@ def unseen_of(brief):
     """`unseen AGE SILENT MACHINE`: a machine of the account unheard for over 30 hours."""
     parts = (brief or "").split()
     if len(parts) >= 4 and parts[0] == "unseen" and parts[2].isdigit():
-        return int(parts[2]), parts[3]
+        return int(parts[2]), " ".join(parts[3:])
     return None
 
 

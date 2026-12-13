@@ -45,6 +45,28 @@ pub(crate) fn start_daemon(home: &Path, args: &crate::cli::DaemonArgs) -> Result
         passphrase(false)?
     };
     jobs::clear_stale(home);
+    // Held while this process lives, its store open or not.
+    let presence = crate::desk::Presence::take(home);
+    if presence.is_some() {
+        // Asked of a daemon that is gone: not this one's to obey.
+        let _ = std::fs::remove_file(home.join(crate::lifecycle::LIFECYCLE));
+    }
+    run_until_stopped(home, args, interval, &passphrase)
+}
+
+/// [`start_daemon`], the passphrase known: the store opened, and the loop run
+/// again each time it stops for a disk or for a setting that changed.
+fn run_until_stopped(
+    home: &Path,
+    args: &crate::cli::DaemonArgs,
+    interval: Option<std::time::Duration>,
+    passphrase: &str,
+) -> Result<()> {
+    // Beside the start, which does not wait for PowerShell.
+    if cfg!(windows) {
+        let home = home.to_owned();
+        std::thread::spawn(move || setup::service::Platform::refresh_around(&home));
+    }
     // Before the store opens: an old store in one file per chunk goes into
     // packs on its own when its disk has room (ROADMAP M10). A failure leaves
     // it as it was and the daemon runs on it.
@@ -77,7 +99,7 @@ pub(crate) fn start_daemon(home: &Path, args: &crate::cli::DaemonArgs) -> Result
             }
             return Err(CliError::NoNode(home.to_path_buf()));
         }
-        let node = match Node::open(home, &passphrase) {
+        let node = match Node::open(home, passphrase) {
             Err(CliError::VaultAbsent(path)) => {
                 eprintln!(
                     "itsanas: the vault's disk at {} is not there; this machine syncs its own \
@@ -85,7 +107,7 @@ pub(crate) fn start_daemon(home: &Path, args: &crate::cli::DaemonArgs) -> Result
                      itself. Nothing is lost meanwhile.",
                     path.display()
                 );
-                Node::open_away(home, &passphrase)?
+                Node::open_away(home, passphrase)?
             }
             other => other?,
         };
@@ -317,37 +339,38 @@ pub(crate) fn sync_folder(node: &Node) {
 
 /// Type a machine's address into the list this node syncs with, as `peer add`
 /// does; says what was done. Shared with the page's Advanced section.
-pub(crate) fn add_peer(node: &mut Node, address: &str) -> Result<String> {
+pub(crate) fn add_peer(config: &mut crate::config::Config, address: &str) -> Result<String> {
     if address.starts_with(itsanas_node::contact::RELAY_PREFIX) {
         return Err(CliError::Usage(format!(
             "{address}: {UNPINNED_RELAY}, and `peer add` has none to give it; \
              the machine's own `host:port`, or the coordinator, which knows it"
         )));
     }
-    if node.config.peers.iter().any(|known| known == address) {
+    if config.peers.iter().any(|known| known == address) {
         return Ok(format!("{address} is already configured"));
     }
-    node.config.peers.push(address.to_owned());
-    node.save_config()?;
+    config.peers.push(address.to_owned());
     Ok(format!("added {address}"))
 }
 
 /// Forget a typed address, as `peer remove` does; says what was done.
-pub(crate) fn forget_peer(node: &mut Node, address: &str) -> Result<String> {
-    let before = node.config.peers.len();
-    node.config.peers.retain(|peer| peer != address);
-    if node.config.peers.len() == before {
-        return Ok(format!("{address} was not configured"));
+pub(crate) fn forget_peer(config: &mut crate::config::Config, address: &str) -> String {
+    let before = config.peers.len();
+    config.peers.retain(|peer| peer != address);
+    if config.peers.len() == before {
+        return format!("{address} was not configured");
     }
-    node.save_config()?;
-    Ok(format!("removed {address}"))
+    format!("removed {address}")
 }
 
 pub(crate) fn peer(home: &Path, action: PeerAction) -> Result<()> {
     let mut node = open(home)?;
 
     match action {
-        PeerAction::Add { address } => println!("{}", add_peer(&mut node, &address)?),
+        PeerAction::Add { address } => {
+            println!("{}", add_peer(&mut node.config, &address)?);
+            node.save_config()?;
+        }
         PeerAction::Find { username } => {
             let (user, found) = coordinator::find_member(&node, &username)?;
             println!("{username} is {user}");
@@ -374,7 +397,10 @@ pub(crate) fn peer(home: &Path, action: PeerAction) -> Result<()> {
                 println!("added {added} address(es)");
             }
         }
-        PeerAction::Remove { address } => println!("{}", forget_peer(&mut node, &address)?),
+        PeerAction::Remove { address } => {
+            println!("{}", forget_peer(&mut node.config, &address));
+            node.save_config()?;
+        }
         PeerAction::List => {
             if node.config.peers.is_empty() {
                 println!("(no peers configured)");

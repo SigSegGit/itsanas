@@ -28,7 +28,8 @@
 //! # Asked where it is
 //!
 //! Another machine of the account may ask this one where it is now
-//! ([`asks`]); it answers only if a person allowed it here.
+//! ([`asks`]); it answers only if a person allowed it here. What a person
+//! calls the machines travels the same way ([`names`]).
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -43,8 +44,10 @@ use crate::error::{NodeError, Result};
 use crate::node::Node;
 
 pub mod asks;
+pub mod names;
 
 pub use asks::{ASK_LIFE, ASKS_FILE, Pending};
+pub use names::NAMES_FILE;
 
 /// In a node's home, the sealed rows.
 pub const FILE: &str = "places";
@@ -263,12 +266,25 @@ impl Node {
     ///
     /// If the configuration or the file cannot be written.
     pub fn choose_locate(&mut self, choice: Locate) -> Result<()> {
-        let finer = choice == Locate::Exact && self.config.locate == Locate::Approximate;
+        let before = self.config.locate;
         self.config.locate = choice;
         self.save_config()?;
+        self.place_follows(before, choice)
+    }
+
+    /// Say at once what this machine gives now that its choice went from
+    /// `before` to `choice`, which the configuration already says.
+    ///
+    /// # Errors
+    ///
+    /// If the file cannot be written.
+    pub fn place_follows(&self, before: Locate, choice: Locate) -> Result<()> {
+        let finer = choice == Locate::Exact && before == Locate::Approximate;
         // A rounded position stays rounded: the next reading is taken at once
         // rather than after `SPACING`.
-        self.say_place(false, |before| before.filter(|place| place.typed || !finer))?;
+        self.say_place_under(choice, false, |had| {
+            had.filter(|place| place.typed || !finer)
+        })?;
         Ok(())
     }
 
@@ -304,12 +320,21 @@ impl Node {
         force: bool,
         next: impl FnOnce(Option<Place>) -> Option<Place>,
     ) -> Result<bool> {
+        self.say_place_under(self.config.locate, force, next)
+    }
+
+    fn say_place_under(
+        &self,
+        choice: Locate,
+        force: bool,
+        next: impl FnOnce(Option<Place>) -> Option<Place>,
+    ) -> Result<bool> {
         let _one = WRITING.lock().unwrap_or_else(PoisonError::into_inner);
         let mut known = self.known_places()?;
         let me = self.store.device_id();
         let had = known.get(&me).map(|(row, _)| *row);
         let before = had.and_then(|row| row.place);
-        let place = next(before).and_then(|place| place.under(self.config.locate));
+        let place = next(before).and_then(|place| place.under(choice));
         if place == before && !force {
             return Ok(false);
         }
@@ -344,6 +369,8 @@ impl Node {
         };
         let room = MAX_RELAYED_ROWS.saturating_sub(rows.len());
         rows.extend(self.ask_rows(room, itsanas_discover::now_unix())?);
+        let room = MAX_RELAYED_ROWS.saturating_sub(rows.len());
+        rows.extend(self.name_rows(room)?);
         Ok(rows)
     }
 
@@ -362,6 +389,7 @@ impl Node {
         let now = itsanas_discover::now_unix();
         self.take_rows(rows)?;
         self.take_asks(rows, now)?;
+        self.take_names(rows)?;
         self.answer_typed(now)
     }
 
@@ -456,16 +484,7 @@ impl Node {
     fn keep_places(&self, known: &Known) -> Result<()> {
         let rows: Vec<&Vec<u8>> = known.values().map(|(_, sealed)| sealed).collect();
         let bytes = postcard::to_stdvec(&rows).unwrap_or_default();
-        let path = self.file();
-        let aside = path.with_extension("new");
-        // Synced: a position turned off must not come back with the power.
-        std::fs::File::create(&aside)
-            .and_then(|mut file| {
-                std::io::Write::write_all(&mut file, &bytes)?;
-                file.sync_all()
-            })
-            .and_then(|()| std::fs::rename(&aside, &path))
-            .map_err(|source| NodeError::Io { path, source })
+        write_synced(self.file(), &bytes)
     }
 
     fn place_context(&self) -> SealContext<'static> {
@@ -499,6 +518,19 @@ impl Node {
             .is_none_or(|place| place.on_earth())
             .then_some(row)
     }
+}
+
+/// Put `bytes` at `path` at once. Synced: a position turned off must not come
+/// back with the power.
+fn write_synced(path: PathBuf, bytes: &[u8]) -> Result<()> {
+    let aside = path.with_extension("new");
+    std::fs::File::create(&aside)
+        .and_then(|mut file| {
+            std::io::Write::write_all(&mut file, bytes)?;
+            file.sync_all()
+        })
+        .and_then(|()| std::fs::rename(&aside, &path))
+        .map_err(|source| NodeError::Io { path, source })
 }
 
 impl itsanas_net::Places for Node {

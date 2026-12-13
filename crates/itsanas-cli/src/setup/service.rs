@@ -25,6 +25,7 @@
 
 mod mac_app;
 mod passphrase_file;
+mod refresh;
 mod texts;
 
 pub(crate) use self::passphrase_file::{
@@ -43,6 +44,7 @@ use std::{
 use super::secrets::{Secret, powershell};
 use std::fmt::Write as _;
 
+use super::wait_until;
 use crate::error::{CliError, Result};
 
 /// The Windows tray, copied beside `itsanas.exe` as `provision.ps1` does.
@@ -57,6 +59,9 @@ const MENUBAR_JS: &str = include_str!("../../../../scripts/itsanas-menubar.js");
 
 /// The Linux desktop tray, run by `python3`.
 const TRAY_PY: &str = include_str!("../../../../scripts/itsanas-tray.py");
+
+/// How long a daemon asked to stop may take before it is ended.
+const GENTLE_STOP: std::time::Duration = std::time::Duration::from_secs(20);
 
 /// What a background service can be asked to do. A trait so that `signout`
 /// and `signin` are tested against a stand-in, never against this machine's
@@ -357,18 +362,6 @@ fn write_file(path: &Path, text: &str) -> Result<()> {
     std::fs::write(path, text).map_err(io(path))
 }
 
-/// Rewrite `path` with `text` when it exists and says something else;
-/// `true` when it was rewritten. A missing file is a node `setup` never
-/// installed as a service here, and is not created.
-fn refresh_file(path: &Path, text: &str) -> std::io::Result<bool> {
-    match std::fs::read(path) {
-        Ok(old) if old == text.as_bytes() => Ok(false),
-        Ok(_) => std::fs::write(path, text).map(|()| true),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
-        Err(error) => Err(error),
-    }
-}
-
 /// The real service of one node on this machine.
 #[derive(Clone, Debug)]
 pub(crate) struct Platform {
@@ -386,6 +379,22 @@ impl Platform {
             paths: Paths::of_this_machine(),
             home: home.to_owned(),
         }
+    }
+
+    /// The service of the account at `home`, when that is one of this
+    /// machine's own homes: a home anywhere else has none.
+    pub(crate) fn of_home(home: &Path) -> Option<Self> {
+        let (name, _) = crate::config::node_homes(&crate::config::user_home())
+            .into_iter()
+            .find(|(_, at)| at == home)?;
+        // `node_homes` names the default node "(unnamed)": its service has no
+        // instance suffix.
+        let instance = (name != "(unnamed)").then_some(name.as_str());
+        Some(Self::of_this_machine(home, instance))
+    }
+
+    fn store_held(&self) -> bool {
+        itsanas_store::Store::is_locked(itsanas_node::Node::store_path(&self.home))
     }
 
     fn unit_path(&self) -> PathBuf {
@@ -454,44 +463,6 @@ impl Platform {
             exe,
             &self.plist_path(&self.names.menubar_label),
         )
-    }
-
-    pub(crate) fn refresh_windows_wrapper(&self) -> Option<String> {
-        if self.os != "windows" {
-            return None;
-        }
-        let wrapper = self
-            .paths
-            .state_dir(self.os)
-            .join(format!("run-daemon{}.ps1", self.names.suffix));
-        let said = match refresh_file(&wrapper, &windows_wrapper(&self.names)) {
-            Ok(true) => Some(format!(
-                "wrapper {} brought up to date (used from the next logon)",
-                wrapper.display()
-            )),
-            Ok(false) => None,
-            Err(error) => Some(format!("could not update {}: {error}", wrapper.display())),
-        };
-        if !wrapper.exists() {
-            return said;
-        }
-        // The task too: one registered before it lost its time limit and
-        // gained its repetition keeps the old settings until re-registered.
-        let task = match run_powershell(&windows_task_refresh_script(&self.names, &wrapper)) {
-            Ok(out) if out.contains("re-registered") => Some(format!(
-                "task {} registered again (no time limit, back within five minutes if killed)",
-                self.names.task
-            )),
-            Ok(_) => None,
-            Err(error) => Some(format!(
-                "could not register task {} again: {error}",
-                self.names.task
-            )),
-        };
-        match (said, task) {
-            (Some(said), Some(task)) => Some(format!("{said}; {task}")),
-            (said, task) => said.or(task),
-        }
     }
 
     fn install_windows(&self, tray: bool) -> Result<String> {
@@ -663,7 +634,21 @@ impl ServiceControl for Platform {
                 // A start asked for lifts a stop on purpose, or the wrapper
                 // it starts would end at once.
                 let flag = self.paths.stop_flag(&self.names);
+                let held = self.store_held();
+                // A task starts one copy of itself: while the wrapper of a
+                // daemon that just stopped still waits out its pause, `/Run`
+                // does nothing and says it did (2026-12-13, an account left
+                // four minutes without its daemon). Before the flag is lifted:
+                // that wrapper may be about to write it.
+                // A daemon with its store closed converts or moves it: left alone.
+                let held = held || crate::desk::alive(&self.home);
+                if !held {
+                    let _ = tool("schtasks", &["/End", "/TN", &self.names.task]);
+                }
                 hold_stopped(&flag, false).map_err(io(&flag))?;
+                if held {
+                    return Ok(());
+                }
                 tool("schtasks", &["/Run", "/TN", &self.names.task]).map(|_| ())
             }
             "macos" => {
@@ -698,7 +683,22 @@ impl ServiceControl for Platform {
                 // stop is for (red team, 2026-12-06).
                 let flag = self.paths.stop_flag(&self.names);
                 hold_stopped(&flag, true).map_err(io(&flag))?;
-                tool("schtasks", &["/End", "/TN", &self.names.task]).map(|_| ())
+                // Asked first: ended in the middle of a write, it leaves an
+                // index the next start reads whole before it does anything.
+                if self.store_held()
+                    && crate::lifecycle::ask(&self.home, crate::lifecycle::Request::Stop).is_ok()
+                {
+                    wait_until(GENTLE_STOP, || !self.store_held());
+                }
+                // Stopped by itself, there may be nothing left to end.
+                let ended = tool("schtasks", &["/End", "/TN", &self.names.task]);
+                // Not heard in time, the request would stop the next one.
+                let _ = std::fs::remove_file(self.home.join(crate::lifecycle::LIFECYCLE));
+                if self.store_held() {
+                    ended.map(|_| ())
+                } else {
+                    Ok(())
+                }
             }
             "macos" => {
                 let domain = Self::gui_domain()?;
@@ -894,32 +894,5 @@ mod tests {
         hold_stopped(&flag, false).expect("start");
         assert!(!flag.exists(), "a start left the node stopped");
         hold_stopped(&flag, false).expect("a start with no stop file is fine");
-    }
-
-    #[test]
-    fn an_update_brings_an_old_wrapper_up_to_date_and_creates_none() {
-        let dir = tempfile::tempdir().expect("temp dir");
-        let wrapper = dir.path().join("run-daemon-test.ps1");
-        let now = windows_wrapper(&Names::of(Some("test")));
-        assert!(
-            !refresh_file(&wrapper, &now).expect("refresh"),
-            "a node with no wrapper reported one rewritten"
-        );
-        assert!(
-            !wrapper.exists(),
-            "a wrapper was created for a node setup never installed as a service"
-        );
-        std::fs::write(&wrapper, "& itsanas.exe daemon *>&1 | Out-File daemon.log").expect("old");
-        assert!(refresh_file(&wrapper, &now).expect("refresh"));
-        assert_eq!(
-            std::fs::read_to_string(&wrapper).expect("read"),
-            now,
-            "an old wrapper survived the update: its daemon logs NativeCommandError blocks \
-             and waits a failure pause on every requested restart"
-        );
-        assert!(
-            !refresh_file(&wrapper, &now).expect("refresh"),
-            "an up-to-date wrapper was rewritten at every update"
-        );
     }
 }

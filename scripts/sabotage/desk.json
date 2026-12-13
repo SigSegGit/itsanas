@@ -1,0 +1,55 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-cli",
+    "--lib",
+    "--",
+    "desk::",
+    "every_field_of_settings",
+    "stop_asked"
+  ],
+  "defences": {
+    "a changed setting is kept in its file": {
+      "file": "crates/itsanas-cli/src/desk.rs",
+      "live": "    config.save(&path)?;",
+      "dead": "    let _ = &path;"
+    },
+    "a question asked as the run starts again is kept": {
+      "file": "crates/itsanas-cli/src/desk.rs",
+      "live": "    let one_change = Mutex::new(());\n    std::thread::scope",
+      "dead": "    let one_change = Mutex::new(());\n    let _ = std::fs::remove_file(node.home.join(DESK));\n    std::thread::scope"
+    },
+    "a busy daemon is not ended": {
+      "file": "crates/itsanas-cli/src/desk.rs",
+      "live": "None if answers && held(home) =>",
+      "dead": "None if false && answers && held(home) =>"
+    },
+    "nothing is done for an asker that left": {
+      "file": "crates/itsanas-cli/src/desk.rs",
+      "live": "    stream.read_exact(&mut go).ok()?;\n    if &go != b\"go\\n\" {\n        return None;\n    }",
+      "dead": "    let _ = stream.read_exact(&mut go);"
+    },
+    "the word is heard before the answer": {
+      "file": "crates/itsanas-cli/src/desk.rs",
+      "live": "first.trim_end() == said",
+      "dead": "first.trim_end() == said || true"
+    },
+    "the space offered has its button": {
+      "file": "crates/itsanas-cli/src/setup/web/app/init.js",
+      "live": "    $('st-contribute-save').addEventListener('click', saveContribute);",
+      "dead": ""
+    },
+    "a sealed account deletes nothing on a file's word": {
+      "file": "crates/itsanas-cli/src/desk.rs",
+      "live": "deletes && crate::setup::unlock::is_on(home)",
+      "dead": "false && deletes && crate::setup::unlock::is_on(home)"
+    },
+    "a stop is not undone by a saved setting": {
+      "file": "crates/itsanas-cli/src/daemon/shutdown.rs",
+      "live": " && !STOP_ASKED.load(Ordering::SeqCst)",
+      "dead": ""
+    }
+  }
+}

@@ -100,6 +100,9 @@ struct Latest {
     /// Keeping two walks -- one for listing and one for fetching -- is how the
     /// listing and the fetch come to disagree about what a path is.
     file: Option<FileEntry>,
+    /// The concurrent versions that lost the path to `file`, of another
+    /// content: each is a conflict copy wherever both are applied.
+    aside: Vec<FileEntry>,
 }
 
 /// A listing, and whether it is the whole story.
@@ -385,7 +388,9 @@ pub fn versions(store: &Store, vault: &Vault, path: &str) -> Result<Vec<Version>
         .latest
         .remove(path)
         .and_then(|latest| latest.file.map(|file| file.version));
-    let held = store.stat(path)?.map(|entry| entry.version);
+    let held = store
+        .stat(path)?
+        .map(|entry| (entry.version, entry.content_hash));
     // Kept as read, segment by segment: only this path's writes stay in
     // memory, not the account's whole history.
     let mut found: Vec<Version> = Vec::new();
@@ -410,7 +415,15 @@ pub fn versions(store: &Store, vault: &Vault, path: &str) -> Result<Vec<Version>
                 size: entry.size,
                 author: entry.author,
                 here: entry.chunks.iter().all(|chunk| store.has_chunk(chunk)),
-                current: Some(&entry.version) == held.as_ref().or(current.as_ref()),
+                current: match &held {
+                    // Same content written twice apart is one file, whose
+                    // version has seen both ([`Store::stat`]).
+                    Some((version, hash)) => {
+                        *version == entry.version
+                            || (*hash == entry.content_hash && version.dominates(&entry.version))
+                    }
+                    None => Some(&entry.version) == current.as_ref(),
+                },
                 entry,
             });
         }
@@ -651,6 +664,48 @@ fn still_a_file<'a>(
     Ok(Some(entry))
 }
 
+/// A conflict copy the account's logs imply and this machine does not hold.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ConflictCopy {
+    /// Where the engine would put it ([`crate::conflict::sibling_path`]).
+    pub path: String,
+    /// The version that lost its path.
+    pub entry: FileEntry,
+}
+
+/// The conflict copies applying the logs here would make, that are neither
+/// here nor deleted or edited since.
+///
+/// No log names them, so no listing does: a machine with a limit that did not
+/// count them made them again after each time it let them go (2026-12-13, a
+/// phone set up again wrote every file a second time, and 830 files went
+/// round for ever).
+///
+/// # Errors
+///
+/// If the vault or the store cannot be read.
+pub fn conflict_copies(store: &Store, vault: &Vault) -> Result<Vec<ConflictCopy>> {
+    let latest = walk_vault(store, vault, store.owner(), store.device_id())?.latest;
+    let mut copies = Vec::new();
+    for (path, known) in &latest {
+        for entry in &known.aside {
+            let (author, sequence) = entry.authorship();
+            let copy = crate::conflict::sibling_path(path, author, sequence);
+            let settled = store
+                .tombstone(&copy)?
+                .is_some_and(|gone| gone.version.dominates(&entry.version));
+            if settled || latest.contains_key(&copy) || store.stat(&copy)?.is_some() {
+                continue;
+            }
+            copies.push(ConflictCopy {
+                path: copy,
+                entry: entry.clone(),
+            });
+        }
+    }
+    Ok(copies)
+}
+
 /// How many files are known but not downloaded.
 ///
 /// For a status line, without building the whole list.
@@ -787,24 +842,62 @@ fn record(
 ) {
     match latest.get_mut(&path) {
         None => {
-            latest.insert(path, Latest { version, file });
+            latest.insert(
+                path,
+                Latest {
+                    version,
+                    file,
+                    aside: Vec::new(),
+                },
+            );
         }
-        Some(held) => match version.compare(&held.version) {
-            CausalOrder::After => {
+        Some(held) => {
+            // A version another has seen is no conflict any more.
+            held.aside
+                .retain(|lost| version.compare(&lost.version) != CausalOrder::After);
+            record_over(held, version, file);
+        }
+    }
+}
+
+/// [`record`], where the path is already known.
+fn record_over(held: &mut Latest, version: VersionVector, file: Option<FileEntry>) {
+    match version.compare(&held.version) {
+        CausalOrder::After => {
+            held.version = version;
+            held.file = file;
+        }
+        CausalOrder::Before | CausalOrder::Equal => {}
+        // Concurrent. A delete racing an edit loses, because an unexpected
+        // file costs a second and a lost edit is unrecoverable — the same
+        // asymmetry the merge engine applies. So if either side is a file,
+        // the listing shows a file.
+        CausalOrder::Concurrent => {
+            let Some(incoming) = file else {
+                return;
+            };
+            let Some(had) = held.file.as_ref() else {
                 held.version = version;
-                held.file = file;
-            }
-            CausalOrder::Before | CausalOrder::Equal => {}
-            // Concurrent. A delete racing an edit loses, because an unexpected
-            // file costs a second and a lost edit is unrecoverable — the same
-            // asymmetry the merge engine applies. So if either side is a file,
-            // the listing shows a file.
-            CausalOrder::Concurrent => {
-                if held.file.is_none() && file.is_some() {
+                held.file = Some(incoming);
+                return;
+            };
+            // Two edits: the one the engine puts at the path, or the
+            // listing would name a version no machine shows there.
+            let same = had.content_hash == incoming.content_hash;
+            let wins = crate::conflict::wins_original_path(incoming.authorship(), had.authorship());
+            let lost = if wins {
+                held.file.replace(incoming)
+            } else {
+                Some(incoming)
+            };
+            if same {
+                held.version.merge(&version);
+            } else {
+                if wins {
                     held.version = version;
-                    held.file = file;
                 }
+                held.aside.extend(lost);
             }
-        },
+        }
     }
 }

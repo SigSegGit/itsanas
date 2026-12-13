@@ -398,7 +398,7 @@ fn the_places_say_one_moment_and_why_a_machine_gives_no_position() {
         "off: N('gives no position: its choice is off')",
         "t('has said nothing of its position yet')",
         "t('never heard from by this machine')",
-        "words.push(silence(machine));",
+        "silence(machine)",
     ] {
         assert!(js.contains(phrase), "no {phrase:?}");
     }
@@ -414,7 +414,7 @@ fn red_team_a_broken_pledge_is_said_at_the_top_with_the_pledge_that_fits() {
     for said in [
         "renderAlert(settings, status);",
         "$('st-alert-fit').addEventListener('click', lowerToFit);",
-        "await api('POST', '/api/run', { pledge: gb + 'G' });",
+        "await api('POST', '/api/hosting', { pledgeGb: gb });",
     ] {
         assert!(js.contains(said), "no {said:?} in the page's script");
     }
@@ -444,4 +444,59 @@ fn red_team_a_broken_pledge_is_said_at_the_top_with_the_pledge_that_fits() {
         "a pledge the disk cannot hold is not offered the one that fits: {}",
         fits(&page)
     );
+}
+
+/// Every field of Settings is read by the page's script, and every one that
+/// waits for a click has a Save beside it: "Files kept on this machine" was
+/// shown for weeks and read by nothing, and the space offered had no button
+/// (field report 2026-12-13). Sabotage: remove a field's button, or a
+/// field's name from the script.
+#[test]
+fn red_team_every_field_of_settings_is_read_and_has_its_button() {
+    let (page, js) = (super::INDEX_HTML, super::APP_JS);
+    let start = page.find("id=\"st-h-machine\"").expect("Settings");
+    let mut fields = 0;
+    for tag in page[start..].split('<').skip(1) {
+        if !(tag.starts_with("input") || tag.starts_with("select")) {
+            continue;
+        }
+        let Some(id) = tag
+            .split("id=\"")
+            .nth(1)
+            .and_then(|rest| rest.split('"').next())
+        else {
+            continue;
+        };
+        fields += 1;
+        // Named whole, or by a loop over the last word of a section's fields.
+        let loops = id
+            .rsplit_once('-')
+            .is_some_and(|(section, _)| js.contains(&format!("'{section}-' +")));
+        assert!(
+            loops || js.contains(&format!("'{id}'")),
+            "{id} is read by nothing"
+        );
+    }
+    assert!(
+        fields > 20,
+        "only {fields} fields found: the test reads nothing"
+    );
+    for id in [
+        "st-folder-save",
+        "st-keep-save",
+        "st-updates-save",
+        "apply",
+        "st-contribute-save",
+        "st-pace-save",
+        "st-copies-save",
+        "st-places-save",
+        "st-traces-save",
+        "st-del-save",
+    ] {
+        assert!(page.contains(&format!("id=\"{id}\"")), "no button {id}");
+        assert!(
+            js.contains(&format!("$('{id}').addEventListener('click'")),
+            "{id} does nothing"
+        );
+    }
 }

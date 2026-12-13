@@ -48,11 +48,65 @@ pub(crate) fn locate_command(home: &Path, action: Option<&LocateAction>) -> Resu
         Some(LocateAction::Answer { switch }) => ask::answer(&mut node, switch == "on")?,
         Some(LocateAction::Ask { machine }) => {
             let asked = ask::ask(&node, machine)?;
-            println!("Asked {} where it is. {}", asked.short(), ask::ASKED);
+            println!(
+                "Asked {} where it is. {}",
+                node.machine_name(&asked),
+                ask::ASKED
+            );
         }
     }
     print!("{}", listing(&node)?);
     Ok(())
+}
+
+/// Call the machine `typed` names (its id, the start of it, or the name it
+/// has) `name`; an empty one takes the name back. A round carries it to the
+/// others at once.
+pub(crate) fn name(node: &Node, typed: &str, name: &str) -> Result<()> {
+    let device = find(node, typed, true)?;
+    if !node.name_machine(&device, name)? {
+        return Err(CliError::Usage(format!(
+            "a name is at most {} characters, all of them visible",
+            itsanas_node::places::names::MAX_NAME
+        )));
+    }
+    ask::round_now(node);
+    Ok(())
+}
+
+/// The live machine of this account that `typed` names: by the name a person
+/// gave it, else by its id or the start of it.
+pub(crate) fn find(node: &Node, typed: &str, myself: bool) -> Result<itsanas_crypto::DeviceId> {
+    let typed = typed.trim();
+    let me = node.store.device_id();
+    let mut devices = node.store.members()?;
+    devices.retain(|device| *device != me);
+    if myself {
+        devices.push(me);
+    }
+    let names = node.machine_names()?;
+    let called: Vec<_> = devices
+        .iter()
+        .filter(|device| {
+            names
+                .get(device)
+                .is_some_and(|name| name.to_lowercase() == typed.to_lowercase())
+        })
+        .collect();
+    match called[..] {
+        [one] => return Ok(*one),
+        [] => {}
+        _ => {
+            return Err(CliError::Usage(format!(
+                "several machines are called {typed}: say which by its id"
+            )));
+        }
+    }
+    let listed: Vec<_> = devices
+        .into_iter()
+        .map(|device| (device, String::new()))
+        .collect();
+    crate::device_command::resolve_device(typed, &listed)
 }
 
 fn choose(node: &mut Node, choice: Locate) -> Result<()> {
@@ -191,6 +245,7 @@ pub fn list(node: &Node) -> std::result::Result<Value, crate::failure::Failure> 
         .into_iter()
         .map(|pending| (pending.asked, pending.made_unix))
         .collect();
+    let names = node.machine_names()?;
     let mut devices = node.store.members()?;
     devices.retain(|device| *device != me);
     devices.insert(0, me);
@@ -225,6 +280,7 @@ pub fn list(node: &Node) -> std::result::Result<Value, crate::failure::Failure> 
         machines.push(json!({
             "id": device.to_string(),
             "short": device.short(),
+            "name": names.get(&device),
             "here": device == me,
             "seen": node.store.last_seen(&device)?,
             "said": said.name(),
@@ -256,6 +312,9 @@ fn listing(node: &Node) -> Result<String> {
         }
     );
     for machine in listed["machines"].as_array().into_iter().flatten() {
+        if let Some(name) = machine["name"].as_str() {
+            let _ = write!(out, "  {name}");
+        }
         let _ = write!(out, "  {}", machine["short"].as_str().unwrap_or_default());
         let place = &machine["place"];
         if place.is_null() {

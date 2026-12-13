@@ -219,15 +219,15 @@
 
       <section class="card" aria-labelledby="st-h-machine">
         <h2 id="st-h-machine">This machine</h2>
-        <p class="help">Changing these restarts ITSaNAS (a few seconds).</p>
         <div class="field" data-feature="folder">
           <label for="st-folder">Folder</label>
-          <div class="controls"><input id="st-folder" spellcheck="false" autocapitalize="none"><button type="button" id="st-folder-browse">Browse&hellip;</button><button type="button" id="st-open-folder">Open</button></div>
+          <div class="controls"><input id="st-folder" spellcheck="false" autocapitalize="none"><button type="button" id="st-folder-browse">Browse&hellip;</button><button type="button" id="st-open-folder">Open</button><button type="button" id="st-folder-save">Save</button></div>
           <p id="st-folder-said" class="said" role="status" aria-live="polite"></p>
         </div>
         <div class="field">
           <label for="st-keep">Files kept on this machine, in GB (empty: everything)</label>
-          <div class="controls"><input id="st-keep" class="short" type="number" min="0" step="1" inputmode="numeric"></div>
+          <div class="controls"><input id="st-keep" class="short" type="number" min="0" step="1" inputmode="numeric"><button type="button" id="st-keep-save">Save</button></div>
+          <p id="st-keep-said" class="said" role="status" aria-live="polite"></p>
         </div>
         <div class="field" data-feature="metered">
           <label class="choice"><input type="checkbox" id="st-metered"> Download files over mobile data too</label>
@@ -243,6 +243,12 @@
         <div class="field" data-feature="advanced">
           <label for="st-coordinator">Coordinator address</label>
           <div class="controls"><input id="st-coordinator" spellcheck="false" autocapitalize="none"></div>
+        </div>
+        <div class="field">
+          <label for="st-invite">Invitation code, if the coordinator asks for one</label>
+          <div class="controls"><input id="st-invite" spellcheck="false" autocapitalize="none" autocomplete="off"><button type="button" id="apply">Save</button></div>
+          <p class="help">Saving the coordinator or an invitation restarts ITSaNAS (a few seconds).</p>
+          <p id="st-connect-said" class="said" role="status" aria-live="polite"></p>
         </div>
         <div class="field" data-feature="advanced">
           <span class="label">Machines to sync with</span>
@@ -263,14 +269,9 @@
               <option value="notify">tell me</option>
               <option value="off">never look</option>
             </select>
+            <button type="button" id="st-updates-save">Save</button>
           </div>
-        </div>
-        <div class="field">
-          <label for="st-invite">Invitation code, if the coordinator asks for one</label>
-          <div class="controls"><input id="st-invite" spellcheck="false" autocapitalize="none" autocomplete="off"></div>
-        </div>
-        <div class="field">
-          <div class="controls"><button type="button" class="primary" id="apply">Apply</button></div>
+          <p id="st-updates-said" class="said" role="status" aria-live="polite"></p>
         </div>
         <div id="st-run" hidden>
           <p class="never" data-secret-warning hidden>Never type your recovery words into a web page &mdash; not even this one.</p>
@@ -373,7 +374,7 @@
       </section>
       <section class="card" data-feature="folder" aria-labelledby="st-h-files">
         <h2 id="st-h-files">Files on this machine</h2>
-        <p class="help">A file freed here leaves this machine's folder and stays in the account, on its other machines. Keep it here to bring it back. Only a file already synced can be freed. Opening this list pauses ITSaNAS on this machine for a moment.</p>
+        <p class="help">A file freed here leaves this machine's folder and stays in the account, on its other machines. Keep it here to bring it back. Only a file already synced can be freed.</p>
         <div class="controls">
           <button type="button" id="st-files-show">Show the files</button>
           <label for="st-files-filter">Only the files whose name holds</label>
@@ -475,6 +476,8 @@
           <p class="help">A connection the system marks as metered counts as mobile data, whatever it is.</p>
         </div>
         </fieldset>
+        <div class="controls"><button type="button" id="st-contribute-save">Save</button></div>
+        <p id="st-contribute-said" class="said" role="status" aria-live="polite"></p>
       </section>
       </details>
 
@@ -623,7 +626,7 @@
 
       <section class="card" aria-labelledby="st-h-devices">
         <h2 id="st-h-devices">Devices of this account</h2>
-        <p class="help">The machines that belong to this account. Withdrawing one frees its place for another. Opening this list pauses ITSaNAS on this machine for a moment.</p>
+        <p class="help">The machines that belong to this account. Disconnecting one frees its place for another.</p>
         <div class="controls"><button type="button" id="st-devices-show">Show the devices</button></div>
         <ul id="st-devices" class="devices"></ul>
         <p id="st-devices-said" class="said" role="status" aria-live="polite"></p>

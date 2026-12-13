@@ -27,11 +27,15 @@ the fingerprint); until the app does, `docs/HANDOVER.md` §8 says where it stand
 | Who holds what · `/api/holdings` (what this machine holds for each account, other nodes promising on its disk, the machines holding this account and what they pledge) | ✅ | ✅ | ✅ | ✅ |
 | Duplicates · `/api/duplicates` (the account's files whose content another holds, the oldest to keep first, and the space removing the copies frees; then forwarded media, screenshots and downloads with their size) | ✅ | ✅ | ✅ | ✅ |
 | Where my machines are: ask another machine where it is now · `/api/places/ask` (the button beside each machine, the ask shown pending) | ✅ | ✅ | ✅ | ✅ |
+| Where my machines are: give a machine a name, the same on every machine of the account · `/api/names` | ✅ | ✅ | ✅ | ✅ |
+| Where my machines are: disconnect a machine · `/api/withdraw` | ✅ | ✅ | ✅ | ✅ |
 | Where my machines are: answer when another machine asks, the switch of this machine (`answer=on` on `/api/places`) | ✅ | ✅ | ✅ | ✅ |
 | Where my machines are: answer an ask with a reading taken at once | ✅ | ⬜ macOS gives a position to a signed application bundle only | ⬜ no location service every Linux has | ✅ |
 | Where my machines are: read from the system by itself | ✅ | ⬜ macOS gives a position to a signed application bundle only | ⬜ no location service every Linux has | ✅ |
 | Copies of your files: the availability this machine declares | ✅ | ✅ | ✅ | ⬜ a phone is not always on |
 | Contribute to the network · `/api/hosting` (the switch and its settings; the battery and mobile-data ones draw on a phone only) | ✅ | ✅ | ✅ | ✅ |
+| How much of the account this machine keeps · `/api/keep` | ✅ | ✅ | ✅ | ✅ |
+| The synced folder, and what a new version does · `/api/machine` | ✅ | ✅ | ✅ | ⬜ a phone syncs the folders its app names, and its system installs updates |
 | Welcome · `/api/state` · `/api/plan` · `/api/run` · `/api/quit` | ✅ | ✅ | ✅ | ✅ |
 | A promise to others broken, at the top of Settings with what to do (lower the pledge to what fits), and notified when it starts and every 12 hours (the tray icon; on a phone, a notification of its own) | ✅ | ✅ | ✅ | ✅ |
 | A machine of the account unheard for over 30 hours (`SILENT_AFTER`): named in `itsanas status`, "its files since then are not backed up here", and the tray orange (`unseen`) | ✅ | ✅ | ✅ | ⬜ the phone draws no tray and says nothing of it yet; it is to read the same `SILENT_AFTER` |

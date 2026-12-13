@@ -268,6 +268,7 @@ pub(super) fn settings_json(home: &Path) -> String {
     let brief = crate::brief_status(home, running, itsanas_discover::now_unix());
     let control = crate::control::Control::read(home).ok();
     let config = Config::load(&Node::config_path(home)).ok();
+    let chosen = config.clone().unwrap_or_default();
     let interval = control
         .as_ref()
         .map_or(crate::control::Every::Auto, crate::control::Control::every)
@@ -321,23 +322,14 @@ pub(super) fn settings_json(home: &Path) -> String {
             optional(config.as_ref().and_then(|c| c.coordinator.as_deref())),
         ),
         (
-            "updates",
-            quote(
-                config
-                    .as_ref()
-                    .map_or_else(Default::default, |c| c.updates)
-                    .name(),
-            ),
+            "keep_gb",
+            config
+                .as_ref()
+                .and_then(|c| c.keep_bytes)
+                .map_or_else(|| "null".to_owned(), |bytes| (bytes >> 30).to_string()),
         ),
-        (
-            "locate",
-            quote(
-                config
-                    .as_ref()
-                    .map_or_else(Default::default, |c| c.locate)
-                    .name(),
-            ),
-        ),
+        ("updates", quote(chosen.updates.name())),
+        ("locate", quote(chosen.locate.name())),
         (
             "update_notice",
             optional(crate::update::notice(home).as_deref()),

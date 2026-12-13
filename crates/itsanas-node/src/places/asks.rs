@@ -31,7 +31,7 @@ use std::sync::PoisonError;
 use itsanas_crypto::{DeviceId, SealContext, Signature, open_random, seal_random, verify};
 use serde::{Deserialize, Serialize};
 
-use super::{Known, WRITING};
+use super::{Known, WRITING, write_synced};
 use crate::config::Locate;
 use crate::error::{NodeError, Result};
 use crate::node::Node;
@@ -288,15 +288,7 @@ impl Node {
             served,
         };
         let bytes = postcard::to_stdvec(&kept).unwrap_or_default();
-        let path = self.asks_file();
-        let aside = path.with_extension("new");
-        std::fs::File::create(&aside)
-            .and_then(|mut file| {
-                std::io::Write::write_all(&mut file, &bytes)?;
-                file.sync_all()
-            })
-            .and_then(|()| std::fs::rename(&aside, &path))
-            .map_err(|source| NodeError::Io { path, source })
+        write_synced(self.asks_file(), &bytes)
     }
 
     fn ask_context(&self) -> SealContext<'static> {

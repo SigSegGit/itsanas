@@ -38,10 +38,9 @@ pub(crate) fn of_node(node: &Node, now: u64) -> Vec<(DeviceId, u64)> {
 }
 
 /// What `status` says of one: which machine, for how long, and what it means.
-pub(crate) fn line(device: DeviceId, silent: u64) -> String {
+pub(crate) fn line(machine: &str, silent: u64) -> String {
     format!(
-        "{} not seen for {}: its files since then are not backed up here",
-        device.short(),
+        "{machine} not seen for {}: its files since then are not backed up here",
         crate::safety::silence_words(silent)
     )
 }
@@ -52,7 +51,7 @@ pub(crate) fn lines(node: &Node, now: u64) -> String {
     let found = of_node(node, now);
     let mut out: String = found
         .iter()
-        .map(|(device, silent)| line(*device, *silent) + "\n")
+        .map(|(device, silent)| line(&node.machine_name(device), *silent) + "\n")
         .collect();
     if !found.is_empty() {
         out.push('\n');
@@ -61,19 +60,29 @@ pub(crate) fn lines(node: &Node, now: u64) -> String {
 }
 
 /// The snapshot header's word, with its leading space: ` unseen SECONDS
-/// MACHINE` for the longest silent, nothing when none is.
-pub(crate) fn word(found: &[(DeviceId, u64)]) -> String {
+/// MACHINE` for the longest silent, nothing when none is. The machine is as
+/// `called` says, in one word that is none of the header's own: a name may
+/// hold spaces, or be "unseen".
+pub(crate) fn word(found: &[(DeviceId, u64)], called: impl Fn(&DeviceId) -> String) -> String {
     found
         .first()
-        .map(|(device, silent)| format!(" unseen {silent} {}", device.short()))
+        .map(|(device, silent)| {
+            let name = called(device).replace(char::is_whitespace, "\u{2423}");
+            format!(" unseen {silent} ={name}")
+        })
         .unwrap_or_default()
 }
 
 /// The silence and the machine a header's word says, if it says one.
-pub(crate) fn in_header(header: &str) -> Option<(u64, &str)> {
+pub(crate) fn in_header(header: &str) -> Option<(u64, String)> {
     let words: Vec<&str> = header.split_whitespace().collect();
     let at = words.iter().position(|word| *word == "unseen")?;
-    Some((words.get(at + 1)?.parse().ok()?, words.get(at + 2)?))
+    let name = words.get(at + 2)?;
+    let name = name.strip_prefix('=').unwrap_or(name);
+    Some((
+        words.get(at + 1)?.parse().ok()?,
+        name.replace('\u{2423}', " "),
+    ))
 }
 
 #[cfg(test)]
@@ -115,7 +124,7 @@ mod tests {
         );
         assert_eq!(unseen(&listed, now, id(9), now), vec![]);
         assert_eq!(
-            line(id(1), 25 * 3600),
+            line(&id(1).short(), 25 * 3600),
             format!(
                 "{} not seen for 25 h: its files since then are not backed up here",
                 id(1).short()
@@ -124,10 +133,21 @@ mod tests {
         let found = unseen(&listed, at, id(0), now);
         assert_eq!(found[0].0, id(9), "the longest silence first");
         assert_eq!(
-            in_header(&format!("snapshot 1 every 300{}", word(&found))),
-            Some((found[0].1, id(9).short().as_str()))
+            in_header(&format!(
+                "snapshot 1 every 300{}",
+                word(&found, DeviceId::short)
+            )),
+            Some((found[0].1, id(9).short()))
         );
-        assert_eq!(word(&[]), "");
+        assert_eq!(word(&[], DeviceId::short), "");
+        // A name is one word of the header, and never one of its own.
+        let named = word(&found, |_| "unseen twin PC".to_owned());
+        assert_eq!(named.split_whitespace().count(), 3, "{named}");
+        assert!(!named.split_whitespace().any(|word| word == "twin"));
+        assert_eq!(
+            in_header(&named),
+            Some((found[0].1, "unseen twin PC".to_owned()))
+        );
     }
 
     /// THE ATTACK: a phone the system has not let run for days, and the

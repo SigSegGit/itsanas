@@ -772,11 +772,31 @@ pub(crate) fn watch(home: &Path, shutdown: &AtomicBool, updated: &AtomicBool) {
             ),
             Ok(Daily::Installed(version)) => {
                 println!("itsanas: updated to {version}; restarting into it");
+                restart_the_others(
+                    home,
+                    &crate::config::node_homes(&crate::config::user_home()),
+                );
                 updated.store(true, Ordering::SeqCst);
                 shutdown.store(true, Ordering::SeqCst);
                 return;
             }
             Err(error) => eprintln!("itsanas: the daily update check failed: {error}"),
+        }
+    }
+}
+
+/// One program serves every account of this machine: the daemon that replaced
+/// it asks the others to start again on the new one, and each then brings what
+/// surrounds it up to date (`Platform::refresh_around`).
+fn restart_the_others(home: &Path, homes: &[(String, PathBuf)]) {
+    use crate::setup::ServiceControl as _;
+    for (name, other) in homes.iter().filter(|(_, at)| at != home) {
+        // Only where a service starts it again on the exit it makes.
+        if itsanas_store::Store::is_locked(crate::node::Node::store_path(other))
+            && crate::setup::service::Platform::of_home(other).is_some_and(|its| its.installed())
+            && let Err(error) = crate::lifecycle::ask(other, crate::lifecycle::Request::Restart)
+        {
+            eprintln!("itsanas: {name} could not be asked to restart: {error}");
         }
     }
 }
@@ -823,6 +843,16 @@ pub(crate) fn command(check_only: bool) -> Result<()> {
         }
         Found::UpToDate(version) => {
             println!("{version} is up to date");
+            // What surrounds the program may not be: a daemon that updated
+            // itself replaced the program alone.
+            if drive.is_none() && !check_only {
+                for (name, home) in crate::config::node_homes(&crate::config::user_home()) {
+                    let service = crate::setup::service::Platform::of_home(&home);
+                    if let Some(said) = service.and_then(|at| at.refresh_windows_wrapper()) {
+                        println!("{name}: {said}");
+                    }
+                }
+            }
             // A drive's programs for the other systems may not be.
             return drive.map_or(Ok(()), |root| {
                 crate::portable::refresh::finish(&root, &updater.exe)

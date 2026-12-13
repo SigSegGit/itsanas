@@ -5,16 +5,33 @@
 use itsanas_node::config::Locate;
 
 use super::{
-    Context,
+    Context, asked,
     http::{Request, Response},
     json::{self, field},
     node_call,
 };
+use crate::desk::Ask;
 use crate::failure::Failure;
 use crate::locating;
 
 pub(super) fn places(ctx: &Context) -> Response {
-    node_call(ctx, |node| Ok(locating::list(node)?.to_string()))
+    asked(ctx, &Ask::new("places", &[]))
+}
+
+/// Call `device`, this machine or another of the account, `name`; an empty
+/// one takes the name back. Every machine of the account then shows it.
+pub(super) fn name_save(ctx: &Context, request: &Request) -> Response {
+    let form = match json::parse_form(&request.body) {
+        Ok(form) => form,
+        Err(why) => return Response::refuse(400, &why),
+    };
+    let (Some(device), Some(name)) = (field(&form, "device"), field(&form, "name")) else {
+        return Response::refuse(400, "which machine, and what to call it");
+    };
+    asked(
+        ctx,
+        &Ask::new("name", &[("device", device), ("name", name)]),
+    )
 }
 
 /// Ask `device`, another live machine of this account, where it is now: the
@@ -27,10 +44,7 @@ pub(super) fn places_ask(ctx: &Context, request: &Request) -> Response {
     let Some(device) = field(&form, "device").map(str::to_owned) else {
         return Response::refuse(400, "which machine to ask");
     };
-    node_call(ctx, |node| {
-        locating::ask::ask(node, &device).map_err(|why| Failure::Usage(why.to_string()))?;
-        Ok(locating::list(node)?.to_string())
-    })
+    asked(ctx, &Ask::new("places.ask", &[("device", &device)]))
 }
 
 /// `choice` (`off`, `approximate`, `exact`), then a position written by hand
@@ -58,6 +72,15 @@ pub(super) fn places_save(ctx: &Context, request: &Request) -> Response {
         Some("off") => Some(false),
         Some(_) => return Response::refuse(400, "answer is on or off"),
     };
+    let mut told = form.clone();
+    told.retain(|(key, _)| matches!(key.as_str(), "choice" | "by" | "answer"));
+    if let Some((lat, lon)) = point {
+        told.push(("lat".to_owned(), lat.to_string()));
+        told.push(("lon".to_owned(), lon.to_string()));
+    }
+    if let Some(answer) = ctx.backends.nodes.ask(&Ask::of_form("places.save", told)) {
+        return saved_by_the_daemon(answer, choice.flatten(), back);
+    }
     let mut waits = false;
     let mut response = node_call(ctx, |node| {
         if let Some(choice) = choice.flatten()
@@ -94,4 +117,26 @@ pub(super) fn places_save(ctx: &Context, request: &Request) -> Response {
         ctx.backends.host.event("locate", choice.name());
     }
     response
+}
+
+/// What the daemon kept. It reads the system's position itself as it starts
+/// again; the page asks the system too, only to say why there is none.
+fn saved_by_the_daemon(
+    answer: crate::failure::Answer,
+    choice: Option<Locate>,
+    back: bool,
+) -> Response {
+    let mut shown: serde_json::Value = match answer.map(|text| serde_json::from_str(&text)) {
+        Ok(Ok(shown)) => shown,
+        Ok(Err(error)) => return Response::refuse(500, &error.to_string()),
+        Err(failure) => return Response::refuse(409, &failure.message()),
+    };
+    let typed = shown["machines"][0]["place"]["typed"] == true;
+    if (back || choice.is_some_and(|choice| choice != Locate::Off))
+        && !typed
+        && let Err(why) = locating::read_now()
+    {
+        shown["trouble"] = why.into();
+    }
+    super::ok_json(shown.to_string())
 }

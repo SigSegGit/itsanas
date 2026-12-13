@@ -177,6 +177,7 @@ SURFACES = [
         'itsanas-cli/src/steering.rs',
         'itsanas-cli/src/syncing.rs',
         'itsanas-cli/src/control.rs',
+        'itsanas-cli/src/desk.rs',
         'itsanas-cli/src/control/',
         'itsanas-cli/src/app_mode.rs',
         'itsanas-cli/src/jobs.rs',

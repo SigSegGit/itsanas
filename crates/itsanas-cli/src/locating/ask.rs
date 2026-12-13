@@ -5,7 +5,6 @@
 
 use itsanas_node::config::Locate;
 
-use crate::device_command::resolve_device;
 use crate::error::{CliError, Result};
 use crate::node::Node;
 
@@ -15,19 +14,15 @@ pub(crate) const ASKED: &str = concat!(
     "the ask holds 24 hours."
 );
 
+/// Why a machine that gives no position cannot say it answers.
+pub(crate) const CHOOSE_FIRST: &str =
+    "this machine says nothing of where it is: choose approximate or exact first";
+
 /// Ask the live machine of this account `typed` names (its id or the start
 /// of it, as `itsanas locate` lists it) where it is now, and have a round
 /// carry the ask at once. Returns the machine asked.
 pub(crate) fn ask(node: &Node, typed: &str) -> Result<itsanas_crypto::DeviceId> {
-    let me = node.store.device_id();
-    let listed: Vec<_> = node
-        .store
-        .members()?
-        .into_iter()
-        .filter(|device| *device != me)
-        .map(|device| (device, String::new()))
-        .collect();
-    let asked = resolve_device(typed.trim(), &listed)?;
+    let asked = super::find(node, typed, false)?;
     if !node.place_ask(&asked, itsanas_discover::now_unix())? {
         return Err(CliError::Usage(
             "only another live machine of this account can be asked where it is".to_owned(),
@@ -41,10 +36,7 @@ pub(crate) fn ask(node: &Node, typed: &str) -> Result<itsanas_crypto::DeviceId> 
 /// it says where it is at all.
 pub(crate) fn answer(node: &mut Node, on: bool) -> Result<()> {
     if on && node.config.locate == Locate::Off {
-        return Err(CliError::Usage(
-            "this machine says nothing of where it is: choose approximate or exact first"
-                .to_owned(),
-        ));
+        return Err(CliError::Usage(CHOOSE_FIRST.to_owned()));
     }
     node.choose_answer_locate(on)?;
     Ok(())
@@ -62,7 +54,7 @@ pub(crate) fn answer_asked(node: &Node) -> bool {
 
 /// Ask a running daemon for a round now, as `itsanas sync-now` does; with
 /// none running, the ask leaves at the next start.
-fn round_now(node: &Node) {
+pub(super) fn round_now(node: &Node) {
     if let Ok(mut control) = crate::control::Control::read(&node.home) {
         control.sync_asked = Some(itsanas_discover::now_unix());
         let _ = control.write(&node.home);

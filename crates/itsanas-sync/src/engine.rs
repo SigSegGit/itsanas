@@ -467,6 +467,9 @@ fn apply_conflict(
     // have been adopted from a third device, and using this device's identity
     // for it would make two devices reach different verdicts about the same
     // pair of versions.
+    if remote.content_hash == local.content_hash && remote.size == local.size {
+        return same_content(store, path, remote, local, owner, source);
+    }
     let (remote_device, remote_sequence) = remote.authorship();
     let (local_device, local_sequence) = local.authorship();
 
@@ -494,6 +497,12 @@ fn apply_conflict(
     let copy_settled = settled.is_some();
     if !remote_wins && let Some(outcome) = settled {
         return Ok(outcome);
+    }
+    // Over this device's limit: made here, the copy would be let go of and
+    // made again at every round. Ours moving aside is already here, and goes
+    // the way any file over the limit does.
+    if !remote_wins && source.leaves_out(&sibling) {
+        return Ok(Applied::LeftOut);
     }
 
     // Both versions are about to exist, so the incoming one is charged whole
@@ -528,6 +537,30 @@ fn apply_conflict(
         sibling,
         remote_kept_original: remote_wins,
     })
+}
+
+/// Two devices wrote the same content apart: one file, not a conflict. A phone
+/// set up again writes every file of its folder a second time under a new
+/// device, and each made a copy beside itself (2026-12-13).
+///
+/// It keeps the winner's entry under a version that has seen both, so neither
+/// comes back as news, and a later edit here supersedes both.
+fn same_content(
+    store: &Store,
+    path: &str,
+    remote: &FileEntry,
+    local: &FileEntry,
+    owner: UserId,
+    source: &dyn ChunkSource,
+) -> Result<Applied> {
+    // Cut otherwise, the same content has other chunks.
+    let remote_wins = conflict::wins_original_path(remote.authorship(), local.authorship())
+        && fetch_missing(store, owner, &remote.chunks, source)? == 0;
+    let mut kept = if remote_wins { remote } else { local }.clone();
+    kept.version.merge(&remote.version);
+    kept.version.merge(&local.version);
+    store.adopt_entry(path, &kept)?;
+    Ok(Applied::AlreadyKnown)
 }
 
 /// Whether the conflict copy at `sibling` already holds the losing version,

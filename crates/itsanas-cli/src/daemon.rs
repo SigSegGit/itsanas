@@ -447,6 +447,16 @@ fn serve_and_round(node: &Node, server: &PeerServer, lan: Option<&Lan>, beat: Be
 
         if updates_itself {
             scope.spawn(|| crate::update::watch(&node.home, shutdown, &UPDATED));
+            // A process of its own: the Settings page and the commands ask it
+            // rather than end it. A phone's app holds its node itself.
+            scope.spawn(|| {
+                crate::desk::serve(
+                    node,
+                    shutdown,
+                    || disk_work::lifecycle_request(node, shutdown),
+                    || self::shutdown::reload(shutdown),
+                );
+            });
         }
 
         // A key copied while its coordinator could not be reached, or was

@@ -5,18 +5,16 @@ use std::{process::Stdio, sync::PoisonError};
 
 use super::{
     super::sign,
-    Context,
+    Context, asked,
     http::{Request, Response},
     json::{self, field, object, quote},
     node_call, ok_json,
 };
-use crate::{failure::Failure, node::Node};
+use crate::{desk::Ask, failure::Failure, node::Node};
 
 /// The account's devices, this machine marked, as the coordinator lists them.
 pub(super) fn devices_list(ctx: &Context) -> Response {
-    node_call(ctx, |node| {
-        crate::devices::list(node).map(|listed| listed.to_string())
-    })
+    asked(ctx, &Ask::new("devices", &[]))
 }
 
 /// Withdraw one of the account's devices by its full id: never this machine,
@@ -29,10 +27,7 @@ pub(super) fn withdraw_device(ctx: &Context, request: &Request) -> Response {
     let Some(id) = field(&form, "id") else {
         return Response::refuse(400, "which device? the full id is needed");
     };
-    node_call(ctx, |node| {
-        crate::devices::withdraw(node, id, itsanas_discover::now_unix())
-            .map(|answer| answer.to_string())
-    })
+    asked(ctx, &Ask::new("withdraw", &[("device", id)]))
 }
 
 /// One best-effort round, then what removing the account from this machine

@@ -93,8 +93,10 @@ const fn all_listed(rows: usize) -> bool {
 pub fn list(node: &Node) -> Result<Value, Failure> {
     no_coordinator(node)?;
     let mine = node.store.device_id();
+    let names = node.machine_names()?;
     let entry = |device: DeviceId, address: Option<String>| {
         json!({
+            "name": names.get(&device),
             "id": device.to_string(),
             "short": device.short(),
             "address": address,

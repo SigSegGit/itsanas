@@ -673,6 +673,19 @@ pub(crate) fn folder(home: &Path, path: Option<&Path>, confirm: bool) -> Result<
 
 /// Keep `path` in step with this node, and say what the first pass did.
 pub(crate) fn set_folder(node: &mut Node, path: &Path) -> Result<(PathBuf, String)> {
+    let mut config = node.config.clone();
+    let done = folder_into(node, &mut config, path)?;
+    node.config = config;
+    node.save_config()?;
+    Ok(done)
+}
+
+/// [`set_folder`], written into `config` for the caller to keep.
+pub(crate) fn folder_into(
+    node: &Node,
+    config: &mut crate::config::Config,
+    path: &Path,
+) -> Result<(PathBuf, String)> {
     // Store it absolute. A relative path would mean something different
     // depending on where the daemon happened to be started from, which is the
     // sort of thing that quietly syncs the wrong directory.
@@ -683,8 +696,7 @@ pub(crate) fn set_folder(node: &mut Node, path: &Path) -> Result<(PathBuf, Strin
 
     let folder = itsanas_folder::Folder::open(&absolute)?;
 
-    node.config.folder = Some(absolute.clone());
-    node.save_config()?;
+    config.folder = Some(absolute.clone());
 
     // Show what the first pass would do rather than doing it silently. Pointing
     // this at an existing directory full of files is a big action, and the user

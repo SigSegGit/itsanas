@@ -89,6 +89,9 @@ struct Chosen {
     kept: BTreeSet<String>,
     /// Those of them whose content is not here yet.
     to_fetch: Vec<String>,
+    /// The chunks of the conflict copies that belong here: no log names a copy,
+    /// so `kept` alone does not lead to them.
+    copies: BTreeSet<ChunkId>,
     /// Files that do not belong here, the ones freed by hand included.
     left: BTreeSet<String>,
     /// Those of them whose content is still here.
@@ -115,6 +118,18 @@ fn choose_here(store: &Store, vault: &Vault, keeping: &Keeping) -> Result<Chosen
         .into_iter()
         .filter(|known| known.presence == Presence::Local)
         .map(|known| known.path);
+    // The conflict copies applying the logs would make take their room in the
+    // limit too. Uncounted, they were made and let go of again at every round.
+    let copies = itsanas_store::catalogue::conflict_copies(store, vault)?;
+    listing
+        .files
+        .extend(copies.iter().map(|copy| itsanas_store::Known {
+            path: copy.path.clone(),
+            size: copy.entry.size,
+            modified_unix: copy.entry.modified_unix,
+            presence: Presence::Absent,
+            content_hash: copy.entry.content_hash,
+        }));
     let candidates: Vec<Candidate<'_>> = listing
         .files
         .iter()
@@ -128,8 +143,14 @@ fn choose_here(store: &Store, vault: &Vault, keeping: &Keeping) -> Result<Chosen
     let choice = itsanas_policy::keeping::choose(&candidates, keeping);
     let path = |index: usize| candidates[index].path.to_owned();
     left.extend(choice.leave.iter().map(|(index, _)| path(*index)));
+    let kept: BTreeSet<String> = choice.keep.iter().copied().map(path).collect();
     Ok(Chosen {
-        kept: choice.keep.iter().copied().map(path).collect(),
+        copies: copies
+            .into_iter()
+            .filter(|copy| kept.contains(&copy.path))
+            .flat_map(|copy| copy.entry.chunks)
+            .collect(),
+        kept,
         to_fetch: choice.to_fetch(&candidates).into_iter().map(path).collect(),
         left,
         to_release: choice
@@ -245,7 +266,8 @@ pub fn round_placed(
     // Every kept file and not only the absent ones: one that is here may have
     // been edited elsewhere, and its new chunks are wanted too. Those already
     // here are not asked for.
-    let wanted = itsanas_store::chunks_for_all(store, vault, &chosen.kept)?;
+    let mut wanted = itsanas_store::chunks_for_all(store, vault, &chosen.kept)?;
+    wanted.extend(&chosen.copies);
     let pull =
         session::fetch_only_noting(store, vault, client, &wanted, &chosen.left, &mut refused)?;
     // What arrived, not what was asked: a peer that has none of it would be
@@ -847,6 +869,71 @@ mod tests {
                 })
                 .sum()
         })
+    }
+
+    /// A phone set up again writes every file of its folder a second time,
+    /// under a new device: some the same, some changed since. A laptop told
+    /// to keep 3 GiB took and dropped 830 of them at every host, for ever
+    /// (2026-12-13). Two rounds with nothing new must move nothing.
+    /// Sabotage: make a copy of the same content, or leave the copies out of
+    /// what the limit counts.
+    #[test]
+    fn red_team_a_phone_set_up_again_does_not_keep_a_limited_machine_busy() {
+        let master = MasterSecret::from_bytes([0x95; 32]);
+        let before = machine(&master, 98);
+        let again = machine(&master, 99);
+        let hub = machine(&master, 100);
+        let small = machine(&master, 101);
+        let kib = |byte: u8, size: usize| vec![byte; size * 1024];
+        for (phone, changed) in [(&before, 40u8), (&again, 41u8)] {
+            for index in 0..6u8 {
+                let name = format!("same-{index}.bin");
+                phone
+                    .store
+                    .write_file(&name, &kib(index, 20))
+                    .expect("write");
+                let name = format!("changed-{index}.bin");
+                let bytes = kib(changed + 10 * index, 30);
+                phone.store.write_file(&name, &bytes).expect("write");
+            }
+            phone.store.flush_segment().expect("flush");
+            push_to(&hub, phone);
+            push_to(&small, phone);
+        }
+        itsanas_net::session::drain_vault(&hub.store, &hub.vault).expect("drain");
+        let names = hub.store.list().expect("list");
+        assert_eq!(
+            names.len(),
+            18,
+            "a copy of each changed file only: {names:?}"
+        );
+
+        // Room for the six files written the same and one changed one: its copy
+        // is the first thing over the limit.
+        let keeping = Keeping {
+            budget: Some(155 * 1024),
+            order: Order::Smallest,
+            only: Vec::new(),
+        };
+        for _ in 0..4 {
+            drain(&small, &keeping);
+            note_a_second_holder(&small);
+            sync(&small, &hub, &keeping);
+        }
+        let settled = small.store.list().expect("list");
+        assert_eq!(settled.len(), 7, "{settled:?}");
+        for turn in 0..2 {
+            let drained = drain(&small, &keeping);
+            assert_eq!(
+                (drained.adopted, drained.conflicted),
+                (0, 0),
+                "turn {turn}: the vault"
+            );
+            note_a_second_holder(&small);
+            let round = sync(&small, &hub, &keeping);
+            assert_eq!((round.fetched, round.released), (0, 0), "turn {turn}");
+            assert_eq!(small.store.list().expect("list"), settled, "turn {turn}");
+        }
     }
 
     /// The other half: what a machine with a limit does keep follows its

@@ -1,6 +1,6 @@
 
   // Which machine holds what, for whom (/api/holdings). Read when the section
-  // opens, never on a timer: the answer stops the hosting loop for a moment.
+  // opens, never on a timer: it walks what this machine holds.
   function gigabytes(bytes) { return (bytes / 1e9).toFixed(1) + ' GB'; }
   function holdingLine(words) {
     const item = document.createElement('li');

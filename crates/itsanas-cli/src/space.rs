@@ -319,14 +319,26 @@ pub(crate) fn set_pledge_counting(
     bytes: u64,
     others: u64,
 ) -> Result<Option<String>> {
+    let mut config = node.config.clone();
+    let warning = pledge_into(node, &mut config, bytes, others)?;
+    node.config = config;
+    node.save_config()?;
+    publish_pledge(node, bytes, node.held_for_others()?);
+    Ok(warning)
+}
+
+/// [`set_pledge_counting`], written into `config` for the caller to keep: the
+/// daemon changes its file and starts its run again on it.
+pub(crate) fn pledge_into(
+    node: &Node,
+    config: &mut crate::config::Config,
+    bytes: u64,
+    others: u64,
+) -> Result<Option<String>> {
     // The split first: lowering the pledge under what `keep` holds would leave
     // this machine keeping more than it earns, which `keep` itself refuses.
-    Node::check_split(
-        &node.config,
-        bytes.saturating_add(others),
-        node.config.keep_bytes,
-    )
-    .map_err(|refusal| CliError::Usage(refusal.to_string()))?;
+    Node::check_split(config, bytes.saturating_add(others), config.keep_bytes)
+        .map_err(|refusal| CliError::Usage(refusal.to_string()))?;
 
     // Only other accounts' bytes: our own devices push here too, and counting
     // those as hosted said the pledge was already paid by our own backlog.
@@ -349,9 +361,7 @@ pub(crate) fn set_pledge_counting(
         return Err(CliError::Usage(refusal));
     }
 
-    node.config.pledge_bytes = bytes;
-    node.save_config()?;
-    publish_pledge(node, bytes, held);
+    config.pledge_bytes = bytes;
     Ok(warning)
 }
 

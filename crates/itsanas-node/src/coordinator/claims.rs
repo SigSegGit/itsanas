@@ -110,6 +110,9 @@ pub fn withdraw_device(node: &Node, wanted: DeviceId, now: u64) -> Result<()> {
                 .to_owned(),
         ));
     }
+    // Its word counts for nothing once it is gone: the names it gave the
+    // others stay.
+    node.keep_names_of(&wanted)?;
     forget_device(node, wanted, now)
 }
 

@@ -39,14 +39,33 @@ pub(super) static SHUTDOWN: AtomicBool = AtomicBool::new(false);
 /// again, instead of exiting.
 pub(super) static PAUSED_FOR_VAULT: AtomicBool = AtomicBool::new(false);
 
+/// Somebody asked this process to end: no pause and no changed setting, before
+/// it or after it, starts another run.
+static STOP_ASKED: AtomicBool = AtomicBool::new(false);
+
+/// End the process once this run has.
+pub(super) fn stop(shutdown: &AtomicBool) {
+    STOP_ASKED.store(true, Ordering::SeqCst);
+    shutdown.store(true, Ordering::SeqCst);
+}
+
 /// Whether the run that just returned stopped for the vault's disk; clears
 /// the stop so the next run starts. A Ctrl-C during the pause still wins.
 pub(crate) fn resume_after_vault_pause() -> bool {
-    if PAUSED_FOR_VAULT.swap(false, Ordering::SeqCst) {
+    if PAUSED_FOR_VAULT.swap(false, Ordering::SeqCst) && !STOP_ASKED.load(Ordering::SeqCst) {
         SHUTDOWN.store(false, Ordering::SeqCst);
         return true;
     }
     false
+}
+
+/// End this run between two transfers and start the next one on the
+/// configuration as its file now is, in the same process and with the keys it
+/// already has: what a disk that went does.
+pub(super) fn reload(shutdown: &AtomicBool) {
+    eprintln!("itsanas: a setting changed; starting again on it");
+    PAUSED_FOR_VAULT.store(true, Ordering::SeqCst);
+    shutdown.store(true, Ordering::SeqCst);
 }
 
 /// Set by the daily update look when it installed a new program: the daemon
@@ -141,8 +160,7 @@ pub(super) fn install_signal_handler() -> Result<()> {
         return Ok(());
     }
     ctrlc::set_handler(|| {
-        PAUSED_FOR_VAULT.store(false, Ordering::SeqCst);
-        SHUTDOWN.store(true, Ordering::Relaxed);
+        stop(&SHUTDOWN);
         println!();
         println!("stopping — finishing the current round…");
     })
@@ -180,5 +198,22 @@ mod tests {
         // A Ctrl-C that took a whole interval to be noticed would be
         // indistinguishable from a hang.
         assert!(SHUTDOWN_POLL <= Duration::from_millis(500));
+    }
+    /// A setting saved as the daemon is told to stop does not start it again:
+    /// `signout` then waited for a daemon that went on with its keys.
+    /// Sabotage: forget that a stop was asked.
+    #[test]
+    fn red_team_a_setting_saved_after_stop_asked_does_not_undo_it() {
+        reload(&SHUTDOWN);
+        assert!(
+            resume_after_vault_pause(),
+            "a saved setting ends the daemon"
+        );
+        stop(&SHUTDOWN);
+        reload(&SHUTDOWN);
+        assert!(!resume_after_vault_pause(), "the stop was undone");
+        assert!(SHUTDOWN.load(Ordering::SeqCst));
+        STOP_ASKED.store(false, Ordering::SeqCst);
+        SHUTDOWN.store(false, Ordering::SeqCst);
     }
 }

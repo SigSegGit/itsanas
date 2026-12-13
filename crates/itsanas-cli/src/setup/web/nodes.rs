@@ -49,6 +49,11 @@ pub trait Nodes: Send + Sync {
     /// Make sure the node is in the slot: a shell that holds it open has
     /// nothing to do; a computer opens it.
     fn open(&self) -> Result<(), Failure>;
+    /// Have the process that holds the node answer `what` itself, if there is
+    /// one: the node then stays where it is, and its round goes on.
+    fn ask(&self, _what: &crate::desk::Ask) -> Option<crate::failure::Answer> {
+        None
+    }
     /// The call is over and the node stays: a computer closes it and lets the
     /// service run again.
     fn release(&self) {}
@@ -111,6 +116,10 @@ impl Nodes for Opened {
         &self.slot
     }
 
+    fn ask(&self, what: &crate::desk::Ask) -> Option<crate::failure::Answer> {
+        crate::desk::ask(&self.home, what)
+    }
+
     fn open(&self) -> Result<(), Failure> {
         let mut held = self.slot.lock().unwrap_or_else(PoisonError::into_inner);
         if held.is_some() {
@@ -121,6 +130,10 @@ impl Nodes for Opened {
                 "there is no account at {} yet",
                 self.home.display()
             )));
+        }
+        // One that starts reads its data first: ended, it would begin again.
+        if let Some(starting) = crate::desk::must_wait(&self.home) {
+            return Err(starting);
         }
         let service = (self.service)();
         let store = Node::store_path(&self.home);

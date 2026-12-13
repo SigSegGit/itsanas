@@ -76,7 +76,7 @@
     "the command asks only a machine of the account": {
       "file": "crates/itsanas-cli/src/locating/ask.rs",
       "live": "if !node.place_ask(&asked, itsanas_discover::now_unix())? {",
-      "dead": "if !node.place_ask(&asked, itsanas_discover::now_unix())? && asked == me {"
+      "dead": "if !node.place_ask(&asked, itsanas_discover::now_unix())? && asked == node.store.device_id() {"
     },
     "the phone listens only when it answers": {
       "file": "crates/itsanas-android/src/whereabouts.rs",

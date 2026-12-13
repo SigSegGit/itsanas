@@ -22,32 +22,95 @@
     if (machine.said !== 'unheard') { return t('gives no position'); }
     return machine.seen ? t('has said nothing of its position yet') : t('never heard from by this machine');
   }
-  function placeWords(machine) {
+  // "3 hours ago", in the page's language; the full date is on the line's
+  // tooltip.
+  function ago(unix) {
+    const seconds = Math.max(0, Date.now() / 1000 - unix);
+    const steps = [[86400, 'day'], [3600, 'hour'], [60, 'minute']];
+    const step = steps.find(function (one) { return seconds >= one[0]; });
+    if (!step || !window.Intl || !Intl.RelativeTimeFormat) { return step ? new Date(unix * 1000).toLocaleString() : t('just now'); }
+    return new Intl.RelativeTimeFormat(document.documentElement.lang || 'en').format(-Math.floor(seconds / step[0]), step[1]);
+  }
+  function called(machine) { return machine.name || machine.short; }
+  // One line of a machine's card: what is said, its date on the tooltip.
+  function cardLine(words, unix) {
+    const line = document.createElement('p');
+    line.className = 'help';
+    line.textContent = words;
+    if (unix) { line.title = new Date(unix * 1000).toLocaleString(); }
+    return line;
+  }
+  function placeLine(machine) {
     const place = machine.place;
-    const words = [machine.short + (machine.here ? ' \u00b7 ' + t('this machine') : '')];
-    if (!place) {
-      words.push(silence(machine));
-    } else {
-      words.push(place.lat.toFixed(5) + ', ' + place.lon.toFixed(5));
-      words.push(place.typed ? t('written by hand')
-        : t('within {distance}').replace('{distance}', place.accuracy < 1000 ? place.accuracy + ' m' : Math.round(place.accuracy / 1000) + ' km'));
-      words.push(place.ahead ? t('dated in the future: a clock is wrong') : new Date(place.at * 1000).toLocaleString());
-    }
+    if (!place) { return cardLine(silence(machine)); }
+    const how = place.typed ? t('written by hand')
+      : t('within {distance}').replace('{distance}', place.accuracy < 1000 ? place.accuracy + ' m' : Math.round(place.accuracy / 1000) + ' km');
+    const line = cardLine(t('Position: {what}').replace('{what}', (place.ahead ? t('dated in the future: a clock is wrong') : ago(place.at)) + ', ' + how) + ' \u00b7 ', place.at);
+    const way = wayLink(place);
+    way.title = place.lat.toFixed(5) + ', ' + place.lon.toFixed(5);
+    line.appendChild(way);
+    return line;
+  }
+  function cardButton(text, act) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = text;
+    button.addEventListener('click', act);
+    return button;
+  }
+  // The name is typed in the card, where it will stand.
+  function rename(machine, head) {
+    const name = document.createElement('input');
+    name.maxLength = 32;
+    name.value = machine.name || '';
+    name.setAttribute('aria-label', t('Name of this machine'));
+    name.placeholder = t('PC, Phone, NAS…');
+    const save = async function () {
+      const line = $('st-places-said');
+      const done = busy(line);
+      let reply;
+      try { reply = await api('POST', '/api/names', { device: machine.id, name: name.value }); } catch (e) { done(); line.textContent = said(e.message); return; }
+      done();
+      showPlaces(reply);
+      line.textContent = t('Saved. Your other machines show it once they have synced.');
+    };
+    name.addEventListener('keydown', function (event) { if (event.key === 'Enter') { event.preventDefault(); save(); } });
+    head.textContent = '';
+    head.append(name, ' ', cardButton(t('Save'), save));
+    name.focus();
+  }
+  // One card per machine: its name first, then what it last said.
+  function machineCard(machine) {
+    const item = document.createElement('li');
+    item.className = 'machine';
+    const head = document.createElement('div');
+    const title = document.createElement('strong');
+    title.textContent = called(machine);
+    head.appendChild(title);
+    if (machine.name) { head.title = machine.short; }
+    if (machine.here) { head.append(' \u00b7 ' + t('this machine')); }
+    item.append(head, placeLine(machine));
     if (!machine.here && machine.seen) {
-      words.push(t('last heard from {when}').replace('{when}', new Date(machine.seen * 1000).toLocaleString()));
+      item.appendChild(cardLine(t('last heard from {when}').replace('{when}', ago(machine.seen)), machine.seen));
     }
     if (machine.asked) {
-      words.push(t('asked {when}: it answers at its next round, if it allows it').replace('{when}', new Date(machine.asked * 1000).toLocaleString()));
+      item.appendChild(cardLine(t('asked {when}: it answers at its next round, if it allows it').replace('{when}', ago(machine.asked)), machine.asked));
     }
-    return words.join(' \u00b7 ');
+    const controls = document.createElement('div');
+    controls.className = 'controls';
+    controls.appendChild(cardButton(machine.name ? t('Rename') : t('Give it a name'), function () { rename(machine, head); }));
+    if (!machine.here) {
+      controls.append(askButton(machine), cardButton(t('Disconnect'), function () {
+        withdrawDevice(machine, $('st-places-said'), function () { return places(); });
+      }));
+    }
+    item.appendChild(controls);
+    return item;
   }
   // Another machine of the account is asked where it is now: it answers at
   // its next round, if its own switch allows it.
   function askButton(machine) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.textContent = t('Ask where it is now');
-    button.addEventListener('click', async function () {
+    const button = cardButton(t('Ask where it is now'), async function () {
       const line = $('st-places-said');
       button.disabled = true;
       let reply;
@@ -113,14 +176,8 @@
     list.textContent = '';
     let typed = false;
     reply.machines.forEach(function (machine) {
-      const item = document.createElement('li');
-      const label = document.createElement('span');
-      label.textContent = placeWords(machine);
-      item.appendChild(label);
-      if (machine.place) { item.append(' · ', wayLink(machine.place)); }
-      if (!machine.here) { item.append(' ', askButton(machine)); }
+      list.appendChild(machineCard(machine));
       if (machine.here && machine.place) { typed = machine.place.typed; }
-      list.appendChild(item);
     });
     $('st-places-auto').hidden = !typed;
     placeTyped = typed;
@@ -130,8 +187,8 @@
   async function places(form) {
     const line = $('st-places-said');
     const choice = $('st-places-choice');
-    // The service stops and starts again around the answer: seconds, in which
-    // an unsaid wait read as "no machine" and as a choice that was not kept.
+    // The answer may take seconds, in which an unsaid wait read as a choice
+    // that was not kept.
     const done = busy(line);
     choice.disabled = true;
     let reply;

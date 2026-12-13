@@ -124,7 +124,7 @@ function Get-LowDisk([string]$Brief) {
 function Get-Unseen([string]$Brief) {
     $parts = "$Brief".Trim() -split '\s+'
     if ($parts.Count -ge 4 -and $parts[0] -eq 'unseen' -and $parts[2] -match '^\d+$') {
-        return @([int64]$parts[2], $parts[3])
+        return @([int64]$parts[2], ($parts[3..($parts.Count - 1)] -join ' '))
     }
     return $null
 }
