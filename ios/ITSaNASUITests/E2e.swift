@@ -178,7 +178,15 @@ class E2eCase: XCTestCase {
             }
             guard visible.contains(first) else {
                 lastState = "switch frame \(first) is outside visible page \(visible)"
-                if first.midY > visible.midY { page.swipeUp() } else { page.swipeDown() }
+                // By the distance that is missing, without momentum: a swipe went past
+                // the switch, and the next one back, thirty times over.
+                let reach = visible.height * 0.6
+                let missing = max(-reach, min(reach, visible.midY - first.midY))
+                let edge = app.coordinate(withNormalizedOffset: .zero)
+                    .withOffset(CGVector(dx: visible.minX + 12, dy: visible.midY - missing / 2))
+                edge.press(
+                    forDuration: 0.05, thenDragTo: edge.withOffset(CGVector(dx: 0, dy: missing)),
+                    withVelocity: .slow, thenHoldForDuration: 0.2)
                 Thread.sleep(forTimeInterval: 0.1)
                 continue
             }

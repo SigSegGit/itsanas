@@ -63,7 +63,7 @@ object PhoneFolder {
         val app = context.applicationContext
         background.launch {
             // Its failure is in [importing] already.
-            runCatching { Passes.outlast { sync(app) } }
+            runCatching { Passes.outlast { sync(app, asked = true) } }
         }
     }
 
@@ -323,10 +323,13 @@ object PhoneFolder {
      * the others: the first failure is thrown once they are done. What could not be walked
      * whole is not listed at all, so none of its files reads as gone from the phone.
      * Once [late] says so no other file is begun, and the rest is owed.
+     *
+     * [importing] moves for a walk the person [asked] for, or one that finds files to
+     * copy: an empty walk of the background wiped how the one before it ended.
      */
-    suspend fun sync(context: Context, late: () -> Boolean = { false }): Int = withContext(Dispatchers.IO) {
+    suspend fun sync(context: Context, asked: Boolean = false, late: () -> Boolean = { false }): Int = withContext(Dispatchers.IO) {
         turn.withLock {
-            state.value = Importing(running = true)
+            if (asked) state.value = Importing(running = true)
             try {
                 syncLocked(context, late).also { state.value = state.value.copy(running = false) }
             } catch (error: Exception) {
@@ -366,7 +369,7 @@ object PhoneFolder {
             walked.forEach { (_, files) -> files.forEach { (path, file) -> listing.put(file.json(path)) } }
             val rows = JSONObject(Native.folderWanted(listing.toString())).getJSONArray("wanted")
             val wanted = (0 until rows.length()).map { rows.getJSONObject(it).getString("path") }
-            state.value = Importing(total = wanted.size, running = true)
+            if (wanted.isNotEmpty()) state.value = Importing(total = wanted.size, running = true)
             walked.forEach { (folder, files) ->
                 each(folder) {
                     copy(context, wanted.filter { it in files }, files, late) {

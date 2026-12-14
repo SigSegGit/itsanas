@@ -177,7 +177,7 @@ object Passes {
         var took = 0
         if (plan.movesContent && (kind != Kind.PERIODIC || due || PhoneFolder.owes(context))) {
             took = try {
-                PhoneFolder.sync(context, ::late)
+                PhoneFolder.sync(context, late = ::late)
             } catch (error: Throwable) {
                 if (error is CancellationException) throw error
                 0
