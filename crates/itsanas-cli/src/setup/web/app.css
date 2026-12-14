@@ -219,6 +219,10 @@ button:disabled { opacity: 0.6; cursor: default; }
 .current { font-size: 1.1rem; font-weight: 600; }
 .said { white-space: pre-line; }
 
+.machine { list-style: none; padding: 14px 0; border-top: 1px solid var(--line); }
+.machine:first-child { border-top: 0; }
+.machine strong { font-size: 1.1rem; }
+
 .facts dt { color: var(--muted); }
 .facts dd { margin: 0 0 10px; overflow-wrap: anywhere; }
 

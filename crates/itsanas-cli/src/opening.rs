@@ -7,11 +7,11 @@ use std::{
 };
 
 use crate::cli::Command;
-use crate::{config, jobs, lifecycle, node, setup};
 use crate::{
     error::{CliError, Result},
     node::Node,
 };
+use crate::{jobs, lifecycle, node, setup};
 
 /// Environment variable that supplies the passphrase non-interactively.
 ///
@@ -236,17 +236,8 @@ pub(crate) fn resume_paused_daemon(home: &Path) {
     if !PAUSED_DAEMON.swap(false, std::sync::atomic::Ordering::SeqCst) {
         return;
     }
-    let instance = config::node_homes(&config::user_home())
-        .into_iter()
-        .find(|(_, at)| at == home)
-        .map(|(name, _)| name);
-    let started = instance.is_some_and(|name| {
-        // `node_homes` names the default node "(unnamed)": its service has
-        // no instance suffix.
-        let instance = (name != "(unnamed)").then_some(name.as_str());
-        let service = setup::service::Platform::of_this_machine(home, instance);
-        service.installed() && service.start().is_ok()
-    });
+    let started = setup::service::Platform::of_home(home)
+        .is_some_and(|service| service.installed() && service.start().is_ok());
     if started {
         eprintln!("the daemon runs again");
     } else {

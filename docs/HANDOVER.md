@@ -25,9 +25,9 @@ done §8 items and steps and the resolved §9 and §10 entries are in
 [HANDOVER-ARCHIVE.md](HANDOVER-ARCHIVE.md), "Moved from HANDOVER.md on 2026-11-27", verbatim:
 history, not instructions.
 
-- **2026-12-09, `feat/phone-library-2`:** a phone hosts on battery down to a 20% reserve; Settings →
-  Duplicates shows forwarded media, screenshots and downloads; the plan to ask a machine where it is
-  now (§8 27, Rodin consulted: the ask travels with the positions, no new poll). Version 0.1.28.
+- **2026-12-13, `fix/desktop-unblocked`, 0.1.29:** the page asks the running daemon (`desk.rs`) and no
+  longer ends it: new page actions go in `desk/answers.rs`, a configuration change is written to the
+  file and the run starts again in place. Every setting has its Save. Machines have names.
 - **Last passes:** a whole-repository red team (eight lenses, each finding checked by a
   skeptic: 43 confirmed) and a Rodin consultation, 2026-11-27; their fixes are the PRs after #468.
   Red team of the IPv4-proof park, 2026-12-08 (workflow, a skeptic per finding): three fixed in it, two in §9.

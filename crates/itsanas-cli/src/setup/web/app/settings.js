@@ -61,10 +61,9 @@
     if (!gb || !window.confirm(t(N('Promise {n} GB to the other machines of the account instead? What this machine already keeps for them stays.')).replace('{n}', gb))) { return; }
     $('st-alert-fit').disabled = true;
     try {
-      await api('POST', '/api/run', { pledge: gb + 'G' });
-      $('st-said').textContent = t('ITSaNAS restarts (a few seconds).');
-      $('st-run').hidden = false;
-      settingsRun();
+      await api('POST', '/api/hosting', { pledgeGb: gb });
+      $('st-said').textContent = t('Saved.');
+      refreshSettings();
     } catch (e) {
       $('st-said').textContent = e.message;
     } finally {
@@ -72,7 +71,65 @@
     }
   }
 
-  const initial = {};
+  // A field shows what this machine says until somebody changes it, and what
+  // they typed stays until it is saved: this runs every two seconds.
+  const shown = {};
+  function follow(id, value) {
+    const field = $(id);
+    if (shown[id] !== undefined && field.value !== shown[id]) { return; }
+    if (field.value !== value) { field.value = value; }
+    shown[id] = field.value;
+  }
+  function changed(id) { return $(id).value.trim() !== (shown[id] || ''); }
+  function wholeNumber(text) { return /^\d+$/.test(text); }
+
+  // One Save button: it sends what its fields say, says what came of it, and
+  // the service goes on running meanwhile (/api/hosting, /api/keep, /api/machine).
+  async function save(id, route, form, after) {
+    const line = $(id + '-said');
+    const done = working(line, [$(id + '-save')]);
+    let text;
+    try {
+      const reply = await api('POST', route, form);
+      after();
+      text = t('Saved.') + (reply.said ? ' ' + said(reply.said) : '');
+    } catch (e) { text = said(e.message); }
+    done();
+    line.textContent = text;
+    refreshSettings();
+  }
+
+  function saveField(id, route, key) {
+    if (!changed(id)) { $(id + '-said').textContent = t('Nothing was changed.'); return; }
+    const value = $(id).value.trim();
+    save(id, route, { [key]: value }, function () { shown[id] = $(id).value; });
+  }
+
+  function saveKeep() {
+    const gb = $('st-keep').value.trim();
+    // A number field holds nothing when what was typed is no number.
+    if ($('st-keep').validity.badInput || (gb !== '' && !wholeNumber(gb))) {
+      $('st-keep-said').textContent = t('Type a whole number of GB.');
+      return;
+    }
+    saveField('st-keep', '/api/keep', 'gb');
+  }
+
+  function saveContribute() {
+    const form = hostingForm();
+    if (changed('st-pledge')) {
+      form.pledgeGb = $('st-pledge').value.trim();
+      if (!wholeNumber(form.pledgeGb)) { $('st-contribute-said').textContent = t('Type a whole number of GB.'); return; }
+    } else if (JSON.stringify(form) === hostingShown) {
+      $('st-contribute-said').textContent = t('Nothing was changed.');
+      return;
+    }
+    save('st-contribute', '/api/hosting', form, function () {
+      hostingShown = JSON.stringify(hostingForm());
+      shown['st-pledge'] = $('st-pledge').value;
+    });
+  }
+
   let settingsTimer = null;
   let diskAsked = false;
 
@@ -87,6 +144,11 @@
     $('pause-for').hidden = settings.paused;
     $('resume').hidden = !settings.paused;
     $('st-pledge-now').textContent = t('Now:') + ' ' + settings.pledge;
+    follow('st-pledge', String(settings.pledge_gb));
+    follow('st-keep', settings.keep_gb === null ? '' : String(settings.keep_gb));
+    follow('st-folder', settings.folder || '');
+    follow('st-coordinator', settings.coordinator || '');
+    follow('st-updates', settings.updates || 'notify');
     $('st-update').hidden = !settings.update_notice;
     $('st-update').textContent = said(settings.update_notice || '');
     if (settings.vault) { delete $('st-vault').dataset.en; $('st-vault').textContent = settings.vault; }
@@ -149,15 +211,9 @@
   }
 
   function fillSettings(settings) {
-    initial.folder = settings.folder || '';
-    initial.coordinator = settings.coordinator || '';
-    initial.updates = settings.updates || 'notify';
-    $('st-updates').value = initial.updates;
     // At once, from the configuration: the machines' list takes longer.
     $('st-places-choice').value = settings.locate;
     choiceLoaded();
-    $('st-folder').value = initial.folder;
-    $('st-coordinator').value = initial.coordinator;
     showPace(settings.pace);
   }
 
@@ -256,7 +312,7 @@
     if (!hostingOffered) { return; }
     const values = await api('GET', '/api/hosting');
     // This runs every two seconds, and somebody may be typing: what they changed
-    // stays on screen until Apply.
+    // stays on screen until Save.
     if (hostingShown && JSON.stringify(hostingForm()) !== hostingShown) { return; }
     $('st-contribute').checked = values.contribute;
     $('st-floor').value = values.batteryFloor;
@@ -267,48 +323,22 @@
     hostingShown = JSON.stringify(hostingForm());
   }
 
-  function settingsForm() {
-    const form = {};
-    const pledge = $('st-pledge').value.trim();
-    if (pledge !== '') { form.pledge = pledge + 'G'; }
-    const folder = $('st-folder').value.trim();
-    if (folder && folder !== initial.folder) { form.folder = folder; }
-    const coordinator = $('st-coordinator').value.trim();
-    if (coordinator && coordinator !== initial.coordinator) { form.coordinator = coordinator; }
-    const invite = $('st-invite').value.trim();
-    if (invite) { form.invite = invite; }
-    if ($('st-updates').value !== initial.updates) { form.updates = $('st-updates').value; }
-    return form;
-  }
-
+  // The coordinator and an invitation register the account: the setup engine's
+  // work, which asks for the passphrase in its own window when it needs it.
   async function apply() {
-    if (JSON.stringify(hostingForm()) !== hostingShown) {
-      try {
-        await api('POST', '/api/hosting', hostingForm());
-        hostingShown = JSON.stringify(hostingForm());
-        $('st-said').textContent = t('Saved.');
-      } catch (e) {
-        $('st-said').textContent = e.message;
-        return;
-      }
-    }
-    const form = settingsForm();
-    if ($('st-pledge').value.trim() !== '' && !/^\d+$/.test($('st-pledge').value.trim())) {
-      $('st-said').textContent = t('Type a whole number of GB.');
-      return;
-    }
-    if (Object.keys(form).length === 0) {
-      if (!$('st-said').textContent) { $('st-said').textContent = t('Nothing was changed.'); }
-      return;
-    }
+    const line = $('st-connect-said');
+    const form = {};
+    if (changed('st-coordinator') && $('st-coordinator').value.trim()) { form.coordinator = $('st-coordinator').value.trim(); }
+    if ($('st-invite').value.trim()) { form.invite = $('st-invite').value.trim(); }
+    if (Object.keys(form).length === 0) { line.textContent = t('Nothing was changed.'); return; }
     $('apply').disabled = true;
     try {
       await api('POST', '/api/run', form);
-      $('st-said').textContent = t('ITSaNAS restarts (a few seconds).');
+      line.textContent = t('ITSaNAS restarts (a few seconds).');
       $('st-run').hidden = false;
       settingsRun();
     } catch (e) {
-      $('st-said').textContent = e.message;
+      line.textContent = e.message;
       $('apply').disabled = false;
     }
   }
@@ -330,13 +360,13 @@
     $('apply').disabled = false;
     $('st-run-step').textContent = '';
     if (run.phase === 'done') {
-      $('st-said').textContent = state.settings.running ? t('Saved. ITSaNAS runs again.') : t('Saved.');
-      $('st-pledge').value = '';
+      $('st-connect-said').textContent = state.settings.running ? t('Saved. ITSaNAS runs again.') : t('Saved.');
       $('st-invite').value = '';
+      delete shown['st-coordinator'];
       fillSettings(state.settings);
     } else {
       const failed = run.failed || { error: '', remedy: '' };
-      $('st-said').textContent = t('Not saved:') + ' ' + failed.error + '\n' + t('What to do:') + ' ' + failed.remedy;
+      $('st-connect-said').textContent = t('Not saved:') + ' ' + failed.error + '\n' + t('What to do:') + ' ' + failed.remedy;
     }
   }
 
@@ -387,7 +417,7 @@
     reply.devices.forEach(function (device) {
       const item = document.createElement('li');
       const label = document.createElement('span');
-      label.textContent = device.short + (device.address ? ' \u00b7 ' + device.address : '') +
+      label.textContent = (device.name ? device.name + ' \u00b7 ' : '') + device.short + (device.address ? ' \u00b7 ' + device.address : '') +
         (device.thisPhone ? ' \u00b7 ' + t('this machine') : '') +
         (device.dormant ? ' \u00b7 ' + t('resting, not heard from for over a week') : '') +
         (device.unconfirmed ? ' \u00b7 ' + t('named only by the coordinator; no signed record of it here') : '');
@@ -395,8 +425,8 @@
       if (!device.thisPhone) {
         const button = document.createElement('button');
         button.type = 'button';
-        button.textContent = t('Withdraw');
-        button.addEventListener('click', function () { withdrawDevice(device, list, line); });
+        button.textContent = t('Disconnect');
+        button.addEventListener('click', function () { withdrawDevice(device, line, function () { return showDevices(list, line, true); }); });
         item.appendChild(button);
       }
       list.appendChild(item);
@@ -406,13 +436,13 @@
     }
   }
 
-  async function withdrawDevice(device, list, line) {
-    if (!window.confirm(t('Withdraw this device? Nothing will dial it again. To use it again it must be set up afresh.') + '\n' + device.short)) { return; }
+  async function withdrawDevice(device, line, again) {
+    if (!window.confirm((device.name ? device.name + ' \u00b7 ' : '') + device.short + '\n\n' + t('Disconnect this machine from the account? It stops syncing with the others for good, and keeps the files already on it. To use it again it must be set up afresh.'))) { return; }
     const done = busy(line);
     let reply;
     try { reply = await api('POST', '/api/withdraw', { id: device.id }); } catch (e) { done(); line.textContent = e.message; return; }
     done();
-    await showDevices(list, line, true);
+    await again();
     line.textContent = said(reply.said);
   }
 

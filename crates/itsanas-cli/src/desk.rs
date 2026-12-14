@@ -1,0 +1,610 @@
+//! Asking the running daemon something, and getting its answer at once.
+//!
+//! The daemon holds the store, and only one process may. Until 2026-12-13 a
+//! Settings page that wanted the list of machines ended the daemon, opened
+//! the store itself and started the daemon again: each look cut a round
+//! short, and the next start checked the whole index, so on a laptop that
+//! looked often no round ever finished. Now the daemon answers itself, beside
+//! its rounds; what can be asked is the table of [`answers`].
+//!
+//! The asker listens on this computer's loopback and leaves a file in the
+//! home ([`DESK`]): the port, a one-time word, the question. Writing there is
+//! the right `control.rs` and `jobs.rs` already rest on. The daemon connects,
+//! proves it read the file with the word, and does what is asked only once
+//! the asker says it still waits: an asker that gave up does it another way,
+//! and nothing is done twice. The answer (a position, a name) crosses the
+//! loopback and is never written down.
+
+use std::io::{BufRead as _, BufReader, Read as _, Write as _};
+use std::net::{Ipv4Addr, TcpListener, TcpStream};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, Instant};
+
+use fs4::{FileExt, TryLockError};
+use itsanas_node::config::Config;
+use serde_json::{Value, json};
+
+use crate::failure::{Answer, Failure};
+use crate::node::Node;
+
+mod answers;
+
+/// The question waiting, in the node's home.
+pub(crate) const DESK: &str = "desk";
+/// In the node's home, how its daemon stands towards questions.
+const STANCE: &str = "desk-stance";
+/// In the node's home, the lock its daemon holds while it lives ([`Presence`]).
+const ALIVE: &str = "daemon-alive";
+
+/// How long a daemon that answers is waited for, and one that starts.
+const PATIENCE: Duration = Duration::from_secs(if cfg!(test) { 2 } else { 30 });
+/// How often the daemon looks for a question.
+const LOOK: Duration = Duration::from_millis(400);
+/// How long the asker waits for a daemon that does not say it answers; one
+/// of an older version never comes.
+const COMES: Duration = Duration::from_secs(4);
+/// How long it waits for the answer: a withdrawal asks the coordinator.
+const ANSWERS: Duration = Duration::from_secs(90);
+/// The largest question and the largest answer read.
+const MAX_QUESTION: u64 = 1024 * 1024;
+const MAX_ANSWER: u64 = 64 * 1024 * 1024;
+
+/// One question: what is asked, and the form that goes with it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Ask {
+    what: String,
+    form: Vec<(String, String)>,
+}
+
+impl Ask {
+    pub(crate) fn new(what: &str, form: &[(&str, &str)]) -> Self {
+        let form = form
+            .iter()
+            .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
+            .collect();
+        Self::of_form(what, form)
+    }
+
+    pub(crate) fn of_form(what: &str, form: Vec<(String, String)>) -> Self {
+        Self {
+            what: what.to_owned(),
+            form,
+        }
+    }
+
+    /// This question, answered by the sentence alone and not by the list the
+    /// page would draw.
+    pub(crate) fn saying(&self) -> Self {
+        let mut next = self.clone();
+        next.form.insert(0, ("said".to_owned(), "true".to_owned()));
+        next
+    }
+
+    /// Whether the desk must not do this here. With the passphrase sealed, what
+    /// deletes for good, keeps less or disconnects a machine asks the person
+    /// in the system's own window; a program that writes one file in the home
+    /// must not get it done without them. With the passphrase in the service's
+    /// file, whoever writes in the home can read that too.
+    fn is_kept_from_the_desk(&self, home: &Path) -> bool {
+        let deletes = matches!(
+            self.what.as_str(),
+            "trash.purge" | "rules.set" | "traces.set" | "withdraw"
+        ) || (self.what == "files.change"
+            && self
+                .form
+                .iter()
+                .any(|(key, value)| key == "action" && value == "everywhere"));
+        deletes && crate::setup::unlock::is_on(home)
+    }
+
+    fn to_json(&self) -> Value {
+        json!({ "what": self.what, "form": self.form })
+    }
+
+    fn from_json(value: &Value) -> Option<Self> {
+        let text = |value: &Value| value.as_str().map(str::to_owned);
+        Some(Self {
+            what: text(&value["what"])?,
+            form: value["form"]
+                .as_array()?
+                .iter()
+                .map(|pair| Some((text(&pair[0])?, text(&pair[1])?)))
+                .collect::<Option<_>>()?,
+        })
+    }
+}
+
+/// How the living daemon of this version stands towards questions, as it says
+/// in its home. An older one says nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Stance {
+    /// It opens its store (minutes, after a computer lost its power), or
+    /// works on it closed: a conversion, a move to another disk.
+    Starting,
+    /// It answers.
+    Answering,
+}
+
+fn stance(home: &Path) -> Option<Stance> {
+    if !alive(home) {
+        return None;
+    }
+    match std::fs::read_to_string(home.join(STANCE)).ok()?.trim() {
+        "answering" => Some(Stance::Answering),
+        "starting" => Some(Stance::Starting),
+        _ => None,
+    }
+}
+
+/// A daemon's word that it lives, from its start to its end however it ends:
+/// a lock the system lets go of with the process. The store's own lock says
+/// less, since the daemon works with its store closed at times.
+pub(crate) struct Presence {
+    _lock: std::fs::File,
+    stance: PathBuf,
+}
+
+impl Presence {
+    /// `None` when another daemon has it: that one's word stands.
+    pub(crate) fn take(home: &Path) -> Option<Self> {
+        let lock = std::fs::File::create(home.join(ALIVE)).ok()?;
+        // A look (`alive`) holds it for an instant.
+        let mut tries = 0;
+        while FileExt::try_lock(&lock).is_err() {
+            tries += 1;
+            if tries > 20 {
+                return None;
+            }
+            std::thread::sleep(Duration::from_millis(25));
+        }
+        let stance = home.join(STANCE);
+        let _ = std::fs::write(&stance, "starting\n");
+        Some(Self {
+            _lock: lock,
+            stance,
+        })
+    }
+}
+
+impl Drop for Presence {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.stance);
+    }
+}
+
+/// Whether a daemon of this version lives on `home`, its store open or not.
+pub(crate) fn alive(home: &Path) -> bool {
+    std::fs::File::open(home.join(ALIVE)).is_ok_and(|lock| {
+        matches!(
+            FileExt::try_lock_shared(&lock),
+            Err(TryLockError::WouldBlock)
+        )
+    })
+}
+
+fn held(home: &Path) -> bool {
+    itsanas_store::Store::is_locked(Node::store_path(home))
+}
+
+/// Why the daemon of `home` must not be ended now: it reads its data, and
+/// ended it would begin again. Waits for it a while first; `None` when
+/// nothing starts there.
+pub(crate) fn must_wait(home: &Path) -> Option<Failure> {
+    let until = Instant::now() + PATIENCE;
+    while stance(home) == Some(Stance::Starting) {
+        if Instant::now() >= until {
+            return Some(Failure::Usage(
+                "ITSaNAS is starting on this machine and checks its data first: try again in a minute"
+                    .to_owned(),
+            ));
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    None
+}
+
+/// A word nobody who did not read the file can say.
+fn word() -> Option<String> {
+    let mut bytes = [0u8; 16];
+    getrandom::fill(&mut bytes).ok()?;
+    Some(bytes.iter().fold(String::new(), |mut text, byte| {
+        use std::fmt::Write as _;
+        let _ = write!(text, "{byte:02x}");
+        text
+    }))
+}
+
+/// Ask the daemon that holds the store of `home`. `None` when there is none,
+/// or none that does this: nothing was done, and the caller opens the store
+/// itself.
+pub(crate) fn ask(home: &Path, what: &Ask) -> Option<Answer> {
+    if let Some(starting) = must_wait(home) {
+        return Some(Err(starting));
+    }
+    if !held(home) || what.is_kept_from_the_desk(home) {
+        return None;
+    }
+    let answers = stance(home) == Some(Stance::Answering);
+    match reach(home, what, if answers { PATIENCE } else { COMES }) {
+        Some(stream) => Some(listen(stream)),
+        // One that answers and did not come is busy, not deaf: ended for
+        // this, it would lose its round.
+        None if answers && held(home) => Some(Err(Failure::Usage(
+            "ITSaNAS is busy on this machine: try again in a moment".to_owned(),
+        ))),
+        None => None,
+    }
+}
+
+/// Leave the question and wait for the daemon to come and carry it out.
+fn reach(home: &Path, what: &Ask, patience: Duration) -> Option<BufReader<TcpStream>> {
+    // The file holds one question. Let go of once the daemon has taken it, so
+    // a long answer holds up no other.
+    static ASKING: Mutex<()> = Mutex::new(());
+    let _one = ASKING.lock().unwrap_or_else(PoisonError::into_inner);
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).ok()?;
+    listener.set_nonblocking(true).ok()?;
+    let said = word()?;
+    let question = json!({
+        "port": listener.local_addr().ok()?.port(),
+        "word": said,
+        "ask": what.to_json(),
+    })
+    .to_string();
+    let (file, staging) = (home.join(DESK), home.join(format!("{DESK}.{said}")));
+    let left = std::fs::write(&staging, &question).and_then(|()| std::fs::rename(&staging, &file));
+    if left.is_err() {
+        let _ = std::fs::remove_file(&staging);
+        return None;
+    }
+    let until = Instant::now() + patience;
+    while Instant::now() < until {
+        let Ok((stream, _)) = listener.accept() else {
+            std::thread::sleep(Duration::from_millis(20));
+            continue;
+        };
+        // Anything on this computer can connect; only what read the file
+        // knows the word.
+        if let Some(stream) = hear(stream, &said) {
+            return Some(stream);
+        }
+    }
+    // Nobody came: the question is taken back, unless another's took its place.
+    if std::fs::read_to_string(&file).is_ok_and(|text| text == question) {
+        let _ = std::fs::remove_file(&file);
+    }
+    None
+}
+
+/// Whether what connected knows the word; if so it is told to go on, and from
+/// here the question is the daemon's to do, and no one else's.
+fn hear(mut stream: TcpStream, said: &str) -> Option<BufReader<TcpStream>> {
+    stream.set_nonblocking(false).ok()?;
+    stream.set_read_timeout(Some(Duration::from_secs(2))).ok()?;
+    let mut reader = BufReader::new(stream.try_clone().ok()?);
+    let mut first = String::new();
+    let read = reader.by_ref().take(64).read_line(&mut first);
+    read.ok().filter(|_| first.trim_end() == said)?;
+    stream.set_read_timeout(Some(ANSWERS)).ok()?;
+    stream.write_all(b"go\n").ok()?;
+    Some(reader)
+}
+
+fn listen(reader: BufReader<TcpStream>) -> Answer {
+    let mut answer = String::new();
+    if let Err(error) = reader.take(MAX_ANSWER).read_to_string(&mut answer)
+        && matches!(
+            error.kind(),
+            std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+        )
+    {
+        return Err(Failure::Usage(
+            "ITSaNAS is still doing it: look again in a moment".to_owned(),
+        ));
+    }
+    let parsed: Value = serde_json::from_str(&answer).unwrap_or_default();
+    match (parsed["ok"].as_str(), parsed["refused"].as_str()) {
+        (Some(done), _) => Ok(done.to_owned()),
+        (None, Some(why)) => Err(Failure::Usage(why.to_owned())),
+        (None, None) => Err(Failure::Usage(
+            "the background service stopped before it answered: look again in a moment".to_owned(),
+        )),
+    }
+}
+
+/// The daemon's side, beside its rounds until `shutdown`: answer what is
+/// asked, each question on a thread of its own, and between two looks do what
+/// `between` says (a stop asked during a round). A change of configuration is
+/// kept in its file, then `reload` has the run start again on it.
+pub(crate) fn serve(
+    node: &Node,
+    shutdown: &AtomicBool,
+    between: impl Fn(),
+    reload: impl Fn() + Sync,
+) {
+    // A question asked while the run started again is still there and its
+    // asker still waits; one whose asker is gone is dropped by `reply`.
+    let _ = std::fs::write(node.home.join(STANCE), "answering\n");
+    let one_change = Mutex::new(());
+    std::thread::scope(|scope| {
+        while !shutdown.load(Ordering::SeqCst) {
+            between();
+            if let Some(question) = take(&node.home) {
+                let (reload, one_change) = (&reload, &one_change);
+                scope.spawn(move || {
+                    if reply(node, &question, one_change) == Some(true) {
+                        reload();
+                    }
+                });
+            }
+            std::thread::sleep(LOOK);
+        }
+    });
+    // Back in a moment if it starts again; gone with its `Presence` if not.
+    let _ = std::fs::write(node.home.join(STANCE), "starting\n");
+}
+
+fn take(home: &Path) -> Option<Value> {
+    let claimed = home.join(format!("{DESK}.taken"));
+    std::fs::rename(home.join(DESK), &claimed).ok()?;
+    let mut text = String::new();
+    let read = std::fs::File::open(&claimed)
+        .and_then(|file| file.take(MAX_QUESTION).read_to_string(&mut text));
+    let _ = std::fs::remove_file(&claimed);
+    read.ok()?;
+    serde_json::from_str(&text).ok()
+}
+
+/// Answer one question; whether the run must start again for it, `None` when its
+/// asker was gone and nothing was done.
+fn reply(node: &Node, question: &Value, one_change: &Mutex<()>) -> Option<bool> {
+    let port = u16::try_from(question["port"].as_u64()?).ok()?;
+    let ask = Ask::from_json(&question["ask"])?;
+    if ask.is_kept_from_the_desk(&node.home) {
+        return None;
+    }
+    let mut stream =
+        TcpStream::connect_timeout(&(Ipv4Addr::LOCALHOST, port).into(), Duration::from_secs(1))
+            .ok()?;
+    let short = Some(Duration::from_secs(5));
+    stream.set_read_timeout(short).ok()?;
+    stream.set_write_timeout(short).ok()?;
+    stream
+        .write_all(format!("{}\n", question["word"].as_str()?).as_bytes())
+        .ok()?;
+    let mut go = [0u8; 3];
+    stream.read_exact(&mut go).ok()?;
+    if &go != b"go\n" {
+        return None;
+    }
+    let (said, changed) = match carry_out(node, &ask, one_change) {
+        Ok((done, changed)) => (json!({ "ok": done }), changed),
+        Err(why) => (json!({ "refused": why.message() }), false),
+    };
+    let _ = stream.write_all(said.to_string().as_bytes());
+    Some(changed)
+}
+
+/// Answer `ask` on the daemon's node and keep the configuration it changed;
+/// whether the run must start again on it. One change at a time, each starting from the file the one
+/// before it kept; a look waits for none.
+fn carry_out(node: &Node, ask: &Ask, one_change: &Mutex<()>) -> Result<(String, bool), Failure> {
+    let _one = (ask.what.contains(".save") || matches!(&*ask.what, "keep" | "peers.change"))
+        .then(|| one_change.lock().unwrap_or_else(PoisonError::into_inner));
+    let path = Node::config_path(&node.home);
+    let before = Config::load(&path)?;
+    let mut config = before.clone();
+    let done = ask.answer(node, &mut config)?;
+    if config == before {
+        return Ok((done, false));
+    }
+    config.save(&path)?;
+    // Read from its file at each daily look: no run starts again for it.
+    let updates_alone = Config {
+        updates: before.updates,
+        ..config
+    } == before;
+    Ok((done, !updates_alone))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::AtomicUsize;
+
+    use super::*;
+
+    const PASS: &str = "a passphrase for a test";
+
+    fn node() -> (tempfile::TempDir, Node) {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (node, _) = Node::create(&dir.path().join("me"), PASS, "camille").expect("create");
+        (dir, node)
+    }
+
+    fn living(node: &Node) -> Presence {
+        Presence::take(&node.home).expect("the lock")
+    }
+
+    /// Wait for the daemon's thread to say it answers, as it does a moment
+    /// after it starts.
+    fn until_it_answers(home: &Path) {
+        while stance(home) != Some(Stance::Answering) {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    /// The bug of 2026-12-13: a look at the machines ended the daemon in the
+    /// middle of a round. The daemon answers, and still holds its store.
+    /// Sabotage: answer before the word is heard, or never look at the desk.
+    #[test]
+    fn red_team_a_look_at_the_machines_does_not_stop_the_daemon() {
+        let (_dir, node) = node();
+        let _alive = living(&node);
+        let home = node.home.clone();
+        let me = node.store.device_id().to_string();
+        let shutdown = AtomicBool::new(false);
+        std::thread::scope(|scope| {
+            scope.spawn(|| serve(&node, &shutdown, || {}, || {}));
+            until_it_answers(&home);
+            let named = ask(
+                &home,
+                &Ask::new("name", &[("device", &me), ("name", "  PC  du salon ")]),
+            );
+            let listed = ask(&home, &Ask::new("places", &[]));
+            let stray = "ab".repeat(32);
+            let wrong = ask(&home, &Ask::new("places.ask", &[("device", &stray)]));
+            let held = held(&home);
+            shutdown.store(true, Ordering::SeqCst);
+            assert!(held, "the daemon let go of its store to answer");
+            assert!(matches!(named, Some(Ok(_))), "no answer to the page");
+            let Some(Ok(listed)) = listed else {
+                panic!("no list")
+            };
+            let listed: Value = serde_json::from_str(&listed).expect("JSON");
+            assert_eq!(listed["machines"][0]["id"], me.as_str());
+            assert_eq!(listed["machines"][0]["name"], "PC du salon");
+            assert!(matches!(wrong, Some(Err(_))), "a stranger was asked");
+        });
+        assert!(!home.join(DESK).exists(), "a question stays on the disk");
+    }
+
+    /// A setting saved while the daemon runs is kept at once and the run
+    /// starts again on it, the daemon never ended; a refused one changes
+    /// nothing. Sabotage: forget to keep the file.
+    #[test]
+    fn red_team_a_setting_saved_through_the_daemon_is_kept_and_read_again() {
+        let (_dir, node) = node();
+        let _alive = living(&node);
+        let home = node.home.clone();
+        let (shutdown, reloads) = (AtomicBool::new(false), AtomicUsize::new(0));
+        let reload = || {
+            reloads.fetch_add(1, Ordering::SeqCst);
+        };
+        std::thread::scope(|scope| {
+            scope.spawn(|| serve(&node, &shutdown, || {}, reload));
+            until_it_answers(&home);
+            let add = |address: &str| {
+                let form = [("action", "add"), ("address", address)];
+                ask(&home, &Ask::new("peers.change", &form))
+            };
+            let added = [add("nas.example:9797"), add("pi.example:9797")];
+            let refused = ask(&home, &Ask::new("keep", &[("gb", "900000")]));
+            shutdown.store(true, Ordering::SeqCst);
+            assert!(added.iter().all(|done| matches!(done, Some(Ok(_)))));
+            assert!(matches!(refused, Some(Err(_))), "a keep nothing earns");
+        });
+        let kept = Config::load(&Node::config_path(&home)).expect("config");
+        assert_eq!(kept.peers, ["nas.example:9797", "pi.example:9797"]);
+        assert_eq!(kept.keep_bytes, None);
+        assert_eq!(reloads.load(Ordering::SeqCst), 2, "one per change kept");
+    }
+
+    /// A daemon still reading its data is not ended for a look, and one that
+    /// answers and is slow to come is said busy: ended, it would read it all
+    /// again, which is how an account never synced (2026-12-13). A second
+    /// daemon refused by the store leaves the first one's word as it was.
+    /// Sabotage: open the store when nobody came.
+    #[test]
+    fn red_team_a_daemon_that_starts_or_is_busy_is_never_ended_for_a_look() {
+        let (_dir, node) = node();
+        let refused = |word: &str| match ask(&node.home, &Ask::new("places", &[])) {
+            Some(Err(why)) => assert!(why.message().contains(word), "{}", why.message()),
+            _ => panic!("not refused while it is {word}"),
+        };
+        let alive = living(&node);
+        refused("starting");
+        std::fs::write(node.home.join(STANCE), "answering\n").expect("stance");
+        assert!(Presence::take(&node.home).is_none(), "two daemons at once");
+        refused("busy");
+        drop(alive);
+        assert_eq!(stance(&node.home), None, "a dead daemon still answers");
+    }
+
+    /// With the passphrase sealed, a file written in the home deletes nothing
+    /// for good and loosens no rule: only the page does, once the person has
+    /// answered the system's window. Sabotage: let the daemon do it.
+    #[test]
+    fn red_team_a_sealed_account_deletes_nothing_on_a_files_word() {
+        let (_dir, node) = node();
+        let everywhere = Ask::new("files.change", &[("action", "everywhere"), ("path", "a")]);
+        let asks = ["trash.purge", "rules.set", "traces.set", "withdraw"].map(|w| Ask::new(w, &[]));
+        assert!(!everywhere.is_kept_from_the_desk(&node.home));
+        std::fs::write(node.home.join("passphrase.sealed"), "sealed").expect("seal");
+        for ask in asks.iter().chain([&everywhere]) {
+            let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("bind");
+            let port = listener.local_addr().expect("address").port();
+            let question = json!({ "port": port, "word": "w", "ask": ask.to_json() });
+            assert_eq!(reply(&node, &question, &Mutex::new(())), None);
+            listener.set_nonblocking(true).expect("nonblocking");
+            assert!(listener.accept().is_err(), "{} was taken up", ask.what);
+        }
+        assert!(!Ask::new("places", &[]).is_kept_from_the_desk(&node.home));
+    }
+
+    /// A second setting saved while the run starts again for the first waits
+    /// for it and is kept: thrown away, its page waited half a minute to say
+    /// the machine was busy (2026-12-13). Sabotage: clear the desk as it opens.
+    #[test]
+    fn red_team_a_question_asked_while_the_run_starts_again_is_answered() {
+        let (_dir, node) = node();
+        let _alive = living(&node);
+        let home = node.home.clone();
+        let shutdown = AtomicBool::new(false);
+        // What the run before left as it ended.
+        std::fs::write(home.join(STANCE), "answering\n").expect("stance");
+        std::thread::scope(|scope| {
+            let asked = scope.spawn(|| ask(&home, &Ask::new("places", &[])));
+            while !home.join(DESK).exists() {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            scope.spawn(|| serve(&node, &shutdown, || {}, || {}));
+            let answer = asked.join().expect("asker");
+            shutdown.store(true, Ordering::SeqCst);
+            assert!(matches!(answer, Some(Ok(_))), "the question was lost");
+        });
+    }
+
+    /// With no daemon that answers this way nothing is done and the caller
+    /// goes on by itself; a question whose asker gave up is not carried out
+    /// later. Sabotage: answer before the asker says go.
+    #[test]
+    fn red_team_a_question_its_asker_gave_up_on_is_never_carried_out() {
+        let (_dir, node) = node();
+        assert!(
+            ask(&node.home, &Ask::new("places", &[])).is_none(),
+            "an answer from nobody"
+        );
+        assert!(!node.home.join(DESK).exists(), "the question was left");
+        let me = node.store.device_id();
+        // An asker that hangs up without a word once the daemon came.
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("bind");
+        let name = Ask::new("name", &[("device", &me.to_string()), ("name", "Other")]);
+        let question = json!({
+            "port": listener.local_addr().expect("address").port(),
+            "word": "w",
+            "ask": name.to_json(),
+        });
+        std::thread::scope(|scope| {
+            scope.spawn(|| drop(listener.accept()));
+            assert_eq!(reply(&node, &question, &Mutex::new(())), None);
+        });
+        assert_eq!(node.machine_name(&me), me.short(), "done for nobody");
+    }
+
+    /// What connects without the word of the file is no daemon: its answer
+    /// is not shown. Sabotage: take the first that connects.
+    #[test]
+    fn red_team_an_answer_without_the_word_is_not_believed() {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("bind");
+        let address = listener.local_addr().expect("address");
+        let forger = std::thread::spawn(move || {
+            let mut stream = TcpStream::connect(address).expect("connect");
+            let _ = stream.write_all(b"guess\n{\"ok\":\"{}\"}");
+        });
+        let (stream, _) = listener.accept().expect("accept");
+        assert!(hear(stream, "the word").is_none(), "a forger was believed");
+        forger.join().expect("forger");
+    }
+}

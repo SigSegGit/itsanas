@@ -42,7 +42,7 @@
 
 mod deletion;
 mod features;
-mod hosting;
+pub(crate) mod hosting;
 mod http;
 mod json;
 mod nodes;
@@ -89,6 +89,7 @@ use self::{
 };
 use super::{Event, SecretPrompt, ServiceControl, Step, verify};
 use crate::{
+    desk::Ask,
     error::{CliError, Result},
     failure::Failure,
     node::Node,
@@ -444,6 +445,49 @@ fn node_call(
 ) -> Response {
     match with_node(ctx, body) {
         Ok(json) => ok_json(json),
+        Err(failure) => Response::refuse(409, &failure.message()),
+    }
+}
+
+/// Have the node answer `what`: the daemon that holds it, beside its rounds
+/// (`desk.rs`), or the node behind the page where no daemon runs.
+fn asked(ctx: &Context, what: &Ask) -> Response {
+    match told(ctx, what) {
+        Ok(json) => ok_json(json),
+        Err(failure) => Response::refuse(409, &failure.message()),
+    }
+}
+
+/// [`asked`], for a caller that answers in its own way.
+fn told(ctx: &Context, what: &Ask) -> crate::failure::Answer {
+    ctx.backends
+        .nodes
+        .ask(what)
+        .unwrap_or_else(|| with_node(ctx, |node| what.on(node)))
+}
+
+/// [`asked`] for what keeps less of what is deleted: where `asks` says the
+/// person proves who they are first, that is a job the page follows (its name,
+/// what the window waits for, and what the proof is for), and `what` is done
+/// once they have.
+fn asked_after_proof(
+    ctx: &Arc<Context>,
+    asks: &Ask,
+    what: Ask,
+    (name, waiting, purpose): (&'static str, &'static str, &'static str),
+) -> Response {
+    match told(ctx, asks).as_deref() {
+        Ok("true") => start_boxed(
+            ctx,
+            name,
+            waiting,
+            Box::new(move |worker, prompt, _| {
+                super::keys::prove_identity(&worker.home, prompt, purpose)?;
+                told(worker, &what.saying())
+                    .map_err(|failure| crate::error::CliError::Usage(failure.message()))
+            }),
+        ),
+        Ok(_) => asked(ctx, &what),
         Err(failure) => Response::refuse(409, &failure.message()),
     }
 }

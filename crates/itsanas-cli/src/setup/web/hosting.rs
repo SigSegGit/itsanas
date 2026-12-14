@@ -8,7 +8,7 @@ use itsanas_policy::Period;
 const GB: u64 = 1 << 30;
 
 /// The values as the page shows them.
-pub(super) fn to_json(config: &Config) -> String {
+pub(crate) fn to_json(config: &Config) -> String {
     serde_json::json!({
         "contribute": config.contribute,
         "batteryFloor": config.battery_floor_percent,
@@ -21,7 +21,7 @@ pub(super) fn to_json(config: &Config) -> String {
 
 /// Apply what the form says to `config`, all of it or none of it. A field left
 /// out keeps its value.
-pub(super) fn apply(config: &mut Config, form: &[(String, String)]) -> Result<(), String> {
+pub(crate) fn apply(config: &mut Config, form: &[(String, String)]) -> Result<(), String> {
     let mut next = config.clone();
     if let Some(value) = field(form, "contribute") {
         next.contribute = value == "on";

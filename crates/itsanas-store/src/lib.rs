@@ -51,6 +51,7 @@
 pub mod blob;
 pub mod catalogue;
 pub mod chunker;
+pub mod conflict;
 pub mod copies;
 mod database;
 pub mod deletion;

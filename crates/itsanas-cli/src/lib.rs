@@ -28,6 +28,7 @@ mod control;
 mod copy_to_key;
 mod daemon;
 pub mod deleting;
+mod desk;
 pub mod devices;
 mod discovery;
 mod drives;

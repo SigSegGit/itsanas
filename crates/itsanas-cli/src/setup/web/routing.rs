@@ -16,19 +16,20 @@ use super::{
         another_account, delete_account, devices_list, remove_account, remove_check, sign_out,
         withdraw_device,
     },
-    deletion,
+    asked, deletion,
     desktop::{open_folder, pick},
     duplicates::duplicates_view,
     features::Features,
     holdings::holdings_view,
     http::{self, Request, Response},
     json::{self, field, object, quote},
-    lock, node_call, ok_json,
-    places::{places, places_ask, places_save},
+    lock, ok_json,
+    places::{name_save, places, places_ask, places_save},
     preferences::{choose_language, choose_theme, index_html},
     settings_actions::{
         autostart_change, autostart_json, copies_save, copies_values, disk_job, files_change,
-        host_setting, hosting_save, hosting_values, peers_change, peers_list, steer,
+        host_setting, hosting_save, hosting_values, keep_save, machine_save, peers_change,
+        peers_list, steer,
     },
     setup_run::{start_forgot, start_passphrase, start_run, start_words},
     state::{check_name, free_space, plan_json, space_default, state_json, suggest},
@@ -147,10 +148,13 @@ pub(super) fn api(ctx: &Arc<Context>, request: &Request) -> Response {
         ("POST", "/api/control") if ctx.mode == Mode::Settings => steer(ctx, request),
         ("GET", "/api/hosting") if ctx.mode == Mode::Settings => hosting_values(ctx),
         ("POST", "/api/hosting") if ctx.mode == Mode::Settings => hosting_save(ctx, request),
+        ("POST", "/api/machine") if ctx.mode == Mode::Settings => machine_save(ctx, request),
+        ("POST", "/api/keep") if ctx.mode == Mode::Settings => keep_save(ctx, request),
         ("GET", "/api/copies") if ctx.mode == Mode::Settings => copies_values(ctx),
         ("POST", "/api/copies") if ctx.mode == Mode::Settings => copies_save(ctx, request),
         ("GET", "/api/places") if ctx.mode == Mode::Settings => places(ctx),
         ("POST", "/api/places") if ctx.mode == Mode::Settings => places_save(ctx, request),
+        ("POST", "/api/names") if ctx.mode == Mode::Settings => name_save(ctx, request),
         ("POST", "/api/places/ask") if ctx.mode == Mode::Settings => places_ask(ctx, request),
         ("GET", "/api/holdings") if ctx.mode == Mode::Settings => holdings_view(ctx),
         ("GET", "/api/duplicates") if ctx.mode == Mode::Settings => duplicates_view(ctx),
@@ -184,7 +188,7 @@ pub(super) fn api(ctx: &Arc<Context>, request: &Request) -> Response {
             deletion::traces_change(ctx, request)
         }
         ("GET", "/api/files") if ctx.mode == Mode::Settings => {
-            node_call(ctx, |node| crate::freeing::files(node))
+            asked(ctx, &crate::desk::Ask::new("files", &[]))
         }
         ("POST", "/api/files") if ctx.mode == Mode::Settings => files_change(ctx, request),
         ("GET", "/api/autostart") if ctx.mode == Mode::Settings => {

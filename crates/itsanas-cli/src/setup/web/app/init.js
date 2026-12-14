@@ -12,6 +12,11 @@
     $('st-pace-slider').addEventListener('input', showPaceValue);
     $('st-pace-save').addEventListener('click', savePace);
     $('apply').addEventListener('click', apply);
+    $('st-folder-save').addEventListener('click', function () { saveField('st-folder', '/api/machine', 'folder'); });
+    $('st-updates-save').addEventListener('click', function () { saveField('st-updates', '/api/machine', 'updates'); });
+    $('st-keep-save').addEventListener('click', saveKeep);
+    $('st-contribute-save').addEventListener('click', saveContribute);
+    $('st-contribute').addEventListener('change', function () { $('st-contribute-fields').disabled = !$('st-contribute').checked; });
     $('st-alert-fit').addEventListener('click', lowerToFit);
     $('signout').addEventListener('click', signOut);
     $('st-forgot').addEventListener('click', forgot);
@@ -72,7 +77,7 @@
     $('st-folder-browse').addEventListener('click', async function () {
       const before = $('st-folder').value;
       await browse($('st-folder'));
-      if ($('st-folder').value !== before) { $('st-folder-said').textContent = t('Press Apply to use it (ITSaNAS restarts).'); }
+      if ($('st-folder').value !== before) { $('st-folder-said').textContent = t('Press Save to use it.'); }
     });
     $('st-open-folder').addEventListener('click', function () { folderAction($('st-folder').value.trim(), false, $('st-folder-said')); });
     ['disk-move', 'disk-backup', 'disk-portable'].forEach(function (id) {

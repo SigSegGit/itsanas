@@ -77,13 +77,13 @@
     },
     "places: the wait is not said": {
       "file": "crates/itsanas-cli/src/setup/web/app/places.js",
-      "live": "const done = busy(line);",
-      "dead": "const done = function () {};"
+      "live": "    const done = busy(line);\n    choice.disabled = true;",
+      "dead": "    const done = function () {};\n    choice.disabled = true;"
     },
     "places: the page is told another choice": {
       "file": "crates/itsanas-cli/src/setup/web/state.rs",
-      "live": ".map_or_else(Default::default, |c| c.locate)",
-      "dead": ".map_or_else(Default::default, |_| itsanas_node::config::Locate::Off)"
+      "live": "quote(chosen.locate.name())",
+      "dead": "quote(itsanas_node::config::Locate::Off.name())"
     }
   }
 }

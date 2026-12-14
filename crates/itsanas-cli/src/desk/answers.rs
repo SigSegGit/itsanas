@@ -1,0 +1,386 @@
+//! What can be asked of an open node, and what each does: one table, run by
+//! the daemon beside its rounds and by the page where it holds the node
+//! itself (a phone, a computer with no daemon).
+//!
+//! A change of configuration is written into the `Config` handed in, never
+//! into the node: a daemon's rounds read theirs, so it keeps the file and
+//! starts its run again on it, while a page that has the node alone puts it
+//! in place ([`Ask::on`]).
+
+use itsanas_node::config::{Config, Locate};
+use itsanas_placement::{CopiesWhere, HostTier};
+use itsanas_store::copies::{self, Copies};
+use serde_json::{Value, json};
+
+use super::Ask;
+use crate::deleting::{self, Scope};
+use crate::failure::{Answer, Failure};
+use crate::locating;
+use crate::node::Node;
+
+fn usage(what: &str) -> Failure {
+    Failure::Usage(what.to_owned())
+}
+
+impl Ask {
+    fn field(&self, key: &str) -> Option<&str> {
+        self.form
+            .iter()
+            .find(|(name, _)| name == key)
+            .map(|(_, value)| value.as_str())
+    }
+
+    fn need(&self, key: &str) -> Result<&str, Failure> {
+        self.field(key)
+            .ok_or_else(|| Failure::Usage(format!("`{key}` is missing")))
+    }
+
+    fn is(&self, key: &str) -> bool {
+        self.field(key) == Some("true")
+    }
+
+    /// Do it on a node this process holds alone.
+    pub(crate) fn on(&self, node: &mut Node) -> Answer {
+        let mut config = node.config.clone();
+        let done = self.answer(node, &mut config)?;
+        if config != node.config {
+            node.config = config;
+            node.save_config()?;
+        }
+        Ok(done)
+    }
+
+    /// Do it on `node`, a change of configuration going into `config`, which
+    /// is not to be kept when this is refused.
+    pub(super) fn answer(&self, node: &Node, config: &mut Config) -> Answer {
+        let now = itsanas_discover::now_unix();
+        match self.what.as_str() {
+            "places" => {}
+            "places.save" => self.save_places(node, config)?,
+            "places.ask" => {
+                locating::ask::ask(node, self.need("device")?)?;
+            }
+            "name" => locating::name(node, self.need("device")?, self.need("name")?)?,
+            "devices" => return Ok(crate::devices::list(node)?.to_string()),
+            "withdraw" => {
+                return Ok(crate::devices::withdraw(node, self.need("device")?, now)?.to_string());
+            }
+            "holdings" => {
+                return Ok(crate::holdings::holdings(node, now)?.to_json().to_string());
+            }
+            "duplicates" => {
+                let found = crate::duplicates::duplicates(node)?;
+                return Ok(crate::duplicates::to_json(&found).to_string());
+            }
+            "files" => return crate::freeing::files(node),
+            "files.change" => return self.change_file(node),
+            "copies" => return Ok(copies_json(node, config)),
+            "copies.save" => return self.save_copies(node, config),
+            "peers" => return Ok(peers_json(config, "")),
+            "peers.change" => {
+                let address = self.need("address")?;
+                let said = match self.field("action") {
+                    Some("add") => crate::add_peer(config, address)?,
+                    Some("forget") => crate::forget_peer(config, address),
+                    _ => return Err(usage("the action is add or forget")),
+                };
+                return Ok(peers_json(config, &said));
+            }
+            "machine.save" => return self.save_machine(node, config),
+            "hosting.save" => return self.save_hosting(node, config),
+            "keep" => return self.save_keep(node, config),
+            _ => return self.deletion(node),
+        }
+        let mut shown = locating::list(node)?;
+        // As just chosen: the run that reads it starts in a moment.
+        shown["choice"] = config.locate.name().into();
+        shown["answer"] = config.answer_locate.into();
+        Ok(shown.to_string())
+    }
+
+    /// Everything is checked before anything is done: a refused form moves no
+    /// position.
+    fn save_places(&self, node: &Node, config: &mut Config) -> Result<(), Failure> {
+        let before = config.locate;
+        let mut next = config.clone();
+        if let Some(choice) = self.field("choice") {
+            next.locate = Locate::parse(choice)
+                .ok_or_else(|| usage("that is not one of the choices offered"))?;
+        }
+        if let Some(answer) = self.field("answer") {
+            next.answer_locate = answer == "on";
+            if next.answer_locate && next.locate == Locate::Off {
+                return Err(usage(locating::ask::CHOOSE_FIRST));
+            }
+        }
+        let point = match (self.field("lat"), self.field("lon")) {
+            (Some(lat), Some(lon)) => match (lat.parse(), lon.parse()) {
+                (Ok(lat), Ok(lon)) => Some((lat, lon)),
+                _ => return Err(usage("a latitude and a longitude, in degrees")),
+            },
+            _ => None,
+        };
+        if let Some((lat, lon)) = point {
+            locating::write(node, lat, lon)?;
+        } else if self.field("by") == Some("system") {
+            node.place_typed(None)?;
+        }
+        if self.field("choice").is_some() {
+            node.place_follows(before, next.locate)?;
+        }
+        *config = next;
+        Ok(())
+    }
+
+    /// Free a file of the synced folder here, keep it again, delete it
+    /// everywhere, bring back a version or rename it; then the list as it
+    /// now stands.
+    fn change_file(&self, node: &Node) -> Answer {
+        let path = self.need("path")?;
+        let parsed = |text: &str| {
+            serde_json::from_str::<Value>(text).map_err(|error| usage(&error.to_string()))
+        };
+        let mut versions = None;
+        let said = match self.need("action")? {
+            "keep" => crate::freeing::keep(node, path)?,
+            "everywhere" => crate::freeing::delete_everywhere(node, path)?,
+            // The versions of one file, newest first, beside the list: the page
+            // shows them under it, each with Bring back (§8 15).
+            "versions" => {
+                versions = Some(parsed(&crate::phone::versions_of(node, path)?)?);
+                String::new()
+            }
+            "restore" => {
+                crate::phone::bring_back(node, path, self.need("id")?)?;
+                format!("{path} is that version again, on every machine")
+            }
+            "rename" => {
+                let to = self.need("to")?;
+                crate::phone::rename(node, path, to)?;
+                format!("{path} is now {to}, on every machine")
+            }
+            "free" => crate::freeing::free(node, path)?,
+            _ => return Err(usage("no such action on a file")),
+        };
+        let mut listed = parsed(&crate::freeing::files(node)?)?;
+        listed["said"] = said.into();
+        if let Some(versions) = versions {
+            listed["versions"] = json!({ "path": path, "list": versions["versions"] });
+        }
+        Ok(listed.to_string())
+    }
+
+    fn save_copies(&self, node: &Node, config: &mut Config) -> Answer {
+        let wrong = || usage("that is not one of the choices offered");
+        let now = crate::placing::copies_chosen(node);
+        let mut next = now;
+        if let Some(word) = self.field("hosts") {
+            next.hosts = HostTier::parse(word).ok_or_else(wrong)?;
+        }
+        if let Some(word) = self.field("where") {
+            next.place = CopiesWhere::parse(word).ok_or_else(wrong)?;
+        }
+        if let Some(word) = self.field("declared") {
+            config.declared_availability = HostTier::parse_declared(word).ok_or_else(wrong)?;
+        }
+        if next != now {
+            copies::set(&node.store, &node.vault, next)?;
+        }
+        Ok(copies_json(node, config))
+    }
+
+    /// The switch and its settings, and the space offered, all or none.
+    fn save_hosting(&self, node: &Node, config: &mut Config) -> Answer {
+        let mut next = config.clone();
+        crate::setup::web::hosting::apply(&mut next, &self.form).map_err(Failure::Usage)?;
+        let mut warning = None;
+        if let Some(bytes) = self.gigabytes("pledgeGb")? {
+            earns(&next, bytes, next.keep_bytes, self.others(node))?;
+            warning = crate::space::pledge_into(node, &mut next, bytes, self.others(node))?;
+        }
+        *config = next;
+        let mut shown: Value = serde_json::from_str(&crate::setup::web::hosting::to_json(config))
+            .map_err(|error| usage(&error.to_string()))?;
+        shown["said"] = warning.into();
+        Ok(shown.to_string())
+    }
+
+    /// The folder kept in step (`folder`) and what a new version does
+    /// (`updates`); one not sent stays.
+    fn save_machine(&self, node: &Node, config: &mut Config) -> Answer {
+        let mut said = None;
+        if let Some(word) = self.field("updates") {
+            config.updates = itsanas_node::config::Updates::parse(word)
+                .ok_or_else(|| usage("that is not one of the choices offered"))?;
+        }
+        if let Some(path) = self.field("folder") {
+            let path = path.trim();
+            if path.is_empty() {
+                return Err(usage("Choose a folder first."));
+            }
+            said = Some(crate::files::folder_into(node, config, path.as_ref())?.1);
+        }
+        Ok(json!({ "said": said }).to_string())
+    }
+
+    /// How much of the account's files this machine keeps: `gb`, empty for
+    /// all of them.
+    fn save_keep(&self, node: &Node, config: &mut Config) -> Answer {
+        let keep = self.gigabytes("gb")?;
+        earns(config, config.pledge_bytes, keep, self.others(node))?;
+        config.keep_bytes = keep;
+        Ok(json!({ "keep": keep }).to_string())
+    }
+
+    /// A whole number of GB, in bytes; `None` when the field is empty or not
+    /// there.
+    fn gigabytes(&self, key: &str) -> Result<Option<u64>, Failure> {
+        match self.field(key).map(str::trim) {
+            None | Some("") => Ok(None),
+            Some(text) => text
+                .parse::<u64>()
+                .ok()
+                .and_then(|gb| gb.checked_mul(1 << 30))
+                .map(Some)
+                .ok_or_else(|| usage("Type a whole number of GB.")),
+        }
+    }
+
+    /// What the account's other machines pledge counts on a phone, which
+    /// earns on the whole account; a computer earns on its own pledge.
+    fn others(&self, node: &Node) -> u64 {
+        if self.is("phone") {
+            Node::others_pledged(&node.home)
+        } else {
+            0
+        }
+    }
+
+    /// The trash, its rules and the traces. `*.asks` says whether the person
+    /// must prove who they are first, which the page does before it goes on.
+    fn deletion(&self, node: &Node) -> Answer {
+        let shown = |said: String, page: &dyn Fn(&str) -> Answer| {
+            if self.is("said") {
+                Ok(said)
+            } else {
+                page(&said)
+            }
+        };
+        match self.what.as_str() {
+            "trash" => trash(node, ""),
+            "trash.restore" => {
+                for path in self.paths() {
+                    crate::phone::trash_restore_in(node, &path)?;
+                }
+                trash(node, "Restored on every machine of the account.")
+            }
+            "trash.asks" => Ok(
+                itsanas_store::deletion::rules_here(&node.store, &node.vault)?
+                    .ask_auth
+                    .to_string(),
+            ),
+            "trash.purge" => {
+                let named = if self.is("empty") {
+                    deleting::everything(node)?
+                } else {
+                    self.paths()
+                };
+                shown(deleting::purge(node, &named)?, &|said| trash(node, said))
+            }
+            "traces" => deleting::traces_json(node),
+            "traces.asks" => {
+                let keep = deleting::traces_from(self.need("keep")?)?;
+                Ok(deleting::traces_need_identity(node, keep)?.to_string())
+            }
+            "traces.set" => {
+                let keep = deleting::traces_from(self.need("keep")?)?;
+                shown(deleting::set_traces(node, keep)?, &|_| {
+                    deleting::traces_json(node)
+                })
+            }
+            "rules" => deleting::rules_json(node),
+            "rules.asks" => {
+                let (scope, rules) = self.rules()?;
+                Ok(deleting::needs_identity(node, scope, &rules)?.to_string())
+            }
+            "rules.set" => {
+                let (scope, rules) = self.rules()?;
+                shown(deleting::set_rules(node, scope, &rules)?, &|_| {
+                    deleting::rules_json(node)
+                })
+            }
+            _ => Err(usage("this version of ITSaNAS does not know that request")),
+        }
+    }
+
+    /// `paths`, one a line.
+    fn paths(&self) -> Vec<String> {
+        self.field("paths")
+            .unwrap_or_default()
+            .lines()
+            .filter(|path| !path.is_empty())
+            .map(str::to_owned)
+            .collect()
+    }
+
+    /// The scope and the rules a form of the Trash section says.
+    pub(crate) fn rules(&self) -> Result<(Scope, itsanas_store::deletion::Rules), Failure> {
+        let scope = match self.field("scope") {
+            Some("here") => Scope::Here,
+            Some("all") => Scope::All,
+            Some("follow") => Scope::Follow,
+            _ => return Err(usage("the scope is here, all or follow")),
+        };
+        let value = json!({
+            "mode": self.field("mode").unwrap_or("trash"),
+            "receive": self.field("receive").unwrap_or("protect"),
+            "days": self.field("days").and_then(|days| days.parse::<u64>().ok()),
+            "ask_auth": self.is("ask_auth"),
+            "confirm": self.is("confirm"),
+        });
+        Ok((scope, deleting::rules_from(&value)?))
+    }
+}
+
+/// Whether a pledge earns what is kept, said as the page says things: the
+/// command line's own sentence names a command.
+fn earns(config: &Config, pledge: u64, keep: Option<u64>, others: u64) -> Result<(), Failure> {
+    Node::check_split(config, pledge.saturating_add(others), keep).map_err(|refused| {
+        let gb = refused.needed.saturating_sub(others).div_ceil(1 << 30);
+        Failure::Usage(format!("{KEEPS_TOO_MUCH}\n{gb} GB"))
+    })
+}
+
+/// A whole line, so that the page translates it.
+const KEEPS_TOO_MUCH: &str = "This machine would keep more of your files than the space it \
+     offers to others earns. Keep fewer, or offer at least:";
+
+/// The trash and this machine's rules, for the page.
+fn trash(node: &Node, said: &str) -> Answer {
+    let hidden = crate::phone::purged_trash(node)?;
+    let mut answer = crate::phone::trash_rows(node, &hidden)?;
+    answer["said"] = said.into();
+    Ok(answer.to_string())
+}
+
+fn peers_json(config: &Config, said: &str) -> String {
+    json!({ "peers": config.peers, "said": said }).to_string()
+}
+
+fn copies_json(node: &Node, config: &Config) -> String {
+    let Copies { hosts, place } = crate::placing::copies_chosen(node);
+    let declared = config
+        .declared_availability
+        .map_or("off", |level| HostTier::AtLeast(level).name());
+    let choices: Vec<&str> = itsanas_placement::TIERS
+        .iter()
+        .map(|(_, word)| *word)
+        .collect();
+    json!({
+        "hosts": hosts.name(),
+        "where": place.name(),
+        "declared": declared,
+        "choices": choices,
+    })
+    .to_string()
+}

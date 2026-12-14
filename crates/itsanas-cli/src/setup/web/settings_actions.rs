@@ -3,16 +3,15 @@
 
 use super::{
     super::ServiceControl,
-    Context,
+    Context, asked,
     features::Features,
     hosting,
     http::{Request, Response},
-    json::{self, array, field, object, quote},
-    node_call, ok_json,
+    json::{self, field, object, quote},
+    ok_json,
 };
-use crate::{failure::Failure, node::Node};
-use itsanas_placement::{CopiesWhere, HostTier, TIERS};
-use itsanas_store::copies::{self, Copies};
+use crate::{desk::Ask, node::Node};
+use itsanas_placement::{CopiesWhere, HostTier};
 
 /// What a shell without [`Features::phone_folders`] is told it lacks.
 const FOLDERS: &str = "folder sent by itself";
@@ -86,56 +85,21 @@ pub(super) fn host_setting(ctx: &Context, request: &Request) -> Response {
 pub(super) fn files_change(ctx: &Context, request: &Request) -> Response {
     const ACTIONS: &str = "the action is free, keep, everywhere, versions, restore or rename";
     let form = json::parse_form(&request.body).unwrap_or_default();
-    let (Some(action), Some(path)) = (field(&form, "action"), field(&form, "path")) else {
+    let (Some(action), Some(_)) = (field(&form, "action"), field(&form, "path")) else {
         return Response::refuse(400, &format!("{ACTIONS}, with a path"));
     };
-    let id = field(&form, "id").map(str::to_owned);
-    let to = field(&form, "to").map(str::to_owned);
+    let missing = |key| field(&form, key).is_none_or(str::is_empty);
     match action {
-        "restore" if id.as_deref().is_none_or(str::is_empty) => {
+        "restore" if missing("id") => {
             return Response::refuse(400, "restore needs id");
         }
-        "rename" if to.as_deref().is_none_or(str::is_empty) => {
+        "rename" if missing("to") => {
             return Response::refuse(400, "rename needs to");
         }
         "free" | "keep" | "everywhere" | "versions" | "restore" | "rename" => {}
         _ => return Response::refuse(400, ACTIONS),
     }
-    node_call(ctx, |node| {
-        let mut versions = None;
-        let said = match action {
-            "keep" => crate::freeing::keep(node, path)?,
-            "everywhere" => crate::freeing::delete_everywhere(node, path)?,
-            // The versions of one file, newest first, beside the list: the page
-            // shows them under it, each with Bring back (§8 15).
-            "versions" => {
-                versions = Some(
-                    serde_json::from_str::<serde_json::Value>(&crate::phone::versions_of(
-                        node, path,
-                    )?)
-                    .map_err(|error| Failure::Usage(error.to_string()))?,
-                );
-                String::new()
-            }
-            "restore" => {
-                crate::phone::bring_back(node, path, id.as_deref().unwrap_or_default())?;
-                format!("{path} is that version again, on every machine")
-            }
-            "rename" => {
-                let to = to.clone().unwrap_or_default();
-                crate::phone::rename(node, path, &to)?;
-                format!("{path} is now {to}, on every machine")
-            }
-            _ => crate::freeing::free(node, path)?,
-        };
-        let mut listed: serde_json::Value = serde_json::from_str(&crate::freeing::files(node)?)
-            .map_err(|error| Failure::Usage(error.to_string()))?;
-        listed["said"] = serde_json::Value::String(said);
-        if let Some(versions) = versions {
-            listed["versions"] = serde_json::json!({ "path": path, "list": versions["versions"] });
-        }
-        Ok(listed.to_string())
-    })
+    asked(ctx, &Ask::of_form("files.change", form))
 }
 
 /// Whether this account's background service starts at login, and the switch.
@@ -181,7 +145,7 @@ pub(super) fn autostart_json(service: &dyn ServiceControl, said: &str) -> String
 }
 
 pub(super) fn peers_list(ctx: &Context) -> Response {
-    node_call(ctx, |node| Ok(peers_json(node, "")))
+    asked(ctx, &Ask::new("peers", &[]))
 }
 
 /// Add or forget a typed address: what `itsanas peer add` and `peer remove` do.
@@ -190,31 +154,12 @@ pub(super) fn peers_change(ctx: &Context, request: &Request) -> Response {
         Ok(form) => form,
         Err(why) => return Response::refuse(400, &why),
     };
-    let (Some(action), Some(address)) = (field(&form, "action"), field(&form, "address")) else {
+    if field(&form, "action").is_none() || field(&form, "address").is_none() {
         return Response::refuse(400, "an action (add or forget) and an address are needed");
-    };
-    node_call(ctx, |node| {
-        let said = match action {
-            "add" => crate::add_peer(node, address)?,
-            "forget" => crate::forget_peer(node, address)?,
-            _ => return Err(Failure::Usage("the action is add or forget".to_owned())),
-        };
-        Ok(peers_json(node, &said))
-    })
+    }
+    asked(ctx, &Ask::of_form("peers.change", form))
 }
 
-pub(super) fn peers_json(node: &Node, said: &str) -> String {
-    object(&[
-        (
-            "peers",
-            array(node.config.peers.iter().map(|peer| quote(peer))),
-        ),
-        ("said", quote(said)),
-    ])
-}
-
-/// Pause, resume, sync now, interval: the control file, through the same
-/// function the commands use, so the page says the commands' words.
 /// The switch and its settings, read from the file: asking must not disturb a
 /// loop that is running.
 pub(super) fn hosting_values(ctx: &Context) -> Response {
@@ -227,26 +172,47 @@ pub(super) fn hosting_values(ctx: &Context) -> Response {
     }
 }
 
-/// Save them on the open node, so the next look of the policy reads them.
+/// Save them, and the space offered with them (`pledgeGb`, in GB; empty or
+/// not sent, it stays).
 pub(super) fn hosting_save(ctx: &Context, request: &Request) -> Response {
     if let Some(refusal) = Features::refuse(ctx.backends.features.hosting, "hosting") {
         return refusal;
     }
-    let form = match json::parse_form(&request.body) {
+    save_setting(ctx, request, "hosting.save")
+}
+
+/// The folder kept in step, and what a new version does.
+pub(super) fn machine_save(ctx: &Context, request: &Request) -> Response {
+    if let Some(refusal) = Features::refuse(ctx.backends.features.advanced, "setting of a computer")
+    {
+        return refusal;
+    }
+    save_setting(ctx, request, "machine.save")
+}
+
+/// How much of the account's files this machine keeps: `gb`, empty for all.
+pub(super) fn keep_save(ctx: &Context, request: &Request) -> Response {
+    save_setting(ctx, request, "keep")
+}
+
+fn save_setting(ctx: &Context, request: &Request, what: &str) -> Response {
+    let mut form = match json::parse_form(&request.body) {
         Ok(form) => form,
         Err(why) => return Response::refuse(400, &why),
     };
-    node_call(ctx, |node| {
-        hosting::apply(&mut node.config, &form).map_err(Failure::Usage)?;
-        node.save_config()?;
-        Ok(hosting::to_json(&node.config))
-    })
+    // A phone earns on what the whole account offers.
+    form.retain(|(key, _)| key != "phone");
+    form.push((
+        "phone".to_owned(),
+        (!ctx.backends.features.advanced).to_string(),
+    ));
+    asked(ctx, &Ask::of_form(what, form))
 }
 
 /// How available the hosts of this account's copies must be and where, and
 /// what this machine says it keeps, with the choices offered: read from the file, so asking disturbs no running loop.
 pub(super) fn copies_values(ctx: &Context) -> Response {
-    node_call(ctx, |node| Ok(copies_json(node)))
+    asked(ctx, &Ask::new("copies", &[]))
 }
 
 /// `hosts`, a level's word (`cheapest`, `90` … `best`), and `where`, a place's
@@ -272,40 +238,11 @@ pub(super) fn copies_save(ctx: &Context, request: &Request) -> Response {
     {
         return refusal;
     }
-    node_call(ctx, |node| {
-        let now = crate::placing::copies_chosen(node);
-        let next = Copies {
-            hosts: hosts.flatten().unwrap_or(now.hosts),
-            place: place.flatten().unwrap_or(now.place),
-        };
-        if next != now {
-            copies::set(&node.store, &node.vault, next)?;
-        }
-        if let Some(declared) = declared.flatten() {
-            node.config.declared_availability = declared;
-            node.save_config()?;
-        }
-        Ok(copies_json(node))
-    })
+    asked(ctx, &Ask::of_form("copies.save", form))
 }
 
-fn copies_json(node: &Node) -> String {
-    let copies = crate::placing::copies_chosen(node);
-    object(&[
-        ("hosts", quote(copies.hosts.name())),
-        ("where", quote(copies.place.name())),
-        (
-            "declared",
-            quote(
-                node.config
-                    .declared_availability
-                    .map_or("off", |level| HostTier::AtLeast(level).name()),
-            ),
-        ),
-        ("choices", array(TIERS.iter().map(|(_, word)| quote(word)))),
-    ])
-}
-
+/// Pause, resume, sync now, interval: the control file, through the same
+/// function the commands use, so the page says the commands' words.
 pub(super) fn steer(ctx: &Context, request: &Request) -> Response {
     let form = match json::parse_form(&request.body) {
         Ok(form) => form,

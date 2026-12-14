@@ -48,6 +48,16 @@ pub(crate) enum DeviceCommand {
         /// The device to withdraw.
         device: String,
     },
+    /// Call a machine of the account something: `device name ab12 NAS`. Every
+    /// machine then shows that name. With no name, the one it has is taken
+    /// back.
+    Name {
+        /// Its id, the start of it, or the name it has.
+        device: String,
+        /// What to call it, 32 characters at most.
+        #[arg(default_value = "")]
+        name: String,
+    },
 }
 
 /// What `itsanas backup` does.

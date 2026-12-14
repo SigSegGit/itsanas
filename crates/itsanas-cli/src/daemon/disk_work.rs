@@ -13,12 +13,12 @@ pub(super) fn lifecycle_request(node: &Node, shutdown: &AtomicBool) {
     match crate::lifecycle::take(&node.home) {
         Some(crate::lifecycle::Request::Stop) => {
             eprintln!("itsanas: asked to stop; stopping");
-            shutdown.store(true, Ordering::SeqCst);
+            super::shutdown::stop(shutdown);
         }
         Some(crate::lifecycle::Request::Restart) => {
             eprintln!("itsanas: asked to restart on the program now installed; restarting");
             RESTART_ASKED.store(true, Ordering::SeqCst);
-            shutdown.store(true, Ordering::SeqCst);
+            super::shutdown::stop(shutdown);
         }
         None => {}
     }

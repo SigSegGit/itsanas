@@ -14,6 +14,9 @@ use crate::{
 };
 
 pub(crate) fn device(home: &Path, what: &DeviceCommand) -> Result<()> {
+    if let DeviceCommand::Name { device, name } = what {
+        return call(home, device, name);
+    }
     let node = open(home)?;
     let mine = node.store.device_id();
 
@@ -47,6 +50,7 @@ pub(crate) fn device(home: &Path, what: &DeviceCommand) -> Result<()> {
         coordinator::devices(&node, node.store.owner())?
     };
 
+    let names = node.machine_names()?;
     match what {
         DeviceCommand::List => {
             if listed.is_empty() {
@@ -56,7 +60,10 @@ pub(crate) fn device(home: &Path, what: &DeviceCommand) -> Result<()> {
             match &enrolled {
                 Some(list) => {
                     for entry in by_silence(list) {
-                        println!("{}", describe_enrolled(entry, entry.device == mine));
+                        let name = names
+                            .get(&entry.device)
+                            .map_or_else(String::new, |name| format!("{name}  "));
+                        println!("{name}{}", describe_enrolled(entry, entry.device == mine));
                     }
                     // The coordinator stops at this many. Saying so is the
                     // difference between "the machine is not enrolled" and
@@ -83,7 +90,21 @@ pub(crate) fn device(home: &Path, what: &DeviceCommand) -> Result<()> {
         }
 
         DeviceCommand::Forget { device } => withdraw(&node, resolve_device(device, &listed)?),
+        DeviceCommand::Name { device, name } => call(home, device, name),
     }
+}
+
+/// `itsanas device name`: the running daemon does it, or this process where
+/// none runs.
+fn call(home: &Path, device: &str, name: &str) -> Result<()> {
+    let wanted = crate::desk::Ask::new("name", &[("device", device), ("name", name)]);
+    let done = match crate::desk::ask(home, &wanted) {
+        Some(done) => done,
+        None => wanted.on(&mut open(home)?),
+    };
+    done.map_err(|why| CliError::Usage(why.message()))?;
+    println!("Done. Your other machines show it once they have synced.");
+    Ok(())
 }
 
 /// `itsanas device forget`, once the device is known.

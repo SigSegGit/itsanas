@@ -364,3 +364,4 @@ fn red_team_one_wrong_date_does_not_freeze_the_position() {
 }
 
 mod asking;
+mod naming;

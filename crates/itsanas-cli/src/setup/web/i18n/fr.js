@@ -119,14 +119,13 @@ window.I18N = {
     'Check for changes': 'Vérifier les changements',
     'automatically': 'automatiquement',
     'Save': 'Enregistrer',
-    'Changing these restarts ITSaNAS (a few seconds).': 'Les modifier redémarre ITSaNAS (quelques secondes).',
+    'Saving the coordinator or an invitation restarts ITSaNAS (a few seconds).': 'Enregistrer l’adresse du coordinateur ou une invitation redémarre ITSaNAS (quelques secondes).',
     'Space offered to others, in GB': 'Espace offert aux autres, en Go',
     'Open': 'Ouvrir',
     'install it by itself': 'l’installer toute seule',
     'tell me': 'me prévenir',
     'never look': 'ne jamais vérifier',
     'Invitation code, if the coordinator asks for one': 'Code d’invitation, si le coordinateur en demande un',
-    'Apply': 'Appliquer',
     'Sign out': 'Se déconnecter',
     'Stops ITSaNAS on this machine and forgets its passphrase. Your files and keys stay on this disk.':
       'Arrête ITSaNAS sur cette machine et oublie sa phrase de passe. Vos fichiers et vos clés restent sur ce disque.',
@@ -238,8 +237,11 @@ window.I18N = {
       'L’écrire',
     'The program only, for every system (Windows, Mac, Linux), and no account: its first start on the drive sets one up or signs in. To carry this account with its files, use “Copy this account to a USB key”.':
       'Le programme seul, pour tous les systèmes (Windows, Mac, Linux), sans compte : son premier lancement sur le disque en crée un ou s’y connecte. Pour emporter ce compte avec ses fichiers, utilisez « Copier ce compte sur une clé USB ».',
-    'Press Apply to use it (ITSaNAS restarts).':
-      'Appuyez sur Appliquer pour l’utiliser (ITSaNAS redémarre).',
+    'Press Save to use it.': 'Appuyez sur Enregistrer pour l’utiliser.',
+    'This machine would keep more of your files than the space it offers to others earns. Keep fewer, or offer at least:': 'Cette machine garderait plus de vos fichiers que l’espace offert aux autres ne le permet. Gardez-en moins, ou offrez au moins :',
+    'ITSaNAS is starting on this machine and checks its data first: try again in a minute': 'ITSaNAS démarre sur cette machine et vérifie d’abord ses données : réessayez dans une minute',
+    'ITSaNAS is still doing it: look again in a moment': 'ITSaNAS y travaille encore : regardez à nouveau dans un instant',
+    'ITSaNAS is busy on this machine: try again in a moment': 'ITSaNAS est occupé sur cette machine : réessayez dans un instant',
     'Working, do not close this page…':
       'En cours, ne fermez pas cette page…',
     'the default place, next to the data of this machine':
@@ -454,7 +456,7 @@ window.I18N = {
     'Days before a file is really deleted': 'Jours avant qu’un fichier soit vraiment supprimé',
     'Show the trash': 'Afficher la corbeille',
     'Files on this machine': 'Fichiers sur cette machine',
-    'A file freed here leaves this machine\'s folder and stays in the account, on its other machines. Keep it here to bring it back. Only a file already synced can be freed. Opening this list pauses ITSaNAS on this machine for a moment.': 'Un fichier libéré quitte le dossier de cette machine et reste dans le compte, sur ses autres machines. « Garder ici » le ramène. Seul un fichier déjà synchronisé peut être libéré. Ouvrir cette liste met ITSaNAS en pause un instant sur cette machine.',
+    'A file freed here leaves this machine\'s folder and stays in the account, on its other machines. Keep it here to bring it back. Only a file already synced can be freed.': 'Un fichier libéré quitte le dossier de cette machine et reste dans le compte, sur ses autres machines. « Garder ici » le ramène. Seul un fichier déjà synchronisé peut être libéré.',
     'Show the files': 'Afficher les fichiers',
     'Only the files whose name holds': 'Seulement les fichiers dont le nom contient',
     'freed here': 'libéré ici',
@@ -479,15 +481,15 @@ window.I18N = {
     'Deleted from every machine on the next round.': 'Supprimé de toutes les machines au prochain tour.',
     'Devices of this account:': 'Appareils de ce compte :',
     'withdraw one you no longer use, then try again.': 'retirez-en un que vous n’utilisez plus, puis réessayez.',
-    'The machines that belong to this account. Withdrawing one frees its place for another. Opening this list pauses ITSaNAS on this machine for a moment.':
-      'Les machines de ce compte. En retirer une libère sa place pour une autre. Ouvrir cette liste met ITSaNAS en pause un instant sur cette machine.',
+    'The machines that belong to this account. Disconnecting one frees its place for another.':
+      'Les machines de ce compte. En déconnecter une libère sa place pour une autre.',
     'Show the devices': 'Afficher les appareils',
-    'Withdraw': 'Retirer',
+    'Disconnect': 'Déconnecter',
     'this machine': 'cette machine',
     'Only some of the devices could be listed: those heard from lately.':
       'Seuls certains appareils ont pu être listés : ceux entendus récemment.',
-    'Withdraw this device? Nothing will dial it again. To use it again it must be set up afresh.':
-      'Retirer cet appareil ? Plus rien ne le contactera. Pour le réutiliser, il faudra le configurer de nouveau.',
+    'Disconnect this machine from the account? It stops syncing with the others for good, and keeps the files already on it. To use it again it must be set up afresh.':
+      'Déconnecter cette machine du compte ? Elle cesse définitivement de se synchroniser avec les autres et garde les fichiers déjà présents sur elle. Pour la réutiliser, il faudra la configurer de nouveau.',
     'Withdrawn. Nothing will dial it again and its slot is free. The withdrawal is final for that device: to use it again, log out on it and log in afresh. Someone who has that device and its passphrase can still read the account.':
       'Retiré. Plus rien ne le contactera et sa place est libre. Le retrait est définitif pour cet appareil : pour le réutiliser, déconnectez-le et reconnectez-le à neuf. Qui possède cet appareil et sa phrase de passe peut encore lire le compte.',
     'Machines to sync with': 'Machines avec lesquelles synchroniser',
@@ -697,6 +699,12 @@ window.I18N = {
     'within {distance}': 'à {distance} près',
     'dated in the future: a clock is wrong': 'datée du futur : une horloge est fausse',
     'last heard from {when}': 'dernier contact {when}',
+    'just now': 'à l’instant',
+    'Position: {what}': 'Position : {what}',
+    'Give it a name': 'Lui donner un nom',
+    'Name of this machine': 'Nom de cette machine',
+    'PC, Phone, NAS…': 'PC, Téléphone, NAS…',
+    'Saved. Your other machines show it once they have synced.': 'Enregistré. Vos autres machines l’affichent dès qu’elles se sont synchronisées.',
     'This system tells ITSaNAS no position: write one yourself.': 'Ce système ne donne pas de position à ITSaNAS : écrivez-en une vous-même.',
     'Windows gives no position: turn on location for desktop apps in Settings, Privacy & security, Location.': 'Windows ne donne pas de position : activez la localisation pour les applications de bureau dans Paramètres, Confidentialité et sécurité, Localisation.',
     'Copies of your files': 'Les copies de vos fichiers',

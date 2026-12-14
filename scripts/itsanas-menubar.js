@@ -129,7 +129,7 @@ function lowDiskOf(brief) {
 function unseenOf(brief) {
     var parts = String(brief || '').trim().split(/\s+/);
     if (parts.length >= 4 && parts[0] === 'unseen' && /^\d+$/.test(parts[2])) {
-        return [parseInt(parts[2], 10), parts[3]];
+        return [parseInt(parts[2], 10), parts.slice(3).join(' ')];
     }
     return null;
 }

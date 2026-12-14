@@ -36,8 +36,8 @@
     },
     "a kept file follows its edits": {
       "file": "crates/itsanas-node/src/keeping.rs",
-      "live": "let wanted = itsanas_store::chunks_for_all(store, vault, &chosen.kept)?;",
-      "dead": "let absent: BTreeSet<String> = chosen.to_fetch.iter().cloned().collect();\n    let wanted = itsanas_store::chunks_for_all(store, vault, &absent)?;"
+      "live": "let mut wanted = itsanas_store::chunks_for_all(store, vault, &chosen.kept)?;",
+      "dead": "let absent: BTreeSet<String> = chosen.to_fetch.iter().cloned().collect();\n    let mut wanted = itsanas_store::chunks_for_all(store, vault, &absent)?;"
     },
     "a file let go is not called deleted": {
       "file": "crates/itsanas-folder/src/lib.rs",

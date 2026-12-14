@@ -750,3 +750,27 @@ fn the_ask_button_asks_another_machine_and_the_list_says_it_waits() {
     assert_eq!(on["answer"], true);
     assert_eq!(page.api("POST", "/api/places", "answer=maybe").status, 400);
 }
+
+/// A name typed in Settings is on the machine's card at once, and a machine
+/// that is not of the account is named nothing. Sabotage: leave the name out
+/// of the list.
+#[test]
+fn a_machine_is_named_from_the_page() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let home = dir.path().join("node");
+    let (node, _) = itsanas_node::Node::create(&home, PASSPHRASE, "camille").expect("create");
+    let mine = node.store.device_id().to_string();
+    let heard = Heard::default();
+    let page = phone_page(&home, dir.path(), node, &heard);
+    let said = page.api(
+        "POST",
+        "/api/names",
+        &format!("device={mine}&name=PC+du+salon"),
+    );
+    assert_eq!(said.status, 200, "{}", said.body);
+    let shown: serde_json::Value = serde_json::from_str(&said.body).expect("JSON");
+    assert_eq!(shown["machines"][0]["name"], "PC du salon");
+    let stray = format!("device={}&name=X", "ab".repeat(32));
+    assert_eq!(page.api("POST", "/api/names", &stray).status, 409);
+    assert_eq!(page.api("POST", "/api/names", "device=1").status, 400);
+}

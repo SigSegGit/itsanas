@@ -32,7 +32,7 @@ row was short by 19, and the coordinator row by 17. The counts live in one place
 now, and `scripts/check-counts.py` reads that place back against the source on
 every push.
 
-**2040 test functions, 22 of them `#[ignore]`d into the slow job, and 851 of
+**2056 test functions, 22 of them `#[ignore]`d into the slow job, and 864 of
 them red-team tests that pass when an attack fails.**
 
 **Nothing here should hold data you care about yet**, but the reason has
@@ -1872,7 +1872,7 @@ open, each with the scenario that hurts:
   clock passes the held value -- i.e. until NTP comes back.
 - ✅ **Bounded 2026-11-25 by the signed roster** (`red_team_ids_a_refusal_names_are_checked_against_the_signed_roster`): an id the machine's roster knows withdrawn is not offered, and one it holds no claim for is shown as named by the coordinator alone. A machine whose roster is still empty cannot check, and says so beside each id. Was: **Android's cap-named ids live in process memory and come from the
   coordinator's text** (`coordinator::cap_named`). A hostile coordinator can
-  name arbitrary ids and the app offers Withdraw buttons for them; withdrawing
+  name arbitrary ids and the app offers Disconnect buttons for them; withdrawing
   still needs the account's signature, so the harm is a person withdrawing a
   device they did not mean to, on a coordinator's word.
 
@@ -2392,7 +2392,7 @@ account to dial.
 - **The Android app withdraws a device** (2026-10-01, HANDOVER §8 2e), so an
   account whose machines are all phones is not stuck at the bound. Settings,
   "This account's devices": the coordinator's list with this phone marked, a
-  Withdraw button beside every other device, and a confirmation that says
+  Disconnect button beside every other device, and a confirmation that says
   the consequence (final for that device, its slot freed, what it already
   holds not erased). Joining at the bound opens that screen on the devices
   the refusal named instead of naming `itsanas device forget`. Same core as
