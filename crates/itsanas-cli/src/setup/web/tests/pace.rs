@@ -81,8 +81,8 @@ fn the_pace_slider_posts_seconds_and_hides_thirty_seconds_and_live_without_app_m
     assert_eq!(pace(&page)["at"], "live");
 }
 
-/// A phone has the slider and is told the step, so a pace under fifteen
-/// minutes starts its foreground service; an iPhone has no background to pace.
+/// A phone has the slider and is told the step, so that its open app keeps the
+/// new pace at once; an iPhone has no background to pace.
 #[test]
 fn a_phone_is_told_the_pace_and_an_iphone_has_none() {
     let dir = tempfile::tempdir().expect("tempdir");

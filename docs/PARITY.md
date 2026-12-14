@@ -39,6 +39,7 @@ the fingerprint); until the app does, `docs/HANDOVER.md` §8 says where it stand
 | Welcome · `/api/state` · `/api/plan` · `/api/run` · `/api/quit` | ✅ | ✅ | ✅ | ✅ |
 | A promise to others broken, at the top of Settings with what to do (lower the pledge to what fits), and notified when it starts and every 12 hours (the tray icon; on a phone, a notification of its own) | ✅ | ✅ | ✅ | ✅ |
 | A machine of the account unheard for over 30 hours (`SILENT_AFTER`): named in `itsanas status`, "its files since then are not backed up here", and the tray orange (`unseen`) | ✅ | ✅ | ✅ | ⬜ the phone draws no tray and says nothing of it yet; it is to read the same `SILENT_AFTER` |
+| Work with the app closed: what the system must allow, one row at a time, and how often it ran (`upkeep` on `/api/host`) | ⬜ a computer runs its daemon | ⬜ a computer runs its daemon | ⬜ a computer runs its daemon | ✅ |
 | Your account · `/api/name` · `/api/suggest` (existing account first, a positive check before a new one) | ✅ | ✅ | ✅ | ✅ |
 | The space slider in Settings · `/api/space-default` | ⬜ a computer types the space | ⬜ a computer types the space | ⬜ a computer types the space | ✅ |
 | Your folder and your space · `/api/free` | ✅ | ✅ | ✅ | ⬜ a phone picks its folder in the app, under Files |
@@ -72,7 +73,7 @@ the fingerprint); until the app does, `docs/HANDOVER.md` §8 says where it stand
 | Capability | Windows | macOS | Linux | Android |
 |---|---|---|---|---|
 | `feature:folder` | ✅ | ✅ | ✅ | ⬜ a phone picks its folder in the app, under Files |
-| `feature:background_choice` | ✅ | ✅ | ✅ | ⬜ the app's sync service always runs; there is no logon to choose at |
+| `feature:background_choice` | ✅ | ✅ | ✅ | ⬜ the app works by itself once it is set up; there is no logon to choose at |
 | `feature:advanced` | ✅ | ✅ | ✅ | ⬜ a phone is built for one network and updates through the app, not the node |
 | `feature:sync_controls` | ✅ | ✅ | ✅ | ⬜ a phone syncs on the policy's schedule |
 | `feature:pace` | ✅ | ✅ | ✅ | ✅ |

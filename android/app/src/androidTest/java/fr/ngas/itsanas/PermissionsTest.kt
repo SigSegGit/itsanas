@@ -49,6 +49,9 @@ class PermissionsTest {
         Flows.openSettings(compose)
         E2e.reveal("st-g-machine")
         E2e.waitFor("refused notifications are not said") { E2e.visible("#st-permission-notify") }
+        E2e.waitFor("the phone does not say what its background needs") {
+            E2e.visible("#st-upkeep-go") && E2e.textOf("#st-upkeep-next").startsWith("No folder of this phone")
+        }
         E2e.reveal("st-g-places")
         E2e.waitFor("the page does not list this phone") { places().contains("no position") }
         assertFalse("a permission is said to be missing that nothing asks for yet", E2e.visible("#st-permission-place"))
@@ -132,7 +135,7 @@ class PermissionsTest {
     }
 
     /** What a round says: this account has one machine, so it names that, each time. */
-    private fun round() = runCatching { Native.sync(false) }.fold({ it }, { it.message })
+    private fun round() = runCatching { Native.sync(false, 0) }.fold({ it }, { it.message })
 
     /** The system's permission dialog has the window. */
     private fun asking() = E2e.shell("dumpsys window displays").lineSequence()

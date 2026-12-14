@@ -375,7 +375,7 @@ There are two things here and they are not the same thing.
 
 **The app.** Kotlin and Compose over the same Rust core, through a JNI boundary
 in `crates/itsanas-android`. It restores an account from its twenty-four words,
-adds a machine, runs sync rounds in a foreground service, lists the account and
+adds a machine, syncs with the app closed, lists the account and
 opens a file. Build it in one command:
 
 ```sh

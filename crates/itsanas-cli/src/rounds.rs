@@ -114,6 +114,8 @@ pub struct RoundTotals {
     pub released: usize,
     pub freed: u64,
     pub unreachable: Vec<String>,
+    /// The time given ran out with machines still to meet.
+    pub cut: bool,
 }
 
 /// Run one round against each machine of `targets`; one that fails is
@@ -127,9 +129,27 @@ pub fn run_round(
     targets: &[(String, Option<DeviceId>)],
     scope: itsanas_net::session::Scope,
 ) -> RoundTotals {
+    run_round_within(node, targets, scope, None)
+}
+
+/// [`run_round`] that begins with no other machine once `limit` has gone by: a
+/// phone's system ends a background job at ten minutes, in the middle of
+/// whatever it does. A session begun has its own bound
+/// ([`itsanas_net::transport::PEER_SESSION_BUDGET`]).
+pub fn run_round_within(
+    node: &Node,
+    targets: &[(String, Option<DeviceId>)],
+    scope: itsanas_net::session::Scope,
+    limit: Option<std::time::Duration>,
+) -> RoundTotals {
+    let began = std::time::Instant::now();
     let mut totals = RoundTotals::default();
     let mut met = BTreeSet::new();
     for (target, pinned) in targets {
+        if limit.is_some_and(|limit| began.elapsed() >= limit) {
+            totals.cut = true;
+            break;
+        }
         if pinned.is_some_and(|device| met.contains(&device)) {
             continue;
         }
@@ -186,8 +206,14 @@ mod tests {
                     (at.to_string(), Some(pi_device)),
                     (format!("localhost:{}", at.port()), Some(pi_device)),
                 ];
-                run_round(&phone, &twice, itsanas_net::session::Scope::Everything)
+                let all = itsanas_net::session::Scope::Everything;
+                let out_of_time =
+                    run_round_within(&phone, &twice, all, Some(std::time::Duration::ZERO));
+                assert!(out_of_time.cut, "a round out of time went on dialling");
+                assert_eq!(out_of_time.reached, 0);
+                run_round(&phone, &twice, all)
             });
+            assert!(!totals.cut);
             assert_eq!(
                 totals.reached, 1,
                 "a machine listed at two addresses got a round at each: a phone's sync pushes and pulls twice for one machine ({totals:?})"

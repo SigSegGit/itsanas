@@ -171,12 +171,10 @@ reporting.
 nothing — Play asks for a URL, not an argument. The text is
 `docs/legal/PRIVACY.md`; it has to be hosted at a URL.
 
-**Foreground service justification.** `SyncService` is declared
-`android:foregroundServiceType="dataSync"` and holds
-`FOREGROUND_SERVICE_DATA_SYNC`. The justification is the honest one: the
-application's entire purpose is keeping a folder in step with the member's own
-machines, which cannot be done from a job that the system may defer for hours.
-Google scrutinises `dataSync` specifically; expect to answer.
+**Foreground service.** None: the background is jobs of the system and an alarm
+(DESIGN, "A phone with its app closed"). `FOREGROUND_SERVICE` is in the merged
+manifest because WorkManager declares it; no service of this app uses it, so
+Play has no type to ask about.
 
 **Location.** The app asks for the approximate and the precise position, only
 when the person turns on Settings → Where my machines are, so that their other

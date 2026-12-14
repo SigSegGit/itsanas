@@ -183,7 +183,7 @@ fn red_team_a_route_behind_a_missing_feature_refuses_whatever_the_page_hides() {
     // A computer has no fingerprint to set; a phone does, and is told.
     let phone = page.api("POST", "/api/host", "name=biometric&value=on");
     assert_eq!(phone.status, 200, "{}", phone.body);
-    let battery = page.api("POST", "/api/host", "name=battery&value=on");
+    let battery = page.api("POST", "/api/host", "name=upkeep&value=battery");
     assert_eq!(
         battery.status, 200,
         "a phone could not ask to work in the background without battery limits: {}",
@@ -208,7 +208,7 @@ fn red_team_a_route_behind_a_missing_feature_refuses_whatever_the_page_hides() {
         "a computer was told to set a fingerprint it does not have: {}",
         desktop.body
     );
-    let unlimited = other.api("POST", "/api/host", "name=battery&value=on");
+    let unlimited = other.api("POST", "/api/host", "name=upkeep&value=battery");
     assert_eq!(
         unlimited.status, 403,
         "a computer was told to lift battery limits it does not have: {}",
@@ -460,4 +460,45 @@ fn red_team_a_computer_checks_for_updates_and_an_iphone_does_not() {
         403,
         "an iPhone, installed by whoever signs it, offered an update it cannot install"
     );
+}
+
+/// Every row of `Upkeep.kt` reaches the page as it is, and each button goes
+/// back to the phone with the row's own name and no other; an iPhone has none
+/// of it. Sabotage: pass on whatever row the page sends.
+#[test]
+fn a_phone_opens_only_the_settings_its_background_needs() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let home = dir.path().join("node");
+    crate::test_fixtures::fake_node(&home, "alice", None);
+    let told = Arc::new(Told::default());
+    let host = Arc::clone(&told);
+    let phone = Page::start_with(&home, dir.path(), Mode::Settings, &Seen::default(), |b| {
+        b.features = Features::PHONE;
+        b.phone = true;
+        b.host = host;
+    });
+    for (body, status) in [
+        ("name=upkeep&value=autostart", 200),
+        ("name=upkeep-done&value=recents", 200),
+        ("name=upkeep&value=com.other.app", 400),
+        ("name=upkeep-done", 400),
+    ] {
+        let reply = phone.api("POST", "/api/host", body);
+        assert_eq!(reply.status, status, "{body}: {}", reply.body);
+    }
+    assert_eq!(
+        told.0.lock().expect("lock").as_slice(),
+        [
+            ("upkeep".to_owned(), "autostart".to_owned()),
+            ("upkeep-done".to_owned(), "recents".to_owned()),
+        ],
+        "the phone heard another row than the one pressed"
+    );
+    drop(phone);
+    let iphone = Page::start_with(&home, dir.path(), Mode::Settings, &Seen::default(), |b| {
+        b.features = Features::IPHONE;
+        b.phone = true;
+    });
+    let refused = iphone.api("POST", "/api/host", "name=upkeep&value=battery");
+    assert_eq!(refused.status, 403, "{}", refused.body);
 }

@@ -212,7 +212,7 @@
         <div class="field" data-feature="pace">
           <label for="st-pace-slider">Check for changes</label>
           <div class="row slider"><input id="st-pace-slider" type="range" min="0" max="12" step="1" aria-describedby="st-pace-help"><output id="st-pace-value" for="st-pace-slider"></output></div>
-          <p class="help" id="st-pace-help">Below 15 min a phone keeps a notification, and Android stops it after about 6 hours a day. On mobile data the background checks once a day; on a low battery, every 2 hours at most.</p>
+          <p class="help" id="st-pace-help">Below 15 min, a phone keeps this pace only while the app is open: closed, Android lets it check every 15 min or so. On mobile data the background checks once a day; on a low battery, every 2 hours at most.</p>
           <div class="controls"><button type="button" id="st-pace-save">Save</button></div>
         </div>
       </section>
@@ -233,11 +233,16 @@
           <label class="choice"><input type="checkbox" id="st-metered"> Download files over mobile data too</label>
         </div>
         <div class="field" data-feature="metered">
-          <label class="choice"><input type="checkbox" id="st-battery"> Work in the background without the system's battery limits</label>
-          <p class="help">Otherwise the phone runs ITSaNAS only a few times a day once the app has not been opened for a while. The system asks you to confirm; turning it off is done in the phone's own settings.</p>
+          <div id="st-upkeep" hidden>
+            <span class="label">Work with the app closed</span>
+            <p class="help" id="st-upkeep-passes"></p>
+            <p id="st-upkeep-count"></p>
+            <p id="st-upkeep-next"></p>
+            <div class="controls"><button type="button" id="st-upkeep-go">Open the phone's settings</button><button type="button" id="st-upkeep-done">It is done</button></div>
+          </div>
         </div>
         <div class="field" id="st-permission-notify" hidden>
-          <p class="help">The phone does not let ITSaNAS show notifications. Syncing goes on: you see neither its progress nor its alerts outside the app.</p>
+          <p class="help">The phone does not let ITSaNAS show notifications. Syncing goes on: ITSaNAS cannot tell you, outside the app, that something needs you.</p>
           <div class="controls"><button type="button" id="st-permission-notify-go">Change the permission</button></div>
         </div>
         <div class="field" data-feature="advanced">
@@ -547,7 +552,7 @@
         </div>
         <div class="field">
           <label class="choice"><input type="checkbox" id="st-places-answer" aria-describedby="st-places-answer-help" disabled> Answer when another of my machines asks where this one is</label>
-          <p class="help" id="st-places-answer-help">Off until you turn it on here. When another machine of your account asks, this one reads its position at once and says it at its next round. A phone needs its passphrase remembered, and one of your machines must be on.</p>
+          <p class="help" id="st-places-answer-help">Off until you turn it on here. When another machine of your account asks, this one reads its position at once and says it at its next round. A phone needs its passphrase remembered, and one of your machines must be on. Turned on, a phone also listens for the question each time it works in the background, on mobile data too.</p>
         </div>
         <div class="field" id="st-permission-place" hidden>
           <p class="help" id="st-permission-place-said"></p>

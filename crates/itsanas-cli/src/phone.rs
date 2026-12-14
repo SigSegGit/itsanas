@@ -26,7 +26,7 @@ pub use deletes::{
     became_word, purged_trash, trash_delete, trash_delete_many, trash_failed, trash_keep,
     trash_list, trash_put, trash_put_many, trash_record, trash_restore_in, trash_rows, unix_now,
 };
-pub use round::{Versions, changes, sync_node};
+pub use round::{Versions, changes, sync_node, sync_node_within};
 
 /// The round pace chosen for this machine on the Settings slider, from the
 /// control file of `home`, held at its floors: what a phone gives the policy as

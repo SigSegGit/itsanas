@@ -419,7 +419,8 @@ rather than through a test harness:
    first attempt answered "No apps can perform this action" — a dead end for a
    file the person can plainly see. It falls back to sharing now, which always
    has somewhere to go.
-4. **The foreground service ran**, `isForeground=true`, with its notification.
+4. **The foreground service ran**, `isForeground=true`, with its notification
+   (gone since 0.1.30: jobs of the system, no notification).
 
 The APK is 19.5 MB with three ABIs inside it, and `scripts/build-apk.sh`
 produces it in one command.

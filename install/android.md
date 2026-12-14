@@ -35,7 +35,8 @@ rather than a test harness:
 3. A file opened, written out through a `FileProvider` and handed to the system
    chooser. A `.bin` has no viewer on a bare emulator, so it falls back to
    sharing.
-4. The foreground service running, `isForeground=true`, with its notification.
+4. The sync running with the app left. Since 0.1.30 that is a job of the system,
+   with no notification.
 
 `docs/PORTING.md` §4 has the measurements.
 
@@ -47,9 +48,9 @@ A debug build on an API 35 emulator is driven through Welcome and the account qu
 
 - **Run on physical hardware.** An emulator is not a phone: it has no doze, no
   manufacturer battery policy, no real radio and no thermal limit.
-- **Survived a night.** Android will stop a foreground service on a
-  manufacturer skin that decides to, and One UI decides to. The notification
-  makes that less likely, not impossible.
+- **Been measured over nights.** A manufacturer's skin holds back the jobs of an
+  app it was not told to leave alone, and One UI and HyperOS both do. Settings,
+  "Work with the app closed", lists what to allow and counts what ran.
 - **Been installed from anywhere but `adb install`.** There is no Play Store
   listing and no signing key, so putting it on a phone means enabling unknown
   sources.
@@ -73,7 +74,6 @@ account only through a machine with an address the outside can dial
 | --- | --- |
 | Storage Access Framework wiring | It cannot watch a folder. Files come in and out through the share sheet and the picker, one at a time. |
 | Automatic photo backup | The obvious use for a phone in a backup network, and not built. |
-| `WorkManager` scheduling | Sync runs while the service is up. There is no periodic wake-up that survives the service being killed. |
 | A metadata-only mode in the UI | `Scope::Metadata` exists and is tested in the core, but a metadata round leaves files *known but invisible* — see below. The app therefore only offers "fetch it". |
 
 The gap that matters most is the last one: `Scope::Metadata` fetches the log,
@@ -110,7 +110,7 @@ Two things to know before you spend the time:
 - **Android kills background processes aggressively.** Termux needs a wake-lock
   and an exemption from battery optimisation, and Samsung's One UI is stricter
   than stock. A daemon left running overnight will usually be dead by morning.
-  The app's foreground service is the answer to this; Termux has no such thing.
+  The app runs under the system's own jobs instead; Termux has no such thing.
 - **This is a shell, not a client.** No notification, no file picker, no
   integration with the gallery or Documents. Use the app for that.
 

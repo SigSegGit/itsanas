@@ -16,6 +16,10 @@ use itsanas_placement::{CopiesWhere, HostTier};
 /// What a shell without [`Features::phone_folders`] is told it lacks.
 const FOLDERS: &str = "folder sent by itself";
 
+/// The rows of a phone's list of what its background needs that have a button,
+/// by the names `Upkeep.kt` and `app/upkeep.js` give them.
+const UPKEEP: [&str; 5] = ["battery", "autostart", "maker", "unused", "recents"];
+
 /// A setting only the shell can keep (the fingerprint, mobile data): the page
 /// says it, the shell is told. Refused where the shell has no such thing.
 pub(super) fn host_setting(ctx: &Context, request: &Request) -> Response {
@@ -56,6 +60,18 @@ pub(super) fn host_setting(ctx: &Context, request: &Request) -> Response {
         ctx.backends.host.event("permission", which);
         return ok_json(object(&[("name", quote("permission"))]));
     }
+    // What the phone must allow for its background to go on (`Upkeep.kt`): the
+    // shell opens the phone's page for a row, or hears that it is done.
+    if let Some(name @ ("upkeep" | "upkeep-done")) = field(&form, "name") {
+        if let Some(refusal) = Features::refuse(features.metered, "background to allow") {
+            return refusal;
+        }
+        let Some(row) = field(&form, "value").filter(|row| UPKEEP.contains(row)) else {
+            return Response::refuse(400, "no such row");
+        };
+        ctx.backends.host.event(name, row);
+        return ok_json(object(&[("name", quote(name))]));
+    }
     let (name, enabled, what) = match field(&form, "name") {
         Some("biometric") => (
             "biometric",
@@ -63,10 +79,6 @@ pub(super) fn host_setting(ctx: &Context, request: &Request) -> Response {
             "fingerprint or face unlock",
         ),
         Some("metered") => ("metered", features.metered, "choice about mobile data"),
-        // A phone whose system rations background work (Android's standby
-        // buckets put an app not opened for hours in RARE, where its worker
-        // runs a few times a day): the shell asks the system to let it off.
-        Some("battery") => ("battery", features.metered, "choice about battery limits"),
         Some("folder-line") => ("folder-line", features.phone_folders, FOLDERS),
         _ => return Response::refuse(400, "no such setting"),
     };
@@ -265,8 +277,8 @@ pub(super) fn steer(ctx: &Context, request: &Request) -> Response {
     };
     match crate::steer_said(&ctx.home, &command) {
         Ok(said) => {
-            // A phone keeps its pace under fifteen minutes with its
-            // foreground service only (WorkManager's floor): it is told.
+            // A phone with its app open keeps the pace itself: it is told, and
+            // looks again at once.
             if let crate::Command::Interval { every: Some(every) } = &command {
                 ctx.backends.host.event("pace", every);
             }

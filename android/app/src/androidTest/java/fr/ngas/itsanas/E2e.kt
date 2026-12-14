@@ -114,7 +114,8 @@ object E2e {
         while (Host.current != null && System.nanoTime() < end) Thread.sleep(50)
         runCatching { Native.close() }
         Account.markClosed()
-        runCatching { SyncService.stop(context) }
+        runCatching { Background.disarm(context) }
+        runCatching { Passes.forget(context) }
         Vault.home(context).deleteRecursively()
         File(context.cacheDir, "opened").deleteRecursively()
         runCatching { Vault.forget(context) }

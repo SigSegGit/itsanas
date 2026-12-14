@@ -537,7 +537,40 @@ its plan (`the_phone_plan_reads_the_machine_s_interval`); its background job run
 a round only when the pace says one is due, stamps it only when it ran, and
 takes a last round dated ahead (the clock set back) as due
 (`a_round_stamped_in_the_future_is_due_now`); a pace under fifteen minutes,
-below what `WorkManager` wakes, starts the foreground service.
+below what `WorkManager` wakes, holds while the app is open.
+
+### A phone with its app closed
+
+No notification and no foreground service (since 0.1.30): Android freezes an app
+soon after it is left, and only a job of the system lets it work. On the screen
+`Front.kt` runs the loop; off it, `Passes.kt` runs one pass at a time, and
+`Background.kt` says when:
+
+| Pass | Asked by | What it may do |
+| --- | --- | --- |
+| now | the app is left, the phone starts, the app is updated, the alarm finds no pass for 45 min | what the person began goes on under this job; folders, a round if due, hosting |
+| periodic | `WorkManager`, every 15 min or so | nothing beside another pass; folders and a round if due, hosting |
+| photo | the phone's library changed | the folders, and a round at once when something came in, whatever the pace on a free link; at most every 5 min on the charger, 15 min on battery |
+| next | a pass cut short, or hosting on the charger | goes on from there; six in a row at most on battery |
+
+A job has ten minutes, so a pass begins no file after four, gives its round what
+is left (`Native.sync`'s limit, `cut` in the answer), and what it leaves is owed
+(`PhoneFolder.owe`). Hosting lasts the whole pass on the charger, and three
+minutes every `HOSTING_ON_BATTERY` on battery. A file that changes while it is
+copied is left for the next pass. The alarm runs every two hours, in Doze too;
+nothing runs an app the person or the phone has stopped by force.
+
+An account the person closed is opened by none of it. One locked by a
+fingerprint alone has no passphrase the background can read: once the process
+is gone, nothing is sent until the app is opened, and Settings says so.
+
+Settings, "Work with the app closed", shows what the phone must allow, one row
+at a time (`Upkeep.kt`): a folder to send, the battery limits, the maker's
+Autostart and battery screens, the pause of unused apps, the lock in the recent
+apps. Beside it stand the passes of the last 24 hours and when another machine
+was last reached. A phone that let nothing run for `SILENT_AFTER` of the time it
+was on says so once, by a notification; the account's other machines say it
+themselves (`unseen`).
 
 ### Where the account's machines are
 

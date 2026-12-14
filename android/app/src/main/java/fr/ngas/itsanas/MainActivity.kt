@@ -170,7 +170,7 @@ private fun App(shared: List<Uri>) {
             if (!Account.exists(context)) {
                 page("setup")
             } else if (Account.open) {
-                // The service kept the process, and the node, alive.
+                // The process lived on, and the node with it.
                 Screen.Ready
             } else if (Biometric.enabled(context)) {
                 // The fingerprint or face check below decides.
@@ -181,7 +181,7 @@ private fun App(shared: List<Uri>) {
                     Screen.Locked
                 } else {
                     Account.unlock(context, remembered)
-                    SyncService.start(context)
+                    Background.opened(context)
                     Screen.Ready
                 }
             }
@@ -197,6 +197,7 @@ private fun App(shared: List<Uri>) {
         scope.launch {
             try {
                 PhoneFolder.choose(context, tree)
+                Background.arm(context)
                 PhoneFolder.syncInBackground(context)
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
@@ -259,7 +260,7 @@ private fun App(shared: List<Uri>) {
                                 if (Account.open) null else Vault.rememberedPassphrase(context)
                             if (remembered != null) Account.unlock(context, remembered)
                             if (Account.open) {
-                                SyncService.start(context)
+                                Background.opened(context)
                                 Screen.Ready
                             } else {
                                 Screen.Locked
@@ -324,7 +325,7 @@ private fun App(shared: List<Uri>) {
                         scope.launch {
                             screen = try {
                                 Account.unlock(context, passphrase)
-                                SyncService.start(context)
+                                Background.opened(context)
                                 Screen.Ready
                             } catch (error: Throwable) {
                                 // What the fingerprint holds opened nothing: the passphrase
@@ -351,7 +352,7 @@ private fun App(shared: List<Uri>) {
                 modifier = Modifier.fillMaxSize().safeDrawingPadding(),
             )
             Screen.Locked -> Unlock(
-                onOpen = { SyncService.start(context); screen = Screen.Ready },
+                onOpen = { Background.opened(context); screen = Screen.Ready },
                 complain = { complaint = it },
             )
             Screen.Ready -> {

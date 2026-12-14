@@ -591,8 +591,10 @@ live needs application mode (`itsanas app on`): a round dials every machine the 
 A chosen pace never beats the guards: on mobile data the background still
 checks once a day (`itsanas daemon --metered` too), on a low battery every two
 hours at most, and a phone that hosts on battery keeps its hosting pace. On a phone, a
-pace under fifteen minutes keeps a notification (Android's background jobs wake
-no more often), and Android stops it after about six hours a day.
+pace under fifteen minutes holds while the app is open: closed, Android lets it
+check every fifteen minutes or so, and a new photo in a chosen folder asks for a
+pass of its own. Settings, "Work with the app closed", says what the phone must
+allow for that.
 
 This is asked for rather than detected. Windows and macOS both expose whether a
 connection is metered, and reading it here would mean a platform crate for one

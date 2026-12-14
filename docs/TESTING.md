@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-13 — 2056 test functions across 50 binaries, 22 of them
+**Last updated: 2026-12-13 — 2057 test functions across 50 binaries, 22 of them
 `#[ignore]`d, plus 2 doctests. 864 are red-team tests.**
 
-**1940 of the 2056 tests have an entry of their own on this page** — an *entry*,
+**1941 of the 2057 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -182,7 +182,7 @@ guarantee and is not one.
 | `itsanas-folder` integration (`tests/folder.rs`) | 30 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 8 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 504 |
+| `itsanas-cli` unit | 505 |
 | `itsanas-android` unit | 33 |
 | `itsanas-ios` unit | 23 |
 | `itsanas-drive` unit | 23 |
@@ -1453,7 +1453,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 
 ---
 
-# `itsanas-cli` — unit tests (504)
+# `itsanas-cli` — unit tests (505)
 
 ## `email` — the `itsanas email` command (1)
 
@@ -1710,7 +1710,7 @@ tested: no window was opened by a test.
 | `the_snapshot_count_is_read_as_the_daemon_writes_it` | The canary check parses the daemon's snapshot file count in the format the daemon writes; otherwise every setup would fail its last check. |
 | `the_folder_check_leaves_a_welcome_file_and_never_a_second_one` | Against a fake daemon counting the folder, the folder check passes, leaves `welcome.txt` (the witness the person opens on another machine), and a second run leaves no second file. |
 
-## `web` — the local setup and Settings page, its features, the name and space rules, the theme and the legal block, the pace slider (64)
+## `web` — the local setup and Settings page, its features, the name and space rules, the theme and the legal block, the pace slider (65)
 
 `crates/itsanas-cli/src/setup/web/` (tests in `web/tests/`). `itsanas setup`
 on a desktop and `itsanas settings` serve a page on 127.0.0.1 with a random
@@ -1759,7 +1759,7 @@ and 375 px (no horizontal scroll), which CI does not run.
 | `a_gtk_bookmark_escapes_what_a_url_cannot_hold` | A space or an accent in the folder is percent-encoded in the GTK bookmark line. |
 | `every_pace_step_is_said_in_every_language` | The slider's words come from the server's table through `t(step.words)`, which the scan of the script cannot see: each step's words is a key of the French and the Chinese tables. |
 | `the_pace_slider_posts_seconds_and_hides_thirty_seconds_and_live_without_app_mode` | `/api/state` sends the slider's thirteen steps, auto to 1 min, without application mode, and fifteen with it (30 s and live last); posting `every=600` writes `interval 600` in the control file and reads back as the step in force; 30 s and live are refused (409, "application mode") without the mode and `live` is taken with it. Sabotaged (every step sent whatever the mode): red. |
-| `a_phone_is_told_the_pace_and_an_iphone_has_none` | An Android phone has the slider (`Features::pace`), and the app is told `pace` with the step, so a pace under fifteen minutes starts its foreground service; an iPhone is refused the route (403). Sabotaged (the gate always open; the app not told): red. |
+| `a_phone_is_told_the_pace_and_an_iphone_has_none` | An Android phone has the slider (`Features::pace`), and the app is told `pace` with the step, so that its open app keeps the new pace at once; an iPhone is refused the route (403). Sabotaged (the gate always open; the app not told): red. |
 | `every_text_of_the_page_has_a_french_translation` | Every text between tags, placeholder and label of the page, and every `t('...')`, `N('...')` (a table's text, translated where shown) and `say('...')` string of app.js, is a key of the French table as i18n.js is parsed entry by entry (no longer a substring search, which a French value could satisfy). Sabotaged (one entry removed): red. |
 | `every_language_of_the_page_says_all_the_french_one_says` | Every language of `LANGUAGES` other than English and French (Chinese, `zh`, since 2026-11-23) has exactly the French table's keys, none empty, each value with the `{slots}` of its key, and an `<option>` in the page's list; a browser asking `zh-CN` first gets Chinese. French is what every other test holds against the page, so a language equal to it is complete. Sabotaged (one Chinese entry removed; `{size}` dropped from one; the option removed): red each. |
 | `the_french_table_has_one_entry_per_english_text_and_none_empty` | i18n.js parses whole (an unreadable line fails, it is not skipped), holds over a hundred entries, no English key twice (the browser would silently keep the last) and no empty French value. Sabotaged (a key repeated): red. |
@@ -1783,6 +1783,7 @@ and 375 px (no horizontal scroll), which CI does not run.
 | **`red_team_every_feature_of_a_shell_is_named_in_the_page`** | Every field of `Features` has an element of `index.html` carrying `data-feature` of its name, and the page names no feature the shell lacks: a feature no element names cannot be hidden from a shell without it. Sabotaged (one name changed): red. |
 | **`red_team_an_iphone_is_refused_hosting_whatever_the_page_hides`** | `/api/hosting` answers 403 on an iPhone, which ends an app it does not show: a member would lend space nobody can reach. |
 | **`red_team_a_route_behind_a_missing_feature_refuses_whatever_the_page_hides`** | On a phone's features the routes of the folder, the disks, the USB key, another account and pause or the interval answer 403 with a sentence, syncing now stays, and a computer is refused a fingerprint it does not have: hiding is not the control. Sabotaged (each gate opened in turn, except the folder picker, which would open a real dialog): red. |
+| `a_phone_opens_only_the_settings_its_background_needs` | The rows of what a phone must allow for its background (`Upkeep.kt`, `app/upkeep.js`) reach the app by their own name, opened or said done; any other row is refused (400), and an iPhone has none (403). Sabotaged (`scripts/sabotage/phone-background.json`: whatever row the page sends is passed on): red. |
 | **`red_team_a_phones_folders_are_listed_and_stopped_by_name_and_only_on_a_phone`** | The list the app gives reaches the page as the app wrote it, quotes in a name included; Add, Stop with its folder and the line on the Files screen reach the app; Stop with no folder and a value that is neither on nor off are refused and the app hears nothing; a computer refuses the three. |
 | `a_refused_permission_is_shown_and_the_app_told_which_to_change` | What the phone's system allows reaches the page as the app said it; Change the permission tells the app which of the three it knows, any other word is refused, and a computer has none to change. Sabotaged (any word passed on): red. |
 | **`red_team_a_fixed_coordinator_is_the_one_the_name_check_asks_whatever_the_form_says`** | With a coordinator the shell fixed, `/api/name` asks it and not the address in the form, and `/api/state` offers it: a phone cannot be pointed at a network of somebody else's naming. Sabotaged (form first; fixed one not offered): red. |
@@ -2023,7 +2024,7 @@ MVP.md test L: the snapshot's first line carries `copies HAVE of WANT [since T]`
 | Test | What it proves |
 |---|---|
 | **`red_team_a_phone_hears_its_accounts_machine_on_the_local_network`** | ROADMAP M12: a phone asks on its network (a beacon from its own port) and a daemon of its account answers it at once, so it hears the machine in a second rather than through a 30 s beacon interval; a phone of another account hears nothing. Sabotaged (the daemon answering nobody): red. |
-| **`red_team_a_machine_listed_at_two_addresses_gets_one_round`** | A machine listed at two addresses that both answer gets one round from a phone, not one at each: the phone pushed and pulled twice for one machine. Sabotaged (every address dialled): red. |
+| **`red_team_a_machine_listed_at_two_addresses_gets_one_round`** | A machine listed at two addresses that both answer gets one round from a phone, not one at each: the phone pushed and pulled twice for one machine. Sabotaged (every address dialled): red. A round given no time (`run_round_within`, what a phone’s background job has) dials nobody and says `cut` (`scripts/sabotage/phone-background.json`). |
 | **`red_team_a_phone_dials_a_parked_machine_through_its_relay`** | A machine of the account the coordinator lists at `relay:<relay>@<address>` is among a phone's targets, pinned, in the form the relayed dial takes; the phone's own list dropped it, so away from home a phone reached no parked machine. Sabotaged (`relay:` dropped): red. |
 | **`red_team_a_round_tells_the_accounts_machine_where_the_phone_is`** | One round of a phone with a computer of its account, on the connection opened for it: the computer knows where the phone is. A peer that speaks protocol 13 is not asked, and its round goes on. Sabotaged (the exchange dropped; the version not looked at): red. |
 
@@ -2939,7 +2940,7 @@ Asking a machine where it is, now (`places/asks.rs`, tests in
 contract is with another language. What every shell shares (the account, the
 devices, the limits, the machines to dial) moved to the `itsanas-cli` unit tests
 below, which run against a real coordinator in-process (`itsanas-cli`'s `testing`
-module; `itsanas-coord`, `hostile` for `bound_devices`). **The Kotlin is tested only by the end-to-end protocol** (`scripts/android-e2e.sh`, the `e2e` job of `.github/workflows/android.yml`, `android/app/src/androidTest`): the page and the native screens driven on an emulator against a local coordinator. On the last run of that job, `WelcomeTest` and `NameTest` (Welcome, the account question, the username check: refused, free, unreachable) were green; the Compose-driven classes (`PassphraseTest`, `WordsTest`, `JoinedTest`, `FilesTest`, `SessionTest`, `SettingsTest`, `LogoutTest`, `ForgotTest`, `ServiceLimitTest`) had not yet been seen green (the words screen was reached; the tap on "I have them" landed off screen, fixed since). `WordsTest.the_words_survive_a_rotation_and_a_night_mode_change` is `@Ignore`d: the words on screen differed from the engine's after a rotation, unexplained. What is tested here is deliberately
+module; `itsanas-coord`, `hostile` for `bound_devices`). **The Kotlin is tested only by the end-to-end protocol** (`scripts/android-e2e.sh`, the `e2e` job of `.github/workflows/android.yml`, `android/app/src/androidTest`): the page and the native screens driven on an emulator against a local coordinator. On the last run of that job, `WelcomeTest` and `NameTest` (Welcome, the account question, the username check: refused, free, unreachable) were green; the Compose-driven classes (`PassphraseTest`, `WordsTest`, `JoinedTest`, `FilesTest`, `SessionTest`, `SettingsTest`, `LogoutTest`, `ForgotTest`) had not yet been seen green (the words screen was reached; the tap on "I have them" landed off screen, fixed since). `WordsTest.the_words_survive_a_rotation_and_a_night_mode_change` is `@Ignore`d: the words on screen differed from the engine's after a rotation, unexplained. `WorkerTest` is the app closed: left with Home, a pass runs under a job and neither a notification nor a service in front is there; a photo added to the phone’s library sends the chosen folder by itself, the job started by the system; an account the system closed is opened again, one the person closed is not; a passphrase that opens nothing is tried once. `PaceTest` holds the decisions as functions: how long a pass hosts, whether another follows, what counts as silence. An emulator has neither a maker’s battery screens nor a night: those are read on a phone (HANDOVER §8 29). What is tested here is deliberately
 thin: the behaviour underneath belongs to the crates that own it, and repeating
 it through a JNI call would test the same thing twice. What cannot be tested
 anywhere else is the *shape* — field names Kotlin parses by string, and a

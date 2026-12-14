@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use itsanas_node::Node;
 
-use crate::shell::{Answer, Failure, NO_MACHINE_YET, run_round, targets};
+use crate::shell::{Answer, Failure, NO_MACHINE_YET, run_round_within, targets};
 
 /// Each file's size and date as the listing knows them: two of these, taken
 /// around a round, say what the round changed.
@@ -58,6 +58,17 @@ pub fn changes(before: &Versions, after: &Versions) -> serde_json::Value {
 /// never enrolled holds no slot, no name, and cannot read what its machines
 /// pledge. Then what they pledge, which is the bound `bound_writes` sets.
 pub fn sync_node(node: &Node, metadata_only: bool, now: u64) -> Answer {
+    sync_node_within(node, metadata_only, now, None)
+}
+
+/// [`sync_node`] in a background job, which the system ends: no machine is
+/// begun after `limit`, and `cut` in the answer says some were left.
+pub fn sync_node_within(
+    node: &Node,
+    metadata_only: bool,
+    now: u64,
+    limit: Option<std::time::Duration>,
+) -> Answer {
     let scope = if metadata_only {
         itsanas_net::session::Scope::Metadata
     } else {
@@ -89,7 +100,7 @@ pub fn sync_node(node: &Node, metadata_only: bool, now: u64) -> Answer {
     node.bound_writes()?;
 
     let before = versions(node);
-    let totals = run_round(node, &targets, scope);
+    let totals = run_round_within(node, &targets, scope, limit);
     crate::note_phone_contact(&node.home, totals.reached > 0, now);
     let changed = changes(&before, &versions(node));
     Ok(serde_json::json!({
@@ -102,6 +113,7 @@ pub fn sync_node(node: &Node, metadata_only: bool, now: u64) -> Answer {
         "released": totals.released,
         "freed": totals.freed,
         "unreachable": totals.unreachable,
+        "cut": totals.cut,
     })
     .to_string())
 }
