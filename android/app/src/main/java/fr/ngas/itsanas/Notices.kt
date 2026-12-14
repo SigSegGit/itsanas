@@ -14,7 +14,7 @@ import org.json.JSONObject
 object Notices {
     private const val ALERTS = "alerts"
 
-    /** Up to 0.1.29: the notification shown while syncing, and its channel. */
+    /** Up to 0.1.28: the notification shown while syncing, and its channel. */
     private const val SYNC = "sync"
     private const val SYNCING = 1
     private const val LOCKED = 2

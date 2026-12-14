@@ -2757,7 +2757,7 @@ who collude. The second is cheap and partial, the first is expensive and sound.
 
 `docs/PORTING.md` says Android 14 caps foreground data-sync at about six hours a
 day. Read on a Galaxy S25, Android 17, 2026-11-12: `data_sync_fgs_timeout_duration`
-is unset there, so the platform's default applies (six hours; since 0.1.30 the
+is unset there, so the platform's default applies (six hours; since 0.1.29 the
 app has no such service). What actually rations the background is the standby bucket: the
 app was ACTIVE (10) when opened at noon and RARE (40) a few hours later, not on the
 Doze allow-list, its WorkManager job pending; in RARE the fifteen-minute worker runs

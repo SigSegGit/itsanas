@@ -541,7 +541,7 @@ below what `WorkManager` wakes, holds while the app is open.
 
 ### A phone with its app closed
 
-No notification and no foreground service (since 0.1.30): Android freezes an app
+No notification and no foreground service (since 0.1.29): Android freezes an app
 soon after it is left, and only a job of the system lets it work. On the screen
 `Front.kt` runs the loop; off it, `Passes.kt` runs one pass at a time, and
 `Background.kt` says when:

@@ -35,7 +35,7 @@ rather than a test harness:
 3. A file opened, written out through a `FileProvider` and handed to the system
    chooser. A `.bin` has no viewer on a bare emulator, so it falls back to
    sharing.
-4. The sync running with the app left. Since 0.1.30 that is a job of the system,
+4. The sync running with the app left. Since 0.1.29 that is a job of the system,
    with no notification.
 
 `docs/PORTING.md` §4 has the measurements.
