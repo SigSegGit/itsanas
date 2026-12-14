@@ -21,6 +21,10 @@ gradle="${GRADLE:-D:/Android/gradle-8.10.2/bin/gradle}"
 # the `play` build: the release without the permissions Play restricts.
 variant="${1:-release}"
 
+# The certificate of the key every published APK is signed with (public: it is
+# in each of them).
+published_key=a2682ffbe8914ec0698f1c644afa7a70bd9d4715bcb27c71febf267d091d0bee
+
 if ! command -v cargo-ndk >/dev/null 2>&1; then
     echo "cargo-ndk is not installed: cargo install cargo-ndk" >&2
     exit 1
@@ -57,6 +61,19 @@ if [ "$variant" = bundle ]; then
     find "$here/android/app/build/outputs/bundle" -name '*.aab' -newermt '-10 minutes' -print
 else
     "$gradle" --no-daemon ":app:assemble${variant^}"
+    # One key for every APK anybody installs: Android takes no update signed with
+    # another, and 0.1.27 went out with one. Its owner had to uninstall, which
+    # takes the device's own keys with it.
+    if [ "$variant" = release ] && [ -f "$here/android/keystore.properties" ]; then
+        signer="$(ls -d "${ANDROID_HOME:-D:/Android/Sdk}"/build-tools/*/lib/apksigner.jar | sort -V | tail -1)"
+        printed="$("$JAVA_HOME/bin/java" -jar "$signer" verify --print-certs \
+            "$here/android/app/build/outputs/apk/release/app-release.apk")"
+        if ! printf '%s' "$printed" | grep -q "certificate SHA-256 digest: $published_key"; then
+            echo "this APK is not signed with the key of the published ones: phones would refuse it" >&2
+            printf '%s\n' "$printed" >&2
+            exit 1
+        fi
+    fi
     echo
     find "$here/android/app/build/outputs/apk" -name '*.apk' -newermt '-10 minutes' -print
 fi

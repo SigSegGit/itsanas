@@ -71,7 +71,7 @@ sh scripts/build-apk.sh          # needs the Android SDK and NDK 27.3
 ```
 
 Kotlin and Compose over the same Rust core. Restores an account from its
-twenty-four words, adds a machine, syncs in a foreground service, opens a file.
+twenty-four words, adds a machine, syncs with the app closed, opens a file.
 There is no Play Store listing, so installing it means enabling unknown sources.
 Run end to end on an emulator in CI and on a real phone by `scripts/android-e2e.sh`.
 See [`install/android.md`](install/android.md) for what it does not do.

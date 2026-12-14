@@ -98,7 +98,7 @@ object Host {
     @JvmStatic
     fun serviceStart() {
         val c = context ?: return
-        SyncService.start(c)
+        Background.opened(c)
     }
 
     /**
@@ -109,8 +109,8 @@ object Host {
     @JvmStatic
     fun serviceStop() {
         val c = context ?: return
-        SyncService.stop(c)
         Account.markClosed()
+        Background.disarm(c)
     }
 
     @JvmStatic
@@ -120,15 +120,18 @@ object Host {
             when (name) {
                 "theme" -> Appearance.follow(c, value)
                 "metered" -> Vault.setContentOnMetered(c, value == "on")
-                "battery" -> Battery.ask(c, value == "on")
+                "upkeep" -> Upkeep.open(c, value)
+                "upkeep-done" -> Upkeep.done(c, value)
                 "permission" -> Permissions.change(c, value)
                 "folder-line" -> PhoneFolder.setLine(c, value == "on")
                 "folder-stop" -> PhoneFolder.stop(c, value)
-                // Under fifteen minutes only the foreground service keeps the
-                // pace: WorkManager wakes nothing more often.
-                "pace" -> if (value == "live" || (value.toLongOrNull() ?: Long.MAX_VALUE) < 15 * 60) SyncService.start(c)
+                "pace" -> Front.wake()
                 // Here, not on a screen: it must be done whatever is drawn.
-                "removed", "account_removed" -> PhoneFolder.forget(c)
+                "removed", "account_removed" -> {
+                    Background.disarm(c)
+                    PhoneFolder.forget(c)
+                    Passes.forget(c)
+                }
             }
         }
         events.tryEmit(name to value)
@@ -141,7 +144,7 @@ object Host {
         return when (name) {
             "biometric" -> if (Biometric.enabled(c)) "on" else "off"
             "metered" -> if (Vault.contentOnMetered(c)) "on" else "off"
-            "battery" -> if (Battery.unlimited(c)) "on" else "off"
+            "upkeep" -> Upkeep.json(c)
             "theme" -> Appearance.word()
             "permissions" -> Permissions.json(c)
             "updates" -> if (BuildConfig.STORE) "off" else "on"

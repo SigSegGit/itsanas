@@ -277,6 +277,7 @@
       renderSettings(state.settings);
       phoneFolders(state.host);
       permissions(state.host);
+      upkeep(state.host);
       await renderHosting();
       return state;
     } catch (e) {

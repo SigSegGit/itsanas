@@ -65,13 +65,13 @@ use std::sync::{Arc, Mutex};
 use folder::{folder_import, folder_wanted};
 use itsanas_cli::phone::{
     bring_back, get_file, list_at, network_in, open_into, passphrase_rule, put_file, rename,
-    status_of, sync_node, trash_delete, trash_delete_many, trash_keep, trash_list, trash_put,
-    trash_put_many, use_coordinator, versions_of,
+    status_of, sync_node_within, trash_delete, trash_delete_many, trash_keep, trash_list,
+    trash_put, trash_put_many, use_coordinator, versions_of,
 };
 use itsanas_cli::shell::{Answer, Failure, Network, check_words};
 #[cfg(test)]
 use itsanas_cli::{
-    phone::refresh_old_pledges,
+    phone::{refresh_old_pledges, sync_node},
     shell::{run_round, targets},
 };
 use itsanas_node::Node;
@@ -737,16 +737,28 @@ pub extern "system" fn Java_fr_ngas_itsanas_Native_trashDelete(
 /// and the listing is current for kilobytes. It is what
 /// `itsanas_policy::plan` selects on a metered connection, and the shell is
 /// expected to pass what the policy said rather than deciding for itself.
+///
+/// `limitSeconds`, above zero, is the time a background job has: no machine is
+/// begun past it, and `cut` in the answer says some were left.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_fr_ngas_itsanas_Native_sync(
     mut env: JNIEnv,
     _class: JClass,
     metadata_only: jboolean,
+    limit_seconds: jni::sys::jlong,
 ) -> jstring {
     let metadata_only = metadata_only != 0;
+    let limit = u64::try_from(limit_seconds)
+        .ok()
+        .filter(|seconds| *seconds > 0)
+        .map(std::time::Duration::from_secs);
 
     answer(&mut env, move || {
-        one_round(|| with_node(|node| sync_node(node, metadata_only, itsanas_discover::now_unix())))
+        one_round(|| {
+            with_node(|node| {
+                sync_node_within(node, metadata_only, itsanas_discover::now_unix(), limit)
+            })
+        })
     })
 }
 

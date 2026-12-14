@@ -177,7 +177,7 @@ pub(super) fn state_json(ctx: &Context) -> String {
                 &[
                     "biometric",
                     "metered",
-                    "battery",
+                    "upkeep",
                     "folders",
                     "folder-line",
                     "permissions",

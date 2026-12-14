@@ -3,6 +3,8 @@ package fr.ngas.itsanas
 import android.content.Context
 import android.net.Uri
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -20,10 +22,27 @@ object Account {
     var open: Boolean = false
         private set
 
-    /** The engine stopped the service; the node is closed by the router. */
+    /** The engine is taking the node away: no pass may open it meanwhile. */
+    @Volatile
+    private var held = false
+
+    /** One at a time: a pass opening the node, and the person closing it. */
+    private val door = Mutex()
+
+    /** The engine stopped the background; the node is closed by the router. */
     fun markClosed() {
+        held = true
         open = false
     }
+
+    /** The account is the person's again: a pass may open it. */
+    fun release() {
+        held = false
+    }
+
+    /** Whether [error] says the passphrase is not the one that opens this account. */
+    fun refusedPassphrase(error: Throwable): Boolean =
+        error.message.orEmpty().contains("wrong passphrase", ignoreCase = true)
 
     suspend fun exists(context: Context): Boolean = withContext(Dispatchers.IO) {
         Native.exists(Vault.home(context).absolutePath)
@@ -37,18 +56,32 @@ object Account {
     }
 
     suspend fun close(context: Context? = null) = withContext(Dispatchers.IO) {
-        Native.close()
-        open = false
+        // Said first: a pass waiting at the door then finds it closed.
         context?.let {
             Vault.noteClosedByPerson(it, true)
-            clearOpened(it, olderThanMillis = 0L)
+            Background.disarm(it)
         }
+        door.withLock {
+            Native.close()
+            open = false
+        }
+        context?.let { clearOpened(it, olderThanMillis = 0L) }
     }
 
-    /** Open again what the person left open, for background work after the process died. */
-    suspend fun reopen(context: Context, passphrase: String) = withContext(Dispatchers.IO) {
-        Native.open(Vault.home(context).absolutePath, passphrase)
-        open = true
+    /**
+     * Open again what the person left open, for background work after the
+     * process died; false when they closed it.
+     */
+    suspend fun reopen(context: Context, passphrase: String): Boolean = withContext(Dispatchers.IO) {
+        door.withLock {
+            if (held || Vault.closedByPerson(context)) {
+                false
+            } else {
+                Native.open(Vault.home(context).absolutePath, passphrase)
+                open = true
+                true
+            }
+        }
     }
 
     /**
@@ -71,8 +104,9 @@ object Account {
         Answers.status(Native.status())
     }
 
-    suspend fun syncNow(metadataOnly: Boolean): String = withContext(Dispatchers.IO) {
-        Native.sync(metadataOnly)
+    /** A round now; [limitSeconds] above zero, no machine is begun after it. */
+    suspend fun syncNow(metadataOnly: Boolean, limitSeconds: Long = 0): String = withContext(Dispatchers.IO) {
+        Native.sync(metadataOnly, limitSeconds)
     }
 
     /**
@@ -111,7 +145,8 @@ object Account {
             }
             try {
                 val path = if (folder.isBlank()) single else "$folder/$single"
-                Native.put(path, copy.absolutePath)
+                // The app may be left meanwhile: the pass that follows waits for it.
+                Passes.outlast { Native.put(path, copy.absolutePath) }
             } finally {
                 copy.delete()
             }

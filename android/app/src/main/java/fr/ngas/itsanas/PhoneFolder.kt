@@ -63,13 +63,39 @@ object PhoneFolder {
         val app = context.applicationContext
         background.launch {
             // Its failure is in [importing] already.
-            runCatching { sync(app) }
+            runCatching { Passes.outlast { sync(app) } }
         }
     }
 
-    /** The folders the last round could not read: what Settings says beside them. */
+    private const val OWED = "owed"
+
+    /**
+     * The folders are to be walked at the next pass that may move files: the
+     * library changed, or the last walk did not end, or left something.
+     */
+    fun owe(context: Context) {
+        again = true
+        noteOwed(context, true)
+    }
+
+    /** Something asked for another walk since the one under way began. */
     @Volatile
-    private var unread = emptySet<Uri>()
+    private var again = false
+
+    private fun noteOwed(context: Context, owed: Boolean) {
+        preferences(context).edit().putBoolean(OWED, owed).apply()
+    }
+
+    fun owes(context: Context): Boolean = preferences(context).getBoolean(OWED, false)
+
+    /** The folders the last round could not read: what Settings says beside them. */
+    private const val UNREAD = "unread"
+
+    private fun unread(context: Context): Set<String> =
+        preferences(context).getStringSet(UNREAD, null).orEmpty()
+
+    /** Whether the last round could not read one of the folders this phone sends. */
+    fun fails(context: Context): Boolean = unread(context).let { kept -> folders(context).any { it.tree.toString() in kept } }
 
     /**
      * A folder and its name under `Phone/`, which no other folder has. A stopped one keeps
@@ -126,12 +152,13 @@ object PhoneFolder {
     /** The folders for the Settings page, which has no other way to know them. */
     fun json(context: Context): String {
         val rows = JSONArray()
+        val failed = unread(context)
         folders(context).forEach {
             rows.put(
                 JSONObject()
                     .put("id", it.tree.toString())
                     .put("name", it.name)
-                    .put("unread", it.tree in unread),
+                    .put("unread", it.tree.toString() in failed),
             )
         }
         return rows.toString()
@@ -174,6 +201,18 @@ object PhoneFolder {
         val name = all.firstOrNull { it.tree == tree }?.name ?: distinct(called, others.map { it.name })
         keep(context, others + Chosen(tree, name, true))
         return name
+    }
+
+    /**
+     * The size and date of [file] as its provider gives them now: asked before
+     * and after a copy, the same question each time. The listing may round a
+     * date the file's own answer does not.
+     */
+    private fun stamp(context: Context, file: Listed): Pair<Long, Long>? {
+        val columns = arrayOf(DocumentsContract.Document.COLUMN_SIZE, DocumentsContract.Document.COLUMN_LAST_MODIFIED)
+        return context.contentResolver.query(file.uri, columns, null, null, null)?.use {
+            if (it.moveToFirst()) Pair(it.getLong(0), it.getLong(1)) else null
+        }
     }
 
     /** Whether a folder may be written to: a choice made before 0.1.20 may not. */
@@ -268,7 +307,6 @@ object PhoneFolder {
     fun forget(context: Context) {
         folders(context).forEach { release(context, it.tree) }
         preferences(context).edit().clear().apply()
-        unread = emptySet()
     }
 
     private fun release(context: Context, tree: Uri) {
@@ -284,12 +322,13 @@ object PhoneFolder {
      * Copy what the library asks for; how many came in. A folder that fails does not stop
      * the others: the first failure is thrown once they are done. What could not be walked
      * whole is not listed at all, so none of its files reads as gone from the phone.
+     * Once [late] says so no other file is begun, and the rest is owed.
      */
-    suspend fun sync(context: Context): Int = withContext(Dispatchers.IO) {
+    suspend fun sync(context: Context, late: () -> Boolean = { false }): Int = withContext(Dispatchers.IO) {
         turn.withLock {
             state.value = Importing(running = true)
             try {
-                syncLocked(context).also { state.value = state.value.copy(running = false) }
+                syncLocked(context, late).also { state.value = state.value.copy(running = false) }
             } catch (error: Exception) {
                 // Set with the end, so a screen that sees it end reads why.
                 state.value = state.value.copy(running = false, failure = error.message ?: error.toString())
@@ -298,7 +337,10 @@ object PhoneFolder {
         }
     }
 
-    private fun syncLocked(context: Context): Int {
+    private fun syncLocked(context: Context, late: () -> Boolean): Int {
+        // Owed until the end: a process killed on the way walks again.
+        noteOwed(context, true)
+        again = false
         var failure: Exception? = null
         val failed = HashSet<Uri>()
         fun <T> each(folder: Chosen, work: () -> T): T? = try {
@@ -327,14 +369,15 @@ object PhoneFolder {
             state.value = Importing(total = wanted.size, running = true)
             walked.forEach { (folder, files) ->
                 each(folder) {
-                    copy(context, wanted.filter { it in files }, files) {
+                    copy(context, wanted.filter { it in files }, files, late) {
                         count += it
                         state.value = state.value.copy(done = count)
                     }
                 }
             }
         }
-        unread = failed
+        preferences(context).edit().putStringSet(UNREAD, failed.map(Uri::toString).toSet()).apply()
+        noteOwed(context, again || failure != null)
         failure?.let { throw it }
         return count
     }
@@ -345,7 +388,7 @@ object PhoneFolder {
      * is thrown once they are done. Many in a row do stop it, and the order is another each
      * round, so that those do not stand before the same files for ever.
      */
-    private fun copy(context: Context, wanted: List<String>, files: Map<String, Listed>, sent: (Int) -> Unit) {
+    private fun copy(context: Context, wanted: List<String>, files: Map<String, Listed>, late: () -> Boolean, sent: (Int) -> Unit) {
         val staged = File(context.cacheDir, "staged").also { it.mkdirs() }
         val copies = ArrayList<File>()
         var batch = JSONArray()
@@ -376,15 +419,26 @@ object PhoneFolder {
         }
         try {
             for (path in wanted.shuffled()) {
+                if (late()) {
+                    owe(context)
+                    break
+                }
                 val file = files.getValue(path)
                 val copy = File.createTempFile("folder", null, staged)
                 copies.add(copy)
                 try {
+                    val before = stamp(context, file)
                     context.contentResolver.openInputStream(file.uri).use { input ->
                         requireNotNull(input) { "$path could not be read" }
                         copy.outputStream().use { input.copyTo(it) }
                     }
                     unread = 0
+                    // Still being written by the app that makes it: next time, whole.
+                    if (stamp(context, file) != before) {
+                        copy.delete()
+                        owe(context)
+                        continue
+                    }
                 } catch (error: Exception) {
                     copy.delete()
                     if (failure == null) failure = IOException("$path: ${error.message ?: error}", error)

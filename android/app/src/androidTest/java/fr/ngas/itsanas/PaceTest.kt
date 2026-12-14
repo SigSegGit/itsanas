@@ -1,6 +1,7 @@
 package fr.ngas.itsanas
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -8,7 +9,8 @@ import org.junit.runner.RunWith
 
 /**
  * The phone's pacing decisions, as pure functions: when the background
- * worker's round is due, and when the system may be asked for a position.
+ * worker's round is due, how long a pass hosts and whether another follows,
+ * what counts as silence, and when the system may be asked for a position.
  */
 @RunWith(AndroidJUnit4::class)
 class PaceTest {
@@ -22,6 +24,47 @@ class PaceTest {
         assertFalse(Vault.roundDueAt(now, now - 5 * 60_000L, 15 * 60L))
         assertTrue(Vault.roundDueAt(now, now - 15 * 60_000L, 15 * 60L))
         assertTrue(Vault.roundDueAt(now, now, null))
+    }
+
+    /** On battery a phone hosts a little every two hours; on the charger, all it can. */
+    @Test
+    fun a_pass_hosts_long_only_on_the_charger() {
+        val left = 9 * 60_000L
+        val every = 2 * hour
+        assertEquals(left, Passes.window(charging = true, metered = false, sinceLastMs = 0, everyMs = every, longestMs = left))
+        assertEquals(
+            "a phone on battery is kept awake at every pass",
+            0L,
+            Passes.window(charging = false, metered = false, sinceLastMs = hour, everyMs = every, longestMs = left),
+        )
+        assertEquals(
+            Passes.BATTERY_WINDOW_MS,
+            Passes.window(charging = false, metered = false, sinceLastMs = every, everyMs = every, longestMs = left),
+        )
+        assertEquals(0L, Passes.window(charging = true, metered = false, sinceLastMs = null, everyMs = every, longestMs = 0))
+    }
+
+    /** What is cut short goes on at once, and not for ever on battery. */
+    @Test
+    fun a_pass_follows_another_only_for_what_is_left() {
+        assertTrue(Passes.follows(cut = true, hosted = false, charging = false, metered = false, streak = 0))
+        assertFalse(
+            "a file never read keeps a phone on battery awake for ever",
+            Passes.follows(cut = true, hosted = false, charging = false, metered = false, streak = Passes.STREAK),
+        )
+        assertFalse(Passes.follows(cut = false, hosted = true, charging = false, metered = false, streak = 0))
+        assertTrue(Passes.follows(cut = false, hosted = true, charging = true, metered = false, streak = 99))
+    }
+
+    /** A phone switched off for a week was held back by nobody. */
+    @Test
+    fun silence_counts_only_the_time_the_phone_was_on() {
+        assertEquals(null, Passes.silence(40 * hour, 3, null, 0))
+        assertEquals(31 * hour, Passes.silence(40 * hour, 3, 9 * hour, 3))
+        assertEquals("a phone just started says it was held back", 60_000L, Passes.silence(60_000L, 4, 9 * hour, 3))
+        assertTrue("the alarm asks for nothing though no pass ever ran", Background.late(null))
+        assertFalse(Background.late(10 * 60_000L))
+        assertTrue(Background.late(hour))
     }
 
     /** An ask nobody answers skips the half hour once, not on every pass. */

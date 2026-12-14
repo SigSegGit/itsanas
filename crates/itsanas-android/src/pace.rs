@@ -65,6 +65,9 @@ pub(crate) fn plan_json(plan: itsanas_policy::Plan) -> String {
         },
         "everySeconds": plan.every.map(|every| every.as_secs()),
         "because": plan.because,
+        // The phone's own bounds, so that no number is written twice.
+        "hostEverySeconds": itsanas_policy::HOSTING_ON_BATTERY.as_secs(),
+        "silentAfterSeconds": itsanas_policy::SILENT_AFTER.as_secs(),
     })
     .to_string()
 }

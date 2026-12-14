@@ -19,7 +19,7 @@ default, set only on that machine.
   (`Request::Places`, peer protocol 14). No trail.
 - A reading is taken at most every 15 minutes (`SPACING`); on Android by
   `Whereabouts.tell`, called from `Vault.hostTick` (every 60 s while the
-  service runs) and from `SyncWorker` (every 15 min nominal).
+  app is open or hosts) and from `Passes` (every 15 min nominal).
 - No push channel: no FCM, the coordinator is no mailbox. A machine is reached
   now only when it hosts (listener, or parked on a relay). A phone on mobile
   data does not host by default (`metered_allowance = 0`); its background job
@@ -57,7 +57,7 @@ consent and a coarser grain (country or region), a decision of its own.
    position newer than it arrives. One ask per asked machine, replaced: no
    trail.
 3. **No new poll.** A phone's background job already runs a metadata round
-   every worker period on mobile data too (`SyncWorker`, 15 min nominal, longer
+   every worker period on mobile data too (`Passes`, 15 min nominal, longer
    in Doze; see §9 of HANDOVER: the policy's "once a day" is not what the
    worker does). The ask arrives in that round's `exchange_places`. A machine
    whose switch is on and that finds an ask for itself takes a reading at once

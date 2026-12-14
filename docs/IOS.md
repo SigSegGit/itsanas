@@ -84,7 +84,7 @@ free Apple ID.
 
 | Android | iPhone |
 | --- | --- |
-| A foreground service keeps the node open and syncing | No equivalent. The app closes the store when it leaves the screen |
+| Jobs of the system, a new photo and an alarm run the app closed | No equivalent. The app closes the store when it leaves the screen |
 | Hosting for other members while charging | Not offered: iOS ends a background process within minutes |
 | Scheduled sync by the policy | `BGTaskScheduler` runs a round when iOS grants one; see above |
 | Install an APK by hand | Every app is signed by an Apple ID, see below |

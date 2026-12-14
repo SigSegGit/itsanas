@@ -183,6 +183,7 @@ internal fun Files(shared: List<Uri>, onSettings: () -> Unit, complain: (String)
             busy = true
             try {
                 val name = PhoneFolder.choose(context, tree)
+                Background.arm(context)
                 folderLine = PhoneFolder.line(context)
                 // Said once, and gone: the list of the folders is in Settings.
                 scope.launch { snackbar.showSnackbar(context.getString(R.string.phone_folder_on, name)) }

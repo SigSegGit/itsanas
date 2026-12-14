@@ -145,7 +145,7 @@ object Native {
      */
     external fun folderImport(batch: String): String
 
-    external fun sync(metadataOnly: Boolean): String
+    external fun sync(metadataOnly: Boolean, limitSeconds: Long): String
 
     external fun plan(
         home: String,

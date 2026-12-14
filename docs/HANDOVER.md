@@ -588,17 +588,15 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
 7. 🟨 **Availability-aware placement** (built 2026-10-19; text archived 2026-12-09). Left: (a) a week
    of `measured` on the fleet (row P) before it becomes the default in `config.rs`.
 
-29. ⬜ **The phone runs in the background, with no notification** (Nicolas, 2026-12-10, next PR).
-    A Xiaomi on HyperOS ran ITSaNAS only when opened: Autostart off and its battery saver stop
-    WorkManager once the process dies. Build: wake on new media (content-URI trigger), a dead-man
-    alarm every 2 h, re-arm after update; the foreground service goes (under 15 min the pace holds
-    on screen only); a one-row-at-a-time setup checklist (battery exemption, the maker's Autostart
-    and battery screens, lock in Recents, unused-app pause) with a pass count to check it; the phone
-    names a gap of `SILENT_AFTER` once. Real-Xiaomi list: AppOps 10008 readable, each intent
-    resolves, WhatsApp `.crypt14` wakes it, a three-night soak. The answer switch's help must also
-    say it hears the account at every pass, on mobile data too (Rodin, 2026-12-10).
-    Also: say when the phone folder is not read or never chosen. A 0.1.27 signed with another key
-    forced an uninstall (2026-12-11), losing the device: every published APK one key, checked.
+29. 🟨 **The phone runs in the background, with no notification** (Nicolas, 2026-12-10). Built
+    2026-12-14 on `feat/phone-background`: DESIGN, "A phone with its app closed"; `WorkerTest` and
+    `PaceTest` on the emulator. Every release APK is checked against the published key
+    (`scripts/build-apk.sh`). **Left, on the real phones, and it is not done before:** several nights
+    in a row with the app closed on the Samsung AND the Xiaomi, each photo of the evening on the Pi
+    in the morning, the count of passes read in Settings. On the Xiaomi: AppOps 10008 reads, each
+    row opens the right screen, a WhatsApp `.crypt14` wakes it. A first bulk upload with no
+    notification is to be timed. Nicolas to decide: a second copy of the passphrase the background
+    can read, for an account locked by fingerprint (today Settings says nothing is sent once closed).
 
 28. ⬜ **Hosts that say where they are, or that do not** (Nicolas, 2026-12-09, for later). An
     account sends only to hosts that give a coarse place (country or region, declared beside the
@@ -805,9 +803,7 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
 
     a. 🟨 **A phone hosts.** `host_until`, `host_run`, `hosting`, built; hosts between accounts
        (`Request::Hosts`) built. **Left:** not run across two real networks.
-    c. 🟨 **Android 15's six hours.** `onTimeout`, `onTaskRemoved`, not sticky; `SyncWorker`
-       (`ServiceLimitTest`, `WorkerTest`). Not run: the worker scheduled by the system itself
-       over hours.
+    c. ✅ **Android 15's six hours.** No service any more; its hours with the app closed are item 29.
     d. 🟨 **Windows Hello and Touch ID**, optional, off by default (`setup/unlock.rs`;
        `red_team_three_accounts_at_sign_in_ask_the_system_once`). The logic is tested with
        stand-in gates; neither system's own prompt has run.

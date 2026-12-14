@@ -32,7 +32,7 @@ row was short by 19, and the coordinator row by 17. The counts live in one place
 now, and `scripts/check-counts.py` reads that place back against the source on
 every push.
 
-**2056 test functions, 22 of them `#[ignore]`d into the slow job, and 864 of
+**2057 test functions, 22 of them `#[ignore]`d into the slow job, and 864 of
 them red-team tests that pass when an attack fails.**
 
 **Nothing here should hold data you care about yet**, but the reason has
@@ -2757,8 +2757,8 @@ who collude. The second is cheap and partial, the first is expensive and sound.
 
 `docs/PORTING.md` says Android 14 caps foreground data-sync at about six hours a
 day. Read on a Galaxy S25, Android 17, 2026-11-12: `data_sync_fgs_timeout_duration`
-is unset there, so the platform's default applies (the six hours `ServiceLimitTest`
-cuts to seconds). What actually rations the background is the standby bucket: the
+is unset there, so the platform's default applies (six hours; since 0.1.29 the
+app has no such service). What actually rations the background is the standby bucket: the
 app was ACTIVE (10) when opened at noon and RARE (40) a few hours later, not on the
 Doze allow-list, its WorkManager job pending; in RARE the fifteen-minute worker runs
 a few times a day. Settings now offers, on a phone, to work without the system's

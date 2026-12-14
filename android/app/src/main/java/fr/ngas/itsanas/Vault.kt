@@ -30,6 +30,7 @@ object Vault {
     private const val PREFERENCES = "itsanas.secrets"
     private const val PASSPHRASE = "passphrase"
     private const val CONTENT_ON_METERED = "content_on_metered"
+    private const val QUARTER_S = 15 * 60L
 
     /**
      * The node's directory.
@@ -148,18 +149,44 @@ object Vault {
     /** At most once a day: whether to say a killed app waits for its unlock. */
     fun lockedNoticeDue(context: Context): Boolean {
         val now = System.currentTimeMillis()
-        val due = now - hosting(context).getLong("lockedSaid", 0L) >= 24L * 3600L * 1000L
-        if (due) hosting(context).edit().putLong("lockedSaid", now).apply()
-        return due
+        return now - hosting(context).getLong("lockedSaid", 0L) >= 24L * 3600L * 1000L
+    }
+
+    fun noteLockedSaid(context: Context) {
+        hosting(context).edit().putLong("lockedSaid", System.currentTimeMillis()).apply()
+    }
+
+    /** The passphrase kept here opens nothing any more: not tried again until the person types one. */
+    fun unreadable(context: Context): Boolean = hosting(context).getBoolean("unreadable", false)
+
+    fun noteUnreadable(context: Context, unreadable: Boolean) {
+        hosting(context).edit().putBoolean("unreadable", unreadable).apply()
+    }
+
+    /** Whether there is a network at all: [metered] says yes of none. */
+    fun connected(context: Context): Boolean {
+        val manager = context.getSystemService(ConnectivityManager::class.java) ?: return false
+        return manager.getNetworkCapabilities(manager.activeNetwork) != null
     }
 
     /**
-     * Whether a round is due at the policy's pace, counted from the last one this
-     * phone ran ([noteRound]). A minute early counts: the worker is woken every
-     * fifteen minutes or so, never on the second.
+     * Whether a round is due at the policy's pace, counted from the last one that
+     * reached a machine ([noteRound]): one that met nobody is tried again after a
+     * quarter of an hour, or an hour on a metered link, not a day later. A minute
+     * early counts: the worker is woken every fifteen minutes or so, never on the
+     * second.
      */
-    fun roundDue(context: Context, everySeconds: Long?): Boolean =
-        roundDueAt(System.currentTimeMillis(), hosting(context).getLong("lastRound", 0L), everySeconds)
+    fun roundDue(context: Context, everySeconds: Long?): Boolean {
+        val now = System.currentTimeMillis()
+        val kept = hosting(context)
+        val again = if (metered(context)) 4 * QUARTER_S else QUARTER_S
+        return roundDueAt(now, kept.getLong("lastRound", 0L), everySeconds) &&
+            roundDueAt(now, kept.getLong("lastTry", 0L), minOf(again, everySeconds ?: again))
+    }
+
+    /** Whether to hear the account now, whatever its pace: a quarter of an hour since the last. */
+    fun askDue(context: Context): Boolean =
+        roundDueAt(System.currentTimeMillis(), hosting(context).getLong("lastTry", 0L), QUARTER_S)
 
     /**
      * [roundDue] at [nowMs], the last round at [lastMs]. A last round in the
@@ -172,10 +199,23 @@ object Vault {
         return elapsed < 0 || elapsed >= every * 1000L - 60_000L
     }
 
-    /** A round just ran, by the worker or by the service. */
-    fun noteRound(context: Context) {
-        hosting(context).edit().putLong("lastRound", System.currentTimeMillis()).apply()
+    /** Whether a round ran in the last [ms]. */
+    fun triedWithin(context: Context, ms: Long): Boolean =
+        System.currentTimeMillis() - hosting(context).getLong("lastTry", 0L) in 0 until ms
+
+    /** A round just ended, on the screen or off it; whether a machine was [reached]. */
+    fun noteRound(context: Context, reached: Boolean) {
+        val now = System.currentTimeMillis()
+        val edit = hosting(context).edit().putLong("lastTry", now)
+        if (reached) edit.putLong("lastRound", now)
+        edit.apply()
     }
+
+    /** When a machine was last met, in milliseconds; 0 when none was. */
+    fun lastReached(context: Context): Long = hosting(context).getLong("lastRound", 0L)
+
+    /** Whether the round that answered [report] met a machine. */
+    fun reached(report: String): Boolean = JSONObject(report).optInt("reached") > 0
 
     /** What the shared policy says to do now, and why, in one sentence. */
     suspend fun plan(context: Context, foreground: Boolean): Plan = withContext(Dispatchers.IO) {
@@ -193,12 +233,20 @@ object Vault {
             scope = json.getString("scope"),
             everySeconds = if (json.isNull("everySeconds")) null else json.getLong("everySeconds"),
             because = json.getString("because"),
+            hostEverySeconds = json.getLong("hostEverySeconds"),
+            silentAfterSeconds = json.getLong("silentAfterSeconds"),
         )
     }
 }
 
 /** What to do now, how often, and a sentence to show for it. */
-data class Plan(val scope: String, val everySeconds: Long?, val because: String) {
+data class Plan(
+    val scope: String,
+    val everySeconds: Long?,
+    val because: String,
+    val hostEverySeconds: Long,
+    val silentAfterSeconds: Long,
+) {
     val movesContent: Boolean get() = scope == "everything"
     val connects: Boolean get() = scope != "nothing"
 }

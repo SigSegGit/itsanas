@@ -17,8 +17,8 @@
          guessed at from the interface type. -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
 
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- Background.kt: the alarm is set again when the phone starts. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- Whereabouts.kt: asked only when the person chooses, in Settings, to
@@ -45,6 +45,7 @@
     </queries>
 
     <application
+        android:name=".ItsanasApp"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="false"
@@ -80,10 +81,16 @@
             </intent-filter>
         </activity>
 
-        <service
-            android:name=".SyncService"
-            android:exported="false"
-            android:foregroundServiceType="dataSync" />
+        <!-- Background.kt: the alarm, the phone's start, an update of the app.
+             Not exported: the system reaches it all the same. -->
+        <receiver
+            android:name=".Wake"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
 
         <!-- Sharing a downloaded file out to another application needs a
              content URI: a file:// URI has been refused since Android 7. -->
