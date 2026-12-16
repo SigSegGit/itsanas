@@ -191,7 +191,38 @@ object PhoneFolder {
                     Intent.FLAG_GRANT_READ_URI_PERMISSION,
                 )
             }
-        add(context, tree, runCatching { displayName(context, tree) }.getOrNull() ?: guessed(tree))
+        val called = runCatching { displayName(context, tree) }.getOrNull() ?: guessed(tree)
+        add(context, tree, unlikeOthers(context, tree, distinct(called, emptyList())))
+    }
+
+    /** Enough of a folder to tell it from another phone's of the same name. */
+    private const val SAMPLE = 2_000
+
+    /**
+     * [called], or the name the library gives it when another phone of the account sends a
+     * folder called the same. The folder is read only then: one sent before from this phone,
+     * the application set up anew, is told by its files and goes on under its name.
+     */
+    private fun unlikeOthers(context: Context, tree: Uri, called: String): String {
+        val all = known(context)
+        if (all.any { it.tree == tree }) return called
+        fun named(files: Map<String, Listed>): String {
+            val asked = JSONObject()
+                .put("called", called)
+                .put("taken", JSONArray(all.map { it.name }))
+                .put("files", JSONArray().also { rows -> files.forEach { (path, file) -> rows.put(file.json(path.substringAfter('/'))) } })
+            return JSONObject(Native.folderName(asked.toString())).getString("name")
+        }
+        // With no account open the folder keeps its own name: nothing is refused for it.
+        return runCatching {
+            val alone = named(emptyMap())
+            if (alone == called) return@runCatching called
+            val files = HashMap<String, Listed>()
+            val read = runCatching { walk(context, tree, DocumentsContract.getTreeDocumentId(tree), called, files, SAMPLE) }
+            // Nothing to tell them apart by: under another name, the folder of an
+            // application set up anew would be in the account twice.
+            if (read.isFailure && files.isEmpty()) called else named(files)
+        }.getOrDefault(called)
     }
 
     @Synchronized
@@ -483,6 +514,7 @@ object PhoneFolder {
         parent: String,
         prefix: String,
         found: MutableMap<String, Listed>,
+        most: Int = Int.MAX_VALUE,
     ) {
         val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parent)
         val columns = arrayOf(
@@ -500,11 +532,11 @@ object PhoneFolder {
             if (rows.extras?.getBoolean(DocumentsContract.EXTRA_LOADING) == true) {
                 throw IOException("$prefix is still loading")
             }
-            while (rows.moveToNext()) {
+            while (found.size < most && rows.moveToNext()) {
                 val id = rows.getString(0)
                 val path = "$prefix/${rows.getString(1)}"
                 if (rows.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR) {
-                    walk(context, tree, id, path, found)
+                    walk(context, tree, id, path, found, most)
                 } else {
                     found[path] = Listed(
                         DocumentsContract.buildDocumentUriUsingTree(tree, id),

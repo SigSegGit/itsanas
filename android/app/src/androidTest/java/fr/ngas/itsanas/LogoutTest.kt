@@ -82,6 +82,7 @@ class LogoutTest {
         Flows.typePassphrase(compose, Flows.OTHER_PASSPHRASE)
         Flows.click(compose, "secret-continue")
         E2e.waitFor("setup did not finish after logging in from the words", 240) { E2e.onSection("final") }
+        Flows.setupWorked()
         E2e.tapBehindConfirm("finish")
         Flows.waitTag(compose, "files-add", "the account did not open after logging in again", 90)
     }

@@ -90,7 +90,7 @@ impl Ask {
     fn is_kept_from_the_desk(&self, home: &Path) -> bool {
         let deletes = matches!(
             self.what.as_str(),
-            "trash.purge" | "rules.set" | "traces.set" | "withdraw"
+            "trash.purge" | "rules.set" | "traces.set" | "withdraw" | "duplicates.remove"
         ) || (self.what == "files.change"
             && self
                 .form

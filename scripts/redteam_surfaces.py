@@ -116,7 +116,7 @@ SURFACES = [
     ]),
     ('peers-sync', 'two nodes over sockets, logs and convergence', [
         'itsanas-net/tests/two_nodes/',
-        'itsanas-node/src/keeping.rs',
+        'itsanas-node/src/keeping/tests.rs',
         'itsanas-sync/tests/convergence/',
         'itsanas-sync/tests/deletion.rs',
         'itsanas-store/src/oplog.rs',
@@ -186,6 +186,7 @@ SURFACES = [
         'itsanas-cli/src/phone_folder.rs',
         'itsanas-cli/src/trash.rs',
         'itsanas-cli/src/deleting.rs',
+        'itsanas-cli/src/duplicates.rs',
         'itsanas-cli/src/phone.rs',
         'itsanas-cli/src/phone/',
         'itsanas-cli/src/rounds.rs',

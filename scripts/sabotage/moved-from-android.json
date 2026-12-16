@@ -149,8 +149,8 @@
     },
     "folder: a bad row is skipped": {
       "file": "crates/itsanas-android/src/folder.rs",
-      "live": ".map(folder_file)\n        .collect::<Result<Vec<_>, _>>()?;",
-      "dead": ".filter_map(|row| folder_file(row).ok())\n        .collect::<Vec<_>>();"
+      "live": ".map(folder_file)\n        .collect::<Result<Vec<_>, _>>()?;\n    trash::note_listing(&node.home, &listed)",
+      "dead": ".filter_map(|row| folder_file(row).ok())\n        .collect::<Vec<_>>();\n    trash::note_listing(&node.home, &listed)"
     },
     "alerts: the phone hides a refusing vault": {
       "file": "crates/itsanas-cli/src/phone.rs",

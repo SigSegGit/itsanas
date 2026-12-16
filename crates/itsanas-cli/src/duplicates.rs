@@ -3,13 +3,16 @@
 //! with what removing the others would free on a device holding them all,
 //! then what is not the owner's own (forwarded media, screenshots, downloads)
 //! with its size (PHONE-LIBRARY.md, part B). Read from the account's log: it
-//! dials nobody and removes nothing.
+//! dials nobody.
+//!
+//! Removing the copies ([`remove`]) puts them in the account's trash, where any
+//! machine restores them until their days are over, and never the file kept.
 
 use std::fmt::Write as _;
 use std::path::Path;
 
 use itsanas_node::config::format_size;
-use itsanas_store::{Duplicate, OriginTotal};
+use itsanas_store::{Duplicate, Known, OriginTotal, Presence, deletion};
 use serde_json::{Value, json};
 
 use crate::failure::Failure;
@@ -31,11 +34,150 @@ pub struct Sorting {
 ///
 /// When the store or the vault cannot be read.
 pub fn duplicates(node: &Node) -> Result<Sorting, Failure> {
-    let listed = itsanas_store::catalogue(&node.store, &node.vault)?;
-    Ok(Sorting {
-        duplicates: itsanas_store::duplicates(&listed.files),
-        not_taken: itsanas_store::not_taken(&listed.files),
-    })
+    Ok(sorting(&shown_files(node)?))
+}
+
+fn sorting(files: &[Known]) -> Sorting {
+    Sorting {
+        duplicates: itsanas_store::duplicates(files),
+        not_taken: itsanas_store::not_taken(files),
+    }
+}
+
+/// The account's files but those in a trash: one of them kept as the original
+/// would leave with its copies.
+fn shown_files(node: &Node) -> Result<Vec<Known>, Failure> {
+    let mut files = itsanas_store::catalogue(&node.store, &node.vault)?.files;
+    let here = itsanas_store::trash::list(&crate::trash::record_dir(&node.home));
+    let shared = deletion::shared(&node.store, &node.vault)?;
+    files.retain(|file| !here.contains_key(&file.path) && !shared.contains_key(&file.path));
+    Ok(files)
+}
+
+/// Whose copies to remove.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Which<'a> {
+    /// Every photo, film and recording's ([`itsanas_store::is_media`]).
+    Media,
+    /// Every file's.
+    All,
+    /// Those of the file kept at this path.
+    Of(&'a str),
+}
+
+impl Which<'_> {
+    fn takes(self, group: &Duplicate) -> bool {
+        match self {
+            Self::Media => media(group),
+            Self::All => true,
+            Self::Of(kept) => group.paths[0] == kept,
+        }
+    }
+}
+
+fn media(group: &Duplicate) -> bool {
+    group.paths.iter().all(|path| itsanas_store::is_media(path))
+}
+
+/// What names a list of duplicates: the page sends back the one it showed, so
+/// nothing leaves that the person was not shown.
+fn stamp(found: &[Duplicate]) -> String {
+    let mut hasher = blake3::Hasher::new();
+    for path in found.iter().flat_map(|group| &group.paths) {
+        hasher.update(path.as_bytes());
+        hasher.update(b"\n");
+    }
+    hasher.finalize().to_hex()[..16].to_owned()
+}
+
+/// What [`remove`] did.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Removed {
+    /// How many copies went to the trash.
+    pub copies: usize,
+    /// Their size together.
+    pub bytes: u64,
+    /// The days they stay there.
+    pub days: u64,
+    /// How many stay: the file to keep is not here, or the trash cannot name
+    /// the copy.
+    pub left: usize,
+}
+
+impl std::fmt::Display for Removed {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "Copies put in the trash of the account: {} ({}). They leave every machine in {} days, unless one restores them.",
+            self.copies,
+            format_size(self.bytes),
+            self.days
+        )?;
+        if self.left > 0 {
+            write!(
+                f,
+                " Copies left alone: {}, the file to keep is not on this machine or the path is too long.",
+                self.left
+            )?;
+        }
+        Ok(())
+    }
+}
+
+/// Put the copies of `which` in the account's trash, the first path of each
+/// group kept. With `seen`, only if the list is still the one it names.
+///
+/// A file kept whose content is here under a copy's name only is kept here
+/// first; one that cannot be is left alone, its copies with it.
+///
+/// # Errors
+///
+/// When the list changed since it was shown, or the store cannot be written.
+pub fn remove(node: &Node, which: Which<'_>, seen: Option<&str>) -> Result<Removed, Failure> {
+    let files = shown_files(node)?;
+    let found = sorting(&files).duplicates;
+    if seen.is_some_and(|seen| seen != stamp(&found)) {
+        return Err(Failure::Usage(
+            "The files changed since this list was shown: read it again, nothing was removed."
+                .to_owned(),
+        ));
+    }
+    let known: std::collections::BTreeMap<&str, &Known> = files
+        .iter()
+        .map(|file| (file.path.as_str(), file))
+        .collect();
+    let here = |path: &str| known[path].presence == Presence::Local;
+    let mut done = Removed {
+        days: deletion::rules_here(&node.store, &node.vault)?.days.max(1),
+        ..Removed::default()
+    };
+    let now = itsanas_store::now_unix();
+    for group in found.iter().filter(|group| which.takes(group)) {
+        let (kept, copies) = group.paths.split_first().expect("a group holds two paths");
+        if !here(kept)
+            && copies.iter().any(|copy| here(copy))
+            && !itsanas_store::keep_from_here(&node.store, &node.vault, kept)?
+        {
+            done.left += copies.len();
+            continue;
+        }
+        for copy in copies {
+            match deletion::trash_shared_known(&node.store, known[copy.as_str()], now, done.days) {
+                Ok(()) => {
+                    done.copies += 1;
+                    done.bytes = done.bytes.saturating_add(group.size);
+                }
+                // A path too long for the trash's own entry: the others go on.
+                Err(itsanas_store::StoreError::InvalidPath(..)) => done.left += 1,
+                Err(error) => {
+                    node.store.flush_segment()?;
+                    return Err(error.into());
+                }
+            }
+        }
+    }
+    node.store.flush_segment()?;
+    Ok(done)
 }
 
 /// What `/api/duplicates` and `itsanas duplicates --json` answer.
@@ -44,6 +186,11 @@ pub fn to_json(sorting: &Sorting) -> Value {
     let found = &sorting.duplicates;
     json!({
         "freed": found.iter().map(Duplicate::freed).sum::<u64>(),
+        "stamp": stamp(found),
+        "media": json!({
+            "copies": found.iter().filter(|group| media(group)).map(|group| group.paths.len() - 1).sum::<usize>(),
+            "freed": found.iter().filter(|group| media(group)).map(Duplicate::freed).sum::<u64>(),
+        }),
         "groups": found.iter().map(|group| json!({
             "size": group.size,
             "freed": group.freed(),
@@ -101,10 +248,27 @@ fn render_duplicates(found: &[Duplicate]) -> String {
     out
 }
 
-pub(crate) fn command(home: &Path, json: bool) -> crate::error::Result<()> {
+/// What `itsanas duplicates --remove` takes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
+pub enum Remove {
+    /// The copies of photos, films and recordings.
+    Media,
+    /// The copies of every file.
+    All,
+}
+
+pub(crate) fn command(home: &Path, json: bool, take: Option<Remove>) -> crate::error::Result<()> {
     let node = crate::opening::open(home)?;
-    let found =
-        duplicates(&node).map_err(|failure| crate::error::CliError::Usage(failure.message()))?;
+    let refused = |failure: Failure| crate::error::CliError::Usage(failure.message());
+    if let Some(take) = take {
+        let which = match take {
+            Remove::Media => Which::Media,
+            Remove::All => Which::All,
+        };
+        println!("{}", remove(&node, which, None).map_err(refused)?);
+        return Ok(());
+    }
+    let found = duplicates(&node).map_err(refused)?;
     if json {
         println!("{}", to_json(&found));
     } else {
@@ -115,7 +279,7 @@ pub(crate) fn command(home: &Path, json: bool) -> crate::error::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{duplicates, render, to_json};
+    use super::{Which, duplicates, remove, render, to_json};
     use crate::node::Node;
 
     #[test]
@@ -162,5 +326,145 @@ mod tests {
             "a file held once is no duplicate: {text}"
         );
         assert!(text.contains("downloads    1 files"), "{text}");
+    }
+
+    fn account(files: &[(&str, &str)]) -> (tempfile::TempDir, Node) {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (node, _) =
+            Node::create(&dir.path().join("home"), "a passphrase", "camille").expect("create");
+        for (path, content) in files {
+            node.store
+                .write_file(path, content.as_bytes())
+                .expect("write");
+        }
+        node.store.flush_segment().expect("flush");
+        (dir, node)
+    }
+
+    fn trashed(node: &Node) -> Vec<String> {
+        itsanas_store::deletion::shared(&node.store, &node.vault)
+            .expect("trash")
+            .into_keys()
+            .collect()
+    }
+
+    /// One click takes the copies of the photos, keeps one of each, and leaves
+    /// a file that projects hold twice on purpose. What went is restorable.
+    /// Sabotage: take every group for media.
+    #[test]
+    fn red_team_one_click_removes_the_copies_of_photos_and_keeps_one_of_each() {
+        let (_dir, node) = account(&[
+            ("DCIM/1.jpg", "one photo"),
+            ("WhatsApp/1.jpg", "one photo"),
+            ("Export/1.jpg", "one photo"),
+            ("a/LICENSE", "the licence"),
+            ("b/LICENSE", "the licence"),
+        ]);
+        let shown = duplicates(&node).expect("duplicates");
+        let kept = shown
+            .duplicates
+            .iter()
+            .find(|group| group.paths.len() == 3)
+            .expect("the photo")
+            .paths[0]
+            .clone();
+        let said = remove(&node, Which::Media, None).expect("remove");
+        let gone = trashed(&node);
+        assert_eq!(gone.len(), 2, "{said:?} {gone:?}");
+        assert!(!gone.contains(&kept), "the original went with its copies");
+        assert!(
+            gone.iter().all(|path| itsanas_store::is_media(path)),
+            "a licence two projects need left one of them: {gone:?}"
+        );
+        assert_eq!((said.copies, said.bytes), (2, 18), "{said}");
+        let left = duplicates(&node).expect("duplicates").duplicates;
+        assert_eq!(left.len(), 1, "a file in the trash is listed: {left:?}");
+        remove(&node, Which::All, None).expect("remove");
+        assert_eq!(trashed(&node).len(), 3);
+    }
+
+    /// The oldest file in the trash is not the one to keep: its copy would
+    /// leave with it. Sabotage: list the trash's files too.
+    #[test]
+    fn red_team_a_file_in_the_trash_is_never_the_one_kept() {
+        let (_dir, node) = account(&[("a.jpg", "one photo"), ("b.jpg", "one photo")]);
+        let oldest = duplicates(&node).expect("duplicates").duplicates[0].paths[0].clone();
+        itsanas_store::deletion::trash_shared(&node.store, &oldest, 1_000, 30).expect("trash");
+        node.store.flush_segment().expect("flush");
+        remove(&node, Which::All, None).expect("remove");
+        assert_eq!(
+            trashed(&node),
+            [oldest],
+            "the last copy of a photo went to the trash after the first"
+        );
+    }
+
+    /// A list that changed since it was shown removes nothing. Sabotage: take
+    /// any stamp.
+    #[test]
+    fn red_team_nothing_leaves_that_the_list_did_not_show() {
+        let (_dir, node) = account(&[("a.jpg", "one photo"), ("b.jpg", "one photo")]);
+        let shown = to_json(&duplicates(&node).expect("duplicates"));
+        let stamp = shown["stamp"].as_str().expect("a stamp").to_owned();
+        node.store.write_file("c.jpg", b"one photo").expect("write");
+        node.store.flush_segment().expect("flush");
+        let refused = remove(&node, Which::All, Some(&stamp));
+        assert!(refused.is_err(), "{refused:?}");
+        assert!(trashed(&node).is_empty(), "a file not shown left");
+        let shown = to_json(&duplicates(&node).expect("duplicates"));
+        remove(&node, Which::All, shown["stamp"].as_str()).expect("remove");
+        assert_eq!(trashed(&node).len(), 2);
+    }
+
+    /// The file to keep came from another machine and is not here, its content
+    /// is, under the copy's name: it is kept here before the copy goes, or the
+    /// last chunks would leave with it. Sabotage: skip `keep_from_here`.
+    #[test]
+    fn red_team_the_file_kept_holds_its_content_before_its_copy_goes() {
+        let (_dir, _pc, phone) = crate::testing::one_that_knows_of(&[("DCIM/1.jpg", "one photo")]);
+        std::thread::sleep(std::time::Duration::from_millis(1_100));
+        phone
+            .store
+            .write_file("WhatsApp/1.jpg", b"one photo")
+            .expect("write");
+        phone.store.flush_segment().expect("flush");
+        let found = duplicates(&phone).expect("duplicates").duplicates;
+        assert_eq!(found[0].paths, ["DCIM/1.jpg", "WhatsApp/1.jpg"]);
+        assert!(phone.store.stat("DCIM/1.jpg").expect("stat").is_none());
+
+        remove(&phone, Which::Of("DCIM/1.jpg"), None).expect("remove");
+        assert_eq!(trashed(&phone), ["WhatsApp/1.jpg"]);
+        assert!(
+            phone.store.stat("DCIM/1.jpg").expect("stat").is_some(),
+            "the content of the photo kept rests on a file in the trash"
+        );
+    }
+
+    /// A machine that holds a photo under the copy's name alone, the copy then
+    /// deleted from another: `gc` there keeps the content, which the file kept
+    /// still needs and no one else may have. Sabotage: collect it all.
+    #[test]
+    fn red_team_gc_keeps_what_a_file_of_the_account_not_held_here_needs() {
+        let (_dir, _pc, phone) = crate::testing::one_that_knows_of(&[("DCIM/1.jpg", "one photo")]);
+        let chunk = phone
+            .store
+            .write_file("WhatsApp/1.jpg", b"one photo")
+            .expect("write")
+            .chunks[0];
+        let alone = phone
+            .store
+            .write_file("old.txt", b"needed by nothing")
+            .expect("write")
+            .chunks[0];
+        for path in ["WhatsApp/1.jpg", "old.txt"] {
+            phone.store.remove_file(path).expect("remove");
+        }
+        phone.store.flush_segment().expect("flush");
+        crate::doctor::collect(&phone, 0).expect("gc");
+        assert!(
+            phone.store.has_chunk(&chunk),
+            "the last content of a photo the account still lists was collected"
+        );
+        assert!(!phone.store.has_chunk(&alone), "gc collects nothing");
     }
 }

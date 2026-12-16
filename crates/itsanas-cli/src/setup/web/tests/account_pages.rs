@@ -690,6 +690,15 @@ fn the_page_lists_the_duplicates_with_the_space_they_take() {
     assert_eq!(shown["freed"], 9, "{shown}");
     assert_eq!(shown["groups"].as_array().map(Vec::len), Some(1), "{shown}");
     assert_eq!(shown["notTaken"][0]["origin"], "forwarded", "{shown}");
+
+    let unnamed = page.api("POST", "/api/duplicates", "");
+    assert_eq!(unnamed.status, 400, "{}", unnamed.body);
+    let stamp = shown["stamp"].as_str().expect("a stamp");
+    let reply = page.api("POST", "/api/duplicates", &format!("stamp={stamp}"));
+    assert_eq!(reply.status, 200, "{}", reply.body);
+    let shown: serde_json::Value = serde_json::from_str(&reply.body).expect("JSON");
+    assert_eq!(shown["groups"].as_array().map(Vec::len), Some(0), "{shown}");
+    assert_eq!(shown["removed"]["copies"], 1, "{shown}");
 }
 
 /// "Ask where it is now" asks another machine of the account and the list

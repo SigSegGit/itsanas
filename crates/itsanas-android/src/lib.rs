@@ -62,7 +62,7 @@ mod whereabouts;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use folder::{folder_import, folder_wanted};
+use folder::{folder_import, folder_name, folder_wanted};
 use itsanas_cli::phone::{
     bring_back, get_file, list_at, network_in, open_into, passphrase_rule, put_file, rename,
     status_of, sync_node_within, trash_delete, trash_delete_many, trash_keep, trash_list,
@@ -516,6 +516,20 @@ pub extern "system" fn Java_fr_ngas_itsanas_Native_folderWanted(
     answer(&mut env, move || {
         let listing = listing?;
         with_node(|node| folder_wanted(node, &listing))
+    })
+}
+
+/// The name in the account of a folder just chosen (`phone_folder.rs`).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_ngas_itsanas_Native_folderName(
+    mut env: JNIEnv,
+    _class: JClass,
+    asked: JString,
+) -> jstring {
+    let asked = text(&mut env, &asked, "the folder");
+    answer(&mut env, move || {
+        let asked = asked?;
+        with_node(|node| folder_name(node, &asked))
     })
 }
 

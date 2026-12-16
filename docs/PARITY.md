@@ -25,7 +25,7 @@ the fingerprint); until the app does, `docs/HANDOVER.md` §8 says where it stand
 | Copies of your files · `/api/copies` (how available their hosts must be, where they go: one choice for the account) | ✅ | ✅ | ✅ | ✅ |
 | Where my machines are · `/api/places` (the choice of this machine, the list of the account's, a position by hand, a map on a tap) | ✅ | ✅ | ✅ | ✅ |
 | Who holds what · `/api/holdings` (what this machine holds for each account, other nodes promising on its disk, the machines holding this account and what they pledge) | ✅ | ✅ | ✅ | ✅ |
-| Duplicates · `/api/duplicates` (the account's files whose content another holds, the oldest to keep first, and the space removing the copies frees; then forwarded media, screenshots and downloads with their size) | ✅ | ✅ | ✅ | ✅ |
+| Duplicates · `/api/duplicates` (the account's files whose content another holds, the oldest to keep first, and the space removing the copies frees; then forwarded media, screenshots and downloads with their size; Remove puts the copies of one file, or of every photo, film and recording, in the account's trash) | ✅ | ✅ | ✅ | ✅ |
 | Where my machines are: ask another machine where it is now · `/api/places/ask` (the button beside each machine, the ask shown pending) | ✅ | ✅ | ✅ | ✅ |
 | Where my machines are: give a machine a name, the same on every machine of the account · `/api/names` | ✅ | ✅ | ✅ | ✅ |
 | Where my machines are: disconnect a machine · `/api/withdraw` | ✅ | ✅ | ✅ | ✅ |

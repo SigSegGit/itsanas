@@ -65,7 +65,7 @@ reboots — and your data stays in sync.
 > Joining is by invitation from an existing member, also tested between two
 > machines through a real coordinator.
 >
-> 2057 tests, 864 of them red-team — a red-team test **passes when the attack
+> 2069 tests, 874 of them red-team — a red-team test **passes when the attack
 > fails**. See [docs/TESTING.md](docs/TESTING.md), which lists every one of them
 > with the property it establishes.
 >

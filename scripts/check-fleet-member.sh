@@ -106,6 +106,13 @@ if run_member; then
     else
         bad "fresh cleanup order or ID scope was wrong"
     fi
+    # The agent runs from its own directory, so the program's path is whole.
+    if grep -Eq '^ITSANAS_BIN="/' "$CASE/member/agent.conf" &&
+        [ -x "$(sed -n 's/^ITSANAS_BIN="\(.*\)"$/\1/p' "$CASE/member/agent.conf")" ]; then
+        ok "the agent is told the program that drives the trash"
+    else
+        bad "the runner's agent cannot drive the trash: $(cat "$CASE/member/agent.conf")"
+    fi
 else
     bad "fresh member did not start: $(cat "$OUT")"
 fi

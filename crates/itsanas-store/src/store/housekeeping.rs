@@ -34,6 +34,22 @@ impl Store {
     /// file this device just deleted. Collecting immediately would race that
     /// fetch and turn an ordinary delete into an unrecoverable hole.
     pub fn collect_garbage(&self, grace: Duration) -> Result<GcReport> {
+        self.collect_garbage_but(grace, &std::collections::BTreeSet::new())
+    }
+
+    /// [`Self::collect_garbage`], the chunks of `needed` kept whatever their
+    /// age: those of the account's files this device does not hold
+    /// ([`crate::catalogue::chunks_not_held`]). It may be the one machine with
+    /// their content, left from another file of the same bytes deleted since.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::collect_garbage`].
+    pub fn collect_garbage_but(
+        &self,
+        grace: Duration,
+        needed: &std::collections::BTreeSet<ChunkId>,
+    ) -> Result<GcReport> {
         let cutoff = now_unix().saturating_sub(grace.as_secs());
         let mut report = GcReport::default();
         // A file another machine deleted and this one protects is not in the
@@ -43,7 +59,10 @@ impl Store {
             .map_err(|error| StoreError::io(self.root.clone(), error))?;
 
         for (address, unreferenced_since) in self.index.unreferenced_chunks()? {
-            if unreferenced_since > cutoff || protected.contains(&address) {
+            if unreferenced_since > cutoff
+                || protected.contains(&address)
+                || needed.contains(&address)
+            {
                 report.retained_in_grace += 1;
                 continue;
             }

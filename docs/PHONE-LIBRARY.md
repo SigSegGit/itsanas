@@ -69,7 +69,15 @@ photos (about 10 GB) backed up over 4G and over Wi-Fi, with the time, the
 battery spent and the data used. The numbers decide whether part D is a
 setting or a rewrite.
 
-### A. Back up in place: the original is the local copy ⬜
+### A. Back up in place: the original is the local copy 🟨
+
+Built (2026-12-16), the first half: a photo the account has as it is on the phone is noted as
+freed there (`phone_folder::sent`), and a round lets its sealed copy go once two other machines
+have proved they hold it, with no limit set too (`keeping::round_placed`). Until then the phone
+holds both, so an account with one other machine still spends the room twice, and a first backup
+larger than the free space goes in parts. Left: what follows, where nothing is sealed ahead; and a
+photo a computer rewrote, then edited on the phone after its sealed copy went, makes a conflict
+copy, the phone writing it without the version it had (`base_version`).
 
 Sealing is deterministic, so a sealed chunk can be made again from the
 plaintext at any time. For a phone folder the store keeps the index entry and
@@ -88,8 +96,12 @@ empties as hosts acknowledge.
 Built (2026-12-08): exact duplicates listed, the oldest to keep first, with the
 space removing the copies frees: `itsanas duplicates [--json]` and Settings →
 Duplicates (`/api/duplicates`), every system, the phone through its Settings
-page (`itsanas_store::duplicates`). Left: the removal itself, bursts, what is
-not hers, and the gain against the space offered.
+page (`itsanas_store::duplicates`). What is not hers, with its size (2026-12-09).
+The removal (2026-12-16): one button for the copies of every photo, film and
+recording, one per file for the rest (a licence is in every project on purpose),
+`itsanas duplicates --remove media|all`; the copies go to the account's trash,
+the photo in the phone's own library stays. Left: the removal from that library
+through Android's confirmation, bursts, and the gain against the space offered.
 
 - **Exact duplicates**: the same `content_hash` at two paths (a photo saved by
   WhatsApp and by the camera, an export, a copy). Listed with the space they

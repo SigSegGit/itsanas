@@ -82,6 +82,28 @@ pub fn phone(
     (node, phrase)
 }
 
+/// Two machines of one account: the first holds `files`, the second knows of
+/// them from the first's log and holds none.
+#[must_use]
+pub fn one_that_knows_of(files: &[(&str, &str)]) -> (tempfile::TempDir, Node, Node) {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (first, phrase) =
+        Node::create(&dir.path().join("first"), PASSPHRASE, "camille").expect("create");
+    for (path, content) in files {
+        first
+            .store
+            .write_file(path, content.as_bytes())
+            .expect("write");
+    }
+    first.store.flush_segment().expect("flush");
+    let second = Node::restore(&dir.path().join("second"), PASSPHRASE, "camille", &phrase.0)
+        .expect("restore");
+    for segment in first.store.segments().expect("segments") {
+        second.vault.put_segment(&segment).expect("host");
+    }
+    (dir, first, second)
+}
+
 pub fn live(directory: &Directory, device: DeviceId) -> bool {
     directory
         .claim_for(device)

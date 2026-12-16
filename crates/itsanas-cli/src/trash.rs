@@ -87,6 +87,15 @@ pub fn note_listing(home: &Path, listed: &[FolderFile]) -> std::io::Result<()> {
     write_all(home, LISTED, &text)
 }
 
+/// What the folders held at the last walk, as [`note_listing`] was told.
+pub(crate) fn listed(home: &Path) -> BTreeSet<String> {
+    let text = std::fs::read(home.join(LISTED)).unwrap_or_default();
+    String::from_utf8_lossy(&text)
+        .lines()
+        .map(str::to_owned)
+        .collect()
+}
+
 /// Keep `path`, an account path that left the folder: it stays in the account
 /// and is no longer listed as gone.
 ///
@@ -113,9 +122,7 @@ pub fn keep(home: &Path, path: &str) -> std::io::Result<()> {
 /// it listed.
 #[must_use]
 pub fn left_the_folder(home: &Path, account: &BTreeSet<String>) -> Vec<String> {
-    let text = std::fs::read(home.join(LISTED)).unwrap_or_default();
-    let text = String::from_utf8_lossy(&text);
-    let listed: BTreeSet<&str> = text.lines().collect();
+    let listed = listed(home);
     let folders: BTreeSet<&str> = listed
         .iter()
         .filter_map(|path| path.split('/').next())
@@ -127,7 +134,7 @@ pub fn left_the_folder(home: &Path, account: &BTreeSet<String>) -> Vec<String> {
     phone_folder::recorded(home)
         .into_keys()
         .filter(|path| {
-            !listed.contains(path.as_str())
+            !listed.contains(path)
                 && path
                     .split('/')
                     .next()

@@ -28,15 +28,31 @@ pub fn list(dir: &Path) -> BTreeSet<String> {
 ///
 /// When the path holds a line break, or the record cannot be written.
 pub fn add(dir: &Path, path: &str) -> std::io::Result<()> {
-    if path.contains(['\n', '\r']) {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::InvalidInput,
-            "a path with a line break cannot be freed",
-        ));
-    }
+    add_many(dir, [path])
+}
+
+/// [`add`] for many paths, the record written once, or not at all when it
+/// names them all.
+///
+/// # Errors
+///
+/// As [`add`]; none of them is then recorded.
+pub fn add_many<'a>(dir: &Path, paths: impl IntoIterator<Item = &'a str>) -> std::io::Result<()> {
     let _turn = crate::trash::edit();
     let mut freed = list(dir);
-    freed.insert(path.to_owned());
+    let before = freed.len();
+    for path in paths {
+        if path.contains(['\n', '\r']) {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "a path with a line break cannot be freed",
+            ));
+        }
+        freed.insert(path.to_owned());
+    }
+    if freed.len() == before {
+        return Ok(());
+    }
     save(dir, &freed)
 }
 

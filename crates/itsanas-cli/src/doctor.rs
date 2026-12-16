@@ -326,11 +326,18 @@ pub(crate) fn convert_stores(home: &Path) -> Result<String> {
     ))
 }
 
+/// Collect what no file needs: neither one held here, nor one of the account
+/// this machine only lists and may be the last to have the content of.
+pub(crate) fn collect(node: &Node, grace: u64) -> Result<itsanas_store::GcReport> {
+    let needed = itsanas_store::catalogue::chunks_not_held(&node.store, &node.vault)?;
+    Ok(node
+        .store
+        .collect_garbage_but(std::time::Duration::from_secs(grace), &needed)?)
+}
+
 pub(crate) fn gc(home: &Path, grace: u64) -> Result<()> {
     let node = open(home)?;
-    let report = node
-        .store
-        .collect_garbage(std::time::Duration::from_secs(grace))?;
+    let report = collect(&node, grace)?;
 
     println!(
         "reclaimed {} from {} chunks",
@@ -339,7 +346,7 @@ pub(crate) fn gc(home: &Path, grace: u64) -> Result<()> {
     );
     if report.retained_in_grace > 0 {
         println!(
-            "{} chunks are unreferenced but still inside the {grace}s grace period",
+            "{} chunks are unreferenced but still inside the {grace}s grace period, or needed by a file of the account",
             report.retained_in_grace
         );
     }

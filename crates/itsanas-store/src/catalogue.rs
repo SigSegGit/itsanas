@@ -289,6 +289,34 @@ pub fn chunks_for(store: &Store, vault: &Vault, path: &str) -> Result<Option<Vec
     Ok(still_a_file(store, path, latest)?.map(|entry| entry.chunks.clone()))
 }
 
+/// Keep `path` here from chunks this device already holds, under another name
+/// of the same content: nothing is fetched. False when the account has no such
+/// live file, or a chunk of it is missing.
+///
+/// Without it, deleting that other name would let the last chunks of `path`
+/// go from the one machine that answers for them.
+///
+/// # Errors
+///
+/// When the store or the vault cannot be read or written.
+pub fn keep_from_here(store: &Store, vault: &Vault, path: &str) -> Result<bool> {
+    if store.stat(path)?.is_some() {
+        return Ok(true);
+    }
+    let from_log = walk_vault(store, vault, store.owner(), store.device_id())?.latest;
+    let Some(latest) = from_log.get(path) else {
+        return Ok(false);
+    };
+    let Some(entry) = still_a_file(store, path, latest)? else {
+        return Ok(false);
+    };
+    if !entry.chunks.iter().all(|chunk| store.has_chunk(chunk)) {
+        return Ok(false);
+    }
+    store.adopt_entry(path, entry)?;
+    Ok(true)
+}
+
 /// Delete a file from the account, whether or not its content is here.
 ///
 /// A file only listed has no index entry (a listing never writes one), so
@@ -636,6 +664,23 @@ pub fn chunks_for_all(
         }
     }
     Ok(wanted)
+}
+
+/// The chunks of every live file of the account that this device does not hold.
+///
+/// # Errors
+///
+/// If the vault or the store cannot be read.
+pub fn chunks_not_held(store: &Store, vault: &Vault) -> Result<BTreeSet<ChunkId>> {
+    let mut needed = BTreeSet::new();
+    for (path, latest) in walk_vault(store, vault, store.owner(), store.device_id())?.latest {
+        if store.stat(&path)?.is_none()
+            && let Some(entry) = still_a_file(store, &path, &latest)?
+        {
+            needed.extend(entry.chunks.iter().copied());
+        }
+    }
+    Ok(needed)
 }
 
 /// The log's last word on `path`, unless a local delete supersedes it.

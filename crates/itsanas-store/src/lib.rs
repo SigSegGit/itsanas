@@ -113,11 +113,11 @@ pub const REPLICATION_TARGET: usize = 3;
 pub use blob::BlobStore;
 pub use catalogue::{
     Known, Presence, Renamed, Version, absent_count, bring_back_version, catalogue, chunks_for,
-    chunks_for_all, remove_known, remove_known_many, rename_known, versions,
+    chunks_for_all, keep_from_here, remove_known, remove_known_many, rename_known, versions,
 };
 pub use chunker::split_stream;
 pub use chunker::{Chunk, ChunkerConfig, Chunks};
-pub use duplicates::{Duplicate, duplicates};
+pub use duplicates::{Duplicate, duplicates, is_media};
 pub use error::{Result, StoreError};
 pub use holders::{AtRisk, AuditCursor, Coverage, HeldBy, Holder, HolderEvidence};
 pub use index::{HolderOrderings, Index, now_unix};

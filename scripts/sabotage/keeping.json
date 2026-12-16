@@ -47,7 +47,7 @@
     "a file freed before its copies were proved is let go later": {
       "file": "crates/itsanas-node/src/keeping.rs",
       "live": "            .chain(still_here)\n",
-      "dead": "            .chain(still_here.take(0))\n"
+      "dead": "            .chain(still_here.into_iter().take(0))\n"
     }
   }
 }

@@ -72,6 +72,7 @@ impl Ask {
                 let found = crate::duplicates::duplicates(node)?;
                 return Ok(crate::duplicates::to_json(&found).to_string());
             }
+            "duplicates.remove" => return self.remove_duplicates(node),
             "files" => return crate::freeing::files(node),
             "files.change" => return self.change_file(node),
             "copies" => return Ok(copies_json(node, config)),
@@ -130,6 +131,23 @@ impl Ask {
         }
         *config = next;
         Ok(())
+    }
+
+    /// The copies of one file (`keep`, its path) or of every photo, film and
+    /// recording into the account's trash, the list being the one shown; then
+    /// the list as it now stands.
+    fn remove_duplicates(&self, node: &Node) -> Answer {
+        use crate::duplicates::{Which, duplicates, remove, to_json};
+        let which = self.field("keep").map_or(Which::Media, Which::Of);
+        let done = remove(node, which, Some(self.need("stamp")?))?;
+        let mut shown = to_json(&duplicates(node)?);
+        shown["removed"] = json!({
+            "copies": done.copies,
+            "bytes": done.bytes,
+            "days": done.days,
+            "left": done.left,
+        });
+        Ok(shown.to_string())
     }
 
     /// Free a file of the synced folder here, keep it again, delete it

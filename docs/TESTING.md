@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-13 — 2057 test functions across 50 binaries, 22 of them
-`#[ignore]`d, plus 2 doctests. 864 are red-team tests.**
+**Last updated: 2026-12-16 — 2069 test functions across 50 binaries, 22 of them
+`#[ignore]`d, plus 2 doctests. 874 are red-team tests.**
 
-**1941 of the 2057 tests have an entry of their own on this page** — an *entry*,
+**1953 of the 2069 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -158,7 +158,7 @@ guarantee and is not one.
 | `itsanas-wire` unit | 18 |
 | `itsanas-tls` unit | 27 |
 | `itsanas-tls` handshake (`tests/handshake.rs`) | 5 |
-| `itsanas-store` unit | 253 |
+| `itsanas-store` unit | 254 |
 | `itsanas-store` keyed chunking (`tests/keyed_chunking.rs`) | 3 |
 | `itsanas-store` integration (`tests/store/main.rs`) | 57 (1 `#[ignore]`d) |
 | `itsanas-store` packs (`tests/packs.rs`) | 3 |
@@ -182,11 +182,11 @@ guarantee and is not one.
 | `itsanas-folder` integration (`tests/folder.rs`) | 30 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 8 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 505 |
+| `itsanas-cli` unit | 514 |
 | `itsanas-android` unit | 33 |
 | `itsanas-ios` unit | 23 |
 | `itsanas-drive` unit | 23 |
-| `itsanas-node` unit | 235 |
+| `itsanas-node` unit | 237 |
 | `itsanas-node` away-from-home (`tests/away_from_home.rs`) | 5 |
 | `itsanas-node` says-what-is-wrong (`tests/says_what_is_wrong.rs`) | 4 |
 | `itsanas-node` five devices (`tests/five_devices.rs`) | 4 |
@@ -227,9 +227,9 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 88 |
 | `placement-audit` | where copies go, audits, reliability, release | 57 |
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
-| `peers-sync` | two nodes over sockets, logs and convergence | 65 |
+| `peers-sync` | two nodes over sockets, logs and convergence | 66 |
 | `local-store` | the index, packs, folders, the virtual drive, crash | 90 |
-| `local-control` | setup, secrets, the control socket, the daemon, updates | 301 |
+| `local-control` | setup, secrets, the control socket, the daemon, updates | 310 |
 
 Every automated test in ITSaNAS is listed here with the property it establishes.
 The rule this project holds itself to: **if you cannot state in one sentence
@@ -479,7 +479,7 @@ These protect the test data itself. See [TEST-USERS.md](TEST-USERS.md).
 
 ---
 
-# `itsanas-store` — unit tests (211, plus the 42 vault tests below)
+# `itsanas-store` — unit tests (212, plus the 42 vault tests below)
 
 | **`red_team_what_the_store_writes_to_disk_keeps_its_bytes`** | One sample of each type the store writes to its index, its segments and its protected list (`FileEntry`, `Tombstone`, `LogEntry`, `SegmentEnvelope`, `SegmentBody`, `LocalState`, `Reliability`, `Uptime`, the protected map), folded and pinned one row per type and format (`disk_bytes.rs`, §8 17): a format that moves without a reader for the old one is a node that cannot open what it wrote. Sabotaged (two fields of `Reliability` swapped): red. |
 | **`red_team_a_holder_silent_past_the_window_stops_counting_as_a_copy`** | The ledger was optimistic in the one direction that loses data. Repair drained `under_replicated`, which counted **every holder record whatever its age** — so a machine that died six months ago still counted as one of your three copies and repair never fired. The only thing that withdraws those records is a *failed audit*, which needs that machine to answer; a dead one never does. The account believed it had three copies, had one, and nothing said otherwise. |
@@ -753,13 +753,14 @@ with `scripts/sabotage.py`: each defence below turned its test red.
 | `every_choice_of_copies_reads_back_and_two_read_as_the_stricter` | Every level with every place reads back as written; a word of another build is no choice; two choices made apart on two machines read as the stricter of each part. |
 | **`red_team_two_choices_read_as_the_one_that_keeps_more`** | Choices written apart read as the one that keeps more, `never` above all; none written reads as a year; a shorter choice is a loosening. |
 
-## `duplicates` and `origins` — the same content at several paths, and what is not the owner's own (4)
+## `duplicates` and `origins` — the same content at several paths, and what is not the owner's own (5)
 
 `src/duplicates.rs`, by the whole-file hash each entry records (PHONE-LIBRARY.md, part B).
 
 | Test | What it proves |
 |---|---|
 | `the_same_content_at_two_paths_is_one_duplicate_and_the_oldest_is_kept` | Two paths with one hash are one group, the oldest first (the one to keep), and it frees one copy; a file of the same size and another hash is no duplicate. Sabotaged (single files kept as groups; the newest first): red. |
+| `only_photos_films_and_recordings_go_all_at_once` | What one click may take is told by the ending of the name, case ignored; a licence, a logo, a note, a folder named like a photo or a name with no ending are not it, and go file by file. |
 | `the_largest_gain_comes_first_and_empty_files_are_no_duplicates` | Groups come by the space they free, three copies free two, and empty files, which all share one hash, are left out. |
 | `messaging_screenshots_and_downloads_are_told_from_the_camera_by_their_path` | WhatsApp, Telegram and Signal folders are forwarded media, a `Screenshots` folder or a `Screenshot` name a screenshot, `Download(s)` a download, case ignored; the camera's folder and a file merely named after an application are none. Sabotaged (the messaging row dropped): red. |
 | `the_totals_count_each_origin_and_leave_out_the_owners_own` | One total per origin that has files, in a fixed order, the camera's photos counted in none. Sabotaged (the filter inverted): red. |
@@ -1453,7 +1454,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 
 ---
 
-# `itsanas-cli` — unit tests (505)
+# `itsanas-cli` — unit tests (514)
 
 ## `email` — the `itsanas email` command (1)
 
@@ -1728,7 +1729,7 @@ and 375 px (no horizontal scroll), which CI does not run.
 | **`red_team_no_response_ever_carries_a_recovery_word_or_the_passphrase`** | Two whole setups driven through the page's HTTP API with a scripted person in place of the window; then Show my 24 words and Change my passphrase on each account; every byte that came back (static files, plan, every state poll, run reply, those two jobs) holds neither passphrase nor the 24-word phrase, nor any word of it the other run did not also say; Sabotaged (engine emits the phrase in an event, so in the state JSON): red. |
 | **`red_team_a_mistyped_passphrase_shows_no_words_asks_no_new_one_and_stores_nothing`** | Settings' Show my 24 words and Change my passphrase on a mistyped passphrase: no window shows the words, no new passphrase is asked, the copy the service reads is not replaced and the keystore is not re-sealed. Sabotaged (no proof of the current passphrase before the new one is asked): red. |
 | **`red_team_the_page_withdraws_a_listed_full_id_and_never_this_machine_nor_a_stray_one`** | Settings' device list against a real coordinator, an account of two machines and another account's: an abbreviated id, this machine and another account's device are each refused and stay live; the listed full id of the other machine is withdrawn. Sabotaged (the `known` check dropped): red. |
-| `the_page_lists_the_duplicates_with_the_space_they_take` | `/api/duplicates` answers on the Settings page with the account's exact duplicates and the space removing the copies frees. Sabotaged (the route dropped): red. |
+| `the_page_lists_the_duplicates_with_the_space_they_take` | `/api/duplicates` answers on the Settings page with the account's exact duplicates and the space removing the copies frees; the button's `POST` puts the copies in the account's trash and answers the list as it then stands, and without the stamp of the list shown it is refused. Sabotaged (the route dropped): red. |
 | **`red_team_the_page_shows_who_holds_what_with_short_ids`** | `/api/holdings` answers on the Settings page with what this machine holds per account, its pledge and the machines holding the account, by short id only; the page has the section. Sabotaged (the route dropped): red. |
 | **`red_team_removing_the_account_through_the_page_needs_its_name_where_pieces_are_only_here`** | A phone's page over a held node and a real coordinator, with a file only this node has: the check reports the pieces as only here; no name, a truncated name and another name are each refused with the home, the slot and the shell untouched; the right name erases the home, frees the device's place and tells the shell. Sabotaged (the name is not required): red. |
 | **`red_team_deleting_the_account_through_the_page_takes_its_own_name_typed`** | `/api/delete` with no name, a truncated one or another account's: refused, the home stays and the shell is told nothing; the account's own name deletes it, erases the home and tells the shell. Sabotaged (the typed name not compared): red. |
@@ -1991,13 +1992,17 @@ MVP.md test L: the snapshot's first line carries `copies HAVE of WANT [since T]`
 | `a_deep_folder_names_its_whole_path` | A folder two levels down carries the path that opens it. |
 | `a_size_no_real_account_has_does_not_panic` | Sizes that overflow a sum saturate. |
 
-## `phone_folder` — which files of a phone's chosen folder enter the account (4)
+## `phone_folder` — which files of a phone's chosen folder enter the account (8)
 
 | Test | What it proves |
 |---|---|
 | **`red_team_a_folder_file_is_copied_once_and_again_when_it_changes`** | A new file is asked for, a recorded one is not, a changed size or date is, and the newest line of the record wins. |
 | **`red_team_a_folder_name_cannot_climb_or_slip_in_hidden`** | A name with `..`, an empty part, a backslash, a tab or a newline stays out, and so do dotted names such as a photo still being taken. |
 | **`red_team_a_file_the_account_renamed_goes_back_under_its_own_name`** | A file the account holds under another name is put back on the phone under the one it had there. Sabotaged (the account's name put back): red. |
+| **`red_team_two_phones_never_write_under_one_folder_name`** | A second phone's `Camera` is named `Camera (2)` in the account, whatever the case and past the names this phone uses, and so is one the account holds under another name. Sabotaged (the name taken whatever is there): red. |
+| **`red_team_the_same_folder_sent_again_keeps_its_name`** | The application set up again on one phone: its folder's files are told by name and size, and it goes on under its name, with photos edited, deleted and added since. Sabotaged (every name in use refused): red. |
+| **`red_team_only_what_the_account_has_as_it_is_now_is_let_go_of`** | Of the files listed, only the one recorded with the size and date it has now is noted as freed here; one changed since and one never sent are not. Sabotaged: red. |
+| **`red_team_a_photo_is_here_only_while_the_library_has_it_as_sent`** | The screen's count of files here: a photo let go of by the store counts while the last walk saw it at the size the account has; one changed elsewhere, one gone from the phone and one never on it do not. Sabotaged (every file sent counted): red. |
 | `a_torn_line_in_the_record_is_not_a_file_seen` | A record cut mid-line reads as not seen, so the file is copied again and nothing is lost. |
 
 ## `phone` — a sibling learnt through a third, a withdrawal learnt the same way, a chain served short, a delete for good reaching the computer, even one that pledges nothing (6)
@@ -2028,13 +2033,19 @@ MVP.md test L: the snapshot's first line carries `copies HAVE of WANT [since T]`
 | **`red_team_a_phone_dials_a_parked_machine_through_its_relay`** | A machine of the account the coordinator lists at `relay:<relay>@<address>` is among a phone's targets, pinned, in the form the relayed dial takes; the phone's own list dropped it, so away from home a phone reached no parked machine. Sabotaged (`relay:` dropped): red. |
 | **`red_team_a_round_tells_the_accounts_machine_where_the_phone_is`** | One round of a phone with a computer of its account, on the connection opened for it: the computer knows where the phone is. A peer that speaks protocol 13 is not asked, and its round goes on. Sabotaged (the exchange dropped; the version not looked at): red. |
 
-## `duplicates` — `itsanas duplicates`: the account's exact duplicates (1)
+## `duplicates` — `itsanas duplicates`: the account's exact duplicates (6)
 
-`src/duplicates.rs`. Read from the account's log; removes nothing.
+`src/duplicates.rs`. Read from the account's log; the copies removed go to the account's trash.
+Plan: `scripts/sabotage/sort-and-send-once.json`.
 
 | Test | What it proves |
 |---|---|
 | `a_file_put_twice_under_two_names_is_listed_once_with_what_it_frees` | Two files of one content written under two paths are one group in the JSON (`freed` is one copy) and in the text; a file held once is not listed. |
+| **`red_team_one_click_removes_the_copies_of_photos_and_keeps_one_of_each`** | Of a photo under three names two go to the trash, the one kept does not, a licence two projects hold stays in both, and what went is listed no more. Sabotaged (every file taken for a photo): red. |
+| **`red_team_a_file_in_the_trash_is_never_the_one_kept`** | The oldest file of a pair is in the trash already: its copy is no copy any more and stays. Sabotaged (the trash's files listed too): red. |
+| **`red_team_nothing_leaves_that_the_list_did_not_show`** | A file added after the list was shown: the removal is refused and nothing goes; with the list as it is now, it goes. Sabotaged (any stamp taken): red. |
+| **`red_team_the_file_kept_holds_its_content_before_its_copy_goes`** | A phone that holds a photo under the copy's name alone keeps it under the name that stays before the copy goes to the trash. Sabotaged (the check skipped): red. |
+| **`red_team_gc_keeps_what_a_file_of_the_account_not_held_here_needs`** | A machine holds a photo under its copy's name alone and the copy is deleted: `gc` keeps the content the listed file still needs, and collects what nothing needs. Sabotaged (everything collected): red. |
 
 ## `holdings` — `itsanas holdings`: who holds what, for whom, against what it promised (3)
 
@@ -2453,7 +2464,7 @@ swapping the same two files back and forth.
 | `smallest_first_keeps_the_most_files_and_oldest_first_keeps_the_archive` | Same account, same budget, three orders, three different answers — which is the point. A device that ignored the setting would give the same answer to all three. |
 | `an_empty_choice_asks_for_nothing` | No work invented from an empty listing. |
 
-# `itsanas-node` — a node on disk (260)
+# `itsanas-node` — a node on disk (262)
 
 `src/`. Keystore, configuration, and the one sync round that honours what a
 device was told to keep. It lived inside the command-line binary until the
@@ -2781,9 +2792,9 @@ contradicted; and what goes beyond what proof earns comes out of one share,
 | **`red_team_a_sibling_presenting_here_joins_the_roster_and_a_stranger_does_not`** | A machine only ever pushed to learns its siblings from the claims they present; another account's device presenting here joins nothing. |
 | **`red_team_only_a_confirmed_device_of_the_account_speaks_for_it`** | The `MayEvict` gate: only a confirmed device of the account speaks for it. |
 
-## `keeping` — a round on a device short of room (9)
+## `keeping::tests` — a round on a device short of room, or with files freed (11)
 
-`src/keeping.rs`. Where the choice, the catalogue and a real socket meet. Both
+`src/keeping.rs` (tests in `keeping/tests.rs`). Where the choice, the catalogue and a real socket meet. Both
 tests were confirmed by sabotage: removing the release, and removing the notice
 to the peer, each turns the matching test red.
 
@@ -2795,6 +2806,8 @@ to the peer, each turns the matching test red.
 | **`red_team_a_file_let_go_does_not_come_back_from_this_machines_own_vault`** | The loop of 2026-12-03: a machine told to keep 3 GiB let go of 399 files at each round, and its own vault, where peers had pushed them, gave them back before the next. Two further drains and rounds now move nothing, an empty file included; the files stay in the listing, and come back when the limit is lifted. Sabotage plan `scripts/sabotage/keeping.json`. |
 | **`red_team_a_phone_set_up_again_does_not_keep_a_limited_machine_busy`** | The laptop of 2026-12-13: a phone set up again sent the same files as a new device, and each became a conflict with a copy beside it, over the limit of a machine told to keep little, which fetched and let go of them at each round for ever. The same content is now one file, real conflict copies count in the limit, and two further rounds move nothing. Sabotaged (`scripts/sabotage/same-files-twice.json`, three ways): red. |
 | **`red_team_a_file_freed_here_stays_freed_across_rounds`** | A file freed by hand came back from the vault or from the next peer and was freed again. With a limit or without one, neither brings it back, and a round under a limit lets go of one whose copies were not proved when it was freed. |
+| **`red_team_a_freed_file_leaves_a_device_with_no_limit_once_proved_elsewhere`** | A phone with no limit and a photo it sent: one machine holding it, the photo stays and no round tries it; a second proved, the round lets go of it, it stays in the account and the next round does not bring it back. Sabotaged (the round with no limit whatever was freed): red. |
+| `every_freed_file_has_its_turn_to_be_let_go` | 2 500 freed files are tried a thousand a round, another part every five minutes, and none is left out. |
 | **`red_team_what_a_round_lets_go_of_leaves_the_disk`** | A 2 MB file a round lets go of leaves the disk in the same round: its pack bytes are given back, not only its index rows (field report: 106 GB of dead packs). Sabotaged (no compaction after a release): red. |
 | `a_kept_file_follows_its_edits_under_a_limit` | A round with a limit asked only for the files that were absent, so an edit of one it holds waited for a push. It now arrives from a peer and from the vault. |
 | `a_machine_with_room_takes_the_ordinary_path` | A laptop chooses nothing and takes the whole account, exactly as before the selective path existed. |
