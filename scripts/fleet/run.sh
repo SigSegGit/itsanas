@@ -453,10 +453,13 @@ else
     # trash and `itsanas trash delete` sends it later: that purge had never
     # run across real machines (HANDOVER §8 10h). Only an agent that drives a
     # native program offers it; a container's says so in a note, and a run
-    # where none does is a SKIP.
+    # where none does is a SKIP. The runner is asked last: it is there every
+    # night, a person's laptop is not.
     t_writer=""
-    for host in "${up[@]}"; do
-        [ "$host" != runner ] || continue
+    t_asked=()
+    for host in "${up[@]}"; do [ "$host" = runner ] || t_asked+=("$host"); done
+    [[ " ${up[*]} " != *" runner "* ]] || t_asked+=(runner)
+    for host in "${t_asked[@]}"; do
         out=$(ask "$host" T ready 2>&1)
         case "$out" in
             TREADY*) t_writer=$host; break ;;

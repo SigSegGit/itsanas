@@ -77,5 +77,6 @@ class WordsTest {
         Flows.click(compose, "secret-continue")
         E2e.waitFor("the right words did not write the account", 240) { Native.exists(home) }
         E2e.waitFor("setup did not finish after the right words", 240) { E2e.onSection("final") }
+        Flows.setupWorked()
     }
 }

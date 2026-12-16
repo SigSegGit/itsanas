@@ -60,6 +60,8 @@ set -uo pipefail
 cd "$(dirname "$0")/../.." || exit 2
 
 BIN=${ITSANAS_BIN:-target/release/itsanas}
+# Absolute: agent.conf names it, and the agent runs from its own directory.
+case "$BIN" in /*) ;; *) BIN="$PWD/$BIN" ;; esac
 DIR=${FLEET_MEMBER:-${RUNNER_TEMP:-/tmp}/fleet-member}
 STATE=${FLEET_STATE:-.fleet-member}
 ARCHIVE="$STATE/home.enc"
@@ -210,6 +212,7 @@ KIT="$PWD/scripts/acceptance.sh"
 RECEIPTS="$DIR/receipts"
 ACCOUNTS="test"
 HOME_test="$HOME_DIR"
+ITSANAS_BIN="$BIN"
 EOF
     say "up as $(device_of "$HOME_DIR/status.snapshot" | cut -c1-12); FLEET_AGENT_runner=$DIR/agent.conf"
     [ -z "${GITHUB_ENV:-}" ] || echo "FLEET_AGENT_runner=$DIR/agent.conf" >>"$GITHUB_ENV"

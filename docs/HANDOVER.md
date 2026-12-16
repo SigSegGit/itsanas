@@ -632,9 +632,10 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
     Built 2026-12-08: the streamed restore (`phone::get_file`, part E) and exact duplicates listed with
     their gain (`itsanas duplicates`, `/api/duplicates`, part B). 2026-12-09: what is not the owner's
     own (forwarded, screenshots, downloads) with its size (`itsanas_store::origins`, part B), and a
-    phone hosting on battery down to a 20% reserve (`Power::Reserve`, part D). **Left:** the measure
-    on a real phone (part 0), the removal through Android's confirmation, bursts, then A, C, the rest
-    of D (regulation on mobile data) and F.
+    phone hosting on battery down to a 20% reserve (`Power::Reserve`, part D). 2026-12-16: the copies
+    removed in one click, into the account's trash (part B), and a photo sent no longer kept sealed on
+    the phone once two machines proved they hold it (part A, first half). **Left:** the measure on a
+    real phone (part 0), bursts, the rest of A (nothing sealed ahead of the upload), C, the rest of D (regulation on mobile data) and F.
 24. 🟨 **Field fixes of 2026-12-06: open checks.** Real Windows: stop file plus the 5-minute
     repetition, and a disabled task kept disabled by `update`. Android: the node lock is held only to
     take a handle, rounds take turns (`one_round`), a Settings change waits up to a minute for a round
@@ -808,9 +809,9 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
        `red_team_three_accounts_at_sign_in_ask_the_system_once`). The logic is tested with
        stand-in gates; neither system's own prompt has run.
     h. 🟨 **The fleet's F row with the trash.** Built 2026-11-10, green on the fleet with 0.1.19;
-       row T (2026-11-18) runs the purge. **Left:** row T has not yet run on the fleet: its first
-       nightly run after merge is the test; the containers' agent offers no T, the laptop is its
-       only writer.
+       row T (2026-11-18) runs the purge. It was red every night since 2026-12-10 for want of a
+       writer (the containers' agent offers no T, the laptop is off at night): the runner is one
+       since 2026-12-16. **Left:** its first night.
     g. Then 8.0c, the hand test, measuring a phone plugged in and on battery (both host on Wi-Fi).
 
 9. **Three features Nicolas chose on 2026-11-03.**
@@ -821,8 +822,8 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
       (Nicolas). Each has a name of its own in `Phone/`, kept when it is stopped; one that fails
       stops no other; removing the account forgets them. Android only: the iPhone's app has none.
       Since 0.1.25 a name Windows cannot hold enters under another (`path::holdable`).
-      **Left:** a real phone and its gallery; `invoice.` put back there keeps its dot (untested); two phones of one account that both send a `Camera`
-      share `Phone/Camera`.
+      **Left:** a real phone and its gallery; `invoice.` put back there keeps its dot (untested).
+      Since 2026-12-16 a second phone's `Camera` is `Camera (2)`; names chosen before stay shared.
    b. 🟨 **Writing into the virtual drive** (`crates/itsanas-drive/src/writes.rs`). **Left:** no
       real Explorer or Office session has driven it, only a script against real ProjFS on the
       laptop; it does not run in CI; Windows refuses to rename a projected folder (error 50), so

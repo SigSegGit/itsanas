@@ -34,6 +34,7 @@ pub(super) fn folder_wanted(node: &Node, listing: &str) -> Answer {
         .map(folder_file)
         .collect::<Result<Vec<_>, _>>()?;
     trash::note_listing(&node.home, &listed).map_err(|error| trash_failed(&error))?;
+    phone_folder::sent(node, &listed).map_err(|error| trash_failed(&error))?;
     let wanted: Vec<_> = phone_folder::wanted(&node.home, listed)
         .into_iter()
         .map(|file| {
@@ -45,6 +46,27 @@ pub(super) fn folder_wanted(node: &Node, listing: &str) -> Answer {
         })
         .collect();
     Ok(serde_json::json!({ "wanted": wanted }).to_string())
+}
+
+/// [`Java_fr_ngas_itsanas_Native_folderName`] without the JNI: `asked` is
+/// `{"called": "...", "taken": [...], "files": [...]}`, the files' paths within
+/// the folder.
+pub(super) fn folder_name(node: &Node, asked: &str) -> Answer {
+    let asked = folder_json(asked)?;
+    let called = asked["called"]
+        .as_str()
+        .ok_or_else(|| Failure::Usage("a folder has a name".to_owned()))?;
+    let rows = |key: &str| asked[key].as_array().cloned().unwrap_or_default();
+    let taken: Vec<String> = rows("taken")
+        .iter()
+        .filter_map(|name| name.as_str().map(str::to_owned))
+        .collect();
+    let files = rows("files")
+        .iter()
+        .map(folder_file)
+        .collect::<Result<Vec<_>, _>>()?;
+    let name = phone_folder::name_for(node, called, &taken, &files)?;
+    Ok(serde_json::json!({ "name": name }).to_string())
 }
 
 /// [`Java_fr_ngas_itsanas_Native_folderImport`] without the JNI: a list of
@@ -82,6 +104,7 @@ pub(super) fn folder_import(node: &Node, batch: &str) -> Answer {
         phone_folder::imported(&node.home, file)
             .map_err(|error| Failure::Usage(format!("could not record {}: {error}", file.path)))?;
     }
+    phone_folder::sent(node, &taken).map_err(|error| trash_failed(&error))?;
     let refusal = refused.first().map(|first| {
         format!(
             "{} of {} files did not reach the account; the first: {first}",
@@ -133,6 +156,10 @@ mod tests {
             node.store.read_file("Phone/Camera/a.jpg").unwrap(),
             Some(b"photo".to_vec()),
             "the photo is not in the account where the phone said it would be"
+        );
+        assert!(
+            itsanas_store::freed::list(node.store.root()).contains("Phone/Camera/a.jpg"),
+            "a photo the phone keeps in its library takes its room there twice for ever"
         );
         assert!(
             wanted(&node)["wanted"].as_array().unwrap().is_empty(),

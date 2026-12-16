@@ -1,0 +1,60 @@
+{
+  "command": ["cargo", "test", "-p", "itsanas-cli", "-p", "itsanas-node", "-p", "itsanas-store", "--lib", "--no-fail-fast", "--", "duplicates::", "phone_folder::", "keeping::tests::", "the_page_lists_the_duplicates"],
+  "defences": {
+    "one click takes photos only": {
+      "file": "crates/itsanas-cli/src/duplicates.rs",
+      "live": "Self::Media => media(group),",
+      "dead": "Self::Media => true,"
+    },
+    "a file in the trash is never the one kept": {
+      "file": "crates/itsanas-cli/src/duplicates.rs",
+      "live": "!here.contains_key(&file.path) && !shared.contains_key(&file.path)",
+      "dead": "!here.contains_key(&file.path) || !shared.contains_key(&file.path) || true"
+    },
+    "a list that changed removes nothing": {
+      "file": "crates/itsanas-cli/src/duplicates.rs",
+      "live": "if seen.is_some_and(|seen| seen != stamp(&found)) {",
+      "dead": "if seen.is_some_and(|seen| seen.is_empty()) {"
+    },
+    "the file kept holds its content first": {
+      "file": "crates/itsanas-cli/src/duplicates.rs",
+      "live": "            && copies.iter().any(|copy| here(copy))\n",
+      "dead": "            && copies.iter().all(|copy| !here(copy))\n"
+    },
+    "a freed file leaves a device with no limit": {
+      "file": "crates/itsanas-node/src/keeping.rs",
+      "live": "keeping.is_everything() && !(scope.moves_content() && freed_may_go(store)?);",
+      "dead": "keeping.is_everything();"
+    },
+    "gc keeps what a listed file needs": {
+      "file": "crates/itsanas-store/src/store/housekeeping.rs",
+      "live": "                || needed.contains(&address)\n",
+      "dead": ""
+    },
+    "a photo is here only as it was sent": {
+      "file": "crates/itsanas-cli/src/phone_folder.rs",
+      "live": ".filter(|(path, _)| listed.contains(path))",
+      "dead": ".filter(|(path, _)| listed.contains(path) || true)"
+    },
+    "each freed file has its turn": {
+      "file": "crates/itsanas-node/src/keeping.rs",
+      "live": "paths.rotate_left(part * FREED_PER_ROUND);",
+      "dead": "paths.rotate_left(part * 0);"
+    },
+    "two phones never share a folder name": {
+      "file": "crates/itsanas-cli/src/phone_folder.rs",
+      "live": "&& theirs.get(&lower).is_none_or(same_folder)",
+      "dead": "&& theirs.get(&lower).is_none_or(|files| same_folder(files) || true)"
+    },
+    "the same folder sent again keeps its name": {
+      "file": "crates/itsanas-cli/src/phone_folder.rs",
+      "live": "&& theirs.get(&lower).is_none_or(same_folder)",
+      "dead": "&& theirs.get(&lower).is_none_or(|files| same_folder(files) && false)"
+    },
+    "only what went as it is now is let go of": {
+      "file": "crates/itsanas-cli/src/phone_folder.rs",
+      "live": ".filter(|file| seen.get(&file.path) == Some(&(file.size, file.modified)))",
+      "dead": ".filter(|file| seen.get(&file.path) != Some(&(file.size, 0)))"
+    }
+  }
+}

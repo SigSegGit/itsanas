@@ -385,6 +385,36 @@ pub fn shared(store: &Store, vault: &Vault) -> crate::Result<BTreeMap<String, Tr
 ///
 /// When `path` is one of the account's own files, or the store cannot be written.
 pub fn trash_shared(store: &Store, path: &str, now: u64, days: u64) -> crate::Result<()> {
+    let version = store
+        .stat(path)?
+        .map(|entry| version_tag(entry.modified_unix, entry.size));
+    trash_version(store, path, version, now, days)
+}
+
+/// [`trash_shared`] for a file as the account's listing shows it, whether its
+/// content is here or not: an edit made elsewhere in the meantime is told
+/// apart from it either way.
+///
+/// # Errors
+///
+/// As [`trash_shared`].
+pub fn trash_shared_known(
+    store: &Store,
+    known: &crate::Known,
+    now: u64,
+    days: u64,
+) -> crate::Result<()> {
+    let version = version_tag(known.modified_unix, known.size);
+    trash_version(store, &known.path, Some(version), now, days)
+}
+
+fn trash_version(
+    store: &Store,
+    path: &str,
+    version: Option<String>,
+    now: u64,
+    days: u64,
+) -> crate::Result<()> {
     if is_reserved(path) {
         return Err(StoreError::InvalidPath(
             path.to_owned(),
@@ -394,9 +424,7 @@ pub fn trash_shared(store: &Store, path: &str, now: u64, days: u64) -> crate::Re
     let due = now.saturating_add(days.clamp(1, trash::MAX_DAYS).saturating_mul(trash::DAY));
     // The version deleted goes with it: an edit made elsewhere before the
     // delay runs out is a newer file, not the one deleted.
-    let version = store.stat(path)?.map_or_else(String::new, |entry| {
-        format!("@{}", version_tag(entry.modified_unix, entry.size))
-    });
+    let version = version.map_or_else(String::new, |tag| format!("@{tag}"));
     let marker = format!(
         "{SHARED}{due}/{}{version}/{path}",
         store.device_id().to_hex()

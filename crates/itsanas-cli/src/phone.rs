@@ -127,7 +127,8 @@ pub fn status_of(node: &Node) -> Answer {
     let stats = node.store.stats()?;
     let vault = node.vault.stats()?;
     let coverage = node.store.coverage(itsanas_discover::now_unix())?;
-    let absent = itsanas_store::absent_count(&node.store, &node.vault)?;
+    // A photo the phone sent and let go of is still in its own library: here.
+    let (originals, absent) = crate::phone_folder::not_in_store(node)?;
     // The wait starts here too: a phone whose scheduled sync never runs would
     // otherwise have no date to age from, and read as fine for ever.
     crate::note_phone_contact(&node.home, false, itsanas_discover::now_unix());
@@ -137,7 +138,7 @@ pub fn status_of(node: &Node) -> Answer {
         "userId": node.store.owner().to_string(),
         "deviceId": node.store.device_id().to_string(),
         "files": stats.files,
-        "here": stats.files,
+        "here": stats.files + originals,
         "notHere": absent,
         "bytesOnDisk": stats.bytes_on_disk,
         "vaultBytes": vault.bytes,

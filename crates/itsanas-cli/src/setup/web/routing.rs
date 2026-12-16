@@ -18,7 +18,7 @@ use super::{
     },
     asked, deletion,
     desktop::{open_folder, pick},
-    duplicates::duplicates_view,
+    duplicates::{duplicates_remove, duplicates_view},
     features::Features,
     holdings::holdings_view,
     http::{self, Request, Response},
@@ -158,6 +158,9 @@ pub(super) fn api(ctx: &Arc<Context>, request: &Request) -> Response {
         ("POST", "/api/places/ask") if ctx.mode == Mode::Settings => places_ask(ctx, request),
         ("GET", "/api/holdings") if ctx.mode == Mode::Settings => holdings_view(ctx),
         ("GET", "/api/duplicates") if ctx.mode == Mode::Settings => duplicates_view(ctx),
+        ("POST", "/api/duplicates") if ctx.mode == Mode::Settings => {
+            duplicates_remove(ctx, request)
+        }
         ("POST", "/api/signout") if ctx.mode == Mode::Settings => sign_out(ctx),
         ("POST", "/api/disk") if ctx.mode == Mode::Settings => disk_job(ctx, request),
         ("POST", "/api/name") if ctx.mode == Mode::Setup => check_name(ctx, request),

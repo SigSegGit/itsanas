@@ -22,8 +22,8 @@
     },
     "the freed record is edited one at a time": {
       "file": "crates/itsanas-store/src/freed.rs",
-      "live": "    let _turn = crate::trash::edit();\n    let mut freed = list(dir);\n    freed.insert(path.to_owned());",
-      "dead": "    let mut freed = list(dir);\n    freed.insert(path.to_owned());"
+      "live": "    let _turn = crate::trash::edit();\n    let mut freed = list(dir);\n    let before = freed.len();",
+      "dead": "    let mut freed = list(dir);\n    let before = freed.len();"
     }
   }
 }

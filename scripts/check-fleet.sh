@@ -323,6 +323,22 @@ for scenario in "PASS  T tpi: the delete waits in the trash" "PASS  T tpi: delet
     grep -qF "$scenario" "$WORK/run.log" || bad "the passing T run has no '$scenario'"
 done
 
+# The runner is a member every night, a person's laptop is not: with no other
+# agent to drive a trash it does, and with one it does not.
+machine tvm4 "$WORK/tsynced4"
+machine runner "$WORK/tsynced4"
+trash_bin runner
+fleet "tvm4 runner" ""
+expect pass "the runner drives the trash when no other machine can" "" $?
+for scenario in "PASS  T runner: the delete waits in the trash" "PASS  T runner -> tvm4: the purge reached it"; do
+    grep -qF "$scenario" "$WORK/run.log" || bad "the runner's T run has no '$scenario'"
+done
+trash_bin tvm4
+fleet "runner tvm4" ""
+expect pass "a machine that drives a trash goes before the runner" "" $?
+grep -qF "PASS  T tvm4: the delete waits in the trash" "$WORK/run.log" ||
+    bad "the runner drove the trash although a machine of the fleet could"
+
 machine tleaky "$WORK/tsynced2"
 TRASH_HOLDS=0 trash_bin tleaky
 machine tvm2 "$WORK/tsynced2"

@@ -14,6 +14,12 @@
 //! delete one. A file removed from the account does not come back either: it is
 //! still recorded here, until it changes.
 //!
+//! # Once, not twice
+//!
+//! The original stays in the phone's library, so the account's sealed copy on
+//! the phone goes ([`sent`]) once other machines have proved they hold it
+//! ([`itsanas_store::Store::release`]): until then the phone keeps both.
+//!
 //! # The record
 //!
 //! One line per import, `size<TAB>modified<TAB>path`, appended, the last line for
@@ -22,7 +28,13 @@
 //! seen: it is imported again, over the same path, which costs a copy and loses
 //! nothing. The line is written after the store took the file, never before.
 
-use std::{collections::HashMap, io::Write as _, path::Path};
+use std::{
+    collections::{BTreeMap, HashMap},
+    io::Write as _,
+    path::Path,
+};
+
+use crate::failure::Failure;
 
 /// Where this phone records what it imported.
 const RECORD: &str = "phone-folder";
@@ -108,6 +120,109 @@ pub fn wanted(home: &Path, listed: Vec<FolderFile>) -> Vec<FolderFile> {
         .collect()
 }
 
+/// The files of `listed` the account has as they are now need no copy of their
+/// own here: their original is on the phone. Noted as freed here, and let go
+/// of by the rounds once proved elsewhere.
+///
+/// # Errors
+///
+/// When the record of what is freed cannot be written.
+pub fn sent(node: &itsanas_node::Node, listed: &[FolderFile]) -> std::io::Result<()> {
+    let seen = recorded(&node.home);
+    let paths: Vec<String> = listed
+        .iter()
+        .filter(|file| seen.get(&file.path) == Some(&(file.size, file.modified)))
+        .map(FolderFile::in_account)
+        .collect();
+    itsanas_store::freed::add_many(node.store.root(), paths.iter().map(String::as_str))
+}
+
+/// How many files of the account the store does not hold: those the phone's own
+/// library does (sent, let go of, in the folders at the last walk and of the
+/// size sent), then the others.
+///
+/// # Errors
+///
+/// When the store or the vault cannot be read.
+pub fn not_in_store(node: &itsanas_node::Node) -> Result<(u64, u64), Failure> {
+    let listed = crate::trash::listed(&node.home);
+    let originals: HashMap<String, u64> = recorded(&node.home)
+        .into_iter()
+        .filter(|(path, _)| listed.contains(path))
+        .map(|(path, (size, _))| (account_path(&path), size))
+        .collect();
+    let (mut library, mut absent) = (0, 0);
+    for known in itsanas_store::catalogue(&node.store, &node.vault)?.files {
+        if known.presence == itsanas_store::Presence::Absent {
+            if originals.get(&known.path) == Some(&known.size) {
+                library += 1;
+            } else {
+                absent += 1;
+            }
+        }
+    }
+    Ok((library, absent))
+}
+
+/// The name under `Phone/` for a folder newly chosen, called `called` on the
+/// phone and holding `listed` (its own name not in their paths): its own,
+/// unless the account already has another folder there. Two phones that each
+/// send a `Camera` wrote the same paths, and every name both used became a
+/// conflict copy on every machine.
+///
+/// The same folder sent again (the application set up anew) goes on under its
+/// name: of the files both have, more have one size than two.
+///
+/// # Errors
+///
+/// When the store or the vault cannot be read.
+pub fn name_for(
+    node: &itsanas_node::Node,
+    called: &str,
+    taken: &[String],
+    listed: &[FolderFile],
+) -> Result<String, Failure> {
+    let mut theirs: BTreeMap<String, BTreeMap<String, u64>> = BTreeMap::new();
+    for known in itsanas_store::catalogue(&node.store, &node.vault)?.files {
+        let mut parts = known.path.splitn(3, '/');
+        if let (Some(IN_ACCOUNT), Some(top), Some(rest)) =
+            (parts.next(), parts.next(), parts.next())
+        {
+            theirs
+                .entry(top.to_lowercase())
+                .or_default()
+                .insert(rest.to_owned(), known.size);
+        }
+    }
+    let same_folder = |files: &BTreeMap<String, u64>| {
+        let both = listed.iter().filter_map(|file| {
+            let within = account_path(&format!("x/{}", file.path));
+            let size = files.get(within.strip_prefix("Phone/x/")?)?;
+            Some(*size == file.size)
+        });
+        let (same, other) = both.fold((0_usize, 0_usize), |(same, other), is| {
+            (same + usize::from(is), other + usize::from(!is))
+        });
+        same > other
+    };
+    let free = |name: &str| {
+        // As the account holds it: a name Windows refuses is another there.
+        let held = account_path(&format!("{name}/x"));
+        let lower = held.split('/').nth(1).unwrap_or(name).to_lowercase();
+        !taken
+            .iter()
+            .any(|other| other.eq_ignore_ascii_case(name) || other.to_lowercase() == lower)
+            && theirs.get(&lower).is_none_or(same_folder)
+    };
+    let mut name = called.to_owned();
+    let mut n = 1;
+    while !free(&name) {
+        n += 1;
+        name = format!("{called} ({n})");
+    }
+    Ok(name)
+}
+
 /// Files were imported into `node`'s store: a hosting loop running for it
 /// sends them in a round soon, not at its own pace.
 pub fn sent_in(node: &itsanas_node::Node) {
@@ -129,7 +244,121 @@ pub fn imported(home: &Path, file: &FolderFile) -> std::io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{FolderFile, imported, wanted};
+    use super::{FolderFile, imported, name_for, not_in_store, sent, wanted};
+    use itsanas_node::Node;
+
+    fn account(files: &[(&str, &str)]) -> (tempfile::TempDir, Node) {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (node, _) =
+            Node::create(&dir.path().join("me"), "a passphrase", "camille").expect("create");
+        for (path, content) in files {
+            node.store
+                .write_file(path, content.as_bytes())
+                .expect("write");
+        }
+        node.store.flush_segment().expect("flush");
+        (dir, node)
+    }
+
+    /// Two phones of one account each send a `Camera`: the second has its own
+    /// name, or every photo the two number alike is a conflict copy on every
+    /// machine. Sabotage: take the name whatever the account has there.
+    #[test]
+    fn red_team_two_phones_never_write_under_one_folder_name() {
+        let (_dir, node) = account(&[
+            ("Phone/Camera/IMG_0001.jpg", "the first phone"),
+            ("Phone/Camera/IMG_0002.jpg", "the first phone, again"),
+            ("Phone/Music/a.mp3", "a song"),
+        ]);
+        let other = [file("IMG_0001.jpg", 99, 1), file("IMG_0007.jpg", 15, 1)];
+        assert_eq!(
+            name_for(&node, "Camera", &[], &other).expect("name"),
+            "Camera (2)",
+            "another phone's photos and this one's share their paths"
+        );
+        assert_eq!(
+            name_for(&node, "camera", &["Camera (2)".to_owned()], &[]).expect("name"),
+            "camera (3)"
+        );
+        assert_eq!(
+            name_for(&node, "Photos", &[], &other).expect("name"),
+            "Photos"
+        );
+        let odd = file("Docs./a.txt", 1, 1).in_account();
+        node.store.write_file(&odd, b"theirs").expect("write");
+        assert_eq!(
+            name_for(&node, "Docs.", &[], &[]).expect("name"),
+            "Docs. (2)",
+            "a name the account holds under another was not recognised"
+        );
+    }
+
+    /// The application set up again on the same phone goes on under the same
+    /// name: under another, the whole library is in the account twice.
+    /// Sabotage: refuse every name the account has.
+    #[test]
+    fn red_team_the_same_folder_sent_again_keeps_its_name() {
+        let (_dir, node) = account(&[
+            ("Phone/Camera/IMG_0001.jpg", "one"),
+            ("Phone/Camera/2025/IMG_0002.jpg", "two"),
+            ("Phone/Camera/IMG_0003.jpg", "edited since"),
+            ("Phone/Camera/IMG_0004.jpg", "deleted from the phone"),
+        ]);
+        let listed = [
+            file("IMG_0001.jpg", 3, 1),
+            file("2025/IMG_0002.jpg", 3, 1),
+            file("IMG_0003.jpg", 99, 1),
+            file("IMG_0005.jpg", 4, 1),
+        ];
+        assert_eq!(
+            name_for(&node, "Camera", &[], &listed).expect("name"),
+            "Camera"
+        );
+    }
+
+    /// What the phone sent is let go of by its store; a file that changed
+    /// since, or never went, is not. Sabotage: note every file listed.
+    #[test]
+    fn red_team_only_what_the_account_has_as_it_is_now_is_let_go_of() {
+        let (_dir, node) = account(&[("Phone/Camera/a.jpg", "one")]);
+        imported(&node.home, &file("Camera/a.jpg", 3, 1)).expect("record");
+        imported(&node.home, &file("Camera/b.jpg", 3, 1)).expect("record");
+        let listed = [
+            file("Camera/a.jpg", 3, 1),
+            file("Camera/b.jpg", 3, 2),
+            file("Camera/c.jpg", 3, 1),
+        ];
+        sent(&node, &listed).expect("note");
+        let freed = itsanas_store::freed::list(node.store.root());
+        assert_eq!(
+            freed.into_iter().collect::<Vec<_>>(),
+            ["Phone/Camera/a.jpg"]
+        );
+    }
+
+    /// A photo let go of by the store is on the phone while its library has it,
+    /// as it was sent. Sabotage: count every file the folders listed.
+    #[test]
+    fn red_team_a_photo_is_here_only_while_the_library_has_it_as_sent() {
+        let (_dir, _pc, node) = crate::testing::one_that_knows_of(&[
+            ("Phone/Camera/a.jpg", "one"),
+            ("Phone/Camera/b.jpg", "edited on the computer"),
+            ("Phone/Camera/c.jpg", "gone from the phone"),
+            ("notes.txt", "never on the phone"),
+        ]);
+        for name in ["a", "b", "c"] {
+            let size = if name == "c" { 19 } else { 3 };
+            let sent = file(&format!("Camera/{name}.jpg"), size, 1);
+            imported(&node.home, &sent).expect("record");
+        }
+        let listed = [file("Camera/a.jpg", 3, 1), file("Camera/b.jpg", 3, 1)];
+        crate::trash::note_listing(&node.home, &listed).expect("listing");
+        assert_eq!(
+            not_in_store(&node).expect("count"),
+            (1, 3),
+            "only a.jpg is on the phone as the account has it"
+        );
+    }
 
     fn file(path: &str, size: u64, modified: u64) -> FolderFile {
         FolderFile {

@@ -32,6 +32,25 @@ impl Duplicate {
     }
 }
 
+/// Names that end a photo, a film or a recording, and nothing a project is
+/// built from: a logo, a texture or a sound (png, gif, webp, wav) is there
+/// twice on purpose as often as not.
+const MEDIA: [&str; 25] = [
+    "jpg", "jpeg", "heic", "heif", "avif", "dng", "cr2", "cr3", "nef", "arw", "orf", "rw2", "raf",
+    "mp4", "mov", "m4v", "3gp", "mkv", "avi", "webm", "mts", "mp3", "m4a", "opus", "flac",
+];
+
+/// Whether `path` is a photo, a film or a recording by its name: the files
+/// whose exact copies may go all at once. Others are often meant to be there
+/// twice (a licence in every project), so their copies go group by group.
+#[must_use]
+pub fn is_media(path: &str) -> bool {
+    path.rsplit('/')
+        .next()
+        .and_then(|name| name.rsplit_once('.'))
+        .is_some_and(|(_, ending)| MEDIA.contains(&ending.to_ascii_lowercase().as_str()))
+}
+
 /// The account's exact duplicates, the largest gain first. Empty files are
 /// left out: they all share one hash and free nothing.
 #[must_use]
@@ -62,7 +81,7 @@ pub fn duplicates(files: &[Known]) -> Vec<Duplicate> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Duplicate, duplicates};
+    use super::{Duplicate, duplicates, is_media};
     use crate::catalogue::{Known, Presence};
 
     fn file(path: &str, hash: u8, size: u64, modified_unix: u64) -> Known {
@@ -91,6 +110,22 @@ mod tests {
             }]
         );
         assert_eq!(duplicates(&files)[0].freed(), 3_000_000);
+    }
+
+    #[test]
+    fn only_photos_films_and_recordings_go_all_at_once() {
+        for media in ["DCIM/IMG_1.JPG", "Camera/a.heic", "b.mp4", "Voice/c.opus"] {
+            assert!(is_media(media), "{media}");
+        }
+        for other in [
+            "project/LICENSE",
+            "a.jpg/readme",
+            "notes.txt",
+            "jpg",
+            "x.jpg.bak",
+        ] {
+            assert!(!is_media(other), "{other} would go with the photos");
+        }
     }
 
     #[test]

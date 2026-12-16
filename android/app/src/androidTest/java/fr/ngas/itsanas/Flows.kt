@@ -151,11 +151,7 @@ object Flows {
             E2e.onSection("final")
         }
         E2e.shotBoth("10-final")
-        if (E2e.visible("#final-fix")) {
-            org.junit.Assert.fail(
-                "setup failed on a phone: ${E2e.textOf("#final-title")} / ${E2e.textOf("#final-fix")} / ${E2e.textOf("#report")}"
-            )
-        }
+        setupWorked()
         E2e.waitFor("Close on the final check is not there") { E2e.visible("#finish") }
         E2e.tapBehindConfirm("finish")
         waitTag(compose, "files-add", "the file list never opened after setup, so the account is unusable", 90)
@@ -254,4 +250,13 @@ object Flows {
     /** The 24 words on a words screen, in order. */
     fun wordsShown(compose: ComposeTestRule): List<String> =
         (1..24).map { textOf(compose, "word-$it").substringAfter(". ") }
+
+    /** The final page shows a setup that stopped too: say where, or Close leads back to the first screen unexplained. */
+    fun setupWorked() {
+        if (E2e.visible("#final-fix")) {
+            org.junit.Assert.fail(
+                "setup failed on a phone: ${E2e.textOf("#final-title")} / ${E2e.textOf("#final-lead")} / ${E2e.textOf("#final-fix")} / ${E2e.textOf("#report")}"
+            )
+        }
+    }
 }

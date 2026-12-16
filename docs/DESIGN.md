@@ -1446,7 +1446,12 @@ takes those in between rounds, asks the same choice as the round
 (`choose_here`): without it the vault gave back what each round let go of, and the
 folder wrote and removed the same files for ever. A file left out is counted as
 left out, not as work deferred; a file freed by hand is left out everywhere,
-limit or not. The vault's own copy is hosting, counted in `pledge` and not in
+limit or not. A photo a phone sent is freed there the same way, its original
+being in the phone's library (`phone_folder::sent`), and a round with a freed
+file still here, claimed by enough machines for it to go, challenges the peer and releases, with no limit set too; at most
+a thousand are tried a round, another part every five minutes
+(`red_team_a_freed_file_leaves_a_device_with_no_limit_once_proved_elsewhere`).
+The vault's own copy is hosting, counted in `pledge` and not in
 `keep` (§11.1), so letting go does not shrink it.
 
 Two consequences worth stating rather than discovering:

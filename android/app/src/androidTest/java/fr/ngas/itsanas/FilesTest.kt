@@ -143,6 +143,28 @@ class FilesTest {
         )
     }
 
+    /**
+     * Another phone of the account already sends a `Camera`: this one's has its own name, and
+     * the same folder sent before from here, the application set up again, keeps its own.
+     */
+    @Test
+    fun a_folder_called_as_another_phones_gets_a_name_of_its_own() {
+        Flows.createAccount(compose, Flows.freshName())
+        val context = E2e.context
+        val theirs = File(context.cacheDir, "theirs.jpg").apply { writeText("taken by the other phone") }
+        Native.put("Phone/Camera/a.jpg", theirs.absolutePath)
+        Native.put("Phone/Again/a.jpg", File(context.cacheDir, "again.jpg").apply { writeText("in Again") }.absolutePath)
+        folder("Camera", "a.jpg")
+        folder("Again", "a.jpg")
+        runBlocking {
+            assertEquals("two phones write the same paths", "Camera (2)", PhoneFolder.choose(context, tree("Camera")))
+            assertEquals("the same library is in the account twice", "Again", PhoneFolder.choose(context, tree("Again")))
+            PhoneFolder.sync(context)
+        }
+        E2e.waitFor("the folder never reached the account") { Native.list().contains("Phone/Camera (2)/a.jpg") }
+        PhoneFolder.folders(context).forEach { PhoneFolder.stop(context, it.tree.toString()) }
+    }
+
     /** What the list must keep whatever the screens do. */
     @Test
     fun a_folder_chosen_before_there_was_a_list_goes_on_and_one_that_fails_stops_no_other() {

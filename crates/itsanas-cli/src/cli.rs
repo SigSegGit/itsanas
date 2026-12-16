@@ -391,8 +391,13 @@ pub(crate) enum Command {
     ///
     /// Exact duplicates only, by the whole-file hash: the one to keep first
     /// (the oldest), the copies under it, and what removing the copies would
-    /// free on a machine that holds them all. Removes nothing.
+    /// free on a machine that holds them all. With `--remove`, the copies go to
+    /// the account's trash, where any machine restores them.
     Duplicates {
+        /// Remove the copies: `media` for those of photos, films and
+        /// recordings, `all` for those of every file.
+        #[arg(long, value_enum, conflicts_with = "json")]
+        remove: Option<crate::duplicates::Remove>,
         /// Print JSON instead of text.
         #[arg(long)]
         json: bool,
