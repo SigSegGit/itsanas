@@ -1,0 +1,50 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-cli",
+    "--lib",
+    "--no-fail-fast",
+    "--",
+    "daemon::pace::",
+    "daemon::snapshot::"
+  ],
+  "defences": {
+    "an idle look waits in proportion to what it costs": {
+      "file": "crates/itsanas-cli/src/daemon/pace.rs",
+      "live": "    cost.saturating_mul(SHARE).min(longest)",
+      "dead": "    cost.saturating_mul(0).min(longest)"
+    },
+    "never past a round": {
+      "file": "crates/itsanas-cli/src/daemon/pace.rs",
+      "live": "    cost.saturating_mul(SHARE).min(longest)",
+      "dead": "    cost.saturating_mul(SHARE).max(longest.saturating_mul(0))"
+    },
+    "a look that found work is followed at once": {
+      "file": "crates/itsanas-cli/src/daemon/pace.rs",
+      "live": "self.idle = (!worked).then(",
+      "dead": "self.idle = (!worked || worked).then("
+    },
+    "a change from the Settings page calls for a look": {
+      "file": "crates/itsanas-cli/src/desk.rs",
+      "live": "    if ask.changes() {",
+      "dead": "    if ask.changes() && ask.what.is_empty() {"
+    },
+    "an open page calls for none": {
+      "file": "crates/itsanas-cli/src/desk.rs",
+      "live": "    if ask.changes() {",
+      "dead": "    if ask.changes() || !ask.what.is_empty() {"
+    },
+    "the watcher calls for a look": {
+      "file": "crates/itsanas-cli/src/daemon/pace.rs",
+      "live": "        self.touched || asked",
+      "dead": "        asked"
+    },
+    "another machine's push calls for a look": {
+      "file": "crates/itsanas-cli/src/daemon/pace.rs",
+      "live": "asked || pushed || deep",
+      "dead": "asked || deep"
+    }
+  }
+}

@@ -68,6 +68,7 @@
 mod app_peers;
 mod dialling;
 mod disk_work;
+mod pace;
 mod parking;
 mod pledge;
 mod reachability;
@@ -102,12 +103,13 @@ use itsanas_policy::{Attention, Conditions, Network, Power, Scope as PolicyScope
 use self::{
     app_peers::light_round,
     disk_work::between_rounds,
+    pace::PassPace,
     parking::open_the_router_port,
     pledge::{check_disks, check_standing, disk_room, local, peer_service, probe_vault},
     reachability::{
         Reach, bind_lan, bind_listener, check_reachable, enrol_once, note_inbound, publish,
     },
-    reconciling::{goes_on, left_out, open_folder, take_in, wait_for_work},
+    reconciling::{goes_on, left_out, look_at, open_folder, wait_for_work},
     round::{decide, one_round, say_if_alone},
     shutdown::{
         SHUTDOWN, StopEverythingOnDrop, install_signal_handler, stop_if_the_vault_came_or_went,
@@ -232,6 +234,13 @@ fn guard_floor(metered: bool) -> Duration {
 /// rounds every two hours, and its worker's window is nine minutes.
 pub(crate) fn note_written(node: &Node) {
     local(node).written.store(true, Ordering::SeqCst);
+}
+
+/// Someone changed something from outside the loop -- the Settings page, a
+/// command -- which its next turn looks at, however much a look costs
+/// ([`pace`]).
+pub(crate) fn note_asked(node: &Node) {
+    local(node).asked.store(true, Ordering::SeqCst);
 }
 
 /// Run until interrupted.
@@ -537,10 +546,7 @@ fn sync_loop(
     // each machine worked, and that this coordinator signs its list, so a
     // restart does not re-open the downgrade to an unsigned one.
     let book = Contact::path(&node.home);
-    let (mut contact, unreadable) = Contact::load(&book, node.store.owner());
-    if let Some(why) = unreadable {
-        eprintln!("itsanas: {why}");
-    }
+    let mut contact = address_book(node, &book);
     board.replace(contact.board());
     // Where this process's pass over its own chunks stands. In memory: losing
     // it at a restart costs a pass started again, and the vault, whose rows
@@ -548,6 +554,7 @@ fn sync_loop(
     let mut own_check: Option<itsanas_crypto::ChunkId> = None;
     let mut snap = SnapshotPace::default();
     let mut seen = Seen::default();
+    let mut pace = PassPace::default();
 
     while goes_on(node, folder.as_ref(), shutdown, &mut last_full) {
         steer(node, &mut steering);
@@ -555,7 +562,9 @@ fn sync_loop(
         // meanwhile are found by the first scan after `resume`, and what peers
         // pushed waits in the vault, where it already is safe.
         let paused = steering.paused();
-        let changed_here = !paused && take_in(node, folder.as_ref(), watch.deep_due(paused));
+        let deep = watch.deep_due(paused);
+        let due = !paused && pace.called_for(node, deep, steering.interval(base));
+        let mut changed_here = due && look_at(node, folder.as_ref(), deep, &mut pace);
         if changed_here {
             steering.changed_here(Instant::now());
         }
@@ -564,6 +573,11 @@ fn sync_loop(
         // After `decide`: "live" depends on application mode being in force.
         let interval = steering.interval(base);
         let next = watch.gate(next, changed_here, last_full, interval);
+        if !due && !paused && next == Next::Round {
+            // What a round sends is what is in the folder now. A light one
+            // looks at the folder itself.
+            changed_here = look_at(node, folder.as_ref(), false, &mut pace);
+        }
         if next == Next::Light {
             light_round(node, shutdown, folder.as_ref(), scope);
             last_round = Some(Instant::now());
@@ -638,10 +652,19 @@ fn sync_loop(
         );
 
         let next_sync = watch.next_sync(last_round, interval);
-        wait_for_work(folder.as_ref(), next_sync, shutdown);
+        pace.touched |= wait_for_work(folder.as_ref(), next_sync, shutdown);
         between_rounds(node, shutdown);
         stop_if_the_vault_came_or_went(node, shutdown);
     }
+}
+
+/// The address book kept at `book`, or an empty one, saying why.
+fn address_book(node: &Node, book: &std::path::Path) -> Contact {
+    let (contact, unreadable) = Contact::load(book, node.store.owner());
+    if let Some(why) = unreadable {
+        eprintln!("itsanas: {why}");
+    }
+    contact
 }
 
 /// Read the control file and say what changed; asked where it is by another

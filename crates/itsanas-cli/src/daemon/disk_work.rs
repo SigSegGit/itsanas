@@ -52,6 +52,7 @@ pub(super) fn run_disk_job(node: &Node, shutdown: &AtomicBool) {
     let Some(job) = jobs::take(&node.home) else {
         return;
     };
+    super::note_asked(node);
     let job = match job {
         Ok(job) => job,
         Err(why) => {

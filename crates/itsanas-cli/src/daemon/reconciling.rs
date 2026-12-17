@@ -10,6 +10,7 @@ use itsanas_folder::{Folder, Watcher, watch};
 
 use super::{
     SETTLE_LIMIT, SHUTDOWN_POLL,
+    pace::PassPace,
     pledge::{local, vault_present},
     round::report_drain_refusals,
     shutdown::{PAUSED_FOR_VAULT, RESTART_ASKED},
@@ -21,9 +22,8 @@ use crate::{error::Result, node::Node};
 /// `match` arm that ignored a result computed anyway was the first version of
 /// this guard, and it drained the vault of a paused node (#243's review).
 ///
-/// Whether the folder changed here: files to send out.
-pub(super) fn take_in(node: &Node, folder: Option<&(Folder, Option<Watcher>)>, deep: bool) -> bool {
-    let mut changed = false;
+fn take_in(node: &Node, folder: Option<&(Folder, Option<Watcher>)>, deep: bool) -> Pass {
+    let mut changed = Pass::default();
     // What waited its days in the trash is deleted now, from every machine.
     if let Err(error) = crate::phone::purged_trash(node) {
         eprintln!(
@@ -52,8 +52,9 @@ pub(super) fn take_in(node: &Node, folder: Option<&(Folder, Option<Watcher>)>, d
                     "pushed to us: {} files, {} conflicts",
                     report.adopted, report.conflicted
                 );
+                changed.worked = true;
                 if let Some((folder, _)) = folder {
-                    changed |= reconcile(node, folder, false);
+                    changed.here |= reconcile(node, folder, false).here;
                 }
             }
             report_drain_refusals(&report);
@@ -63,25 +64,43 @@ pub(super) fn take_in(node: &Node, folder: Option<&(Folder, Option<Watcher>)>, d
     changed
 }
 
-/// Block until the folder changes, the next sync is due, or shutdown.
+/// What a pass found.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(super) struct Pass {
+    /// The folder changed here: files to send out.
+    pub(super) here: bool,
+    /// Anything moved at all, or is still being written.
+    pub(super) worked: bool,
+}
+
+/// [`take_in`], at the pace of what it costs. Whether the folder changed here.
+pub(super) fn look_at(
+    node: &Node,
+    folder: Option<&(Folder, Option<Watcher>)>,
+    deep: bool,
+    pace: &mut PassPace,
+) -> bool {
+    let began = Instant::now();
+    let found = take_in(node, folder, deep);
+    // A deep one reads every file: its cost is no ordinary look's.
+    pace.looked(began, Instant::now(), found.worked || deep);
+    found.here
+}
+
+/// Block until the folder changes, the next sync is due, or shutdown. Whether
+/// the folder changed.
 pub(super) fn wait_for_work(
     folder: Option<&(Folder, Option<Watcher>)>,
     next_sync: Instant,
     shutdown: &AtomicBool,
-) {
+) -> bool {
     let budget = next_sync.saturating_duration_since(Instant::now());
 
     if let Some((_, Some(watcher))) = folder {
         // Chopped into slices so a Ctrl-C during a long quiet period is still
         // noticed promptly.
         let slice = budget.min(Duration::from_secs(2));
-        if watcher.wait_for_quiet(slice, watch::DEFAULT_DEBOUNCE, SETTLE_LIMIT) {
-            return;
-        }
-        if shutdown.load(Ordering::Relaxed) {
-            return;
-        }
-        return;
+        return watcher.wait_for_quiet(slice, watch::DEFAULT_DEBOUNCE, SETTLE_LIMIT);
     }
 
     // No watcher: plain sleep, still chopped for responsiveness.
@@ -89,6 +108,7 @@ pub(super) fn wait_for_work(
     while Instant::now() < deadline && !shutdown.load(Ordering::Relaxed) {
         std::thread::sleep(SHUTDOWN_POLL);
     }
+    false
 }
 
 /// Open the configured folder and start watching it, if one is configured.
@@ -200,8 +220,8 @@ pub(super) fn changed_here(report: &itsanas_folder::ReconcileReport) -> bool {
     !report.imported.is_empty() || !report.removed_from_store.is_empty()
 }
 
-/// [`reconcile_once`], saying whether the folder changed here.
-pub(super) fn reconcile(node: &Node, folder: &Folder, deep: bool) -> bool {
+/// [`reconcile_once`], saying what it found.
+fn reconcile(node: &Node, folder: &Folder, deep: bool) -> Pass {
     // Counting what other devices wrote since the last pass. On failure the
     // bound from the last pass stays, which is never none: opening the node
     // set one.
@@ -243,12 +263,15 @@ pub(super) fn reconcile(node: &Node, folder: &Folder, deep: bool) -> bool {
             if report.changed_anything() || here {
                 local(node).carried().moved(here);
             }
-            changed_here(&report)
+            Pass {
+                here: changed_here(&report),
+                worked: report.changed_anything() || here,
+            }
         }
         Err(error) => {
             eprintln!("itsanas: folder scan failed: {error}");
             local(node).carried().failed();
-            false
+            Pass::default()
         }
     }
 }

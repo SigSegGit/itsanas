@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-17 — 2080 test functions across 50 binaries, 22 of them
-`#[ignore]`d, plus 2 doctests. 881 are red-team tests.**
+**Last updated: 2026-12-17 — 2084 test functions across 50 binaries, 23 of them
+`#[ignore]`d, plus 2 doctests. 884 are red-team tests.**
 
-**1964 of the 2080 tests have an entry of their own on this page** — an *entry*,
+**1968 of the 2084 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -182,7 +182,7 @@ guarantee and is not one.
 | `itsanas-folder` integration (`tests/folder.rs`) | 30 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 8 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 517 |
+| `itsanas-cli` unit | 520 |
 | `itsanas-android` unit | 34 |
 | `itsanas-ios` unit | 23 |
 | `itsanas-drive` unit | 23 |
@@ -196,7 +196,7 @@ guarantee and is not one.
 | `itsanas-node` recovery by name (`tests/recovery_by_name.rs`) | 1 |
 | `itsanas-node` recovery with a mailed code (`tests/email_recovery.rs`) | 1 |
 | `itsanas-cli` crash (`tests/crash.rs`) | 1 (1 `#[ignore]`d) |
-| `itsanas-cli` steering (`tests/steering/main.rs`) | 14 (14 `#[ignore]`d) |
+| `itsanas-cli` steering (`tests/steering/main.rs`) | 15 (15 `#[ignore]`d) |
 | `itsanas-cli` route (`tests/route.rs`) | 3 (3 `#[ignore]`d) |
 | `itsanas-cli` idle (`tests/idle.rs`) | 1 |
 | `itsanas-cli` restore memory (`tests/restore_memory.rs`) | 1 |
@@ -229,7 +229,7 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
 | `peers-sync` | two nodes over sockets, logs and convergence | 70 |
 | `local-store` | the index, packs, folders, the virtual drive, crash | 90 |
-| `local-control` | setup, secrets, the control socket, the daemon, updates | 312 |
+| `local-control` | setup, secrets, the control socket, the daemon, updates | 315 |
 
 Every automated test in ITSaNAS is listed here with the property it establishes.
 The rule this project holds itself to: **if you cannot state in one sentence
@@ -1435,7 +1435,7 @@ derivations; the release job runs them on Linux (about 7 s for the three).
 
 ---
 
-# `itsanas-cli` — the daemon loop, driven (14, `#[ignore]`d)
+# `itsanas-cli` — the daemon loop, driven (15, `#[ignore]`d)
 
 `tests/steering/main.rs`. The only tests that run `sync_loop`: each starts the real
 daemon on a throwaway node and reads the snapshot it writes every time round
@@ -1451,6 +1451,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 | **`red_team_an_unplugged_vault_disk_pauses_the_daemon_and_its_return_resumes_it`** | Unix only (Windows will not rename a directory holding an open file; the marker test below runs everywhere). A vault on a USB disk unplugged under a running daemon: the daemon writes nothing on the bare mount point, does not exit, opens a stand-in vault in `home/vault-while-away` (`Node::open_away`), keeps syncing its own files, refuses to host others with `HOSTING_AWAY`, and prints "hosting again" and restarts on the real vault when the disk returns. Sabotaged. Rewritten on 2026-10-19 for away mode. Found two bugs on its first run: `Vault::blobs_for` rebuilt `owners/<id>/blobs` on the mount point, and the second run inherited the stop flag. |
 | **`red_team_a_paused_daemon_takes_in_no_file_until_resumed`** | A daemon started paused: a file written into the folder is not taken into the store while it loops (two snapshots three seconds apart both say `files 0`), and is after `itsanas resume`. The unit tests in `control` prove the decisions; this proves the loop obeys them -- the CI reviewer's finding on #243: deleting the loop's guard passed every unit test. Sabotaged (`take_in` called while paused): red, with the two below. |
 | **`red_team_an_idle_daemon_leaves_its_snapshot_alone_between_rounds`** | The wiring of `snapshot_due` in the real `sync_loop`, which the unit test above it cannot see: once settled, an idle daemon leaves `status.snapshot`'s stamp alone for ten seconds (five passes), and a file dropped in the folder reaches it within seconds (about one, measured), not at the half-minute heartbeat. Sabotaged under WSL (written at every pass: red; a folder change not passed on as news: 19 s, red). |
+| **`red_team_a_daemon_with_nothing_to_do_takes_little_of_a_processor`** | Linux. A real daemon over a folder of 450 000 names to walk past, which nobody touches, takes at most 12 % of a processor over twenty seconds (3 % measured), and a file dropped in is taken in within seconds all the same. Sabotaged (a look every turn): red, at 23 %. |
 | **`red_team_a_pause_landing_mid_round_takes_in_no_file`** | A pause asked for while a round is under way. A "peer" the test owns accepts the daemon's connection and says nothing, holding the round open; the pause and a new file arrive; the peer lets go. The folder scans inside and at the end of the round re-read the pause, so the store still holds nothing. Sabotaged (either re-read removed): red. Not covered: `halted` stopping the dials to further peers, which needs a second one. |
 | **`red_team_a_paused_daemon_adopts_nothing_its_own_devices_push`** | The paused node's listener keeps serving, by design, so a second device of the account (restored from the 24 words `init` printed) pushes a file into its vault; the store must not adopt it until `resume`. It asserts the push really sent something -- its first run passed on nothing, because a node with no pledge refuses its own account's push. **The test the first version of this guard needed:** a `match` arm that ignored the vault drain's result while the drain ran anyway. Sabotaged (that version put back): red. |
 | **`red_team_a_timed_pause_ends_by_itself_without_resume`** | A real daemon paused through a control file with until = now+4 takes in a file written during the pause by itself once the end passes, never before it and without `itsanas resume`, and logs "pause over, syncing resumed"; Sabotaged (until ignored; comparison inverted): red. |
@@ -1465,7 +1466,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 
 ---
 
-# `itsanas-cli` — unit tests (517)
+# `itsanas-cli` — unit tests (520)
 
 ## `email` — the `itsanas email` command (1)
 
@@ -2133,6 +2134,16 @@ Plan: `scripts/sabotage/sort-and-send-once.json`.
 | **`red_team_a_metered_daemon_holds_a_choice_to_once_a_day`** | `itsanas daemon --metered` holds the slider's minute to once a day (`itsanas_policy::guard`); a free link holds it to nothing. Before, a chosen pace replaced the base and a metered daemon dialled every minute. Sabotaged (no floor on a metered link): red. |
 | **`red_team_a_file_written_while_hosting_goes_out_in_a_round_soon`** | A file a phone's folders write into the store while its loop hosts (`phone_folder::sent_in`) makes a round due a settle later, under a two-hour hosting pace; with nothing written, nothing is due. Before, the worker's nine-minute window ended with the files on the phone alone. Sabotaged (the flag dropped in `steer`): red. |
 | `a_portable_copy_says_so_in_its_banner` | The banner, on stdout, has a `portable  yes … hosts nobody` line for a portable copy and none otherwise. It used to be one stderr line before the banner, skipped when the vault's disk was away, and a hand test never saw it. Sabotaged: red. |
+
+## `pace` — how long the loop leaves alone what it found unchanged (3)
+
+`crates/itsanas-cli/src/daemon/pace.rs`. Plan: `scripts/sabotage/idle-cost.json`.
+
+| Test | What it proves |
+|---|---|
+| **`red_team_a_large_account_with_nothing_to_do_leaves_the_machine_alone`** | Three idle daemons read their index of 175 MB every two seconds and held a machine of two cores at twenty times its load (2026-12-17). A day of two-second turns: what costs 0.3 s or 2 s to look at is looked at for one twentieth of the time at most. Sabotaged (a look every turn): red. |
+| `a_small_account_is_looked_at_every_turn_and_any_once_a_round_or_after_a_change` | A look of 20 ms is made at every turn, one of a minute once a round, and one that found something is followed at once. Sabotaged (no cap; a wait after work): red both. |
+| **`red_team_a_change_from_outside_is_looked_at_next_turn_and_an_open_page_is_not`** | What the Settings page changes calls for a look at the next turn, once; what an open page reads every two seconds calls for none; the folder's watcher, and what another machine pushed into the vault, call for one. Sabotaged (no call; a call for every question; the watcher or the push not heard): red each. |
 
 ## `strain` — a machine that cannot keep up (8)
 

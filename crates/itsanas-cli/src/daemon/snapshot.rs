@@ -6,6 +6,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+use super::pace::rest;
 use super::pledge::{SIBLING_SEEN, local};
 use crate::node::Node;
 
@@ -20,9 +21,9 @@ use crate::node::Node;
 pub(super) const SNAPSHOT_EVERY: Duration = Duration::from_secs(30);
 
 /// When the snapshot was last written, and for which interval: what
-/// [`snapshot_due`] decides from, once a pass of the loop.
+/// [`snapshot_due`] decides from, once a pass of the loop; and what it cost.
 #[derive(Default)]
-pub(super) struct SnapshotPace(Option<(Instant, Duration)>);
+pub(super) struct SnapshotPace(Option<(Instant, Duration)>, Duration);
 
 /// What the rounds found that the store does not keep: the snapshot's header
 /// carries it to the icon, which cannot open the store.
@@ -49,9 +50,11 @@ impl SnapshotPace {
         seen: &Seen,
     ) {
         let now = Instant::now();
-        if snapshot_due(self.0, now, interval, news) {
+        let every = SNAPSHOT_EVERY.max(rest(self.1, interval));
+        if snapshot_due(self.0, (now, every), interval, news) {
             write_snapshot(node, interval, bound, seen);
             self.0 = Some((now, interval));
+            self.1 = now.elapsed();
         }
     }
 }
@@ -59,19 +62,19 @@ impl SnapshotPace {
 /// Whether this pass of the loop writes the snapshot: the first time, when
 /// `news` (a round ran, the folder changed), when the interval is not the one
 /// last written (the stamp is read against it), and otherwise once
-/// [`SNAPSHOT_EVERY`] -- or a round, if shorter -- has passed since the last.
+/// `every` -- [`SNAPSHOT_EVERY`], longer when counting the copies costs much
+/// ([`rest`]), or a round, if shorter -- has passed since the last.
 /// `last` is when the last one was written and for which interval.
 pub(super) fn snapshot_due(
     last: Option<(Instant, Duration)>,
-    now: Instant,
+    (now, every): (Instant, Duration),
     interval: Duration,
     news: bool,
 ) -> bool {
     let Some((at, written_for)) = last else {
         return true;
     };
-    news || written_for != interval
-        || now.saturating_duration_since(at) >= SNAPSHOT_EVERY.min(interval)
+    news || written_for != interval || now.saturating_duration_since(at) >= every.min(interval)
 }
 
 /// How long a continuing coordinator outage stays quiet between complaints.
@@ -334,7 +337,7 @@ mod tests {
             // Off the half-minute grid, so a round's write is not the
             // heartbeat's by chance.
             let round = i % 150 == 7;
-            if snapshot_due(last, now, interval, round) {
+            if snapshot_due(last, (now, SNAPSHOT_EVERY), interval, round) {
                 if let Some((at, _)) = last {
                     longest = longest.max(now - at);
                 }
@@ -360,17 +363,27 @@ mod tests {
         let now = start + pass * passes;
         let fresh = Some((now, interval));
         assert!(
-            snapshot_due(fresh, now, Duration::from_secs(3600), false),
+            snapshot_due(
+                fresh,
+                (now, SNAPSHOT_EVERY),
+                Duration::from_secs(3600),
+                false
+            ),
             "the interval changed and the snapshot kept the old one: a daemon moved to an \
              hourly round reads as stale a minute later"
         );
         let short = Duration::from_secs(10);
         assert!(
-            snapshot_due(Some((now, short)), now + short, short, false),
+            snapshot_due(
+                Some((now, short)),
+                (now + short, SNAPSHOT_EVERY),
+                short,
+                false
+            ),
             "at a ten-second round the snapshot waited longer than a round"
         );
         assert!(
-            !snapshot_due(fresh, now + pass, interval, false),
+            !snapshot_due(fresh, (now + pass, SNAPSHOT_EVERY), interval, false),
             "nothing happened two seconds later and the snapshot was written again"
         );
     }
