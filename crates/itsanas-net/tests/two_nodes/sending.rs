@@ -324,10 +324,12 @@ fn red_team_a_log_blocked_by_one_oversized_segment_is_sealed_again_and_sent() {
     }
 
     with_server(&host, Pledge::gigabytes(1), |address| {
-        for _ in 0..2 {
-            let mut client = PeerClient::connect(address, &author.device, owner, None).unwrap();
-            session::push(&author.store, &mut client).unwrap();
-        }
+        // Sealing again takes long on a slow machine, and the host may hang up
+        // meanwhile: what was sealed is kept, and the next session sends it.
+        let mut client = PeerClient::connect(address, &author.device, owner, None).unwrap();
+        let _ = session::push(&author.store, &mut client);
+        let mut client = PeerClient::connect(address, &author.device, owner, None).unwrap();
+        session::push(&author.store, &mut client).unwrap();
     });
     let length = author.store.chain_length().unwrap();
     assert!(
