@@ -587,6 +587,11 @@ fn write_noted(dir: &std::path::Path, shared: &BTreeMap<String, u64>) -> std::io
         text.push_str(path);
         text.push('\n');
     }
+    // Noted at every look of the daemon's loop, and nearly always as it was:
+    // each write is two syncs of the disk, every two seconds, on an SD card.
+    if std::fs::read(dir.join(NOTED)).is_ok_and(|kept| kept == text.as_bytes()) {
+        return Ok(());
+    }
     trash::write_all(dir, NOTED, &text)
 }
 

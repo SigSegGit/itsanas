@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-17 — 2084 test functions across 50 binaries, 23 of them
-`#[ignore]`d, plus 2 doctests. 884 are red-team tests.**
+**Last updated: 2026-12-17 — 2086 test functions across 50 binaries, 23 of them
+`#[ignore]`d, plus 2 doctests. 886 are red-team tests.**
 
-**1968 of the 2084 tests have an entry of their own on this page** — an *entry*,
+**1970 of the 2086 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -164,7 +164,7 @@ guarantee and is not one.
 | `itsanas-store` packs (`tests/packs.rs`) | 3 |
 | `itsanas-sync` unit | 13 |
 | `itsanas-sync` convergence (`tests/convergence/main.rs`) | 29 |
-| `itsanas-sync` deletion rules (`tests/deletion.rs`) | 10 |
+| `itsanas-sync` deletion rules (`tests/deletion.rs`) | 11 |
 | `itsanas-sync` replay from nothing (`tests/replay.rs`) | 3 |
 | `itsanas-net` unit | 84 |
 | `itsanas-net` two-node (`tests/two_nodes/main.rs`) | 91 |
@@ -182,7 +182,7 @@ guarantee and is not one.
 | `itsanas-folder` integration (`tests/folder.rs`) | 30 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 8 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 520 |
+| `itsanas-cli` unit | 521 |
 | `itsanas-android` unit | 34 |
 | `itsanas-ios` unit | 23 |
 | `itsanas-drive` unit | 23 |
@@ -227,9 +227,9 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 88 |
 | `placement-audit` | where copies go, audits, reliability, release | 57 |
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
-| `peers-sync` | two nodes over sockets, logs and convergence | 70 |
+| `peers-sync` | two nodes over sockets, logs and convergence | 71 |
 | `local-store` | the index, packs, folders, the virtual drive, crash | 90 |
-| `local-control` | setup, secrets, the control socket, the daemon, updates | 315 |
+| `local-control` | setup, secrets, the control socket, the daemon, updates | 316 |
 
 Every automated test in ITSaNAS is listed here with the property it establishes.
 The rule this project holds itself to: **if you cannot state in one sentence
@@ -884,7 +884,7 @@ Full path from plaintext to disk and back. `tests/store/`.
 
 ---
 
-# `itsanas-sync` — deletes between machines with different rules (10)
+# `itsanas-sync` — deletes between machines with different rules (11)
 
 Two machines of one account, each with its own rules (HANDOVER §8 13): the
 account's trash, Protect, and rules every machine reads alike.
@@ -895,6 +895,7 @@ account's trash, Protect, and rules every machine reads alike.
 | **`red_team_an_edit_made_elsewhere_takes_a_trashed_file_out_of_the_trash`** | The account trash's marker keeps the version deleted (`device@date.size`); a file edited on another machine before the delay ran out is a newer file, taken out of the trash each round before the purge (`deletion::untrash_edited`), and a file nobody touched stays in. Before, the purge deleted the edit. Sabotaged (no edit found): red. |
 | **`red_team_a_direct_delete_elsewhere_is_kept_by_a_machine_that_protects`** | A file the phone deletes outright is kept by the computer, which protects by default; publishing it again brings it back on the phone. Sabotaged (nothing protected): red. |
 | **`red_team_a_file_restored_then_deleted_outright_is_protected_before_the_next_note`** | A machine that downloads nothing reads the trash it last noted. A file restored elsewhere stayed in that note until the next one, so an outright delete before it read as the trash being emptied and was let go. A marker leaving while its file stays is a restore (a purge takes the file first): the path leaves the note at once, and the delete is protected. Sabotaged (the note left alone): red. |
+| **`red_team_the_noted_trash_is_written_only_when_it_changes`** | The trash noted next to the store was written again at every look of the loop, every two seconds, with two syncs of the disk. Noted as it was, the file keeps its date; changed, emptied or gone, it is written. Sabotaged both ways (`idle-writes.json`): red. |
 | **`red_team_a_machine_without_the_marker_still_keeps_nothing_emptied_from_the_trash`** | A machine whose index holds no trash marker (a phone that downloads nothing) reads its noted trash: a delete that emptied the trash is not kept for days there (§8 13). Sabotaged (the noted trash dropped from `deletion::protect`): red. |
 | **`red_team_nothing_is_protected_out_of_the_trash_or_on_a_machine_that_applies`** | A file deleted out of the account's trash had its days already and is kept by nobody; a machine set to apply keeps nothing. Sabotaged (the trash check dropped): red. |
 | **`red_team_how_long_traces_are_kept_is_one_choice_for_the_whole_account`** | One machine forgetting traces earlier is enough for a machine that was off to bring a deleted file back through it, so the choice is the account's: set on the phone, the computer reads it; two set apart read as the one that keeps more on both. Sabotaged (the least protective read): red. |
@@ -1466,7 +1467,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 
 ---
 
-# `itsanas-cli` — unit tests (520)
+# `itsanas-cli` — unit tests (521)
 
 ## `email` — the `itsanas email` command (1)
 
@@ -2205,13 +2206,14 @@ Plan: `scripts/sabotage/sort-and-send-once.json`.
 | **`red_team_an_idle_daemon_writes_its_snapshot_a_few_times_a_round_not_every_pass`** | The idle bench read with inotify, 2026-10-27: `status.snapshot` was rewritten at every pass of the loop, every two seconds whatever the interval -- 43200 a day, 150 a five-minute round at some 4 KB of journal each, and the whole status counted again each time (164 KB a round at a one-minute round). A day of two-second passes through `snapshot_due`: written after every round (off the half-minute grid), at once when the interval changes, at most every `SNAPSHOT_EVERY` (30 s) otherwise, and never longer than that or a round. 164 to 50 KB a round at a one-minute round on the bench. Sabotaged (a round is no news; the interval change ignored; no shorter wait at a short round; written at every pass): red each. The wiring in `sync_loop` is `red_team_an_idle_daemon_leaves_its_snapshot_alone_between_rounds`'s. |
 | `the_snapshot_says_which_version_wrote_it_and_still_reads_as_before` | The snapshot's first line ends `version <the running daemon's version>`, after the words every reader parses (`brief_status` reads `snapshot <t> every <s>` in that order, `snapshot_counts` the stamp and the file count): an `update` that restarted nothing left three laptop daemons on 0.1.8 (hand test, 2026-10-22), and the fleet run's V row compares this across machines. Sabotaged (no version; the version before `every`): red both. |
 
-## `parking` — parking on a relay, a router port that reaches another machine, and never parking on itself (7)
+## `parking` — parking on a relay, a router port that reaches another machine, and never parking on itself (8)
 
 | Test | What it proves |
 | --- | --- |
 | **`red_team_a_relay_that_closes_the_park_is_passed_over_for_the_next`** | `park_loop` over a scripted `ParkSite`: a relay that closed the park is skipped for the next one rather than redialled at every look. Sabotage: no `failed.insert` (red). |
 | **`red_team_a_router_port_that_reaches_another_machine_is_withdrawn`** | Hand test, 2026-10-22: the home address's port 9799 answered as the VM, which a hand-made forward sends it to, while a daemon there published it as its own. A port the router said it opened (`UPnP`, NAT-PMP) that the coordinator's probe disproves (another device answered, or nothing did) is no longer published (`hear_reachability`, `withdraw_found`): every member was dialling the wrong machine at every round, and the machine, believing itself reachable, never parked on a relay. Also in the list form with this machine's IPv6 address. A written `announce` is reported and kept; a probe that reached this device, an `Unknown` answer and an old coordinator withdraw nothing. Sabotaged (never withdraw; withdraw an `announce` too): red both. |
 | **`red_team_once_every_relay_has_failed_the_first_is_tried_again`** | The skip list rotates: a machine with one relay that refused once parks on it again. Sabotage: no `failed.clear()` (red). |
+| **`red_team_two_relays_that_keep_failing_are_each_said_once`** | Two relays refusing in turn: each failure was compared with the other relay's, so the log gained a line a minute. Ten refusals, two lines; one that worked in between is said again. Sabotaged both ways (`idle-writes.json`): red. |
 | **`red_team_a_machine_never_parks_on_itself`** | The book lists this machine too; it never parks on its own listener. Sabotage: the `me` filter removed (red). |
 | **`red_team_a_global_ipv6_address_alone_does_not_stop_a_machine_parking`** | `needs_relay`, what the parking thread asks: a direct address that is a global IPv6 one proves nothing, so with no router port and no caller from outside the machine parks. Since #346 the Windows laptop at home has such an address, and taken as proof it stopped parking while Windows Defender Firewall (no rule) or the router's IPv6 firewall dropped every other house. One caller from outside over IPv4, a public IPv4 address, or a router port still mean no relay. Sabotaged (the IPv6 clause of `proves_nothing` dropped): red. |
 | **`red_team_a_node_reached_only_over_ipv6_keeps_its_park`** | Fleet run 48122608388, 2026-12-08: the VM's test node, reached over IPv6 from another house and with no IPv4 way in (the house's forward of its port went to the Pi), stopped parking, and the fleet's IPv4-only runner could not reach it (B runner → vm red). Only an IPv4 proof ends a park, so a dual-stack server whose route to the coordinator published IPv6 stays parked too: nothing names its IPv4. (A first version let a public IPv4 on an adapter end the park; the red team showed such a server then published IPv6 only and lost its IPv4 callers.) |

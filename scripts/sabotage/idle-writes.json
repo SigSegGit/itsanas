@@ -1,0 +1,40 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-sync",
+    "-p",
+    "itsanas-cli",
+    "--all-features",
+    "--lib",
+    "--test",
+    "deletion",
+    "--no-fail-fast",
+    "--",
+    "noted_trash",
+    "two_relays"
+  ],
+  "defences": {
+    "a trash noted as it was is not written again": {
+      "file": "crates/itsanas-store/src/deletion.rs",
+      "live": "is_ok_and(|kept| kept == text.as_bytes())",
+      "dead": "is_ok_and(|kept| kept == text.as_bytes() && kept.len() > 1_000_000)"
+    },
+    "a trash that changed is": {
+      "file": "crates/itsanas-store/src/deletion.rs",
+      "live": "is_ok_and(|kept| kept == text.as_bytes())",
+      "dead": "is_ok_and(|kept| kept.len() < 1_000_000)"
+    },
+    "a relay's failure is compared with its own last one": {
+      "file": "crates/itsanas-cli/src/daemon/parking.rs",
+      "live": "if said.get(&relay) != Some(&line) {",
+      "dead": "if said.len() > 1 || said.get(&relay) != Some(&line) {"
+    },
+    "a relay that worked in between is said again": {
+      "file": "crates/itsanas-cli/src/daemon/parking.rs",
+      "live": "                    said.remove(&relay);",
+      "dead": "                    let _ = &said;"
+    }
+  }
+}
