@@ -126,7 +126,7 @@ pub fn refresh_old_pledges(node: &Node, now: std::time::SystemTime) {
 /// can hold it.
 pub fn put_file(node: &Node, path: &str, source: &str) -> Answer {
     let path = itsanas_store::path::holdable(path);
-    let entry = write_file(node, &path, source)?;
+    let entry = write_file(node, &path, source, None)?;
     node.store.flush_segment()?;
 
     Ok(serde_json::json!({
@@ -142,6 +142,9 @@ pub fn put_file(node: &Node, path: &str, source: &str) -> Answer {
 /// thousands of segments (issue 93). A file written again under a path in the
 /// trash leaves the trash: the person just put it back.
 ///
+/// `made` is when the file was made, when that is known
+/// ([`itsanas_store::Store::write_stream_dated`]).
+///
 /// # Errors
 ///
 /// When `source` cannot be read, the account has no room, or the store or the
@@ -150,6 +153,7 @@ pub fn write_file(
     node: &Node,
     path: &str,
     source: &str,
+    made: Option<u64>,
 ) -> Result<itsanas_store::FileEntry, Failure> {
     let file = std::fs::File::open(source)
         .map_err(|error| Failure::Usage(format!("could not read {source}: {error}")))?;
@@ -160,7 +164,7 @@ pub fn write_file(
     refresh_old_pledges(node, std::time::SystemTime::now());
     node.bound_writes()?;
     node.store.check_room(path, incoming)?;
-    let entry = node.store.write_stream(path, file)?;
+    let entry = node.store.write_stream_dated(path, file, made)?;
     trash::take_out(&node.home, path).map_err(|error| trash_failed(&error))?;
     // The account's trash too: a delete now lands there by default, and a file
     // added again would stay hidden and leave every machine when it came due.
@@ -195,7 +199,7 @@ pub fn versions_of(node: &Node, path: &str) -> Answer {
         .into_iter()
         .map(|version| {
             serde_json::json!({
-                "modified": version.modified_unix,
+                "modified": version.recorded_unix,
                 "size": version.size,
                 "current": version.current,
                 "here": version.here,

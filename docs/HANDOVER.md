@@ -634,8 +634,10 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
     own (forwarded, screenshots, downloads) with its size (`itsanas_store::origins`, part B), and a
     phone hosting on battery down to a 20% reserve (`Power::Reserve`, part D). 2026-12-16: the copies
     removed in one click, into the account's trash (part B), and a photo sent no longer kept sealed on
-    the phone once two machines proved they hold it (part A, first half). **Left:** the measure on a
-    real phone (part 0), bursts, the rest of A (nothing sealed ahead of the upload), C, the rest of D (regulation on mobile data) and F.
+    the phone once two machines proved they hold it (part A, first half). 2026-12-17:
+    sixteen chunks on the way at once, whole files and the last photos first (part D), the phone's folders
+    offered with their size (part C). **Left:** the measure on a real phone (part 0), bursts, the rest of A
+    (nothing sealed ahead of the upload), of C (first run) and of D (regulation on mobile data), and F.
 24. 🟨 **Field fixes of 2026-12-06: open checks.** Real Windows: stop file plus the 5-minute
     repetition, and a disabled task kept disabled by `update`. Android: the node lock is held only to
     take a handle, rounds take turns (`one_round`), a Settings change waits up to a minute for a round

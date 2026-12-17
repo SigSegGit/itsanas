@@ -180,9 +180,16 @@ pub(super) fn state_json(ctx: &Context) -> String {
                     "upkeep",
                     "folders",
                     "folder-line",
+                    "media",
                     "permissions",
                 ]
-                .map(|name| (name, optional(ctx.backends.host.value(name).as_deref()))),
+                .map(|name| {
+                    let mut value = ctx.backends.host.value(name);
+                    if name == "media" {
+                        value = value.map(|said| crate::phone_media::json(&said));
+                    }
+                    (name, optional(value.as_deref()))
+                }),
             ),
         ),
         (

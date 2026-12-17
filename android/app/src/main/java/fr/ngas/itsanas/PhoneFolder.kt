@@ -94,6 +94,31 @@ object PhoneFolder {
     private fun unread(context: Context): Set<String> =
         preferences(context).getStringSet(UNREAD, null).orEmpty()
 
+    /** The files the last copy could not read, or the account refused. */
+    private const val STUMBLED = "stumbled"
+    private const val STUMBLED_KEPT = 500
+
+    /**
+     * The files being copied now, on disk before they are: one that takes the process with
+     * it leaves its name here, and the next copy takes it for one that failed.
+     */
+    private const val IN_HAND = "in-hand"
+
+    private fun inHand(context: Context, paths: Collection<String>) {
+        preferences(context).edit().putStringSet(IN_HAND, paths.toSet()).commit()
+    }
+
+    private fun stumbled(context: Context): Set<String> = preferences(context).let {
+        it.getStringSet(STUMBLED, null).orEmpty() + it.getStringSet(IN_HAND, null).orEmpty()
+    }
+
+    /** One that went in since is not asked for again, so an old name here changes nothing. */
+    private fun noteStumbled(context: Context, failing: Set<String>) {
+        if (failing.isEmpty() && preferences(context).getStringSet(IN_HAND, null).isNullOrEmpty()) return
+        val now = (failing + stumbled(context)).take(STUMBLED_KEPT).toSet()
+        preferences(context).edit().putStringSet(STUMBLED, now).remove(IN_HAND).apply()
+    }
+
     /** Whether the last round could not read one of the folders this phone sends. */
     fun fails(context: Context): Boolean = unread(context).let { kept -> folders(context).any { it.tree.toString() in kept } }
 
@@ -419,8 +444,8 @@ object PhoneFolder {
     /**
      * Copy [wanted] into the account, a batch at a time; [sent] hears how many each time.
      * A file that cannot be read or is refused does not stop the ones after it: the first
-     * is thrown once they are done. Many in a row do stop it, and the order is another each
-     * round, so that those do not stand before the same files for ever.
+     * is thrown once they are done. Many in a row do stop it, so those [stumbled] on go last
+     * the next time, or they would stand before the same files for ever.
      */
     private fun copy(context: Context, wanted: List<String>, files: Map<String, Listed>, late: () -> Boolean, sent: (Int) -> Unit) {
         val staged = File(context.cacheDir, "staged").also { it.mkdirs() }
@@ -430,16 +455,25 @@ object PhoneFolder {
         var failure: Exception? = null
         var unread = 0
         var refusals = 0
+        val failing = HashSet<String>()
+        // Many refused at once, batch after batch, is an account without room, not files at fault.
+        val together = HashSet<String>()
+        val inBatch = ArrayList<String>()
         fun send() {
             try {
                 if (batch.length() == 0) return
                 val answer = JSONObject(Native.folderImport(batch.toString()))
                 val taken = answer.getInt("imported")
+                // Which of a batch was refused is not said: none in, all of them.
+                if (taken == 0) (if (inBatch.size == 1) failing else together).addAll(inBatch)
                 sent(taken)
                 if (!answer.isNull("refused")) {
                     val refused = IOException(answer.getString("refused"))
                     refusals = if (taken == 0) refusals + 1 else 0
-                    if (refusals == REFUSED_IN_A_ROW) throw refused
+                    if (refusals == REFUSED_IN_A_ROW) {
+                        together.clear()
+                        throw refused
+                    }
                     if (failure == null) failure = refused
                 } else {
                     refusals = 0
@@ -447,17 +481,21 @@ object PhoneFolder {
             } finally {
                 copies.forEach { it.delete() }
                 copies.clear()
+                inBatch.clear()
                 batch = JSONArray()
                 bytes = 0
             }
         }
         try {
-            for (path in wanted.shuffled()) {
+            // In the library's order (the last photos first), but for what failed before.
+            val (again, first) = stumbled(context).let { before -> wanted.partition { it in before } }
+            for (path in first + again.shuffled()) {
                 if (late()) {
                     owe(context)
                     break
                 }
                 val file = files.getValue(path)
+                inHand(context, inBatch + path)
                 val copy = File.createTempFile("folder", null, staged)
                 copies.add(copy)
                 try {
@@ -475,17 +513,20 @@ object PhoneFolder {
                     }
                 } catch (error: Exception) {
                     copy.delete()
+                    failing.add(path)
                     if (failure == null) failure = IOException("$path: ${error.message ?: error}", error)
                     if (++unread == UNREAD_IN_A_ROW) break
                     continue
                 }
                 batch.put(JSONObject().put("file", file.json(path)).put("source", copy.absolutePath))
+                inBatch.add(path)
                 bytes += copy.length()
                 if (batch.length() >= BATCH_FILES || bytes >= BATCH_BYTES) send()
             }
             send()
         } finally {
             copies.forEach { it.delete() }
+            noteStumbled(context, failing + together)
         }
         failure?.let { throw it }
     }

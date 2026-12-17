@@ -16,6 +16,12 @@ use crate::{
 
 use super::client::{Offer, PeerClient};
 
+/// The chunks of one push on the way at once, at most: a mebibyte or so, what
+/// a home line carries in a long round trip. Their answers are a few bytes
+/// each, so a peer that writes them while this side is still sending never
+/// waits for them to be read.
+pub const CHUNKS_ON_THE_WAY: usize = 16;
+
 impl PeerClient {
     /// Send a request and wait for its response.
     pub fn request(&mut self, request: &Request) -> Result<Response> {
@@ -59,6 +65,48 @@ impl PeerClient {
             Response::Chunk(chunk) => Ok(chunk),
             Response::Refused(reason) => Err(NetError::Refused(reason)),
             _ => Err(NetError::UnexpectedResponse { expected: "chunk" }),
+        }
+    }
+
+    /// Fetch `addresses`, several asked for before the first comes, and tell
+    /// `taken` each in the order asked.
+    ///
+    /// The requests are a few bytes each, so they are all sent before either
+    /// side waits. A refusal, or a failure of `taken`, ends it once what was
+    /// asked for has come, and the connection stays in step.
+    ///
+    /// # Errors
+    ///
+    /// If the peer refuses, the connection fails, or `taken` does.
+    pub fn chunks(
+        &mut self,
+        owner: UserId,
+        addresses: &[ChunkId],
+        mut taken: impl FnMut(&ChunkId, Option<Vec<u8>>) -> Result<()>,
+    ) -> Result<()> {
+        let mut to_ask = addresses.iter();
+        let mut on_the_way = std::collections::VecDeque::new();
+        let mut ended = Ok(());
+        loop {
+            while ended.is_ok() && on_the_way.len() < CHUNKS_ON_THE_WAY {
+                let Some(address) = to_ask.next() else { break };
+                self.connection.ask(&Request::Chunk {
+                    owner,
+                    address: *address,
+                })?;
+                on_the_way.push_back(address);
+            }
+            let Some(address) = on_the_way.pop_front() else {
+                return ended;
+            };
+            let answer = match self.connection.answer()? {
+                Response::Chunk(chunk) => Ok(chunk),
+                Response::Refused(reason) => Err(NetError::Refused(reason)),
+                _ => return Err(NetError::UnexpectedResponse { expected: "chunk" }),
+            };
+            if ended.is_ok() {
+                ended = answer.and_then(|chunk| taken(address, chunk));
+            }
         }
     }
 
@@ -402,6 +450,55 @@ impl PeerClient {
             sealed,
         })?;
         Offer::from_response(answer)
+    }
+
+    /// Offer the chunks `next` hands over, several on the way at once, and
+    /// tell `heard` what the peer did with each, in the order sent.
+    ///
+    /// One chunk a round trip is 64 KiB each: at 50 ms, about a megabyte a
+    /// second whatever the line carries. The peer answers in the order it is
+    /// asked, so nothing is new to it. One goes first, and one more is let on
+    /// the way for each taken, up to [`CHUNKS_ON_THE_WAY`]: a peer that is full
+    /// is sent one chunk to find out, as before.
+    ///
+    /// Once `heard` answers `false` no further chunk is sent. Those on the way
+    /// are still heard: some may have been taken.
+    ///
+    /// # Errors
+    ///
+    /// If the peer or the connection fails, or `next` does. What was heard
+    /// before stands.
+    pub fn store_chunks(
+        &mut self,
+        owner: UserId,
+        mut next: impl FnMut() -> Result<Option<(ChunkId, Vec<u8>)>>,
+        mut heard: impl FnMut(ChunkId, u64, Offer) -> Result<bool>,
+    ) -> Result<()> {
+        let mut on_the_way = std::collections::VecDeque::new();
+        let mut most = 1;
+        let mut more = true;
+        loop {
+            while more && on_the_way.len() < most {
+                let Some((address, sealed)) = next()? else {
+                    more = false;
+                    break;
+                };
+                on_the_way.push_back((address, sealed.len() as u64));
+                self.connection.ask(&Request::StoreChunk {
+                    owner,
+                    address,
+                    sealed,
+                })?;
+            }
+            let Some((address, length)) = on_the_way.pop_front() else {
+                return Ok(());
+            };
+            let offer = Offer::from_response(self.connection.answer()?)?;
+            if matches!(offer, Offer::Taken) {
+                most = (most + 1).min(CHUNKS_ON_THE_WAY);
+            }
+            more &= heard(address, length, offer)?;
+        }
     }
 
     /// Offer a segment for storage, and say what the peer did with it.

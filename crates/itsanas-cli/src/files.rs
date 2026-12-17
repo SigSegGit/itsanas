@@ -437,7 +437,7 @@ pub(crate) fn versions_in(node: &Node, path: &str, restore: Option<usize>) -> Re
     let mine = node.store.device_id();
     let mut text = String::new();
     for (at, version) in listed.iter().enumerate() {
-        let when = crate::control::describe_moment(version.modified_unix).unwrap_or_default();
+        let when = crate::control::describe_moment(version.recorded_unix).unwrap_or_default();
         let by = if version.author == mine {
             "this machine".to_owned()
         } else {

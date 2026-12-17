@@ -213,6 +213,21 @@ impl Store {
         self.index.without_fresh_record(chunks, device, now_unix())
     }
 
+    /// Of `chunks`, the ones `device` has no record for stamped at `since` or
+    /// later. See [`Index::without_record_since`](crate::index::Index::without_record_since).
+    ///
+    /// # Errors
+    ///
+    /// If the index cannot be read.
+    pub fn without_record_since(
+        &self,
+        chunks: &[ChunkId],
+        device: &DeviceId,
+        since: u64,
+    ) -> Result<Vec<ChunkId>> {
+        self.index.without_record_since(chunks, device, since)
+    }
+
     /// Of `chunks`, the ones `device` has any record for. See
     /// [`Index::with_record`](crate::index::Index::with_record).
     ///

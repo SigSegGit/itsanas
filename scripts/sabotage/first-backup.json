@@ -1,0 +1,75 @@
+{
+  "command": ["cargo", "test", "-p", "itsanas-wire", "-p", "itsanas-net", "-p", "itsanas-store", "-p", "itsanas-cli", "-p", "itsanas-android", "--lib", "--test", "two_nodes", "--no-fail-fast", "--", "sending::", "stream::", "phone_folder::", "phone_media::", "folder::", "a_full_peer_is_not_sent"],
+  "defences": {
+    "an answer owed is never read as the next one's": {
+      "file": "crates/itsanas-wire/src/stream.rs",
+      "live": "if self.owed != 0 {",
+      "dead": "if self.owed > 99 {"
+    },
+    "several chunks are on the way at once": {
+      "file": "crates/itsanas-net/src/transport/asking.rs",
+      "live": "most = (most + 1).min(CHUNKS_ON_THE_WAY);",
+      "dead": "most = (most + 1).min(1);"
+    },
+    "a full peer is found out with one chunk": {
+      "file": "crates/itsanas-net/src/transport/asking.rs",
+      "live": "let mut most = 1;",
+      "dead": "let mut most = CHUNKS_ON_THE_WAY;"
+    },
+    "no chunk is begun after a refusal": {
+      "file": "crates/itsanas-net/src/session/sweep.rs",
+      "live": "                Ok(!full.yes)\n",
+      "dead": "                Ok(true)\n"
+    },
+    "a failure leaves no answer behind": {
+      "file": "crates/itsanas-net/src/transport/asking.rs",
+      "live": "                ended = answer.and_then(|chunk| taken(address, chunk));",
+      "dead": "                answer.and_then(|chunk| taken(address, chunk))?;"
+    },
+    "whole files go before the walk": {
+      "file": "crates/itsanas-net/src/session/sweep.rs",
+      "live": "    if full.yes || !much_to_send(store, &peer, only)? {",
+      "dead": "    if full.yes || much_to_send(store, &peer, only).is_ok() {"
+    },
+    "what was taken before the line dropped is recorded": {
+      "file": "crates/itsanas-net/src/session/sweep.rs",
+      "live": "    report.chunks_offered += offered;\n",
+      "dead": "    report.chunks_offered += offered;\n    pushed?;\n    let pushed = Ok(());\n"
+    },
+    "photos before films, the newest first": {
+      "file": "crates/itsanas-store/src/sending.rs",
+      "live": "(film || size >= LARGE, Reverse(modified_unix))",
+      "dead": "(film && size >= LARGE, Reverse(modified_unix))"
+    },
+    "the phone is asked for them in that order": {
+      "file": "crates/itsanas-cli/src/phone_folder.rs",
+      "live": "    wanted.sort_by_key(|file| itsanas_store::sending::turn(&file.path, file.size, file.modified));\n",
+      "dead": ""
+    },
+    "a photo keeps its own date": {
+      "file": "crates/itsanas-android/src/folder.rs",
+      "live": "let made = Some(file.modified / 1000);",
+      "dead": "let made = Some(file.modified / 1000).filter(|_| false);"
+    },
+    "a date yet to come is not believed": {
+      "file": "crates/itsanas-store/src/store/write.rs",
+      "live": "(1..=now).contains(made)",
+      "dead": "(1..=u64::MAX).contains(made)"
+    },
+    "a refused chunk is not offered twice": {
+      "file": "crates/itsanas-net/src/session/sweep.rs",
+      "live": "page.retain(|chunk| !full.refused.contains(chunk));",
+      "dead": ""
+    },
+    "versions go by when they were written": {
+      "file": "crates/itsanas-store/src/catalogue.rs",
+      "live": "(std::cmp::Reverse(version.recorded_unix), !version.current)",
+      "dead": "(std::cmp::Reverse(version.entry.modified_unix), !version.current)"
+    },
+    "a folder is counted with what is in it": {
+      "file": "crates/itsanas-cli/src/phone_media.rs",
+      "live": "rest.starts_with('/')",
+      "dead": "rest.starts_with('#')"
+    }
+  }
+}

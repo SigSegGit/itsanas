@@ -144,6 +144,62 @@ class FilesTest {
     }
 
     /**
+     * The phone's library, counted once allowed: its folders are offered in Settings with
+     * their size, and Add opens the system's picker there. One that is sent is offered no more.
+     */
+    @Test
+    fun the_folders_of_the_library_are_offered_and_add_opens_the_picker_there() {
+        val context = E2e.context
+        assertEquals("primary:DCIM/Camera", PhoneMedia.folder("external_primary", "DCIM/Camera/"))
+        assertEquals("primary:DCIM/Camera", PhoneMedia.folder("/storage/emulated/0/DCIM/Camera/a.jpg"))
+        assertEquals("12AB-34CD:DCIM/x", PhoneMedia.folder("/storage/12AB-34CD/DCIM/x/a.jpg"))
+        assertTrue(PhoneMedia.within("primary:DCIM/Camera", "primary:DCIM") && PhoneMedia.within("primary:DCIM", "primary:"))
+        assertTrue("a folder whose name begins the same", !PhoneMedia.within("primary:DCIM/Camera2", "primary:DCIM/Camera"))
+
+        val values = android.content.ContentValues().apply {
+            put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, "offered.jpg")
+            put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
+            put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, "DCIM/E2eOffered/")
+        }
+        val photo = requireNotNull(
+            context.contentResolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values),
+        )
+        try {
+            context.contentResolver.openOutputStream(photo)!!.use { it.write(ByteArray(1000)) }
+            fun asked() = org.json.JSONObject(PhoneMedia.json(context)).getBoolean("ask")
+            PhoneMedia.forget(context)
+            PhoneMedia.answered(context, emptyMap()) { true }
+            PhoneMedia.answered(context, PhoneMedia.wanted().associateWith { false }) { false }
+            assertTrue("a dialog closed without an answer is kept as a refusal", asked())
+            PhoneMedia.answered(context, PhoneMedia.wanted().associateWith { false }) { true }
+            assertTrue("a refusal is asked about again", !asked())
+            PhoneMedia.forget(context)
+            PhoneMedia.wanted().forEach { E2e.shell("pm grant ${context.packageName} $it") }
+            PhoneMedia.answered(context, PhoneMedia.wanted().associateWith { true }) { false }
+            Flows.createAccount(compose, Flows.freshName())
+            Intents.init()
+            intending(hasAction(Intent.ACTION_OPEN_DOCUMENT_TREE))
+                .respondWith(Instrumentation.ActivityResult(Activity.RESULT_CANCELED, null))
+            Flows.openSettings(compose)
+            E2e.reveal("st-g-trash")
+            val button = "#st-media-list button[aria-label=\"Add DCIM/E2eOffered\"]"
+            E2e.waitFor("the library's folder is not offered") { E2e.visible(button) }
+            E2e.js("document.getElementById('st-media').scrollIntoView()")
+            E2e.shotBoth("46-phone-media")
+            E2e.tap(button)
+            E2e.waitFor("the picker did not open at the folder") {
+                Intents.getIntents().any {
+                    @Suppress("DEPRECATION")
+                    val at = it.getParcelableExtra<android.net.Uri>(android.provider.DocumentsContract.EXTRA_INITIAL_URI)
+                    at?.lastPathSegment == "primary:DCIM/E2eOffered"
+                }
+            }
+        } finally {
+            context.contentResolver.delete(photo, null, null)
+        }
+    }
+
+    /**
      * Another phone of the account already sends a `Camera`: this one's has its own name, and
      * the same folder sent before from here, the application set up again, keeps its own.
      */

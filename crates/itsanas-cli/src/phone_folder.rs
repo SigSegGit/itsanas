@@ -108,16 +108,20 @@ pub(crate) fn recorded(home: &Path) -> HashMap<String, (u64, u64)> {
         .collect()
 }
 
-/// Which of `listed` the application should copy: new or changed, and allowed in.
+/// Which of `listed` the application should copy: new or changed, and allowed
+/// in. In the order they are to go in ([`itsanas_store::sending`]): a first
+/// run takes days, and the last photos are the ones nothing else holds.
 #[must_use]
 pub fn wanted(home: &Path, listed: Vec<FolderFile>) -> Vec<FolderFile> {
     let seen = recorded(home);
-    listed
+    let mut wanted: Vec<FolderFile> = listed
         .into_iter()
         .filter(|file| {
             may_enter(&file.path) && seen.get(&file.path) != Some(&(file.size, file.modified))
         })
-        .collect()
+        .collect();
+    wanted.sort_by_key(|file| itsanas_store::sending::turn(&file.path, file.size, file.modified));
+    wanted
 }
 
 /// The files of `listed` the account has as they are now need no copy of their
@@ -246,6 +250,32 @@ pub fn imported(home: &Path, file: &FolderFile) -> std::io::Result<()> {
 mod tests {
     use super::{FolderFile, imported, name_for, not_in_store, sent, wanted};
     use itsanas_node::Node;
+
+    /// A first run takes days on a phone. Sabotage: no sort, as the folder
+    /// lists them.
+    #[test]
+    fn red_team_the_last_photos_are_asked_for_first_and_the_films_last() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let file = |path: &str, modified| FolderFile {
+            path: path.to_owned(),
+            size: 9,
+            modified,
+        };
+        let asked = wanted(
+            dir.path(),
+            vec![
+                file("Camera/film.mp4", 9_000),
+                file("Camera/old.jpg", 1_000),
+                file("Camera/new.jpg", 8_000),
+            ],
+        );
+        let asked: Vec<&str> = asked.iter().map(|file| file.path.as_str()).collect();
+        assert_eq!(
+            asked,
+            ["Camera/new.jpg", "Camera/old.jpg", "Camera/film.mp4"],
+            "a phone lost on its first day has sent what is nowhere else last"
+        );
+    }
 
     fn account(files: &[(&str, &str)]) -> (tempfile::TempDir, Node) {
         let dir = tempfile::tempdir().expect("tempdir");

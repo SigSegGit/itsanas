@@ -17,8 +17,8 @@
     },
     "day share: the sender offers on into a spent day": {
       "file": "crates/itsanas-net/src/session/sweep.rs",
-      "live": "        full.yes |= day_spent || lasting;\n",
-      "dead": "        full.yes |= lasting;\n"
+      "live": "full.yes |= day_spent || lasting;",
+      "dead": "full.yes |= lasting;"
     }
   }
 }

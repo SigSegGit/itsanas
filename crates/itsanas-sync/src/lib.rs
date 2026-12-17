@@ -48,4 +48,4 @@ pub use engine::{
     apply_segments, diff,
 };
 pub use error::{Result, SyncError};
-pub use source::{ChunkSource, EmptySource};
+pub use source::{ChunkSource, EmptySource, Taken};

@@ -130,6 +130,7 @@ object Host {
                 "removed", "account_removed" -> {
                     Background.disarm(c)
                     PhoneFolder.forget(c)
+                    PhoneMedia.forget(c)
                     Passes.forget(c)
                 }
             }
@@ -149,6 +150,7 @@ object Host {
             "permissions" -> Permissions.json(c)
             "updates" -> if (BuildConfig.STORE) "off" else "on"
             "folders" -> PhoneFolder.json(c)
+            "media" -> PhoneMedia.json(c)
             "folder-line" -> if (PhoneFolder.lineOn(c)) "on" else "off"
             else -> null
         }

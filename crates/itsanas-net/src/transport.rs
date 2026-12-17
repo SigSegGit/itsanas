@@ -128,6 +128,7 @@ impl Write for Budgeted {
 }
 
 mod asking;
+pub use asking::CHUNKS_ON_THE_WAY;
 mod client;
 mod server;
 
