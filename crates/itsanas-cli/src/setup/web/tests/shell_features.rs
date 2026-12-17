@@ -231,6 +231,10 @@ impl Host for WithFolders {
         match name {
             "folders" => Some(r#"[{"id":"content://x/1","name":"A \"b\""}]"#.to_owned()),
             "permissions" => Some(r#"{"place":"denied"}"#.to_owned()),
+            "media" => Some(
+                r#"{"ask":true,"folders":[{"id":"primary:DCIM/Camera","files":2,"bytes":9}]}"#
+                    .to_owned(),
+            ),
             _ => None,
         }
     }
@@ -257,8 +261,17 @@ fn red_team_a_phones_folders_are_listed_and_stopped_by_name_and_only_on_a_phone(
         listed[0]["name"], "A \"b\"",
         "a folder's name did not reach the page"
     );
+    let offered = state["host"]["media"].as_str().expect("what is offered");
+    let offered: serde_json::Value = serde_json::from_str(offered).expect("JSON");
+    assert_eq!(
+        (&offered["folders"][0]["name"], &offered["ask"]),
+        (&"DCIM/Camera".into(), &true.into()),
+        "the phone's camera is not offered"
+    );
     for (body, status) in [
         ("name=folder-add", 200),
+        ("name=folder-add&value=primary%3ADCIM%2FCamera", 200),
+        ("name=media-ask", 200),
         ("name=folder-stop&value=content%3A%2F%2Fx%2F1", 200),
         ("name=folder-stop", 400),
         ("name=folder-line&value=on", 200),
@@ -276,6 +289,8 @@ fn red_team_a_phones_folders_are_listed_and_stopped_by_name_and_only_on_a_phone(
         heard,
         [
             ("folder-add", ""),
+            ("folder-add", "primary:DCIM/Camera"),
+            ("media-ask", ""),
             ("folder-stop", "content://x/1"),
             ("folder-line", "on"),
         ],
@@ -284,6 +299,7 @@ fn red_team_a_phones_folders_are_listed_and_stopped_by_name_and_only_on_a_phone(
     let computer = Page::start(&home, dir.path(), Mode::Settings, &Seen::default());
     for body in [
         "name=folder-add",
+        "name=media-ask",
         "name=folder-stop&value=x",
         "name=folder-line&value=on",
     ] {

@@ -42,6 +42,8 @@ pub struct Connection<S> {
     /// An [`Connection::exchange`] failed part-way: a late answer to it may
     /// still arrive, and must never be read as the answer to the next one.
     desynced: bool,
+    /// Requests sent with [`Connection::ask`] whose answers are still to come.
+    owed: usize,
 }
 
 impl<S: Read + Write> Connection<S> {
@@ -51,6 +53,7 @@ impl<S: Read + Write> Connection<S> {
             stream,
             reader: FrameReader::new(),
             desynced: false,
+            owed: 0,
         }
     }
 
@@ -115,13 +118,50 @@ impl<S: Read + Write> Connection<S> {
         &mut self,
         request: &Q,
     ) -> Result<A, StreamError> {
+        // An answer still owed would be read as this one's.
+        if self.owed != 0 {
+            return Err(StreamError::Desynced);
+        }
+        self.ask(request)?;
+        self.answer()
+    }
+
+    /// Send a request and do not wait: its answer is read by
+    /// [`Connection::answer`], the oldest first, as the other side answers in
+    /// the order it is asked. A round trip is then spent once, not once per
+    /// request.
+    ///
+    /// The caller keeps few enough unanswered that what comes back fits in the
+    /// socket's buffers: two sides both writing, and neither reading, stall.
+    ///
+    /// # Errors
+    ///
+    /// As [`Connection::exchange`], with the same end to the connection.
+    pub fn ask<Q: Serialize>(&mut self, request: &Q) -> Result<(), StreamError> {
         if self.desynced {
             return Err(StreamError::Desynced);
         }
+        let sent = self.send(request);
+        self.desynced = sent.is_err();
+        sent?;
+        self.owed += 1;
+        Ok(())
+    }
+
+    /// The answer to the oldest request [`Connection::ask`] sent.
+    ///
+    /// # Errors
+    ///
+    /// As [`Connection::exchange`]; [`StreamError::Desynced`] when none is owed.
+    pub fn answer<A: DeserializeOwned>(&mut self) -> Result<A, StreamError> {
+        if self.desynced || self.owed == 0 {
+            return Err(StreamError::Desynced);
+        }
         let answer = self
-            .send(request)
-            .and_then(|()| self.receive()?.ok_or(StreamError::TruncatedClose));
+            .receive()
+            .and_then(|answer| answer.ok_or(StreamError::TruncatedClose));
         self.desynced = answer.is_err();
+        self.owed -= 1;
         answer
     }
 }
@@ -244,6 +284,30 @@ mod tests {
         fn flush(&mut self) -> std::io::Result<()> {
             Ok(())
         }
+    }
+
+    /// Sabotage: let `exchange` go while an answer is owed, and the second
+    /// question reads the answer to the first.
+    #[test]
+    fn red_team_a_question_is_never_answered_by_what_an_earlier_one_is_owed() {
+        let mut connection = Connection::new(Loopback::default());
+        // The loopback answers each question with itself.
+        connection.ask(&message(1)).unwrap();
+        connection.ask(&message(2)).unwrap();
+        assert_eq!(connection.answer::<Message>().unwrap(), message(1));
+        assert!(matches!(
+            connection.exchange::<_, Message>(&message(3)),
+            Err(StreamError::Desynced)
+        ));
+        assert_eq!(connection.answer::<Message>().unwrap(), message(2));
+        assert_eq!(
+            connection.exchange::<_, Message>(&message(4)).unwrap(),
+            message(4)
+        );
+        assert!(
+            matches!(connection.answer::<Message>(), Err(StreamError::Desynced)),
+            "an answer nobody owes was waited for"
+        );
     }
 
     /// The field logs: a claim timed out, then places, challenge and heads

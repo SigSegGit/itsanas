@@ -36,6 +36,22 @@ impl Store {
     /// for `verify` to report: harmless one at a time, and a disk filling with
     /// the first 100 MB of a file refused once per folder pass.
     pub fn write_stream<R: std::io::Read>(&self, path: &str, reader: R) -> Result<FileEntry> {
+        self.write_stream_dated(path, reader, None)
+    }
+
+    /// [`Self::write_stream`] for a file made at `made` (seconds since 1970):
+    /// a photo a phone sends is as old as it is, not as old as its sending. A
+    /// date of zero or yet to come is a clock that was wrong, and now is used.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::write_stream`].
+    pub fn write_stream_dated<R: std::io::Read>(
+        &self,
+        path: &str,
+        reader: R,
+        made: Option<u64>,
+    ) -> Result<FileEntry> {
         logical_path::validate(path)?;
         self.refuse_if_twin()?;
 
@@ -95,10 +111,11 @@ impl Store {
         // look concurrent with the delete rather than after it.
         let sequence = self.index.next_sequence()?;
         let base = self.base_version(path)?;
+        let now = now_unix();
 
         let entry = FileEntry {
             size,
-            modified_unix: now_unix(),
+            modified_unix: made.filter(|made| (1..=now).contains(made)).unwrap_or(now),
             content_hash: *hasher.finalize().as_bytes(),
             chunks,
             version: base.advanced(self.device.device_id(), sequence),
@@ -112,7 +129,7 @@ impl Store {
         self.index.put_file(path, &entry)?;
         self.index.push_pending(&LogEntry {
             sequence,
-            recorded_unix: entry.modified_unix,
+            recorded_unix: now,
             operation: Operation::Upsert {
                 path: path.to_owned(),
                 entry: entry.clone(),

@@ -264,6 +264,43 @@
     });
   }
 
+  // The folders of the phone's library that are not sent yet, as its app
+  // counted them; drawn again only when that changes, like the list above.
+  let mediaShown = null;
+
+  function phoneMedia(host) {
+    if (host.media === mediaShown) { return; }
+    mediaShown = host.media;
+    const media = JSON.parse(host.media || '{"folders":[]}');
+    const list = $('st-media-list');
+    list.textContent = '';
+    $('st-media').hidden = !media.ask && !media.folders.length;
+    $('st-media-ask').hidden = !media.ask;
+    const names = {
+      forwarded: t('Received through a messaging application'),
+      screenshots: t('Screenshots'),
+      downloads: t('Downloads'),
+    };
+    media.folders.forEach(function (folder) {
+      const item = document.createElement('li');
+      const label = document.createElement('span');
+      const words = [folder.name];
+      if (folder.files) {
+        words.push(t('{count} files').replace('{count}', folder.files), folder.bytes < 1e9 ? Math.ceil(folder.bytes / 1e6) + ' MB' : gigabytes(folder.bytes));
+      }
+      if (folder.origin) { words.push(names[folder.origin] || folder.origin); }
+      label.textContent = words.join(' \u00b7 ') + ' ';
+      item.appendChild(label);
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = t('Add');
+      button.setAttribute('aria-label', t('Add') + ' ' + folder.name);
+      button.addEventListener('click', function () { folderSetting('folder-add', folder.id); });
+      item.appendChild(button);
+      list.appendChild(item);
+    });
+  }
+
   async function folderSetting(name, value) {
     try {
       await api('POST', '/api/host', { name: name, value: value });
@@ -276,6 +313,7 @@
       const state = await api('GET', '/api/state');
       renderSettings(state.settings);
       phoneFolders(state.host);
+      phoneMedia(state.host);
       permissions(state.host);
       upkeep(state.host);
       await renderHosting();

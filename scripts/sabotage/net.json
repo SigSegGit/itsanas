@@ -23,8 +23,8 @@
     },
     "a lasting refusal ends the chunk offers to that host this round": {
       "file": "crates/itsanas-net/src/session/sweep.rs",
-      "live": "        full.yes |= day_spent || lasting;",
-      "dead": "        full.yes |= day_spent;"
+      "live": "full.yes |= day_spent || lasting;",
+      "dead": "full.yes |= day_spent;"
     },
     "a host lending no more on promises is named as such": {
       "file": "crates/itsanas-net/src/transport/client.rs",

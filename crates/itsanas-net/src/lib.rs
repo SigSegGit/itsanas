@@ -47,5 +47,7 @@ pub use session::{
     audit, drain_vault, fetch_only, host_for, pull, pull_scoped, push, push_placed, push_scoped,
     refresh, round, round_scoped,
 };
-pub use transport::{IO_TIMEOUT, Offer, PEER_SESSION_BUDGET, PeerClient, PeerServer, Refusal};
+pub use transport::{
+    CHUNKS_ON_THE_WAY, IO_TIMEOUT, Offer, PEER_SESSION_BUDGET, PeerClient, PeerServer, Refusal,
+};
 pub use wire::{FrameReader, MAX_FRAME_LEN, WIRE_VERSION};

@@ -417,7 +417,7 @@ fn red_team_a_full_peer_is_not_sent_what_it_refused_round_after_round() {
     let host = node(&MasterSecret::from_bytes([0xD7; 32]), 104);
 
     for index in 0..8 {
-        let payload = itsanas_testkit::filler(&format!("full-{index}"), 128 * 1024);
+        let payload = itsanas_testkit::filler(&format!("full-{index}"), 512 * 1024);
         author
             .store
             .write_file(&format!("full-{index}.bin"), &payload)
@@ -440,9 +440,8 @@ fn red_team_a_full_peer_is_not_sent_what_it_refused_round_after_round() {
             Some(Refusal::PledgeFull),
             "the host never filled up"
         );
-        assert_eq!(
-            first.chunks_offered,
-            first.chunks_accepted + 1,
+        assert!(
+            first.chunks_offered <= first.chunks_accepted + itsanas_net::CHUNKS_ON_THE_WAY,
             "the round kept sending chunks after the host said it was full: \
              every one of them is bytes on the wire to be refused"
         );

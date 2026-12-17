@@ -139,8 +139,8 @@
     },
     "folder: one segment per photo": {
       "file": "crates/itsanas-cli/src/phone/account_files.rs",
-      "live": "    let entry = node.store.write_stream(path, file)?;\n    trash::take_out",
-      "dead": "    let entry = node.store.write_stream(path, file)?;\n    node.store.flush_segment()?;\n    trash::take_out"
+      "live": "    let entry = node.store.write_stream_dated(path, file, made)?;\n    trash::take_out",
+      "dead": "    let entry = node.store.write_stream_dated(path, file, made)?;\n    node.store.flush_segment()?;\n    trash::take_out"
     },
     "trash: a file put back stays hidden": {
       "file": "crates/itsanas-cli/src/phone/account_files.rs",

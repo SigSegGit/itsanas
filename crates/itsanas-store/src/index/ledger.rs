@@ -118,14 +118,24 @@ impl Index {
         device: &DeviceId,
         now: u64,
     ) -> Result<Vec<ChunkId>> {
-        let stale_before = now.saturating_sub(holders::REFRESH_AFTER);
+        self.without_record_since(chunks, device, now.saturating_sub(holders::REFRESH_AFTER))
+    }
+
+    /// Of `chunks`, the ones with no record for `device` stamped at `since` or
+    /// later, in the order given.
+    pub fn without_record_since(
+        &self,
+        chunks: &[ChunkId],
+        device: &DeviceId,
+        since: u64,
+    ) -> Result<Vec<ChunkId>> {
         let txn = self.db.begin_read()?;
         let holders_table = txn.open_table(HOLDERS)?;
         let mut out = Vec::new();
         for chunk in chunks {
             let fresh = holders_table
                 .get(holders::key(chunk, device).as_slice())?
-                .is_some_and(|value| value.value() >= stale_before);
+                .is_some_and(|value| value.value() >= since);
             if !fresh {
                 out.push(*chunk);
             }

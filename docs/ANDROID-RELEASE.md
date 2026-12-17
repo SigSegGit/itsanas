@@ -110,7 +110,7 @@ bash scripts/build-apk.sh bundle
 
 That produces `android/app/build/outputs/bundle/play/app-play.aab`.
 
-It is the `play` build type: the release without the three permissions Google
+It is the `play` build type: the release without the seven permissions Google
 Play restricts. What each takes with it:
 
 | Not in `play` | So |
@@ -118,6 +118,7 @@ Play restricts. What each takes with it:
 | `REQUEST_INSTALL_PACKAGES` | no update check in the app: Play updates it |
 | `ACCESS_BACKGROUND_LOCATION` | a position goes while the app is open, not with it closed |
 | `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` | the battery choice opens the system's list instead of asking |
+| `READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO`, `READ_MEDIA_VISUAL_USER_SELECTED`, `READ_EXTERNAL_STORAGE` (Android 12 and before) | Settings offers the camera's folder without counting the library's |
 
 The APK of the releases keeps them. `scripts/check-android-permissions.py` holds
 the list of both builds, libraries included, so none enters without a decision.

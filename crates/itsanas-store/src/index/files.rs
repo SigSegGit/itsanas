@@ -310,6 +310,28 @@ impl Index {
         Ok(out)
     }
 
+    /// Every path in the index, in the order [`turn`](crate::sending::turn)
+    /// puts them. The chunks of the files are not read: at a library's size
+    /// their ids alone are a hundred megabytes.
+    pub fn paths_in_sending_order(&self) -> Result<Vec<String>> {
+        let txn = self.db.begin_read()?;
+        let files = txn.open_table(FILES)?;
+        let mut out = Vec::new();
+        for row in files.iter()? {
+            let (key, value) = row?;
+            // The first two fields of a `FileEntry`. A row that does not read
+            // is left out: an order is no reason to send nothing.
+            let Ok(((size, modified), _)) = postcard::take_from_bytes::<(u64, u64)>(value.value())
+            else {
+                continue;
+            };
+            let path = key.value().to_owned();
+            out.push((crate::sending::turn(&path, size, modified), path));
+        }
+        out.sort_unstable();
+        Ok(out.into_iter().map(|(_, path)| path).collect())
+    }
+
     /// Total size of the files this index holds: the part of the account whose
     /// content is on this device.
     ///

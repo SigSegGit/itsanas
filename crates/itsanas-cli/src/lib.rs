@@ -45,6 +45,7 @@ pub mod locating;
 mod natpmp;
 pub mod phone;
 pub mod phone_folder;
+pub mod phone_media;
 mod placing;
 mod portable;
 pub mod rounds;

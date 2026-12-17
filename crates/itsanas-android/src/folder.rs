@@ -91,7 +91,9 @@ pub(super) fn folder_import(node: &Node, batch: &str) -> Answer {
         let source = row["source"]
             .as_str()
             .ok_or_else(|| Failure::Usage(format!("no source for {}", file.path)))?;
-        match write_file(node, &file.in_account(), source) {
+        // The system counts in milliseconds.
+        let made = Some(file.modified / 1000);
+        match write_file(node, &file.in_account(), source, made) {
             Ok(_) => taken.push(file),
             Err(error) => refused.push(format!("{}: {}", file.path, error.message())),
         }
@@ -164,6 +166,52 @@ mod tests {
         assert!(
             wanted(&node)["wanted"].as_array().unwrap().is_empty(),
             "an imported photo was asked for again: every round copies the whole folder"
+        );
+    }
+
+    /// Every photo of a first run was dated the day it was sent: the order in
+    /// which they go, and "the oldest is kept" of two copies, read that date.
+    /// Sabotage: `write_file` without it.
+    #[test]
+    fn red_team_a_photo_keeps_its_own_date_and_a_false_one_is_not_believed() {
+        let dir = tempfile::tempdir().unwrap();
+        let (node, _) = Node::create(&dir.path().join("me"), "a passphrase", "camille").unwrap();
+        let source = dir.path().join("copy");
+        std::fs::write(&source, b"photo").unwrap();
+        let before = itsanas_store::now_unix();
+        let row = |path: &str, modified: u64| {
+            serde_json::json!({
+                "file": {"path": path, "size": 5, "modified": modified},
+                "source": source,
+            })
+        };
+        let batch = serde_json::json!([
+            row("Camera/a.jpg", 1_500_000_000_123),
+            row("Camera/never.jpg", 0),
+            row("Camera/tomorrow.jpg", u64::MAX),
+        ]);
+        folder_import(&node, &batch.to_string()).unwrap();
+        let dated = |path: &str| node.store.stat(path).unwrap().unwrap().modified_unix;
+        assert_eq!(dated("Phone/Camera/a.jpg"), 1_500_000_000);
+        for path in ["Phone/Camera/never.jpg", "Phone/Camera/tomorrow.jpg"] {
+            assert!(
+                (before..=itsanas_store::now_unix()).contains(&dated(path)),
+                "{path} is dated {}",
+                dated(path)
+            );
+        }
+
+        // An older file put back in its place, its date kept, is its last
+        // version. Sabotage: order the versions by the file's date.
+        std::fs::write(&source, b"older").unwrap();
+        let back = serde_json::json!([row("Camera/a.jpg", 1_400_000_000_000)]);
+        folder_import(&node, &back.to_string()).unwrap();
+        let versions =
+            itsanas_store::versions(&node.store, &node.vault, "Phone/Camera/a.jpg").unwrap();
+        assert_eq!(versions.len(), 2);
+        assert!(
+            versions[0].current,
+            "the file as it is now is not the first listed"
         );
     }
 

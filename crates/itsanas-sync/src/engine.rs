@@ -643,13 +643,15 @@ fn fetch_missing(
     chunks: &[ChunkId],
     source: &dyn ChunkSource,
 ) -> Result<usize> {
+    let mut once = std::collections::BTreeSet::new();
+    let wanted: Vec<ChunkId> = chunks
+        .iter()
+        .filter(|address| !store.has_chunk(address) && once.insert(**address))
+        .copied()
+        .collect();
     let mut missing = 0;
-
-    for address in chunks {
-        if store.has_chunk(address) {
-            continue;
-        }
-        match source.fetch(owner, address)? {
+    source.fetch_each(owner, &wanted, &mut |address, sealed| {
+        match sealed {
             // Bytes that do not open under their address were never the
             // chunk. Counting them as fetched adopted the file with a hole in
             // it, reported the round finished, and let the session move its
@@ -657,7 +659,8 @@ fn fetch_missing(
             Some(sealed) if store.accept_chunk(address, &sealed)? => {}
             Some(_) | None => missing += 1,
         }
-    }
+        Ok(())
+    })?;
 
     Ok(missing)
 }

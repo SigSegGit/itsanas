@@ -223,6 +223,16 @@ private fun App(shared: List<Uri>) {
         }
     }
 
+    // To count the library's folders for the page. Refused, the camera's is
+    // offered all the same, and any folder can be chosen.
+    val mediaPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) { answer ->
+        PhoneMedia.answered(context, answer) { name ->
+            (context as? android.app.Activity)?.shouldShowRequestPermissionRationale(name) == true
+        }
+    }
+
     // What the page changed that this app also draws or keeps.
     LaunchedEffect(Unit) {
         Host.events.collect { (name, value) ->
@@ -246,8 +256,10 @@ private fun App(shared: List<Uri>) {
                     }
                     "locate" -> if (value != "off") placePermission.launch(Whereabouts.wanted(value))
 
+                    "media-ask" -> mediaPermission.launch(PhoneMedia.wanted())
+
                     "folder-add" -> try {
-                        folderPicker.launch(null)
+                        folderPicker.launch(PhoneMedia.address(value))
                     } catch (none: ActivityNotFoundException) {
                         complaint = none.message
                     }

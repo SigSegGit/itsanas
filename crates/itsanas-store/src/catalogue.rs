@@ -368,8 +368,9 @@ pub fn remove_known_many<'a>(
 /// One version of a file, as some device's log wrote it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Version {
-    /// When the file was written, by its writer's clock.
-    pub modified_unix: u64,
+    /// When it was written in the account, by its writer's clock. Not the
+    /// file's own date: an older file put back in its place is its last version.
+    pub recorded_unix: u64,
     /// Its size in bytes.
     pub size: u64,
     /// The device that wrote it.
@@ -424,6 +425,7 @@ pub fn versions(store: &Store, vault: &Vault, path: &str) -> Result<Vec<Version>
     let mut found: Vec<Version> = Vec::new();
     let mut keep = |entries: Vec<crate::oplog::LogEntry>| {
         for entry in entries {
+            let recorded_unix = entry.recorded_unix;
             let Operation::Upsert {
                 path: written,
                 entry,
@@ -439,7 +441,7 @@ pub fn versions(store: &Store, vault: &Vault, path: &str) -> Result<Vec<Version>
                 continue;
             }
             found.push(Version {
-                modified_unix: entry.modified_unix,
+                recorded_unix,
                 size: entry.size,
                 author: entry.author,
                 here: entry.chunks.iter().all(|chunk| store.has_chunk(chunk)),
@@ -471,7 +473,7 @@ pub fn versions(store: &Store, vault: &Vault, path: &str) -> Result<Vec<Version>
         keep(store.open_segment(&envelope)?.entries);
     }
     keep(store.unsealed_entries()?);
-    found.sort_by_key(|version| std::cmp::Reverse(version.modified_unix));
+    found.sort_by_key(|version| std::cmp::Reverse(version.recorded_unix));
     let is = |now: &VersionVector| found.iter().position(|one| one.entry.version == *now);
     let now = match &held {
         // The same content written apart on two machines is one file, whose
@@ -485,7 +487,7 @@ pub fn versions(store: &Store, vault: &Vault, path: &str) -> Result<Vec<Version>
     };
     if let Some(now) = now {
         found[now].current = true;
-        found.sort_by_key(|version| (std::cmp::Reverse(version.modified_unix), !version.current));
+        found.sort_by_key(|version| (std::cmp::Reverse(version.recorded_unix), !version.current));
     }
     Ok(found)
 }

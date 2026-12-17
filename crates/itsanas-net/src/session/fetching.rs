@@ -19,8 +19,8 @@ use super::pulling::apply_per_chain;
 /// ([`itsanas_store::Version::id`]) that this machine lacks, so it can be
 /// brought back here: a version used to come back only on a machine that
 /// had kept every chunk of it (HANDOVER §8 15). Each chunk is checked as any
-/// chunk is ([`Store::accept_chunk`]), one at a time, so memory stays one
-/// chunk. Answers whether every chunk is here now.
+/// chunk is ([`Store::accept_chunk`]) as it comes, so memory stays a few
+/// chunks. Answers whether every chunk is here now.
 ///
 /// # Errors
 ///
@@ -38,18 +38,22 @@ pub fn fetch_version(
     else {
         return Ok(false);
     };
-    for chunk in chosen.chunks() {
-        if store.has_chunk(chunk) {
-            continue;
-        }
-        let Some(sealed) = client.chunk(store.owner(), *chunk)? else {
-            return Ok(false);
+    let mut once = BTreeSet::new();
+    let lacking: Vec<ChunkId> = chosen
+        .chunks()
+        .iter()
+        .filter(|chunk| !store.has_chunk(chunk) && once.insert(**chunk))
+        .copied()
+        .collect();
+    let mut whole = true;
+    client.chunks(store.owner(), &lacking, |chunk, sealed| {
+        whole &= match sealed {
+            Some(sealed) => store.accept_chunk(chunk, &sealed)?,
+            None => false,
         };
-        if !store.accept_chunk(chunk, &sealed)? {
-            return Ok(false);
-        }
-    }
-    Ok(true)
+        Ok(())
+    })?;
+    Ok(whole)
 }
 
 /// Fetch exactly the chunks named, from a peer, and apply what they complete.
@@ -213,5 +217,19 @@ impl ChunkSource for SelectedChunks<'_> {
             self.served.borrow_mut().push(*address);
         }
         Ok(fetched)
+    }
+
+    fn fetch_each(
+        &self,
+        owner: UserId,
+        addresses: &[ChunkId],
+        taken: &mut itsanas_sync::Taken<'_>,
+    ) -> itsanas_sync::Result<()> {
+        let (chosen, other): (Vec<ChunkId>, Vec<ChunkId>) = addresses
+            .iter()
+            .copied()
+            .partition(|address| self.wanted.contains(address));
+        super::fetch_ahead(&self.client, &self.served, owner, &chosen, taken)?;
+        other.iter().try_for_each(|address| taken(address, None))
     }
 }

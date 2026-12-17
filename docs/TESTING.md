@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-16 — 2069 test functions across 50 binaries, 22 of them
-`#[ignore]`d, plus 2 doctests. 874 are red-team tests.**
+**Last updated: 2026-12-17 — 2080 test functions across 50 binaries, 22 of them
+`#[ignore]`d, plus 2 doctests. 881 are red-team tests.**
 
-**1953 of the 2069 tests have an entry of their own on this page** — an *entry*,
+**1964 of the 2080 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -155,10 +155,10 @@ guarantee and is not one.
 | --- | --- |
 | `itsanas-crypto` unit | 68 (1 `#[ignore]`d) |
 | `itsanas-crypto` property (`tests/properties.rs`) | 15 |
-| `itsanas-wire` unit | 18 |
+| `itsanas-wire` unit | 19 |
 | `itsanas-tls` unit | 27 |
 | `itsanas-tls` handshake (`tests/handshake.rs`) | 5 |
-| `itsanas-store` unit | 254 |
+| `itsanas-store` unit | 255 |
 | `itsanas-store` keyed chunking (`tests/keyed_chunking.rs`) | 3 |
 | `itsanas-store` integration (`tests/store/main.rs`) | 57 (1 `#[ignore]`d) |
 | `itsanas-store` packs (`tests/packs.rs`) | 3 |
@@ -167,7 +167,7 @@ guarantee and is not one.
 | `itsanas-sync` deletion rules (`tests/deletion.rs`) | 10 |
 | `itsanas-sync` replay from nothing (`tests/replay.rs`) | 3 |
 | `itsanas-net` unit | 84 |
-| `itsanas-net` two-node (`tests/two_nodes/main.rs`) | 86 |
+| `itsanas-net` two-node (`tests/two_nodes/main.rs`) | 91 |
 | `itsanas-net` relay (`tests/relay.rs`) | 7 |
 | `itsanas-net` eviction (`tests/eviction.rs`) | 2 |
 | `itsanas-net` placement (`tests/placement/main.rs`) | 20 |
@@ -182,8 +182,8 @@ guarantee and is not one.
 | `itsanas-folder` integration (`tests/folder.rs`) | 30 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 8 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 514 |
-| `itsanas-android` unit | 33 |
+| `itsanas-cli` unit | 517 |
+| `itsanas-android` unit | 34 |
 | `itsanas-ios` unit | 23 |
 | `itsanas-drive` unit | 23 |
 | `itsanas-node` unit | 237 |
@@ -220,16 +220,16 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 
 | Surface | What it attacks | Red-team tests |
 | --- | --- | --- |
-| `wire` | peer and coordinator framing, versions, verb numbering | 11 |
+| `wire` | peer and coordinator framing, versions, verb numbering | 12 |
 | `tls` | handshakes, session limits | 6 |
 | `identity` | keys, accounts, devices, claims, invitations, where the account's machines are | 103 |
 | `coordinator` | directory, presences, accounting, the coordinator as an adversary | 110 |
 | `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 88 |
 | `placement-audit` | where copies go, audits, reliability, release | 57 |
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
-| `peers-sync` | two nodes over sockets, logs and convergence | 66 |
+| `peers-sync` | two nodes over sockets, logs and convergence | 70 |
 | `local-store` | the index, packs, folders, the virtual drive, crash | 90 |
-| `local-control` | setup, secrets, the control socket, the daemon, updates | 310 |
+| `local-control` | setup, secrets, the control socket, the daemon, updates | 312 |
 
 Every automated test in ITSaNAS is listed here with the property it establishes.
 The rule this project holds itself to: **if you cannot state in one sentence
@@ -479,7 +479,7 @@ These protect the test data itself. See [TEST-USERS.md](TEST-USERS.md).
 
 ---
 
-# `itsanas-store` — unit tests (212, plus the 42 vault tests below)
+# `itsanas-store` — unit tests (213, plus the 42 vault tests below)
 
 | **`red_team_what_the_store_writes_to_disk_keeps_its_bytes`** | One sample of each type the store writes to its index, its segments and its protected list (`FileEntry`, `Tombstone`, `LogEntry`, `SegmentEnvelope`, `SegmentBody`, `LocalState`, `Reliability`, `Uptime`, the protected map), folded and pinned one row per type and format (`disk_bytes.rs`, §8 17): a format that moves without a reader for the old one is a node that cannot open what it wrote. Sabotaged (two fields of `Reliability` swapped): red. |
 | **`red_team_a_holder_silent_past_the_window_stops_counting_as_a_copy`** | The ledger was optimistic in the one direction that loses data. Repair drained `under_replicated`, which counted **every holder record whatever its age** — so a machine that died six months ago still counted as one of your three copies and repair never fired. The only thing that withdraws those records is a *failed audit*, which needs that machine to answer; a dead one never does. The account believed it had three copies, had one, and nothing said otherwise. |
@@ -752,6 +752,12 @@ with `scripts/sabotage.py`: each defence below turned its test red.
 | `every_choice_reads_back_and_the_default_is_a_year` | Each of the thirteen durations and `never` reads back as written; zero days is no choice; the default, a year, is one of those offered. |
 | `every_choice_of_copies_reads_back_and_two_read_as_the_stricter` | Every level with every place reads back as written; a word of another build is no choice; two choices made apart on two machines read as the stricter of each part. |
 | **`red_team_two_choices_read_as_the_one_that_keeps_more`** | Choices written apart read as the one that keeps more, `never` above all; none written reads as a year; a shorter choice is a loosening. |
+
+## `sending` — what goes first when much is left to send (1)
+
+| Test | What it proves |
+| --- | --- |
+| `photos_go_before_films_and_the_newest_first_in_each` | Films and files of 64 MiB or more wait for the others; in each the newest go first. Sabotaged (a film with the others): red. |
 
 ## `duplicates` and `origins` — the same content at several paths, and what is not the owner's own (5)
 
@@ -1182,7 +1188,7 @@ and is catalogued with that crate.
 
 ---
 
-# `itsanas-net` — two-node tests (86)
+# `itsanas-net` — two-node tests (91)
 
 Real stores, real chunking, real sealing, real signatures, real TCP.
 `tests/two_nodes/`.
@@ -1263,6 +1269,11 @@ Real stores, real chunking, real sealing, real signatures, real TCP.
 | **`red_team_a_change_asks_only_about_what_the_peer_has_not_confirmed`** | Listing a named bucket whole cost 2.1 MB per bucket at a terabyte, so one saved photograph cost 2.1 MB a peer and the 100 MB/day budget bought three megabytes of change a day. After a full round, a new file must ask about exactly its own new chunks, though confirmed chunks share their buckets (the fixture asserts they do). Red when the freshness filter is removed, and when a bucket's range starts past its first chunk. |
 | **`red_team_a_chunk_the_peer_silently_dropped_is_found_by_the_next_full_walk`** | What narrowing gives up, and its bound: a narrowed round does not ask about a chunk the peer confirmed recently and then threw away in silence; the full walk, due every `REFRESH_AFTER` (inside `LIVE_FOR`), must, and puts it back. Red when the freshness filter reaches the full walk -- the drop would then go unseen by the sweep for good. |
 | **`red_team_a_full_peer_is_not_sent_what_it_refused_round_after_round`** | A refusal leaves no holder record, so a host with a smaller pledge was asked about every chunk it lacked and sent each one's bytes, refused, every round -- the unheld remainder of a terabyte every five minutes against a phone. Asserts the round stops at the first refusal, the next round sends nothing and asks only about what the host is recorded as holding, and after `FULL_RETRY` one round probes again. Red when any of the four is removed: the in-round stop, the remembered refusal, the record filter, the retry. |
+| `a_push_has_several_chunks_on_the_way_and_finds_out_with_one` | One chunk goes first, then one more for each taken, up to `CHUNKS_ON_THE_WAY`; each answer is told of its own chunk, and the connection answers the next question in step. Sabotaged (one at a time; all at once from the start): red both. |
+| **`red_team_half_a_library_sent_is_its_last_photos_whole_not_half_of_each`** | A host with room for part of a library holds the last photos whole, and neither the oldest nor the film. Sent by chunk id, half a library on the other side was no photo at all. Sabotaged (the walk by id alone): red. |
+| **`red_team_a_refused_chunk_is_offered_once_a_round`** | A host where the account's share is spent refuses chunk after chunk: each is sent to it once in the round, not once with its file and once in the walk by id. Sabotaged (the refused ones not left out): red. |
+| **`red_team_a_line_that_drops_in_a_batch_keeps_the_record_of_what_was_taken`** | The line is cut half-way through a batch: what the host took is recorded, so the next session goes on from there. Sabotaged (the failure returned before the records): red. |
+| **`red_team_chunks_asked_for_ahead_come_in_order_and_a_failure_leaves_no_answer_behind`** | A restore asks for sixteen chunks before the first comes: each is told of its own address, one the host lacks included, and a disk that fails on this side leaves the connection in step. Sabotaged (stop reading at the failure): red. |
 | **`a_peer_that_never_agrees_still_gets_its_ledger_walked`** | The defect a review found in the first reconciliation, and the one that would have reached a person as "ITSaNAS says my data is nowhere and refuses to free any space". The freshness guard was consulted only in the branch where the two sides *agree* — and a peer whose storage budget is smaller than the account disagrees on every round, by design, so the walk was never due, never performed and never stamped. Fourteen days later `coverage` reports no copies and `release` refuses, on an account where nothing has gone wrong. Fails when the guard goes back inside the arm. |
 | **`a_file_this_device_never_downloaded_can_be_fetched_when_it_is_asked_for`** | The capability the storage budget rests on, and which did not exist when the budget shipped: a device lists a file it does not hold, and opening it goes and gets it — that one file, not the account. Without this, `keep` produces files that are visible and unopenable, and a phone client is a browser for things you cannot read. |
 | **`a_file_this_device_made_and_released_can_be_fetched_back_from_a_host`** | The worse half of the same defect, and the one that only showed itself once the listing was fixed: opening a released file still answered "no such file" while two hosts held it. `apply_segments` skips a device's own chain, on the reasoning that its own state already reflects it — untrue the moment content can be released. A listed file that cannot be opened looks like corruption; a file that is not listed looks like a device that has not synced. Fails when the replay mode is put back to `OthersOnly`. |
@@ -1454,7 +1465,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 
 ---
 
-# `itsanas-cli` — unit tests (514)
+# `itsanas-cli` — unit tests (517)
 
 ## `email` — the `itsanas email` command (1)
 
@@ -1992,7 +2003,7 @@ MVP.md test L: the snapshot's first line carries `copies HAVE of WANT [since T]`
 | `a_deep_folder_names_its_whole_path` | A folder two levels down carries the path that opens it. |
 | `a_size_no_real_account_has_does_not_panic` | Sizes that overflow a sum saturate. |
 
-## `phone_folder` — which files of a phone's chosen folder enter the account (8)
+## `phone_folder` — which files of a phone's chosen folder enter the account (9)
 
 | Test | What it proves |
 |---|---|
@@ -2004,6 +2015,16 @@ MVP.md test L: the snapshot's first line carries `copies HAVE of WANT [since T]`
 | **`red_team_only_what_the_account_has_as_it_is_now_is_let_go_of`** | Of the files listed, only the one recorded with the size and date it has now is noted as freed here; one changed since and one never sent are not. Sabotaged: red. |
 | **`red_team_a_photo_is_here_only_while_the_library_has_it_as_sent`** | The screen's count of files here: a photo let go of by the store counts while the last walk saw it at the size the account has; one changed elsewhere, one gone from the phone and one never on it do not. Sabotaged (every file sent counted): red. |
 | `a_torn_line_in_the_record_is_not_a_file_seen` | A record cut mid-line reads as not seen, so the file is copied again and nothing is lost. |
+| **`red_team_the_last_photos_are_asked_for_first_and_the_films_last`** | A first run takes days: the phone copies the newest photos first, then the older ones, then the films. Sabotaged (the folder's own order): red. |
+
+## `phone_media` — which folders of a phone's library are offered (2)
+
+`crates/itsanas-cli/src/phone_media.rs`. Plan: `scripts/sabotage/first-backup.json`.
+
+| Test | What it proves |
+|---|---|
+| `the_camera_is_offered_first_and_what_was_received_last` | Folders counted with what is inside them, the largest first, a messaging application's and the screenshots after the owner's own whatever their size, the top of a volume not at all. Sabotaged (a folder counted apart from those in it): red. |
+| `an_answer_that_is_not_one_offers_nothing` | What the application says and is not a list of folders is nothing to offer, not a page that does not open. |
 
 ## `phone` — a sibling learnt through a third, a withdrawal learnt the same way, a chain served short, a delete for good reaching the computer, even one that pledges nothing (6)
 
@@ -2946,7 +2967,7 @@ Asking a machine where it is, now (`places/asks.rs`, tests in
 | `sizes_format_readably` / `formatting_never_panics_at_the_extremes` | Output is legible at every magnitude. |
 | **`a_quoted_price_parses_back_to_no_less_than_the_price`** | A refusal names the pledge that would make a request legal and the command that sets it. `format_size` floors to a tenth, so at 30/70 the price of 31 GiB (72.33 GiB) read "72.3 GiB" and pledging exactly that was refused again; and the suggested `--pledge 93.0 GiB` never parsed at all. The quote is now a whole unit rounded up, and this checks it reads back as no less at every remainder — and pins `73G`, the figure the documents use. |
 
-# `itsanas-android` — the JNI boundary (33)
+# `itsanas-android` — the JNI boundary (34)
 
 `src/lib.rs` (the entry points), `src/pace.rs` (the plan), `src/whereabouts.rs` (where the phone is, and whether it was asked), `src/folder.rs`, `src/update.rs`, `src/tests.rs` and
 `src/tests/`. The only crate that relaxes the unsafe lint, and the only one whose
@@ -2984,6 +3005,7 @@ from a host over a real socket, and one of them opened.
 | **`red_team_a_phone_says_its_disk_no_longer_holds_its_pledge`** | `status_of` says `pledgeShort` once the disk cannot hold the pledge, for the line on the Files screen. Sabotaged (always false): red. |
 | **`red_team_a_phone_says_it_has_reached_nobody`** | `silentFor` is null on a first look, which starts the wait, so a phone whose sync never runs still ages; a round with no machine starts it too, and two days later `status_of` says so. A round that reached a machine is recorded (asserted in the budget-of-nothing test). |
 | **`red_team_a_folder_file_reaches_the_account_and_only_then_counts_as_seen`** | A copy that failed is asked for again; a copy that worked is read back from the account at its `Phone/` path and not asked for again. |
+| **`red_team_a_photo_keeps_its_own_date_and_a_false_one_is_not_believed`** | A photo is dated in the account when it was taken, not when it was sent; a date of zero or yet to come is replaced by now. An older file put back in its place is its last version all the same. Sabotaged (no date passed; any date believed; versions ordered by the file's date): red each. |
 | **`red_team_a_document_named_with_a_last_dot_reaches_the_account`** | A batch of `invoice.`, a copy that is gone and an ordinary file: two go in and the third is named in the answer; `invoice.` reads back, is not asked for again, and once gone from the phone is offered under the name it had there. |
 | **`red_team_a_batch_of_photos_is_one_segment_not_one_each`** | Five photos imported in one batch add one segment to the chain, not five (issue 93), and the last of them reads back from the account. Sabotaged (`write_file` seals its own segment): red. |
 | **`red_team_a_file_put_back_under_a_trashed_path_leaves_the_trash`** | A file trashed, then written again under the same path, leaves the trash, so the old delay never deletes the new file. Sabotaged (no `take_out` in `write_file`): red. |
@@ -3658,7 +3680,7 @@ the open-request list:
 
 ---
 
-# `itsanas-wire` — framing (18)
+# `itsanas-wire` — framing (19)
 
 Every byte parsed here comes from a stranger's computer.
 
@@ -3676,6 +3698,7 @@ Every byte parsed here comes from a stranger's computer.
 | `the_header_is_exactly_as_documented` | The layout matches the doc comment. |
 | `a_frame_round_trips` / `an_empty_payload_is_a_valid_frame` | The basic paths. |
 | **`red_team_an_answer_late_after_a_timeout_is_never_taken_for_the_next_one`** | A scripted stream whose first read times out, then yields answers A and B: the first `exchange` fails with an i/o error, and the second fails with `StreamError::Desynced` instead of returning A as its answer. The field logs showed a timed-out claim, then places, challenge and heads each answered with the reply to the request before. A plain `receive` after it still reads A, because polling with read timeouts is how listeners wait. Sabotaged (`desynced` never set): red. |
+| **`red_team_a_question_is_never_answered_by_what_an_earlier_one_is_owed`** | With two questions asked ahead and one answer read, a third question that expects its own answer is refused until the second has been read; an answer nobody owes is not waited for. Sabotaged (the count of what is owed ignored): red. Plan `scripts/sabotage/first-backup.json`. |
 
 The five remaining tests cover `Connection`, the generic `Read + Write` wrapper:
 

@@ -3,6 +3,7 @@
 //! released chunks corrected from the peer's answers.
 
 use std::collections::BTreeSet;
+use std::time::{Duration, Instant};
 
 use itsanas_crypto::{ChunkId, DeviceId, UserId};
 use itsanas_store::{Store, summary};
@@ -46,11 +47,11 @@ fn sweep(
     client: &mut PeerClient,
     report: &mut PushReport,
     only: Option<&[u8]>,
-    thorough: bool,
+    since: Option<u64>,
     full: &mut Full,
 ) -> Result<()> {
     let Some(buckets) = only else {
-        return walk(store, client, report, None, None, true, full);
+        return walk(store, client, report, None, None, since, full);
     };
 
     // Each bucket is a contiguous range of the index, because its number is the
@@ -68,7 +69,7 @@ fn sweep(
             report,
             Some(bucket),
             bucket_floor(bucket),
-            !thorough,
+            since,
             full,
         )?;
     }
@@ -89,9 +90,9 @@ fn bucket_floor(bucket: u8) -> Option<ChunkId> {
 
 /// Page through the index from `after`, asking the peer about what is found.
 ///
-/// With `bucket`, stops at the end of that bucket and asks only about chunks
-/// with no fresh record for this peer; without, walks everything and asks
-/// about all of it.
+/// With `bucket`, stops at the end of that bucket; without, walks everything.
+/// With `since`, asks only about the chunks this peer has no record for since
+/// then.
 /// Whether the peer is full, and when "now" is, for one round's walks.
 pub(crate) struct Full {
     pub(crate) now: u64,
@@ -104,6 +105,10 @@ pub(crate) struct Full {
     pub(crate) placed: bool,
     /// The peer refused for a full account share during this push (§E).
     pub(crate) share_spent: bool,
+    /// What the peer refused during this push: not offered to it again by the
+    /// walk that follows [`whole_files`], nor for a second file that has it.
+    /// At most what one session's time lets go out.
+    refused: BTreeSet<ChunkId>,
 }
 
 impl Full {
@@ -117,6 +122,7 @@ impl Full {
                 .is_some_and(|since| since >= now.saturating_sub(FULL_RETRY)),
             placed,
             share_spent: false,
+            refused: BTreeSet::new(),
         })
     }
 }
@@ -128,7 +134,7 @@ fn walk(
     report: &mut PushReport,
     bucket: Option<u8>,
     after: Option<ChunkId>,
-    only_unconfirmed: bool,
+    since: Option<u64>,
     full: &mut Full,
 ) -> Result<()> {
     let peer = client.peer_device();
@@ -146,12 +152,14 @@ fn walk(
                 page.truncate(past);
                 finished = true;
             }
-            // Not on a due walk: there a differing bucket is asked about in
-            // full, because the agreeing ones are about to be taken on the
-            // summary's word and this is the only listing left (§8 4c).
-            if only_unconfirmed {
-                page = store.without_fresh_record(&page, &peer)?;
-            }
+        }
+        // What the peer confirmed since then is not asked again. Not on a due
+        // walk, but for what [`whole_files`] heard just before it: there a
+        // differing bucket is asked about in full, because the agreeing ones
+        // are about to be taken on the summary's word and this is the only
+        // listing left (§8 4c).
+        if let Some(since) = since {
+            page = store.without_record_since(&page, &peer, since)?;
         }
 
         // A full peer would refuse what it lacks, so asking about chunks it has
@@ -160,6 +168,7 @@ fn walk(
         if full.yes {
             page = store.with_record(&page, &peer)?;
         }
+        page.retain(|chunk| !full.refused.contains(chunk));
 
         if !page.is_empty() {
             ask(store, client, report, &page, full)?;
@@ -214,45 +223,42 @@ pub(crate) fn ask(
     // this node released is the host's word before it evicts, and must not
     // bring the record back (red team, HIGH 1).
     let mut stored = Vec::new();
-    for address in missing {
-        // The peer said it is full. Every further offer is a chunk's bytes on
-        // the wire to be refused, which is what this stops.
-        if full.yes {
-            break;
-        }
-        let Some(sealed) = store.blobs().get(&address)? else {
-            // Collected between listing and sending. Not an error.
-            continue;
-        };
-
-        report.chunks_offered += 1;
-        let len = sealed.len() as u64;
-        let offer = client.store_chunk(owner, address, sealed)?;
-        let pledge_full = matches!(offer, Offer::Refused(Refusal::PledgeFull));
-        // Placed: an account whose share is spent is as full as a host whose
-        // pledge is, for this account. Offering on would send every byte to
-        // be refused, and §E needs to know it happened.
-        let account_full = full.placed && matches!(offer, Offer::Refused(Refusal::AccountFull));
-        // A spent day refuses every further offer until tomorrow, placed or
-        // not; it is no reason to evict (`share_spent` stays as it was).
-        let day_spent = matches!(offer, Offer::Refused(Refusal::DailyShare));
-        // A host that lends no more on promises, wants an update, has its
-        // disk away or failing, or refuses for a reason this version cannot
-        // name, refuses the next chunk the same way: about nine hundred
-        // refused chunk bodies a round per peer before this.
-        let lasting = matches!(offer, Offer::Refused(why) if why.is_lasting());
-        if report.record(offer) {
-            report.chunks_accepted += 1;
-            report.bytes_sent = report.bytes_sent.saturating_add(len);
-            stored.push(address);
-        }
-        if pledge_full || account_full {
-            store.note_peer_full(&peer, full.now)?;
-            full.yes = true;
-        }
-        full.yes |= day_spent || lasting;
-        full.share_spent |= account_full;
-    }
+    // In the order of `batch`, which puts a file's chunks together: the
+    // peer's answer is in the order of their ids.
+    let mut sending = batch
+        .iter()
+        .filter(|address| wanted.contains(address))
+        .collect::<Vec<_>>()
+        .into_iter();
+    let mut offered = 0;
+    // The peer said it is full: every further offer is a chunk's bytes on the
+    // wire to be refused, so none is begun.
+    let pushed = if full.yes {
+        Ok(())
+    } else {
+        client.store_chunks(
+            owner,
+            || {
+                for address in sending.by_ref() {
+                    // Collected between listing and sending. Not an error.
+                    if let Some(sealed) = store.blobs().get(address)? {
+                        offered += 1;
+                        return Ok(Some((*address, sealed)));
+                    }
+                }
+                Ok(None)
+            },
+            |address, len, offer| {
+                if taken(store, &peer, report, full, len, offer)? {
+                    stored.push(address);
+                } else {
+                    full.refused.insert(address);
+                }
+                Ok(!full.yes)
+            },
+        )
+    };
+    report.chunks_offered += offered;
 
     report.holders_recorded += confirmed.len() + stored.len();
     let now = if full.placed {
@@ -261,8 +267,49 @@ pub(crate) fn ask(
         itsanas_store::now_unix()
     };
     store.record_holders_at(&confirmed, &peer, now)?;
+    // Before the failure, if there was one: a line that drops in the middle
+    // of a batch took what it took.
     store.record_stored_at(&stored, &peer, now)?;
-    Ok(())
+    pushed
+}
+
+/// Count one offer's answer; whether the peer took the chunk. Sets
+/// [`Full::yes`] when the next one would be refused the same way.
+fn taken(
+    store: &Store,
+    peer: &DeviceId,
+    report: &mut PushReport,
+    full: &mut Full,
+    len: u64,
+    offer: Offer,
+) -> Result<bool> {
+    let pledge_full = matches!(offer, Offer::Refused(Refusal::PledgeFull));
+    // Placed: an account whose share is spent is as full as a host whose
+    // pledge is, for this account. Offering on would send every byte to
+    // be refused, and §E needs to know it happened.
+    let account_full = full.placed && matches!(offer, Offer::Refused(Refusal::AccountFull));
+    // A spent day refuses every further offer until tomorrow, placed or
+    // not; it is no reason to evict (`share_spent` stays as it was).
+    let day_spent = matches!(offer, Offer::Refused(Refusal::DailyShare));
+    // A host that lends no more on promises, wants an update, has its
+    // disk away or failing, or refuses for a reason this version cannot
+    // name, refuses the next chunk the same way: about nine hundred
+    // refused chunk bodies a round per peer before this.
+    let lasting = matches!(offer, Offer::Refused(why) if why.is_lasting());
+    let took = report.record(offer);
+    if took {
+        report.chunks_accepted += 1;
+        report.bytes_sent = report.bytes_sent.saturating_add(len);
+    }
+    if pledge_full || account_full {
+        if !full.yes {
+            store.note_peer_full(peer, full.now)?;
+        }
+        full.yes = true;
+    }
+    full.yes |= day_spent || lasting;
+    full.share_spent |= account_full;
+    Ok(took)
 }
 
 /// Re-stamp, without the wire, the records of every bucket the peer's summary
@@ -311,6 +358,108 @@ fn restamp_agreeing(
         store.record_holders_at(&stale, peer, now)?;
     }
     Ok(relist)
+}
+
+/// Pages read from as many of the differing buckets to tell a library still
+/// on its way from a round with a few files to send.
+const SAMPLED: usize = 4;
+
+/// How long [`whole_files`] reads without asking the peer anything before it
+/// leaves the rest to the walk by id, which starts where the two sides differ.
+/// A host hangs up after thirty seconds of silence (`IO_TIMEOUT`).
+const QUIET: Duration = Duration::from_secs(10);
+
+/// Whether the peer lacks so much of what this device holds that the order
+/// matters: more than one in a hundred of the chunks looked at. The round of
+/// every day says no after a few pages, and never reads the files.
+fn much_to_send(store: &Store, peer: &DeviceId, only: Option<&[u8]>) -> Result<bool> {
+    let all: Vec<u8> = (0..=u8::MAX).collect();
+    let differing = only.unwrap_or(&all);
+    let step = (differing.len() / SAMPLED).max(1);
+    let (mut seen, mut lacking) = (0, 0);
+    for bucket in differing.iter().step_by(step).take(SAMPLED) {
+        let (mut page, _) =
+            store.live_chunks_page(bucket_floor(*bucket).as_ref(), MAX_HAVE_BATCH)?;
+        page.retain(|chunk| summary::in_bucket(chunk, *bucket));
+        seen += page.len();
+        lacking += store.without_fresh_record(&page, peer)?.len();
+    }
+    Ok(lacking * 100 > seen)
+}
+
+/// Send whole files first, in the order of [`itsanas_store::sending`], when
+/// the peer lacks much: the walks that follow go by the ids of the chunks,
+/// which belong to no file in particular, so a library sent over weeks had
+/// hardly a photo whole on the other side until its last day. Whether it did:
+/// the walk then leaves out what was heard here.
+///
+/// `only` as for [`sweep`]: in the other buckets the two sides hold the same.
+fn whole_files(
+    store: &Store,
+    client: &mut PeerClient,
+    report: &mut PushReport,
+    only: Option<&[u8]>,
+    full: &mut Full,
+) -> Result<bool> {
+    let peer = client.peer_device();
+    if full.yes || !much_to_send(store, &peer, only)? {
+        return Ok(false);
+    }
+    let mut named = [only.is_none(); summary::BUCKETS];
+    for bucket in only.unwrap_or_default() {
+        named[usize::from(*bucket)] = true;
+    }
+    let mut batch: Vec<ChunkId> = Vec::new();
+    let mut asked = Instant::now();
+    for path in store.paths_in_sending_order()? {
+        // What is there already is read without a word to the peer, which
+        // hangs up on a line that says nothing.
+        if asked.elapsed() > QUIET {
+            return Ok(true);
+        }
+        // Gone since the list was read, or a row that does not read: the walk
+        // by id sends what it can of it.
+        let Ok(Some(entry)) = store.stat(&path) else {
+            continue;
+        };
+        batch.extend(
+            entry
+                .chunks
+                .iter()
+                .filter(|chunk| named[usize::from(summary::bucket_of(chunk))]),
+        );
+        while batch.len() >= MAX_HAVE_BATCH {
+            let rest = batch.split_off(MAX_HAVE_BATCH);
+            if ask_new(store, client, report, &batch, full)? {
+                asked = Instant::now();
+            }
+            batch = rest;
+            if full.yes {
+                return Ok(true);
+            }
+        }
+    }
+    ask_new(store, client, report, &batch, full)?;
+    Ok(true)
+}
+
+/// [`ask`] about the chunks of `batch` with no fresh record for the peer, each
+/// once. Whether there was one to ask about.
+fn ask_new(
+    store: &Store,
+    client: &mut PeerClient,
+    report: &mut PushReport,
+    batch: &[ChunkId],
+    full: &mut Full,
+) -> Result<bool> {
+    let mut once = BTreeSet::new();
+    let mut new = store.without_fresh_record(batch, &client.peer_device())?;
+    new.retain(|chunk| once.insert(*chunk) && !full.refused.contains(chunk));
+    if new.is_empty() {
+        return Ok(false);
+    }
+    ask(store, client, report, &new, full)?;
+    Ok(true)
 }
 
 /// Every live chunk of one bucket, in id order: one contiguous range of the
@@ -541,25 +690,37 @@ pub(super) fn sweep_everything(
         // and a half days at a terabyte, over the 100 MB/day budget by itself.
         Reconciled::Identical(theirs) if due => {
             let relist = restamp_agreeing(store, &peer, &theirs, &[], now, report)?;
-            sweep(store, client, report, Some(&relist), true, &mut full)?;
+            sweep(store, client, report, Some(&relist), None, &mut full)?;
             store.note_ledger_walk(&peer, now)?;
         }
         Reconciled::Buckets(differing, theirs) if due => {
             let mut relist = restamp_agreeing(store, &peer, &theirs, &differing, now, report)?;
             relist.extend_from_slice(&differing);
-            sweep(store, client, report, Some(&relist), true, &mut full)?;
+            let heard = whole_files(store, client, report, Some(&relist), &mut full)?;
+            let since = heard.then_some(now);
+            sweep(store, client, report, Some(&relist), since, &mut full)?;
             store.note_ledger_walk(&peer, now)?;
         }
         // An unanswerable peer means nothing is known, so everything is listed;
         // that is also its due walk.
         Reconciled::Unknown | Reconciled::Identical(_) => {
-            sweep(store, client, report, None, false, &mut full)?;
+            let heard = whole_files(store, client, report, None, &mut full)?;
+            sweep(store, client, report, None, heard.then_some(now), &mut full)?;
             store.note_ledger_walk(&peer, now)?;
         }
         // Not due: only the differing buckets, and within them only what the
         // peer has not confirmed lately (§8 4a).
         Reconciled::Buckets(differing, _) => {
-            sweep(store, client, report, Some(&differing), false, &mut full)?;
+            whole_files(store, client, report, Some(&differing), &mut full)?;
+            let fresh = now.saturating_sub(itsanas_store::holders::REFRESH_AFTER);
+            sweep(
+                store,
+                client,
+                report,
+                Some(&differing),
+                Some(fresh),
+                &mut full,
+            )?;
         }
     }
 

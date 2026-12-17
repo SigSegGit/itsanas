@@ -237,6 +237,44 @@ impl ChunkSource for RemoteChunks<'_> {
         }
         Ok(fetched)
     }
+
+    fn fetch_each(
+        &self,
+        owner: UserId,
+        addresses: &[ChunkId],
+        taken: &mut itsanas_sync::Taken<'_>,
+    ) -> itsanas_sync::Result<()> {
+        fetch_ahead(&self.client, &self.served, owner, addresses, taken)
+    }
+}
+
+/// [`ChunkSource::fetch_each`] over a connection ([`PeerClient::chunks`]),
+/// each chunk that came noted in `served`.
+fn fetch_ahead(
+    client: &RefCell<&mut PeerClient>,
+    served: &RefCell<Vec<ChunkId>>,
+    owner: UserId,
+    addresses: &[ChunkId],
+    taken: &mut itsanas_sync::Taken<'_>,
+) -> itsanas_sync::Result<()> {
+    // The store's own failure, kept as it is: told from a peer's.
+    let mut failed = None;
+    let fetched = client
+        .borrow_mut()
+        .chunks(owner, addresses, |address, sealed| {
+            if sealed.is_some() {
+                served.borrow_mut().push(*address);
+            }
+            taken(address, sealed).map_err(|error| {
+                let said = crate::NetError::Refused(error.to_string());
+                failed = Some(error);
+                said
+            })
+        });
+    match failed {
+        Some(error) => Err(error),
+        None => fetched.map_err(|error| itsanas_sync::SyncError::Source(error.to_string())),
+    }
 }
 
 /// How much of a round to do.

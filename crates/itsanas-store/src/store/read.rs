@@ -92,6 +92,16 @@ impl Store {
         self.index.files()
     }
 
+    /// Every path this device holds, in the order a machine with much to send
+    /// sends them ([`crate::sending`]).
+    ///
+    /// # Errors
+    ///
+    /// If the index cannot be read.
+    pub fn paths_in_sending_order(&self) -> Result<Vec<String>> {
+        self.index.paths_in_sending_order()
+    }
+
     /// What [`Self::note_twin`] recorded, when another disk holds this
     /// machine's identity: this store then writes nothing.
     #[must_use]

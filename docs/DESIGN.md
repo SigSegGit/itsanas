@@ -754,6 +754,13 @@ Two cheaper mechanisms do the actual work:
   chunks it lacks. What the peer asks for, it does not have — so every round
   withdraws, exactly and immediately, every holder record that peer has
   outgrown. Free: it is the same round trip that decides what to send.
+  What it lacks goes several chunks at a time, up to `CHUNKS_ON_THE_WAY`
+  unanswered: a host answers in the order it is asked, at every protocol, so a
+  long round trip is spent once and not once per 64 KiB. One goes first, since a
+  full host refuses them all. A restore asks ahead the same way. When the peer
+  lacks much (more than one chunk in a hundred of those sampled), whole files go
+  before the walk by chunk id, photos before films and the newest first
+  (`itsanas_store::sending`): half a library sent by chunk id is no photo whole.
 * **The same question about content this device no longer holds.** The sweep
   above starts from the local blob store, so a released chunk was never asked
   about, never came back "missing", and was never withdrawn — and the audit

@@ -36,8 +36,9 @@ pub(super) fn host_setting(ctx: &Context, request: &Request) -> Response {
         ctx.backends.host.event("update", "check");
         return ok_json(object(&[("name", quote("update"))]));
     }
-    // Folders: the shell opens the system's picker, or stops one it named.
-    if let Some(name @ ("folder-add" | "folder-stop")) = field(&form, "name") {
+    // Folders: the shell opens the system's picker, at the folder named if one
+    // is, stops one it named, or asks for the library's permission.
+    if let Some(name @ ("folder-add" | "folder-stop" | "media-ask")) = field(&form, "name") {
         if let Some(refusal) = Features::refuse(features.phone_folders, FOLDERS) {
             return refusal;
         }

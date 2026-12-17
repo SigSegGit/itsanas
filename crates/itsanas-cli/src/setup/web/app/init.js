@@ -131,6 +131,7 @@
     upkeep(state.host);
     upkeepButtons();
     $('st-phone-folder-add').addEventListener('click', function () { folderSetting('folder-add', ''); });
+    $('st-media-ask').addEventListener('click', function () { folderSetting('media-ask', ''); });
     const room = Number(state.defaults.slider_max_gb) || 0;
     const slider = $('st-pledge-slider');
     function showShare() {
