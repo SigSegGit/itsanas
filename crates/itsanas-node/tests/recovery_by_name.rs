@@ -7,7 +7,7 @@
 
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use itsanas_coord::Directory;
 use itsanas_coord::server::CoordServer;
@@ -49,6 +49,25 @@ fn with_coordinator<T>(body: impl FnOnce(SocketAddr) -> T) -> T {
 /// a guessing attack.
 #[test]
 fn red_team_a_wrong_name_and_a_wrong_passphrase_read_the_same() {
+    // Up to three measures, each on a coordinator of its own (a name's budget
+    // is five attempts): a leak is there at each one, a shared runner's slow
+    // stretch is not (a macOS one, 2026-12-17: 122 ms apart for a 100 ms
+    // Argon2id run, between two equal answers).
+    let mut measures = vec![];
+    for _ in 0..3 {
+        match apart() {
+            None => return,
+            Some(measure) => measures.push(measure),
+        }
+    }
+    panic!(
+        "a wrong name failed faster than a wrong passphrase by most of an Argon2id run, three times out of three (fast, slow, run): {measures:?}: the time says which"
+    );
+}
+
+/// One measure of [`red_team_a_wrong_name_and_a_wrong_passphrase_read_the_same`]:
+/// `None` when the two failures took the same time, give or take.
+fn apart() -> Option<(Duration, Duration, Duration)> {
     with_coordinator(|address| {
         let home = tempfile::tempdir().expect("home");
         let (mut node, _) = Node::create(home.path(), PASSPHRASE, "alice").expect("create");
@@ -108,9 +127,6 @@ fn red_team_a_wrong_name_and_a_wrong_passphrase_read_the_same() {
         );
         // A skipped run shows as a whole `kdf`. Two shared runners put 0.55 and
         // 0.58 of one between two equal answers, so half of it was too close.
-        assert!(
-            fast + kdf * 3 / 4 >= slow,
-            "a wrong name failed in {fast:?} and a wrong passphrase in {slow:?}, an Argon2id run ({kdf:?}) apart: the time says which"
-        );
-    });
+        (fast + kdf * 3 / 4 < slow).then_some((fast, slow, kdf))
+    })
 }
