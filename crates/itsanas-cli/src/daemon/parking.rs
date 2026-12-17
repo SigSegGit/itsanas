@@ -2,7 +2,7 @@
 //! while no direct address answers.
 
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     sync::atomic::{AtomicBool, Ordering},
     time::Duration,
 };
@@ -123,6 +123,10 @@ pub(super) trait ParkSite {
     fn park(&self, relay: DeviceId, address: &str) -> itsanas_net::Result<bool>;
     /// The relay this machine announces itself behind, if any.
     fn announce(&self, relay: Option<(DeviceId, String)>);
+    /// Tell the log.
+    fn say(&self, line: &str) {
+        println!("{line}");
+    }
 }
 
 /// The daemon's [`ParkSite`]: its listener, its book, the coordinator's
@@ -167,7 +171,8 @@ pub(super) fn park_loop(
     shutdown: &AtomicBool,
     mut wait: impl FnMut() -> bool,
 ) {
-    let mut said: Option<String> = None;
+    // By relay: two that fail in turn would each make the other's line news.
+    let mut said: BTreeMap<DeviceId, String> = BTreeMap::new();
     // Relays that refused or closed the park, skipped until every one has.
     let mut failed: BTreeSet<DeviceId> = BTreeSet::new();
     while wait() {
@@ -197,7 +202,10 @@ pub(super) fn park_loop(
             // flip at every caller; cleared once the park is given up.
             site.announce(Some((relay, address.clone())));
             match site.park(relay, &address) {
-                Ok(true) if !shutdown.load(Ordering::Relaxed) => {}
+                Ok(true) if !shutdown.load(Ordering::Relaxed) => {
+                    // It worked: failing again the same way is news.
+                    said.remove(&relay);
+                }
                 Ok(true) => return,
                 Ok(false) => {
                     site.announce(None);
@@ -208,9 +216,9 @@ pub(super) fn park_loop(
                     site.announce(None);
                     failed.insert(relay);
                     let line = format!("itsanas: could not park on {address} ({error})");
-                    if said.as_deref() != Some(&line) {
-                        println!("{line}");
-                        said = Some(line);
+                    if said.get(&relay) != Some(&line) {
+                        site.say(&line);
+                        said.insert(relay, line);
                     }
                     break;
                 }
@@ -436,6 +444,7 @@ mod tests {
         answers: std::cell::RefCell<std::collections::VecDeque<(Option<bool>, bool)>>,
         parks: std::cell::RefCell<Vec<DeviceId>>,
         announced: std::cell::RefCell<Vec<Option<DeviceId>>>,
+        said: std::cell::RefCell<Vec<String>>,
     }
 
     impl FakeSite {
@@ -451,6 +460,7 @@ mod tests {
                 answers: std::cell::RefCell::new(answers.iter().copied().collect()),
                 parks: std::cell::RefCell::default(),
                 announced: std::cell::RefCell::default(),
+                said: std::cell::RefCell::default(),
             }
         }
 
@@ -483,6 +493,10 @@ mod tests {
             })
         }
 
+        fn say(&self, line: &str) {
+            self.said.borrow_mut().push(line.to_owned());
+        }
+
         fn announce(&self, relay: Option<(DeviceId, String)>) {
             self.announced.borrow_mut().push(relay.map(|(d, _)| d));
         }
@@ -510,6 +524,32 @@ mod tests {
             site.parks()[..2],
             [id(1), id(2)],
             "the relay that closed the park was asked again before the other"
+        );
+    }
+
+    /// On the fleet, a machine with two relays that both refused it logged a
+    /// line a minute, day and night (2026-12-17): each failure was compared
+    /// with the other relay's. One that worked in between is said again.
+    /// Sabotage: remember the last line only; forget nothing on a success.
+    #[test]
+    fn red_team_two_relays_that_keep_failing_are_each_said_once() {
+        let site = FakeSite::new(&[id(1), id(2)], &[(None, false); 10]);
+        park_looks(&site, id(9), 10);
+        assert_eq!(site.parks().len(), 10, "the relays were not tried in turn");
+        assert_eq!(
+            site.said.borrow().len(),
+            2,
+            "the same two failures fill the log: {:?}",
+            site.said.borrow()
+        );
+
+        let back = [(None, false), (Some(true), false), (None, false)];
+        let site = FakeSite::new(&[id(1)], &back);
+        park_looks(&site, id(9), 2);
+        assert_eq!(
+            site.said.borrow().len(),
+            2,
+            "a relay that worked, then failed the same way, failed in silence"
         );
     }
 

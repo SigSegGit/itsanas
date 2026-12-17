@@ -229,6 +229,41 @@ fn red_team_nothing_is_protected_out_of_the_trash_or_on_a_machine_that_applies()
     );
 }
 
+/// The daemon notes the trash at every look, every two seconds on a small
+/// account: a note that says what it said is not written again, each write
+/// being two syncs of the disk. One that changed, or went, is. Sabotage:
+/// always write; never write once a note is there.
+#[test]
+fn red_team_the_noted_trash_is_written_only_when_it_changes() {
+    let dir = tempfile::tempdir().unwrap();
+    let note = |paths: &[&str]| {
+        let shared = paths.iter().map(|path| ((*path).to_owned(), 7)).collect();
+        deletion::note_shared(dir.path(), &shared).unwrap();
+    };
+    let file = dir.path().join("trash-shared");
+    let long_ago = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000);
+    note(&["a.txt"]);
+    let open = std::fs::File::options().write(true).open(&file).unwrap();
+    open.set_modified(long_ago).unwrap();
+    drop(open);
+
+    note(&["a.txt"]);
+    let modified = std::fs::metadata(&file).unwrap().modified().unwrap();
+    assert_eq!(modified, long_ago, "the same trash was written again");
+
+    note(&["a.txt", "b.txt"]);
+    assert_eq!(
+        deletion::noted_shared(dir.path()).len(),
+        2,
+        "a change waits"
+    );
+    note(&[]);
+    assert!(deletion::noted_shared(dir.path()).is_empty());
+    std::fs::remove_file(&file).unwrap();
+    note(&[]);
+    assert!(file.exists(), "a note that went was not written again");
+}
+
 /// A machine whose index holds no trash marker (a phone that downloads
 /// nothing) still knows from its noted trash that a delete emptied the trash,
 /// and keeps nothing. Sabotage: drop the noted trash from `deletion::protect`.

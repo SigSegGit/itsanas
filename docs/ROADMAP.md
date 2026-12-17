@@ -32,7 +32,7 @@ row was short by 19, and the coordinator row by 17. The counts live in one place
 now, and `scripts/check-counts.py` reads that place back against the source on
 every push.
 
-**2084 test functions, 23 of them `#[ignore]`d into the slow job, and 884 of
+**2086 test functions, 23 of them `#[ignore]`d into the slow job, and 886 of
 them red-team tests that pass when an attack fails.**
 
 **Nothing here should hold data you care about yet**, but the reason has
@@ -2544,6 +2544,13 @@ either way; the same 200 writes cost 4.8 MB one per commit, 1.4 MB seven per
 commit, 0.6 MB in one). Not yet measured on the fleet, whose rounds touch
 more peers; what is left there is the same shape, and the end state is
 still one transaction per round.
+**2026-12-17: the snapshot's fault again, in the trash's note.** The bench does
+not count an empty file, so it never showed `trash-shared`, written again at
+every look of the loop with two syncs of the disk each time. Counted on a real
+daemon under WSL: 30 rewrites a minute, 43 000 a day, for a trash that had not
+moved; none since (`red_team_the_noted_trash_is_written_only_when_it_changes`).
+In a minute with nothing to do, only the snapshot and the index are written,
+twice each.
 
 ### The have/missing sweep was O(account) per round, per peer — reconciled now
 
