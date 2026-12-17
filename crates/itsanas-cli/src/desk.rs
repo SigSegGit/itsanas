@@ -99,6 +99,13 @@ impl Ask {
         deletes && crate::setup::unlock::is_on(home)
     }
 
+    /// Whether this may change what the loop looks at. The looks an open page
+    /// asks for every few seconds do not: each would make the loop read the
+    /// whole account again.
+    fn changes(&self) -> bool {
+        self.what.contains('.') || matches!(self.what.as_str(), "keep" | "withdraw")
+    }
+
     fn to_json(&self) -> Value {
         json!({ "what": self.what, "form": self.form })
     }
@@ -396,7 +403,12 @@ fn carry_out(node: &Node, ask: &Ask, one_change: &Mutex<()>) -> Result<(String, 
     let path = Node::config_path(&node.home);
     let before = Config::load(&path)?;
     let mut config = before.clone();
-    let done = ask.answer(node, &mut config)?;
+    let done = ask.answer(node, &mut config);
+    if ask.changes() {
+        // Whatever it answered: a delete of two files may have done one.
+        crate::daemon::note_asked(node);
+    }
+    let done = done?;
     if config == before {
         return Ok((done, false));
     }
@@ -407,6 +419,12 @@ fn carry_out(node: &Node, ask: &Ask, one_change: &Mutex<()>) -> Result<(String, 
         ..config
     } == before;
     Ok((done, !updates_alone))
+}
+
+/// `what`, asked with no detail, carried out on `node`.
+#[cfg(test)]
+pub(crate) fn carry_out_for_tests(node: &Node, what: &str) -> Result<(String, bool), Failure> {
+    carry_out(node, &Ask::new(what, &[]), &Mutex::new(()))
 }
 
 #[cfg(test)]

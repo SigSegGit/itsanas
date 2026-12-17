@@ -421,6 +421,72 @@ fn red_team_an_idle_daemon_leaves_its_snapshot_alone_between_rounds() {
     );
 }
 
+/// On the fleet, three daemons with nothing to do read their whole index every
+/// two seconds and held a two-core machine at twenty times its load
+/// (2026-12-17). A folder slow to look through, nobody touching it, and the share
+/// of one processor the daemon takes; then one file, taken in at once all the
+/// same. Names that are never synced make it slow: the daemon walks past each
+/// at every look, and the test does not wait for them to be taken in.
+/// Sabotage: `due` in `daemon/pace.rs` always true.
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "two Argon2id derivations and a running daemon; the release job runs it"]
+fn red_team_a_daemon_with_nothing_to_do_takes_little_of_a_processor() {
+    const PASSED_OVER: u32 = 450_000;
+    let base = tempfile::tempdir().expect("temp dir");
+    let (home, folder, _) = node_with_folder(base.path(), "many");
+    for index in 0..PASSED_OVER {
+        std::fs::File::create(folder.join(format!("~${index}"))).expect("create");
+    }
+    std::fs::write(folder.join("first.txt"), b"the only file").expect("write");
+    let daemon = Daemon::start(&home, base.path().join("daemon.log"));
+    wait_for(
+        &home,
+        &daemon,
+        "the file was never taken in",
+        |(_, files)| files == 1,
+    );
+    std::thread::sleep(Duration::from_secs(3));
+
+    // Fields 14 and 15 of `stat`, in hundredths of a second; counted after the
+    // name, which may hold anything.
+    let spent = || -> u64 {
+        let stat = std::fs::read_to_string(format!("/proc/{}/stat", daemon.child.id()))
+            .expect("the daemon's times");
+        let (_, after) = stat.rsplit_once(')').expect("a name");
+        after
+            .split_whitespace()
+            .skip(11)
+            .take(2)
+            .map(|ticks| ticks.parse::<u64>().expect("ticks"))
+            .sum()
+    };
+    let (before, began) = (spent(), Instant::now());
+    std::thread::sleep(Duration::from_secs(20));
+    let share = (spent() - before) * 1_000 / u64::try_from(began.elapsed().as_millis()).unwrap();
+    println!("{share} % of a processor with nothing to do");
+    assert!(
+        share <= 12,
+        "{share} % of a processor with nothing to do\n--- daemon log\n{}",
+        daemon.log()
+    );
+
+    let dropped = Instant::now();
+    std::fs::write(folder.join("news.txt"), b"something to say").expect("write");
+    wait_for(
+        &home,
+        &daemon,
+        "a file dropped in was never reported",
+        |(_, files)| files == 2,
+    );
+    assert!(
+        dropped.elapsed() < Duration::from_secs(15),
+        "a file dropped in took {:?}: a change waits for an idle look\n--- daemon log\n{}",
+        dropped.elapsed(),
+        daemon.log()
+    );
+}
+
 /// A pause asked for while a round is under way. The round is held open by
 /// a "peer" this test owns, which accepts the daemon's connection and says
 /// nothing; the pause and a new file arrive meanwhile. When the peer lets go,

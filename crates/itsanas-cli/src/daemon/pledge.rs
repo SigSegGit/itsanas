@@ -133,6 +133,8 @@ pub(super) struct Local {
     /// folders, [`super::note_written`]): the loop sends them in a round
     /// soon, as it does a change in its own folder.
     pub(super) written: AtomicBool,
+    /// Something was changed from outside the loop ([`super::note_asked`]).
+    pub(super) asked: AtomicBool,
 }
 
 impl Local {
@@ -166,6 +168,7 @@ pub(super) fn local(node: &Node) -> &'static Local {
             last_round: AtomicBool::new(false),
             strained: AtomicBool::new(false),
             written: AtomicBool::new(false),
+            asked: AtomicBool::new(false),
         }))
     })
 }
