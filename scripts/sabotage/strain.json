@@ -17,8 +17,8 @@
     },
     "io pressure counts as overload": {
       "file": "crates/itsanas-cli/src/daemon/strain.rs",
-      "live": "        self.io_some_avg10.is_some_and(|io| io >= IO_STRAINED)",
-      "dead": "        self.io_some_avg10.is_some_and(|io| io >= IO_STRAINED * 10.0)"
+      "live": "            Some(io) => io >= IO_STRAINED,\n",
+      "dead": "            Some(io) => io >= IO_STRAINED * 10.0,\n"
     },
     "a strained machine waits longer between rounds": {
       "file": "crates/itsanas-cli/src/daemon/strain.rs",
@@ -42,8 +42,8 @@
     },
     "a slow round on an idle machine is no overload": {
       "file": "crates/itsanas-cli/src/daemon/strain.rs",
-      "live": "            || (self.round_took > interval && !self.calm())",
-      "dead": "            || self.round_took > interval"
+      "live": "        busy || (self.round_took > interval && !self.calm())",
+      "dead": "        busy || self.round_took > interval"
     },
     "a machine neither strained nor calm comes down step by step": {
       "file": "crates/itsanas-cli/src/daemon/strain.rs",

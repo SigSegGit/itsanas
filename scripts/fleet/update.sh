@@ -142,6 +142,9 @@ fi
 # The same commands as fleet-docker.sh: one image, then every account on it.
 docker compose -f "$DOCKER_DIR/compose.client.yml" -p itsanas-build build || give_up "the client image did not build"
 for account in $ACCOUNTS; do
+    # Made by docker otherwise, as root: the daemon could not read its own
+    # folder (the VM's itsaresume, from 2026-12-03 to 12-17).
+    mkdir -p "$HOME/ITSaNAS-$account" "$DATA/$account/home" || give_up "could not make the $account folders"
     env ITSANAS_DATA="$DATA/$account/home" ITSANAS_FOLDER="$HOME/ITSaNAS-$account" ITSANAS_PLEDGES="$DATA/pledges" \
         ITSANAS_ENV_FILE="$DATA/$account/client.env" ITSANAS_UID="$(id -u)" ITSANAS_GID="$(id -g)" \
         docker compose -f "$DOCKER_DIR/compose.client.yml" -p "itsanas-$account" up -d ||

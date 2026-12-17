@@ -68,24 +68,35 @@ impl Sample {
     /// a peer that never answers, makes it long on an idle machine. It counts
     /// only when the kernel says the machine is busy too; where the kernel
     /// says nothing (Windows, macOS), it never does.
+    ///
+    /// Where the kernel tells the disk's pressure, that alone says: the load
+    /// average counts every program's processes, and a machine busy computing
+    /// for another program (a fleet VM, 2026-12-17: load 8 on 2 cores,
+    /// the disk idle) is not one whose disk this daemon starves. Backed off an
+    /// hour and restarted fourteen times in three days, its account's new
+    /// files took an hour to arrive. The load average is the fallback.
     fn strained(&self, interval: Duration) -> bool {
-        self.io_some_avg10.is_some_and(|io| io >= IO_STRAINED)
-            || self
+        let busy = match self.io_some_avg10 {
+            Some(io) => io >= IO_STRAINED,
+            None => self
                 .load1
-                .is_some_and(|load| load > 2.0 * cores(self.cores))
-            || (self.round_took > interval && !self.calm())
+                .is_some_and(|load| load > 2.0 * cores(self.cores)),
+        };
+        busy || (self.round_took > interval && !self.calm())
     }
 
     fn calm(&self) -> bool {
-        self.io_some_avg10.is_none_or(|io| io < IO_CALM)
-            && self.load1.is_none_or(|load| load < cores(self.cores))
+        match self.io_some_avg10 {
+            Some(io) => io < IO_CALM,
+            None => self.load1.is_none_or(|load| load < cores(self.cores)),
+        }
     }
 
     /// The first reason it is strained, for the line that says so.
     fn why(&self, interval: Duration) -> String {
         match (self.io_some_avg10, self.load1) {
             (Some(io), _) if io >= IO_STRAINED => format!("io pressure {io:.0}%"),
-            (_, Some(load)) if load > 2.0 * cores(self.cores) => {
+            (None, Some(load)) if load > 2.0 * cores(self.cores) => {
                 format!("load {load:.1} on {} cores", self.cores)
             }
             _ => format!(
@@ -432,8 +443,13 @@ mod tests {
 
     #[test]
     fn a_load_twice_the_cores_or_a_slow_round_on_a_busy_machine_strains_too() {
+        // A kernel without pressure files: the load average says.
         let mut by_load = Strain::default();
-        let line = by_load.after_round(&sample(0.0, 9.0), FIVE_MIN).unwrap();
+        let no_psi = Sample {
+            io_some_avg10: None,
+            ..sample(0.0, 9.0)
+        };
+        let line = by_load.after_round(&no_psi, FIVE_MIN).unwrap();
         assert!(line.contains("load 9.0 on 4 cores"), "{line}");
 
         let mut by_round = Strain::default();
@@ -443,6 +459,25 @@ mod tests {
         };
         let line = by_round.after_round(&slow_and_busy, FIVE_MIN).unwrap();
         assert!(line.contains("a round took 400 s"), "{line}");
+    }
+
+    /// A fleet VM, 2026-12-17: another program held the load at 8 on 2 cores,
+    /// the disk idle (io pressure 2%). Sabotage: let the load average count
+    /// where the disk's pressure is known.
+    #[test]
+    fn red_team_a_machine_busy_computing_for_another_program_is_not_backed_off() {
+        let computing = Sample {
+            cores: 2,
+            round_took: Duration::from_secs(400),
+            ..sample(2.0, 8.6)
+        };
+        let mut strain = Strain::default();
+        for _ in 0..usize::from(CAP + GIVE_UP_AFTER) + 2 {
+            assert_eq!(strain.after_round(&computing, FIVE_MIN), None);
+        }
+        assert!(!strain.holding() && !strain.gives_up());
+        let now = Instant::now();
+        assert!(!strain.defers(Next::Round, false, now, (FIVE_MIN, now + FIVE_MIN)));
     }
 
     #[test]

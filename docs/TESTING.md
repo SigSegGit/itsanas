@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-17 — 2096 test functions across 50 binaries, 23 of them
-`#[ignore]`d, plus 2 doctests. 893 are red-team tests.**
+**Last updated: 2026-12-18 — 2098 test functions across 50 binaries, 23 of them
+`#[ignore]`d, plus 2 doctests. 895 are red-team tests.**
 
-**1980 of the 2096 tests have an entry of their own on this page** — an *entry*,
+**1982 of the 2098 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -182,11 +182,11 @@ guarantee and is not one.
 | `itsanas-folder` integration (`tests/folder.rs`) | 30 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 8 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 526 |
+| `itsanas-cli` unit | 527 |
 | `itsanas-android` unit | 34 |
 | `itsanas-ios` unit | 23 |
 | `itsanas-drive` unit | 23 |
-| `itsanas-node` unit | 237 |
+| `itsanas-node` unit | 238 |
 | `itsanas-node` away-from-home (`tests/away_from_home.rs`) | 5 |
 | `itsanas-node` says-what-is-wrong (`tests/says_what_is_wrong.rs`) | 4 |
 | `itsanas-node` five devices (`tests/five_devices.rs`) | 4 |
@@ -222,14 +222,14 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | --- | --- | --- |
 | `wire` | peer and coordinator framing, versions, verb numbering | 12 |
 | `tls` | handshakes, session limits | 6 |
-| `identity` | keys, accounts, devices, claims, invitations, where the account's machines are | 103 |
+| `identity` | keys, accounts, devices, claims, invitations, where the account's machines are | 104 |
 | `coordinator` | directory, presences, accounting, the coordinator as an adversary | 110 |
 | `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 88 |
 | `placement-audit` | where copies go, audits, reliability, release | 57 |
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
 | `peers-sync` | two nodes over sockets, logs and convergence | 74 |
 | `local-store` | the index, packs, folders, the virtual drive, crash | 92 |
-| `local-control` | setup, secrets, the control socket, the daemon, updates | 318 |
+| `local-control` | setup, secrets, the control socket, the daemon, updates | 319 |
 
 Every automated test in ITSaNAS is listed here with the property it establishes.
 The rule this project holds itself to: **if you cannot state in one sentence
@@ -1472,7 +1472,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 
 ---
 
-# `itsanas-cli` — unit tests (526)
+# `itsanas-cli` — unit tests (527)
 
 ## `email` — the `itsanas email` command (1)
 
@@ -2163,12 +2163,13 @@ Plan: `scripts/sabotage/sort-and-send-once.json`.
 | `a_small_account_is_looked_at_every_turn_and_any_once_a_round_or_after_a_change` | A look of 20 ms is made at every turn, one of a minute once a round, and one that found something is followed at once. Sabotaged (no cap; a wait after work): red both. |
 | **`red_team_a_change_from_outside_is_looked_at_next_turn_and_an_open_page_is_not`** | What the Settings page changes calls for a look at the next turn, once; what an open page reads every two seconds calls for none; the folder's watcher, and what another machine pushed into the vault, call for one. Sabotaged (no call; a call for every question; the watcher or the push not heard): red each. |
 
-## `strain` — a machine that cannot keep up (8)
+## `strain` — a machine that cannot keep up (9)
 
 | Test | What it proves |
 | --- | --- |
 | **`red_team_a_machine_under_io_pressure_backs_off_then_returns`** | Under io pressure the wait between scheduled rounds doubles up to an hour and a scheduled round is deferred. A round brought forward by this machine's own change is not. Calm again, the base interval comes back. |
-| `a_load_twice_the_cores_or_a_slow_round_on_a_busy_machine_strains_too` | A load above twice the cores counts as strain. So does a round longer than the interval while io pressure shows the machine busy, and the line names the reason. |
+| **`red_team_a_machine_busy_computing_for_another_program_is_not_backed_off`** | The VM of 2026-12-17: load 8.6 on 2 cores from another program, io pressure 2%. Where the kernel gives the disk's pressure, it alone decides, so that machine never backs off nor restarts. Sabotaged (`fleet-logs.json`): red. |
+| `a_load_twice_the_cores_or_a_slow_round_on_a_busy_machine_strains_too` | On a kernel without pressure files, a load above twice the cores counts as strain. So does a round longer than the interval while io pressure shows the machine busy, and the line names the reason. |
 | **`red_team_a_slow_round_on_an_idle_machine_is_no_overload`** | Rounds that outlast the interval on an idle machine, or on one without kernel pressure files, never back off or stop the daemon. |
 | **`red_team_a_machine_neither_strained_nor_calm_comes_down_step_by_step`** | Three rounds between the strained and calm marks bring the wait down one step, down to the base interval. A strained round in between restarts the count. |
 | **`red_team_a_deep_re_hash_left_out_while_overloaded_does_not_run_in_step`** | A deep re-hash that falls due while overloaded does not run. It moves to the machine's own point after now, which differs between two device ids. After easing, each machine re-hashes only when its point comes. Paused, nothing moves. |
@@ -2515,7 +2516,7 @@ swapping the same two files back and forth.
 | `smallest_first_keeps_the_most_files_and_oldest_first_keeps_the_archive` | Same account, same budget, three orders, three different answers — which is the point. A device that ignored the setting would give the same answer to all three. |
 | `an_empty_choice_asks_for_nothing` | No work invented from an empty listing. |
 
-# `itsanas-node` — a node on disk (262)
+# `itsanas-node` — a node on disk (263)
 
 `src/`. Keystore, configuration, and the one sync round that honours what a
 device was told to keep. It lived inside the command-line binary until the
@@ -2665,7 +2666,7 @@ here reads a peer's clock or trusts the coordinator's order.
 | **`red_team_the_upgrade_does_not_reopen_the_downgrade`** | The book went from version 1 to 2 (claims). A version-1 file read as empty would forget that the coordinator signs, and the first round after the upgrade would accept an unsigned list. It is read as version 2 with no claims. Sabotaged by not recognising version 1. |
 | **`a_damaged_address_book_is_an_empty_one_not_a_failed_start`** | Three bytes of garbage load as an empty book with a warning, and a missing file (a first start) as an empty book with none. The book is a cache the coordinator refills; it never stops a daemon. |
 
-## `dialling` — which address of which device a round dials, in what order (7)
+## `dialling` — which address of which device a round dials, in what order (8)
 
 `src/contact/dialling.rs`.
 
@@ -2676,6 +2677,7 @@ here reads a peer's clock or trusts the coordinator's order.
 | **`red_team_a_machine_on_another_vlan_is_still_dialled`** | Red team, 2026-10-23: the gate above also dropped a NAS at 10.0.2.5 on another VLAN, behind a VPN or a Wi-Fi that filters multicast, which discovery never hears and this machine reaches. It is dialled while discovery warms up (`heard_here` answers `None`), at rounds 6 and 12 after that, at every round once a probe reached it (`Contact::worked` marks it proven, in memory only), and back to the probes once it fails (`Contact::failed`, from `dial_listed`). Sabotaged (no probe; no proven door; `failed` not clearing it): red each time. |
 | **`red_team_a_machine_that_stays_off_is_dialled_about_fifty_times_a_day_not_288`** | Fleet run 40478381966: the runner dialled the laptop's `test` node, shut at home, at every 30 s round -- 31 connect timeouts of 5 s and 31 refusals from the relay it had once parked on, in twenty minutes; 288 a day at the default round for every machine of the account that is off. A device that answered nowhere waits `QUIET_AFTER_MISS` (1 min), doubled at each miss, up to `QUIET_AT_MOST` (30 min) before `Contact::dialable` offers it again: at most 60 dials in a day at 30 s or 5 min rounds, and never more than 30 min plus a round between two, so every hour of its ring is still tried. Sabotaged (no wait; no cap): red. |
 | **`red_team_a_machine_back_on_is_dialled_at_once`** | The way out of that wait: after an hour off, the laptop is offered at the next round when discovery hears it here, when the round reached it elsewhere (`round_reached`), when it answered at its address (`worked`), or when the coordinator lists an address the book did not hold; a read repeating the same address is no news and keeps the wait. Sabotaged (each of the four doors removed in turn): red each time. |
+| **`red_team_a_machine_listed_at_more_addresses_than_the_book_keeps_still_waits`** | The Pi of 2026-12-17: a laptop off for days, listed at five addresses when the book keeps four, was dialled at all of them every round. An address pushed out as soon as it is added is no news now, and the wait doubles as for one address. Sabotaged (`fleet-logs.json`): red. |
 | `a_machine_that_fails_at_three_addresses_in_one_round_missed_once` | A round's failures at a LAN address, a public one and a relay are one miss, not three: counted per address, the first wait was four minutes instead of one. Sabotaged (counted per address): red. |
 | **`red_team_a_machine_toggling_every_round_cannot_hold_the_wait_at_two_minutes`** | Red team, 2026-10-23: both fall-backs are somebody else's word, and a machine answering one round in two while the coordinator lists a new port beside it at every read held the wait at two minutes: 719 reads in a day at a round every 30 s. `RESET_FLOOR` allows one fall-back per ten minutes, so at most three reads per ten minutes (the fall-back's, two and six minutes after it): N = 432 a day at 30 s rounds, and the 288 rounds of a day at five minutes. Measured: 312 and 143. Sabotaged (floor at zero): red. |
 

@@ -6676,3 +6676,12 @@ one long conversation re-read its own context 1,885 times.
    smoke test pass (`--yes --no-service`, from the `main` tarball). Not seen:
    the fresh-Mac path (tools and Rust were most likely present, 29 s in all),
    the LaunchAgent, an Intel Mac. Found: the PATH (§8 3e).
+
+## Moved from HANDOVER.md on 2026-12-18 (§8 00 (i) and (iii))
+
+    (i) ✅ **The switch, the reciprocity, the light round and the readout** (#464): `itsanas app
+      on|off`, peer protocol 13 `Request::AppMode`, privileged hosts dialled first, a light round
+      every `APP_INTERVAL` (or the chosen interval if shorter; every `APP_LIVE`, 10 s, when the
+      pace slider says live), `newest M` on the snapshot's first line; see HANDOVER-ARCHIVE.md.
+    (iii) ✅ **Check on the live client**, 2026-11-25 (#466): a new premium file was sent to three
+      hosts 3 s after it was written, in a light round; see HANDOVER-ARCHIVE.md.
