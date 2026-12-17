@@ -427,6 +427,8 @@ fn red_team_an_idle_daemon_leaves_its_snapshot_alone_between_rounds() {
 /// of one processor the daemon takes; then one file, taken in at once all the
 /// same. Names that are never synced make it slow: the daemon walks past each
 /// at every look, and the test does not wait for them to be taken in.
+/// Ten seconds measured, not twenty: a shared runner took the test past its
+/// minute about one run in two (2026-12-17).
 /// Sabotage: `due` in `daemon/pace.rs` always true.
 #[cfg(target_os = "linux")]
 #[test]
@@ -446,7 +448,7 @@ fn red_team_a_daemon_with_nothing_to_do_takes_little_of_a_processor() {
         "the file was never taken in",
         |(_, files)| files == 1,
     );
-    std::thread::sleep(Duration::from_secs(3));
+    std::thread::sleep(Duration::from_secs(1));
 
     // Fields 14 and 15 of `stat`, in hundredths of a second; counted after the
     // name, which may hold anything.
@@ -462,7 +464,7 @@ fn red_team_a_daemon_with_nothing_to_do_takes_little_of_a_processor() {
             .sum()
     };
     let (before, began) = (spent(), Instant::now());
-    std::thread::sleep(Duration::from_secs(20));
+    std::thread::sleep(Duration::from_secs(10));
     let share = (spent() - before) * 1_000 / u64::try_from(began.elapsed().as_millis()).unwrap();
     println!("{share} % of a processor with nothing to do");
     assert!(
