@@ -49,6 +49,11 @@ pub enum StoreError {
     #[error("path {0:?} is not valid for a store: {1}")]
     InvalidPath(String, &'static str),
 
+    /// Its list of chunks would not fit one entry of the log
+    /// (`MAX_FILE_SIZE`).
+    #[error("{0} is too large for the account: a file may hold up to 32 GiB, in 240,000 chunks")]
+    FileTooLarge(String),
+
     #[error("invalid chunker configuration: {0}")]
     ChunkerConfig(&'static str),
 

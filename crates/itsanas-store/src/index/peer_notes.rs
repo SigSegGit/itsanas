@@ -4,8 +4,8 @@
 use itsanas_crypto::DeviceId;
 
 use super::{
-    CHUNK_REFS, DRAINING, HOLDER_COUNTS, HOLDERS, HOLDINGS, Index, LEDGER_REFRESHED, PEER_FULL,
-    draining_in,
+    CHUNK_REFS, DRAINING, HOLDER_COUNTS, HOLDERS, HOLDINGS, Index, LEDGER_REFRESHED,
+    LEDGER_WALK_BEGAN, PEER_FULL, draining_in,
 };
 use crate::{
     error::Result,
@@ -43,6 +43,32 @@ impl Index {
         {
             txn.open_table(LEDGER_REFRESHED)?
                 .insert(device.as_bytes().as_slice(), now)?;
+            txn.open_table(LEDGER_WALK_BEGAN)?
+                .remove(device.as_bytes().as_slice())?;
+        }
+        txn.commit()?;
+        Ok(())
+    }
+
+    /// When the walk of `device`'s ledger under way at `now` began: `now`,
+    /// unless an earlier session was cut during it. Past
+    /// [`holders::REFRESH_AFTER`] what it heard is due again.
+    pub fn ledger_walk_began(&self, device: &DeviceId, now: u64) -> Result<u64> {
+        let txn = self.db.begin_read()?;
+        let table = txn.open_table(LEDGER_WALK_BEGAN)?;
+        Ok(table
+            .get(device.as_bytes().as_slice())?
+            .map(|value| value.value())
+            .filter(|began| *began <= now && now - began <= holders::REFRESH_AFTER)
+            .unwrap_or(now))
+    }
+
+    /// Record that the walk of `device`'s ledger begun at `began` was cut.
+    pub fn note_ledger_walk_cut(&self, device: &DeviceId, began: u64) -> Result<()> {
+        let txn = self.db.begin_write()?;
+        {
+            txn.open_table(LEDGER_WALK_BEGAN)?
+                .insert(device.as_bytes().as_slice(), began)?;
         }
         txn.commit()?;
         Ok(())

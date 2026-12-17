@@ -104,10 +104,12 @@ object Account {
         Answers.status(Native.status())
     }
 
-    /** A round now; [limitSeconds] above zero, no machine is begun after it. */
-    suspend fun syncNow(metadataOnly: Boolean, limitSeconds: Long = 0): String = withContext(Dispatchers.IO) {
-        Native.sync(metadataOnly, limitSeconds)
-    }
+    /**
+     * A round now. Past [limitSeconds], above zero, no machine is begun; past
+     * [sendSeconds], nothing more is sent. `cut` in the answer says some is left.
+     */
+    suspend fun syncNow(metadataOnly: Boolean, limitSeconds: Long = 0, sendSeconds: Long = limitSeconds): String =
+        withContext(Dispatchers.IO) { Native.sync(metadataOnly, limitSeconds, sendSeconds) }
 
     /**
      * Fetch a file and hand back something another application can open.

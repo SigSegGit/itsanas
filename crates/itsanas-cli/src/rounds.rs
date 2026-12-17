@@ -3,6 +3,7 @@
 //! One list for every path that dials, whichever shell asks.
 
 use std::collections::BTreeSet;
+use std::time::{Duration, Instant};
 
 use itsanas_crypto::DeviceId;
 use itsanas_node::Node;
@@ -114,9 +115,26 @@ pub struct RoundTotals {
     pub released: usize,
     pub freed: u64,
     pub unreachable: Vec<String>,
-    /// The time given ran out with machines still to meet.
+    /// The time given ran out with machines still to meet, or with files still
+    /// to send and some of them gone in this round.
     pub cut: bool,
+    /// Bytes a second each machine was sent, over [`Self::sent`].
+    pub rate: Option<u64>,
 }
+
+/// How long one machine is sent files before the next is met, in a round with
+/// a limit: every machine is heard and told what is new before a long
+/// backlog takes what is left.
+const FIRST_SENDING: Duration = Duration::from_secs(20);
+
+/// Less than this left begins no session for the backlog.
+const WORTH_DIALLING: Duration = Duration::from_secs(5);
+
+/// How many machines a backlog goes to at once. Two copies elsewhere is the
+/// goal ([`crate::SAFE_COPIES`]), and a machine that is slow (a Pi writing to
+/// a USB disk, a relay) no longer holds the other copy back; more would share
+/// one uplink between copies nobody waits for.
+const AT_ONCE: usize = crate::SAFE_COPIES;
 
 /// Run one round against each machine of `targets`; one that fails is
 /// counted, not fatal.
@@ -129,24 +147,49 @@ pub fn run_round(
     targets: &[(String, Option<DeviceId>)],
     scope: itsanas_net::session::Scope,
 ) -> RoundTotals {
-    run_round_within(node, targets, scope, None)
+    run_round_within(node, targets, scope, Limits::default())
 }
 
-/// [`run_round`] that begins with no other machine once `limit` has gone by: a
-/// phone's system ends a background job at ten minutes, in the middle of
-/// whatever it does. A session begun has its own bound
-/// ([`itsanas_net::transport::PEER_SESSION_BUDGET`]).
+/// How long a round may take; without either, as long as it takes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Limits {
+    /// No other machine is met once this has gone by: a phone's system ends a
+    /// background job at ten minutes, in the middle of whatever it does.
+    pub meeting: Option<Duration>,
+    /// Files stop being sent about then, and `cut` says some are left. Every
+    /// machine is met all the same: one that does not answer must not hide the
+    /// next from a round somebody waits for.
+    pub sending: Option<Duration>,
+}
+
+impl Limits {
+    /// The whole round within `limit`, as a background job needs.
+    #[must_use]
+    pub const fn all(limit: Duration) -> Self {
+        Self {
+            meeting: Some(limit),
+            sending: Some(limit),
+        }
+    }
+}
+
+/// [`run_round`] within `limits`. A machine is sent files for
+/// twenty seconds, then the next is met; what time is left goes to the
+/// backlog, two machines at a time.
 pub fn run_round_within(
     node: &Node,
     targets: &[(String, Option<DeviceId>)],
     scope: itsanas_net::session::Scope,
-    limit: Option<std::time::Duration>,
+    limits: Limits,
 ) -> RoundTotals {
-    let began = std::time::Instant::now();
+    let began = Instant::now();
     let mut totals = RoundTotals::default();
     let mut met = BTreeSet::new();
+    // Machines still to be sent files, and how many took some.
+    let mut owed = Vec::new();
+    let mut took = BTreeSet::new();
     for (target, pinned) in targets {
-        if limit.is_some_and(|limit| began.elapsed() >= limit) {
+        if limits.meeting.is_some_and(|limit| began.elapsed() >= limit) {
             totals.cut = true;
             break;
         }
@@ -157,7 +200,11 @@ pub fn run_round_within(
             totals.unreachable.push(target.clone());
             continue;
         };
-        met.insert(client.peer_device());
+        let device = client.peer_device();
+        met.insert(device);
+        if limits.sending.is_some() {
+            client.send_for(FIRST_SENDING);
+        }
         let _ = node.introduce(&mut client, itsanas_discover::now_unix());
         // A position not exchanged waits for the next round; the files do not.
         let _ = node.exchange_places(&mut client);
@@ -175,11 +222,106 @@ pub fn run_round_within(
                 totals.sent = totals.sent.saturating_add(report.push.bytes_sent);
                 totals.released += keeping.released;
                 totals.freed = totals.freed.saturating_add(keeping.freed);
+                if report.push.chunks_accepted > 0 {
+                    took.insert(device);
+                }
+                if report.push.more {
+                    owed.push((target.clone(), device));
+                }
             }
             Err(_) => totals.unreachable.push(target.clone()),
         }
     }
+    if let Some(limit) = limits.sending
+        && !owed.is_empty()
+    {
+        let rest = send_the_rest(node, &owed, began + limit);
+        totals.sent = totals.sent.saturating_add(rest.sent);
+        took.extend(rest.took);
+        // Cut short with nothing taken is a machine that takes nothing: going
+        // on at once would ask it for ever.
+        totals.cut |= rest.more && totals.sent > 0;
+    } else {
+        totals.cut |= !owed.is_empty() && totals.sent > 0;
+    }
+    totals.rate = rate(totals.sent, took.len(), began.elapsed());
     totals
+}
+
+/// Bytes a second each of `machines` was sent; `None` for too little to tell,
+/// since a round with nothing to send is all questions.
+fn rate(sent: u64, machines: usize, took: Duration) -> Option<u64> {
+    const ENOUGH: u64 = 1 << 20;
+    let each = sent / u64::try_from(machines.max(1)).unwrap_or(1);
+    let millis = u64::try_from(took.as_millis()).unwrap_or(u64::MAX).max(1);
+    (each >= ENOUGH).then(|| each.saturating_mul(1000) / millis)
+}
+
+/// What [`send_the_rest`] did.
+#[derive(Debug, Default)]
+struct Rest {
+    sent: u64,
+    took: BTreeSet<DeviceId>,
+    /// Some machine still has files to be sent.
+    more: bool,
+}
+
+/// Send the backlog to the machines of `owed` until `until`, [`AT_ONCE`] of
+/// them at a time, each over sessions of its own. A machine that fails waits
+/// for the next round.
+fn send_the_rest(node: &Node, owed: &[(String, DeviceId)], until: Instant) -> Rest {
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let rest = std::sync::Mutex::new(Rest::default());
+    std::thread::scope(|scope| {
+        for _ in 0..AT_ONCE.min(owed.len()) {
+            scope.spawn(|| {
+                loop {
+                    let at = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    let Some((target, device)) = owed.get(at) else {
+                        return;
+                    };
+                    let (sent, more) = send_to(node, target, *device, until);
+                    let mut rest = rest
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner);
+                    rest.sent = rest.sent.saturating_add(sent);
+                    rest.more |= more;
+                    if sent > 0 {
+                        rest.took.insert(*device);
+                    }
+                }
+            });
+        }
+    });
+    rest.into_inner()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// Send one machine what it lacks until `until`, over as many sessions as
+/// that takes; the bytes it took, and whether it still lacks some.
+fn send_to(node: &Node, target: &str, device: DeviceId, until: Instant) -> (u64, bool) {
+    let mut sent = 0_u64;
+    loop {
+        let left = until.saturating_duration_since(Instant::now());
+        if left < WORTH_DIALLING {
+            return (sent, true);
+        }
+        let Ok(mut client) = connect(node, target, Some(device)) else {
+            return (sent, true);
+        };
+        client.send_for(left.min(itsanas_net::SENDING_BUDGET));
+        let _ = node.introduce(&mut client, itsanas_discover::now_unix());
+        let all = itsanas_net::session::Scope::Everything;
+        match itsanas_net::session::push_scoped(&node.store, &mut client, all) {
+            Ok(report) => {
+                sent = sent.saturating_add(report.bytes_sent);
+                if !report.more || report.chunks_accepted == 0 {
+                    return (sent, report.more);
+                }
+            }
+            Err(_) => return (sent, true),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -208,7 +350,7 @@ mod tests {
                 ];
                 let all = itsanas_net::session::Scope::Everything;
                 let out_of_time =
-                    run_round_within(&phone, &twice, all, Some(std::time::Duration::ZERO));
+                    run_round_within(&phone, &twice, all, Limits::all(Duration::ZERO));
                 assert!(out_of_time.cut, "a round out of time went on dialling");
                 assert_eq!(out_of_time.reached, 0);
                 run_round(&phone, &twice, all)
@@ -219,6 +361,60 @@ mod tests {
                 "a machine listed at two addresses got a round at each: a phone's sync pushes and pulls twice for one machine ({totals:?})"
             );
         });
+    }
+
+    /// A backlog goes to two machines in the same round, and nothing more is
+    /// left when it fits. Sabotage: send the rest to one machine only.
+    #[test]
+    fn red_team_a_backlog_reaches_both_machines_in_one_round() {
+        crate::testing::with_directory(|coordinator, _| {
+            let dir = tempfile::tempdir().expect("tempdir");
+            let home = |name: &str| dir.path().join(name);
+            let (pi, phrase) = crate::testing::phone(&home("pi"), coordinator, "camille", None);
+            let other =
+                |name| crate::testing::phone(&home(name), coordinator, "camille", Some(&phrase)).0;
+            let (nas, phone) = (other("nas"), other("phone"));
+            let film = crate::testing::noise(3 * 1024 * 1024);
+            phone.store.write_file("film.mp4", &film).expect("write");
+            phone.store.flush_segment().expect("flush");
+            let owed =
+                |at: std::net::SocketAddr, node: &Node| (at.to_string(), node.store.device_id());
+            let (rest, late) = crate::testing::serving(&pi, |pi_at| {
+                crate::testing::serving(&nas, |nas_at| {
+                    let owed = [owed(pi_at, &pi), owed(nas_at, &nas)];
+                    let late = send_the_rest(&phone, &owed, Instant::now());
+                    let soon = Instant::now() + Duration::from_secs(60);
+                    (send_the_rest(&phone, &owed, soon), late)
+                })
+            });
+            assert!(late.more && late.sent == 0, "a round out of time dialled");
+            assert_eq!(rest.took.len(), 2, "one machine was left out: {rest:?}");
+            assert!(
+                !rest.more,
+                "all of it went, and the round says some is left"
+            );
+            let chunks = phone
+                .store
+                .stat("film.mp4")
+                .expect("read")
+                .expect("there")
+                .chunks;
+            for node in [&pi, &nas] {
+                let has = |chunk| node.vault.has_chunk(phone.store.owner(), chunk);
+                assert!(chunks.iter().all(|chunk| has(chunk).expect("read")));
+            }
+        });
+    }
+
+    /// Sabotage: divide nothing by the number of machines, or time a round
+    /// that sent next to nothing.
+    #[test]
+    fn a_rate_is_what_one_machine_was_sent_and_only_from_a_real_sending() {
+        let ten = Duration::from_secs(10);
+        assert_eq!(rate(80 << 20, 2, ten), Some(4 << 20));
+        assert_eq!(rate(80 << 20, 1, ten), Some(8 << 20));
+        assert_eq!(rate(200_000, 1, ten), None);
+        assert_eq!(rate(0, 0, Duration::ZERO), None);
     }
 
     /// A phone tells the machine it syncs with where it is, and a machine

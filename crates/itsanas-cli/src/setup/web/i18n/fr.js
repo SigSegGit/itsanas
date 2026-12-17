@@ -758,6 +758,7 @@ window.I18N = {
     'Photos and films on this phone': 'Photos et films de ce téléphone',
     'Not sent yet. Add opens the folder: accept it there.': 'Pas encore envoyés. Ajouter ouvre le dossier : acceptez-le là.',
     'See what this phone holds': 'Voir ce que contient ce téléphone',
+    'Your own folders hold {total}, and the account has room for {room}. Offer more space, on this phone or another of your machines, to keep them all.': 'Vos propres dossiers contiennent {total}, et le compte a de la place pour {room}. Offrez plus d’espace, sur ce téléphone ou une autre de vos machines, pour tous les garder.',
     'not read whole the last time': 'pas lu en entier la dernière fois',
     'Stop': 'Arrêter',
     'Who holds what': 'Qui détient quoi',

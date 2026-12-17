@@ -151,7 +151,7 @@ object Native {
      */
     external fun folderImport(batch: String): String
 
-    external fun sync(metadataOnly: Boolean, limitSeconds: Long): String
+    external fun sync(metadataOnly: Boolean, limitSeconds: Long, sendSeconds: Long): String
 
     external fun plan(
         home: String,
@@ -203,6 +203,9 @@ data class Status(
     val onlyHere: Int,
     val liveChunks: Int,
     val copiesWanted: Int,
+    /** What no other machine holds yet, and how long sending it takes when a recent pace says so. */
+    val leftBytes: Long,
+    val leftSeconds: Long?,
     val safe: Boolean,
     val failing: Int,
     val vaultRefuses: Boolean,
@@ -261,6 +264,8 @@ object Answers {
             onlyHere = o.getInt("onlyHere"),
             liveChunks = o.getInt("liveChunks"),
             copiesWanted = o.getInt("copiesWanted"),
+            leftBytes = o.optLong("leftBytes"),
+            leftSeconds = if (o.isNull("leftSeconds")) null else o.getLong("leftSeconds"),
             safe = o.getBoolean("safe"),
             failing = o.getInt("failing"),
             vaultRefuses = o.getBoolean("vaultRefuses"),

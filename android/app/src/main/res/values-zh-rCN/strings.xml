@@ -65,6 +65,10 @@
     <string name="vault_refuses">此手机已无法写入它承诺为他人保存的内容。</string>
     <string name="low_disk">此手机仅剩 %1$s 可用空间。请释放一些空间：存满后将无法保存。</string>
     <string name="not_safe_yet">你的文件尚不安全：所需的 %2$d 份副本中只有 %1$d 份存在于此手机之外。如果现在丢失手机，缺少的部分将无法找回。</string>
+    <string name="left_to_send">尚待发送到其他设备：%1$s</string>
+    <string name="left_to_send_minutes">尚待发送到其他设备：%1$s，按目前速度约需 %2$d 分钟</string>
+    <string name="left_to_send_hours">尚待发送到其他设备：%1$s，按目前速度约需 %2$d 小时</string>
+    <string name="left_to_send_days">尚待发送到其他设备：%1$s，按目前速度约需 %2$d 天</string>
     <string name="files_summary">%1$d 个在此 · %2$d 个不在此 · %3$s</string>
     <string name="files_added">已添加 %1$d 个文件</string>
     <string name="files_sync">立即同步</string>

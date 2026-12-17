@@ -753,24 +753,32 @@ pub extern "system" fn Java_fr_ngas_itsanas_Native_trashDelete(
 /// expected to pass what the policy said rather than deciding for itself.
 ///
 /// `limitSeconds`, above zero, is the time a background job has: no machine is
-/// begun past it, and `cut` in the answer says some were left.
+/// begun past it. `sendSeconds`, above zero, is when files stop being sent.
+/// `cut` in the answer says something was left.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_fr_ngas_itsanas_Native_sync(
     mut env: JNIEnv,
     _class: JClass,
     metadata_only: jboolean,
     limit_seconds: jni::sys::jlong,
+    send_seconds: jni::sys::jlong,
 ) -> jstring {
     let metadata_only = metadata_only != 0;
-    let limit = u64::try_from(limit_seconds)
-        .ok()
-        .filter(|seconds| *seconds > 0)
-        .map(std::time::Duration::from_secs);
+    let given = |seconds: jni::sys::jlong| {
+        u64::try_from(seconds)
+            .ok()
+            .filter(|seconds| *seconds > 0)
+            .map(std::time::Duration::from_secs)
+    };
+    let limits = itsanas_cli::shell::Limits {
+        meeting: given(limit_seconds),
+        sending: given(send_seconds),
+    };
 
     answer(&mut env, move || {
         one_round(|| {
             with_node(|node| {
-                sync_node_within(node, metadata_only, itsanas_discover::now_unix(), limit)
+                sync_node_within(node, metadata_only, itsanas_discover::now_unix(), limits)
             })
         })
     })

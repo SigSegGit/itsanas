@@ -137,6 +137,7 @@ pub(crate) const fn whole(wire: session::Scope, report: &session::RoundReport) -
     matches!(wire, session::Scope::Everything)
         && report.pull.deferred == 0
         && !report.push.twin
+        && !report.push.more
         && report.push.segments_accepted == report.push.segments_offered
 }
 
@@ -337,6 +338,12 @@ mod tests {
         report.push.twin = true;
         assert!(!whole(everything, &report));
         report.push.twin = false;
+        report.push.more = true;
+        assert!(
+            !whole(everything, &report),
+            "files still to send count as sent"
+        );
+        report.push.more = false;
         report.pull.deferred = 1;
         assert!(
             !whole(everything, &report),

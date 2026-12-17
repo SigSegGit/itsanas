@@ -104,19 +104,29 @@ pub struct ChunkerConfig {
     /// The account's keyed cut ([`keyed`]); `None` is the public gear cut,
     /// kept for tests, the bench and the pinned table.
     keyed: Option<Arc<keyed::KeyedCut>>,
+    /// Where in a file the cuts become coarse ([`Self::COARSE_FROM`]).
+    coarse_from: u64,
 }
 
 /// Two configurations are equal when they cut alike: the same bounds and the
 /// same key.
 impl PartialEq for ChunkerConfig {
     fn eq(&self, other: &Self) -> bool {
-        (self.min_size, self.avg_size, self.max_size)
-            == (other.min_size, other.avg_size, other.max_size)
-            && match (&self.keyed, &other.keyed) {
-                (None, None) => true,
-                (Some(a), Some(b)) => a == b,
-                _ => false,
-            }
+        (
+            self.min_size,
+            self.avg_size,
+            self.max_size,
+            self.coarse_from,
+        ) == (
+            other.min_size,
+            other.avg_size,
+            other.max_size,
+            other.coarse_from,
+        ) && match (&self.keyed, &other.keyed) {
+            (None, None) => true,
+            (Some(a), Some(b)) => a == b,
+            _ => false,
+        }
     }
 }
 
@@ -129,6 +139,15 @@ impl ChunkerConfig {
     pub const DEFAULT_AVG: usize = 64 * 1024;
     /// Hard ceiling, so one pathological file cannot produce a 2 GiB chunk.
     pub const DEFAULT_MAX: usize = 256 * 1024;
+
+    /// Past this offset in a file, chunks are cut near the maximum size.
+    ///
+    /// A file's list of chunks is one log entry, and a log entry travels in one
+    /// frame of 8 MiB: at the default average that is about 16 GB. Past 4 GiB
+    /// the cut still falls on content, at no less than half the maximum, which
+    /// carries a file to [`MAX_FILE_SIZE`](crate::store::MAX_FILE_SIZE). A
+    /// smaller file is cut as it always was.
+    pub const COARSE_FROM: u64 = 4 << 30;
 
     /// Build a configuration, validating the bounds.
     pub fn new(min_size: usize, avg_size: usize, max_size: usize) -> Result<Self> {
@@ -160,7 +179,27 @@ impl ChunkerConfig {
             mask_strict: MASKS[strict as usize],
             mask_loose: MASKS[loose as usize],
             keyed: None,
+            coarse_from: Self::COARSE_FROM,
         })
+    }
+
+    /// The same cuts, coarse from `offset` on: a test's way past 4 GiB.
+    #[must_use]
+    pub const fn coarse_from(mut self, offset: u64) -> Self {
+        self.coarse_from = offset;
+        self
+    }
+
+    /// The configuration that cuts past [`Self::COARSE_FROM`]: the same key
+    /// and maximum, so what a peer accepts does not change.
+    fn coarse(&self) -> Result<Self> {
+        let mut coarse = Self::new(
+            (self.max_size / 2).max(self.min_size),
+            (self.max_size / 4 * 3).max(self.avg_size),
+            self.max_size,
+        )?;
+        coarse.keyed.clone_from(&self.keyed);
+        Ok(coarse)
     }
 
     /// The same bounds, cut under the account's chunking key
@@ -249,6 +288,7 @@ impl ChunkerConfig {
     pub fn split<'a>(&self, data: &'a [u8]) -> Chunks<'a> {
         Chunks {
             config: self.clone(),
+            coarse: self.coarse().ok(),
             data,
             offset: 0,
         }
@@ -288,6 +328,8 @@ pub fn split_stream<R: Read>(
     let mut buffer: Vec<u8> = Vec::with_capacity(window * 2);
     let mut scratch = vec![0u8; 64 * 1024];
     let mut exhausted = false;
+    let coarse = config.coarse()?;
+    let mut offset = 0_u64;
 
     loop {
         // Only cut once there is either a full window to choose within, or no
@@ -306,8 +348,14 @@ pub fn split_stream<R: Read>(
             return Ok(());
         }
 
-        let cut = config.cut_point(&buffer);
+        let cutting = if offset < config.coarse_from {
+            config
+        } else {
+            &coarse
+        };
+        let cut = cutting.cut_point(&buffer);
         on_chunk(&buffer[..cut])?;
+        offset += cut as u64;
         buffer.drain(..cut);
     }
 }
@@ -337,6 +385,7 @@ impl Chunk<'_> {
 #[derive(Debug)]
 pub struct Chunks<'a> {
     config: ChunkerConfig,
+    coarse: Option<ChunkerConfig>,
     data: &'a [u8],
     offset: usize,
 }
@@ -350,7 +399,11 @@ impl<'a> Iterator for Chunks<'a> {
             return None;
         }
 
-        let cut = self.config.cut_point(remaining);
+        let cutting = match &self.coarse {
+            Some(coarse) if self.offset as u64 >= self.config.coarse_from => coarse,
+            _ => &self.config,
+        };
+        let cut = cutting.cut_point(remaining);
         // `cut_point` returns at least 1 for a non-empty buffer, so the offset
         // strictly advances and this iterator always terminates.
         debug_assert!(cut > 0, "a cut point of 0 would loop forever");
@@ -614,6 +667,54 @@ mod tests {
                 "streaming and slicing disagreed at size {size}"
             );
         }
+    }
+
+    /// A film's list of chunks must fit one log entry: past `coarse_from` the
+    /// chunks are near the maximum, before it nothing changed, and both ways of
+    /// cutting agree. Sabotage: cut alike whatever the offset.
+    #[test]
+    fn red_team_a_very_large_file_is_cut_coarse_past_the_threshold_only() {
+        let usual = ChunkerConfig::default();
+        let data = pseudo_random(8 * 1024 * 1024, 55);
+        let from = 4 * 1024 * 1024_u64;
+        let config = usual.clone().coarse_from(from);
+
+        let cuts = |config: &ChunkerConfig| -> Vec<(usize, usize)> {
+            config.split(&data).map(|c| (c.offset, c.len())).collect()
+        };
+        let mut streamed = Vec::new();
+        let mut at = 0;
+        split_stream(&config, data.as_slice(), |chunk| {
+            streamed.push((at, chunk.len()));
+            at += chunk.len();
+            Ok(())
+        })
+        .unwrap();
+        let coarse = cuts(&config);
+        assert_eq!(streamed, coarse, "the two ways of cutting disagree");
+
+        let before = |cuts: &[(usize, usize)]| -> Vec<(usize, usize)> {
+            cuts.iter()
+                .copied()
+                .filter(|(offset, _)| (*offset as u64) < from)
+                .collect()
+        };
+        assert_eq!(
+            before(&coarse),
+            before(&cuts(&usual)),
+            "a file that fits was cut anew"
+        );
+        let past: Vec<_> = coarse
+            .iter()
+            .filter(|(offset, _)| *offset as u64 >= from)
+            .collect();
+        assert!(past.len() > 5, "fixture: nothing past the threshold");
+        assert!(
+            past[..past.len() - 1]
+                .iter()
+                .all(|(_, len)| *len >= config.max_size() / 2),
+            "a very large file's chunks stay small, and its list outgrows a log entry: {past:?}"
+        );
     }
 
     #[test]

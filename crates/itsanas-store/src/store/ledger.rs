@@ -113,6 +113,26 @@ impl Store {
         self.index.note_ledger_walk(device, now)
     }
 
+    /// When the walk of `device`'s ledger under way at `now` began: before
+    /// `now` when a session was cut during it. What the device confirmed since
+    /// need not be asked again for that walk to be whole.
+    ///
+    /// # Errors
+    ///
+    /// If the index cannot be read.
+    pub fn ledger_walk_began(&self, device: &DeviceId, now: u64) -> Result<u64> {
+        self.index.ledger_walk_began(device, now)
+    }
+
+    /// Record that the walk of `device`'s ledger begun at `began` was cut.
+    ///
+    /// # Errors
+    ///
+    /// If the index cannot be written.
+    pub fn note_ledger_walk_cut(&self, device: &DeviceId, began: u64) -> Result<()> {
+        self.index.note_ledger_walk_cut(device, began)
+    }
+
     /// A summary of what this device holds, for reconciling with a peer.
     ///
     /// # Errors

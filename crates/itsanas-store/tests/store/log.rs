@@ -2,7 +2,7 @@
 //! the chain linked, and deletes that supersede what they deleted.
 
 use itsanas_crypto::{MasterSecret, UserKeys};
-use itsanas_store::{CausalOrder, Operation, validate_chain};
+use itsanas_store::{CausalOrder, FileEntry, Operation, SEGMENT_FILL, validate_chain};
 use itsanas_testkit as testkit;
 
 use crate::store_for;
@@ -219,4 +219,45 @@ fn removing_a_file_that_is_not_there_reports_false_and_logs_nothing() {
     assert!(!store.remove_file("never-existed.txt").unwrap());
     assert_eq!(store.stats().unwrap().unsealed_entries, 0);
     assert_eq!(store.tombstone("never-existed.txt").unwrap(), None);
+}
+
+/// A first folder of some sixteen gigabytes was sealed into one segment no
+/// frame could carry, and the chain waited behind it for ever. Sabotage: seal
+/// everything pending at once.
+#[test]
+fn red_team_a_large_batch_is_sealed_in_segments_a_frame_can_carry() {
+    let dir = tempfile::tempdir().unwrap();
+    let master = MasterSecret::from_bytes([27; 32]);
+    let store = store_for(&master, dir.path());
+    let small = store.write_file("small.txt", b"one chunk").unwrap();
+    let film = FileEntry {
+        chunks: vec![small.chunks[0]; 50_000],
+        ..small
+    };
+    for index in 0..7 {
+        store
+            .republish(&format!("films/{index}.mkv"), &film)
+            .unwrap();
+    }
+    let last = store.flush_segment().unwrap().expect("pending writes");
+
+    let chain = store.segments().unwrap();
+    assert!(chain.len() > 1, "eleven megabytes of log in one segment");
+    for segment in &chain {
+        assert!(
+            segment.sealed_body.len() <= SEGMENT_FILL + 64 * 1024,
+            "a segment of {} bytes",
+            segment.sealed_body.len()
+        );
+    }
+    validate_chain(&chain).unwrap();
+    assert_eq!(store.head_segment().unwrap(), Some(last.segment_id));
+    assert_eq!(store.chain_length().unwrap(), chain.len() as u64);
+    let sequences: Vec<u64> = chain
+        .iter()
+        .flat_map(|segment| store.open_segment(segment).unwrap().entries)
+        .map(|entry| entry.sequence)
+        .collect();
+    assert_eq!(sequences, (1..=8).collect::<Vec<_>>(), "an entry was lost");
+    assert!(store.flush_segment().unwrap().is_none(), "sealed twice");
 }

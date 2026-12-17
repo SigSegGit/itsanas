@@ -276,6 +276,11 @@
     list.textContent = '';
     $('st-media').hidden = !media.ask && !media.folders.length;
     $('st-media-ask').hidden = !media.ask;
+    $('st-media-over').hidden = !media.over;
+    if (media.over) {
+      $('st-media-over').textContent = t('Your own folders hold {total}, and the account has room for {room}. Offer more space, on this phone or another of your machines, to keep them all.')
+        .replace('{total}', gigabytes(media.over.bytes)).replace('{room}', gigabytes(media.over.room));
+    }
     const names = {
       forwarded: t('Received through a messaging application'),
       screenshots: t('Screenshots'),

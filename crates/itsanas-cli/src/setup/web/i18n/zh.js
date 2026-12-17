@@ -599,6 +599,7 @@
     'Photos and films on this phone': '这部手机上的照片和视频',
     'Not sent yet. Add opens the folder: accept it there.': '尚未发送。点“添加”会打开该文件夹：请在那里确认。',
     'See what this phone holds': '查看这部手机里有什么',
+    'Your own folders hold {total}, and the account has room for {room}. Offer more space, on this phone or another of your machines, to keep them all.': '你自己的文件夹共 {total}，而账户还能容纳 {room}。请在此手机或你的其他设备上提供更多空间，以便全部保留。',
     'not read whole the last time': '上次未能完整读取',
     'Stop': '停止',
     'Who holds what': '谁保存了什么',

@@ -38,6 +38,9 @@ mod placement;
 mod read;
 mod write;
 
+pub use log::SEGMENT_FILL;
+pub use write::MAX_FILE_SIZE;
+
 /// Seal purpose for file chunks.
 ///
 /// Re-exported from the crypto crate so there is exactly one definition: a

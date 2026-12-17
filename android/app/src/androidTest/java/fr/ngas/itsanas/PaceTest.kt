@@ -1,6 +1,7 @@
 package fr.ngas.itsanas
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -54,6 +55,27 @@ class PaceTest {
         )
         assertFalse(Passes.follows(cut = false, hosted = true, charging = false, metered = false, streak = 0))
         assertTrue(Passes.follows(cut = false, hosted = true, charging = true, metered = false, streak = 99))
+    }
+
+    /** A backlog goes on at once; a round that sent nothing waits, or a machine that is off keeps the app dialling. */
+    @Test
+    fun a_round_follows_at_once_only_while_files_leave() {
+        assertTrue(Front.cut("""{"cut":true,"sent":5000}"""))
+        assertFalse("a machine that answers nobody is dialled without a pause", Front.cut("""{"cut":true,"sent":0}"""))
+        assertFalse(Front.cut("""{"cut":false,"sent":5000}"""))
+        assertFalse(Front.cut(null))
+    }
+
+    /** Four days are not "96 h", nor two minutes "0 h"; no recent pace, no time. */
+    @Test
+    fun what_is_left_to_send_is_said_in_units_a_person_reads() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val size = humanSize(3L shl 30)
+        fun said(seconds: Long?) = leftLine(context, 3L shl 30, seconds)
+        assertEquals(context.getString(R.string.left_to_send, size), said(null))
+        assertEquals(context.getString(R.string.left_to_send_minutes, size, 2L), said(61))
+        assertEquals(context.getString(R.string.left_to_send_hours, size, 3L), said(3 * 3600L + 60))
+        assertEquals(context.getString(R.string.left_to_send_days, size, 4L), said(4 * 86_400L))
     }
 
     /** A phone switched off for a week was held back by nobody. */

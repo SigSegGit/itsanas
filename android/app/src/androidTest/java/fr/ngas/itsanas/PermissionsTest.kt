@@ -135,7 +135,7 @@ class PermissionsTest {
     }
 
     /** What a round says: this account has one machine, so it names that, each time. */
-    private fun round() = runCatching { Native.sync(false, 0) }.fold({ it }, { it.message })
+    private fun round() = runCatching { Native.sync(false, 0, sendSeconds = 0) }.fold({ it }, { it.message })
 
     /** The system's permission dialog has the window. */
     private fun asking() = E2e.shell("dumpsys window displays").lineSequence()

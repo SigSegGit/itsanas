@@ -181,6 +181,8 @@ pub struct PeerClient {
     direct: Option<std::net::IpAddr>,
     /// The relay this session went through, when it did.
     via: Option<std::net::IpAddr>,
+    /// When a push stops sending chunks ([`super::SENDING_BUDGET`]).
+    sends_until: Instant,
 }
 
 impl std::fmt::Debug for PeerClient {
@@ -314,6 +316,17 @@ impl PeerClient {
         Ok(spliced)
     }
 
+    /// Send chunks for `time` from now at most, instead of
+    /// [`SENDING_BUDGET`](super::SENDING_BUDGET) from the start.
+    pub fn send_for(&mut self, time: Duration) {
+        self.sends_until = Instant::now() + time;
+    }
+
+    /// When a push stops sending chunks.
+    pub(crate) const fn sends_until(&self) -> Instant {
+        self.sends_until
+    }
+
     /// The stream back, and what was read past the last message: a park
     /// becomes a splice (§8 0v).
     pub(crate) fn into_parts(self) -> (itsanas_tls::session::ClientStream<Budgeted>, Vec<u8>) {
@@ -338,6 +351,7 @@ impl PeerClient {
             spoken: MIN_PROTOCOL_VERSION,
             direct,
             via: None,
+            sends_until: Instant::now() + super::SENDING_BUDGET,
         };
 
         // Version negotiation after authentication, so an incompatible peer

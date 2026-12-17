@@ -42,6 +42,9 @@ impl fmt::Display for SplitRefusal {
     }
 }
 
+/// Where [`Node::account_room`] is kept, next to what the others pledge.
+const ACCOUNT_ROOM: &str = "account-room";
+
 impl Node {
     /// What `pledged_bytes` earns under this node's split, and never less than
     /// the joining allowance.
@@ -140,6 +143,22 @@ impl Node {
         Some(now.duration_since(written).unwrap_or_default())
     }
 
+    /// How much more this account could take when its writes were last bounded:
+    /// for Settings, which opens no account. `None` before that.
+    #[must_use]
+    pub fn account_room(home: &Path) -> Option<u64> {
+        std::fs::read_to_string(home.join(ACCOUNT_ROOM))
+            .ok()
+            .and_then(|text| text.trim().parse().ok())
+    }
+
+    /// Best effort, and written only when it changed: this runs every round.
+    fn note_room(&self, room: u64) {
+        if Self::account_room(&self.home) != Some(room) {
+            let _ = std::fs::write(self.home.join(ACCOUNT_ROOM), format!("{room}\n"));
+        }
+    }
+
     fn others_pledged_path(home: &Path) -> PathBuf {
         home.join("others-pledged")
     }
@@ -193,11 +212,11 @@ impl Node {
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(0, |d| d.as_secs()),
         );
+        let allowed =
+            Self::allowed_for(&self.config, Self::account_pledge(&self.home, &self.config));
+        self.note_room(allowed.saturating_sub(elsewhere.saturating_add(local)));
         self.store.set_write_budget(Some(WriteBudget {
-            allowed: Self::allowed_for(
-                &self.config,
-                Self::account_pledge(&self.home, &self.config),
-            ),
+            allowed,
             elsewhere,
             // The pledge is owed on the vault's disk: only when the vault
             // shares the home's disk does it come out of the room for our own.
