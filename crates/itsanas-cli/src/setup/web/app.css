@@ -293,6 +293,8 @@ nav[hidden] + main { grid-column: 1 / -1; }
 .card > h2 { margin: 0 0 4px; }
 .card > .help { margin: 0 0 8px; }
 .status-card p { margin: 0; }
+#st-usage meter { display: block; width: 100%; height: 0.8rem; margin: 2px 0 8px; }
+#st-usage .label { margin: 0; }
 .status-card p + p:not(:empty) { margin-top: 8px; }
 
 .field {

@@ -645,5 +645,12 @@
     'The other shots of this burst go to the trash of the account, where any machine restores them.': '这组连拍的其余照片将进入账户的回收站，任何机器都可以从中恢复。',
     'No burst of shots.': '没有连拍。',
     'No file of this account has the content of another.': '本账户中没有内容与另一文件相同的文件。',
+    'for {count} other accounts': '{count} 个其他账户',
+    'Space used': '已用空间',
+    'For others: {held} of {pledged} offered, for one other account': '为他人：已用 {held}，共提供 {pledged}，1 个其他账户',
+    'For others: {held} of {pledged} offered, for {count} other accounts': '为他人：已用 {held}，共提供 {pledged}，{count} 个其他账户',
+    'Your files: {used} of {allowed} this account may use': '您的文件：已用 {used}，此账户可用 {allowed}',
+    'This machine offers no space to others.': '本机未向他人提供空间。',
+    'The figures appear after the first round.': '首轮同步后显示这些数字。',
   },
 };

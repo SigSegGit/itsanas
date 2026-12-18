@@ -140,6 +140,7 @@
     $('st-status').textContent = statusWords(settings, word[0]);
     $('st-dot').className = 'dot ' + word[1];
     renderAlert(settings, status);
+    showUsage(settings.usage);
     $('pause').hidden = settings.paused;
     $('pause-for').hidden = settings.paused;
     $('resume').hidden = !settings.paused;

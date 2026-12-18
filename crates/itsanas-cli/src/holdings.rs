@@ -30,8 +30,11 @@ pub struct Holdings {
     pub pledged: u64,
     /// Whether it hosts at all (`contribute`).
     pub hosting: bool,
-    /// What its vault holds, every account together.
+    /// What its vault holds for other accounts: the pledge used. This
+    /// account's own data relayed here is not.
     pub held: u64,
+    /// How many other accounts it holds anything for.
+    pub accounts_hosted: u64,
     /// What its vault holds, account by account, most first.
     pub accounts: Vec<Hosted>,
     /// The other nodes whose promise is owed on this same disk.
@@ -97,6 +100,7 @@ impl Holdings {
             "pledged": self.pledged,
             "hosting": self.hosting,
             "held": self.held,
+            "accountsHosted": self.accounts_hosted,
             "accounts": self.accounts.iter().map(|account| json!({
                 "account": account.account,
                 "thisAccount": account.this_account,
@@ -130,17 +134,23 @@ impl Holdings {
 ///
 /// If the vault or the index cannot be read.
 pub fn holdings(node: &Node, now: u64) -> Result<Holdings, Failure> {
-    let own = node.store.owner();
-    let mut accounts = Vec::new();
-    for owner in node.vault.owners()? {
-        let bytes = node.vault.held_bytes_for(owner)?;
-        if bytes > 0 {
-            accounts.push(Hosted {
-                account: owner.short(),
-                this_account: owner == own,
-                bytes,
-            });
-        }
+    let hosted = node.hosted_accounts()?;
+    let accounts_hosted = hosted.len() as u64;
+    let mut accounts: Vec<Hosted> = hosted
+        .into_iter()
+        .map(|(owner, bytes)| Hosted {
+            account: owner.short(),
+            this_account: false,
+            bytes,
+        })
+        .collect();
+    let ours = node.vault.held_bytes_for(node.store.owner())?;
+    if ours > 0 {
+        accounts.push(Hosted {
+            account: node.store.owner().short(),
+            this_account: true,
+            bytes: ours,
+        });
     }
     accounts.sort_by(|a, b| b.bytes.cmp(&a.bytes).then(a.account.cmp(&b.account)));
 
@@ -197,7 +207,8 @@ pub fn holdings(node: &Node, now: u64) -> Result<Holdings, Failure> {
     Ok(Holdings {
         pledged: node.config.offered_bytes(),
         hosting: node.config.offered_bytes() > 0,
-        held: node.vault.held_bytes()?,
+        held: node.held_for_others()?,
+        accounts_hosted,
         accounts,
         same_disk,
         same_disk_stale,
@@ -214,8 +225,9 @@ pub fn render(view: &Holdings, now: u64) -> String {
     if view.hosting {
         let _ = writeln!(
             out,
-            "  {} held of {} pledged",
+            "  {} held for {}, of {} pledged",
             format_size(view.held),
+            crate::usage::other_accounts(view.accounts_hosted),
             format_size(view.pledged)
         );
     } else {

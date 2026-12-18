@@ -505,6 +505,12 @@ pub(crate) enum Command {
         /// Set them, rather than only saying whether they would fit.
         #[arg(long)]
         apply: bool,
+        /// Two lines for a tray icon or a script: what this machine holds
+        /// for other accounts against its pledge, and what this account keeps
+        /// against what it may. Nothing before the first round. Never asks
+        /// for a passphrase.
+        #[arg(long, conflicts_with_all = ["pledge", "keep", "apply"])]
+        brief: bool,
     },
     /// Say how much space this node offers to other people.
     Pledge {

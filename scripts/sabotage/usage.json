@@ -1,0 +1,39 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-node",
+    "-p",
+    "itsanas-cli",
+    "--all-features",
+    "--lib"
+  ],
+  "defences": {
+    "the accounts hosted leave this account out": {
+      "file": "crates/itsanas-node/src/node/usage.rs",
+      "live": "            if owner == own {\n                continue;\n            }\n",
+      "dead": "            if owner != owner {\n                continue;\n            }\n"
+    },
+    "a round writes the usage file": {
+      "file": "crates/itsanas-node/src/node/space.rs",
+      "live": "        self.note_usage(&super::Usage {",
+      "dead": "        let _ = (&super::Usage {"
+    },
+    "the pledge used is what is held for others": {
+      "file": "crates/itsanas-cli/src/holdings.rs",
+      "live": "        held: node.held_for_others()?,",
+      "dead": "        held: node.vault.held_bytes()?,"
+    },
+    "space --brief says the two lines": {
+      "file": "crates/itsanas-cli/src/usage.rs",
+      "live": "    Node::usage(home).map_or_else(String::new, |usage| {",
+      "dead": "    Node::usage(home).filter(|_| false).map_or_else(String::new, |usage| {"
+    },
+    "Settings is given the usage": {
+      "file": "crates/itsanas-cli/src/setup/web/state.rs",
+      "live": "        (\"usage\", crate::usage::json(Node::usage(home))),",
+      "dead": "        (\"usage_\", crate::usage::json(Node::usage(home))),"
+    }
+  }
+}

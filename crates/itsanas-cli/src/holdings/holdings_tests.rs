@@ -111,3 +111,40 @@ fn hosting_off_is_said() {
     let text = render(&holdings(&node, NOW).expect("view"), NOW);
     assert!(text.contains("hosting is off"), "{text}");
 }
+
+/// The pledge used is what this machine holds for other accounts: this
+/// account's own data relayed into its vault is not a debt paid to anybody,
+/// and counting it said the pledge was fuller than it is. Sabotage: `held`
+/// back to the whole vault (`vault.held_bytes()`).
+#[test]
+fn red_team_the_pledge_used_counts_other_accounts_only() {
+    let (_dir, mut node) = node();
+    node.config.contribute = true;
+    node.config.pledge_bytes = 10 << 30;
+    node.vault
+        .put_chunk(
+            node.store.owner(),
+            &ChunkId::from_bytes([2; 32]),
+            &[0u8; 1000],
+        )
+        .expect("put");
+    node.vault
+        .put_chunk(
+            UserId::from_bytes([7; 32]),
+            &ChunkId::from_bytes([1; 32]),
+            &[0u8; 3000],
+        )
+        .expect("put");
+
+    let view = holdings(&node, NOW).expect("view");
+    assert_eq!(view.held, node.held_for_others().expect("held"));
+    assert!(
+        view.held < node.vault.held_bytes().expect("vault"),
+        "this account's own chunk counted as pledge used: {}",
+        view.held
+    );
+    assert_eq!(view.accounts_hosted, 1);
+    assert_eq!(view.to_json()["accountsHosted"], 1);
+    let text = render(&view, NOW);
+    assert!(text.contains("for 1 other account,"), "{text}");
+}

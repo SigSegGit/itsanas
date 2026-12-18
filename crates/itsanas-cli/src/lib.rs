@@ -83,6 +83,7 @@ mod syncing;
 #[cfg(test)]
 mod test_fixtures;
 mod unseen;
+mod usage;
 
 // What the daemon, `setup`, the phone and the other modules reach as
 // `crate::name`, from where it now lives.
@@ -436,10 +437,15 @@ fn command(home: &Path, instance: Option<&str>, command: Command) -> Result<()> 
         Command::Email { action } => email_command(&home, action),
         command @ (Command::CopyToKey { .. } | Command::Vault { .. }) => to_a_drive(&home, command),
         Command::Scan { deep } => scan(&home, deep),
+        Command::Space { brief: true, .. } => {
+            usage::print_brief(&home);
+            Ok(())
+        }
         Command::Space {
             pledge,
             keep,
             apply,
+            ..
         } => space(&home, pledge.as_deref(), keep.as_deref(), apply),
         Command::Keep { size, order, only } => {
             keep(&home, size.as_deref(), order.as_deref(), &only)
