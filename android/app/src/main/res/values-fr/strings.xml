@@ -67,6 +67,9 @@
     <string name="left_to_send_minutes">Reste à envoyer sur une autre machine : %1$s, environ %2$d min au rythme actuel</string>
     <string name="left_to_send_hours">Reste à envoyer sur une autre machine : %1$s, environ %2$d h au rythme actuel</string>
     <string name="left_to_send_days">Reste à envoyer sur une autre machine : %1$s, environ %2$d jours au rythme actuel</string>
+    <string name="send_now">Envoyer maintenant</string>
+    <string name="transfer_channel">Envois demandés</string>
+    <string name="transfer_title">Envoi vers vos machines</string>
     <string name="files_summary">%1$d ici · %2$d absents · %3$s</string>
     <string name="files_added">%1$d fichier(s) ajouté(s)</string>
     <string name="files_sync">Synchroniser</string>

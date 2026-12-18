@@ -212,9 +212,23 @@ impl Node {
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(0, |d| d.as_secs()),
         );
-        let allowed =
-            Self::allowed_for(&self.config, Self::account_pledge(&self.home, &self.config));
-        self.note_room(allowed.saturating_sub(elsewhere.saturating_add(local)));
+        let account_pledged = Self::account_pledge(&self.home, &self.config);
+        let allowed = Self::allowed_for(&self.config, account_pledged);
+        let own_used = elsewhere.saturating_add(local);
+        self.note_room(allowed.saturating_sub(own_used));
+        // Home only, never the shared directory `publish` writes: what this
+        // account keeps and whom this machine hosts is nobody else's business.
+        self.note_usage(&super::Usage {
+            pledged: self.config.offered_bytes(),
+            held_for_others: held,
+            // Best effort: a figure only a display reads never stops the budget.
+            accounts_hosted: self
+                .hosted_accounts()
+                .map_or(0, |hosted| hosted.len() as u64),
+            own_used,
+            own_allowed: allowed,
+            account_pledged,
+        });
         self.store.set_write_budget(Some(WriteBudget {
             allowed,
             elsewhere,

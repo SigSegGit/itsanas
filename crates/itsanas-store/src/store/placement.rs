@@ -92,6 +92,11 @@ impl Store {
         self.index.short_page(after, limit)
     }
 
+    /// Since when each of `chunks` is queued. See [`Index::short_since_of`](crate::index::Index::short_since_of).
+    pub fn short_since_of(&self, chunks: &[ChunkId]) -> Result<Vec<Option<u64>>> {
+        self.index.short_since_of(chunks)
+    }
+
     /// How many chunks are queued as possibly short.
     pub fn short_count(&self) -> Result<u64> {
         self.index.short_count()

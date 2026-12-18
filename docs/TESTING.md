@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-18 — 2100 test functions across 50 binaries, 23 of them
-`#[ignore]`d, plus 2 doctests. 897 are red-team tests.**
+**Last updated: 2026-12-18 — 2115 test functions across 50 binaries, 23 of them
+`#[ignore]`d, plus 2 doctests. 909 are red-team tests.**
 
-**1984 of the 2100 tests have an entry of their own on this page** — an *entry*,
+**1999 of the 2115 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -158,7 +158,7 @@ guarantee and is not one.
 | `itsanas-wire` unit | 19 |
 | `itsanas-tls` unit | 27 |
 | `itsanas-tls` handshake (`tests/handshake.rs`) | 5 |
-| `itsanas-store` unit | 256 |
+| `itsanas-store` unit | 258 |
 | `itsanas-store` keyed chunking (`tests/keyed_chunking.rs`) | 3 |
 | `itsanas-store` integration (`tests/store/main.rs`) | 58 (1 `#[ignore]`d) |
 | `itsanas-store` packs (`tests/packs.rs`) | 3 |
@@ -166,7 +166,7 @@ guarantee and is not one.
 | `itsanas-sync` convergence (`tests/convergence/main.rs`) | 29 |
 | `itsanas-sync` deletion rules (`tests/deletion.rs`) | 11 |
 | `itsanas-sync` replay from nothing (`tests/replay.rs`) | 3 |
-| `itsanas-net` unit | 84 |
+| `itsanas-net` unit | 85 |
 | `itsanas-net` two-node (`tests/two_nodes/main.rs`) | 94 |
 | `itsanas-net` relay (`tests/relay.rs`) | 7 |
 | `itsanas-net` eviction (`tests/eviction.rs`) | 2 |
@@ -177,16 +177,16 @@ guarantee and is not one.
 | `itsanas-coordinator` unit | 4 |
 | `itsanas-coordinator` crash (`tests/crash.rs`) | 2 |
 | `itsanas-discover` unit | 52 |
-| `itsanas-policy` unit | 32 |
+| `itsanas-policy` unit | 33 |
 | `itsanas-folder` unit | 36 |
 | `itsanas-folder` integration (`tests/folder.rs`) | 30 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 8 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 528 |
+| `itsanas-cli` unit | 533 |
 | `itsanas-android` unit | 34 |
 | `itsanas-ios` unit | 23 |
 | `itsanas-drive` unit | 23 |
-| `itsanas-node` unit | 238 |
+| `itsanas-node` unit | 244 |
 | `itsanas-node` away-from-home (`tests/away_from_home.rs`) | 5 |
 | `itsanas-node` says-what-is-wrong (`tests/says_what_is_wrong.rs`) | 4 |
 | `itsanas-node` five devices (`tests/five_devices.rs`) | 4 |
@@ -222,14 +222,14 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | --- | --- | --- |
 | `wire` | peer and coordinator framing, versions, verb numbering | 12 |
 | `tls` | handshakes, session limits | 6 |
-| `identity` | keys, accounts, devices, claims, invitations, where the account's machines are | 104 |
+| `identity` | keys, accounts, devices, claims, invitations, where the account's machines are | 106 |
 | `coordinator` | directory, presences, accounting, the coordinator as an adversary | 110 |
 | `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 88 |
-| `placement-audit` | where copies go, audits, reliability, release | 58 |
+| `placement-audit` | where copies go, audits, reliability, release | 60 |
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
 | `peers-sync` | two nodes over sockets, logs and convergence | 74 |
-| `local-store` | the index, packs, folders, the virtual drive, crash | 92 |
-| `local-control` | setup, secrets, the control socket, the daemon, updates | 320 |
+| `local-store` | the index, packs, folders, the virtual drive, crash | 94 |
+| `local-control` | setup, secrets, the control socket, the daemon, updates | 326 |
 
 Every automated test in ITSaNAS is listed here with the property it establishes.
 The rule this project holds itself to: **if you cannot state in one sentence
@@ -326,7 +326,7 @@ checks had already gone wrong:
 | `check-fleet.sh` | A fleet agent that runs what a leaked key asks: 21 requests (`;`, `$(...)`, backquotes, a pipe, `..`, an option, a file the kit did not write, the test account's own home, an unknown account, a shell, an empty or 300-character request) must be refused with exit 64 and leave the folder as it was, and past `MAX_FILES` a write is refused. And a fleet run that cannot fail: each scenario of `scripts/fleet/run.sh` run once where it passes and once where it must not (a machine whose daemon runs another build, a file that never arrives, a canary readable in another account's home, a daemon ten intervals late, one machine alone). Sabotaged three ways (any file name accepted, a wait that always passes, a stale snapshot ignored): red each time. And that `fleet.yml` runs on a schedule or by hand only, every job in the `fleet` environment, and that no other workflow reads a fleet secret (sabotaged: a `pull_request` trigger, another environment: red). Where pwsh is installed, also that `scripts/fleet/agent.ps1` refuses the same 18 requests and leaves the folder as it was, and that `acceptance.ps1` and `acceptance.sh` agree: each finds the other's write by its code, the Windows kit fails a code no file has, a canary planted on Windows has the digest `run.sh` works out. Both agents refuse a second request while one holds the lock (held shared, so an agent taking a shared lock itself shows; sabotaged: the refusal removed, a share mode other than none: red). And `scripts/fleet/setup.ps1` run on a profile laid out as the laptop's (a space in its path, a home emptied by `clean`, the passphrase file, another key and an older line of this one in the keys file), twice: `agent.json` names the two nodes and the test folder, the other key is untouched, the CI key is there once behind `restrict,command=`, and that line, run by `sh -c` as sshd runs it, reaches the installed agent, which refuses `sh` and writes through the kit it copied; an RSA key or a key with a quote in it, a profile whose path holds a `%` (which cmd.exe would expand in the forced command), and a profile without a test node, are refused with the keys file unchanged (sabotaged: the keystore test, the replace of an older line, the quotes round the path, the key pattern, the path guard, the test-node check: red each time). And a SKIP nobody planned turns FAIL on its seventh night in a row (six still SKIP, a PASS between restarts the count, a row in `scripts/fleet/planned-skips` stays SKIP eight nights and names its item), and every planned skip names an item still under "Waiting on Nicolas" in HANDOVER §0 (sabotaged four ways: the FAIL dropped, the count never cleared, the plan ignored, the item check skipped: red each time). docs/FLEET-CI.md. |
 | `check-fleet-member.sh` (run by `check-fleet.sh`) | Fake-binary lifecycle tests verify that fresh startup withdraws only valid saved Fleet IDs before registration, preserves the state file when registration fails, withdraws only a newly registered ID on later initialization failure or TERM, never withdraws a restored device, and leaves unrelated account devices untouched. And that the daemon's lines the member prints to the run's log, which is public, carry no address: a fake daemon logs IPv4 and IPv6 peers, bracketed and bare, and `member.sh stop` must print `<addr>` and none of them (red before the filter in `member.sh`: the last lines printed a home's address on 2026-12-07). |
 | `check-wired.py` | A `pub fn` with no call site. Four mechanisms were designed, implemented, tested, documented and wired to nothing. |
-| `check-installers.sh` | An installer that does not parse, uses bash syntax while claiming POSIX, is missing from `install/README.md`, demands a Rust version Cargo.toml does not, writes a systemd `ReadWritePaths` without the leading dash that lets a unit start before the path exists, cannot be re-run over the coordinator binary it installed (the copy step is cut out of `coordinator.sh` and run against a file that is already its destination, and against an older one it must still replace), or cannot undo itself — every entry point is *run* with `--clean` and has to reach the uninstaller's dry run. A grep for the flag would have passed on all three ways that delegation breaks: a missing sibling, a case arm that shifts and falls through, and a script that never had the arm at all. Two instances are provisioned with `provision.sh --instance` in a throwaway HOME (a stub `itsanas`, a `systemctl` that only logs), `b` is cleaned with `--purge-account`, and `a`'s home, passphrase file, enablement and the shared unit template must survive while nothing stops or disables `itsanas@a` (HANDOVER §8 0i; sabotaged by globbing `*.environment` and by disabling `itsanas@*`, red both times). The tray's logon shortcut (§8 0f): the shortcut's name and arguments are read out of `provision.ps1` as written and evaluated for two instances and the default node -- each must run the installed script through `conhost --headless` with its own `-Instance`, under a name of its own -- then `clean.ps1 -Instance zz-check-b -Yes` runs against a throwaway Startup folder holding all three and must remove b's alone (sabotaged by dropping `-Instance`, by globbing `ITSaNAS tray*.lnk` in the clean, and by one name for every node; red all three times). The PATH line (§8 3e): the `path-line` block must be identical in `linux.sh` and `macos.sh`, and is run in a throwaway HOME under zsh -- two installs leave one marked line in `~/.zprofile` without gluing it onto a last line that has no newline, `clean.sh --yes` removes that line and leaves the person's untouched, and a Debian `~/.profile` that already puts `$HOME/.local/bin` on the PATH gets no second entry (sabotaged by dropping the duplicate check, by a clean that keeps the line, by dropping the Debian check, and by editing one copy of the block; red all four times). Red-team pass on the release batch: `tray-autostart.sh` refuses an `ITSANAS_BIN` holding a newline or `%` and writes no `.desktop` entry (sabotaged by dropping the pattern: red); `get.ps1` puts the old `itsanas.exe` back when the new one cannot be renamed in (a mocked `Rename-Item` throws; sabotaged by dropping the restore: red), and on Windows adds to the user PATH in a throwaway HKCU key keeping `%USERPROFILE%` and REG_EXPAND_SZ (sabotaged by writing it expanded as REG_SZ: red); `sign-release.sh`, against a fake `gh` and the checkout's `itsanas-release`, reaches the signing question for an untouched draft and stops before it, with nothing uploaded or published, for a draft with a binary byte changed or a manifest version that is not the tag's (sabotaged by skipping `check`: red). The signing question (hand test, 2026-10-22: twice an empty answer, a keypress made during `release.ps1`'s wait or after a previous run's `pause`, stopped the release): `sign-release.sh`'s `confirm()` runs with its terminal swapped for a file and must ask again on an empty line, saying "type y to sign and publish, n to stop", three times at most (empty, empty, y signs; three empty lines stop; n stops at once); `sign-release.ps1`'s `Confirm-Yes` must call `FlushInputBuffer()` before its first `Read-Host`, and where `pwsh` is (the CI runner) runs with `Read-Host` and `Write-Host` stood in for, to the same four cases. Sabotaged by hand (the sh empty-line arm removed; the PowerShell flush removed): red both times. And every `scripts/*.ps1` and `scripts/fleet/*.ps1` parses, and what the night run executes with `powershell.exe` 5.1 (`acceptance.ps1`, `scripts/fleet/*.ps1`) is ASCII or carries a BOM, since 5.1 reads a file without one as the ANSI code page (sabotaged: a non-ASCII comment in `agent.ps1`: red). The Mac's menu-bar item and application (hand report, 2026-12-07: a Mac showed no ITSaNAS anywhere): `tray-autostart.sh install` bootstraps the menu-bar item at once against a `launchctl` that logs, writes `ITSaNAS.app` and `ITSaNAS-b.app`, and opening `ITSaNAS-b.app` kickstarts its item and runs `itsanas --instance b settings`; red team: an `ITSANAS_BIN` holding a `'` (`macos.sh --prefix "Nico's apps"`) still gives a launcher that runs it; `clean.sh --instance b` removes `ITSaNAS-b.app` alone and `clean.sh --yes` the rest; red team: a `~/Applications/ITSaNAS.app` that is the person's survives install and clean. Sabotaged by hand (no bootstrap; no kickstart; every bundle taken for ours; a quote left unescaped; the clean removing a bundle with `rm -f`): red all five times. The three trays draw the same menu for `isolated` and `unwritable` too: `isolated 30 25200` is orange, says "not synced with any machine for 7 h" and what to check, and notifies once, not again while it lasts; `unwritable 30` is orange and points at `itsanas status` (sabotaged: the macOS tray without the case; the Linux one notifying at every poll: red both times). |
+| `check-installers.sh` | An installer that does not parse, uses bash syntax while claiming POSIX, is missing from `install/README.md`, demands a Rust version Cargo.toml does not, writes a systemd `ReadWritePaths` without the leading dash that lets a unit start before the path exists, cannot be re-run over the coordinator binary it installed (the copy step is cut out of `coordinator.sh` and run against a file that is already its destination, and against an older one it must still replace), or cannot undo itself — every entry point is *run* with `--clean` and has to reach the uninstaller's dry run. A grep for the flag would have passed on all three ways that delegation breaks: a missing sibling, a case arm that shifts and falls through, and a script that never had the arm at all. Two instances are provisioned with `provision.sh --instance` in a throwaway HOME (a stub `itsanas`, a `systemctl` that only logs), `b` is cleaned with `--purge-account`, and `a`'s home, passphrase file, enablement and the shared unit template must survive while nothing stops or disables `itsanas@a` (HANDOVER §8 0i; sabotaged by globbing `*.environment` and by disabling `itsanas@*`, red both times). The tray's logon shortcut (§8 0f): the shortcut's name and arguments are read out of `provision.ps1` as written and evaluated for two instances and the default node -- each must run the installed script through `conhost --headless` with its own `-Instance`, under a name of its own -- then `clean.ps1 -Instance zz-check-b -Yes` runs against a throwaway Startup folder holding all three and must remove b's alone (sabotaged by dropping `-Instance`, by globbing `ITSaNAS tray*.lnk` in the clean, and by one name for every node; red all three times). The PATH line (§8 3e): the `path-line` block must be identical in `linux.sh` and `macos.sh`, and is run in a throwaway HOME under zsh -- two installs leave one marked line in `~/.zprofile` without gluing it onto a last line that has no newline, `clean.sh --yes` removes that line and leaves the person's untouched, and a Debian `~/.profile` that already puts `$HOME/.local/bin` on the PATH gets no second entry (sabotaged by dropping the duplicate check, by a clean that keeps the line, by dropping the Debian check, and by editing one copy of the block; red all four times). Red-team pass on the release batch: `tray-autostart.sh` refuses an `ITSANAS_BIN` holding a newline or `%` and writes no `.desktop` entry (sabotaged by dropping the pattern: red); `get.ps1` puts the old `itsanas.exe` back when the new one cannot be renamed in (a mocked `Rename-Item` throws; sabotaged by dropping the restore: red), and on Windows adds to the user PATH in a throwaway HKCU key keeping `%USERPROFILE%` and REG_EXPAND_SZ (sabotaged by writing it expanded as REG_SZ: red); `sign-release.sh`, against a fake `gh` and the checkout's `itsanas-release`, reaches the signing question for an untouched draft and stops before it, with nothing uploaded or published, for a draft with a binary byte changed or a manifest version that is not the tag's (sabotaged by skipping `check`: red). The signing question (hand test, 2026-10-22: twice an empty answer, a keypress made during `release.ps1`'s wait or after a previous run's `pause`, stopped the release): `sign-release.sh`'s `confirm()` runs with its terminal swapped for a file and must ask again on an empty line, saying "type y to sign and publish, n to stop", three times at most (empty, empty, y signs; three empty lines stop; n stops at once); `sign-release.ps1`'s `Confirm-Yes` must call `FlushInputBuffer()` before its first `Read-Host`, and where `pwsh` is (the CI runner) runs with `Read-Host` and `Write-Host` stood in for, to the same four cases. Sabotaged by hand (the sh empty-line arm removed; the PowerShell flush removed): red both times. And every `scripts/*.ps1` and `scripts/fleet/*.ps1` parses, and what the night run executes with `powershell.exe` 5.1 (`acceptance.ps1`, `scripts/fleet/*.ps1`) is ASCII or carries a BOM, since 5.1 reads a file without one as the ANSI code page (sabotaged: a non-ASCII comment in `agent.ps1`: red). The Mac's menu-bar item and application (hand report, 2026-12-07: a Mac showed no ITSaNAS anywhere): `tray-autostart.sh install` bootstraps the menu-bar item at once against a `launchctl` that logs, writes `ITSaNAS.app` and `ITSaNAS-b.app`, and opening `ITSaNAS-b.app` kickstarts its item and runs `itsanas --instance b settings`; red team: an `ITSANAS_BIN` holding a `'` (`macos.sh --prefix "Nico's apps"`) still gives a launcher that runs it; `clean.sh --instance b` removes `ITSaNAS-b.app` alone and `clean.sh --yes` the rest; red team: a `~/Applications/ITSaNAS.app` that is the person's survives install and clean. Sabotaged by hand (no bootstrap; no kickstart; every bundle taken for ours; a quote left unescaped; the clean removing a bundle with `rm -f`): red all five times. The three trays draw the same menu for `isolated` and `unwritable` too: `isolated 30 25200` is orange, says "not synced with any machine for 7 h" and what to check, and notifies once, not again while it lasts; `unwritable 30` is orange and points at `itsanas status` (sabotaged: the macOS tray without the case; the Linux one notifying at every poll: red both times). The space lines: what `itsanas space --brief` says (two lines, one, or none) is drawn as status entries right under the state, the same on the three trays (sabotaged: the Windows tray without the lines: red). |
 
 The workflow also runs **daily on a schedule, in full**, so a newly published
 advisory against a dependency -- or a new rustc, or a new runner image --
@@ -479,7 +479,7 @@ These protect the test data itself. See [TEST-USERS.md](TEST-USERS.md).
 
 ---
 
-# `itsanas-store` — unit tests (214, plus the 42 vault tests below)
+# `itsanas-store` — unit tests (216, plus the 42 vault tests below)
 
 | **`red_team_what_the_store_writes_to_disk_keeps_its_bytes`** | One sample of each type the store writes to its index, its segments and its protected list (`FileEntry`, `Tombstone`, `LogEntry`, `SegmentEnvelope`, `SegmentBody`, `LocalState`, `Reliability`, `Uptime`, the protected map), folded and pinned one row per type and format (`disk_bytes.rs`, §8 17): a format that moves without a reader for the old one is a node that cannot open what it wrote. Sabotaged (two fields of `Reliability` swapped): red. |
 | **`red_team_a_holder_silent_past_the_window_stops_counting_as_a_copy`** | The ledger was optimistic in the one direction that loses data. Repair drained `under_replicated`, which counted **every holder record whatever its age** — so a machine that died six months ago still counted as one of your three copies and repair never fired. The only thing that withdraws those records is a *failed audit*, which needs that machine to answer; a dead one never does. The account believed it had three copies, had one, and nothing said otherwise. |
@@ -771,6 +771,13 @@ with `scripts/sabotage.py`: each defence below turned its test red.
 | `messaging_screenshots_and_downloads_are_told_from_the_camera_by_their_path` | WhatsApp, Telegram and Signal folders are forwarded media, a `Screenshots` folder or a `Screenshot` name a screenshot, `Download(s)` a download, case ignored; the camera's folder and a file merely named after an application are none. Sabotaged (the messaging row dropped): red. |
 | `the_totals_count_each_origin_and_leave_out_the_owners_own` | One total per origin that has files, in a fixed order, the camera's photos counted in none. Sabotaged (the filter inverted): red. |
 
+
+## `bursts` — shots a second apart, the largest kept (2)
+
+| Test | What it proves |
+|---|---|
+| **`red_team_shots_a_second_apart_are_one_burst_the_largest_kept`** | Four shots of one folder within two seconds are one burst, the largest first; a photo five seconds later, the same second in another folder and a film are not in it. Sabotaged (`batch-2.json`): red. |
+| **`red_team_two_shots_and_a_copied_folder_are_not_bursts`** | Two photos are a photo taken again, and a hundred sharing one second are a folder copied at once: neither is offered. Sabotaged (`batch-2.json`): red. |
 ## `trash` — the record every delete on a machine goes through (4)
 
 | Test | What it proves |
@@ -1024,7 +1031,7 @@ about reading.
 | **`red_team_a_rebuild_in_batches_agrees_with_the_disk_across_every_boundary`** | The rebuild after an unclean exit streams the index in batches instead of one map; stale rows must be removed in every batch, not only the first, and the total must agree with the disk across each batch boundary. Sabotaged by stopping stale removal after the first batch. |
 | `the_disk_check_keeps_every_row_whose_blob_is_there` | A healthy disk loses nothing to the check: every row examined, none removed, the summary unchanged. |
 
-# `itsanas-net` — unit tests (84)
+# `itsanas-net` — unit tests (85)
 
 ## `protocol` — storage challenges and the version gates (4)
 
@@ -1143,11 +1150,12 @@ about reading.
 | `a_missing_answer_comes_back_without_repeats` | A `Missing` answer that names an asked chunk twice, to a batch that names it twice, comes back from `missing_chunks` with that chunk once. |
 | **`red_team_a_want_hosted_answer_longer_than_asked_is_refused`** | `PeerClient::want_hosted(32)` returns `UnexpectedResponse` when the peer answers with 33 chunk ids. |
 
-## `placed` — which records a session reads (1)
+## `placed` — which records a session reads, and which queued chunks go first (2)
 
 | Test | What it proves |
 | --- | --- |
 | **`red_team_a_hosts_records_are_read_from_a_random_start_and_all_reached`** | Release and the released-chunk refresh read one page of a host's records per session; from a fixed start a host holding more than a page would only ever have its first page released or refreshed. The page starts at random and every record is reached. Sabotaged by starting `holdings_from_random` at `None`. |
+| **`red_team_a_long_queue_sends_the_newest_file_whole_first`** | A computer placing by measure read its short queue from a random point: a library sent over weeks had hardly a file whole on any host. With a queue longer than a page, half the page is the queued chunks of the files first in sending order: the newest file is in it whole, at every read, never a chunk twice. Sabotaged (`batch-2.json`): red. |
 
 Authentication is not tested here. It lives one layer down, in `itsanas-tls`,
 and is catalogued with that crate.
@@ -1242,6 +1250,7 @@ Real stores, real chunking, real sealing, real signatures, real TCP.
 | **`red_team_switching_off_keeps_answering_for_what_it_holds`** | Switched off while holding other members' copies, a machine goes on answering for them. |
 | `a_phone_on_battery_takes_in_and_its_reserve_only_answers` | The three modes: charging or on battery above the reserve, on a free connection, a phone takes in; in its reserve (`RESERVE_PERCENT`, 20%) it answers only. |
 | `the_floor_decides_low_the_reserve_follows_and_charging_never_is` | The owner's battery floor decides `Low`, the reserve above it up to 20%; charging never is. |
+| **`red_team_a_battery_wavering_at_the_reserve_edge_keeps_its_state`** | Red team of 2026-12-09: a reading wavering 20/21 % stopped and restarted the hosting loop at every tick. The state holds until the reading is `POWER_HYSTERESIS` points past the edge it crossed; going down and plugging in or out are at once. Sabotaged (`batch-2.json`): red. |
 | **`red_team_a_file_only_listed_here_can_be_deleted_from_the_account`** | A phone that holds only the listing deletes a file: it stops being listed, and the deletion reaches the machine that holds it. |
 | **`red_team_a_delete_of_a_listed_file_loses_to_an_edit_it_did_not_see`** | An edit the phone had not seen survives its deletion on the laptop, and is listed on the phone again. |
 | `deleting_what_the_account_does_not_have_deletes_nothing` | A path nobody has gets no tombstone. |
@@ -1473,7 +1482,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 
 ---
 
-# `itsanas-cli` — unit tests (528)
+# `itsanas-cli` — unit tests (533)
 
 ## `email` — the `itsanas email` command (1)
 
@@ -1749,6 +1758,7 @@ and 375 px (no horizontal scroll), which CI does not run.
 | **`red_team_a_mistyped_passphrase_shows_no_words_asks_no_new_one_and_stores_nothing`** | Settings' Show my 24 words and Change my passphrase on a mistyped passphrase: no window shows the words, no new passphrase is asked, the copy the service reads is not replaced and the keystore is not re-sealed. Sabotaged (no proof of the current passphrase before the new one is asked): red. |
 | **`red_team_the_page_withdraws_a_listed_full_id_and_never_this_machine_nor_a_stray_one`** | Settings' device list against a real coordinator, an account of two machines and another account's: an abbreviated id, this machine and another account's device are each refused and stay live; the listed full id of the other machine is withdrawn. Sabotaged (the `known` check dropped): red. |
 | `the_page_lists_the_duplicates_with_the_space_they_take` | `/api/duplicates` answers on the Settings page with the account's exact duplicates and the space removing the copies frees; the button's `POST` puts the copies in the account's trash and answers the list as it then stands, and without the stamp of the list shown it is refused. Sabotaged (the route dropped): red. |
+| **`red_team_settings_shows_pledge_used_and_own_used_while_the_daemon_holds_the_store`** | `/api/state` gives `settings.usage` while the node holds the store: what this machine holds for other accounts, for how many, its pledge and what the account may keep; the page has the "Space used" card and the script draws it. Sabotage: the `usage` field dropped (`scripts/sabotage/usage.json`). |
 | **`red_team_the_page_shows_who_holds_what_with_short_ids`** | `/api/holdings` answers on the Settings page with what this machine holds per account, its pledge and the machines holding the account, by short id only; the page has the section. Sabotaged (the route dropped): red. |
 | **`red_team_removing_the_account_through_the_page_needs_its_name_where_pieces_are_only_here`** | A phone's page over a held node and a real coordinator, with a file only this node has: the check reports the pieces as only here; no name, a truncated name and another name are each refused with the home, the slot and the shell untouched; the right name erases the home, frees the device's place and tells the shell. Sabotaged (the name is not required): red. |
 | **`red_team_deleting_the_account_through_the_page_takes_its_own_name_typed`** | `/api/delete` with no name, a truncated one or another account's: refused, the home stays and the shell is told nothing; the account's own name deletes it, erases the home and tells the shell. Sabotaged (the typed name not compared): red. |
@@ -2074,7 +2084,7 @@ MVP.md test L: the snapshot's first line carries `copies HAVE of WANT [since T]`
 | **`red_team_a_phone_dials_a_parked_machine_through_its_relay`** | A machine of the account the coordinator lists at `relay:<relay>@<address>` is among a phone's targets, pinned, in the form the relayed dial takes; the phone's own list dropped it, so away from home a phone reached no parked machine. Sabotaged (`relay:` dropped): red. |
 | **`red_team_a_round_tells_the_accounts_machine_where_the_phone_is`** | One round of a phone with a computer of its account, on the connection opened for it: the computer knows where the phone is. A peer that speaks protocol 13 is not asked, and its round goes on. Sabotaged (the exchange dropped; the version not looked at): red. |
 
-## `duplicates` — `itsanas duplicates`: the account's exact duplicates (6)
+## `duplicates` — `itsanas duplicates`: the account's exact duplicates and its bursts (7)
 
 `src/duplicates.rs`. Read from the account's log; the copies removed go to the account's trash.
 Plan: `scripts/sabotage/sort-and-send-once.json`.
@@ -2083,6 +2093,7 @@ Plan: `scripts/sabotage/sort-and-send-once.json`.
 |---|---|
 | `a_file_put_twice_under_two_names_is_listed_once_with_what_it_frees` | Two files of one content written under two paths are one group in the JSON (`freed` is one copy) and in the text; a file held once is not listed. |
 | **`red_team_one_click_removes_the_copies_of_photos_and_keeps_one_of_each`** | Of a photo under three names two go to the trash, the one kept does not, a licence two projects hold stays in both, and what went is listed no more. Sabotaged (every file taken for a photo): red. |
+| **`red_team_a_burst_removed_keeps_its_largest_shot_and_nothing_else`** | Three shots of one folder a second apart are listed as a burst, the largest to keep; listing removes nothing, a stale list removes nothing, and the burst's button puts the two others in the account's trash. Sabotaged (`batch-2.json`): red. |
 | **`red_team_a_file_in_the_trash_is_never_the_one_kept`** | The oldest file of a pair is in the trash already: its copy is no copy any more and stays. Sabotaged (the trash's files listed too): red. |
 | **`red_team_nothing_leaves_that_the_list_did_not_show`** | A file added after the list was shown: the removal is refused and nothing goes; with the list as it is now, it goes. Sabotaged (any stamp taken): red. |
 | **`red_team_the_file_kept_holds_its_content_before_its_copy_goes`** | A phone that holds a photo under the copy's name alone keeps it under the name that stays before the copy goes to the trash. Sabotaged (the check skipped): red. |
@@ -2097,6 +2108,16 @@ Plan: `scripts/sabotage/sort-and-send-once.json`.
 | **`red_team_another_account_is_named_by_its_short_id_only`** | An account this machine hosts is named by its short id in the text and the JSON, never its full id: the output is pasted into messages. Sabotaged (the full id): red. |
 | **`red_team_each_holder_is_listed_with_its_share_and_its_pledge`** | This machine comes first; each other machine holding the account's chunks is listed with its count, whether it counts, whether it is of this account, and the pledge the coordinator last listed for it. Sabotaged (the listed pledge dropped; every holder called the account's own): red. |
 | `hosting_off_is_said` | A machine that hosts nobody says "hosting is off" and what it still holds, rather than a figure held of 0 pledged. |
+| **`red_team_the_pledge_used_counts_other_accounts_only`** | The figure "held of pledged" is what the vault holds for other accounts: 1000 bytes of this account's own relayed chunks are not pledge used, and the text and the JSON say for how many other accounts (`accountsHosted`). Sabotage: `held` back to the whole vault (`scripts/sabotage/usage.json`). |
+
+## `usage` — `itsanas space --brief`: the two space lines of the trays, and the Settings field (2)
+
+`src/usage.rs`. Read from the home's `usage.state`: no store, no passphrase.
+
+| Test | What it proves |
+|---|---|
+| **`red_team_the_brief_lines_read_back_and_say_nothing_without_a_file`** | Nothing before a round; after one, exactly two lines, "Hosting ... for 0 other accounts, of ... offered" and "Your files: ...", read while the node holds the store. Sabotage: `brief_text` says nothing (`scripts/sabotage/usage.json`). |
+| `a_machine_offering_nothing_says_so_not_zero_percent` | A machine that offers nothing says "Offering no space to others"; one account is "1 other account"; the account's share is a percentage; the JSON is `null` before a round. |
 
 ## `locating` — the `itsanas locate` command (3)
 
@@ -2468,7 +2489,7 @@ output of `install/provision.sh`, which pipes `status` into `head` itself.
 | `the_list_marks_this_phone_among_the_account_s_devices` | The devices screen's list: both devices of the account, this phone marked once, `complete` true when enrolled. |
 | **`red_team_the_phone_s_setters_keep_the_split`** | `set_pledge` and `set_keep`, the bodies of `setPledge` and `setKeep`, refuse a pledge under what keep needs and a keep the pledge does not earn, and leave the node file and the node in memory (a process-wide mutex, saved by the next setter) as they were; with no keep, both go through. Reaches the two functions, **not the JNI shims** that lock the node and call them -- those are covered only by reading. Sabotaged five ways (either call dropped; either call moved below its assignments; `check_split` always `Ok`): red. |
 
-# `itsanas-policy` — when to sync, and how much (32)
+# `itsanas-policy` — when to sync, and how much (33)
 
 `src/lib.rs`. A decision table with an argument attached to every row, and no
 dependency on anything — so the phone, the Mac shell and `itsanas daemon` reach
@@ -2518,7 +2539,7 @@ swapping the same two files back and forth.
 | `smallest_first_keeps_the_most_files_and_oldest_first_keeps_the_archive` | Same account, same budget, three orders, three different answers — which is the point. A device that ignored the setting would give the same answer to all three. |
 | `an_empty_choice_asks_for_nothing` | No work invented from an empty listing. |
 
-# `itsanas-node` — a node on disk (263)
+# `itsanas-node` — a node on disk (269)
 
 `src/`. Keystore, configuration, and the one sync round that honours what a
 device was told to keep. It lived inside the command-line binary until the
@@ -2668,7 +2689,7 @@ here reads a peer's clock or trusts the coordinator's order.
 | **`red_team_the_upgrade_does_not_reopen_the_downgrade`** | The book went from version 1 to 2 (claims). A version-1 file read as empty would forget that the coordinator signs, and the first round after the upgrade would accept an unsigned list. It is read as version 2 with no claims. Sabotaged by not recognising version 1. |
 | **`a_damaged_address_book_is_an_empty_one_not_a_failed_start`** | Three bytes of garbage load as an empty book with a warning, and a missing file (a first start) as an empty book with none. The book is a cache the coordinator refills; it never stops a daemon. |
 
-## `dialling` — which address of which device a round dials, in what order (8)
+## `dialling` — which address of which device a round dials, in what order (10)
 
 `src/contact/dialling.rs`.
 
@@ -2680,6 +2701,8 @@ here reads a peer's clock or trusts the coordinator's order.
 | **`red_team_a_machine_that_stays_off_is_dialled_about_fifty_times_a_day_not_288`** | Fleet run 40478381966: the runner dialled the laptop's `test` node, shut at home, at every 30 s round -- 31 connect timeouts of 5 s and 31 refusals from the relay it had once parked on, in twenty minutes; 288 a day at the default round for every machine of the account that is off. A device that answered nowhere waits `QUIET_AFTER_MISS` (1 min), doubled at each miss, up to `QUIET_AT_MOST` (30 min) before `Contact::dialable` offers it again: at most 60 dials in a day at 30 s or 5 min rounds, and never more than 30 min plus a round between two, so every hour of its ring is still tried. Sabotaged (no wait; no cap): red. |
 | **`red_team_a_machine_back_on_is_dialled_at_once`** | The way out of that wait: after an hour off, the laptop is offered at the next round when discovery hears it here, when the round reached it elsewhere (`round_reached`), when it answered at its address (`worked`), or when the coordinator lists an address the book did not hold; a read repeating the same address is no news and keeps the wait. Sabotaged (each of the four doors removed in turn): red each time. |
 | **`red_team_a_machine_listed_at_more_addresses_than_the_book_keeps_still_waits`** | The Pi of 2026-12-17: a laptop off for days, listed at five addresses when the book keeps four, was dialled at all of them every round. An address pushed out as soon as it is added is no news now, and the wait doubles as for one address. Sabotaged (`fleet-logs.json`): red. |
+| **`red_team_a_phone_that_listens_only_in_its_rounds_is_seldom_dialled_out_of_them`** | The fleet of 2026-12-18: a phone listens only in its rounds; each answer forgot its misses and each beacon stayed fresh three minutes, so the Pi dialled it, refused, three or four times after every round (40 in ten of them). An answer takes one step off the wait, and only a beacon heard after a miss ends it: 23. Sabotaged (`batch-2.json`, both halves): red. |
+| **`red_team_a_miss_after_an_answer_waits_and_steady_answers_earn_the_wait_back`** | Red team of 2026-12-18: the first miss after an answer was counted in the round it was in, so it waited not at all; and the steps an answer kept were kept through weeks of answers, so one bad day later meant half an hour undialled. The first miss waits as the steps say, and each hour of answers earns one step back. Sabotaged (`batch-2.json`, both halves): red. |
 | `a_machine_that_fails_at_three_addresses_in_one_round_missed_once` | A round's failures at a LAN address, a public one and a relay are one miss, not three: counted per address, the first wait was four minutes instead of one. Sabotaged (counted per address): red. |
 | **`red_team_a_machine_toggling_every_round_cannot_hold_the_wait_at_two_minutes`** | Red team, 2026-10-23: both fall-backs are somebody else's word, and a machine answering one round in two while the coordinator lists a new port beside it at every read held the wait at two minutes: 719 reads in a day at a round every 30 s. `RESET_FLOOR` allows one fall-back per ten minutes, so at most three reads per ten minutes (the fall-back's, two and six minutes after it): N = 432 a day at 30 s rounds, and the 288 rounds of a day at five minutes. Measured: 312 and 143. Sabotaged (floor at zero): red. |
 
@@ -2769,6 +2792,17 @@ here reads a peer's clock or trusts the coordinator's order.
 | **`red_team_a_machine_that_lends_nothing_writes_by_what_the_account_lends`** | The rule this step first shipped, caught by Rodin before it merged: the bound read *this machine's* pledge. A laptop pledging nothing -- the default -- in an account whose Pi lends 700 GB must be held to the 300 GB the account earns, on opening and again after the refresh every writer calls; it was being held to the joining allowance for the whole account. Sabotaged on both. |
 | **`red_team_a_pledge_under_what_keep_needs_is_refused`** | `Node::check_split`, the one rule `keep`, `pledge`, `space --apply` and the phone's setters ask: a 1 MiB pledge for a 20 GiB keep is refused, naming the pledge that earns it (which is then accepted) and the command `itsanas space --pledge 47G --keep 20G --apply`; a keep inside the joining allowance, or no keep, needs no pledge; a stricter 20/80 split in the node's config refuses what 30/70 allows. Sabotaged (`check_split` always `Ok`; `allowed_for` reading `Split::DEFAULT`): red. |
 
+
+## `usage` — what this machine holds for others and what its account keeps, read without the store (4)
+
+`src/node/usage.rs`. Written to the home's `usage.state` by `bound_writes`, never to the shared pledges directory.
+
+| Test | What it proves |
+| --- | --- |
+| **`red_team_usage_counts_other_accounts_only_and_how_many`** | A vault holding 1000 bytes of this account's own chunks and data of two other accounts: the pledge used is `held_for_others` and the accounts hosted are 2, this account never among them, the larger first. Sabotage: count the own owner (`scripts/sabotage/usage.json`). |
+| **`red_team_usage_is_read_without_the_store`** | Nothing before a round; after `bound_writes`, `Node::usage(home)` reads the figures while the node holds the store, as a tray does while the daemon runs: what the account keeps and the allowance its pledges earn. Sabotage: `bound_writes` without `note_usage` (`scripts/sabotage/usage.json`). |
+| `usage_file_is_not_rewritten_when_unchanged` | A second round with the same figures leaves the file as it was: an idle node writes nothing. |
+| `a_partial_usage_file_reads_as_unknown` | A file missing one of the six figures reads as unknown, not as zeros; a full one reads back as written. |
 ## `vault` — where its vault lives, and only this node's (2)
 
 `src/node/vault.rs`.
@@ -3008,7 +3042,7 @@ Asking a machine where it is, now (`places/asks.rs`, tests in
 contract is with another language. What every shell shares (the account, the
 devices, the limits, the machines to dial) moved to the `itsanas-cli` unit tests
 below, which run against a real coordinator in-process (`itsanas-cli`'s `testing`
-module; `itsanas-coord`, `hostile` for `bound_devices`). **The Kotlin is tested only by the end-to-end protocol** (`scripts/android-e2e.sh`, the `e2e` job of `.github/workflows/android.yml`, `android/app/src/androidTest`): the page and the native screens driven on an emulator against a local coordinator. On the last run of that job, `WelcomeTest` and `NameTest` (Welcome, the account question, the username check: refused, free, unreachable) were green; the Compose-driven classes (`PassphraseTest`, `WordsTest`, `JoinedTest`, `FilesTest`, `SessionTest`, `SettingsTest`, `LogoutTest`, `ForgotTest`) had not yet been seen green (the words screen was reached; the tap on "I have them" landed off screen, fixed since). `WordsTest.the_words_survive_a_rotation_and_a_night_mode_change` is `@Ignore`d: the words on screen differed from the engine's after a rotation, unexplained. `WorkerTest` is the app closed: left with Home, a pass runs under a job and neither a notification nor a service in front is there; a photo added to the phone’s library sends the chosen folder by itself, the job started by the system; an account the system closed is opened again, one the person closed is not; a passphrase that opens nothing is tried once. `PaceTest` holds the decisions as functions: how long a pass hosts, whether another follows, what counts as silence. An emulator has neither a maker’s battery screens nor a night: those are read on a phone (HANDOVER §8 29). What is tested here is deliberately
+module; `itsanas-coord`, `hostile` for `bound_devices`). **The Kotlin is tested only by the end-to-end protocol** (`scripts/android-e2e.sh`, the `e2e` job of `.github/workflows/android.yml`, `android/app/src/androidTest`): the page and the native screens driven on an emulator against a local coordinator. On the last run of that job, `WelcomeTest` and `NameTest` (Welcome, the account question, the username check: refused, free, unreachable) were green; the Compose-driven classes (`PassphraseTest`, `WordsTest`, `JoinedTest`, `FilesTest`, `SessionTest`, `SettingsTest`, `LogoutTest`, `ForgotTest`) had not yet been seen green (the words screen was reached; the tap on "I have them" landed off screen, fixed since). `WordsTest.the_words_survive_a_rotation_and_a_night_mode_change` is `@Ignore`d: the words on screen differed from the engine's after a rotation, unexplained. `WorkerTest` is the app closed: left with Home, a pass runs under a job and neither a notification nor a service in front is there; a photo added to the phone’s library sends the chosen folder by itself, the job started by the system; an account the system closed is opened again, one the person closed is not; a passphrase that opens nothing is tried once; the pass asked on leaving is expedited (Android 12+, `WorkerTest.the_app_left_asks_an_expedited_pass`), and a delayed photo pass never is, which WorkManager would refuse (`WorkerTest.red_team_a_delayed_photo_pass_is_never_expedited`). `SendNowJobTest` (Android 14+) is "Send now": `SendNowJobTest.red_team_send_now_runs_a_user_initiated_job_whose_notification_ends_with_it`, `SendNowJobTest.red_team_a_backup_job_the_person_stops_leaves_the_rest_owed_and_is_not_rescheduled` (stop reason 13, the user's) and `SendNowJobTest.red_team_a_backup_job_and_a_pass_never_run_a_round_at_once` (the pass is `busy`). `UpkeepTest` reads the rows Android says itself: `UpkeepTest.a_phone_that_restricts_the_app_s_battery_says_so_in_upkeep` (AppOps `RUN_ANY_IN_BACKGROUND`) and `UpkeepTest.a_rare_standby_bucket_is_said_in_upkeep` (`am set-standby-bucket`). Their sabotages are `scripts/sabotage/send-now.json`; `android-e2e.sh` prints each failed scenario as cargo does, for `sabotage.py`. `PaceTest` holds the decisions as functions: how long a pass hosts, whether another follows, what counts as silence. An emulator has neither a maker’s battery screens nor a night: those are read on a phone (HANDOVER §8 29). What is tested here is deliberately
 thin: the behaviour underneath belongs to the crates that own it, and repeating
 it through a JNI call would test the same thing twice. What cannot be tested
 anywhere else is the *shape* — field names Kotlin parses by string, and a

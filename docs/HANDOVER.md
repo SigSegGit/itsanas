@@ -577,6 +577,11 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
 7. 🟨 **Availability-aware placement** (built 2026-10-19; text archived 2026-12-09). Left: (a) a week
    of `measured` on the fleet (row P) before it becomes the default in `config.rs`.
 
+30. 🟨 **Pledge used beside own space used, on every platform** (Nicolas, 2026-12-18). Built per
+    machine (`usage.state`, `itsanas space --brief`, the three trays, Settings "Space used").
+    **Left:** account-wide totals (one sealed row per device in `places/names.rs`, red team
+    first, exchanged while location is off); real phones and the iPhone have not seen the card.
+
 29. 🟨 **The phone runs in the background, with no notification** (Nicolas, 2026-12-10). Built
     2026-12-14 on `feat/phone-background`: DESIGN, "A phone with its app closed"; `WorkerTest` and
     `PaceTest` on the emulator. Every release APK is checked against the published key
@@ -586,6 +591,12 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
     row opens the right screen, a WhatsApp `.crypt14` wakes it. A first bulk upload with no
     notification is to be timed. Nicolas to decide: a second copy of the passphrase the background
     can read, for an account locked by fingerprint (today Settings says nothing is sent once closed).
+    Added on `feat/batch-2`: "Send now" beside what is left (a user-initiated transfer job, Android
+    14+, `SendNowJobTest`), expedited `now` and undelayed `photo` passes (`WorkerTest`), Upkeep rows
+    "restricted" and "bucket" (`UpkeepTest`); emulator runs and `scripts/sabotage/send-now.json`
+    left to run. On the Samsung: how the job's notification shows, whether Task Manager stops it,
+    a first backup timed under it with the screen off. A charging host (`specialUse` foreground
+    service) is deferred to Nicolas: it brings back a lasting notification.
 
 28. ⬜ **Hosts that say where they are, or that do not** (Nicolas, 2026-12-09, for later). An
     account sends only to hosts that give a coarse place (country or region, declared beside the
@@ -625,7 +636,7 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
     removed in one click, into the account's trash (part B), and a photo sent no longer kept sealed on
     the phone once two machines proved they hold it (part A, first half). 2026-12-17:
     sixteen chunks on the way at once, whole files and the last photos first (part D), the phone's folders
-    offered with their size (part C). **Left:** the measure on a real phone (part 0), bursts, the rest of A
+    offered with their size (part C). 2026-12-18: bursts listed with their gain, removed one at a time (part B), and a computer placing by measure sending whole files first (part D). **Left:** the measure on a real phone (part 0), near-duplicates, the rest of A
     (nothing sealed ahead of the upload), of C (first run) and of D (regulation on mobile data), and F.
 24. 🟨 **Field fixes of 2026-12-06: open checks.** Real Windows: stop file plus the 5-minute
     repetition, and a disabled task kept disabled by `update`. Android: the node lock is held only to
@@ -829,13 +840,9 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
 The gaps fixed since are in [HANDOVER-ARCHIVE.md](HANDOVER-ARCHIVE.md), "Moved from HANDOVER.md
 on 2026-11-27".
 
-- **Seen in the fleet's logs, 2026-12-18:** a phone listens only during its own rounds, but each of
-  its calls reads as "back on" and has the Pi dial its LAN address at the next round (refused at
-  once, ~175 a day).
-- **Left open by the 2026-12-09 red team of the battery reserve:** no hysteresis at the reserve's
-  edge (a reading wavering 20/21% stops and restarts the hosting loop each tick; on battery the level
-  only falls, so it crosses once), and a loop started above it hosts until the next tick (60 s with
-  the service, the 9-minute window from the worker).
+- **Left open by the 2026-12-09 red team of the battery reserve:** a loop started above it hosts
+  until the next tick (60 s with the service, the 9-minute window from the worker). The edge holds
+  `POWER_HYSTERESIS` points since 2026-12-18.
 - **Left open by the 2026-12-08 red team of the IPv4-proof park:** a dual-stack server whose route to
   the coordinator publishes IPv6 stays parked (publishing its public IPv4 too would end that, a
   presence change); the outside-caller count never resets, so a forward that moves away later leaves

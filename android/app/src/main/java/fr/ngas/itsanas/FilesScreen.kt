@@ -272,11 +272,17 @@ internal fun Files(shared: List<Uri>, onSettings: () -> Unit, complain: (String)
                 }
             }
             status?.takeIf { it.leftBytes > 0 }?.let {
-                Text(
-                    leftLine(context, it.leftBytes, it.leftSeconds),
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).testTag("left-to-send"),
-                    style = MaterialTheme.typography.labelSmall,
-                )
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        leftLine(context, it.leftBytes, it.leftSeconds),
+                        Modifier.weight(1f).padding(vertical = 4.dp).testTag("left-to-send"),
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                    // All of it, and on once the app is left, without waiting for the passes.
+                    TextButton({ Passes.outliving.launch { runCatching { SendNow.start(context) } } }, Modifier.testTag("send-now")) {
+                        Text(stringResource(R.string.send_now))
+                    }
+                }
             }
             folderLine?.let {
                 Text(

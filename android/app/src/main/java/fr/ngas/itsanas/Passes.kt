@@ -59,8 +59,17 @@ object Passes {
     private const val DAY_MS = 24 * 60 * 60 * 1000L
     private const val KEPT = 200
 
-    /** One pass at a time. */
+    /** One pass at a time, the screen's rounds, and a sending the person asked for. */
     private val turn = Mutex()
+
+    /** Who holds [turn] for the sending the person asked for ([BackupJob]). */
+    internal val ASKED = Any()
+
+    /** Run [work] alone among the passes, the screen's rounds and the sending asked for. */
+    suspend fun <T> exclusive(owner: Any? = null, work: suspend () -> T): T = turn.withLock(owner) { work() }
+
+    /** Whether one of them runs now. */
+    fun busy(): Boolean = turn.isLocked
 
     /** A copy, a restore or a round the person began, which a job must outlast. */
     private val begun = AtomicInteger()
@@ -105,6 +114,8 @@ object Passes {
     private suspend fun pass(context: Context, kind: Kind, started: Long, windowMs: Long): String {
         // The screen does its own rounds, and its own hosting.
         if (Front.shown) return "busy"
+        // A sending the person asked for carries the rounds until it ends.
+        if (turn.holdsLock(ASKED)) return "busy"
         if (kind == Kind.NOW) {
             // What the person began goes on under this job, not in a process
             // the system is about to freeze.
@@ -117,7 +128,14 @@ object Passes {
         val plan = Vault.plan(context, foreground = false)
         if (!Vault.connected(context)) return "offline"
         if (!plan.connects) return "waits"
-        val cut = turn.withLock { work(context, kind, plan, started) }
+        // A job the person started may take the turn a moment after the check
+        // above: a pass that waited behind it would spend its window waiting.
+        if (kind != Kind.NOW && !turn.tryLock()) return "busy"
+        val cut = try {
+            if (kind == Kind.NOW) turn.withLock { work(context, kind, plan, started) } else work(context, kind, plan, started)
+        } finally {
+            if (kind != Kind.NOW) turn.unlock()
+        }
         note(context, "ran")
         Notices.alert(context)
         val metered = Vault.metered(context)
@@ -143,7 +161,7 @@ object Passes {
     }
 
     /** Null once the account is open; else why this pass can do nothing. */
-    private suspend fun opened(context: Context): String? {
+    internal suspend fun opened(context: Context): String? {
         if (!Native.exists(Vault.home(context).absolutePath) || Vault.closedByPerson(context)) return "closed"
         if (Account.open) return null
         if (Vault.unreadable(context)) return "locked"

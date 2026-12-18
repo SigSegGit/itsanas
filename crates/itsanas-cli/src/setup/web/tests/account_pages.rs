@@ -783,3 +783,44 @@ fn a_machine_is_named_from_the_page() {
     assert_eq!(page.api("POST", "/api/names", &stray).status, 409);
     assert_eq!(page.api("POST", "/api/names", "device=1").status, 400);
 }
+
+/// Settings says what this machine holds for other accounts and for how many,
+/// against its pledge, and this account's files against what it may keep,
+/// read from the last round while the node holds the store, as a running
+/// daemon does; the card is on the page, and the script draws it. Sabotage:
+/// drop the `usage` field from the settings state.
+#[test]
+fn red_team_settings_shows_pledge_used_and_own_used_while_the_daemon_holds_the_store() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let home = dir.path().join("node");
+    let (mut node, _) = itsanas_node::Node::create(&home, PASSPHRASE, "camille").expect("create");
+    node.config.contribute = true;
+    node.config.pledge_bytes = 50_000_000_000;
+    node.vault
+        .put_chunk(
+            itsanas_crypto::UserId::from_bytes([7; 32]),
+            &itsanas_crypto::ChunkId::from_bytes([1; 32]),
+            &[0u8; 2000],
+        )
+        .expect("put");
+    node.bound_writes().expect("a round");
+    let held = node.held_for_others().expect("held");
+    let heard = Heard::default();
+    let page = phone_page(&home, dir.path(), node, &heard);
+    let reply = page.api("GET", "/api/state", "");
+    assert_eq!(reply.status, 200, "{}", reply.body);
+    let state: serde_json::Value = serde_json::from_str(&reply.body).expect("JSON");
+    let usage = &state["settings"]["usage"];
+    assert_eq!(usage["heldForOthers"], held, "{usage}");
+    assert!(held >= 2000, "{held}");
+    assert_eq!(usage["accountsHosted"], 1, "{usage}");
+    assert_eq!(usage["pledged"], 50_000_000_000_u64, "{usage}");
+    assert!(
+        usage["ownAllowed"]
+            .as_u64()
+            .is_some_and(|allowed| allowed > 0),
+        "{usage}"
+    );
+    assert!(super::INDEX_HTML.contains("id=\"st-usage\""));
+    assert!(super::APP_JS.contains("showUsage(settings.usage)"));
+}

@@ -25,9 +25,14 @@
   function showHoldings(reply) {
     const here = $('st-holdings-here');
     here.textContent = '';
-    here.appendChild(holdingLine([reply.hosting
+    const line = [reply.hosting
       ? t('{held} held of {pledged} pledged').replace('{held}', gigabytes(reply.held)).replace('{pledged}', gigabytes(reply.pledged))
-      : t('Hosting is off: {held} held').replace('{held}', gigabytes(reply.held))]));
+      : t('Hosting is off: {held} held').replace('{held}', gigabytes(reply.held))];
+    if (reply.hosting) {
+      line.push(reply.accountsHosted === 1 ? t('for one other account')
+        : t('for {count} other accounts').replace('{count}', reply.accountsHosted));
+    }
+    here.appendChild(holdingLine(line));
     reply.accounts.forEach(function (account) {
       here.appendChild(holdingLine([account.account, gigabytes(account.bytes),
         account.thisAccount ? t('this account') : t('another account')]));

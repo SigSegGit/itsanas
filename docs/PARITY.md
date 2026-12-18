@@ -25,7 +25,8 @@ the fingerprint); until the app does, `docs/HANDOVER.md` §8 says where it stand
 | Copies of your files · `/api/copies` (how available their hosts must be, where they go: one choice for the account) | ✅ | ✅ | ✅ | ✅ |
 | Where my machines are · `/api/places` (the choice of this machine, the list of the account's, a position by hand, a map on a tap) | ✅ | ✅ | ✅ | ✅ |
 | Who holds what · `/api/holdings` (what this machine holds for each account, other nodes promising on its disk, the machines holding this account and what they pledge) | ✅ | ✅ | ✅ | ✅ |
-| Duplicates · `/api/duplicates` (the account's files whose content another holds, the oldest to keep first, and the space removing the copies frees; then forwarded media, screenshots and downloads with their size; Remove puts the copies of one file, or of every photo, film and recording, in the account's trash) | ✅ | ✅ | ✅ | ✅ |
+| Space used · `usage` of `/api/state` (what this machine holds for other accounts and for how many, against its pledge; what this account keeps, against what it may; two bars, read without the store; the iPhone draws the same page) | ✅ | ✅ | ✅ | ✅ |
+| Duplicates · `/api/duplicates` (the account's files whose content another holds, the oldest to keep first, and the space removing the copies frees; then forwarded media, screenshots and downloads with their size; then bursts, three shots or more of one folder a second apart, the largest to keep, each with its own button; Remove puts the copies of one file, or of every photo, film and recording, in the account's trash) | ✅ | ✅ | ✅ | ✅ |
 | Where my machines are: ask another machine where it is now · `/api/places/ask` (the button beside each machine, the ask shown pending) | ✅ | ✅ | ✅ | ✅ |
 | Where my machines are: give a machine a name, the same on every machine of the account · `/api/names` | ✅ | ✅ | ✅ | ✅ |
 | Where my machines are: disconnect a machine · `/api/withdraw` | ✅ | ✅ | ✅ | ✅ |
@@ -39,8 +40,9 @@ the fingerprint); until the app does, `docs/HANDOVER.md` §8 says where it stand
 | Welcome · `/api/state` · `/api/plan` · `/api/run` · `/api/quit` | ✅ | ✅ | ✅ | ✅ |
 | A promise to others broken, at the top of Settings with what to do (lower the pledge to what fits), and notified when it starts and every 12 hours (the tray icon; on a phone, a notification of its own) | ✅ | ✅ | ✅ | ✅ |
 | A machine of the account unheard for over 30 hours (`SILENT_AFTER`): named in `itsanas status`, "its files since then are not backed up here", and the tray orange (`unseen`) | ✅ | ✅ | ✅ | ⬜ the phone draws no tray and says nothing of it yet; it is to read the same `SILENT_AFTER` |
-| Work with the app closed: what the system must allow, one row at a time, and how often it ran (`upkeep` on `/api/host`) | ⬜ a computer runs its daemon | ⬜ a computer runs its daemon | ⬜ a computer runs its daemon | ✅ |
-| What no other machine holds yet, in bytes, and how long sending it takes (`leftBytes`, `leftSeconds` of `status_of`) | ⬜ `itsanas status` counts the chunks only here | ⬜ `itsanas status` counts the chunks only here | ⬜ `itsanas status` counts the chunks only here | ✅ |
+| The tray menu says what this machine holds for others, for how many accounts, of its pledge, and what the account keeps of what it may (`itsanas space --brief`) | ✅ | ✅ | ✅ | ⬜ the phone draws no tray; its Settings page shows the same figures |
+| Work with the app closed: what the system must allow, one row at a time (the battery setting "Restricted" and the standby bucket among them), and how often it ran (`upkeep` on `/api/host`) | ⬜ a computer runs its daemon | ⬜ a computer runs its daemon | ⬜ a computer runs its daemon | ✅ |
+| What no other machine holds yet, in bytes, and how long sending it takes (`leftBytes`, `leftSeconds` of `status_of`), with "Send now" beside it | ⬜ `itsanas status` counts the chunks only here | ⬜ `itsanas status` counts the chunks only here | ⬜ `itsanas status` counts the chunks only here | ✅ |
 | Your account · `/api/name` · `/api/suggest` (existing account first, a positive check before a new one) | ✅ | ✅ | ✅ | ✅ |
 | The space slider in Settings · `/api/space-default` | ⬜ a computer types the space | ⬜ a computer types the space | ⬜ a computer types the space | ✅ |
 | Your folder and your space · `/api/free` | ✅ | ✅ | ✅ | ⬜ a phone picks its folder in the app, under Files |

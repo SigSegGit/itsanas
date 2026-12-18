@@ -2,6 +2,9 @@ package fr.ngas.itsanas
 
 import android.app.NotificationManager
 import android.content.ContentValues
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import android.os.Build
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -16,6 +19,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -171,6 +175,55 @@ class WorkerTest {
         assertTrue("the wrong passphrase is tried again at every pass", Vault.unreadable(E2e.context))
         Background.opened(E2e.context)
         assertFalse("opening the account again does not let the background try", Vault.unreadable(E2e.context))
+    }
+
+    /**
+     * Whether WorkManager asked the system to run each job [name] first. WorkInfo
+     * does not say it; WorkManager's own table keeps it as `run_in_foreground`.
+     */
+    private fun expedited(name: String): List<Boolean> {
+        val ids = WorkManager.getInstance(E2e.context).getWorkInfosForUniqueWork(name).get().map { it.id.toString() }
+        // WorkManager keeps it among the files no backup takes, not with the databases.
+        val path = File(E2e.context.noBackupFilesDir, "androidx.work.workdb").path
+        return SQLiteDatabase.openDatabase(path, null, SQLiteDatabase.OPEN_READONLY).use { table ->
+            ids.mapNotNull { id ->
+                table.rawQuery("SELECT run_in_foreground FROM WorkSpec WHERE id = ?", arrayOf(id)).use { row ->
+                    if (row.moveToFirst()) row.getInt(0) != 0 else null
+                }
+            }
+        }
+    }
+
+    /** Left, the app asks the system for its pass first, not after the others' jobs. */
+    @Test
+    fun the_app_left_asks_an_expedited_pass() {
+        assumeTrue("expedited jobs need Android 12", Build.VERSION.SDK_INT >= 31)
+        Flows.createAccount(compose, Flows.freshName())
+        // An earlier pass kept by KEEP would answer for this one.
+        androidx.work.WorkManager.getInstance(E2e.context).cancelUniqueWork("itsanas-now").result.get()
+        leave()
+        E2e.waitFor("leaving the app asked for no pass", 30) { expedited("itsanas-now").isNotEmpty() }
+        assertTrue("the pass asked on leaving waits behind every other job", expedited("itsanas-now").all { it })
+    }
+
+    /** WorkManager refuses an expedited job with a delay: a second photo within the quarter crashed the app. */
+    @Test
+    fun red_team_a_delayed_photo_pass_is_never_expedited() {
+        Flows.createAccount(compose, Flows.freshName())
+        File(E2e.context.cacheDir, "e2e-tree/Roll").apply { deleteRecursively(); mkdirs() }
+        runBlocking {
+            PhoneFolder.choose(
+                E2e.context,
+                DocumentsContract.buildTreeDocumentUri("${E2e.context.packageName}.e2edocs", "Roll"),
+            )
+        }
+        // A photo pass just ran: the next waits out the rest of its quarter.
+        E2e.context.getSharedPreferences("passes", Context.MODE_PRIVATE).edit()
+            .putLong("photo", System.currentTimeMillis()).commit()
+        WorkManager.getInstance(E2e.context).cancelUniqueWork("itsanas-photo").result.get()
+        Background.libraryChanged(E2e.context)
+        assertEquals("a change of the library asked for no photo pass", 1, jobs("itsanas-photo").size)
+        assertFalse("a delayed photo pass is asked to run first", expedited("itsanas-photo").any { it })
     }
 
     private companion object {

@@ -6,6 +6,8 @@
     unread: N('A folder could not be read the last time. Stop it in the list of folders, then choose it again.'),
     unlock: N('Unlocked by fingerprint alone, the account stays locked once the phone closes ITSaNAS: nothing is sent until you open it again. To let it work by itself, turn the fingerprint off above, then type the passphrase once.'),
     battery: N('Let ITSaNAS work without the battery limits. The phone asks you to confirm.'),
+    restricted: N('The phone’s battery setting for ITSaNAS is Restricted, so nothing runs with the app closed. In the app’s battery settings, choose Unrestricted.'),
+    bucket: N('Android lets ITSaNAS run only rarely with the app closed, since it was seldom opened. Let it work without the battery limits, and open it now and then.'),
     autostart: N('Turn on Autostart for ITSaNAS, in the phone’s settings, under Apps. On a Huawei or an Honor: App launch, managed by hand, with its three switches on.'),
     maker: N('In the phone’s battery settings, put ITSaNAS among the apps without restriction. On a Samsung: Background usage limits, Never sleeping apps.'),
     unused: N('Turn off “Pause app activity if unused” for ITSaNAS.'),

@@ -256,8 +256,12 @@ pub(super) fn dial_book(
     // machine that answered nowhere waits a little longer at each miss, up
     // to half an hour (`QUIET_AFTER_MISS`): most of an account is off.
     let now = Instant::now();
-    for (device, address) in contact.dialable(|device| neighbourhood.heard_here(device), is_me, now)
-    {
+    for (device, address) in contact.dialable_heard(
+        |device| neighbourhood.heard_here(device),
+        |device, missed| neighbourhood.heard_since(device, missed),
+        is_me,
+        now,
+    ) {
         if site.halted() || reached.contains(&device) {
             continue;
         }

@@ -12,7 +12,7 @@ use std::fmt::Write as _;
 use std::path::Path;
 
 use itsanas_node::config::format_size;
-use itsanas_store::{Duplicate, Known, OriginTotal, Presence, deletion};
+use itsanas_store::{Burst, Duplicate, Known, OriginTotal, Presence, deletion};
 use serde_json::{Value, json};
 
 use crate::failure::Failure;
@@ -26,6 +26,9 @@ pub struct Sorting {
     pub duplicates: Vec<Duplicate>,
     /// As [`fn@itsanas_store::not_taken`] counts them.
     pub not_taken: Vec<OriginTotal>,
+    /// As [`fn@itsanas_store::bursts`] finds them: a suggestion, removed one
+    /// burst at a time.
+    pub bursts: Vec<Burst>,
 }
 
 /// The account's exact duplicates and what is not its owner's own.
@@ -41,6 +44,7 @@ fn sorting(files: &[Known]) -> Sorting {
     Sorting {
         duplicates: itsanas_store::duplicates(files),
         not_taken: itsanas_store::not_taken(files),
+        bursts: itsanas_store::bursts(files),
     }
 }
 
@@ -79,13 +83,19 @@ fn media(group: &Duplicate) -> bool {
     group.paths.iter().all(|path| itsanas_store::is_media(path))
 }
 
-/// What names a list of duplicates: the page sends back the one it showed, so
-/// nothing leaves that the person was not shown.
-fn stamp(found: &[Duplicate]) -> String {
+/// What names a list of duplicates and bursts: the page sends back the one it
+/// showed, so nothing leaves that the person was not shown.
+fn stamp(sorting: &Sorting) -> String {
     let mut hasher = blake3::Hasher::new();
-    for path in found.iter().flat_map(|group| &group.paths) {
-        hasher.update(path.as_bytes());
-        hasher.update(b"\n");
+    let duplicates = sorting.duplicates.iter().map(|group| &group.paths);
+    let bursts = sorting.bursts.iter().map(|burst| &burst.paths);
+    // Each path ended, each group ended: `[a, b], [c]` is not `[a], [b, c]`.
+    for group in duplicates.chain(bursts) {
+        for path in group {
+            hasher.update(path.as_bytes());
+            hasher.update(b"\0");
+        }
+        hasher.update(b"\x01");
     }
     hasher.finalize().to_hex()[..16].to_owned()
 }
@@ -135,13 +145,9 @@ impl std::fmt::Display for Removed {
 /// When the list changed since it was shown, or the store cannot be written.
 pub fn remove(node: &Node, which: Which<'_>, seen: Option<&str>) -> Result<Removed, Failure> {
     let files = shown_files(node)?;
-    let found = sorting(&files).duplicates;
-    if seen.is_some_and(|seen| seen != stamp(&found)) {
-        return Err(Failure::Usage(
-            "The files changed since this list was shown: read it again, nothing was removed."
-                .to_owned(),
-        ));
-    }
+    let sorted = sorting(&files);
+    check_seen(&sorted, seen)?;
+    let found = sorted.duplicates;
     let known: std::collections::BTreeMap<&str, &Known> = files
         .iter()
         .map(|file| (file.path.as_str(), file))
@@ -180,13 +186,75 @@ pub fn remove(node: &Node, which: Which<'_>, seen: Option<&str>) -> Result<Remov
     Ok(done)
 }
 
+fn check_seen(sorted: &Sorting, seen: Option<&str>) -> Result<(), Failure> {
+    if seen.is_some_and(|seen| seen != stamp(sorted)) {
+        return Err(Failure::Usage(
+            "The files changed since this list was shown: read it again, nothing was removed."
+                .to_owned(),
+        ));
+    }
+    Ok(())
+}
+
+/// Put every shot of the burst whose kept shot is `kept` but that one in the
+/// account's trash, the list being the one `seen` names. A shot not here is
+/// left alone with the rest: the one kept must be here to be looked at.
+///
+/// # Errors
+///
+/// When the list changed since it was shown, there is no such burst, or the
+/// store cannot be written.
+pub fn remove_burst(node: &Node, kept: &str, seen: &str) -> Result<Removed, Failure> {
+    let files = shown_files(node)?;
+    let sorted = sorting(&files);
+    check_seen(&sorted, Some(seen))?;
+    let burst = sorted
+        .bursts
+        .iter()
+        .find(|burst| burst.paths[0] == kept)
+        .ok_or_else(|| Failure::Usage(format!("{kept} keeps no burst: nothing was removed.")))?;
+    let known: std::collections::BTreeMap<&str, &Known> = files
+        .iter()
+        .map(|file| (file.path.as_str(), file))
+        .collect();
+    let mut done = Removed {
+        days: deletion::rules_here(&node.store, &node.vault)?.days.max(1),
+        ..Removed::default()
+    };
+    if known[kept].presence != Presence::Local {
+        done.left = burst.paths.len() - 1;
+        return Ok(done);
+    }
+    let now = itsanas_store::now_unix();
+    for (path, size) in burst.paths.iter().zip(&burst.sizes).skip(1) {
+        // A shot not here is a photo this machine never showed: left alone.
+        if known[path.as_str()].presence != Presence::Local {
+            done.left += 1;
+            continue;
+        }
+        match deletion::trash_shared_known(&node.store, known[path.as_str()], now, done.days) {
+            Ok(()) => {
+                done.copies += 1;
+                done.bytes = done.bytes.saturating_add(*size);
+            }
+            Err(itsanas_store::StoreError::InvalidPath(..)) => done.left += 1,
+            Err(error) => {
+                node.store.flush_segment()?;
+                return Err(error.into());
+            }
+        }
+    }
+    node.store.flush_segment()?;
+    Ok(done)
+}
+
 /// What `/api/duplicates` and `itsanas duplicates --json` answer.
 #[must_use]
 pub fn to_json(sorting: &Sorting) -> Value {
     let found = &sorting.duplicates;
     json!({
         "freed": found.iter().map(Duplicate::freed).sum::<u64>(),
-        "stamp": stamp(found),
+        "stamp": stamp(sorting),
         "media": json!({
             "copies": found.iter().filter(|group| media(group)).map(|group| group.paths.len() - 1).sum::<usize>(),
             "freed": found.iter().filter(|group| media(group)).map(Duplicate::freed).sum::<u64>(),
@@ -202,6 +270,11 @@ pub fn to_json(sorting: &Sorting) -> Value {
             "files": total.files,
             "bytes": total.bytes,
         })).collect::<Vec<_>>(),
+        "bursts": sorting.bursts.iter().map(|burst| json!({
+            "keep": burst.paths[0],
+            "others": burst.paths[1..],
+            "freed": burst.freed(),
+        })).collect::<Vec<_>>(),
     })
 }
 
@@ -209,6 +282,24 @@ pub fn to_json(sorting: &Sorting) -> Value {
 #[must_use]
 pub fn render(sorting: &Sorting) -> String {
     let mut out = render_duplicates(&sorting.duplicates);
+    if !sorting.bursts.is_empty() {
+        let freed: u64 = sorting.bursts.iter().map(Burst::freed).sum();
+        let _ = writeln!(
+            out,
+            "\n{} bursts of shots a second apart: keeping the largest of each frees {}.",
+            sorting.bursts.len(),
+            format_size(freed)
+        );
+        for burst in &sorting.bursts {
+            let _ = writeln!(
+                out,
+                "  keep {} and {} shots more ({})",
+                burst.paths[0],
+                burst.paths.len() - 1,
+                format_size(burst.freed())
+            );
+        }
+    }
     if !sorting.not_taken.is_empty() {
         out.push_str("\nNot taken by this account's owner, still backed up:\n");
         for total in &sorting.not_taken {
@@ -279,7 +370,7 @@ pub(crate) fn command(home: &Path, json: bool, take: Option<Remove>) -> crate::e
 
 #[cfg(test)]
 mod tests {
-    use super::{Which, duplicates, remove, render, to_json};
+    use super::{Which, duplicates, remove, remove_burst, render, to_json};
     use crate::node::Node;
 
     #[test]
@@ -414,6 +505,32 @@ mod tests {
         let shown = to_json(&duplicates(&node).expect("duplicates"));
         remove(&node, Which::All, shown["stamp"].as_str()).expect("remove");
         assert_eq!(trashed(&node).len(), 2);
+    }
+
+    /// A burst is removed only on its own button, the largest shot kept and
+    /// the others restorable from the trash; a list changed since it was shown
+    /// removes nothing. Sabotage: trash every shot, the kept one included.
+    #[test]
+    fn red_team_a_burst_removed_keeps_its_largest_shot_and_nothing_else() {
+        let (_dir, node) = account(&[
+            ("DCIM/b1.jpg", "shot one"),
+            ("DCIM/b2.jpg", "shot two, larger"),
+            ("DCIM/b3.jpg", "shot three"),
+        ]);
+        let shown = to_json(&duplicates(&node).expect("duplicates"));
+        assert_eq!(shown["bursts"][0]["keep"], "DCIM/b2.jpg", "{shown}");
+        assert!(
+            trashed(&node).is_empty(),
+            "listing a burst removed something"
+        );
+        let stamp = shown["stamp"].as_str().expect("a stamp");
+        assert!(remove_burst(&node, "DCIM/b2.jpg", "stale").is_err());
+        assert!(trashed(&node).is_empty(), "a stale list removed shots");
+        let done = remove_burst(&node, "DCIM/b2.jpg", stamp).expect("remove");
+        assert_eq!(done.copies, 2);
+        let mut gone = trashed(&node);
+        gone.sort();
+        assert_eq!(gone, ["DCIM/b1.jpg", "DCIM/b3.jpg"]);
     }
 
     /// The file to keep came from another machine and is not here, its content

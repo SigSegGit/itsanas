@@ -142,6 +142,19 @@ impl Neighbourhood {
         self.heard_here_at(device, Instant::now(), now_unix())
     }
 
+    /// Whether a beacon of `device` was heard after `at`: what ends the wait
+    /// of a machine that answered nowhere (`Contact::dialable_heard`).
+    #[must_use]
+    pub fn heard_since(&self, device: &DeviceId, at: Instant) -> bool {
+        let ago = Instant::now().saturating_duration_since(at).as_secs();
+        let since = now_unix().saturating_sub(ago);
+        self.table.lock().is_ok_and(|table| {
+            table
+                .get(device)
+                .is_some_and(|neighbour| neighbour.heard_unix > since)
+        })
+    }
+
     fn heard_here_at(&self, device: &DeviceId, now: Instant, now_unix: u64) -> Option<bool> {
         let since = (*self.listening.lock().ok()?)?;
         let heard = self.table.lock().is_ok_and(|table| {

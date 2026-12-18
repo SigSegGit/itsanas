@@ -51,6 +51,8 @@ impl Contact {
         self.book.retain(|device, _| listed.contains(device));
         self.changed |= self.book.len() != before;
         self.quiet.retain(|device, _| listed.contains(device));
+        self.answered_after
+            .retain(|device, _| listed.contains(device));
 
         for (device, address) in found {
             let presence = presences

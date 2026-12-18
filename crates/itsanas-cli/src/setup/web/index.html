@@ -193,6 +193,15 @@
         </div>
       </div>
 
+      <section class="card" id="st-usage" aria-labelledby="st-h-usage" hidden>
+        <h2 id="st-h-usage">Space used</h2>
+        <p class="label" id="st-usage-hosting-label"></p>
+        <meter id="st-usage-hosting" min="0" max="1" value="0" aria-labelledby="st-usage-hosting-label"></meter>
+        <p class="label" id="st-usage-own-label"></p>
+        <meter id="st-usage-own" min="0" max="1" value="0" aria-labelledby="st-usage-own-label"></meter>
+        <p class="help" id="st-usage-said"></p>
+      </section>
+
       <details class="group" id="st-g-machine">
         <summary><span class="group-title">This machine</span> <span class="group-help">Syncing, the folder and how it connects, start at login.</span></summary>
       <section class="card" aria-labelledby="st-h-sync">
@@ -606,6 +615,9 @@
         <h3>Not taken by you</h3>
         <p class="help">Media received through a messaging application, screenshots and downloads, told apart by their folder. They are backed up like the rest.</p>
         <ul id="st-not-taken-list" class="devices"></ul>
+        <h3>Bursts</h3>
+        <p class="help">Three photos or more of one folder taken a second apart or less. The largest is the one to keep: the others go to the trash of the account only when you ask, one burst at a time.</p>
+        <ul id="st-bursts-list" class="devices"></ul>
       </section>
       </details>
 

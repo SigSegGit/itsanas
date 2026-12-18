@@ -137,9 +137,14 @@ impl Ask {
     /// recording into the account's trash, the list being the one shown; then
     /// the list as it now stands.
     fn remove_duplicates(&self, node: &Node) -> Answer {
-        use crate::duplicates::{Which, duplicates, remove, to_json};
-        let which = self.field("keep").map_or(Which::Media, Which::Of);
-        let done = remove(node, which, Some(self.need("stamp")?))?;
+        use crate::duplicates::{Which, duplicates, remove, remove_burst, to_json};
+        let stamp = self.need("stamp")?;
+        let done = if let Some(kept) = self.field("burst") {
+            remove_burst(node, kept, stamp)?
+        } else {
+            let which = self.field("keep").map_or(Which::Media, Which::Of);
+            remove(node, which, Some(stamp))?
+        };
         let mut shown = to_json(&duplicates(node)?);
         shown["removed"] = json!({
             "copies": done.copies,

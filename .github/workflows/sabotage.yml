@@ -31,7 +31,9 @@ jobs:
       - uses: actions/checkout@v7
       - id: list
         run: |
-          echo "plans=$(python3 -c "import glob,json,os; print(json.dumps(sorted(os.path.basename(p)[:-5] for p in glob.glob('scripts/sabotage/*.json'))))")" >> "$GITHUB_OUTPUT"
+          # A plan that runs the emulator suite (send-now.json) needs a device:
+          # it is run by hand, not on this runner.
+          echo "plans=$(python3 -c "import glob,json,os; print(json.dumps(sorted(os.path.basename(p)[:-5] for p in glob.glob('scripts/sabotage/*.json') if 'android-e2e' not in ' '.join(json.load(open(p))['command']))))")" >> "$GITHUB_OUTPUT"
 
   sabotage:
     name: Sabotage (${{ matrix.plan }})

@@ -1,5 +1,6 @@
 package fr.ngas.itsanas
 
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -10,9 +11,15 @@ import androidx.core.app.NotificationManagerCompat
 import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
 
-/** What this phone tells the person with the app closed: only that something needs them. */
+/**
+ * What this phone tells the person with the app closed: only that something
+ * needs them, or that a sending they asked for runs ([BackupJob]).
+ */
 object Notices {
     private const val ALERTS = "alerts"
+
+    /** A sending the person asked for, while it runs: quiet, and never the old "sync". */
+    private const val TRANSFER = "transfer"
 
     /** Up to 0.1.28: the notification shown while syncing, and its channel. */
     private const val SYNC = "sync"
@@ -20,6 +27,7 @@ object Notices {
     private const val LOCKED = 2
     private const val ALERT = 3
     private const val GAP = 4
+    const val TRANSFER_ID = 5
 
     fun prepare(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
@@ -28,18 +36,35 @@ object Notices {
         manager.createNotificationChannel(
             NotificationChannel(ALERTS, context.getString(R.string.alert_channel), NotificationManager.IMPORTANCE_HIGH),
         )
+        manager.createNotificationChannel(
+            NotificationChannel(TRANSFER, context.getString(R.string.transfer_channel), NotificationManager.IMPORTANCE_LOW),
+        )
     }
+
+    private fun openApp(context: Context): PendingIntent = PendingIntent.getActivity(
+        context,
+        0,
+        Intent(context, MainActivity::class.java),
+        PendingIntent.FLAG_IMMUTABLE,
+    )
+
+    /** What a sending the person asked for shows while it runs; [left] once a round said it. */
+    fun transfer(context: Context, left: String?): Notification =
+        NotificationCompat.Builder(context, TRANSFER)
+            .setContentTitle(context.getString(R.string.transfer_title))
+            .setContentText(left)
+            .setSmallIcon(R.drawable.ic_stat_itsanas)
+            .setContentIntent(openApp(context))
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .build()
 
     /** Whether it was shown: what counts as said must have been. */
     private fun say(context: Context, id: Int, title: String, text: String): Boolean {
         if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return false
         val manager = context.getSystemService(NotificationManager::class.java) ?: return false
-        val open = PendingIntent.getActivity(
-            context,
-            0,
-            Intent(context, MainActivity::class.java),
-            PendingIntent.FLAG_IMMUTABLE,
-        )
+        val open = openApp(context)
         manager.notify(
             id,
             NotificationCompat.Builder(context, ALERTS)
