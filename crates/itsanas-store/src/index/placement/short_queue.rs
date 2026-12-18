@@ -112,6 +112,24 @@ impl Index {
         Ok((out, None))
     }
 
+    /// For each of `chunks`, since when it is queued, or `None`: one read.
+    ///
+    /// # Errors
+    ///
+    /// If the index cannot be read.
+    pub fn short_since_of(&self, chunks: &[ChunkId]) -> Result<Vec<Option<u64>>> {
+        let txn = self.db.begin_read()?;
+        let short = txn.open_table(SHORT_SINCE)?;
+        chunks
+            .iter()
+            .map(|chunk| {
+                Ok(short
+                    .get(chunk.as_bytes().as_slice())?
+                    .map(|since| since.value()))
+            })
+            .collect()
+    }
+
     /// How many chunks are queued.
     ///
     /// # Errors

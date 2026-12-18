@@ -49,6 +49,29 @@
       item.textContent = t('None: every file is from this account.');
       others.appendChild(item);
     }
+    const bursts = $('st-bursts-list');
+    bursts.textContent = '';
+    (reply.bursts || []).forEach(function (burst) {
+      const item = document.createElement('li');
+      item.textContent = [burst.keep,
+        t('{count} shots more').replace('{count}', burst.others.length), gigabytes(burst.freed)].join(' \u00b7 ');
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = t('Keep this one only');
+      button.onclick = function () {
+        if (window.confirm(t('The other shots of this burst go to the trash of the account, where any machine restores them.'))) {
+          duplicates({ stamp: reply.stamp, burst: burst.keep });
+        }
+      };
+      item.appendChild(document.createTextNode(' '));
+      item.appendChild(button);
+      bursts.appendChild(item);
+    });
+    if (!bursts.childNodes.length) {
+      const item = document.createElement('li');
+      item.textContent = t('No burst of shots.');
+      bursts.appendChild(item);
+    }
     const gone = reply.removed;
     if (gone) {
       line.textContent = t('Copies in the trash: {count}, {size}. They leave every machine in {days} days, unless one restores them.')

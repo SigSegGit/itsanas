@@ -277,6 +277,35 @@ impl Power {
     }
 }
 
+/// Points a battery reading must climb past an edge before the state it
+/// left is given up: a reading wavering 20/21 % stopped and restarted the
+/// hosting loop at every tick (red team of 2026-12-09).
+pub const POWER_HYSTERESIS: u8 = 2;
+
+impl Power {
+    /// [`Power::of`], held at `previous` while the reading sits within
+    /// [`POWER_HYSTERESIS`] points above the edge it crossed. Going down is at
+    /// once: a battery that falls is spending, and the state below protects
+    /// it. Plugging in or out is at once too.
+    #[must_use]
+    pub const fn settled(previous: Option<Self>, percent: u8, charging: bool, floor: u8) -> Self {
+        let now = Self::of(percent, charging, floor);
+        let edge = match (previous, now) {
+            (Some(Self::Low), Self::Reserve | Self::OnBattery) => floor,
+            (Some(Self::Reserve), Self::OnBattery) => reserve_top(floor),
+            _ => return now,
+        };
+        if percent <= edge.saturating_add(POWER_HYSTERESIS) {
+            match previous {
+                Some(held) => held,
+                None => now,
+            }
+        } else {
+            now
+        }
+    }
+}
+
 const fn reserve_top(floor: u8) -> u8 {
     let above = floor.saturating_add(RESERVE_SPAN);
     if above > RESERVE_PERCENT {

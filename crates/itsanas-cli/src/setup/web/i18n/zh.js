@@ -638,6 +638,12 @@
     '{count} files': '{count} 个文件',
     'None: every file is from this account.': '无：每个文件都来自本账户。',
     'Removing the copies frees {size} on a machine that holds them all.': '删除副本可在保存全部文件的机器上释放 {size}。',
+    'Bursts': '连拍',
+    'Three photos or more of one folder taken a second apart or less. The largest is the one to keep: the others go to the trash of the account only when you ask, one burst at a time.': '同一文件夹中相隔一秒以内拍摄的三张或更多照片。保留最大的一张：其余的只有在您要求时才会进入账户的回收站，每次一组连拍。',
+    '{count} shots more': '另外 {count} 张',
+    'Keep this one only': '只保留这一张',
+    'The other shots of this burst go to the trash of the account, where any machine restores them.': '这组连拍的其余照片将进入账户的回收站，任何机器都可以从中恢复。',
+    'No burst of shots.': '没有连拍。',
     'No file of this account has the content of another.': '本账户中没有内容与另一文件相同的文件。',
   },
 };

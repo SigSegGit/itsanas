@@ -217,20 +217,69 @@ fn holdings_from_random(store: &Store, peer: &DeviceId, limit: usize) -> Result<
     Ok(page)
 }
 
-/// Up to [`SHORT_PAGE`] queued chunks from a random point, wrapping, never
-/// one twice: a fixed start would serve the head of the queue first on every
-/// session and starve the tail whenever the queue is longer than a page.
+/// Files read, in sending order, for the queued chunks of the first ones.
+const FILES_LOOKED_AT: usize = 4096;
+
+/// Up to [`SHORT_PAGE`] queued chunks: [`queue_page`].
 pub(crate) fn short_page(store: &Store) -> Result<Vec<(ChunkId, u64)>> {
+    queue_page(store, SHORT_PAGE)
+}
+
+/// Up to `limit` queued chunks, never one twice. When the queue is longer
+/// than that, half come from the files first in [`itsanas_store::sending`]'s
+/// order (whole files, the newest first): the queue is in chunk order, which
+/// belongs to no file, so a computer placing by measure had hardly a photo
+/// whole on any host until its last chunk went. The other half, or all of a
+/// short queue, from a random point, wrapping: a fixed start would starve the
+/// tail whenever the queue is longer than a page.
+fn queue_page(store: &Store, limit: usize) -> Result<Vec<(ChunkId, u64)>> {
+    let mut page = if store.short_count()? > limit as u64 {
+        files_first(store, limit / 2)?
+    } else {
+        Vec::new()
+    };
+    let taken: std::collections::BTreeSet<ChunkId> = page.iter().map(|(chunk, _)| *chunk).collect();
     let mut bytes = [0u8; 32];
     getrandom::fill(&mut bytes)
         .map_err(|error| NetError::Refused(format!("no entropy for a queue start: {error}")))?;
     let start = ChunkId::from_bytes(bytes);
-    let (mut page, next) = store.short_page(Some(&start), SHORT_PAGE)?;
-    if next.is_none() && page.len() < SHORT_PAGE {
-        let (wrapped, _) = store.short_page(None, SHORT_PAGE - page.len())?;
-        page.extend(wrapped.into_iter().take_while(|(chunk, _)| *chunk <= start));
+    let rest = limit - page.len();
+    let (mut random, next) = store.short_page(Some(&start), rest)?;
+    if next.is_none() && random.len() < rest {
+        let (wrapped, _) = store.short_page(None, rest - random.len())?;
+        random.extend(wrapped.into_iter().take_while(|(chunk, _)| *chunk <= start));
     }
+    page.extend(
+        random
+            .into_iter()
+            .filter(|(chunk, _)| !taken.contains(chunk)),
+    );
     Ok(page)
+}
+
+/// Up to `limit` queued chunks of the files first in sending order, looking
+/// at [`FILES_LOOKED_AT`] files at most.
+fn files_first(store: &Store, limit: usize) -> Result<Vec<(ChunkId, u64)>> {
+    let mut out = Vec::new();
+    let mut seen = std::collections::BTreeSet::new();
+    for path in store.paths_in_sending_order()?.iter().take(FILES_LOOKED_AT) {
+        // Gone since the list was read: the random half covers it.
+        let Ok(Some(entry)) = store.stat(path) else {
+            continue;
+        };
+        let since = store.short_since_of(&entry.chunks)?;
+        for (chunk, since) in entry.chunks.iter().zip(since) {
+            if let Some(since) = since
+                && seen.insert(*chunk)
+            {
+                out.push((*chunk, since));
+                if out.len() == limit {
+                    return Ok(out);
+                }
+            }
+        }
+    }
+    Ok(out)
 }
 
 /// §E: tell a host whose account share is full which of this account's
@@ -354,5 +403,63 @@ mod tests {
         store.record_holders(&chunks[..5], &few).expect("record");
         let got = holdings_from_random(&store, &few, page).expect("page");
         assert_eq!(got.len(), 5);
+    }
+
+    /// A computer placing by measure sent from a random point of its queue:
+    /// a library sent over weeks had hardly a file whole on any host. The
+    /// file first in sending order is in the first page, whole. Sabotage:
+    /// `files_first` returns nothing.
+    #[test]
+    fn red_team_a_long_queue_sends_the_newest_file_whole_first() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let store = Store::open_for_testing(
+            dir.path().join("store"),
+            UserKeys::derive(&MasterSecret::from_bytes([3; 32])),
+            DeviceKeys::from_seed(&SecretBytes::new([4; 32])),
+            ChunkerConfig::new(1024, 2048, 4096).expect("chunker"),
+        )
+        .expect("store");
+        store.set_placement_measured(true).expect("arm");
+        let noise = |seed: u64, len: usize| -> Vec<u8> {
+            let mut state = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
+            (0..len)
+                .map(|_| {
+                    state ^= state << 13;
+                    state ^= state >> 7;
+                    state ^= state << 17;
+                    state.to_le_bytes()[0]
+                })
+                .collect()
+        };
+        for index in 0..8 {
+            store
+                .write_file(&format!("old/{index}.bin"), &noise(index, 64 << 10))
+                .expect("write");
+        }
+        let newest = store
+            .write_file("a/newest.jpg", &noise(99, 12 << 10))
+            .expect("write")
+            .chunks;
+        assert!(
+            newest.len() >= 3,
+            "the file needs a few chunks: {}",
+            newest.len()
+        );
+        let (live, _) = store.live_chunks_page(None, 10_000).expect("live");
+        store.enqueue_short(&live, 1).expect("queue");
+        let limit = 16;
+        assert!(store.short_count().unwrap() > 8 * limit as u64);
+        for _ in 0..5 {
+            let page = queue_page(&store, limit).expect("page");
+            assert!(page.len() <= limit);
+            let ids: std::collections::BTreeSet<ChunkId> =
+                page.iter().map(|(chunk, _)| *chunk).collect();
+            assert_eq!(ids.len(), page.len(), "a chunk twice in one page");
+            let missing = newest.iter().filter(|chunk| !ids.contains(chunk)).count();
+            assert_eq!(
+                missing, 0,
+                "{missing} chunks of the newest file left for later"
+            );
+        }
     }
 }

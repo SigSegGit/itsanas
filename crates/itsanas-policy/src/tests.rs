@@ -572,3 +572,44 @@ fn a_person_watching_is_not_slowed_by_a_long_choice() {
         assert_eq!(got.every, Some(WATCHING), "{network:?}");
     }
 }
+
+/// Red team of 2026-12-09: a reading wavering 20/21 % stopped and restarted
+/// the hosting loop at every tick. Sabotage: `settled` returns `of`.
+#[test]
+fn red_team_a_battery_wavering_at_the_reserve_edge_keeps_its_state() {
+    let floor = 15;
+    let mut state = Power::settled(None, RESERVE_PERCENT, false, floor);
+    assert_eq!(state, Power::Reserve);
+    for percent in [21, 20, 21, 22, 21] {
+        state = Power::settled(Some(state), percent, false, floor);
+        assert_eq!(state, Power::Reserve, "{percent} % left the reserve");
+    }
+    state = Power::settled(
+        Some(state),
+        RESERVE_PERCENT + POWER_HYSTERESIS + 1,
+        false,
+        floor,
+    );
+    assert_eq!(
+        state,
+        Power::OnBattery,
+        "a battery well above the edge stayed held"
+    );
+    // Down is at once, and so is plugging in.
+    assert_eq!(
+        Power::settled(Some(Power::OnBattery), 20, false, floor),
+        Power::Reserve
+    );
+    assert_eq!(
+        Power::settled(Some(Power::Reserve), 16, true, floor),
+        Power::Charging
+    );
+    assert_eq!(
+        Power::settled(Some(Power::Low), 16, false, floor),
+        Power::Low
+    );
+    assert_eq!(
+        Power::settled(Some(Power::Low), 18, false, floor),
+        Power::Reserve
+    );
+}
