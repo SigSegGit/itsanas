@@ -121,6 +121,9 @@ object E2e {
         runCatching { Vault.forget(context) }
         runCatching { Biometric.disable(context) }
         runCatching { PhoneFolder.forget(context) }
+        // An alert an earlier test raised would read as this one's, once a test
+        // has granted notifications (SendNowJobTest does, for the rest of the run).
+        context.getSystemService(android.app.NotificationManager::class.java)?.cancelAll()
         // The launch-time question about a newer release would put a dialog over the page.
         context.getSharedPreferences("updates", android.content.Context.MODE_PRIVATE)
             .edit().putLong("asked", System.currentTimeMillis()).commit()

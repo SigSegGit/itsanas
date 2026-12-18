@@ -58,7 +58,7 @@ object Upkeep {
             val activity = context.getSystemService(ActivityManager::class.java)
             add("restricted" to if (activity?.isBackgroundRestricted == true) OFF else ON)
             // An app seldom opened is let run about once a day.
-            add("bucket" to if (bucket(context) >= UsageStatsManager.STANDBY_BUCKET_RARE) OFF else ON)
+            add("bucket" to bucketState(bucket(context)))
         }
         if (autostarts()) add("autostart" to (autostart(context) ?: said(context, "autostart")))
         if (strict()) add("maker" to said(context, "maker"))
@@ -73,8 +73,11 @@ object Upkeep {
     private fun bucket(context: Context): Int =
         context.getSystemService(UsageStatsManager::class.java)?.appStandbyBucket ?: UsageStatsManager.STANDBY_BUCKET_ACTIVE
 
+    /** Off from "rare" on: Android lets the jobs run about once a day there. */
+    fun bucketState(bucket: Int): String = if (bucket >= UsageStatsManager.STANDBY_BUCKET_RARE) OFF else ON
+
     /** Its name, as `adb shell am get-standby-bucket` says it. */
-    private fun bucketName(bucket: Int): String = when {
+    fun bucketName(bucket: Int): String = when {
         bucket < UsageStatsManager.STANDBY_BUCKET_ACTIVE -> "exempted"
         bucket <= UsageStatsManager.STANDBY_BUCKET_ACTIVE -> "active"
         bucket <= UsageStatsManager.STANDBY_BUCKET_WORKING_SET -> "working_set"

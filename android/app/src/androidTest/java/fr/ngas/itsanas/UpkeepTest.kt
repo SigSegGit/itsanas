@@ -1,5 +1,6 @@
 package fr.ngas.itsanas
 
+import android.app.usage.UsageStatsManager
 import android.os.Build
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.json.JSONObject
@@ -48,14 +49,16 @@ class UpkeepTest {
         E2e.waitFor("the setting put back still reads as restricted", 10) { state("restricted") == "on" }
     }
 
+    /**
+     * Read from the rule, not from the system: Android puts an app the tests
+     * run in back to "active" at once, whatever `am set-standby-bucket` says.
+     */
     @Test
     fun a_rare_standby_bucket_is_said_in_upkeep() {
-        // Away from the screen, or Android moves it back at once.
-        E2e.shell("input keyevent KEYCODE_HOME")
-        E2e.shell("am set-standby-bucket $app rare")
-        E2e.waitFor("an app Android runs once a day says nothing of it", 10) { state("bucket") == "off" }
-        assertEquals("the bucket is not named as Android names it", "rare", row("bucket")!!.getString("bucket"))
-        E2e.shell("am set-standby-bucket $app active")
-        E2e.waitFor("an active app still reads as rarely run", 10) { state("bucket") == "on" }
+        assertEquals("the row is missing", true, row("bucket") != null)
+        val rare = UsageStatsManager.STANDBY_BUCKET_RARE
+        assertEquals("an app Android runs once a day says nothing of it", "off", Upkeep.bucketState(rare))
+        assertEquals("a frequent app reads as rarely run", "on", Upkeep.bucketState(UsageStatsManager.STANDBY_BUCKET_FREQUENT))
+        assertEquals("the bucket is not named as Android names it", "rare", Upkeep.bucketName(rare))
     }
 }

@@ -183,7 +183,8 @@ class WorkerTest {
      */
     private fun expedited(name: String): List<Boolean> {
         val ids = WorkManager.getInstance(E2e.context).getWorkInfosForUniqueWork(name).get().map { it.id.toString() }
-        val path = E2e.context.getDatabasePath("androidx.work.workdb").path
+        // WorkManager keeps it among the files no backup takes, not with the databases.
+        val path = File(E2e.context.noBackupFilesDir, "androidx.work.workdb").path
         return SQLiteDatabase.openDatabase(path, null, SQLiteDatabase.OPEN_READONLY).use { table ->
             ids.mapNotNull { id ->
                 table.rawQuery("SELECT run_in_foreground FROM WorkSpec WHERE id = ?", arrayOf(id)).use { row ->

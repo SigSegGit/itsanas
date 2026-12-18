@@ -1,5 +1,9 @@
 {
-  "command": ["bash", "scripts/android-e2e.sh", "fr.ngas.itsanas.SendNowJobTest,fr.ngas.itsanas.WorkerTest,fr.ngas.itsanas.UpkeepTest"],
+  "command": [
+    "bash",
+    "scripts/android-e2e.sh",
+    "fr.ngas.itsanas.SendNowJobTest,fr.ngas.itsanas.WorkerTest,fr.ngas.itsanas.UpkeepTest"
+  ],
   "defences": {
     "send now is a transfer the person started": {
       "file": "android/app/src/main/java/fr/ngas/itsanas/SendNow.kt",
@@ -38,8 +42,8 @@
     },
     "a rare standby bucket is said": {
       "file": "android/app/src/main/java/fr/ngas/itsanas/Upkeep.kt",
-      "live": "add(\"bucket\" to if (bucket(context) >= UsageStatsManager.STANDBY_BUCKET_RARE) OFF else ON)",
-      "dead": "add(\"bucket\" to ON)"
+      "live": "    fun bucketState(bucket: Int): String = if (bucket >= UsageStatsManager.STANDBY_BUCKET_RARE) OFF else ON",
+      "dead": "    fun bucketState(bucket: Int): String = ON"
     }
   }
 }
