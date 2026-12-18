@@ -1,0 +1,45 @@
+{
+  "command": ["bash", "scripts/android-e2e.sh", "fr.ngas.itsanas.BackupJobTest,fr.ngas.itsanas.WorkerTest,fr.ngas.itsanas.UpkeepTest"],
+  "defences": {
+    "send now is a transfer the person started": {
+      "file": "android/app/src/main/java/fr/ngas/itsanas/SendNow.kt",
+      "live": "            .setUserInitiated(true)",
+      "dead": "            .setUserInitiated(false)"
+    },
+    "the transfer's notification leaves with it": {
+      "file": "android/app/src/main/java/fr/ngas/itsanas/SendNow.kt",
+      "live": "Notices.transfer(this, left), JOB_END_NOTIFICATION_POLICY_REMOVE)",
+      "dead": "Notices.transfer(this, left), JOB_END_NOTIFICATION_POLICY_DETACH)"
+    },
+    "a transfer the person stopped stays stopped": {
+      "file": "android/app/src/main/java/fr/ngas/itsanas/SendNow.kt",
+      "live": "        return params.stopReason != JobParameters.STOP_REASON_USER",
+      "dead": "        return true"
+    },
+    "a pass leaves the rounds to the transfer": {
+      "file": "android/app/src/main/java/fr/ngas/itsanas/Passes.kt",
+      "live": "        if (turn.holdsLock(ASKED)) return \"busy\"",
+      "dead": "        if (false) return \"busy\""
+    },
+    "the pass asked on leaving is expedited": {
+      "file": "android/app/src/main/java/fr/ngas/itsanas/Background.kt",
+      "live": "ExistingWorkPolicy.KEEP, connected = false, expedited = true)",
+      "dead": "ExistingWorkPolicy.KEEP, connected = false, expedited = false)"
+    },
+    "a delayed photo pass is not expedited": {
+      "file": "android/app/src/main/java/fr/ngas/itsanas/Background.kt",
+      "live": "        val expedited = delay == 0L",
+      "dead": "        val expedited = true"
+    },
+    "a restricted battery setting is said": {
+      "file": "android/app/src/main/java/fr/ngas/itsanas/Upkeep.kt",
+      "live": "add(\"restricted\" to if (activity?.isBackgroundRestricted == true) OFF else ON)",
+      "dead": "add(\"restricted\" to ON)"
+    },
+    "a rare standby bucket is said": {
+      "file": "android/app/src/main/java/fr/ngas/itsanas/Upkeep.kt",
+      "live": "add(\"bucket\" to if (bucket(context) >= UsageStatsManager.STANDBY_BUCKET_RARE) OFF else ON)",
+      "dead": "add(\"bucket\" to ON)"
+    }
+  }
+}

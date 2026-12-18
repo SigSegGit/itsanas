@@ -3,11 +3,19 @@ package fr.ngas.itsanas
 import android.app.Activity
 import android.app.Application
 import android.os.Bundle
+import androidx.work.Configuration
 import java.io.File
 
 /** The process, whoever started it: a screen, a job of the system, an alarm, the phone's own start. */
-class ItsanasApp : Application(), Application.ActivityLifecycleCallbacks {
+class ItsanasApp : Application(), Application.ActivityLifecycleCallbacks, Configuration.Provider {
     private var started = 0
+
+    /**
+     * The job numbers WorkManager takes, below [SendNow.ID]: by default it takes
+     * them all, and a job of its own would replace the transfer the person asked for.
+     */
+    override val workManagerConfiguration: Configuration
+        get() = Configuration.Builder().setJobSchedulerJobIdRange(0, WORK_IDS).build()
 
     override fun onCreate() {
         super.onCreate()
@@ -34,4 +42,9 @@ class ItsanasApp : Application(), Application.ActivityLifecycleCallbacks {
     override fun onActivityPaused(activity: Activity) = Unit
     override fun onActivitySaveInstanceState(activity: Activity, state: Bundle) = Unit
     override fun onActivityDestroyed(activity: Activity) = Unit
+
+    private companion object {
+        /** Those an older version gave are below it, so none changes hands. */
+        const val WORK_IDS = 1_000_000
+    }
 }

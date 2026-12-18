@@ -157,9 +157,12 @@ order (2026-12-18). Not measured on a real phone. Left: regulation on mobile dat
   20%, degraded mode below (answer audits only); regulation transfers on
   mobile data within an allowance; her own new photos sent every round on
   mobile data within that allowance, not once a day.
-- While the backlog is not empty, the service keeps a session open instead of
-  a round every fifteen minutes (or the pace chosen on the Settings slider), within Android's
-  six-hour daily `dataSync` budget;
+- While the backlog is not empty, rounds follow one another instead of one
+  every fifteen minutes (or the pace chosen on the Settings slider): on the
+  screen without a pause, with the app closed by passes that follow a cut one
+  (six on battery), and on Android 14 and later under "Send now", a transfer
+  job the person starts, with no foreground service and no six-hour cap
+  (DESIGN, "A phone with its app closed");
   the first big backup is planned for nights on Wi-Fi, with an estimate shown.
 - Throughput: several `store_chunk` in flight per session, two or three hosts
   at once, a longer `PEER_SESSION_BUDGET` while the backlog is large; newest

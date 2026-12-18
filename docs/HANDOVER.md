@@ -586,6 +586,12 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
     row opens the right screen, a WhatsApp `.crypt14` wakes it. A first bulk upload with no
     notification is to be timed. Nicolas to decide: a second copy of the passphrase the background
     can read, for an account locked by fingerprint (today Settings says nothing is sent once closed).
+    Added on `feat/batch-2`: "Send now" beside what is left (a user-initiated transfer job, Android
+    14+, `BackupJobTest`), expedited `now` and undelayed `photo` passes (`WorkerTest`), Upkeep rows
+    "restricted" and "bucket" (`UpkeepTest`); emulator runs and `scripts/sabotage/send-now.json`
+    left to run. On the Samsung: how the job's notification shows, whether Task Manager stops it,
+    a first backup timed under it with the screen off. A charging host (`specialUse` foreground
+    service) is deferred to Nicolas: it brings back a lasting notification.
 
 28. ⬜ **Hosts that say where they are, or that do not** (Nicolas, 2026-12-09, for later). An
     account sends only to hosts that give a coarse place (country or region, declared beside the

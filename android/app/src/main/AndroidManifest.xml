@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Sync talks to the account's machines, on the local network or through a
          router the member controls, and to the account's coordinator. The
@@ -20,6 +21,11 @@
     <!-- Background.kt: the alarm is set again when the phone starts. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- SendNow.kt: what is left, sent when the person taps "Send now", under a
+         transfer job they started (Android 14 and later), which shows a
+         notification only while it runs. Granted at install. -->
+    <uses-permission android:name="android.permission.RUN_USER_INITIATED_JOBS" />
 
     <!-- PhoneMedia.kt: asked only when the person wants to see, in Settings,
          which folders of the phone hold photos and films, and how much. The
@@ -101,6 +107,26 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+
+        <!-- SendNow.kt: the transfer the person started. Only the system binds it. -->
+        <service
+            android:name=".BackupJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE"
+            tools:targetApi="34" />
+
+        <!-- WorkManager starts when first asked, with the job numbers
+             ItsanasApp gives it, so that none is BackupJob's. -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="androidx.work.WorkManagerInitializer"
+                android:value="androidx.startup"
+                tools:node="remove" />
+        </provider>
 
         <!-- Sharing a downloaded file out to another application needs a
              content URI: a file:// URI has been refused since Android 7. -->

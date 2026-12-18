@@ -6,6 +6,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.SystemClock
 import android.provider.MediaStore
 import androidx.work.Constraints
@@ -13,6 +14,7 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.OutOfQuotaPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
@@ -70,12 +72,15 @@ object Background {
     fun disarm(context: Context) {
         val jobs = WorkManager.getInstance(context)
         listOf(PERIODIC, NOW, NEXT, PHOTO, LIBRARY).forEach(jobs::cancelUniqueWork)
+        SendNow.cancel(context)
         context.getSystemService(AlarmManager::class.java)?.cancel(wake(context))
     }
 
-    /** A pass now, under a job of its own. */
+    /** A pass now, under a job of its own, which the system runs first while its quota lasts. */
     fun now(context: Context) {
-        if (works(context)) one(context, NOW, Passes.Kind.NOW, ExistingWorkPolicy.KEEP, connected = false)
+        if (works(context)) {
+            one(context, NOW, Passes.Kind.NOW, ExistingWorkPolicy.KEEP, connected = false, expedited = true)
+        }
     }
 
     /** One more pass once the one of [kind] ends. */
@@ -91,12 +96,18 @@ object Background {
         policy: ExistingWorkPolicy,
         connected: Boolean,
         delayMs: Long = 0,
+        expedited: Boolean = false,
     ) {
         val request = OneTimeWorkRequestBuilder<SyncWorker>()
             .setInputData(workDataOf(SyncWorker.KIND_KEY to kind.name))
             .setInitialDelay(delayMs, TimeUnit.MILLISECONDS)
         if (connected) {
             request.setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+        }
+        // Not before Android 12, where WorkManager would want a notification for
+        // it; never delayed, which it refuses; past the quota, an ordinary pass.
+        if (expedited && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            request.setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
         }
         WorkManager.getInstance(context).enqueueUniqueWork(name, policy, request.build())
     }
@@ -129,7 +140,8 @@ object Background {
         PhoneFolder.owe(context)
         val between = if (Vault.charging(context)) BETWEEN_CHARGING_MS else BETWEEN_MS
         val delay = (between - (Passes.sincePhoto(context) ?: between)).coerceIn(0, between)
-        one(context, PHOTO, Passes.Kind.PHOTO, ExistingWorkPolicy.KEEP, connected = true, delayMs = delay)
+        val expedited = delay == 0L
+        one(context, PHOTO, Passes.Kind.PHOTO, ExistingWorkPolicy.KEEP, connected = true, delayMs = delay, expedited = expedited)
         watch(context, ExistingWorkPolicy.APPEND_OR_REPLACE)
     }
 

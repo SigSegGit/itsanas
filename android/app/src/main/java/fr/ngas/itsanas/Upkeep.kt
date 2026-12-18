@@ -1,13 +1,16 @@
 package fr.ngas.itsanas
 
 import android.annotation.SuppressLint
+import android.app.ActivityManager
 import android.app.AppOpsManager
+import android.app.usage.UsageStatsManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.annotation.RequiresApi
 import androidx.core.content.IntentCompat
 import org.json.JSONArray
 import org.json.JSONObject
@@ -50,6 +53,13 @@ object Upkeep {
         // Without it nothing below matters once the process is gone.
         add("unlock" to if (Vault.rememberedPassphrase(context) != null) ON else OFF)
         add("battery" to if (Battery.unlimited(context)) ON else OFF)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            // The battery setting "Restricted": no job, no alarm, whatever the rest says.
+            val activity = context.getSystemService(ActivityManager::class.java)
+            add("restricted" to if (activity?.isBackgroundRestricted == true) OFF else ON)
+            // An app seldom opened is let run about once a day.
+            add("bucket" to if (bucket(context) >= UsageStatsManager.STANDBY_BUCKET_RARE) OFF else ON)
+        }
         if (autostarts()) add("autostart" to (autostart(context) ?: said(context, "autostart")))
         if (strict()) add("maker" to said(context, "maker"))
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -58,16 +68,31 @@ object Upkeep {
         if (strict()) add("recents" to said(context, "recents"))
     }
 
+    /** Android's standby bucket for this app: the lower, the more often its jobs run. */
+    @RequiresApi(Build.VERSION_CODES.P)
+    private fun bucket(context: Context): Int =
+        context.getSystemService(UsageStatsManager::class.java)?.appStandbyBucket ?: UsageStatsManager.STANDBY_BUCKET_ACTIVE
+
+    /** Its name, as `adb shell am get-standby-bucket` says it. */
+    private fun bucketName(bucket: Int): String = when {
+        bucket < UsageStatsManager.STANDBY_BUCKET_ACTIVE -> "exempted"
+        bucket <= UsageStatsManager.STANDBY_BUCKET_ACTIVE -> "active"
+        bucket <= UsageStatsManager.STANDBY_BUCKET_WORKING_SET -> "working_set"
+        bucket <= UsageStatsManager.STANDBY_BUCKET_FREQUENT -> "frequent"
+        bucket <= UsageStatsManager.STANDBY_BUCKET_RARE -> "rare"
+        else -> "restricted"
+    }
+
     /** For the page, as `app/upkeep.js` reads it. */
     fun json(context: Context): String {
         val rows = JSONArray()
         rows(context).forEach { (id, state) ->
-            rows.put(
-                JSONObject()
-                    .put("id", id)
-                    .put("state", state)
-                    .put("go", id !in setOf("unlock", "unread", "recents")),
-            )
+            val row = JSONObject()
+                .put("id", id)
+                .put("state", state)
+                .put("go", id !in setOf("unlock", "unread", "recents", "bucket"))
+            if (id == "bucket" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) row.put("bucket", bucketName(bucket(context)))
+            rows.put(row)
         }
         return JSONObject().put("rows", rows).put("passes", Passes.json(context)).toString()
     }
