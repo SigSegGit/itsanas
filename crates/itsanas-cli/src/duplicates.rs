@@ -89,9 +89,13 @@ fn stamp(sorting: &Sorting) -> String {
     let mut hasher = blake3::Hasher::new();
     let duplicates = sorting.duplicates.iter().map(|group| &group.paths);
     let bursts = sorting.bursts.iter().map(|burst| &burst.paths);
-    for path in duplicates.chain(bursts).flatten() {
-        hasher.update(path.as_bytes());
-        hasher.update(b"\n");
+    // Each path ended, each group ended: `[a, b], [c]` is not `[a], [b, c]`.
+    for group in duplicates.chain(bursts) {
+        for path in group {
+            hasher.update(path.as_bytes());
+            hasher.update(b"\0");
+        }
+        hasher.update(b"\x01");
     }
     hasher.finalize().to_hex()[..16].to_owned()
 }
@@ -223,6 +227,11 @@ pub fn remove_burst(node: &Node, kept: &str, seen: &str) -> Result<Removed, Fail
     }
     let now = itsanas_store::now_unix();
     for (path, size) in burst.paths.iter().zip(&burst.sizes).skip(1) {
+        // A shot not here is a photo this machine never showed: left alone.
+        if known[path.as_str()].presence != Presence::Local {
+            done.left += 1;
+            continue;
+        }
         match deletion::trash_shared_known(&node.store, known[path.as_str()], now, done.days) {
             Ok(()) => {
                 done.copies += 1;
@@ -505,7 +514,7 @@ mod tests {
     fn red_team_a_burst_removed_keeps_its_largest_shot_and_nothing_else() {
         let (_dir, node) = account(&[
             ("DCIM/b1.jpg", "shot one"),
-            ("DCIM/b2.jpg", "shot two, the sharpest"),
+            ("DCIM/b2.jpg", "shot two, larger"),
             ("DCIM/b3.jpg", "shot three"),
         ]);
         let shown = to_json(&duplicates(&node).expect("duplicates"));

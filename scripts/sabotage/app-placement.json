@@ -19,7 +19,7 @@
     },
     "a relay address where another device answers is not dialled again": {
       "file": "crates/itsanas-cli/src/daemon/parking.rs",
-      "live": "                        elsewhere.insert((relay, address.clone()));",
+      "live": "                        elsewhere.insert((relay, address.clone()), std::time::Instant::now());",
       "dead": "                        elsewhere.clear();"
     }
   }

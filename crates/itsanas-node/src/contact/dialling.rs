@@ -6,7 +6,7 @@ use std::time::Instant;
 
 use itsanas_crypto::DeviceId;
 
-use super::{Candidate, Contact, PRIVATE_PROBE_EVERY, Quiet, quiet_for};
+use super::{Candidate, Contact, PRIVATE_PROBE_EVERY, Quiet, STEP_BACK_EVERY, quiet_for};
 use crate::coordinator::is_private_address;
 
 impl Contact {
@@ -34,10 +34,25 @@ impl Contact {
         // One step off its wait, not all of it: a machine that answers only now
         // and then (a phone, in its own rounds) would otherwise be dialled at
         // two minutes again each time it left, and refused.
-        if let Some(quiet) = self.quiet.remove(&device) {
-            let steps = quiet.misses.saturating_sub(1);
-            if steps > 0 {
-                self.answered_after.insert(device, steps);
+        // A machine that keeps answering earns its steps back, one an hour:
+        // one an answer, and a phone's few answers in each of its rounds would
+        // wipe them all again.
+        let kept = match self.quiet.remove(&device) {
+            Some(quiet) => Some((quiet.misses.saturating_sub(1), now_unix)),
+            None => self.answered_after.get(&device).map(|(steps, since)| {
+                if now_unix.saturating_sub(*since) >= STEP_BACK_EVERY {
+                    (steps.saturating_sub(1), now_unix)
+                } else {
+                    (*steps, *since)
+                }
+            }),
+        };
+        match kept {
+            Some(kept) if kept.0 > 0 => {
+                self.answered_after.insert(device, kept);
+            }
+            _ => {
+                self.answered_after.remove(&device);
             }
         }
         if let Some(candidates) = self.book.get_mut(&device)
@@ -66,10 +81,15 @@ impl Contact {
         };
         candidate.proven = false;
         let round = self.rounds;
-        let before = self.answered_after.remove(&device).unwrap_or(0);
+        let before = self
+            .answered_after
+            .remove(&device)
+            .map_or(0, |(steps, _)| steps);
         let quiet = self.quiet.entry(device).or_insert(Quiet {
             misses: before,
-            round,
+            // Counted as a round of its own, so the first miss after an answer
+            // waits as the steps say, not one round more.
+            round: round.wrapping_sub(1),
             until: now,
             missed: now,
             news: false,
@@ -249,7 +269,7 @@ mod tests {
     use std::time::Duration;
 
     use crate::contact::tests::{HOME, ROUND, device, round_against};
-    use crate::contact::{MAX_ADDRESSES, QUIET_AFTER_MISS, QUIET_AT_MOST};
+    use crate::contact::{MAX_ADDRESSES, QUIET_AFTER_MISS, QUIET_AT_MOST, STEP_BACK_EVERY};
 
     use super::*;
 
@@ -725,6 +745,51 @@ mod tests {
         assert!(
             refused <= 25,
             "a phone out of its round was dialled {refused} times in ten of its rounds"
+        );
+    }
+
+    /// Red team of 2026-12-18: the first miss after an answer did not wait
+    /// at all, and a machine that answered for weeks after one bad day still
+    /// started its next wait half an hour long. Sabotage: count the first miss
+    /// in the round it is in; or keep the steps through every answer.
+    #[test]
+    fn red_team_a_miss_after_an_answer_waits_and_steady_answers_earn_the_wait_back() {
+        let pi = device(4);
+        let address = "192.168.1.11:9797".to_owned();
+        let start = Instant::now();
+        let mut contact = Contact::new();
+        contact.read(&[(pi, address.clone())], &[], &[], start);
+        let mut now = start;
+        for _ in 0..6 {
+            now += QUIET_AT_MOST;
+            contact.failed(pi, &address, now);
+            contact.round_reached(&BTreeSet::new(), now);
+        }
+        contact.worked(pi, &address, 1);
+        contact.failed(pi, &address, now);
+        let soon = contact.dialable(|_| Some(false), |_| false, now + ROUND);
+        assert!(
+            soon.is_empty(),
+            "dialled again a round after its first miss: {soon:?}"
+        );
+
+        let mut contact = Contact::new();
+        contact.read(&[(pi, address.clone())], &[], &[], start);
+        let mut now = start;
+        for _ in 0..6 {
+            now += QUIET_AT_MOST;
+            contact.failed(pi, &address, now);
+            contact.round_reached(&BTreeSet::new(), now);
+        }
+        for hour in 0..10 {
+            contact.worked(pi, &address, 1 + hour * STEP_BACK_EVERY);
+        }
+        contact.failed(pi, &address, now);
+        let later = contact.dialable(|_| Some(false), |_| false, now + QUIET_AFTER_MISS * 2);
+        assert_eq!(
+            later.len(),
+            1,
+            "ten hours of answers later, one miss still waited past four minutes"
         );
     }
 

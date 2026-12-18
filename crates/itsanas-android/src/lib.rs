@@ -863,13 +863,21 @@ pub extern "system" fn Java_fr_ngas_itsanas_Native_checkApk(
 
 /// The battery's state from the last tick, so a reading wavering at an edge
 /// does not stop and restart the hosting loop (`Power::settled`).
-static LAST_POWER: Mutex<Option<itsanas_policy::Power>> = Mutex::new(None);
+/// Older than [`POWER_FRESH`], it is forgotten: a phone charged while no tick
+/// ran is not held at the state it left.
+static LAST_POWER: Mutex<Option<(itsanas_policy::Power, std::time::Instant)>> = Mutex::new(None);
+
+/// How long the last tick's battery state holds the next one.
+const POWER_FRESH: std::time::Duration = std::time::Duration::from_secs(15 * 60);
 
 fn settled_power(percent: u8, charging: bool, floor: u8) -> itsanas_policy::Power {
     let mut last = LAST_POWER
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let power = itsanas_policy::Power::settled(*last, percent, charging, floor);
-    *last = Some(power);
+    let previous = last
+        .filter(|(_, at)| at.elapsed() < POWER_FRESH)
+        .map(|(power, _)| power);
+    let power = itsanas_policy::Power::settled(previous, percent, charging, floor);
+    *last = Some((power, std::time::Instant::now()));
     power
 }

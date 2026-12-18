@@ -82,6 +82,11 @@ pub(super) fn open_router<'scope>(
 /// at the start, for a relay to be known, after a refused park.
 pub(super) const PARK_PAUSE: Duration = Duration::from_secs(60);
 
+/// How long a relay address where another device answered is left out: 24
+/// dials a day at most rather than 500, and a router forward fixed later is
+/// found within the hour (red team, 2026-12-18).
+const ELSEWHERE_FOR: Duration = Duration::from_secs(3600);
+
 /// Park on a machine of the account that can be reached, for as long as this
 /// one cannot (§8 0v): no `announce`, no port the router opened. A caller who
 /// cannot dial this machine reaches it through the park; what it says over it
@@ -179,15 +184,17 @@ pub(super) fn park_loop(
     // another machine of the house. Retried every minute, they never will be
     // that relay (the fleet, 2026-12-17: 500 a day); one listed at another
     // address is tried there.
-    let mut elsewhere: BTreeSet<(DeviceId, String)> = BTreeSet::new();
+    // Again after ELSEWHERE_FOR: a forward fixed later is found the same day.
+    let mut elsewhere: BTreeMap<(DeviceId, String), std::time::Instant> = BTreeMap::new();
     while wait() {
         if !site.unreachable() {
             continue;
         }
+        elsewhere.retain(|_, at| at.elapsed() < ELSEWHERE_FOR);
         let choices: Vec<_> = site
             .relays()
             .into_iter()
-            .filter(|(d, a)| *d != me && !elsewhere.contains(&(*d, a.clone())))
+            .filter(|(d, a)| *d != me && !elsewhere.contains_key(&(*d, a.clone())))
             .collect();
         if choices.iter().all(|(d, _)| failed.contains(d)) {
             failed.clear();
@@ -224,7 +231,7 @@ pub(super) fn park_loop(
                         error,
                         itsanas_net::NetError::Tls(itsanas_net::TlsError::WrongPeer { .. })
                     ) {
-                        elsewhere.insert((relay, address.clone()));
+                        elsewhere.insert((relay, address.clone()), std::time::Instant::now());
                     }
                     let line = format!("itsanas: could not park on {address} ({error})");
                     if said.get(&relay) != Some(&line) {

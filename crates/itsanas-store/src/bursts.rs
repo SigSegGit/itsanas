@@ -18,7 +18,12 @@ pub const BURST_FEWEST: usize = 3;
 
 /// Shots past which a run is not a burst: a folder copied in one second, its
 /// photos sharing a date, would read as one.
-pub const BURST_MOST: usize = 60;
+pub const BURST_MOST: usize = 30;
+
+/// How many times larger than the smallest shot of a run the largest may be:
+/// shots of one scene from one camera are near in size, and an album copied
+/// at once, of different scenes, seldom is (red team, 2026-12-18).
+pub const BURST_SPREAD: u64 = 2;
 
 /// Names that end a still photo.
 const STILLS: [&str; 13] = [
@@ -96,6 +101,11 @@ fn burst_of(run: &[&Known]) -> Option<Burst> {
     if !(BURST_FEWEST..=BURST_MOST).contains(&run.len()) {
         return None;
     }
+    let smallest = run.iter().map(|shot| shot.size).min().unwrap_or(0);
+    let largest = run.iter().map(|shot| shot.size).max().unwrap_or(0);
+    if largest > smallest.saturating_mul(BURST_SPREAD) {
+        return None;
+    }
     let kept = run
         .iter()
         .enumerate()
@@ -171,6 +181,16 @@ mod tests {
         assert!(
             bursts(&copied).is_empty(),
             "a copied folder offered as a burst"
+        );
+        // Twenty photos of an album extracted in one second: below the cap,
+        // but of every size, as different scenes are.
+        let album: Vec<Known> = (0..20)
+            .map(|index| shot(&format!("Album/{index}.jpg"), 9, 400_000 + index * 150_000))
+            .collect();
+        assert_eq!(
+            bursts(&album),
+            Vec::new(),
+            "an album extracted at once offered as a burst"
         );
     }
 }

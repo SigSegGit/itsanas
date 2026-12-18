@@ -132,6 +132,10 @@ pub const QUIET_AFTER_MISS: Duration = Duration::from_secs(60);
 /// unannounced is found within the half hour.
 pub const QUIET_AT_MOST: Duration = Duration::from_secs(30 * 60);
 
+/// Seconds of answers that earn back one step of a device's wait
+/// ([`Contact::worked`]).
+pub const STEP_BACK_EVERY: u64 = 3600;
+
 /// How long [`Contact::dialable`] leaves a device out after its `misses`-th
 /// round in a row answering nowhere.
 fn quiet_for(misses: u32) -> Duration {
@@ -297,9 +301,9 @@ pub struct Contact {
     /// kept on disk: a restart dials everybody once, which is how it learns
     /// who is on.
     quiet: BTreeMap<DeviceId, Quiet>,
-    /// The misses a device's last answer left it with: its next wait starts
-    /// from there ([`Contact::worked`]).
-    answered_after: BTreeMap<DeviceId, u32>,
+    /// The misses a device's last answer left it with, and since when (unix
+    /// seconds): its next wait starts from there ([`Contact::worked`]).
+    answered_after: BTreeMap<DeviceId, (u32, u64)>,
     /// Hosts of other accounts the coordinator named that answered nowhere
     /// when last dialled: their misses in a row, and the instant before which
     /// they are not dialled ([`Self::introduced_due`]). At most

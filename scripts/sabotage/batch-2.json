@@ -42,13 +42,28 @@
     },
     "an answer takes one step off a phone's wait": {
       "file": "crates/itsanas-node/src/contact/dialling.rs",
-      "live": "            let steps = quiet.misses.saturating_sub(1);",
-      "dead": "            let steps = quiet.misses * 0;"
+      "live": "            Some(quiet) => Some((quiet.misses.saturating_sub(1), now_unix)),",
+      "dead": "            Some(_) => None,"
     },
     "only a beacon heard after a miss ends the wait": {
       "file": "crates/itsanas-node/src/contact/dialling.rs",
       "live": "                    quiet.news || now >= quiet.until || heard_since(device, quiet.missed)",
       "dead": "                    quiet.news || now >= quiet.until || heard_here(device) == Some(true)"
+    },
+    "the first miss after an answer waits": {
+      "file": "crates/itsanas-node/src/contact/dialling.rs",
+      "live": "            round: round.wrapping_sub(1),",
+      "dead": "            round,"
+    },
+    "steady answers earn the wait back": {
+      "file": "crates/itsanas-node/src/contact/dialling.rs",
+      "live": "                    (steps.saturating_sub(1), now_unix)",
+      "dead": "                    (*steps, now_unix)"
+    },
+    "an album extracted at once is not a burst": {
+      "file": "crates/itsanas-store/src/bursts.rs",
+      "live": "    if largest > smallest.saturating_mul(BURST_SPREAD) {",
+      "dead": "    if largest > smallest.saturating_mul(BURST_SPREAD * 100) {"
     }
   }
 }

@@ -220,6 +220,43 @@ fn holdings_from_random(store: &Store, peer: &DeviceId, limit: usize) -> Result<
 /// Files read, in sending order, for the queued chunks of the first ones.
 const FILES_LOOKED_AT: usize = 4096;
 
+/// Chunks of those files looked up in the queue at most per page: a head of
+/// films already sent would otherwise cost millions of lookups for nothing.
+const CHUNKS_LOOKED_AT: usize = 16_384;
+
+/// How long the sending order is kept: read for each session and each pull,
+/// it was the whole file table scanned and sorted every time (red team,
+/// 2026-12-18). New files wait that long at most for their turn at the head.
+const ORDER_KEPT_FOR: std::time::Duration = std::time::Duration::from_secs(600);
+
+/// The sending order last read, per store, and when.
+type Order = (
+    std::path::PathBuf,
+    std::time::Instant,
+    std::sync::Arc<Vec<String>>,
+);
+static ORDER: std::sync::Mutex<Vec<Order>> = std::sync::Mutex::new(Vec::new());
+
+fn sending_order(store: &Store) -> Result<std::sync::Arc<Vec<String>>> {
+    let root = store.root();
+    let mut kept = ORDER
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    kept.retain(|(_, at, _)| at.elapsed() < ORDER_KEPT_FOR);
+    if let Some((_, _, order)) = kept.iter().find(|(at, _, _)| at == root) {
+        return Ok(std::sync::Arc::clone(order));
+    }
+    let mut order = store.paths_in_sending_order()?;
+    order.truncate(FILES_LOOKED_AT);
+    let order = std::sync::Arc::new(order);
+    kept.push((
+        root.to_path_buf(),
+        std::time::Instant::now(),
+        std::sync::Arc::clone(&order),
+    ));
+    Ok(order)
+}
+
 /// Up to [`SHORT_PAGE`] queued chunks: [`queue_page`].
 pub(crate) fn short_page(store: &Store) -> Result<Vec<(ChunkId, u64)>> {
     queue_page(store, SHORT_PAGE)
@@ -233,6 +270,9 @@ pub(crate) fn short_page(store: &Store) -> Result<Vec<(ChunkId, u64)>> {
 /// short queue, from a random point, wrapping: a fixed start would starve the
 /// tail whenever the queue is longer than a page.
 fn queue_page(store: &Store, limit: usize) -> Result<Vec<(ChunkId, u64)>> {
+    if limit == 0 {
+        return Ok(Vec::new());
+    }
     let mut page = if store.short_count()? > limit as u64 {
         files_first(store, limit / 2)?
     } else {
@@ -262,11 +302,16 @@ fn queue_page(store: &Store, limit: usize) -> Result<Vec<(ChunkId, u64)>> {
 fn files_first(store: &Store, limit: usize) -> Result<Vec<(ChunkId, u64)>> {
     let mut out = Vec::new();
     let mut seen = std::collections::BTreeSet::new();
-    for path in store.paths_in_sending_order()?.iter().take(FILES_LOOKED_AT) {
+    let mut looked = 0;
+    for path in sending_order(store)?.iter() {
+        if looked >= CHUNKS_LOOKED_AT || limit == 0 {
+            break;
+        }
         // Gone since the list was read: the random half covers it.
         let Ok(Some(entry)) = store.stat(path) else {
             continue;
         };
+        looked += entry.chunks.len();
         let since = store.short_since_of(&entry.chunks)?;
         for (chunk, since) in entry.chunks.iter().zip(since) {
             if let Some(since) = since
