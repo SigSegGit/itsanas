@@ -647,6 +647,7 @@
     'The other shots of this burst go to the trash of the account, where any machine restores them.': '这组连拍的其余照片将进入账户的回收站，任何机器都可以从中恢复。',
     'No burst of shots.': '没有连拍。',
     'No file of this account has the content of another.': '本账户中没有内容与另一文件相同的文件。',
+    'for one other account': '为另一个账户',
     'for {count} other accounts': '{count} 个其他账户',
     'Space used': '已用空间',
     'For others: {held} of {pledged} offered, for one other account': '为他人：已用 {held}，共提供 {pledged}，1 个其他账户',

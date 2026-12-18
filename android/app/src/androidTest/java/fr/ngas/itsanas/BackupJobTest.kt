@@ -34,6 +34,8 @@ class BackupJobTest {
 
     @Before fun before() {
         assumeTrue("a transfer job the person starts needs Android 14", Build.VERSION.SDK_INT >= 34)
+        // Denied, the job still runs but its notification may never reach the shade.
+        E2e.shell("pm grant ${E2e.context.packageName} android.permission.POST_NOTIFICATIONS")
         E2e.begin(compose)
     }
 

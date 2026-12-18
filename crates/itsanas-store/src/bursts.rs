@@ -123,7 +123,7 @@ mod tests {
         let mut content_hash = [0u8; 32];
         content_hash[..8].copy_from_slice(&size.to_le_bytes());
         content_hash[8..16].copy_from_slice(&at.to_le_bytes());
-        content_hash[16] = path.len() as u8;
+        content_hash[16] = path.bytes().fold(0u8, u8::wrapping_add);
         Known {
             path: path.to_owned(),
             size,
@@ -164,7 +164,7 @@ mod tests {
     #[test]
     fn red_team_two_shots_and_a_copied_folder_are_not_bursts() {
         let two = vec![shot("DCIM/a.jpg", 5, 10), shot("DCIM/b.jpg", 5, 11)];
-        assert!(bursts(&two).is_empty());
+        assert_eq!(bursts(&two), Vec::new());
         let copied: Vec<Known> = (0..100)
             .map(|index| shot(&format!("Old/{index}.jpg"), 7, 100 + index))
             .collect();

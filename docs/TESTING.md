@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-18 — 2100 test functions across 50 binaries, 23 of them
-`#[ignore]`d, plus 2 doctests. 897 are red-team tests.**
+**Last updated: 2026-12-18 — 2114 test functions across 50 binaries, 23 of them
+`#[ignore]`d, plus 2 doctests. 908 are red-team tests.**
 
-**1984 of the 2100 tests have an entry of their own on this page** — an *entry*,
+**1998 of the 2114 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -158,7 +158,7 @@ guarantee and is not one.
 | `itsanas-wire` unit | 19 |
 | `itsanas-tls` unit | 27 |
 | `itsanas-tls` handshake (`tests/handshake.rs`) | 5 |
-| `itsanas-store` unit | 256 |
+| `itsanas-store` unit | 258 |
 | `itsanas-store` keyed chunking (`tests/keyed_chunking.rs`) | 3 |
 | `itsanas-store` integration (`tests/store/main.rs`) | 58 (1 `#[ignore]`d) |
 | `itsanas-store` packs (`tests/packs.rs`) | 3 |
@@ -166,7 +166,7 @@ guarantee and is not one.
 | `itsanas-sync` convergence (`tests/convergence/main.rs`) | 29 |
 | `itsanas-sync` deletion rules (`tests/deletion.rs`) | 11 |
 | `itsanas-sync` replay from nothing (`tests/replay.rs`) | 3 |
-| `itsanas-net` unit | 84 |
+| `itsanas-net` unit | 85 |
 | `itsanas-net` two-node (`tests/two_nodes/main.rs`) | 94 |
 | `itsanas-net` relay (`tests/relay.rs`) | 7 |
 | `itsanas-net` eviction (`tests/eviction.rs`) | 2 |
@@ -177,16 +177,16 @@ guarantee and is not one.
 | `itsanas-coordinator` unit | 4 |
 | `itsanas-coordinator` crash (`tests/crash.rs`) | 2 |
 | `itsanas-discover` unit | 52 |
-| `itsanas-policy` unit | 32 |
+| `itsanas-policy` unit | 33 |
 | `itsanas-folder` unit | 36 |
 | `itsanas-folder` integration (`tests/folder.rs`) | 30 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 8 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 528 |
+| `itsanas-cli` unit | 533 |
 | `itsanas-android` unit | 34 |
 | `itsanas-ios` unit | 23 |
 | `itsanas-drive` unit | 23 |
-| `itsanas-node` unit | 238 |
+| `itsanas-node` unit | 243 |
 | `itsanas-node` away-from-home (`tests/away_from_home.rs`) | 5 |
 | `itsanas-node` says-what-is-wrong (`tests/says_what_is_wrong.rs`) | 4 |
 | `itsanas-node` five devices (`tests/five_devices.rs`) | 4 |
@@ -222,14 +222,14 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | --- | --- | --- |
 | `wire` | peer and coordinator framing, versions, verb numbering | 12 |
 | `tls` | handshakes, session limits | 6 |
-| `identity` | keys, accounts, devices, claims, invitations, where the account's machines are | 104 |
+| `identity` | keys, accounts, devices, claims, invitations, where the account's machines are | 105 |
 | `coordinator` | directory, presences, accounting, the coordinator as an adversary | 110 |
 | `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 88 |
-| `placement-audit` | where copies go, audits, reliability, release | 58 |
+| `placement-audit` | where copies go, audits, reliability, release | 60 |
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
 | `peers-sync` | two nodes over sockets, logs and convergence | 74 |
-| `local-store` | the index, packs, folders, the virtual drive, crash | 92 |
-| `local-control` | setup, secrets, the control socket, the daemon, updates | 320 |
+| `local-store` | the index, packs, folders, the virtual drive, crash | 94 |
+| `local-control` | setup, secrets, the control socket, the daemon, updates | 326 |
 
 Every automated test in ITSaNAS is listed here with the property it establishes.
 The rule this project holds itself to: **if you cannot state in one sentence
@@ -479,7 +479,7 @@ These protect the test data itself. See [TEST-USERS.md](TEST-USERS.md).
 
 ---
 
-# `itsanas-store` — unit tests (214, plus the 42 vault tests below)
+# `itsanas-store` — unit tests (216, plus the 42 vault tests below)
 
 | **`red_team_what_the_store_writes_to_disk_keeps_its_bytes`** | One sample of each type the store writes to its index, its segments and its protected list (`FileEntry`, `Tombstone`, `LogEntry`, `SegmentEnvelope`, `SegmentBody`, `LocalState`, `Reliability`, `Uptime`, the protected map), folded and pinned one row per type and format (`disk_bytes.rs`, §8 17): a format that moves without a reader for the old one is a node that cannot open what it wrote. Sabotaged (two fields of `Reliability` swapped): red. |
 | **`red_team_a_holder_silent_past_the_window_stops_counting_as_a_copy`** | The ledger was optimistic in the one direction that loses data. Repair drained `under_replicated`, which counted **every holder record whatever its age** — so a machine that died six months ago still counted as one of your three copies and repair never fired. The only thing that withdraws those records is a *failed audit*, which needs that machine to answer; a dead one never does. The account believed it had three copies, had one, and nothing said otherwise. |
@@ -1031,7 +1031,7 @@ about reading.
 | **`red_team_a_rebuild_in_batches_agrees_with_the_disk_across_every_boundary`** | The rebuild after an unclean exit streams the index in batches instead of one map; stale rows must be removed in every batch, not only the first, and the total must agree with the disk across each batch boundary. Sabotaged by stopping stale removal after the first batch. |
 | `the_disk_check_keeps_every_row_whose_blob_is_there` | A healthy disk loses nothing to the check: every row examined, none removed, the summary unchanged. |
 
-# `itsanas-net` — unit tests (84)
+# `itsanas-net` — unit tests (85)
 
 ## `protocol` — storage challenges and the version gates (4)
 
@@ -1482,7 +1482,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 
 ---
 
-# `itsanas-cli` — unit tests (528)
+# `itsanas-cli` — unit tests (533)
 
 ## `email` — the `itsanas email` command (1)
 
@@ -2489,7 +2489,7 @@ output of `install/provision.sh`, which pipes `status` into `head` itself.
 | `the_list_marks_this_phone_among_the_account_s_devices` | The devices screen's list: both devices of the account, this phone marked once, `complete` true when enrolled. |
 | **`red_team_the_phone_s_setters_keep_the_split`** | `set_pledge` and `set_keep`, the bodies of `setPledge` and `setKeep`, refuse a pledge under what keep needs and a keep the pledge does not earn, and leave the node file and the node in memory (a process-wide mutex, saved by the next setter) as they were; with no keep, both go through. Reaches the two functions, **not the JNI shims** that lock the node and call them -- those are covered only by reading. Sabotaged five ways (either call dropped; either call moved below its assignments; `check_split` always `Ok`): red. |
 
-# `itsanas-policy` — when to sync, and how much (32)
+# `itsanas-policy` — when to sync, and how much (33)
 
 `src/lib.rs`. A decision table with an argument attached to every row, and no
 dependency on anything — so the phone, the Mac shell and `itsanas daemon` reach
@@ -2539,7 +2539,7 @@ swapping the same two files back and forth.
 | `smallest_first_keeps_the_most_files_and_oldest_first_keeps_the_archive` | Same account, same budget, three orders, three different answers — which is the point. A device that ignored the setting would give the same answer to all three. |
 | `an_empty_choice_asks_for_nothing` | No work invented from an empty listing. |
 
-# `itsanas-node` — a node on disk (263)
+# `itsanas-node` — a node on disk (268)
 
 `src/`. Keystore, configuration, and the one sync round that honours what a
 device was told to keep. It lived inside the command-line binary until the

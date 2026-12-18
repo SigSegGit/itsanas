@@ -201,6 +201,7 @@ pub(crate) fn space_on(
     }
     println!("  your data here  {}", format_size(held));
     println!("  held for others {}", format_size(hosted));
+    // What the last round wrote: it may lag the live figure above.
     print!("{}", crate::usage::indented(&node.home));
 
     let earned = split.room_earned(wanted_pledge);

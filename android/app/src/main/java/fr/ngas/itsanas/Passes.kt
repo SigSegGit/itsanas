@@ -128,7 +128,14 @@ object Passes {
         val plan = Vault.plan(context, foreground = false)
         if (!Vault.connected(context)) return "offline"
         if (!plan.connects) return "waits"
-        val cut = turn.withLock { work(context, kind, plan, started) }
+        // A job the person started may take the turn a moment after the check
+        // above: a pass that waited behind it would spend its window waiting.
+        if (kind != Kind.NOW && !turn.tryLock()) return "busy"
+        val cut = try {
+            if (kind == Kind.NOW) turn.withLock { work(context, kind, plan, started) } else work(context, kind, plan, started)
+        } finally {
+            if (kind != Kind.NOW) turn.unlock()
+        }
         note(context, "ran")
         Notices.alert(context)
         val metered = Vault.metered(context)

@@ -279,7 +279,7 @@ internal fun Files(shared: List<Uri>, onSettings: () -> Unit, complain: (String)
                         style = MaterialTheme.typography.labelSmall,
                     )
                     // All of it, and on once the app is left, without waiting for the passes.
-                    TextButton({ scope.launch { runCatching { SendNow.start(context) } } }, Modifier.testTag("send-now")) {
+                    TextButton({ Passes.outliving.launch { runCatching { SendNow.start(context) } } }, Modifier.testTag("send-now")) {
                         Text(stringResource(R.string.send_now))
                     }
                 }

@@ -577,6 +577,11 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
 7. 🟨 **Availability-aware placement** (built 2026-10-19; text archived 2026-12-09). Left: (a) a week
    of `measured` on the fleet (row P) before it becomes the default in `config.rs`.
 
+30. 🟨 **Pledge used beside own space used, on every platform** (Nicolas, 2026-12-18). Built per
+    machine (`usage.state`, `itsanas space --brief`, the three trays, Settings "Space used").
+    **Left:** account-wide totals (one sealed row per device in `places/names.rs`, red team
+    first, exchanged while location is off); real phones and the iPhone have not seen the card.
+
 29. 🟨 **The phone runs in the background, with no notification** (Nicolas, 2026-12-10). Built
     2026-12-14 on `feat/phone-background`: DESIGN, "A phone with its app closed"; `WorkerTest` and
     `PaceTest` on the emulator. Every release APK is checked against the published key
@@ -827,17 +832,6 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
       that stays an error.
    c. 🟨 **Small residues.** **Left, on purpose:** the desktop `show_words` debt needs a native
       window per platform, which nothing here can test before a release.
-
-11. 🟨 **Pledge used beside own space used, on every platform (Nicolas, 2026-12-18).** Built per
-    machine: `bound_writes` writes the home's `usage.state` (`Node::usage`, never the shared
-    pledges directory); `itsanas space --brief` prints two lines without the store; the three
-    trays show them in their menu; Settings has the "Space used" card with two bars (the
-    Android and iPhone apps draw the same page). `holdings` now counts only other accounts as
-    pledge used. **Left (phase 2, not built):** account-wide totals across all the account's
-    machines: each machine would publish what it holds for others and for how many, one sealed
-    row per device in the places/names exchange (`places/names.rs`), summed on the page; it
-    touches sync, so a red team first, and it must be exchanged while machine location is off.
-    Real phones and the iPhone hand test have not looked at the card yet.
 
 8. ✅ **Removable disks** (archived 2026-12-09). Open: a real disk pulled mid-write (8.0c, by hand).
 

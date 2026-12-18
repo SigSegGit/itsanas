@@ -198,6 +198,8 @@ class WorkerTest {
     fun the_app_left_asks_an_expedited_pass() {
         assumeTrue("expedited jobs need Android 12", Build.VERSION.SDK_INT >= 31)
         Flows.createAccount(compose, Flows.freshName())
+        // An earlier pass kept by KEEP would answer for this one.
+        androidx.work.WorkManager.getInstance(E2e.context).cancelUniqueWork("itsanas-now").result.get()
         leave()
         E2e.waitFor("leaving the app asked for no pass", 30) { expedited("itsanas-now").isNotEmpty() }
         assertTrue("the pass asked on leaving waits behind every other job", expedited("itsanas-now").all { it })

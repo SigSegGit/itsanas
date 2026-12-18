@@ -221,7 +221,10 @@ impl Node {
         self.note_usage(&super::Usage {
             pledged: self.config.offered_bytes(),
             held_for_others: held,
-            accounts_hosted: self.hosted_accounts()?.len() as u64,
+            // Best effort: a figure only a display reads never stops the budget.
+            accounts_hosted: self
+                .hosted_accounts()
+                .map_or(0, |hosted| hosted.len() as u64),
             own_used,
             own_allowed: allowed,
             account_pledged,

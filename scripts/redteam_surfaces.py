@@ -189,6 +189,7 @@ SURFACES = [
         'itsanas-cli/src/trash.rs',
         'itsanas-cli/src/deleting.rs',
         'itsanas-cli/src/duplicates.rs',
+        'itsanas-store/src/bursts.rs',
         'itsanas-cli/src/phone.rs',
         'itsanas-cli/src/phone/',
         'itsanas-cli/src/rounds.rs',

@@ -806,6 +806,7 @@ window.I18N = {
     'The other shots of this burst go to the trash of the account, where any machine restores them.': 'Les autres prises de cette rafale vont dans la corbeille du compte, d’où n’importe quelle machine les restaure.',
     'No burst of shots.': 'Aucune rafale.',
     'No file of this account has the content of another.': 'Aucun fichier de ce compte n’a le contenu d’un autre.',
+    'for one other account': 'pour un autre compte',
     'for {count} other accounts': 'pour {count} autres comptes',
     'Space used': 'Espace utilisé',
     'For others: {held} of {pledged} offered, for one other account': 'Pour les autres : {held} sur {pledged} offerts, pour un autre compte',
