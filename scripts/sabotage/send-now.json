@@ -1,5 +1,5 @@
 {
-  "command": ["bash", "scripts/android-e2e.sh", "fr.ngas.itsanas.BackupJobTest,fr.ngas.itsanas.WorkerTest,fr.ngas.itsanas.UpkeepTest"],
+  "command": ["bash", "scripts/android-e2e.sh", "fr.ngas.itsanas.SendNowJobTest,fr.ngas.itsanas.WorkerTest,fr.ngas.itsanas.UpkeepTest"],
   "defences": {
     "send now is a transfer the person started": {
       "file": "android/app/src/main/java/fr/ngas/itsanas/SendNow.kt",

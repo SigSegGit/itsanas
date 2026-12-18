@@ -29,12 +29,14 @@ import org.junit.runner.RunWith
  * and stays stopped when the person stops it. Android 14 and later.
  */
 @RunWith(AndroidJUnit4::class)
-class BackupJobTest {
+class SendNowJobTest {
     @get:Rule val compose = createEmptyComposeRule()
 
     @Before fun before() {
         assumeTrue("a transfer job the person starts needs Android 14", Build.VERSION.SDK_INT >= 34)
         // Denied, the job still runs but its notification may never reach the shade.
+        // Granted for the rest of the run: this class sorts after PermissionsTest,
+        // which needs every permission still refused (taking one back ends the process).
         E2e.shell("pm grant ${E2e.context.packageName} android.permission.POST_NOTIFICATIONS")
         E2e.begin(compose)
     }
