@@ -129,11 +129,11 @@ if command -v pwsh >/dev/null 2>&1; then
     fi
 fi
 
-tray_menu() {  # $1 tray, $2 instance, $3 brief, $4 interval line, $5 the brief before, $6 seconds since the last notice
+tray_menu() {  # $1 tray, $2 instance, $3 brief, $4 interval line, $5 the brief before, $6 seconds since the last notice, $7 what `space --brief` said
     case "$1" in
-        py) "$PY" scripts/itsanas-tray.py ${2:+"$2"} --describe "$3" --interval "$4" --previous "${5:-}" --said-ago "${6:-0}" ;;
-        js) node scripts/itsanas-menubar.js ${2:+"$2"} --describe "$3" --interval "$4" --previous "${5:-}" --said-ago "${6:-0}" ;;
-        ps1) pwsh -NoProfile -File scripts/itsanas-tray.ps1 ${2:+-Instance "$2"} -Describe "$3" -Interval "$4" -Previous "${5:-}" -SaidAgo "${6:-0}" ;;
+        py) "$PY" scripts/itsanas-tray.py ${2:+"$2"} --describe "$3" --interval "$4" --previous "${5:-}" --said-ago "${6:-0}" --usage "${7:-}" ;;
+        js) node scripts/itsanas-menubar.js ${2:+"$2"} --describe "$3" --interval "$4" --previous "${5:-}" --said-ago "${6:-0}" --usage "${7:-}" ;;
+        ps1) pwsh -NoProfile -File scripts/itsanas-tray.ps1 ${2:+-Instance "$2"} -Describe "$3" -Interval "$4" -Previous "${5:-}" -SaidAgo "${6:-0}" -Usage "${7:-}" ;;
     esac 2>&1 | tr -d '\r'
 }
 if [ -n "$PY" ]; then
@@ -160,6 +160,29 @@ if [ -n "$PY" ]; then
             done
         done
     done
+    # What this machine holds for others and what the account keeps, as
+    # `itsanas space --brief` says it: one status line each, the same on every
+    # tray, right under the state.
+    hosting='Hosting 12.3 GB for 3 other accounts, of 50 GB offered (24 %)'
+    own='Your files: 40 GB of 120 GB this account may use (33 %)'
+    for usage in "$hosting"$'\n'"$own" 'Offering no space to others'$'\n'"$own" ''; do
+        reference=$(tray_menu py '' 'healthy 30' 'auto: x' '' 0 "$usage")
+        for tray in $others; do
+            drawn=$(tray_menu "$tray" '' 'healthy 30' 'auto: x' '' 0 "$usage")
+            if [ "$drawn" != "$reference" ]; then
+                bad "the $tray tray draws another menu than the Linux one for the space lines '$usage':"
+                diff <(printf '%s\n' "$reference") <(printf '%s\n' "$drawn") | sed 's/^/    /'
+                menus_ok=0
+            fi
+        done
+    done
+    spaced=$(tray_menu py '' 'healthy 30' 'auto: x' '' 0 "$hosting"$'\n'"$own")
+    if ! printf '%s\n' "$spaced" | sed -n '3,5p' | grep -qxF -- "status $hosting" \
+        || ! printf '%s\n' "$spaced" | sed -n '3,5p' | grep -qxF -- "status $own"; then
+        bad "the tray menu does not show the space lines under the state:"
+        printf '%s\n' "$spaced" | sed 's/^/    /'
+        menus_ok=0
+    fi
     # And the one text they share says what HANDOVER §8 0w promises.
     healthy=$(tray_menu py b 'healthy 30' 'every 15 min (set with x)')
     for line in 'icon green' 'item Open the synced folder -> open-folder' \

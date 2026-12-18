@@ -290,7 +290,12 @@ def entry(kind, text, action=None, confirm=False, checked=False, children=None):
     }
 
 
-def menu(brief, interval_line, label):
+def usage_lines(usage):
+    """What `itsanas space --brief` said, one status entry per line."""
+    return [line.strip() for line in (usage or "").splitlines() if line.strip()]
+
+
+def menu(brief, interval_line, label, usage=""):
     state, age = split_brief(brief)
     items = [
         entry("item", "Open the synced folder", "open-folder"),
@@ -304,6 +309,7 @@ def menu(brief, interval_line, label):
         items.append(entry("status", SHORT_ADVICE))
     if split_brief(brief)[0] == "unwritable":
         items.append(entry("status", UNWRITABLE_ADVICE))
+    items += [entry("status", line) for line in usage_lines(usage)]
     items.append(entry("sep", ""))
     if state == "signed-out":
         items.append(entry("item", "Sign in...", ["signin"]))
@@ -408,6 +414,8 @@ class Tray:
         self.watched = None
         self.last_brief = ""
         self.last_said_at = 0
+        self.usage = ""
+        self.polls = 0
         self.icons = write_icons()
         self.indicator = None
         self.status_icon = None
@@ -446,12 +454,17 @@ class Tray:
             return None
         return done.stdout if done.returncode == 0 else None
 
-    def build(self):
+    def build(self, opening=False):
         brief = (self.run(["status", "--brief"]) or "").strip()
         interval = (self.run(["interval"]) or "").strip()
+        # The space figures change once a round: read every tenth poll, and
+        # when the menu opens, rather than a second process every 30 s.
+        if opening or self.polls % 10 == 0:
+            self.usage = self.run(["space", "--brief"]) or ""
+        self.polls += 1
         state, age = split_brief(brief)
         gtk_menu = self.gtk.Menu()
-        self.fill(gtk_menu, menu(brief, interval, self.label))
+        self.fill(gtk_menu, menu(brief, interval, self.label, self.usage))
         gtk_menu.show_all()
         return state, age, gtk_menu, brief
 
@@ -478,11 +491,11 @@ class Tray:
                 shown.connect("activate", lambda _widget, chosen=item: self.choose(chosen))
                 gtk_menu.append(shown)
 
-    def update(self):
-        state, age, gtk_menu, brief = self.build()
+    def update(self, opening=False):
+        state, age, gtk_menu, brief = self.build(opening)
         self.menu = gtk_menu
         icon = self.icons[colour(state, brief)]
-        tip = "%s: %s%s" % (self.label, state_words(brief), format_age(age))
+        tip = "\n".join(["%s: %s%s" % (self.label, state_words(brief), format_age(age))] + usage_lines(self.usage))
         now = int(time.time())
         said = notice(self.last_brief, brief, self.label, now - self.last_said_at)
         self.last_brief = brief
@@ -499,7 +512,7 @@ class Tray:
         return True
 
     def popup(self, _icon, button, when):
-        self.update()
+        self.update(opening=True)
         self.menu.popup(None, None, None, None, button, when)
 
     def ask(self, question):
@@ -683,7 +696,7 @@ def load_appindicator():
 
 
 def main(argv):
-    instance, brief, interval, describing, previous, said_ago = "", None, "", False, "", 0
+    instance, brief, interval, describing, previous, said_ago, usage = "", None, "", False, "", 0, ""
     rest = list(argv)
     while rest:
         word = rest.pop(0)
@@ -695,9 +708,11 @@ def main(argv):
             previous = rest.pop(0)
         elif word == "--said-ago" and rest:
             said_ago = int(rest.pop(0))
+        elif word == "--usage" and rest:
+            usage = rest.pop(0)
         elif word in ("-h", "--help"):
             print(__doc__.strip().splitlines()[0])
-            print("usage: itsanas-tray.py [NAME] [--describe BRIEF [--interval LINE] [--previous BRIEF]]")
+            print("usage: itsanas-tray.py [NAME] [--describe BRIEF [--interval LINE] [--previous BRIEF] [--usage LINES]]")
             return 0
         else:
             instance = word
@@ -707,7 +722,7 @@ def main(argv):
         said = notice(previous, brief, label, said_ago)
         if said:
             print("notice " + said)
-        print("\n".join(describe(menu(brief, interval, label), instance)))
+        print("\n".join(describe(menu(brief, interval, label, usage), instance)))
         return 0
     try:
         import gi  # pylint: disable=import-outside-toplevel

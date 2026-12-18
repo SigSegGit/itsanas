@@ -226,7 +226,13 @@ function entry(kind, text, action, flags) {
     };
 }
 
-function menuModel(brief, intervalLine, label) {
+// What `itsanas space --brief` said, one status entry per line.
+function usageLines(usage) {
+    return (usage || '').split('\n').map(function (line) { return line.trim(); })
+        .filter(function (line) { return line.length > 0; });
+}
+
+function menuModel(brief, intervalLine, label, usage) {
     var split = splitBrief(brief);
     var state = split[0];
     var items = [
@@ -237,6 +243,7 @@ function menuModel(brief, intervalLine, label) {
     if (silentOf(brief) !== null) { items.push(entry('status', ISOLATED_ADVICE)); }
     if (splitBrief(brief)[0] === 'short') { items.push(entry('status', SHORT_ADVICE)); }
     if (splitBrief(brief)[0] === 'unwritable') { items.push(entry('status', UNWRITABLE_ADVICE)); }
+    usageLines(usage).forEach(function (line) { items.push(entry('status', line)); });
     items.push(entry('sep', ''));
     if (state === 'signed-out') {
         items.push(entry('item', 'Sign in...', ['signin']));
@@ -302,7 +309,7 @@ function labelFor(instance) {
 }
 
 function parseArguments(argv) {
-    var parsed = { instance: '', brief: null, interval: '', describing: false, previous: '', saidAgo: 0 };
+    var parsed = { instance: '', brief: null, interval: '', describing: false, previous: '', saidAgo: 0, usage: '' };
     for (var i = 0; i < argv.length; i++) {
         if (argv[i] === '--describe' && i + 1 < argv.length) {
             parsed.brief = argv[++i];
@@ -313,6 +320,8 @@ function parseArguments(argv) {
             parsed.previous = argv[++i];
         } else if (argv[i] === '--said-ago' && i + 1 < argv.length) {
             parsed.saidAgo = parseInt(argv[++i], 10) || 0;
+        } else if (argv[i] === '--usage' && i + 1 < argv.length) {
+            parsed.usage = argv[++i];
         } else {
             parsed.instance = argv[i];
         }
@@ -326,7 +335,7 @@ function describeMain(argv) {
     var said = notice(parsed.previous, parsed.brief, label, parsed.saidAgo);
     var lines = ['icon ' + colour(splitBrief(parsed.brief)[0], parsed.brief)]
         .concat(said ? ['notice ' + said] : [])
-        .concat(describe(menuModel(parsed.brief, parsed.interval, labelFor(parsed.instance)), parsed.instance));
+        .concat(describe(menuModel(parsed.brief, parsed.interval, labelFor(parsed.instance), parsed.usage), parsed.instance));
     return lines.join('\n');
 }
 
@@ -431,20 +440,26 @@ function run(argv) {
 
     var lastBrief = '';
     var lastSaidAt = 0;
+    var usage = '';
+    var polls = 0;
 
     function update() {
         var brief = (itsanas(['status', '--brief']) || '').trim();
         var interval = (itsanas(['interval']) || '').trim();
+        // The space figures change once a round: read every tenth update.
+        if (polls % 10 === 0) { usage = itsanas(['space', '--brief']) || ''; }
+        polls += 1;
         var split = splitBrief(brief);
         statusItem.button.attributedTitle = dot(colour(split[0], brief));
-        statusItem.button.toolTip = label + ': ' + stateWords(brief) + formatAge(split[1]);
+        statusItem.button.toolTip = [label + ': ' + stateWords(brief) + formatAge(split[1])]
+            .concat(usageLines(usage)).join('\n');
         var now = Math.floor(Date.now() / 1000);
         var said = notice(lastBrief, brief, label, now - lastSaidAt);
         lastBrief = brief;
         if (said) { shell.displayNotification(said, { withTitle: 'ITSaNAS' }); lastSaidAt = now; }
         actions = [];
         var menu = $.NSMenu.alloc.initWithTitle(label);
-        addEntries(menu, menuModel(brief, interval, label), target);
+        addEntries(menu, menuModel(brief, interval, label, usage), target);
         statusItem.menu = menu;
     }
 

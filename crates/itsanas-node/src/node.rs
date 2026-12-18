@@ -48,12 +48,14 @@ mod lifecycle;
 mod listed;
 mod roster;
 mod space;
+mod usage;
 mod vault;
 
 pub use identity::{EncodedSecrets, Identity};
 pub use listed::{Listed, MAX_LISTED};
 pub use space::SplitRefusal;
 pub(crate) use space::{existing_ancestor, same_volume};
+pub use usage::{USAGE_FILE, Usage};
 
 /// Label bound into the keystore's associated data.
 ///

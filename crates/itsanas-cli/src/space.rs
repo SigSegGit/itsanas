@@ -190,7 +190,7 @@ pub(crate) fn space_on(
     // never give.
     let free = free_for_pledge(node).unwrap_or(0);
     let held = node.store.stats()?.bytes_on_disk;
-    let hosted = node.vault.stats()?.bytes;
+    let hosted = node.held_for_others()?;
 
     println!("this machine");
     println!("  node at         {}", node.home.display());
@@ -201,6 +201,7 @@ pub(crate) fn space_on(
     }
     println!("  your data here  {}", format_size(held));
     println!("  held for others {}", format_size(hosted));
+    print!("{}", crate::usage::indented(&node.home));
 
     let earned = split.room_earned(wanted_pledge);
     println!();

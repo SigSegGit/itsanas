@@ -37,7 +37,9 @@ param(
     # With -Describe: the brief of the poll before, for the notification.
     [string]$Previous = '',
     # With -Describe: seconds since the last notification, for the reminder.
-    [int64]$SaidAgo = 0
+    [int64]$SaidAgo = 0,
+    # With -Describe: what `itsanas space --brief` would have said.
+    [string]$Usage = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -224,7 +226,7 @@ function New-Entry([string]$Kind, [string]$Text, $Action, [switch]$Confirm, [swi
     return @{ Kind = $Kind; Text = $Text; Action = $Action; Confirm = [bool]$Confirm; Checked = [bool]$Checked; Children = @() }
 }
 
-function Get-Menu([string]$Brief, [string]$IntervalLine) {
+function Get-Menu([string]$Brief, [string]$IntervalLine, [string]$UsageText = '') {
     $state, $age = Split-Brief $Brief
     $menu = @()
     $menu += New-Entry 'item' 'Open the synced folder' 'open-folder'
@@ -233,6 +235,10 @@ function Get-Menu([string]$Brief, [string]$IntervalLine) {
     if ($null -ne (Get-Silent $Brief)) { $menu += New-Entry 'status' $isolatedAdvice $null }
     if ($state -eq 'short') { $menu += New-Entry 'status' $shortAdvice $null }
     if ($state -eq 'unwritable') { $menu += New-Entry 'status' $unwritableAdvice $null }
+    # What `itsanas space --brief` said, one status entry per line.
+    foreach ($line in ($UsageText -split "`n")) {
+        if ($line.Trim()) { $menu += New-Entry 'status' $line.Trim() $null }
+    }
     $menu += New-Entry 'sep' '' $null
     if ($state -eq 'signed-out') {
         $menu += New-Entry 'item' 'Sign in...' @('signin')
@@ -297,7 +303,7 @@ if ($PSBoundParameters.ContainsKey('Describe')) {
     "icon $(Get-Colour $state $Describe)"
     $said = Get-Notice $Previous $Describe $label $SaidAgo
     if ($said) { "notice $said" }
-    Write-Menu (Get-Menu $Describe $Interval) ''
+    Write-Menu (Get-Menu $Describe $Interval $Usage) ''
     exit 0
 }
 
@@ -541,7 +547,10 @@ $menu.add_Opening({
     param($sender, $opening)
     $menu.Items.Clear()
     $intervalLine = "$(@(Invoke-Itsanas @('interval')) | Select-Object -First 1)"
-    Add-Entries $menu.Items (Get-Menu (Get-Brief) $intervalLine)
+    # The space figures, read when the menu opens: the tooltip keeps its
+    # 63 characters for the state.
+    $usageText = (@(Invoke-Itsanas @('space', '--brief')) -join "`n")
+    Add-Entries $menu.Items (Get-Menu (Get-Brief) $intervalLine $usageText)
     # An empty strip is cancelled before it opens; give it the entries first.
     $opening.Cancel = $false
 })

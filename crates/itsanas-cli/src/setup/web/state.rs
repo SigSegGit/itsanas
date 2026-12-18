@@ -296,6 +296,8 @@ pub(super) fn settings_json(home: &Path) -> String {
                 .map_or_else(|| "null".to_owned(), |fits| (fits >> 30).to_string()),
         ),
         ("running", running.to_string()),
+        // Pledge used and own space used, from the last round: no store.
+        ("usage", crate::usage::json(Node::usage(home))),
         (
             "paused",
             control
