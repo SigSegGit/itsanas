@@ -771,6 +771,13 @@ with `scripts/sabotage.py`: each defence below turned its test red.
 | `messaging_screenshots_and_downloads_are_told_from_the_camera_by_their_path` | WhatsApp, Telegram and Signal folders are forwarded media, a `Screenshots` folder or a `Screenshot` name a screenshot, `Download(s)` a download, case ignored; the camera's folder and a file merely named after an application are none. Sabotaged (the messaging row dropped): red. |
 | `the_totals_count_each_origin_and_leave_out_the_owners_own` | One total per origin that has files, in a fixed order, the camera's photos counted in none. Sabotaged (the filter inverted): red. |
 
+
+## `bursts` — shots a second apart, the largest kept (2)
+
+| Test | What it proves |
+|---|---|
+| **`red_team_shots_a_second_apart_are_one_burst_the_largest_kept`** | Four shots of one folder within two seconds are one burst, the largest first; a photo five seconds later, the same second in another folder and a film are not in it. Sabotaged (`batch-2.json`): red. |
+| **`red_team_two_shots_and_a_copied_folder_are_not_bursts`** | Two photos are a photo taken again, and a hundred sharing one second are a folder copied at once: neither is offered. Sabotaged (`batch-2.json`): red. |
 ## `trash` — the record every delete on a machine goes through (4)
 
 | Test | What it proves |
@@ -1143,11 +1150,12 @@ about reading.
 | `a_missing_answer_comes_back_without_repeats` | A `Missing` answer that names an asked chunk twice, to a batch that names it twice, comes back from `missing_chunks` with that chunk once. |
 | **`red_team_a_want_hosted_answer_longer_than_asked_is_refused`** | `PeerClient::want_hosted(32)` returns `UnexpectedResponse` when the peer answers with 33 chunk ids. |
 
-## `placed` — which records a session reads (1)
+## `placed` — which records a session reads, and which queued chunks go first (2)
 
 | Test | What it proves |
 | --- | --- |
 | **`red_team_a_hosts_records_are_read_from_a_random_start_and_all_reached`** | Release and the released-chunk refresh read one page of a host's records per session; from a fixed start a host holding more than a page would only ever have its first page released or refreshed. The page starts at random and every record is reached. Sabotaged by starting `holdings_from_random` at `None`. |
+| **`red_team_a_long_queue_sends_the_newest_file_whole_first`** | A computer placing by measure read its short queue from a random point: a library sent over weeks had hardly a file whole on any host. With a queue longer than a page, half the page is the queued chunks of the files first in sending order: the newest file is in it whole, at every read, never a chunk twice. Sabotaged (`batch-2.json`): red. |
 
 Authentication is not tested here. It lives one layer down, in `itsanas-tls`,
 and is catalogued with that crate.
@@ -1242,6 +1250,7 @@ Real stores, real chunking, real sealing, real signatures, real TCP.
 | **`red_team_switching_off_keeps_answering_for_what_it_holds`** | Switched off while holding other members' copies, a machine goes on answering for them. |
 | `a_phone_on_battery_takes_in_and_its_reserve_only_answers` | The three modes: charging or on battery above the reserve, on a free connection, a phone takes in; in its reserve (`RESERVE_PERCENT`, 20%) it answers only. |
 | `the_floor_decides_low_the_reserve_follows_and_charging_never_is` | The owner's battery floor decides `Low`, the reserve above it up to 20%; charging never is. |
+| **`red_team_a_battery_wavering_at_the_reserve_edge_keeps_its_state`** | Red team of 2026-12-09: a reading wavering 20/21 % stopped and restarted the hosting loop at every tick. The state holds until the reading is `POWER_HYSTERESIS` points past the edge it crossed; going down and plugging in or out are at once. Sabotaged (`batch-2.json`): red. |
 | **`red_team_a_file_only_listed_here_can_be_deleted_from_the_account`** | A phone that holds only the listing deletes a file: it stops being listed, and the deletion reaches the machine that holds it. |
 | **`red_team_a_delete_of_a_listed_file_loses_to_an_edit_it_did_not_see`** | An edit the phone had not seen survives its deletion on the laptop, and is listed on the phone again. |
 | `deleting_what_the_account_does_not_have_deletes_nothing` | A path nobody has gets no tombstone. |
@@ -2074,7 +2083,7 @@ MVP.md test L: the snapshot's first line carries `copies HAVE of WANT [since T]`
 | **`red_team_a_phone_dials_a_parked_machine_through_its_relay`** | A machine of the account the coordinator lists at `relay:<relay>@<address>` is among a phone's targets, pinned, in the form the relayed dial takes; the phone's own list dropped it, so away from home a phone reached no parked machine. Sabotaged (`relay:` dropped): red. |
 | **`red_team_a_round_tells_the_accounts_machine_where_the_phone_is`** | One round of a phone with a computer of its account, on the connection opened for it: the computer knows where the phone is. A peer that speaks protocol 13 is not asked, and its round goes on. Sabotaged (the exchange dropped; the version not looked at): red. |
 
-## `duplicates` — `itsanas duplicates`: the account's exact duplicates (6)
+## `duplicates` — `itsanas duplicates`: the account's exact duplicates and its bursts (7)
 
 `src/duplicates.rs`. Read from the account's log; the copies removed go to the account's trash.
 Plan: `scripts/sabotage/sort-and-send-once.json`.
@@ -2083,6 +2092,7 @@ Plan: `scripts/sabotage/sort-and-send-once.json`.
 |---|---|
 | `a_file_put_twice_under_two_names_is_listed_once_with_what_it_frees` | Two files of one content written under two paths are one group in the JSON (`freed` is one copy) and in the text; a file held once is not listed. |
 | **`red_team_one_click_removes_the_copies_of_photos_and_keeps_one_of_each`** | Of a photo under three names two go to the trash, the one kept does not, a licence two projects hold stays in both, and what went is listed no more. Sabotaged (every file taken for a photo): red. |
+| **`red_team_a_burst_removed_keeps_its_largest_shot_and_nothing_else`** | Three shots of one folder a second apart are listed as a burst, the largest to keep; listing removes nothing, a stale list removes nothing, and the burst's button puts the two others in the account's trash. Sabotaged (`batch-2.json`): red. |
 | **`red_team_a_file_in_the_trash_is_never_the_one_kept`** | The oldest file of a pair is in the trash already: its copy is no copy any more and stays. Sabotaged (the trash's files listed too): red. |
 | **`red_team_nothing_leaves_that_the_list_did_not_show`** | A file added after the list was shown: the removal is refused and nothing goes; with the list as it is now, it goes. Sabotaged (any stamp taken): red. |
 | **`red_team_the_file_kept_holds_its_content_before_its_copy_goes`** | A phone that holds a photo under the copy's name alone keeps it under the name that stays before the copy goes to the trash. Sabotaged (the check skipped): red. |
@@ -2668,7 +2678,7 @@ here reads a peer's clock or trusts the coordinator's order.
 | **`red_team_the_upgrade_does_not_reopen_the_downgrade`** | The book went from version 1 to 2 (claims). A version-1 file read as empty would forget that the coordinator signs, and the first round after the upgrade would accept an unsigned list. It is read as version 2 with no claims. Sabotaged by not recognising version 1. |
 | **`a_damaged_address_book_is_an_empty_one_not_a_failed_start`** | Three bytes of garbage load as an empty book with a warning, and a missing file (a first start) as an empty book with none. The book is a cache the coordinator refills; it never stops a daemon. |
 
-## `dialling` — which address of which device a round dials, in what order (8)
+## `dialling` — which address of which device a round dials, in what order (9)
 
 `src/contact/dialling.rs`.
 
@@ -2680,6 +2690,7 @@ here reads a peer's clock or trusts the coordinator's order.
 | **`red_team_a_machine_that_stays_off_is_dialled_about_fifty_times_a_day_not_288`** | Fleet run 40478381966: the runner dialled the laptop's `test` node, shut at home, at every 30 s round -- 31 connect timeouts of 5 s and 31 refusals from the relay it had once parked on, in twenty minutes; 288 a day at the default round for every machine of the account that is off. A device that answered nowhere waits `QUIET_AFTER_MISS` (1 min), doubled at each miss, up to `QUIET_AT_MOST` (30 min) before `Contact::dialable` offers it again: at most 60 dials in a day at 30 s or 5 min rounds, and never more than 30 min plus a round between two, so every hour of its ring is still tried. Sabotaged (no wait; no cap): red. |
 | **`red_team_a_machine_back_on_is_dialled_at_once`** | The way out of that wait: after an hour off, the laptop is offered at the next round when discovery hears it here, when the round reached it elsewhere (`round_reached`), when it answered at its address (`worked`), or when the coordinator lists an address the book did not hold; a read repeating the same address is no news and keeps the wait. Sabotaged (each of the four doors removed in turn): red each time. |
 | **`red_team_a_machine_listed_at_more_addresses_than_the_book_keeps_still_waits`** | The Pi of 2026-12-17: a laptop off for days, listed at five addresses when the book keeps four, was dialled at all of them every round. An address pushed out as soon as it is added is no news now, and the wait doubles as for one address. Sabotaged (`fleet-logs.json`): red. |
+| **`red_team_a_phone_that_listens_only_in_its_rounds_is_seldom_dialled_out_of_them`** | The fleet of 2026-12-18: a phone listens only in its rounds; each answer forgot its misses and each beacon stayed fresh three minutes, so the Pi dialled it, refused, three or four times after every round (40 in ten of them). An answer takes one step off the wait, and only a beacon heard after a miss ends it: 23. Sabotaged (`batch-2.json`, both halves): red. |
 | `a_machine_that_fails_at_three_addresses_in_one_round_missed_once` | A round's failures at a LAN address, a public one and a relay are one miss, not three: counted per address, the first wait was four minutes instead of one. Sabotaged (counted per address): red. |
 | **`red_team_a_machine_toggling_every_round_cannot_hold_the_wait_at_two_minutes`** | Red team, 2026-10-23: both fall-backs are somebody else's word, and a machine answering one round in two while the coordinator lists a new port beside it at every read held the wait at two minutes: 719 reads in a day at a round every 30 s. `RESET_FLOOR` allows one fall-back per ten minutes, so at most three reads per ten minutes (the fall-back's, two and six minutes after it): N = 432 a day at 30 s rounds, and the 288 rounds of a day at five minutes. Measured: 312 and 143. Sabotaged (floor at zero): red. |
 

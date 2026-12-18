@@ -100,8 +100,11 @@ page (`itsanas_store::duplicates`). What is not hers, with its size (2026-12-09)
 The removal (2026-12-16): one button for the copies of every photo, film and
 recording, one per file for the rest (a licence is in every project on purpose),
 `itsanas duplicates --remove media|all`; the copies go to the account's trash,
-the photo in the phone's own library stays. Left: the removal from that library
-through Android's confirmation, bursts, and the gain against the space offered.
+the photo in the phone's own library stays. Bursts (2026-12-18): three shots or more of
+one folder a second apart, the largest to keep, listed with their gain and removed one burst at a time
+on its own button (`itsanas_store::bursts`); by dates and sizes, not by the pictures. Left: the removal
+from that library through Android's confirmation, near-duplicates by a perceptual hash, and the gain
+against the space offered.
 
 - **Exact duplicates**: the same `content_hash` at two paths (a photo saved by
   WhatsApp and by the camera, an export, a copy). Listed with the space they
@@ -147,8 +150,8 @@ its own date in the account; a restore asks ahead the same way. Then: a sending 
 itself before the host hangs up, so each round also hears the other machines; a backlog
 goes to two machines at once and on without a pause while some of it leaves; the Files
 screen says what no other machine holds yet and, from the last pace, how long it takes.
-Not measured on a real phone. Left: regulation on mobile data; a computer that places by measure
-(`placement = measured`) still sends from a random point of its queue.
+A computer that places by measure sends half of each page of its queue from the files first in that
+order (2026-12-18). Not measured on a real phone. Left: regulation on mobile data.
 
 - The policy (`itsanas-policy`) follows decision 1: hosting on battery down to
   20%, degraded mode below (answer audits only); regulation transfers on
