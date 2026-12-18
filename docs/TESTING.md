@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-18 — 2116 test functions across 50 binaries, 23 of them
-`#[ignore]`d, plus 2 doctests. 910 are red-team tests.**
+**Last updated: 2026-12-18 — 2117 test functions across 50 binaries, 23 of them
+`#[ignore]`d, plus 2 doctests. 911 are red-team tests.**
 
-**2000 of the 2116 tests have an entry of their own on this page** — an *entry*,
+**2001 of the 2117 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -182,7 +182,7 @@ guarantee and is not one.
 | `itsanas-folder` integration (`tests/folder.rs`) | 30 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 8 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 534 |
+| `itsanas-cli` unit | 535 |
 | `itsanas-android` unit | 34 |
 | `itsanas-ios` unit | 23 |
 | `itsanas-drive` unit | 23 |
@@ -229,7 +229,7 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
 | `peers-sync` | two nodes over sockets, logs and convergence | 74 |
 | `local-store` | the index, packs, folders, the virtual drive, crash | 94 |
-| `local-control` | setup, secrets, the control socket, the daemon, updates | 327 |
+| `local-control` | setup, secrets, the control socket, the daemon, updates | 328 |
 
 Every automated test in ITSaNAS is listed here with the property it establishes.
 The rule this project holds itself to: **if you cannot state in one sentence
@@ -1482,7 +1482,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 
 ---
 
-# `itsanas-cli` — unit tests (534)
+# `itsanas-cli` — unit tests (535)
 
 ## `email` — the `itsanas email` command (1)
 
@@ -2425,13 +2425,14 @@ output of `install/provision.sh`, which pipes `status` into `head` itself.
 | `a_snapshot_without_a_stamp_is_printed_but_not_dated` | A snapshot written by an older version has no time on its first line. Printing it is right; inventing an age for it is not, because the age is the only thing telling a reader whether to trust the numbers under it. |
 | `a_node_that_has_never_synced_says_so_rather_than_printing_nothing` | A node whose daemon has not finished a round yet has no snapshot. Succeeding with empty output would read as a healthy node with nothing to report, which is the opposite of the truth. |
 
-## `unseen` — a machine of the account unheard for over 30 hours (2)
+## `unseen` — a machine of the account unheard for over 30 hours (3)
 
 `crates/itsanas-cli/src/unseen.rs`.
 
 | Test | What it proves |
 |---|---|
 | `a_machine_long_unheard_is_found_and_this_one_never_is` | From the list the last round kept: a machine silent for more than `SILENT_AFTER` (30 h; a phone on mobile data rounds once a day), counting the list's own age, is said, longest first, with `status`'s line ("not seen for 25 h: its files since then are not backed up here") and the header's ` unseen SECONDS MACHINE`; this machine, one heard within the day and one never heard are not. Sabotaged (the list's age dropped): red. |
+| **`red_team_a_machine_resting_past_a_week_no_longer_turns_the_icon_orange`** | Past `RESTING_AFTER` (`LIVE_FOR`, a week) a machine is resting: it leaves the icon's ` unseen` word, and `status` names it in one calm line, "resting for over a week: ... One gone for good: itsanas device forget ID"; one silent for under a week is still said and still turns the icon orange. Before, six old installs of one account kept every icon orange for 26 days (field report 2026-12-18). Sabotaged (no partition on `RESTING_AFTER`; the line never written): red. |
 | **`red_team_a_machine_long_unseen_is_never_drawn_green`** | A fresh snapshot with `unseen 110000 MACHINE` is `unseen 60 110000 MACHINE`, orange on every tray with the machine named, never `healthy`. Before, a phone the system had not let run for days left the laptop green. Sabotaged (the `unseen` arm dropped): red. |
 
 ## `steering` — steering the daemon: `pause`, `resume`, `sync-now`, `interval`, `app` (3)
