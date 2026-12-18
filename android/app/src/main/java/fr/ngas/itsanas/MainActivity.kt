@@ -169,12 +169,13 @@ private fun App(shared: List<Uri>) {
         screen = try {
             if (!Account.exists(context)) {
                 page("setup")
+            } else if (Biometric.enabled(context)) {
+                // The fingerprint or face check below decides, even over a node
+                // the background opened with its own copy of the passphrase.
+                Screen.Biometric
             } else if (Account.open) {
                 // The process lived on, and the node with it.
                 Screen.Ready
-            } else if (Biometric.enabled(context)) {
-                // The fingerprint or face check below decides.
-                Screen.Biometric
             } else {
                 val remembered = Vault.rememberedPassphrase(context)
                 if (remembered == null) {
@@ -336,7 +337,8 @@ private fun App(shared: List<Uri>) {
                     Biometric.unlock(activity, { passphrase ->
                         scope.launch {
                             screen = try {
-                                Account.unlock(context, passphrase)
+                                // Opened by the background already: the check was the point.
+                                if (Account.open) Vault.keep(context, passphrase) else Account.unlock(context, passphrase)
                                 Background.opened(context)
                                 Screen.Ready
                             } catch (error: Throwable) {

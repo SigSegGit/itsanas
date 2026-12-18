@@ -63,6 +63,25 @@ object Vault {
         preferences(context).edit().remove(PASSPHRASE).apply()
     }
 
+    /**
+     * Whether the passphrase is kept for the work the phone does locked: on
+     * by default, a fingerprint unlock included. Not a hash: a hash opens
+     * nothing, and the background must open the store. The copy is sealed by
+     * the keystore's key ([preferences]), which never leaves the phone.
+     */
+    fun keepsForBackground(context: Context): Boolean = hosting(context).getBoolean("keepKey", true)
+
+    /** Off, the copy goes at once; on, it is kept at the next unlock. */
+    fun setKeepsForBackground(context: Context, keep: Boolean) {
+        hosting(context).edit().putBoolean("keepKey", keep).commit()
+        if (!keep) forget(context)
+    }
+
+    /** The passphrase just typed or unlocked, kept only if the person lets the background have it. */
+    fun keep(context: Context, passphrase: String) {
+        if (keepsForBackground(context)) remember(context, passphrase) else forget(context)
+    }
+
     fun contentOnMetered(context: Context): Boolean =
         preferences(context).getBoolean(CONTENT_ON_METERED, false)
 

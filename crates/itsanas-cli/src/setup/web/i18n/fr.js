@@ -548,6 +548,8 @@ window.I18N = {
     'Download files over mobile data too': 'Télécharger aussi les fichiers en données mobiles',
     'Security': 'Sécurité',
     'Unlock with my fingerprint or face': 'Déverrouiller avec mon empreinte ou mon visage',
+    'Keep working in the background while locked': 'Continuer en arrière-plan quand l\'app est verrouillée',
+    'The phone keeps your passphrase sealed by its own keystore, which no other app and no backup can read, so it can send and host with the app closed. Off, nothing is kept: the app asks for the passphrase each time it opens, and does nothing in the background until then.': 'Le téléphone garde votre phrase secrète scellée par son propre coffre de clés, qu\'aucune autre application ni aucune sauvegarde ne peut lire : il peut ainsi envoyer et héberger l\'app fermée. Désactivé, rien n\'est gardé : l\'app demande la phrase secrète à chaque ouverture et ne fait rien en arrière-plan d\'ici là.',
     'The copy stopped without saying why. Try again; a key it left half written is refused and must be emptied first.':
       'La copie s’est arrêtée sans dire pourquoi. Réessayez ; une clé qu’elle a laissée à moitié écrite est refusée et doit d’abord être vidée.',
     'What a delete does, machine by machine. Every machine of the account shows the rules of all of them.': 'Ce que fait une suppression, machine par machine. Chaque machine du compte affiche les règles de toutes.',

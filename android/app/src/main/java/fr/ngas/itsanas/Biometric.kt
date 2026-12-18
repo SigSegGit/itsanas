@@ -61,7 +61,8 @@ object Biometric {
 
     /**
      * Ask for a fingerprint or face, then keep [passphrase] encrypted under it
-     * and forget the plain copy. [done] says whether it is now enabled.
+     * and forget the background's copy if the person keeps none. [done] says
+     * whether it is now enabled.
      */
     fun enable(activity: FragmentActivity, passphrase: String, done: (Boolean) -> Unit) {
         val cipher = sealing() ?: return done(false)
@@ -71,7 +72,8 @@ object Biometric {
                 .putString(CIPHERTEXT, Base64.encodeToString(sealed, Base64.NO_WRAP))
                 .putString(IV, Base64.encodeToString(unlocked.iv, Base64.NO_WRAP))
                 .apply()
-            Vault.forget(activity)
+            // The background keeps its own copy unless the person said no.
+            if (!Vault.keepsForBackground(activity)) Vault.forget(activity)
             done(true)
         }, {
             // A cancelled prompt leaves no key behind, so a later enrolment

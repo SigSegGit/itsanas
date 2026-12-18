@@ -80,6 +80,12 @@ pub(super) fn host_setting(ctx: &Context, request: &Request) -> Response {
             "fingerprint or face unlock",
         ),
         Some("metered") => ("metered", features.metered, "choice about mobile data"),
+        // Only a shell whose background works locked keeps a key for it.
+        Some("background-key") => (
+            "background-key",
+            features.metered,
+            "choice to keep the passphrase for the background",
+        ),
         Some("folder-line") => ("folder-line", features.phone_folders, FOLDERS),
         _ => return Response::refuse(400, "no such setting"),
     };

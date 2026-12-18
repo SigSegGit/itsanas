@@ -119,6 +119,7 @@ object E2e {
         Vault.home(context).deleteRecursively()
         File(context.cacheDir, "opened").deleteRecursively()
         runCatching { Vault.forget(context) }
+        runCatching { Vault.setKeepsForBackground(context, true) }
         runCatching { Biometric.disable(context) }
         runCatching { PhoneFolder.forget(context) }
         // An alert an earlier test raised would read as this one's, once a test

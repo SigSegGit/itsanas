@@ -391,6 +391,8 @@
     'Download files over mobile data too': '也通过移动数据下载文件',
     'Security': '安全',
     'Unlock with my fingerprint or face': '使用指纹或面容解锁',
+    'Keep working in the background while locked': '锁定时继续在后台工作',
+    'The phone keeps your passphrase sealed by its own keystore, which no other app and no backup can read, so it can send and host with the app closed. Off, nothing is kept: the app asks for the passphrase each time it opens, and does nothing in the background until then.': '手机将您的密码短语封存在其自身的密钥库中，其他应用和备份都无法读取，因此应用关闭时也能发送和托管。关闭后不保留任何内容：每次打开应用都会询问密码短语，在此之前不在后台做任何事。',
     'The copy stopped without saying why. Try again; a key it left half written is refused and must be emptied first.': '复制在未说明原因的情况下停止了。请重试；写了一半的 U 盘会被拒绝，必须先清空。',
     'What a delete does, machine by machine. Every machine of the account shows the rules of all of them.': '每台设备上删除操作的效果。账户的每台设备都会显示所有设备的规则。',
     'A file deleted on this machine': '在此设备上删除的文件',
