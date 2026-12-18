@@ -1,0 +1,24 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-node",
+    "-p",
+    "itsanas-cli",
+    "--all-features",
+    "--lib"
+  ],
+  "defences": {
+    "an address pushed out at once is no news": {
+      "file": "crates/itsanas-node/src/contact/addresses.rs",
+      "live": "        if candidates.iter().any(|known| known.address == address)\n            && let Some(quiet)",
+      "dead": "        if !address.is_empty()\n            && let Some(quiet)"
+    },
+    "the disk's pressure alone says where it is known": {
+      "file": "crates/itsanas-cli/src/daemon/strain.rs",
+      "live": "            Some(io) => io >= IO_STRAINED,\n",
+      "dead": "            Some(io) => io >= IO_STRAINED || self.load1.is_some_and(|load| load > 2.0 * cores(self.cores)),\n"
+    }
+  }
+}

@@ -90,6 +90,12 @@ impl AppPeers {
         );
     }
 
+    /// Every one of them, for measured placement to try first.
+    #[must_use]
+    pub fn devices(&self) -> std::collections::BTreeSet<DeviceId> {
+        self.peers.keys().copied().collect()
+    }
+
     /// Whether `device` is one of them.
     #[must_use]
     pub fn knows(&self, device: &DeviceId) -> bool {

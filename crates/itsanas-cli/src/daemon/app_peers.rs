@@ -28,6 +28,19 @@ pub(super) fn ask_app_mode(node: &Node, peer: &str, client: &mut PeerClient) -> 
     })
 }
 
+/// The privileged hosts measured placement tries first: those known while
+/// this machine runs in application mode, none otherwise (§8 00 (ii)).
+pub(super) fn preferred_hosts(node: &Node) -> std::collections::BTreeSet<DeviceId> {
+    if !local(node).app.load(std::sync::atomic::Ordering::Relaxed) {
+        return std::collections::BTreeSet::new();
+    }
+    local(node)
+        .app_peers
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .devices()
+}
+
 /// Whether a light round would dial anybody now.
 pub(super) fn app_peers_known(node: &Node) -> bool {
     local(node)

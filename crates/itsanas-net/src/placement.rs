@@ -107,6 +107,9 @@ pub struct Placement {
     /// What the coordinator says of the roster's hosts: its probes stand in
     /// for this node's own measure where that is too short.
     reported: Reported,
+    /// Hosts that answer in application mode, for an account in it: tried
+    /// first among those the level ranks alike (§8 00 (ii)).
+    preferred: BTreeSet<DeviceId>,
     now: u64,
     /// Roster order per chunk, for this round (see [`RANKING_MEMO`]).
     ranking: Mutex<HashMap<ChunkId, Vec<DeviceId>>>,
@@ -235,6 +238,7 @@ impl Placement {
             copies_where: CopiesWhere::Anywhere,
             band: None,
             reported: Reported::default(),
+            preferred: BTreeSet::new(),
             now,
             ranking: Mutex::new(HashMap::new()),
             pulled: Mutex::new(BTreeSet::new()),
@@ -262,6 +266,14 @@ impl Placement {
     #[must_use]
     pub fn with_reported(mut self, reported: Reported) -> Self {
         self.reported = reported;
+        self
+    }
+
+    /// The same placement, trying `preferred` first: the privileged hosts of
+    /// an account in application mode.
+    #[must_use]
+    pub fn with_preferred(mut self, preferred: BTreeSet<DeviceId>) -> Self {
+        self.preferred = preferred;
         self
     }
 
@@ -474,6 +486,8 @@ impl Placement {
             .collect();
         self.tier
             .order(&mut ranked, now_hour, &self.reported.observed);
+        // Stable: the level's order holds within each side.
+        ranked.sort_by_key(|host| !self.preferred.contains(&host.device));
         let new_bands =
             self.copies_where
                 .order(&holdings, &mut ranked, &self.reported.bands, self.band);

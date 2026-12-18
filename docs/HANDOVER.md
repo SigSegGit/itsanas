@@ -428,20 +428,9 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
     itsaresume's premium base, which goes through an account of its own (`itsaresume`). Goal: each
     new file on at least two other machines within minutes, and the program able to read that it
     is.
-    (i) ✅ **The switch, the reciprocity, the light round and the readout** (#464): `itsanas app
-      on|off`, peer protocol 13 `Request::AppMode`, privileged hosts dialled first, a light round
-      every `APP_INTERVAL` (or the chosen interval if shorter; every `APP_LIVE`, 10 s, when the
-      pace slider says live), `newest M` on the snapshot's first line; see HANDOVER-ARCHIVE.md.
-    (ii) **Measured placement prefers compatible hosts.** In `measured`, `Placement::build`
-      (`itsanas-placement`, called from `placing::begin_round`) ranks hosts by measured uptime
-      already; for an account whose machine is in application mode, rank the privileged hosts
-      (the `AppPeers` set) first among those with enough room and an availability figure, and
-      never a phone on metered data. `itsaresume` is in `everyone`, where the dial order of (i) is
-      the whole preference, so this waits until an application account runs `measured`. Test to
-      write: an app account with an app peer and a non-app peer of equal uptime places on the app
-      peer first; sabotage by dropping the rank.
-    (iii) ✅ **Check on the live client**, 2026-11-25 (#466): a new premium file was sent to three
-      hosts 3 s after it was written, in a light round; see HANDOVER-ARCHIVE.md.
+    (i) ✅ **The switch, the reciprocity, the light round and the readout** (#464; archived 2026-12-18).
+    (ii) ✅ **Measured placement prefers compatible hosts** (2026-12-18; archived 2026-12-18).
+    (iii) ✅ **Check on the live client**, 2026-11-25 (#466; archived 2026-12-18).
     (iv) For itsaresume (its own repository): read `newest` and `copies` from the snapshot and
       raise its alert when the newest changeset is not on two machines after a few minutes.
 
@@ -840,6 +829,9 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
 The gaps fixed since are in [HANDOVER-ARCHIVE.md](HANDOVER-ARCHIVE.md), "Moved from HANDOVER.md
 on 2026-11-27".
 
+- **Seen in the fleet's logs, 2026-12-18:** a phone listens only during its own rounds, but each of
+  its calls reads as "back on" and has the Pi dial its LAN address at the next round (refused at
+  once, ~175 a day).
 - **Left open by the 2026-12-09 red team of the battery reserve:** no hysteresis at the reserve's
   edge (a reading wavering 20/21% stops and restarts the hosting loop each tick; on battery the level
   only falls, so it crosses once), and a loop started above it hosts until the next tick (60 s with

@@ -223,7 +223,7 @@ mod tests {
     use std::time::Duration;
 
     use crate::contact::tests::{HOME, ROUND, device, round_against};
-    use crate::contact::{QUIET_AFTER_MISS, QUIET_AT_MOST};
+    use crate::contact::{MAX_ADDRESSES, QUIET_AFTER_MISS, QUIET_AT_MOST};
 
     use super::*;
 
@@ -618,6 +618,37 @@ mod tests {
             !offered(&contact, Some(false)),
             "a read that repeats the address the laptop is off at is no news, and it emptied \
              the wait: a coordinator read every few minutes would dial it every round"
+        );
+    }
+
+    /// The Pi's log, 2026-12-17: a laptop off for days, listed with more
+    /// addresses than the book keeps (old IPv6 addresses its system dropped),
+    /// was dialled at all of them every round, 194 times a day, each a
+    /// three-second "No route to host". The one the book had pushed out came
+    /// back at each read as an address it did not hold, news, and emptied the
+    /// wait. Its wait doubles now, as for one address: six rounds of dials in
+    /// the hour. Sabotage: take any address the book does not hold for news.
+    #[test]
+    fn red_team_a_machine_listed_at_more_addresses_than_the_book_keeps_still_waits() {
+        let laptop = device(2);
+        let start = Instant::now();
+        let listed: Vec<(DeviceId, String)> = (0..=MAX_ADDRESSES)
+            .map(|at| (laptop, format!("[2001:db8::{at}]:9801")))
+            .collect();
+        let mut contact = Contact::new();
+        let mut dialled = 0;
+        for round in 0..12u32 {
+            let now = start + ROUND * round;
+            contact.read(&listed, &[], &[], now);
+            for (device, address) in contact.dialable(|_| None, |_| false, now) {
+                dialled += 1;
+                contact.failed(device, &address, now);
+            }
+            contact.round_reached(&BTreeSet::new(), now);
+        }
+        assert!(
+            dialled <= 6 * MAX_ADDRESSES,
+            "dialled {dialled} times in an hour a machine that never answered"
         );
     }
 

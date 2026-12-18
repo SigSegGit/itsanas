@@ -112,9 +112,6 @@ impl Contact {
         // An address the book did not hold: the machine may have moved, and
         // is dialled there at the next round ([`QUIET_AFTER_MISS`]) -- once:
         // the wait it was in goes on doubling if that fails too.
-        if let Some(quiet) = self.quiet.get_mut(&device) {
-            quiet.news = true;
-        }
         let candidates = self.book.entry(device).or_default();
         candidates.push(Candidate {
             address: address.to_owned(),
@@ -127,6 +124,13 @@ impl Contact {
         if candidates.len() > MAX_ADDRESSES {
             sort_best_first(candidates);
             candidates.truncate(MAX_ADDRESSES);
+        }
+        // Pushed out at once, it is not dialled: no news either. Listed at
+        // every read, it emptied the wait each time (the Pi, 2026-12-17).
+        if candidates.iter().any(|known| known.address == address)
+            && let Some(quiet) = self.quiet.get_mut(&device)
+        {
+            quiet.news = true;
         }
         self.changed = true;
     }
