@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-18 — 2115 test functions across 50 binaries, 23 of them
-`#[ignore]`d, plus 2 doctests. 909 are red-team tests.**
+**Last updated: 2026-12-18 — 2116 test functions across 50 binaries, 23 of them
+`#[ignore]`d, plus 2 doctests. 910 are red-team tests.**
 
-**1999 of the 2115 tests have an entry of their own on this page** — an *entry*,
+**2000 of the 2116 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -182,7 +182,7 @@ guarantee and is not one.
 | `itsanas-folder` integration (`tests/folder.rs`) | 30 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 8 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 533 |
+| `itsanas-cli` unit | 534 |
 | `itsanas-android` unit | 34 |
 | `itsanas-ios` unit | 23 |
 | `itsanas-drive` unit | 23 |
@@ -229,7 +229,7 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
 | `peers-sync` | two nodes over sockets, logs and convergence | 74 |
 | `local-store` | the index, packs, folders, the virtual drive, crash | 94 |
-| `local-control` | setup, secrets, the control socket, the daemon, updates | 326 |
+| `local-control` | setup, secrets, the control socket, the daemon, updates | 327 |
 
 Every automated test in ITSaNAS is listed here with the property it establishes.
 The rule this project holds itself to: **if you cannot state in one sentence
@@ -1482,7 +1482,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 
 ---
 
-# `itsanas-cli` — unit tests (533)
+# `itsanas-cli` — unit tests (534)
 
 ## `email` — the `itsanas email` command (1)
 
@@ -1815,6 +1815,7 @@ and 375 px (no horizontal scroll), which CI does not run.
 | **`red_team_a_route_behind_a_missing_feature_refuses_whatever_the_page_hides`** | On a phone's features the routes of the folder, the disks, the USB key, another account and pause or the interval answer 403 with a sentence, syncing now stays, and a computer is refused a fingerprint it does not have: hiding is not the control. Sabotaged (each gate opened in turn, except the folder picker, which would open a real dialog): red. |
 | `a_phone_opens_only_the_settings_its_background_needs` | The rows of what a phone must allow for its background (`Upkeep.kt`, `app/upkeep.js`) reach the app by their own name, opened or said done; any other row is refused (400), and an iPhone has none (403). Sabotaged (`scripts/sabotage/phone-background.json`: whatever row the page sends is passed on): red. |
 | **`red_team_a_phones_folders_are_listed_and_stopped_by_name_and_only_on_a_phone`** | The list the app gives reaches the page as the app wrote it, quotes in a name included; Add, Stop with its folder and the line on the Files screen reach the app; Stop with no folder and a value that is neither on nor off are refused and the app hears nothing; a computer refuses the three. |
+| **`red_team_a_phone_is_told_whether_its_background_keeps_the_passphrase`** | Nicolas, 2026-12-18: a phone unlocked by fingerprint did nothing in the background, which had no passphrase to open the store. The page offers "Keep working in the background while locked" (on by default); the phone hears the choice (`background-key`), the state carries it back, a value other than on or off and a shell with no background (an iPhone) are refused. On Android the copy is sealed by the keystore (`Vault.keep`, `BackgroundKeyTest`). Sabotaged (`batch-2.json`): red. |
 | `a_refused_permission_is_shown_and_the_app_told_which_to_change` | What the phone's system allows reaches the page as the app said it; Change the permission tells the app which of the three it knows, any other word is refused, and a computer has none to change. Sabotaged (any word passed on): red. |
 | **`red_team_a_fixed_coordinator_is_the_one_the_name_check_asks_whatever_the_form_says`** | With a coordinator the shell fixed, `/api/name` asks it and not the address in the form, and `/api/state` offers it: a phone cannot be pointed at a network of somebody else's naming. Sabotaged (form first; fixed one not offered): red. |
 | `the_name_check_tells_a_person_joining_what_the_account_s_machines_offer` | `/api/name` answers `taken`, `invalid` with the reason and other_pledge_bytes: the largest pledge of the account's machines only to a person joining, null for a new account, for a name nobody holds and for a name no coordinator would take. |
@@ -3042,7 +3043,7 @@ Asking a machine where it is, now (`places/asks.rs`, tests in
 contract is with another language. What every shell shares (the account, the
 devices, the limits, the machines to dial) moved to the `itsanas-cli` unit tests
 below, which run against a real coordinator in-process (`itsanas-cli`'s `testing`
-module; `itsanas-coord`, `hostile` for `bound_devices`). **The Kotlin is tested only by the end-to-end protocol** (`scripts/android-e2e.sh`, the `e2e` job of `.github/workflows/android.yml`, `android/app/src/androidTest`): the page and the native screens driven on an emulator against a local coordinator. On the last run of that job, `WelcomeTest` and `NameTest` (Welcome, the account question, the username check: refused, free, unreachable) were green; the Compose-driven classes (`PassphraseTest`, `WordsTest`, `JoinedTest`, `FilesTest`, `SessionTest`, `SettingsTest`, `LogoutTest`, `ForgotTest`) had not yet been seen green (the words screen was reached; the tap on "I have them" landed off screen, fixed since). `WordsTest.the_words_survive_a_rotation_and_a_night_mode_change` is `@Ignore`d: the words on screen differed from the engine's after a rotation, unexplained. `WorkerTest` is the app closed: left with Home, a pass runs under a job and neither a notification nor a service in front is there; a photo added to the phone’s library sends the chosen folder by itself, the job started by the system; an account the system closed is opened again, one the person closed is not; a passphrase that opens nothing is tried once; the pass asked on leaving is expedited (Android 12+, `WorkerTest.the_app_left_asks_an_expedited_pass`), and a delayed photo pass never is, which WorkManager would refuse (`WorkerTest.red_team_a_delayed_photo_pass_is_never_expedited`). `SendNowJobTest` (Android 14+) is "Send now": `SendNowJobTest.red_team_send_now_runs_a_user_initiated_job_whose_notification_ends_with_it`, `SendNowJobTest.red_team_a_backup_job_the_person_stops_leaves_the_rest_owed_and_is_not_rescheduled` (stop reason 13, the user's) and `SendNowJobTest.red_team_a_backup_job_and_a_pass_never_run_a_round_at_once` (the pass is `busy`). `UpkeepTest` reads the rows Android says itself: `UpkeepTest.a_phone_that_restricts_the_app_s_battery_says_so_in_upkeep` (AppOps `RUN_ANY_IN_BACKGROUND`) and `UpkeepTest.a_rare_standby_bucket_is_said_in_upkeep` (`am set-standby-bucket`). Their sabotages are `scripts/sabotage/send-now.json`; `android-e2e.sh` prints each failed scenario as cargo does, for `sabotage.py`. `PaceTest` holds the decisions as functions: how long a pass hosts, whether another follows, what counts as silence. An emulator has neither a maker’s battery screens nor a night: those are read on a phone (HANDOVER §8 29). What is tested here is deliberately
+module; `itsanas-coord`, `hostile` for `bound_devices`). **The Kotlin is tested only by the end-to-end protocol** (`scripts/android-e2e.sh`, the `e2e` job of `.github/workflows/android.yml`, `android/app/src/androidTest`): the page and the native screens driven on an emulator against a local coordinator. On the last run of that job, `WelcomeTest` and `NameTest` (Welcome, the account question, the username check: refused, free, unreachable) were green; the Compose-driven classes (`PassphraseTest`, `WordsTest`, `JoinedTest`, `FilesTest`, `SessionTest`, `SettingsTest`, `LogoutTest`, `ForgotTest`) had not yet been seen green (the words screen was reached; the tap on "I have them" landed off screen, fixed since). `WordsTest.the_words_survive_a_rotation_and_a_night_mode_change` is `@Ignore`d: the words on screen differed from the engine's after a rotation, unexplained. `WorkerTest` is the app closed: left with Home, a pass runs under a job and neither a notification nor a service in front is there; a photo added to the phone’s library sends the chosen folder by itself, the job started by the system; an account the system closed is opened again, one the person closed is not; a passphrase that opens nothing is tried once; the pass asked on leaving is expedited (Android 12+, `WorkerTest.the_app_left_asks_an_expedited_pass`), and a delayed photo pass never is, which WorkManager would refuse (`WorkerTest.red_team_a_delayed_photo_pass_is_never_expedited`). `SendNowJobTest` (Android 14+) is "Send now": `SendNowJobTest.red_team_send_now_runs_a_user_initiated_job_whose_notification_ends_with_it`, `SendNowJobTest.red_team_a_backup_job_the_person_stops_leaves_the_rest_owed_and_is_not_rescheduled` (stop reason 13, the user's) and `SendNowJobTest.red_team_a_backup_job_and_a_pass_never_run_a_round_at_once` (the pass is `busy`). `UpkeepTest` reads the rows Android says itself: `UpkeepTest.a_phone_that_restricts_the_app_s_battery_says_so_in_upkeep` (AppOps `RUN_ANY_IN_BACKGROUND`) and `UpkeepTest.a_rare_standby_bucket_is_said_in_upkeep` (from the rule: Android puts the app the tests run in back to "active" whatever `am set-standby-bucket` says). `BackgroundKeyTest.red_team_the_background_keeps_the_passphrase_only_while_the_person_lets_it`: a new account keeps its passphrase for the background, sealed by the keystore; turned off, the copy goes and an unlock keeps nothing; on again, the next unlock keeps it. `BackgroundKeyTest.red_team_nothing_kept_still_enrols_and_a_new_passphrase_ends_the_fingerprint` (red team of 2026-12-18): with nothing kept the passphrase typed is still there for a fingerprint to enrol, and a new passphrase turns the fingerprint off, whose old copy would otherwise be taken for the good one; the fingerprint is asked again over a node the background reopened (`closed`). `SendNowJobTest` grants notifications for the rest of the run, so it sorts after `PermissionsTest`, which needs every permission refused, and `E2e.wipe` clears the app's notifications. Their sabotages are `scripts/sabotage/send-now.json`; `android-e2e.sh` prints each failed scenario as cargo does, for `sabotage.py`. `PaceTest` holds the decisions as functions: how long a pass hosts, whether another follows, what counts as silence. An emulator has neither a maker’s battery screens nor a night: those are read on a phone (HANDOVER §8 29). What is tested here is deliberately
 thin: the behaviour underneath belongs to the crates that own it, and repeating
 it through a JNI call would test the same thing twice. What cannot be tested
 anywhere else is the *shape* — field names Kotlin parses by string, and a

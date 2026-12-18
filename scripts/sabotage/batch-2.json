@@ -64,6 +64,11 @@
       "file": "crates/itsanas-store/src/bursts.rs",
       "live": "    if largest > smallest.saturating_mul(BURST_SPREAD) {",
       "dead": "    if largest > smallest.saturating_mul(BURST_SPREAD * 100) {"
+    },
+    "a phone is told whether its background keeps the passphrase": {
+      "file": "crates/itsanas-cli/src/setup/web/settings_actions.rs",
+      "live": "        Some(\"background-key\") => (",
+      "dead": "        Some(\"background-key-gone\") => ("
     }
   }
 }

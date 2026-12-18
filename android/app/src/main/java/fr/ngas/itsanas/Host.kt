@@ -80,14 +80,18 @@ object Host {
         ask { Ask.Words(phrase, it) }
     }
 
-    /** The remembered copy; null when the phone holds it behind a fingerprint or nowhere. */
+    /** The remembered copy; null when the person keeps none for the background. */
     @JvmStatic
     fun storedPassphrase(): String? = context?.let { Vault.rememberedPassphrase(it) }
 
     @JvmStatic
     fun storePassphrase(p: String) {
         val c = context ?: return
-        if (!Biometric.enabled(c)) Vault.remember(c, p)
+        // A new passphrase: what the fingerprint holds would open nothing, and
+        // once the node is open it would be taken for the good one.
+        val kept = Vault.rememberedPassphrase(c)
+        if (kept != null && kept != p) Biometric.disable(c)
+        Vault.keep(c, p)
     }
 
     @JvmStatic
@@ -120,6 +124,7 @@ object Host {
             when (name) {
                 "theme" -> Appearance.follow(c, value)
                 "metered" -> Vault.setContentOnMetered(c, value == "on")
+                "background-key" -> Vault.setKeepsForBackground(c, value == "on")
                 "upkeep" -> Upkeep.open(c, value)
                 "upkeep-done" -> Upkeep.done(c, value)
                 "permission" -> Permissions.change(c, value)
@@ -145,6 +150,7 @@ object Host {
         return when (name) {
             "biometric" -> if (Biometric.enabled(c)) "on" else "off"
             "metered" -> if (Vault.contentOnMetered(c)) "on" else "off"
+            "background-key" -> if (Vault.keepsForBackground(c)) "on" else "off"
             "upkeep" -> Upkeep.json(c)
             "theme" -> Appearance.word()
             "permissions" -> Permissions.json(c)

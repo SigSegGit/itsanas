@@ -518,3 +518,48 @@ fn a_phone_opens_only_the_settings_its_background_needs() {
     let refused = iphone.api("POST", "/api/host", "name=upkeep&value=battery");
     assert_eq!(refused.status, 403, "{}", refused.body);
 }
+
+/// Whether a phone keeps its passphrase, sealed by its keystore, for the work
+/// it does locked: the phone is told the choice, and a shell with no background
+/// is refused it. Sabotage: drop the `background-key` setting.
+#[test]
+fn red_team_a_phone_is_told_whether_its_background_keeps_the_passphrase() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let home = dir.path().join("node");
+    crate::test_fixtures::fake_node(&home, "alice", None);
+    let told = Arc::new(Told::default());
+    let host = Arc::clone(&told);
+    let phone = Page::start_with(&home, dir.path(), Mode::Settings, &Seen::default(), |b| {
+        b.features = Features::PHONE;
+        b.phone = true;
+        b.host = host;
+    });
+    for (body, status) in [
+        ("name=background-key&value=off", 200),
+        ("name=background-key&value=on", 200),
+        ("name=background-key&value=maybe", 400),
+    ] {
+        let reply = phone.api("POST", "/api/host", body);
+        assert_eq!(reply.status, status, "{body}: {}", reply.body);
+    }
+    assert_eq!(
+        told.0.lock().expect("lock").as_slice(),
+        [
+            ("background-key".to_owned(), "off".to_owned()),
+            ("background-key".to_owned(), "on".to_owned()),
+        ],
+        "the phone was not told the choice"
+    );
+    let state = phone.api("GET", "/api/state", "").body;
+    assert!(
+        state.contains("\"background-key\""),
+        "the page is not given the phone's choice: {state}"
+    );
+    drop(phone);
+    let iphone = Page::start_with(&home, dir.path(), Mode::Settings, &Seen::default(), |b| {
+        b.features = Features::IPHONE;
+        b.phone = true;
+    });
+    let refused = iphone.api("POST", "/api/host", "name=background-key&value=on");
+    assert_eq!(refused.status, 403, "{}", refused.body);
+}

@@ -629,6 +629,10 @@
           <label class="choice"><input type="checkbox" id="st-biometric"> Unlock with my fingerprint or face</label>
           <p class="help">Signing in to this machine unlocks every account on it: the system asks again only when that is not enough, and before a delete for good. A machine restarted with nobody signed in waits for them.</p>
         </div>
+        <div class="field" data-feature="metered">
+          <label class="choice"><input type="checkbox" id="st-background-key"> Keep working in the background while locked</label>
+          <p class="help">The phone keeps your passphrase sealed by its own keystore, which no other app and no backup can read, so it can send and host with the app closed. Off, nothing is kept: the app asks for the passphrase each time it opens, and does nothing in the background until then.</p>
+        </div>
         <div class="field">
           <span class="label">My 24 recovery words</span>
           <p class="help">A window asks for your passphrase, then shows your 24 words. They never appear in this page.</p>

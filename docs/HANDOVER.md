@@ -589,14 +589,16 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
     in a row with the app closed on the Samsung AND the Xiaomi, each photo of the evening on the Pi
     in the morning, the count of passes read in Settings. On the Xiaomi: AppOps 10008 reads, each
     row opens the right screen, a WhatsApp `.crypt14` wakes it. A first bulk upload with no
-    notification is to be timed. Nicolas to decide: a second copy of the passphrase the background
-    can read, for an account locked by fingerprint (today Settings says nothing is sent once closed).
-    Added on `feat/batch-2`: "Send now" beside what is left (a user-initiated transfer job, Android
-    14+, `SendNowJobTest`), expedited `now` and undelayed `photo` passes (`WorkerTest`), Upkeep rows
-    "restricted" and "bucket" (`UpkeepTest`); emulator runs and `scripts/sabotage/send-now.json`
-    left to run. On the Samsung: how the job's notification shows, whether Task Manager stops it,
-    a first backup timed under it with the screen off. A charging host (`specialUse` foreground
-    service) is deferred to Nicolas: it brings back a lasting notification.
+    notification is to be timed. A fingerprint-locked account now works in the background
+    (Nicolas, 2026-12-18): Settings "Keep working in the background while locked", on by default,
+    keeps the passphrase sealed by the keystore (`Vault.keep`, `BackgroundKeyTest`); the
+    fingerprint still guards the screen over a node the background opened. Also on
+    `feat/batch-2`: "Send now" (a user-initiated transfer job, Android 14+, `SendNowJobTest`),
+    expedited `now` and undelayed `photo` passes, Upkeep rows "restricted" and "bucket"; all green
+    on the Android 15 emulator. Hosting needs no service in front (Nicolas, 2026-12-18): on the
+    charger and Wi-Fi a hosting pass already follows the one before (`Passes.follows`), with no
+    quota in the exempted bucket. **Left, on the Samsung at the next release, by adb:** the passes
+    chained on the charger, how the job's notification shows, a first backup with the screen off.
 
 28. ⬜ **Hosts that say where they are, or that do not** (Nicolas, 2026-12-09, for later). An
     account sends only to hosts that give a coarse place (country or region, declared beside the

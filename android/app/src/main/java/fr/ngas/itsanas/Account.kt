@@ -51,7 +51,7 @@ object Account {
     /** Unlock the node already on this phone. */
     suspend fun unlock(context: Context, passphrase: String) = withContext(Dispatchers.IO) {
         Native.open(Vault.home(context).absolutePath, passphrase)
-        if (!Biometric.enabled(context)) Vault.remember(context, passphrase)
+        Vault.keep(context, passphrase)
         open = true
     }
 

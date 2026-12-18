@@ -119,7 +119,7 @@
     $('st-contribute').addEventListener('change', function () {
       $('st-contribute-fields').disabled = !this.checked;
     });
-    [['st-biometric', 'biometric'], ['st-metered', 'metered'], ['st-folder-line', 'folder-line']].forEach(function (pair) {
+    [['st-biometric', 'biometric'], ['st-background-key', 'background-key'], ['st-metered', 'metered'], ['st-folder-line', 'folder-line']].forEach(function (pair) {
       const box = $(pair[0]);
       box.checked = state.host[pair[1]] === 'on';
       box.addEventListener('change', function () {
