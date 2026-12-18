@@ -207,6 +207,9 @@ struct Quiet {
     round: u64,
     /// Not dialled before this ([`QUIET_AFTER_MISS`]).
     until: Instant,
+    /// The last miss: a beacon heard after it ends the wait, one heard before
+    /// it does not.
+    missed: Instant,
     /// An address the book did not hold arrived since the last miss: dialled
     /// at the next round, once, whatever `until` says. Not a reset of
     /// `misses`: a coordinator listing a new port at every read bought three
@@ -294,6 +297,9 @@ pub struct Contact {
     /// kept on disk: a restart dials everybody once, which is how it learns
     /// who is on.
     quiet: BTreeMap<DeviceId, Quiet>,
+    /// The misses a device's last answer left it with: its next wait starts
+    /// from there ([`Contact::worked`]).
+    answered_after: BTreeMap<DeviceId, u32>,
     /// Hosts of other accounts the coordinator named that answered nowhere
     /// when last dialled: their misses in a row, and the instant before which
     /// they are not dialled ([`Self::introduced_due`]). At most

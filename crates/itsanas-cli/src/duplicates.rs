@@ -510,7 +510,10 @@ mod tests {
         ]);
         let shown = to_json(&duplicates(&node).expect("duplicates"));
         assert_eq!(shown["bursts"][0]["keep"], "DCIM/b2.jpg", "{shown}");
-        assert!(trashed(&node).is_empty(), "listing a burst removed something");
+        assert!(
+            trashed(&node).is_empty(),
+            "listing a burst removed something"
+        );
         let stamp = shown["stamp"].as_str().expect("a stamp");
         assert!(remove_burst(&node, "DCIM/b2.jpg", "stale").is_err());
         assert!(trashed(&node).is_empty(), "a stale list removed shots");

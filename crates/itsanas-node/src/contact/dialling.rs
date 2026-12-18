@@ -31,7 +31,15 @@ impl Contact {
             .filter_map(|candidate| candidate.worked)
             .max();
         let at = latest.map_or(now_unix, |latest| now_unix.max(latest.saturating_add(1)));
-        self.quiet.remove(&device);
+        // One step off its wait, not all of it: a machine that answers only now
+        // and then (a phone, in its own rounds) would otherwise be dialled at
+        // two minutes again each time it left, and refused.
+        if let Some(quiet) = self.quiet.remove(&device) {
+            let steps = quiet.misses.saturating_sub(1);
+            if steps > 0 {
+                self.answered_after.insert(device, steps);
+            }
+        }
         if let Some(candidates) = self.book.get_mut(&device)
             && let Some(candidate) = candidates.iter_mut().find(|c| c.address == address)
         {
@@ -58,13 +66,16 @@ impl Contact {
         };
         candidate.proven = false;
         let round = self.rounds;
+        let before = self.answered_after.remove(&device).unwrap_or(0);
         let quiet = self.quiet.entry(device).or_insert(Quiet {
-            misses: 0,
+            misses: before,
             round,
             until: now,
+            missed: now,
             news: false,
         });
         quiet.news = false;
+        quiet.missed = now;
         if quiet.misses == 0 || quiet.round != round {
             quiet.misses = quiet.misses.saturating_add(1);
             quiet.round = round;
@@ -143,16 +154,31 @@ impl Contact {
         is_me: impl Fn(&str) -> bool,
         now: Instant,
     ) -> Vec<(DeviceId, String)> {
+        let heard_since = |device: &DeviceId, _: Instant| heard_here(device) == Some(true);
+        self.dialable_heard(&heard_here, heard_since, is_me, now)
+    }
+
+    /// [`Self::dialable`], a device in its wait dialled when `heard_since`
+    /// says discovery heard it after its last miss: a beacon heard before it
+    /// is the one it was already dialled for. A phone listens only during its
+    /// own rounds, and each beacon kept it "heard" three minutes more, each
+    /// one a dial refused (the fleet, 2026-12-18).
+    #[must_use]
+    pub fn dialable_heard(
+        &self,
+        heard_here: impl Fn(&DeviceId) -> Option<bool>,
+        heard_since: impl Fn(&DeviceId, Instant) -> bool,
+        is_me: impl Fn(&str) -> bool,
+        now: Instant,
+    ) -> Vec<(DeviceId, String)> {
         let probe = self.rounds.is_multiple_of(PRIVATE_PROBE_EVERY);
         self.ordered()
             .into_iter()
             .filter(|(_, candidate)| !is_me(&candidate.address))
             .filter(|(device, _)| {
-                heard_here(device) == Some(true)
-                    || self
-                        .quiet
-                        .get(device)
-                        .is_none_or(|quiet| quiet.news || now >= quiet.until)
+                self.quiet.get(device).is_none_or(|quiet| {
+                    quiet.news || now >= quiet.until || heard_since(device, quiet.missed)
+                })
             })
             .filter(|(device, candidate)| {
                 probe
@@ -649,6 +675,56 @@ mod tests {
         assert!(
             dialled <= 6 * MAX_ADDRESSES,
             "dialled {dialled} times in an hour a machine that never answered"
+        );
+    }
+
+    /// The fleet, 2026-12-18: a phone listens only during its own rounds.
+    /// Each answer forgot its misses, so every time it left a round the Pi
+    /// started again at a two-minute wait and dialled it, refused, three or
+    /// four times before its next round, and at every round its last beacon
+    /// was still fresh. An answer now takes one step off the wait, not all of
+    /// it, and only a beacon heard after a miss ends the wait. Sabotage:
+    /// forget every miss on an answer; or any fresh beacon ends the wait.
+    #[test]
+    fn red_team_a_phone_that_listens_only_in_its_rounds_is_seldom_dialled_out_of_them() {
+        let phone = device(3);
+        let minute = Duration::from_secs(60);
+        let start = Instant::now();
+        // The phone's round: every 17 minutes, two minutes long, a beacon each
+        // minute of it, listening only then.
+        let in_round = |at: Instant| (at - start).as_secs() / 60 % 17 <= 2;
+        let last_beacon = |now: Instant| {
+            (0..=(now - start).as_secs() / 60)
+                .rev()
+                .map(|m| start + minute * u32::try_from(m).unwrap())
+                .find(|at| in_round(*at))
+        };
+        let mut contact = Contact::new();
+        contact.read(&[(phone, "192.168.1.44:9797".to_owned())], &[], &[], start);
+        let mut refused = 0;
+        for round in 0..170u32 {
+            let now = start + minute * round;
+            let expiry = itsanas_discover::EXPIRY;
+            let heard_here =
+                |_: &DeviceId| Some(last_beacon(now).is_some_and(|at| now - at <= expiry));
+            let heard_since =
+                |_: &DeviceId, missed: Instant| last_beacon(now).is_some_and(|at| at > missed);
+            let mut reached = BTreeSet::new();
+            for (device, address) in contact.dialable_heard(heard_here, heard_since, |_| false, now)
+            {
+                if in_round(now) {
+                    contact.worked(device, &address, 1);
+                    reached.insert(device);
+                } else {
+                    refused += 1;
+                    contact.failed(device, &address, now);
+                }
+            }
+            contact.round_reached(&reached, now);
+        }
+        assert!(
+            refused <= 25,
+            "a phone out of its round was dialled {refused} times in ten of its rounds"
         );
     }
 
