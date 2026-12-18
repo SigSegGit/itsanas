@@ -5,7 +5,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -40,5 +42,29 @@ class BackgroundKeyTest {
         Host.event("background-key", "on")
         runBlocking { Account.close(E2e.context); Account.unlock(E2e.context, Flows.PASSPHRASE) }
         assertEquals("the next unlock kept nothing for the background", Flows.PASSPHRASE, Vault.rememberedPassphrase(E2e.context))
+    }
+
+    /**
+     * Red team, 2026-12-18: with nothing kept, the fingerprint could not be
+     * turned on, unsaid; and after a change of passphrase the fingerprint's old
+     * copy was taken for the good one. Sabotage: `keep` that forgets what was
+     * typed; or `storePassphrase` that leaves the fingerprint on.
+     */
+    @Test
+    fun red_team_nothing_kept_still_enrols_and_a_new_passphrase_ends_the_fingerprint() {
+        Flows.createAccount(compose, Flows.freshName())
+        Host.event("background-key", "off")
+        runBlocking { Account.close(E2e.context); Account.unlock(E2e.context, Flows.PASSPHRASE) }
+        assertEquals("nothing is left for a fingerprint to enrol", Flows.PASSPHRASE, Vault.typed)
+
+        Host.event("background-key", "on")
+        runBlocking { Account.close(E2e.context); Account.unlock(E2e.context, Flows.PASSPHRASE) }
+        // As Biometric.enable leaves it, without a finger the emulator does not have.
+        E2e.context.getSharedPreferences("itsanas.biometric", android.content.Context.MODE_PRIVATE)
+            .edit().putString("ciphertext", "sealed").commit()
+        assertTrue("the fingerprint did not take", Biometric.enabled(E2e.context))
+        Host.storePassphrase(Flows.OTHER_PASSPHRASE)
+        assertFalse("the fingerprint outlived a new passphrase, holding the old", Biometric.enabled(E2e.context))
+        assertEquals("the background kept the old passphrase", Flows.OTHER_PASSPHRASE, Vault.rememberedPassphrase(E2e.context))
     }
 }

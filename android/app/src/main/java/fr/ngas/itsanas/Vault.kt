@@ -59,9 +59,25 @@ object Vault {
         preferences(context).edit().putString(PASSPHRASE, passphrase).apply()
     }
 
+    /** Signed out, removed, or a change of mind: the copy and what was typed go. */
     fun forget(context: Context) {
-        preferences(context).edit().remove(PASSPHRASE).apply()
+        synchronized(keeping) {
+            typed = null
+            preferences(context).edit().remove(PASSPHRASE).commit()
+        }
     }
+
+    /**
+     * The passphrase last typed or unlocked, in this process only: what a
+     * fingerprint enrols when the person keeps no copy (red team, 2026-12-18:
+     * with the option off, turning the fingerprint on did nothing, unsaid).
+     */
+    @Volatile
+    var typed: String? = null
+        private set
+
+    /** One at a time: an unlock that read "keep" must not land after the copy went. */
+    private val keeping = Any()
 
     /**
      * Whether the passphrase is kept for the work the phone does locked: on
@@ -73,13 +89,22 @@ object Vault {
 
     /** Off, the copy goes at once; on, it is kept at the next unlock. */
     fun setKeepsForBackground(context: Context, keep: Boolean) {
-        hosting(context).edit().putBoolean("keepKey", keep).commit()
-        if (!keep) forget(context)
+        synchronized(keeping) {
+            hosting(context).edit().putBoolean("keepKey", keep).commit()
+            if (!keep) preferences(context).edit().remove(PASSPHRASE).commit()
+        }
     }
 
     /** The passphrase just typed or unlocked, kept only if the person lets the background have it. */
     fun keep(context: Context, passphrase: String) {
-        if (keepsForBackground(context)) remember(context, passphrase) else forget(context)
+        synchronized(keeping) {
+            typed = passphrase
+            if (keepsForBackground(context)) {
+                remember(context, passphrase)
+            } else {
+                preferences(context).edit().remove(PASSPHRASE).commit()
+            }
+        }
     }
 
     fun contentOnMetered(context: Context): Boolean =

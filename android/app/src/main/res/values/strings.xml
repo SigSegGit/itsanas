@@ -127,6 +127,7 @@
     <string name="biometric_on">Turn on</string>
     <string name="biometric_not_now">Not now</string>
     <string name="biometric_failed">Fingerprint or face unlock was not turned on.</string>
+    <string name="biometric_stale">The passphrase was changed since the fingerprint was set: type it, then turn the fingerprint on again.</string>
     <string name="trash_title">Trash</string>
     <string name="trash_rules_where">What a delete does, and for how many days, is set in Settings, Trash.</string>
     <string name="trash_empty_all">Empty the trash</string>

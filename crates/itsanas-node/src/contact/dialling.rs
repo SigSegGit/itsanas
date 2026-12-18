@@ -197,7 +197,7 @@ impl Contact {
             .filter(|(_, candidate)| !is_me(&candidate.address))
             .filter(|(device, _)| {
                 self.quiet.get(device).is_none_or(|quiet| {
-                    quiet.news || now >= quiet.until || heard_since(device, quiet.missed)
+                    quiet.news || now >= quiet.until || heard_here(device) == Some(true)
                 })
             })
             .filter(|(device, candidate)| {

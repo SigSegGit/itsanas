@@ -271,12 +271,17 @@ private fun App(shared: List<Uri>) {
                             // Ready would stand on an empty slot.
                             val remembered =
                                 if (Account.open) null else Vault.rememberedPassphrase(context)
-                            if (remembered != null) Account.unlock(context, remembered)
-                            if (Account.open) {
-                                Background.opened(context)
-                                Screen.Ready
+                            // The copy is the background's: the fingerprint still guards the screen.
+                            if (remembered != null && Biometric.enabled(context)) {
+                                Screen.Biometric
                             } else {
-                                Screen.Locked
+                                if (remembered != null) Account.unlock(context, remembered)
+                                if (Account.open) {
+                                    Background.opened(context)
+                                    Screen.Ready
+                                } else {
+                                    Screen.Locked
+                                }
                             }
                         } else {
                             // Nobody touched it for a while: a fresh page, a fresh key.
@@ -300,11 +305,13 @@ private fun App(shared: List<Uri>) {
 
                     "biometric" -> {
                         if (value == "on") {
-                            val passphrase = Vault.rememberedPassphrase(context)
+                            val passphrase = Vault.rememberedPassphrase(context) ?: Vault.typed
                             if (passphrase != null) {
                                 Biometric.enable(context as FragmentActivity, passphrase) { on ->
                                     if (!on) complaint = context.getString(R.string.biometric_failed)
                                 }
+                            } else {
+                                complaint = context.getString(R.string.biometric_failed)
                             }
                         } else {
                             Biometric.disable(context)
@@ -337,8 +344,15 @@ private fun App(shared: List<Uri>) {
                     Biometric.unlock(activity, { passphrase ->
                         scope.launch {
                             screen = try {
-                                // Opened by the background already: the check was the point.
-                                if (Account.open) Vault.keep(context, passphrase) else Account.unlock(context, passphrase)
+                                // Opened by the background already: the check was the point,
+                                // but what it holds must be what opened the node.
+                                if (Account.open) {
+                                    val kept = Vault.rememberedPassphrase(context)
+                                    check(kept == null || kept == passphrase) { context.getString(R.string.biometric_stale) }
+                                    Vault.keep(context, passphrase)
+                                } else {
+                                    Account.unlock(context, passphrase)
+                                }
                                 Background.opened(context)
                                 Screen.Ready
                             } catch (error: Throwable) {
@@ -393,7 +407,7 @@ private fun App(shared: List<Uri>) {
                             TextButton({
                                 offer = false
                                 Biometric.answered(context)
-                                val passphrase = Vault.rememberedPassphrase(context)
+                                val passphrase = Vault.rememberedPassphrase(context) ?: Vault.typed
                                 if (passphrase != null) {
                                     Biometric.enable(context as FragmentActivity, passphrase) { on ->
                                         if (!on) complaint = context.getString(R.string.biometric_failed)

@@ -126,6 +126,7 @@
     <string name="biometric_on">开启</string>
     <string name="biometric_not_now">暂不</string>
     <string name="biometric_failed">未能开启指纹或面容解锁。</string>
+    <string name="biometric_stale">设置指纹后密码短语已更改：请输入密码短语，然后重新开启指纹。</string>
     <string name="trash_title">回收站</string>
     <string name="trash_rules_where">删除操作的效果及保留天数，在“设置”的“回收站”中设定。</string>
     <string name="trash_empty_all">清空回收站</string>
