@@ -175,6 +175,11 @@ pub(super) fn park_loop(
     let mut said: BTreeMap<DeviceId, String> = BTreeMap::new();
     // Relays that refused or closed the park, skipped until every one has.
     let mut failed: BTreeSet<DeviceId> = BTreeSet::new();
+    // Addresses where another device answered: a router forward that reaches
+    // another machine of the house. Retried every minute, they never will be
+    // that relay (the fleet, 2026-12-17: 500 a day); one listed at another
+    // address is tried there.
+    let mut elsewhere: BTreeSet<(DeviceId, String)> = BTreeSet::new();
     while wait() {
         if !site.unreachable() {
             continue;
@@ -182,7 +187,7 @@ pub(super) fn park_loop(
         let choices: Vec<_> = site
             .relays()
             .into_iter()
-            .filter(|(d, _)| *d != me)
+            .filter(|(d, a)| *d != me && !elsewhere.contains(&(*d, a.clone())))
             .collect();
         if choices.iter().all(|(d, _)| failed.contains(d)) {
             failed.clear();
@@ -215,6 +220,12 @@ pub(super) fn park_loop(
                 Err(error) => {
                     site.announce(None);
                     failed.insert(relay);
+                    if matches!(
+                        error,
+                        itsanas_net::NetError::Tls(itsanas_net::TlsError::WrongPeer { .. })
+                    ) {
+                        elsewhere.insert((relay, address.clone()));
+                    }
                     let line = format!("itsanas: could not park on {address} ({error})");
                     if said.get(&relay) != Some(&line) {
                         site.say(&line);
@@ -445,6 +456,8 @@ mod tests {
         parks: std::cell::RefCell<Vec<DeviceId>>,
         announced: std::cell::RefCell<Vec<Option<DeviceId>>>,
         said: std::cell::RefCell<Vec<String>>,
+        /// Relays at whose address another device answers.
+        elsewhere: Vec<DeviceId>,
     }
 
     impl FakeSite {
@@ -461,6 +474,7 @@ mod tests {
                 parks: std::cell::RefCell::default(),
                 announced: std::cell::RefCell::default(),
                 said: std::cell::RefCell::default(),
+                elsewhere: vec![],
             }
         }
 
@@ -487,6 +501,14 @@ mod tests {
                 .unwrap_or((Some(false), false));
             if reachable {
                 self.unreachable.set(false);
+            }
+            if self.elsewhere.contains(&relay) {
+                return Err(itsanas_net::NetError::Tls(
+                    itsanas_net::TlsError::WrongPeer {
+                        expected: "the relay".to_owned(),
+                        found: "another".to_owned(),
+                    },
+                ));
             }
             served.ok_or_else(|| {
                 itsanas_net::NetError::Io(std::io::Error::other("refused by the relay"))
@@ -550,6 +572,29 @@ mod tests {
             site.said.borrow().len(),
             2,
             "a relay that worked, then failed the same way, failed in silence"
+        );
+    }
+
+    /// The fleet, 2026-12-17: a relay listed at the house's public address,
+    /// whose forward reached another machine, was dialled every minute, 500
+    /// times a day, each answered by the wrong device. Sabotage: forget it
+    /// with the other failures.
+    #[test]
+    fn red_team_a_relay_address_where_another_device_answers_is_not_dialled_again() {
+        let site = FakeSite {
+            elsewhere: vec![id(1)],
+            ..FakeSite::new(&[id(1), id(2)], &[(None, false); 10])
+        };
+        park_looks(&site, id(9), 10);
+        let at_the_wrong_one = site.parks().iter().filter(|d| **d == id(1)).count();
+        assert_eq!(
+            at_the_wrong_one, 1,
+            "dialled {at_the_wrong_one} times an address where another device answers"
+        );
+        assert_eq!(
+            site.parks().len(),
+            10,
+            "the other relay was not tried meanwhile"
         );
     }
 

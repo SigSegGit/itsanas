@@ -1,0 +1,26 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-net",
+    "-p",
+    "itsanas-cli",
+    "--all-features",
+    "--lib",
+    "--test",
+    "placement"
+  ],
+  "defences": {
+    "an application account places on its privileged hosts first": {
+      "file": "crates/itsanas-net/src/placement.rs",
+      "live": "        ranked.sort_by_key(|host| !self.preferred.contains(&host.device));",
+      "dead": "        ranked.sort_by_key(|host| self.preferred.is_empty() && host.own);"
+    },
+    "a relay address where another device answers is not dialled again": {
+      "file": "crates/itsanas-cli/src/daemon/parking.rs",
+      "live": "                        elsewhere.insert((relay, address.clone()));",
+      "dead": "                        elsewhere.clear();"
+    }
+  }
+}

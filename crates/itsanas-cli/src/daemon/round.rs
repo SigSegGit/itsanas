@@ -15,7 +15,7 @@ use itsanas_node::contact::Contact;
 use itsanas_policy::Scope as PolicyScope;
 
 use super::{
-    app_peers::{app_peers_known, ask_app_mode, dial_app_peers, note_app_peer},
+    app_peers::{app_peers_known, ask_app_mode, dial_app_peers, note_app_peer, preferred_hosts},
     dialling::{Outcome, counts_as_contact, dial, dial_configured, dial_introduced, dial_listed},
     pledge::{check_standing, hold_the_pledge, local, owners, report_keeping, take_on_hosting},
     reachability::publish,
@@ -172,6 +172,7 @@ pub(super) fn one_round(
             copies_where: copies.place,
             band: node.config.zone.band(),
             reported: &reported,
+            preferred: preferred_hosts(node),
         },
         &node.store,
         own,

@@ -6685,3 +6685,14 @@ one long conversation re-read its own context 1,885 times.
       pace slider says live), `newest M` on the snapshot's first line; see HANDOVER-ARCHIVE.md.
     (iii) ✅ **Check on the live client**, 2026-11-25 (#466): a new premium file was sent to three
       hosts 3 s after it was written, in a light round; see HANDOVER-ARCHIVE.md.
+
+## Moved from HANDOVER.md on 2026-12-18 (§8 00 (ii), done: `Placement::with_preferred`, `preferred_hosts`)
+
+    (ii) **Measured placement prefers compatible hosts.** In `measured`, `Placement::build`
+      (`itsanas-placement`, called from `placing::begin_round`) ranks hosts by measured uptime
+      already; for an account whose machine is in application mode, rank the privileged hosts
+      (the `AppPeers` set) first among those with enough room and an availability figure, and
+      never a phone on metered data. `itsaresume` is in `everyone`, where the dial order of (i) is
+      the whole preference, so this waits until an application account runs `measured`. Test to
+      write: an app account with an app peer and a non-app peer of equal uptime places on the app
+      peer first; sabotage by dropping the rank.

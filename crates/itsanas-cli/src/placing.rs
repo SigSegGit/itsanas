@@ -115,6 +115,9 @@ pub struct HostChoice<'a> {
     /// What the coordinator says of the hosts given, once per round
     /// (`itsanas_node::coordinator::measured`); empty when it cannot say.
     pub reported: &'a dyn Fn(&[DeviceId]) -> itsanas_placement::Reported,
+    /// The privileged hosts of a machine in application mode, tried first;
+    /// empty otherwise.
+    pub preferred: BTreeSet<DeviceId>,
 }
 
 impl HostChoice<'_> {
@@ -167,7 +170,8 @@ pub fn begin_round(
             Ok(placement) => {
                 let mut placement = placement
                     .with_tier(hosts.tier)
-                    .with_place(hosts.copies_where, hosts.band);
+                    .with_place(hosts.copies_where, hosts.band)
+                    .with_preferred(hosts.preferred.clone());
                 if hosts.chosen() {
                     let reported = (hosts.reported)(&placement.hosts());
                     placement = placement.with_reported(reported);
@@ -529,6 +533,7 @@ mod tests {
             copies_where,
             band: None,
             reported: &reported,
+            preferred: BTreeSet::new(),
         };
         let cheapest = choice(HostTier::Cheapest, CopiesWhere::Anywhere);
         let placed = begin_round(

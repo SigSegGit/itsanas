@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-18 — 2098 test functions across 50 binaries, 23 of them
-`#[ignore]`d, plus 2 doctests. 895 are red-team tests.**
+**Last updated: 2026-12-18 — 2100 test functions across 50 binaries, 23 of them
+`#[ignore]`d, plus 2 doctests. 897 are red-team tests.**
 
-**1982 of the 2098 tests have an entry of their own on this page** — an *entry*,
+**1984 of the 2100 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -170,7 +170,7 @@ guarantee and is not one.
 | `itsanas-net` two-node (`tests/two_nodes/main.rs`) | 94 |
 | `itsanas-net` relay (`tests/relay.rs`) | 7 |
 | `itsanas-net` eviction (`tests/eviction.rs`) | 2 |
-| `itsanas-net` placement (`tests/placement/main.rs`) | 20 |
+| `itsanas-net` placement (`tests/placement/main.rs`) | 21 |
 | `itsanas-placement` unit | 84 |
 | `itsanas-coord` unit | 180 (1 `#[ignore]`d) |
 | `itsanas-coord` integration (`tests/coordinator/main.rs`) | 26 |
@@ -182,7 +182,7 @@ guarantee and is not one.
 | `itsanas-folder` integration (`tests/folder.rs`) | 30 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 8 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 527 |
+| `itsanas-cli` unit | 528 |
 | `itsanas-android` unit | 34 |
 | `itsanas-ios` unit | 23 |
 | `itsanas-drive` unit | 23 |
@@ -225,11 +225,11 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `identity` | keys, accounts, devices, claims, invitations, where the account's machines are | 104 |
 | `coordinator` | directory, presences, accounting, the coordinator as an adversary | 110 |
 | `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 88 |
-| `placement-audit` | where copies go, audits, reliability, release | 57 |
+| `placement-audit` | where copies go, audits, reliability, release | 58 |
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
 | `peers-sync` | two nodes over sockets, logs and convergence | 74 |
 | `local-store` | the index, packs, folders, the virtual drive, crash | 92 |
-| `local-control` | setup, secrets, the control socket, the daemon, updates | 319 |
+| `local-control` | setup, secrets, the control socket, the daemon, updates | 320 |
 
 Every automated test in ITSaNAS is listed here with the property it establishes.
 The rule this project holds itself to: **if you cannot state in one sentence
@@ -1338,7 +1338,7 @@ Real sockets. `tests/eviction.rs`.
 | **`red_team_a_peer_speaking_protocol_9_is_never_asked_to_evict`** | `PeerClient::may_evict` returns `None` below protocol 10 and sends nothing. |
 | **`red_team_only_the_device_tls_proved_speaks_for_the_account_on_the_wire`** | A device presenting another account's name is refused; the account comes from the TLS-proved device, never from the request. |
 
-# `itsanas-net` — availability-aware placement (`tests/placement/`) (20)
+# `itsanas-net` — availability-aware placement (`tests/placement/`) (21)
 
 Real stores and sockets, `placement = measured`. `everyone` is covered by the rest of the suite, which is unchanged.
 
@@ -1362,6 +1362,7 @@ Real stores and sockets, `placement = measured`. `everyone` is covered by the re
 | **`red_team_two_hosts_seen_from_one_network_lately_count_as_one_for_availability`** | §8 7c through the store and `Placement::build`: two accounts missed at different sessions satisfy a chunk; recorded on one /24 within `LIVE_FOR` they leave it short on availability and on durability (one household); the same rows older than `LIVE_FOR` change nothing. |
 | **`red_team_a_census_counts_the_chunks_no_host_can_make_reachable`** | §8 7d. Two accounts up half the time at the same hours, both already holding: the census counts every chunk `unreachable`; one always-on host added brings it to zero. |
 | **`red_team_a_level_for_the_hosts_sends_the_next_copy_to_one_that_meets_it`** | Seven hosts of seven accounts, one measured at every session and six at one in two. Placed in placement's own order the first copy goes wherever rendezvous ranks first; with the level at 99 % it goes to the one host measured at 99 %, and the other hosts are still wanted when one is not enough (an order, not a fence). Sabotage (`self.tier.order` dropped in `evaluate_stamps`): the first copy goes elsewhere. |
+| **`red_team_an_application_account_places_on_its_privileged_hosts_first`** | §8 00 (ii): among seven hosts measured alike, the one that answers in application mode takes the first copy, and the number of copies wanted does not change. Sabotaged (`app-placement.json`): red. |
 | `copies_asked_for_in_two_bands_get_one_in_the_second_and_then_are_left_alone` | Two proven hosts of one band hold a chunk: safe, and settled for a member who chose nothing. Asked for two bands, the host of another band is wanted and the chunk stays in the queue, which the census does not call unreachable; once it holds a copy the chunk is settled. With no host of another band nothing waits. Sabotaged (settled on the verdict alone): red. |
 | **`red_team_no_coordinator_crate_can_reach_the_roster_builder`** | Neither `itsanas-net` nor `itsanas-placement` pulls in `itsanas-coord` or `itsanas-coordinator` through its normal dependencies, so a coordinator's presence figures cannot become a ranked `Uptime`. |
 
@@ -1472,7 +1473,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 
 ---
 
-# `itsanas-cli` — unit tests (527)
+# `itsanas-cli` — unit tests (528)
 
 ## `email` — the `itsanas email` command (1)
 
@@ -2224,7 +2225,7 @@ Plan: `scripts/sabotage/sort-and-send-once.json`.
 | **`red_team_an_idle_daemon_writes_its_snapshot_a_few_times_a_round_not_every_pass`** | The idle bench read with inotify, 2026-10-27: `status.snapshot` was rewritten at every pass of the loop, every two seconds whatever the interval -- 43200 a day, 150 a five-minute round at some 4 KB of journal each, and the whole status counted again each time (164 KB a round at a one-minute round). A day of two-second passes through `snapshot_due`: written after every round (off the half-minute grid), at once when the interval changes, at most every `SNAPSHOT_EVERY` (30 s) otherwise, and never longer than that or a round. 164 to 50 KB a round at a one-minute round on the bench. Sabotaged (a round is no news; the interval change ignored; no shorter wait at a short round; written at every pass): red each. The wiring in `sync_loop` is `red_team_an_idle_daemon_leaves_its_snapshot_alone_between_rounds`'s. |
 | `the_snapshot_says_which_version_wrote_it_and_still_reads_as_before` | The snapshot's first line ends `version <the running daemon's version>`, after the words every reader parses (`brief_status` reads `snapshot <t> every <s>` in that order, `snapshot_counts` the stamp and the file count): an `update` that restarted nothing left three laptop daemons on 0.1.8 (hand test, 2026-10-22), and the fleet run's V row compares this across machines. Sabotaged (no version; the version before `every`): red both. |
 
-## `parking` — parking on a relay, a router port that reaches another machine, and never parking on itself (8)
+## `parking` — parking on a relay, a router port that reaches another machine, and never parking on itself (9)
 
 | Test | What it proves |
 | --- | --- |
@@ -2232,6 +2233,7 @@ Plan: `scripts/sabotage/sort-and-send-once.json`.
 | **`red_team_a_router_port_that_reaches_another_machine_is_withdrawn`** | Hand test, 2026-10-22: the home address's port 9799 answered as the VM, which a hand-made forward sends it to, while a daemon there published it as its own. A port the router said it opened (`UPnP`, NAT-PMP) that the coordinator's probe disproves (another device answered, or nothing did) is no longer published (`hear_reachability`, `withdraw_found`): every member was dialling the wrong machine at every round, and the machine, believing itself reachable, never parked on a relay. Also in the list form with this machine's IPv6 address. A written `announce` is reported and kept; a probe that reached this device, an `Unknown` answer and an old coordinator withdraw nothing. Sabotaged (never withdraw; withdraw an `announce` too): red both. |
 | **`red_team_once_every_relay_has_failed_the_first_is_tried_again`** | The skip list rotates: a machine with one relay that refused once parks on it again. Sabotage: no `failed.clear()` (red). |
 | **`red_team_two_relays_that_keep_failing_are_each_said_once`** | Two relays refusing in turn: each failure was compared with the other relay's, so the log gained a line a minute. Ten refusals, two lines; one that worked in between is said again. Sabotaged both ways (`idle-writes.json`): red. |
+| **`red_team_a_relay_address_where_another_device_answers_is_not_dialled_again`** | The fleet of 2026-12-17: a relay listed at a public address whose router forward reached another machine was dialled every minute. An address where TLS names another device is dialled once; the other relay is tried meanwhile, and the same relay at another address still is. Sabotaged (`app-placement.json`): red. |
 | **`red_team_a_machine_never_parks_on_itself`** | The book lists this machine too; it never parks on its own listener. Sabotage: the `me` filter removed (red). |
 | **`red_team_a_global_ipv6_address_alone_does_not_stop_a_machine_parking`** | `needs_relay`, what the parking thread asks: a direct address that is a global IPv6 one proves nothing, so with no router port and no caller from outside the machine parks. Since #346 the Windows laptop at home has such an address, and taken as proof it stopped parking while Windows Defender Firewall (no rule) or the router's IPv6 firewall dropped every other house. One caller from outside over IPv4, a public IPv4 address, or a router port still mean no relay. Sabotaged (the IPv6 clause of `proves_nothing` dropped): red. |
 | **`red_team_a_node_reached_only_over_ipv6_keeps_its_park`** | Fleet run 48122608388, 2026-12-08: the VM's test node, reached over IPv6 from another house and with no IPv4 way in (the house's forward of its port went to the Pi), stopped parking, and the fleet's IPv4-only runner could not reach it (B runner → vm red). Only an IPv4 proof ends a park, so a dual-stack server whose route to the coordinator published IPv6 stays parked too: nothing names its IPv4. (A first version let a public IPv4 on an adapter end the park; the red team showed such a server then published IPv6 only and lost its IPv4 callers.) |

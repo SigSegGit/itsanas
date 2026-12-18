@@ -157,6 +157,47 @@ fn red_team_a_level_for_the_hosts_sends_the_next_copy_to_one_that_meets_it() {
     );
 }
 
+/// An account in application mode (§8 00 (ii)): its privileged hosts, the
+/// ones that answer in application mode too, take its copies first among
+/// hosts measured alike. Sabotage: drop the preference in `evaluate_stamps`.
+#[test]
+fn red_team_an_application_account_places_on_its_privileged_hosts_first() {
+    let now = now_unix();
+    let me = node(0xA2, 1);
+    let chunk = write(&me, "premium/base.bin", 17, 64 << 10)[0];
+    let mut accounts = BTreeMap::new();
+    for byte in 0x71..=0x77u8 {
+        let device = fake(byte);
+        history(&me.store, &device, now, |index| index % 2 == 0);
+        me.store.note_audit(&device, true).expect("audit");
+        accounts.insert(device, user(byte + 0x10));
+    }
+    let plain = placement(&me, &accounts, now)
+        .evaluate(&me.store, &chunk)
+        .unwrap();
+    let last = *accounts
+        .keys()
+        .rfind(|device| !plain.want.hosts.contains(device))
+        .or(plain.want.hosts.last())
+        .expect("a host");
+    assert_ne!(plain.want.hosts.first(), Some(&last), "pick other seeds");
+    let preferred = placement(&me, &accounts, now)
+        .with_preferred(BTreeSet::from([last]))
+        .evaluate(&me.store, &chunk)
+        .unwrap();
+    assert_eq!(
+        preferred.want.hosts.first(),
+        Some(&last),
+        "the privileged host was not asked first: {:?}",
+        preferred.want.hosts
+    );
+    assert_eq!(
+        preferred.want.hosts.len(),
+        plain.want.hosts.len(),
+        "a preference changed how many copies are wanted"
+    );
+}
+
 #[test]
 fn copies_asked_for_in_two_bands_get_one_in_the_second_and_then_are_left_alone() {
     // Two proven hosts of one band hold the chunk: it is safe, and nothing
