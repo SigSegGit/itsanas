@@ -31,6 +31,7 @@ EVERYWHERE = {
     'POST_NOTIFICATIONS',
     'ACCESS_COARSE_LOCATION',
     'ACCESS_FINE_LOCATION',
+    'RUN_USER_INITIATED_JOBS',
 }
 # In the build a person downloads from the releases, and never in Play's:
 # Google Play restricts each of them.

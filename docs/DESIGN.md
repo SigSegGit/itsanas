@@ -541,7 +541,8 @@ below what `WorkManager` wakes, holds while the app is open.
 
 ### A phone with its app closed
 
-No notification and no foreground service (since 0.1.29): Android freezes an app
+No foreground service, and no notification but while a sending the person asked
+for runs (since 0.1.29): Android freezes an app
 soon after it is left, and only a job of the system lets it work. On the screen
 `Front.kt` runs the loop; off it, `Passes.kt` runs one pass at a time, and
 `Background.kt` says when:
@@ -552,6 +553,17 @@ soon after it is left, and only a job of the system lets it work. On the screen
 | periodic | `WorkManager`, every 15 min or so | nothing beside another pass; folders and a round if due, hosting |
 | photo | the phone's library changed | the folders, and a round at once when something came in, whatever the pace on a free link; at most every 5 min on the charger, 15 min on battery |
 | next | a pass cut short, or hosting on the charger | goes on from there; six in a row at most on battery |
+| send now | the person taps "Send now" beside what is left (Files) | Android 14 and later: a transfer job the person started (`SendNow.kt`, `BackupJob`), past the ten minutes, folders then a round while files leave; no hosting; a quiet notification while it runs, gone with it. Before 14, a `now` pass |
+
+The `now` pass, and a `photo` pass with no wait left, are expedited on Android 12
+and later (`OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST`): the system runs
+them first while the app's quota lasts. Never a `next` pass, which would spend it,
+nor a delayed one, which WorkManager refuses. The passes, the screen's rounds and
+"Send now" take one turn (`Passes.exclusive`): a pass that finds "Send now"
+holding it is `busy`. A transfer the person stops from the phone's task manager
+stays stopped, and what it left is owed to the next pass; one the system stops
+comes back. WorkManager takes the job numbers below a million (`ItsanasApp`),
+so none of its jobs replaces the transfer.
 
 A job has ten minutes, so a pass begins no file after four, gives its round what
 is left (`Native.sync`'s limit, `cut` in the answer), and what it leaves is owed
@@ -567,7 +579,9 @@ is gone, nothing is sent until the app is opened, and Settings says so.
 Settings, "Work with the app closed", shows what the phone must allow, one row
 at a time (`Upkeep.kt`): a folder to send, the battery limits, the maker's
 Autostart and battery screens, the pause of unused apps, the lock in the recent
-apps. Beside it stand the passes of the last 24 hours and when another machine
+apps, and two that Android itself holds back and says: the battery setting
+"Restricted" (`isBackgroundRestricted`) and a standby bucket of `rare` or below,
+where jobs run about once a day (`getAppStandbyBucket`), from Android 9. Beside it stand the passes of the last 24 hours and when another machine
 was last reached. A phone that let nothing run for `SILENT_AFTER` of the time it
 was on says so once, by a notification; the account's other machines say it
 themselves (`unseen`).

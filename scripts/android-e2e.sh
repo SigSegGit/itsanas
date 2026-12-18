@@ -189,6 +189,15 @@ echo "== what it left"
 cp -r "$here/android/app/build/reports/androidTests" "$out/reports" 2>/dev/null || true
 cp -r "$here/android/app/build/outputs/androidTest-results" "$out/results" 2>/dev/null || true
 echo "screenshots: $(find "$out/screens" -name '*.png' | wc -l), in $out/screens"
+# Each failed scenario in the shape cargo prints, so scripts/sabotage.py sees
+# which one went red (scripts/sabotage/send-now.json).
+"$(command -v python3 || command -v python)" - "$here/android/app/build/outputs/androidTest-results" <<'PY' || true
+import glob, sys, xml.etree.ElementTree as tree
+for report in glob.glob(sys.argv[1] + '/connected/**/*.xml', recursive=True):
+    for case in tree.parse(report).iter('testcase'):
+        if case.find('failure') is not None or case.find('error') is not None:
+            print('test %s.%s ... FAILED' % (case.get('classname'), case.get('name')))
+PY
 
 # A crash the tests did not notice is still a crash: the app dying under a user
 # loses what they were doing, whatever the assertions said.

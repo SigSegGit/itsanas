@@ -83,21 +83,31 @@ object Front {
                 waited(if (Account.open) RETRY_MS else HOST_LOOK_MS)
                 continue
             }
+            // A sending the person asked for carries the rounds: none beside it.
+            if (Passes.busy()) {
+                waited(HOST_LOOK_MS)
+                continue
+            }
             // The daemon's own loop, when the policy says this phone hosts: it
             // does this account's rounds too, so none is run beside it.
             val hosting = quietly { Vault.hostTick(context).first } ?: false
-            // Only when content may move, so a metered link pays for no photos.
-            // A folder that fails stops nothing: the round still runs.
-            if (plan.movesContent) quietly { PhoneFolder.sync(context) }
-            if (!hosting && !fresh) {
-                Whereabouts.takeOwed() // this round carries what hostTick read
-                val answer = quietly { Account.syncNow(metadataOnly = !plan.movesContent, sendSeconds = ROUND_SECONDS) }
-                answer?.let { Vault.noteRound(context, Vault.reached(it)) }
-                // A backlog is sent without a pause, not one round at each pace.
-                if (plan.movesContent && cut(answer)) {
-                    quietly { Notices.alert(context) }
-                    continue
+            val rounds = !hosting && !fresh
+            val answer = Passes.exclusive {
+                // Only when content may move, so a metered link pays for no photos.
+                // A folder that fails stops nothing: the round still runs.
+                if (plan.movesContent) quietly { PhoneFolder.sync(context) }
+                if (rounds) {
+                    Whereabouts.takeOwed() // this round carries what hostTick read
+                    quietly { Account.syncNow(metadataOnly = !plan.movesContent, sendSeconds = ROUND_SECONDS) }
+                        ?.also { Vault.noteRound(context, Vault.reached(it)) }
+                } else {
+                    null
                 }
+            }
+            // A backlog is sent without a pause, not one round at each pace.
+            if (rounds && plan.movesContent && cut(answer)) {
+                quietly { Notices.alert(context) }
+                continue
             }
             fresh = false
             quietly { Notices.alert(context) }

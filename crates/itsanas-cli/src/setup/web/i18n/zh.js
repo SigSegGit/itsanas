@@ -517,6 +517,8 @@
     'Turn on Autostart for ITSaNAS, in the phone’s settings, under Apps. On a Huawei or an Honor: App launch, managed by hand, with its three switches on.': '在手机设置的“应用”中，为 ITSaNAS 打开自启动。华为或荣耀手机：应用启动管理，改为手动管理，并打开三个开关。',
     'In the phone’s battery settings, put ITSaNAS among the apps without restriction. On a Samsung: Background usage limits, Never sleeping apps.': '在手机的电池设置中，将 ITSaNAS 设为无限制。三星手机：后台使用限制，从不休眠的应用。',
     'Turn off “Pause app activity if unused” for ITSaNAS.': '为 ITSaNAS 关闭“未使用时暂停应用活动”。',
+    'The phone’s battery setting for ITSaNAS is Restricted, so nothing runs with the app closed. In the app’s battery settings, choose Unrestricted.': 'ITSaNAS 的电池设置为“受限”，关闭应用后什么都不会运行。请在应用的电池设置中选择“不受限制”。',
+    'Android lets ITSaNAS run only rarely with the app closed, since it was seldom opened. Let it work without the battery limits, and open it now and then.': '由于 ITSaNAS 很少被打开，Android 在应用关闭时很少让它运行。请让它不受电池限制地运行，并不时打开它。',
     'Open the recent apps, hold the ITSaNAS card and lock it, so that clearing them all leaves it.': '打开最近的应用，长按 ITSaNAS 的卡片并将其锁定，这样全部清除时会保留它。',
     'No folder of this phone is sent yet. Choose one, such as Camera: its new files then go to your account by themselves.': '这部手机还没有要发送的文件夹。请选择一个，例如“相机”：其中的新文件会自动进入你的账户。',
     'A folder could not be read the last time. Stop it in the list of folders, then choose it again.': '上次有一个文件夹无法读取。请在文件夹列表中停止它，然后重新选择。',
