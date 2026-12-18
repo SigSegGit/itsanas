@@ -114,7 +114,15 @@ fn offer_segments(store: &Store, client: &mut PeerClient, report: &mut PushRepor
         .find(|head| head.device == store.device_id())
         .map(|head| head.head);
 
-    let chain = store.segments()?;
+    let mut chain = store.segments()?;
+    // A machine restored from a backup holds the end this one sealed again
+    // since: no twin, though the two chains differ. It can take none of the
+    // new end, nor serve the old one to be compared, but it takes the chunks.
+    if let Some(head) = already
+        && store.sealed_again(&head)?
+    {
+        return Ok(());
+    }
     // A head this chain does not hold, signed by this machine's key and
     // forking from it: a twin. Pushing on would fork the account's log, and
     // the peer would refuse every segment for ever, in silence.
@@ -136,6 +144,14 @@ fn offer_segments(store: &Store, client: &mut PeerClient, report: &mut PushRepor
             .map_or(0, |index| index + 1),
         None => 0,
     };
+
+    // Sealed before a flush was split, and too large for any machine to be
+    // sent: everything after it waited behind it for ever.
+    let limit = crate::protocol::MAX_SEGMENT_BYTES;
+    if let Some(at) = (after..chain.len()).find(|at| chain[*at].sealed_body.len() > limit) {
+        store.reseal_from(at as u64, limit)?;
+        chain = store.segments()?;
+    }
 
     for envelope in &chain[after..] {
         report.segments_offered += 1;

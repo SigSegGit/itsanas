@@ -20,7 +20,9 @@ pub use crate::setup::web::{
 // of a shell's reach is the page, served by [`Server`].
 pub use crate::account::{Network, after_open, check_words, describe, restore_account};
 pub use crate::failure::{Answer, Failure};
-pub use crate::rounds::{NO_MACHINE_YET, RoundTotals, run_round, run_round_within, targets};
+pub use crate::rounds::{
+    Limits, NO_MACHINE_YET, RoundTotals, run_round, run_round_within, targets,
+};
 
 /// Recover the passphrase of the account at `home` from its 24 words, asked
 /// through `prompt`: the one setup step a locked phone needs before any node

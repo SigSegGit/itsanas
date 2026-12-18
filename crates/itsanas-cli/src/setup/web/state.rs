@@ -186,7 +186,9 @@ pub(super) fn state_json(ctx: &Context) -> String {
                 .map(|name| {
                     let mut value = ctx.backends.host.value(name);
                     if name == "media" {
-                        value = value.map(|said| crate::phone_media::json(&said));
+                        value = value.map(|said| {
+                            crate::phone_media::json(&said, Node::account_room(&ctx.home))
+                        });
                     }
                     (name, optional(value.as_deref()))
                 }),

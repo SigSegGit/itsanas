@@ -179,3 +179,17 @@ fn serving_as<T>(
         body(address)
     })
 }
+
+/// Bytes no chunk of which repeats.
+#[must_use]
+pub fn noise(bytes: usize) -> Vec<u8> {
+    let mut state = 0x9E37_79B9_7F4A_7C15_u64;
+    (0..bytes)
+        .map(|_| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state.to_le_bytes()[0]
+        })
+        .collect()
+}

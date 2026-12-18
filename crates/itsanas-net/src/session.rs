@@ -94,6 +94,8 @@ pub struct PushReport {
     /// Copies this push told a full host it may drop (§E), each one this
     /// device holds and placement keeps with margin elsewhere.
     pub released: usize,
+    /// The time for sending ran out with chunks the peer lacks still here.
+    pub more: bool,
 }
 
 /// Refused offers, counted per kind of [`Refusal`].

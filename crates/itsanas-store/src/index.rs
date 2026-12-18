@@ -94,6 +94,9 @@ const HOLDERS: TableDefinition<'_, &[u8], u64> = TableDefinition::new("holders")
 /// three further chances before anything could go stale.
 ///
 /// One row per peer, against sixteen million reads per round for a terabyte.
+/// When a walk of a peer's ledger that was cut short began.
+const LEDGER_WALK_BEGAN: TableDefinition<'_, &[u8], u64> =
+    TableDefinition::new("ledger_walk_began");
 const LEDGER_REFRESHED: TableDefinition<'_, &[u8], u64> = TableDefinition::new("ledger_refreshed");
 /// When each peer last refused a chunk because its pledge was full.
 const PEER_FULL: TableDefinition<'_, &[u8], u64> = TableDefinition::new("peer_full");
@@ -295,6 +298,8 @@ const DEVICE_SEEN: TableDefinition<'_, &[u8], u64> = TableDefinition::new("devic
 const META_NEXT_SEQUENCE: &str = "next_sequence";
 const META_HEAD_SEGMENT: &str = "head_segment";
 const META_CHAIN_LENGTH: &str = "chain_length";
+/// The ids of the segments sealed again, end to end.
+const META_SEALED_AGAIN: &str = "sealed_again";
 
 /// Seconds since the Unix epoch.
 ///
@@ -452,6 +457,7 @@ impl Index {
             let _ = txn.open_table(RELIABILITY)?;
             let _ = txn.open_table(DEVICE_SEEN)?;
             let _ = txn.open_table(LEDGER_REFRESHED)?;
+            let _ = txn.open_table(LEDGER_WALK_BEGAN)?;
             let _ = txn.open_table(PEER_FULL)?;
             let _ = txn.open_table(DRAINING)?;
             let _ = txn.open_table(HOLDINGS)?;

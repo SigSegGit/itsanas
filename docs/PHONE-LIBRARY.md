@@ -127,8 +127,8 @@ of photos and films not sent yet, with their count and size, the owner's own fir
 and what was received, saved or copied from the screen after (`phone_media.rs`,
 `PhoneMedia.kt`). Add opens the system's picker at that folder, whose answer is what
 lets the app read it. Without the permission, and in the build for Google Play, the
-camera's folder is offered uncounted. Left: the same on first run, the total against
-what the account can hold, and whether the position stays in the photos read through
+camera's folder is offered uncounted. When the owner's own folders hold more than the
+account has room for, the list says both figures. Left: the same on first run, and whether the position stays in the photos read through
 the picker (to check on a real phone).
 
 On first run and in Settings, the phone's media by folder, with sizes, read
@@ -143,9 +143,11 @@ folder picker stays for anything else.
 Built: hosting on battery down to a 20% reserve (2026-12-09). 2026-12-17: up to
 sixteen chunks on the way to a host at once, whole files first, photos before films
 and the newest first, in what the phone copies in and in what it sends; a photo keeps
-its own date in the account; a restore asks ahead the same way. Not measured on a real
-phone. Left: two or three hosts at once, a longer session while the backlog is large,
-regulation on mobile data, the estimate shown; a computer that places by measure
+its own date in the account; a restore asks ahead the same way. Then: a sending stops by
+itself before the host hangs up, so each round also hears the other machines; a backlog
+goes to two machines at once and on without a pause while some of it leaves; the Files
+screen says what no other machine holds yet and, from the last pace, how long it takes.
+Not measured on a real phone. Left: regulation on mobile data; a computer that places by measure
 (`placement = measured`) still sends from a random point of its queue.
 
 - The policy (`itsanas-policy`) follows decision 1: hosting on battery down to

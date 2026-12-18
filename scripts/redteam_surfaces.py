@@ -122,6 +122,7 @@ SURFACES = [
         'itsanas-store/src/oplog.rs',
     ]),
     ('local-store', 'the index, packs, folders, the virtual drive, crash', [
+        'itsanas-store/src/chunker.rs',
         'itsanas-store/src/index.rs',
         'itsanas-store/src/index/audits.rs',
         'itsanas-store/src/index/chain.rs',

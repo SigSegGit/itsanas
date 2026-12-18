@@ -852,8 +852,8 @@ on 2026-11-27".
   to a role in its signed domain (a listener echoing the caller's own proof is refused by
   checking the device id instead; binding the role changes the wire and needs a version step);
   the virtual drive checks that a file is not a link, then copies it, so a file swapped for a
-  link between the two is still followed; `Store::flush_segment` does not split a very large
-  batch, it is refused above `MAX_SEGMENT_BYTES` instead; the Unix-only tests of owner-only
+  link between the two is still followed; a machine restored from a backup holding a log segment
+  over a frame keeps that old end of the chain (2026-12-17); the Unix-only tests of owner-only
   modes (node home and keystore, recovery words) run in CI only.
 - **A name Windows cannot hold** is refused on a Windows folder since 2026-11-23, with the file
   kept in the account. Left: the virtual drive (ProjFS) presents such names unchecked.

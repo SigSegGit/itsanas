@@ -50,6 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -94,7 +95,10 @@ internal fun Files(shared: List<Uri>, onSettings: () -> Unit, complain: (String)
         }
         try {
             val plan = Vault.plan(context, foreground = true)
-            val answer = org.json.JSONObject(Account.syncNow(metadataOnly = !plan.movesContent))
+            val round = Account.syncNow(metadataOnly = !plan.movesContent, sendSeconds = Front.ROUND_SECONDS / 2)
+            // The rest goes on by itself, not under the button.
+            if (Front.cut(round)) Front.wake()
+            val answer = org.json.JSONObject(round)
             refresh()
             tell(changesLine(context, answer) ?: plan.because)
         } catch (left: CancellationException) {
@@ -136,6 +140,14 @@ internal fun Files(shared: List<Uri>, onSettings: () -> Unit, complain: (String)
             }
         } catch (error: Throwable) {
             complain(error.message ?: "could not read the account")
+        }
+    }
+
+    // What is left goes down while somebody looks at it.
+    LaunchedEffect(status?.let { it.leftBytes > 0 }) {
+        while (status?.let { it.leftBytes > 0 } == true) {
+            delay(LEFT_LOOK_MS)
+            runCatching { status = Account.status() }
         }
     }
 
@@ -258,6 +270,13 @@ internal fun Files(shared: List<Uri>, onSettings: () -> Unit, complain: (String)
                         Modifier.fillMaxWidth().padding(16.dp).testTag("not-safe"),
                     )
                 }
+            }
+            status?.takeIf { it.leftBytes > 0 }?.let {
+                Text(
+                    leftLine(context, it.leftBytes, it.leftSeconds),
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).testTag("left-to-send"),
+                    style = MaterialTheme.typography.labelSmall,
+                )
             }
             folderLine?.let {
                 Text(
@@ -572,6 +591,20 @@ internal fun Files(shared: List<Uri>, onSettings: () -> Unit, complain: (String)
         )
     }
 
+}
+
+/** A look at what is left reads the whole ledger: not each second. */
+private const val LEFT_LOOK_MS = 30_000L
+
+/** "Still to send: 12 GiB, about 3 h", without a time when no recent pace says one. */
+fun leftLine(context: android.content.Context, bytes: Long, seconds: Long?): String {
+    val size = humanSize(bytes)
+    return when {
+        seconds == null -> context.getString(R.string.left_to_send, size)
+        seconds < 90 * 60 -> context.getString(R.string.left_to_send_minutes, size, (seconds + 59) / 60)
+        seconds < 48 * 3600 -> context.getString(R.string.left_to_send_hours, size, (seconds + 1800) / 3600)
+        else -> context.getString(R.string.left_to_send_days, size, (seconds + 43_200) / 86_400)
+    }
 }
 
 /** What a round brought, named: "2 new: a, b · 1 changed: c", or null when nothing. */

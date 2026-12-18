@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-17 — 2086 test functions across 50 binaries, 23 of them
-`#[ignore]`d, plus 2 doctests. 886 are red-team tests.**
+**Last updated: 2026-12-17 — 2096 test functions across 50 binaries, 23 of them
+`#[ignore]`d, plus 2 doctests. 893 are red-team tests.**
 
-**1970 of the 2086 tests have an entry of their own on this page** — an *entry*,
+**1980 of the 2096 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -158,16 +158,16 @@ guarantee and is not one.
 | `itsanas-wire` unit | 19 |
 | `itsanas-tls` unit | 27 |
 | `itsanas-tls` handshake (`tests/handshake.rs`) | 5 |
-| `itsanas-store` unit | 255 |
+| `itsanas-store` unit | 256 |
 | `itsanas-store` keyed chunking (`tests/keyed_chunking.rs`) | 3 |
-| `itsanas-store` integration (`tests/store/main.rs`) | 57 (1 `#[ignore]`d) |
+| `itsanas-store` integration (`tests/store/main.rs`) | 58 (1 `#[ignore]`d) |
 | `itsanas-store` packs (`tests/packs.rs`) | 3 |
 | `itsanas-sync` unit | 13 |
 | `itsanas-sync` convergence (`tests/convergence/main.rs`) | 29 |
 | `itsanas-sync` deletion rules (`tests/deletion.rs`) | 11 |
 | `itsanas-sync` replay from nothing (`tests/replay.rs`) | 3 |
 | `itsanas-net` unit | 84 |
-| `itsanas-net` two-node (`tests/two_nodes/main.rs`) | 91 |
+| `itsanas-net` two-node (`tests/two_nodes/main.rs`) | 94 |
 | `itsanas-net` relay (`tests/relay.rs`) | 7 |
 | `itsanas-net` eviction (`tests/eviction.rs`) | 2 |
 | `itsanas-net` placement (`tests/placement/main.rs`) | 20 |
@@ -182,7 +182,7 @@ guarantee and is not one.
 | `itsanas-folder` integration (`tests/folder.rs`) | 30 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 8 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 521 |
+| `itsanas-cli` unit | 526 |
 | `itsanas-android` unit | 34 |
 | `itsanas-ios` unit | 23 |
 | `itsanas-drive` unit | 23 |
@@ -227,9 +227,9 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 88 |
 | `placement-audit` | where copies go, audits, reliability, release | 57 |
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
-| `peers-sync` | two nodes over sockets, logs and convergence | 71 |
-| `local-store` | the index, packs, folders, the virtual drive, crash | 90 |
-| `local-control` | setup, secrets, the control socket, the daemon, updates | 316 |
+| `peers-sync` | two nodes over sockets, logs and convergence | 74 |
+| `local-store` | the index, packs, folders, the virtual drive, crash | 92 |
+| `local-control` | setup, secrets, the control socket, the daemon, updates | 318 |
 
 Every automated test in ITSaNAS is listed here with the property it establishes.
 The rule this project holds itself to: **if you cannot state in one sentence
@@ -479,7 +479,7 @@ These protect the test data itself. See [TEST-USERS.md](TEST-USERS.md).
 
 ---
 
-# `itsanas-store` — unit tests (213, plus the 42 vault tests below)
+# `itsanas-store` — unit tests (214, plus the 42 vault tests below)
 
 | **`red_team_what_the_store_writes_to_disk_keeps_its_bytes`** | One sample of each type the store writes to its index, its segments and its protected list (`FileEntry`, `Tombstone`, `LogEntry`, `SegmentEnvelope`, `SegmentBody`, `LocalState`, `Reliability`, `Uptime`, the protected map), folded and pinned one row per type and format (`disk_bytes.rs`, §8 17): a format that moves without a reader for the old one is a node that cannot open what it wrote. Sabotaged (two fields of `Reliability` swapped): red. |
 | **`red_team_a_holder_silent_past_the_window_stops_counting_as_a_copy`** | The ledger was optimistic in the one direction that loses data. Repair drained `under_replicated`, which counted **every holder record whatever its age** — so a machine that died six months ago still counted as one of your three copies and repair never fired. The only thing that withdraws those records is a *failed audit*, which needs that machine to answer; a dead one never does. The account believed it had three copies, had one, and nothing said otherwise. |
@@ -600,7 +600,7 @@ something nobody looked at, and disagreeing for a reason that is not data.
 | **`a_summary_of_a_different_length_is_all_disagreement`** | Comparing the overlap would report agreement about a part nobody looked at, which is the one answer a reconciliation must never give. |
 | `one_bucket_hashed_alone_equals_its_place_in_the_summary` | `bucket_digest` over one bucket's chunks equals that bucket's digest in `buckets`, and chunks of other buckets in the slice change nothing: what lets a due walk re-check each bucket from the rows it re-stamps. |
 
-## `chunker` — content-defined chunking (18)
+## `chunker` — content-defined chunking (19)
 
 | Test | What it proves |
 | --- | --- |
@@ -809,10 +809,11 @@ holds a copy of.
 | **`red_team_a_host_cannot_recognise_a_file_by_its_chunk_sizes`** | A host with a candidate copy cuts it with the public chunker and compares sizes with the account's chunks: fewer than one in ten sizes match. Two accounts cut the same file differently, two devices of one account identically (deduplication kept). Sabotaged by a store that does not key its chunker, and by a chunking key not derived from the master: red. Ceilings (paper section 5): equal chunks stay equal, total length stays visible. |
 | `keyed_chunks_keep_the_configured_bounds` | Keyed chunks stay between the minimum and maximum size, and their average stays within a factor of two of the target, so keying did not wreck the chunk-size economics. |
 | `keyed_streaming_and_slicing_agree_on_every_boundary` | A file cut as a stream and as a slice has the same boundaries, so a file imported by one path deduplicates against itself imported by the other. |
+| **`red_team_a_very_large_file_is_cut_coarse_past_the_threshold_only`** | A file's list of chunks is one log entry, and an entry travels in one frame. Past `COARSE_FROM` every chunk but the last is at least half the maximum, before it every cut is where it was, and the stream and the slice agree. Sabotaged (`backlog.json`): red. |
 
 ---
 
-# `itsanas-store` — integration tests (57)
+# `itsanas-store` — integration tests (58)
 
 Full path from plaintext to disk and back. `tests/store/`.
 
@@ -840,6 +841,7 @@ Full path from plaintext to disk and back. `tests/store/`.
 | **`deleting_one_of_two_identical_files_keeps_the_other_readable`** | GC with shared chunks does not destroy live data. |
 | **`unsealed_writes_survive_a_restart_and_are_announced_afterwards`** | Simulates a power cut between a write and the next flush. The entry is not lost, so the peer still learns the file exists. |
 | **`every_write_is_announced_in_the_log_exactly_once`** | Sequence numbers are dense from 1, and a second flush re-emits nothing — so a peer never replays an entry twice. |
+| **`red_team_a_large_batch_is_sealed_in_segments_a_frame_can_carry`** | Eleven megabytes of entries, some twenty gigabytes of files added at once, were one segment no machine could be sent, and the chain waited behind it. They are several, each within `SEGMENT_FILL`, linked, with no entry lost and none sealed twice. Sabotaged (`backlog.json`): red. |
 | **`the_segment_chain_links_up_across_many_flushes`** | Five flushes produce a chain with no gaps and non-overlapping sequence ranges. |
 | `identical_files_stored_twice_occupy_one_copy_on_disk` | Deduplication measured in bytes on disk, not merely in chunk ids. |
 | `overwriting_a_file_eventually_reclaims_the_bytes_it_stopped_using` | 1 MiB overwritten by 1 KiB drops below a tenth of the original size after GC. |
@@ -1189,7 +1191,7 @@ and is catalogued with that crate.
 
 ---
 
-# `itsanas-net` — two-node tests (91)
+# `itsanas-net` — two-node tests (94)
 
 Real stores, real chunking, real sealing, real signatures, real TCP.
 `tests/two_nodes/`.
@@ -1272,6 +1274,9 @@ Real stores, real chunking, real sealing, real signatures, real TCP.
 | **`red_team_a_full_peer_is_not_sent_what_it_refused_round_after_round`** | A refusal leaves no holder record, so a host with a smaller pledge was asked about every chunk it lacked and sent each one's bytes, refused, every round -- the unheld remainder of a terabyte every five minutes against a phone. Asserts the round stops at the first refusal, the next round sends nothing and asks only about what the host is recorded as holding, and after `FULL_RETRY` one round probes again. Red when any of the four is removed: the in-round stop, the remembered refusal, the record filter, the retry. |
 | `a_push_has_several_chunks_on_the_way_and_finds_out_with_one` | One chunk goes first, then one more for each taken, up to `CHUNKS_ON_THE_WAY`; each answer is told of its own chunk, and the connection answers the next question in step. Sabotaged (one at a time; all at once from the start): red both. |
 | **`red_team_half_a_library_sent_is_its_last_photos_whole_not_half_of_each`** | A host with room for part of a library holds the last photos whole, and neither the oldest nor the film. Sent by chunk id, half a library on the other side was no photo at all. Sabotaged (the walk by id alone): red. |
+| **`red_team_a_backlog_longer_than_a_session_leaves_time_for_the_rest_of_the_round`** | The host hung up at `PEER_SESSION_BUDGET` in the middle of a long sending: the round failed, the machine read as not reached, and what it had was never asked for. With no time left for chunks the log still goes, the pull still runs, the report says `more`, and the next push sends every chunk, so a walk cut short is not noted as done. Sabotaged (`backlog.json`): red. |
+| **`red_team_a_batch_stops_in_the_middle_and_the_next_session_goes_on_from_there`** | A batch is up to a thousand chunks, minutes on a slow line: the time is looked at between two chunks. A walk cut short keeps when it began, so the next session asks only what was not heard since, and a long account's walk ends. Sabotaged (`backlog.json`): red. |
+| **`red_team_a_log_blocked_by_one_oversized_segment_is_sealed_again_and_sent`** | A chain holding a segment larger than a frame, made before flushes were split, with another after it: the push seals its end again in parts, the host holds the chain to its tip, and no entry is lost. The chain is no shorter than the length already signed, a second sealing changes nothing, and a machine restored from a backup that holds the old end is not taken for a twin. Sabotaged (`backlog.json`): red. |
 | **`red_team_a_refused_chunk_is_offered_once_a_round`** | A host where the account's share is spent refuses chunk after chunk: each is sent to it once in the round, not once with its file and once in the walk by id. Sabotaged (the refused ones not left out): red. |
 | **`red_team_a_line_that_drops_in_a_batch_keeps_the_record_of_what_was_taken`** | The line is cut half-way through a batch: what the host took is recorded, so the next session goes on from there. Sabotaged (the failure returned before the records): red. |
 | **`red_team_chunks_asked_for_ahead_come_in_order_and_a_failure_leaves_no_answer_behind`** | A restore asks for sixteen chunks before the first comes: each is told of its own address, one the host lacks included, and a disk that fails on this side leaves the connection in step. Sabotaged (stop reading at the failure): red. |
@@ -1452,7 +1457,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 | **`red_team_an_unplugged_vault_disk_pauses_the_daemon_and_its_return_resumes_it`** | Unix only (Windows will not rename a directory holding an open file; the marker test below runs everywhere). A vault on a USB disk unplugged under a running daemon: the daemon writes nothing on the bare mount point, does not exit, opens a stand-in vault in `home/vault-while-away` (`Node::open_away`), keeps syncing its own files, refuses to host others with `HOSTING_AWAY`, and prints "hosting again" and restarts on the real vault when the disk returns. Sabotaged. Rewritten on 2026-10-19 for away mode. Found two bugs on its first run: `Vault::blobs_for` rebuilt `owners/<id>/blobs` on the mount point, and the second run inherited the stop flag. |
 | **`red_team_a_paused_daemon_takes_in_no_file_until_resumed`** | A daemon started paused: a file written into the folder is not taken into the store while it loops (two snapshots three seconds apart both say `files 0`), and is after `itsanas resume`. The unit tests in `control` prove the decisions; this proves the loop obeys them -- the CI reviewer's finding on #243: deleting the loop's guard passed every unit test. Sabotaged (`take_in` called while paused): red, with the two below. |
 | **`red_team_an_idle_daemon_leaves_its_snapshot_alone_between_rounds`** | The wiring of `snapshot_due` in the real `sync_loop`, which the unit test above it cannot see: once settled, an idle daemon leaves `status.snapshot`'s stamp alone for ten seconds (five passes), and a file dropped in the folder reaches it within seconds (about one, measured), not at the half-minute heartbeat. Sabotaged under WSL (written at every pass: red; a folder change not passed on as news: 19 s, red). |
-| **`red_team_a_daemon_with_nothing_to_do_takes_little_of_a_processor`** | Linux. A real daemon over a folder of 450 000 names to walk past, which nobody touches, takes at most 12 % of a processor over twenty seconds (3 % measured), and a file dropped in is taken in within seconds all the same. Sabotaged (a look every turn): red, at 23 %. |
+| **`red_team_a_daemon_with_nothing_to_do_takes_little_of_a_processor`** | Linux. A real daemon over a folder of 450 000 names to walk past, which nobody touches, takes at most 12 % of a processor over ten seconds (3 to 7 % measured), and a file dropped in is taken in within seconds all the same. Sabotaged (a look every turn): red, at 22 to 23 %. |
 | **`red_team_a_pause_landing_mid_round_takes_in_no_file`** | A pause asked for while a round is under way. A "peer" the test owns accepts the daemon's connection and says nothing, holding the round open; the pause and a new file arrive; the peer lets go. The folder scans inside and at the end of the round re-read the pause, so the store still holds nothing. Sabotaged (either re-read removed): red. Not covered: `halted` stopping the dials to further peers, which needs a second one. |
 | **`red_team_a_paused_daemon_adopts_nothing_its_own_devices_push`** | The paused node's listener keeps serving, by design, so a second device of the account (restored from the 24 words `init` printed) pushes a file into its vault; the store must not adopt it until `resume`. It asserts the push really sent something -- its first run passed on nothing, because a node with no pledge refuses its own account's push. **The test the first version of this guard needed:** a `match` arm that ignored the vault drain's result while the drain ran anyway. Sabotaged (that version put back): red. |
 | **`red_team_a_timed_pause_ends_by_itself_without_resume`** | A real daemon paused through a control file with until = now+4 takes in a file written during the pause by itself once the end passes, never before it and without `itsanas resume`, and logs "pause over, syncing resumed"; Sabotaged (until ignored; comparison inverted): red. |
@@ -1467,7 +1472,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 
 ---
 
-# `itsanas-cli` — unit tests (521)
+# `itsanas-cli` — unit tests (526)
 
 ## `email` — the `itsanas email` command (1)
 
@@ -1868,6 +1873,7 @@ an export or a restore is asked through `<home>/job` and answered in
 | **`red_team_up_to_date_is_said_only_when_everything_is_here_and_sent`** | `UP TO DATE` is what somebody unplugs the drive on. It is said only after a round in which a machine of the account exchanged everything, none fell short, no folder pass failed and nothing changed here meanwhile; once, and again after news, without reading the account again in between. A log that was left out holds it back one round, not for ever: it may be a new machine's, or one removed long ago. Sabotaged (each condition dropped): red, each. |
 | **`red_team_the_last_words_say_when_a_change_did_not_go_out`** | Before `stopped.`, the window says whether the drive has everything and whether what was done on it went out: a change stays "on this drive only" until a round saw it on another machine. Sabotaged (cleared by any round): red. |
 | **`red_team_a_machine_that_refused_a_change_did_not_take_everything`** | A session counts as whole only when every file told of came, and every change made here was accepted: a refused deletion has no content whose copies would tell. Sabotaged (received files only): red. |
+| **`red_team_a_backlog_goes_on_soon_and_only_while_the_machine_takes_some`** | The daemon runs a round soon after one that left files to send, and not after one whose machine took none or that sent everything. Sabotaged both ways (`backlog.json`): red. |
 | `the_drive_is_told_to_go_only_when_its_files_are_elsewhere_too` | The line counts the files found on the drive against the account's, and says the drive may be ejected only when everything is on another machine too; otherwise to leave the window open. |
 
 ## `portable` — a copy of the program for every system, keeping its home on the drive (8)
@@ -2019,14 +2025,23 @@ MVP.md test L: the snapshot's first line carries `copies HAVE of WANT [since T]`
 | `a_torn_line_in_the_record_is_not_a_file_seen` | A record cut mid-line reads as not seen, so the file is copied again and nothing is lost. |
 | **`red_team_the_last_photos_are_asked_for_first_and_the_films_last`** | A first run takes days: the phone copies the newest photos first, then the older ones, then the films. Sabotaged (the folder's own order): red. |
 
-## `phone_media` — which folders of a phone's library are offered (2)
+## `phone_media` — which folders of a phone's library are offered (3)
 
 `crates/itsanas-cli/src/phone_media.rs`. Plan: `scripts/sabotage/first-backup.json`.
 
 | Test | What it proves |
 |---|---|
 | `the_camera_is_offered_first_and_what_was_received_last` | Folders counted with what is inside them, the largest first, a messaging application's and the screenshots after the owner's own whatever their size, the top of a volume not at all. Sabotaged (a folder counted apart from those in it): red. |
+| `more_photos_than_the_account_can_take_is_said_before_they_are_added` | Settings compares the owner's own folders, not what was received, with the room the account had when its writes were last bounded, and says nothing when they fit or nobody knows. Sabotaged both ways (`backlog.json`): red. |
 | `an_answer_that_is_not_one_offers_nothing` | What the application says and is not a list of folders is nothing to offer, not a page that does not open. |
+
+## `left_to_send` — what no other machine holds yet (1)
+
+`crates/itsanas-cli/src/left_to_send.rs`. Plan: `scripts/sabotage/backlog.json`.
+
+| Test | What it proves |
+|---|---|
+| `what_is_left_is_said_with_a_time_only_from_a_recent_pace` | The bytes no other machine holds, and the time they take at the pace of the last sending; no time from a pace two hours old, from the future or of zero. Sabotaged (`backlog.json`): red. |
 
 ## `phone` — a sibling learnt through a third, a withdrawal learnt the same way, a chain served short, a delete for good reaching the computer, even one that pledges nothing (6)
 
@@ -2047,12 +2062,14 @@ MVP.md test L: the snapshot's first line carries `copies HAVE of WANT [since T]`
 |---|---|
 | **`red_team_a_round_names_the_files_it_brought_changed_and_removed`** | A phone's round names up to five files that arrived, changed or left and counts the rest, so a file arriving or edited on a computer is seen on the phone. Sabotaged (paths compared, not versions): red. |
 
-## `rounds` — one round per machine, a parked machine through its relay, the machines on this network, where the machines are (4)
+## `rounds` — one round per machine, a parked machine through its relay, the machines on this network, where the machines are (6)
 
 | Test | What it proves |
 |---|---|
 | **`red_team_a_phone_hears_its_accounts_machine_on_the_local_network`** | ROADMAP M12: a phone asks on its network (a beacon from its own port) and a daemon of its account answers it at once, so it hears the machine in a second rather than through a 30 s beacon interval; a phone of another account hears nothing. Sabotaged (the daemon answering nobody): red. |
 | **`red_team_a_machine_listed_at_two_addresses_gets_one_round`** | A machine listed at two addresses that both answer gets one round from a phone, not one at each: the phone pushed and pulled twice for one machine. Sabotaged (every address dialled): red. A round given no time (`run_round_within`, what a phone’s background job has) dials nobody and says `cut` (`scripts/sabotage/phone-background.json`). |
+| **`red_team_a_backlog_reaches_both_machines_in_one_round`** | Two machines owed a film both hold all of it after one `send_the_rest`, and with no time left neither is dialled. Sabotaged (`backlog.json`): red. |
+| `a_rate_is_what_one_machine_was_sent_and_only_from_a_real_sending` | The pace divides what was sent by the machines that took it, and a round that sent next to nothing gives none. Sabotaged (`backlog.json`): red. |
 | **`red_team_a_phone_dials_a_parked_machine_through_its_relay`** | A machine of the account the coordinator lists at `relay:<relay>@<address>` is among a phone's targets, pinned, in the form the relayed dial takes; the phone's own list dropped it, so away from home a phone reached no parked machine. Sabotaged (`relay:` dropped): red. |
 | **`red_team_a_round_tells_the_accounts_machine_where_the_phone_is`** | One round of a phone with a computer of its account, on the connection opened for it: the computer knows where the phone is. A peer that speaks protocol 13 is not asked, and its round goes on. Sabotaged (the exchange dropped; the version not looked at): red. |
 

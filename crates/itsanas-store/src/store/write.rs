@@ -13,6 +13,15 @@ use crate::{
     version::VersionVector,
 };
 
+/// The largest file an account takes. Its list of chunks is one entry of the
+/// log, and an entry has to fit a frame.
+pub const MAX_FILE_SIZE: u64 = 32 << 30;
+
+/// The most chunks one file is cut in, at 33 bytes each in its entry: what
+/// [`MAX_FILE_SIZE`] comes to with room to spare, and the bound itself for a
+/// file whose content makes unusually small chunks.
+const MAX_FILE_CHUNKS: usize = 240_000;
+
 impl Store {
     /// Chunk, seal and store everything `reader` produces, under `path`.
     ///
@@ -81,6 +90,9 @@ impl Store {
             // whole-file digest costs no extra memory and no second pass.
             hasher.update(chunk);
             size += chunk.len() as u64;
+            if size > MAX_FILE_SIZE || chunks.len() >= MAX_FILE_CHUNKS {
+                return Err(StoreError::FileTooLarge(path.to_owned()));
+            }
 
             if let Some(budget) = budget {
                 Self::refuse_past(path, budget, account, account.saturating_add(size))?;

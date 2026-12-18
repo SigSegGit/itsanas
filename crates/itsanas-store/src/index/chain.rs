@@ -6,7 +6,7 @@ use redb::ReadableTable;
 
 use super::{
     APPLIED, Index, KNOWN_HEADS, META, META_CHAIN_LENGTH, META_HEAD_SEGMENT, META_NEXT_SEQUENCE,
-    PENDING, SEGMENTS,
+    META_SEALED_AGAIN, PENDING, SEGMENTS,
 };
 use crate::{
     error::{Result, StoreError},
@@ -98,6 +98,62 @@ impl Index {
 
         txn.commit()?;
         Ok(position)
+    }
+
+    /// Put `new` in place of `old`, the end of the chain from `position` on.
+    /// Refused when the chain grew or changed since `old` was read. The ids of
+    /// `old` are kept ([`Self::sealed_again`]).
+    pub fn replace_segments(
+        &self,
+        position: u64,
+        old: &[SegmentEnvelope],
+        new: &[SegmentEnvelope],
+    ) -> Result<()> {
+        let txn = self.db.begin_write()?;
+        {
+            let mut segments = txn.open_table(SEGMENTS)?;
+            let mut meta = txn.open_table(META)?;
+            let head = Self::read_object_id(&meta, META_HEAD_SEGMENT)?;
+            let length = Self::read_u64(&meta, META_CHAIN_LENGTH)?;
+            let (Some(tip), Some(new_tip)) = (old.last(), new.last()) else {
+                return Ok(());
+            };
+            if head != Some(tip.segment_id) || length != position + old.len() as u64 {
+                return Err(StoreError::SegmentChainBroken {
+                    segment: new_tip.segment_id.short(),
+                    expected: tip.segment_id.short(),
+                    found: head.map_or_else(|| "none".to_owned(), |id| id.short()),
+                });
+            }
+            for at in position..length {
+                segments.remove(at)?;
+            }
+            for (at, envelope) in (position..).zip(new) {
+                segments.insert(at, envelope.encode()?.as_slice())?;
+            }
+            let mut again = meta
+                .get(META_SEALED_AGAIN)?
+                .map_or_else(Vec::new, |ids| ids.value().to_vec());
+            for envelope in old {
+                again.extend_from_slice(envelope.segment_id.as_bytes());
+            }
+            meta.insert(META_SEALED_AGAIN, again.as_slice())?;
+            let length = position + new.len() as u64;
+            meta.insert(META_CHAIN_LENGTH, length.to_le_bytes().as_slice())?;
+            meta.insert(META_HEAD_SEGMENT, new_tip.segment_id.as_bytes().as_slice())?;
+        }
+        txn.commit()?;
+        Ok(())
+    }
+
+    /// Whether `segment` was in this chain and was replaced.
+    pub fn sealed_again(&self, segment: &ObjectId) -> Result<bool> {
+        let id = segment.as_bytes();
+        let txn = self.db.begin_read()?;
+        let meta = txn.open_table(META)?;
+        Ok(meta
+            .get(META_SEALED_AGAIN)?
+            .is_some_and(|ids| ids.value().chunks_exact(id.len()).any(|known| known == id)))
     }
 
     /// The whole chain, oldest first.

@@ -61,6 +61,13 @@ pub const IO_TIMEOUT: Duration = Duration::from_secs(30);
 /// peers ends within `n` intervals whatever any of them does.
 pub const PEER_SESSION_BUDGET: Duration = Duration::from_secs(300);
 
+/// How long one session sends chunks before it goes on to the rest.
+///
+/// The peer hangs up at [`PEER_SESSION_BUDGET`]. A library sent over days took
+/// all of it every time, so each session ended in an error: the machine was
+/// counted as not reached, and what it had for this one was never asked.
+pub const SENDING_BUDGET: Duration = Duration::from_secs(240);
+
 /// A socket whose whole conversation, not just each read, has a deadline.
 ///
 /// Every read and write is given the smaller of [`IO_TIMEOUT`] and what is left

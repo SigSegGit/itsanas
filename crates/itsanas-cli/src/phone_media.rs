@@ -73,8 +73,13 @@ pub fn suggest(counted: Vec<(String, u64, u64)>) -> Vec<Suggested> {
 /// [`suggest`] for the page, from what the application says: `{"allowed": ...,
 /// "folders": [{"id": ..., "files": ..., "bytes": ...}]}`. What is not that is
 /// answered as nothing to offer.
+///
+/// `room` is what the account could still take (`Node::account_room`). When
+/// the owner's own folders hold more, `"over"` says how much they hold and how
+/// much fits: added one by one, the last ones were refused file by file, days
+/// later, with nothing to warn of it.
 #[must_use]
-pub fn json(said: &str) -> String {
+pub fn json(said: &str, room: Option<u64>) -> String {
     let said: serde_json::Value = serde_json::from_str(said).unwrap_or_default();
     let counted = said["folders"]
         .as_array()
@@ -88,7 +93,15 @@ pub fn json(said: &str) -> String {
             ))
         })
         .collect();
-    let folders: Vec<_> = suggest(counted)
+    let offered = suggest(counted);
+    let own = offered
+        .iter()
+        .filter(|folder| folder.origin.is_none())
+        .fold(0_u64, |total, folder| total.saturating_add(folder.bytes));
+    let over = room
+        .filter(|room| own > *room)
+        .map(|room| serde_json::json!({ "bytes": own, "room": room }));
+    let folders: Vec<_> = offered
         .into_iter()
         .map(|folder| {
             let name = folder.id.split_once(':').map_or("", |(_, path)| path);
@@ -101,7 +114,7 @@ pub fn json(said: &str) -> String {
             })
         })
         .collect();
-    serde_json::json!({ "ask": said["ask"] == true, "folders": folders }).to_string()
+    serde_json::json!({ "ask": said["ask"] == true, "folders": folders, "over": over }).to_string()
 }
 
 #[cfg(test)]
@@ -152,7 +165,27 @@ mod tests {
     #[test]
     fn an_answer_that_is_not_one_offers_nothing() {
         for said in ["", "denied", "[]", r#"{"folders":[{"id":7}]}"#] {
-            assert_eq!(json(said), r#"{"ask":false,"folders":[]}"#, "{said}");
+            let nothing = r#"{"ask":false,"folders":[],"over":null}"#;
+            assert_eq!(json(said, Some(0)), nothing, "{said}");
         }
+    }
+
+    /// Sabotage: compare with the room what was only received, or say nothing.
+    #[test]
+    fn more_photos_than_the_account_can_take_is_said_before_they_are_added() {
+        let said = r#"{"folders":[
+            {"id":"primary:DCIM/Camera","files":9,"bytes":700},
+            {"id":"primary:DCIM/Trips","files":9,"bytes":300},
+            {"id":"primary:DCIM/Screenshots","files":9,"bytes":5000}]}"#;
+        let over = |room| {
+            let answer: serde_json::Value = serde_json::from_str(&json(said, room)).expect("json");
+            answer["over"].clone()
+        };
+        assert_eq!(
+            over(Some(999)),
+            serde_json::json!({"bytes": 1000, "room": 999})
+        );
+        assert!(over(Some(1000)).is_null(), "they fit");
+        assert!(over(None).is_null(), "nobody knows the room");
     }
 }

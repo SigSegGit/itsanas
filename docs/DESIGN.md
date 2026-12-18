@@ -658,6 +658,13 @@ the middle is detectable and rejected rather than papered over. So a host cannot
 edit a file's name, size or date, cannot reorder history, and cannot quietly
 drop a segment from the middle of a chain and pass the rest on.
 
+A segment travels in one frame of 8 MiB, so a flush seals as many as it takes, each
+filled to `SEGMENT_FILL` (4 MiB of entries), and one made larger by an earlier version
+is sealed again when it is met: no host can have taken it. A file's list of chunks is
+one entry, which bounds a file to 32 GiB (`MAX_FILE_SIZE`): past its first 4 GiB
+(`COARSE_FROM`) it is cut in chunks of 128 to 256 KiB, still on content. A larger file
+is refused by name, and the rest of its folder goes on.
+
 This costs nothing per round beyond the signature check, and it is why the
 listing a phone shows can be trusted without holding a byte of content.
 
@@ -761,6 +768,9 @@ Two cheaper mechanisms do the actual work:
   lacks much (more than one chunk in a hundred of those sampled), whole files go
   before the walk by chunk id, photos before films and the newest first
   (`itsanas_store::sending`): half a library sent by chunk id is no photo whole.
+  A host ends a session at five minutes (`PEER_SESSION_BUDGET`), so the sending stops at
+  four (`SENDING_BUDGET`) and the report says there is `more`: the pull and the audit
+  still run, the walk stays due, and the daemon goes on in a round soon.
 * **The same question about content this device no longer holds.** The sweep
   above starts from the local blob store, so a released chunk was never asked
   about, never came back "missing", and was never withdrawn — and the audit

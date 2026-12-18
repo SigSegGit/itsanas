@@ -8,15 +8,43 @@ use super::Store;
 use crate::{
     error::{Result, StoreError},
     index::now_unix,
-    oplog::{SegmentBody, SegmentEnvelope},
+    oplog::{LogEntry, SegmentBody, SegmentEnvelope},
 };
+
+/// Most bytes of entries one segment is filled with: half a frame, so a page
+/// of segments still carries more than one.
+pub const SEGMENT_FILL: usize = 4 << 20;
+
+/// `entries` in order, in runs of at most [`SEGMENT_FILL`] bytes; an entry
+/// larger than that has a run to itself.
+fn filled(entries: Vec<LogEntry>) -> Result<Vec<Vec<LogEntry>>> {
+    let mut runs = vec![Vec::new()];
+    let mut bytes = 0;
+    for entry in entries {
+        let size = postcard::experimental::serialized_size(&entry)?;
+        let current = runs.last_mut().expect("never empty");
+        if !current.is_empty() && bytes + size > SEGMENT_FILL {
+            runs.push(vec![entry]);
+            bytes = size;
+        } else {
+            current.push(entry);
+            bytes += size;
+        }
+    }
+    Ok(runs)
+}
 
 impl Store {
     // ------------------------------------------------------------------- log
 
-    /// Seal every pending entry into one signed segment.
+    /// Seal every pending entry, into one signed segment or, when they are
+    /// more than one can carry ([`SEGMENT_FILL`]), as many as it takes.
     ///
-    /// Returns `None` when there is nothing to seal.
+    /// A segment travels in one frame of 8 MiB. Sealed whole, a first folder of
+    /// some sixteen gigabytes made one no machine could be sent, and since a
+    /// chain has no holes, nothing this device did afterwards left it either.
+    ///
+    /// Returns the last segment made, `None` when there is nothing to seal.
     pub fn flush_segment(&self) -> Result<Option<SegmentEnvelope>> {
         self.refuse_if_twin()?;
         let pending = self.index.pending_entries()?;
@@ -24,17 +52,91 @@ impl Store {
             return Ok(None);
         }
 
-        let previous = self.index.head_segment()?;
-        let envelope = SegmentEnvelope::create(
+        let mut previous = self.index.head_segment()?;
+        let mut last = None;
+        for entries in filled(pending)? {
+            let envelope = self.sealed(previous, entries)?;
+            self.index.append_segment(&envelope)?;
+            previous = Some(envelope.segment_id);
+            last = Some(envelope);
+        }
+        Ok(last)
+    }
+
+    /// Everything pending in one segment, whatever its size: what a flush did
+    /// before [`SEGMENT_FILL`], kept for the tests of what it left behind.
+    #[doc(hidden)]
+    pub fn flush_unsplit(&self) -> Result<SegmentEnvelope> {
+        let envelope = self.sealed(self.index.head_segment()?, self.index.pending_entries()?)?;
+        self.index.append_segment(&envelope)?;
+        Ok(envelope)
+    }
+
+    fn sealed(
+        &self,
+        previous: Option<ObjectId>,
+        entries: Vec<LogEntry>,
+    ) -> Result<SegmentEnvelope> {
+        SegmentEnvelope::create(
             self.user.oplog_root(),
             self.user.user_id(),
             &self.device,
             previous,
-            pending,
-        )?;
+            entries,
+        )
+    }
 
-        self.index.append_segment(&envelope)?;
-        Ok(Some(envelope))
+    /// Seal again, in parts of at most [`SEGMENT_FILL`], the segment at
+    /// `position` when its body is over `limit`: one made whole before a flush
+    /// was split, which no machine could be sent. Those after it are sealed
+    /// again behind it, one for one, so the chain never gets shorter than the
+    /// length this device has already signed. Whoever holds the chain up to
+    /// `position` is served the new end.
+    ///
+    /// Nothing is done when that segment fits, as after another session did
+    /// this, nor when one entry alone is over `limit`.
+    ///
+    /// # Errors
+    ///
+    /// If the chain cannot be read or written.
+    pub fn reseal_from(&self, position: u64, limit: usize) -> Result<()> {
+        self.refuse_if_twin()?;
+        let chain = self.index.segments()?;
+        let at = usize::try_from(position).unwrap_or(usize::MAX);
+        let Some((whole, rest)) = chain.get(at..).and_then(<[SegmentEnvelope]>::split_first) else {
+            return Ok(());
+        };
+        if whole.sealed_body.len() <= limit {
+            return Ok(());
+        }
+        let mut new = vec![];
+        let mut previous = whole.previous;
+        let parts = filled(self.open_segment(whole)?.entries)?;
+        let rest = rest.iter().map(|envelope| self.open_segment(envelope));
+        for entries in parts
+            .into_iter()
+            .map(Ok)
+            .chain(rest.map(|body| body.map(|body| body.entries)))
+        {
+            let envelope = self.sealed(previous, entries?)?;
+            previous = Some(envelope.segment_id);
+            new.push(envelope);
+        }
+        if new[0].sealed_body.len() > limit {
+            return Ok(());
+        }
+        self.index.replace_segments(position, &chain[at..], &new)
+    }
+
+    /// Whether this device sealed `segment` again and dropped it from its
+    /// chain ([`Self::reseal_from`]). A machine restored from a backup may
+    /// still hold it: that is no twin.
+    ///
+    /// # Errors
+    ///
+    /// If the index cannot be read.
+    pub fn sealed_again(&self, segment: &ObjectId) -> Result<bool> {
+        self.index.sealed_again(segment)
     }
 
     /// This device's whole segment chain, oldest first.

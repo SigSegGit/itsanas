@@ -49,5 +49,6 @@ pub use session::{
 };
 pub use transport::{
     CHUNKS_ON_THE_WAY, IO_TIMEOUT, Offer, PEER_SESSION_BUDGET, PeerClient, PeerServer, Refusal,
+    SENDING_BUDGET,
 };
 pub use wire::{FrameReader, MAX_FRAME_LEN, WIRE_VERSION};

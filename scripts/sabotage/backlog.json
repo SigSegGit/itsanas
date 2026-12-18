@@ -1,0 +1,121 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-store",
+    "-p",
+    "itsanas-net",
+    "-p",
+    "itsanas-cli",
+    "--all-features",
+    "--lib",
+    "--test",
+    "store",
+    "--test",
+    "two_nodes",
+    "--no-fail-fast",
+    "--",
+    "backlog",
+    "large_batch",
+    "one_oversized_segment",
+    "very_large_file",
+    "a_rate_is",
+    "what_is_left",
+    "more_photos_than",
+    "that_refused_a_change",
+    "a_batch_stops"
+  ],
+  "defences": {
+    "a flush is split": {
+      "file": "crates/itsanas-store/src/store/log.rs",
+      "live": "bytes + size > SEGMENT_FILL",
+      "dead": "bytes + size > 64 * SEGMENT_FILL"
+    },
+    "a segment too large to send is sealed again": {
+      "file": "crates/itsanas-net/src/session/pushing.rs",
+      "live": ".find(|at| chain[*at].sealed_body.len() > limit)",
+      "dead": ".find(|at| chain[*at].sealed_body.len() > 64 * limit)"
+    },
+    "a very large file is cut coarse": {
+      "file": "crates/itsanas-store/src/chunker.rs",
+      "live": "        let cutting = if offset < config.coarse_from {",
+      "dead": "        let cutting = if offset < u64::MAX {"
+    },
+    "a backlog goes to two machines": {
+      "file": "crates/itsanas-cli/src/rounds.rs",
+      "live": "                    let Some((target, device)) = owed.get(at) else {",
+      "dead": "                    let Some((target, device)) = owed[..1].get(at) else {"
+    },
+    "the pace is what one machine took": {
+      "file": "crates/itsanas-cli/src/rounds.rs",
+      "live": "u64::try_from(machines.max(1)).unwrap_or(1)",
+      "dead": "u64::try_from(machines.min(1).max(1)).unwrap_or(1)"
+    },
+    "the daemon goes on soon": {
+      "file": "crates/itsanas-cli/src/daemon/round.rs",
+      "live": "if push.more && push.chunks_accepted > 0 {",
+      "dead": "if push.more && push.chunks_accepted > 1_000 {"
+    },
+    "it leaves alone a machine that takes nothing": {
+      "file": "crates/itsanas-cli/src/daemon/round.rs",
+      "live": "if push.more && push.chunks_accepted > 0 {",
+      "dead": "if push.more {"
+    },
+    "a drive with files to send is not told to go": {
+      "file": "crates/itsanas-cli/src/carried.rs",
+      "live": "        && !report.push.more\n",
+      "dead": "        && (!report.push.more || !report.push.twin)\n"
+    },
+    "an old pace gives no time": {
+      "file": "crates/itsanas-cli/src/left_to_send.rs",
+      "live": "at <= now && now - at <= FRESH",
+      "dead": "at <= now && now - at <= 1_000 * FRESH"
+    },
+    "folders that do not fit are said": {
+      "file": "crates/itsanas-cli/src/phone_media.rs",
+      "live": ".filter(|room| own > *room)",
+      "dead": ".filter(|room| own > *room && own > 1_000_000)"
+    },
+    "what was received is not counted in": {
+      "file": "crates/itsanas-cli/src/phone_media.rs",
+      "live": ".filter(|folder| folder.origin.is_none())",
+      "dead": ".filter(|folder| folder.origin.is_none() || folder.bytes > 0)"
+    },
+    "a session out of time asks nothing": {
+      "file": "crates/itsanas-net/src/session/sweep.rs",
+      "live": "    let over = Instant::now() >= client.sends_until();",
+      "dead": "    let over = client.sends_until().elapsed().as_secs() > 3600;"
+    },
+    "a batch stops in its middle": {
+      "file": "crates/itsanas-net/src/session/sweep.rs",
+      "live": "                    if Instant::now() >= until {",
+      "dead": "                    if until.elapsed().as_secs() > 3600 {"
+    },
+    "a walk cut short is still due": {
+      "file": "crates/itsanas-net/src/session/sweep.rs",
+      "live": "        store.note_ledger_walk_cut(peer, began)?;",
+      "dead": "        store.note_ledger_walk(peer, began)?;"
+    },
+    "a walk goes on where it was cut": {
+      "file": "crates/itsanas-store/src/index/peer_notes.rs",
+      "live": "now - began <= holders::REFRESH_AFTER",
+      "dead": "now - began < 1"
+    },
+    "what already fits is not sealed again": {
+      "file": "crates/itsanas-store/src/store/log.rs",
+      "live": "        if whole.sealed_body.len() <= limit {",
+      "dead": "        if whole.sealed_body.len() <= limit / 1_000 {"
+    },
+    "a backup's copy of it is no twin": {
+      "file": "crates/itsanas-net/src/session/pushing.rs",
+      "live": "        && store.sealed_again(&head)?\n",
+      "dead": "        && store.sealed_again(&head)?\n        && store.twin().is_some()\n"
+    },
+    "the next session asks only the rest": {
+      "file": "crates/itsanas-net/src/session/sweep.rs",
+      "live": "    let began = store.ledger_walk_began(&peer, now)?;",
+      "dead": "    let began = store.ledger_walk_began(&peer, now)?.max(now);"
+    }
+  }
+}

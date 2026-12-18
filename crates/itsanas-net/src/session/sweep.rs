@@ -140,6 +140,9 @@ fn walk(
     let peer = client.peer_device();
     let mut cursor = after;
     loop {
+        if out_of_time(client, report) {
+            return Ok(());
+        }
         let (mut page, next) = store.live_chunks_page(cursor.as_ref(), MAX_HAVE_BATCH)?;
         let mut finished = next.is_none();
 
@@ -180,6 +183,14 @@ fn walk(
         }
     }
     Ok(())
+}
+
+/// Whether the time for sending is over ([`PeerClient::send_for`]), which
+/// leaves something for the next session.
+fn out_of_time(client: &PeerClient, report: &mut PushReport) -> bool {
+    let over = Instant::now() >= client.sends_until();
+    report.more |= over;
+    over
 }
 
 /// One have/missing exchange over `batch`: send what the peer lacks, and
@@ -231,6 +242,8 @@ pub(crate) fn ask(
         .collect::<Vec<_>>()
         .into_iter();
     let mut offered = 0;
+    let until = client.sends_until();
+    let mut more = false;
     // The peer said it is full: every further offer is a chunk's bytes on the
     // wire to be refused, so none is begun.
     let pushed = if full.yes {
@@ -240,6 +253,10 @@ pub(crate) fn ask(
             owner,
             || {
                 for address in sending.by_ref() {
+                    if Instant::now() >= until {
+                        more = true;
+                        return Ok(None);
+                    }
                     // Collected between listing and sending. Not an error.
                     if let Some(sealed) = store.blobs().get(address)? {
                         offered += 1;
@@ -259,6 +276,7 @@ pub(crate) fn ask(
         )
     };
     report.chunks_offered += offered;
+    report.more |= more;
 
     report.holders_recorded += confirmed.len() + stored.len();
     let now = if full.placed {
@@ -414,7 +432,7 @@ fn whole_files(
     for path in store.paths_in_sending_order()? {
         // What is there already is read without a word to the peer, which
         // hangs up on a line that says nothing.
-        if asked.elapsed() > QUIET {
+        if asked.elapsed() > QUIET || out_of_time(client, report) {
             return Ok(true);
         }
         // Gone since the list was read, or a row that does not read: the walk
@@ -672,6 +690,10 @@ pub(super) fn sweep_everything(
     // that is behaving perfectly. Silent, and it breaks the two things this is
     // for: knowing where your data is, and being able to make room.
     let due = store.ledger_walk_due(&peer, now)?;
+    // A walk cut by the end of a session goes on where it was: what the peer
+    // confirmed since it began is not asked again. From the start each time,
+    // an account long enough never had a whole one.
+    let began = store.ledger_walk_began(&peer, now)?;
 
     let reconciled = reconcile(store, client, owner)?;
     let mut full = Full::at(store, &peer, now, false)?;
@@ -690,23 +712,31 @@ pub(super) fn sweep_everything(
         // and a half days at a terabyte, over the 100 MB/day budget by itself.
         Reconciled::Identical(theirs) if due => {
             let relist = restamp_agreeing(store, &peer, &theirs, &[], now, report)?;
-            sweep(store, client, report, Some(&relist), None, &mut full)?;
-            store.note_ledger_walk(&peer, now)?;
+            sweep(
+                store,
+                client,
+                report,
+                Some(&relist),
+                (began < now).then_some(began),
+                &mut full,
+            )?;
+            walked(store, &peer, (began, now), report)?;
         }
         Reconciled::Buckets(differing, theirs) if due => {
             let mut relist = restamp_agreeing(store, &peer, &theirs, &differing, now, report)?;
             relist.extend_from_slice(&differing);
             let heard = whole_files(store, client, report, Some(&relist), &mut full)?;
-            let since = heard.then_some(now);
+            let since = (heard || began < now).then_some(began);
             sweep(store, client, report, Some(&relist), since, &mut full)?;
-            store.note_ledger_walk(&peer, now)?;
+            walked(store, &peer, (began, now), report)?;
         }
         // An unanswerable peer means nothing is known, so everything is listed;
         // that is also its due walk.
         Reconciled::Unknown | Reconciled::Identical(_) => {
             let heard = whole_files(store, client, report, None, &mut full)?;
-            sweep(store, client, report, None, heard.then_some(now), &mut full)?;
-            store.note_ledger_walk(&peer, now)?;
+            let since = (heard || began < now).then_some(began);
+            sweep(store, client, report, None, since, &mut full)?;
+            walked(store, &peer, (began, now), report)?;
         }
         // Not due: only the differing buckets, and within them only what the
         // peer has not confirmed lately (§8 4a).
@@ -724,7 +754,25 @@ pub(super) fn sweep_everything(
         }
     }
 
-    report.holders_recorded += refresh_released(store, client, &peer)?;
+    if !report.more {
+        report.holders_recorded += refresh_released(store, client, &peer)?;
+    }
+    Ok(())
+}
+
+/// Note the full walk of `peer`'s ledger, unless it was cut: the rest of it
+/// is still due, and goes on from what was heard since `began`.
+fn walked(
+    store: &Store,
+    peer: &DeviceId,
+    (began, now): (u64, u64),
+    report: &PushReport,
+) -> Result<()> {
+    if report.more {
+        store.note_ledger_walk_cut(peer, began)?;
+    } else {
+        store.note_ledger_walk(peer, now)?;
+    }
     Ok(())
 }
 

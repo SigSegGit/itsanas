@@ -8,6 +8,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONObject
 
 /**
  * Syncing while the app is on the screen, at the chosen pace, and hosting when
@@ -22,6 +23,16 @@ object Front {
     private const val RETRY_MS = 5 * 60 * 1000L
     private const val JUST_MS = 2 * 60 * 1000L
     private const val HOST_LOOK_MS = 60 * 1000L
+
+    /**
+     * One round of a long sending: short, since a round the person asks for
+     * waits for it, and the next one begins at once.
+     */
+    const val ROUND_SECONDS = 60L
+
+    /** Whether a round sent files and left some: one that sends nothing waits for its pace. */
+    fun cut(answer: String?): Boolean =
+        answer != null && JSONObject(answer).let { it.optBoolean("cut") && it.optLong("sent") > 0 }
 
     /** Whether a screen of this app shows, so that the passes leave the work to it. */
     @Volatile
@@ -80,8 +91,13 @@ object Front {
             if (plan.movesContent) quietly { PhoneFolder.sync(context) }
             if (!hosting && !fresh) {
                 Whereabouts.takeOwed() // this round carries what hostTick read
-                quietly { Account.syncNow(metadataOnly = !plan.movesContent) }
-                    ?.let { Vault.noteRound(context, Vault.reached(it)) }
+                val answer = quietly { Account.syncNow(metadataOnly = !plan.movesContent, sendSeconds = ROUND_SECONDS) }
+                answer?.let { Vault.noteRound(context, Vault.reached(it)) }
+                // A backlog is sent without a pause, not one round at each pace.
+                if (plan.movesContent && cut(answer)) {
+                    quietly { Notices.alert(context) }
+                    continue
+                }
             }
             fresh = false
             quietly { Notices.alert(context) }

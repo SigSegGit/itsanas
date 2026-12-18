@@ -507,24 +507,14 @@ mod tests {
         (dir, store)
     }
 
-    fn noise(bytes: usize) -> Vec<u8> {
-        let mut state = 0x9E37_79B9_7F4A_7C15_u64;
-        (0..bytes)
-            .map(|_| {
-                state ^= state << 13;
-                state ^= state >> 7;
-                state ^= state << 17;
-                state.to_le_bytes()[0]
-            })
-            .collect()
-    }
-
     // The only test that touches the process-wide slot, so parallel tests
     // cannot race on it.
     #[test]
     fn measured_fills_the_slot_and_runs_the_census_and_everyone_empties_it() {
         let (_dir, store) = store();
-        store.write_file("a.bin", &noise(64 * 1024)).expect("write");
+        store
+            .write_file("a.bin", &crate::testing::noise(64 * 1024))
+            .expect("write");
         let now = 1_800_000_000;
         // A census slice of every chunk: an interval as long as a pass.
         let interval = itsanas_store::holders::REFRESH_AFTER;

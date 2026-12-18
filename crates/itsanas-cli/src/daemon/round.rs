@@ -446,6 +446,7 @@ pub(super) fn sync_once(
     ) {
         Ok((report, keeping)) => {
             report_round(peer, &report);
+            go_on_sending(node, &report.push);
             note_for_the_window(node, answered, wire, Some(&report));
             report_keeping(peer, &keeping);
             // A quiet round is the common case. Saying so every five minutes
@@ -481,6 +482,16 @@ pub(super) fn sync_once(
         earned_trust,
         relayed,
     })
+}
+
+/// A backlog the session had no time for is sent in a round soon, as a file
+/// just written is: at the round's own pace, a first copy moved four minutes
+/// in every interval. Not when nothing was taken: that is a machine to leave
+/// alone, not a backlog.
+fn go_on_sending(node: &Node, push: &session::PushReport) {
+    if push.more && push.chunks_accepted > 0 {
+        super::note_written(node);
+    }
 }
 
 /// The scope the policy chose. On a metered link this exchanges the log and
@@ -631,6 +642,33 @@ pub(super) fn report_round(peer: &str, report: &session::RoundReport) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Sabotage: wait for the next round of its own, or hurry for a machine
+    /// that takes nothing.
+    #[test]
+    fn red_team_a_backlog_goes_on_soon_and_only_while_the_machine_takes_some() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (node, _) =
+            Node::create(dir.path(), "correct horse battery", "camille").expect("create");
+        let soon = |more, chunks_accepted| {
+            let push = session::PushReport {
+                more,
+                chunks_accepted,
+                ..session::PushReport::default()
+            };
+            go_on_sending(&node, &push);
+            local(&node).written.swap(false, Ordering::SeqCst)
+        };
+        assert!(
+            soon(true, 5),
+            "the rest of a backlog waits a whole interval"
+        );
+        assert!(
+            !soon(true, 0),
+            "a machine that takes nothing is dialled again"
+        );
+        assert!(!soon(false, 5), "a round that sent everything is run twice");
+    }
 
     /// The drain says a refused set once per half hour, and a new one at once.
     ///

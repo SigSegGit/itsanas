@@ -287,3 +287,195 @@ fn red_team_chunks_asked_for_ahead_come_in_order_and_a_failure_leaves_no_answer_
         );
     });
 }
+
+/// A segment sealed before flushes were split, larger than a frame: the host
+/// refused it, and everything this machine did afterwards waited behind it for
+/// ever. It is sealed again, in parts, and all of it arrives. Sabotage: offer
+/// the chain as it stands.
+#[test]
+fn red_team_a_log_blocked_by_one_oversized_segment_is_sealed_again_and_sent() {
+    let author = node(&alice(), 126);
+    let host = node(&alice(), 127);
+    let owner = author.store.owner();
+    let small = author.store.write_file("before.txt", b"before").unwrap();
+    author.store.flush_segment().unwrap();
+    let film = itsanas_store::FileEntry {
+        chunks: vec![small.chunks[0]; 50_000],
+        ..small
+    };
+    for index in 0..6 {
+        author
+            .store
+            .republish(&format!("films/{index}.mkv"), &film)
+            .unwrap();
+    }
+    let whole = author.store.flush_unsplit().unwrap();
+    assert!(
+        whole.sealed_body.len() > itsanas_net::protocol::MAX_SEGMENT_BYTES,
+        "fixture: it fits a frame"
+    );
+    author.store.write_file("after.txt", b"after").unwrap();
+    author.store.flush_segment().unwrap();
+    let before = author.store.chain_length().unwrap();
+    // A machine restored from a backup taken then, which no frame limits.
+    let restored = node(&alice(), 130);
+    for segment in author.store.segments().unwrap() {
+        restored.vault.put_segment(&segment).unwrap();
+    }
+
+    with_server(&host, Pledge::gigabytes(1), |address| {
+        // Sealing again takes long on a slow machine, and the host may hang up
+        // meanwhile: what was sealed is kept, and the next session sends it.
+        let mut client = PeerClient::connect(address, &author.device, owner, None).unwrap();
+        let _ = session::push(&author.store, &mut client);
+        let mut client = PeerClient::connect(address, &author.device, owner, None).unwrap();
+        session::push(&author.store, &mut client).unwrap();
+    });
+    let length = author.store.chain_length().unwrap();
+    assert!(
+        length >= before,
+        "the chain is shorter than what this machine signed: it reads as withheld everywhere"
+    );
+    let head = author.store.head_segment().unwrap();
+    author
+        .store
+        .reseal_from(1, itsanas_net::protocol::MAX_SEGMENT_BYTES)
+        .unwrap();
+    assert_eq!(
+        author.store.head_segment().unwrap(),
+        head,
+        "a second session sealed again what already fits, and forked the chain"
+    );
+    with_server(&restored, Pledge::gigabytes(1), |address| {
+        let mut client = PeerClient::connect(address, &author.device, owner, None).unwrap();
+        let report = session::push(&author.store, &mut client).unwrap();
+        assert!(
+            !report.twin && author.store.twin().is_none(),
+            "a backup's copy of the old segment stopped this machine as a twin"
+        );
+    });
+    let on_the_host = host.vault.heads_for(owner).unwrap();
+    assert_eq!(
+        on_the_host
+            .iter()
+            .map(|(_, head, length)| (Some(*head), *length))
+            .collect::<Vec<_>>(),
+        [(
+            author.store.head_segment().unwrap(),
+            author.store.chain_length().unwrap()
+        )],
+        "the log stays blocked behind a segment nobody can be sent"
+    );
+    let chain = author.store.segments().unwrap();
+    itsanas_store::validate_chain(&chain).unwrap();
+    let sequences: Vec<u64> = chain
+        .iter()
+        .flat_map(|segment| author.store.open_segment(segment).unwrap().entries)
+        .map(|entry| entry.sequence)
+        .collect();
+    assert_eq!(sequences, (1..=8).collect::<Vec<_>>(), "an entry was lost");
+}
+
+/// A backlog longer than a session: the host hung up in the middle of it, so
+/// the round ended in an error, every time, and what the host had for this
+/// machine was never asked for. The sending stops by itself, says there is
+/// more, and the round goes on. Sabotage: send without looking at the time.
+#[test]
+fn red_team_a_backlog_longer_than_a_session_leaves_time_for_the_rest_of_the_round() {
+    let author = node(&alice(), 128);
+    let host = node(&alice(), 129);
+    let owner = author.store.owner();
+    author
+        .store
+        .write_file("film.bin", &a_file_of_many_chunks(3, 4 * 1024 * 1024))
+        .unwrap();
+    author.store.flush_segment().unwrap();
+    host.store.write_file("from-the-host.txt", b"here").unwrap();
+    host.store.flush_segment().unwrap();
+
+    with_server(&host, Pledge::gigabytes(1), |address| {
+        let mut client = PeerClient::connect(address, &author.device, owner, None).unwrap();
+        client.send_for(std::time::Duration::ZERO);
+        let (pushed, pulled) = session::round(&author.store, &author.vault, &mut client)
+            .map(|r| (r.push, r.pull))
+            .unwrap();
+        assert!(pushed.more, "nothing says that some is left to send");
+        assert_eq!(pushed.chunks_asked_about, 0, "it asked with no time left");
+        let now = itsanas_store::now_unix();
+        let peer = host.store.device_id();
+        assert!(
+            author.store.ledger_walk_due(&peer, now).unwrap(),
+            "a walk cut short is noted as done"
+        );
+        assert_eq!(pushed.chunks_accepted, 0, "it went on past its time");
+        assert!(
+            pushed.segments_accepted > 0,
+            "the log waits with the chunks"
+        );
+        assert_eq!(pulled.adopted, 1, "what the host had was not taken");
+
+        let mut client = PeerClient::connect(address, &author.device, owner, None).unwrap();
+        let pushed = session::push(&author.store, &mut client).unwrap();
+        assert!(!pushed.more, "a whole push says some is left");
+        let film = author.store.stat("film.bin").unwrap().unwrap();
+        assert!(
+            film.chunks
+                .iter()
+                .all(|chunk| host.vault.has_chunk(owner, chunk).unwrap()
+                    || host.store.has_chunk(chunk)),
+            "a walk cut short was taken for a whole one: the rest is never sent"
+        );
+    });
+}
+
+/// The time runs out in the middle of one batch: up to a thousand chunks, so
+/// minutes on a slow line. What went is recorded, and a walk that asks only
+/// what was not heard since it began ends, however often it is cut. Sabotage:
+/// look at the time between batches only, or ask everything again each time.
+#[test]
+fn red_team_a_batch_stops_in_the_middle_and_the_next_session_goes_on_from_there() {
+    let author = node(&alice(), 131);
+    let host = node(&alice(), 132);
+    let owner = author.store.owner();
+    author
+        .store
+        .write_file("film.bin", &a_file_of_many_chunks(5, 8 * 1024 * 1024))
+        .unwrap();
+    author.store.flush_segment().unwrap();
+    let all = author.store.live_chunks_page(None, 10_000).unwrap().0.len();
+
+    with_server(&host, Pledge::gigabytes(1), |address| {
+        let push = |time| {
+            let mut client = PeerClient::connect(address, &author.device, owner, None).unwrap();
+            client.send_for(time);
+            session::push(&author.store, &mut client).unwrap()
+        };
+        let cut = push(std::time::Duration::from_millis(50));
+        assert!(cut.more && cut.chunks_accepted < all, "it ended its batch");
+        // A walk tells what it heard by the second.
+        std::thread::sleep(std::time::Duration::from_millis(1100));
+        let rest = push(std::time::Duration::from_secs(60));
+        assert!(!rest.more);
+        assert_eq!(
+            rest.chunks_asked_about,
+            all - cut.chunks_accepted,
+            "a walk cut short asks everything again: a long one never ends"
+        );
+    });
+    let (peer, now) = (host.store.device_id(), itsanas_store::now_unix());
+    let later = now + itsanas_store::holders::REFRESH_AFTER + 10;
+    let store = &author.store;
+    assert!(store.ledger_walk_due(&peer, later).unwrap());
+    assert_eq!(store.ledger_walk_began(&peer, later).unwrap(), later);
+    store.note_ledger_walk_cut(&peer, later).unwrap();
+    assert_eq!(
+        store.ledger_walk_began(&peer, later + 60).unwrap(),
+        later,
+        "a walk cut short begins again from nothing"
+    );
+    store.note_ledger_walk(&peer, later + 90).unwrap();
+    assert_eq!(
+        store.ledger_walk_began(&peer, later + 99).unwrap(),
+        later + 99
+    );
+}

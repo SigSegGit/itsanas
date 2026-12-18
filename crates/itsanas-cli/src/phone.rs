@@ -129,6 +129,12 @@ pub fn status_of(node: &Node) -> Answer {
     let coverage = node.store.coverage(itsanas_discover::now_unix())?;
     // A photo the phone sent and let go of is still in its own library: here.
     let (originals, absent) = crate::phone_folder::not_in_store(node)?;
+    let left = crate::left_to_send::left(
+        &node.home,
+        &coverage,
+        stats.bytes_on_disk,
+        itsanas_discover::now_unix(),
+    );
     // The wait starts here too: a phone whose scheduled sync never runs would
     // otherwise have no date to age from, and read as fine for ever.
     crate::note_phone_contact(&node.home, false, itsanas_discover::now_unix());
@@ -152,6 +158,8 @@ pub fn status_of(node: &Node) -> Answer {
         "onlyHere": coverage.only_here,
         "liveChunks": coverage.live_chunks,
         "copiesWanted": crate::SAFE_COPIES,
+        "leftBytes": left.bytes,
+        "leftSeconds": left.seconds,
         "safe": crate::account_is_safe(&coverage),
         "failing": crate::machines_failing(node, itsanas_discover::now_unix())?,
         "vaultRefuses": crate::vault_refuses(node).is_some(),
