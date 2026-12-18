@@ -13,7 +13,7 @@
     },
     "a list that changed removes nothing": {
       "file": "crates/itsanas-cli/src/duplicates.rs",
-      "live": "if seen.is_some_and(|seen| seen != stamp(&found)) {",
+      "live": "if seen.is_some_and(|seen| seen != stamp(sorted)) {",
       "dead": "if seen.is_some_and(|seen| seen.is_empty()) {"
     },
     "the file kept holds its content first": {

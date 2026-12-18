@@ -1,0 +1,54 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-policy",
+    "-p",
+    "itsanas-net",
+    "-p",
+    "itsanas-store",
+    "-p",
+    "itsanas-node",
+    "-p",
+    "itsanas-cli",
+    "--lib"
+  ],
+  "defences": {
+    "a battery wavering at the reserve edge keeps its state": {
+      "file": "crates/itsanas-policy/src/lib.rs",
+      "live": "        if percent <= edge.saturating_add(POWER_HYSTERESIS) {",
+      "dead": "        if percent <= edge {"
+    },
+    "a long queue sends the newest file whole first": {
+      "file": "crates/itsanas-net/src/placed.rs",
+      "live": "        files_first(store, limit / 2)?",
+      "dead": "        Vec::new()"
+    },
+    "shots a second apart are one burst, the largest kept": {
+      "file": "crates/itsanas-store/src/bursts.rs",
+      "live": "        .max_by(|(ia, a), (ib, b)| a.size.cmp(&b.size).then_with(|| ib.cmp(ia)))",
+      "dead": "        .max_by(|(ia, _), (ib, _)| ib.cmp(ia))"
+    },
+    "a copied folder is not a burst": {
+      "file": "crates/itsanas-store/src/bursts.rs",
+      "live": "    if !(BURST_FEWEST..=BURST_MOST).contains(&run.len()) {",
+      "dead": "    if run.len() < BURST_FEWEST {"
+    },
+    "a burst removed keeps its largest shot": {
+      "file": "crates/itsanas-cli/src/duplicates.rs",
+      "live": "    for (path, size) in burst.paths.iter().zip(&burst.sizes).skip(1) {",
+      "dead": "    for (path, size) in burst.paths.iter().zip(&burst.sizes) {"
+    },
+    "an answer takes one step off a phone's wait": {
+      "file": "crates/itsanas-node/src/contact/dialling.rs",
+      "live": "            let steps = quiet.misses.saturating_sub(1);",
+      "dead": "            let steps = quiet.misses * 0;"
+    },
+    "only a beacon heard after a miss ends the wait": {
+      "file": "crates/itsanas-node/src/contact/dialling.rs",
+      "live": "                    quiet.news || now >= quiet.until || heard_since(device, quiet.missed)",
+      "dead": "                    quiet.news || now >= quiet.until || heard_here(device) == Some(true)"
+    }
+  }
+}
