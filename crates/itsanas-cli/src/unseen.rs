@@ -2,6 +2,8 @@
 //! [`itsanas_policy::SILENT_AFTER`]:
 //! what it wrote since is on that machine alone, and the other machines'
 //! icons must not stay green over it. `status` names it; the icon is orange.
+//! Past [`RESTING_AFTER`] it is resting: one calm line names it with the way
+//! to withdraw it, and the icon no longer turns orange for it.
 
 use itsanas_crypto::DeviceId;
 use itsanas_node::node::Listed;
@@ -13,12 +15,24 @@ use crate::node::Node;
 /// mobile data rounds once a day.
 pub(crate) const UNSEEN_AFTER: u64 = itsanas_policy::SILENT_AFTER.as_secs();
 
+/// How long a machine may go unheard before it is resting rather than
+/// missed, in seconds: [`itsanas_store::holders::LIVE_FOR`], the week after
+/// which the copy count already leaves it out and `status` lists it among the
+/// resting machines. An icon orange for weeks over a machine set up again long
+/// ago teaches its owner to read orange as nothing (field report 2026-12-18:
+/// six old installs of one account kept every icon orange for 26 days).
+pub(crate) const RESTING_AFTER: u64 = itsanas_store::holders::LIVE_FOR;
+
+/// A list of machines with how long each was silent, in seconds.
+type Silences = Vec<(DeviceId, u64)>;
+
 /// The machines among `listed` (as listed at `at`) other than `me` that no
 /// one has heard from for more than [`UNSEEN_AFTER`] at `now`, with how long,
-/// in seconds, the longest first. One the coordinator never heard is left
-/// out: there is no date to age.
-pub(crate) fn unseen(listed: &[Listed], at: u64, me: DeviceId, now: u64) -> Vec<(DeviceId, u64)> {
-    let mut found: Vec<(DeviceId, u64)> = listed
+/// in seconds, the longest first: those up to [`RESTING_AFTER`], then those
+/// past it. One the coordinator never heard is left out: there is no date to
+/// age.
+pub(crate) fn silences(listed: &[Listed], at: u64, me: DeviceId, now: u64) -> (Silences, Silences) {
+    let mut found: Silences = listed
         .iter()
         .filter(|row| row.device != me)
         .filter_map(|row| {
@@ -27,14 +41,29 @@ pub(crate) fn unseen(listed: &[Listed], at: u64, me: DeviceId, now: u64) -> Vec<
         })
         .collect();
     found.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
-    found
+    let (resting, unseen) = found
+        .into_iter()
+        .partition(|(_, silent)| *silent > RESTING_AFTER);
+    (unseen, resting)
+}
+
+/// The machines of [`silences`] missed and not yet resting: what turns the
+/// icon orange.
+#[cfg(test)]
+fn unseen(listed: &[Listed], at: u64, me: DeviceId, now: u64) -> Silences {
+    silences(listed, at, me, now).0
+}
+
+/// [`silences`], from what the last round kept for `node`.
+fn silences_of_node(node: &Node, now: u64) -> (Silences, Silences) {
+    Node::listed_machines(&node.home).map_or_else(Default::default, |(listed, at)| {
+        silences(&listed, at, node.store.device_id(), now)
+    })
 }
 
 /// [`unseen`], from what the last round kept for `node`.
-pub(crate) fn of_node(node: &Node, now: u64) -> Vec<(DeviceId, u64)> {
-    Node::listed_machines(&node.home).map_or_else(Vec::new, |(listed, at)| {
-        unseen(&listed, at, node.store.device_id(), now)
-    })
+pub(crate) fn of_node(node: &Node, now: u64) -> Silences {
+    silences_of_node(node, now).0
 }
 
 /// What `status` says of one: which machine, for how long, and what it means.
@@ -45,15 +74,38 @@ pub(crate) fn line(machine: &str, silent: u64) -> String {
     )
 }
 
-/// What `status` opens with: a [`line`] for each, then a blank line; nothing
-/// when none is unseen.
+/// What `status` says, calmly, of the machines resting past
+/// [`RESTING_AFTER`], named as `called` says: one line, with the way to stop
+/// counting one that is gone for good; nothing when none is.
+pub(crate) fn resting_line(
+    resting: &[(DeviceId, u64)],
+    called: impl Fn(&DeviceId) -> String,
+) -> String {
+    let Some((first, _)) = resting.first() else {
+        return String::new();
+    };
+    let names: Vec<String> = resting.iter().map(|(device, _)| called(device)).collect();
+    format!(
+        "resting for over a week: {}. One gone for good: itsanas device forget {}",
+        names.join(", "),
+        first.short()
+    )
+}
+
+/// What `status` opens with: a [`line`] for each machine missed, the
+/// [`resting_line`], then a blank line; nothing when no machine is silent.
 pub(crate) fn lines(node: &Node, now: u64) -> String {
-    let found = of_node(node, now);
-    let mut out: String = found
+    let (missed, resting) = silences_of_node(node, now);
+    let mut out: String = missed
         .iter()
         .map(|(device, silent)| line(&node.machine_name(device), *silent) + "\n")
         .collect();
-    if !found.is_empty() {
+    let calm = resting_line(&resting, |device| node.machine_name(device));
+    if !calm.is_empty() {
+        out.push_str(&calm);
+        out.push('\n');
+    }
+    if !out.is_empty() {
         out.push('\n');
     }
     out
@@ -115,7 +167,7 @@ mod tests {
             row(1, Some(UNSEEN_AFTER)),
             row(2, Some(60)),
             row(3, None),
-            row(9, Some(10 * UNSEEN_AFTER)),
+            row(9, Some(5 * UNSEEN_AFTER)),
         ];
         assert_eq!(
             unseen(&listed, at, id(9), now),
@@ -147,6 +199,51 @@ mod tests {
         assert_eq!(
             in_header(&named),
             Some((found[0].1, "unseen twin PC".to_owned()))
+        );
+    }
+
+    /// THE ATTACK: old installs of the account, silent for weeks, keep every
+    /// icon orange for ever, and orange comes to mean nothing. Past a week a
+    /// machine is resting: not in the icon's word, named in one calm line
+    /// with the way to withdraw it; one missed for under a week still turns
+    /// the icon orange. Sabotage: drop the partition on `RESTING_AFTER`.
+    #[test]
+    fn red_team_a_machine_resting_past_a_week_no_longer_turns_the_icon_orange() {
+        let now = 5_000_000;
+        let listed = [
+            row(1, Some(RESTING_AFTER + 1)),
+            row(2, Some(26 * 86_400)),
+            row(3, Some(UNSEEN_AFTER + 1)),
+            row(4, Some(RESTING_AFTER)),
+        ];
+        let (missed, resting) = silences(&listed, now, id(9), now);
+        assert_eq!(
+            missed,
+            vec![(id(4), RESTING_AFTER), (id(3), UNSEEN_AFTER + 1)],
+            "a machine missed for under a week must still be said"
+        );
+        assert_eq!(
+            resting,
+            vec![(id(2), 26 * 86_400), (id(1), RESTING_AFTER + 1)]
+        );
+        assert!(
+            !word(&missed, DeviceId::short).contains(&id(2).short()),
+            "a machine resting for 26 days turned the icon orange"
+        );
+        assert_eq!(
+            resting_line(&resting, DeviceId::short),
+            format!(
+                "resting for over a week: {}, {}. One gone for good: itsanas device forget {}",
+                id(2).short(),
+                id(1).short(),
+                id(2).short()
+            )
+        );
+        assert_eq!(resting_line(&[], DeviceId::short), "");
+        let only_resting = [row(2, Some(26 * 86_400))];
+        assert_eq!(
+            word(&unseen(&only_resting, now, id(9), now), DeviceId::short),
+            ""
         );
     }
 

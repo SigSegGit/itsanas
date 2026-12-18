@@ -1,0 +1,23 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-cli",
+    "--all-features",
+    "--lib",
+    "unseen"
+  ],
+  "defences": {
+    "a machine resting past a week leaves the icon's word": {
+      "file": "crates/itsanas-cli/src/unseen.rs",
+      "live": "        .partition(|(_, silent)| *silent > RESTING_AFTER);",
+      "dead": "        .partition(|(_, silent)| *silent > u64::MAX);"
+    },
+    "status names the resting machines with the way to withdraw one": {
+      "file": "crates/itsanas-cli/src/unseen.rs",
+      "live": "    let Some((first, _)) = resting.first() else {",
+      "dead": "    let Some((first, _)) = resting.first().filter(|_| false) else {"
+    }
+  }
+}

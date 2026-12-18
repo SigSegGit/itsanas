@@ -584,7 +584,8 @@ apps, and two that Android itself holds back and says: the battery setting
 where jobs run about once a day (`getAppStandbyBucket`), from Android 9. Beside it stand the passes of the last 24 hours and when another machine
 was last reached. A phone that let nothing run for `SILENT_AFTER` of the time it
 was on says so once, by a notification; the account's other machines say it
-themselves (`unseen`).
+themselves (`unseen`), for a week: past it the machine is resting, named calmly
+with the way to withdraw it, and no icon stays orange over it.
 
 ### Where the account's machines are
 
