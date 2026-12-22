@@ -16,8 +16,8 @@
     },
     "folder: only a synced file is freed": {
       "file": "crates/itsanas-folder/src/absent.rs",
-      "live": "if disk.is_none() || disk != held || disk != ledger {",
-      "dead": "if disk.is_none() {"
+      "live": "if disk.is_none() || disk != held || disk != ledger || Seen",
+      "dead": "if disk.is_none() || Seen"
     }
   }
 }

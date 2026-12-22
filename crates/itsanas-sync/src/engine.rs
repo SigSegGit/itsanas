@@ -522,12 +522,15 @@ fn apply_conflict(
 
     if remote_wins {
         // The incoming version takes the original path; ours moves aside,
-        // unless the copy here already went past it.
-        store.adopt_entry(path, remote)?;
+        // unless the copy here already went past it. Aside first: stopped in
+        // between, the replay finds the conflict again and finishes it, where
+        // the other order had it find nothing to do and ours was gone.
         if copy_settled {
+            store.adopt_entry(path, remote)?;
             return Ok(Applied::Adopted);
         }
         store.adopt_entry(&sibling, local)?;
+        store.adopt_entry(path, remote)?;
     } else {
         // We keep the original path; the incoming version moves aside.
         store.adopt_entry(&sibling, remote)?;

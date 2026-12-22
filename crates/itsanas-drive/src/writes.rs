@@ -75,15 +75,8 @@ pub fn change_of(event: Event, path: &str, destination: &str, directory: bool) -
 /// Whether a file with this path belongs in the account at all.
 #[must_use]
 pub fn may_keep(path: &str) -> bool {
-    let name = path.rsplit('/').next().unwrap_or(path).to_ascii_lowercase();
-    !(name.is_empty()
-        || name.starts_with("~$")
-        || name.starts_with(".~lock")
-        || name
-            .rsplit_once('.')
-            .is_some_and(|(_, last)| matches!(last, "tmp" | "crdownload" | "partial"))
-        || name == "desktop.ini"
-        || name == "thumbs.db")
+    let name = path.rsplit('/').next().unwrap_or(path);
+    !name.is_empty() && !itsanas_folder::scan::is_ignored(name)
 }
 
 /// The files a written `path` under `root` stands for: itself, or every file
@@ -358,6 +351,9 @@ mod tests {
             "docs/.~lock.report.odt#",
             "down/film.mkv.crdownload",
             "down/film.mkv.partial",
+            "down/film.PART",
+            "Photos/.DS_Store",
+            "moved/.itsanas-folder",
             "Photos/Thumbs.db",
             "Photos/desktop.ini",
         ] {

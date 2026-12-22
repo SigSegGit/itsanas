@@ -201,10 +201,8 @@ pub fn delete(store: &Store, vault: &Vault, path: &str, now: u64) -> crate::Resu
 /// once, and at most one segment sealed for all of them. What each path
 /// became, in the order given.
 ///
-/// One segment per file, as each delete wrote its own, pushed a few hundred
-/// deletes past the segments a listing walks
-/// ([`crate::catalogue::MAX_SEGMENTS_WALKED`]): every listing after came out
-/// short.
+/// One segment per file, as each delete wrote its own, made a few hundred
+/// deletes a few hundred segments, which every listing after has to open.
 ///
 /// # Errors
 ///
@@ -266,9 +264,10 @@ fn delete_chosen(
         return Ok(Deleted::Everywhere);
     }
     if rules.mode == crate::deletion::Mode::Local {
+        crate::freed::add_many(store.root(), chosen.iter().copied()).map_err(failed)?;
+        // The ledger keeps its entry: that is how the synced folder's next pass
+        // knows the plain copy is still to be removed.
         for path in chosen {
-            crate::freed::add(store.root(), path).map_err(|error| StoreError::io(path, error))?;
-            store.clear_local_state(path)?;
             store.release(path, now)?;
         }
         return Ok(Deleted::HereOnly);

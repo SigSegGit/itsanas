@@ -34,14 +34,15 @@ pub const STAGING_DIR: &str = ".itsanas-tmp";
 ///
 /// Operating-system and editor debris. Syncing these achieves nothing and
 /// causes constant spurious conflicts: every machine writes its own
-/// `.DS_Store` or `Thumbs.db`, so they would fight forever.
-const IGNORED_NAMES: [&str; 4] = [".DS_Store", "Thumbs.db", "desktop.ini", "ehthumbs.db"];
+/// `.DS_Store` or `Thumbs.db`, so they would fight forever. In lower case, as
+/// the two lists below: [`is_ignored`] compares without case.
+const IGNORED_NAMES: [&str; 4] = [".ds_store", "thumbs.db", "desktop.ini", "ehthumbs.db"];
 
 /// Prefixes that mark a file as an in-progress save by some other program.
-const IGNORED_PREFIXES: [&str; 2] = ["~$", ".~lock."];
+const IGNORED_PREFIXES: [&str; 2] = ["~$", ".~lock"];
 
 /// Suffixes that mark a file as transient.
-const IGNORED_SUFFIXES: [&str; 3] = [".tmp", ".crdownload", ".part"];
+const IGNORED_SUFFIXES: [&str; 4] = [".tmp", ".crdownload", ".part", ".partial"];
 
 /// What the filesystem says about one file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -50,13 +51,15 @@ pub struct DiskFile {
     pub modified_unix: u64,
 }
 
-/// Whether a file name should be ignored entirely.
+/// Whether a file or folder of this name stays out of the account: the one
+/// rule, for the synced folder and for the drive.
 #[must_use]
 pub fn is_ignored(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
     // The marker is this system's own bookkeeping. Syncing it would send one
     // machine's device id to every other machine, where it would then name the
     // wrong device and make every folder look foreign.
-    if name == MARKER {
+    if name == MARKER || name == STAGING_DIR {
         return true;
     }
     if IGNORED_NAMES.iter().any(|ignored| ignored == &name) {
@@ -147,7 +150,7 @@ pub fn to_logical(root: &Path, file: &Path) -> Option<String> {
         };
 
         let part = part.to_str()?;
-        if part == STAGING_DIR || is_ignored(part) {
+        if is_ignored(part) {
             return None;
         }
         parts.push(part);
@@ -207,7 +210,7 @@ fn refused_name(root: &Path, file: &Path) -> Option<(String, String)> {
             let shown = relative.to_string_lossy().replace('\\', "/");
             return Some((shown, "its name is not valid UTF-8".to_owned()));
         };
-        if part == STAGING_DIR || is_ignored(part) {
+        if is_ignored(part) {
             return None;
         }
         parts.push(part);
@@ -353,7 +356,14 @@ mod tests {
         // means they fight forever and generate constant conflicts.
         let dir = folder();
         write(dir.path(), "real.txt", b"x");
-        for junk in [".DS_Store", "Thumbs.db", "desktop.ini", "~$report.docx"] {
+        for junk in [
+            ".DS_Store",
+            "THUMBS.DB",
+            "desktop.ini",
+            "~$report.docx",
+            "film.partial",
+            "SAVE.TMP",
+        ] {
             write(dir.path(), junk, b"junk");
         }
         write(dir.path(), "half-downloaded.crdownload", b"junk");
