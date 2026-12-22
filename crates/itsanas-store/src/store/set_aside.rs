@@ -186,6 +186,9 @@ mod tests {
             gone.version.dominates(&lost.version),
             "the version set aside may take the name back over the delete"
         );
-        assert!(store.index.set_aside("notes.txt").expect("rows").is_empty());
+        assert_eq!(
+            store.index.set_aside("notes.txt").expect("rows"),
+            Vec::<SetAside>::new()
+        );
     }
 }

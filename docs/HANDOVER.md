@@ -26,6 +26,9 @@ history, not instructions.
 - **2026-12-22, 0.1.31 (#526):** a whole-repository audit (53 findings, each confirmed by a skeptic)
   and two red teams on the fixes (17 more), all fixed; room between accounts (§8 31); duplicates and
   bursts in one click. Peer protocol 15.
+- **2026-12-22, next:** the ageing test (`daemon/ageing`) and what it and the old-release accounts
+  found: eleven sync defects, a restored machine that got names without contents from a sibling that
+  had only dialled the author, SIGTERM that cut the daemon, a burst of load that refused hosting an hour.
 - **Nobody new is looked for yet** (Nicolas, 2026-12-22): "The gate before opening" in §8 32.
 - **Last passes:** whole-repository audit and Rodin on the roadmap, 2026-12-22 (#526); before them the
   red team and the consultation of 2026-11-27. Next: the second full audit (§8 32 (a)), Rodin after ten
@@ -835,6 +838,12 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
 
 ## 9. Known gaps, deliberately open
 
+- **Left open by the ageing work of 2026-12-22:** in a fleet that mixes 0.1.31 and later, a delete of a
+  conflict's winner can leave the other version's copy on the 0.1.31 machines alone (nothing lost; it
+  goes with the upgrade of the last one); a restored machine has no copy of a conflict settled before it
+  came back, its version still in `versions`; a file renamed where it is only listed, at a version already
+  collected elsewhere, is a name with no content while the edit stays under the old name; a machine
+  redrawn while locked writes the words shared into it twice, the first copy gone at the next start.
 - **Left open by the red teams of 2026-12-22:** the first replay after a change still reads every log
   whole in memory (168 MB for 20,000 segments, ROADMAP M11); an account whose listing is over 64 MB is
   walked at each look; the number of days of a computer's own trash is plain text in the home.

@@ -125,6 +125,7 @@ SURFACES = [
         'itsanas-sync/tests/deletion.rs',
         'itsanas-sync/tests/replay.rs',
         'itsanas-store/src/store/peers.rs',
+        'itsanas-store/src/store/set_aside.rs',
         'itsanas-store/src/catalogue/walk.rs',
         'itsanas-store/src/oplog.rs',
     ]),

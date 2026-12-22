@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-18 — 2195 test functions across 50 binaries, 26 of them
-`#[ignore]`d, plus 2 doctests. 979 are red-team tests.**
+**Last updated: 2026-12-18 — 2199 test functions across 50 binaries, 27 of them
+`#[ignore]`d, plus 2 doctests. 983 are red-team tests.**
 
-**2079 of the 2195 tests have an entry of their own on this page** — an *entry*,
+**2083 of the 2199 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -158,7 +158,7 @@ guarantee and is not one.
 | `itsanas-wire` unit | 19 |
 | `itsanas-tls` unit | 27 |
 | `itsanas-tls` handshake (`tests/handshake.rs`) | 5 |
-| `itsanas-store` unit | 269 |
+| `itsanas-store` unit | 270 |
 | `itsanas-store` keyed chunking (`tests/keyed_chunking.rs`) | 3 |
 | `itsanas-store` integration (`tests/store/main.rs`) | 64 (1 `#[ignore]`d) |
 | `itsanas-store` packs (`tests/packs.rs`) | 3 |
@@ -186,7 +186,7 @@ guarantee and is not one.
 | `itsanas-android` unit | 33 |
 | `itsanas-ios` unit | 26 |
 | `itsanas-drive` unit | 23 |
-| `itsanas-node` unit | 255 |
+| `itsanas-node` unit | 257 |
 | `itsanas-node` away-from-home (`tests/away_from_home.rs`) | 5 |
 | `itsanas-node` says-what-is-wrong (`tests/says_what_is_wrong.rs`) | 4 |
 | `itsanas-node` five devices (`tests/five_devices.rs`) | 4 |
@@ -196,7 +196,7 @@ guarantee and is not one.
 | `itsanas-node` recovery by name (`tests/recovery_by_name.rs`) | 1 |
 | `itsanas-node` recovery with a mailed code (`tests/email_recovery.rs`) | 1 |
 | `itsanas-cli` crash (`tests/crash.rs`) | 1 (1 `#[ignore]`d) |
-| `itsanas-cli` steering (`tests/steering/main.rs`) | 16 (16 `#[ignore]`d) |
+| `itsanas-cli` steering (`tests/steering/main.rs`) | 17 (17 `#[ignore]`d) |
 | `itsanas-cli` route (`tests/route.rs`) | 3 (3 `#[ignore]`d) |
 | `itsanas-cli` idle (`tests/idle.rs`) | 1 |
 | `itsanas-cli` restore memory (`tests/restore_memory.rs`) | 1 |
@@ -227,9 +227,9 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 101 |
 | `placement-audit` | where copies go, audits, reliability, release | 60 |
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
-| `peers-sync` | two nodes over sockets, logs and convergence | 94 |
-| `local-store` | the index, packs, folders, the virtual drive, crash | 107 |
-| `local-control` | setup, secrets, the control socket, the daemon, updates | 351 |
+| `peers-sync` | two nodes over sockets, logs and convergence | 96 |
+| `local-store` | the index, packs, folders, the virtual drive, crash | 108 |
+| `local-control` | setup, secrets, the control socket, the daemon, updates | 352 |
 
 Every automated test in ITSaNAS is listed here with the property it establishes.
 The rule this project holds itself to: **if you cannot state in one sentence
@@ -479,7 +479,7 @@ These protect the test data itself. See [TEST-USERS.md](TEST-USERS.md).
 
 ---
 
-# `itsanas-store` — unit tests (227, plus the 42 vault tests below)
+# `itsanas-store` — unit tests (228, plus the 42 vault tests below)
 
 | **`red_team_what_the_store_writes_to_disk_keeps_its_bytes`** | One sample of each type the store writes to its index, its segments and its protected list (`FileEntry`, `Tombstone`, `LogEntry`, `SegmentEnvelope`, `SegmentBody`, `LocalState`, `Reliability`, `Uptime`, the protected map), folded and pinned one row per type and format (`disk_bytes.rs`, §8 17): a format that moves without a reader for the old one is a node that cannot open what it wrote. Sabotaged (two fields of `Reliability` swapped): red. |
 | **`red_team_a_holder_silent_past_the_window_stops_counting_as_a_copy`** | The ledger was optimistic in the one direction that loses data. Repair drained `under_replicated`, which counted **every holder record whatever its age** — so a machine that died six months ago still counted as one of your three copies and repair never fired. The only thing that withdraws those records is a *failed audit*, which needs that machine to answer; a dead one never does. The account believed it had three copies, had one, and nothing said otherwise. |
@@ -807,6 +807,14 @@ with `scripts/sabotage.py`: each defence below turned its test red.
 | Test | What it proves |
 | --- | --- |
 | **`red_team_a_release_under_way_when_a_replay_starts_voids_its_mark`** | A replay begun while a file is being let go of saw it still here; its mark changes nothing, so the file stays in the next replay. Sabotaged (the release counted before it is written): red. |
+
+## `set_aside` — what a write comes after (`store/`) (1)
+
+`src/store/set_aside.rs`.
+
+| Test | What it proves |
+| --- | --- |
+| **`red_team_a_write_cut_short_still_comes_after_what_was_set_aside`** | A delete that failed after reading the versions set aside, and is tried again, still comes after them, so none takes the name back. Sabotaged: red. |
 
 ## `trash` — the record every delete on a machine goes through (5)
 
@@ -1503,7 +1511,7 @@ derivations; the release job runs them on Linux (about 7 s for the three).
 
 ---
 
-# `itsanas-cli` — the daemon loop, driven (16, `#[ignore]`d)
+# `itsanas-cli` — the daemon loop, driven (17, `#[ignore]`d)
 
 `tests/steering/main.rs`. The only tests that run `sync_loop`: each starts the real
 daemon on a throwaway node and reads the snapshot it writes every time round
@@ -1528,6 +1536,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 | **`red_team_a_portable_copy_keeps_its_home_on_the_drive_and_hosts_nobody`** | `itsanas portable DIR` writes `DIR/ITSaNAS/` with the program, a launcher passing `--home` next to itself, and `home/portable`; the daemon started from it keeps every file of its home on the drive and hosts nobody (client only). Sabotaged. |
 | **`red_team_a_portable_copy_says_when_it_is_done_and_when_it_was_unplugged`** | A portable copy and another machine of its account, two real daemons: once the round brought the file, its window says `UP TO DATE: the account's 1 file(s) are in …` and that the drive may be ejected. A file put on the drive just before it is stopped is sent first, in one last round, and the window says the drive can be ejected. Started again, its keys and its vault's marker go, as when the drive is pulled out: it says so and exits 0, where it told its owner to run `itsanas init` (2026-12-02). Sabotaged (the machine reached is not counted; no last round): red, both. |
 | **`red_team_a_daemon_asked_to_restart_or_stop_exits_with_the_code_that_says_so`** | A real daemon given `restart` in `<home>/lifecycle` exits 75 (the code Windows wrapper loop, systemd `Restart=on-failure` and launchd `SuccessfulExit=false` all start again), given `stop` exits 0 (none does), and the file is removed so the request acts once. From the 2026-10-22 hand test, where `update` said "restarted" and three daemons stayed on 0.1.8. |
+| **`red_team_a_daemon_told_to_terminate_finishes_and_exits_cleanly`** | `steering/stopping.rs`, Unix: SIGTERM, what systemd and Docker stop a daemon with, ends it with exit code 0 instead of cutting it. |
 | **`red_team_a_round_that_reaches_the_account_stamps_the_contact`** | The wiring of `isolated` in the real `sync_loop`, which every unit test builds by hand (the review of #345: deleting the stamp left them all green and the alert dead). A daemon whose configured peer, a second device of the account, answers its round writes `reached T` on its header, T no earlier than its start; the peer, only dialled into, writes `reached never since T` -- an inbound connection is no contact. Sabotaged under WSL (the stamp dropped; stamped every round): red, both. |
 | **`red_team_a_running_daemon_says_when_its_vault_takes_no_write`** | Unix only (mode 0o555; skipped as root). The wiring of `unwritable`: a node pledging 100M whose vault root is made read-only after `init` and one `status` (its database file and the account's directories exist, so the daemon starts and its own `status` runs) has ` unwritable` on its header after the first round and `CANNOT KEEP    the vault at` in the snapshot `status` prints. Sabotaged under WSL (the `probe_vault` call dropped from `sync_loop`): red. |
 | **`red_team_application_mode_sends_a_new_file_to_its_peer_and_dials_nobody_else`** | HANDOVER §8 00 through two real daemons of one account, both `itsanas app on`, the full interval an hour: after the first round, a file written on the first is held by the second in a light round at the half-minute floor (the first's header reads `copies 1 of` with `newest`; 33 s in all under the CI profile), and the configured stranger beside it, dialled by the first round, is not dialled again. Sabotaged (no light round; no peer noted): red. |
@@ -2373,7 +2382,7 @@ year went by, and what expires by silence (a host's proof, a claim) never does.
 | Test | What it proves |
 | --- | --- |
 | **`red_team_a_vault_that_drops_while_running_takes_no_chunk`** | When the vault's marker disappears under a running daemon (a NAS unmounted, an empty local mount point left), the room offered for chunks is 0, so nothing lands on the system disk to vanish under the mount; the round then stops the daemon. Sabotaged (marker check off): red. |
-| **`red_team_an_overloaded_machine_takes_no_new_chunk_to_host`** | While the daemon's strain flag is set, the room offered for chunks is 0, so an overloaded machine takes on no new hosting; when the flag clears the room is what it was. A first offer and the offer after calm both read the full room. |
+| **`red_team_an_overloaded_machine_takes_no_new_chunk_to_host`** | While the daemon's strain flag is set, the room offered for chunks is 0, so an overloaded machine takes on no new hosting; when the machine is calm again before its next round, or the flag clears, the room is what it was. A first offer and the offer after calm both read the full room. |
 
 ## `shutdown` — a shutdown noticed at once, and kept (3)
 
@@ -2656,7 +2665,7 @@ swapping the same two files back and forth.
 | `smallest_first_keeps_the_most_files_and_oldest_first_keeps_the_archive` | Same account, same budget, three orders, three different answers — which is the point. A device that ignored the setting would give the same answer to all three. |
 | `an_empty_choice_asks_for_nothing` | No work invented from an empty listing. |
 
-# `itsanas-node` — a node on disk (280)
+# `itsanas-node` — a node on disk (282)
 
 `src/`. Keystore, configuration, and the one sync round that honours what a
 device was told to keep. It lived inside the command-line binary until the
@@ -2887,13 +2896,14 @@ here reads a peer's clock or trusts the coordinator's order.
 | `the_wrong_passphrase_does_not_open_the_node` | Indistinguishable from a tampered keystore, on purpose. |
 | **`red_team_a_new_home_and_its_keystore_are_the_owners_alone`** | On Unix, a home `Node::create` makes or reuses at 0755, the `keystore.bin` it writes, the one a passphrase change renames over a stale 0644 `keystore.bin.new`, and a 0755 home reopened by `Node::open` all end with no group or other permission bits. |
 
-## `roster` — which devices are this account's (1)
+## `roster` — which devices are this account's (2)
 
 `src/node/roster.rs`.
 
 | Test | What it proves |
 | --- | --- |
 | **`red_team_an_open_node_admits_to_its_roster_only_what_its_account_signed`** | `Node::create`/`open` arm the roster with this device; `admit_roster` admits a sibling on this account's signature, never a claim signed by another key or naming another account, and a revocation sticks. |
+| **`red_team_a_sibling_only_ever_dialled_is_named_to_a_restored_machine`** | A sibling whose claim was only read by dialling it is kept in the vault and named to the machines that ask here, so a machine restored from this one alone gets the sibling's files and not only their names; a withdrawal replaces the claim, and no live claim replaces a withdrawal. Sabotaged twice: red. |
 
 ## `space` — what a node may write and must keep free (7)
 
@@ -3031,6 +3041,7 @@ to the peer, each turns the matching test red.
 | **`red_team_a_limit_lifted_brings_back_what_this_machine_wrote_and_let_go_of`** | A machine told to have everything again fetches the files it had written itself and let go of under its limit; one freed by hand stays away. A pull applies the others' logs alone, so they never came back. Sabotaged: red. |
 | **`red_team_a_file_edited_here_and_let_go_of_comes_back_as_edited`** | A file another machine wrote, edited here and let go of, came back as it was before the edit, and what was saved over that replaced the edit everywhere. Sabotaged: red. |
 | **`red_team_the_copy_a_conflict_left_is_listed_and_comes_back_on_its_own`** | A machine that holds neither version of a conflict lists both, and has the copy back though the file itself is freed by hand, whichever side wrote it. Sabotaged twice: red. |
+| **`red_team_a_copy_named_here_alone_comes_back_once_the_limit_is_lifted`** | The copy of a conflict that an edit made here named, in this device's log alone, comes back once the limit is lifted, whichever side wrote it. Sabotaged: red. |
 | **`a_full_device_makes_room_for_a_better_ranked_file`** | The property that separates a budget from a ratchet. The first version filled up once and from then on nothing new could arrive, because nothing old could leave — measured on the trial device, told to keep 200 KiB and holding 907 KiB with no path back down. |
 | **`releasing_content_withdraws_this_device_from_the_peers_ledger`** | A device that lets go of content and does not say so becomes a liar, and the lie inflates the one number somebody consults before believing their data is safe. The audit would find it eventually: sixteen chunks per peer per round, which on a million-chunk account is most of a year. |
 | **`red_team_a_forged_chain_does_not_stop_a_budgeted_round`** | §8 2c, the phone's door. A budgeted round lists the account from its vault and fetches what it chose; a stranger's segment the host kept lands in that vault, and both the listing and the fetch failed on it, so every budgeted round errored for good and the phone fetched nothing again. Now the chosen file arrives and the round names the refused device. Sabotaged (the catalogue walk strict again; `fetch_only` back on one `apply_replaying`): red both times. Not proven here: the switch to `refresh_tolerant`, which no honest test server can reach (see `red_team_a_host_serving_a_forged_segment_loses_that_chain_not_the_call`). |
