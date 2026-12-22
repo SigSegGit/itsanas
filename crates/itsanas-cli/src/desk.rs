@@ -100,10 +100,14 @@ impl Ask {
     }
 
     /// Whether this may change what the loop looks at. The looks an open page
-    /// asks for every few seconds do not: each would make the loop read the
-    /// whole account again.
-    fn changes(&self) -> bool {
-        self.what.contains('.') || matches!(self.what.as_str(), "keep" | "withdraw")
+    /// asks for every few seconds do not, nor the questions asked before a
+    /// change (`*.asks`): each would make the loop read the whole account
+    /// again, and on a phone wait for the round to end.
+    pub(crate) fn changes(&self) -> bool {
+        match self.what.split_once('.') {
+            Some((_, act)) => act != "asks",
+            None => matches!(self.what.as_str(), "keep" | "withdraw"),
+        }
     }
 
     fn to_json(&self) -> Value {

@@ -24,7 +24,7 @@ use itsanas_crypto::ChunkId;
 use itsanas_node::Node;
 use itsanas_store::SegmentEnvelope;
 
-use crate::error::{CliError, Result};
+use crate::error::{CliError, Result, io_at};
 
 /// The file that says a directory is a backup, and whose.
 pub const MARKER: &str = "itsanas-backup";
@@ -35,13 +35,6 @@ const CHUNKS: &str = "chunks";
 
 /// How many chunk ids are read from the index at a time.
 const PAGE: usize = 4096;
-
-fn io(path: &Path) -> impl FnOnce(std::io::Error) -> CliError + '_ {
-    move |source| CliError::Io {
-        path: path.to_owned(),
-        source,
-    }
-}
 
 /// A chunk file's name back to its address; `None` for anything else in the
 /// directory, which is skipped.
@@ -186,7 +179,7 @@ pub fn export_with(node: &Node, dir: &Path, prune: bool) -> Result<Moved> {
             // Taken down before anything changes and written back last: a
             // refresh cut short is an incomplete copy, never a whole one.
             let path = dir.join(MARKER);
-            std::fs::remove_file(&path).map_err(io(&path))?;
+            std::fs::remove_file(&path).map_err(io_at(&path))?;
         }
         None if std::fs::read_dir(dir).is_ok_and(|mut entries| entries.next().is_some()) => {
             return Err(CliError::Usage(format!(
@@ -197,7 +190,7 @@ pub fn export_with(node: &Node, dir: &Path, prune: bool) -> Result<Moved> {
         None => {}
     }
     let chunks = dir.join(CHUNKS);
-    std::fs::create_dir_all(&chunks).map_err(io(&chunks))?;
+    std::fs::create_dir_all(&chunks).map_err(io_at(&chunks))?;
 
     let mut segments = node.store.segments()?;
     for (device, _, _) in node.vault.heads_for(owner)? {
@@ -206,12 +199,12 @@ pub fn export_with(node: &Node, dir: &Path, prune: bool) -> Result<Moved> {
         }
     }
     let path = dir.join(SEGMENTS);
-    std::fs::write(&path, postcard::to_stdvec(&segments)?).map_err(io(&path))?;
+    std::fs::write(&path, postcard::to_stdvec(&segments)?).map_err(io_at(&path))?;
 
     let mut claims = node.vault.claims_for(owner)?;
     claims.push(node.claim_bytes(itsanas_discover::now_unix()));
     let path = dir.join(CLAIMS);
-    std::fs::write(&path, postcard::to_stdvec(&claims)?).map_err(io(&path))?;
+    std::fs::write(&path, postcard::to_stdvec(&claims)?).map_err(io_at(&path))?;
 
     let mut moved = Moved {
         segments: segments.len(),
@@ -240,7 +233,7 @@ pub fn export_with(node: &Node, dir: &Path, prune: bool) -> Result<Moved> {
                 moved.left_out += 1;
                 continue;
             };
-            std::fs::write(&path, &sealed).map_err(io(&path))?;
+            std::fs::write(&path, &sealed).map_err(io_at(&path))?;
             moved.chunks += 1;
             moved.bytes += sealed.len() as u64;
         }
@@ -249,8 +242,8 @@ pub fn export_with(node: &Node, dir: &Path, prune: bool) -> Result<Moved> {
             None => break,
         }
     }
-    for entry in std::fs::read_dir(&chunks).map_err(io(&chunks))? {
-        let entry = entry.map_err(io(&chunks))?;
+    for entry in std::fs::read_dir(&chunks).map_err(io_at(&chunks))? {
+        let entry = entry.map_err(io_at(&chunks))?;
         let name = entry.file_name().to_string_lossy().into_owned();
         if chunk_id_of(&name).is_none() || live.contains(&name) {
             continue;
@@ -258,16 +251,16 @@ pub fn export_with(node: &Node, dir: &Path, prune: bool) -> Result<Moved> {
         moved.stale += 1;
         if prune {
             let path = entry.path();
-            std::fs::remove_file(&path).map_err(io(&path))?;
+            std::fs::remove_file(&path).map_err(io_at(&path))?;
             moved.pruned += 1;
         }
     }
     let path = dir.join(WRITTEN);
-    std::fs::write(&path, itsanas_discover::now_unix().to_string()).map_err(io(&path))?;
+    std::fs::write(&path, itsanas_discover::now_unix().to_string()).map_err(io_at(&path))?;
 
     // Last, so a copy cut short by a full disk is never taken for a whole one.
     let path = dir.join(MARKER);
-    std::fs::write(&path, owner.to_hex()).map_err(io(&path))?;
+    std::fs::write(&path, owner.to_hex()).map_err(io_at(&path))?;
     Ok(moved)
 }
 
@@ -294,12 +287,12 @@ pub fn restore(node: &Node, dir: &Path) -> Result<(Moved, itsanas_sync::SyncRepo
     }
 
     let path = dir.join(CLAIMS);
-    let claims: Vec<Vec<u8>> = postcard::from_bytes(&std::fs::read(&path).map_err(io(&path))?)?;
+    let claims: Vec<Vec<u8>> = postcard::from_bytes(&std::fs::read(&path).map_err(io_at(&path))?)?;
     node.admit_roster(&claims)?;
 
     let path = dir.join(SEGMENTS);
     let segments: Vec<SegmentEnvelope> =
-        postcard::from_bytes(&std::fs::read(&path).map_err(io(&path))?)?;
+        postcard::from_bytes(&std::fs::read(&path).map_err(io_at(&path))?)?;
     let mut moved = Moved::default();
     for envelope in &segments {
         // This device's own chain, from a backup of this very device, is
@@ -310,13 +303,13 @@ pub fn restore(node: &Node, dir: &Path) -> Result<(Moved, itsanas_sync::SyncRepo
     }
 
     let chunks = dir.join(CHUNKS);
-    for entry in std::fs::read_dir(&chunks).map_err(io(&chunks))? {
-        let entry = entry.map_err(io(&chunks))?;
+    for entry in std::fs::read_dir(&chunks).map_err(io_at(&chunks))? {
+        let entry = entry.map_err(io_at(&chunks))?;
         let Some(address) = entry.file_name().to_str().and_then(chunk_id_of) else {
             continue;
         };
         let path: PathBuf = entry.path();
-        let sealed = std::fs::read(&path).map_err(io(&path))?;
+        let sealed = std::fs::read(&path).map_err(io_at(&path))?;
         // Into the store, verified against its address as any pulled chunk
         // is: a chunk swapped on the backup disk is refused here and never
         // kept, let alone served to a sibling.

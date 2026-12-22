@@ -1,10 +1,7 @@
 //! The account's files: `ls`, `put`, `get`, `mv`, `versions`, `free`, `rm`,
 //! `trash`, the synced folder and `scan`.
 
-use std::{
-    io::{Read as _, Write as _},
-    path::{Path, PathBuf},
-};
+use std::path::{Path, PathBuf};
 
 use itsanas_crypto::DeviceId;
 use itsanas_net::session;
@@ -17,7 +14,7 @@ use crate::{
     error::{CliError, Result},
     node::Node,
 };
-use crate::{deleting, freeing, jobs, trash};
+use crate::{deleting, fetching, freeing, jobs, trash};
 
 pub(crate) fn list(home: &Path) -> Result<()> {
     let output = home.join(jobs::JOB_OUTPUT);
@@ -121,6 +118,9 @@ pub(crate) fn open_or_hand(
     path: &Path,
     name: Option<&str>,
 ) -> Result<std::result::Result<Node, String>> {
+    if jobs::needs_the_person(home, kind, name) {
+        return open(home).map(Ok);
+    }
     if daemon_holds(home) {
         return ask_daemon(home, kind, path, name).map(Err);
     }
@@ -147,17 +147,12 @@ pub(crate) fn put(home: &Path, path: &str, source: &std::path::Path) -> Result<(
         // The daemon cannot read this terminal: what it says waits in the home.
         let handed = if stdin {
             let input = home.join(jobs::JOB_INPUT);
-            let mut buffer = Vec::new();
-            std::io::stdin()
-                .read_to_end(&mut buffer)
+            jobs::private_file(&input)
+                .and_then(|mut file| std::io::copy(&mut std::io::stdin().lock(), &mut file))
                 .map_err(|error| CliError::Io {
-                    path: PathBuf::from("<stdin>"),
+                    path: input.clone(),
                     source: error,
                 })?;
-            std::fs::write(&input, buffer).map_err(|error| CliError::Io {
-                path: input.clone(),
-                source: error,
-            })?;
             input
         } else {
             source.to_owned()
@@ -200,26 +195,19 @@ pub(crate) fn put_into(node: &Node, path: &str, source: &std::path::Path) -> Res
             .map_err(|error| over_budget(node, error))?;
     }
 
-    let content = if source == std::path::Path::new("-") {
-        let mut buffer = Vec::new();
-        std::io::stdin()
-            .read_to_end(&mut buffer)
-            .map_err(|error| CliError::Io {
-                path: PathBuf::from("<stdin>"),
-                source: error,
-            })?;
-        buffer
+    let reader: Box<dyn std::io::Read> = if source == std::path::Path::new("-") {
+        Box::new(std::io::stdin().lock())
     } else {
-        std::fs::read(source).map_err(|error| CliError::Io {
+        Box::new(std::fs::File::open(source).map_err(|error| CliError::Io {
             path: source.to_owned(),
             source: error,
-        })?
+        })?)
     };
-
     let entry = node
         .store
-        .write_file(path, &content)
+        .write_stream(path, reader)
         .map_err(|error| over_budget(node, error))?;
+    trash::put_again(node, path)?;
     node.store.flush_segment()?;
 
     Ok(format!(
@@ -256,10 +244,8 @@ pub(crate) fn over_budget(node: &Node, error: itsanas_store::StoreError) -> CliE
     ))
 }
 
-/// Bring here the chunks of version `at` of `path`: from the account's
-/// machines first, then from the hosts of other accounts the coordinator
-/// names, which keep the account's chunks too (HANDOVER §8 15). Each chunk is
-/// checked as it arrives, and one source can finish what another began.
+/// The hosts of other accounts the coordinator names, which keep this
+/// account's chunks too (HANDOVER §8 15).
 pub(crate) fn host_targets(node: &Node) -> Vec<(String, Option<DeviceId>)> {
     itsanas_node::coordinator::hosts(node)
         .unwrap_or_default()
@@ -268,6 +254,9 @@ pub(crate) fn host_targets(node: &Node) -> Vec<(String, Option<DeviceId>)> {
         .collect()
 }
 
+/// Bring here the chunks of version `id` of `path`: from the account's
+/// machines first, then from [`host_targets`]. Each chunk is checked as it
+/// arrives, and one source can finish what another began.
 pub(crate) fn fetch_version_here(node: &Node, path: &str, id: &str) -> bool {
     let from = |targets: &[(String, Option<DeviceId>)]| {
         targets.iter().any(|(target, pinned)| {
@@ -283,66 +272,11 @@ pub(crate) fn fetch_version_here(node: &Node, path: &str, id: &str) -> bool {
     from(&account_targets(node, None)) || from(&host_targets(node))
 }
 
-/// Go and get a file this device knows about and has not downloaded.
-///
-/// Fetches exactly that file's chunks from the first peer that has them, rather
-/// than syncing the account: opening one document on a phone must not pull
-/// somebody's photo library.
-pub(crate) fn fetch_absent(node: &Node, path: &str) -> Result<Vec<u8>> {
-    let Some(chunks) = itsanas_store::chunks_for(&node.store, &node.vault, path)? else {
-        return Err(CliError::Usage(format!("no such file: {path}")));
-    };
-
-    let wanted: std::collections::BTreeSet<_> = chunks.into_iter().collect();
-
-    // The account's machines, not only `peer add` entries: a laptop away from
-    // home with a storage budget answered "there is no peer to fetch it from"
-    // while the coordinator listed its other machines and the address book
-    // knew them, a parked one included (§8 0v).
-    // The account's machines first, then the hosts of other accounts the
-    // coordinator names, which keep its chunks too: asked only when no machine
-    // of the account served the file.
-    let mut targets = account_targets(node, None);
-    let mine = targets.len();
-    if mine == 0 {
-        targets = host_targets(node);
-    }
-    if targets.is_empty() {
-        return Err(CliError::Usage(format!(
-            "{path} is in this account and not on this device, and no machine of this account is known to fetch it from. Try `itsanas peer add <host:port>` or `itsanas peer find <username>`."
-        )));
-    }
-
-    let mut at = 0;
-    while at < targets.len() {
-        let (target, pinned) = targets[at].clone();
-        at += 1;
-        if at == mine {
-            targets.extend(host_targets(node));
-        }
-        let Ok(mut client) =
-            connect_peer(target.as_str(), &node.device, node.store.owner(), pinned)
-        else {
-            continue;
-        };
-        let _ = node.introduce(&mut client, itsanas_discover::now_unix());
-
-        if session::fetch_only(&node.store, &node.vault, &mut client, &wanted).is_err() {
-            continue;
-        }
-
-        if let Some(content) = node.store.read_file(path)? {
-            println!("fetched {path} from {target}");
-            return Ok(content);
-        }
-    }
-
-    Err(CliError::Usage(format!(
-        "{path} is in this account and no reachable peer would serve it. It is still listed; try again when one is up."
-    )))
-}
-
 pub(crate) fn get(home: &Path, path: &str, destination: Option<&std::path::Path>) -> Result<()> {
+    let to_stdout = |source| CliError::Io {
+        path: PathBuf::from("<stdout>"),
+        source,
+    };
     let output = home.join(jobs::JOB_OUTPUT);
     let node = match open_or_hand(
         home,
@@ -355,12 +289,10 @@ pub(crate) fn get(home: &Path, path: &str, destination: Option<&std::path::Path>
             if destination.is_some() {
                 println!("{said}");
             } else {
-                std::io::stdout()
-                    .write_all(&taken_output(&output)?)
-                    .map_err(|error| CliError::Io {
-                        path: PathBuf::from("<stdout>"),
-                        source: error,
-                    })?;
+                let copied = std::fs::File::open(&output)
+                    .and_then(|mut file| std::io::copy(&mut file, &mut std::io::stdout().lock()));
+                let _ = std::fs::remove_file(&output);
+                copied.map_err(to_stdout)?;
             }
             return Ok(());
         }
@@ -369,12 +301,8 @@ pub(crate) fn get(home: &Path, path: &str, destination: Option<&std::path::Path>
     if let Some(destination) = destination {
         println!("{}", get_into(&node, path, destination)?);
     } else {
-        std::io::stdout()
-            .write_all(&fetched(&node, path)?)
-            .map_err(|error| CliError::Io {
-                path: PathBuf::from("<stdout>"),
-                source: error,
-            })?;
+        fetching::here(&node, path, NOBODY_TO_ASK)?;
+        node.store.read_stream(path, std::io::stdout().lock())?;
     }
     Ok(())
 }
@@ -603,29 +531,18 @@ pub(crate) fn file_job(node: &Node, job: &jobs::Job) -> std::result::Result<Stri
         .map_err(|error| error.to_string())
 }
 
-/// The account's `path`, from here or fetched from a machine that has it.
-pub(crate) fn fetched(node: &Node, path: &str) -> Result<Vec<u8>> {
-    match node.store.read_file(path)? {
-        Some(content) => Ok(content),
-        // Not here does not mean not yours. A device with a storage budget, or
-        // one that synced over a metered link, knows about files it has not
-        // downloaded -- `itsanas ls` shows them. This used to answer "no such
-        // file" for a file the account plainly had, which was both a lie and
-        // the reason the budget setting had nothing behind it.
-        None => fetch_absent(node, path),
-    }
-}
+/// What `get` says when there is no machine to ask.
+pub(crate) const NOBODY_TO_ASK: &str = concat!(
+    "no machine of this account is known to fetch it from. Try ",
+    "`itsanas peer add <host:port>` or `itsanas peer find <username>`."
+);
 
 /// Write the account's `path` into `destination`; what `itsanas get` says.
 pub(crate) fn get_into(node: &Node, path: &str, destination: &std::path::Path) -> Result<String> {
-    let content = fetched(node, path)?;
-    std::fs::write(destination, &content).map_err(|error| CliError::Io {
-        path: destination.to_owned(),
-        source: error,
-    })?;
+    let bytes = fetching::get_into(node, path, destination, NOBODY_TO_ASK)?;
     Ok(format!(
         "wrote {} to {}",
-        format_size(content.len() as u64),
+        format_size(bytes),
         destination.display()
     ))
 }
@@ -766,6 +683,42 @@ mod tests {
             "the daemon's rename did not move the file: {said}"
         );
         assert_eq!(node.store.stat("my notes.txt").expect("stat"), None);
+    }
+
+    /// A file waiting for its definitive delete, then put again, is a file like
+    /// any other: `trash empty` leaves it. Sabotage: `put_into` without
+    /// `trash::put_again`.
+    #[test]
+    fn red_team_a_file_put_again_is_not_deleted_with_the_trash() {
+        use itsanas_store::deletion::{Mode, Rules, set_rules_here};
+        let base = tempfile::tempdir().expect("temp dir");
+        let (node, _) =
+            itsanas_node::Node::create(&base.path().join("desk"), "a passphrase", "camille")
+                .expect("create");
+        let source = base.path().join("plan.txt");
+        for (mode, text) in [(Mode::Direct, "asked first"), (Mode::Trash, "shared")] {
+            let rules = Rules {
+                mode,
+                ask_auth: true,
+                ..Rules::default()
+            };
+            set_rules_here(&node.store, &node.vault, Some(&rules)).expect("rules");
+            std::fs::write(&source, "before").expect("source");
+            super::put_into(&node, "plan.txt", &source).expect("put");
+            super::remove_in(&node, "plan.txt", false).expect("rm");
+            assert_eq!(crate::deleting::everything(&node).expect("trash").len(), 1);
+
+            std::fs::write(&source, text).expect("source");
+            super::put_into(&node, "plan.txt", &source).expect("put again");
+            let trashed = crate::deleting::everything(&node).expect("trash");
+            crate::deleting::purge(&node, &trashed).expect("empty");
+
+            assert_eq!(
+                node.store.read_file("plan.txt").expect("read"),
+                Some(text.as_bytes().to_vec()),
+                "the file put again left with the trash"
+            );
+        }
     }
 
     /// `itsanas versions` while the daemon holds the store: the list numbers the

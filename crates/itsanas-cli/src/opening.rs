@@ -283,6 +283,15 @@ pub(crate) fn ask_daemon(
         source,
     })?;
     let id = jobs::ask_named(home, kind, &wanted, name).map_err(CliError::Usage)?;
+    let said = answered(home, kind, id);
+    if said.is_err() && jobs::is_output(home, &wanted) {
+        let _ = std::fs::remove_file(&wanted);
+    }
+    said
+}
+
+/// Wait for what the daemon says of the job `id`.
+fn answered(home: &Path, kind: jobs::Kind, id: u64) -> Result<String> {
     if !kind.is_file_command() {
         eprintln!(
             "the running daemon does this; waiting for it (Ctrl-C stops waiting, not the job)"

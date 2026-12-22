@@ -41,7 +41,6 @@ mod host_run;
 mod jobs;
 mod left_to_send;
 mod lifecycle;
-pub mod limits;
 pub mod locating;
 mod natpmp;
 pub mod phone;
@@ -68,7 +67,9 @@ mod device_command;
 mod doctor;
 mod drive_commands;
 mod email;
+mod fetching;
 mod files;
+mod home_files;
 mod instances;
 mod joining;
 mod leaving;
@@ -95,8 +96,8 @@ use doctor::{conversion_due, convert_stores};
 use drive_commands::{backup_command, switch_empty_vault, to_a_drive};
 use email::email_command;
 use files::{
-    fetch_absent, fetch_version_here, file_job, folder, free, get, host_targets, list, put, remove,
-    rename, scan, set_folder, taken_output, trash_command, versions,
+    fetch_version_here, file_job, folder, free, get, list, put, remove, rename, scan, set_folder,
+    taken_output, trash_command, versions,
 };
 use instances::{instances_report, migrate};
 use joining::{
@@ -136,6 +137,14 @@ mod coordinator {
 mod error {
     pub use itsanas_node::NodeError as CliError;
     pub use itsanas_node::Result;
+
+    /// The failure to read or write `path`, for `map_err`.
+    pub(crate) fn io_at(path: &std::path::Path) -> impl FnOnce(std::io::Error) -> CliError + '_ {
+        move |source| CliError::Io {
+            path: path.to_owned(),
+            source,
+        }
+    }
 }
 mod keeping {
     pub use itsanas_node::keeping::*;

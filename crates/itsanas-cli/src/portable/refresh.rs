@@ -17,7 +17,7 @@ use std::{
 use itsanas_release::Version;
 
 use super::{DIR, LAUNCHERS, dress, is_portable, launchers, no_link, no_links_in, replace};
-use crate::error::{CliError, Result};
+use crate::error::{CliError, Result, io_at};
 
 /// In `bin/`, the release every program there is from. Absent on a copy
 /// written before it existed, or for one system only: both are behind.
@@ -63,9 +63,7 @@ pub(super) fn mark(root: &Path, version: Option<Version>) -> Result<()> {
     match version {
         Some(version) => super::replace_text(&path, &format!("{version}\n")),
         None => match std::fs::remove_file(&path) {
-            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-                Err(super::io(&path)(error))
-            }
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(io_at(&path)(error)),
             _ => Ok(()),
         },
     }
@@ -189,7 +187,7 @@ fn bring(
     let put = || -> Result<()> {
         for name in programs {
             let source = from.join(name);
-            let mut program = std::fs::File::open(&source).map_err(super::io(&source))?;
+            let mut program = std::fs::File::open(&source).map_err(io_at(&source))?;
             replace(&staged(name), |file| {
                 std::io::copy(&mut program, file)?;
                 super::executable(file)
@@ -204,7 +202,7 @@ fn bring(
                 })?;
                 crate::update::forget_the_old_program(&program);
             } else {
-                std::fs::rename(staged(name), &program).map_err(super::io(&program))?;
+                std::fs::rename(staged(name), &program).map_err(io_at(&program))?;
             }
         }
         Ok(())
@@ -254,7 +252,7 @@ fn update_at(
     let private = tempfile::Builder::new()
         .prefix("itsanas-programs-")
         .tempdir()
-        .map_err(super::io(Path::new("the temporary folder")))?;
+        .map_err(io_at(Path::new("the temporary folder")))?;
     let programs = if states.iter().any(|state| matches!(state, State::Behind(_))) {
         fetch(private.path()).map_err(|error| error.to_string())
     } else {
@@ -302,7 +300,7 @@ fn update_at(
 /// in the answer, and the others are updated.
 pub(crate) fn update(dir: Option<&Path>) -> Result<String> {
     let places = match dir {
-        Some(dir) => vec![std::path::absolute(dir).map_err(super::io(dir))?],
+        Some(dir) => vec![std::path::absolute(dir).map_err(io_at(dir))?],
         None => crate::drives::candidates()
             .into_iter()
             .map(|drive| drive.path)
@@ -321,7 +319,7 @@ pub(crate) fn finish(root: &Path, exe: &Path) -> Result<()> {
         .args(["portable", "--update"])
         .arg(root)
         .status()
-        .map_err(super::io(exe))?;
+        .map_err(io_at(exe))?;
     if ended.success() {
         return Ok(());
     }

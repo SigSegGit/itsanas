@@ -31,6 +31,7 @@
 //! Run on Windows by hand on 2026-10-06.
 
 mod portable;
+mod sealed;
 
 use std::{
     net::TcpListener,

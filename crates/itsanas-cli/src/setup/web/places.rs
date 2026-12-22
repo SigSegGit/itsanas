@@ -66,38 +66,24 @@ pub(super) fn places_save(ctx: &Context, request: &Request) -> Response {
         _ => return Response::refuse(400, "a latitude and a longitude, in degrees"),
     };
     let back = field(&form, "by") == Some("system");
-    let answer = match field(&form, "answer") {
-        None => None,
-        Some("on") => Some(true),
-        Some("off") => Some(false),
-        Some(_) => return Response::refuse(400, "answer is on or off"),
-    };
+    if !matches!(field(&form, "answer"), None | Some("on" | "off")) {
+        return Response::refuse(400, "answer is on or off");
+    }
     let mut told = form.clone();
     told.retain(|(key, _)| matches!(key.as_str(), "choice" | "by" | "answer"));
     if let Some((lat, lon)) = point {
         told.push(("lat".to_owned(), lat.to_string()));
         told.push(("lon".to_owned(), lon.to_string()));
     }
-    if let Some(answer) = ctx.backends.nodes.ask(&Ask::of_form("places.save", told)) {
+    let ask = Ask::of_form("places.save", told);
+    if let Some(answer) = ctx.backends.nodes.ask(&ask) {
         return saved_by_the_daemon(answer, choice.flatten(), back);
     }
     let mut waits = false;
     let mut response = node_call(ctx, |node| {
-        if let Some(choice) = choice.flatten()
-            && choice != node.config.locate
-        {
-            node.choose_locate(choice)?;
-        }
-        if let Some((lat, lon)) = point {
-            locating::write(node, lat, lon).map_err(|why| Failure::Usage(why.to_string()))?;
-        } else if back {
-            node.place_typed(None)?;
-        }
-        if let Some(on) = answer {
-            locating::ask::answer(node, on).map_err(|why| Failure::Usage(why.to_string()))?;
-        }
+        let shown = ask.on(node)?;
         waits = locating::wants_reading(node).map_err(|why| Failure::Usage(why.to_string()))?;
-        Ok(locating::list(node)?.to_string())
+        Ok(shown)
     });
     // A phone's app asks its system itself, told below.
     if response.status == 200 && waits && !cfg!(target_os = "android") {

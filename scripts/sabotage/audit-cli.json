@@ -1,0 +1,83 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-cli",
+    "--lib",
+    "--all-features",
+    "--",
+    "a_sealed_account_carries_out",
+    "a_file_put_again",
+    "replaces_the_old_one_whole",
+    "a_look_while_a_round",
+    "two_calls_at_once",
+    "list_of_files_is_never_cut",
+    "leaves_no_clear_file",
+    "leaves_the_control_file_alone",
+    "space_forms",
+    "an_erased_home"
+  ],
+  "defences": {
+    "jobs: a sealed machine obeys a job file": {
+      "file": "crates/itsanas-cli/src/daemon/disk_work.rs",
+      "live": "    if jobs::needs_the_person(",
+      "dead": "    if false && jobs::needs_the_person("
+    },
+    "put: a file put again stays in the trash": {
+      "file": "crates/itsanas-cli/src/files.rs",
+      "live": "    trash::put_again(node, path)?;\n",
+      "dead": ""
+    },
+    "get: written over the old file": {
+      "file": "crates/itsanas-cli/src/fetching.rs",
+      "live": ".is_some_and(|there| !there.is_file())",
+      "dead": ".is_some()"
+    },
+    "page: a phone's look waits for the round": {
+      "file": "crates/itsanas-cli/src/setup/web/nodes.rs",
+      "live": "        if what.changes() {",
+      "dead": "        if what.changes() || !what.changes() {"
+    },
+    "page: two calls share one opening": {
+      "file": "crates/itsanas-cli/src/setup/web/nodes.rs",
+      "live": "    let _turn = turn.lock().unwrap_or_else(PoisonError::into_inner);\n",
+      "dead": "    let _ = turn;\n"
+    },
+    "jobs: a long request is read cut": {
+      "file": "crates/itsanas-cli/src/jobs.rs",
+      "live": "    if text.len() as u64 > MAX_JOB_BYTES {\n        return Err(std::io::Error::new(",
+      "dead": "    if text.is_empty() {\n        return Err(std::io::Error::new("
+    },
+    "jobs: an interrupted get stays in clear": {
+      "file": "crates/itsanas-cli/src/jobs.rs",
+      "live": "            let _ = std::fs::remove_file(home.join(left));\n",
+      "dead": "            let _ = left;\n"
+    },
+    "name: no round is asked": {
+      "file": "crates/itsanas-cli/src/locating.rs",
+      "live": "    crate::daemon::note_round(node);\n",
+      "dead": ""
+    },
+    "space forms: what is not earned is kept": {
+      "file": "crates/itsanas-cli/src/desk/answers.rs",
+      "live": "        earns(config, config.pledge_bytes, keep, self.others(node))?;\n",
+      "dead": ""
+    },
+    "space forms: a keep past the disk": {
+      "file": "crates/itsanas-cli/src/desk/answers.rs",
+      "live": "        fits(node, config, config.pledge_bytes, keep)?;\n",
+      "dead": ""
+    },
+    "space forms: an offer past the disk": {
+      "file": "crates/itsanas-cli/src/desk/answers.rs",
+      "live": "            fits(node, config, bytes, next.keep_bytes)?;\n",
+      "dead": ""
+    },
+    "home: an erased one comes back": {
+      "file": "crates/itsanas-cli/src/home_files.rs",
+      "live": "    if home.is_dir() {",
+      "dead": "    if home.is_dir() || !home.is_dir() {"
+    }
+  }
+}

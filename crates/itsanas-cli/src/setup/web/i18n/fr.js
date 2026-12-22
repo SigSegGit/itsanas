@@ -238,6 +238,7 @@ window.I18N = {
     'The program only, for every system (Windows, Mac, Linux), and no account: its first start on the drive sets one up or signs in. To carry this account with its files, use “Copy this account to a USB key”.':
       'Le programme seul, pour tous les systèmes (Windows, Mac, Linux), sans compte : son premier lancement sur le disque en crée un ou s’y connecte. Pour emporter ce compte avec ses fichiers, utilisez « Copier ce compte sur une clé USB ».',
     'Press Save to use it.': 'Appuyez sur Enregistrer pour l’utiliser.',
+    'The disk of this machine cannot hold both the space it offers to others and the files it keeps. Lower one of them: together they can take at most:': 'Le disque de cette machine ne peut pas contenir à la fois l’espace offert aux autres et les fichiers qu’elle garde. Diminuez l’un des deux : ensemble, ils peuvent prendre au plus :',
     'This machine would keep more of your files than the space it offers to others earns. Keep fewer, or offer at least:': 'Cette machine garderait plus de vos fichiers que l’espace offert aux autres ne le permet. Gardez-en moins, ou offrez au moins :',
     'ITSaNAS is starting on this machine and checks its data first: try again in a minute': 'ITSaNAS démarre sur cette machine et vérifie d’abord ses données : réessayez dans une minute',
     'ITSaNAS is still doing it: look again in a moment': 'ITSaNAS y travaille encore : regardez à nouveau dans un instant',

@@ -53,8 +53,11 @@ fn context() -> SealContext<'static> {
     }
 }
 
+/// The seal's file, in the home.
+const SEALED: &str = "passphrase.sealed";
+
 fn sealed_file(home: &Path) -> PathBuf {
-    home.join("passphrase.sealed")
+    home.join(SEALED)
 }
 
 /// Whether this machine's passphrase is sealed.
@@ -177,14 +180,11 @@ pub(crate) fn changing<T>(
         ))
     })?;
     let done = change()?;
-    let staged = home.join("passphrase.sealed.new");
-    std::fs::write(&staged, sealed)
-        .and_then(|()| std::fs::rename(&staged, sealed_file(home)))
-        .map_err(|e| {
-            crate::error::CliError::Usage(format!(
-                "the passphrase is changed, but the seal still holds the old one: {e}"
-            ))
-        })?;
+    crate::home_files::replace(home, SEALED, sealed).map_err(|e| {
+        crate::error::CliError::Usage(format!(
+            "the passphrase is changed, but the seal still holds the old one: {e}"
+        ))
+    })?;
     Ok(done)
 }
 

@@ -70,7 +70,7 @@ pub(crate) fn name(node: &Node, typed: &str, name: &str) -> Result<()> {
             itsanas_node::places::names::MAX_NAME
         )));
     }
-    ask::round_now(node);
+    crate::daemon::note_round(node);
     Ok(())
 }
 

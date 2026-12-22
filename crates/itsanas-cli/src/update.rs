@@ -41,14 +41,14 @@ use std::{
     path::{Path, PathBuf},
     process::Command,
     sync::atomic::{AtomicBool, Ordering},
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 use itsanas_release::{Manifest, ReleaseError, Trust, Version};
 
 use crate::{
     config::{Config, Updates},
-    error::{CliError, Result},
+    error::{CliError, Result, io_at},
     node::Node,
 };
 
@@ -278,13 +278,6 @@ fn refused(error: &ReleaseError) -> CliError {
     CliError::Usage(error.to_string())
 }
 
-fn io_error(path: &Path) -> impl FnOnce(io::Error) -> CliError + '_ {
-    move |source| CliError::Io {
-        path: path.to_owned(),
-        source,
-    }
-}
-
 impl<'a> Updater<'a> {
     /// This program, fetching with `curl`, trusting the pinned key.
     pub(crate) fn of_this_build(fetch: &'a dyn Fetch) -> Result<Self> {
@@ -293,7 +286,7 @@ impl<'a> Updater<'a> {
             trust: Trust::pinned().ok(),
             running: Version::running(),
             target: this_target(),
-            exe: std::env::current_exe().map_err(io_error(Path::new("<this program>")))?,
+            exe: std::env::current_exe().map_err(io_at(Path::new("<this program>")))?,
         })
     }
 
@@ -356,7 +349,7 @@ impl<'a> Updater<'a> {
             let private = tempfile::Builder::new()
                 .prefix("itsanas-manifest-")
                 .tempdir()
-                .map_err(io_error(&beside))?;
+                .map_err(io_at(&beside))?;
             (private.path().to_owned(), Some(private))
         };
         let manifest_path = scratch.join(MANIFEST);
@@ -369,10 +362,9 @@ impl<'a> Updater<'a> {
                     .get(&format!("{dir}/{SIGNATURE}"), &signature_path, MANIFEST_MAX)
             });
         let read = fetched.map_err(CliError::Usage).and_then(|()| {
-            let bytes =
-                read_capped(&manifest_path, MANIFEST_MAX).map_err(io_error(&manifest_path))?;
+            let bytes = read_capped(&manifest_path, MANIFEST_MAX).map_err(io_at(&manifest_path))?;
             let signature = String::from_utf8(
-                read_capped(&signature_path, MANIFEST_MAX).map_err(io_error(&signature_path))?,
+                read_capped(&signature_path, MANIFEST_MAX).map_err(io_at(&signature_path))?,
             )
             .map_err(|_| CliError::Usage("the release signature is not text".to_owned()))?;
             Ok((bytes, signature))
@@ -481,7 +473,7 @@ impl<'a> Updater<'a> {
         let (bytes, signature) = self.fetch_manifest(&format!("download/v{}", self.running))?;
         let manifest =
             itsanas_release::verify_signed(&bytes, &signature, trust).map_err(|e| refused(&e))?;
-        std::fs::create_dir_all(dir).map_err(io_error(dir))?;
+        std::fs::create_dir_all(dir).map_err(io_at(dir))?;
         let mut names = Vec::new();
         for entry in &manifest.files {
             if !safe_name(&entry.name) {
@@ -506,7 +498,7 @@ impl<'a> Updater<'a> {
                 .and_then(|()| make_executable(&partial))
                 .and_then(|()| {
                     let final_path = dir.join(&local);
-                    std::fs::rename(&partial, &final_path).map_err(io_error(&final_path))
+                    std::fs::rename(&partial, &final_path).map_err(io_at(&final_path))
                 });
             if let Err(error) = checked {
                 let _ = std::fs::remove_file(&partial);
@@ -596,7 +588,7 @@ fn safe_name(name: &str) -> bool {
 #[cfg(unix)]
 fn make_executable(path: &Path) -> Result<()> {
     use std::os::unix::fs::PermissionsExt as _;
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).map_err(io_error(path))
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).map_err(io_at(path))
 }
 
 #[cfg(not(unix))]
@@ -701,22 +693,10 @@ pub(crate) fn daily(home: &Path, updater: &Updater<'_>, setting: Updates) -> Res
         }
         Found::Available(manifest) => {
             std::fs::write(&notice_file, format!("{}\n", manifest.version))
-                .map_err(io_error(&notice_file))?;
+                .map_err(io_at(&notice_file))?;
             Ok(Daily::Notified(manifest.version))
         }
     }
-}
-
-/// Sleep `wait`, waking to see `shutdown`. False when it was asked to stop.
-fn sleep_unless(shutdown: &AtomicBool, wait: Duration) -> bool {
-    let until = Instant::now() + wait;
-    while Instant::now() < until {
-        if shutdown.load(Ordering::SeqCst) {
-            return false;
-        }
-        std::thread::sleep(Duration::from_secs(1).min(until - Instant::now()));
-    }
-    !shutdown.load(Ordering::SeqCst)
 }
 
 /// A random duration in `[base, base + spread)`. Jittered so a network of
@@ -747,7 +727,7 @@ pub(crate) fn watch(home: &Path, shutdown: &AtomicBool, updated: &AtomicBool) {
     } else {
         jittered(Duration::from_secs(5 * 60), Duration::from_secs(60 * 60))
     };
-    while sleep_unless(shutdown, wait) {
+    while crate::daemon::pause(wait, shutdown) {
         wait = jittered(
             Duration::from_secs(23 * 3600),
             Duration::from_secs(2 * 3600),
