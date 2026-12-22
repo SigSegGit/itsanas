@@ -457,6 +457,15 @@ fn red_team_a_round_of_a_limited_machine_with_nothing_new_replays_nothing() {
         .expect("write");
     big.store.flush_segment().expect("flush");
     assert_eq!(pulled().adopted, 1);
+
+    // A round that replays takes in no empty file the limit leaves out: with no
+    // chunk to miss, it looked all here.
+    for (path, content) in [("other/empty", &b""[..]), ("kept/a.txt", b"again")] {
+        big.store.write_file(path, content).expect("write");
+    }
+    big.store.flush_segment().expect("flush");
+    assert_eq!(pulled().adopted, 1);
+    assert_eq!(small.store.list().expect("list"), ["kept/a.txt"]);
 }
 
 /// A file freed here by hand stays freed, with a limit or without one: it
@@ -482,9 +491,13 @@ fn red_team_a_file_freed_here_stays_freed_across_rounds() {
 
     for keeping in [Keeping::everything(), tight()] {
         assert_eq!(drain(&small, &keeping).adopted, 0, "{keeping:?}: the vault");
+        // Something new on the way, or the round has no log to read again.
+        big.store.write_file("news.txt", b"").expect("write");
+        big.store.flush_segment().expect("flush");
         sync(&small, &big, &keeping);
+        let here = small.store.list().expect("list");
         assert!(
-            small.store.list().expect("list").is_empty(),
+            !here.contains(&"film.mov".to_owned()),
             "{keeping:?}: a peer brought back a file freed here"
         );
     }
