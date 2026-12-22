@@ -8,7 +8,7 @@ use itsanas_coord::protocol::EnrolledDevice;
 use itsanas_crypto::DeviceId;
 
 use super::Node;
-use crate::error::{NodeError, Result};
+use crate::error::Result;
 
 /// Machines kept at most: an account with more is not one person's.
 pub const MAX_LISTED: usize = 256;
@@ -49,8 +49,7 @@ impl Node {
                 device.pledged_bytes
             );
         }
-        let path = Self::listed_path(home);
-        std::fs::write(&path, text).map_err(|source| NodeError::Io { path, source })
+        crate::files::replace_quick(&Self::listed_path(home), text)
     }
 
     /// The machines a round last kept, and when it kept them; `None` when no

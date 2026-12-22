@@ -298,8 +298,9 @@ itsanas email                         # the address, and whether it is verified
 
 Once the address is verified, a recovery from the passphrase also needs a code
 mailed there: `itsanas login --from` asks the coordinator to send it and then
-asks you for it (`ITSANAS_EMAIL_CODE` holds it where there is no terminal). The
-24 words never need one. Lose that mailbox and only the 24 words, or another
+asks you for it (`ITSANAS_EMAIL_CODE` holds it where there is no terminal). A
+mistyped passphrase is then asked again, with no new code. The 24 words never
+need one. Lose that mailbox and only the 24 words, or another
 machine of the account (`itsanas email remove`), get you back in. A forgotten
 account name is mailed to a verified address on request:
 

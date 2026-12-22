@@ -33,15 +33,8 @@ impl CoordService<'_> {
     /// slow and attributable port scanner, and the answer to that is that they
     /// are enrolled and can be un-enrolled.
     pub fn probe_target(&self, caller: DeviceId, now_unix: u64) -> Result<Probe> {
-        let Some(claim) = self.directory.claim_for(caller)? else {
-            return Ok(Probe::Refuse(
-                "this device is not enrolled under any account".to_owned(),
-            ));
-        };
-        if claim.claim.revoked || claim.verify(now_unix).is_err() {
-            return Ok(Probe::Refuse(
-                "this device's enrolment is revoked or invalid".to_owned(),
-            ));
+        if self.live_claim(caller, now_unix)?.is_none() {
+            return Ok(Probe::Refuse(self.not_live(caller)?));
         }
 
         let Some(presence) = self.directory.presence_of(caller)? else {

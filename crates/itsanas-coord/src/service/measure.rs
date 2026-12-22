@@ -31,17 +31,6 @@ pub fn today(now_unix: u64) -> u32 {
 }
 
 impl CoordService<'_> {
-    /// Whether `device` holds a live claim of an account that is not
-    /// suspended.
-    fn is_live(&self, device: DeviceId, now: u64) -> Result<bool> {
-        let Some(claim) = self.directory.claim_for(device)? else {
-            return Ok(false);
-        };
-        Ok(!claim.claim.revoked
-            && claim.verify(now).is_ok()
-            && !self.directory.is_suspended(claim.claim.owner)?)
-    }
-
     /// [`crate::protocol::Request::Declare`]: one of the levels a member may
     /// ask of hosts, or zero; one of the bands, or none.
     pub(super) fn declare(
@@ -51,7 +40,7 @@ impl CoordService<'_> {
         band: Option<u8>,
         now: u64,
     ) -> Result<Response> {
-        if !self.is_live(caller, now)? {
+        if self.active_claim(caller, now)?.is_none() {
             return Ok(Response::Refused(
                 "only an enrolled device may declare what it keeps".to_owned(),
             ));
@@ -79,7 +68,7 @@ impl CoordService<'_> {
         devices: &[DeviceId],
         now: u64,
     ) -> Result<Response> {
-        if !self.is_live(caller, now)? {
+        if self.active_claim(caller, now)?.is_none() {
             return Ok(Response::Refused(
                 "only an enrolled device may ask what the probes found".to_owned(),
             ));
@@ -123,15 +112,8 @@ impl CoordService<'_> {
         let mut out = Vec::new();
         for presence in self.directory.presences_after(start, PROBE_SCAN)? {
             let device = presence.presence.device;
-            let Some(claim) = self.directory.claim_for(device)? else {
-                continue;
-            };
-            let heard = self.directory.last_seen(device)?.unwrap_or(0);
-            if claim.claim.revoked
-                || claim.claim.pledged_bytes == 0
-                || now.saturating_sub(heard) > PRESENCE_TTL
-                || self.directory.is_suspended(claim.claim.owner)?
-                || !self.may_dial(&presence.presence.address)
+            if !self.may_dial(&presence.presence.address)
+                || self.offers_space(device, now)?.is_none()
             {
                 continue;
             }

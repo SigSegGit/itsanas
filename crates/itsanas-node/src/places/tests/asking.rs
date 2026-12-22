@@ -45,7 +45,7 @@ fn red_team_a_strangers_ask_is_refused_and_never_relayed() {
     let phone = m.phone.store.device_id();
     let stranger = m.stranger.store.device_id();
     let forged = |by: &Node, asker| {
-        by.seal_ask(Ask {
+        by.seal_said(&Ask {
             asker,
             asked: phone,
             after_seq: 99,
@@ -203,7 +203,7 @@ fn red_team_a_future_dated_ask_is_refused_and_does_not_block_a_newer_one() {
     let phone = m.phone.store.device_id();
     let dated = |made_unix| {
         m.laptop
-            .seal_ask(Ask {
+            .seal_said(&Ask {
                 asker: m.laptop.store.device_id(),
                 asked: phone,
                 after_seq: 0,

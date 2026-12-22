@@ -313,8 +313,6 @@ pub fn round(store: &Store, vault: &Vault, client: &mut PeerClient) -> Result<Ro
     round_scoped(store, vault, client, Scope::Everything)
 }
 
-/// One round, both directions, at `scope`.
-///
 /// Record that `client`'s peer answered: its ring and last contact, and,
 /// for a direct session, the network it answered from (§8 7c).
 ///
@@ -334,6 +332,8 @@ pub fn note_contact(store: &Store, client: &PeerClient) -> Result<()> {
     Ok(())
 }
 
+/// One round, both directions, at `scope`.
+///
 /// # Errors
 ///
 /// If the peer fails, or the store cannot be written.

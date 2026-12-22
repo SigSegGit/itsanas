@@ -83,12 +83,10 @@ impl CoordService<'_> {
         }
     }
 
-    /// The account of a live, unrevoked device.
+    /// The account of an enrolled device.
     fn member(&self, caller: DeviceId, now_unix: u64) -> Result<Option<UserId>> {
         Ok(self
-            .directory
-            .claim_for(caller)?
-            .filter(|claim| !claim.claim.revoked && claim.verify(now_unix).is_ok())
+            .live_claim(caller, now_unix)?
             .map(|claim| claim.claim.owner))
     }
 

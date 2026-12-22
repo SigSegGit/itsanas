@@ -41,33 +41,27 @@ pub fn recovery_container(passphrase: &str, secrets: &[u8]) -> Result<Vec<u8>> {
     Ok(Keystore::lock(passphrase, ESCROW_LABEL, secrets, KdfParams::RECOMMENDED)?.to_bytes())
 }
 
-/// Fetch and open the escrow container for `username`.
+/// Fetch the escrow container of `username`, sealed: [`open_container`] opens
+/// it. Apart, so that a mistyped passphrase costs another try at the same
+/// bytes and not the code, which the coordinator takes once.
 ///
 /// Used by a machine that has nothing: no device key, no account, no store. The
 /// coordinator answers this without authentication because there is nothing
 /// left to authenticate with — the rate limit and the Argon2id cost are what
 /// stand between a stolen database and an account.
-pub fn fetch_escrow(
-    address: &str,
-    expect: Option<DeviceId>,
-    username: &str,
-    passphrase: &str,
-) -> Result<Vec<u8>> {
-    fetch_escrow_with_code(address, expect, username, passphrase, "")
-}
-
-/// [`fetch_escrow`] with the code the coordinator mailed to the account's
-/// verified address (`ask_recovery_code`); empty for an account with none.
-/// A coordinator older than email is asked as before, without it.
+///
+/// `code` is the one the coordinator mailed to the account's verified address
+/// ([`super::ask_recovery_code`]); empty for an account with none. A
+/// coordinator older than email is asked as before, without it.
 ///
 /// # Errors
 ///
-/// [`NOTHING_OPENS`] whatever was wrong: name, passphrase or code.
-pub fn fetch_escrow_with_code(
+/// If the coordinator cannot be reached or refuses. A name with nothing and a
+/// wrong code are no error: what comes back then opens under no passphrase.
+pub fn fetch_container(
     address: &str,
     expect: Option<DeviceId>,
     username: &str,
-    passphrase: &str,
     code: &str,
 ) -> Result<Vec<u8>> {
     // A throwaway device key: this machine has no identity yet, and the
@@ -86,36 +80,38 @@ pub fn fetch_escrow_with_code(
             username: username.to_owned(),
         }
     };
-    let answer = client.ask(&request)?;
-    open_recovery_answer(answer, username, passphrase)
+    container_in(client.ask(&request)?, username)
 }
 
-/// What a recovery makes of the coordinator's answer: the secrets, or
-/// [`NOTHING_OPENS`] after one Argon2id run whatever was wrong.
-fn open_recovery_answer(answer: Response, username: &str, passphrase: &str) -> Result<Vec<u8>> {
-    let blob = match answer {
-        Response::Escrow(blob) => blob,
+/// The container in the coordinator's answer.
+fn container_in(answer: Response, username: &str) -> Result<Vec<u8>> {
+    match answer {
+        Response::Escrow(blob) => Ok(blob),
         // An older coordinator says so for a name with nothing; today's hands
-        // out a decoy. Against the older one the client opens a decoy of its
+        // out a decoy. Against the older one the client makes a decoy of its
         // own, so a wrong name costs the Argon2id run a wrong passphrase
         // does and reads the same: neither the message nor the time confirms
         // a name.
-        Response::Missing => {
-            let key = itsanas_crypto::SymmetricKey::random()?;
-            let _ = Keystore::decoy(
-                &key,
-                username.as_bytes(),
-                itsanas_coord::directory::RECOVERY_PAYLOAD_LEN,
-                KdfParams::RECOMMENDED,
-            )
-            .unlock(passphrase, ESCROW_LABEL);
-            return Err(CliError::Usage(NOTHING_OPENS.to_owned()));
-        }
-        Response::Refused(why) => return Err(CliError::Usage(why)),
-        other => return Err(CliError::Usage(format!("unexpected answer: {other:?}"))),
-    };
+        Response::Missing => Ok(Keystore::decoy(
+            &itsanas_crypto::SymmetricKey::random()?,
+            username.as_bytes(),
+            itsanas_coord::directory::RECOVERY_PAYLOAD_LEN,
+            KdfParams::RECOMMENDED,
+        )
+        .to_bytes()),
+        Response::Refused(why) => Err(CliError::Usage(why)),
+        other => Err(CliError::Usage(format!("unexpected answer: {other:?}"))),
+    }
+}
 
-    Keystore::from_bytes(&blob)?
+/// The secrets sealed in what [`fetch_container`] gave, for one Argon2id run
+/// whatever is wrong.
+///
+/// # Errors
+///
+/// [`NOTHING_OPENS`] whatever was wrong: name, passphrase or code.
+pub fn open_container(blob: &[u8], passphrase: &str) -> Result<Vec<u8>> {
+    Keystore::from_bytes(blob)?
         .unlock(passphrase, ESCROW_LABEL)
         .map_err(|_| CliError::Usage(NOTHING_OPENS.to_owned()))
 }
@@ -143,7 +139,8 @@ mod tests {
         let real = recovery_container("the passphrase", &[7; 64]).expect("seal");
         let timed = |answer: Response| {
             let started = std::time::Instant::now();
-            let outcome = open_recovery_answer(answer, "alice", "a guess");
+            let outcome =
+                container_in(answer, "alice").and_then(|blob| open_container(&blob, "a guess"));
             (
                 outcome.map_err(|error| error.to_string()),
                 started.elapsed(),

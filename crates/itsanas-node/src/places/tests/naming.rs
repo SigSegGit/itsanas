@@ -71,21 +71,21 @@ fn red_team_a_name_from_a_stranger_or_unfit_to_show_is_refused() {
     };
     let stranger = m.stranger.store.device_id();
     let rows = [
-        m.stranger.seal_name(&named(stranger, "A")).expect("seal"),
+        m.stranger.seal_said(&named(stranger, "A")).expect("seal"),
         // The phone's word under the laptop's id.
-        m.phone.seal_name(&named(laptop, "B")).expect("seal"),
+        m.phone.seal_said(&named(laptop, "B")).expect("seal"),
         m.phone
-            .seal_name(&named(phone, "a\u{202e}b"))
+            .seal_said(&named(phone, "a\u{202e}b"))
             .expect("seal"),
         m.phone
-            .seal_name(&named(phone, &"x".repeat(MAX_NAME + 1)))
+            .seal_said(&named(phone, &"x".repeat(MAX_NAME + 1)))
             .expect("seal"),
         m.phone
-            .seal_name(&named(phone, "two\nlines"))
+            .seal_said(&named(phone, "two\nlines"))
             .expect("seal"),
         // About a machine that is none of the account's.
         m.phone
-            .seal_name(&Named {
+            .seal_said(&Named {
                 device: stranger,
                 ..named(phone, "C")
             })

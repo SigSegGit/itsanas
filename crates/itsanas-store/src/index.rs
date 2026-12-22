@@ -305,12 +305,11 @@ const META_CHAIN_LENGTH: &str = "chain_length";
 /// The ids of the segments sealed again, end to end.
 const META_SEALED_AGAIN: &str = "sealed_again";
 
-/// Seconds since the Unix epoch.
+/// Seconds since the Unix epoch, by this machine's clock.
 ///
 /// A clock before 1970 is a misconfigured machine, not an attack; treating it
 /// as zero keeps garbage collection conservative (nothing looks old enough to
-/// collect) rather than destructive.
-/// Seconds since the epoch, by this machine's clock.
+/// collect) rather than destructive, and a host's refusals recent.
 ///
 /// Exported because callers that must decide "is this record still standing in
 /// for a live copy" need the same clock the records were written with, and
