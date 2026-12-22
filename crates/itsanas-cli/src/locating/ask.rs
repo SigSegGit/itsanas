@@ -28,7 +28,7 @@ pub(crate) fn ask(node: &Node, typed: &str) -> Result<itsanas_crypto::DeviceId> 
             "only another live machine of this account can be asked where it is".to_owned(),
         ));
     }
-    round_now(node);
+    crate::daemon::note_round(node);
     Ok(asked)
 }
 
@@ -50,15 +50,6 @@ pub(crate) fn answer_asked(node: &Node) -> bool {
         return false;
     }
     super::system::ask_aside(true).is_some_and(|place| node.place_read(place, now).unwrap_or(false))
-}
-
-/// Ask a running daemon for a round now, as `itsanas sync-now` does; with
-/// none running, the ask leaves at the next start.
-pub(super) fn round_now(node: &Node) {
-    if let Ok(mut control) = crate::control::Control::read(&node.home) {
-        control.sync_asked = Some(itsanas_discover::now_unix());
-        let _ = control.write(&node.home);
-    }
 }
 
 #[cfg(test)]

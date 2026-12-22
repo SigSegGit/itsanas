@@ -50,6 +50,12 @@ impl Ask {
         Ok(done)
     }
 
+    /// Answer what changes nothing a round looks at ([`Ask::changes`]) on a
+    /// node others use too: the round goes on beside it.
+    pub(crate) fn look(&self, node: &Node) -> Answer {
+        self.answer(node, &mut node.config.clone())
+    }
+
     /// Do it on `node`, a change of configuration going into `config`, which
     /// is not to be kept when this is refused.
     pub(super) fn answer(&self, node: &Node, config: &mut Config) -> Answer {

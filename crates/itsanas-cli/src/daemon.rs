@@ -236,6 +236,14 @@ pub(crate) fn note_written(node: &Node) {
     local(node).written.store(true, Ordering::SeqCst);
 }
 
+/// Something said to the account's other machines should reach them now (a
+/// name, an ask of where one is): the loop does a round at once, and with none
+/// running, the next start does. Never through the control file: this process
+/// would write back the whole of it, over a pause written meanwhile.
+pub(crate) fn note_round(node: &Node) {
+    local(node).round_asked.store(true, Ordering::SeqCst);
+}
+
 /// Someone changed something from outside the loop -- the Settings page, a
 /// command -- which its next turn looks at, however much a look costs
 /// ([`pace`]).
@@ -676,7 +684,8 @@ fn steer(node: &Node, steering: &mut Steering) {
     if local(node).written.swap(false, Ordering::SeqCst) {
         steering.changed_here(Instant::now());
     }
-    if crate::locating::ask::answer_asked(node) {
+    let round_asked = local(node).round_asked.swap(false, Ordering::SeqCst);
+    if crate::locating::ask::answer_asked(node) || round_asked {
         steering.round_soon();
     }
 }
@@ -795,6 +804,34 @@ mod tests {
             Next::Round,
             "the phone's new files waited for the next two-hour round"
         );
+    }
+
+    /// A machine named from the page while the daemon runs goes out in a round
+    /// at once, and the control file is left to the person: written back by the
+    /// daemon, it lost a pause clicked meanwhile. Sabotage: ask for the round
+    /// in the control file.
+    #[test]
+    fn red_team_a_name_goes_out_at_once_and_leaves_the_control_file_alone() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (node, _) =
+            Node::create(&dir.path().join("me"), "a passphrase here", "camille").expect("node");
+        let base = Duration::from_secs(3600);
+        let mut steering = start_steering(&node);
+        let mut next = || {
+            steer(&node, &mut steering);
+            let now = Instant::now();
+            let last = now.checked_sub(Duration::from_secs(1)).unwrap_or(now);
+            steering.next(now, Some(last), base)
+        };
+        assert_eq!(next(), Next::Wait);
+        let me = node.store.device_id().to_string();
+        crate::locating::name(&node, &me, "PC").expect("name");
+        assert!(
+            !node.home.join(control::CONTROL).exists(),
+            "the daemon wrote the person's control file"
+        );
+        assert_eq!(next(), Next::Round, "the name waits for the interval");
+        assert_eq!(next(), Next::Wait, "asked once, done twice");
     }
 
     /// The banner says a portable copy is one, on stdout with the rest.

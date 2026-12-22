@@ -42,6 +42,24 @@ pub(super) fn alone<T>(
     }
 }
 
+/// Open the node, run `body` on it alone, and give it back. `turn` is held
+/// throughout: a second call that found the node open would lose it when the
+/// first gave it back, and be told no account is open.
+pub(super) fn with<T>(
+    nodes: &dyn Nodes,
+    turn: &Mutex<()>,
+    body: impl FnOnce(&mut Node) -> Result<T, Failure>,
+) -> Result<T, Failure> {
+    let _turn = turn.lock().unwrap_or_else(PoisonError::into_inner);
+    nodes.open()?;
+    // A change to the node needs it alone. The service's next look starts the
+    // loop again, on the new values.
+    crate::host_run::stop_current();
+    let outcome = alone(nodes.slot(), crate::account::ALONE_PATIENCE, body);
+    nodes.release();
+    outcome
+}
+
 /// The node behind the page.
 pub trait Nodes: Send + Sync {
     /// The slot the node is taken from.
@@ -77,6 +95,18 @@ impl Nodes for Held {
         } else {
             Err(Failure::Closed)
         }
+    }
+
+    /// A look is answered beside the hosting loop and the round, as a daemon's
+    /// desk does: only a change waits to have the node alone.
+    fn ask(&self, what: &crate::desk::Ask) -> Option<crate::failure::Answer> {
+        if what.changes() {
+            return None;
+        }
+        let held = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let node = held.clone();
+        drop(held);
+        Some(node.map_or(Err(Failure::Closed), |node| what.look(&node)))
     }
 }
 
@@ -225,6 +255,100 @@ mod tests {
             Some(7),
             "the change did not wait for the round"
         );
+    }
+
+    /// On a phone a look is answered while a round holds the node, and a change
+    /// is not taken for one. Sabotage: `Held` without an `ask` of its own.
+    #[test]
+    fn red_team_a_phone_answers_a_look_while_a_round_holds_the_node() {
+        use crate::desk::Ask;
+        let (_dir, slot) = held();
+        let slot: &'static Slot = Box::leak(Box::new(slot));
+        let _round = slot.lock().unwrap().clone();
+        let page = Held(slot);
+        for look in [
+            "places",
+            "holdings",
+            "duplicates",
+            "copies",
+            "peers",
+            "trash",
+            "rules",
+            "trash.asks",
+        ] {
+            let answer = page.ask(&Ask::new(look, &[]));
+            assert!(matches!(answer, Some(Ok(_))), "{look} waits for the round");
+        }
+        for change in ["keep", "withdraw", "places.save", "trash.purge"] {
+            assert!(
+                page.ask(&Ask::new(change, &[])).is_none(),
+                "{change} was done beside the round"
+            );
+        }
+        *slot.lock().unwrap() = None;
+        assert!(matches!(
+            page.ask(&Ask::new("places", &[])),
+            Some(Err(Failure::Closed))
+        ));
+    }
+
+    /// Two calls at once on a computer with no daemon, as the trash section
+    /// makes them: the first closing the node does not close it on the second.
+    /// Sabotage: `with_node` without its turn.
+    #[test]
+    fn red_team_two_calls_at_once_each_have_the_node() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let home = dir.path().join("me");
+        drop(Node::create(&home, "a passphrase", "camille").expect("node"));
+        let (failed, turn) = (Mutex::new(Vec::new()), Mutex::new(()));
+        let nodes = Opened::new(
+            home,
+            Box::new(|| Box::new(Kept)),
+            Box::new(|| Err(crate::error::CliError::Usage("nobody to ask".to_owned()))),
+        );
+        std::thread::scope(|scope| {
+            for _ in 0..4 {
+                scope.spawn(|| {
+                    for _ in 0..3 {
+                        if let Err(why) = with(&nodes, &turn, |_| Ok(())) {
+                            failed.lock().unwrap().push(why.message());
+                        }
+                    }
+                });
+            }
+        });
+        let failed = failed.into_inner().unwrap();
+        assert!(failed.is_empty(), "refused: {failed:?}");
+    }
+
+    /// A service that is not installed and keeps the passphrase.
+    struct Kept;
+
+    impl crate::setup::ServiceControl for Kept {
+        fn passphrase_file(&self) -> PathBuf {
+            PathBuf::new()
+        }
+        fn stored_passphrase(&self) -> Option<crate::setup::Secret> {
+            Some(crate::setup::Secret::new("a passphrase".to_owned()))
+        }
+        fn installed(&self) -> bool {
+            false
+        }
+        fn install(&self, _: bool) -> crate::error::Result<String> {
+            Ok(String::new())
+        }
+        fn start(&self) -> crate::error::Result<()> {
+            Ok(())
+        }
+        fn stop(&self) -> crate::error::Result<()> {
+            Ok(())
+        }
+        fn set_autostart(&self, _: bool) -> crate::error::Result<()> {
+            Ok(())
+        }
+        fn log_hint(&self) -> String {
+            String::new()
+        }
     }
 
     /// A round that keeps the node past the wait is named, not taken for a
