@@ -130,11 +130,10 @@ class ShareTest {
         val out = java.io.File(E2e.context.cacheDir, "e2e-note-back.txt")
         Native.get(note!!, out.absolutePath)
         assertEquals("the note does not hold the words shared", link, out.readText())
-        assertEquals(
-            "the words shared stayed in clear in the cache",
-            0,
-            java.io.File(E2e.context.cacheDir, "shared-text").listFiles().orEmpty().size,
-        )
+        // The note is listed a moment before its clear copy goes: wait for that.
+        val clear = java.io.File(E2e.context.cacheDir, "shared-text")
+        runCatching { compose.waitUntil(15_000) { clear.listFiles().orEmpty().isEmpty() } }
+        assertEquals("the words shared stayed in clear in the cache", 0, clear.listFiles().orEmpty().size)
     }
 
     /**

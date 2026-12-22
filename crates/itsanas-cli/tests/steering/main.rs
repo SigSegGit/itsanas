@@ -54,6 +54,8 @@ fn itsanas(home: &Path) -> Command {
         .arg("--home")
         .arg(home)
         .env("ITSANAS_PASSPHRASE", PASSPHRASE)
+        // A busy CI disk made a daemon refuse to host, as it should.
+        .env("ITSANAS_NO_STRAIN", "1")
         .env_remove("ITSANAS_INSTANCE")
         .stdin(Stdio::null());
     command
