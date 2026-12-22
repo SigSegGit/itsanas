@@ -18,8 +18,8 @@ mod deletes;
 mod round;
 
 pub use account_files::{
-    PLEDGES_FRESH_FOR, bring_back, fetch, get_file, list_all, list_at, put_file,
-    refresh_old_pledges, rename, versions_of, write_file,
+    PLEDGES_FRESH_FOR, bring_back, get_file, list_all, list_at, put_file, refresh_old_pledges,
+    rename, versions_of, write_file,
 };
 pub use alerts::alert_due;
 pub use deletes::{
@@ -46,6 +46,32 @@ pub fn passphrase_rule() -> String {
         "max": itsanas_node::node::MAX_PASSPHRASE_CHARS,
     })
     .to_string()
+}
+
+/// Do something with the node open in `slot`.
+///
+/// The lock is held only to take a handle, never for the call: a sync round
+/// lasts minutes, and every other call (the files list, a delete, the
+/// status) waited behind it, so the app froze while it ran (field report
+/// 2026-12-06). Rounds wait for each other in [`one_round`] instead.
+pub fn with_node<T>(
+    slot: &Mutex<Option<Arc<Node>>>,
+    body: impl FnOnce(&Node) -> Result<T, Failure>,
+) -> Result<T, Failure> {
+    let node = crate::account::lock(slot)?.clone().ok_or(Failure::Closed)?;
+    body(&node)
+}
+
+/// One sync round or folder batch at a time: the background and the screen can
+/// both ask for one, and two at once would fetch and write the same things.
+static ROUND: Mutex<()> = Mutex::new(());
+
+/// Run `body` once no other round runs.
+pub fn one_round<T>(body: impl FnOnce() -> Result<T, Failure>) -> Result<T, Failure> {
+    let _turn = ROUND
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    body()
 }
 
 /// The coordinator a phone's nodes belong to: the official one, unless a test

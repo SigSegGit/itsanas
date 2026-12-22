@@ -4,7 +4,7 @@ use std::path::Path;
 
 use itsanas_store::{LocalState, Store, deletion, freed, trash};
 
-use crate::{Folder, FolderError, Result, scan};
+use crate::{Folder, FolderError, Result, disk::Seen, scan};
 
 impl Folder {
     /// Free `path` on this machine: its plain copy leaves this folder, the account
@@ -22,9 +22,10 @@ impl Folder {
     pub fn free(&self, store: &Store, path: &str) -> Result<()> {
         let real = scan::to_filesystem(&self.root, path)?;
         let ledger = store.local_state(path)?.map(|state| state.content_hash);
-        let disk = Self::hash_on_disk(&real, None, true)?;
+        let (seen, disk) = Self::hash_on_disk(&real, None, true)?.unzip();
         let held = store.stat(path)?.map(|entry| entry.content_hash);
-        if disk.is_none() || disk != held || disk != ledger {
+        // Looked at again: reading a film takes long enough to save it.
+        if disk.is_none() || disk != held || disk != ledger || Seen::at(&real)? != seen {
             return Err(FolderError::NotSynced(path.to_owned()));
         }
         freed::add(store.root(), path).map_err(|error| FolderError::io(real.clone(), error))?;
@@ -65,6 +66,36 @@ impl Folder {
         Ok(())
     }
 
+    /// A path freed on this machine: true when this pass has nothing more to do
+    /// with it. A ledger entry left says its plain copy is still to go: it was
+    /// deleted here only, from the page or a command, which do not touch this
+    /// folder ([`trash::delete`]). Changed since, or with no entry, a person
+    /// put it back by hand: it is a file here again, and syncs.
+    pub(crate) fn freed_here(&self, store: &Store, path: &str, deep: bool) -> Result<bool> {
+        let real = scan::to_filesystem(&self.root, path)?;
+        let ledger = store.local_state(path)?;
+        let disk = Self::hash_on_disk(&real, ledger.as_ref(), deep)?;
+        if let Some((_, disk)) = disk
+            && ledger.is_none_or(|state| state.content_hash != disk)
+        {
+            freed::take_out(store.root(), path)
+                .map_err(|error| FolderError::io(real.clone(), error))?;
+            return Ok(false);
+        }
+        if let Some((seen, _)) = disk
+            && !self.delete_from_disk(&real, Some(seen))?
+        {
+            // Written to just now: the next pass looks again.
+            return Ok(true);
+        }
+        // Even when the copy was gone already: kept here again later, an entry
+        // left behind would read its absence as a delete.
+        if ledger.is_some() {
+            store.clear_local_state(path)?;
+        }
+        Ok(true)
+    }
+
     /// A path in the account's trash: true when this pass has nothing more to
     /// do with it. Gone from disk, it stays gone. On disk as the ledger last
     /// saw it, the trash was emptied of it elsewhere: the plain copy goes, and
@@ -73,12 +104,13 @@ impl Folder {
     pub(crate) fn trashed_in_account(&self, store: &Store, path: &str, deep: bool) -> Result<bool> {
         let real = scan::to_filesystem(&self.root, path)?;
         let ledger = store.local_state(path)?;
-        let Some(disk) = Self::hash_on_disk(&real, ledger.as_ref(), deep)? else {
+        let Some((seen, disk)) = Self::hash_on_disk(&real, ledger.as_ref(), deep)? else {
             return Ok(true);
         };
         if ledger.is_some_and(|state| state.content_hash == disk) {
-            self.delete_from_disk(&real)?;
-            store.clear_local_state(path)?;
+            if self.delete_from_disk(&real, Some(seen))? {
+                store.clear_local_state(path)?;
+            }
             return Ok(true);
         }
         deletion::restore_shared_known(store, path)?;
@@ -86,17 +118,21 @@ impl Folder {
         Ok(false)
     }
 
-    /// A file the person deleted from disk, by this machine's rules
+    /// A file the person deleted from disk, by this machine's `rules`
     /// ([`deletion::rules_known_here`]): into the account's trash, waiting here
     /// for a confirmation, gone from this machine only, or out of the store at
     /// once.
-    pub(crate) fn trash_or_remove(store: &Store, path: &str, real: &Path) -> Result<()> {
-        let rules = deletion::rules_known_here(store)?;
+    pub(crate) fn trash_or_remove(
+        store: &Store,
+        path: &str,
+        real: &Path,
+        rules: &deletion::Rules,
+    ) -> Result<()> {
         let now = itsanas_store::now_unix();
         let off = trash::days(store.root()) == 0;
         match rules.mode {
             deletion::Mode::Direct if rules.ask_auth && !off => {
-                trash::put(store.root(), path, now, trash::MAX_DAYS)
+                trash::put(store, path, now, trash::MAX_DAYS)
                     .map_err(|error| FolderError::io(real.to_owned(), error))
             }
             _ if off || rules.mode == deletion::Mode::Direct => {

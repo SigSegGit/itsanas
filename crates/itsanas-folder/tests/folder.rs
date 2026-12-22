@@ -223,6 +223,16 @@ fn red_team_a_freed_file_is_never_trashed_nor_deleted_and_comes_back() {
         "a freed file came back older than the account's version"
     );
     assert!(node.store.tombstone("big.mov").unwrap().is_none());
+
+    // Kept again before any pass looked: its absence is no delete either.
+    node.folder.free(&node.store, "big.mov").unwrap();
+    assert!(Folder::keep_here(&node.store, "big.mov").unwrap());
+    node.folder.reconcile(&node.store, false).unwrap();
+    assert_eq!(
+        read_disk(&root, "big.mov").as_deref(),
+        Some(&b"version two"[..]),
+        "a file freed and kept at once was deleted from the account"
+    );
 }
 
 /// Sabotage: free without comparing the disk with the account's version.
@@ -821,4 +831,68 @@ fn red_team_a_case_only_pair_from_another_machine_is_not_rewritten_by_one_that_j
         "the spelling this disk cannot hold was not reported: {:?}",
         report.failed
     );
+}
+
+/// "This machine only", from the page or a command: the plain copy leaves the
+/// folder at the next pass, and the account keeps the file. The pass used to
+/// read the copy as one put back by hand, and undid the delete, or sent the
+/// file out again as new. Put back by hand afterwards, it is a file here
+/// again. Sabotage: clear the ledger in `delete_chosen`, or drop the
+/// comparison with it in `freed_here`.
+#[test]
+fn red_team_a_delete_here_only_from_the_page_leaves_the_folder() {
+    use itsanas_store::{Vault, deletion, freed, trash};
+    let node = node(0x61);
+    let root = node.folder.root();
+    let vault = Vault::open(root.with_file_name("vault")).unwrap();
+    let rules = deletion::Rules {
+        mode: deletion::Mode::Local,
+        ..deletion::Rules::default()
+    };
+    deletion::set_rules_known(&node.store, Some(&rules)).unwrap();
+    for name in ["gone.txt", "edited.txt", "by-hand.txt"] {
+        write_disk(root, name, b"here");
+    }
+    node.folder.reconcile(&node.store, false).unwrap();
+
+    let named = ["gone.txt", "edited.txt", "by-hand.txt"].map(str::to_owned);
+    let became = trash::delete_many(&node.store, &vault, &named, 1_000).unwrap();
+    assert_eq!(became, vec![trash::Deleted::HereOnly; 3]);
+    write_disk(root, "edited.txt", b"edited before the pass");
+    std::fs::remove_file(root.join("by-hand.txt")).unwrap();
+    let report = node.folder.reconcile(&node.store, false).unwrap();
+
+    assert_eq!(read_disk(root, "gone.txt"), None, "the delete was undone");
+    assert_eq!(report.imported, vec!["edited.txt"], "{report:?}");
+    let left = freed::list(node.store.root());
+    assert_eq!(left.len(), 2, "{left:?}");
+    assert!(node.store.tombstone("gone.txt").unwrap().is_none());
+
+    // Kept here again: its absence is no delete, for either of them.
+    for name in ["gone.txt", "by-hand.txt"] {
+        Folder::keep_here(&node.store, name).unwrap();
+    }
+    let report = node.folder.reconcile(&node.store, false).unwrap();
+    assert!(report.removed_from_store.is_empty(), "{report:?}");
+    assert_eq!(read_disk(root, "gone.txt").as_deref(), Some(&b"here"[..]));
+}
+
+/// Files the account has under a name a scan leaves out are not on the list
+/// of what is on disk, and they are there: counted as gone, they held every
+/// delete of the folder until somebody confirmed it. Sabotage: drop the
+/// `is_ignored` filter in `deletions_are_too_many`.
+#[test]
+fn names_a_scan_leaves_out_do_not_read_as_files_gone() {
+    let node = node(0x62);
+    for name in ["1", "2", "3", "4", "5", "6"] {
+        let path = format!("down/{name}.partial");
+        node.store.write_file(&path, b"kept before").unwrap();
+    }
+    node.store.write_file("gone.txt", b"x").unwrap();
+    node.folder.reconcile(&node.store, false).unwrap();
+    std::fs::remove_file(node.folder.root().join("gone.txt")).unwrap();
+
+    let report = node.folder.reconcile(&node.store, false).unwrap();
+    assert_eq!(report.held_deletions, 0, "{report:?}");
+    assert_eq!(report.removed_from_store, vec!["gone.txt"]);
 }

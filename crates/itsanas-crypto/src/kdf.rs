@@ -67,6 +67,9 @@ pub const CTX_USER_CHUNKING: &str = "itsanas v1 user content-defined chunking ke
 /// Its own key, so that a position opens under nothing a file, a log segment
 /// or a beacon is sealed with, and the other way round.
 pub const CTX_USER_PLACES: &str = "itsanas v1 user machine places key";
+/// Key that proves a line of a machine's trash record was written by this
+/// account's own program, and not by another one that can write the file.
+pub const CTX_USER_TRASH: &str = "itsanas v1 user trash record key";
 /// Wrapping key for the passphrase-protected keystore and its escrow copy.
 pub const CTX_KEYSTORE_WRAP: &str = "itsanas v1 keystore wrapping key";
 /// Prehash context for domain-separated signatures.
@@ -85,6 +88,7 @@ pub const ALL_CONTEXTS: &[&str] = &[
     CTX_USER_LAN_TAG,
     CTX_USER_CHUNKING,
     CTX_USER_PLACES,
+    CTX_USER_TRASH,
     CTX_KEYSTORE_WRAP,
     CTX_SIGNED_MESSAGE,
 ];

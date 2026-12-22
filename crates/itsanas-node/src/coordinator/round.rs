@@ -1,13 +1,13 @@
 //! One contact per round -- publish, read, or both, on one connection --
 //! and asking whether anybody outside can reach this machine.
 
-use itsanas_coord::claim::{ClaimedPresence, Presence, SignedPresence};
+use itsanas_coord::claim::{ClaimedPresence, SignedPresence};
 use itsanas_coord::protocol::{Request, Response};
 use itsanas_crypto::{DeviceId, DeviceKeys, UserId};
 
 use super::lookup::{located, remember_pledges};
-use super::publishing::presence_time;
-use super::{devices_as, dial, dial_as, note_heads, published_address, reachable_first};
+use super::publishing::announce_on;
+use super::{devices_as, dial, dial_as, note_heads, reachable_first};
 use crate::contact::Due;
 use crate::node::Node;
 use crate::{NodeError, NodeError as CliError, Result};
@@ -92,20 +92,7 @@ pub fn contact(node: &Node, listen: &str, now: u64, due: &Due) -> Result<Contact
     let mut contacted = Contacted::default();
 
     if due.publish {
-        let address = published_address(&node.config, listen, client.local_addr());
-        let presence = Presence {
-            device: node.store.device_id(),
-            address: address.clone(),
-            at_unix: presence_time(node, now),
-            head: node.store.chain_length().unwrap_or(0),
-        }
-        .sign(&node.device);
-        match client.ask(&Request::Announce(Box::new(presence)))? {
-            Response::Done => {}
-            Response::Refused(why) => return Err(CliError::Usage(why)),
-            other => return Err(CliError::Usage(format!("unexpected answer: {other:?}"))),
-        }
-        contacted.published = Some(address);
+        contacted.published = Some(announce_on(&mut client, node, listen, now)?);
         // What this machine says of itself, on the same connection: a
         // coordinator that refuses it costs this round nothing else.
         let _ = super::declare(&mut client, &node.config);

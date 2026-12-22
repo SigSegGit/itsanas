@@ -375,19 +375,54 @@ struct Words {
     action: TrashAction,
 }
 
+/// Whether the trash's words, as a job carries them, delete for good or change
+/// what a delete does (`jobs::needs_the_person`). Words that are no
+/// command do nothing.
+pub(crate) fn words_need_the_person(said: &str) -> bool {
+    use clap::Parser as _;
+    Words::try_parse_from(std::iter::once("trash").chain(said.split('\t'))).is_ok_and(|words| {
+        !matches!(
+            words.action,
+            TrashAction::List
+                | TrashAction::Rules
+                | TrashAction::Restore { .. }
+                | TrashAction::Traces { keep: None }
+        )
+    })
+}
+
+/// The words of one command as jobs of at most `room` bytes each, done one
+/// after the other: a daemon still running the version before cuts a longer one
+/// at the size it reads, deletes the files that fit and says it is done. Only a
+/// list of files is ever that long, and each part is a command by itself.
+fn in_parts(words: &[String], room: usize) -> Vec<String> {
+    let whole = words.join("\t");
+    let ["delete", "--", paths @ ..] = &*words.iter().map(String::as_str).collect::<Vec<_>>()
+    else {
+        return vec![whole];
+    };
+    let mut parts: Vec<String> = Vec::new();
+    for path in paths {
+        match parts.last_mut() {
+            Some(part) if part.len() + 1 + path.len() <= room => {
+                part.push('\t');
+                part.push_str(path);
+            }
+            _ => parts.push(format!("delete\t--\t{path}")),
+        }
+    }
+    if parts.is_empty() {
+        parts.push(whole);
+    }
+    parts
+}
+
 /// `itsanas trash` handed to a running daemon that holds the store
 /// (`jobs.rs`); what it printed.
-fn handed(home: &std::path::Path, action: &TrashAction) -> Result<String, Failure> {
+fn handed(home: &std::path::Path, said: &str) -> Result<String, Failure> {
     let output = home.join(crate::jobs::JOB_OUTPUT);
-    // Tabs between words: a name in the account holds none (the folder
-    // refuses them), and the job's name is one line.
-    crate::ask_daemon(
-        home,
-        crate::jobs::Kind::Trash,
-        &output,
-        Some(&words(action).join("\t")),
-    )
-    .map_err(|error| usage(error.to_string()))?;
+    crate::ask_daemon(home, crate::jobs::Kind::Trash, &output, Some(said))
+        .map_err(|error| usage(error.to_string()))?;
     let text = crate::taken_output(&output).map_err(|error| usage(error.to_string()))?;
     Ok(String::from_utf8_lossy(&text).into_owned())
 }
@@ -423,17 +458,27 @@ fn changed(node: &Node, all: bool, change: impl FnOnce(&mut Rules)) -> Result<St
 
 /// `itsanas trash ...`. The terminal opened the node with the passphrase, so
 /// who is there is already proved; a running daemon that holds the store
-/// does it instead (2026-11-17), having been opened with it.
+/// does it instead (2026-11-17), unless the passphrase is sealed and this
+/// deletes for good or changes a rule (`jobs::needs_the_person`).
 ///
 /// # Errors
 ///
 /// When the node cannot be opened, or a value is not understood.
 pub fn command(home: &std::path::Path, action: TrashAction) -> Result<(), Failure> {
-    if crate::daemon_holds(home) {
-        print!("{}", handed(home, &action)?);
+    // Tabs between words: a name in the account holds none (the folder
+    // refuses them), and the job's name is one line.
+    let words = words(&action);
+    let said = words.join("\t");
+    let alone = crate::jobs::needs_the_person(home, crate::jobs::Kind::Trash, Some(&said));
+    if !alone && crate::daemon_holds(home) {
+        for said in in_parts(&words, crate::jobs::OLD_NAME_BYTES) {
+            print!("{}", handed(home, &said)?);
+        }
         return Ok(());
     }
-    if let TrashAction::Days { days: 0 } = action {
+    if let TrashAction::Days { days: 0 } = action
+        && !alone
+    {
         print!("{}", trash_off(home)?);
         return Ok(());
     }
@@ -498,6 +543,75 @@ fn run_on(node: &Node, action: TrashAction) -> Result<String, Failure> {
 
 #[cfg(test)]
 mod tests {
+    /// With the passphrase sealed, a line another program wrote in the trash
+    /// record deletes nothing: it waits for the person. What this program put
+    /// there still goes when it is due, and so does an older version's line
+    /// where nothing is sealed. Sabotage: `due` without the proof; the lines
+    /// proved on a sealed machine too.
+    #[test]
+    fn red_team_a_sealed_account_purges_no_line_another_program_wrote() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let home = dir.path().join("me");
+        let (node, _) = itsanas_node::Node::create(&home, "a passphrase", "camille").expect("node");
+        for path in ["mine.txt", "kept.txt", "changed.txt"] {
+            node.store.write_file(path, b"bytes").expect("write");
+        }
+        node.store.flush_segment().expect("flush");
+        let there = |path: &str| node.store.stat(path).expect("stat").is_some();
+        let record = node.store.root().join("trash");
+        let seal = home.join("passphrase.sealed");
+        std::fs::write(&seal, "sealed").expect("seal");
+
+        itsanas_store::trash::put(&node.store, "mine.txt", 0, 1).expect("put");
+        let mine = std::fs::read_to_string(&record).expect("record");
+        let proof = mine.trim_end().rsplit('\t').next().expect("proof");
+        let forged = format!("{mine}0\tkept.txt\n0\tchanged.txt\t{proof}\n");
+        std::fs::write(&record, forged).expect("forge");
+        let hidden = crate::phone::purged_trash(&node).expect("purge");
+        assert!(!there("mine.txt"), "what this program put never leaves");
+        assert!(
+            there("kept.txt") && there("changed.txt"),
+            "a line anybody can write deleted a file everywhere"
+        );
+        let rows = crate::phone::trash_rows(&node, &hidden).expect("rows");
+        let rows = rows["trashed"].as_array().expect("rows");
+        assert_eq!(rows.len(), 2);
+        assert!(rows.iter().all(|row| row["kind"] == "waiting"), "{rows:?}");
+        crate::phone::trash_restore_in(&node, "changed.txt").expect("restore");
+
+        // The same record where nothing was ever sealed: an older version's.
+        let (other, _) =
+            itsanas_node::Node::create(&dir.path().join("other"), "a passphrase", "camille")
+                .expect("node");
+        other.store.write_file("old.txt", b"old").expect("write");
+        std::fs::write(other.store.root().join("trash"), "0\told.txt\n").expect("record");
+        crate::phone::purged_trash(&other).expect("purge");
+        assert!(
+            other.store.stat("old.txt").expect("stat").is_none(),
+            "what an older version put in the trash never leaves"
+        );
+    }
+
+    /// A long list goes in jobs an older daemon reads whole, every file named
+    /// once and in order; anything else goes as it is. Sabotage: one job.
+    #[test]
+    fn red_team_a_long_list_is_handed_in_parts_an_older_daemon_reads() {
+        let paths: Vec<String> = (0..2_000).map(|n| format!("photos/{n:06}.jpg")).collect();
+        let delete = super::TrashAction::Delete {
+            paths: paths.clone(),
+        };
+        let parts = super::in_parts(&super::words(&delete), crate::jobs::OLD_NAME_BYTES);
+        let mut named = Vec::new();
+        for part in &parts {
+            assert!(part.len() <= crate::jobs::OLD_NAME_BYTES, "cut by the old");
+            let files = part.strip_prefix("delete\t--\t").expect("a command");
+            named.extend(files.split('\t').map(str::to_owned));
+        }
+        assert_eq!(named, paths);
+        let empty = super::words(&super::TrashAction::Empty);
+        assert_eq!(super::in_parts(&empty, 1), ["empty"]);
+    }
+
     /// Emptying many files out of the trash seals one segment, not two per
     /// file: a few hundred would push this device's chain past what a listing
     /// walks. Sabotage: `trash_delete_many` calling `trash_delete` per path.

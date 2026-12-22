@@ -1,0 +1,109 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-store",
+    "-p",
+    "itsanas-sync",
+    "-p",
+    "itsanas-net",
+    "-p",
+    "itsanas-node",
+    "-p",
+    "itsanas-folder",
+    "-p",
+    "itsanas-drive",
+    "--no-fail-fast",
+    "--all-features",
+    "--",
+    "a_file_saved_while_a_round_fetches",
+    "a_file_freed_here_does_not_have",
+    "edits_past_the_first_page_of_a_log_are_drained",
+    "a_strangers_chain_is_not_read",
+    "the_logs_are_walked_again",
+    "a_rename_over_a_file_never_logs",
+    "a_release_under_way",
+    "an_older_version_run_in_between",
+    "a_round_of_a_limited_machine",
+    "a_folder_named_like_a_scratch",
+    "an_editors_scratch_files"
+  ],
+  "defences": {
+    "adopt: decided on what is no longer here": {
+      "file": "crates/itsanas-store/src/store/write.rs",
+      "live": "            if self.version_at(path)? != **seen {",
+      "dead": "            if false && self.version_at(path)? != **seen {"
+    },
+    "adopt: a delete decided on what is no longer here": {
+      "file": "crates/itsanas-store/src/store/write.rs",
+      "live": "        if self.version_at(path)? != *seen {",
+      "dead": "        if false && self.version_at(path)? != *seen {"
+    },
+    "replay: a file left out keeps the markers back": {
+      "file": "crates/itsanas-net/src/session/pulling.rs",
+      "live": "    if report.deferred == 0 {",
+      "dead": "    if report.deferred == 0 && report.left_out == 0 {"
+    },
+    "replay: a file wanted again is not looked for": {
+      "file": "crates/itsanas-store/src/store/peers.rs",
+      "live": "self.index.applied_without()? != Some(found.left);",
+      "dead": "self.index.applied_without()?.is_none();"
+    },
+    "replay: a stranger's chain is read": {
+      "file": "crates/itsanas-store/src/store/peers.rs",
+      "live": "                found.unrostered += 1;\n",
+      "dead": "                found.unrostered += 1;\n                chains.push(device);\n"
+    },
+    "replay: a limited machine replays every round": {
+      "file": "crates/itsanas-node/src/keeping.rs",
+      "live": "chosen.to_fetch.is_empty() && store.is_applied(",
+      "dead": "false && store.is_applied("
+    },
+    "replay: what the limit left out is not said": {
+      "file": "crates/itsanas-node/src/keeping.rs",
+      "live": "            left_out: chosen.too_large + chosen.not_room + chosen.filtered,\n",
+      "dead": ""
+    },
+    "walk: none is kept": {
+      "file": "crates/itsanas-store/src/catalogue/walk.rs",
+      "live": "        *kept = Some((logs, Arc::clone(&walk)));",
+      "dead": "        let _ = logs;"
+    },
+    "walk: the kept one whatever the logs are": {
+      "file": "crates/itsanas-store/src/catalogue/walk.rs",
+      "live": "        && *of == logs\n",
+      "dead": "        && (*of == logs || true)\n"
+    },
+    "rename: the replaced name is deleted first": {
+      "file": "crates/itsanas-store/src/catalogue.rs",
+      "live": "            store.place(new, entry, false, seen)?;\n",
+      "dead": "            store.remove_file(new)?;\n            store.place(new, entry, false, seen)?;\n"
+    },
+    "rename: the replaced content still shows": {
+      "file": "crates/itsanas-store/src/store/write.rs",
+      "live": "        if !held && self.index.get_file(path)?.is_some() {",
+      "dead": "        if false && self.index.get_file(path)?.is_some() {"
+    },
+    "release: counted before it is written": {
+      "file": "crates/itsanas-store/src/store/write.rs",
+      "live": "        let dropped = self.index.release_file(path)?;\n        // After the release, not before: a replay that read this count in\n        // between saw the file still here, and would mark it as applied.\n        self.releases.fetch_add(1, Ordering::Release);\n",
+      "dead": "        self.releases.fetch_add(1, Ordering::Release);\n        let dropped = self.index.release_file(path)?;\n"
+    },
+    "markers: an older version's releases are forgotten": {
+      "file": "crates/itsanas-store/src/index/upgrade.rs",
+      "live": "            txn.open_table(APPLIED)?.retain(|_, _| false)?;\n            txn.commit()?;\n        } else {",
+      "dead": "            txn.commit()?;\n        } else {"
+    },
+    "scan: a folder is held to the rules of a file": {
+      "file": "crates/itsanas-folder/src/scan.rs",
+      "live": "    if folders.split('/').any(is_never_synced) ||",
+      "dead": "    if folders.split('/').any(|one| !one.is_empty() && is_ignored(one)) ||"
+    },
+    "drive: a folder is held to the rules of a file": {
+      "file": "crates/itsanas-drive/src/writes.rs",
+      "live": "            if may_keep(path) || target.is_folder(path) {",
+      "dead": "            if may_keep(path) {"
+    }
+  }
+}

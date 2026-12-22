@@ -130,5 +130,36 @@ class ShareTest {
         val out = java.io.File(E2e.context.cacheDir, "e2e-note-back.txt")
         Native.get(note!!, out.absolutePath)
         assertEquals("the note does not hold the words shared", link, out.readText())
+        // The note is listed a moment before its clear copy goes: wait for that.
+        val clear = java.io.File(E2e.context.cacheDir, "shared-text")
+        runCatching { compose.waitUntil(15_000) { clear.listFiles().orEmpty().isEmpty() } }
+        assertEquals("the words shared stayed in clear in the cache", 0, clear.listFiles().orEmpty().size)
+    }
+
+    /**
+     * The files screen is drawn anew on the way back from Settings, and what was
+     * shared went in again: a file deleted since came back. Sabotage: hand the
+     * screen the whole share each time.
+     */
+    @Test
+    fun red_team_what_was_shared_goes_in_once_whatever_screen_follows() {
+        Flows.createAccount(compose, Flows.freshName())
+        val share = Intent(E2e.context, MainActivity::class.java)
+            .setAction(Intent.ACTION_SEND)
+            .setType("text/plain")
+            .putExtra(Intent.EXTRA_TEXT, "shared once")
+        E2e.reopenWith(share)
+        compose.waitUntil(90_000) { Native.list().contains("Note ") }
+        val note = Regex("Note [0-9 -]+\\.txt").find(Native.list())!!.value
+        Native.trashPutMany(org.json.JSONArray(listOf(note)).toString())
+        Flows.waitTag(compose, "files-settings", "the files screen is not there")
+        Flows.openSettings(compose)
+        androidx.test.espresso.Espresso.pressBack()
+        Flows.waitTag(compose, "files-add", "Back did not leave Settings", 60)
+        E2e.pause(5_000)
+        E2e.recreate()
+        Flows.waitTag(compose, "files-add", "the screen made again did not reach the files", 60)
+        E2e.pause(5_000)
+        assertTrue("the shared words, deleted, went in again: ${Native.list()}", !Native.list().contains("Note "))
     }
 }

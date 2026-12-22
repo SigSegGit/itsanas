@@ -10,8 +10,8 @@
   "defences": {
     "heads: the listing ignores what devices signed": {
       "file": "crates/itsanas-store/src/catalogue.rs",
-      "live": "        complete: complete && behind.is_empty(),\n",
-      "dead": "        complete,\n"
+      "live": "        complete: walk.complete && behind.is_empty(),\n",
+      "dead": "        complete: walk.complete,\n"
     },
     "heads: what siblings signed is not kept": {
       "file": "crates/itsanas-node/src/coordinator/lookup.rs",

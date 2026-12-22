@@ -22,14 +22,9 @@
 //!
 //! So this walks the vault instead. It is read-only, it cannot be stale, and
 //! there is no repair path to write because there is nothing to repair. The
-//! cost is decoding the segment chain on each call, which is CPU and no
-//! network.
-//!
-//! **That cost is O(history) and will need attention.** It is the same walk
-//! `session::pull` already does on every content round and the same one
-//! `drain_vault` does every daemon loop, so it is not a new class of problem —
-//! it joins the queue behind pack files. A phone listing a few thousand
-//! operations will not notice; a phone listing a million will.
+//! cost is decoding the segment chains, O(history) of CPU and no network, once
+//! for each change of a log: the last walk is kept in memory until then
+//! (`catalogue/walk.rs`).
 //!
 //! # What it deliberately does not do
 //!
@@ -40,28 +35,23 @@
 //! making that untrue is the kind of change that produces a bug nobody can
 //! locate six months later.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::Arc,
+};
 
-/// Most segments read from one device's chain in a single walk.
-///
-/// Not a tuning knob — a memory bound. `segments_for` returns a `Vec`, so an
-/// unlimited walk materialises an entire history in RAM, which is the property
-/// the rest of this crate spends real effort protecting. The same mistake was
-/// already found once, in `blobs().addresses()`, by a benchmark.
-///
-/// A listing that hits this bound is incomplete, and says so through
-/// [`Catalogue::complete`] rather than silently showing fewer files than exist.
-/// Two hundred and fifty-six matches the network layer's per-request limit,
-/// which exists for the same reason.
-pub const MAX_SEGMENTS_WALKED: usize = 256;
-
-use itsanas_crypto::{ChunkId, UserId};
+use itsanas_crypto::ChunkId;
 
 use crate::error::Result;
-use crate::oplog::{FileEntry, Operation};
+use crate::oplog::{FileEntry, LogEntry, Operation};
 use crate::store::Store;
 use crate::vault::Vault;
 use crate::version::{CausalOrder, VersionVector};
+
+mod walk;
+
+pub(crate) use walk::Kept;
+use walk::{Latest, Walk, each_body, walk_vault};
 
 /// Whether this device can open the file right now.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -90,21 +80,6 @@ pub struct Known {
     pub content_hash: [u8; 32],
 }
 
-/// What the log says about one path, while the walk is in progress.
-struct Latest {
-    version: VersionVector,
-    /// `None` for a delete.
-    ///
-    /// The whole entry rather than its size and date, because the chunk list is
-    /// what turns "you have a file you have not downloaded" into "here it is".
-    /// Keeping two walks -- one for listing and one for fetching -- is how the
-    /// listing and the fetch come to disagree about what a path is.
-    file: Option<FileEntry>,
-    /// The concurrent versions that lost the path to `file`, of another
-    /// content: each is a conflict copy wherever both are applied.
-    aside: Vec<FileEntry>,
-}
-
 /// A listing, and whether it is the whole story.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Catalogue {
@@ -112,12 +87,10 @@ pub struct Catalogue {
     pub files: Vec<Known>,
     /// Whether every log segment was read.
     ///
-    /// False when a device's chain is longer than [`MAX_SEGMENTS_WALKED`]. The
-    /// listing is then a prefix rather than the whole account, and a caller
-    /// showing it to a person should say so — a short list presented as
-    /// complete is how somebody concludes their files are gone.
-    ///
-    /// False as well when a chain was left out, see [`Self::left_out`].
+    /// False when a chain was left out ([`Self::left_out`]) or is shorter here
+    /// than its device signed ([`Self::behind`]). A caller showing the listing
+    /// to a person should say so: a short list presented as complete is how
+    /// somebody concludes their files are gone.
     pub complete: bool,
     /// Other devices whose chain was left out of this listing, in id order,
     /// because one of its segments does not open under this account's key.
@@ -181,16 +154,8 @@ pub(crate) fn choose(store: &Store, vault: &Vault, prefix: &str, word: &str) -> 
 }
 
 fn catalogue_with_reserved(store: &Store, vault: &Vault) -> Result<Catalogue> {
-    let owner = store.owner();
-    let mine = store.device_id();
-
     let mut out: BTreeMap<String, Known> = BTreeMap::new();
-    for path in store.list()? {
-        let Some(entry) = store.stat(&path)? else {
-            // Listed and then gone: another process collected it between the
-            // two calls. Not an error, and not something to show.
-            continue;
-        };
+    for (path, entry) in store.entries()? {
         out.insert(
             path.clone(),
             Known {
@@ -203,43 +168,24 @@ fn catalogue_with_reserved(store: &Store, vault: &Vault) -> Result<Catalogue> {
         );
     }
 
-    let Walk {
-        latest: from_log,
-        complete,
-        left_out,
-    } = walk_vault(store, vault, owner, mine)?;
-    for (path, latest) in from_log {
+    let walk = walk_vault(store, vault)?;
+    for (path, latest) in &walk.latest {
         // Downloaded already. The vault may hold an older or a newer version;
         // either way this device can open the file, and a content round is what
         // resolves the difference.
-        if out.contains_key(&path) {
+        if out.contains_key(path) {
             continue;
         }
 
-        // The log's last word on this path is a delete. Nothing to show.
-        let Some(entry) = &latest.file else {
+        let Some(entry) = still_a_file(store, path, latest)? else {
             continue;
         };
         let (size, modified_unix, content_hash) =
             (entry.size, entry.modified_unix, entry.content_hash);
-
-        // A delete recorded *here* that the remote edit did not see. The
-        // asymmetry is deliberate and documented in `sync`: a delete concurrent
-        // with an edit loses, so only a delete that demonstrably saw this
-        // version keeps the file hidden.
-        if let Some(tombstone) = store.tombstone(&path)?
-            && matches!(
-                tombstone.version.compare(&latest.version),
-                CausalOrder::After | CausalOrder::Equal
-            )
-        {
-            continue;
-        }
-
         out.insert(
             path.clone(),
             Known {
-                path,
+                path: path.clone(),
                 size,
                 modified_unix,
                 presence: Presence::Absent,
@@ -258,8 +204,8 @@ fn catalogue_with_reserved(store: &Store, vault: &Vault) -> Result<Catalogue> {
         .collect();
     Ok(Catalogue {
         files: out.into_values().collect(),
-        complete: complete && behind.is_empty(),
-        left_out,
+        complete: walk.complete && behind.is_empty(),
+        left_out: walk.left_out.clone(),
         behind,
     })
 }
@@ -278,9 +224,7 @@ fn catalogue_with_reserved(store: &Store, vault: &Vault) -> Result<Catalogue> {
 ///
 /// If the vault or the store cannot be read.
 pub fn chunks_for(store: &Store, vault: &Vault, path: &str) -> Result<Option<Vec<ChunkId>>> {
-    let owner = store.owner();
-    let mine = store.device_id();
-    let from_log = walk_vault(store, vault, owner, mine)?.latest;
+    let from_log = &walk_vault(store, vault)?.latest;
 
     let Some(latest) = from_log.get(path) else {
         return Ok(None);
@@ -300,10 +244,11 @@ pub fn chunks_for(store: &Store, vault: &Vault, path: &str) -> Result<Option<Vec
 ///
 /// When the store or the vault cannot be read or written.
 pub fn keep_from_here(store: &Store, vault: &Vault, path: &str) -> Result<bool> {
+    let seen = store.version_at(path)?;
     if store.stat(path)?.is_some() {
         return Ok(true);
     }
-    let from_log = walk_vault(store, vault, store.owner(), store.device_id())?.latest;
+    let from_log = &walk_vault(store, vault)?.latest;
     let Some(latest) = from_log.get(path) else {
         return Ok(false);
     };
@@ -313,8 +258,8 @@ pub fn keep_from_here(store: &Store, vault: &Vault, path: &str) -> Result<bool> 
     if !entry.chunks.iter().all(|chunk| store.has_chunk(chunk)) {
         return Ok(false);
     }
-    store.adopt_entry(path, entry)?;
-    Ok(true)
+    // Written here since it was looked for, it is here all the same.
+    Ok(store.adopt(&[(path, &seen, entry)])? || store.stat(path)?.is_some())
 }
 
 /// Delete a file from the account, whether or not its content is here.
@@ -345,7 +290,7 @@ pub fn remove_known_many<'a>(
     let paths: std::collections::BTreeSet<&str> = paths.into_iter().collect();
     // Removing one path writes an entry for that path only, so one walk
     // answers for every other path of the batch.
-    let mut walked: Option<BTreeMap<String, Latest>> = None;
+    let mut walked: Option<Arc<Walk>> = None;
     let mut removed = 0;
     for path in paths {
         if store.stat(path)?.is_some() {
@@ -353,9 +298,9 @@ pub fn remove_known_many<'a>(
             continue;
         }
         if walked.is_none() {
-            walked = Some(walk_vault(store, vault, store.owner(), store.device_id())?.latest);
+            walked = Some(walk_vault(store, vault)?);
         }
-        let Some(latest) = walked.as_ref().and_then(|from_log| from_log.get(path)) else {
+        let Some(latest) = walked.as_ref().and_then(|walk| walk.latest.get(path)) else {
             continue;
         };
         if still_a_file(store, path, latest)?.is_some() {
@@ -413,43 +358,16 @@ pub fn versions(store: &Store, vault: &Vault, path: &str) -> Result<Vec<Version>
     crate::path::validate(path)?;
     let owner = store.owner();
     let mine = store.device_id();
-    let current = walk_vault(store, vault, owner, mine)?
+    let current = walk_vault(store, vault)?
         .latest
-        .remove(path)
-        .and_then(|latest| latest.file.map(|file| file.version));
+        .get(path)
+        .and_then(|latest| latest.file.as_ref().map(|file| file.version.clone()));
     let held = store
         .stat(path)?
         .map(|entry| (entry.version, entry.content_hash));
     // Kept as read, segment by segment: only this path's writes stay in
     // memory, not the account's whole history.
     let mut found: Vec<Version> = Vec::new();
-    let mut keep = |entries: Vec<crate::oplog::LogEntry>| {
-        for entry in entries {
-            let recorded_unix = entry.recorded_unix;
-            let Operation::Upsert {
-                path: written,
-                entry,
-            } = entry.operation
-            else {
-                continue;
-            };
-            if written != path
-                || found
-                    .iter()
-                    .any(|known| known.entry.version == entry.version)
-            {
-                continue;
-            }
-            found.push(Version {
-                recorded_unix,
-                size: entry.size,
-                author: entry.author,
-                here: entry.chunks.iter().all(|chunk| store.has_chunk(chunk)),
-                current: false,
-                entry,
-            });
-        }
-    };
     for (device, _, _) in vault.heads_for(owner)? {
         if device == mine {
             continue;
@@ -457,22 +375,19 @@ pub fn versions(store: &Store, vault: &Vault, path: &str) -> Result<Vec<Version>
         // A chain with a body that does not open under the account's key is
         // left out whole, as the listing leaves it out: one of its segments was
         // not written by the account, so none of its versions is believed.
-        let Ok(bodies) = vault
-            .segments_for(owner, device, None, MAX_SEGMENTS_WALKED)?
-            .iter()
-            .map(|envelope| store.open_segment(envelope))
-            .collect::<Result<Vec<_>>>()
-        else {
-            continue;
-        };
-        for body in bodies {
-            keep(body.entries);
+        let before = found.len();
+        if !each_body(store, vault, device, |entries| {
+            keep_versions(store, path, entries, &mut found);
+        })? {
+            found.truncate(before);
         }
     }
-    for envelope in store.segments()? {
-        keep(store.open_segment(&envelope)?.entries);
-    }
-    keep(store.unsealed_entries()?);
+    store.each_segment(|envelope| {
+        let entries = store.open_segment(&envelope)?.entries;
+        keep_versions(store, path, entries, &mut found);
+        Ok(())
+    })?;
+    keep_versions(store, path, store.unsealed_entries()?, &mut found);
     found.sort_by_key(|version| std::cmp::Reverse(version.recorded_unix));
     let is = |now: &VersionVector| found.iter().position(|one| one.entry.version == *now);
     let now = match &held {
@@ -490,6 +405,35 @@ pub fn versions(store: &Store, vault: &Vault, path: &str) -> Result<Vec<Version>
         found.sort_by_key(|version| (std::cmp::Reverse(version.recorded_unix), !version.current));
     }
     Ok(found)
+}
+
+/// Add to `found` the versions of `path` that `entries` write, each once.
+fn keep_versions(store: &Store, path: &str, entries: Vec<LogEntry>, found: &mut Vec<Version>) {
+    for entry in entries {
+        let recorded_unix = entry.recorded_unix;
+        let Operation::Upsert {
+            path: written,
+            entry,
+        } = entry.operation
+        else {
+            continue;
+        };
+        if written != path
+            || found
+                .iter()
+                .any(|known| known.entry.version == entry.version)
+        {
+            continue;
+        }
+        found.push(Version {
+            recorded_unix,
+            size: entry.size,
+            author: entry.author,
+            here: entry.chunks.iter().all(|chunk| store.has_chunk(chunk)),
+            current: false,
+            entry,
+        });
+    }
 }
 
 /// Make the version named `id` ([`Version::id`]) the current one, on every
@@ -520,10 +464,10 @@ pub fn bring_back_version(store: &Store, vault: &Vault, path: &str, id: &str) ->
     if !chosen.here {
         return Ok(false);
     }
-    let seen = walk_vault(store, vault, store.owner(), store.device_id())?
+    let seen = walk_vault(store, vault)?
         .latest
-        .remove(path)
-        .map(|latest| latest.version)
+        .get(path)
+        .map(|latest| latest.version.clone())
         .unwrap_or_default();
     store.bring_back(path, &chosen.entry, &seen)?;
     store.flush_segment()?;
@@ -564,15 +508,8 @@ pub enum Renamed {
 pub fn rename_known(store: &Store, vault: &Vault, from: &str, to: &str) -> Result<Renamed> {
     let from = from.trim_end_matches('/');
     let to = to.trim_end_matches('/');
-    for path in [from, to] {
-        crate::path::validate(path)?;
-        if crate::deletion::is_reserved(path) {
-            return Err(crate::StoreError::InvalidPath(
-                path.to_owned(),
-                "one of the account's own files, which no one renames",
-            ));
-        }
-    }
+    movable(from)?;
+    movable(to)?;
     let listed: BTreeSet<String> = catalogue(store, vault)?
         .files
         .into_iter()
@@ -611,20 +548,60 @@ pub fn rename_known(store: &Store, vault: &Vault, from: &str, to: &str) -> Resul
         crate::path::validate(new)?;
     }
 
-    let from_log = walk_vault(store, vault, store.owner(), store.device_id())?.latest;
-    for (old, new) in &moves {
+    move_all(store, vault, &moves)?;
+    Ok(Renamed::Moved(moves.len()))
+}
+
+/// Move files, each `(old, new)`, onto names that may be taken, as a file
+/// manager does once the person said yes: the file there gets this content as
+/// its newest version and keeps the ones before. A new name leaves the trash,
+/// where it would hide the file. An old name the account no longer has is
+/// passed over. Otherwise as [`rename_known`]; answers how many moved.
+///
+/// # Errors
+///
+/// As [`rename_known`].
+pub fn rename_over(store: &Store, vault: &Vault, moves: &[(String, String)]) -> Result<usize> {
+    for (old, new) in moves {
+        movable(old)?;
+        movable(new)?;
+    }
+    let names = moves.iter().map(|(_, new)| new.as_str()).collect();
+    crate::deletion::take_markers(store, vault, &names)?;
+    move_all(store, vault, moves)
+}
+
+fn movable(path: &str) -> Result<()> {
+    crate::path::validate(path)?;
+    if crate::deletion::is_reserved(path) {
+        return Err(crate::StoreError::InvalidPath(
+            path.to_owned(),
+            "one of the account's own files, which no one renames",
+        ));
+    }
+    Ok(())
+}
+
+fn move_all(store: &Store, vault: &Vault, moves: &[(String, String)]) -> Result<usize> {
+    let from_log = &walk_vault(store, vault)?.latest;
+    let mut done = 0;
+    for (old, new) in moves.iter().filter(|(old, new)| old != new) {
+        let seen = from_log.get(new).map(|latest| &latest.version);
         if let Some(entry) = store.stat(old)? {
-            store.place(new, &entry, true)?;
+            store.place(new, &entry, true, seen)?;
             store.remove_file(old)?;
         } else if let Some(latest) = from_log.get(old)
             && let Some(entry) = still_a_file(store, old, latest)?
         {
-            store.place(new, entry, false)?;
+            store.place(new, entry, false, seen)?;
             store.remove_unheld(old, &latest.version)?;
+        } else {
+            continue;
         }
+        done += 1;
     }
     store.flush_segment()?;
-    Ok(Renamed::Moved(moves.len()))
+    Ok(done)
 }
 
 /// The chunks of many known-but-absent files, from a single walk.
@@ -652,9 +629,7 @@ pub fn chunks_for_all(
         return Ok(BTreeSet::new());
     }
 
-    let owner = store.owner();
-    let mine = store.device_id();
-    let from_log = walk_vault(store, vault, owner, mine)?.latest;
+    let from_log = &walk_vault(store, vault)?.latest;
 
     let mut wanted = BTreeSet::new();
     for path in paths {
@@ -675,9 +650,9 @@ pub fn chunks_for_all(
 /// If the vault or the store cannot be read.
 pub fn chunks_not_held(store: &Store, vault: &Vault) -> Result<BTreeSet<ChunkId>> {
     let mut needed = BTreeSet::new();
-    for (path, latest) in walk_vault(store, vault, store.owner(), store.device_id())?.latest {
-        if store.stat(&path)?.is_none()
-            && let Some(entry) = still_a_file(store, &path, &latest)?
+    for (path, latest) in &walk_vault(store, vault)?.latest {
+        if store.stat(path)?.is_none()
+            && let Some(entry) = still_a_file(store, path, latest)?
         {
             needed.extend(entry.chunks.iter().copied());
         }
@@ -735,9 +710,9 @@ pub struct ConflictCopy {
 ///
 /// If the vault or the store cannot be read.
 pub fn conflict_copies(store: &Store, vault: &Vault) -> Result<Vec<ConflictCopy>> {
-    let latest = walk_vault(store, vault, store.owner(), store.device_id())?.latest;
+    let latest = &walk_vault(store, vault)?.latest;
     let mut copies = Vec::new();
-    for (path, known) in &latest {
+    for (path, known) in latest {
         for entry in &known.aside {
             let (author, sequence) = entry.authorship();
             let copy = crate::conflict::sibling_path(path, author, sequence);
@@ -765,189 +740,4 @@ pub fn absent_count(store: &Store, vault: &Vault) -> Result<usize> {
         .into_iter()
         .filter(|known| known.presence == Presence::Absent)
         .count())
-}
-
-/// The last word each path gets across every log this device can read.
-///
-/// # Including this device's own
-///
-/// The obvious version walked only *other* devices' chains, on the reasoning
-/// that the index is the authority for anything this machine wrote. That stopped
-/// being true the day a device could let go of content: a file this device
-/// created and then released has no index entry and no entry in anybody else's
-/// chain either, so it vanished from its own listing entirely and `itsanas get`
-/// answered "no such file" for a file two other machines were holding.
-///
-/// Found by running it, not by reading it: a 200 KiB file put on a Raspberry Pi
-/// with a 300 KiB limit, pushed to two hosts, released as designed, and then
-/// absent from `itsanas ls` on the machine that had made it.
-fn walk_vault(
-    store: &Store,
-    vault: &Vault,
-    owner: UserId,
-    mine: itsanas_crypto::DeviceId,
-) -> Result<Walk> {
-    let mut latest: BTreeMap<String, Latest> = BTreeMap::new();
-    let mut complete = true;
-    let mut left_out = Vec::new();
-
-    for (device, _, _) in vault.heads_for(owner)? {
-        if device == mine {
-            continue;
-        }
-
-        let segments = vault.segments_for(owner, device, None, MAX_SEGMENTS_WALKED)?;
-        if segments.len() == MAX_SEGMENTS_WALKED {
-            // Possibly truncated. Reported rather than guessed at: the
-            // alternative is a listing that is quietly short.
-            complete = false;
-        }
-
-        // A body that does not open under the account's key was not written by
-        // it: a free device key signing under this account id, which any vault
-        // keeps because it checks a signature and not membership. That chain is
-        // left out whole, as the pull leaves it out, or one forgery fails every
-        // listing and every on-demand open for good. Left out *and said*: a
-        // genuine sibling's segment damaged on this disk lands here too, and
-        // its files and deletes must not vanish from a listing calling itself
-        // complete.
-        let Ok(bodies) = segments
-            .iter()
-            .map(|envelope| store.open_segment(envelope))
-            .collect::<Result<Vec<_>>>()
-        else {
-            complete = false;
-            left_out.push(device);
-            continue;
-        };
-        fold(bodies, &mut latest);
-    }
-
-    // And this device's own chain, for the same reason and with the same bound.
-    let mine = store.segments()?;
-    let mine = if mine.len() > MAX_SEGMENTS_WALKED {
-        complete = false;
-        mine[mine.len() - MAX_SEGMENTS_WALKED..].to_vec()
-    } else {
-        mine
-    };
-    // Strict here: this device's own chain failing to open is its own disk or
-    // key gone wrong, not a stranger's word, and a listing should say so.
-    let mine = mine
-        .iter()
-        .map(|envelope| store.open_segment(envelope))
-        .collect::<Result<Vec<_>>>()?;
-    fold(mine, &mut latest);
-
-    // Including what this device has written and not yet announced. A file
-    // written and released before the next flush would otherwise be in no log
-    // this walk reads, which is the same disappearance by a narrower door.
-    for entry in store.unsealed_entries()? {
-        let (path, file) = match &entry.operation {
-            Operation::Upsert { path, entry } => (path.clone(), Some(entry.clone())),
-            Operation::Remove { path, .. } => (path.clone(), None),
-        };
-        let version = entry.operation.version().clone();
-        record(&mut latest, path, version, file);
-    }
-
-    left_out.sort_unstable();
-    Ok(Walk {
-        latest,
-        complete,
-        left_out,
-    })
-}
-
-/// What one walk of the vault found.
-struct Walk {
-    /// The last word on each path.
-    latest: BTreeMap<String, Latest>,
-    /// Whether every segment was read: see [`Catalogue::complete`].
-    complete: bool,
-    /// Chains left out because a segment does not open: see [`Catalogue::left_out`].
-    left_out: Vec<itsanas_crypto::DeviceId>,
-}
-
-/// Apply a run of opened segments to the running answer.
-fn fold(bodies: Vec<crate::oplog::SegmentBody>, latest: &mut BTreeMap<String, Latest>) {
-    for body in bodies {
-        for entry in body.entries {
-            let (path, file) = match &entry.operation {
-                Operation::Upsert { path, entry } => (path.clone(), Some(entry.clone())),
-                Operation::Remove { path, .. } => (path.clone(), None),
-            };
-            let version = entry.operation.version().clone();
-            record(latest, path, version, file);
-        }
-    }
-}
-
-/// Keep the operation that should decide what a listing shows.
-fn record(
-    latest: &mut BTreeMap<String, Latest>,
-    path: String,
-    version: VersionVector,
-    file: Option<FileEntry>,
-) {
-    match latest.get_mut(&path) {
-        None => {
-            latest.insert(
-                path,
-                Latest {
-                    version,
-                    file,
-                    aside: Vec::new(),
-                },
-            );
-        }
-        Some(held) => {
-            // A version another has seen is no conflict any more.
-            held.aside
-                .retain(|lost| version.compare(&lost.version) != CausalOrder::After);
-            record_over(held, version, file);
-        }
-    }
-}
-
-/// [`record`], where the path is already known.
-fn record_over(held: &mut Latest, version: VersionVector, file: Option<FileEntry>) {
-    match version.compare(&held.version) {
-        CausalOrder::After => {
-            held.version = version;
-            held.file = file;
-        }
-        CausalOrder::Before | CausalOrder::Equal => {}
-        // Concurrent. A delete racing an edit loses, because an unexpected
-        // file costs a second and a lost edit is unrecoverable — the same
-        // asymmetry the merge engine applies. So if either side is a file,
-        // the listing shows a file.
-        CausalOrder::Concurrent => {
-            let Some(incoming) = file else {
-                return;
-            };
-            let Some(had) = held.file.as_ref() else {
-                held.version = version;
-                held.file = Some(incoming);
-                return;
-            };
-            // Two edits: the one the engine puts at the path, or the
-            // listing would name a version no machine shows there.
-            let same = had.content_hash == incoming.content_hash;
-            let wins = crate::conflict::wins_original_path(incoming.authorship(), had.authorship());
-            let lost = if wins {
-                held.file.replace(incoming)
-            } else {
-                Some(incoming)
-            };
-            if same {
-                held.version.merge(&version);
-            } else {
-                if wins {
-                    held.version = version;
-                }
-                held.aside.extend(lost);
-            }
-        }
-    }
 }

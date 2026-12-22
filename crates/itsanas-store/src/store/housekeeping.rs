@@ -21,9 +21,7 @@ impl Store {
     /// go of files to stay under its limit grew by what it let go of, 106 GB
     /// for 2.5 GB kept (field report 2026-12-06). Returns the bytes given back.
     pub fn compact_packs(&self) -> Result<u64> {
-        let _guard = self.write_lock.lock().map_err(|_| {
-            StoreError::Corrupt("the store write lock was poisoned by a panic".to_owned())
-        })?;
+        let _guard = self.writing()?;
         self.blobs.compact()
     }
 

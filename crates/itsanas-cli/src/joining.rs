@@ -7,7 +7,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use crate::opening::{NEW_PASSPHRASE_ENV, open, passphrase};
+use crate::opening::{NEW_PASSPHRASE_ENV, PASSPHRASE_ENV, open, passphrase};
 use crate::ports::settle_listen_port;
 use crate::{coordinator, node, setup};
 use crate::{
@@ -241,7 +241,16 @@ pub(crate) fn login_from_coordinator(
     let secret = zeroize::Zeroizing::new(passphrase(false)?);
     let expect = device.map(coordinator::parse_device).transpose()?;
     let code = crate::email::recovery_code(address, expect, username)?;
-    let node = recover_from_coordinator(home, username, address, device, &secret, &code)?;
+    let blob = coordinator::fetch_container(address, expect, username, &code)?;
+    // The same passphrase again opens nothing more: only a person types another.
+    let typed = std::env::var(PASSPHRASE_ENV).is_err() && std::io::stdin().is_terminal();
+    let tries = if typed { PASSPHRASE_TRIES } else { 1 };
+    let (secret, secrets) = open_with_tries(&blob, secret, tries, || {
+        println!("Nothing opened: the passphrase, the name or the code is wrong.");
+        println!("Another passphrase can be tried now, and needs no new code.");
+        Ok(zeroize::Zeroizing::new(passphrase(false)?))
+    })?;
+    let node = write_recovered(home, username, address, device, &secret, &secrets)?;
 
     println!();
     println!("Account restored.");
@@ -279,20 +288,60 @@ pub(crate) fn recovered_note(from_coordinator: bool) -> &'static str {
     }
 }
 
+/// Passphrases a person may type at one recovery container.
+const PASSPHRASE_TRIES: u32 = 5;
+
+/// Open `blob` with `secret`, or with what `another` asks for, `tries`
+/// passphrases in all: the mailed code that fetched it is spent, so asking
+/// the coordinator again would cost another mail. The passphrase that opened
+/// it, and what was inside.
+fn open_with_tries(
+    blob: &[u8],
+    mut secret: zeroize::Zeroizing<String>,
+    tries: u32,
+    mut another: impl FnMut() -> Result<zeroize::Zeroizing<String>>,
+) -> Result<(zeroize::Zeroizing<String>, Vec<u8>)> {
+    for _ in 1..tries {
+        match coordinator::open_container(blob, &secret) {
+            Err(CliError::Usage(why)) if why == coordinator::NOTHING_OPENS => secret = another()?,
+            opened => return Ok((secret, opened?)),
+        }
+    }
+    let secrets = coordinator::open_container(blob, &secret)?;
+    Ok((secret, secrets))
+}
+
 /// Fetch the account's recovery container from `address`, open it with
 /// `secret` and write this machine's node from it: `login --from` without
-/// its messages, so `setup` runs the same restore.
+/// its messages, so `setup` runs the same restore. `another` asks for a
+/// passphrase again, at the same container ([`open_with_tries`]). With the
+/// node, the passphrase that opened it.
 pub(crate) fn recover_from_coordinator(
     home: &Path,
     username: &str,
     address: &str,
     device: Option<&str>,
-    secret: &str,
+    secret: zeroize::Zeroizing<String>,
     code: &str,
-) -> Result<Node> {
+    another: impl FnMut() -> Result<zeroize::Zeroizing<String>>,
+) -> Result<(Node, zeroize::Zeroizing<String>)> {
     let expect = device.map(coordinator::parse_device).transpose()?;
-    let secrets = coordinator::fetch_escrow_with_code(address, expect, username, secret, code)?;
-    let mut node = Node::restore_from_secrets(home, secret, username, &secrets)?;
+    let blob = coordinator::fetch_container(address, expect, username, code)?;
+    let (secret, secrets) = open_with_tries(&blob, secret, PASSPHRASE_TRIES, another)?;
+    let node = write_recovered(home, username, address, device, &secret, &secrets)?;
+    Ok((node, secret))
+}
+
+/// Write this machine's node from the `secrets` a coordinator's container held.
+fn write_recovered(
+    home: &Path,
+    username: &str,
+    address: &str,
+    device: Option<&str>,
+    secret: &str,
+    secrets: &[u8],
+) -> Result<Node> {
+    let mut node = Node::restore_from_secrets(home, secret, username, secrets)?;
 
     // The coordinator that just proved it holds this account is the one to
     // keep. This used to be forgotten: the message below told the reader to
@@ -358,8 +407,39 @@ pub(crate) fn words_text(phrase: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::phrase_grid;
+    use super::{open_with_tries, phrase_grid};
+    use crate::coordinator::{NOTHING_OPENS, recovery_container};
     use crate::node::phrase_words;
+
+    /// A mailed code opens the coordinator once, so a typo in the passphrase
+    /// used to cost another mail, three a day at most. Sabotage: open once
+    /// whatever `tries` says.
+    #[test]
+    fn a_mistyped_passphrase_is_typed_again_at_the_same_container() {
+        let secret = |typed: &str| zeroize::Zeroizing::new(typed.to_owned());
+        let blob = recovery_container("the passphrase", &[7; 64]).expect("seal");
+        let run = |first: &str, tries: u32, then: &[&str]| {
+            let mut then = then.iter();
+            let outcome = open_with_tries(&blob, secret(first), tries, || {
+                Ok(secret(then.next().expect("asked more than its tries")))
+            });
+            (outcome.map_err(|error| error.to_string()), then.len())
+        };
+
+        let (opened, left) = run("the pasphrase", 3, &["the passphrase", "never asked"]);
+        let (with, secrets) = opened.expect("the second try");
+        assert_eq!(
+            (with.as_str(), secrets, left),
+            ("the passphrase", vec![7; 64], 1)
+        );
+
+        let (refused, left) = run("a", 3, &["b", "c"]);
+        assert_eq!(refused.unwrap_err(), NOTHING_OPENS);
+        assert_eq!(left, 0, "three tries are the first and two more");
+
+        let (refused, _) = run("a", 1, &[]);
+        assert_eq!(refused.unwrap_err(), NOTHING_OPENS, "no terminal: one try");
+    }
 
     /// The grid `init` prints, pasted into `--phrase-file` as it stands, must
     /// read back as the 24 words -- a person copies what the screen shows.

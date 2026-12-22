@@ -67,6 +67,7 @@ pub mod origins;
 pub mod pack;
 pub mod path;
 pub mod reliability;
+pub mod rooms;
 pub mod sending;
 pub mod store;
 pub mod summary;
@@ -74,6 +75,7 @@ pub mod traces;
 pub mod trash;
 pub mod vault;
 pub mod version;
+pub mod whole;
 
 #[cfg(test)]
 mod disk_bytes;
@@ -116,7 +118,8 @@ pub use blob::BlobStore;
 pub use bursts::{Burst, bursts};
 pub use catalogue::{
     Known, Presence, Renamed, Version, absent_count, bring_back_version, catalogue, chunks_for,
-    chunks_for_all, keep_from_here, remove_known, remove_known_many, rename_known, versions,
+    chunks_for_all, keep_from_here, remove_known, remove_known_many, rename_known, rename_over,
+    versions,
 };
 pub use chunker::split_stream;
 pub use chunker::{Chunk, ChunkerConfig, Chunks};
@@ -132,7 +135,7 @@ pub use origins::{Origin, OriginTotal, not_taken};
 pub use reliability::{FAILURES_BEFORE_PAUSE, PROBATION_CEILING, Reliability};
 pub use store::{
     FolderCopy, GcReport, IntegrityReport, MAX_FILE_SIZE, Release, ReleaseReport, SEGMENT_FILL,
-    Store, StoreStats, WriteBudget,
+    Store, StoreStats, Unapplied, WriteBudget,
 };
 pub use vault::{DiskCheck, MAX_CHECK_BATCH, Vault, VaultStats};
 pub use version::{CausalOrder, VersionVector};

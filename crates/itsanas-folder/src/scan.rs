@@ -34,14 +34,16 @@ pub const STAGING_DIR: &str = ".itsanas-tmp";
 ///
 /// Operating-system and editor debris. Syncing these achieves nothing and
 /// causes constant spurious conflicts: every machine writes its own
-/// `.DS_Store` or `Thumbs.db`, so they would fight forever.
-const IGNORED_NAMES: [&str; 4] = [".DS_Store", "Thumbs.db", "desktop.ini", "ehthumbs.db"];
+/// `.DS_Store` or `Thumbs.db`, so they would fight forever. In lower case, as
+/// the two lists below: [`is_ignored`] compares without case.
+const IGNORED_NAMES: [&str; 4] = [".ds_store", "thumbs.db", "desktop.ini", "ehthumbs.db"];
 
 /// Prefixes that mark a file as an in-progress save by some other program.
-const IGNORED_PREFIXES: [&str; 2] = ["~$", ".~lock."];
+const IGNORED_PREFIXES: [&str; 2] = ["~$", ".~lock"];
 
-/// Suffixes that mark a file as transient.
-const IGNORED_SUFFIXES: [&str; 3] = [".tmp", ".crdownload", ".part"];
+/// Suffixes that mark a file as transient. No folder is in progress: one named
+/// `Old.tmp` holds files somebody keeps.
+const IGNORED_SUFFIXES: [&str; 4] = [".tmp", ".crdownload", ".part", ".partial"];
 
 /// What the filesystem says about one file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -50,25 +52,29 @@ pub struct DiskFile {
     pub modified_unix: u64,
 }
 
-/// Whether a file name should be ignored entirely.
+/// Whether the file at `path` stays out of the account, for its own name or
+/// that of a folder it is in: the one rule, for the synced folder and for the
+/// drive.
 #[must_use]
-pub fn is_ignored(name: &str) -> bool {
+pub fn is_ignored(path: &str) -> bool {
+    let (folders, name) = path.rsplit_once('/').unwrap_or(("", path));
+    if folders.split('/').any(is_never_synced) || is_never_synced(name) {
+        return true;
+    }
+    let name = name.to_ascii_lowercase();
+    IGNORED_PREFIXES
+        .iter()
+        .any(|prefix| name.starts_with(prefix))
+        || IGNORED_SUFFIXES.iter().any(|suffix| name.ends_with(suffix))
+}
+
+/// Whether nothing of this name is synced, a file or a folder.
+fn is_never_synced(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
     // The marker is this system's own bookkeeping. Syncing it would send one
     // machine's device id to every other machine, where it would then name the
     // wrong device and make every folder look foreign.
-    if name == MARKER {
-        return true;
-    }
-    if IGNORED_NAMES.iter().any(|ignored| ignored == &name) {
-        return true;
-    }
-    if IGNORED_PREFIXES
-        .iter()
-        .any(|prefix| name.starts_with(prefix))
-    {
-        return true;
-    }
-    IGNORED_SUFFIXES.iter().any(|suffix| name.ends_with(suffix))
+    name == MARKER || name == STAGING_DIR || IGNORED_NAMES.contains(&name.as_str())
 }
 
 /// The file that says "this directory really is the synced folder".
@@ -146,18 +152,13 @@ pub fn to_logical(root: &Path, file: &Path) -> Option<String> {
             return None;
         };
 
-        let part = part.to_str()?;
-        if part == STAGING_DIR || is_ignored(part) {
-            return None;
-        }
-        parts.push(part);
-    }
-
-    if parts.is_empty() {
-        return None;
+        parts.push(part.to_str()?);
     }
 
     let logical = parts.join("/");
+    if logical.is_empty() || is_ignored(&logical) {
+        return None;
+    }
 
     // The store will reject it anyway; refusing here means a file with an
     // impossible name is skipped quietly rather than failing the whole scan.
@@ -207,12 +208,12 @@ fn refused_name(root: &Path, file: &Path) -> Option<(String, String)> {
             let shown = relative.to_string_lossy().replace('\\', "/");
             return Some((shown, "its name is not valid UTF-8".to_owned()));
         };
-        if part == STAGING_DIR || is_ignored(part) {
-            return None;
-        }
         parts.push(part);
     }
     let logical = parts.join("/");
+    if is_ignored(&logical) {
+        return None;
+    }
     match itsanas_store::path::validate(&logical) {
         Err(itsanas_store::StoreError::InvalidPath(_, reason)) => {
             Some((logical, reason.to_owned()))
@@ -353,7 +354,14 @@ mod tests {
         // means they fight forever and generate constant conflicts.
         let dir = folder();
         write(dir.path(), "real.txt", b"x");
-        for junk in [".DS_Store", "Thumbs.db", "desktop.ini", "~$report.docx"] {
+        for junk in [
+            ".DS_Store",
+            "THUMBS.DB",
+            "desktop.ini",
+            "~$report.docx",
+            "film.partial",
+            "SAVE.TMP",
+        ] {
             write(dir.path(), junk, b"junk");
         }
         write(dir.path(), "half-downloaded.crdownload", b"junk");
@@ -365,6 +373,23 @@ mod tests {
             vec!["real.txt"],
             "junk was not filtered: {:?}",
             found.keys().collect::<Vec<_>>()
+        );
+    }
+
+    /// A folder is no save in progress: its files looked saved and were on one
+    /// machine only, and naming a synced folder so read as deleting it.
+    /// Sabotage: hold a folder to the rules of a file.
+    #[test]
+    fn red_team_a_folder_named_like_a_scratch_file_is_synced() {
+        let dir = folder();
+        for kept in ["photos.partial/a.jpg", "Old.TMP/b/c.txt", "~$x/d.txt"] {
+            write(dir.path(), kept, b"x");
+        }
+        write(dir.path(), "photos.partial/film.part", b"junk");
+        write(dir.path(), "Thumbs.db/e.txt", b"junk");
+        assert_eq!(
+            scan(dir.path()).unwrap().into_keys().collect::<Vec<_>>(),
+            ["Old.TMP/b/c.txt", "photos.partial/a.jpg", "~$x/d.txt"]
         );
     }
 

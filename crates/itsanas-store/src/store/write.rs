@@ -1,6 +1,11 @@
 //! Writes: a file chunked, sealed and logged, removed, placed back, brought
 //! back from an earlier version, released, or adopted from a peer.
 
+use std::{
+    collections::BTreeMap,
+    sync::{MutexGuard, atomic::Ordering},
+};
+
 use itsanas_crypto::{ChunkId, DeviceId};
 
 use super::{Release, ReleaseReport, Store};
@@ -62,11 +67,7 @@ impl Store {
         made: Option<u64>,
     ) -> Result<FileEntry> {
         logical_path::validate(path)?;
-        self.refuse_if_twin()?;
-
-        let _guard = self.write_lock.lock().map_err(|_| {
-            StoreError::Corrupt("the store write lock was poisoned by a panic".to_owned())
-        })?;
+        let _guard = self.turn()?;
 
         let mut chunks = Vec::new();
         let mut hasher = blake3::Hasher::new();
@@ -122,7 +123,7 @@ impl Store {
         // nothing. Skipping the tombstone would make re-creating a deleted file
         // look concurrent with the delete rather than after it.
         let sequence = self.index.next_sequence()?;
-        let base = self.base_version(path)?;
+        let base = self.version_at(path)?;
         let now = now_unix();
 
         let entry = FileEntry {
@@ -139,14 +140,14 @@ impl Store {
         // which the next flush corrects. The reverse order would announce a
         // file this device cannot serve.
         self.index.put_file(path, &entry)?;
-        self.index.push_pending(&LogEntry {
+        self.announce(
             sequence,
-            recorded_unix: now,
-            operation: Operation::Upsert {
+            now,
+            Operation::Upsert {
                 path: path.to_owned(),
                 entry: entry.clone(),
             },
-        })?;
+        )?;
 
         Ok(entry)
     }
@@ -171,38 +172,32 @@ impl Store {
     /// When the path is not valid or the index cannot be written.
     pub fn republish(&self, path: &str, kept: &FileEntry) -> Result<FileEntry> {
         logical_path::validate(path)?;
-        let _guard = self.write_lock.lock().map_err(|_| {
-            StoreError::Corrupt("the store write lock was poisoned by a panic".to_owned())
-        })?;
+        let _guard = self.turn()?;
         let sequence = self.index.next_sequence()?;
         let entry = FileEntry {
             version: self
-                .base_version(path)?
+                .version_at(path)?
                 .advanced(self.device.device_id(), sequence),
             author: self.device.device_id(),
             modified_unix: now_unix(),
             ..kept.clone()
         };
         self.index.put_file(path, &entry)?;
-        self.index.push_pending(&LogEntry {
+        self.announce(
             sequence,
-            recorded_unix: entry.modified_unix,
-            operation: Operation::Upsert {
+            entry.modified_unix,
+            Operation::Upsert {
                 path: path.to_owned(),
                 entry: entry.clone(),
             },
-        })?;
+        )?;
         Ok(entry)
     }
 
     /// Delete a file, leaving a tombstone behind and in the log.
     pub fn remove_file(&self, path: &str) -> Result<bool> {
         logical_path::validate(path)?;
-        self.refuse_if_twin()?;
-
-        let _guard = self.write_lock.lock().map_err(|_| {
-            StoreError::Corrupt("the store write lock was poisoned by a panic".to_owned())
-        })?;
+        let _guard = self.turn()?;
 
         if self.index.get_file(path)?.is_none() {
             return Ok(false);
@@ -211,21 +206,21 @@ impl Store {
         let sequence = self.index.next_sequence()?;
         let tombstone = Tombstone {
             version: self
-                .base_version(path)?
+                .version_at(path)?
                 .advanced(self.device.device_id(), sequence),
             removed_unix: now_unix(),
             author: self.device.device_id(),
         };
 
         self.index.remove_file(path, &tombstone)?;
-        self.index.push_pending(&LogEntry {
+        self.announce(
             sequence,
-            recorded_unix: tombstone.removed_unix,
-            operation: Operation::Remove {
+            tombstone.removed_unix,
+            Operation::Remove {
                 path: path.to_owned(),
                 version: tombstone.version.clone(),
             },
-        })?;
+        )?;
 
         Ok(true)
     }
@@ -239,12 +234,10 @@ impl Store {
     pub(crate) fn remove_unheld(&self, path: &str, seen: &VersionVector) -> Result<bool> {
         logical_path::validate(path)?;
 
-        let _guard = self.write_lock.lock().map_err(|_| {
-            StoreError::Corrupt("the store write lock was poisoned by a panic".to_owned())
-        })?;
+        let _guard = self.turn()?;
 
         let sequence = self.index.next_sequence()?;
-        let mut base = self.base_version(path)?;
+        let mut base = self.version_at(path)?;
         base.merge(seen);
         let tombstone = Tombstone {
             version: base.advanced(self.device.device_id(), sequence),
@@ -253,14 +246,14 @@ impl Store {
         };
 
         self.index.remove_file(path, &tombstone)?;
-        self.index.push_pending(&LogEntry {
+        self.announce(
             sequence,
-            recorded_unix: tombstone.removed_unix,
-            operation: Operation::Remove {
+            tombstone.removed_unix,
+            Operation::Remove {
                 path: path.to_owned(),
                 version: tombstone.version.clone(),
             },
-        })?;
+        )?;
 
         Ok(true)
     }
@@ -274,30 +267,52 @@ impl Store {
     /// a phone that lists the account without downloading it, nothing enters
     /// the index (as [`Self::remove_unheld`]): the log alone carries the name,
     /// and the listing shows it as not here, which it is not.
-    pub(crate) fn place(&self, path: &str, kept: &FileEntry, held: bool) -> Result<FileEntry> {
+    ///
+    /// `seen` is the newest version the log shows at `path`, if any: this one
+    /// comes after it on every machine, not beside it as a conflict.
+    pub(crate) fn place(
+        &self,
+        path: &str,
+        kept: &FileEntry,
+        held: bool,
+        seen: Option<&crate::VersionVector>,
+    ) -> Result<FileEntry> {
         logical_path::validate(path)?;
-        let _guard = self.write_lock.lock().map_err(|_| {
-            StoreError::Corrupt("the store write lock was poisoned by a panic".to_owned())
-        })?;
+        let _guard = self.turn()?;
         let sequence = self.index.next_sequence()?;
+        let mut base = self.version_at(path)?;
+        if let Some(seen) = seen {
+            base.merge(seen);
+        }
         let entry = FileEntry {
-            version: self
-                .base_version(path)?
-                .advanced(self.device.device_id(), sequence),
+            version: base.advanced(self.device.device_id(), sequence),
             author: self.device.device_id(),
             ..kept.clone()
         };
         if held {
             self.index.put_file(path, &entry)?;
         }
-        self.index.push_pending(&LogEntry {
+        let now = now_unix();
+        self.announce(
             sequence,
-            recorded_unix: now_unix(),
-            operation: Operation::Upsert {
+            now,
+            Operation::Upsert {
                 path: path.to_owned(),
                 entry: entry.clone(),
             },
-        })?;
+        )?;
+        if !held && self.index.get_file(path)?.is_some() {
+            // The content replaced would go on showing as the file. After the
+            // log has the new one, and never in the log as a delete: stopped
+            // between the two, no machine loses the name. The tombstone keeps
+            // a sibling's old writing of it from coming back.
+            let replaced = Tombstone {
+                version: base,
+                removed_unix: now,
+                author: self.device.device_id(),
+            };
+            self.index.remove_file(path, &replaced)?;
+        }
         Ok(entry)
     }
 
@@ -313,11 +328,9 @@ impl Store {
         seen: &crate::VersionVector,
     ) -> Result<FileEntry> {
         logical_path::validate(path)?;
-        let _guard = self.write_lock.lock().map_err(|_| {
-            StoreError::Corrupt("the store write lock was poisoned by a panic".to_owned())
-        })?;
+        let _guard = self.turn()?;
         let sequence = self.index.next_sequence()?;
-        let mut base = self.base_version(path)?;
+        let mut base = self.version_at(path)?;
         base.merge(seen);
         let entry = FileEntry {
             version: base.advanced(self.device.device_id(), sequence),
@@ -326,14 +339,14 @@ impl Store {
             ..kept.clone()
         };
         self.index.put_file(path, &entry)?;
-        self.index.push_pending(&LogEntry {
+        self.announce(
             sequence,
-            recorded_unix: entry.modified_unix,
-            operation: Operation::Upsert {
+            entry.modified_unix,
+            Operation::Upsert {
                 path: path.to_owned(),
                 entry: entry.clone(),
             },
-        })?;
+        )?;
         Ok(entry)
     }
 
@@ -397,26 +410,21 @@ impl Store {
     pub fn release(&self, path: &str, now: u64) -> Result<Release> {
         logical_path::validate(path)?;
 
-        let _guard = self.write_lock.lock().map_err(|_| {
-            StoreError::Corrupt("the store write lock was poisoned by a panic".to_owned())
-        })?;
+        let _guard = self.writing()?;
 
         let Some(entry) = self.index.get_file(path)? else {
             return Ok(Release::NotHere);
         };
 
+        // How often each chunk is in this file, which may hold one twice. A
+        // chunk another file still references survives this release, so it is
+        // not the release that would lose it and it does not have to qualify.
+        let mut own: BTreeMap<ChunkId, u64> = BTreeMap::new();
         for address in &entry.chunks {
-            // A chunk another file still references survives this release, so
-            // it is not the release that would lose it and it does not have to
-            // qualify. Counted against this file's own references rather than
-            // one, because a file may legitimately contain the same chunk
-            // twice.
-            let own = entry
-                .chunks
-                .iter()
-                .filter(|chunk| *chunk == address)
-                .count() as u64;
-            if self.index.reference_count(address)? > own {
+            *own.entry(*address).or_default() += 1;
+        }
+        for (address, own) in &own {
+            if self.index.reference_count(address)? > *own {
                 continue;
             }
 
@@ -437,6 +445,9 @@ impl Store {
         }
 
         let dropped = self.index.release_file(path)?;
+        // After the release, not before: a replay that read this count in
+        // between saw the file still here, and would mark it as applied.
+        self.releases.fetch_add(1, Ordering::Release);
         let mut report = ReleaseReport::default();
         for address in &dropped {
             if let Some(size) = self.blobs.size_of(address)?
@@ -457,8 +468,37 @@ impl Store {
         Ok(Release::Gone(report))
     }
 
-    /// The version currently stamped on `path`, live or deleted.
-    fn base_version(&self, path: &str) -> Result<VersionVector> {
+    /// The store's write lock. It is not reentrant: what holds it calls
+    /// nothing that takes it.
+    pub(super) fn writing(&self) -> Result<MutexGuard<'_, ()>> {
+        self.write_lock.lock().map_err(|_| {
+            StoreError::Corrupt("the store write lock was poisoned by a panic".to_owned())
+        })
+    }
+
+    /// [`Self::writing`], for what this device says in its own log: refused
+    /// when another disk writes under the same identity.
+    pub(super) fn turn(&self) -> Result<MutexGuard<'_, ()>> {
+        self.refuse_if_twin()?;
+        self.writing()
+    }
+
+    /// Put `operation` in this device's log, for the next flush to seal.
+    fn announce(&self, sequence: u64, recorded_unix: u64, operation: Operation) -> Result<()> {
+        self.index.push_pending(&LogEntry {
+            sequence,
+            recorded_unix,
+            operation,
+        })
+    }
+
+    /// The version currently stamped on `path`, live or deleted; an empty one
+    /// when this device has neither.
+    ///
+    /// # Errors
+    ///
+    /// If the index cannot be read.
+    pub fn version_at(&self, path: &str) -> Result<VersionVector> {
         if let Some(entry) = self.index.get_file(path)? {
             return Ok(entry.version);
         }
@@ -500,7 +540,13 @@ impl Store {
         self.index.local_states()
     }
 
-    /// Install an entry that arrived from a peer, without logging it again.
+    /// Install entries that arrived from a peer, without logging them again:
+    /// all of them, or none when a path of theirs is no longer at the version
+    /// the decision was made on ([`Self::version_at`]), and then false.
+    ///
+    /// Chunks take minutes to fetch, and the drive and the page write
+    /// meanwhile: put over a file saved since, an entry decided before it
+    /// replaced the save, with no conflict copy, on every machine.
     ///
     /// The peer's own segment already announces this operation; re-logging it
     /// would attribute another device's write to this one and make the two
@@ -508,16 +554,41 @@ impl Store {
     ///
     /// Conflict resolution is the sync engine's job — by the time this is
     /// called, the decision has been made.
-    pub fn adopt_entry(&self, path: &str, entry: &FileEntry) -> Result<()> {
-        logical_path::validate(path)?;
-        self.index.put_file(path, entry)?;
-        Ok(())
+    ///
+    /// # Errors
+    ///
+    /// When a path is not valid or the index cannot be written.
+    pub fn adopt(&self, entries: &[(&str, &VersionVector, &FileEntry)]) -> Result<bool> {
+        let _guard = self.writing()?;
+        for (path, seen, _) in entries {
+            logical_path::validate(path)?;
+            if self.version_at(path)? != **seen {
+                return Ok(false);
+            }
+        }
+        for (path, _, entry) in entries {
+            self.index.put_file(path, entry)?;
+        }
+        Ok(true)
     }
 
-    /// Install a tombstone that arrived from a peer, without logging it again.
-    pub fn adopt_tombstone(&self, path: &str, tombstone: &Tombstone) -> Result<()> {
+    /// [`Self::adopt`] for a tombstone.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::adopt`].
+    pub fn adopt_tombstone(
+        &self,
+        path: &str,
+        seen: &VersionVector,
+        tombstone: &Tombstone,
+    ) -> Result<bool> {
         logical_path::validate(path)?;
+        let _guard = self.writing()?;
+        if self.version_at(path)? != *seen {
+            return Ok(false);
+        }
         self.index.remove_file(path, tombstone)?;
-        Ok(())
+        Ok(true)
     }
 }

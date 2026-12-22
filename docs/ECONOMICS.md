@@ -471,6 +471,56 @@ member is the next lever and is not built.
 
 ---
 
+## 6b. Room given ✅ **built**
+
+Somebody who can lend nothing earns nothing past the joining allowance, and the
+hosts of a network bound them by what they pledge: a phone alone had no copy
+anywhere. So an account may **give room** to another, by its name: `itsanas room
+give NAME SIZE [--days N]`, or Settings, "Room between accounts". The other
+account says from whom it takes some (`itsanas room from NAME`), and its machines,
+phones included, then dial the giver's.
+
+- **The host enforces it.** Each machine of the giver that offers space lets that
+  account store so much beyond what its pledge earns there
+  (`red_team_an_account_given_room_stores_that_much_and_no_more`). It comes out of
+  the space offered, which still bounds everybody together, and it is no credit on
+  a promise: the share lent on promises is untouched.
+- **It counts for half.** A file is kept on two machines elsewhere, so an account
+  may keep half of all the room it is given beyond its own entitlement
+  (`red_team_room_that_ended_or_whose_machine_went_silent_earns_nothing`).
+- **Giving no more deletes nothing**: nothing new is taken, what is held stays
+  (`red_team_room_given_no_more_takes_nothing_new_and_deletes_nothing`).
+- **The coordinator keeps nothing of it.** Both choices are files of each account,
+  sealed like the rest; the host says what it gives to the machine it serves
+  (`Request::RoomGiven`, peer protocol 15), never more than it offers to
+  everybody. It is asked for a name and for where the giver's machines are, so it
+  sees that one account looks the other up.
+- **A giver left is still asked for what it keeps**: nothing more is sent to it,
+  and a file it alone holds is still fetched
+  (`red_team_leaving_a_giver_does_not_strand_the_files_it_alone_keeps`).
+
+What it does not do: reserve the room (a host already full refuses the account
+it gave some to), or give a giver its space back at a date.
+
+### At a price, in test credits 🟨 **counted and shown, nothing more**
+
+`itsanas room give NAME SIZE --price N` writes a price in **test credits** a
+terabyte a month. They are worth nothing: no money moves, nothing is refused for a
+debt, and the price is there to see what a host's months would add up to.
+
+```
+cost  =  what the host kept, over the time it was on       (counted by the host)
+         but no more than the account's ledger says it proved it holds
+         x price  x  the part of the time the account found it answering
+```
+
+The host counts and is not believed past what its audits prove
+(`red_team_a_host_is_owed_no_more_than_it_proves_and_answers_for`); a machine that
+was off is not counted for the gap
+(`red_team_a_machine_that_was_off_is_not_paid_for_the_gap`). So a host's
+availability is in what it earns, measured by the account that would pay, and no
+third party states it. Both sides show the figure: `itsanas room`, Settings.
+
 ## 7. What the coordinator is, and is not ✅ **built**
 
 It is a **notice board**. It holds:

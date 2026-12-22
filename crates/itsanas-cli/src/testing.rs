@@ -34,6 +34,12 @@ pub fn with_directory<T>(body: impl FnOnce(SocketAddr, &Directory) -> T) -> T {
     admitting(Admission::Open, body)
 }
 
+/// The keys of the coordinator these tests run, for a node that pins it.
+#[must_use]
+pub fn coordinator_keys() -> DeviceKeys {
+    DeviceKeys::from_seed(&SecretBytes::new([0xC0; 32]))
+}
+
 /// [`with_directory`], under a stated admission policy.
 pub fn admitting<T>(admission: Admission, body: impl FnOnce(SocketAddr, &Directory) -> T) -> T {
     let dir = tempfile::tempdir().expect("temp dir");
@@ -41,7 +47,7 @@ pub fn admitting<T>(admission: Admission, body: impl FnOnce(SocketAddr, &Directo
     let server = CoordServer::bind("127.0.0.1:0").expect("bind");
     let address = server.local_addr().expect("address");
     let shutdown = AtomicBool::new(false);
-    let coordinator_device = DeviceKeys::from_seed(&SecretBytes::new([0xC0; 32]));
+    let coordinator_device = coordinator_keys();
 
     std::thread::scope(|scope| {
         scope.spawn(|| {
@@ -163,9 +169,33 @@ fn serving_as<T>(
     version: u16,
     body: impl FnOnce(std::net::SocketAddr) -> T,
 ) -> T {
-    let book = ClaimBook::new();
+    serving_with(server, host, pledge, version, &ClaimBook::new(), body)
+}
+
+/// [`serving_on`] as the daemon of a host does: another account's machine is
+/// asked about at the coordinator, and holds the room `host` gives it.
+///
+/// # Panics
+///
+/// When the account's own files cannot be read.
+pub fn hosting<T>(server: &PeerServer, host: &Node, body: impl FnOnce(SocketAddr) -> T) -> T {
+    let book = ClaimBook::new().asking(host.store.owner(), itsanas_node::coordinator::asker(host));
+    let rooms = itsanas_store::rooms::Rooms::read(&host.store, &host.vault).expect("rooms");
+    host.apply_rooms(&rooms, &book).expect("rooms");
+    let version = itsanas_net::PROTOCOL_VERSION;
+    serving_with(server, host, Pledge::gigabytes(1), version, &book, body)
+}
+
+fn serving_with<T>(
+    server: &PeerServer,
+    host: &Node,
+    pledge: Pledge,
+    version: u16,
+    book: &ClaimBook,
+    body: impl FnOnce(SocketAddr) -> T,
+) -> T {
     let service = PeerService::new(&host.store, &host.vault, pledge)
-        .with_owners(&book)
+        .with_owners(book)
         .with_places(host)
         .speaking_at_most(version)
         .claiming(host.claim_bytes(itsanas_discover::now_unix()));

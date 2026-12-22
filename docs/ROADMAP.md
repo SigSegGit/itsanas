@@ -1,6 +1,6 @@
 # Roadmap vs Current State
 
-**Last updated: 2026-09-01.** This file is updated in the same change as the
+This file is updated in the same change as the
 code it describes. If it disagrees with the code, the code is right and this is
 a bug. For picking the project up cold, read [HANDOVER.md](HANDOVER.md) first.
 
@@ -20,9 +20,9 @@ a bug. For picking the project up cold, read [HANDOVER.md](HANDOVER.md) first.
 | M7 Daemon, CLI, synced folder | `itsanas-cli`, `itsanas-folder` | ✅ **done** (2026-11-18): a folder that syncs, alerts that fire when copies run short or rounds reach nobody, and no command refused while the service runs |
 | M8 Three-device bring-up | — | 🟨 the fleet runs every night since 2026-10-24 (`FLEET-CI.md`): the laptop, the VM and a runner away from home; the Pi skipped on its host key, and no power cut of all three yet |
 | M11 A catalogue of known-but-absent files | `itsanas-store` | ✅ **done** |
-| M12 Android shell | `android/`, `crates/itsanas-android` | 🟨 **the app exists, runs, and can now join** — 1723 lines of Kotlin over **20** JNI calls matching `Native.kt` exactly (a test holds them to it since 2026-10-01). This row said "shell not written" until 2026-09-16, which was wrong and was repeated to Nicolas as fact; the app was committed 2026-09-07. The real gap was narrower: no coordinator, no `register`. Both were added on 2026-09-16 (`setCoordinator`, `register`), which meant lifting the coordinator client out of the CLI **binary** into `itsanas-node` so something other than the CLI could reach it. Local discovery since 2026-11-18: a phone asks on its network and the account's daemons answer it at once (`rounds::nearby`, `discovery::answer_if_asked`, `red_team_a_phone_hears_its_accounts_machine_on_the_local_network`; not yet seen on a real Wi-Fi, and an iPhone sends no broadcast without Apple's multicast entitlement). The release APK is signed with the release key on the signing PC (`sign-release.ps1`, `docs/ANDROID-RELEASE.md`) and updates itself from GitHub, then the mirror; a CI build without the key is debug-signed. Still missing: a store listing |
+| M12 Android shell | `android/`, `crates/itsanas-android` | 🟨 **the app is on phones and signed**: what it does is in [PARITY.md](PARITY.md), what is left to see on real phones in HANDOVER §8 29 and 26 |
 | M9 Measurement | `itsanas bench` | ✅ **done**, and it corrected its own conclusion |
-| M10 Pack files | `itsanas-store` | 🟨 a new store starts in packs since 2026-11-17 (`ITSANAS_PACKS=0` keeps one file per chunk); an existing store converts with `itsanas convert-packs`, run on the laptop's fleet node by the nightly run since 2026-11-18 (`FLEET-CI.md` row Q), and since 2026-11-23 on its own at the daemon's start when its disk has room for the copy (`red_team_an_old_store_converts_itself_but_never_fills_its_disk`) |
+| M10 Pack files | `itsanas-store` | 🟨 a new store starts in packs since 2026-11-17 (`ITSANAS_PACKS=0` keeps one file per chunk); an existing store converts with `itsanas convert-packs`, run on the laptop's fleet node by the nightly run since 2026-11-18 (`FLEET-CI.md` row Q), and since 2026-11-24 on its own at the daemon's start when its disk has room for the copy (`red_team_an_old_store_converts_itself_but_never_fills_its_disk`) |
 | M13 One-click install | `install/` | 🟨 six scripts; run end to end on Windows, Linux x86-64, **Linux aarch64 (the Freebox VM)** and macOS in CI, and on a **Raspberry Pi 4B on an SSD** by hand — `linux.sh`, `coordinator.sh` and the new `provision.sh`, which takes a freshly imaged machine to a running node in one command. No phone |
 
 This table used to carry a per-milestone test count. Those numbers were a second
@@ -32,7 +32,7 @@ row was short by 19, and the coordinator row by 17. The counts live in one place
 now, and `scripts/check-counts.py` reads that place back against the source on
 every push.
 
-**2117 test functions, 23 of them `#[ignore]`d into the slow job, and 911 of
+**2182 test functions, 25 of them `#[ignore]`d into the slow job, and 966 of
 them red-team tests that pass when an attack fails.**
 
 **Nothing here should hold data you care about yet**, but the reason has
@@ -64,9 +64,7 @@ What is missing before this is a *network* rather than a personal sync tool:
   it is written; the other machines in the mode that are of the account or hold
   its data are dialled first in every round and alone every minute (peer
   protocol 13, `Request::AppMode`), and the snapshot's first line names the
-  newest file its copies count covers (`newest M`). Not yet: measured placement
-  preferring those hosts (§8 00 (ii)), and a check on the live `itsaresume`
-  client (§8 00 (iii)).
+  newest file its copies count covers (`newest M`).
 - ~~**Nothing challenges a host on a schedule.**~~ Built. The daemon audits
   every peer it contacts on chunks **drawn at random** from what the ledger says
   that peer took, and a host that cannot prove it still holds one has that
@@ -826,7 +824,7 @@ device and reaching a different one is refused.
     a person asking for their own file back should get it, not a refusal
     worded as "no machine would serve it". Same for `itsanas-drive`.
   - **A file refused for room freezes the applied-markers** (`session/pulling.rs`,
-    `note_all_applied` only after a round with nothing deferred), so every
+    `note_applied` only after a round with nothing deferred), so every
     round replays the peers' chains until the disk is freed. Required -- an
     advanced marker would never retry the file -- and it costs a replay a
     round; `red_team_a_file_refused_for_room_is_fetched_once_room_is_made`
@@ -1539,9 +1537,23 @@ reporting two deferred operations and downloading nothing, the listing above,
 then a full round after which both files are local and the content matches by
 SHA-256.
 
-**Cost:** O(history) of segment decoding per call, no network. The same walk
-`pull` already does on every content round. It joins the queue behind pack
-files rather than being a new class of problem.
+**Cost:** O(history) of segment decoding, no network, once for each change of
+a log: the last walk is kept in memory until one moves, up to about 64 MB of it
+(some twenty thousand photos; a larger account's is made again each time).
+Measured on a sibling's log of 20,000 one-file segments, files of 48 chunks
+(`measure_a_log_of_one_file_segments`, 2026-12-22, release build on a
+Windows laptop; the process holds 32 MB before):
+
+| | Before | After |
+| --- | --- | --- |
+| A listing | 1.1 s, 105 MB at most | 1.1 s, 113 MB at most |
+| The same, nothing changed | 1.1 s, 106 MB | 0.025 s, 111 MB |
+| A round's replay | 3.6 s, 227 MB | 3.5 s, 168 MB |
+| The next round's, one file left out | 3.6 s, 227 MB | 0.001 s, 108 MB |
+
+What is left: the first replay after a change still reads every chain whole and
+opens each segment twice, and opening a file that is not here replays every log
+once for each machine asked.
 
 ---
 
@@ -1701,8 +1713,8 @@ Decided by Nicolas, in this order:
    up one after the other could still promise one disk twice. It now asks the
    same question as `pledge` (`Node::disk_refusal`) and publishes the
    promise at once (`red_team_space_apply_cannot_promise_what_another_node_on_the_disk_promised`).
-   On the phone, `setLimits`, which its settings screen calls, asks the same
-   question in its own words; `setKeep` and `setPledge` check the split only.
+   The Settings page asks the same in both of its forms, on a phone too
+   (`red_team_the_space_forms_refuse_what_is_not_earned_or_does_not_fit`).
 2. ✅ **Done 2026-11-23 — reservation**, opt-in at first, **on by default
    since 2026-12-06** (`reserve = off` in the node's config gives it back; `pledges::reserve`, called before each round). A file of
    "pledged − held − one round's intake (1 GB)", allocated with `fs4`
@@ -2010,9 +2022,7 @@ pledge check under it reads the running total rather than walking the vault,
 so a refused offer costs a lookup, not a walk.
 
 ✅ **`itsanas pledge` and the Android setters keep the split** (2026-09-30,
-HANDOVER §8 3a). `keep`, `pledge`, `space --apply` and the phone's `setKeep` /
-`setPledge` (and, since 2026-10-01, `setLimits`, which the settings screen
-calls to save both as a pair) all ask `Node::check_split` before saving, so `keep 70G` then
+HANDOVER §8 3a). `keep`, `pledge`, `space --apply` and the Settings page all ask `Node::check_split` before saving, so `keep 70G` then
 `pledge 1G` is refused with the `space --pledge .. --keep .. --apply` command
 and the file is left as it was; `pledge` counts only other accounts' bytes as
 hosted (`Node::held_for_others`). Tested through `set_pledge` / `set_keep`,

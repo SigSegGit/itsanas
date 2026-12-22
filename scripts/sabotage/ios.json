@@ -7,6 +7,16 @@
     "--lib"
   ],
   "defences": {
+    "ios: a round holds the node lock": {
+      "file": "crates/itsanas-cli/src/phone.rs",
+      "live": "    let node = crate::account::lock(slot)?.clone().ok_or(Failure::Closed)?;\n    body(&node)\n",
+      "dead": "    let guard = crate::account::lock(slot)?;\n    body(guard.as_ref().ok_or(Failure::Closed)?)\n"
+    },
+    "ios: a close does not wait for a round": {
+      "file": "crates/itsanas-ios/src/lib.rs",
+      "live": "match itsanas_cli::account::lock_alone(slot, patience, || {}) {",
+      "dead": "let _ = patience;\n        match itsanas_cli::account::lock(slot) {"
+    },
     "background: stops with Touch ID on": {
       "file": "crates/itsanas-ios/src/lib.rs",
       "live": "        let Some(passphrase) = keychain::unlock() else {\n            return Ok(serde_json::json!({ \"ran\": false }).to_string());",
@@ -101,6 +111,11 @@
       "file": "crates/itsanas-ios/src/keychain.rs",
       "live": "        system::forget(GUARDED);\n        system::forget(FINGERS);\n        true\n",
       "dead": "        system::forget(GUARDED);\n        true\n"
+    },
+    "ios: a close gives up after one wait": {
+      "file": "crates/itsanas-ios/src/lib.rs",
+      "live": "            Err(Failure::Usage(why)) if why == itsanas_cli::account::STILL_SYNCING => {}\n",
+      "dead": ""
     }
   }
 }

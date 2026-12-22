@@ -81,30 +81,17 @@ impl CoordService<'_> {
     /// offer space and were heard lately. Nothing to a device with no live
     /// claim, or of a suspended account.
     pub(super) fn hosts_for(&self, caller: DeviceId, now: u64) -> Result<Vec<ClaimedPresence>> {
-        let Some(mine) = self.directory.claim_for(caller)? else {
+        let Some(mine) = self.active_claim(caller, now)? else {
             return Ok(Vec::new());
         };
-        if mine.claim.revoked
-            || mine.verify(now).is_err()
-            || self.directory.is_suspended(mine.claim.owner)?
-        {
-            return Ok(Vec::new());
-        }
         let mut out = Vec::new();
         for presence in self.directory.presences_after(caller, HOSTS_SCANNED)? {
-            let device = presence.presence.device;
-            let Some(claim) = self.directory.claim_for(device)? else {
+            let Some(claim) = self
+                .offers_space(presence.presence.device, now)?
+                .filter(|claim| claim.claim.owner != mine.claim.owner)
+            else {
                 continue;
             };
-            let seen = self.directory.last_seen(device)?.unwrap_or(0);
-            if claim.claim.revoked
-                || claim.claim.pledged_bytes == 0
-                || claim.claim.owner == mine.claim.owner
-                || now.saturating_sub(seen) > PRESENCE_TTL
-                || self.directory.is_suspended(claim.claim.owner)?
-            {
-                continue;
-            }
             out.push(ClaimedPresence { presence, claim });
             if out.len() == MAX_HOSTS_RETURNED {
                 break;

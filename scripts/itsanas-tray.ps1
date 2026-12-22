@@ -381,10 +381,60 @@ function Get-SyncedFolder {
     return $null
 }
 
-function Get-Brief { return "$(@(Invoke-Itsanas @('status', '--brief')) | Select-Object -First 1)" }
-
 $icon = New-Object System.Windows.Forms.NotifyIcon
+$icon.Icon = $icons['orange']
 $icon.Visible = $true
+
+# What the commands said last. They are started and looked at by a timer, never
+# waited on: on a busy machine each takes seconds, and the icon and its menu
+# stood still for all three.
+$script:said = @{ brief = ''; interval = ''; space = '' }
+$script:reading = $null
+$script:readAgain = $false
+$script:polls = 0
+$readPatience = 20
+
+function Start-Reading([switch]$Everything) {
+    if ($script:reading) { $script:readAgain = $true; return }
+    $wanted = @{ brief = @('status', '--brief') }
+    # These two change seldom: read every tenth time, when the menu opens and
+    # after a choice, rather than two more processes every 30 s.
+    if ($Everything -or $script:polls % 10 -eq 0) {
+        $wanted.interval = @('interval')
+        $wanted.space = @('space', '--brief')
+    }
+    $script:polls++
+    $jobs = @{}
+    foreach ($name in $wanted.Keys) {
+        $out = [System.IO.Path]::GetTempFileName()
+        $process = $null
+        try {
+            $process = Start-Process -FilePath $exe -ArgumentList (Get-CliArguments $wanted[$name]) -WindowStyle Hidden `
+                -RedirectStandardOutput $out -RedirectStandardError "$out.err" -PassThru
+        } catch { $process = $null }
+        $jobs[$name] = @{ Process = $process; Out = $out }
+    }
+    $script:reading = @{ Jobs = $jobs; Since = [DateTime]::UtcNow }
+}
+
+function Test-Reading {
+    if (-not $script:reading) { return }
+    $late = ([DateTime]::UtcNow - $script:reading.Since).TotalSeconds -gt $readPatience
+    $running = @($script:reading.Jobs.Values | Where-Object { $_.Process -and -not $_.Process.HasExited })
+    if ($running -and -not $late) { return }
+    foreach ($job in $running) { try { $job.Process.Kill(); $null = $job.Process.WaitForExit(1000) } catch { } }
+    foreach ($name in @($script:reading.Jobs.Keys)) {
+        $job = $script:reading.Jobs[$name]
+        # Ended for being late: it said nothing, whatever it had begun to write.
+        $script:said[$name] = if ($running -contains $job) { '' } else {
+            (@(Get-Content -LiteralPath $job.Out -Encoding UTF8 -ErrorAction SilentlyContinue) -join "`n").Trim()
+        }
+        Remove-Item -LiteralPath $job.Out, "$($job.Out).err" -ErrorAction SilentlyContinue
+    }
+    $script:reading = $null
+    Update-Icon
+    if ($script:readAgain) { $script:readAgain = $false; Start-Reading -Everything }
+}
 
 $script:lastBrief = ''
 $script:lastSaidAt = 0
@@ -409,7 +459,7 @@ function Show-Notice([string]$Text) {
 }
 
 function Update-Icon {
-    $brief = Get-Brief
+    $brief = ($script:said.brief -split "`n")[0]
     $state, $age = Split-Brief $brief
     $icon.Icon = $icons[(Get-Colour $state $brief)]
     # A tooltip is capped at 63 characters by Windows: cut at a word, said so,
@@ -424,7 +474,9 @@ function Update-Icon {
     $icon.Text = $text
     $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
     $said = Get-Notice $script:lastBrief $brief $label ($now - $script:lastSaidAt)
-    $script:lastBrief = $brief
+    # No answer (a command ended for being late) is no news: taken for a state,
+    # the next answer told the same alert again.
+    if ($brief) { $script:lastBrief = $brief }
     if ($said) { Show-Notice $said; $script:lastSaidAt = $now }
 }
 
@@ -459,7 +511,7 @@ function Test-Watched {
     Remove-Item -LiteralPath $job.Out, "$($job.Out).err", $job.None -ErrorAction SilentlyContinue
     $script:watched = $null
     if ($job.Process.ExitCode -eq 0) { Show-Message "$($job.What) done.`n`n$said" } else { Show-Message "$($job.What) did not work:`n`n$said" }
-    Update-Icon
+    Start-Reading -Everything
 }
 
 # Sign in asks for the passphrase, so it runs where the person can type it.
@@ -503,7 +555,7 @@ function Invoke-Entry($entry) {
             }
             default { Invoke-Itsanas $entry.Action | Out-Null }
         }
-        Update-Icon
+        Start-Reading -Everything
         return
     }
     switch ($entry.Action) {
@@ -514,7 +566,7 @@ function Invoke-Entry($entry) {
                 Stop-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
                 Start-ScheduledTask -TaskName $taskName
             } catch { Show-Message "No scheduled task $taskName to restart." }
-            Update-Icon
+            Start-Reading -Everything
         }
         'quit' { $icon.Visible = $false; [System.Windows.Forms.Application]::Exit() }
     }
@@ -541,16 +593,15 @@ function Add-Entries($Items, $Entries) {
     }
 }
 
-# Built afresh each time it opens, so it says what is true now.
+# Built each time it opens from what was last read, 30 seconds ago at most for
+# the state, and read again for the next time.
 $menu = New-Object System.Windows.Forms.ContextMenuStrip
 $menu.add_Opening({
     param($sender, $opening)
     $menu.Items.Clear()
-    $intervalLine = "$(@(Invoke-Itsanas @('interval')) | Select-Object -First 1)"
-    # The space figures, read when the menu opens: the tooltip keeps its
-    # 63 characters for the state.
-    $usageText = (@(Invoke-Itsanas @('space', '--brief')) -join "`n")
-    Add-Entries $menu.Items (Get-Menu (Get-Brief) $intervalLine $usageText)
+    # The space figures are here: the tooltip keeps its 63 characters for the state.
+    Add-Entries $menu.Items (Get-Menu ($script:said.brief -split "`n")[0] ($script:said.interval -split "`n")[0] $script:said.space)
+    Start-Reading -Everything
     # An empty strip is cancelled before it opens; give it the entries first.
     $opening.Cancel = $false
 })
@@ -564,13 +615,13 @@ $icon.add_MouseClick({
 
 $timer = New-Object System.Windows.Forms.Timer
 $timer.Interval = 30000
-$timer.add_Tick({ Update-Icon })
+$timer.add_Tick({ if (-not $script:reading) { Start-Reading } })
 $timer.Start()
 $watcher = New-Object System.Windows.Forms.Timer
 $watcher.Interval = 1000
-$watcher.add_Tick({ Test-Watched })
+$watcher.add_Tick({ Test-Reading; Test-Watched })
 $watcher.Start()
-Update-Icon
+Start-Reading -Everything
 
 [System.Windows.Forms.Application]::Run()
 $icon.Dispose()

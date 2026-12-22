@@ -1,9 +1,9 @@
 # Android
 
-There is an app now. This page says what it is, what it has actually been seen
-to do, and what it still does not do — because the version of this page that
-said "there is no app" outlived the app by a week, and a page nobody rereads is
-how that happens.
+How to build the app, and what Termux is for. What the app does and does not do is
+in [`docs/PARITY.md`](../docs/PARITY.md), one row per capability; how it is signed,
+installed, updated and tested is in
+[`docs/ANDROID-RELEASE.md`](../docs/ANDROID-RELEASE.md).
 
 ## The app
 
@@ -22,64 +22,9 @@ sh scripts/build-apk.sh
 It needs the Android SDK and NDK 27.3, and it produces
 `android/app/build/outputs/apk/`. About 19.5 MB with three ABIs inside.
 
-### What has actually been done with it
-
-On an **Android 15 emulator**, on 2026-09-07, driven through the interface
-rather than a test harness:
-
-1. An account restored from its twenty-four words, typed into the phone.
-2. One peer added — a desktop node belonging to a **different account** holding
-   this one's sealed chunks — and a sync round run against it. Five files
-   arrived: `5 here · 0 not here · 910 KiB`, which is the exact byte count of
-   the five files, so they were fetched rather than listed.
-3. A file opened, written out through a `FileProvider` and handed to the system
-   chooser. A `.bin` has no viewer on a bare emulator, so it falls back to
-   sharing.
-4. The sync running with the app left. Since 0.1.29 that is a job of the system,
-   with no notification.
-
-`docs/PORTING.md` §4 has the measurements.
-
-### What is run on every change
-
-A debug build on an API 35 emulator is driven through Welcome and the account question by `scripts/android-e2e.sh` in CI (`docs/ANDROID-RELEASE.md`, "The end-to-end protocol"). It is an emulator: the list below still stands.
-
-### What it has never done
-
-- **Run on physical hardware.** An emulator is not a phone: it has no doze, no
-  manufacturer battery policy, no real radio and no thermal limit.
-- **Been measured over nights.** A manufacturer's skin holds back the jobs of an
-  app it was not told to leave alone, and One UI and HyperOS both do. Settings,
-  "Work with the app closed", lists what to allow and counts what ran.
-- **Been installed from anywhere but `adb install`.** There is no Play Store
-  listing and no signing key, so putting it on a phone means enabling unknown
-  sources.
-
-### Pointing it at your computer
-
-The phone dials; nothing dials the phone. Give it one machine of the account
-that is on the same network: that machine's LAN address (on it, `ipconfig`
-or `ip addr`) and the port its node listens on -- the `listen` line of
-`itsanas status` there, 9797 unless another node on that computer took it
-(then 9798 and up). That is `192.168.1.42:9798`, typed into the app's peer
-field, as step 2 above did. Two limits follow from "sync runs while the
-service is up" below: Android's battery saving (Doze) may stop the service
-when the screen is off, and away from that network the phone reaches the
-account only through a machine with an address the outside can dial
-(`FIRST-STEPS.md` §4b).
-
-### What it does not have
-
-| Missing | What that costs you |
-| --- | --- |
-| Storage Access Framework wiring | It cannot watch a folder. Files come in and out through the share sheet and the picker, one at a time. |
-| Automatic photo backup | The obvious use for a phone in a backup network, and not built. |
-| A metadata-only mode in the UI | `Scope::Metadata` exists and is tested in the core, but a metadata round leaves files *known but invisible* — see below. The app therefore only offers "fetch it". |
-
-The gap that matters most is the last one: `Scope::Metadata` fetches the log,
-but a deferred operation writes no index entry, so a metadata round leaves the
-files known and unlistable. `itsanas_store::catalogue` was written for exactly
-this and the phone UI is what would use it. See `docs/ROADMAP.md` M12.
+Each release carries the signed application (`ITSaNAS-<version>-Android.apk`).
+The phone finds the account's other machines by itself, through the coordinator
+and on the local network.
 
 ## Termux, for a shell
 

@@ -51,9 +51,7 @@ pub use claims::{
 pub use email::{
     NO_EMAIL_HERE, ask_recovery_code, bind_email, confirm_email, email_status, remind_username,
 };
-pub use escrow::{
-    NOTHING_OPENS, fetch_escrow, fetch_escrow_with_code, recovery_container, set_escrow,
-};
+pub use escrow::{NOTHING_OPENS, fetch_container, open_container, recovery_container, set_escrow};
 pub use ipv6::{prefer_global_ipv6, with_global_ipv6};
 pub use lookup::{
     Located, OtherPledges, devices, devices_as, enrolled, enrolled_as, find_member, hosts,
@@ -152,22 +150,11 @@ pub fn dial_as(config: &crate::config::Config, device: &DeviceKeys) -> Result<Co
 
 /// Read a device id from its hexadecimal form.
 pub fn parse_device(hex: &str) -> Result<DeviceId> {
-    let mut bytes = [0u8; 32];
-    if hex.len() != 64 {
-        return Err(CliError::Usage(format!(
-            "a device id is 64 hexadecimal characters; got {}",
-            hex.len()
-        )));
-    }
-    // The length check above makes the split exact.
-    let (pairs, _) = hex.as_bytes().as_chunks::<2>();
-    for (index, pair) in pairs.iter().enumerate() {
-        let text = std::str::from_utf8(pair)
-            .map_err(|_| CliError::Usage("a device id must be hexadecimal".to_owned()))?;
-        bytes[index] = u8::from_str_radix(text, 16)
-            .map_err(|_| CliError::Usage("a device id must be hexadecimal".to_owned()))?;
-    }
-    Ok(DeviceId::from_bytes(bytes))
+    hex.parse().map_err(|_| {
+        CliError::Usage(format!(
+            "a device id is 64 hexadecimal characters; got {hex:?}"
+        ))
+    })
 }
 
 #[cfg(test)]
@@ -190,5 +177,7 @@ mod tests {
         assert!(parse_device(&"z".repeat(64)).is_err());
         assert!(parse_device(&"a".repeat(63)).is_err());
         assert!(parse_device(&"a".repeat(65)).is_err());
+        // Read as a number, "+a" is 0x0a: another machine's id.
+        assert!(parse_device(&"+a".repeat(32)).is_err());
     }
 }

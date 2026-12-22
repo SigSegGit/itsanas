@@ -11,6 +11,56 @@ both.
 
 ---
 
+## Moved from HANDOVER.md on 2026-12-22 (§0 entries)
+
+**State now (2026-11-27).** The dated entries that sat here (2026-10-04 to 2026-11-26), the
+done §8 items and steps and the resolved §9 and §10 entries are in
+[HANDOVER-ARCHIVE.md](HANDOVER-ARCHIVE.md), "Moved from HANDOVER.md on 2026-11-27", verbatim:
+history, not instructions.
+
+- **2026-12-13, `fix/desktop-unblocked`, 0.1.29:** the page asks the running daemon (`desk.rs`) and no
+  longer ends it: new page actions go in `desk/answers.rs`, a configuration change is written to the
+  file and the run starts again in place. Every setting has its Save. Machines have names.
+- **Last passes:** a whole-repository red team (eight lenses, each finding checked by a
+  skeptic: 43 confirmed) and a Rodin consultation, 2026-11-27; their fixes are the PRs after #468.
+  Red team of the IPv4-proof park, 2026-12-08 (workflow, a skeptic per finding): three fixed in it, two in §9.
+  2026-12-09: Rodin on the plan of §8 27; red team of the battery reserve and origins: three fixed, one in §9.
+  The `itsanas` skill (`.claude/skills/itsanas/SKILL.md` §3) says when the next ones run.
+
+### §8 22 (e), first part
+
+    (e, first part) ✅ A declared level and probes the host cannot predict (coordinator protocol
+    3, `PROBE_VERSION`): `declared_availability = off|90|95|99|99.9` in the config, sent at each
+    hourly publication as `Request::Declare` and kept per device (a table of its own, erased with the
+    device or the account). The serving coordinator dials hosts on its own (`server/rounds.rs`):
+    gaps drawn from the OS random source around a 5 s mean, hosts picked at random among those
+    offering space, heard within the presence's time to live, at a public address, weighted
+    toward a higher declaration, each probe the `CheckMe` handshake that proves the device,
+    sharing its in-flight slots; at most 288 a day per device and per address. Counts per day
+    over 90 days (`probe_days`, one row per device, bounded). `Request::Measured` (128 devices
+    at most, any live device) answers declared, probes, seen and the Wilson lower bound at
+    95 % (`itsanas_placement::wilson_lower`, integers). A member's node with a level asks it
+    once a round for the roster's first 512 hosts; `HostTier` takes the coordinator's bound
+    where this node's history is too short and the better of the two otherwise. A declaration
+    alone meets no level; the bound only orders candidates, never `assess` or `want` (§6).
+    `red_team_a_host_answering_some_probes_is_measured_below_what_it_declared`,
+    `red_team_the_unasked_probes_keep_no_period_a_host_could_learn`, plans
+    `scripts/sabotage/avail-probes.json` and `avail-probes-serving.json`. A coordinator that
+    lies about its counts can move a host up a member's order (not past its goal): the
+    coordinator is trusted for this figure, the node only cuts a bound to what the counts
+    support. Redeploy the coordinator before a release built on protocol 3.
+
+### The session of 2026-12-22
+
+Audit by four readers and a skeptic: 53 findings, all confirmed. The one that mattered most: a machine
+applied only the oldest 256 segments of another's log and marked the rest applied, so an account that
+had aged lost edits without a word; no test used an aged account. Four implementers fixed them in
+worktrees of their own, then two red teams found 17 more in the fixes, among them a save overwritten
+by a round the drive no longer serialised. Rodin on the roadmap: a commission earns little and a
+monthly payout costs more than a host earns; room given for nothing is the first useful brick.
+Missed by the session itself: it asked the owner about opening sign-up while the coordinator already
+admits anybody; the first pushes were refused by the gates four times for stale sabotage anchors.
+
 ## Moved from HANDOVER.md on 2026-12-09 (§0 entries, §8 7 and 8)
 
     b. ✅ One switch, "Contribute to the network", on by default.

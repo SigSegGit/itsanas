@@ -33,10 +33,13 @@ pub(crate) fn start_daemon(home: &Path, args: &crate::cli::DaemonArgs) -> Result
     let interval = args
         .interval
         .map(|seconds| std::time::Duration::from_secs(seconds.max(1)));
+    // Seen now, before any other program can take the seal away: it counts for
+    // as long as this process runs.
+    let sealed = setup::unlock::needs_the_person(home);
     // Sealed, the system asks now; refused, this stops here and nothing runs on
     // an empty passphrase.
     let passphrase = if std::env::var(PASSPHRASE_ENV).map_or(true, |value| value.trim().is_empty())
-        && setup::unlock::is_on(home)
+        && sealed
     {
         setup::unlock::opened_at_start(home, &setup::unlock::SignIn, setup::unlock::platform_gate)
             .map_err(|why| CliError::Usage(format!("the passphrase stays sealed: {why}")))?
@@ -50,6 +53,8 @@ pub(crate) fn start_daemon(home: &Path, args: &crate::cli::DaemonArgs) -> Result
     if presence.is_some() {
         // Asked of a daemon that is gone: not this one's to obey.
         let _ = std::fs::remove_file(home.join(crate::lifecycle::LIFECYCLE));
+        // No other daemon writes here: what one cut short left can go.
+        itsanas_store::whole::sweep(home);
     }
     run_until_stopped(home, args, interval, &passphrase)
 }
@@ -444,12 +449,17 @@ pub(crate) fn account_targets(
         &itsanas_node::contact::Contact::path(&node.home),
         node.store.owner(),
     );
-    peer_targets(
+    let mut targets = peer_targets(
         &node.config.peers,
         &listed.and_then(std::result::Result::ok).unwrap_or_default(),
         &book.candidates(),
         |address| book.through(address),
-    )
+    );
+    // After its own, the machines of the accounts that give it room: for a
+    // phone that is the account's only machine, the only copies there are.
+    let given = crate::rooms::machines(node).into_iter();
+    targets.extend(given.map(|(device, address)| (address, Some(device))));
+    targets
 }
 
 /// [`account_targets`]'s decision, given what it read: the configured peers,

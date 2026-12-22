@@ -370,19 +370,7 @@ impl Config {
         // Written beside and renamed over, so a crash leaves the old config or
         // the new one, never a truncated file that loads as the defaults (no
         // vault, no folder) and starts the node on an empty vault.
-        let pending = path.with_extension("new");
-        let io = |at: &Path| {
-            let at = at.to_owned();
-            move |source| NodeError::Io { path: at, source }
-        };
-        let _ = std::fs::remove_file(&pending);
-        std::fs::File::create_new(&pending)
-            .and_then(|mut file| {
-                std::io::Write::write_all(&mut file, text.as_bytes())?;
-                file.sync_all()
-            })
-            .map_err(io(&pending))?;
-        std::fs::rename(&pending, path).map_err(io(path))
+        crate::files::replace(path, text)
     }
 }
 
@@ -434,8 +422,8 @@ mod tests {
     /// A power cut while the config is saved: the old config was truncated in
     /// place, then loaded as the defaults, and the node forgot its vault. A
     /// save now replaces the file by name and never writes into the old one
-    /// (a hard link to it still reads the old config), and a stale pending
-    /// file left by an earlier crash is no obstacle.
+    /// (a hard link to it still reads the old config), and leaves nothing
+    /// beside it.
     #[test]
     fn red_team_a_save_never_rewrites_the_old_config_in_place() {
         let dir = tempfile::tempdir().unwrap();
@@ -447,7 +435,6 @@ mod tests {
         named("before").save(&path).unwrap();
         let old = dir.path().join("old");
         std::fs::hard_link(&path, &old).unwrap();
-        std::fs::write(path.with_extension("new"), b"username = \"half").unwrap();
 
         named("after").save(&path).unwrap();
 
@@ -457,8 +444,9 @@ mod tests {
             "the old config was rewritten in place"
         );
         assert_eq!(Config::load(&path).unwrap().username, "after");
-        assert!(
-            !path.with_extension("new").exists(),
+        assert_eq!(
+            std::fs::read_dir(dir.path()).unwrap().count(),
+            2,
             "the pending config was left behind"
         );
     }

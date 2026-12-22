@@ -337,3 +337,64 @@ fn red_team_the_words_of_another_account_are_refused_before_a_passphrase_is_aske
         }
     }
 }
+
+/// Someone who mistypes the container's passphrase once.
+struct Slip(usize);
+
+impl SecretPrompt for Slip {
+    fn show_and_confirm(&mut self, _: &str, _: [usize; 3]) -> Result<Option<Vec<Secret>>> {
+        Ok(None)
+    }
+    fn new_passphrase(&mut self) -> Result<Secret> {
+        Err(CliError::Usage("no new passphrase is asked".to_owned()))
+    }
+    fn passphrase(&mut self, _: &str) -> Result<Secret> {
+        self.0 += 1;
+        let typed = if self.0 == 1 { "a typo" } else { PASSPHRASE };
+        Ok(Zeroizing::new(typed.to_owned()))
+    }
+    fn recovery_phrase(&mut self) -> Result<Secret> {
+        self.new_passphrase()
+    }
+    fn where_asked(&self) -> &'static str {
+        "a test"
+    }
+}
+
+/// Setup asks a mistyped passphrase again at the container it already has: a
+/// mailed code opens the coordinator once. Here the name has one try left at
+/// the coordinator, so a second fetch is refused. Sabotage: one try, or a
+/// fetch for each.
+#[test]
+fn red_team_setup_asks_a_mistyped_passphrase_again_without_a_second_fetch() {
+    use crate::coordinator;
+    crate::testing::with_directory(|address, _| {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let at = address.to_string();
+        let (mut first, _) =
+            Node::create(&dir.path().join("first"), PASSPHRASE, "camille").expect("create");
+        first.config.coordinator = Some(at.clone());
+        coordinator::register_with(&first, None, crate::testing::NOW).expect("enrol");
+        coordinator::set_escrow(&first, Some(PASSPHRASE), &first.secrets).expect("escrow");
+        for _ in 1..itsanas_coord::service::ESCROW_ATTEMPTS {
+            coordinator::fetch_container(&at, None, "camille", "").expect("fetch");
+        }
+
+        let home = dir.path().join("node");
+        let mut wanted = answers(dir.path());
+        wanted.account = Some(Account::Join {
+            username: "camille".to_owned(),
+            from: Some(at.clone()),
+        });
+        wanted.coordinator = Some(at.clone());
+        let mut person = Slip(0);
+        let (events, _) = run(&home, wanted, &mut person);
+        assert_eq!(person.0, 2, "{events:#?}");
+        let node = Node::open(&home, PASSPHRASE).expect("the account is not on this machine");
+        assert_eq!(node.store.owner(), first.store.owner());
+        assert!(
+            coordinator::fetch_container(&at, None, "camille", "").is_err(),
+            "the fixture left more than one try"
+        );
+    });
+}

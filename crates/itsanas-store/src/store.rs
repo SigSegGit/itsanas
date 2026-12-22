@@ -15,7 +15,7 @@
 
 use std::{
     path::{Path, PathBuf},
-    sync::Mutex,
+    sync::{Mutex, atomic::AtomicU64},
 };
 
 use itsanas_crypto::{ChunkId, DeviceKeys, UserId, UserKeys, is_published_test_identity};
@@ -39,6 +39,7 @@ mod read;
 mod write;
 
 pub use log::SEGMENT_FILL;
+pub use peers::Unapplied;
 pub use write::MAX_FILE_SIZE;
 
 /// Seal purpose for file chunks.
@@ -70,6 +71,11 @@ pub struct Store {
     write_lock: Mutex<()>,
     /// How much the account may hold, or `None` for no bound at all.
     budget: Mutex<Option<WriteBudget>>,
+    /// Files let go of since this store was opened: a replay that one of them
+    /// overlapped does not mark what it read as applied.
+    releases: AtomicU64,
+    /// The last walk of the account's logs ([`catalogue`](mod@crate::catalogue)).
+    walked: crate::catalogue::Kept,
 }
 
 /// How much an account may hold, as far as a write on this device can tell.
@@ -294,12 +300,19 @@ impl Store {
             device,
             write_lock: Mutex::new(()),
             budget: Mutex::new(None),
+            releases: AtomicU64::new(0),
+            walked: crate::catalogue::Kept::default(),
         })
     }
 
     #[must_use]
     pub fn root(&self) -> &Path {
         &self.root
+    }
+
+    /// The key that proves the lines of the trash record ([`crate::trash`]).
+    pub(crate) fn trash_key(&self) -> itsanas_crypto::SymmetricKey {
+        self.user.trash_key()
     }
 
     #[must_use]
@@ -310,6 +323,15 @@ impl Store {
     #[must_use]
     pub const fn chunker(&self) -> &ChunkerConfig {
         &self.chunker
+    }
+
+    pub(crate) const fn walked(&self) -> &crate::catalogue::Kept {
+        &self.walked
+    }
+
+    /// The sequence number the next entry written here takes.
+    pub(crate) fn next_sequence(&self) -> Result<u64> {
+        self.index.next_sequence()
     }
 
     /// Bytes of the account's files whose content is on this device.

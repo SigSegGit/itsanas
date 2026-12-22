@@ -17,7 +17,10 @@ use itsanas_policy::Scope as PolicyScope;
 use super::{
     app_peers::{app_peers_known, ask_app_mode, dial_app_peers, note_app_peer, preferred_hosts},
     dialling::{Outcome, counts_as_contact, dial, dial_configured, dial_introduced, dial_listed},
-    pledge::{check_standing, hold_the_pledge, local, owners, report_keeping, take_on_hosting},
+    pledge::{
+        check_standing, hold_the_pledge, local, owners, refresh_rooms, report_keeping,
+        take_on_hosting,
+    },
     reachability::publish,
     reconciling::reconcile_once,
     shutdown::{halted, stops_for_vault},
@@ -539,6 +542,9 @@ fn begin(node: &Node) {
     local(node).carried().round();
     hold_the_pledge(node);
     crate::locating::keep_current(node);
+    if let Err(error) = refresh_rooms(node, false) {
+        println!("the room between accounts could not be read ({error})");
+    }
 }
 
 /// Tell a host whose this device is and what it offers, before offering it
@@ -555,6 +561,9 @@ pub(crate) fn present_claim(node: &Node, peer: &str, client: &mut PeerClient) {
             // which is the only way a machine behind a router learns one it
             // dials and that never dials it.
             siblings.push(theirs.clone());
+            if let Err(error) = node.ask_room(client, &theirs, itsanas_discover::now_unix()) {
+                println!("{peer}: could not ask what room it gives ({error})");
+            }
             if let Err(why) = owners(node).take(client.peer_device(), &theirs, &node.vault) {
                 println!("{peer}: its own claim does not check out ({why}); not hosting for it");
             }

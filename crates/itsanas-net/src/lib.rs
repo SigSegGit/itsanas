@@ -40,7 +40,7 @@ pub use placement::{CensusReport, Evaluation, Placement, PlacementSlot};
 pub use protocol::{Head, PROTOCOL_VERSION, Request, Response, challenge_holds, challenge_proof};
 pub use service::{
     ACCOUNT_FULL, CONTRADICTED, DAILY_SHARE, HOST_STORAGE_FAILING, HOSTING_AWAY, NOT_YOUR_ACCOUNT,
-    Owners, PeerService, Places, Pledge, Relay, SEGMENT_REJECTED, UNCONFIRMED, UNPROVEN_FULL,
+    Owners, PeerService, Places, Pledge, Relay, Room, SEGMENT_REJECTED, UNCONFIRMED, UNPROVEN_FULL,
     UPDATE_REQUIRED, Unscoped, WITHDRAWN,
 };
 pub use session::{

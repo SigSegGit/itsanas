@@ -104,7 +104,8 @@ pub fn connect(
 
 /// What a phone says when there is nobody to talk to.
 pub const NO_MACHINE_YET: &str = "no other machine of this account is known yet: is ITSaNAS \
-                              running on another of your machines?";
+                              running on another of your machines? If you have none, somebody \
+                              can give you room on theirs: Settings, Room between accounts";
 
 /// What one round against a list of machines did.
 #[derive(Debug, Default)]

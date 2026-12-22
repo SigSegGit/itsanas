@@ -28,17 +28,26 @@ pub(super) fn ask_app_mode(node: &Node, peer: &str, client: &mut PeerClient) -> 
     })
 }
 
-/// The privileged hosts measured placement tries first: those known while
-/// this machine runs in application mode, none otherwise (§8 00 (ii)).
-pub(super) fn preferred_hosts(node: &Node) -> std::collections::BTreeSet<DeviceId> {
-    if !local(node).app.load(std::sync::atomic::Ordering::Relaxed) {
-        return std::collections::BTreeSet::new();
+/// The hosts measured placement tries first: the machines that give this
+/// account room, and the privileged hosts known while this machine runs in
+/// application mode (§8 00 (ii)).
+pub(super) fn preferred_hosts(node: &Node) -> BTreeSet<DeviceId> {
+    let now = itsanas_discover::now_unix();
+    let mut preferred: BTreeSet<DeviceId> = itsanas_node::rooms::heard(&node.home)
+        .into_iter()
+        .filter(|heard| heard.at(now) > 0)
+        .map(|heard| heard.device)
+        .collect();
+    if local(node).app.load(Ordering::Relaxed) {
+        preferred.extend(
+            local(node)
+                .app_peers
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .devices(),
+        );
     }
-    local(node)
-        .app_peers
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .devices()
+    preferred
 }
 
 /// Whether a light round would dial anybody now.

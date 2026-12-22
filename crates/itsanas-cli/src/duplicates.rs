@@ -55,7 +55,35 @@ fn shown_files(node: &Node) -> Result<Vec<Known>, Failure> {
     let here = itsanas_store::trash::list(&crate::trash::record_dir(&node.home));
     let shared = deletion::shared(&node.store, &node.vault)?;
     files.retain(|file| !here.contains_key(&file.path) && !shared.contains_key(&file.path));
+    if here_only(node)? {
+        // Let go here already: the other machines still have it, and this one
+        // would list it for ever.
+        let freed = itsanas_store::freed::list(node.store.root());
+        files.retain(|file| !freed.contains(&file.path));
+    }
     Ok(files)
+}
+
+/// Whether what leaves by this page leaves this machine alone, as its rule for
+/// deletes says.
+///
+/// # Errors
+///
+/// When the rules cannot be read.
+pub fn here_only(node: &Node) -> Result<bool, Failure> {
+    let rules = deletion::rules_here(&node.store, &node.vault)?;
+    Ok(rules.mode == deletion::Mode::Local)
+}
+
+/// The list as the page draws it.
+///
+/// # Errors
+///
+/// As [`duplicates`].
+pub fn shown(node: &Node) -> Result<Value, Failure> {
+    let mut shown = to_json(&duplicates(node)?);
+    shown["hereOnly"] = here_only(node)?.into();
+    Ok(shown)
 }
 
 /// Whose copies to remove.
@@ -107,7 +135,7 @@ pub struct Removed {
     pub copies: usize,
     /// Their size together.
     pub bytes: u64,
-    /// The days they stay there.
+    /// The days they stay there; 0 when they left this machine alone.
     pub days: u64,
     /// How many stay: the file to keep is not here, or the trash cannot name
     /// the copy.
@@ -116,6 +144,14 @@ pub struct Removed {
 
 impl std::fmt::Display for Removed {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if self.days == 0 {
+            return write!(
+                f,
+                "Copies let go on this machine alone: {} ({}).",
+                self.copies,
+                format_size(self.bytes)
+            );
+        }
         write!(
             f,
             "Copies put in the trash of the account: {} ({}). They leave every machine in {} days, unless one restores them.",
@@ -135,7 +171,8 @@ impl std::fmt::Display for Removed {
 }
 
 /// Put the copies of `which` in the account's trash, the first path of each
-/// group kept. With `seen`, only if the list is still the one it names.
+/// group kept. With `seen`, only if the list is still the one it names; for one
+/// group, only if that group is still those paths, one a line.
 ///
 /// A file kept whose content is here under a copy's name only is kept here
 /// first; one that cannot be is left alone, its copies with it.
@@ -146,106 +183,204 @@ impl std::fmt::Display for Removed {
 pub fn remove(node: &Node, which: Which<'_>, seen: Option<&str>) -> Result<Removed, Failure> {
     let files = shown_files(node)?;
     let sorted = sorting(&files);
-    check_seen(&sorted, seen)?;
-    let found = sorted.duplicates;
-    let known: std::collections::BTreeMap<&str, &Known> = files
-        .iter()
-        .map(|file| (file.path.as_str(), file))
-        .collect();
-    let here = |path: &str| known[path].presence == Presence::Local;
-    let mut done = Removed {
-        days: deletion::rules_here(&node.store, &node.vault)?.days.max(1),
-        ..Removed::default()
-    };
-    let now = itsanas_store::now_unix();
-    for group in found.iter().filter(|group| which.takes(group)) {
-        let (kept, copies) = group.paths.split_first().expect("a group holds two paths");
-        if !here(kept)
-            && copies.iter().any(|copy| here(copy))
-            && !itsanas_store::keep_from_here(&node.store, &node.vault, kept)?
-        {
-            done.left += copies.len();
-            continue;
+    match (which, seen) {
+        // One group: what counts is that it is still the one shown.
+        (Which::Of(kept), Some(shown)) => {
+            let now = sorted
+                .duplicates
+                .iter()
+                .find(|group| group.paths[0] == kept);
+            check_group(now.map(|group| &group.paths), shown)?;
         }
-        for copy in copies {
-            match deletion::trash_shared_known(&node.store, known[copy.as_str()], now, done.days) {
-                Ok(()) => {
-                    done.copies += 1;
-                    done.bytes = done.bytes.saturating_add(group.size);
-                }
-                // A path too long for the trash's own entry: the others go on.
-                Err(itsanas_store::StoreError::InvalidPath(..)) => done.left += 1,
-                Err(error) => {
-                    node.store.flush_segment()?;
-                    return Err(error.into());
+        _ => check_seen(&sorted, seen)?,
+    }
+    let mut removal = Removal::new(node, &files)?;
+    let copies = sorted.duplicates.iter().filter(|group| which.takes(group));
+    let done = removal.copies(copies);
+    removal.finish(done)
+}
+
+/// Every copy, then every shot of a burst but the one kept: the whole page at
+/// once, from the list `seen` names. The bursts are read again without the
+/// copies, so no file is kept by one and removed by the other.
+///
+/// The files go as this machine's rule for deletes says: from this machine
+/// alone when it is that, and to the account's trash otherwise.
+///
+/// # Errors
+///
+/// When the list changed since it was shown, or the store cannot be written.
+pub fn remove_everything(node: &Node, seen: Option<&str>) -> Result<Removed, Failure> {
+    let mut files = shown_files(node)?;
+    let sorted = sorting(&files);
+    check_seen(&sorted, seen)?;
+    let mut removal = Removal::new(node, &files)?;
+    let done = removal.copies(sorted.duplicates.iter());
+    let gone = removal.gone.clone();
+    let first = removal.finish(done)?;
+    files.retain(|file| !gone.contains(&file.path));
+    let mut removal = Removal::new(node, &files)?;
+    let done = removal.shots(&itsanas_store::bursts(&files));
+    let then = removal.finish(done)?;
+    Ok(Removed {
+        copies: first.copies + then.copies,
+        bytes: first.bytes.saturating_add(then.bytes),
+        days: first.days,
+        left: first.left + then.left,
+    })
+}
+
+/// Files leaving by one choice: what is known of each, and what went so far.
+struct Removal<'a> {
+    node: &'a Node,
+    known: std::collections::BTreeMap<&'a str, &'a Known>,
+    /// Let go on this machine alone, by its rule.
+    here_only: bool,
+    now: u64,
+    done: Removed,
+    gone: std::collections::BTreeSet<String>,
+}
+
+impl<'a> Removal<'a> {
+    fn new(node: &'a Node, files: &'a [Known]) -> Result<Self, Failure> {
+        let rules = deletion::rules_here(&node.store, &node.vault)?;
+        let here_only = rules.mode == deletion::Mode::Local;
+        Ok(Self {
+            node,
+            known: files
+                .iter()
+                .map(|file| (file.path.as_str(), file))
+                .collect(),
+            here_only,
+            now: itsanas_store::now_unix(),
+            done: Removed {
+                days: if here_only { 0 } else { rules.days.max(1) },
+                ..Removed::default()
+            },
+            gone: std::collections::BTreeSet::new(),
+        })
+    }
+
+    fn here(&self, path: &str) -> bool {
+        self.known[path].presence == Presence::Local
+    }
+
+    /// The copies of each group, its first path kept.
+    fn copies<'g>(&mut self, groups: impl Iterator<Item = &'g Duplicate>) -> Result<(), Failure> {
+        for group in groups {
+            let (kept, copies) = group.paths.split_first().expect("a group holds two paths");
+            if !self.here(kept)
+                && copies.iter().any(|copy| self.here(copy))
+                && !itsanas_store::keep_from_here(&self.node.store, &self.node.vault, kept)?
+            {
+                self.done.left += copies.len();
+                continue;
+            }
+            for copy in copies {
+                self.take(copy, group.size)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The shots of each burst but the first. One whose kept shot is not here
+    /// is left alone, and so is a shot this machine never showed.
+    fn shots(&mut self, bursts: &[Burst]) -> Result<(), Failure> {
+        for burst in bursts {
+            if !self.here(&burst.paths[0]) {
+                self.done.left += burst.paths.len() - 1;
+                continue;
+            }
+            for (path, size) in burst.paths.iter().zip(&burst.sizes).skip(1) {
+                if self.here(path) {
+                    self.take(path, *size)?;
+                } else {
+                    self.done.left += 1;
                 }
             }
         }
+        Ok(())
     }
-    node.store.flush_segment()?;
-    Ok(done)
+
+    fn take(&mut self, path: &str, size: u64) -> Result<(), Failure> {
+        if !self.here_only {
+            let known = self.known[path];
+            match deletion::trash_shared_known(&self.node.store, known, self.now, self.done.days) {
+                Ok(()) => {}
+                // A path too long for the trash's own entry: the others go on.
+                Err(itsanas_store::StoreError::InvalidPath(..)) => {
+                    self.done.left += 1;
+                    return Ok(());
+                }
+                Err(error) => return Err(error.into()),
+            }
+        }
+        self.gone.insert(path.to_owned());
+        self.done.copies += 1;
+        self.done.bytes = self.done.bytes.saturating_add(size);
+        Ok(())
+    }
+
+    /// Seal what was written, even when `ended` early: it did happen.
+    fn finish(self, ended: Result<(), Failure>) -> Result<Removed, Failure> {
+        if self.here_only && ended.is_ok() {
+            let paths: Vec<String> = self.gone.into_iter().collect();
+            itsanas_store::trash::delete_many(
+                &self.node.store,
+                &self.node.vault,
+                &paths,
+                self.now,
+            )?;
+        }
+        self.node.store.flush_segment()?;
+        ended.map(|()| self.done)
+    }
+}
+
+/// That a group is still the one `shown`, a path a line, the one kept first.
+/// The rest of the list may have changed: rows clicked one after another are
+/// each asked as they were seen.
+fn check_group(now: Option<&Vec<String>>, shown: &str) -> Result<(), Failure> {
+    if now.is_some_and(|paths| paths.iter().eq(shown.lines())) {
+        return Ok(());
+    }
+    Err(changed())
+}
+
+fn changed() -> Failure {
+    Failure::Usage(
+        "The files changed since this list was shown: read it again, nothing was removed."
+            .to_owned(),
+    )
 }
 
 fn check_seen(sorted: &Sorting, seen: Option<&str>) -> Result<(), Failure> {
     if seen.is_some_and(|seen| seen != stamp(sorted)) {
-        return Err(Failure::Usage(
-            "The files changed since this list was shown: read it again, nothing was removed."
-                .to_owned(),
-        ));
+        return Err(changed());
     }
     Ok(())
 }
 
 /// Put every shot of the burst whose kept shot is `kept` but that one in the
-/// account's trash, the list being the one `seen` names. A shot not here is
+/// account's trash, the burst being the one `shown`, a path a line. A shot not here is
 /// left alone with the rest: the one kept must be here to be looked at.
 ///
 /// # Errors
 ///
 /// When the list changed since it was shown, there is no such burst, or the
 /// store cannot be written.
-pub fn remove_burst(node: &Node, kept: &str, seen: &str) -> Result<Removed, Failure> {
+pub fn remove_burst(node: &Node, kept: &str, shown: &str) -> Result<Removed, Failure> {
     let files = shown_files(node)?;
     let sorted = sorting(&files);
-    check_seen(&sorted, Some(seen))?;
     let burst = sorted
         .bursts
         .iter()
         .find(|burst| burst.paths[0] == kept)
         .ok_or_else(|| Failure::Usage(format!("{kept} keeps no burst: nothing was removed.")))?;
-    let known: std::collections::BTreeMap<&str, &Known> = files
-        .iter()
-        .map(|file| (file.path.as_str(), file))
-        .collect();
-    let mut done = Removed {
-        days: deletion::rules_here(&node.store, &node.vault)?.days.max(1),
-        ..Removed::default()
-    };
-    if known[kept].presence != Presence::Local {
-        done.left = burst.paths.len() - 1;
-        return Ok(done);
-    }
-    let now = itsanas_store::now_unix();
-    for (path, size) in burst.paths.iter().zip(&burst.sizes).skip(1) {
-        // A shot not here is a photo this machine never showed: left alone.
-        if known[path.as_str()].presence != Presence::Local {
-            done.left += 1;
-            continue;
-        }
-        match deletion::trash_shared_known(&node.store, known[path.as_str()], now, done.days) {
-            Ok(()) => {
-                done.copies += 1;
-                done.bytes = done.bytes.saturating_add(*size);
-            }
-            Err(itsanas_store::StoreError::InvalidPath(..)) => done.left += 1,
-            Err(error) => {
-                node.store.flush_segment()?;
-                return Err(error.into());
-            }
-        }
-    }
-    node.store.flush_segment()?;
-    Ok(done)
+    check_group(Some(&burst.paths), shown)?;
+    let mut removal = Removal::new(node, &files)?;
+    let done = removal.shots(std::slice::from_ref(burst));
+    removal.finish(done)
 }
 
 /// What `/api/duplicates` and `itsanas duplicates --json` answer.
@@ -258,6 +393,11 @@ pub fn to_json(sorting: &Sorting) -> Value {
         "media": json!({
             "copies": found.iter().filter(|group| media(group)).map(|group| group.paths.len() - 1).sum::<usize>(),
             "freed": found.iter().filter(|group| media(group)).map(Duplicate::freed).sum::<u64>(),
+        }),
+        "everything": json!({
+            "copies": found.iter().map(|group| group.paths.len() - 1).sum::<usize>(),
+            "shots": sorting.bursts.iter().map(|burst| burst.paths.len() - 1).sum::<usize>(),
+            "freed": found.iter().map(Duplicate::freed).chain(sorting.bursts.iter().map(Burst::freed)).sum::<u64>(),
         }),
         "groups": found.iter().map(|group| json!({
             "size": group.size,
@@ -346,17 +486,20 @@ pub enum Remove {
     Media,
     /// The copies of every file.
     All,
+    /// The copies of every file, and the shots of a burst but the largest.
+    Everything,
 }
 
 pub(crate) fn command(home: &Path, json: bool, take: Option<Remove>) -> crate::error::Result<()> {
     let node = crate::opening::open(home)?;
     let refused = |failure: Failure| crate::error::CliError::Usage(failure.message());
     if let Some(take) = take {
-        let which = match take {
-            Remove::Media => Which::Media,
-            Remove::All => Which::All,
+        let done = match take {
+            Remove::Media => remove(&node, Which::Media, None),
+            Remove::All => remove(&node, Which::All, None),
+            Remove::Everything => remove_everything(&node, None),
         };
-        println!("{}", remove(&node, which, None).map_err(refused)?);
+        println!("{}", done.map_err(refused)?);
         return Ok(());
     }
     let found = duplicates(&node).map_err(refused)?;
@@ -370,7 +513,10 @@ pub(crate) fn command(home: &Path, json: bool, take: Option<Remove>) -> crate::e
 
 #[cfg(test)]
 mod tests {
-    use super::{Which, duplicates, remove, remove_burst, render, to_json};
+    use super::{
+        Which, deletion, duplicates, remove, remove_burst, remove_everything, render, shown,
+        to_json,
+    };
     use crate::node::Node;
 
     #[test]
@@ -523,14 +669,91 @@ mod tests {
             trashed(&node).is_empty(),
             "listing a burst removed something"
         );
-        let stamp = shown["stamp"].as_str().expect("a stamp");
-        assert!(remove_burst(&node, "DCIM/b2.jpg", "stale").is_err());
-        assert!(trashed(&node).is_empty(), "a stale list removed shots");
-        let done = remove_burst(&node, "DCIM/b2.jpg", stamp).expect("remove");
+        for stale in ["", "DCIM/b2.jpg\nDCIM/b1.jpg"] {
+            assert!(remove_burst(&node, "DCIM/b2.jpg", stale).is_err());
+        }
+        assert!(trashed(&node).is_empty(), "a stale burst was removed");
+        let seen = "DCIM/b2.jpg\nDCIM/b1.jpg\nDCIM/b3.jpg";
+        let done = remove_burst(&node, "DCIM/b2.jpg", seen).expect("remove");
         assert_eq!(done.copies, 2);
         let mut gone = trashed(&node);
         gone.sort();
         assert_eq!(gone, ["DCIM/b1.jpg", "DCIM/b3.jpg"]);
+    }
+
+    /// Everything at once: the copies and the shots of the bursts, and of every
+    /// content one file stays, and of the burst a shot, even where its largest is
+    /// a copy of a photo in an album. Sabotage: read the bursts before the copies left.
+    #[test]
+    fn red_team_everything_at_once_leaves_one_file_of_every_content_worth_keeping() {
+        let (_dir, node) = account(&[
+            ("Album/best.jpg", "shot two, larger"),
+            ("DCIM/b1.jpg", "shot one"),
+            ("DCIM/b2.jpg", "shot two, larger"),
+            ("DCIM/b3.jpg", "shot three"),
+            ("DCIM/b4.jpg", "shot four"),
+            ("notes/a.txt", "a note"),
+            ("notes/b.txt", "a note"),
+        ]);
+        let listed = shown(&node).expect("listed");
+        assert_eq!(listed["hereOnly"], false);
+        assert!(remove_everything(&node, Some("stale")).is_err());
+        assert!(trashed(&node).is_empty(), "a stale list removed files");
+
+        let done = remove_everything(&node, listed["stamp"].as_str()).expect("remove");
+        assert_eq!((done.copies, done.left), (4, 0), "{done}");
+        let mut gone = trashed(&node);
+        gone.sort();
+        assert_eq!(
+            gone,
+            ["DCIM/b1.jpg", "DCIM/b2.jpg", "DCIM/b4.jpg", "notes/b.txt"],
+            "a burst kept by a shot that left with the copies keeps none"
+        );
+        let after = shown(&node).expect("listed");
+        assert_eq!(after["everything"]["copies"], 0, "{after}");
+        assert_eq!(after["everything"]["shots"], 0, "{after}");
+    }
+
+    /// Two rows clicked one after the other: the second is still taken once the
+    /// first changed the list, and refused when a copy nobody saw joined it.
+    /// Sabotage: take whatever the group is now.
+    #[test]
+    fn red_team_a_row_clicked_later_takes_the_copies_it_showed_and_no_other() {
+        let (_dir, node) = account(&[("a1", "one"), ("a2", "one"), ("b1", "two"), ("b2", "two")]);
+        remove(&node, Which::Of("a1"), Some("a1\na2")).expect("the first row");
+        node.store.write_file("b3", b"two").expect("write");
+        node.store.flush_segment().expect("flush");
+        assert!(remove(&node, Which::Of("b1"), Some("b1\nb2")).is_err());
+        assert_eq!(trashed(&node), ["a2"], "a copy nobody was shown left");
+        remove(&node, Which::Of("b1"), Some("b1\nb2\nb3")).expect("as shown now");
+    }
+
+    /// On a machine that deletes for itself only, the copies leave it alone:
+    /// nothing goes to the account's trash and no other machine loses a file.
+    /// Sabotage: put them in the account's trash whatever the rule.
+    #[test]
+    fn red_team_a_machine_that_deletes_for_itself_lets_its_copies_go_here_only() {
+        let (_dir, node) = account(&[("a.txt", "a note"), ("b.txt", "a note")]);
+        let rules = deletion::Rules {
+            mode: deletion::Mode::Local,
+            ..deletion::Rules::default()
+        };
+        deletion::set_rules_here(&node.store, &node.vault, Some(&rules)).expect("rules");
+        // Set before the rule was: no trash here, which once meant everywhere.
+        itsanas_store::trash::set_days(node.store.root(), 0).expect("days");
+        let listed = shown(&node).expect("listed");
+        assert_eq!(listed["hereOnly"], true);
+        let done = remove_everything(&node, listed["stamp"].as_str()).expect("remove");
+        assert_eq!((done.copies, done.days), (1, 0), "{done}");
+        assert!(trashed(&node).is_empty(), "the account lost a file");
+        assert!(
+            node.store.tombstone("b.txt").expect("read").is_none(),
+            "deleted everywhere"
+        );
+        let freed = itsanas_store::freed::list(node.store.root());
+        assert!(freed.contains("b.txt"), "{freed:?}");
+        let after = shown(&node).expect("listed");
+        assert_eq!(after["everything"]["copies"], 0, "listed for ever: {after}");
     }
 
     /// The file to keep came from another machine and is not here, its content

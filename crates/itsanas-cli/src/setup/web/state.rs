@@ -450,12 +450,6 @@ pub(super) fn name_json(
     ])
 }
 
-/// The nearest directory that exists at or above `path`: free space is a
-/// property of a disk, and the folder chosen may not exist yet.
-pub(super) fn existing_ancestor(path: &Path) -> Option<&Path> {
-    path.ancestors().find(|dir| dir.is_dir())
-}
-
 /// Free space on the disk that would hold `path` (the folder chosen), for
 /// the slider's upper end.
 pub(super) fn free_space(ctx: &Context, request: &Request) -> Response {
@@ -465,7 +459,7 @@ pub(super) fn free_space(ctx: &Context, request: &Request) -> Response {
     };
     let path =
         field(&form, "path").map_or_else(|| ctx.base.clone(), |p| answers::expand(p, &ctx.base));
-    let free = existing_ancestor(&path).and_then(|dir| fs4::available_space(dir).ok());
+    let free = crate::drives::free_bytes(&path);
     ok_json(object(&[
         ("free_bytes", free.unwrap_or(0).to_string()),
         ("free", optional(free.map(format_size).as_deref())),

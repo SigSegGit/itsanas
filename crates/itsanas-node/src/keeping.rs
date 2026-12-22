@@ -256,35 +256,22 @@ pub fn round_placed(
     // Files freed here whose content may go: only the round below proves what
     // the peer holds and then lets them go, a limit or not.
     let everything = keeping.is_everything() && !(scope.moves_content() && freed_may_go(store)?);
-    if let Some(placement) = placement
-        && everything
-    {
-        // `session::round_scoped` with the push placed: the same three steps
-        // in the same order, so a measured round differs from an everyone
-        // round only in what is offered.
-        session::note_contact(store, client)?;
-        let push = session::push_placed(store, client, scope, Some(placement))?;
+    // A round that got this far spoke to the peer, which is what makes its past
+    // acknowledgements count as copies.
+    session::note_contact(store, client)?;
+    let push = session::push_placed(store, client, scope, placement)?;
+
+    if everything {
+        // Every machine with room takes this path, and it is the path this
+        // project had before budgets existed. The selective one costs a second
+        // walk of the log to answer a question whose answer is "all of it".
         let pull = session::pull_scoped(store, vault, client, scope)?;
         return Ok((
             session::RoundReport { push, pull },
             KeepingReport::default(),
         ));
     }
-    if everything {
-        // Every machine with room takes this path, and it is the path this
-        // project had before budgets existed. The selective one costs a second
-        // walk of the log to answer a question whose answer is "all of it".
-        return Ok((
-            session::round_scoped(store, vault, client, scope)?,
-            KeepingReport::default(),
-        ));
-    }
 
-    // A round that got this far spoke to the peer, which is what makes its past
-    // acknowledgements count as copies. Same reason as `session::round_scoped`.
-    session::note_contact(store, client)?;
-
-    let push = session::push_placed(store, client, scope, placement)?;
     // Tolerant, as `pull_scoped` is: a host serving one device's chain
     // tampered must not stop this device learning every other chain.
     let (fetched, mut refused) = session::refresh_tolerant(store, vault, client)?;
@@ -311,8 +298,19 @@ pub fn round_placed(
     // here are not asked for.
     let mut wanted = itsanas_store::chunks_for_all(store, vault, &chosen.kept)?;
     wanted.extend(&chosen.copies);
-    let pull =
-        session::fetch_only_noting(store, vault, client, &wanted, &chosen.left, &mut refused)?;
+    // Nothing to fetch and every log applied, as the drain of the vault marks
+    // it: a replay would read the whole history to change nothing, at every
+    // round with every peer.
+    let pull = if chosen.to_fetch.is_empty() && store.is_applied(vault, &chosen.left)? {
+        let mut pull = itsanas_sync::SyncReport {
+            left_out: chosen.too_large + chosen.not_room + chosen.filtered,
+            ..itsanas_sync::SyncReport::default()
+        };
+        pull.note_refused(&refused);
+        pull
+    } else {
+        session::fetch_only_noting(store, vault, client, &wanted, &chosen.left, &mut refused)?
+    };
     // What arrived, not what was asked: a peer that has none of it would be
     // reported as having brought it all, every round.
     for path in &chosen.to_fetch {

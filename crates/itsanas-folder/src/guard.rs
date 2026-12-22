@@ -141,11 +141,13 @@ impl Folder {
         on_disk: &BTreeMap<String, DiskFile>,
     ) -> Result<Option<usize>> {
         // The account's own files are written back when they go missing, never
-        // deleted, so they count for neither side.
+        // deleted, so they count for neither side. Nor does a name the scan
+        // leaves out: it is not found on disk, and it is there.
         let ledger: Vec<_> = store
             .local_states()?
             .into_iter()
             .filter(|(path, _)| !deletion::is_reserved(path))
+            .filter(|(path, _)| !scan::is_ignored(path))
             .collect();
         let held = ledger.len();
         let vanished = ledger

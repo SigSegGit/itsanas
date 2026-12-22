@@ -62,7 +62,9 @@ pub enum Applied {
     /// Not an error: the usual cause is that the device holding them is asleep.
     /// The operation is simply retried on a later sync round.
     Deferred {
-        /// How many of the operation's chunks are missing.
+        /// How many of the operation's chunks are missing. None when the file
+        /// was written, deleted or let go of here while they came: the next
+        /// round decides again, on what is here by then.
         missing: usize,
     },
     /// The file would take this device past what its disk may hold for the
@@ -208,7 +210,7 @@ pub fn apply_segments(
     segments: &[SegmentEnvelope],
     source: &dyn ChunkSource,
 ) -> Result<(SyncReport, Vec<Outcome>)> {
-    apply_replaying(store, segments, source, Replay::OthersOnly)
+    apply_replaying(store, segments.to_vec(), source, Replay::OthersOnly)
 }
 
 /// Whether to replay this device's own chain as well.
@@ -233,13 +235,16 @@ pub enum Replay {
 
 /// Apply segments, choosing whether this device's own chain is replayed.
 ///
+/// Takes them: a whole history is let go of as it is read, not held beside what
+/// was read from it.
+///
 /// # Errors
 ///
 /// If a chain is broken, a segment fails verification, or the store cannot be
 /// written.
 pub fn apply_replaying(
     store: &Store,
-    segments: &[SegmentEnvelope],
+    segments: Vec<SegmentEnvelope>,
     source: &dyn ChunkSource,
     replay: Replay,
 ) -> Result<(SyncReport, Vec<Outcome>)> {
@@ -286,7 +291,7 @@ type Replayed = (DeviceId, UserId, LogEntry);
 /// checked before any of its entries is read.
 fn entries_to_apply(
     store: &Store,
-    segments: &[SegmentEnvelope],
+    segments: Vec<SegmentEnvelope>,
     replay: Replay,
     report: &mut SyncReport,
 ) -> Result<Vec<Replayed>> {
@@ -297,10 +302,7 @@ fn entries_to_apply(
     let mut by_device: std::collections::BTreeMap<DeviceId, Vec<SegmentEnvelope>> =
         std::collections::BTreeMap::new();
     for envelope in segments {
-        by_device
-            .entry(envelope.device)
-            .or_default()
-            .push(envelope.clone());
+        by_device.entry(envelope.device).or_default().push(envelope);
     }
 
     let mut entries = Vec::new();
@@ -327,8 +329,8 @@ fn entries_to_apply(
 
         itsanas_store::validate_chain(&chain)?;
 
-        for envelope in &chain {
-            let body = store.open_segment(envelope)?;
+        for envelope in chain {
+            let body = store.open_segment(&envelope)?;
             entries.extend(
                 body.entries
                     .into_iter()
@@ -413,8 +415,10 @@ fn apply_upsert(
     // Decide first, fetch second. Fetching is the expensive part, and most
     // incoming operations are ones this device already knows about.
     let local = store.stat(path)?;
+    let mut seen = VersionVector::new();
 
     if let Some(local) = &local {
+        seen.clone_from(&local.version);
         match local.version.compare(&remote.version) {
             CausalOrder::Equal => return Ok(Applied::AlreadyKnown),
             CausalOrder::After => return Ok(Applied::Superseded),
@@ -431,6 +435,7 @@ fn apply_upsert(
             // comes back — see the module docs for why a race resurrects.
             CausalOrder::Before | CausalOrder::Concurrent => {}
         }
+        seen = tombstone.version;
     }
 
     if local.is_none() && source.leaves_out(path) {
@@ -447,12 +452,23 @@ fn apply_upsert(
     }
 
     match fetch_missing(store, owner, &remote.chunks, source)? {
-        0 => {
-            store.adopt_entry(path, remote)?;
-            Ok(Applied::Adopted)
-        }
+        0 => adopt(store, &[(path, &seen, remote)], Applied::Adopted),
         missing => Ok(Applied::Deferred { missing }),
     }
+}
+
+/// Install `entries`, as decided on what was here, and answer `applied`; or put
+/// the operation off when one of the paths changed since ([`Store::adopt`]).
+fn adopt(
+    store: &Store,
+    entries: &[(&str, &VersionVector, &FileEntry)],
+    applied: Applied,
+) -> Result<Applied> {
+    Ok(if store.adopt(entries)? {
+        applied
+    } else {
+        Applied::Deferred { missing: 0 }
+    })
 }
 
 fn apply_conflict(
@@ -493,6 +509,7 @@ fn apply_conflict(
     // The copy may also have been edited or deleted here since: an edit or a
     // delete that saw the losing version settles it, and the replay must not
     // put the old version back over it.
+    let aside = store.version_at(&sibling)?;
     let settled = sibling_settled(store, &sibling, &loser.version)?;
     let copy_settled = settled.is_some();
     if !remote_wins && let Some(outcome) = settled {
@@ -520,23 +537,28 @@ fn apply_conflict(
         return Ok(Applied::Deferred { missing });
     }
 
+    let here = &local.version;
+    let conflicted = Applied::Conflicted {
+        sibling: sibling.clone(),
+        remote_kept_original: remote_wins,
+    };
     if remote_wins {
         // The incoming version takes the original path; ours moves aside,
-        // unless the copy here already went past it.
-        store.adopt_entry(path, remote)?;
+        // unless the copy here already went past it. Aside first: stopped in
+        // between, the replay finds the conflict again and finishes it, where
+        // the other order had it find nothing to do and ours was gone.
         if copy_settled {
-            return Ok(Applied::Adopted);
+            return adopt(store, &[(path, here, remote)], Applied::Adopted);
         }
-        store.adopt_entry(&sibling, local)?;
+        adopt(
+            store,
+            &[(&sibling, &aside, local), (path, here, remote)],
+            conflicted,
+        )
     } else {
         // We keep the original path; the incoming version moves aside.
-        store.adopt_entry(&sibling, remote)?;
+        adopt(store, &[(&sibling, &aside, remote)], conflicted)
     }
-
-    Ok(Applied::Conflicted {
-        sibling,
-        remote_kept_original: remote_wins,
-    })
 }
 
 /// Two devices wrote the same content apart: one file, not a conflict. A phone
@@ -559,8 +581,11 @@ fn same_content(
     let mut kept = if remote_wins { remote } else { local }.clone();
     kept.version.merge(&remote.version);
     kept.version.merge(&local.version);
-    store.adopt_entry(path, &kept)?;
-    Ok(Applied::AlreadyKnown)
+    adopt(
+        store,
+        &[(path, &local.version, &kept)],
+        Applied::AlreadyKnown,
+    )
 }
 
 /// Whether the conflict copy at `sibling` already holds the losing version,
@@ -587,6 +612,12 @@ fn apply_remove(
     version: &VersionVector,
     device: DeviceId,
 ) -> Result<Applied> {
+    let mut tombstone = Tombstone {
+        version: version.clone(),
+        removed_unix: entry.recorded_unix,
+        author: device,
+    };
+    let mut seen = VersionVector::new();
     if let Some(local) = store.stat(path)? {
         match local.version.compare(version) {
             // We hold a version the delete never saw. The edit wins.
@@ -595,6 +626,7 @@ fn apply_remove(
             }
             CausalOrder::Before | CausalOrder::Equal => {}
         }
+        seen = local.version;
     } else if let Some(existing) = store.tombstone(path)? {
         match existing.version.compare(version) {
             CausalOrder::Equal => return Ok(Applied::AlreadyKnown),
@@ -606,32 +638,19 @@ fn apply_remove(
             // union of what they saw, so any later copy of either is older,
             // dated and signed by the same rule on every machine.
             CausalOrder::Concurrent => {
-                let mut seen = existing.version.clone();
-                seen.merge(version);
-                let (removed_unix, author) =
+                tombstone.version.merge(&existing.version);
+                (tombstone.removed_unix, tombstone.author) =
                     (existing.removed_unix, existing.author).max((entry.recorded_unix, device));
-                store.adopt_tombstone(
-                    path,
-                    &Tombstone {
-                        version: seen,
-                        removed_unix,
-                        author,
-                    },
-                )?;
-                return Ok(Applied::Adopted);
             }
         }
+        seen = existing.version;
     }
 
-    store.adopt_tombstone(
-        path,
-        &Tombstone {
-            version: version.clone(),
-            removed_unix: entry.recorded_unix,
-            author: device,
-        },
-    )?;
-    Ok(Applied::Adopted)
+    Ok(if store.adopt_tombstone(path, &seen, &tombstone)? {
+        Applied::Adopted
+    } else {
+        Applied::Deferred { missing: 0 }
+    })
 }
 
 /// Fetch any of `chunks` this store does not already hold.

@@ -26,11 +26,13 @@ pub mod contact;
 /// coordinator at all, which is the one thing a new member has to do.
 pub mod coordinator;
 pub mod error;
+mod files;
 pub mod keeping;
 pub mod node;
 pub mod owners;
 pub mod places;
 pub mod pledges;
+pub mod rooms;
 
 pub use config::Config;
 pub use error::{NodeError, Result};

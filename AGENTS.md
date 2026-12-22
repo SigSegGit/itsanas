@@ -94,7 +94,8 @@ subagent, built what several had been planned for: a list of ten items for about
 three points of the weekly quota, against 35 for a multi-agent batch two days
 before. So a session works by itself and carries on to the end of the list; it
 calls a subagent, a workflow or Rodin only on the triggers of the `itsanas`
-skill ([`.claude/skills/itsanas/SKILL.md`](.claude/skills/itsanas/SKILL.md),
+skill, or to keep its own context small on wide work already specified
+(section 3b) ([`.claude/skills/itsanas/SKILL.md`](.claude/skills/itsanas/SKILL.md),
 section 3: a red team before pushing a diff that touches the protocol, keys,
 authorisation, deletion or sync; Rodin on a plan without a specification and
 every ten merged pull requests; a full sweep every 25), or when Nicolas asks.

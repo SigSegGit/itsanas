@@ -1,12 +1,14 @@
 //! This device's operation log: pending entries, the segment chain, and the
 //! heads of other devices' chains applied or known.
 
+use std::collections::BTreeMap;
+
 use itsanas_crypto::{DeviceId, ObjectId};
 use redb::ReadableTable;
 
 use super::{
-    APPLIED, Index, KNOWN_HEADS, META, META_CHAIN_LENGTH, META_HEAD_SEGMENT, META_NEXT_SEQUENCE,
-    META_SEALED_AGAIN, PENDING, SEGMENTS,
+    APPLIED, Index, KNOWN_HEADS, META, META_APPLIED_WITHOUT, META_CHAIN_LENGTH, META_HEAD_SEGMENT,
+    META_NEXT_SEQUENCE, META_SEALED_AGAIN, PENDING, SEGMENTS,
 };
 use crate::{
     error::{Result, StoreError},
@@ -68,10 +70,6 @@ impl Index {
             let mut pending = txn.open_table(PENDING)?;
             let mut meta = txn.open_table(META)?;
 
-            for sequence in envelope.first_sequence..=envelope.last_sequence {
-                pending.remove(sequence)?;
-            }
-
             let head = Self::read_object_id(&meta, META_HEAD_SEGMENT)?;
             if envelope.previous != head {
                 return Err(StoreError::SegmentChainBroken {
@@ -81,6 +79,19 @@ impl Index {
                         .previous
                         .map_or_else(|| "none".to_owned(), |id| id.short()),
                 });
+            }
+
+            // Already sealed: a second segment holding them restarts the
+            // sequence, and every peer refuses the chain from there on.
+            if pending.remove(envelope.first_sequence)?.is_none() {
+                return Err(StoreError::Corrupt(format!(
+                    "segment {} seals entry {}, which is not pending",
+                    envelope.segment_id.short(),
+                    envelope.first_sequence
+                )));
+            }
+            for sequence in envelope.first_sequence + 1..=envelope.last_sequence {
+                pending.remove(sequence)?;
             }
 
             position = Self::read_u64(&meta, META_CHAIN_LENGTH)?;
@@ -156,16 +167,23 @@ impl Index {
             .is_some_and(|ids| ids.value().chunks_exact(id.len()).any(|known| known == id)))
     }
 
-    /// The whole chain, oldest first.
-    pub fn segments(&self) -> Result<Vec<SegmentEnvelope>> {
+    /// The whole chain, oldest first, one segment in memory at a time.
+    pub fn each_segment(&self, mut visit: impl FnMut(SegmentEnvelope) -> Result<()>) -> Result<()> {
         let txn = self.db.begin_read()?;
         let table = txn.open_table(SEGMENTS)?;
-
-        let mut out = Vec::new();
         for row in table.iter()? {
-            let (_, value) = row?;
-            out.push(SegmentEnvelope::decode(value.value())?);
+            visit(SegmentEnvelope::decode(row?.1.value())?)?;
         }
+        Ok(())
+    }
+
+    /// The whole chain, oldest first.
+    pub fn segments(&self) -> Result<Vec<SegmentEnvelope>> {
+        let mut out = Vec::new();
+        self.each_segment(|envelope| {
+            out.push(envelope);
+            Ok(())
+        })?;
         Ok(out)
     }
 
@@ -217,13 +235,27 @@ impl Index {
 
     // ------------------------------------------------------- applied heads
 
-    /// Record that `device`'s chain was applied up to `head`, with nothing
-    /// deferred.
-    pub fn set_applied_head(&self, device: &DeviceId, head: &ObjectId) -> Result<()> {
+    /// Record that each chain was applied up to that segment, by one replay of
+    /// them all that left out the files `left` names, and no other chain was.
+    pub fn set_applied_heads(
+        &self,
+        heads: &BTreeMap<DeviceId, ObjectId>,
+        left: &[u8; 32],
+    ) -> Result<()> {
+        if heads.is_empty() {
+            return Ok(());
+        }
         let txn = self.db.begin_write()?;
         {
-            txn.open_table(APPLIED)?
-                .insert(device.as_bytes().as_slice(), head.as_bytes().as_slice())?;
+            let mut applied = txn.open_table(APPLIED)?;
+            // A marker left from a replay that left out other files would say
+            // that this one applied its chain.
+            applied.retain(|_, _| false)?;
+            txn.open_table(META)?
+                .insert(META_APPLIED_WITHOUT, left.as_slice())?;
+            for (device, head) in heads {
+                applied.insert(device.as_bytes().as_slice(), head.as_bytes().as_slice())?;
+            }
         }
         txn.commit()?;
         Ok(())
@@ -260,6 +292,15 @@ impl Index {
             out.push((DeviceId::from_slice(key.value())?, value.value()));
         }
         Ok(out)
+    }
+
+    /// What names the files the last replay marked as applied left out.
+    pub fn applied_without(&self) -> Result<Option<[u8; 32]>> {
+        let txn = self.db.begin_read()?;
+        let meta = txn.open_table(META)?;
+        Ok(meta
+            .get(META_APPLIED_WITHOUT)?
+            .and_then(|left| left.value().try_into().ok()))
     }
 
     /// The head this device last applied cleanly for `device`, if any.

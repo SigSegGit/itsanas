@@ -159,3 +159,56 @@ fn version_vectors_order_sequential_writes_and_flag_concurrent_ones() {
          one of them is about to be silently discarded"
     );
 }
+
+/// Our version moves aside before the incoming one takes its path: at every
+/// moment of the round it is at one or the other. The other way round, a power
+/// cut between the two writes left only theirs here, and no replay looked
+/// again. Watched from another thread, over enough files to catch the gap.
+/// Sabotage: adopt `remote` at `path` first in `apply_conflict`.
+#[test]
+fn red_team_our_version_is_on_disk_at_every_moment_of_a_conflict() {
+    let swarm = swarm();
+    let ids = [LAPTOP, PI].map(|at| swarm.device(at).store().device_id());
+    let (loser, winner) = if conflict::wins_original_path((ids[0], 1), (ids[1], 1)) {
+        (PI, LAPTOP)
+    } else {
+        (LAPTOP, PI)
+    };
+    let names: Vec<String> = (0..20).map(|file| format!("{file:02}.txt")).collect();
+    for name in &names {
+        swarm.device(winner).write(name, b"theirs").unwrap();
+        swarm.device(loser).write(name, b"ours").unwrap();
+    }
+    swarm.device(winner).publish().unwrap();
+
+    let store = swarm.device(loser).store();
+    let done = std::sync::atomic::AtomicBool::new(false);
+    let ours: Vec<_> = names
+        .iter()
+        .map(|name| {
+            let entry = store.stat(name).unwrap().unwrap();
+            let (device, sequence) = entry.authorship();
+            (name, conflict::sibling_path(name, device, sequence), entry)
+        })
+        .collect();
+    let lost = std::thread::scope(|scope| {
+        let watch = scope.spawn(|| {
+            let mut lost = std::collections::BTreeSet::new();
+            while !done.load(std::sync::atomic::Ordering::Relaxed) {
+                for (name, copy, entry) in &ours {
+                    if store.stat(name).unwrap().as_ref() != Some(entry)
+                        && store.stat(copy).unwrap().is_none()
+                    {
+                        lost.insert(*name);
+                    }
+                }
+            }
+            lost
+        });
+        let synced = swarm.device(loser).sync();
+        done.store(true, std::sync::atomic::Ordering::Relaxed);
+        assert_eq!(synced.unwrap().conflicted, 20);
+        watch.join().unwrap()
+    });
+    assert_eq!(lost, [].into());
+}

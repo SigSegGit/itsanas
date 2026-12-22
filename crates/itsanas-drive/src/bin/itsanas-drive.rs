@@ -12,8 +12,9 @@
 //!
 //! # One process, because the store admits one writer
 //!
-//! The projection answers the file manager from several Windows threads and a
-//! sync round runs between them, all under one lock. Two processes cannot share
+//! The projection answers the file manager from several Windows threads while a
+//! sync round runs, on one node they share: no lock is held for a round or a
+//! download, or a listing would wait for the network. Two processes cannot share
 //! a node: the second is refused at the door. So this syncs too, on the
 //! interval `itsanas-policy` chooses, exactly as the daemon does — and while it
 //! is running, the daemon must not be.
@@ -52,8 +53,11 @@ mod windows {
 
     /// Everything the account knows, as the projection needs it.
     struct Account {
-        node: Arc<Mutex<Node>>,
+        node: Arc<Node>,
         changes: Mutex<Sender<Change>>,
+        /// One download at a time: Windows reads a file in several calls, each
+        /// of which would fetch the whole of it.
+        fetching: Mutex<()>,
     }
 
     /// How many times a change is tried: a file an editor still holds open
@@ -69,26 +73,24 @@ mod windows {
     /// The folder's side of [`Target`]: the bytes on the disk, the account's node.
     struct Folder {
         root: PathBuf,
-        account: Account,
+        node: Arc<Node>,
     }
 
     impl Folder {
-        fn locked(&self) -> io::Result<std::sync::MutexGuard<'_, Node>> {
-            self.account
-                .node
-                .lock()
-                .map_err(|_| io::Error::other("the node lock was poisoned by a panic"))
-        }
-
         /// Into the store, within the bounds any other write has.
         fn store(&self, path: &str, size: u64, bytes: impl io::Read) -> io::Result<()> {
-            let node = self.locked()?;
+            let node = &self.node;
             node.bound_writes().map_err(io::Error::other)?;
             node.store
                 .check_room(path, size)
                 .map_err(io::Error::other)?;
             node.store
                 .write_stream(path, bytes)
+                .map_err(io::Error::other)?;
+            // Saved again under a name deleted before: out of the trash, which
+            // would hide it on every machine.
+            itsanas_store::trash::take_out(node.store.root(), path)?;
+            itsanas_store::deletion::restore_shared_known(&node.store, path)
                 .map_err(io::Error::other)?;
             node.store
                 .flush_segment()
@@ -99,13 +101,10 @@ mod windows {
         /// One file, never a directory or a link ([`writes::files_to_keep`]).
         fn keep_file(&self, path: &str) -> io::Result<()> {
             let real = self.root.join(path.replace('/', "\\"));
-            // Copied with no lock held: a read that reaches back into the
-            // projection needs the node.
-            let staged = {
-                let node = self.locked()?;
-                node.home
-                    .join(format!("drive-staged-{}", std::process::id()))
-            };
+            let staged = self
+                .node
+                .home
+                .join(format!("drive-staged-{}", std::process::id()));
             std::fs::copy(&real, &staged)?;
             let kept = (|| {
                 let file = std::fs::File::open(&staged)?;
@@ -119,12 +118,7 @@ mod windows {
 
     impl Target for Folder {
         fn known(&self) -> io::Result<Vec<String>> {
-            Ok(self
-                .account
-                .files()
-                .into_iter()
-                .map(|file| file.0)
-                .collect())
+            Ok(files(&self.node).into_iter().map(|file| file.0).collect())
         }
 
         fn keep(&self, path: &str) -> io::Result<()> {
@@ -134,36 +128,44 @@ mod windows {
             Ok(())
         }
 
-        fn remove(&self, path: &str) -> io::Result<()> {
-            let node = self.locked()?;
-            // Whether its content is here or not: the folder shows both. Into
+        fn is_folder(&self, path: &str) -> bool {
+            self.root.join(path).is_dir()
+        }
+
+        fn remove(&self, paths: &[String]) -> io::Result<()> {
+            use itsanas_store::trash::{Deleted, delete_many};
+            // Whether the content is here or not: the folder shows both. Into
             // the trash, as everywhere else; nothing deleted is not "kept", and
             // asking again will not change it.
-            if itsanas_store::trash::delete(
-                &node.store,
-                &node.vault,
-                path,
+            let became = delete_many(
+                &self.node.store,
+                &self.node.vault,
+                paths,
                 itsanas_store::now_unix(),
             )
-            .map_err(io::Error::other)?
-                == itsanas_store::trash::Deleted::Unknown
-            {
+            .map_err(io::Error::other)?;
+            if became.iter().all(|one| *one == Deleted::Unknown) {
                 return Err(io::Error::new(
                     io::ErrorKind::Unsupported,
-                    format!("{path} is no longer in your account"),
+                    format!("{} is no longer in your account", paths.join(", ")),
                 ));
             }
             Ok(())
         }
 
-        fn copy(&self, from: &str, to: &str) -> io::Result<()> {
-            let bytes = self.account.content(from)?;
-            self.store(to, bytes.len() as u64, bytes.as_slice())
+        fn rename(&self, moves: &[(String, String)]) -> io::Result<()> {
+            itsanas_store::trash::take_out_many(
+                self.node.store.root(),
+                moves.iter().map(|(_, new)| new.as_str()),
+            )?;
+            itsanas_store::rename_over(&self.node.store, &self.node.vault, moves)
+                .map(|_| ())
+                .map_err(io::Error::other)
         }
     }
 
     /// Apply what the folder reports, once each path has gone quiet. Its own
-    /// thread: the callback must not wait, and a round holds the node for minutes.
+    /// thread: the callback must not wait for a file to be read and stored.
     fn keep_changes(changes: &Receiver<Change>, folder: &Folder) {
         let mut settling = Settling::default();
         let mut deletions = Deletions::default();
@@ -214,36 +216,34 @@ mod windows {
         }
     }
 
-    impl Account {
-        /// The listing, freshly derived. Not cached: the catalogue is derived
-        /// from the log rather than recorded, so it cannot be stale, and a
-        /// cache here would be the one thing in the path that could.
-        fn files(&self) -> Vec<(String, u64, u64, bool)> {
-            let Ok(node) = self.node.lock() else {
-                return Vec::new();
-            };
-            let Ok(catalogue) = itsanas_store::catalogue(&node.store, &node.vault) else {
-                return Vec::new();
-            };
-            // What a person deleted here waits in the trash, out of sight.
-            let trashed = itsanas_store::trash::list(node.store.root());
-            catalogue
-                .files
-                .into_iter()
-                .filter(|file| !trashed.contains_key(&file.path))
-                .map(|file| {
-                    (
-                        file.path,
-                        file.size,
-                        file.modified_unix,
-                        file.presence == Presence::Local,
-                    )
-                })
-                .collect()
-        }
+    /// The listing, derived from the logs. Not kept here: the store keeps its
+    /// walk of them for as long as none has moved, so it cannot be stale.
+    fn files(node: &Node) -> Vec<(String, u64, u64, bool)> {
+        let Ok(catalogue) = itsanas_store::catalogue(&node.store, &node.vault) else {
+            return Vec::new();
+        };
+        // What a person deleted waits in the trash, this machine's or the
+        // account's, out of sight: a folder renamed leaves it there.
+        let trashed = itsanas_store::trash::list(node.store.root());
+        let shared = itsanas_store::deletion::shared_known_here(&node.store).unwrap_or_default();
+        catalogue
+            .files
+            .into_iter()
+            .filter(|file| !trashed.contains_key(&file.path) && !shared.contains_key(&file.path))
+            .map(|file| {
+                (
+                    file.path,
+                    file.size,
+                    file.modified_unix,
+                    file.presence == Presence::Local,
+                )
+            })
+            .collect()
+    }
 
+    impl Account {
         fn entries(&self, directory: &str) -> Vec<Entry> {
-            let files = self.files();
+            let files = files(&self.node);
             listing(
                 files.iter().map(|(path, size, modified, here)| Known {
                     path,
@@ -263,11 +263,15 @@ mod windows {
         /// manager shows its ordinary "opening" state throughout. Fine for a
         /// document; unpleasant for a film over a slow link.
         fn content(&self, path: &str) -> io::Result<Vec<u8>> {
-            let node = self
-                .node
+            let node = &self.node;
+            if let Ok(Some(bytes)) = node.store.read_file(path) {
+                return Ok(bytes);
+            }
+            let _turn = self
+                .fetching
                 .lock()
-                .map_err(|_| io::Error::other("the node lock was poisoned by a panic"))?;
-
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            // The call before this one may have fetched it.
             if let Ok(Some(bytes)) = node.store.read_file(path) {
                 return Ok(bytes);
             }
@@ -432,23 +436,18 @@ mod windows {
 
         std::fs::create_dir_all(&at).map_err(|error| format!("{}: {error}", at.display()))?;
 
-        let owner = node.store.owner();
-        let peers = node.config.peers.clone();
         let keeping = node.config.keeping();
-        let device = itsanas_crypto::DeviceKeys::from_seed(&node.device.seed());
-        let shared = Arc::new(Mutex::new(node));
+        let node = Arc::new(node);
 
         let (changes, reported) = channel();
         let account = Account {
-            node: Arc::clone(&shared),
-            changes: Mutex::new(changes.clone()),
+            node: Arc::clone(&node),
+            changes: Mutex::new(changes),
+            fetching: Mutex::new(()),
         };
         let folder = Folder {
             root: at.clone(),
-            account: Account {
-                node: Arc::clone(&shared),
-                changes: Mutex::new(changes),
-            },
+            node: Arc::clone(&node),
         };
         std::thread::spawn(move || keep_changes(&reported, &folder));
 
@@ -464,7 +463,7 @@ mod windows {
         println!("showing your account at {}", at.display());
         println!("  every file is listed; opening one that is not here downloads it");
         println!("  a file saved, renamed or deleted here is, on every machine");
-        if peers.is_empty() {
+        if node.config.peers.is_empty() {
             println!("  no machine is configured, so nothing can be downloaded yet");
         }
         println!();
@@ -473,21 +472,18 @@ mod windows {
 
         loop {
             std::thread::sleep(std::time::Duration::from_secs(interval));
-            for target in &peers {
+            for target in &node.config.peers {
                 let Ok(mut client) = itsanas_net::PeerClient::connect(
                     itsanas_net::AddressList(target.as_str()),
-                    &device,
-                    owner,
+                    &node.device,
+                    node.store.owner(),
                     None,
                 ) else {
                     continue;
                 };
-                let Ok(guard) = shared.lock() else {
-                    return Err("the node lock was poisoned by a panic".to_owned());
-                };
                 match itsanas_node::round(
-                    &guard.store,
-                    &guard.vault,
+                    &node.store,
+                    &node.vault,
                     &keeping,
                     &mut client,
                     itsanas_net::session::Scope::Everything,

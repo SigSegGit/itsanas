@@ -18,9 +18,9 @@
       "dead": "(true, false) => None,"
     },
     "drive: Office locks go in": {
-      "file": "crates/itsanas-drive/src/writes.rs",
-      "live": "|| name.starts_with(\"~$\")\n",
-      "dead": "\n"
+      "file": "crates/itsanas-folder/src/scan.rs",
+      "live": "[&str; 2] = [\"~$\", \".~lock\"]",
+      "dead": "[&str; 2] = [\".~lock\", \".~lock\"]"
     },
     "drive: read at once": {
       "file": "crates/itsanas-drive/src/writes.rs",
@@ -47,14 +47,14 @@
       "live": ".retain(|at| now.saturating_sub(*at) < DELETION_WINDOW_SECS);",
       "dead": ".retain(|_| true);"
     },
-    "drive: a failed copy still removes": {
+    "drive: a refused rename still removes": {
       "file": "crates/itsanas-drive/src/writes.rs",
-      "live": "target.copy(file, &new)?;",
-      "dead": "let _ = target.copy(file, &new);"
+      "live": "                target.rename(&pairs)?;",
+      "dead": "                if target.rename(&pairs).is_err() {\n                    target.remove(&pairs.iter().map(|(old, _)| old.clone()).collect::<Vec<_>>())?;\n                }"
     },
     "drive: a save by rename is lost": {
       "file": "crates/itsanas-drive/src/writes.rs",
-      "live": "if moved.is_empty() && may_keep(to) {",
+      "live": "if moved.is_empty() && (may_keep(to) || target.is_folder(to)) {",
       "dead": "if false && moved.is_empty() && may_keep(to) {"
     },
     "drive: retries what cannot work": {

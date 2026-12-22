@@ -41,7 +41,6 @@ mod host_run;
 mod jobs;
 mod left_to_send;
 mod lifecycle;
-pub mod limits;
 pub mod locating;
 mod natpmp;
 pub mod phone;
@@ -49,6 +48,7 @@ pub mod phone_folder;
 pub mod phone_media;
 mod placing;
 mod portable;
+pub mod rooms;
 pub mod rounds;
 mod safety;
 pub mod trash;
@@ -68,7 +68,9 @@ mod device_command;
 mod doctor;
 mod drive_commands;
 mod email;
+mod fetching;
 mod files;
+mod home_files;
 mod instances;
 mod joining;
 mod leaving;
@@ -95,8 +97,8 @@ use doctor::{conversion_due, convert_stores};
 use drive_commands::{backup_command, switch_empty_vault, to_a_drive};
 use email::email_command;
 use files::{
-    fetch_absent, fetch_version_here, file_job, folder, free, get, host_targets, list, put, remove,
-    rename, scan, set_folder, taken_output, trash_command, versions,
+    fetch_version_here, file_job, folder, free, get, list, put, remove, rename, scan, set_folder,
+    taken_output, trash_command, versions,
 };
 use instances::{instances_report, migrate};
 use joining::{
@@ -136,6 +138,14 @@ mod coordinator {
 mod error {
     pub use itsanas_node::NodeError as CliError;
     pub use itsanas_node::Result;
+
+    /// The failure to read or write `path`, for `map_err`.
+    pub(crate) fn io_at(path: &std::path::Path) -> impl FnOnce(std::io::Error) -> CliError + '_ {
+        move |source| CliError::Io {
+            path: path.to_owned(),
+            source,
+        }
+    }
 }
 mod keeping {
     pub use itsanas_node::keeping::*;
@@ -437,24 +447,15 @@ fn command(home: &Path, instance: Option<&str>, command: Command) -> Result<()> 
         Command::Email { action } => email_command(&home, action),
         command @ (Command::CopyToKey { .. } | Command::Vault { .. }) => to_a_drive(&home, command),
         Command::Scan { deep } => scan(&home, deep),
-        Command::Space { brief: true, .. } => {
-            usage::print_brief(&home);
-            Ok(())
+        command @ (Command::Space { .. } | Command::Keep { .. } | Command::Pledge { .. }) => {
+            space_command(&home, command)
         }
-        Command::Space {
-            pledge,
-            keep,
-            apply,
-            ..
-        } => space(&home, pledge.as_deref(), keep.as_deref(), apply),
-        Command::Keep { size, order, only } => {
-            keep(&home, size.as_deref(), order.as_deref(), &only)
-        }
-        Command::Pledge { size } => pledge(&home, &size),
         Command::Device { what } => device(&home, &what),
         Command::Locate { action } => locating::locate_command(&home, action.as_ref()),
-        Command::Holdings { path, json } => holdings::command(&home, path.as_deref(), json),
-        Command::Duplicates { json, remove } => duplicates::command(&home, json, remove),
+        command
+        @ (Command::Holdings { .. } | Command::Room { .. } | Command::Duplicates { .. }) => {
+            across_accounts(&home, command)
+        }
         Command::Listen { address } => listen_on(&home, address.as_deref()),
         Command::Announce { address, forget } => announce_as(&home, address.as_deref(), forget),
         Command::Leave { drain_for } => leave(&home, drain_for),
@@ -479,6 +480,36 @@ fn command(home: &Path, instance: Option<&str>, command: Command) -> Result<()> 
         Command::Doctor { deep } => doctor(&home, deep),
         Command::ConvertPacks => convert_packs(&home),
         Command::Gc { grace } => gc(&home, grace),
+    }
+}
+
+/// What this machine offers and keeps: `space`, `keep` and `pledge`.
+fn space_command(home: &Path, command: Command) -> Result<()> {
+    match command {
+        Command::Space { brief: true, .. } => {
+            usage::print_brief(home);
+            Ok(())
+        }
+        Command::Space {
+            pledge,
+            keep,
+            apply,
+            ..
+        } => space(home, pledge.as_deref(), keep.as_deref(), apply),
+        Command::Keep { size, order, only } => keep(home, size.as_deref(), order.as_deref(), &only),
+        Command::Pledge { size } => pledge(home, &size),
+        _ => unreachable!("only space, keep and pledge are sent here"),
+    }
+}
+
+/// Who holds what, the room between accounts and the duplicates: one section of
+/// Settings each.
+fn across_accounts(home: &Path, command: Command) -> Result<()> {
+    match command {
+        Command::Holdings { path, json } => holdings::command(home, path.as_deref(), json),
+        Command::Room { action } => rooms::command(home, action.as_ref()),
+        Command::Duplicates { json, remove } => duplicates::command(home, json, remove),
+        _ => unreachable!("only holdings, room and duplicates are sent here"),
     }
 }
 

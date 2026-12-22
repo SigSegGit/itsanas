@@ -1,5 +1,21 @@
 {
-  "command": ["cargo", "test", "-p", "itsanas-cli", "-p", "itsanas-node", "-p", "itsanas-store", "--lib", "--no-fail-fast", "--", "duplicates::", "phone_folder::", "keeping::tests::", "the_page_lists_the_duplicates"],
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-cli",
+    "-p",
+    "itsanas-node",
+    "-p",
+    "itsanas-store",
+    "--lib",
+    "--no-fail-fast",
+    "--",
+    "duplicates::",
+    "phone_folder::",
+    "keeping::tests::",
+    "the_page_lists_the_duplicates"
+  ],
   "defences": {
     "one click takes photos only": {
       "file": "crates/itsanas-cli/src/duplicates.rs",
@@ -18,8 +34,8 @@
     },
     "the file kept holds its content first": {
       "file": "crates/itsanas-cli/src/duplicates.rs",
-      "live": "            && copies.iter().any(|copy| here(copy))\n",
-      "dead": "            && copies.iter().all(|copy| !here(copy))\n"
+      "live": "                && copies.iter().any(|copy| self.here(copy))\n",
+      "dead": "                && copies.iter().all(|copy| !self.here(copy))\n"
     },
     "a freed file leaves a device with no limit": {
       "file": "crates/itsanas-node/src/keeping.rs",

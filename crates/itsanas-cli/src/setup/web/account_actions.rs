@@ -8,7 +8,7 @@ use super::{
     Context, asked,
     http::{Request, Response},
     json::{self, field, object, quote},
-    node_call, ok_json,
+    lock, node_call, ok_json,
 };
 use crate::{desk::Ask, failure::Failure, node::Node};
 
@@ -65,6 +65,7 @@ pub(super) fn remove_account(ctx: &Context, request: &Request) -> Response {
         Err(why) => return Response::refuse(400, &why),
     };
     let confirm = field(&form, "confirm").unwrap_or_default();
+    let _turn = lock(&ctx.node_calls);
     let nodes = &ctx.backends.nodes;
     if let Err(failure) = nodes.open() {
         return Response::refuse(409, &failure.message());
@@ -122,6 +123,7 @@ pub(super) fn delete_account(ctx: &Context, request: &Request) -> Response {
         Err(why) => return Response::refuse(400, &why),
     };
     let confirm = field(&form, "confirm").unwrap_or_default();
+    let _turn = lock(&ctx.node_calls);
     let nodes = &ctx.backends.nodes;
     if let Err(failure) = nodes.open() {
         return Response::refuse(409, &failure.message());

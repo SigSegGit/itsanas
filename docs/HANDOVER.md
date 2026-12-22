@@ -9,10 +9,10 @@ contract.
 ## 0. Resume here after `/clear`
 
 <!-- ITSANAS-STATE
-NEXT: 8.0c
-TITLE: Nicolas's hand test, with a partner's Mac, on 0.1.24 (§8 0c)
-WRITTEN-AT: 2026-12-02
-BASE: 64b0305
+NEXT: 8.32
+TITLE: The gate before opening: aged accounts on the fleet, the ageing test, the second audit (§8 32)
+WRITTEN-AT: 2026-12-22
+BASE: acf38758
 -->
 
 Read this section, then §8. Nothing else is needed to continue. The block
@@ -20,20 +20,17 @@ above names the next step and `scripts/check-handover.py` keeps it honest;
 whether CI is green and whether a PR is open are facts for `git` and `gh`,
 never for this file.
 
-**State now (2026-11-27).** The dated entries that sat here (2026-10-04 to 2026-11-26), the
-done §8 items and steps and the resolved §9 and §10 entries are in
-[HANDOVER-ARCHIVE.md](HANDOVER-ARCHIVE.md), "Moved from HANDOVER.md on 2026-11-27", verbatim:
+**State now (2026-12-22).** Older entries are in [HANDOVER-ARCHIVE.md](HANDOVER-ARCHIVE.md):
 history, not instructions.
 
-- **2026-12-13, `fix/desktop-unblocked`, 0.1.29:** the page asks the running daemon (`desk.rs`) and no
-  longer ends it: new page actions go in `desk/answers.rs`, a configuration change is written to the
-  file and the run starts again in place. Every setting has its Save. Machines have names.
-- **Last passes:** a whole-repository red team (eight lenses, each finding checked by a
-  skeptic: 43 confirmed) and a Rodin consultation, 2026-11-27; their fixes are the PRs after #468.
-  Red team of the IPv4-proof park, 2026-12-08 (workflow, a skeptic per finding): three fixed in it, two in §9.
-  2026-12-09: Rodin on the plan of §8 27; red team of the battery reserve and origins: three fixed, one in §9.
-  The `itsanas` skill (`.claude/skills/itsanas/SKILL.md` §3) says when the next ones run.
-- **In flight:** NEXT, Nicolas's hand test with a partner's Mac (8.0c). `scripts/kit-day.sh`,
+- **2026-12-22, 0.1.31 (#526):** a whole-repository audit (53 findings, each confirmed by a skeptic)
+  and two red teams on the fixes (17 more), all fixed; room between accounts (§8 31); duplicates and
+  bursts in one click. Peer protocol 15.
+- **Nobody new is looked for yet** (Nicolas, 2026-12-22): "The gate before opening" in §8 32.
+- **Last passes:** whole-repository audit and Rodin on the roadmap, 2026-12-22 (#526); before them the
+  red team and the consultation of 2026-11-27. Next: the second full audit (§8 32 (a)), Rodin after ten
+  merged pull requests.
+- **Waits for people:** Nicolas's hand test with a partner's Mac (8.0c). `scripts/kit-day.sh`,
   started on every machine of the day at once (`--away` on the one away from home), runs B, O and
   F between all of them through the account itself and ends in `PASS kit-day`; the partner's page
   (TEST-PARTENAIRE.md) leads with it. The whole run, every command in order with its expected
@@ -353,7 +350,7 @@ Each of these has a test that fails if it is:
 | A replay of the vault happens only when a marker says work is outstanding | Unconditional replay turned the daemon's per-round cost from "the new segments" into "the whole chain, times the peers"; never replaying means deferred work is silently never retried | `a_round_that_deferred_nothing_does_not_replay_the_chain_next_time` |
 | Claims are kept in both key orders, written in one transaction, and an older file is repaired on open | A lookup by account used to walk every claim in the directory, so one member's question cost O(devices in the whole network) and the coordinator's work grew with the square of the fleet -- 2.58 ms per lookup at 3000 devices, against ~8 µs now. Denormalised, and only defensible because a device can never change owner, so an index row is written once and never moves. Reading a pre-index file as "this account has no devices" would tell every member their machines were gone | `the_index_and_the_claims_never_disagree_whatever_is_done_to_them`; `a_directory_written_before_the_index_existed_is_repaired_on_open`; `red_team_one_accounts_range_cannot_reach_into_the_next_accounts_devices` |
 | The holder ledger is kept in both key orders, written in one transaction | The two questions asked of it are range scans under opposite prefixes; one ordering makes the other a full table walk. Denormalised, and only defensible because every write and every removal touches both | `the_two_orderings_never_disagree_whatever_is_done_to_the_ledger` |
-| Nothing walks a log chain without a bound | `segments_for` returns a `Vec`; an unlimited walk materialises a whole history in RAM. Found once already in `blobs().addresses()` | `catalogue::MAX_SEGMENTS_WALKED`, and `Catalogue::complete` says when a listing was truncated |
+| A listing holds one segment of a log in memory at a time, and reads it whole | A bound on the count (256 segments) made the newest edits of a long log unseen, for good; `segments_for` returns a `Vec` | `Vault::each_segment`; `red_team_the_newest_files_of_a_long_log_are_listed` |
 | An audit's questions are drawn at random, never ordered | Ordered selection is guessable, and one particular ordering — least recently confirmed first — degenerated into a *constant*, because a push round re-stamps a whole batch from one clock reading and the sort fell through to its tie-break. A host could keep the sixteen lowest chunk ids out of fourteen million and hold a spotless record | `red_team_the_same_question_is_not_asked_twice_every_round`; `red_team_a_host_that_keeps_only_what_it_expects_to_be_asked_is_caught` |
 | A paused peer receives one chunk per round **and is audited on that chunk alone** | Its other records are the ones it is paused for, so drawing questions from them guarantees failure and makes the suspension a ban. The probe is written down when accepted, not inferred from a timestamp — "the newest record" is precisely the one an ordered audit never reaches | `a_paused_host_that_starts_answering_again_is_sent_data_again`; `a_probe_is_remembered_until_the_peer_answers_for_it` |
 | Multi-chunk fixtures in every audit test | With one record on the ledger every selection rule picks the same thing, so a broken one looks correct. The way-back test used a 37-byte file and passed for two commits while the mechanism it named did not work | `a_file_of_many_chunks` in `tests/two_nodes.rs`, with a length assertion in each caller |
@@ -669,26 +666,9 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
     measure. `red_team_a_level_for_the_hosts_sends_the_next_copy_to_one_that_meets_it`, plan
     `scripts/sabotage/host-tier.json`. Hourly bits over four weeks cannot tell 99.9 % from
     99.99 %: one missed hour is 99.85 %, so 99.9 is "never missed" and nothing finer is offered.
-    (e, first part) ✅ A declared level and probes the host cannot predict (coordinator protocol
-    3, `PROBE_VERSION`): `declared_availability = off|90|95|99|99.9` in the config, sent at each
-    hourly publication as `Request::Declare` and kept per device (a table of its own, erased with the
-    device or the account). The serving coordinator dials hosts on its own (`server/rounds.rs`):
-    gaps drawn from the OS random source around a 5 s mean, hosts picked at random among those
-    offering space, heard within the presence's time to live, at a public address, weighted
-    toward a higher declaration, each probe the `CheckMe` handshake that proves the device,
-    sharing its in-flight slots; at most 288 a day per device and per address. Counts per day
-    over 90 days (`probe_days`, one row per device, bounded). `Request::Measured` (128 devices
-    at most, any live device) answers declared, probes, seen and the Wilson lower bound at
-    95 % (`itsanas_placement::wilson_lower`, integers). A member's node with a level asks it
-    once a round for the roster's first 512 hosts; `HostTier` takes the coordinator's bound
-    where this node's history is too short and the better of the two otherwise. A declaration
-    alone meets no level; the bound only orders candidates, never `assess` or `want` (§6).
-    `red_team_a_host_answering_some_probes_is_measured_below_what_it_declared`,
-    `red_team_the_unasked_probes_keep_no_period_a_host_could_learn`, plans
-    `scripts/sabotage/avail-probes.json` and `avail-probes-serving.json`. A coordinator that
-    lies about its counts can move a host up a member's order (not past its goal): the
-    coordinator is trusted for this figure, the node only cuts a bound to what the counts
-    support. Redeploy the coordinator before a release built on protocol 3.
+    (e, first part) ✅ A declared level and probes a host cannot predict (coordinator protocol 3;
+    archived 2026-12-22): `server/rounds.rs`, plans `avail-probes*.json`.
+    The coordinator's bound orders candidates and never decides what is safe.
     (b) ✅ Where the copies go: `copies_where = anywhere|near|2|3` and Settings → Copies of your
     files (`itsanas_placement::CopiesWhere`). Six bands of time zones; a machine that offers space
     says the one of its system's standard offset (`zone = auto|off|0..5`, read with `jiff`) in the
@@ -837,7 +817,27 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
 
 8. ✅ **Removable disks** (archived 2026-12-09). Open: a real disk pulled mid-write (8.0c, by hand).
 
+32. 🟨 **The gate before opening the network** (Nicolas, 2026-12-22: the audit found silent losses in
+    a published version under 2,100 green tests, so nobody new is looked for until it holds).
+    (a) two full audits in a row with no data loss and no serious security flaw (the one of
+    2026-12-22 found some: the count starts at the next); (b) an ageing test: a year of use,
+    accelerated, thousands of edits, cuts, machines away for weeks, then every file compared on every
+    machine; (c) thirty days of the real fleet with that comparison every night, on accounts kept for
+    their age and never reset, made with old releases, on the permanent machines and one that comes and
+    goes; (d) a whole restore from nothing by somebody else than the owner. New features wait behind.
+
+31. 🟨 **Room between accounts** (ECONOMICS §6b; `itsanas room`, Settings, `/api/rooms`). Built
+    2026-12-22: `itsanas_store::rooms`, `itsanas_node::rooms`, `ClaimBook::give`, `Request::RoomGiven`
+    (protocol 15), plan `scripts/sabotage/rooms.json`. A price in test credits is counted and shown
+    (`rooms/meter.rs`), nothing more. It is the first brick of §8 20, after Rodin: no order book, no
+    payout per month (a payout costs more than a host earns), one seller first. **Left:** two real
+    accounts; a reserve for the room given; a choice in the setup page of a phone with no other machine.
+
 ## 9. Known gaps, deliberately open
+
+- **Left open by the red teams of 2026-12-22:** the first replay after a change still reads every log
+  whole in memory (168 MB for 20,000 segments, ROADMAP M11); an account whose listing is over 64 MB is
+  walked at each look; the number of days of a computer's own trash is plain text in the home.
 
 The gaps fixed since are in [HANDOVER-ARCHIVE.md](HANDOVER-ARCHIVE.md), "Moved from HANDOVER.md
 on 2026-11-27".

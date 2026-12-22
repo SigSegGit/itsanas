@@ -20,10 +20,7 @@
 //! The asker then watches the store's lock: released, then (for a restart)
 //! held again, and says what it saw, never what it hoped.
 
-use std::{
-    path::Path,
-    time::{Duration, Instant},
-};
+use std::{path::Path, time::Duration};
 
 /// The request, in the node's home: `stop` or `restart`.
 pub const LIFECYCLE: &str = "lifecycle";
@@ -48,9 +45,7 @@ pub fn ask(home: &Path, request: Request) -> std::io::Result<()> {
         Request::Stop => "stop",
         Request::Restart => "restart",
     };
-    let pending = home.join(format!("{LIFECYCLE}.new"));
-    std::fs::write(&pending, word)?;
-    std::fs::rename(&pending, home.join(LIFECYCLE))
+    crate::home_files::replace(home, LIFECYCLE, word)
 }
 
 /// The daemon's side: the request waiting in `home`, removed so it is acted
@@ -76,18 +71,6 @@ fn running(home: &Path) -> bool {
     itsanas_store::Store::is_locked(itsanas_node::Node::store_path(home))
 }
 
-/// Wait until `still` turns false, polling; whether it did within `limit`.
-fn wait_until(limit: Duration, mut done: impl FnMut() -> bool) -> bool {
-    let start = Instant::now();
-    while start.elapsed() < limit {
-        if done() {
-            return true;
-        }
-        std::thread::sleep(Duration::from_millis(500));
-    }
-    done()
-}
-
 /// How long a daemon may take to notice: it looks every two seconds when
 /// idle, after the transfer under way in a round otherwise.
 pub const NOTICE: Duration = Duration::from_secs(120);
@@ -105,7 +88,7 @@ pub fn stop_and_wait(home: &Path) -> bool {
     if ask(home, Request::Stop).is_err() {
         return false;
     }
-    wait_until(NOTICE, || !running(home))
+    crate::setup::wait_until(NOTICE, || !running(home))
 }
 
 /// What became of a restart.
@@ -126,7 +109,8 @@ pub fn restart_and_wait(home: &Path) -> Restarted {
     if !running(home) {
         return Restarted::WasNotRunning;
     }
-    if ask(home, Request::Restart).is_err() || !wait_until(NOTICE, || !running(home)) {
+    if ask(home, Request::Restart).is_err() || !crate::setup::wait_until(NOTICE, || !running(home))
+    {
         return Restarted::No;
     }
     if wait_for_comeback(home) {
@@ -138,7 +122,7 @@ pub fn restart_and_wait(home: &Path) -> Restarted {
 
 /// Wait up to [`COMEBACK`] for the daemon of `home` to hold its store again.
 pub fn wait_for_comeback(home: &Path) -> bool {
-    wait_until(COMEBACK, || running(home))
+    crate::setup::wait_until(COMEBACK, || running(home))
 }
 
 #[cfg(test)]

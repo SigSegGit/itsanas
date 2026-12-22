@@ -8,6 +8,7 @@
 use itsanas_crypto::{DeviceKeys, MasterSecret, SecretBytes, UserKeys};
 use serde::Serialize;
 
+use super::email::{Bound, Pending};
 use super::measure::{DeclaredRecord, MEASURE_FORMAT, ProbeDay, ProbeRecord};
 use super::{Account, AvailabilityRecord, DepartureRecord, LodgedInvitation, UsageRecord};
 use crate::claim::{ClaimedPresence, Departure, NodeClaim, Presence};
@@ -28,6 +29,8 @@ const PINNED: &[(&str, u64)] = &[
     ("UsageRecord", 18_053_223_756_777_079_223),
     ("DeclaredRecord", 7_537_807_660_089_964_332),
     ("ProbeRecord", 14_074_909_390_548_152_099),
+    ("Bound", 17_492_735_976_524_782_772),
+    ("Pending", 103_684_692_556_469_324),
 ];
 
 #[test]
@@ -115,6 +118,7 @@ fn red_team_what_the_coordinator_writes_to_disk_keeps_its_bytes() {
         ),
     ];
     found.extend(measure_rows());
+    found.extend(email_rows());
     itsanas_testkit::check_pinned(&found, PINNED);
 }
 
@@ -140,5 +144,25 @@ fn measure_rows() -> [(&'static str, u64); 2] {
                 }],
             }),
         ),
+    ]
+}
+
+/// The rows of `email`'s tables, folded.
+fn email_rows() -> [(&'static str, u64); 2] {
+    let pending = Pending {
+        hash: [6; 32],
+        expires_unix: 1_700_000_010,
+        tries: 2,
+    };
+    [
+        (
+            "Bound",
+            folded(&Bound {
+                address: "a@mail.example".to_owned(),
+                verified: true,
+                pending: Some(pending.clone()),
+            }),
+        ),
+        ("Pending", folded(&pending)),
     ]
 }

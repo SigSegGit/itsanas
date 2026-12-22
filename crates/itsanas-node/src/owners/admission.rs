@@ -6,8 +6,8 @@ use std::time::Instant;
 
 use itsanas_coord::accounting::Split;
 use itsanas_crypto::{DeviceId, UserId};
-use itsanas_net::DAILY_SHARE;
-use itsanas_store::{Store, Vault};
+use itsanas_net::{DAILY_SHARE, Room};
+use itsanas_store::{Store, Vault, now_unix};
 
 use super::{
     ACCOUNT_FULL, APP_DAILY_SENDS, Account, CONTRADICTED, ClaimBook, DAILY_FLOOR, DAILY_SENDS,
@@ -50,11 +50,17 @@ impl ClaimBook {
         }
 
         let standing = standing(&book, owner, store)?;
-        let earned_by_proof = Split::DEFAULT.room_earned(standing.proved);
+        let given = self.given(owner, now_unix());
+        // Given room is no credit: it is added to what proof earns.
+        let earned_by_proof = Split::DEFAULT
+            .room_earned(standing.proved)
+            .saturating_add(given);
         let allowance = if standing.contradicted {
             earned_by_proof
         } else {
-            Split::DEFAULT.room_earned(standing.pledged)
+            Split::DEFAULT
+                .room_earned(standing.pledged)
+                .saturating_add(given)
         };
         let mine = vault.held_bytes_for(owner).map_err(|_| storage_failing())?;
         let after = mine.saturating_add(incoming);
@@ -96,7 +102,7 @@ impl ClaimBook {
                 .counted
                 .is_some_and(|at| at.elapsed() < RECOUNT_ON_REFUSAL);
             if stale || (over && !recent) {
-                lent.total = lent_on_promise(&book, store, vault)?;
+                lent.total = self.lent_on_promise(&book, store, vault)?;
                 lent.counted = Some(Instant::now());
             }
             if lent.total.saturating_add(on_promise) > share {
@@ -178,6 +184,63 @@ impl ClaimBook {
         let today = sent.1.entry(owner).or_insert(0);
         *today = today.saturating_add(incoming);
     }
+
+    /// Give each account of `rooms` its room here, and nobody else any (the
+    /// daemon says it at every round).
+    pub fn give(&self, rooms: BTreeMap<UserId, (Room, u64)>) {
+        *self
+            .rooms
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = rooms;
+    }
+
+    /// The room `owner` is given here, whatever is left of its time.
+    pub(crate) fn room_of(&self, owner: UserId) -> Room {
+        self.rooms
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(&owner)
+            .map(|(room, _)| *room)
+            .unwrap_or_default()
+    }
+
+    /// The most `owner` was ever given: what was let in as room is no credit
+    /// on a promise once the room ends, or ending one would leave every other
+    /// account none of the share lent on promises.
+    fn once_given(&self, owner: UserId) -> u64 {
+        self.rooms
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(&owner)
+            .map_or(0, |(_, most)| *most)
+    }
+
+    fn given(&self, owner: UserId, now: u64) -> u64 {
+        self.room_of(owner).at(now)
+    }
+
+    /// What this host holds, for every account in the book, beyond what its
+    /// proof earns and what it was given: the credit outstanding on promises alone.
+    fn lent_on_promise(
+        &self,
+        book: &BTreeMap<DeviceId, Held>,
+        store: &Store,
+        vault: &Vault,
+    ) -> Result<u64, String> {
+        let mut owners: Vec<UserId> = book.values().map(|held| held.owner).collect();
+        owners.sort_unstable();
+        owners.dedup();
+        let mut total = 0u64;
+        for owner in owners.into_iter().filter(|owner| *owner != store.owner()) {
+            let proved = standing(book, owner, store)?.proved;
+            let earned = Split::DEFAULT
+                .room_earned(proved)
+                .saturating_add(self.once_given(owner));
+            let held = vault.held_bytes_for(owner).map_err(|_| storage_failing())?;
+            total = total.saturating_add(held.saturating_sub(earned));
+        }
+        Ok(total)
+    }
 }
 
 /// A UTC day, in seconds.
@@ -249,33 +312,6 @@ fn storage_failing() -> String {
     itsanas_net::HOST_STORAGE_FAILING.to_owned()
 }
 
-/// The host's clock, as the push path stamps refusals with it. Zero on a
-/// clock before 1970, which makes every refusal recent -- the cautious side.
-fn now_unix() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |since| since.as_secs())
-}
-
-/// What this host holds, for every account in the book, beyond what its
-/// proof earns: the credit outstanding on promises alone.
-fn lent_on_promise(
-    book: &BTreeMap<DeviceId, Held>,
-    store: &Store,
-    vault: &Vault,
-) -> Result<u64, String> {
-    let mut owners: Vec<UserId> = book.values().map(|held| held.owner).collect();
-    owners.sort_unstable();
-    owners.dedup();
-    let mut total = 0u64;
-    for owner in owners.into_iter().filter(|owner| *owner != store.owner()) {
-        let proved = standing(book, owner, store)?.proved;
-        let held = vault.held_bytes_for(owner).map_err(|_| storage_failing())?;
-        total = total.saturating_add(held.saturating_sub(Split::DEFAULT.room_earned(proved)));
-    }
-    Ok(total)
-}
-
 #[cfg(test)]
 mod tests {
     use std::time::Duration;
@@ -294,6 +330,63 @@ mod tests {
             admits(&host, device(0x11), account(0xA1).user_id(), 1),
             Err(itsanas_net::UPDATE_REQUIRED.to_owned()),
             "a device with no claim was let store: the bound is one omitted message away"
+        );
+    }
+
+    /// Room given adds to what a pledge earns and stops there, for that
+    /// account only, until it ends; and it takes nothing of the share lent on
+    /// promises. Sabotage: count the room as credit, or give it to everybody.
+    #[test]
+    fn red_team_an_account_given_room_stores_that_much_and_no_more() {
+        let host = host();
+        let (alice, bob) = (account(0xA1), account(0xB2));
+        present(&host, &alice, 0x21, 0);
+        present(&host, &bob, 0x22, 0);
+        let room = |bytes, until| {
+            let room = Room {
+                bytes,
+                until,
+                ..Room::default()
+            };
+            std::collections::BTreeMap::from([(alice.user_id(), (room, 500))])
+        };
+        assert!(admits(&host, device(0x21), alice.user_id(), 1).is_err());
+
+        host.book.give(room(500, 0));
+        // 500 is past the 300 lent on promises: given room is no credit.
+        assert_eq!(admits(&host, device(0x21), alice.user_id(), 500), Ok(()));
+        holds(&host, alice.user_id(), 1, 500);
+        assert!(
+            admits(&host, device(0x21), alice.user_id(), 1).is_err(),
+            "an account stored past the room it was given"
+        );
+        assert!(
+            admits(&host, device(0x22), bob.user_id(), 1).is_err(),
+            "room given to one account was taken by another"
+        );
+        assert_eq!(
+            itsanas_net::Owners::room_given(&host.book, device(0x21)).bytes,
+            500
+        );
+        assert_eq!(
+            itsanas_net::Owners::room_given(&host.book, device(0x22)),
+            Room::default(),
+            "a machine was told of room given to another account"
+        );
+
+        host.book.give(room(500, 1));
+        assert!(
+            admits(&host, device(0x21), alice.user_id(), 0).is_err(),
+            "room that ended still admits"
+        );
+        // What it left here is not credit on a promise: the others keep the
+        // whole of that share.
+        host.book.give(room(0, 0));
+        present(&host, &bob, 0x22, 700);
+        assert_eq!(
+            admits(&host, device(0x22), bob.user_id(), 300),
+            Ok(()),
+            "ending one account's room left the others no credit here"
         );
     }
 

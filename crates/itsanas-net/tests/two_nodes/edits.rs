@@ -229,6 +229,61 @@ fn a_rename_onto_a_taken_name_moves_nothing_and_a_rename_keeps_the_date() {
     assert_eq!(laptop.store.stat("a.txt").expect("stat"), None);
 }
 
+/// A file manager renames onto a name that is taken once the person said yes.
+/// The content moves without being read, so a machine that holds neither file
+/// can do it, and the replaced one keeps its versions. Sabotage: `place`
+/// ignores what the log shows at the new name (the laptop keeps both as a
+/// conflict); or the name stays in the trash, which hides it.
+#[test]
+fn red_team_a_rename_onto_a_taken_name_replaces_it_on_every_machine() {
+    let master = alice();
+    let laptop = node(&master, 1);
+    let phone = node(&master, 2);
+    for (path, content) in [
+        ("new.txt", &b"new"[..]),
+        ("report.txt", b"old"),
+        ("gone.txt", b"gone"),
+    ] {
+        laptop.store.write_file(path, content).expect("write");
+    }
+    itsanas_store::deletion::trash_shared(&laptop.store, "gone.txt", 1, 30).expect("trash");
+    laptop.store.flush_segment().expect("flush");
+    pull_listing(&phone, &laptop);
+
+    let moves = [
+        ("new.txt", "report.txt"),
+        ("report.txt", "gone.txt"),
+        ("nothing", "else"),
+    ]
+    .map(|(old, new)| (old.to_owned(), new.to_owned()));
+    // One after the other, as the person made them.
+    let counts: Vec<usize> = [&moves[1..2], &moves[..1], &moves[2..]]
+        .into_iter()
+        .map(|batch| itsanas_store::rename_over(&phone.store, &phone.vault, batch).expect("rename"))
+        .collect();
+    assert_eq!(counts, [1, 1, 0]);
+
+    pull_all(&laptop, &phone);
+    let listed = laptop.store.list().expect("list");
+    assert_eq!(
+        listed,
+        ["gone.txt", "report.txt"],
+        "a rename onto a taken name left a conflict, an old name or a trash marker"
+    );
+    for (path, content) in [("gone.txt", &b"old"[..]), ("report.txt", b"new")] {
+        assert_eq!(
+            laptop.store.read_file(path).expect("read").as_deref(),
+            Some(content),
+            "{path} does not hold what was counts onto it"
+        );
+    }
+    let versions = itsanas_store::versions(&laptop.store, &laptop.vault, "report.txt");
+    assert!(
+        versions.expect("versions").len() >= 2,
+        "what the rename replaced is in no version: its content is lost without a word"
+    );
+}
+
 #[test]
 fn deleting_what_the_account_does_not_have_deletes_nothing() {
     let master = alice();

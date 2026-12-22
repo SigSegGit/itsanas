@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
 use itsanas_crypto::{ChunkId, DeviceId, UserId};
-use itsanas_store::{SegmentEnvelope, Store, StoreError, Vault};
+use itsanas_store::{SegmentEnvelope, Store, StoreError, Unapplied, Vault};
 use itsanas_sync::{ChunkSource, Replay, SyncReport};
 
 use crate::{
@@ -232,7 +232,7 @@ const fn refuses_segment(error: &StoreError) -> bool {
 /// skips it unread, so it is left out here before being checked.
 pub(super) fn apply_per_chain(
     store: &Store,
-    segments: &[SegmentEnvelope],
+    segments: Vec<SegmentEnvelope>,
     source: &dyn ChunkSource,
     refused: &mut BTreeSet<DeviceId>,
     replay: itsanas_sync::Replay,
@@ -240,13 +240,10 @@ pub(super) fn apply_per_chain(
     let mine = store.device_id();
     let mut chains: BTreeMap<DeviceId, Vec<SegmentEnvelope>> = BTreeMap::new();
     for envelope in segments {
-        chains
-            .entry(envelope.device)
-            .or_default()
-            .push(envelope.clone());
+        chains.entry(envelope.device).or_default().push(envelope);
     }
 
-    let mut accepted = Vec::with_capacity(segments.len());
+    let mut accepted = Vec::new();
     for (device, chain) in chains {
         if device == mine {
             if replay == itsanas_sync::Replay::OthersOnly {
@@ -271,7 +268,7 @@ pub(super) fn apply_per_chain(
     // In one call, every chain that verified: an edit made on one machine
     // supersedes an older version written on another, and the engine applies
     // the older one last, without fetching it (`superseded_upserts`).
-    let (report, _) = itsanas_sync::apply_replaying(store, &accepted, source, replay)?;
+    let (report, _) = itsanas_sync::apply_replaying(store, accepted, source, replay)?;
     Ok(report)
 }
 
@@ -297,60 +294,41 @@ pub fn pull_scoped(
     client: &mut PeerClient,
     scope: Scope,
 ) -> Result<SyncReport> {
-    let owner = store.owner();
-    let mine = store.device_id();
-
     // A refused chain is left out, not fatal: see `apply_per_chain`. The set
     // spans both stages so one device is counted once.
-    let (mut fetched, mut refused) = refresh_chains(store, vault, client, Tolerate::RefusedChains)?;
+    let (fetched, mut refused) = refresh_chains(store, vault, client, Tolerate::RefusedChains)?;
 
     // A round that can move content applies from the **vault**, not from what
     // this round happened to fetch.
     //
-    // Two reasons, and the second is the one that was actually broken. The
-    // vault is a superset — every segment fetched above was just written into
-    // it — and it is ordered, which matters because chain validation refuses a
-    // segment that arrives before the one it follows. Splicing newly fetched
-    // segments onto vault ones produced exactly that: "claims to follow X, but
-    // the previous segment on this chain is none".
+    // The vault holds every segment fetched above, in order, and also what an
+    // earlier round deferred: the "device holding the chunks was asleep" case.
+    // Those segments were kept, so the next pull sees the head as current and
+    // asks for nothing; applied from what it fetched, a file that could not be
+    // downloaded the first time never was.
     //
-    // And without it, work deferred by an earlier round is never retried. The
-    // segments were kept, so the next pull sees the head as already current,
-    // asks for nothing and applies nothing — the file that could not be
-    // downloaded the first time is then never downloaded at all, silently, on
-    // a node reporting a clean sync. That is the ordinary "the device holding
-    // the chunks was asleep" case, which QUICKSTART describes as something a
-    // later sync resolves, and which no later sync resolved.
-    //
-    // Applying an already-applied operation is cheap — the version comparison
-    // happens before any chunk is fetched — but the walk itself is O(history),
-    // and doing it on every round for every peer turned a per-round cost of
-    // "the new segments" into "the whole chain, times the number of peers".
-    // That was a regression, introduced with the fix and measured afterwards.
-    //
-    // So it only happens when something is actually outstanding: the vault
-    // holds segments this device has not applied. `Store::has_unapplied` is a
-    // cheap comparison of two markers, not a walk.
+    // Only when something is outstanding, or every round costs the whole
+    // history times the number of peers: see `Store::unapplied`. A refused
+    // chain is never marked, so it is looked at, and reported, on every
+    // content round; so is one off the roster, applied once admitted.
     //
     // Metadata rounds never replay. They could not complete anything anyway,
     // and walking a whole chain to defer it again is work for nothing.
-    if scope.moves_content() && (fetched.is_empty() || store.has_unapplied(vault)?) {
-        fetched.clear();
-        for (device, _, _) in vault.heads_for(owner)? {
-            if device == mine {
-                continue;
-            }
-            fetched.extend(vault.segments_for(
-                owner,
-                device,
-                None,
-                usize::from(MAX_SEGMENTS_PER_REQUEST),
-            )?);
-        }
-    }
+    let freed = itsanas_store::freed::list(store.root());
+    let (outstanding, segments) = if scope.moves_content() {
+        drop(fetched);
+        let mut found = store.unapplied(vault, &freed)?;
+        let segments = std::mem::take(&mut found.segments);
+        (found, segments)
+    } else {
+        (Unapplied::default(), fetched)
+    };
 
-    if fetched.is_empty() {
-        let mut report = SyncReport::default();
+    if segments.is_empty() {
+        let mut report = SyncReport {
+            unrostered_chains: outstanding.unrostered,
+            ..SyncReport::default()
+        };
         report.note_refused(&refused);
         return Ok(report);
     }
@@ -360,16 +338,16 @@ pub fn pull_scoped(
         let source = RemoteChunks {
             client: RefCell::new(client),
             served: RefCell::new(Vec::new()),
-            freed: itsanas_store::freed::list(store.root()),
+            freed,
         };
-        let outcome = apply_per_chain(store, &fetched, &source, &mut refused, Replay::OthersOnly);
+        let outcome = apply_per_chain(store, segments, &source, &mut refused, Replay::OthersOnly);
         let served = kept(store, source.served.into_inner());
         (outcome, served)
     } else {
         (
             apply_per_chain(
                 store,
-                &fetched,
+                segments,
                 &itsanas_sync::EmptySource,
                 &mut refused,
                 Replay::OthersOnly,
@@ -387,22 +365,30 @@ pub fn pull_scoped(
     }
 
     let mut report = outcome.map_err(|error| NetError::Refused(error.to_string()))?;
+    report.unrostered_chains += outstanding.unrostered;
     report.note_refused(&refused);
 
-    // Only a round that finished everything may move the markers. One deferral
-    // and they stay where they are, so the next content round replays.
-    //
-    // A refused chain does not hold them: it is not needed. Any content round
-    // that fetched something new has `has_unapplied` true and replays the whole
-    // vault, and one that fetched nothing replays anyway, so the refused chain
-    // is looked at -- and reported -- on every content round regardless. A
-    // marker condition was written for it and sabotage showed no test, and no
-    // path, could tell it was there.
-    if scope.moves_content() && report.deferred == 0 {
-        store.note_all_applied(vault)?;
+    if scope.moves_content() {
+        note_finished(store, &outstanding, &report, &refused)?;
     }
 
     Ok(report)
+}
+
+/// Mark `replayed` as applied when the replay finished everything. One deferral
+/// and the markers stay where they are, so the next content round replays. A
+/// file this device left out is no deferral: which ones they are is recorded
+/// with the markers, and a round that leaves out others replays.
+fn note_finished(
+    store: &Store,
+    replayed: &Unapplied,
+    report: &SyncReport,
+    refused: &BTreeSet<DeviceId>,
+) -> Result<()> {
+    if report.deferred == 0 {
+        store.note_applied(replayed, refused)?;
+    }
+    Ok(())
 }
 
 /// Apply this user's own segments that peers have pushed into the vault.
@@ -445,33 +431,25 @@ pub fn drain_vault_without(
     left: &BTreeSet<String>,
 ) -> Result<SyncReport> {
     let owner = store.owner();
-    let mine = store.device_id();
-
-    let mut segments = Vec::new();
-    for (device, _, _) in vault.heads_for(owner)? {
-        if device == mine {
-            continue;
-        }
-        segments.extend(vault.segments_for(
-            owner,
-            device,
-            None,
-            usize::from(MAX_SEGMENTS_PER_REQUEST),
-        )?);
-    }
-
+    let mut outstanding = store.unapplied(vault, left)?;
+    let segments = std::mem::take(&mut outstanding.segments);
     if segments.is_empty() {
-        return Ok(SyncReport::default());
+        return Ok(SyncReport {
+            unrostered_chains: outstanding.unrostered,
+            ..SyncReport::default()
+        });
     }
 
     // Per chain, as `pull_scoped`: anyone with a device key can push a forged
     // segment here, and as one batch it failed every drain for good.
     let source = VaultChunks { vault, owner, left };
     let mut refused = BTreeSet::new();
-    let mut report = apply_per_chain(store, &segments, &source, &mut refused, Replay::OthersOnly)
+    let mut report = apply_per_chain(store, segments, &source, &mut refused, Replay::OthersOnly)
         .map_err(|error| NetError::Refused(error.to_string()))?;
+    report.unrostered_chains += outstanding.unrostered;
     report.note_refused(&refused);
 
+    note_finished(store, &outstanding, &report, &refused)?;
     Ok(report)
 }
 
@@ -612,7 +590,7 @@ mod tests {
         let mut refused = BTreeSet::new();
         let replayed = apply_per_chain(
             &store,
-            &segments,
+            segments.clone(),
             &itsanas_sync::EmptySource,
             &mut refused,
             itsanas_sync::Replay::IncludingOwn,
@@ -630,7 +608,7 @@ mod tests {
 
         let pulled = apply_per_chain(
             &store,
-            &segments,
+            segments.clone(),
             &itsanas_sync::EmptySource,
             &mut refused,
             itsanas_sync::Replay::OthersOnly,

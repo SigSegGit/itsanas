@@ -74,6 +74,8 @@ pub fn sync_node_within(node: &Node, metadata_only: bool, now: u64, limits: Limi
     let _ = itsanas_node::coordinator::ensure_enrolled(node, now);
     let _ = itsanas_node::coordinator::refresh_others_pledged(node);
 
+    // As it was, when it cannot be read.
+    let _ = crate::daemon::refresh_rooms(node, false);
     let mut targets = targets(node);
     // The account's machines on this network, asked, ahead of the rest: a
     // phone runs no daemon to hear their beacons, and at home with no

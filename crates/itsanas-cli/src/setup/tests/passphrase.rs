@@ -255,3 +255,77 @@ fn red_team_forgetting_the_passphrase_replaces_the_keys_only_for_the_account_s_o
         "the service would start with a passphrase that opens nothing"
     );
 }
+
+/// A phone whose finger or background option guards what it keeps: it says it
+/// holds no passphrase, and holds one all the same.
+struct Guarded(RefCell<Option<String>>);
+
+impl ServiceControl for Guarded {
+    fn passphrase_file(&self) -> PathBuf {
+        PathBuf::new()
+    }
+    fn stored_passphrase(&self) -> Option<Secret> {
+        None
+    }
+    fn store_passphrase(&self, passphrase: &Secret) -> Result<String> {
+        *self.0.borrow_mut() = Some(passphrase.to_string());
+        Ok("the keystore holds it".to_owned())
+    }
+    fn installed(&self) -> bool {
+        true
+    }
+    fn install(&self, _: bool) -> Result<String> {
+        Ok("the app is its own service".to_owned())
+    }
+    fn start(&self) -> Result<()> {
+        Ok(())
+    }
+    fn stop(&self) -> Result<()> {
+        Ok(())
+    }
+    fn set_autostart(&self, _: bool) -> Result<()> {
+        Ok(())
+    }
+    fn log_hint(&self) -> String {
+        String::new()
+    }
+    fn holds_the_store_itself(&self) -> bool {
+        true
+    }
+}
+
+/// A phone answers "nothing kept" while a finger guards its copy, and that copy
+/// stayed on the old passphrase: the finger opened nothing any more. A computer
+/// that keeps none is still not handed one. Sabotage: renew only what
+/// `stored_passphrase` shows; or renew on every machine.
+#[test]
+fn red_team_changing_the_passphrase_reaches_the_copy_a_phone_guards() {
+    const NEW: &str = "a brand new passphrase";
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (home, _) = an_account_to_forget(dir.path());
+    let phone = Guarded(RefCell::new(Some(PASSPHRASE.to_owned())));
+    let mut person = Answers3(RefCell::new(vec![NEW]));
+    let said = keys::change_passphrase(&home, &mut person, &phone).expect("change");
+    assert_eq!(
+        phone.0.borrow().as_deref(),
+        Some(NEW),
+        "the finger still opens with the old passphrase: it opens nothing"
+    );
+    assert!(
+        !said.contains("background"),
+        "the person who keeps nothing for the background is told it has the passphrase: {said}"
+    );
+
+    let computer = Recording {
+        file: dir.path().join("service").join("passphrase"),
+        calls: RefCell::new(Vec::new()),
+    };
+    // `Answers3` types PASSPHRASE as the current one: back to it first.
+    Node::change_passphrase(&home, NEW, PASSPHRASE).expect("back");
+    let mut person = Answers3(RefCell::new(vec![NEW]));
+    keys::change_passphrase(&home, &mut person, &computer).expect("change");
+    assert!(
+        !computer.file.exists(),
+        "a computer that keeps no passphrase was left one on its disk"
+    );
+}

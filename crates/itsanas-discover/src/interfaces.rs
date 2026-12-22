@@ -192,6 +192,12 @@ impl LocalNets {
         ip.is_loopback() || ip.is_unspecified() || self.nets.iter().any(|net| net.ip == ip)
     }
 
+    /// Whether `ip` is on a network one of its adapters is on.
+    #[must_use]
+    pub fn on_link(&self, ip: IpAddr) -> bool {
+        self.nets.iter().any(|net| net.spans(ip))
+    }
+
     /// The first IPv4 address of a real adapter that a neighbour could dial:
     /// not loopback, not link-local.
     #[must_use]

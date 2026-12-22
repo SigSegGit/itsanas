@@ -22,6 +22,7 @@ class ItsanasApp : Application(), Application.ActivityLifecycleCallbacks, Config
         // Copies in clear that a killed process left on their way in or out:
         // nothing of this one has begun.
         File(cacheDir, "staged").deleteRecursively()
+        File(cacheDir, "shared-text").deleteRecursively()
         cacheDir.listFiles { file -> file.name.startsWith("restore") }?.forEach { it.delete() }
         Notices.prepare(this)
         registerActivityLifecycleCallbacks(this)

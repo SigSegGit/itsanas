@@ -238,7 +238,7 @@ impl Node {
             DeviceKeys::from_seed(&device.seed()),
         )?;
         store.set_write_budget(Some(WriteBudget {
-            allowed: Self::allowed_for(&config, Self::account_pledge(home, &config)),
+            allowed: Self::account_allowed(home, &config),
             elsewhere: 0,
             // Set by `bound_writes`, which every writing path calls first:
             // the vault it needs is opened below.
@@ -309,6 +309,7 @@ impl Node {
             }
         };
         {
+            // Not `files::replace`, whose pending file has the umask's mode.
             // A stale pending file is gone first, so the new one is created
             // owner-only rather than inheriting whatever mode it had.
             let _ = std::fs::remove_file(&pending);

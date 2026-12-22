@@ -287,8 +287,10 @@ pub(super) struct Watch {
 }
 
 impl Watch {
-    /// The level the last run kept, said if it starts backed off.
+    /// The level the last run kept, said if it starts backed off. Off with
+    /// `ITSANAS_NO_STRAIN`, for a test rig whose machine is busy with others.
     pub(super) fn start(node: &Node, on: bool, base: Duration) -> Self {
+        let on = on && std::env::var_os("ITSANAS_NO_STRAIN").is_none();
         let strain = if on {
             Strain::load(&node.home)
         } else {

@@ -15,11 +15,11 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::PoisonError;
 
-use itsanas_crypto::{DeviceId, SealContext, Signature, open_random, seal_random, verify};
+use itsanas_crypto::DeviceId;
 use serde::{Deserialize, Serialize};
 
-use super::{WRITING, write_synced};
-use crate::error::{NodeError, Result};
+use super::{Said, WRITING, read_or_empty};
+use crate::error::Result;
 use crate::node::Node;
 
 /// In a node's home, the sealed names.
@@ -27,9 +27,6 @@ pub const NAMES_FILE: &str = "machine-names";
 
 /// The longest name, in characters.
 pub const MAX_NAME: usize = 32;
-
-const DOMAIN: &str = "itsanas v1 machine name";
-const PURPOSE: &str = "machine-name";
 
 /// "That machine is called this", said by one machine of the account.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -42,10 +39,13 @@ pub(super) struct Named {
     pub(super) name: String,
 }
 
-#[derive(Serialize, Deserialize)]
-struct SignedName {
-    named: Named,
-    signature: Signature,
+impl Said for Named {
+    const DOMAIN: &'static str = "itsanas v1 machine name";
+    const PURPOSE: &'static str = "machine-name";
+
+    fn signer(&self) -> DeviceId {
+        self.by
+    }
 }
 
 type Names = BTreeMap<DeviceId, (Named, Vec<u8>)>;
@@ -190,7 +190,7 @@ impl Node {
                 .saturating_add(1),
             name,
         };
-        let sealed = self.seal_name(&row)?;
+        let sealed = self.seal_said(&row)?;
         names.insert(*device, (row, sealed));
         Ok(())
     }
@@ -200,12 +200,7 @@ impl Node {
     }
 
     fn known_names(&self) -> Result<Names> {
-        let path = self.names_file();
-        let bytes = match std::fs::read(&path) {
-            Ok(bytes) => bytes,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Names::new()),
-            Err(source) => return Err(NodeError::Io { path, source }),
-        };
+        let bytes = read_or_empty(&self.names_file())?;
         // A file that does not read holds no name: the other machines still
         // hold them.
         let rows: Vec<Vec<u8>> = postcard::from_bytes(&bytes).unwrap_or_default();
@@ -222,43 +217,15 @@ impl Node {
 
     fn keep_names(&self, names: &Names) -> Result<()> {
         let rows: Vec<&Vec<u8>> = names.values().map(|(_, sealed)| sealed).collect();
-        write_synced(
-            self.names_file(),
-            &postcard::to_stdvec(&rows).unwrap_or_default(),
+        crate::files::replace(
+            &self.names_file(),
+            postcard::to_stdvec(&rows).unwrap_or_default(),
         )
     }
 
-    fn name_context(&self) -> SealContext<'static> {
-        SealContext {
-            purpose: PURPOSE,
-            owner: self.store.owner(),
-            address: &[],
-        }
-    }
-
-    pub(super) fn seal_name(&self, named: &Named) -> Result<Vec<u8>> {
-        let signature = self
-            .device
-            .sign(DOMAIN, &postcard::to_stdvec(named).unwrap_or_default());
-        let signed = postcard::to_stdvec(&SignedName {
-            named: named.clone(),
-            signature,
-        })
-        .unwrap_or_default();
-        Ok(seal_random(
-            &self.user.places_key(),
-            &self.name_context(),
-            &signed,
-        )?)
-    }
-
-    /// The name in `sealed`, if the account's key opens it as one, the
-    /// machine it says wrote it signed it, and it is fit to show.
+    /// The name in `sealed`, if it opens and is fit to show.
     fn open_name(&self, sealed: &[u8]) -> Option<Named> {
-        let bytes = open_random(&self.user.places_key(), &self.name_context(), sealed).ok()?;
-        let SignedName { named, signature } = postcard::from_bytes(&bytes).ok()?;
-        let message = postcard::to_stdvec(&named).ok()?;
-        verify(named.by.as_bytes(), DOMAIN, &message, signature).ok()?;
-        (clean(&named.name).as_deref() == Some(named.name.as_str())).then_some(named)
+        self.open_said(sealed)
+            .filter(|named: &Named| clean(&named.name).as_deref() == Some(named.name.as_str()))
     }
 }

@@ -85,7 +85,7 @@ pub(crate) fn ask_restart() {
 }
 
 /// Sleep `length`, a second at a time; `false` once stopping.
-pub(super) fn pause(length: Duration, shutdown: &AtomicBool) -> bool {
+pub(crate) fn pause(length: Duration, shutdown: &AtomicBool) -> bool {
     let until = Instant::now() + length;
     while Instant::now() < until {
         if shutdown.load(Ordering::Relaxed) {
@@ -96,34 +96,13 @@ pub(super) fn pause(length: Duration, shutdown: &AtomicBool) -> bool {
     !shutdown.load(Ordering::Relaxed)
 }
 
-/// Looked at every couple of seconds, not once a round: a disk plugged back
-/// in should be hosting again in seconds, not in an hour. And the other way:
-/// unplugged, this run stops at once and the next one serves this account
-/// alone, rather than an hour of rounds onto the bare mount point.
-pub(super) fn stop_if_the_vault_came_or_went(node: &Node, shutdown: &AtomicBool) {
-    let present = vault_present(&node.vault_dir());
-    if node.away == present {
-        if present {
-            eprintln!(
-                "itsanas: the vault's disk is back at {}; hosting again",
-                node.vault_dir().display()
-            );
-        } else {
-            eprintln!(
-                "itsanas: the vault at {} lost its marker (was the disk unplugged?); pausing",
-                node.vault_dir().display()
-            );
-        }
-        PAUSED_FOR_VAULT.store(true, Ordering::SeqCst);
-        shutdown.store(true, Ordering::SeqCst);
-    }
-}
-
 /// Whether this run stops for its vault's disk. It dropped under a running
 /// daemon: stop rather than run a round that writes hosted data to the local
 /// mount point; `itsanas daemon` then waits for the disk and starts again by
 /// itself. Away, the disk coming back is the news: this run stops, and
-/// `itsanas daemon` opens the node again on its real vault.
+/// `itsanas daemon` opens the node again on its real vault. Looked at every
+/// couple of seconds and before a round: a disk plugged back in hosts again
+/// in seconds, not in an hour.
 pub(super) fn stops_for_vault(node: &Node, shutdown: &AtomicBool) -> bool {
     let present = vault_present(&node.vault_dir());
     if node.away == present {

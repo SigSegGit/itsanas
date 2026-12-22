@@ -77,7 +77,7 @@ fn save(dir: &Path, freed: &BTreeSet<String>) -> std::io::Result<()> {
         text.push_str(path);
         text.push('\n');
     }
-    crate::trash::write_all(dir, RECORD, &text)
+    crate::whole::replace(dir, RECORD, &text)
 }
 
 #[cfg(test)]

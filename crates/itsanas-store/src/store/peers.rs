@@ -1,10 +1,45 @@
 //! Peers: what auditing showed of each device, who is a member of this
 //! account, and whether the vault holds work not yet applied here.
 
-use itsanas_crypto::{ChunkId, DeviceId};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::atomic::Ordering,
+};
+
+use itsanas_crypto::{ChunkId, DeviceId, ObjectId};
 
 use super::Store;
-use crate::{error::Result, index::now_unix, reliability::Reliability, vault::Vault};
+use crate::{
+    error::Result, index::now_unix, oplog::SegmentEnvelope, reliability::Reliability, vault::Vault,
+};
+
+/// What [`Store::unapplied`] found.
+#[derive(Debug, Default)]
+pub struct Unapplied {
+    /// The segments, chain by chain, each oldest first. The caller takes them:
+    /// a whole history is not held twice.
+    pub segments: Vec<SegmentEnvelope>,
+    /// How many chains are of a device that is not on this account's roster.
+    /// None of their segments is above.
+    pub unrostered: usize,
+    /// The last segment of each chain above, which is not always the vault's
+    /// head: a peer may push more meanwhile.
+    upto: BTreeMap<DeviceId, ObjectId>,
+    /// What names the files the replay leaves out ([`left_digest`]).
+    left: [u8; 32],
+    /// [`Store::releases`] when they were read.
+    releases: u64,
+}
+
+/// One name for a set of paths.
+fn left_digest(left: &BTreeSet<String>) -> [u8; 32] {
+    let mut hasher = blake3::Hasher::new();
+    for path in left {
+        // No path holds a zero byte, so two sets never read alike.
+        hasher.update(path.as_bytes()).update(&[0]);
+    }
+    *hasher.finalize().as_bytes()
+}
 
 impl Store {
     // ---------------------------------------------------------- reliability
@@ -135,40 +170,152 @@ impl Store {
 
     // ---------------------------------------------------- outstanding work
 
-    /// Whether the vault holds work this device has not managed to apply.
+    /// What a replay that leaves out the files of `left` reads when the vault
+    /// holds something of the account's other devices this one has not applied
+    /// to the end: every chain it may apply, whole. No segments when nothing is
+    /// outstanding, at the cost of a few lookups a device.
     ///
-    /// Two lookups per device, not a walk. The answer is *conservative*: a
-    /// device whose head has moved is reported as outstanding even if the new
-    /// segments would apply cleanly, because finding out costs exactly the walk
-    /// this is here to avoid. Being wrong in that direction means one extra
-    /// replay; being wrong in the other means a file that never arrives.
-    pub fn has_unapplied(&self, vault: &Vault) -> Result<bool> {
-        let mine = self.device_id();
-        for (device, head, _) in vault.heads_for(self.owner())? {
-            if device == mine {
-                continue;
+    /// Something is, too, when the last replay left out other files than
+    /// `left`: one of them may be wanted now. As long as they are the same, a
+    /// file freed here is no reason to read the whole history at every round.
+    ///
+    /// The chain of a device off the roster is counted and not read: any device
+    /// key can push one here, as long as the pledge.
+    ///
+    /// Whole, and not from the last segment applied: a file deleted long ago
+    /// may have no tombstone left here (`traces::sweep`), and then only the
+    /// delete, read beside an old write arriving late, keeps it deleted.
+    ///
+    /// # Errors
+    ///
+    /// If the index or the vault cannot be read.
+    pub fn unapplied(&self, vault: &Vault, left: &BTreeSet<String>) -> Result<Unapplied> {
+        let (mut found, chains) = self.outstanding(vault, left)?;
+        for device in chains {
+            let chain = vault.segments_for(self.owner(), device, None, usize::MAX)?;
+            if let Some(last) = chain.last() {
+                found.upto.insert(device, last.segment_id);
             }
-            if self.index.applied_head(&device)? != Some(head) {
-                return Ok(true);
-            }
+            found.segments.extend(chain);
         }
-        Ok(false)
+        Ok(found)
     }
 
-    /// Record that everything the vault currently holds has been applied.
+    /// Whether [`Self::unapplied`] would find anything to replay, no segment
+    /// read.
     ///
-    /// Call only after a round that deferred nothing. A round with even one
-    /// deferral must leave the markers alone, or the work it could not finish
-    /// is never looked at again — which is the bug this whole mechanism exists
-    /// to make impossible.
-    pub fn note_all_applied(&self, vault: &Vault) -> Result<()> {
+    /// # Errors
+    ///
+    /// If the index or the vault cannot be read.
+    pub fn is_applied(&self, vault: &Vault, left: &BTreeSet<String>) -> Result<bool> {
+        Ok(self.outstanding(vault, left)?.1.is_empty())
+    }
+
+    /// [`Self::unapplied`] before any segment is read, and the chains to read:
+    /// all of those it may apply, or none.
+    fn outstanding(
+        &self,
+        vault: &Vault,
+        left: &BTreeSet<String>,
+    ) -> Result<(Unapplied, Vec<DeviceId>)> {
+        // Before anything is read: see `note_applied`.
+        let mut found = Unapplied {
+            releases: self.releases.load(Ordering::Acquire),
+            left: left_digest(left),
+            ..Unapplied::default()
+        };
         let mine = self.device_id();
+        let mut outstanding = self.index.applied_without()? != Some(found.left);
+        let mut chains = Vec::new();
         for (device, head, _) in vault.heads_for(self.owner())? {
             if device == mine {
                 continue;
             }
-            self.index.set_applied_head(&device, &head)?;
+            if self.may_apply_chain_of(&device)? {
+                outstanding |= self.index.applied_head(&device)? != Some(head);
+                chains.push(device);
+            } else {
+                found.unrostered += 1;
+            }
         }
-        Ok(())
+        if !outstanding {
+            chains.clear();
+        }
+        Ok((found, chains))
+    }
+
+    /// Record that `replayed` was applied, except the chains of `refused`.
+    ///
+    /// Call only after a replay that deferred nothing: a marker moved past work
+    /// that did not finish means it is never looked at again. For the same
+    /// reason nothing is marked for a device off the roster, whose chain was
+    /// passed over, nor when a file was let go of meanwhile, which only a whole
+    /// replay brings back. What it left out is recorded beside the markers.
+    ///
+    /// # Errors
+    ///
+    /// If the index cannot be written.
+    pub fn note_applied(&self, replayed: &Unapplied, refused: &BTreeSet<DeviceId>) -> Result<()> {
+        let _guard = self.writing()?;
+        if self.releases.load(Ordering::Acquire) != replayed.releases {
+            return Ok(());
+        }
+        let mut upto = replayed.upto.clone();
+        upto.retain(|device, _| !refused.contains(device));
+        self.index.set_applied_heads(&upto, &replayed.left)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use itsanas_crypto::{DeviceKeys, MasterSecret, SecretBytes, UserKeys};
+
+    /// A replay that starts while a file is being let go of sees it here still,
+    /// and marking it applied afterwards would leave the file in no replay to
+    /// come. Sabotage: count the release before it is written.
+    #[test]
+    fn red_team_a_release_under_way_when_a_replay_starts_voids_its_mark() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let store = |name: &str, seed: u8| {
+            Store::open_for_testing(
+                dir.path().join(name),
+                UserKeys::derive(&MasterSecret::from_bytes([0xE5; 32])),
+                DeviceKeys::from_seed(&SecretBytes::new([seed; 32])),
+                crate::ChunkerConfig::default(),
+            )
+            .expect("store")
+        };
+        let (here, sibling) = (store("here", 1), store("sibling", 2));
+        let vault = Vault::open(dir.path().join("vault")).expect("vault");
+        let entry = sibling.write_file("a.txt", b"a").expect("write");
+        let segment = sibling.flush_segment().expect("flush").expect("one");
+        vault.put_segment(&segment).expect("put");
+        // Here with nothing to prove elsewhere: no chunk of its own.
+        let bare = crate::FileEntry {
+            chunks: Vec::new(),
+            ..entry
+        };
+        let nothing = crate::VersionVector::new();
+        assert!(here.adopt(&[("a.txt", &nothing, &bare)]).expect("adopt"));
+
+        let none = BTreeSet::new();
+        let replayed = std::thread::scope(|scope| {
+            // The release stops at the last thing it waits for.
+            let held = here.index.lock_local_bytes().expect("lock");
+            let release = scope.spawn(|| here.release("a.txt", 0));
+            while here.write_lock.try_lock().is_ok() {
+                std::thread::yield_now();
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            let replayed = here.unapplied(&vault, &none).expect("unapplied");
+            drop(held);
+            release.join().expect("thread").expect("release");
+            replayed
+        });
+        assert_eq!(here.stat("a.txt").expect("stat"), None);
+        here.note_applied(&replayed, &BTreeSet::new())
+            .expect("mark");
+        assert!(!here.is_applied(&vault, &none).expect("look"));
     }
 }

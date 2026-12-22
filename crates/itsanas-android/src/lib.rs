@@ -27,7 +27,7 @@
 //! the library's (`itsanas-cli`: the setup engine and Settings, served as a page
 //! to the app's web view), the same for every shell. What is left here is what a
 //! native screen alone needs: the open node and its files (`exists`, `open`,
-//! `close`, `status`, `list`, `get`, `put`, `remove`, `sync`), the sync policy
+//! `close`, `status`, `list`, `get`, `put`, `sync`), the sync policy
 //! (`plan`), the application's own update check, and the passphrase rule. The
 //! library's `shell` module lends this crate the machines to dial (`targets`)
 //! and the failure sentences.
@@ -64,9 +64,9 @@ use std::sync::{Arc, Mutex};
 
 use folder::{folder_import, folder_name, folder_wanted};
 use itsanas_cli::phone::{
-    bring_back, get_file, list_at, network_in, open_into, passphrase_rule, put_file, rename,
-    status_of, sync_node_within, trash_delete, trash_delete_many, trash_keep, trash_list,
-    trash_put, trash_put_many, use_coordinator, versions_of,
+    bring_back, get_file, list_at, network_in, one_round, open_into, passphrase_rule, put_file,
+    rename, status_of, sync_node_within, trash_delete_many, trash_keep, trash_list, trash_put,
+    trash_put_many, use_coordinator, versions_of,
 };
 use itsanas_cli::shell::{Answer, Failure, Network, check_words};
 #[cfg(test)]
@@ -148,31 +148,9 @@ fn home_of(env: &mut JNIEnv, home: &JString<'_>) -> Result<PathBuf, Failure> {
     Ok(PathBuf::from(text(env, home, "the home directory")?))
 }
 
-/// Do something with the open node.
-///
-/// The lock is held only to take a handle, never for the call: a sync round
-/// lasts minutes, and every other call (the files list, a delete, the
-/// status) waited behind it, so the app froze while it ran (field report
-/// 2026-12-06). Rounds wait for each other in [`one_round`] instead.
+/// Do something with the open node, without holding its lock for the call.
 fn with_node<T>(body: impl FnOnce(&Node) -> Result<T, Failure>) -> Result<T, Failure> {
-    let node = NODE
-        .lock()
-        .map_err(|_| Failure::Usage("the node lock was poisoned by a panic".to_owned()))?
-        .clone()
-        .ok_or(Failure::Closed)?;
-    body(&node)
-}
-
-/// One sync round or folder batch at a time: the service and the screen can
-/// both ask for one, and two at once would fetch and write the same things.
-static ROUND: Mutex<()> = Mutex::new(());
-
-/// Run `body` once no other round runs.
-fn one_round<T>(body: impl FnOnce() -> Result<T, Failure>) -> Result<T, Failure> {
-    let _turn = ROUND
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    body()
+    itsanas_cli::phone::with_node(&NODE, body)
 }
 
 // ---------------------------------------------------------------- lifecycle
@@ -547,27 +525,6 @@ pub extern "system" fn Java_fr_ngas_itsanas_Native_folderImport(
     })
 }
 
-/// Delete a file from the account, everywhere.
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_fr_ngas_itsanas_Native_remove(
-    mut env: JNIEnv,
-    _class: JClass,
-    path: JString,
-) -> jstring {
-    let path = text(&mut env, &path, "the path");
-
-    answer(&mut env, move || {
-        let path = path?;
-        with_node(|node| {
-            let removed = itsanas_store::remove_known(&node.store, &node.vault, &path)?;
-            if removed {
-                node.store.flush_segment()?;
-            }
-            Ok(serde_json::json!({ "removed": removed }).to_string())
-        })
-    })
-}
-
 // -------------------------------------------------------------------- trash
 
 /// Give a file a new name, or a folder a new place, on every machine.
@@ -726,20 +683,6 @@ pub extern "system" fn Java_fr_ngas_itsanas_Native_trashKeep(
     answer(&mut env, move || {
         let (home, path) = (home?, path?);
         trash_keep(Path::new(&home), &path)
-    })
-}
-
-/// Delete a file from every machine, whether trashed or gone from the folder.
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_fr_ngas_itsanas_Native_trashDelete(
-    mut env: JNIEnv,
-    _class: JClass,
-    path: JString,
-) -> jstring {
-    let path = text(&mut env, &path, "the path");
-    answer(&mut env, move || {
-        let path = path?;
-        with_node(|node| trash_delete(node, &path))
     })
 }
 

@@ -37,10 +37,6 @@ use itsanas_crypto::{MasterSecret, UserKeys};
 /// user's keys.
 pub const FIXTURE_CONTEXT: &str = "itsanas test fixture entropy - NOT SECRET";
 
-/// Passphrase used for every fixture keystore. Published, like everything else
-/// about these users.
-pub const FIXTURE_PASSPHRASE: &str = "itsanas-test-users-are-public-do-not-reuse";
-
 /// One file in a test user's data set.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TestFile {

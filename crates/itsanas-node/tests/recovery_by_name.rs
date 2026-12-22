@@ -79,7 +79,8 @@ fn apart() -> Option<(Duration, Duration, Duration)> {
 
         let attempt = |name: &str, passphrase: &str| {
             let started = Instant::now();
-            let outcome = coordinator::fetch_escrow(&at, None, name, passphrase);
+            let outcome = coordinator::fetch_container(&at, None, name, "")
+                .and_then(|blob| coordinator::open_container(&blob, passphrase));
             (
                 outcome.map_err(|error| error.to_string()),
                 started.elapsed(),

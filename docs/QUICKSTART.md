@@ -3,10 +3,8 @@
 Getting two machines syncing. Every command below has been run; the output is
 copied from a real session rather than written from memory.
 
-> **Before you start.** Nothing here should hold data you care about yet.
-> Nothing carries out a repair plan, no host is challenged on a schedule, and
-> none of this has been run on four real machines.
-> [ROADMAP.md](ROADMAP.md) is honest about all of it.
+> **Before you start.** Keep another copy of anything that matters: this is an
+> alpha. Its limits are in [ROADMAP.md](ROADMAP.md), "Known ceilings".
 
 ## Build
 
@@ -151,20 +149,9 @@ signing the session's exporter value with their device key. Listening on a real
 network is a normal thing to do; there is no override to pass and no warning to
 read.
 
-> **One process at a time.** While `serve` is running, other commands against
-> the same `--home` will refuse to start:
->
-> ```text
-> itsanas: store: …/index.redb is already open in another process.
-> Only one process at a time may hold a node's state — most likely its daemon
-> (or `itsanas serve`) is running. Commands that change the node need it
-> stopped: stop it and try again.
-> ```
->
-> Use `itsanas daemon`, which does both. While it runs, `itsanas status`,
-> `pause`, `resume`, `sync-now` and `interval` still work: they go through
-> files in the home rather than the store. A local control socket would lift
-> the restriction for the rest and is not built.
+> **One process at a time holds a node's state.** Use `itsanas daemon`: while it
+> runs, it carries out what the everyday commands and the Settings page ask. A
+> command that opens the store itself pauses it for as long as it takes.
 
 ## 4. Bring up a second machine
 
@@ -298,8 +285,9 @@ itsanas email                         # the address, and whether it is verified
 
 Once the address is verified, a recovery from the passphrase also needs a code
 mailed there: `itsanas login --from` asks the coordinator to send it and then
-asks you for it (`ITSANAS_EMAIL_CODE` holds it where there is no terminal). The
-24 words never need one. Lose that mailbox and only the 24 words, or another
+asks you for it (`ITSANAS_EMAIL_CODE` holds it where there is no terminal). A
+mistyped passphrase is then asked again, with no new code. The 24 words never
+need one. Lose that mailbox and only the 24 words, or another
 machine of the account (`itsanas email remove`), get you back in. A forgotten
 account name is mailed to a verified address on request:
 

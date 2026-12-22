@@ -20,7 +20,7 @@ use std::path::{Path, PathBuf};
 
 use crate::{
     config::Config,
-    error::{CliError, Result},
+    error::{CliError, Result, io_at},
     node::Node,
 };
 
@@ -35,13 +35,6 @@ pub const MARKER: &str = crate::config::PORTABLE_MARKER;
 /// Whether the node at `home` is a portable one.
 pub fn is_portable(home: &Path) -> bool {
     home.join(MARKER).is_file()
-}
-
-fn io(path: &Path) -> impl FnOnce(std::io::Error) -> CliError + '_ {
-    move |source| CliError::Io {
-        path: path.to_owned(),
-        source,
-    }
 }
 
 /// Refuse `path` when it is a link. A hostile key could hold one where the
@@ -64,7 +57,7 @@ pub(crate) fn no_link(path: &Path) -> Result<()> {
         }
         Ok(_) => Ok(()),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(error) => Err(io(path)(error)),
+        Err(error) => Err(io_at(path)(error)),
     }
 }
 
@@ -90,10 +83,10 @@ pub(crate) fn no_links_in(dir: &Path) -> Result<()> {
     let entries = match std::fs::read_dir(dir) {
         Ok(entries) => entries,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-        Err(error) => return Err(io(dir)(error)),
+        Err(error) => return Err(io_at(dir)(error)),
     };
     for entry in entries {
-        no_link(&entry.map_err(io(dir))?.path())?;
+        no_link(&entry.map_err(io_at(dir))?.path())?;
     }
     Ok(())
 }
@@ -134,7 +127,7 @@ fn replace_with(
         .and_then(|()| std::fs::rename(&staging, path));
     if let Err(error) = written {
         let _ = std::fs::remove_file(&staging);
-        return Err(io(path)(error));
+        return Err(io_at(path)(error));
     }
     Ok(())
 }
@@ -323,7 +316,7 @@ pub(crate) fn dress(root: &Path, username: Option<&str>) -> Result<()> {
     // that keeps no attributes still has its copy.
     #[cfg(windows)]
     {
-        let mut permissions = std::fs::metadata(root).map_err(io(root))?.permissions();
+        let mut permissions = std::fs::metadata(root).map_err(io_at(root))?.permissions();
         permissions.set_readonly(true);
         let _ = std::fs::set_permissions(root, permissions);
     }
@@ -415,7 +408,7 @@ pub(crate) fn make_with(
     {
         no_link(&root.join(name))?;
     }
-    std::fs::create_dir_all(&home).map_err(io(&home))?;
+    std::fs::create_dir_all(&home).map_err(io_at(&home))?;
     // First: a copy that stops halfway must never leave a program that would
     // host other people's data from a drive that travels.
     replace_text(&home.join(MARKER), "this node hosts nobody: it travels\n")?;
@@ -432,16 +425,16 @@ pub(crate) fn make_with(
             )
         }
         Err(why) => {
-            let me = std::env::current_exe().map_err(io(Path::new("itsanas")))?;
+            let me = std::env::current_exe().map_err(io_at(Path::new("itsanas")))?;
             let name = format!(
                 "itsanas-{}{}",
                 crate::update::this_target().unwrap_or("this-system"),
                 std::env::consts::EXE_SUFFIX
             );
-            std::fs::create_dir_all(&bin).map_err(io(&bin))?;
+            std::fs::create_dir_all(&bin).map_err(io_at(&bin))?;
             no_links_in(&bin)?;
             refresh::mark(&root, None)?;
-            let mut program = std::fs::File::open(&me).map_err(io(&me))?;
+            let mut program = std::fs::File::open(&me).map_err(io_at(&me))?;
             replace(&bin.join(&name), |file| {
                 std::io::copy(&mut program, file)?;
                 executable(file)

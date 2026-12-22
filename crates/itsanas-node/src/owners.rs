@@ -58,6 +58,13 @@
 //! a host with no coordinator configured, or one not pinned by its device id,
 //! stores only for its own account.
 //!
+//! # Room given
+//!
+//! The host's account may give another one room by name
+//! (`itsanas_store::rooms`): it adds to what that account may hold here,
+//! proof or pledge aside, and is no credit on a promise. The host's own
+//! pledge still bounds everybody together.
+//!
 //! What this does not bound, stated: an account can keep a paused device from
 //! presenting here, so the contradiction this host sees is the one its own
 //! audits find among the devices that came.
@@ -70,6 +77,7 @@ use std::time::{Duration, Instant};
 
 use itsanas_coord::claim::SignedClaim;
 use itsanas_crypto::{DeviceId, UserId};
+use itsanas_net::Room;
 
 mod admission;
 mod book;
@@ -233,6 +241,9 @@ pub struct ClaimBook {
     sent: Mutex<(u64, BTreeMap<UserId, u64>)>,
     /// This host runs in application mode: the larger day ([`APP_DAILY_SENDS`]).
     app: std::sync::atomic::AtomicBool,
+    /// The room this host's account gives, by account, and the most it ever
+    /// gave it ([`ClaimBook::give`]).
+    rooms: Mutex<BTreeMap<UserId, (Room, u64)>>,
     capacity: usize,
     /// This host's own account, whose devices are never asked about, and
     /// how to ask about the others when they present.

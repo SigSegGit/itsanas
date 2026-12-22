@@ -268,6 +268,12 @@ pub enum Request {
         #[serde(deserialize_with = "few_rows")]
         rows: Vec<Vec<u8>>,
     },
+    /// What room this host's account gives the caller's
+    /// ([`Response::RoomGiven`]): answered from the account the caller's
+    /// confirmed claim names, never from one it names here.
+    ///
+    /// Appended last: postcard numbers variants by position.
+    RoomGiven,
 }
 
 /// What a peer answers.
@@ -367,6 +373,16 @@ pub enum Response {
     ///
     /// Appended last: postcard numbers variants by position.
     Places(#[serde(deserialize_with = "few_rows")] Vec<Vec<u8>>),
+    /// The answer to [`Request::RoomGiven`], as [`crate::Room`] says it. No
+    /// room is 0 bytes.
+    ///
+    /// Appended last: postcard numbers variants by position.
+    RoomGiven {
+        bytes: u64,
+        until: u64,
+        price: u64,
+        used: u64,
+    },
 }
 
 /// A list of rows, given up at the first one too many: an empty row is one

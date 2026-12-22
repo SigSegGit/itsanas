@@ -50,6 +50,12 @@ impl Ask {
         Ok(done)
     }
 
+    /// Answer what changes nothing a round looks at ([`Ask::changes`]) on a
+    /// node others use too: the round goes on beside it.
+    pub(crate) fn look(&self, node: &Node) -> Answer {
+        self.answer(node, &mut node.config.clone())
+    }
+
     /// Do it on `node`, a change of configuration going into `config`, which
     /// is not to be kept when this is refused.
     pub(super) fn answer(&self, node: &Node, config: &mut Config) -> Answer {
@@ -68,9 +74,10 @@ impl Ask {
             "holdings" => {
                 return Ok(crate::holdings::holdings(node, now)?.to_json().to_string());
             }
+            "rooms" => return Ok(crate::rooms::to_json(node, now)?.to_string()),
+            "rooms.save" => return self.save_rooms(node, now),
             "duplicates" => {
-                let found = crate::duplicates::duplicates(node)?;
-                return Ok(crate::duplicates::to_json(&found).to_string());
+                return Ok(crate::duplicates::shown(node)?.to_string());
             }
             "duplicates.remove" => return self.remove_duplicates(node),
             "files" => return crate::freeing::files(node),
@@ -133,19 +140,24 @@ impl Ask {
         Ok(())
     }
 
-    /// The copies of one file (`keep`, its path) or of every photo, film and
-    /// recording into the account's trash, the list being the one shown; then
+    /// The copies of one file (`keep`, its path), the shots of one burst
+    /// (`burst`), all of both (`everything`), or the copies of every photo,
+    /// film and recording into the account's trash, the list being the one shown; then
     /// the list as it now stands.
     fn remove_duplicates(&self, node: &Node) -> Answer {
-        use crate::duplicates::{Which, duplicates, remove, remove_burst, to_json};
+        use crate::duplicates::{Which, remove, remove_burst, remove_everything, shown};
         let stamp = self.need("stamp")?;
-        let done = if let Some(kept) = self.field("burst") {
-            remove_burst(node, kept, stamp)?
+        let done = if self.is("everything") {
+            remove_everything(node, Some(stamp))?
+        } else if let Some(kept) = self.field("burst") {
+            remove_burst(node, kept, self.need("paths")?)?
         } else {
-            let which = self.field("keep").map_or(Which::Media, Which::Of);
-            remove(node, which, Some(stamp))?
+            match self.field("keep") {
+                Some(kept) => remove(node, Which::Of(kept), Some(self.need("paths")?))?,
+                None => remove(node, Which::Media, Some(stamp))?,
+            }
         };
-        let mut shown = to_json(&duplicates(node)?);
+        let mut shown = shown(node)?;
         shown["removed"] = json!({
             "copies": done.copies,
             "bytes": done.bytes,
@@ -193,6 +205,38 @@ impl Ask {
         Ok(listed.to_string())
     }
 
+    /// Give, take or leave room, then both sides as they now stand.
+    fn save_rooms(&self, node: &Node, now: u64) -> Answer {
+        let name = self.need("name")?;
+        let said = match self.need("action")? {
+            "give" => {
+                let bytes = match self.field("bytes") {
+                    Some(bytes) => bytes.parse().ok(),
+                    None => self.gigabytes("gb")?,
+                }
+                .ok_or_else(|| usage("Type a whole number of GB."))?;
+                let days = match self.field("days").map(str::trim) {
+                    None | Some("") => None,
+                    Some(days) => Some(
+                        days.parse()
+                            .map_err(|_| usage("Type a whole number of days."))?,
+                    ),
+                };
+                let price = self
+                    .field("price")
+                    .and_then(|price| price.parse().ok())
+                    .unwrap_or(0);
+                crate::rooms::give(node, name, bytes, days, price, now)?
+            }
+            "from" => crate::rooms::take_from(node, name)?,
+            "leave" => crate::rooms::leave(node, name)?,
+            _ => return Err(usage("the action is give, from or leave")),
+        };
+        let mut shown = crate::rooms::to_json(node, now)?;
+        shown["said"] = said.into();
+        Ok(shown.to_string())
+    }
+
     fn save_copies(&self, node: &Node, config: &mut Config) -> Answer {
         let wrong = || usage("that is not one of the choices offered");
         let now = crate::placing::copies_chosen(node);
@@ -219,6 +263,7 @@ impl Ask {
         let mut warning = None;
         if let Some(bytes) = self.gigabytes("pledgeGb")? {
             earns(&next, bytes, next.keep_bytes, self.others(node))?;
+            fits(node, config, bytes, next.keep_bytes)?;
             warning = crate::space::pledge_into(node, &mut next, bytes, self.others(node))?;
         }
         *config = next;
@@ -251,6 +296,7 @@ impl Ask {
     fn save_keep(&self, node: &Node, config: &mut Config) -> Answer {
         let keep = self.gigabytes("gb")?;
         earns(config, config.pledge_bytes, keep, self.others(node))?;
+        fits(node, config, config.pledge_bytes, keep)?;
         config.keep_bytes = keep;
         Ok(json!({ "keep": keep }).to_string())
     }
@@ -378,6 +424,27 @@ fn earns(config: &Config, pledge: u64, keep: Option<u64>, others: u64) -> Result
 const KEEPS_TOO_MUCH: &str = "This machine would keep more of your files than the space it \
      offers to others earns. Keep fewer, or offer at least:";
 
+/// Whether the disk holds what is offered and what is kept together: past it,
+/// this machine is refused every later write with nothing that says why.
+/// Asking for less than `now` is never refused, or a disk that filled up since
+/// would keep the person from lowering either.
+fn fits(node: &Node, now: &Config, pledge: u64, keep: Option<u64>) -> Result<(), Failure> {
+    if pledge <= now.pledge_bytes && keep.unwrap_or(0) <= now.keep_bytes.unwrap_or(0) {
+        return Ok(());
+    }
+    match node.overcommitted(pledge, keep)? {
+        None => Ok(()),
+        Some(room) => Err(Failure::Usage(format!(
+            "{TOO_MUCH_FOR_THE_DISK}\n{} GB",
+            room >> 30
+        ))),
+    }
+}
+
+/// A whole line, as [`KEEPS_TOO_MUCH`].
+const TOO_MUCH_FOR_THE_DISK: &str = "The disk of this machine cannot hold both the space it \
+     offers to others and the files it keeps. Lower one of them: together they can take at most:";
+
 /// The trash and this machine's rules, for the page.
 fn trash(node: &Node, said: &str) -> Answer {
     let hidden = crate::phone::purged_trash(node)?;
@@ -406,4 +473,78 @@ fn copies_json(node: &Node, config: &Config) -> String {
         "choices": choices,
     })
     .to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const GIB: u64 = 1 << 30;
+
+    /// The Settings page's two forms about space, on a computer and on a
+    /// phone, refuse what the space offered does not earn and what the disk
+    /// cannot hold, and change nothing then. A phone earns on what the whole
+    /// account offers. Sabotage: drop `earns` or `fits` from either form, or
+    /// count the other machines on a computer.
+    #[test]
+    fn red_team_the_space_forms_refuse_what_is_not_earned_or_does_not_fit() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (node, _) =
+            Node::create(&dir.path().join("me"), "a passphrase", "camille").expect("node");
+        node.remember_others_pledged(1 << 50).expect("others");
+        let free = itsanas_node::pledges::disk_space(&node.home).free;
+        let past = free.expect("free space") / GIB + 5;
+        let set = |now: (u64, Option<u64>), what: &str, gb: &str, phone: &str| {
+            let mut config = Config {
+                pledge_bytes: now.0 * GIB,
+                keep_bytes: now.1.map(|gb| gb * GIB),
+                ..node.config.clone()
+            };
+            let before = config.clone();
+            let field = if what == "keep" { "gb" } else { "pledgeGb" };
+            let form = [(field, gb), ("phone", phone)];
+            match Ask::new(what, &form).answer(&node, &mut config) {
+                Ok(_) => Ok((
+                    config.pledge_bytes / GIB,
+                    config.keep_bytes.map(|b| b / GIB),
+                )),
+                Err(why) => {
+                    assert_eq!(config, before, "a refused form changed something");
+                    Err(why.message())
+                }
+            }
+        };
+        let (phone, computer) = ("true", "false");
+
+        // Earned, by this machine alone or by the account.
+        let refused = set((0, None), "keep", "100", computer).expect_err("nothing earns it");
+        assert!(refused.starts_with(KEEPS_TOO_MUCH), "{refused}");
+        assert_eq!(set((0, None), "keep", "1", phone), Ok((0, Some(1))));
+        let refused = set((50, Some(20)), "hosting.save", "1", computer).expect_err("lowered");
+        assert!(refused.starts_with(KEEPS_TOO_MUCH), "{refused}");
+
+        // The disk, for both together.
+        let over = past.to_string();
+        let refused = set((1, None), "keep", &over, phone).expect_err("past the disk");
+        assert!(refused.starts_with(TOO_MUCH_FOR_THE_DISK), "{refused}");
+        assert!(!refused.contains("itsanas "), "a command: {refused}");
+        let refused = set((0, Some(past)), "hosting.save", "1", phone).expect_err("past the disk");
+        assert!(refused.starts_with(TOO_MUCH_FOR_THE_DISK), "{refused}");
+        assert_eq!(
+            set((5, Some(past)), "hosting.save", "1", phone),
+            Ok((1, Some(past))),
+            "offering less was refused"
+        );
+
+        // 0 keeps the listing alone, empty is no limit, and the rest is no size.
+        assert_eq!(set((0, Some(1)), "keep", "0", phone), Ok((0, Some(0))));
+        assert_eq!(set((0, Some(1)), "keep", "", phone), Ok((0, None)));
+        for wrong in ["-5", "1.5", "many", "99999999999999"] {
+            assert!(set((0, None), "keep", wrong, phone).is_err(), "{wrong}");
+            assert!(
+                set((0, None), "hosting.save", wrong, phone).is_err(),
+                "{wrong}"
+            );
+        }
+    }
 }

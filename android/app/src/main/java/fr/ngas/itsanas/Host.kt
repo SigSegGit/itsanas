@@ -88,9 +88,9 @@ object Host {
     fun storePassphrase(p: String) {
         val c = context ?: return
         // A new passphrase: what the fingerprint holds would open nothing, and
-        // once the node is open it would be taken for the good one.
-        val kept = Vault.rememberedPassphrase(c)
-        if (kept != null && kept != p) Biometric.disable(c)
+        // once the node is open it would be taken for the good one. With
+        // nothing known here there is no telling, so it goes too.
+        if (Vault.current(c) != p) Biometric.disable(c)
         Vault.keep(c, p)
     }
 

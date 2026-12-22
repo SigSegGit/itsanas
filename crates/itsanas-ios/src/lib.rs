@@ -36,9 +36,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use itsanas_cli::phone::{
-    bring_back, get_file, list_at, network_in, open_into, passphrase_rule, put_file, rename,
-    status_of, sync_node, trash_delete, trash_list, trash_put, trash_restore_in, use_coordinator,
-    versions_of,
+    bring_back, get_file, list_at, network_in, one_round, open_into, passphrase_rule, put_file,
+    rename, status_of, sync_node, trash_delete, trash_list, trash_put, trash_restore_in,
+    use_coordinator, versions_of,
 };
 use itsanas_cli::shell::{
     Answer, Backends, Failure, Features, Held, Mode, Network, SecretPrompt, Server, Stop,
@@ -79,13 +79,9 @@ fn envelope(outcome: std::thread::Result<Answer>) -> String {
     }
 }
 
-/// Do something with the open node.
+/// Do something with the open node, without holding its lock for the call.
 fn with_node<T>(body: impl FnOnce(&Node) -> Result<T, Failure>) -> Result<T, Failure> {
-    let guard = NODE
-        .lock()
-        .map_err(|_| Failure::Usage("the node lock was poisoned by a panic".to_owned()))?;
-    let node = guard.as_ref().ok_or(Failure::Closed)?;
-    body(node)
+    itsanas_cli::phone::with_node(&NODE, body)
 }
 
 fn home_of(home: *const c_char) -> Result<PathBuf, Failure> {
@@ -206,21 +202,34 @@ static OPENS: AtomicU64 = AtomicU64::new(0);
 #[unsafe(no_mangle)]
 pub extern "C" fn itsanas_close() -> *mut c_char {
     let asked = OPENS.load(Ordering::SeqCst);
-    answer(move || close_unless_reopened(&NODE, &OPENS, asked))
+    answer(move || {
+        close_unless_reopened(&NODE, &OPENS, asked, itsanas_cli::account::ALONE_PATIENCE)
+    })
 }
 
 /// Empty `slot`, unless the account was asked open again since `asked` (what
-/// `opens` counted when the close was asked).
-fn close_unless_reopened(slot: &Mutex<Option<Arc<Node>>>, opens: &AtomicU64, asked: u64) -> Answer {
-    if opens.load(Ordering::SeqCst) != asked {
-        return Ok("{}".to_owned());
-    }
-    stop_page();
-    let mut guard = slot
-        .lock()
-        .map_err(|_| Failure::Usage("the node lock was poisoned by a panic".to_owned()))?;
-    if opens.load(Ordering::SeqCst) == asked {
-        *guard = None;
+/// `opens` counted when the close was asked). Nobody hears a close that gives
+/// up, so one that finds the node held waits `patience` again until it is not.
+fn close_unless_reopened(
+    slot: &Mutex<Option<Arc<Node>>>,
+    opens: &AtomicU64,
+    asked: u64,
+    patience: Duration,
+) -> Answer {
+    while opens.load(Ordering::SeqCst) == asked {
+        stop_page();
+        // A round still running holds the node too: a node opened again at once
+        // would find its store still held.
+        match itsanas_cli::account::lock_alone(slot, patience, || {}) {
+            Ok(mut guard) => {
+                if opens.load(Ordering::SeqCst) == asked {
+                    *guard = None;
+                }
+                break;
+            }
+            Err(Failure::Usage(why)) if why == itsanas_cli::account::STILL_SYNCING => {}
+            Err(why) => return Err(why),
+        }
     }
     Ok("{}".to_owned())
 }
@@ -346,7 +355,11 @@ pub extern "C" fn itsanas_trash_delete(path: *const c_char) -> *mut c_char {
 /// case: the listing arrives, the contents do not.
 #[unsafe(no_mangle)]
 pub extern "C" fn itsanas_sync(metadata_only: bool) -> *mut c_char {
-    answer(move || with_node(|node| sync_node(node, metadata_only, itsanas_cli::phone::unix_now())))
+    answer(move || {
+        one_round(|| {
+            with_node(|node| sync_node(node, metadata_only, itsanas_cli::phone::unix_now()))
+        })
+    })
 }
 
 /// What this node is and what it holds.
@@ -396,7 +409,7 @@ fn background_pass(
     };
     // What the trash has held long enough leaves with the app closed too.
     let _ = trash_list(&node);
-    let round = sync_node(&node, metadata_only, now)?;
+    let round = one_round(|| sync_node(&node, metadata_only, now))?;
     Ok(serde_json::json!({ "ran": true, "round": round }).to_string())
 }
 

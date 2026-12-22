@@ -190,6 +190,7 @@ pub const fn read_owner(request: &Request) -> Option<UserId> {
         | Request::Draining { .. }
         | Request::Park
         | Request::AppMode
+        | Request::RoomGiven
         | Request::Places { .. }
         | Request::Splice { .. } => None,
     }
@@ -305,6 +306,38 @@ pub trait Owners: Sync {
     /// does not say lets nobody mark, which costs room, never copies.
     fn speaks_for(&self, _caller: DeviceId, _owner: UserId) -> bool {
         false
+    }
+
+    /// The room this host's account gives the one `caller` is a confirmed
+    /// device of ([`Request::RoomGiven`]). None by default.
+    fn room_given(&self, _caller: DeviceId) -> Room {
+        Room::default()
+    }
+}
+
+/// Room one account gives another on one machine, beyond what a pledge earns.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Room {
+    pub bytes: u64,
+    /// When it ends (unix seconds); 0 for no end.
+    pub until: u64,
+    /// What it would cost, in thousandths of a test credit a terabyte a
+    /// period; 0 when it is free. No money: see `itsanas_node::rooms::meter`.
+    pub price: u64,
+    /// What this machine kept there this period, in mebibyte seconds; counted
+    /// only at a price.
+    pub used: u64,
+}
+
+impl Room {
+    /// What of it stands at `now`.
+    #[must_use]
+    pub const fn at(self, now: u64) -> u64 {
+        if self.until == 0 || now < self.until {
+            self.bytes
+        } else {
+            0
+        }
     }
 }
 
@@ -665,6 +698,17 @@ impl<'a> PeerService<'a> {
                     .app_mode
                     .is_some_and(|on| on.load(std::sync::atomic::Ordering::Relaxed)),
             }),
+            Request::RoomGiven => {
+                let room = self
+                    .owners
+                    .map_or_else(Room::default, |owners| owners.room_given(caller));
+                Ok(Response::RoomGiven {
+                    bytes: room.bytes,
+                    until: room.until,
+                    price: room.price,
+                    used: room.used,
+                })
+            }
             Request::SummaryRoot { owner } => Ok(Response::SummaryRoot(
                 itsanas_store::summary::root(&self.summary_of(*owner)?),
             )),

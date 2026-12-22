@@ -107,6 +107,92 @@ if [ -n "$PY" ]; then
     else
         bad "scripts/itsanas-tray.py does not compile"
     fi
+    # The icon asks itsanas for its state every 30 s. Run on the interface's
+    # thread, a slow answer froze the icon and its menu. Stand-ins for GTK and
+    # GLib, and a command that takes two seconds.
+    if "$PY" - <<'PY'
+import importlib.util, sys, threading, time
+
+sys.dont_write_bytecode = True
+spec = importlib.util.spec_from_file_location("tray", "scripts/itsanas-tray.py")
+tray = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(tray)
+
+class Anything:
+    """Any object of the toolkit: every name and every call answers another."""
+    def __getattr__(self, _name):
+        return Anything()
+
+    def __call__(self, *args, **kwargs):
+        return Anything()
+
+idle, popped = [], []
+
+class Glib(Anything):
+    def idle_add(self, call, *args):
+        idle.append((threading.get_ident(), call, args))
+
+class Slow(tray.Tray):
+    def run(self, argv, timeout=20):
+        time.sleep(2 if argv == ["status", "--brief"] else 0)
+        return {"status": "healthy 3", "interval": "auto: x"}.get(argv[0], "")
+
+    def draw(self, brief, interval):
+        super().draw(brief, interval)
+        self.menu.popup = lambda *args: popped.append(brief)
+
+tray.load_appindicator, tray.write_icons = lambda: None, lambda: dict.fromkeys(tray.COLOURS, "")
+here, began = threading.get_ident(), time.monotonic()
+icon = Slow(Anything(), Glib(), "")
+icon.popup(None, 3, 0)
+waited = time.monotonic() - began
+if waited > 1 or popped != [""]:
+    sys.exit("the menu waited %.1f s for itsanas" % waited)
+while not idle:
+    time.sleep(0.05)
+thread, call, args = idle.pop(0)
+if thread == here or call(*args):
+    sys.exit("what was read is not handed to the interface's thread once")
+icon.popup(None, 3, 0)
+if popped != ["", "healthy 3"]:
+    sys.exit("the menu does not show what was read: %r" % popped)
+PY
+    then
+        say "the Linux tray's menu opens at once while itsanas is slow to answer"
+    else
+        bad "the Linux tray's icon and menu wait for itsanas to answer"
+    fi
+    # An alert told once, then a command that says nothing, then the same state:
+    # it is not told again.
+    if "$PY" - <<'PY'
+import importlib.util, sys
+
+sys.dont_write_bytecode = True
+spec = importlib.util.spec_from_file_location("tray", "scripts/itsanas-tray.py")
+tray = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(tray)
+
+class Anything:
+    def __getattr__(self, _name):
+        return Anything()
+
+    def __call__(self, *args, **kwargs):
+        return Anything()
+
+told = []
+tray.load_appindicator, tray.write_icons = lambda: None, lambda: dict.fromkeys(tray.COLOURS, "")
+tray.shutil.which, tray.detach = lambda _name: "notify-send", told.append
+icon = tray.Tray(Anything(), Anything(), "")
+told.clear()
+for brief in ("isolated 30 25200", "", "isolated 30 25230"):
+    icon.draw(brief, "auto: x")
+sys.exit(len(told) != 1)
+PY
+    then
+        say "the Linux tray tells an alert once, whatever a late command did not say"
+    else
+        bad "the Linux tray tells the same alert again after a command that said nothing"
+    fi
     rm -rf scripts/__pycache__
 fi
 if command -v node >/dev/null 2>&1; then
@@ -126,6 +212,34 @@ if command -v pwsh >/dev/null 2>&1; then
         say "scripts/itsanas-tray.ps1 parses"
     else
         bad "scripts/itsanas-tray.ps1 does not parse"
+    fi
+    # The same for the Windows one: its own Update-Icon, taken out of the
+    # script, over stand-ins for what it draws with.
+    if pwsh -NoProfile -Command "
+        \$tree = [System.Management.Automation.Language.Parser]::ParseFile(
+            (Resolve-Path 'scripts/itsanas-tray.ps1'), [ref]\$null, [ref]\$null)
+        \$found = \$tree.Find({ \$args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
+            \$args[0].Name -eq 'Update-Icon' }, \$true)
+        Invoke-Expression \$found.Extent.Text
+        function Split-Brief { 'state', 0 }
+        function Get-Colour { 'orange' }
+        function Get-StateWords { 'words' }
+        function Format-Age { '' }
+        function Get-Notice(\$Before, \$Now) { if (\$Now -and \$Before -ne \$Now) { 'an alert' } }
+        function Show-Notice { \$script:told++ }
+        \$icon = [pscustomobject]@{ Icon = \$null; Text = '' }
+        \$icons = @{ orange = 1 }
+        \$label = 'ITSaNAS'
+        \$script:lastBrief = ''; \$script:lastSaidAt = 0; \$script:told = 0
+        foreach (\$brief in 'isolated 30', '', 'isolated 30') {
+            \$script:said = @{ brief = \$brief }
+            Update-Icon
+        }
+        exit [int](\$script:told -ne 1)
+    "; then
+        say "the Windows tray tells an alert once, whatever a late command did not say"
+    else
+        bad "the Windows tray tells the same alert again after a command that said nothing"
     fi
 fi
 

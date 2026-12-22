@@ -75,15 +75,7 @@ pub fn change_of(event: Event, path: &str, destination: &str, directory: bool) -
 /// Whether a file with this path belongs in the account at all.
 #[must_use]
 pub fn may_keep(path: &str) -> bool {
-    let name = path.rsplit('/').next().unwrap_or(path).to_ascii_lowercase();
-    !(name.is_empty()
-        || name.starts_with("~$")
-        || name.starts_with(".~lock")
-        || name
-            .rsplit_once('.')
-            .is_some_and(|(_, last)| matches!(last, "tmp" | "crdownload" | "partial"))
-        || name == "desktop.ini"
-        || name == "thumbs.db")
+    !path.is_empty() && !path.ends_with('/') && !itsanas_folder::scan::is_ignored(path)
 }
 
 /// The files a written `path` under `root` stands for: itself, or every file
@@ -108,9 +100,10 @@ pub fn files_to_keep(root: &Path, path: &str) -> io::Result<Vec<String>> {
     }
     let mut files = Vec::new();
     for entry in std::fs::read_dir(&real)? {
-        let name = entry?.file_name();
-        let child = format!("{path}/{}", name.to_string_lossy());
-        if may_keep(&child) {
+        let entry = entry?;
+        let child = format!("{path}/{}", entry.file_name().to_string_lossy());
+        // A folder is judged by the files in it: `Old.tmp` is no scratch file.
+        if entry.file_type()?.is_dir() || may_keep(&child) {
             files.extend(files_to_keep(root, &child)?);
         }
     }
@@ -194,24 +187,30 @@ pub trait Target {
     ///
     /// When it cannot be read or the account will not take it.
     fn keep(&self, path: &str) -> io::Result<()>;
-    /// Delete this file from the account.
+    /// Whether `path` is a folder on the disk, whose files each have their own
+    /// name to be judged by.
+    fn is_folder(&self, path: &str) -> bool;
+    /// Delete these files from the account, all in one go: one segment per
+    /// file pushed a big folder past what a listing reads of the log.
     ///
     /// # Errors
     ///
     /// When the account cannot be written.
-    fn remove(&self, path: &str) -> io::Result<()>;
-    /// Copy a file already in the account to a new path. Not from the disk: a
-    /// file renamed before it was ever opened has no bytes there.
+    fn remove(&self, paths: &[String]) -> io::Result<()>;
+    /// Give files of the account, each `(old, new)`, new names, all in one go.
+    /// Not through the disk: a file renamed before it was ever opened has no
+    /// bytes there. A new name that is taken is replaced, as the person agreed
+    /// to in the file manager.
     ///
     /// # Errors
     ///
-    /// When its content cannot be had or the account will not take it.
-    fn copy(&self, from: &str, to: &str) -> io::Result<()>;
+    /// When the account will not take a name or cannot be written.
+    fn rename(&self, moves: &[(String, String)]) -> io::Result<()>;
 }
 
 /// Whether trying again can help. A file an editor holds open refuses a read for
 /// a moment; a file the account no longer has will not be deleted by asking
-/// five times, and the copy a rename made must not be made five times.
+/// five times.
 #[must_use]
 pub fn worth_retrying(error: &io::Error) -> bool {
     error.kind() != io::ErrorKind::Unsupported
@@ -242,32 +241,36 @@ pub fn deleted_by(change: &Change, known: &[String]) -> usize {
 pub fn apply(change: &Change, known: &[String], target: &impl Target) -> io::Result<()> {
     match change {
         Change::Written(path) => {
-            if may_keep(path) {
+            if may_keep(path) || target.is_folder(path) {
                 target.keep(path)?;
             }
         }
         Change::Deleted(path) => {
-            for file in known.iter().filter(|k| is_or_under(k, path)) {
-                target.remove(file)?;
+            let gone: Vec<String> = known
+                .iter()
+                .filter(|k| is_or_under(k, path))
+                .cloned()
+                .collect();
+            if !gone.is_empty() {
+                target.remove(&gone)?;
             }
         }
         Change::Renamed { from, to } => {
             let moved: Vec<&String> = known.iter().filter(|k| is_or_under(k, from)).collect();
             // Not in the account: an editor's scratch file becoming the real
             // one, which is how Office saves. The bytes are on the disk.
-            if moved.is_empty() && may_keep(to) {
+            if moved.is_empty() && (may_keep(to) || target.is_folder(to)) {
                 target.keep(to)?;
             }
-            for file in moved {
-                let new = format!("{to}{}", &file[from.len()..]);
+            let pairs: Vec<(String, String)> = moved
+                .into_iter()
+                .map(|file| (file.clone(), format!("{to}{}", &file[from.len()..])))
                 // Renamed to a scratch name (Word's save, or a program renaming
                 // everything to .tmp): the account keeps it under its old name.
-                if !may_keep(&new) {
-                    continue;
-                }
-                // Copied before it is removed, so a failure loses nothing.
-                target.copy(file, &new)?;
-                target.remove(file)?;
+                .filter(|(_, new)| may_keep(new))
+                .collect();
+            if !pairs.is_empty() {
+                target.rename(&pairs)?;
             }
         }
     }
@@ -289,7 +292,7 @@ mod tests {
     #[derive(Default)]
     struct Account {
         log: RefCell<Vec<String>>,
-        refuse_copies: bool,
+        refuse_renames: bool,
     }
 
     impl Target for Account {
@@ -300,15 +303,23 @@ mod tests {
             self.log.borrow_mut().push(format!("keep {path}"));
             Ok(())
         }
-        fn remove(&self, path: &str) -> io::Result<()> {
-            self.log.borrow_mut().push(format!("remove {path}"));
+        fn is_folder(&self, path: &str) -> bool {
+            path.ends_with("folder.tmp")
+        }
+        fn remove(&self, paths: &[String]) -> io::Result<()> {
+            self.log
+                .borrow_mut()
+                .push(format!("remove {}", paths.join(" ")));
             Ok(())
         }
-        fn copy(&self, from: &str, to: &str) -> io::Result<()> {
-            if self.refuse_copies {
-                return Err(io::Error::other("no machine is up"));
+        fn rename(&self, moves: &[(String, String)]) -> io::Result<()> {
+            if self.refuse_renames {
+                return Err(io::Error::other("the account cannot be written"));
             }
-            self.log.borrow_mut().push(format!("copy {from} {to}"));
+            let moves: Vec<String> = moves.iter().map(|(a, b)| format!("{a}>{b}")).collect();
+            self.log
+                .borrow_mut()
+                .push(format!("rename {}", moves.join(" ")));
             Ok(())
         }
     }
@@ -358,6 +369,9 @@ mod tests {
             "docs/.~lock.report.odt#",
             "down/film.mkv.crdownload",
             "down/film.mkv.partial",
+            "down/film.PART",
+            "Photos/.DS_Store",
+            "moved/.itsanas-folder",
             "Photos/Thumbs.db",
             "Photos/desktop.ini",
         ] {
@@ -366,9 +380,20 @@ mod tests {
                 "{scratch} would reach every machine, and vanish again a moment later"
             );
         }
-        for real in ["docs/report.docx", "tmp/notes.txt", "a.tmp.txt"] {
+        for real in [
+            "docs/report.docx",
+            "tmp/notes.txt",
+            "a.tmp.txt",
+            "Old.tmp/a",
+        ] {
             assert!(may_keep(real), "{real} would silently never be kept");
         }
+        // A folder moved in under such a name holds real files.
+        let account = Account::default();
+        for moved_in in ["a folder.tmp", "a file.tmp"] {
+            apply(&written(moved_in), &[], &account).unwrap();
+        }
+        assert_eq!(account.log.borrow().as_slice(), ["keep a folder.tmp"]);
     }
 
     /// Sabotage: read at once, or do not move a rewritten file to the back.
@@ -473,7 +498,7 @@ mod tests {
     fn red_team_a_deletion_that_cannot_happen_is_said_once_and_not_retried() {
         assert!(
             !super::worth_retrying(&io::Error::from(io::ErrorKind::Unsupported)),
-            "a deletion the store cannot do was tried again: its renamed copy is written five times"
+            "a deletion the store cannot do was tried again, five times for nothing"
         );
         assert!(
             super::worth_retrying(&io::Error::from(io::ErrorKind::PermissionDenied)),
@@ -481,11 +506,11 @@ mod tests {
         );
     }
 
-    /// Sabotage: remove before copying.
+    /// Sabotage: remove the old name whatever the rename answered.
     #[test]
-    fn red_team_a_rename_that_cannot_copy_deletes_nothing() {
+    fn red_team_a_rename_that_is_refused_deletes_nothing() {
         let account = Account {
-            refuse_copies: true,
+            refuse_renames: true,
             ..Account::default()
         };
         let change = Change::Renamed {
@@ -496,7 +521,7 @@ mod tests {
         assert_eq!(
             account.log.borrow().len(),
             0,
-            "a file renamed with no machine up to fetch it from is gone from the account"
+            "a file whose rename was refused is gone from the account"
         );
     }
 
@@ -575,9 +600,11 @@ mod tests {
         assert_eq!(docs, ["docs/a.txt"], "a real folder must still be kept");
     }
 
+    /// All in one call each, a scratch file left where it is. Sabotage: one
+    /// call per file, as it was: a segment each.
     #[test]
     fn a_folder_renamed_or_deleted_takes_its_files_and_no_neighbours() {
-        let files = known(&["a/1", "a/sub/2", "ab/3"]);
+        let files = known(&["a/1", "a/sub/2", "a/x.tmp", "ab/3"]);
         let account = Account::default();
         let rename = Change::Renamed {
             from: "a".to_owned(),
@@ -586,14 +613,15 @@ mod tests {
         apply(&rename, &files, &account).unwrap();
         assert_eq!(
             account.log.borrow().as_slice(),
-            [
-                "copy a/1 z/1",
-                "remove a/1",
-                "copy a/sub/2 z/sub/2",
-                "remove a/sub/2"
-            ]
+            ["rename a/1>z/1 a/sub/2>z/sub/2"]
         );
         let delete = Change::Deleted("a".to_owned());
-        assert_eq!(deleted_by(&delete, &files), 2, "`ab/3` is not under `a`");
+        assert_eq!(deleted_by(&delete, &files), 3, "`ab/3` is not under `a`");
+        account.log.borrow_mut().clear();
+        apply(&delete, &files, &account).unwrap();
+        assert_eq!(
+            account.log.borrow().as_slice(),
+            ["remove a/1 a/sub/2 a/x.tmp"]
+        );
     }
 }

@@ -44,6 +44,14 @@ pub(crate) fn take_pending_move() -> Option<crate::jobs::Job> {
         .take()
 }
 
+/// Why a job is refused on a machine whose passphrase is sealed. A command of
+/// this version never meets it: it asks the passphrase by itself.
+const NEEDS_THE_PERSON: &str = concat!(
+    "the passphrase of this machine is protected by its system, and this asks for it first: ",
+    "use the Settings page, or the `itsanas` of this version. If you have just turned that ",
+    "protection off, restart ITSaNAS first"
+);
+
 /// Do the disk job waiting in the home, if any (`jobs.rs`). An export or a
 /// restore runs here, on the open node; a move stops this run, as a disk
 /// that went away does, and `start_daemon` does it with the node closed.
@@ -60,6 +68,11 @@ pub(super) fn run_disk_job(node: &Node, shutdown: &AtomicBool) {
             return;
         }
     };
+    if jobs::needs_the_person(&node.home, job.kind, job.name.as_deref()) {
+        eprintln!("itsanas: refused a job that needs the passphrase");
+        jobs::report(&node.home, job.id, State::Failed, NEEDS_THE_PERSON);
+        return;
+    }
     let target = job.path.display().to_string();
     let outcome = match job.kind {
         Kind::MoveVault { .. } if node.away => {
@@ -209,6 +222,87 @@ mod tests {
                 .days,
             12,
             "`trash days` through the daemon did not change this machine's rules"
+        );
+    }
+
+    /// With the passphrase sealed, a `job` file written in the home deletes
+    /// nothing for good and loosens no rule, as at the desk; the harmless ones
+    /// still go through. Sabotage: drop the check in `run_disk_job`.
+    #[test]
+    fn red_team_a_sealed_account_carries_out_no_delete_a_job_file_asks() {
+        use crate::jobs::{self, Kind, State};
+        let dir = tempfile::tempdir().expect("tempdir");
+        let home = dir.path().join("home");
+        let (node, _) = Node::create(&home, "a passphrase", "camille").expect("create");
+        node.store.write_file("kept.txt", b"kept").expect("write");
+        node.store.flush_segment().expect("seal");
+        let rules = || itsanas_store::deletion::rules_here(&node.store, &node.vault);
+        let before = rules().expect("rules");
+        let traces = || itsanas_store::traces::account(&node.store, &node.vault).expect("traces");
+        let kept_for = traces();
+        std::fs::write(home.join("passphrase.sealed"), "sealed").expect("seal");
+        let asked = |kind, name: &str| {
+            let output = home.join(jobs::JOB_OUTPUT);
+            jobs::ask_named(&home, kind, &output, Some(name)).expect("asked");
+            run_disk_job(&node, &AtomicBool::new(false));
+            jobs::result(&home).expect("a result").state
+        };
+        assert_eq!(
+            asked(Kind::Remove { now: true }, "kept.txt"),
+            State::Failed,
+            "a job file deleted for good"
+        );
+        for said in [
+            "delete\t--\tkept.txt",
+            "empty",
+            "mode\tdirect\t--all",
+            "receive\tapply",
+            "ask\toff\t--all",
+            "confirm\toff",
+            "days\t1",
+            "days\t0",
+            "follow",
+            "traces\t1",
+        ] {
+            assert_eq!(asked(Kind::Trash, said), State::Failed, "done: {said}");
+        }
+        assert_eq!(asked(Kind::Trash, "rules"), State::Done);
+        assert_eq!(asked(Kind::Trash, "traces"), State::Done);
+        assert!(node.store.stat("kept.txt").expect("stat").is_some());
+        assert_eq!(rules().expect("rules"), before, "a rule was changed");
+        assert_eq!(traces(), kept_for, "the traces were shortened");
+    }
+
+    /// The seal taken away while the daemon runs changes nothing until the next
+    /// start: whoever can write a `job` file can remove the seal too. Sabotage:
+    /// look at the seal alone.
+    #[test]
+    fn red_team_a_seal_removed_under_the_daemon_still_counts() {
+        use crate::jobs::{self, Kind, State};
+        let dir = tempfile::tempdir().expect("tempdir");
+        let home = dir.path().join("home");
+        let (node, _) = Node::create(&home, "a passphrase", "camille").expect("create");
+        node.store.write_file("kept.txt", b"kept").expect("write");
+        node.store.flush_segment().expect("flush");
+        let seal = home.join("passphrase.sealed");
+        std::fs::write(&seal, "sealed").expect("seal");
+        // What a daemon's start does.
+        assert!(crate::setup::unlock::needs_the_person(&home));
+        std::fs::remove_file(&seal).expect("remove");
+        std::fs::write(node.store.root().join("trash"), "0\tkept.txt\n").expect("record");
+        let output = home.join(jobs::JOB_OUTPUT);
+        for (kind, name) in [
+            (Kind::Remove { now: true }, "kept.txt"),
+            (Kind::Trash, "empty"),
+        ] {
+            jobs::ask_named(&home, kind, &output, Some(name)).expect("asked");
+            run_disk_job(&node, &AtomicBool::new(false));
+            assert_eq!(jobs::result(&home).expect("a result").state, State::Failed);
+        }
+        crate::phone::purged_trash(&node).expect("the trash");
+        assert!(
+            node.store.stat("kept.txt").expect("stat").is_some(),
+            "removing the seal let a file delete for good"
         );
     }
 

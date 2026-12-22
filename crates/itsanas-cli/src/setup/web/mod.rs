@@ -58,6 +58,7 @@ mod duplicates;
 mod holdings;
 mod places;
 mod preferences;
+mod rooms;
 mod routing;
 mod settings_actions;
 mod setup_run;
@@ -112,6 +113,7 @@ const APP_JS: &str = concat!(
     include_str!("app/places.js"),
     include_str!("app/upkeep.js"),
     include_str!("app/holdings.js"),
+    include_str!("app/rooms.js"),
     include_str!("app/usage.js"),
     include_str!("app/duplicates.js"),
     include_str!("app/account.js"),
@@ -196,6 +198,8 @@ struct Context {
     token: String,
     port: u16,
     backends: Backends,
+    /// Held while a call has the node ([`nodes::with`]): one at a time.
+    node_calls: Mutex<()>,
     run: Mutex<Run>,
     last_action: Mutex<Instant>,
     quit: AtomicBool,
@@ -267,6 +271,7 @@ impl Server {
                 token,
                 port,
                 backends,
+                node_calls: Mutex::new(()),
                 run: Mutex::new(Run::default()),
                 last_action: Mutex::new(Instant::now()),
                 quit: AtomicBool::new(false),
@@ -499,14 +504,7 @@ fn with_node(
     ctx: &Context,
     body: impl FnOnce(&mut Node) -> std::result::Result<String, Failure>,
 ) -> std::result::Result<String, Failure> {
-    let nodes = &ctx.backends.nodes;
-    nodes.open()?;
-    // A change to the node needs it alone. The service's next look starts the
-    // loop again, on the new values.
-    crate::host_run::stop_current();
-    let outcome = nodes::alone(nodes.slot(), crate::account::ALONE_PATIENCE, body);
-    nodes.release();
-    outcome
+    nodes::with(ctx.backends.nodes.as_ref(), &ctx.node_calls, body)
 }
 
 /// What a secret job does with the prompt and the service it is given.

@@ -15,7 +15,6 @@ use super::{
     http::{Request, Response},
     json::{self, field, object, optional, quote},
     ok_json,
-    state::existing_ancestor,
 };
 use crate::{
     config::Config,
@@ -155,7 +154,10 @@ pub(super) fn pick(request: &Request) -> Response {
     let form = json::parse_form(&request.body).unwrap_or_default();
     let base = crate::config::user_home();
     let start = field(&form, "start").map_or_else(|| base.clone(), |p| answers::expand(p, &base));
-    let start = existing_ancestor(&start).map_or(base, Path::to_path_buf);
+    let start = start
+        .ancestors()
+        .find(|dir| dir.is_dir())
+        .map_or(base, Path::to_path_buf);
     let output = picker_command(std::env::consts::OS, &start)
         .stdin(Stdio::null())
         .stderr(Stdio::null())

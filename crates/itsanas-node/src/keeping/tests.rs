@@ -390,7 +390,9 @@ fn red_team_a_file_let_go_does_not_come_back_from_this_machines_own_vault() {
     for turn in 0..2 {
         let drained = drain(&small, &keeping);
         assert_eq!(drained.adopted, 0, "turn {turn}: taken back from the vault");
-        assert_eq!(drained.left_out, 2, "turn {turn}");
+        // Looked at once: the same files left out are no reason to read the
+        // whole log again.
+        assert_eq!(drained.left_out, 2 * (1 - turn), "turn {turn}");
         assert_eq!(
             sync(&small, &big, &keeping),
             KeepingReport {
@@ -409,6 +411,61 @@ fn red_team_a_file_let_go_does_not_come_back_from_this_machines_own_vault() {
 
     // The limit lifted, they come back.
     assert_eq!(drain(&small, &Keeping::everything()).adopted, 2);
+}
+
+/// A machine with a limit read the account's whole history at every round with
+/// every peer, to change nothing. With nothing to fetch and every log applied
+/// it does not, still says what the limit left out, and follows the next edit.
+/// Sabotage: replay whatever is applied; or say nothing was left out.
+#[test]
+fn red_team_a_round_of_a_limited_machine_with_nothing_new_replays_nothing() {
+    let master = MasterSecret::from_bytes([0x9E; 32]);
+    let big = machine(&master, 110);
+    let small = machine(&master, 111);
+    let keeping = Keeping {
+        only: vec!["kept".to_owned()],
+        ..Keeping::everything()
+    };
+    for path in ["kept/a.txt", "other/b.txt"] {
+        big.store.write_file(path, path.as_bytes()).expect("write");
+    }
+    big.store.flush_segment().expect("flush");
+    let pulled = || {
+        with_server(&big, |address| {
+            let mut client =
+                PeerClient::connect(address, &small.device, small.store.owner(), None).unwrap();
+            let everything = itsanas_net::session::Scope::Everything;
+            round(
+                &small.store,
+                &small.vault,
+                &keeping,
+                &mut client,
+                everything,
+            )
+            .expect("round")
+            .0
+            .pull
+        })
+    };
+    assert_eq!(pulled().adopted, 1);
+    drain(&small, &keeping);
+    let quiet = pulled();
+    assert_eq!((quiet.already_known, quiet.left_out), (0, 1), "{quiet:?}");
+
+    big.store
+        .write_file("kept/a.txt", b"edited")
+        .expect("write");
+    big.store.flush_segment().expect("flush");
+    assert_eq!(pulled().adopted, 1);
+
+    // A round that replays takes in no empty file the limit leaves out: with no
+    // chunk to miss, it looked all here.
+    for (path, content) in [("other/empty", &b""[..]), ("kept/a.txt", b"again")] {
+        big.store.write_file(path, content).expect("write");
+    }
+    big.store.flush_segment().expect("flush");
+    assert_eq!(pulled().adopted, 1);
+    assert_eq!(small.store.list().expect("list"), ["kept/a.txt"]);
 }
 
 /// A file freed here by hand stays freed, with a limit or without one: it
@@ -434,9 +491,13 @@ fn red_team_a_file_freed_here_stays_freed_across_rounds() {
 
     for keeping in [Keeping::everything(), tight()] {
         assert_eq!(drain(&small, &keeping).adopted, 0, "{keeping:?}: the vault");
+        // Something new on the way, or the round has no log to read again.
+        big.store.write_file("news.txt", b"").expect("write");
+        big.store.flush_segment().expect("flush");
         sync(&small, &big, &keeping);
+        let here = small.store.list().expect("list");
         assert!(
-            small.store.list().expect("list").is_empty(),
+            !here.contains(&"film.mov".to_owned()),
             "{keeping:?}: a peer brought back a file freed here"
         );
     }

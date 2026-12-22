@@ -115,7 +115,7 @@ impl Node {
     /// every round, and an idle node writes nothing.
     pub(super) fn note_usage(&self, usage: &Usage) {
         if Self::usage(&self.home) != Some(*usage) {
-            let _ = std::fs::write(self.home.join(USAGE_FILE), usage.render());
+            let _ = crate::files::replace_quick(&self.home.join(USAGE_FILE), usage.render());
         }
     }
 }
@@ -178,7 +178,7 @@ mod tests {
         assert!(usage.own_used >= 4000, "{usage:?}");
         assert_eq!(
             usage.own_allowed,
-            Node::allowed_for(&node.config, Node::account_pledge(&node.home, &node.config))
+            Node::account_allowed(&node.home, &node.config)
         );
         assert!(usage.own_allowed > 0);
     }

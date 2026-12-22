@@ -106,21 +106,6 @@ sh scripts/build-ios.sh test
 open ios/ITSaNAS.xcodeproj
 ```
 
-## Releasing an iOS build
-
-The repository has a release workflow at `.github/workflows/release-ios.yml`.
-It builds the unsigned package and uploads it to a GitHub Release asset named
-`ITSaNAS-unsigned.ipa`. This is intentionally not an App Store build: an iPhone
-app must be signed by Apple before it can run on a device.
-
-Use it in either of these ways:
-
-- Manual run: Actions → `iOS release` → `Run workflow`
-- Tag push: push a tag such as `ios-v0.1.0`
-
-The asset on the release is the same package the CI job keeps as an artifact:
-unsigned, for sideloading, not for the App Store.
-
 ## Installing on an iPhone with a free Apple ID
 
 Apple lets an app onto an iPhone only when it is signed by an Apple ID. A free
@@ -159,10 +144,10 @@ which is the project owner's to take or not.
 6. On the phone: Settings → General → Device Management (or Profiles & Device
    Management) → trust the developer.
 
-### From Windows, with the package from CI or a GitHub release
+### From Windows, with the package from CI
 
-1. Download the `ITSaNAS-unsigned.ipa` from the GitHub Actions artifact or the
-   GitHub Release.
+1. Download the CI artifact `ITSaNAS-unsigned-ipa` (step 0 of the hand test
+   gives the command).
 2. Install it with a sideloading tool that signs it with your Apple ID, such as
    AltStore or SideStore (Sideloadly also works).
 3. The same 7-day limit applies with a free Apple ID; after that, sign again.

@@ -65,6 +65,11 @@ impl itsanas_net::Owners for ClaimBook {
     fn speaks_for(&self, caller: DeviceId, owner: UserId) -> bool {
         self.confirmed_account(caller) == Some(owner)
     }
+
+    fn room_given(&self, caller: DeviceId) -> itsanas_net::Room {
+        self.confirmed_account(caller)
+            .map_or_else(itsanas_net::Room::default, |owner| self.room_of(owner))
+    }
 }
 
 #[cfg(test)]

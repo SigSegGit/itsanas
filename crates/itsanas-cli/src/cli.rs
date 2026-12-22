@@ -106,6 +106,29 @@ pub(crate) enum LocateAction {
     Ask { machine: String },
 }
 
+/// What `itsanas room` does; with none, it shows the room given and taken.
+#[derive(Debug, Subcommand)]
+pub(crate) enum RoomAction {
+    /// Give the account NAME up to SIZE on each of your machines that offers
+    /// space. 0 gives nothing more; what is held already stays.
+    Give {
+        name: String,
+        size: String,
+        /// For this many days; without it, no end.
+        #[arg(long)]
+        days: Option<u64>,
+        /// What it would cost, in test credits a terabyte a month. An
+        /// experiment: it is counted and shown on both sides, no money moves
+        /// and nothing is refused for it.
+        #[arg(long)]
+        price: Option<String>,
+    },
+    /// Keep copies at the account NAME's machines, in the room it gives you.
+    From { name: String },
+    /// Take no more room from the account NAME.
+    Leave { name: String },
+}
+
 /// What `itsanas email` does; with none, it shows the address bound.
 #[derive(Debug, Subcommand)]
 pub(crate) enum EmailAction {
@@ -386,6 +409,16 @@ pub(crate) enum Command {
         /// Print JSON instead of text.
         #[arg(long)]
         json: bool,
+    },
+    /// Give another account room on your machines, or take some from one.
+    ///
+    /// For somebody who can lend no space, a phone or a small laptop: each of
+    /// your machines that offers space keeps so much of theirs, beyond what
+    /// they offer in return. They run `itsanas room from` with your name.
+    /// With nothing said, shows what is given and taken.
+    Room {
+        #[command(subcommand)]
+        action: Option<RoomAction>,
     },
     /// List the files of this account whose content another holds.
     ///
