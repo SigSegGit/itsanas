@@ -249,10 +249,7 @@ pub(super) fn write_snapshot(
         )
     );
 
-    let pending = node.home.join(format!("{}.new", crate::node::SNAPSHOT));
-    if std::fs::write(&pending, stamped).is_ok() {
-        let _ = std::fs::rename(&pending, &final_path);
-    }
+    let _ = crate::home_files::replace_quick(&node.home, crate::node::SNAPSHOT, stamped);
 }
 
 /// ` newest M` on the snapshot's first line, in application mode only

@@ -375,19 +375,28 @@ struct Words {
     action: TrashAction,
 }
 
+/// Whether the trash's words, as a job carries them, delete for good or change
+/// what a delete does ([`crate::jobs::needs_the_person`]). Words that are no
+/// command do nothing.
+pub(crate) fn words_need_the_person(said: &str) -> bool {
+    use clap::Parser as _;
+    Words::try_parse_from(std::iter::once("trash").chain(said.split('\t'))).is_ok_and(|words| {
+        !matches!(
+            words.action,
+            TrashAction::List
+                | TrashAction::Rules
+                | TrashAction::Restore { .. }
+                | TrashAction::Traces { keep: None }
+        )
+    })
+}
+
 /// `itsanas trash` handed to a running daemon that holds the store
 /// (`jobs.rs`); what it printed.
-fn handed(home: &std::path::Path, action: &TrashAction) -> Result<String, Failure> {
+fn handed(home: &std::path::Path, said: &str) -> Result<String, Failure> {
     let output = home.join(crate::jobs::JOB_OUTPUT);
-    // Tabs between words: a name in the account holds none (the folder
-    // refuses them), and the job's name is one line.
-    crate::ask_daemon(
-        home,
-        crate::jobs::Kind::Trash,
-        &output,
-        Some(&words(action).join("\t")),
-    )
-    .map_err(|error| usage(error.to_string()))?;
+    crate::ask_daemon(home, crate::jobs::Kind::Trash, &output, Some(said))
+        .map_err(|error| usage(error.to_string()))?;
     let text = crate::taken_output(&output).map_err(|error| usage(error.to_string()))?;
     Ok(String::from_utf8_lossy(&text).into_owned())
 }
@@ -423,17 +432,24 @@ fn changed(node: &Node, all: bool, change: impl FnOnce(&mut Rules)) -> Result<St
 
 /// `itsanas trash ...`. The terminal opened the node with the passphrase, so
 /// who is there is already proved; a running daemon that holds the store
-/// does it instead (2026-11-17), having been opened with it.
+/// does it instead (2026-11-17), unless the passphrase is sealed and this
+/// deletes for good or changes a rule ([`crate::jobs::needs_the_person`]).
 ///
 /// # Errors
 ///
 /// When the node cannot be opened, or a value is not understood.
 pub fn command(home: &std::path::Path, action: TrashAction) -> Result<(), Failure> {
-    if crate::daemon_holds(home) {
-        print!("{}", handed(home, &action)?);
+    // Tabs between words: a name in the account holds none (the folder
+    // refuses them), and the job's name is one line.
+    let said = words(&action).join("\t");
+    let alone = crate::jobs::needs_the_person(home, crate::jobs::Kind::Trash, Some(&said));
+    if !alone && crate::daemon_holds(home) {
+        print!("{}", handed(home, &said)?);
         return Ok(());
     }
-    if let TrashAction::Days { days: 0 } = action {
+    if let TrashAction::Days { days: 0 } = action
+        && !alone
+    {
         print!("{}", trash_off(home)?);
         return Ok(());
     }

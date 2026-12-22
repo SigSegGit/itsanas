@@ -3,102 +3,14 @@
 
 use itsanas_node::Node;
 
-use super::{purged_trash, trash_failed};
-use crate::shell::{Answer, Failure, NO_MACHINE_YET, targets};
+use super::purged_trash;
+use crate::shell::{Answer, Failure, NO_MACHINE_YET};
 use crate::trash;
 
-/// What a phone's `get` answers, for every phone shell. The file goes to disk
-/// a chunk at a time: a 4 GB video restored onto a phone must not need 4 GB of
-/// memory (PHONE-LIBRARY.md, part E).
+/// What a phone's `get` answers, for every phone shell.
 pub fn get_file(node: &Node, path: &str, destination: &str) -> Answer {
-    let bytes = if let Some(bytes) = write_out(node, path, destination)? {
-        bytes
-    } else {
-        fetch(node, path)?;
-        write_out(node, path, destination)?
-            .ok_or_else(|| Failure::Usage(format!("no such file: {path}")))?
-    };
+    let bytes = crate::fetching::get_into(node, path, destination.as_ref(), NO_MACHINE_YET)?;
     Ok(serde_json::json!({ "bytes": bytes }).to_string())
-}
-
-/// The entry of `path` when every one of its chunks is on this device.
-fn whole_here(node: &Node, path: &str) -> Result<Option<itsanas_store::FileEntry>, Failure> {
-    Ok(node
-        .store
-        .stat(path)?
-        .filter(|entry| entry.chunks.iter().all(|chunk| node.store.has_chunk(chunk))))
-}
-
-/// Write `path` to `destination` when this device holds all of it: streamed
-/// into a temporary file beside the destination, renamed over it only once the
-/// whole content matched its hash, so a failed restore leaves nothing half
-/// written in its place.
-fn write_out(node: &Node, path: &str, destination: &str) -> Result<Option<u64>, Failure> {
-    let Some(entry) = whole_here(node, path)? else {
-        return Ok(None);
-    };
-    let unwritable = |error: &dyn std::fmt::Display| {
-        Failure::Usage(format!("could not write {destination}: {error}"))
-    };
-    let target = std::path::Path::new(destination);
-    let beside = target
-        .parent()
-        .filter(|parent| !parent.as_os_str().is_empty())
-        .unwrap_or_else(|| std::path::Path::new("."));
-    let mut temporary = tempfile::NamedTempFile::new_in(beside).map_err(|e| unwritable(&e))?;
-    node.store
-        .read_stream(path, std::io::BufWriter::new(temporary.as_file_mut()))?;
-    temporary.persist(target).map_err(|e| unwritable(&e))?;
-    Ok(Some(entry.size))
-}
-
-/// Fetch a file this device knows about and has not downloaded.
-///
-/// The same walk `itsanas get` does: resolve the chunks from the log, ask each
-/// of the account's machines in turn, stop at the first that serves them.
-pub fn fetch(node: &Node, path: &str) -> Result<(), Failure> {
-    let Some(chunks) = itsanas_store::chunks_for(&node.store, &node.vault, path)? else {
-        return Err(Failure::Usage(format!("no such file: {path}")));
-    };
-    let wanted: std::collections::BTreeSet<_> = chunks.into_iter().collect();
-
-    let targets = targets(node);
-    if targets.is_empty() {
-        return Err(Failure::Usage(format!(
-            "{path} is in this account and not on this device, and {NO_MACHINE_YET}"
-        )));
-    }
-
-    // A machine that answered and did not serve them is not asked again at
-    // its other addresses.
-    let mut asked = std::collections::BTreeSet::new();
-    // The account's machines, then the hosts of other accounts the
-    // coordinator names, which keep its chunks too: the coordinator is asked
-    // only once every machine of the account was tried.
-    let hosts = std::iter::once_with(|| crate::host_targets(node)).flatten();
-    for (target, pinned) in targets.into_iter().chain(hosts) {
-        if pinned.is_some_and(|device| asked.contains(&device)) {
-            continue;
-        }
-        let Ok(mut client) = crate::rounds::connect(node, &target, pinned) else {
-            continue;
-        };
-        asked.insert(client.peer_device());
-        let _ = node.introduce(&mut client, itsanas_discover::now_unix());
-
-        if itsanas_net::session::fetch_only(&node.store, &node.vault, &mut client, &wanted).is_err()
-        {
-            continue;
-        }
-
-        if whole_here(node, path)?.is_some() {
-            return Ok(());
-        }
-    }
-
-    Err(Failure::Usage(format!(
-        "{path} is in this account and no machine that is up would serve it"
-    )))
 }
 
 /// How old the account's other pledges may be before a write asks again. So a
@@ -165,10 +77,7 @@ pub fn write_file(
     node.bound_writes()?;
     node.store.check_room(path, incoming)?;
     let entry = node.store.write_stream_dated(path, file, made)?;
-    trash::take_out(&node.home, path).map_err(|error| trash_failed(&error))?;
-    // The account's trash too: a delete now lands there by default, and a file
-    // added again would stay hidden and leave every machine when it came due.
-    itsanas_store::deletion::restore_shared(&node.store, &node.vault, path)?;
+    trash::put_again(node, path)?;
     Ok(entry)
 }
 

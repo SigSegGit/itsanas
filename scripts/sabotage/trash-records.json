@@ -11,9 +11,9 @@
   ],
   "defences": {
     "each write has a temporary name of its own": {
-      "file": "crates/itsanas-store/src/trash.rs",
-      "live": "    let temporary = dir.join(format!(\"{name}.{}-{n}.new\", std::process::id()));",
-      "dead": "    let _ = n;\n    let temporary = dir.join(format!(\"{name}.new\"));"
+      "file": "crates/itsanas-store/src/whole.rs",
+      "live": "    let pending = dir.join(format!(\"{name}.{}-{n}.{PENDING}\", std::process::id()));",
+      "dead": "    let _ = n;\n    let pending = dir.join(format!(\"{name}.{PENDING}\"));"
     },
     "one edit of a record at a time": {
       "file": "crates/itsanas-store/src/trash.rs",

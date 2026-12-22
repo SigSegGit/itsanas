@@ -40,10 +40,7 @@ impl Status<'_> {
             json_string(said),
             error.map_or_else(|| "null".to_owned(), json_string)
         );
-        let staging = self.0.join(format!("{STATUS}.tmp"));
-        if std::fs::write(&staging, text).is_ok() {
-            let _ = std::fs::rename(&staging, self.0.join(STATUS));
-        }
+        let _ = crate::home_files::replace_quick(self.0, STATUS, text);
     }
 
     pub(super) fn step(&self, step: &str, said: &str) {

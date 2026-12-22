@@ -43,6 +43,12 @@ fn with_mailing_coordinator<T>(body: impl FnOnce(SocketAddr, &Receiver<Mail>) ->
     })
 }
 
+/// A recovery of carol with `code` and the right passphrase.
+fn recover(at: &str, code: &str) -> itsanas_node::Result<Vec<u8>> {
+    let blob = coordinator::fetch_container(at, None, "carol", code)?;
+    coordinator::open_container(&blob, PASSPHRASE)
+}
+
 fn code_of(mails: &Receiver<Mail>) -> String {
     let mail = mails
         .recv_timeout(std::time::Duration::from_secs(10))
@@ -70,7 +76,7 @@ fn red_team_the_passphrase_alone_no_longer_recovers_an_account_with_a_verified_a
         coordinator::set_escrow(&node, Some(PASSPHRASE), &node.secrets).expect("escrow");
         let at = address.to_string();
         assert!(
-            coordinator::fetch_escrow(&at, None, "carol", PASSPHRASE).is_ok(),
+            recover(&at, "").is_ok(),
             "before an address, the passphrase alone opens it"
         );
 
@@ -81,7 +87,7 @@ fn red_team_the_passphrase_alone_no_longer_recovers_an_account_with_a_verified_a
             .expect("an address");
         assert!(status.verified);
 
-        let alone = coordinator::fetch_escrow(&at, None, "carol", PASSPHRASE);
+        let alone = recover(&at, "");
         assert!(
             alone.is_err(),
             "the passphrase alone opened an account whose address asks for a code"
@@ -89,12 +95,17 @@ fn red_team_the_passphrase_alone_no_longer_recovers_an_account_with_a_verified_a
 
         coordinator::ask_recovery_code(&at, None, "carol").expect("ask");
         let code = code_of(mails);
-        let opened = coordinator::fetch_escrow_with_code(&at, None, "carol", PASSPHRASE, &code);
+        let blob = coordinator::fetch_container(&at, None, "carol", &code).expect("fetch");
+        assert!(
+            coordinator::open_container(&blob, "a mistyped passphrase").is_err(),
+            "another passphrase opened it"
+        );
+        let opened = coordinator::open_container(&blob, PASSPHRASE);
         assert!(
             opened.is_ok(),
-            "the passphrase and the mailed code did not open: {opened:?}"
+            "the passphrase, mistyped once, and the mailed code did not open: {opened:?}"
         );
-        let again = coordinator::fetch_escrow_with_code(&at, None, "carol", PASSPHRASE, &code);
+        let again = recover(&at, &code);
         assert!(again.is_err(), "a mailed code opened twice");
     });
 }

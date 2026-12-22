@@ -218,6 +218,72 @@ fn red_team_a_passphrase_that_does_not_open_is_not_remembered() {
     );
 }
 
+/// A round lasts minutes, and the files list, a delete or Settings waited for
+/// it: the screen stood still. Sabotage: `with_node` runs its body under the
+/// slot's lock.
+#[test]
+fn red_team_a_round_on_an_iphone_leaves_the_files_list_answering() {
+    let _turn = host::tests::SERIAL
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    let dir = tempfile::tempdir().expect("scratch");
+    let home = dir.path().join("phone");
+    drop(Node::create(&home, "a passphrase", "camille").expect("create"));
+    open_into(&NODE, &home, "a passphrase", &nowhere(), NOW).expect("open");
+    let (started, running) = std::sync::mpsc::channel();
+    let (over, ending) = std::sync::mpsc::channel::<()>();
+    let round = std::thread::spawn(move || {
+        one_round(|| {
+            with_node(|_| {
+                started.send(()).expect("the test waits");
+                let _ = ending.recv_timeout(Duration::from_secs(60));
+                Ok(())
+            })
+        })
+    });
+    running.recv().expect("the round started");
+    let (answered, answer) = std::sync::mpsc::channel();
+    let list = std::thread::spawn(move || {
+        let listed = take(itsanas_list_at(c"".as_ptr()));
+        let _ = answered.send(listed);
+    });
+    let listed = answer.recv_timeout(Duration::from_secs(20));
+    let _ = over.send(());
+    round.join().expect("round").expect("round");
+    list.join().expect("list");
+    take(itsanas_close());
+    let listed = listed.expect("the files list waited for a sync round: the screen stands still");
+    assert!(listed.get("ok").is_some(), "{listed}");
+}
+
+/// A close during a round waits for it: the store must be free when the close
+/// answers, or the next opening finds it taken. Sabotage: empty the slot
+/// without waiting for the round's handle.
+#[test]
+fn red_team_a_close_waits_for_the_round_that_holds_the_store() {
+    let _turn = host::tests::SERIAL
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    let dir = tempfile::tempdir().expect("scratch");
+    let home = dir.path().join("phone");
+    drop(Node::create(&home, "a passphrase", "camille").expect("create"));
+    let slot = Mutex::new(None);
+    open_into(&slot, &home, "a passphrase", &nowhere(), NOW).expect("open");
+    let node = slot.lock().expect("slot").clone().expect("open");
+    let store = Arc::downgrade(&node);
+    let round = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(1));
+        drop(node);
+    });
+    close_unless_reopened(&slot, &AtomicU64::new(0), 0).expect("close");
+    let still_held = store.strong_count();
+    round.join().expect("round");
+    assert_eq!(
+        still_held, 0,
+        "a close answered while a round still held the store"
+    );
+}
+
 /// The app closes the account off the main thread when it leaves the screen,
 /// and the close waits for a round to end: a person who came back and opened
 /// the account meanwhile must not have it closed under them.

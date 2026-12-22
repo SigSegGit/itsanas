@@ -66,5 +66,14 @@ class BackgroundKeyTest {
         Host.storePassphrase(Flows.OTHER_PASSPHRASE)
         assertFalse("the fingerprint outlived a new passphrase, holding the old", Biometric.enabled(E2e.context))
         assertEquals("the background kept the old passphrase", Flows.OTHER_PASSPHRASE, Vault.rememberedPassphrase(E2e.context))
+
+        // The same with nothing kept for the background: there was no copy to
+        // compare, and the fingerprint kept the old one.
+        Host.event("background-key", "off")
+        E2e.context.getSharedPreferences("itsanas.biometric", android.content.Context.MODE_PRIVATE)
+            .edit().putString("ciphertext", "sealed").commit()
+        Host.storePassphrase(Flows.PASSPHRASE)
+        assertFalse("with nothing kept, the fingerprint outlived a new passphrase", Biometric.enabled(E2e.context))
+        assertNull("a new passphrase was kept against the person's choice", Vault.rememberedPassphrase(E2e.context))
     }
 }

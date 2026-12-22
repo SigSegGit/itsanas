@@ -141,7 +141,8 @@ pub const COORD_SESSION_BUDGET: Duration = Duration::from_secs(120);
 pub const EXPIRE_EVERY: Duration = Duration::from_secs(24 * 3600);
 
 /// Seconds since the Unix epoch.
-fn now_unix() -> u64 {
+#[must_use]
+pub fn now_unix() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_secs())

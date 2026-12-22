@@ -76,6 +76,9 @@ object Vault {
     var typed: String? = null
         private set
 
+    /** What opens the account now, kept or typed: null after a sign-out. */
+    fun current(context: Context): String? = rememberedPassphrase(context) ?: typed
+
     /** One at a time: an unlock that read "keep" must not land after the copy went. */
     private val keeping = Any()
 

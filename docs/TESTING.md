@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-18 — 2117 test functions across 50 binaries, 23 of them
-`#[ignore]`d, plus 2 doctests. 911 are red-team tests.**
+**Last updated: 2026-12-18 — 2160 test functions across 50 binaries, 24 of them
+`#[ignore]`d, plus 2 doctests. 946 are red-team tests.**
 
-**2001 of the 2117 tests have an entry of their own on this page** — an *entry*,
+**2044 of the 2160 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -158,35 +158,35 @@ guarantee and is not one.
 | `itsanas-wire` unit | 19 |
 | `itsanas-tls` unit | 27 |
 | `itsanas-tls` handshake (`tests/handshake.rs`) | 5 |
-| `itsanas-store` unit | 258 |
+| `itsanas-store` unit | 263 |
 | `itsanas-store` keyed chunking (`tests/keyed_chunking.rs`) | 3 |
-| `itsanas-store` integration (`tests/store/main.rs`) | 58 (1 `#[ignore]`d) |
+| `itsanas-store` integration (`tests/store/main.rs`) | 61 (1 `#[ignore]`d) |
 | `itsanas-store` packs (`tests/packs.rs`) | 3 |
 | `itsanas-sync` unit | 13 |
-| `itsanas-sync` convergence (`tests/convergence/main.rs`) | 29 |
+| `itsanas-sync` convergence (`tests/convergence/main.rs`) | 30 |
 | `itsanas-sync` deletion rules (`tests/deletion.rs`) | 11 |
 | `itsanas-sync` replay from nothing (`tests/replay.rs`) | 3 |
 | `itsanas-net` unit | 85 |
-| `itsanas-net` two-node (`tests/two_nodes/main.rs`) | 94 |
+| `itsanas-net` two-node (`tests/two_nodes/main.rs`) | 98 |
 | `itsanas-net` relay (`tests/relay.rs`) | 7 |
 | `itsanas-net` eviction (`tests/eviction.rs`) | 2 |
 | `itsanas-net` placement (`tests/placement/main.rs`) | 21 |
 | `itsanas-placement` unit | 84 |
-| `itsanas-coord` unit | 180 (1 `#[ignore]`d) |
+| `itsanas-coord` unit | 182 (1 `#[ignore]`d) |
 | `itsanas-coord` integration (`tests/coordinator/main.rs`) | 26 |
 | `itsanas-coordinator` unit | 4 |
 | `itsanas-coordinator` crash (`tests/crash.rs`) | 2 |
 | `itsanas-discover` unit | 52 |
 | `itsanas-policy` unit | 33 |
-| `itsanas-folder` unit | 36 |
-| `itsanas-folder` integration (`tests/folder.rs`) | 30 |
+| `itsanas-folder` unit | 40 |
+| `itsanas-folder` integration (`tests/folder.rs`) | 32 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 8 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 535 |
-| `itsanas-android` unit | 34 |
-| `itsanas-ios` unit | 23 |
+| `itsanas-cli` unit | 548 |
+| `itsanas-android` unit | 33 |
+| `itsanas-ios` unit | 25 |
 | `itsanas-drive` unit | 23 |
-| `itsanas-node` unit | 244 |
+| `itsanas-node` unit | 251 |
 | `itsanas-node` away-from-home (`tests/away_from_home.rs`) | 5 |
 | `itsanas-node` says-what-is-wrong (`tests/says_what_is_wrong.rs`) | 4 |
 | `itsanas-node` five devices (`tests/five_devices.rs`) | 4 |
@@ -196,7 +196,7 @@ guarantee and is not one.
 | `itsanas-node` recovery by name (`tests/recovery_by_name.rs`) | 1 |
 | `itsanas-node` recovery with a mailed code (`tests/email_recovery.rs`) | 1 |
 | `itsanas-cli` crash (`tests/crash.rs`) | 1 (1 `#[ignore]`d) |
-| `itsanas-cli` steering (`tests/steering/main.rs`) | 15 (15 `#[ignore]`d) |
+| `itsanas-cli` steering (`tests/steering/main.rs`) | 16 (16 `#[ignore]`d) |
 | `itsanas-cli` route (`tests/route.rs`) | 3 (3 `#[ignore]`d) |
 | `itsanas-cli` idle (`tests/idle.rs`) | 1 |
 | `itsanas-cli` restore memory (`tests/restore_memory.rs`) | 1 |
@@ -222,14 +222,14 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | --- | --- | --- |
 | `wire` | peer and coordinator framing, versions, verb numbering | 12 |
 | `tls` | handshakes, session limits | 6 |
-| `identity` | keys, accounts, devices, claims, invitations, where the account's machines are | 106 |
-| `coordinator` | directory, presences, accounting, the coordinator as an adversary | 110 |
-| `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 88 |
+| `identity` | keys, accounts, devices, claims, invitations, where the account's machines are | 103 |
+| `coordinator` | directory, presences, accounting, the coordinator as an adversary | 112 |
+| `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 101 |
 | `placement-audit` | where copies go, audits, reliability, release | 60 |
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
-| `peers-sync` | two nodes over sockets, logs and convergence | 74 |
-| `local-store` | the index, packs, folders, the virtual drive, crash | 94 |
-| `local-control` | setup, secrets, the control socket, the daemon, updates | 328 |
+| `peers-sync` | two nodes over sockets, logs and convergence | 79 |
+| `local-store` | the index, packs, folders, the virtual drive, crash | 101 |
+| `local-control` | setup, secrets, the control socket, the daemon, updates | 339 |
 
 Every automated test in ITSaNAS is listed here with the property it establishes.
 The rule this project holds itself to: **if you cannot state in one sentence
@@ -479,7 +479,7 @@ These protect the test data itself. See [TEST-USERS.md](TEST-USERS.md).
 
 ---
 
-# `itsanas-store` — unit tests (216, plus the 42 vault tests below)
+# `itsanas-store` — unit tests (221, plus the 42 vault tests below)
 
 | **`red_team_what_the_store_writes_to_disk_keeps_its_bytes`** | One sample of each type the store writes to its index, its segments and its protected list (`FileEntry`, `Tombstone`, `LogEntry`, `SegmentEnvelope`, `SegmentBody`, `LocalState`, `Reliability`, `Uptime`, the protected map), folded and pinned one row per type and format (`disk_bytes.rs`, §8 17): a format that moves without a reader for the old one is a node that cannot open what it wrote. Sabotaged (two fields of `Reliability` swapped): red. |
 | **`red_team_a_holder_silent_past_the_window_stops_counting_as_a_copy`** | The ledger was optimistic in the one direction that loses data. Repair drained `under_replicated`, which counted **every holder record whatever its age** — so a machine that died six months ago still counted as one of your three copies and repair never fired. The only thing that withdraws those records is a *failed audit*, which needs that machine to answer; a dead one never does. The account believed it had three copies, had one, and nothing said otherwise. |
@@ -787,6 +787,12 @@ with `scripts/sabotage.py`: each defence below turned its test red.
 | **`red_team_room_ended_is_not_given_again_by_a_machine_that_did_not_know`** | Room ended on one machine while another raised it: it stays ended, and the most ever given is remembered. Sabotaged (the larger read): red. |
 | **`red_team_an_account_named_as_a_windows_device_can_be_taken_room_from`** | An account called `con` is written behind a sign, so every system can hold the file. |
 
+## `whole` — a small file replaced whole (1)
+
+| Test | What it proves |
+| --- | --- |
+| `a_sweep_takes_what_another_process_left_and_nothing_else` | A write cut short by another process is removed at the next start; a file of this process, or one somebody named alike, stays. |
+
 ## `trash` — the record every delete on a machine goes through (4)
 
 | Test | What it proves |
@@ -829,7 +835,7 @@ holds a copy of.
 
 ---
 
-# `itsanas-store` — integration tests (58)
+# `itsanas-store` — integration tests (61)
 
 Full path from plaintext to disk and back. `tests/store/`.
 
@@ -859,6 +865,8 @@ Full path from plaintext to disk and back. `tests/store/`.
 | **`every_write_is_announced_in_the_log_exactly_once`** | Sequence numbers are dense from 1, and a second flush re-emits nothing — so a peer never replays an entry twice. |
 | **`red_team_a_large_batch_is_sealed_in_segments_a_frame_can_carry`** | Eleven megabytes of entries, some twenty gigabytes of files added at once, were one segment no machine could be sent, and the chain waited behind it. They are several, each within `SEGMENT_FILL`, linked, with no entry lost and none sealed twice. Sabotaged (`backlog.json`): red. |
 | **`the_segment_chain_links_up_across_many_flushes`** | Five flushes produce a chain with no gaps and non-overlapping sequence ranges. |
+| **`red_team_flushes_at_the_same_moment_seal_each_entry_once`** | Four threads write then flush together: every flush succeeds, the chain validates and each entry is sealed once; sealed twice, every other machine refuses the log for good. Sabotaged (no lock over the flush): red. |
+| **`red_team_a_store_with_a_twin_changes_nothing_at_all`** | A rename, a version brought back, a protected file restored and a delete of a file not held here all refuse on a store whose identity runs elsewhere too, and leave the index and the log as they were. Sabotaged (each without its check): red. |
 | `identical_files_stored_twice_occupy_one_copy_on_disk` | Deduplication measured in bytes on disk, not merely in chunk ids. |
 | `overwriting_a_file_eventually_reclaims_the_bytes_it_stopped_using` | 1 MiB overwritten by 1 KiB drops below a tenth of the original size after GC. |
 | `a_store_reopens_with_everything_intact` | Everything survives a restart, and the reopened store reports healthy. |
@@ -936,7 +944,7 @@ new phone, a replacement disk. `tests/replay.rs`.
 
 ---
 
-# `itsanas-sync` — convergence tests (29)
+# `itsanas-sync` — convergence tests (30)
 
 The M3 exit criteria. Real stores, real chunking, real sealing, real signatures;
 only the network is simulated. Nothing uses randomness or wall-clock time, so a
@@ -952,6 +960,7 @@ failure reproduces exactly. `tests/convergence/`, one module per family of scena
 | **`a_device_that_never_comes_back_still_gets_its_work_to_everyone_else`** | The scenario the whole architecture exists for. The Pi writes at 3am, publishes, and is switched off permanently; the laptop and VM still converge on its work, having never spoken to it. |
 | **`work_propagates_through_a_third_device_that_only_relays`** | The Pi and the VM are never online simultaneously. The work still reaches the VM via the laptop. |
 | **`concurrent_edits_produce_both_files_and_lose_neither`** | Two edits during a partition yield two files on every device, with both bodies intact. |
+| **`red_team_our_version_is_on_disk_at_every_moment_of_a_conflict`** | A watcher always finds the version written here at its path or at its conflict copy, over twenty conflicts: a power cut between the two writes loses neither. Sabotaged (the two writes swapped): red. |
 | **`a_three_way_conflict_produces_three_distinct_files`** | All three versions survive a full partition; none is silently dropped. |
 | **`a_sequential_edit_is_not_treated_as_a_conflict`** | The common case stays clean. If ordinary edits produced siblings the folder would fill with junk and the feature would be worse than useless. |
 | **`a_delete_racing_an_edit_never_destroys_the_edit`** | The asymmetry rule. A concurrent delete loses, because a lost edit is unrecoverable and an unexpected resurrection takes a second to undo. |
@@ -978,6 +987,7 @@ failure reproduces exactly. `tests/convergence/`, one module per family of scena
 | **`releasing_one_file_leaves_a_chunk_another_file_still_uses`** | Deduplication means two paths can share a chunk. Freeing by path rather than by reference would empty half of a file the device was told to keep, and the damage would surface only the next time somebody opened it. |
 | **`a_file_this_device_made_and_released_is_still_listed_and_still_fetchable`** | Found on a Raspberry Pi, not in a test: a file put on a device with a 300 KiB limit, pushed to two hosts, released exactly as designed — and then gone from `itsanas ls` on the machine that made it, with `itsanas get` answering "no such file" for a file two other machines were holding. The catalogue walked only *other* devices' chains, on a rule that stopped being true the day content could be released. Fails when the walk over this device's own log is removed. |
 | **`red_team_a_chain_the_listing_leaves_out_marks_it_incomplete_and_is_named`** | §8 2c, the catalogue walk. A vault holding an honest sibling's chain and a chain whose body does not open under the account's key: `catalogue` still lists the sibling's file, but answers `complete == false` and names the device in `left_out`. The walk skips such a chain so one forgery cannot fail every listing; a genuine sibling's segment damaged on this disk is skipped the same way, and a listing calling itself complete then showed that sibling's deleted files back and its new ones gone, with nothing to say why. Sabotaged (`complete = false` dropped; the device not pushed to `left_out`): red both times. |
+| **`red_team_the_newest_files_of_a_long_log_are_listed`** | A sibling log of 301 segments is listed whole, reads as complete, and its last edit is among the versions. It stopped at the oldest 256. Sabotaged (stopped at 256): red. |
 | **`a_deleted_file_is_not_resurrected_by_reading_this_devices_own_log`** | The other half. Reading one's own chain must not bring back everything one has ever deleted. |
 | **`a_file_can_be_released_fetched_back_and_released_again`** | A limit has to work more than once. Releasing erased the holder ledger along with the local copy, reusing the rule garbage collection needs — where a chunk goes because its *file* went. A release is the opposite case: the file is still in the account and the copies elsewhere are what made letting go safe. Observed on a Raspberry Pi before it was fixed: a device stuck at 380 KiB against a 300 KiB limit, refusing round after round because it had forgotten the second holder while fetching the file back. Fails when `release_chunk` is put back to `forget_chunk`. |
 | **`a_reachable_machine_with_stale_records_does_not_authorise_a_release`** | The case a per-machine liveness rule cannot see, and the one that costs data: a peer that stays online and empties its disk. the count of live holders asked only whether the *device* had been heard from, so such a peer counted as a copy for ever — and after a release there is no audit left to contradict it. Two bars now, and the per-`(chunk, device)` timestamp that tells them apart was already being written and read by nothing. Fails when the second bar is removed. |
@@ -1208,13 +1218,17 @@ and is catalogued with that crate.
 
 ---
 
-# `itsanas-net` — two-node tests (94)
+# `itsanas-net` — two-node tests (98)
 
 Real stores, real chunking, real sealing, real signatures, real TCP.
 `tests/two_nodes/`.
 
 | Test | What it proves |
 | --- | --- |
+| **`red_team_edits_past_the_first_page_of_a_log_are_pulled_and_opened`** | 300 one-file segments all arrive, and the last can be fetched by name on a machine that only lists. Past 256, nothing a sibling wrote was ever applied, and it was marked as applied. Sabotaged (256 read): red. |
+| **`red_team_edits_past_the_first_page_of_a_log_are_drained`** | The same for 300 segments pushed here; a file left out at first arrives once wanted. Sabotaged (a replay that left one out marked applied): red. |
+| **`red_team_a_chain_passed_over_or_a_file_let_go_is_not_marked_applied`** | A log from a machine not yet admitted is applied once it is; a released file comes back by an ordinary pull. Sabotaged (each mark moved too far): red. |
+| **`red_team_a_rename_onto_a_taken_name_replaces_it_on_every_machine`** | What a program does when it saves: the renamed file replaces the other on every machine, with no conflict copy, and the replaced one stays among the versions. |
 | **`a_sync_round_records_which_peer_now_holds_this_nodes_data`** | The replacement for a coordinator-published node set, end to end over a socket. Without it the repair loop has no idea whether a chunk exists anywhere but on this disk, and the honest answer to "is my data safe?" is "no idea". |
 | **`a_peer_that_already_had_the_data_is_still_recorded_as_holding_it`** | The property that makes the ledger converge rather than only grow. A device restored from its recovery phrase learns where its data lives by *asking*, instead of re-uploading its whole store to find out — and the answer costs nothing extra, since it is the same round trip that decides what to send. |
 | **`a_host_that_refuses_to_store_is_not_recorded_as_holding_anything`** | A node that pledged nothing still answers, because refusing to host does not stop it being a peer. Recording it as a holder would let a node believe its data was replicated onto a machine that declined it — the worst possible error, indistinguishable from safety until the local disk dies. |
@@ -1460,7 +1474,7 @@ derivations; the release job runs them on Linux (about 7 s for the three).
 
 ---
 
-# `itsanas-cli` — the daemon loop, driven (15, `#[ignore]`d)
+# `itsanas-cli` — the daemon loop, driven (16, `#[ignore]`d)
 
 `tests/steering/main.rs`. The only tests that run `sync_loop`: each starts the real
 daemon on a throwaway node and reads the snapshot it writes every time round
@@ -1473,6 +1487,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 
 | Test | What it proves |
 | --- | --- |
+| `a_definitive_delete_on_a_sealed_machine_asks_the_passphrase_and_is_done` | Through a real daemon: `rm --now` on a machine whose passphrase is sealed asks for it, pauses the daemon and deletes. |
 | **`red_team_an_unplugged_vault_disk_pauses_the_daemon_and_its_return_resumes_it`** | Unix only (Windows will not rename a directory holding an open file; the marker test below runs everywhere). A vault on a USB disk unplugged under a running daemon: the daemon writes nothing on the bare mount point, does not exit, opens a stand-in vault in `home/vault-while-away` (`Node::open_away`), keeps syncing its own files, refuses to host others with `HOSTING_AWAY`, and prints "hosting again" and restarts on the real vault when the disk returns. Sabotaged. Rewritten on 2026-10-19 for away mode. Found two bugs on its first run: `Vault::blobs_for` rebuilt `owners/<id>/blobs` on the mount point, and the second run inherited the stop flag. |
 | **`red_team_a_paused_daemon_takes_in_no_file_until_resumed`** | A daemon started paused: a file written into the folder is not taken into the store while it loops (two snapshots three seconds apart both say `files 0`), and is after `itsanas resume`. The unit tests in `control` prove the decisions; this proves the loop obeys them -- the CI reviewer's finding on #243: deleting the loop's guard passed every unit test. Sabotaged (`take_in` called while paused): red, with the two below. |
 | **`red_team_an_idle_daemon_leaves_its_snapshot_alone_between_rounds`** | The wiring of `snapshot_due` in the real `sync_loop`, which the unit test above it cannot see: once settled, an idle daemon leaves `status.snapshot`'s stamp alone for ten seconds (five passes), and a file dropped in the folder reaches it within seconds (about one, measured), not at the half-minute heartbeat. Sabotaged under WSL (written at every pass: red; a folder change not passed on as news: 19 s, red). |
@@ -1491,7 +1506,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 
 ---
 
-# `itsanas-cli` — unit tests (535)
+# `itsanas-cli` — unit tests (548)
 
 ## `email` — the `itsanas email` command (1)
 
@@ -1599,6 +1614,8 @@ daemon that holds the store rather than end it. The defences are in
 | **`red_team_a_setting_saved_through_the_daemon_is_kept_and_read_again`** | Two settings saved one after the other are both in the file and the run starts again for each; a refused one changes nothing. Sabotaged (file not written): red. |
 | **`red_team_a_daemon_that_starts_or_is_busy_is_never_ended_for_a_look`** | One still reading its data, or slow to come, is said so, and the caller does not open the store in its place. Sabotaged: red. |
 | **`red_team_a_sealed_account_deletes_nothing_on_a_files_word`** | With the passphrase sealed, a file written in the home purges nothing, loosens no rule and disconnects no machine: the daemon does not take such a question up. Sabotaged: red. |
+| **`red_team_a_name_goes_out_at_once_and_leaves_the_control_file_alone`** | Naming a machine brings a round at once without the daemon writing the control file, where a pause clicked meanwhile was lost. Sabotaged (`audit-cli.json`): red. |
+| **`red_team_the_space_forms_refuse_what_is_not_earned_or_does_not_fit`** | The two space forms, on a computer and a phone, refuse a keep not earned, a pledge and a keep past the disk together, and what is no size, and change nothing. Sabotaged (each check, in either form): red. |
 | **`red_team_a_question_asked_while_the_run_starts_again_is_answered`** | A second setting saved while the run starts again for the first is answered. Sabotaged (the desk cleared as it opens): red. |
 | **`red_team_a_question_its_asker_gave_up_on_is_never_carried_out`** | With no daemon the caller does it itself, and a question whose asker left is dropped: nothing is done twice. |
 | **`red_team_an_answer_without_the_word_is_not_believed`** | Another program on the computer that connects without the one-time word is not believed. Sabotaged: red. |
@@ -1614,6 +1631,7 @@ person and a fake service manager; no real window or service is ever opened.
 
 | Test | What it proves |
 | --- | --- |
+| **`red_team_changing_the_passphrase_reaches_the_copy_a_phone_guards`** | A passphrase changed reaches the copy a phone keeps behind its finger, and a computer that keeps none is left none. Sabotaged (only the readable copy renewed): red. |
 | **`red_team_setup_run_again_never_remakes_the_account_or_touches_the_keystore`** | A second setup on a configured node finds every step done, never calls init/login again, and leaves the keystore byte for byte; Sabotaged (Account check skipped): red. |
 | **`red_team_no_event_and_no_log_line_carries_a_recovery_word`** | Across two accounts, no progress event and no setup.log line contains a recovery word of its own run; Sabotaged (a word put in an event): red. |
 | **`red_team_words_typed_back_wrong_write_no_account`** | Wrong words typed back for the 3 asked positions leave no account written, so nobody leaves with a paper that restores nothing; Sabotaged (engine skips the check / words_match accepts any word): red. |
@@ -1761,6 +1779,8 @@ and 375 px (no horizontal scroll), which CI does not run.
 
 | Test | What it proves |
 | --- | --- |
+| **`red_team_a_phone_answers_a_look_while_a_round_holds_the_node`** | A section that only reads answers while a round holds the node; what changes something waits. Sabotaged (`audit-cli.json`): red. |
+| **`red_team_two_calls_at_once_each_have_the_node`** | On a computer with no daemon, two requests at once each get the node. Sabotaged (no turn): red. |
 | `the_stop_handle_ends_a_server_that_would_otherwise_wait_for_the_idle_exit` | The phone's Back ends the page server at once, where only the idle exit would: a stopped server stops answering, so the account is not left reachable by a page nobody looks at; Sabotaged (`Stop::stop` does nothing): red. |
 | `checking_words_names_the_misspelt_one_and_accepts_only_a_whole_phrase` | The phone's native screen checks the 24 words as they are typed: a word in no recovery phrase is named by its number, a phrase still being typed is not accepted and names no word; Sabotaged (every phrase ok): red. |
 | **`red_team_no_response_ever_carries_a_recovery_word_or_the_passphrase`** | Two whole setups driven through the page's HTTP API with a scripted person in place of the window; then Show my 24 words and Change my passphrase on each account; every byte that came back (static files, plan, every state poll, run reply, those two jobs) holds neither passphrase nor the 24-word phrase, nor any word of it the other run did not also say; Sabotaged (engine emits the phrase in an event, so in the state JSON): red. |
@@ -1858,7 +1878,7 @@ the routes are driven by; `docs/PARITY.md` is read against it by
 | --- | --- |
 | `a_phone_has_what_only_a_phone_has_and_a_computer_the_rest` | A phone has the keep question, the fingerprint, the mobile-data choice and the folders it sends and lacks the folder, the disks, the key, the second account, pause and the advanced fields; a computer is the reverse. |
 
-## `jobs` — disk work handed to the running daemon (3)
+## `jobs` — disk work handed to the running daemon (5)
 
 `crates/itsanas-cli/src/jobs.rs`. The daemon holds the store's lock, so a move,
 an export or a restore is asked through `<home>/job` and answered in
@@ -1867,6 +1887,8 @@ an export or a restore is asked through `<home>/job` and answered in
 | Test | What it proves |
 | --- | --- |
 | `a_job_asked_is_taken_once_and_its_result_read_back` | A job written is taken by the daemon once (the file is gone after), and its result is read back by the asker; every kind, the file commands included, reads back as itself. |
+| **`red_team_a_long_list_of_files_is_never_cut`** | 2,000 names arrive whole; a request past the cap is refused, asked or read. Sabotaged (no length check): red. |
+| **`red_team_an_interrupted_command_leaves_no_clear_file_in_the_home`** | What an interrupted `get` or `put NAME -` left readable goes at the next start, never while a job waits for it. Sabotaged (left there): red. |
 | **`red_team_a_path_cannot_smuggle_lines_into_the_job`** | A path must be absolute and one line: a newline in it would add a second line to the job file and a second instruction; it is refused. Sabotaged (check dropped): red. |
 | `a_job_left_running_by_a_dead_daemon_does_not_block_the_next` | A job marked running by a daemon that died is marked failed when the next daemon starts, so it does not block the following job. |
 
@@ -2187,7 +2209,7 @@ Plan: `scripts/sabotage/sort-and-send-once.json`.
 | **`red_team_an_unreadable_protected_record_deletes_nothing`** | A protected-files record that cannot be read stops a delete for good before anything is removed: an error, and no tombstone for the file kept here. Sabotage: `trash_delete_many` reading the record with `deletion::protected`. |
 | `purging_many_from_the_trash_writes_one_segment` | Emptying 40 files out of the trash seals one segment, empties the trash and leaves a tombstone for each file. |
 
-## `daemon` — the interval, the guard's floor, a portable copy's pace and banner, a phone's files sent while it hosts (5)
+## `daemon` — the interval, the guard's floor, a portable copy's pace and banner, a phone's files sent while it hosts (6)
 
 | Test | What it proves |
 | --- | --- |
@@ -2221,10 +2243,11 @@ Plan: `scripts/sabotage/sort-and-send-once.json`.
 | `the_kernel_s_files_are_read_as_they_are_written` | `/proc/pressure/io` some avg10, the first `/proc/loadavg` field and the `cpuN` lines of `/proc/stat` are parsed. Garbage gives none. |
 | `four_machines_started_together_re_hash_at_different_times` | Four device ids give four different first deep re-hash points within the hour, and one id always gives the same point. |
 
-## `disk_work` — disk work and file commands handed to the running daemon (4)
+## `disk_work` — disk work and file commands handed to the running daemon (5)
 
 | Test | What it proves |
 | --- | --- |
+| **`red_team_a_sealed_account_carries_out_no_delete_a_job_file_asks`** | With the passphrase sealed, a `job` file deletes nothing for good and changes no rule; reading the rules still answers. Sabotaged (`audit-cli.json`): red. |
 | **`red_team_a_command_that_opens_the_store_stops_the_daemon_first`** | A command that opens the store (`keep`, `peer`, `device`...) asks the daemon holding it to stop and goes on once the store is let go, instead of refusing; the service is started again after. Sabotaged (opened without stopping it): red. |
 | **`red_team_an_old_store_converts_itself_but_never_fills_its_disk`** | At the daemon's start, a store still in one file per chunk goes into packs on its own (`conversion_due`, ROADMAP M10), unless packs are off, and never when its disk lacks room for the copy the conversion makes before it deletes (the store's bytes, a quarter more and a gigabyte). Sabotaged (the free-space check dropped): red. |
 | **`red_team_convert_packs_while_the_service_runs_stops_the_run_and_waits_for_the_store`** | `itsanas convert-packs` handed to the daemon stops its run with the job left for `start_daemon`, as a vault move, since packs cannot be written beside an open store; converted once the store is closed, the store is in packs. Sabotaged (the daemon reports it done and converts nothing): red. |
@@ -2353,10 +2376,11 @@ output of `install/provision.sh`, which pipes `status` into `head` itself.
 | **`red_team_a_vault_is_not_moved_onto_a_key_too_small_for_it`** | A move is refused before copying when the target's free space is under the vault's size plus 10%; a drive with room for the bare size but not the margin is refused, one with the margin goes through. Sabotaged (checking against the bare size): red. |
 | **`red_team_a_backup_is_not_written_into_the_home_vault_or_synced_folder`** | `backup export` refuses a destination inside the home, the vault or the synced folder. Sabotaged. |
 
-## `files` — the account's files: `ls`, `put`, `get`, `mv`, `versions`, `rm`, the synced folder (2)
+## `files` — the account's files: `ls`, `put`, `get`, `mv`, `versions`, `rm`, the synced folder (3)
 
 | Test | What it proves |
 |---|---|
+| **`red_team_a_file_put_again_is_not_deleted_with_the_trash`** | A file waiting for its definitive delete, or in the account's trash, then put again, survives `trash empty`. Sabotaged (`audit-cli.json`): red. |
 | `a_rename_handed_to_the_daemon_moves_the_file_with_spaces_in_its_names` | `itsanas mv` while the daemon holds the store: the job carries both names, a tab between them, and the daemon's node moves the file, spaces and all. Sabotaged (split on a space): red. |
 | `versions_are_numbered_as_listed_and_the_second_comes_back` | `itsanas versions` through the daemon numbers versions from 1, newest first and marked current, and `--restore 2` brings back the one listed second. Sabotaged (counted from 0): red. |
 
@@ -2371,10 +2395,29 @@ output of `install/provision.sh`, which pipes `status` into `head` itself.
 | `migration_advice_says_the_old_unit_restart_loops` | After `migrate` the old unit still points at `~/.itsanas`, fails at each start and is restarted by `Restart=` or the logon task until disabled; the advice says so. Sabotaged (sentence softened): red. |
 | **`red_team_an_empty_mount_point_is_not_a_reachable_folder`** | An unmounted disk leaves an empty mount point; `instances` must say UNREACHABLE unless 0l's `.itsanas-folder` marker is there, never trust `is_dir` alone. |
 
-## `joining` — making and joining an account, the passphrase and the words (3)
+## `fetching` — a file got back, whole or not at all (1)
 
 | Test | What it proves |
 |---|---|
+| **`red_team_a_file_got_back_replaces_the_old_one_whole`** | `get` over an existing file renames the whole new one into its place: a hard link keeps the old bytes, and Unix keeps the mode. Sabotaged (written straight over it): red. |
+
+## `home_files` — writing the home's small files (1)
+
+| Test | What it proves |
+|---|---|
+| `a_file_of_an_erased_home_does_not_bring_it_back` | Writing a file of a home that is gone fails and makes no directory. Sabotaged (`audit-cli.json`): red. |
+
+## `failure` — what is refused, in the words a phone shows (1)
+
+| Test | What it proves |
+|---|---|
+| **`red_team_a_full_disk_and_a_full_account_are_said_in_the_phone_s_words`** | `Failure::message` for the store's `DiskFull` and `OverBudget`: the Settings section and sizes a person reads, never `itsanas space` or a count of bytes. Sabotaged twice (each falling through to the store's words): red. |
+
+## `joining` — making and joining an account, the passphrase and the words (4)
+
+| Test | What it proves |
+|---|---|
+| `a_mistyped_passphrase_is_typed_again_at_the_same_container` | A wrong passphrase is typed again, twice at most, at the container already fetched: the mailed code is spent once. Sabotaged (one try): red. |
 | `the_phrase_as_init_prints_it_reads_back_as_the_words` | `init` prints the words as a numbered grid; a person pastes that into `--phrase-file`. The numbers are dropped, words are never guessed at, and one word a line works too. |
 | `itsanas_words_prints_the_grid_and_then_the_words_on_one_line` | `itsanas words` prints the numbered grid for paper and then the 24 words on one line, in order, to paste into `login` or a phrase file. Sabotaged (the grid alone): red. |
 | `a_recovery_from_a_coordinator_says_where_the_words_are_and_the_words_path_keeps_its_note` | After `login --from` the message says this is the same account, that its 24 words are the same as before, and that `itsanas words` shows them on any machine of the account -- not "your 24-word phrase is unchanged", which read as if the words had to be at hand. The words path keeps the "ultimate backup" sentence. Sabotaged (the words version for both): red. |
@@ -2487,10 +2530,6 @@ output of `install/provision.sh`, which pipes `status` into `head` itself.
 | `measured_fills_the_slot_and_runs_the_census_and_everyone_empties_it` | The shared `Placement` slot is filled per round and the census runs in `measured`; in `everyone` the slot is empty, unless a level for the hosts is chosen: `everyone` with a level places by measure and fills the slot, and asks the coordinator's measure of the hosts once, which `cheapest` never does. |
 | `a_choice_made_on_a_phone_is_the_one_a_computer_places_by` | The account's choice, set on a phone and sent by one round, is what the computer reads, over its own configuration. Sabotaged (the configuration read alone): red. |
 | **`red_team_a_failed_dial_counts_against_a_known_device_and_writes_nothing_for_a_stranger`** | Dial failures become `note_unreached` for known devices only. |
-| **`red_team_the_phone_saves_pledge_and_keep_as_a_pair_and_says_so_in_its_words`** | `set_limits_on`, the body of `setLimits`, which the settings screen now calls: raising pledge and keep together is accepted (saved one after the other, the new keep was checked against the old pledge and refused); a pair that does not fit is refused naming the screen's field, not `itsanas space`; a negative pledge is refused rather than read as its absolute value (found by `itsanas-redteam`). Sabotaged three ways (keep checked against the old pledge; `SplitRefusal`'s own words; `unsigned_abs`): red. |
-| **`red_team_a_phone_keeps_what_the_account_earns_not_what_it_lends_itself`** | The phone's setters judge a keep against this phone's pledge plus what the account's other machines lend: beside 100 GiB, keep 42 GiB is accepted at a pledge of 0 and 43 refused, in the screen's words. The desktop's `check_split` is unchanged. Sabotaged (the phone's pledge alone): red. |
-| **`red_team_a_full_disk_and_a_full_account_are_said_in_the_phone_s_words`** | `Failure::message` for the store's `DiskFull` and `OverBudget`: the Settings section and sizes a person reads, never `itsanas space` or a count of bytes. Sabotaged twice (each falling through to the store's words): red. |
-| **`red_team_the_space_step_is_told_the_figures_it_shows`** | `space_of` answers every field Kotlin reads, with a real sibling's 100 GiB offered as "the same" on a phone with the room, and what the coordinator last said when it cannot be asked. Sabotaged (no largest): red. |
 | `a_name_no_coordinator_would_take_is_not_sent` | `checkName` answers `valid:false` with the reason, without the protocol's prefix, for names a lookup would call free. |
 | **`red_team_a_name_is_free_or_taken_as_the_coordinator_says_and_unknown_otherwise`** | `checkName` against a real coordinator: yes, no, and `unknown` for one that cannot be asked, which never reads as free. Sabotaged (`unknown` as `no`): red. |
 | **`red_team_the_words_come_back_only_for_the_passphrase`** | `words` throws for a wrong passphrase; `changePassphrase` needs the current one and obeys the rule, and the old one stops opening. Sabotaged (an answer instead of a throw): red. |
@@ -2510,7 +2549,6 @@ output of `install/provision.sh`, which pipes `status` into `head` itself.
 | **`red_team_a_phone_that_joined_says_so_for_good`** | `register` writes the `registered` marker the command line writes, so `status` says enrolled and `ensure_enrolled` stays off the network. Sabotaged (no marker): red. |
 | **`red_team_a_coordinator_wanting_an_invitation_asks_for_the_code`** | Against a coordinator admitting by invitation: `needsInvite` with nothing enrolled, `codeRefused` for a code it will not take, and an unreachable coordinator still throws. Sabotaged twice (the refusal thrown; everything read as an invitation): red. |
 | `the_list_marks_this_phone_among_the_account_s_devices` | The devices screen's list: both devices of the account, this phone marked once, `complete` true when enrolled. |
-| **`red_team_the_phone_s_setters_keep_the_split`** | `set_pledge` and `set_keep`, the bodies of `setPledge` and `setKeep`, refuse a pledge under what keep needs and a keep the pledge does not earn, and leave the node file and the node in memory (a process-wide mutex, saved by the next setter) as they were; with no keep, both go through. Reaches the two functions, **not the JNI shims** that lock the node and call them -- those are covered only by reading. Sabotaged five ways (either call dropped; either call moved below its assignments; `check_split` always `Ok`): red. |
 
 # `itsanas-policy` — when to sync, and how much (33)
 
@@ -2562,7 +2600,7 @@ swapping the same two files back and forth.
 | `smallest_first_keeps_the_most_files_and_oldest_first_keeps_the_archive` | Same account, same budget, three orders, three different answers — which is the point. A device that ignored the setting would give the same answer to all three. |
 | `an_empty_choice_asks_for_nothing` | No work invented from an empty listing. |
 
-# `itsanas-node` — a node on disk (269)
+# `itsanas-node` — a node on disk (276)
 
 `src/`. Keystore, configuration, and the one sync round that honours what a
 device was told to keep. It lived inside the command-line binary until the
@@ -2844,6 +2882,12 @@ claimed pledge for it, or of what it has proved it hosts once its offer is
 contradicted; and what goes beyond what proof earns comes out of one share,
 3/10 of the host's pledge, for every account together.
 
+## `files` — writing the node's own small files (1)
+
+| Test | What it proves |
+|---|---|
+| `a_home_that_is_gone_is_not_made_again` | Writing a file of an erased home fails and does not make it again; a write leaves nothing beside the file. Sabotaged (no check of the home): red. |
+
 ## `rooms` — what other accounts said they give this one, and what this machine says it gives (2)
 
 | Test | What it proves |
@@ -2980,6 +3024,7 @@ The defences are in `scripts/sabotage/places.json`.
 
 | Test | What it proves |
 |---|---|
+| **`red_team_a_row_sealed_by_an_earlier_release_still_opens_as_its_own_kind`** | A place, an ask and a name sealed before the three seals became one open with their exact values, and as no other kind. Sabotaged (one letter of a purpose changed): red. |
 | `a_machine_says_where_it_is_only_once_asked_to_and_the_others_read_it` | Off, the default, a reading is not kept and no row leaves; chosen, the account's other machine reads the same point. |
 | **`red_team_an_approximate_position_is_rounded_before_it_leaves_the_machine`** | Under `approximate` what is kept and sent is rounded to a tenth of a degree, with at least 10 km said; the exact point is nowhere in the row. Sabotaged (not rounded): red. |
 | **`red_team_a_stranger_learns_no_position_and_teaches_none`** | A machine of another account that asks gets no row, and the rows it sends are not kept. Sabotaged (whoever asks is answered): red. |
@@ -3048,7 +3093,7 @@ Asking a machine where it is, now (`places/asks.rs`, tests in
 | `reserve_is_on_unless_the_file_says_off` | `reserve` is on by default, also for an old config without the line, and not written; `reserve = off` reads and writes back; any other value is refused. |
 | `placement_is_everyone_unless_the_file_says_measured` | `placement = everyone | measured`; absent means `everyone`, and the setting round-trips through the file. |
 | **`red_team_an_unknown_placement_is_refused_naming_the_two_choices`** | Any other value is refused where the file is read, naming both choices. |
-| **`red_team_a_save_never_rewrites_the_old_config_in_place`** | Saving a config replaces the file by name and never writes into the old one: a hard link to the old config still reads the old username, the new config loads, and a stale partial `config.new` beside it is replaced and gone. |
+| **`red_team_a_save_never_rewrites_the_old_config_in_place`** | Saving a config replaces the file by name and never writes into the old one: a hard link to the old config still reads the old username, the new config loads, and nothing is left beside it. |
 
 ## `homes` — where a node's home is (4)
 
@@ -3073,14 +3118,14 @@ Asking a machine where it is, now (`places/asks.rs`, tests in
 | `sizes_format_readably` / `formatting_never_panics_at_the_extremes` | Output is legible at every magnitude. |
 | **`a_quoted_price_parses_back_to_no_less_than_the_price`** | A refusal names the pledge that would make a request legal and the command that sets it. `format_size` floors to a tenth, so at 30/70 the price of 31 GiB (72.33 GiB) read "72.3 GiB" and pledging exactly that was refused again; and the suggested `--pledge 93.0 GiB` never parsed at all. The quote is now a whole unit rounded up, and this checks it reads back as no less at every remainder — and pins `73G`, the figure the documents use. |
 
-# `itsanas-android` — the JNI boundary (34)
+# `itsanas-android` — the JNI boundary (33)
 
 `src/lib.rs` (the entry points), `src/pace.rs` (the plan), `src/whereabouts.rs` (where the phone is, and whether it was asked), `src/folder.rs`, `src/update.rs`, `src/tests.rs` and
 `src/tests/`. The only crate that relaxes the unsafe lint, and the only one whose
 contract is with another language. What every shell shares (the account, the
 devices, the limits, the machines to dial) moved to the `itsanas-cli` unit tests
 below, which run against a real coordinator in-process (`itsanas-cli`'s `testing`
-module; `itsanas-coord`, `hostile` for `bound_devices`). **The Kotlin is tested only by the end-to-end protocol** (`scripts/android-e2e.sh`, the `e2e` job of `.github/workflows/android.yml`, `android/app/src/androidTest`): the page and the native screens driven on an emulator against a local coordinator. On the last run of that job, `WelcomeTest` and `NameTest` (Welcome, the account question, the username check: refused, free, unreachable) were green; the Compose-driven classes (`PassphraseTest`, `WordsTest`, `JoinedTest`, `FilesTest`, `SessionTest`, `SettingsTest`, `LogoutTest`, `ForgotTest`) had not yet been seen green (the words screen was reached; the tap on "I have them" landed off screen, fixed since). `WordsTest.the_words_survive_a_rotation_and_a_night_mode_change` is `@Ignore`d: the words on screen differed from the engine's after a rotation, unexplained. `WorkerTest` is the app closed: left with Home, a pass runs under a job and neither a notification nor a service in front is there; a photo added to the phone’s library sends the chosen folder by itself, the job started by the system; an account the system closed is opened again, one the person closed is not; a passphrase that opens nothing is tried once; the pass asked on leaving is expedited (Android 12+, `WorkerTest.the_app_left_asks_an_expedited_pass`), and a delayed photo pass never is, which WorkManager would refuse (`WorkerTest.red_team_a_delayed_photo_pass_is_never_expedited`). `SendNowJobTest` (Android 14+) is "Send now": `SendNowJobTest.red_team_send_now_runs_a_user_initiated_job_whose_notification_ends_with_it`, `SendNowJobTest.red_team_a_backup_job_the_person_stops_leaves_the_rest_owed_and_is_not_rescheduled` (stop reason 13, the user's) and `SendNowJobTest.red_team_a_backup_job_and_a_pass_never_run_a_round_at_once` (the pass is `busy`). `UpkeepTest` reads the rows Android says itself: `UpkeepTest.a_phone_that_restricts_the_app_s_battery_says_so_in_upkeep` (AppOps `RUN_ANY_IN_BACKGROUND`) and `UpkeepTest.a_rare_standby_bucket_is_said_in_upkeep` (from the rule: Android puts the app the tests run in back to "active" whatever `am set-standby-bucket` says). `BackgroundKeyTest.red_team_the_background_keeps_the_passphrase_only_while_the_person_lets_it`: a new account keeps its passphrase for the background, sealed by the keystore; turned off, the copy goes and an unlock keeps nothing; on again, the next unlock keeps it. `BackgroundKeyTest.red_team_nothing_kept_still_enrols_and_a_new_passphrase_ends_the_fingerprint` (red team of 2026-12-18): with nothing kept the passphrase typed is still there for a fingerprint to enrol, and a new passphrase turns the fingerprint off, whose old copy would otherwise be taken for the good one; the fingerprint is asked again over a node the background reopened (`closed`). `SendNowJobTest` grants notifications for the rest of the run, so it sorts after `PermissionsTest`, which needs every permission refused, and `E2e.wipe` clears the app's notifications. Their sabotages are `scripts/sabotage/send-now.json`; `android-e2e.sh` prints each failed scenario as cargo does, for `sabotage.py`. `PaceTest` holds the decisions as functions: how long a pass hosts, whether another follows, what counts as silence. An emulator has neither a maker’s battery screens nor a night: those are read on a phone (HANDOVER §8 29). What is tested here is deliberately
+module; `itsanas-coord`, `hostile` for `bound_devices`). **The Kotlin is tested only by the end-to-end protocol** (`scripts/android-e2e.sh`, the `e2e` job of `.github/workflows/android.yml`, `android/app/src/androidTest`): the page and the native screens driven on an emulator against a local coordinator. `UpdaterTest` (an answer with no end), `ShareTest` (a share goes in once) and `ForgotTest` (the words open the account with nothing kept for the background) are among them. On the last run of that job, `WelcomeTest` and `NameTest` (Welcome, the account question, the username check: refused, free, unreachable) were green; the Compose-driven classes (`PassphraseTest`, `WordsTest`, `JoinedTest`, `FilesTest`, `SessionTest`, `SettingsTest`, `LogoutTest`, `ForgotTest`) had not yet been seen green (the words screen was reached; the tap on "I have them" landed off screen, fixed since). `WordsTest.the_words_survive_a_rotation_and_a_night_mode_change` is `@Ignore`d: the words on screen differed from the engine's after a rotation, unexplained. `WorkerTest` is the app closed: left with Home, a pass runs under a job and neither a notification nor a service in front is there; a photo added to the phone’s library sends the chosen folder by itself, the job started by the system; an account the system closed is opened again, one the person closed is not; a passphrase that opens nothing is tried once; the pass asked on leaving is expedited (Android 12+, `WorkerTest.the_app_left_asks_an_expedited_pass`), and a delayed photo pass never is, which WorkManager would refuse (`WorkerTest.red_team_a_delayed_photo_pass_is_never_expedited`). `SendNowJobTest` (Android 14+) is "Send now": `SendNowJobTest.red_team_send_now_runs_a_user_initiated_job_whose_notification_ends_with_it`, `SendNowJobTest.red_team_a_backup_job_the_person_stops_leaves_the_rest_owed_and_is_not_rescheduled` (stop reason 13, the user's) and `SendNowJobTest.red_team_a_backup_job_and_a_pass_never_run_a_round_at_once` (the pass is `busy`). `UpkeepTest` reads the rows Android says itself: `UpkeepTest.a_phone_that_restricts_the_app_s_battery_says_so_in_upkeep` (AppOps `RUN_ANY_IN_BACKGROUND`) and `UpkeepTest.a_rare_standby_bucket_is_said_in_upkeep` (from the rule: Android puts the app the tests run in back to "active" whatever `am set-standby-bucket` says). `BackgroundKeyTest.red_team_the_background_keeps_the_passphrase_only_while_the_person_lets_it`: a new account keeps its passphrase for the background, sealed by the keystore; turned off, the copy goes and an unlock keeps nothing; on again, the next unlock keeps it. `BackgroundKeyTest.red_team_nothing_kept_still_enrols_and_a_new_passphrase_ends_the_fingerprint` (red team of 2026-12-18): with nothing kept the passphrase typed is still there for a fingerprint to enrol, and a new passphrase turns the fingerprint off, whose old copy would otherwise be taken for the good one; the fingerprint is asked again over a node the background reopened (`closed`). `SendNowJobTest` grants notifications for the rest of the run, so it sorts after `PermissionsTest`, which needs every permission refused, and `E2e.wipe` clears the app's notifications. Their sabotages are `scripts/sabotage/send-now.json`; `android-e2e.sh` prints each failed scenario as cargo does, for `sabotage.py`. `PaceTest` holds the decisions as functions: how long a pass hosts, whether another follows, what counts as silence. An emulator has neither a maker’s battery screens nor a night: those are read on a phone (HANDOVER §8 29). What is tested here is deliberately
 thin: the behaviour underneath belongs to the crates that own it, and repeating
 it through a JNI call would test the same thing twice. What cannot be tested
 anywhere else is the *shape* — field names Kotlin parses by string, and a
@@ -3102,7 +3147,6 @@ from a host over a real socket, and one of them opened.
 | **`red_team_a_release_build_cannot_be_pointed_at_another_coordinator`** | `useCoordinatorForTests` exists on both sides so Kotlin and Rust agree on the native calls, and it refuses unless compiled for debugging, since it is what the row above forbids. A source check holds the shim to `cfg!(debug_assertions)`. Sabotaged twice (the `debug_build` test; the shim passing `true`): red. |
 | `the_passphrase_rule_is_the_core_s` | `passphraseRule` answers the core's two numbers. |
 | **`red_team_the_unlock_screen_checks_the_passphrase_when_the_node_is_already_open`** | `open_into` with the node already held judges what was typed against the keystore, keeps the node open on a wrong answer, and answers as before on the right one. Sabotaged (the check dropped): red. |
-| **`red_team_a_negative_keep_is_no_limit_and_zero_is_the_listing_alone`** | Kotlin always sends bytes: `setLimits` with a negative keep is no limit, with 0 a budget of nothing. 0 survives the config file, and a real round against a real sibling lists the file and fetches none of it. Sabotaged (`keep > 0`, as it was): red. |
 | **`red_team_an_engine_whose_page_was_left_asks_nothing`** | Leaving a page does not stop its engine, which may still be checking the connection: once the page is left, its engine is told the screen was closed instead of asking, so its 24 words cannot replace the ones on screen. The Unlock screen, which has no page, still asks. Sabotaged. |
 | **`red_team_opening_a_phone_finishes_what_a_logout_or_a_removal_left`** | `open_into` withdraws the device a logout with no network could not, and removes an erase cut short, whichever way the node got onto the phone. |
 | **`red_team_a_phone_says_its_files_are_not_safe_yet`** | `status_of` says `safe:false` and `copiesWanted:2` for a file on the phone alone, from the rule the CLI uses, and `safe:true` for an empty account. |
@@ -3117,11 +3161,11 @@ from a host over a real socket, and one of them opened.
 | **`red_team_a_file_put_back_under_a_trashed_path_leaves_the_trash`** | A file trashed, then written again under the same path, leaves the trash, so the old delay never deletes the new file. Sabotaged (no `take_out` in `write_file`): red. |
 | **`red_team_a_folder_listing_that_makes_no_sense_is_refused`** | Bad JSON, a non-list and a negative size are errors, never a folder with nothing new. |
 | **`red_team_a_long_call_leaves_the_node_to_the_other_calls`** | A call holds the node lock only to take a handle: inside one, the lock is free. A sync round held it for minutes and the app froze behind it (field report 2026-12-06). Sabotaged (`body` run under the guard): red. |
+| **`red_team_a_keep_of_zero_is_the_listing_alone`** | A budget of 0 survives the config file, and a real round against a sibling lists the file and fetches none of it. Sabotaged (0 taken for no limit): red. |
 | **`red_team_two_rounds_asked_at_once_take_turns`** | Four rounds asked at once through `one_round` never run two at a time, now that the node lock no longer orders them. Sabotaged (no `ROUND`): red. |
 | **`red_team_a_change_waits_for_the_round_that_holds_the_node`** | A Settings change asked while a round holds the phone's node waits for it and then runs, instead of answering "no account is open". Sabotaged (one try): red. |
 | **`red_team_a_change_refused_for_a_running_round_says_so`** | A round that keeps the node past the wait is named in the refusal, not taken for a closed account. Sabotaged (`Failure::Closed`): red. |
 | **`red_team_a_logout_waits_for_the_round_that_holds_the_node`** | A logout asked while a round holds the node waits for it (`lock_alone`) before erasing the home: the round watches its home for five seconds and it is never gone under it. Sabotaged (`lock`): red. |
-| **`red_team_the_phone_refuses_limits_its_disk_cannot_hold`** | `set_limits_on` with what is free given, because a real disk check would fail on a small runner: a pledge past what is free, and a pair past what the disk holds, are refused naming the Settings sections, and leave the file and the node as they were. Sabotaged twice (each check): red. |
 | **`red_team_a_file_is_fetched_from_a_machine_known_only_from_the_coordinator`** | `get` dials who `sync` dials, through one `targets`: a real sibling that announced itself, nothing typed in, a metadata round that lists the file and a fetch that brings it. It said "no machine configured" beside a running machine, as the round had. Sabotaged (`config.peers` alone): red. |
 | **`red_team_a_round_enrols_the_phone_and_reads_what_its_machines_pledge`** | A round enrols the phone with no step for a person (marker written, device live) and reads what the account's machines pledge, even with nobody to dial, and says so without mentioning an invitation. Sabotaged twice (no `ensure_enrolled`; no `refresh_others_pledged`): red. |
 | **`red_team_a_write_asks_what_the_machines_lend_at_most_once_an_hour`** | A phone on an account above 10 GiB refused every `put` however much the owner's machines lend. A write now asks when the figure is missing or an hour old, and not otherwise; a coordinator that cannot be asked is remembered as asked, so a file added offline waits on a timeout once an hour. Sabotaged three ways (no call; no age check; nothing remembered): red. |
@@ -3129,7 +3173,7 @@ from a host over a real socket, and one of them opened.
 | `a_phone_with_no_machine_is_told_its_files_are_only_here` | `logoutCheck` with nobody to reach says every piece is only here, and closes nothing. |
 | **`every_kotlin_native_call_has_its_rust_entry_point_and_back`** | Reads `Native.kt` and `lib.rs`: every `external fun` has its `Java_fr_ngas_itsanas_Native_*` and back. A name on one side only compiles on both and fails on the phone at the first tap with `UnsatisfiedLinkError`, and no CI job runs the app. Sabotaged by renaming `withdrawDevice`'s export: red. |
 
-# `itsanas-ios` — the C boundary (23)
+# `itsanas-ios` — the C boundary (25)
 
 `src/lib.rs`, `src/host.rs`, `src/c.rs`. The iPhone's twin of `itsanas-android`:
 what both phones ask the core is `itsanas_cli::phone`, and the `itsanas-android`
@@ -3187,6 +3231,8 @@ below, and the app's side is read in the Mac job's log.
 | **`red_team_a_stray_reply_cannot_answer_the_next_question`** | A reply to a question nobody asked, or a second reply to one already answered, is dropped and left nowhere: the next passphrase asked cannot be a secret its owner never typed. Sabotaged (a second reply taken; a reply to nobody kept): red. |
 | **`red_team_an_iphone_engine_whose_page_was_left_asks_nothing`** | Once its page is left, an engine is told the screen was closed instead of waiting, and its question is taken off the app's screen. Sabotaged (the question left in the mailbox): red. |
 | `a_close_asked_before_the_account_was_opened_again_leaves_it_open` | A close asked before the account was opened again leaves the node open, and a close asked after the last opening closes it. |
+| **`red_team_a_round_on_an_iphone_leaves_the_files_list_answering`** | The file list answers while a round runs. Sabotaged (`ios.json`): red. |
+| **`red_team_a_close_waits_for_the_round_that_holds_the_store`** | A close asked during a round answers once the store is let go, so the next opening finds it free. Sabotaged (`ios.json`): red. |
 
 # `itsanas-drive` — the account as a folder (23)
 
@@ -3222,10 +3268,10 @@ an account several machines hold.
 | **`red_team_a_change_never_overtakes_the_one_before_it`** | Changes leave in order, even when the clock steps back. |
 | `a_deleted_file_needs_no_read` | A deletion drops the write waiting before it. |
 | **`red_team_a_wave_of_deletions_is_refused_however_slowly_it_comes`** | Most of the account, at once or a file at a time within an hour, is refused; saves still pass, and an hour later deleting works again. |
-| **`red_team_a_rename_that_cannot_copy_deletes_nothing`** | A file renamed with no machine up to fetch it from stays in the account. |
 | **`red_team_a_deletion_that_cannot_happen_is_said_once_and_not_retried`** | What the store cannot do is reported once; a file an editor holds open is tried again. |
 | **`red_team_a_save_by_renaming_a_scratch_file_keeps_the_new_bytes`** | Office's save, a scratch file renamed to the real name, reads the bytes from the disk. |
 | `a_folder_renamed_or_deleted_takes_its_files_and_no_neighbours` | `a/` moves its files and leaves `ab/` alone. |
+| **`red_team_a_rename_that_is_refused_deletes_nothing`** | A rename the account refuses leaves the file under its old name. Sabotaged (`drive.json`): red. |
 | **`a_directory_is_a_prefix_several_files_share`** | An account stores paths, not a tree: nothing anywhere records that `Documents` exists, only that `Documents/report.pdf` does. A projection that does not invent the directory shows an account with sub-folders as an empty one. |
 | **`a_file_that_is_not_here_is_still_a_file_with_a_size`** | The whole point of a virtual drive. A placeholder with no size shows as zero bytes, and somebody concludes their file is damaged rather than absent. |
 | `a_name_that_merely_starts_the_same_is_not_inside_it` | `Photos-old` is not inside `Photos`. |
@@ -3389,12 +3435,16 @@ Six bands of time zones, said by each machine of itself: a preference, never a f
 | `a_silent_unproven_or_absent_host_is_no_different_band` | A host that says no band, or that never passed an audit, covers none; one of another band not seen lately is not waited for. |
 | `a_copy_the_choice_is_kept_by_is_not_one_to_let_go` | The only copy of a band is needed while its loss would leave fewer bands than asked; a doubled one is not. |
 
-# `itsanas-folder` — unit tests (36)
+# `itsanas-folder` — unit tests (40)
 
 ## `steady` — a file taken while it is still being written (1)
 
 | Test | What it proves |
 | --- | --- |
+| **`red_team_a_save_made_during_an_export_is_not_replaced`** | A file saved between the decision and the write is neither replaced nor deleted, and the next pass keeps both. Sabotaged (no second look, in the export or the delete): red. |
+| **`red_team_a_version_replaced_during_its_export_is_not_written`** | Bytes of a version the account no longer has are not written to the folder. Sabotaged (the hash not compared): red. |
+| **`red_team_an_edit_made_before_the_ledger_is_written_is_still_seen`** | An edit made after the content was read and before the ledger was written is taken in by the next pass. Sabotaged (another size recorded): red. |
+| `a_partial_copy_a_crash_left_is_removed_and_one_in_use_is_not` | Opening the folder removes another process's staging file and keeps this one's. |
 | **`red_team_a_file_still_being_written_is_not_taken_half_read`** | A pass that reads a file a writer is still filling (a database dumped, a large copy) took half of it: a version that never existed, sent to every machine until the next pass. The read is checked at its end against the file as it was opened (length, modification time); when it moved, the read fails before the store writes its entry, nothing is in the account, the pass says the file is still being written, and the next read takes it whole. Sabotaged (the check at the end dropped): red. |
 
 ## `decision` — what should happen to one path (15)
@@ -3444,7 +3494,7 @@ destructive if wrong.
 
 ---
 
-# `itsanas-folder` — integration tests (30)
+# `itsanas-folder` — integration tests (32)
 
 | Test | What it proves |
 | --- | --- |
@@ -3465,6 +3515,8 @@ destructive if wrong.
 | **`a_deep_pass_catches_an_edit_the_fast_path_misses`** | Documents the size-and-mtime gap and proves the deep scan closes it. |
 | **`deleting_the_last_file_in_a_tree_prunes_the_empty_directories`** | Without it, every machine slowly fills with empty directories nothing removes. |
 | **`no_staging_file_survives_a_reconcile`** | Every export would otherwise leak a temp file. |
+| **`red_team_a_delete_here_only_from_the_page_leaves_the_folder`** | "This machine only", asked from the page: the plain copy leaves at the next pass and nothing is deleted elsewhere; an edited copy is kept, and so is a file put back. Sabotaged (the ledger cleared at the delete; its hash ignored): red. |
+| `names_a_scan_leaves_out_do_not_read_as_files_gone` | Six `.partial` files in the ledger do not make an ordinary delete look like a folder emptied. |
 | `a_second_device_reproduces_the_folder_exactly` | Two machines, one folder content, byte for byte. |
 | `a_full_corpus_round_trips_through_a_folder_byte_for_byte` | A real data set, unchanged. |
 | Others | New files, edits, remote changes, remote deletes, nested directories, delete/edit races, identical concurrent edits, empty folders. |
@@ -4041,7 +4093,7 @@ The operator runs `itsanas-coordinator --suspend <username>` (`--unsuspend` lift
 
 | Test | What it proves |
 | --- | --- |
-| **`red_team_the_passphrase_alone_no_longer_recovers_an_account_with_a_verified_address`** | A coordinator mailing into a channel: the passphrase alone opens the container before an address; after `bind_email` and `confirm_email` with the mailed code it is an error; `ask_recovery_code` then `fetch_escrow_with_code` with the passphrase and the mailed code opens it, and the same code a second time does not. Sabotaged (the gate in `escrow_given` dropped): red. |
+| **`red_team_the_passphrase_alone_no_longer_recovers_an_account_with_a_verified_address`** | A coordinator mailing into a channel: the passphrase alone opens the container before an address; after `bind_email` and `confirm_email` with the mailed code it is an error; `ask_recovery_code` then the container fetched with the mailed code (`fetch_container`) opens with the passphrase, after a wrong one too, and the same code a second time does not. Sabotaged (the gate in `escrow_given` dropped): red. |
 
 # `itsanas-coord` — what a list of names costs (5)
 
@@ -4079,11 +4131,12 @@ Three messages only: the code that verifies an address, the code a recovery need
 | **`red_team_an_address_is_verified_by_its_code_only`** | After `BindEmail` the status is unverified; a wrong code, and the right code given by a device of another account, are `Refused`; the code from the owner's device verifies it; a stranger with no claim can neither bind nor read the status. |
 | **`red_team_a_verified_address_names_one_account`** | A second account binding the same address, in other letter case, once the first has verified it, is `Refused`. |
 | **`red_team_unbinding_and_deleting_let_the_address_go`** | Unbinding frees the address (`owner_of_email` is `None`) and puts the passphrase-alone recovery back; `forget_account` frees a verified address too. |
+| **`red_team_an_address_only_typed_takes_nothing_from_the_account_that_verified_it`** | Three accounts typed an address before its owner verified it; one then tries its code, unbinds, rebinds or is deleted: the index still names the owner. Sabotaged (no look at whose row it is): red. |
 | **`red_team_a_reminder_goes_only_to_a_verified_address_and_says_nothing_back`** | `RemindUsername` answers `Done` whatever the address; it mails nothing before the address is verified or for an unknown address, and after verification mails the account's name. |
 | `a_coordinator_that_sends_no_mail_binds_no_address` | A service with no outbox refuses `BindEmail` with `NO_MAIL`, and the status stays `None`. |
 | **`red_team_a_code_held_back_does_not_replace_the_one_already_mailed`** | A second `BindEmail` within the minute is `Refused` and mails nothing, and the code already in the inbox still verifies the address. |
 
-# `itsanas-coord` — claims, directory, accounting (68)
+# `itsanas-coord` — claims, directory, accounting (70)
 
 Catalogued by property rather than test by test: the crate is a library with no
 server yet, and what matters is which rule each group of tests pins down.
@@ -4108,6 +4161,7 @@ It could, and "replaying an old enrolment" was the only case tested.
 
 | Test | What it proves |
 | --- | --- |
+| **`red_team_an_unreadable_address_row_goes_with_its_account`** | An address row that no longer decodes is removed with its account, and another account's stays. |
 | **`red_team_a_machine_holding_the_master_key_cannot_bring_a_withdrawn_device_back`** | A claim dated after a withdrawal, signed with the master secret every keystore holds, is refused out loud and the device stays out of the live set. |
 | **`red_team_a_withdrawal_signed_on_a_slow_clock_still_withdraws`** | A withdrawal wins over a live claim whatever the two signing clocks say. |
 | **`a_later_enrolment_does_not_supersede_a_withdrawal`** | The same rule at `supersedes`, so the directory's refusal is not the only thing keeping a withdrawn device out. |

@@ -63,6 +63,16 @@ enum Deletions {
     ApplyWhateverTheCount,
 }
 
+/// How one pass goes, the same for every file of it.
+struct Pass {
+    /// Hash every file, whatever the ledger says of its size and date.
+    deep: bool,
+    /// Write no deletion: there are too many to do without somebody looking.
+    hold_deletions: bool,
+    /// What this machine does with a file deleted from disk.
+    rules: deletion::Rules,
+}
+
 /// A directory kept in step with a store.
 #[derive(Debug)]
 pub struct Folder {
@@ -74,8 +84,9 @@ impl Folder {
     pub fn open(root: impl AsRef<Path>) -> Result<Self> {
         let root = root.as_ref().to_owned();
         std::fs::create_dir_all(&root).map_err(|error| FolderError::io(root.clone(), error))?;
-        std::fs::create_dir_all(root.join(STAGING_DIR))
-            .map_err(|error| FolderError::io(root.clone(), error))?;
+        let staging = root.join(STAGING_DIR);
+        std::fs::create_dir_all(&staging).map_err(|error| FolderError::io(root.clone(), error))?;
+        Self::sweep_staging(&staging);
         Ok(Self { root })
     }
 
@@ -155,6 +166,11 @@ impl Folder {
         let trashed = trash::list(store.root());
         let freed = freed::list(store.root());
         let shared = deletion::shared_known_here(store)?;
+        let how = Pass {
+            deep,
+            hold_deletions: hold.is_some(),
+            rules: deletion::rules_known_here(store)?,
+        };
         let mut contents = Contents::default();
         for path in paths {
             // In the account's trash, from this machine or another: no plain
@@ -187,22 +203,16 @@ impl Folder {
             // other machines, and no ledger entry, so it never reads as a delete.
             // Back on disk, by hand or by `keep_here`, it is a file here again.
             if freed.contains(&path) {
-                if !on_disk.contains_key(&path) {
-                    continue;
-                }
-                if let Err(error) = freed::take_out(store.root(), &path) {
-                    report.failed.push((path, error.to_string()));
-                    continue;
+                match self.freed_here(store, &path, deep) {
+                    Ok(true) => continue,
+                    Ok(false) => {}
+                    Err(error) => {
+                        report.failed.push((path, error.to_string()));
+                        continue;
+                    }
                 }
             }
-            if let Err(error) = self.reconcile_one(
-                store,
-                &path,
-                deep,
-                hold.is_some(),
-                &mut report,
-                &mut contents,
-            ) {
+            if let Err(error) = self.reconcile_one(store, &path, &how, &mut report, &mut contents) {
                 // One unreadable file must not stop the rest of the folder.
                 report.failed.push((path, error.to_string()));
             }
@@ -250,13 +260,14 @@ impl Folder {
         &self,
         store: &Store,
         path: &str,
-        deep: bool,
-        hold_deletions: bool,
+        how: &Pass,
         report: &mut ReconcileReport,
         contents: &mut Contents,
     ) -> Result<()> {
         let ledger = store.local_state(path)?;
-        let entry = store.stat(path).ok().flatten();
+        // An error is not an absence: read as one, a disk failing under the
+        // index had the plain copy deleted too.
+        let entry = store.stat(path)?;
         let real = scan::to_filesystem(&self.root, path)?;
         // Said from its size: reading it all to be refused took minutes of
         // disk on every pass.
@@ -264,7 +275,8 @@ impl Folder {
             return Err(itsanas_store::StoreError::FileTooLarge(path.to_owned()).into());
         }
 
-        let disk_hash = Self::hash_on_disk(&real, ledger.as_ref(), deep)?;
+        let disk = Self::hash_on_disk(&real, ledger.as_ref(), how.deep)?;
+        let (seen, disk_hash) = disk.unzip();
         let store_hash = entry.as_ref().map(|entry| entry.content_hash);
         let ledger_hash = ledger.as_ref().map(|state| state.content_hash);
 
@@ -272,8 +284,8 @@ impl Folder {
             Decision::Nothing => {}
 
             Decision::RecordOnly => {
-                match disk_hash {
-                    Some(hash) => Self::record(store, path, &real, hash)?,
+                match disk {
+                    Some((seen, hash)) => Self::record(store, path, seen, hash)?,
                     None => store.clear_local_state(path)?,
                 }
                 report.recorded += 1;
@@ -295,7 +307,7 @@ impl Folder {
                 // the file, so the next pass sees the same disappearance and
                 // asks the same question. Writing the deletion is the one step
                 // that cannot be taken back, because it replicates.
-                if hold_deletions {
+                if how.hold_deletions {
                     return Ok(());
                 }
                 // The account's own files (its rules, its trash) are nobody's
@@ -305,7 +317,7 @@ impl Folder {
                     store.clear_local_state(path)?;
                     return Ok(());
                 }
-                Self::trash_or_remove(store, path, &real)?;
+                Self::trash_or_remove(store, path, &real, &how.rules)?;
                 store.clear_local_state(path)?;
                 report.removed_from_store.push(path.to_owned());
                 if let Some(hash) = ledger_hash {
@@ -314,15 +326,22 @@ impl Folder {
             }
 
             Decision::Export => {
-                self.export(store, path, &real)?;
-                report.exported.push(path.to_owned());
-                if let Some(hash) = store_hash {
-                    contents.came_elsewhere.push((path.to_owned(), hash));
+                let Some(wanted) = store_hash else {
+                    return Ok(());
+                };
+                if !self.export(store, path, &real, wanted, seen)? {
+                    report.still_writing.push(path.to_owned());
+                    return Ok(());
                 }
+                report.exported.push(path.to_owned());
+                contents.came_elsewhere.push((path.to_owned(), wanted));
             }
 
             Decision::DeleteFromDisk => {
-                self.delete_from_disk(&real)?;
+                if !self.delete_from_disk(&real, seen)? {
+                    report.still_writing.push(path.to_owned());
+                    return Ok(());
+                }
                 store.clear_local_state(path)?;
                 // A delete leaves a trace in the store; a file let go of
                 // ([`Store::release`]) leaves none, and is nobody's delete.
@@ -337,8 +356,14 @@ impl Folder {
             }
 
             Decision::KeepBoth => {
-                let sibling = self.keep_both(store, path, &real, disk_hash)?;
+                let Some(wanted) = store_hash else {
+                    return Ok(());
+                };
+                let (sibling, took) = self.keep_both(store, path, &real, disk, wanted)?;
                 report.kept_both.push((path.to_owned(), sibling));
+                if !took {
+                    report.still_writing.push(path.to_owned());
+                }
             }
         }
 

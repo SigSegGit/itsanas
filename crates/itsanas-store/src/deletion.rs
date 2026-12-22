@@ -36,6 +36,9 @@ use crate::{FileEntry, Store, error::StoreError, oplog::Operation, trash, vault:
 /// The top folder of the account that holds the rules and the shared trash.
 pub const RESERVED: &str = ".itsanas";
 
+/// What the path of every one of them starts with.
+const RESERVED_UNDER: &str = ".itsanas/";
+
 const ACCOUNT: &str = ".itsanas/account/";
 const MACHINES: &str = ".itsanas/machines/";
 const SHARED: &str = ".itsanas/trash/";
@@ -50,7 +53,7 @@ const NOTED: &str = "trash-shared";
 /// Whether `path` is one of the account's own files, never a person's.
 #[must_use]
 pub fn is_reserved(path: &str) -> bool {
-    path == RESERVED || path.starts_with(".itsanas/")
+    path == RESERVED || path.starts_with(RESERVED_UNDER)
 }
 
 /// What a delete made on a machine does to the rest of the account.
@@ -433,14 +436,18 @@ fn trash_version(
     Ok(())
 }
 
-fn take_markers(store: &Store, vault: &Vault, path: &str) -> crate::Result<bool> {
-    let mut any = false;
-    for (marker, trashed) in markers(store, vault)? {
-        if trashed.path == path {
-            any |= crate::remove_known(store, vault, &marker)?;
-        }
-    }
-    Ok(any)
+/// Take `paths` out of the account's trash, nothing sealed: the caller flushes.
+pub(crate) fn take_markers(
+    store: &Store,
+    vault: &Vault,
+    paths: &BTreeSet<&str>,
+) -> crate::Result<bool> {
+    let markers = markers(store, vault)?;
+    let going = markers
+        .iter()
+        .filter(|(_, trashed)| paths.contains(trashed.path.as_str()))
+        .map(|(marker, _)| marker.as_str());
+    Ok(crate::remove_known_many(store, vault, going)? > 0)
 }
 
 /// Take `path` out of the account's trash: it shows again on every machine.
@@ -450,7 +457,7 @@ fn take_markers(store: &Store, vault: &Vault, path: &str) -> crate::Result<bool>
 ///
 /// When the store cannot be written.
 pub fn restore_shared(store: &Store, vault: &Vault, path: &str) -> crate::Result<bool> {
-    let removed = take_markers(store, vault, path)?;
+    let removed = take_markers(store, vault, &BTreeSet::from([path]))?;
     if removed {
         store.flush_segment()?;
     }
@@ -547,12 +554,7 @@ pub fn purge(store: &Store, vault: &Vault, path: &str) -> crate::Result<bool> {
 pub fn purge_many(store: &Store, vault: &Vault, paths: &[String]) -> crate::Result<usize> {
     let named: BTreeSet<&str> = paths.iter().map(String::as_str).collect();
     let removed = crate::remove_known_many(store, vault, named.iter().copied())?;
-    let markers = markers(store, vault)?;
-    let going = markers
-        .iter()
-        .filter(|(_, trashed)| named.contains(trashed.path.as_str()))
-        .map(|(marker, _)| marker.as_str());
-    crate::remove_known_many(store, vault, going)?;
+    take_markers(store, vault, &named)?;
     Ok(removed)
 }
 
@@ -592,7 +594,7 @@ fn write_noted(dir: &std::path::Path, shared: &BTreeMap<String, u64>) -> std::io
     if std::fs::read(dir.join(NOTED)).is_ok_and(|kept| kept == text.as_bytes()) {
         return Ok(());
     }
-    trash::write_all(dir, NOTED, &text)
+    crate::whole::replace(dir, NOTED, &text)
 }
 
 /// The account's trash as last noted, `path` -> due.
@@ -649,18 +651,15 @@ fn save_protected(
     kept: &BTreeMap<String, (u64, FileEntry)>,
 ) -> std::io::Result<()> {
     let bytes = postcard::to_allocvec(kept).map_err(std::io::Error::other)?;
-    trash::write_all(dir, PROTECTED, bytes)
+    crate::whole::replace(dir, PROTECTED, bytes)
 }
 
 /// The account's own files this machine has in its index. A synced folder and
 /// the sync engine have no vault: on a computer, which takes in the account,
-/// the index holds every one of them.
+/// the index holds every one of them. Asked for each delete applied, so it
+/// reads those paths alone and not the index.
 fn known_here(store: &Store) -> crate::Result<Vec<String>> {
-    Ok(store
-        .list()?
-        .into_iter()
-        .filter(|path| is_reserved(path))
-        .collect())
+    store.paths_under(RESERVED_UNDER)
 }
 
 /// [`rules_here`], from the index alone.

@@ -168,3 +168,42 @@ fn red_team_a_chain_the_listing_leaves_out_marks_it_incomplete_and_is_named() {
         "the listing did not name the device whose chain it left out"
     );
 }
+
+/// The listing of a machine that keeps only the list follows a sibling past
+/// the 256th segment of its log: it stopped there for good, on the oldest 256,
+/// and never showed that machine's newer files, deletes or rules.
+///
+/// Sabotage: stop `Vault::each_segment` at 256.
+#[test]
+fn red_team_the_newest_files_of_a_long_log_are_listed() {
+    let master = MasterSecret::generate().expect("master secret");
+    let here = tempfile::tempdir().expect("temp dir");
+    let store = store_for(&master, here.path());
+    let vault = itsanas_store::Vault::open(here.path().join("vault")).expect("vault");
+    let elsewhere = tempfile::tempdir().expect("temp dir");
+    let sibling = store_for(&master, elsewhere.path());
+    for edit in 0..300 {
+        let path = format!("{edit:03}.txt");
+        sibling.write_file(&path, b"x").expect("write");
+        sibling.flush_segment().expect("flush");
+    }
+    sibling.write_file("000.txt", b"edited").expect("write");
+    sibling.flush_segment().expect("flush");
+    for envelope in sibling.segments().expect("segments") {
+        vault.put_segment(&envelope).expect("kept");
+    }
+
+    let listing = itsanas_store::catalogue(&store, &vault).expect("catalogue");
+    assert_eq!(listing.files.len(), 300);
+    assert!(listing.complete, "a whole log read reads as cut short");
+    let versions = itsanas_store::versions(&store, &vault, "000.txt").expect("versions");
+    assert_eq!(
+        versions.len(),
+        2,
+        "the last edit of a long log is no version"
+    );
+
+    // Its own chain is read whole too.
+    let own = itsanas_store::catalogue(&sibling, &vault).expect("catalogue");
+    assert!(own.complete, "a long log of one's own reads as cut short");
+}

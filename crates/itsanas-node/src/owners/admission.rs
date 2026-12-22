@@ -7,7 +7,7 @@ use std::time::Instant;
 use itsanas_coord::accounting::Split;
 use itsanas_crypto::{DeviceId, UserId};
 use itsanas_net::{DAILY_SHARE, Room};
-use itsanas_store::{Store, Vault};
+use itsanas_store::{Store, Vault, now_unix};
 
 use super::{
     ACCOUNT_FULL, APP_DAILY_SENDS, Account, CONTRADICTED, ClaimBook, DAILY_FLOOR, DAILY_SENDS,
@@ -310,14 +310,6 @@ fn refused_lately(store: &Store, device: &DeviceId, now: u64) -> Result<bool, St
 /// words, which a sender read as "what you sent is wrong".
 fn storage_failing() -> String {
     itsanas_net::HOST_STORAGE_FAILING.to_owned()
-}
-
-/// The host's clock, as the push path stamps refusals with it. Zero on a
-/// clock before 1970, which makes every refusal recent -- the cautious side.
-fn now_unix() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |since| since.as_secs())
 }
 
 #[cfg(test)]

@@ -431,7 +431,8 @@ strips them, so `evil.txt ` and `evil.txt` would be one file on one machine and
 two on another) and Windows reserved device names; `crates/itsanas-folder/src/scan.rs`
 ignores `.DS_Store`, `Thumbs.db`, `desktop.ini`, `ehthumbs.db`, the `~$` and
 `.~lock.` prefixes Office and LibreOffice leave behind, and the `.tmp`,
-`.crdownload` and `.part` suffixes of a download in flight. That is the same
+`.crdownload`, `.part` and `.partial` suffixes of a download in flight, in any
+case, and the virtual drive follows the same rule. That is the same
 list Syncthing and Drive arrived at, and it is already here.
 
 **Run on the laptop against NTFS on 2026-09-16, which refuted two of three

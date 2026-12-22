@@ -135,7 +135,7 @@ fn keep(home: &Path, rows: &[Heard]) {
         })
         .collect();
     // Best effort: what is lost is asked again at the next round.
-    let _ = std::fs::write(home.join(HEARD), text);
+    let _ = crate::files::replace_quick(&home.join(HEARD), text);
 }
 
 impl Node {
@@ -236,7 +236,7 @@ impl Node {
             .collect();
         let path = self.home.join(FROM);
         if std::fs::read_to_string(&path).unwrap_or_default() != from {
-            std::fs::write(&path, from).map_err(|source| crate::NodeError::Io { path, source })?;
+            crate::files::replace_quick(&path, from)?;
         }
         let mut rows = heard(&self.home);
         rows.retain(|row| rooms.taking().any(|from| from.account == row.account));

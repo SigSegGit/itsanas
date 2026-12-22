@@ -9,7 +9,6 @@ use itsanas_sync::{ChunkSource, SyncReport};
 
 use crate::{
     error::{NetError, Result},
-    protocol::MAX_SEGMENTS_PER_REQUEST,
     transport::PeerClient,
 };
 
@@ -114,12 +113,8 @@ pub fn fetch_only_noting(
         if device == mine {
             continue;
         }
-        segments.extend(vault.segments_for(
-            owner,
-            device,
-            None,
-            usize::from(MAX_SEGMENTS_PER_REQUEST),
-        )?);
+        // Whole: the file asked for may be named anywhere in it.
+        segments.extend(vault.segments_for(owner, device, None, usize::MAX)?);
     }
 
     // And this device's own chain, which the ordinary pull skips because the

@@ -7,10 +7,7 @@ use std::path::{Path, PathBuf};
 use itsanas_store::{FolderCopy, Presence, WriteBudget};
 
 use super::Node;
-use crate::{
-    config::Config,
-    error::{NodeError, Result},
-};
+use crate::{config::Config, error::Result};
 
 /// A `keep` the pledge does not earn, from [`Node::check_split`].
 ///
@@ -67,7 +64,7 @@ impl Node {
     /// keeping more than the pledge earns.
     ///
     /// The one rule every setter asks before it saves -- `keep`, `pledge`,
-    /// `space --apply` and the phone's `setKeep` and `setPledge`. Until
+    /// `space --apply` and the Settings page. Until
     /// 2026-09-30 only `keep` and `space` asked, so `keep 70G` then
     /// `pledge 1G` left a node keeping far more than it earned, and nobody
     /// found out until a coordinator refused it. `None` keeps everything,
@@ -155,7 +152,7 @@ impl Node {
     /// Best effort, and written only when it changed: this runs every round.
     fn note_room(&self, room: u64) {
         if Self::account_room(&self.home) != Some(room) {
-            let _ = std::fs::write(self.home.join(ACCOUNT_ROOM), format!("{room}\n"));
+            let _ = crate::files::replace_quick(&self.home.join(ACCOUNT_ROOM), format!("{room}\n"));
         }
     }
 
@@ -171,11 +168,7 @@ impl Node {
     /// refuses a key it does not know, so a line added there would stop an
     /// older binary opening this node at all.
     pub fn remember_others_pledged(&self, bytes: u64) -> Result<()> {
-        let path = Self::others_pledged_path(&self.home);
-        std::fs::write(&path, format!("{bytes}\n")).map_err(|error| NodeError::Io {
-            path: path.clone(),
-            source: error,
-        })
+        crate::files::replace(&Self::others_pledged_path(&self.home), format!("{bytes}\n"))
     }
 
     /// Bound this node's writes by what the account's pledges earn, counting
@@ -184,9 +177,8 @@ impl Node {
     /// Opening a node already bounds writes, counting only what is here: that
     /// needs no walk and cannot be forgotten by a new caller. This adds what
     /// only the vault knows, at the cost of walking it, so the callers that
-    /// are about to write call it and nobody else pays. A walk that stopped at
-    /// [`MAX_SEGMENTS_WALKED`](itsanas_store::catalogue::MAX_SEGMENTS_WALKED)
-    /// counts less than the account holds, which errs towards accepting.
+    /// are about to write call it and nobody else pays. A listing that is not
+    /// complete counts less than the account holds, which errs towards accepting.
     pub fn bound_writes(&self) -> Result<()> {
         let listing = itsanas_store::catalogue(&self.store, &self.vault)?;
         let elsewhere = listing
@@ -208,9 +200,7 @@ impl Node {
             &self.store.device_id().to_hex(),
             self.config.offered_bytes(),
             held,
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0, |d| d.as_secs()),
+            itsanas_store::now_unix(),
         );
         let account_pledged = Self::account_pledge(&self.home, &self.config);
         let allowed = Self::account_allowed(&self.home, &self.config);
@@ -313,28 +303,40 @@ impl Node {
             .ok()
             .filter(|free| *free > 0)
             .map(|free| free.saturating_add(reserved));
-        self.disk_refusal_given(free, bytes, held)
-    }
-
-    /// [`Self::disk_refusal`] with what is free given, not read: the phone's
-    /// setters pass what they read themselves, and a test what it pretends.
-    #[must_use]
-    pub fn disk_refusal_given(
-        &self,
-        free: Option<u64>,
-        bytes: u64,
-        held: u64,
-    ) -> Option<crate::pledges::DiskRefusal> {
         let shared = crate::pledges::shared_dir();
         let (others, stale) = crate::pledges::others(
             &self.home,
             shared.as_deref(),
             &self.store.device_id().to_hex(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0, |d| d.as_secs()),
+            itsanas_store::now_unix(),
         );
         crate::pledges::disk_refusal(bytes, free, held, others, stale)
+    }
+
+    /// What the disk under this node can take of a `pledge` and a `keep`
+    /// together, when it cannot take both ([`crate::pledges::overcommitted`]).
+    /// A vault on a disk of its own leaves the home's to `keep`.
+    ///
+    /// # Errors
+    ///
+    /// If what is held here cannot be read.
+    pub fn overcommitted(&self, pledge: u64, keep: Option<u64>) -> Result<Option<u64>> {
+        let vault = self.vault_dir();
+        let shared = same_volume(&self.home, &vault).unwrap_or(true);
+        // The reserve file holds this node's own pledge: free to it.
+        let (pledge, held, reserved) = if shared {
+            let reserved = crate::pledges::reserved(&vault);
+            (pledge, self.held_for_others()?, reserved)
+        } else {
+            (0, 0, 0)
+        };
+        let free = fs4::available_space(&self.home)
+            .ok()
+            .filter(|free| *free > 0)
+            .map(|free| free.saturating_add(reserved));
+        let own = self.store.local_bytes()?;
+        Ok(crate::pledges::overcommitted(pledge, keep, free, own, held)
+            .map(|_| free.unwrap_or(0).saturating_add(own).saturating_add(held)))
     }
 }
 

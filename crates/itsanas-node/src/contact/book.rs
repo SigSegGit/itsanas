@@ -8,7 +8,7 @@ use itsanas_crypto::UserId;
 use serde::{Deserialize, Serialize};
 
 use super::Contact;
-use crate::{NodeError, Result};
+use crate::Result;
 
 /// The address book's version. A file of another version is read as empty,
 /// except version 1, which is version 2 with no claims and is read as such:
@@ -213,18 +213,7 @@ impl Contact {
             signs: self.signs,
             entries,
         })?;
-        let temporary = path.with_extension("tmp");
-        let io = |error| NodeError::Io {
-            path: path.to_owned(),
-            source: error,
-        };
-        // Synced before the rename: without it a crash can leave the new name
-        // pointing at data that never reached the disk.
-        let mut file = std::fs::File::create(&temporary).map_err(io)?;
-        std::io::Write::write_all(&mut file, &bytes).map_err(io)?;
-        file.sync_all().map_err(io)?;
-        drop(file);
-        std::fs::rename(&temporary, path).map_err(io)?;
+        crate::files::replace(path, bytes)?;
         self.changed = false;
         Ok(true)
     }

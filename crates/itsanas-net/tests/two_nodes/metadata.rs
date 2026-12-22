@@ -249,7 +249,12 @@ fn a_round_that_deferred_nothing_does_not_replay_the_chain_next_time() {
     laptop.store.flush_segment().expect("flush");
 
     assert!(
-        !phone.store.has_unapplied(&phone.vault).expect("check"),
+        phone
+            .store
+            .unapplied(&phone.vault)
+            .expect("check")
+            .segments
+            .is_empty(),
         "an empty vault cannot have outstanding work"
     );
 
@@ -267,7 +272,12 @@ fn a_round_that_deferred_nothing_does_not_replay_the_chain_next_time() {
     });
 
     assert!(
-        phone.store.has_unapplied(&phone.vault).expect("check"),
+        !phone
+            .store
+            .unapplied(&phone.vault)
+            .expect("check")
+            .segments
+            .is_empty(),
         "segments were taken and never applied, which is the definition of outstanding"
     );
 
@@ -286,7 +296,12 @@ fn a_round_that_deferred_nothing_does_not_replay_the_chain_next_time() {
     });
 
     assert!(
-        !phone.store.has_unapplied(&phone.vault).expect("check"),
+        phone
+            .store
+            .unapplied(&phone.vault)
+            .expect("check")
+            .segments
+            .is_empty(),
         "everything applied, so nothing is outstanding and the next round should not replay"
     );
     assert!(phone.store.read_file("doc.txt").expect("read").is_some());
@@ -335,7 +350,12 @@ fn red_team_a_file_refused_for_room_is_fetched_once_room_is_made() {
     );
     assert!(phone.store.read_file("big.bin").expect("read").is_none());
     assert!(
-        phone.store.has_unapplied(&phone.vault).expect("check"),
+        !phone
+            .store
+            .unapplied(&phone.vault)
+            .expect("check")
+            .segments
+            .is_empty(),
         "the round that deferred a file marked its chain applied"
     );
 

@@ -144,6 +144,8 @@ pub(super) struct Local {
     pub(super) written: AtomicBool,
     /// Something was changed from outside the loop ([`super::note_asked`]).
     pub(super) asked: AtomicBool,
+    /// A round is wanted at once ([`super::note_round`]).
+    pub(super) round_asked: AtomicBool,
 }
 
 impl Local {
@@ -179,6 +181,7 @@ pub(super) fn local(node: &Node) -> &'static Local {
             strained: AtomicBool::new(false),
             written: AtomicBool::new(false),
             asked: AtomicBool::new(false),
+            round_asked: AtomicBool::new(false),
         }))
     })
 }

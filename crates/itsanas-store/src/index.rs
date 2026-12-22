@@ -128,10 +128,14 @@ const ROSTER: TableDefinition<'_, &[u8], u8> = TableDefinition::new("account_ros
 /// answers "is there anything here I have not managed to apply yet" in two
 /// lookups, instead of walking and decoding an entire chain to find out.
 ///
-/// Only written when a round completes with **zero** deferrals, so a device
+/// Only written when a replay finishes with **zero** deferrals, so a device
 /// whose chunks were unreachable stays marked as outstanding and gets replayed
-/// on the next round that can move content.
-const APPLIED: TableDefinition<'_, &[u8], &[u8]> = TableDefinition::new("applied_heads");
+/// on the next round that can move content. Emptied when a file is let go of.
+///
+/// `applied_heads`, its name before, is not read: it was moved past segments
+/// after a chain's 256th that nobody had read, so an updated machine replays
+/// every chain once.
+const APPLIED: TableDefinition<'_, &[u8], &[u8]> = TableDefinition::new("applied_to");
 
 /// device id -> the longest chain length that device signed in a presence
 /// this node read (`Presence::head`): what its log is known to hold at
@@ -301,12 +305,11 @@ const META_CHAIN_LENGTH: &str = "chain_length";
 /// The ids of the segments sealed again, end to end.
 const META_SEALED_AGAIN: &str = "sealed_again";
 
-/// Seconds since the Unix epoch.
+/// Seconds since the Unix epoch, by this machine's clock.
 ///
 /// A clock before 1970 is a misconfigured machine, not an attack; treating it
 /// as zero keeps garbage collection conservative (nothing looks old enough to
-/// collect) rather than destructive.
-/// Seconds since the epoch, by this machine's clock.
+/// collect) rather than destructive, and a host's refusals recent.
 ///
 /// Exported because callers that must decide "is this record still standing in
 /// for a live copy" need the same clock the records were written with, and

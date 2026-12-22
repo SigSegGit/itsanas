@@ -50,6 +50,8 @@ pub(crate) fn start_daemon(home: &Path, args: &crate::cli::DaemonArgs) -> Result
     if presence.is_some() {
         // Asked of a daemon that is gone: not this one's to obey.
         let _ = std::fs::remove_file(home.join(crate::lifecycle::LIFECYCLE));
+        // No other daemon writes here: what one cut short left can go.
+        itsanas_store::whole::sweep(home);
     }
     run_until_stopped(home, args, interval, &passphrase)
 }

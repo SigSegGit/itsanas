@@ -33,6 +33,7 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 
 # The words of the two dialogs, the same on every platform.
@@ -416,12 +417,16 @@ class Tray:
         self.last_said_at = 0
         self.usage = ""
         self.polls = 0
+        # Whether the commands are being read, and whether to read them again after.
+        self.reading = self.again = False
+        self.menu = self.shown = None
         self.icons = write_icons()
         self.indicator = None
         self.status_icon = None
         self.make_icon()
+        self.draw("", "")
         self.update()
-        glib.timeout_add_seconds(30, self.update)
+        glib.timeout_add_seconds(30, self.tick)
 
     def make_icon(self):
         appindicator = load_appindicator()
@@ -454,19 +459,47 @@ class Tray:
             return None
         return done.stdout if done.returncode == 0 else None
 
-    def build(self, opening=False):
-        brief = (self.run(["status", "--brief"]) or "").strip()
-        interval = (self.run(["interval"]) or "").strip()
+    def tick(self):
+        if not self.reading:
+            self.update()
+        return True
+
+    def update(self, opening=False):
+        """Read what the commands say off this thread, then draw it: on a busy
+        machine each may take its 20 seconds, and the icon and its menu stood
+        still for all of them."""
+        if self.reading:
+            self.again = True
+            return
+        self.reading = True
         # The space figures change once a round: read every tenth poll, and
         # when the menu opens, rather than a second process every 30 s.
-        if opening or self.polls % 10 == 0:
-            self.usage = self.run(["space", "--brief"]) or ""
+        usage = opening or self.polls % 10 == 0
         self.polls += 1
-        state, age = split_brief(brief)
-        gtk_menu = self.gtk.Menu()
-        self.fill(gtk_menu, menu(brief, interval, self.label, self.usage))
-        gtk_menu.show_all()
-        return state, age, gtk_menu, brief
+        threading.Thread(target=self.read, args=(usage,), daemon=True).start()
+
+    def read(self, usage):
+        """On a thread of its own: it touches nothing of the toolkit."""
+        brief = interval = ""
+        space = None
+        try:
+            brief = (self.run(["status", "--brief"]) or "").strip()
+            interval = (self.run(["interval"]) or "").strip()
+            if usage:
+                space = self.run(["space", "--brief"]) or ""
+        finally:
+            self.glib.idle_add(self.done, brief, interval, space)
+
+    def done(self, brief, interval, space):
+        """Back on the interface's thread."""
+        self.reading = False
+        if space is not None:
+            self.usage = space
+        self.draw(brief, interval)
+        if self.again:
+            self.again = False
+            self.update()
+        return False
 
     def fill(self, gtk_menu, items):
         for item in items:
@@ -491,8 +524,11 @@ class Tray:
                 shown.connect("activate", lambda _widget, chosen=item: self.choose(chosen))
                 gtk_menu.append(shown)
 
-    def update(self, opening=False):
-        state, age, gtk_menu, brief = self.build(opening)
+    def draw(self, brief, interval):
+        state, age = split_brief(brief)
+        gtk_menu = self.gtk.Menu()
+        self.fill(gtk_menu, menu(brief, interval, self.label, self.usage))
+        gtk_menu.show_all()
         self.menu = gtk_menu
         icon = self.icons[colour(state, brief)]
         tip = "\n".join(["%s: %s%s" % (self.label, state_words(brief), format_age(age))] + usage_lines(self.usage))
@@ -509,11 +545,13 @@ class Tray:
         else:
             self.status_icon.set_from_file(icon)
             self.status_icon.set_tooltip_text(tip)
-        return True
 
     def popup(self, _icon, button, when):
+        # What was last read, at once; what is read now is for the next one.
+        # Held: a menu drawn meanwhile replaces it, and must not take it away.
+        self.shown = self.menu
+        self.shown.popup(None, None, None, None, button, when)
         self.update(opening=True)
-        self.menu.popup(None, None, None, None, button, when)
 
     def ask(self, question):
         dialog = self.gtk.MessageDialog(

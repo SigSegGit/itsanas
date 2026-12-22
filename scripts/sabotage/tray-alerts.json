@@ -35,6 +35,11 @@
       "live": "    if ($SaidAgo -ge $remindAfter) { $Before = '' }",
       "dead": "    if ($false) { $Before = '' }"
     },
+    "py: the menu waits for the commands": {
+      "file": "scripts/itsanas-tray.py",
+      "live": "        threading.Thread(target=self.read, args=(usage,), daemon=True).start()",
+      "dead": "        self.read(usage)"
+    },
     "py: the advice in the menu": {
       "file": "scripts/itsanas-tray.py",
       "live": "        items.append(entry(\"status\", SHORT_ADVICE))",

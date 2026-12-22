@@ -8,7 +8,10 @@ import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.InputStream
+import java.io.OutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -34,6 +37,9 @@ object Updater {
         "https://github.com/SigSegGit/itsanas/releases/latest/download",
         "https://itsanas.ngas.fr/releases/latest/download",
     )
+
+    /** The longest manifest read, the desktop's own bound (update.rs, `MANIFEST_MAX`). */
+    private const val MANIFEST_MAX = 64L * 1024
 
     /** How many checks the person asked for have finished: what a test can see of a toast. */
     @Volatile
@@ -61,8 +67,8 @@ object Updater {
             val manifest: String
             val signature: String
             try {
-                manifest = fetch("$source/manifest.txt").decodeToString()
-                signature = fetch("$source/manifest.txt.sig").decodeToString()
+                manifest = text("$source/manifest.txt")
+                signature = text("$source/manifest.txt.sig")
             } catch (e: java.io.IOException) {
                 failure = e
                 continue
@@ -116,7 +122,7 @@ object Updater {
             val order = listOf(offer.source) + SOURCES.filter { it != offer.source }
             val checked = order.any { source ->
                 try {
-                    file.writeBytes(fetch("$source/${offer.name}"))
+                    file.outputStream().use { fetch("$source/${offer.name}", offer.size, it) }
                     // Throws unless this is byte for byte the APK the signature names.
                     Native.checkApk(offer.manifest, offer.signature, file.path)
                     true
@@ -138,7 +144,12 @@ object Updater {
         return true
     }
 
-    private fun fetch(url: String): ByteArray {
+    /** A manifest or its signature. */
+    private fun text(url: String): String =
+        ByteArrayOutputStream().also { fetch(url, MANIFEST_MAX, it) }.toByteArray().decodeToString()
+
+    /** What [url] answers, written to [out] as it comes: never past [most] bytes. */
+    private fun fetch(url: String, most: Long, out: OutputStream) {
         val connection = URL(url).openConnection() as HttpURLConnection
         connection.instanceFollowRedirects = true
         connection.connectTimeout = 15_000
@@ -148,9 +159,25 @@ object Updater {
             if (code !in 200..299) {
                 throw java.io.IOException("$url answered $code")
             }
-            return connection.inputStream.use { it.readBytes() }
+            connection.inputStream.use { copyAtMost(it, out, most) }
         } finally {
             connection.disconnect()
+        }
+    }
+
+    /**
+     * Neither source is trusted, and nothing is checked before it is read: an
+     * answer with no end filled the memory and took the application down.
+     */
+    internal fun copyAtMost(input: InputStream, out: OutputStream, most: Long) {
+        val buffer = ByteArray(64 * 1024)
+        var left = most
+        while (true) {
+            val read = input.read(buffer)
+            if (read < 0) return
+            left -= read
+            if (left < 0) throw java.io.IOException("the answer is longer than a release's $most bytes")
+            out.write(buffer, 0, read)
         }
     }
 }

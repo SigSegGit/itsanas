@@ -45,7 +45,7 @@ use super::secrets::{Secret, powershell};
 use std::fmt::Write as _;
 
 use super::wait_until;
-use crate::error::{CliError, Result};
+use crate::error::{CliError, Result, io_at};
 
 /// The Windows tray, copied beside `itsanas.exe` as `provision.ps1` does.
 const TRAY_PS1: &str = include_str!("../../../../scripts/itsanas-tray.ps1");
@@ -261,13 +261,6 @@ impl Paths {
     }
 }
 
-fn io(path: &Path) -> impl FnOnce(std::io::Error) -> CliError + '_ {
-    move |source| CliError::Io {
-        path: path.to_owned(),
-        source,
-    }
-}
-
 // ---------------------------------------------------------------------------
 // Running the platform's tools
 // ---------------------------------------------------------------------------
@@ -325,7 +318,7 @@ fn failed(what: &str) -> impl FnOnce(String) -> CliError + '_ {
 /// running keeps its old file, and nothing ever runs half a copy.
 fn install_program(bin_dir: &Path, name: &str) -> Result<PathBuf> {
     let target = bin_dir.join(name);
-    let current = std::env::current_exe().map_err(io(Path::new("<this program>")))?;
+    let current = std::env::current_exe().map_err(io_at(Path::new("<this program>")))?;
     let same = match (current.canonicalize(), target.canonicalize()) {
         (Ok(a), Ok(b)) => a == b,
         _ => false,
@@ -333,10 +326,10 @@ fn install_program(bin_dir: &Path, name: &str) -> Result<PathBuf> {
     if same {
         return Ok(target);
     }
-    std::fs::create_dir_all(bin_dir).map_err(io(bin_dir))?;
+    std::fs::create_dir_all(bin_dir).map_err(io_at(bin_dir))?;
     let pending = bin_dir.join(format!(".{name}.new"));
-    std::fs::copy(&current, &pending).map_err(io(&pending))?;
-    std::fs::rename(&pending, &target).map_err(io(&target))?;
+    std::fs::copy(&current, &pending).map_err(io_at(&pending))?;
+    std::fs::rename(&pending, &target).map_err(io_at(&target))?;
     Ok(target)
 }
 
@@ -357,9 +350,9 @@ fn hold_stopped(flag: &Path, stopped: bool) -> std::io::Result<()> {
 
 fn write_file(path: &Path, text: &str) -> Result<()> {
     if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir).map_err(io(dir))?;
+        std::fs::create_dir_all(dir).map_err(io_at(dir))?;
     }
-    std::fs::write(path, text).map_err(io(path))
+    std::fs::write(path, text).map_err(io_at(path))
 }
 
 /// The real service of one node on this machine.
@@ -482,7 +475,7 @@ impl Platform {
             let script = bin_dir.join("itsanas-tray.ps1");
             write_file(&script, TRAY_PS1)?;
             let ico = bin_dir.join("itsanas.ico");
-            std::fs::write(&ico, TRAY_ICO).map_err(io(&ico))?;
+            std::fs::write(&ico, TRAY_ICO).map_err(io_at(&ico))?;
             run_powershell(&windows_tray_script(&self.names, &script, &bin_dir))
                 .map_err(failed("could not put the tray icon in the Startup folder"))?;
             let _ = write!(said, ", tray icon at logon ({})", self.names.tray_shortcut);
@@ -645,7 +638,7 @@ impl ServiceControl for Platform {
                 if !held {
                     let _ = tool("schtasks", &["/End", "/TN", &self.names.task]);
                 }
-                hold_stopped(&flag, false).map_err(io(&flag))?;
+                hold_stopped(&flag, false).map_err(io_at(&flag))?;
                 if held {
                     return Ok(());
                 }
@@ -682,7 +675,7 @@ impl ServiceControl for Platform {
                 // not start the daemon again in the middle of the work this
                 // stop is for (red team, 2026-12-06).
                 let flag = self.paths.stop_flag(&self.names);
-                hold_stopped(&flag, true).map_err(io(&flag))?;
+                hold_stopped(&flag, true).map_err(io_at(&flag))?;
                 // Asked first: ended in the middle of a write, it leaves an
                 // index the next start reads whole before it does anything.
                 if self.store_held()

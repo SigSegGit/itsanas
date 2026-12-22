@@ -76,8 +76,8 @@ final class FilesViewController: UITableViewController, UIDocumentPickerDelegate
         return item
     }
 
-    /// Off the main thread: the listing waits for a round another screen
-    /// started, and the screen froze for as long as the round took.
+    /// Off the main thread: the listing reads the disk, and a large account
+    /// would hold the screen while it is read.
     private func reload() {
         let folder = self.folder
         DispatchQueue.global(qos: .userInitiated).async {

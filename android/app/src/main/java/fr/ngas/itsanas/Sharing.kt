@@ -17,6 +17,19 @@ internal fun nameOf(context: android.content.Context, uri: Uri): String {
     return Account.oneName(uri.lastPathSegment ?: "file")
 }
 
+/** One file shared in, added to the top of the account; whether it went in, said if not. */
+internal suspend fun addShared(context: android.content.Context, uri: Uri, complain: (String) -> Unit): Boolean =
+    try {
+        Account.add(context, uri, nameOf(context, uri), folder = "")
+        true
+    } catch (error: Throwable) {
+        complain(error.message ?: "could not add that file")
+        false
+    } finally {
+        // Shared words, written in clear to be added: only those are a file of ours.
+        if (uri.scheme == "file") uri.path?.let { java.io.File(it).delete() }
+    }
+
 /**
  * Hand a downloaded file to whatever the person wants to do with it.
  *

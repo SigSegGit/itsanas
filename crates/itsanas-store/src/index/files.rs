@@ -9,7 +9,7 @@ use std::{
 use itsanas_crypto::ChunkId;
 use redb::ReadableTable;
 
-use super::{CHUNK_REFS, FILES, Index, LOCAL, TOMBSTONES, UNREFERENCED, placement};
+use super::{APPLIED, CHUNK_REFS, FILES, Index, LOCAL, TOMBSTONES, UNREFERENCED, placement};
 use crate::{
     error::{Result, StoreError},
     local::LocalState,
@@ -124,6 +124,9 @@ impl Index {
                         &delta,
                     )?;
                     files.remove(path)?;
+                    // The file is still in the account's logs, and only there:
+                    // they are replayed whole to bring it back.
+                    txn.open_table(APPLIED)?.retain(|_, _| false)?;
                     dropped
                 }
             };
@@ -295,6 +298,21 @@ impl Index {
             Some(value) => Ok(Some(postcard::from_bytes(value.value())?)),
             None => Ok(None),
         }
+    }
+
+    /// The paths that start with `prefix`, in order, no entry decoded.
+    pub fn paths_under(&self, prefix: &str) -> Result<Vec<String>> {
+        let txn = self.db.begin_read()?;
+        let files = txn.open_table(FILES)?;
+        let mut out = Vec::new();
+        for row in files.range(prefix..)? {
+            let (key, _) = row?;
+            if !key.value().starts_with(prefix) {
+                break;
+            }
+            out.push(key.value().to_owned());
+        }
+        Ok(out)
     }
 
     /// Every path in the index, in sorted order.

@@ -115,7 +115,7 @@ impl Node {
     /// every round, and an idle node writes nothing.
     pub(super) fn note_usage(&self, usage: &Usage) {
         if Self::usage(&self.home) != Some(*usage) {
-            let _ = std::fs::write(self.home.join(USAGE_FILE), usage.render());
+            let _ = crate::files::replace_quick(&self.home.join(USAGE_FILE), usage.render());
         }
     }
 }

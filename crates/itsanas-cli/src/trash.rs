@@ -60,17 +60,25 @@ pub fn take_out(home: &Path, path: &str) -> std::io::Result<()> {
     record::take_out(&record_dir(home), path)
 }
 
+/// A file written again under a path in the trash leaves it: the person just
+/// put it back. Left there, it would stay hidden, and leave every machine when
+/// it came due or when a definitive delete was confirmed.
+///
+/// # Errors
+///
+/// When this machine's record or the account's trash cannot be written.
+pub(crate) fn put_again(node: &itsanas_node::Node, path: &str) -> itsanas_node::Result<()> {
+    take_out(&node.home, path).map_err(|error| {
+        itsanas_node::NodeError::Usage(crate::phone::trash_failed(&error).message())
+    })?;
+    itsanas_store::deletion::restore_shared(&node.store, &node.vault, path)?;
+    Ok(())
+}
+
 /// The trashed paths whose delay has run out.
 #[must_use]
 pub fn due(home: &Path, now: u64) -> Vec<String> {
     record::due(&record_dir(home), now)
-}
-
-fn write_all(home: &Path, name: &str, text: &str) -> std::io::Result<()> {
-    // Renamed into place: a torn file would hide or show the wrong files.
-    let temporary = home.join(format!("{name}.new"));
-    std::fs::write(&temporary, text)?;
-    std::fs::rename(&temporary, home.join(name))
 }
 
 /// Remember what the chosen folder holds now.
@@ -84,7 +92,8 @@ pub fn note_listing(home: &Path, listed: &[FolderFile]) -> std::io::Result<()> {
         text.push_str(&file.path);
         text.push('\n');
     }
-    write_all(home, LISTED, &text)
+    // Whole or not at all: a torn listing would show the wrong files as gone.
+    crate::home_files::replace(home, LISTED, &text)
 }
 
 /// What the folders held at the last walk, as [`note_listing`] was told.

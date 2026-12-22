@@ -191,6 +191,7 @@
     'Write it': '写入',
     'The program only, for every system (Windows, Mac, Linux), and no account: its first start on the drive sets one up or signs in. To carry this account with its files, use “Copy this account to a USB key”.': '仅程序本身，适用于所有系统（Windows、Mac、Linux），不含账户：在驱动器上首次启动时会创建账户或登录。若要连同文件带走此账户，请使用“将此账户复制到 U 盘”。',
     'Press Save to use it.': '点击“保存”即可使用。',
+    'The disk of this machine cannot hold both the space it offers to others and the files it keeps. Lower one of them: together they can take at most:': '本机磁盘无法同时容纳提供给他人的空间和本机保留的文件。请减少其中一项，两者合计最多为：',
     'This machine would keep more of your files than the space it offers to others earns. Keep fewer, or offer at least:': '本机要保留的文件超过了它提供给他人的空间所允许的量。请少保留一些，或至少提供：',
     'ITSaNAS is starting on this machine and checks its data first: try again in a minute': 'ITSaNAS 正在本机启动并先检查数据：请一分钟后再试',
     'ITSaNAS is still doing it: look again in a moment': 'ITSaNAS 仍在处理：请稍后再看',

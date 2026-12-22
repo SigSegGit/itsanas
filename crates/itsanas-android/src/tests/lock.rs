@@ -5,7 +5,7 @@ use super::*;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// A sync round held the lock for minutes and the app froze behind it (field
-/// report 2026-12-06). Sabotage: run `body` under the guard in `with_node`.
+/// report 2026-12-06). Sabotage: run `body` under the guard in `phone::with_node`.
 #[test]
 fn red_team_a_long_call_leaves_the_node_to_the_other_calls() {
     let dir = tempfile::tempdir().unwrap();

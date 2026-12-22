@@ -79,7 +79,7 @@ pub fn count(home: &Path, account: UserId, held: u64, now: u64) -> u64 {
         .map(|row| format!("{} {} {} {}\n", row.account, row.period, row.used, row.at))
         .collect();
     // Best effort: a count that is lost is a period that costs less.
-    let _ = std::fs::write(home.join(METER), text);
+    let _ = crate::files::replace_quick(&home.join(METER), text);
     used
 }
 

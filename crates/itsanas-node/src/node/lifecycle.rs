@@ -309,6 +309,7 @@ impl Node {
             }
         };
         {
+            // Not `files::replace`, whose pending file has the umask's mode.
             // A stale pending file is gone first, so the new one is created
             // owner-only rather than inheriting whatever mode it had.
             let _ = std::fs::remove_file(&pending);

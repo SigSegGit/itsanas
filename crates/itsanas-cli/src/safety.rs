@@ -244,15 +244,12 @@ const PHONE_EVERY: u64 = 2 * 3600;
 /// Record what a phone's round found, in the words a snapshot carries. Best effort: a store that took the round must not fail
 /// it over this line.
 pub fn note_phone_contact(home: &std::path::Path, reached: bool, now: u64) {
-    let path = home.join(PHONE_CONTACT);
-    let previous = std::fs::read_to_string(&path).unwrap_or_default();
+    let previous = std::fs::read_to_string(home.join(PHONE_CONTACT)).unwrap_or_default();
     let words = reached_words(reached.then_some(now), &previous, now);
-    // Renamed into place: a phone killed mid-write would otherwise leave an
-    // empty file, and the silence would start again from nothing.
-    let pending = home.join(format!("{PHONE_CONTACT}.new"));
-    if std::fs::write(&pending, words).is_ok() {
-        let _ = std::fs::rename(&pending, path);
-    }
+    // Whole: a phone killed mid-write would otherwise leave an empty file, and
+    // the silence would start again from nothing. Not quick: a battery that
+    // dies is the same loss.
+    let _ = crate::home_files::replace(home, PHONE_CONTACT, words);
 }
 
 /// How long this phone has reached no other machine, once a day has gone by.

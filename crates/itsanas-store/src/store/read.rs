@@ -102,6 +102,16 @@ impl Store {
         self.index.paths_in_sending_order()
     }
 
+    /// The files in the index whose path starts with `prefix`, without reading
+    /// their entries.
+    ///
+    /// # Errors
+    ///
+    /// If the index cannot be read.
+    pub fn paths_under(&self, prefix: &str) -> Result<Vec<String>> {
+        self.index.paths_under(prefix)
+    }
+
     /// What [`Self::note_twin`] recorded, when another disk holds this
     /// machine's identity: this store then writes nothing.
     #[must_use]

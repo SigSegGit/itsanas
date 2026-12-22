@@ -8,11 +8,6 @@
     "--all-features"
   ],
   "defences": {
-    "limits: this phone's pledge alone": {
-      "file": "crates/itsanas-cli/src/limits.rs",
-      "live": "Node::check_split(&node.config, pledge.saturating_add(others), keep)",
-      "dead": "Node::check_split(&node.config, pledge, keep)"
-    },
     "words: DiskFull in the store's words": {
       "file": "crates/itsanas-cli/src/failure.rs",
       "live": "                room,\n            })) => format!(",
@@ -22,11 +17,6 @@
       "file": "crates/itsanas-cli/src/failure.rs",
       "live": "                allowed,\n                ..\n            })) => format!(",
       "dead": "                allowed,\n                ..\n            })) if false => format!("
-    },
-    "space: no largest": {
-      "file": "crates/itsanas-cli/src/limits.rs",
-      "live": "let largest = asked.map_or(0, |told| told.largest);",
-      "dead": "let largest = 0u64;"
     },
     "pin: restore does not pin": {
       "file": "crates/itsanas-cli/src/account.rs",

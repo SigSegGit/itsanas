@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 
 use super::Names;
 use super::texts::xml_escape;
-use crate::error::{CliError, Result};
+use crate::error::{Result, io_at};
 
 /// The bundle identifier, and the mark that a bundle is ours.
 pub(crate) const BUNDLE_ID: &str = "net.itsanas.app";
@@ -141,13 +141,6 @@ fn is_ours(plist: &str) -> bool {
     })
 }
 
-fn io(path: &Path) -> impl FnOnce(std::io::Error) -> CliError + '_ {
-    move |source| CliError::Io {
-        path: path.to_owned(),
-        source,
-    }
-}
-
 /// Write the bundle into `apps`; `None` when a program that is not ours
 /// already has its name, which is left as it was.
 ///
@@ -168,24 +161,24 @@ pub(crate) fn write(
     let contents = pending.join("Contents");
     for dir in ["MacOS", "Resources"] {
         let dir = contents.join(dir);
-        std::fs::create_dir_all(&dir).map_err(io(&dir))?;
+        std::fs::create_dir_all(&dir).map_err(io_at(&dir))?;
     }
     let plist = contents.join("Info.plist");
-    std::fs::write(&plist, info_plist(names)).map_err(io(&plist))?;
+    std::fs::write(&plist, info_plist(names)).map_err(io_at(&plist))?;
     let icon = contents.join("Resources/ITSaNAS.icns");
-    std::fs::write(&icon, icns(ICON_PNG)).map_err(io(&icon))?;
+    std::fs::write(&icon, icns(ICON_PNG)).map_err(io_at(&icon))?;
     let script = contents.join("MacOS/ITSaNAS");
-    std::fs::write(&script, launcher(names, exe, menubar_plist)).map_err(io(&script))?;
+    std::fs::write(&script, launcher(names, exe, menubar_plist)).map_err(io_at(&script))?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt as _;
         std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755))
-            .map_err(io(&script))?;
+            .map_err(io_at(&script))?;
     }
     if app.exists() {
-        std::fs::remove_dir_all(&app).map_err(io(&app))?;
+        std::fs::remove_dir_all(&app).map_err(io_at(&app))?;
     }
-    std::fs::rename(&pending, &app).map_err(io(&app))?;
+    std::fs::rename(&pending, &app).map_err(io_at(&app))?;
     Ok(Some(app))
 }
 
@@ -195,7 +188,7 @@ pub(crate) fn remove(apps: &Path, names: &Names) -> Result<()> {
     if !app.exists() || !ours_or_absent(&app) {
         return Ok(());
     }
-    std::fs::remove_dir_all(&app).map_err(io(&app))
+    std::fs::remove_dir_all(&app).map_err(io_at(&app))
 }
 
 /// Bring the bundle up to date, or make it, on a node whose menu-bar item is

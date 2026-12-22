@@ -28,12 +28,12 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::PoisonError;
 
-use itsanas_crypto::{DeviceId, SealContext, Signature, open_random, seal_random, verify};
+use itsanas_crypto::DeviceId;
 use serde::{Deserialize, Serialize};
 
-use super::{Known, WRITING, write_synced};
+use super::{Known, Said, WRITING, read_or_empty};
 use crate::config::Locate;
-use crate::error::{NodeError, Result};
+use crate::error::Result;
 use crate::node::Node;
 
 /// In a node's home, the asks this machine holds.
@@ -45,9 +45,6 @@ pub const ASK_LIFE: u64 = 24 * 60 * 60;
 /// How far ahead of the reader's clock an ask may be dated, in seconds: two
 /// machines' clocks differ by that much, not by days.
 pub const SKEW: u64 = 5 * 60;
-
-const DOMAIN: &str = "itsanas v1 machine place ask";
-const PURPOSE: &str = "machine-place-ask";
 
 /// "Where are you, now?", from one machine of the account to another.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -74,10 +71,13 @@ impl Ask {
     }
 }
 
-#[derive(Serialize, Deserialize)]
-struct SignedAsk {
-    ask: Ask,
-    signature: Signature,
+impl Said for Ask {
+    const DOMAIN: &'static str = "itsanas v1 machine place ask";
+    const PURPOSE: &'static str = "machine-place-ask";
+
+    fn signer(&self) -> DeviceId {
+        self.asker
+    }
 }
 
 /// The file: the asks held, and the last one this machine answered.
@@ -135,7 +135,7 @@ impl Node {
             made_unix: now,
         };
         let (mut asks, served) = self.known_asks(now, &known)?;
-        asks.insert(*asked, (ask, self.seal_ask(ask)?));
+        asks.insert(*asked, (ask, self.seal_said(&ask)?));
         self.keep_asks(&asks, served)?;
         Ok(true)
     }
@@ -233,7 +233,7 @@ impl Node {
         let (mut asks, served) = self.known_asks(now, &known)?;
         let mut changed = false;
         for sealed in rows {
-            let Some(ask) = self.open_ask(sealed) else {
+            let Some(ask) = self.open_said::<Ask>(sealed) else {
                 continue;
             };
             let newer = asks
@@ -261,18 +261,13 @@ impl Node {
 
     /// The asks that hold, and the last one answered here.
     fn known_asks(&self, now: u64, known: &Known) -> Result<(Asks, Option<Ask>)> {
-        let path = self.asks_file();
-        let bytes = match std::fs::read(&path) {
-            Ok(bytes) => bytes,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
-            Err(source) => return Err(NodeError::Io { path, source }),
-        };
+        let bytes = read_or_empty(&self.asks_file())?;
         // A file that does not read holds no ask: the asker's is still held
         // by the asker.
         let kept: Kept = postcard::from_bytes(&bytes).unwrap_or_default();
         let mut asks = Asks::new();
         for sealed in kept.rows {
-            if let Some(ask) = self.open_ask(&sealed)
+            if let Some(ask) = self.open_said::<Ask>(&sealed)
                 && ask.holds(now, known)
                 && self.may_ask(&ask)?
             {
@@ -288,36 +283,6 @@ impl Node {
             served,
         };
         let bytes = postcard::to_stdvec(&kept).unwrap_or_default();
-        write_synced(self.asks_file(), &bytes)
-    }
-
-    fn ask_context(&self) -> SealContext<'static> {
-        SealContext {
-            purpose: PURPOSE,
-            owner: self.store.owner(),
-            address: &[],
-        }
-    }
-
-    pub(super) fn seal_ask(&self, ask: Ask) -> Result<Vec<u8>> {
-        let signature = self
-            .device
-            .sign(DOMAIN, &postcard::to_stdvec(&ask).unwrap_or_default());
-        let signed = postcard::to_stdvec(&SignedAsk { ask, signature }).unwrap_or_default();
-        Ok(seal_random(
-            &self.user.places_key(),
-            &self.ask_context(),
-            &signed,
-        )?)
-    }
-
-    /// The ask in `sealed`, if the account's key opens it as one and its
-    /// asker signed it.
-    fn open_ask(&self, sealed: &[u8]) -> Option<Ask> {
-        let bytes = open_random(&self.user.places_key(), &self.ask_context(), sealed).ok()?;
-        let SignedAsk { ask, signature } = postcard::from_bytes(&bytes).ok()?;
-        let message = postcard::to_stdvec(&ask).ok()?;
-        verify(ask.asker.as_bytes(), DOMAIN, &message, signature).ok()?;
-        Some(ask)
+        crate::files::replace(&self.asks_file(), bytes)
     }
 }

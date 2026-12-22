@@ -56,6 +56,20 @@ class ForgotTest {
         Flows.waitTag(compose, "files-add", "the refused words erased the keys: the old passphrase no longer opens the account", 90)
     }
 
+    /** Sabotage: open with the background's copy alone, which this person keeps none of. */
+    @Test
+    fun the_right_words_open_the_account_when_nothing_is_kept_for_the_background() {
+        val mine = Flows.createAccount(compose, Flows.freshName())
+        Flows.lock(compose)
+        Host.event("background-key", "off")
+        forgotWith(mine.phrase, accepted = true)
+        E2e.waitFor("no new passphrase was asked after the right words") { Host.current is Ask.NewPassphrase }
+        Flows.waitTag(compose, "new-pass", "the new passphrase screen is not drawn")
+        Flows.typePassphrase(compose, Flows.OTHER_PASSPHRASE)
+        Flows.click(compose, "secret-continue")
+        Flows.waitTag(compose, "files-add", "the words and the new passphrase were taken, and the person is left on Unlock", 120)
+    }
+
     @Test
     fun the_right_words_replace_the_keys() {
         val mine = Flows.createAccount(compose, Flows.freshName())
