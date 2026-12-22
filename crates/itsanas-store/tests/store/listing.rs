@@ -207,3 +207,50 @@ fn red_team_the_newest_files_of_a_long_log_are_listed() {
     let own = itsanas_store::catalogue(&sibling, &vault).expect("catalogue");
     assert!(own.complete, "a long log of one's own reads as cut short");
 }
+
+/// A file not here renamed onto one that is, as a file manager replaces: the
+/// log never has the replaced name as deleted. It was, first, and a machine
+/// stopped before the new content was written had every other one delete it.
+/// Sabotage: `move_all` removes the name it replaces, as it did.
+#[test]
+fn red_team_a_rename_over_a_file_never_logs_its_delete() {
+    let master = MasterSecret::generate().expect("master secret");
+    let here = tempfile::tempdir().expect("temp dir");
+    let store = store_for(&master, here.path());
+    let vault = itsanas_store::Vault::open(here.path().join("vault")).expect("vault");
+    let elsewhere = tempfile::tempdir().expect("temp dir");
+    let sibling = store_for(&master, elsewhere.path());
+    sibling
+        .write_file("draft.txt", b"the new text")
+        .expect("write");
+    let segment = sibling.flush_segment().expect("flush").expect("one");
+    vault.put_segment(&segment).expect("kept");
+    store.write_file("report.txt", b"old").expect("write");
+
+    let moves = [("draft.txt".to_owned(), "report.txt".to_owned())];
+    assert_eq!(
+        itsanas_store::rename_over(&store, &vault, &moves).expect("rename"),
+        1
+    );
+    let deleted: Vec<String> = store
+        .segments()
+        .expect("segments")
+        .iter()
+        .flat_map(|segment| store.open_segment(segment).expect("opens").entries)
+        .filter(|entry| matches!(entry.operation, Operation::Remove { .. }))
+        .map(|entry| entry.operation.path().to_owned())
+        .collect();
+    assert_eq!(deleted, ["draft.txt"]);
+
+    // And what is listed there is the new content, not here.
+    let listing = itsanas_store::catalogue(&store, &vault).expect("catalogue");
+    let listed: Vec<_> = listing
+        .files
+        .iter()
+        .map(|file| (file.path.as_str(), file.size, file.presence))
+        .collect();
+    assert_eq!(
+        listed,
+        [("report.txt", 12, itsanas_store::Presence::Absent)]
+    );
+}

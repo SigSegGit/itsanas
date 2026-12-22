@@ -123,7 +123,7 @@ impl Store {
         // nothing. Skipping the tombstone would make re-creating a deleted file
         // look concurrent with the delete rather than after it.
         let sequence = self.index.next_sequence()?;
-        let base = self.base_version(path)?;
+        let base = self.version_at(path)?;
         let now = now_unix();
 
         let entry = FileEntry {
@@ -176,7 +176,7 @@ impl Store {
         let sequence = self.index.next_sequence()?;
         let entry = FileEntry {
             version: self
-                .base_version(path)?
+                .version_at(path)?
                 .advanced(self.device.device_id(), sequence),
             author: self.device.device_id(),
             modified_unix: now_unix(),
@@ -206,7 +206,7 @@ impl Store {
         let sequence = self.index.next_sequence()?;
         let tombstone = Tombstone {
             version: self
-                .base_version(path)?
+                .version_at(path)?
                 .advanced(self.device.device_id(), sequence),
             removed_unix: now_unix(),
             author: self.device.device_id(),
@@ -237,7 +237,7 @@ impl Store {
         let _guard = self.turn()?;
 
         let sequence = self.index.next_sequence()?;
-        let mut base = self.base_version(path)?;
+        let mut base = self.version_at(path)?;
         base.merge(seen);
         let tombstone = Tombstone {
             version: base.advanced(self.device.device_id(), sequence),
@@ -280,7 +280,7 @@ impl Store {
         logical_path::validate(path)?;
         let _guard = self.turn()?;
         let sequence = self.index.next_sequence()?;
-        let mut base = self.base_version(path)?;
+        let mut base = self.version_at(path)?;
         if let Some(seen) = seen {
             base.merge(seen);
         }
@@ -292,14 +292,27 @@ impl Store {
         if held {
             self.index.put_file(path, &entry)?;
         }
+        let now = now_unix();
         self.announce(
             sequence,
-            now_unix(),
+            now,
             Operation::Upsert {
                 path: path.to_owned(),
                 entry: entry.clone(),
             },
         )?;
+        if !held && self.index.get_file(path)?.is_some() {
+            // The content replaced would go on showing as the file. After the
+            // log has the new one, and never in the log as a delete: stopped
+            // between the two, no machine loses the name. The tombstone keeps
+            // a sibling's old writing of it from coming back.
+            let replaced = Tombstone {
+                version: base,
+                removed_unix: now,
+                author: self.device.device_id(),
+            };
+            self.index.remove_file(path, &replaced)?;
+        }
         Ok(entry)
     }
 
@@ -317,7 +330,7 @@ impl Store {
         logical_path::validate(path)?;
         let _guard = self.turn()?;
         let sequence = self.index.next_sequence()?;
-        let mut base = self.base_version(path)?;
+        let mut base = self.version_at(path)?;
         base.merge(seen);
         let entry = FileEntry {
             version: base.advanced(self.device.device_id(), sequence),
@@ -431,8 +444,10 @@ impl Store {
             }
         }
 
-        self.releases.fetch_add(1, Ordering::Relaxed);
         let dropped = self.index.release_file(path)?;
+        // After the release, not before: a replay that read this count in
+        // between saw the file still here, and would mark it as applied.
+        self.releases.fetch_add(1, Ordering::Release);
         let mut report = ReleaseReport::default();
         for address in &dropped {
             if let Some(size) = self.blobs.size_of(address)?
@@ -477,8 +492,13 @@ impl Store {
         })
     }
 
-    /// The version currently stamped on `path`, live or deleted.
-    fn base_version(&self, path: &str) -> Result<VersionVector> {
+    /// The version currently stamped on `path`, live or deleted; an empty one
+    /// when this device has neither.
+    ///
+    /// # Errors
+    ///
+    /// If the index cannot be read.
+    pub fn version_at(&self, path: &str) -> Result<VersionVector> {
         if let Some(entry) = self.index.get_file(path)? {
             return Ok(entry.version);
         }
@@ -520,7 +540,13 @@ impl Store {
         self.index.local_states()
     }
 
-    /// Install an entry that arrived from a peer, without logging it again.
+    /// Install entries that arrived from a peer, without logging them again:
+    /// all of them, or none when a path of theirs is no longer at the version
+    /// the decision was made on ([`Self::version_at`]), and then false.
+    ///
+    /// Chunks take minutes to fetch, and the drive and the page write
+    /// meanwhile: put over a file saved since, an entry decided before it
+    /// replaced the save, with no conflict copy, on every machine.
     ///
     /// The peer's own segment already announces this operation; re-logging it
     /// would attribute another device's write to this one and make the two
@@ -528,16 +554,41 @@ impl Store {
     ///
     /// Conflict resolution is the sync engine's job — by the time this is
     /// called, the decision has been made.
-    pub fn adopt_entry(&self, path: &str, entry: &FileEntry) -> Result<()> {
-        logical_path::validate(path)?;
-        self.index.put_file(path, entry)?;
-        Ok(())
+    ///
+    /// # Errors
+    ///
+    /// When a path is not valid or the index cannot be written.
+    pub fn adopt(&self, entries: &[(&str, &VersionVector, &FileEntry)]) -> Result<bool> {
+        let _guard = self.writing()?;
+        for (path, seen, _) in entries {
+            logical_path::validate(path)?;
+            if self.version_at(path)? != **seen {
+                return Ok(false);
+            }
+        }
+        for (path, _, entry) in entries {
+            self.index.put_file(path, entry)?;
+        }
+        Ok(true)
     }
 
-    /// Install a tombstone that arrived from a peer, without logging it again.
-    pub fn adopt_tombstone(&self, path: &str, tombstone: &Tombstone) -> Result<()> {
+    /// [`Self::adopt`] for a tombstone.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::adopt`].
+    pub fn adopt_tombstone(
+        &self,
+        path: &str,
+        seen: &VersionVector,
+        tombstone: &Tombstone,
+    ) -> Result<bool> {
         logical_path::validate(path)?;
+        let _guard = self.writing()?;
+        if self.version_at(path)? != *seen {
+            return Ok(false);
+        }
         self.index.remove_file(path, tombstone)?;
-        Ok(())
+        Ok(true)
     }
 }

@@ -7,8 +7,8 @@ use itsanas_crypto::{DeviceId, ObjectId};
 use redb::ReadableTable;
 
 use super::{
-    APPLIED, Index, KNOWN_HEADS, META, META_CHAIN_LENGTH, META_HEAD_SEGMENT, META_NEXT_SEQUENCE,
-    META_SEALED_AGAIN, PENDING, SEGMENTS,
+    APPLIED, Index, KNOWN_HEADS, META, META_APPLIED_WITHOUT, META_CHAIN_LENGTH, META_HEAD_SEGMENT,
+    META_NEXT_SEQUENCE, META_SEALED_AGAIN, PENDING, SEGMENTS,
 };
 use crate::{
     error::{Result, StoreError},
@@ -235,14 +235,24 @@ impl Index {
 
     // ------------------------------------------------------- applied heads
 
-    /// Record that each chain was applied up to that segment.
-    pub fn set_applied_heads(&self, heads: &BTreeMap<DeviceId, ObjectId>) -> Result<()> {
+    /// Record that each chain was applied up to that segment, by one replay of
+    /// them all that left out the files `left` names, and no other chain was.
+    pub fn set_applied_heads(
+        &self,
+        heads: &BTreeMap<DeviceId, ObjectId>,
+        left: &[u8; 32],
+    ) -> Result<()> {
         if heads.is_empty() {
             return Ok(());
         }
         let txn = self.db.begin_write()?;
         {
             let mut applied = txn.open_table(APPLIED)?;
+            // A marker left from a replay that left out other files would say
+            // that this one applied its chain.
+            applied.retain(|_, _| false)?;
+            txn.open_table(META)?
+                .insert(META_APPLIED_WITHOUT, left.as_slice())?;
             for (device, head) in heads {
                 applied.insert(device.as_bytes().as_slice(), head.as_bytes().as_slice())?;
             }
@@ -282,6 +292,15 @@ impl Index {
             out.push((DeviceId::from_slice(key.value())?, value.value()));
         }
         Ok(out)
+    }
+
+    /// What names the files the last replay marked as applied left out.
+    pub fn applied_without(&self) -> Result<Option<[u8; 32]>> {
+        let txn = self.db.begin_read()?;
+        let meta = txn.open_table(META)?;
+        Ok(meta
+            .get(META_APPLIED_WITHOUT)?
+            .and_then(|left| left.value().try_into().ok()))
     }
 
     /// The head this device last applied cleanly for `device`, if any.

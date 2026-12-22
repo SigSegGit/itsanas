@@ -298,8 +298,19 @@ pub fn round_placed(
     // here are not asked for.
     let mut wanted = itsanas_store::chunks_for_all(store, vault, &chosen.kept)?;
     wanted.extend(&chosen.copies);
-    let pull =
-        session::fetch_only_noting(store, vault, client, &wanted, &chosen.left, &mut refused)?;
+    // Nothing to fetch and every log applied, as the drain of the vault marks
+    // it: a replay would read the whole history to change nothing, at every
+    // round with every peer.
+    let pull = if chosen.to_fetch.is_empty() && store.is_applied(vault, &chosen.left)? {
+        let mut pull = itsanas_sync::SyncReport {
+            left_out: chosen.too_large + chosen.not_room + chosen.filtered,
+            ..itsanas_sync::SyncReport::default()
+        };
+        pull.note_refused(&refused);
+        pull
+    } else {
+        session::fetch_only_noting(store, vault, client, &wanted, &chosen.left, &mut refused)?
+    };
     // What arrived, not what was asked: a peer that has none of it would be
     // reported as having brought it all, every round.
     for path in &chosen.to_fetch {

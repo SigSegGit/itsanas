@@ -136,6 +136,10 @@ const ROSTER: TableDefinition<'_, &[u8], u8> = TableDefinition::new("account_ros
 /// after a chain's 256th that nobody had read, so an updated machine replays
 /// every chain once.
 const APPLIED: TableDefinition<'_, &[u8], &[u8]> = TableDefinition::new("applied_to");
+/// `APPLIED`'s name up to 0.1.30, which makes it at every open: found again, one
+/// of those programs ran since. It lets go of files without emptying `APPLIED`,
+/// so opening the store after it does ([`Index::forget_marks_an_older_one_left`]).
+const APPLIED_BEFORE: &str = "applied_heads";
 
 /// device id -> the longest chain length that device signed in a presence
 /// this node read (`Presence::head`): what its log is known to hold at
@@ -304,6 +308,9 @@ const META_HEAD_SEGMENT: &str = "head_segment";
 const META_CHAIN_LENGTH: &str = "chain_length";
 /// The ids of the segments sealed again, end to end.
 const META_SEALED_AGAIN: &str = "sealed_again";
+
+/// What names the files the replay behind `APPLIED` left out.
+const META_APPLIED_WITHOUT: &str = "applied_without";
 
 /// Seconds since the Unix epoch, by this machine's clock.
 ///
@@ -490,6 +497,7 @@ impl Index {
         index.rebuild_holdings_if_stale()?;
         index.build_holder_counts_if_missing()?;
         index.drop_superseded_tables()?;
+        index.forget_marks_an_older_one_left()?;
         Ok(index)
     }
 

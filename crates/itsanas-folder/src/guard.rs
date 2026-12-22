@@ -147,7 +147,7 @@ impl Folder {
             .local_states()?
             .into_iter()
             .filter(|(path, _)| !deletion::is_reserved(path))
-            .filter(|(path, _)| !path.split('/').any(scan::is_ignored))
+            .filter(|(path, _)| !scan::is_ignored(path))
             .collect();
         let held = ledger.len();
         let vanished = ledger

@@ -349,7 +349,11 @@ fn red_team_a_store_with_a_twin_changes_nothing_at_all() {
         removed_unix: 1_000,
         author: sibling.device_id(),
     };
-    store.adopt_tombstone("kept.txt", &tombstone).unwrap();
+    assert!(
+        store
+            .adopt_tombstone("kept.txt", &kept.version, &tombstone)
+            .unwrap()
+    );
 
     let twin = open("two", 1);
     twin.write_file("b.txt", b"elsewhere").unwrap();

@@ -32,7 +32,7 @@ row was short by 19, and the coordinator row by 17. The counts live in one place
 now, and `scripts/check-counts.py` reads that place back against the source on
 every push.
 
-**2160 test functions, 24 of them `#[ignore]`d into the slow job, and 946 of
+**2170 test functions, 25 of them `#[ignore]`d into the slow job, and 955 of
 them red-team tests that pass when an attack fails.**
 
 **Nothing here should hold data you care about yet**, but the reason has
@@ -1537,9 +1537,23 @@ reporting two deferred operations and downloading nothing, the listing above,
 then a full round after which both files are local and the content matches by
 SHA-256.
 
-**Cost:** O(history) of segment decoding per call, no network. The same walk
-`pull` already does on every content round. It joins the queue behind pack
-files rather than being a new class of problem.
+**Cost:** O(history) of segment decoding, no network, once for each change of
+a log: the last walk is kept in memory until one moves, up to about 64 MB of it
+(some twenty thousand photos; a larger account's is made again each time).
+Measured on a sibling's log of 20,000 one-file segments, files of 48 chunks
+(`measure_a_log_of_one_file_segments`, 2026-12-22, release build on a
+Windows laptop; the process holds 32 MB before):
+
+| | Before | After |
+| --- | --- | --- |
+| A listing | 1.1 s, 105 MB at most | 1.1 s, 113 MB at most |
+| The same, nothing changed | 1.1 s, 106 MB | 0.025 s, 111 MB |
+| A round's replay | 3.6 s, 227 MB | 3.5 s, 168 MB |
+| The next round's, one file left out | 3.6 s, 227 MB | 0.001 s, 108 MB |
+
+What is left: the first replay after a change still reads every chain whole and
+opens each segment twice, and opening a file that is not here replays every log
+once for each machine asked.
 
 ---
 

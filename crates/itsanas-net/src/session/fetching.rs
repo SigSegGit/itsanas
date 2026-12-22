@@ -109,8 +109,14 @@ pub fn fetch_only_noting(
     let mine = store.device_id();
 
     let mut segments = Vec::new();
+    let mut unrostered = 0;
     for (device, _, _) in vault.heads_for(owner)? {
         if device == mine {
+            continue;
+        }
+        // Counted and not read, as in `Store::unapplied`.
+        if !store.may_apply_chain_of(&device)? {
+            unrostered += 1;
             continue;
         }
         // Whole: the file asked for may be named anywhere in it.
@@ -132,7 +138,10 @@ pub fn fetch_only_noting(
     segments.extend(store.segments()?);
 
     if segments.is_empty() {
-        let mut report = SyncReport::default();
+        let mut report = SyncReport {
+            unrostered_chains: unrostered,
+            ..SyncReport::default()
+        };
         report.note_refused(refused);
         return Ok(report);
     }
@@ -152,12 +161,13 @@ pub fn fetch_only_noting(
     // it.
     let mut report = apply_per_chain(
         store,
-        &segments,
+        segments,
         &source,
         refused,
         itsanas_sync::Replay::IncludingOwn,
     )
     .map_err(|error| NetError::Refused(error.to_string()))?;
+    report.unrostered_chains += unrostered;
     report.note_refused(refused);
 
     let served = kept(store, source.served.into_inner());

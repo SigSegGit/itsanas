@@ -54,7 +54,7 @@
     },
     "drive: a save by rename is lost": {
       "file": "crates/itsanas-drive/src/writes.rs",
-      "live": "if moved.is_empty() && may_keep(to) {",
+      "live": "if moved.is_empty() && (may_keep(to) || target.is_folder(to)) {",
       "dead": "if false && moved.is_empty() && may_keep(to) {"
     },
     "drive: retries what cannot work": {

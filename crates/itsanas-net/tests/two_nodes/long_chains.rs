@@ -53,7 +53,7 @@ fn red_team_edits_past_the_first_page_of_a_log_are_pulled_and_opened() {
 }
 
 /// The same through the vault, on a machine that only ever answers: what was
-/// pushed to it. Sabotage: mark a replay that left a file out.
+/// pushed to it. Sabotage: have `outstanding` forget which files were left out.
 #[test]
 fn red_team_edits_past_the_first_page_of_a_log_are_drained() {
     let laptop = long_writer(0x84);
@@ -95,7 +95,8 @@ fn red_team_a_chain_passed_over_or_a_file_let_go_is_not_marked_applied() {
         .expect("roster");
     pull_all(&pi, &laptop);
     assert_eq!(pi.store.list().expect("list"), vec!["a.txt"]);
-    let unapplied = || pi.store.unapplied(&pi.vault).expect("unapplied");
+    let none = std::collections::BTreeSet::new();
+    let unapplied = || pi.store.unapplied(&pi.vault, &none).expect("unapplied");
     let outstanding = || unapplied().segments.len();
     assert_eq!(outstanding(), 0, "replayed at every round");
 
@@ -124,4 +125,122 @@ fn red_team_a_chain_passed_over_or_a_file_let_go_is_not_marked_applied() {
         .note_applied(&before, &std::collections::BTreeSet::new())
         .expect("mark");
     assert_ne!(outstanding(), 0);
+}
+
+/// A file freed here is left out of every replay: the markers never moved
+/// again, and each round with each peer read the account's whole history.
+/// Sabotage: mark nothing when a file was left out.
+#[test]
+fn red_team_a_file_freed_here_does_not_have_the_log_replayed_at_every_round() {
+    let laptop = node(&alice(), 0x8B);
+    for name in ["film.mov", "notes.txt"] {
+        laptop
+            .store
+            .write_file(name, name.as_bytes())
+            .expect("write");
+    }
+    laptop.store.flush_segment().expect("flush");
+    let pi = node(&alice(), 0x8C);
+    itsanas_store::freed::add(pi.store.root(), "film.mov").expect("free");
+    pull_all(&pi, &laptop);
+    assert_eq!(pi.store.list().expect("list"), ["notes.txt"]);
+    let again = session::drain_vault(&pi.store, &pi.vault).expect("drain");
+    assert_eq!((again.already_known, again.left_out), (0, 0), "{again:?}");
+
+    // Kept here again, it comes with the next pull.
+    itsanas_store::freed::take_out(pi.store.root(), "film.mov").expect("keep");
+    pull_all(&pi, &laptop);
+    assert_eq!(pi.store.list().expect("list").len(), 2);
+}
+
+/// Any device key can push a chain under this account's name, up to the pledge.
+/// One off the roster was read into memory whole at every round, only to be
+/// passed over. Sabotage: read every chain the vault holds.
+#[test]
+fn red_team_a_strangers_chain_is_not_read_to_be_passed_over() {
+    let laptop = node(&alice(), 0x8D);
+    laptop.store.write_file("a.txt", b"a").expect("write");
+    laptop.store.flush_segment().expect("flush");
+    let stranger = node(&alice(), 0x8E);
+    stranger.store.write_file("b.txt", b"b").expect("write");
+    let forged = stranger.store.flush_segment().expect("flush").expect("one");
+    let pi = node(&alice(), 0x8F);
+    let member = laptop.store.device_id();
+    pi.store.admit_member(&member, false).expect("roster");
+    pi.vault.put_segment(&forged).expect("kept");
+    pull_listing(&pi, &laptop);
+
+    let none = std::collections::BTreeSet::new();
+    let found = pi.store.unapplied(&pi.vault, &none).expect("unapplied");
+    let read: Vec<_> = found.segments.iter().map(|one| one.device).collect();
+    assert_eq!((read, found.unrostered), (vec![member], 1));
+    let drained = session::drain_vault(&pi.store, &pi.vault).expect("drain");
+    assert_eq!(drained.unrostered_chains, 1, "passed over and not said");
+}
+
+/// What a sibling's log of one-file segments costs: a listing, the same listing
+/// with nothing changed, and a round's replay, twice. Prints seconds; peak
+/// memory is read from outside, phase by phase. 2,000 segments where a runner's
+/// disk may be slow; the ROADMAP's figures are for 20,000
+/// (`ITSANAS_MEASURE_SEGMENTS`). Run it with
+/// `cargo test --release -p itsanas-net --test two_nodes measure_ -- --ignored --nocapture`.
+#[test]
+#[ignore = "a measurement, not a check: ROADMAP, M11"]
+fn measure_a_log_of_one_file_segments() {
+    use itsanas_store::{FileEntry, LogEntry, Operation, SegmentEnvelope, VersionVector};
+    let pi = node(&alice(), 0x91);
+    let keys = UserKeys::derive(&alice());
+    let laptop = DeviceKeys::from_seed(&SecretBytes::new([0x92; 32]));
+    let count: u64 = std::env::var("ITSANAS_MEASURE_SEGMENTS")
+        .ok()
+        .and_then(|count| count.parse().ok())
+        .unwrap_or(2_000);
+    let mut previous = None;
+    let mut left = std::collections::BTreeSet::new();
+    for sequence in 1..=count {
+        let path = format!("Photos/2026/IMG_{sequence:05}.jpg");
+        let hash = *blake3::hash(path.as_bytes()).as_bytes();
+        let entry = FileEntry {
+            size: 4 << 20,
+            modified_unix: 1_700_000_000 + sequence,
+            content_hash: hash,
+            chunks: vec![ChunkId::from_bytes(hash); 48],
+            version: VersionVector::default().advanced(laptop.device_id(), sequence),
+            author: laptop.device_id(),
+        };
+        left.insert(path.clone());
+        let written = LogEntry {
+            sequence,
+            recorded_unix: 1_700_000_000 + sequence,
+            operation: Operation::Upsert { path, entry },
+        };
+        let segment = SegmentEnvelope::create(
+            keys.oplog_root(),
+            keys.user_id(),
+            &laptop,
+            previous,
+            vec![written],
+        )
+        .expect("segment");
+        previous = Some(segment.segment_id);
+        pi.vault.put_segment(&segment).expect("put");
+    }
+    let phase = |name: &str, run: &dyn Fn()| {
+        println!("PHASE {name}");
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        let began = std::time::Instant::now();
+        run();
+        println!("DONE {name} {:.3} s", began.elapsed().as_secs_f64());
+    };
+    for name in ["listing", "listing again"] {
+        phase(name, &|| {
+            let listing = itsanas_store::catalogue(&pi.store, &pi.vault).expect("listing");
+            assert_eq!(listing.files.len() as u64, count);
+        });
+    }
+    for name in ["replay", "replay again"] {
+        phase(name, &|| {
+            session::drain_vault_without(&pi.store, &pi.vault, &left).expect("drain");
+        });
+    }
 }

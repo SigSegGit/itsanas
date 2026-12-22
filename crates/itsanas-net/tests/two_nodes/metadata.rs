@@ -251,7 +251,7 @@ fn a_round_that_deferred_nothing_does_not_replay_the_chain_next_time() {
     assert!(
         phone
             .store
-            .unapplied(&phone.vault)
+            .unapplied(&phone.vault, &std::collections::BTreeSet::new())
             .expect("check")
             .segments
             .is_empty(),
@@ -274,7 +274,7 @@ fn a_round_that_deferred_nothing_does_not_replay_the_chain_next_time() {
     assert!(
         !phone
             .store
-            .unapplied(&phone.vault)
+            .unapplied(&phone.vault, &std::collections::BTreeSet::new())
             .expect("check")
             .segments
             .is_empty(),
@@ -298,7 +298,7 @@ fn a_round_that_deferred_nothing_does_not_replay_the_chain_next_time() {
     assert!(
         phone
             .store
-            .unapplied(&phone.vault)
+            .unapplied(&phone.vault, &std::collections::BTreeSet::new())
             .expect("check")
             .segments
             .is_empty(),
@@ -352,7 +352,7 @@ fn red_team_a_file_refused_for_room_is_fetched_once_room_is_made() {
     assert!(
         !phone
             .store
-            .unapplied(&phone.vault)
+            .unapplied(&phone.vault, &std::collections::BTreeSet::new())
             .expect("check")
             .segments
             .is_empty(),

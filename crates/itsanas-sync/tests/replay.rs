@@ -202,3 +202,69 @@ fn a_version_another_machine_superseded_is_not_fetched_by_a_replay() {
     );
     assert!(!report.needs_another_round(), "{report:?}");
 }
+
+/// The person at the keyboard while a round fetches: each chunk that comes
+/// finds both files saved again.
+struct SavingMeanwhile<'a> {
+    cloud: &'a dyn ChunkSource,
+    store: &'a itsanas_store::Store,
+    saves: RefCell<usize>,
+}
+
+impl ChunkSource for SavingMeanwhile<'_> {
+    fn fetch(&self, owner: UserId, address: &ChunkId) -> Result<Option<Vec<u8>>> {
+        *self.saves.borrow_mut() += 1;
+        let mine = format!("saved here {}", self.saves.borrow());
+        for path in ["new.txt", "both.txt"] {
+            self.store.write_file(path, mine.as_bytes())?;
+        }
+        self.cloud.fetch(owner, address)
+    }
+}
+
+/// A file saved here while a round fetches another version of it: the round
+/// put that version over the save, with no conflict copy, and the save was
+/// nowhere. The round now decides again. Whether the file was new here or in
+/// conflict already. Sabotage: `Store::adopt` compares no version.
+#[test]
+fn red_team_a_file_saved_while_a_round_fetches_is_not_overwritten() {
+    let mut swarm = Swarm::new(2).expect("a two-device swarm");
+    swarm.set_online(NEWCOMER, false);
+    let writer = swarm.device(WRITER);
+    writer.write("new.txt", b"from the other one").unwrap();
+    writer.write("both.txt", b"there, apart").unwrap();
+    writer.publish().unwrap();
+    swarm.device(NEWCOMER).write("both.txt", b"here").unwrap();
+
+    swarm.set_online(NEWCOMER, true);
+    let store = swarm.device(NEWCOMER).store();
+    let segments = swarm.cloud().with(|cloud| cloud.segments().to_vec());
+    let source = SavingMeanwhile {
+        cloud: swarm.cloud(),
+        store,
+        saves: RefCell::new(0),
+    };
+    let (report, _) = apply_segments(store, &segments, &source).unwrap();
+    assert!(report.needs_another_round(), "{report:?}");
+    let mine = format!("saved here {}", source.saves.borrow());
+    for path in ["new.txt", "both.txt"] {
+        let kept = store.read_file(path).unwrap().expect("the save is gone");
+        assert_eq!(String::from_utf8_lossy(&kept), mine, "{path}");
+    }
+
+    // Decided again: a conflict, and both versions of each file are here.
+    let (report, _) = apply_segments(store, &segments, swarm.cloud()).unwrap();
+    assert_eq!((report.conflicted, report.deferred), (2, 0), "{report:?}");
+    assert_eq!(store.list().unwrap().len(), 4);
+
+    // A delete decided on what is no longer here does not take the save either.
+    let old = store.stat("new.txt").unwrap().expect("here").version;
+    store.write_file("new.txt", b"again").unwrap();
+    let gone = itsanas_store::Tombstone {
+        version: old.clone(),
+        removed_unix: 0,
+        author: store.device_id(),
+    };
+    assert!(!store.adopt_tombstone("new.txt", &old, &gone).unwrap());
+    assert_eq!(store.read_file("new.txt").unwrap().unwrap(), b"again");
+}

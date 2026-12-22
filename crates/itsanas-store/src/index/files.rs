@@ -376,7 +376,7 @@ impl Index {
         Ok(total)
     }
 
-    fn lock_local_bytes(&self) -> Result<MutexGuard<'_, Option<u64>>> {
+    pub(crate) fn lock_local_bytes(&self) -> Result<MutexGuard<'_, Option<u64>>> {
         self.local_bytes.lock().map_err(|_| {
             StoreError::Corrupt("the index's byte count was poisoned by a panic".to_owned())
         })

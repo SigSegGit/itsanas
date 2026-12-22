@@ -123,6 +123,9 @@ SURFACES = [
         'itsanas-node/src/keeping/tests.rs',
         'itsanas-sync/tests/convergence/',
         'itsanas-sync/tests/deletion.rs',
+        'itsanas-sync/tests/replay.rs',
+        'itsanas-store/src/store/peers.rs',
+        'itsanas-store/src/catalogue/walk.rs',
         'itsanas-store/src/oplog.rs',
     ]),
     ('local-store', 'the index, packs, folders, the virtual drive, crash', [

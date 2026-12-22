@@ -75,8 +75,7 @@ pub fn change_of(event: Event, path: &str, destination: &str, directory: bool) -
 /// Whether a file with this path belongs in the account at all.
 #[must_use]
 pub fn may_keep(path: &str) -> bool {
-    let name = path.rsplit('/').next().unwrap_or(path);
-    !name.is_empty() && !itsanas_folder::scan::is_ignored(name)
+    !path.is_empty() && !path.ends_with('/') && !itsanas_folder::scan::is_ignored(path)
 }
 
 /// The files a written `path` under `root` stands for: itself, or every file
@@ -101,9 +100,10 @@ pub fn files_to_keep(root: &Path, path: &str) -> io::Result<Vec<String>> {
     }
     let mut files = Vec::new();
     for entry in std::fs::read_dir(&real)? {
-        let name = entry?.file_name();
-        let child = format!("{path}/{}", name.to_string_lossy());
-        if may_keep(&child) {
+        let entry = entry?;
+        let child = format!("{path}/{}", entry.file_name().to_string_lossy());
+        // A folder is judged by the files in it: `Old.tmp` is no scratch file.
+        if entry.file_type()?.is_dir() || may_keep(&child) {
             files.extend(files_to_keep(root, &child)?);
         }
     }
@@ -187,6 +187,9 @@ pub trait Target {
     ///
     /// When it cannot be read or the account will not take it.
     fn keep(&self, path: &str) -> io::Result<()>;
+    /// Whether `path` is a folder on the disk, whose files each have their own
+    /// name to be judged by.
+    fn is_folder(&self, path: &str) -> bool;
     /// Delete these files from the account, all in one go: one segment per
     /// file pushed a big folder past what a listing reads of the log.
     ///
@@ -238,7 +241,7 @@ pub fn deleted_by(change: &Change, known: &[String]) -> usize {
 pub fn apply(change: &Change, known: &[String], target: &impl Target) -> io::Result<()> {
     match change {
         Change::Written(path) => {
-            if may_keep(path) {
+            if may_keep(path) || target.is_folder(path) {
                 target.keep(path)?;
             }
         }
@@ -256,7 +259,7 @@ pub fn apply(change: &Change, known: &[String], target: &impl Target) -> io::Res
             let moved: Vec<&String> = known.iter().filter(|k| is_or_under(k, from)).collect();
             // Not in the account: an editor's scratch file becoming the real
             // one, which is how Office saves. The bytes are on the disk.
-            if moved.is_empty() && may_keep(to) {
+            if moved.is_empty() && (may_keep(to) || target.is_folder(to)) {
                 target.keep(to)?;
             }
             let pairs: Vec<(String, String)> = moved
@@ -299,6 +302,9 @@ mod tests {
         fn keep(&self, path: &str) -> io::Result<()> {
             self.log.borrow_mut().push(format!("keep {path}"));
             Ok(())
+        }
+        fn is_folder(&self, path: &str) -> bool {
+            path.ends_with("folder.tmp")
         }
         fn remove(&self, paths: &[String]) -> io::Result<()> {
             self.log
@@ -374,9 +380,20 @@ mod tests {
                 "{scratch} would reach every machine, and vanish again a moment later"
             );
         }
-        for real in ["docs/report.docx", "tmp/notes.txt", "a.tmp.txt"] {
+        for real in [
+            "docs/report.docx",
+            "tmp/notes.txt",
+            "a.tmp.txt",
+            "Old.tmp/a",
+        ] {
             assert!(may_keep(real), "{real} would silently never be kept");
         }
+        // A folder moved in under such a name holds real files.
+        let account = Account::default();
+        for moved_in in ["a folder.tmp", "a file.tmp"] {
+            apply(&written(moved_in), &[], &account).unwrap();
+        }
+        assert_eq!(account.log.borrow().as_slice(), ["keep a folder.tmp"]);
     }
 
     /// Sabotage: read at once, or do not move a rewritten file to the back.

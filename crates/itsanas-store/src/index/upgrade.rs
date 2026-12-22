@@ -8,7 +8,8 @@ use itsanas_crypto::DeviceId;
 use redb::{ReadableTable, ReadableTableMetadata, TableDefinition};
 
 use super::{
-    HOLDER_COUNTS, HOLDER_COUNTS_BUILT, HOLDERS, HOLDINGS, Index, META, SUPERSEDED_TABLES,
+    APPLIED, APPLIED_BEFORE, HOLDER_COUNTS, HOLDER_COUNTS_BUILT, HOLDERS, HOLDINGS, Index, META,
+    SUPERSEDED_TABLES,
 };
 use crate::{
     error::Result,
@@ -66,6 +67,20 @@ impl Index {
             let _ = txn.delete_table(TableDefinition::<&[u8], &[u8]>::new(name))?;
         }
         txn.commit()?;
+        Ok(())
+    }
+
+    /// Empty the markers of applied chains when a program that keeps its own
+    /// opened this store since: a file it let go of is only in the logs, and
+    /// the markers would say they need no further look.
+    pub(super) fn forget_marks_an_older_one_left(&self) -> Result<()> {
+        let txn = self.db.begin_write()?;
+        if txn.delete_table(TableDefinition::<&[u8], &[u8]>::new(APPLIED_BEFORE))? {
+            txn.open_table(APPLIED)?.retain(|_, _| false)?;
+            txn.commit()?;
+        } else {
+            txn.abort()?;
+        }
         Ok(())
     }
 
@@ -243,6 +258,32 @@ mod tests {
             3,
             "audits are silently dead on a store written before this table"
         );
+    }
+
+    /// Version 0.1.30 run again on this store lets go of files and knows nothing
+    /// of the markers: back on this version, they would leave those files out
+    /// of every replay. Its own table of markers, made at every open, says it
+    /// ran. Sabotage: drop the emptying.
+    #[test]
+    fn red_team_an_older_version_run_in_between_empties_the_applied_markers() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("index.redb");
+        let heads = [(device(7), itsanas_crypto::ObjectId::from_bytes([9; 32]))].into();
+        let marked = |index: &Index| index.applied_head(&device(7)).unwrap().is_some();
+        {
+            let index = Index::open(&path, test_audit_key()).unwrap();
+            index.set_applied_heads(&heads, &[0; 32]).unwrap();
+        }
+        {
+            let index = Index::open(&path, test_audit_key()).unwrap();
+            assert!(marked(&index), "every start would replay the whole log");
+            let txn = index.db.begin_write().unwrap();
+            let older = TableDefinition::<&[u8], &[u8]>::new("applied_heads");
+            let _ = txn.open_table(older).unwrap();
+            txn.commit().unwrap();
+        }
+        assert!(!marked(&Index::open(&path, test_audit_key()).unwrap()));
+        assert!(!marked(&Index::open(&path, test_audit_key()).unwrap()));
     }
 
     #[test]

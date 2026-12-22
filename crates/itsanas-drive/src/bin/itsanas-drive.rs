@@ -128,6 +128,10 @@ mod windows {
             Ok(())
         }
 
+        fn is_folder(&self, path: &str) -> bool {
+            self.root.join(path).is_dir()
+        }
+
         fn remove(&self, paths: &[String]) -> io::Result<()> {
             use itsanas_store::trash::{Deleted, delete_many};
             // Whether the content is here or not: the folder shows both. Into
@@ -212,9 +216,8 @@ mod windows {
         }
     }
 
-    /// The listing, freshly derived. Not cached: the catalogue is derived
-    /// from the log rather than recorded, so it cannot be stale, and a
-    /// cache here would be the one thing in the path that could.
+    /// The listing, derived from the logs. Not kept here: the store keeps its
+    /// walk of them for as long as none has moved, so it cannot be stale.
     fn files(node: &Node) -> Vec<(String, u64, u64, bool)> {
         let Ok(catalogue) = itsanas_store::catalogue(&node.store, &node.vault) else {
             return Vec::new();
