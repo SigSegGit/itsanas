@@ -592,7 +592,7 @@ fn write_noted(dir: &std::path::Path, shared: &BTreeMap<String, u64>) -> std::io
     if std::fs::read(dir.join(NOTED)).is_ok_and(|kept| kept == text.as_bytes()) {
         return Ok(());
     }
-    trash::write_all(dir, NOTED, &text)
+    crate::whole::replace(dir, NOTED, &text)
 }
 
 /// The account's trash as last noted, `path` -> due.
@@ -649,7 +649,7 @@ fn save_protected(
     kept: &BTreeMap<String, (u64, FileEntry)>,
 ) -> std::io::Result<()> {
     let bytes = postcard::to_allocvec(kept).map_err(std::io::Error::other)?;
-    trash::write_all(dir, PROTECTED, bytes)
+    crate::whole::replace(dir, PROTECTED, bytes)
 }
 
 /// The account's own files this machine has in its index. A synced folder and

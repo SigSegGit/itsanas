@@ -50,29 +50,6 @@ pub fn list(dir: &Path) -> BTreeMap<String, u64> {
         .collect()
 }
 
-pub(crate) fn write_all(dir: &Path, name: &str, text: impl AsRef<[u8]>) -> std::io::Result<()> {
-    use std::io::Write as _;
-    // Renamed into place: a torn file would hide or show the wrong files. The
-    // bytes reach the disk before the rename publishes them, or a power cut
-    // can leave the new name on an empty file.
-    // A name of its own per write: two writers sharing one temporary name
-    // each renamed it, and the second found nothing to rename (phone e2e,
-    // 2026-12-06, once the phone's calls stopped waiting for each other).
-    static WRITES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    let n = WRITES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    std::fs::create_dir_all(dir)?;
-    let temporary = dir.join(format!("{name}.{}-{n}.new", std::process::id()));
-    let mut file = std::fs::File::create(&temporary)?;
-    file.write_all(text.as_ref())?;
-    file.sync_all()?;
-    drop(file);
-    std::fs::rename(&temporary, dir.join(name))?;
-    // The rename itself is in the directory, which Unix syncs apart.
-    #[cfg(unix)]
-    std::fs::File::open(dir)?.sync_all()?;
-    Ok(())
-}
-
 /// One edit of a record at a time in this process: two read the record, each
 /// changed it, and the second write dropped the first's change. Shared by
 /// every record kept beside the store (the trash, the protected files, the
@@ -92,7 +69,7 @@ fn save(dir: &Path, trashed: &BTreeMap<String, u64>) -> std::io::Result<()> {
         text.push_str(path);
         text.push('\n');
     }
-    write_all(dir, RECORD, &text)
+    crate::whole::replace(dir, RECORD, &text)
 }
 
 /// Put `path` in the trash for `days` days from `now`.
@@ -188,7 +165,7 @@ pub fn days(dir: &Path) -> u64 {
 ///
 /// When the setting cannot be written; the previous one then stands.
 pub fn set_days(dir: &Path, days: u64) -> std::io::Result<()> {
-    write_all(dir, DAYS, days.min(MAX_DAYS).to_string())
+    crate::whole::replace(dir, DAYS, days.min(MAX_DAYS).to_string())
 }
 
 /// What a delete made on this machine became.

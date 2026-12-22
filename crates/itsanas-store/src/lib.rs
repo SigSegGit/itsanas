@@ -74,6 +74,7 @@ pub mod traces;
 pub mod trash;
 pub mod vault;
 pub mod version;
+pub mod whole;
 
 #[cfg(test)]
 mod disk_bytes;
