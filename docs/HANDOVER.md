@@ -440,15 +440,10 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
    it can do is make each of those a command that checks and prints a verdict, so a test costs
    Nicolas minutes and no judgement.
 
-   a2. ✅ C, K and M automated in `acceptance-local.sh` (2026-09-16).
-   a. ✅ An acceptance kit: `scripts/acceptance.sh <test> <phase> [args]` (2026-09-14).
-   b. ✅ Say why a peer refused what was pushed (2026-09-15).
    c. **Nicolas runs A–M and O with the kit.** Gated on (i) and (j) since
       2026-09-16. The next session pastes the receipts
       into MVP.md §6 and applies the verdict rule of §4 as written.
    d. **Whatever fails becomes the next item**, ahead of everything below.
-   e. ✅ Small, intermittent and portable devices, never a self-inflicted block, never an abusable
-      tolerance (asked 2026-11-10; steps 1 to 8 built, the last on 2026-11-24).
    x. 🟨 **The fleet tested by CI, so the hand test shrinks to what needs hands** (asked
       2026-10-23; [FLEET-CI.md](FLEET-CI.md)). Built: `scripts/fleet/agent.sh` behind a
       `restrict,command=` key on the Pi and the VM, `scripts/fleet/run.sh`, the runner as a member
@@ -466,7 +461,6 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
       L (2026-10-27), the phone (2026-11-02), `failing` and `lowdisk` (2026-11-03). **Left:** the
       desktop notifications (Windows balloon, `notify-send`, macOS notification) seen by Nicolas
       at the next hand test.
-   e. ✅ Measure H on the machine it is about (`scripts/acceptance.ps1 H`, 2026-09-15).
    i. 🟨 **Install and configure two accounts per machine, in one command each.** First pass done
       2026-09-16; the hermetic red-team test in `scripts/check-installers.sh` done 2026-09-30.
       **Left:** `provision.ps1 -Instance` / `provision.sh --instance` have not been run cold by a
@@ -474,7 +468,6 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
       daemon holds real data. Run it, keep a verbatim log of every place a person has to think,
       then fix those places. Wants a scratch machine or Nicolas at the keyboard.
       (`install/macos.sh` ran on a partner's Mac on 2026-10-05, §10 5.)
-   j. ✅ The node's state without the passphrase (2026-09-16).
    k. **v0.2.0, the marker release.** Asked for by Nicolas on 2026-09-16: a version that says
       "concrete enough to test, and nowhere near v1.0.0". **With Nicolas, not an agent step
       (2026-09-30):** re-pinning FIRST-STEPS before the tag exists breaks the documented install,
@@ -482,8 +475,6 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
       `FIRST-STEPS.md` re-pinned, a changelog saying plainly what is testable and what is not. Do
       not tag from an agent session without saying so: a tag is the one thing here that other
       people's machines will pin to.
-   l. ✅ A storage location that vanished never reads as a deletion (2026-09-18).
-   m. ✅ Count the live copies, and let a machine leave politely (2026-09-21 to 2026-09-30).
    n. ✅ Refuse a file that will not fit, before copying it (2026-09-28). Remaining, 🟨: native
       quotas per platform, research and presentation only.
    o. ✅ Reach the network from outside the LAN, with machines that move (phases 1 and 2,
@@ -492,7 +483,6 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
    p. 🟨 **Named instances only, each showing its account and storage.** Built 2026-09-30
       (#189-#192). **Left:** the service advice `migrate` prints is unexercised on systemd and the
       Task Scheduler (`ROADMAP.md`, "Named instances (0p)"), a job for 0i's human runs.
-   q. ✅ First-user friction, from a persona run of `FIRST-STEPS.md` (closed 2026-09-30, #195-#197).
    r. 🟨 **A test bed in one command per machine, and a visible answer.** Built 2026-10-06
       (`install/testbed.sh`, `install/testbed.ps1`; three hermetic tests in
       `check-installers.sh`). **Left:** the run on real machines. **Done when** Nicolas has run it
@@ -551,8 +541,6 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
       every since 2026-10-06 (0w (1)); disconnect and decommission built as 0w (5) and (7).
       **Left:** Nicolas sees the icon once and says what it gets wrong; "Remove this machine..."
       never seen on a real desktop.
-   g. ✅ Accounts and devices, red-teamed and repaired (2026-09-15).
-   h. ✅ Two accounts on one machine, then the full fleet protocol (2026-09-15).
 
 1. ✅ **Enforce the space split** — archived 2026-12-06.
 2. ✅ **Finish the red team, one surface per session** — archived 2026-12-06.

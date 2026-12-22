@@ -11,6 +11,21 @@ both.
 
 ---
 
+## Moved from HANDOVER.md on 2026-12-22 (§8 0, finished items)
+
+   a2. ✅ C, K and M automated in `acceptance-local.sh` (2026-09-16).
+   a. ✅ An acceptance kit: `scripts/acceptance.sh <test> <phase> [args]` (2026-09-14).
+   b. ✅ Say why a peer refused what was pushed (2026-09-15).
+   e. ✅ Small, intermittent and portable devices, never a self-inflicted block, never an abusable
+      tolerance (asked 2026-11-10; steps 1 to 8 built, the last on 2026-11-24).
+   e. ✅ Measure H on the machine it is about (`scripts/acceptance.ps1 H`, 2026-09-15).
+   j. ✅ The node's state without the passphrase (2026-09-16).
+   l. ✅ A storage location that vanished never reads as a deletion (2026-09-18).
+   m. ✅ Count the live copies, and let a machine leave politely (2026-09-21 to 2026-09-30).
+   q. ✅ First-user friction, from a persona run of `FIRST-STEPS.md` (closed 2026-09-30, #195-#197).
+   g. ✅ Accounts and devices, red-teamed and repaired (2026-09-15).
+   h. ✅ Two accounts on one machine, then the full fleet protocol (2026-09-15).
+
 ## Moved from HANDOVER.md on 2026-12-22 (§0 entries)
 
 **State now (2026-11-27).** The dated entries that sat here (2026-10-04 to 2026-11-26), the
