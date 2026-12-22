@@ -92,6 +92,9 @@ fail-fast = false
 # from this file.
 [profile.ci-emulated]
 slow-timeout = { period = "60s", terminate-after = 3 }
+# Accounts that age: sixty sessions of real stores, past three minutes when
+# every instruction is emulated. The other CI jobs run the short one.
+default-filter = 'not (test(red_team_an_account_that_aged_lists_and_holds) or test(red_team_a_year_of_use_leaves_every_machine_with_the_same_files))'
 retries = 0
 fail-fast = false
 failure-output = "immediate-final"
