@@ -140,7 +140,7 @@ pub(crate) fn describe_refusal(push: &itsanas_net::PushReport) -> Option<String>
 pub(crate) const fn refusal_words(kind: itsanas_net::Refusal) -> &'static str {
     match kind {
         itsanas_net::Refusal::PledgeFull => {
-            "its pledge is full or zero, so it hosts nothing more; on that machine, `itsanas pledge <size>`"
+            "its pledge is full or zero, so it hosts nothing more (on that machine, `itsanas pledge <size>`), or that machine is overloaded for now"
         }
         // Not "its log says why": a peer logs nothing about what it refuses,
         // and the first version of this line sent people to read a journal

@@ -24,13 +24,25 @@
     "deleting::",
     "a_limit_lifted",
     "edited_here_and_let_go",
-    "the_copy_a_conflict_left"
+    "the_copy_a_conflict_left",
+    "copy_named_here_alone",
+    "write_cut_short"
   ],
   "defences": {
     "an edit comes after what was set aside too": {
       "file": "crates/itsanas-store/src/store/set_aside.rs",
       "live": "            seen.merge(&entry.version);\n",
       "dead": ""
+    },
+    "a write cut short is tried again after the same versions": {
+      "file": "crates/itsanas-store/src/store/set_aside.rs",
+      "live": "        }\n        Ok(seen)\n",
+      "dead": "        }\n        self.index.keep_set_aside(path, &[])?;\n        Ok(seen)\n"
+    },
+    "a copy named here alone is looked for": {
+      "file": "crates/itsanas-store/src/catalogue.rs",
+      "live": " || latest.copy || path.contains(crate::conflict::CONFLICT_MARKER))",
+      "dead": " || latest.copy)"
     },
     "the copy set aside is put in the log": {
       "file": "crates/itsanas-store/src/store/set_aside.rs",

@@ -813,3 +813,37 @@ fn red_team_the_copy_a_conflict_left_is_listed_and_comes_back_on_its_own() {
         assert_eq!(small.store.list().unwrap(), both[..1], "{both:?}");
     }
 }
+
+/// The copy of a conflict that an edit made here named, in this device's log
+/// alone, comes back too once the limit is lifted: no other log has it, and
+/// this machine said it had everything. Sabotage: look only for the copies no
+/// log names.
+#[test]
+fn red_team_a_copy_named_here_alone_comes_back_once_the_limit_is_lifted() {
+    let master = MasterSecret::from_bytes([0x9A; 32]);
+    for (theirs, ours) in [(110, 111), (111, 110)] {
+        let big = machine(&master, theirs);
+        let small = machine(&master, ours);
+        for (machine, content) in [(&big, b"theirs"), (&small, b"ours  ")] {
+            machine.store.write_file("notes.txt", content).unwrap();
+            machine.store.flush_segment().expect("flush");
+        }
+        sync(&small, &big, &Keeping::default());
+        let both = small.store.list().unwrap();
+        assert_eq!(both.len(), 2, "{both:?}");
+        small.store.write_file("notes.txt", b"settled").unwrap();
+        small.store.flush_segment().expect("flush");
+        sync(&small, &big, &Keeping::default());
+        note_a_second_holder(&small);
+        itsanas_store::freed::add(small.store.root(), "notes.txt").expect("free");
+        let nothing = Keeping {
+            budget: Some(1),
+            ..tight()
+        };
+        sync(&small, &big, &nothing);
+        assert_eq!(small.store.list().unwrap(), Vec::<String>::new());
+
+        sync(&small, &big, &Keeping::default());
+        assert_eq!(small.store.list().unwrap(), both[..1], "it stayed away");
+    }
+}

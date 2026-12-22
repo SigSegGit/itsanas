@@ -1,0 +1,22 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-node",
+    "--lib",
+    "red_team_a_sibling_only_ever_dialled"
+  ],
+  "defences": {
+    "the claim of a sibling dialled is kept for the others": {
+      "file": "crates/itsanas-node/src/node/roster.rs",
+      "live": "        if is_new {\n            self.vault.keep_claim",
+      "dead": "        if false && is_new {\n            self.vault.keep_claim"
+    },
+    "a withdrawal is passed on, and no live claim replaces it": {
+      "file": "crates/itsanas-node/src/node/roster.rs",
+      "live": "                claim.revoked\n                    && postcard",
+      "dead": "                false\n                    && postcard"
+    }
+  }
+}

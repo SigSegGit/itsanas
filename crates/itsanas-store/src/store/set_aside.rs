@@ -39,8 +39,9 @@ impl Store {
     /// ([`Self::version_at`]) and those set aside from it. Their copies are put
     /// in the log first, unless an edit or a delete of the copy already is.
     ///
-    /// The caller holds the store's turn, and takes its own sequence number
-    /// after this.
+    /// The caller holds the store's turn, takes its own sequence number after
+    /// this, and once its write is in the log says so to [`Self::came_after`]:
+    /// one that failed is tried again after the same versions.
     pub(super) fn base_of_next(&self, path: &str) -> Result<VersionVector> {
         let mut seen = self.version_at(path)?;
         let rows = self.index.set_aside(path)?;
@@ -57,10 +58,16 @@ impl Store {
                 self.announce(self.index.next_sequence()?, now_unix(), operation)?;
             }
         }
-        if !rows.is_empty() {
-            self.index.keep_set_aside(path, &[])?;
-        }
         Ok(seen)
+    }
+
+    /// What was written at `path` after [`Self::base_of_next`] is in the log:
+    /// nothing is set aside from it any more.
+    pub(super) fn came_after(&self, path: &str) -> Result<()> {
+        if self.index.set_aside(path)?.is_empty() {
+            return Ok(());
+        }
+        self.index.keep_set_aside(path, &[])
     }
 
     /// Something made at `version` was applied at `path`: put right the copies
@@ -141,4 +148,44 @@ fn first_in_line(rows: &[SetAside]) -> Option<usize> {
             best
         }
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use itsanas_crypto::{DeviceKeys, MasterSecret, SecretBytes, UserKeys};
+
+    use super::*;
+
+    /// A delete that failed on the way (a full disk, a power cut) and is tried
+    /// again still comes after the version set aside, or that one takes the
+    /// name back over the delete. Sabotage: forget the versions as they are
+    /// read.
+    #[test]
+    fn red_team_a_write_cut_short_still_comes_after_what_was_set_aside() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let store = Store::open_for_testing(
+            dir.path(),
+            UserKeys::derive(&MasterSecret::from_bytes([0xE7; 32])),
+            DeviceKeys::from_seed(&SecretBytes::new([1; 32])),
+            crate::ChunkerConfig::default(),
+        )
+        .expect("store");
+        let here = store.write_file("notes.txt", b"here").expect("write");
+        let other = DeviceKeys::from_seed(&SecretBytes::new([2; 32])).device_id();
+        let lost = FileEntry {
+            version: VersionVector::default().advanced(other, 1),
+            author: other,
+            ..here
+        };
+        store.note_set_aside("notes.txt", &lost).expect("note");
+
+        store.base_of_next("notes.txt").expect("a write cut short");
+        assert!(store.remove_file("notes.txt").expect("tried again"));
+        let gone = store.tombstone("notes.txt").expect("read").expect("trace");
+        assert!(
+            gone.version.dominates(&lost.version),
+            "the version set aside may take the name back over the delete"
+        );
+        assert!(store.index.set_aside("notes.txt").expect("rows").is_empty());
+    }
 }

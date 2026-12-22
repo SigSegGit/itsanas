@@ -148,6 +148,7 @@ impl Store {
                 entry: entry.clone(),
             },
         )?;
+        self.came_after(path)?;
 
         Ok(entry)
     }
@@ -190,6 +191,7 @@ impl Store {
                 entry: entry.clone(),
             },
         )?;
+        self.came_after(path)?;
         Ok(entry)
     }
 
@@ -219,6 +221,7 @@ impl Store {
                 version: tombstone.version.clone(),
             },
         )?;
+        self.came_after(path)?;
 
         Ok(true)
     }
@@ -252,6 +255,7 @@ impl Store {
                 version: tombstone.version.clone(),
             },
         )?;
+        self.came_after(path)?;
 
         Ok(true)
     }
@@ -299,6 +303,7 @@ impl Store {
                 entry: entry.clone(),
             },
         )?;
+        self.came_after(path)?;
         if !held && self.index.get_file(path)?.is_some() {
             // The content replaced would go on showing as the file. After the
             // log has the new one, and never in the log as a delete: stopped
@@ -345,6 +350,7 @@ impl Store {
                 entry: entry.clone(),
             },
         )?;
+        self.came_after(path)?;
         Ok(entry)
     }
 

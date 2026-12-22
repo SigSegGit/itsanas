@@ -32,6 +32,8 @@
 
 mod portable;
 mod sealed;
+#[cfg(unix)]
+mod stopping;
 
 use std::{
     net::TcpListener,

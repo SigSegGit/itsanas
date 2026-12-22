@@ -743,7 +743,8 @@ pub fn chunks_not_held(store: &Store, vault: &Vault) -> Result<BTreeSet<ChunkId>
 /// Whether something no pull brings is not here, and not freed by hand either:
 /// a pull applies the other devices' logs alone. A file whose newest version
 /// this device wrote, let go of under a limit since lifted, or while keeping it
-/// again found nobody to fetch it from; or the copy of a conflict with one.
+/// again found nobody to fetch it from; or the copy of a conflict with one,
+/// which the edit that settled it may have named in this device's log alone.
 ///
 /// # Errors
 ///
@@ -753,7 +754,7 @@ pub fn lacks_what_no_pull_brings(store: &Store, vault: &Vault) -> Result<bool> {
     let mut freed = None;
     for (path, latest) in &walk_vault(store, vault)?.latest {
         let Some(file) = &latest.file else { continue };
-        if (file.author == mine || latest.copy)
+        if (file.author == mine || latest.copy || path.contains(crate::conflict::CONFLICT_MARKER))
             && store.stat(path)?.is_none_or(|here| {
                 !here.version.dominates(&file.version) && here.content_hash != file.content_hash
             })
