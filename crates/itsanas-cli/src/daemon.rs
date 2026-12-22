@@ -78,7 +78,10 @@ mod shutdown;
 mod snapshot;
 mod strain;
 
+#[cfg(test)]
+pub(crate) use self::dialling::introduced as introduced_for_tests;
 pub(crate) use self::disk_work::take_pending_move;
+pub(crate) use self::pledge::refresh_rooms;
 #[cfg(test)]
 pub(crate) use self::reachability::taken_port_message;
 pub(crate) use self::reconciling::reconcile_once;

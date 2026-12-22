@@ -180,7 +180,8 @@ fn serving_as<T>(
 /// When the account's own files cannot be read.
 pub fn hosting<T>(server: &PeerServer, host: &Node, body: impl FnOnce(SocketAddr) -> T) -> T {
     let book = ClaimBook::new().asking(host.store.owner(), itsanas_node::coordinator::asker(host));
-    host.apply_rooms(Some(&book)).expect("rooms");
+    let rooms = itsanas_store::rooms::Rooms::read(&host.store, &host.vault).expect("rooms");
+    host.apply_rooms(&rooms, &book).expect("rooms");
     let version = itsanas_net::PROTOCOL_VERSION;
     serving_with(server, host, Pledge::gigabytes(1), version, &book, body)
 }

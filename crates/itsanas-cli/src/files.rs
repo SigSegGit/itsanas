@@ -265,8 +265,9 @@ pub(crate) fn over_budget(node: &Node, error: itsanas_store::StoreError) -> CliE
 /// names, which keep the account's chunks too (HANDOVER §8 15). Each chunk is
 /// checked as it arrives, and one source can finish what another began.
 pub(crate) fn host_targets(node: &Node) -> Vec<(String, Option<DeviceId>)> {
-    itsanas_node::coordinator::hosts(node)
-        .unwrap_or_default()
+    let mut hosts = crate::rooms::machines_left(node);
+    hosts.extend(itsanas_node::coordinator::hosts(node).unwrap_or_default());
+    hosts
         .into_iter()
         .map(|(device, address)| (address, Some(device)))
         .collect()

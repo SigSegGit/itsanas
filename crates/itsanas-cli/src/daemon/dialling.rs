@@ -76,7 +76,7 @@ pub(super) const INTRODUCED_FOR: Duration = Duration::from_secs(3600);
 /// The machines of the accounts room is taken from, then the hosts the
 /// coordinator names, asked at most once per [`INTRODUCED_FOR`]. A
 /// coordinator that cannot be reached leaves the last list in use.
-pub(super) fn introduced(node: &Node) -> Vec<(DeviceId, String)> {
+pub(crate) fn introduced(node: &Node) -> Vec<(DeviceId, String)> {
     if node.config.coordinator.is_none() {
         return Vec::new();
     }

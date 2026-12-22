@@ -187,7 +187,7 @@ impl ClaimBook {
 
     /// Give each account of `rooms` its room here, and nobody else any (the
     /// daemon says it at every round).
-    pub fn give(&self, rooms: BTreeMap<UserId, Room>) {
+    pub fn give(&self, rooms: BTreeMap<UserId, (Room, u64)>) {
         *self
             .rooms
             .lock()
@@ -195,13 +195,24 @@ impl ClaimBook {
     }
 
     /// The room `owner` is given here, whatever is left of its time.
-    pub(super) fn room_of(&self, owner: UserId) -> Room {
+    pub(crate) fn room_of(&self, owner: UserId) -> Room {
         self.rooms
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .get(&owner)
-            .copied()
+            .map(|(room, _)| *room)
             .unwrap_or_default()
+    }
+
+    /// The most `owner` was ever given: what was let in as room is no credit
+    /// on a promise once the room ends, or ending one would leave every other
+    /// account none of the share lent on promises.
+    fn once_given(&self, owner: UserId) -> u64 {
+        self.rooms
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(&owner)
+            .map_or(0, |(_, most)| *most)
     }
 
     fn given(&self, owner: UserId, now: u64) -> u64 {
@@ -219,13 +230,12 @@ impl ClaimBook {
         let mut owners: Vec<UserId> = book.values().map(|held| held.owner).collect();
         owners.sort_unstable();
         owners.dedup();
-        let now = now_unix();
         let mut total = 0u64;
         for owner in owners.into_iter().filter(|owner| *owner != store.owner()) {
             let proved = standing(book, owner, store)?.proved;
             let earned = Split::DEFAULT
                 .room_earned(proved)
-                .saturating_add(self.given(owner, now));
+                .saturating_add(self.once_given(owner));
             let held = vault.held_bytes_for(owner).map_err(|_| storage_failing())?;
             total = total.saturating_add(held.saturating_sub(earned));
         }
@@ -340,19 +350,17 @@ mod tests {
         let (alice, bob) = (account(0xA1), account(0xB2));
         present(&host, &alice, 0x21, 0);
         present(&host, &bob, 0x22, 0);
-        let room = |until| {
-            std::collections::BTreeMap::from([(
-                alice.user_id(),
-                Room {
-                    bytes: 500,
-                    until,
-                    ..Room::default()
-                },
-            )])
+        let room = |bytes, until| {
+            let room = Room {
+                bytes,
+                until,
+                ..Room::default()
+            };
+            std::collections::BTreeMap::from([(alice.user_id(), (room, 500))])
         };
         assert!(admits(&host, device(0x21), alice.user_id(), 1).is_err());
 
-        host.book.give(room(0));
+        host.book.give(room(500, 0));
         // 500 is past the 300 lent on promises: given room is no credit.
         assert_eq!(admits(&host, device(0x21), alice.user_id(), 500), Ok(()));
         holds(&host, alice.user_id(), 1, 500);
@@ -374,10 +382,19 @@ mod tests {
             "a machine was told of room given to another account"
         );
 
-        host.book.give(room(1));
+        host.book.give(room(500, 1));
         assert!(
             admits(&host, device(0x21), alice.user_id(), 0).is_err(),
             "room that ended still admits"
+        );
+        // What it left here is not credit on a promise: the others keep the
+        // whole of that share.
+        host.book.give(room(0, 0));
+        present(&host, &bob, 0x22, 700);
+        assert_eq!(
+            admits(&host, device(0x22), bob.user_id(), 300),
+            Ok(()),
+            "ending one account's room left the others no credit here"
         );
     }
 

@@ -109,6 +109,12 @@ pub(super) static SIBLING_SEEN: std::sync::atomic::AtomicU64 = std::sync::atomic
 /// When the coordinator last named hosts, and which.
 pub(super) type Introduced = (Instant, Vec<(DeviceId, String)>);
 
+/// The account's rooms, and the ends of its logs when they were read.
+pub(super) type RoomsRead = (
+    Vec<(DeviceId, itsanas_crypto::ObjectId, u64)>,
+    itsanas_store::rooms::Rooms,
+);
+
 /// What outlives a run of the loop, for one machine.
 pub(super) struct Local {
     owners: itsanas_node::owners::ClaimBook,
@@ -116,6 +122,9 @@ pub(super) struct Local {
     pub(super) answers_only: AtomicBool,
     /// The hosts the coordinator last named, and when ([`introduced`](super::dialling::introduced)).
     pub(super) introduced: std::sync::Mutex<Option<Introduced>>,
+    /// The room the account gives and takes, and the ends of its logs in the
+    /// vault when that was read ([`refresh_rooms`]).
+    pub(super) rooms: std::sync::Mutex<Option<RoomsRead>>,
     /// Whether this machine runs in application mode and syncs in full now:
     /// what the listener answers to [`itsanas_net::protocol::Request::AppMode`],
     /// and whether a round asks its peers the same (HANDOVER §8 00).
@@ -162,6 +171,7 @@ pub(super) fn local(node: &Node) -> &'static Local {
                 .asking(node.store.owner(), coordinator::asker(node)),
             answers_only: AtomicBool::new(false),
             introduced: std::sync::Mutex::new(None),
+            rooms: std::sync::Mutex::new(None),
             app: AtomicBool::new(false),
             app_peers: std::sync::Mutex::new(crate::app_mode::AppPeers::default()),
             carried: std::sync::Mutex::new(crate::carried::Carried::default()),
@@ -181,20 +191,32 @@ pub(super) fn owners(node: &Node) -> &'static itsanas_node::owners::ClaimBook {
     &local(node).owners
 }
 
-/// Read what the account gives and takes ([`crate::rooms`]): the listener
-/// holds other accounts to it from now, and the machines of an account just
-/// added are looked for in this round.
-pub(super) fn refresh_rooms(node: &Node) {
-    match node.apply_rooms(Some(owners(node))) {
-        Ok(true) => {
-            *local(node)
+/// Read what the account gives and takes ([`crate::rooms`]) and hold to it from
+/// now: the listener what other accounts store here, the next dial the machines
+/// of an account just added. `asked` when the choice was just made here; else
+/// the account's files are read again only once another machine's log moved.
+pub(crate) fn refresh_rooms(node: &Node, asked: bool) -> crate::error::Result<()> {
+    let local = local(node);
+    let heads = node.vault.heads_for(node.store.owner())?;
+    let mut known = local
+        .rooms
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if asked || known.as_ref().is_none_or(|(read_at, _)| *read_at != heads) {
+        let rooms = itsanas_store::rooms::Rooms::read(&node.store, &node.vault)?;
+        let from = known.as_ref().map(|(_, rooms)| &rooms.from);
+        if from != Some(&rooms.from) {
+            *local
                 .introduced
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
         }
-        Ok(false) => {}
-        Err(error) => println!("the room given to other accounts could not be read ({error})"),
+        *known = Some((heads, rooms));
     }
+    if let Some((_, rooms)) = known.as_ref() {
+        node.apply_rooms(rooms, &local.owners)?;
+    }
+    Ok(())
 }
 
 /// Ask the coordinator about the devices whose confirmation is ageing or

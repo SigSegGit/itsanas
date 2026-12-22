@@ -241,8 +241,9 @@ pub struct ClaimBook {
     sent: Mutex<(u64, BTreeMap<UserId, u64>)>,
     /// This host runs in application mode: the larger day ([`APP_DAILY_SENDS`]).
     app: std::sync::atomic::AtomicBool,
-    /// The room this host's account gives, by account ([`ClaimBook::give`]).
-    rooms: Mutex<BTreeMap<UserId, Room>>,
+    /// The room this host's account gives, by account, and the most it ever
+    /// gave it ([`ClaimBook::give`]).
+    rooms: Mutex<BTreeMap<UserId, (Room, u64)>>,
     capacity: usize,
     /// This host's own account, whose devices are never asked about, and
     /// how to ask about the others when they present.

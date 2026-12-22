@@ -778,12 +778,14 @@ with `scripts/sabotage.py`: each defence below turned its test red.
 |---|---|
 | **`red_team_shots_a_second_apart_are_one_burst_the_largest_kept`** | Four shots of one folder within two seconds are one burst, the largest first; a photo five seconds later, the same second in another folder and a film are not in it. Sabotaged (`batch-2.json`): red. |
 | **`red_team_two_shots_and_a_copied_folder_are_not_bursts`** | Two photos are a photo taken again, and a hundred sharing one second are a folder copied at once: neither is offered. Sabotaged (`batch-2.json`): red. |
-## `rooms` — room given and taken, as the account's files say it (2)
+## `rooms` — room given and taken, as the account's files say it (4)
 
 | Test | What it proves |
 | --- | --- |
 | `room_given_twice_apart_reads_as_the_smaller_and_the_first_to_end` | Two machines that gave room apart to one account: the smaller, and the one that ends first. |
 | **`red_team_a_long_list_of_sources_is_cut`** | At most eight accounts are taken room from, since a round dials the machines of each. Sabotaged (no bound): red. |
+| **`red_team_room_ended_is_not_given_again_by_a_machine_that_did_not_know`** | Room ended on one machine while another raised it: it stays ended, and the most ever given is remembered. Sabotaged (the larger read): red. |
+| **`red_team_an_account_named_as_a_windows_device_can_be_taken_room_from`** | An account called `con` is written behind a sign, so every system can hold the file. |
 
 ## `trash` — the record every delete on a machine goes through (4)
 
@@ -2118,13 +2120,16 @@ Plan: `scripts/sabotage/sort-and-send-once.json`.
 | `hosting_off_is_said` | A machine that hosts nobody says "hosting is off" and what it still holds, rather than a figure held of 0 pledged. |
 | **`red_team_the_pledge_used_counts_other_accounts_only`** | The figure "held of pledged" is what the vault holds for other accounts: 1000 bytes of this account's own relayed chunks are not pledge used, and the text and the JSON say for how many other accounts (`accountsHosted`). Sabotage: `held` back to the whole vault (`scripts/sabotage/usage.json`). |
 
-## `rooms` — `itsanas room`: a phone alone, kept in the room it is given (2)
+## `rooms` — `itsanas room`: a phone alone, kept in the room it is given (5)
 
 `src/rooms.rs`, over a real coordinator and a host that serves as the daemon does. Plan `scripts/sabotage/rooms.json`.
 
 | Test | What it proves |
 |---|---|
 | **`red_team_a_phone_alone_keeps_its_files_in_the_room_it_is_given`** | A phone that is its account's only machine and offers nothing: the host refuses it until its account gives room, then holds the photo, the room counts in what the account may keep, and a new phone made from the words gets the photo back from there. Sabotaged (givers left out of a phone's round; the room never asked): red. |
+| **`red_team_leaving_a_giver_does_not_strand_the_files_it_alone_keeps`** | A giver left is not dialled by a round any more, and is still among the machines asked for a file no machine of the account has. Sabotaged (forgotten when left): red. |
+| **`red_team_a_giver_just_added_is_looked_for_at_once`** | Added on a machine whose daemon has its hourly list already, the giver is dialled in the next round. Sabotaged (the list kept): red. |
+| **`red_team_a_giver_cannot_send_a_machine_to_a_private_network`** | Of the addresses another account publishes, straight or behind a relay, only public ones and those of a network this machine is on are dialled, never its own. Sabotaged (every address): red. |
 | **`red_team_room_given_no_more_takes_nothing_new_and_deletes_nothing`** | Once ended, the next file is refused, what was held stays, and nothing more is counted for the account. |
 
 ## `usage` — `itsanas space --brief`: the two space lines of the trays, and the Settings field (2)
@@ -2839,11 +2844,12 @@ claimed pledge for it, or of what it has proved it hosts once its offer is
 contradicted; and what goes beyond what proof earns comes out of one share,
 3/10 of the host's pledge, for every account together.
 
-## `rooms` — what other accounts said they give this one (1)
+## `rooms` — what other accounts said they give this one, and what this machine says it gives (2)
 
 | Test | What it proves |
 |---|---|
 | **`red_team_room_that_ended_or_whose_machine_went_silent_earns_nothing`** | Room counts for half (two copies elsewhere), stops at its end, after thirty days without hearing the machine, and when the account takes no more from that giver. Sabotaged (`rooms.json`, each): red. |
+| **`red_team_a_machine_that_offers_little_does_not_promise_much`** | A machine that offers no space says it gives none, and one that offers a gigabyte says a gigabyte, whatever its account typed. Sabotaged (the figure typed): red. |
 
 ## `meter` — what room at a price would cost, in test credits (`rooms/`) (2)
 
@@ -2858,7 +2864,7 @@ contradicted; and what goes beyond what proof earns comes out of one share,
 
 | Test | What it proves |
 | --- | --- |
-| **`red_team_an_account_given_room_stores_that_much_and_no_more`** | Room given adds to what a pledge earns, for that account alone, up to its size and until its end, takes nothing of the share lent on promises, and only a confirmed machine of that account is told of it. Sabotaged (`rooms.json`): red. |
+| **`red_team_an_account_given_room_stores_that_much_and_no_more`** | Room given adds to what a pledge earns, for that account alone, up to its size and until its end, takes nothing of the share lent on promises, and only a confirmed machine of that account is told of it. Once ended, what it left on the host takes nothing of the share lent to the others. Sabotaged (`rooms.json`): red. |
 | **`red_team_a_device_that_presents_no_claim_stores_nothing`** | A rebuilt client leaves the claim out and says it is old; it is told to update. Sabotaged by admitting a caller the book does not know. |
 | **`red_team_an_account_that_rewrites_in_a_loop_spends_its_day_not_the_hosts_bandwidth`** | One account's sends in a UTC day stop at `DAILY_SENDS` (2) times its room here, never under `DAILY_FLOOR` (1 GiB); another account's day and the next day are their own. Write, delete and rewrite inside one's room no longer makes a host receive without end. Sabotaged by no daily bound. |
 | **`red_team_a_crowd_of_accounts_cannot_grow_the_days_count_past_its_bound`** | A host counts the sends of at most `MAX_SENT_ACCOUNTS` (4096) accounts a day: past it, an account not yet counted is refused until the next day, one already counted goes on. Sabotaged by dropping the bound. |

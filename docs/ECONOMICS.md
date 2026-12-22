@@ -490,9 +490,14 @@ phones included, then dial the giver's.
   (`red_team_room_that_ended_or_whose_machine_went_silent_earns_nothing`).
 - **Giving no more deletes nothing**: nothing new is taken, what is held stays
   (`red_team_room_given_no_more_takes_nothing_new_and_deletes_nothing`).
-- **The coordinator is told nothing.** Both choices are files of each account,
+- **The coordinator keeps nothing of it.** Both choices are files of each account,
   sealed like the rest; the host says what it gives to the machine it serves
-  (`Request::RoomGiven`, peer protocol 15).
+  (`Request::RoomGiven`, peer protocol 15), never more than it offers to
+  everybody. It is asked for a name and for where the giver's machines are, so it
+  sees that one account looks the other up.
+- **A giver left is still asked for what it keeps**: nothing more is sent to it,
+  and a file it alone holds is still fetched
+  (`red_team_leaving_a_giver_does_not_strand_the_files_it_alone_keeps`).
 
 What it does not do: reserve the room (a host already full refuses the account
 it gave some to), or give a giver its space back at a date.

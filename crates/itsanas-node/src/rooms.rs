@@ -23,7 +23,8 @@ use crate::owners::ClaimBook;
 /// used heard`.
 const HEARD: &str = "room-given";
 
-/// The accounts room is taken from, one id a line: what a session reads.
+/// The accounts room is taken from, one id a line, `-` before one left: what a
+/// session reads.
 const FROM: &str = "room-from";
 
 /// How long what a machine said counts without hearing from it again. A copy
@@ -80,6 +81,19 @@ pub fn heard(home: &Path) -> Vec<Heard> {
 pub fn sources(home: &Path) -> Vec<UserId> {
     std::fs::read_to_string(home.join(FROM))
         .map(|text| text.lines().filter_map(|id| id.parse().ok()).collect())
+        .unwrap_or_default()
+}
+
+/// The accounts it takes no more from: their machines may keep the only copy
+/// of a file that is not here any more.
+#[must_use]
+pub fn left(home: &Path) -> Vec<UserId> {
+    std::fs::read_to_string(home.join(FROM))
+        .map(|text| {
+            text.lines()
+                .filter_map(|id| id.strip_prefix('-')?.parse().ok())
+                .collect()
+        })
         .unwrap_or_default()
 }
 
@@ -178,54 +192,56 @@ impl Node {
         {
             return Ok(());
         }
-        let room = client.room_given()?;
+        // Never more than the machine offers to everybody, as its account signed.
+        let mut room = client.room_given()?;
+        room.bytes = room.bytes.min(claim.pledged_bytes);
         self.hear_room(claim.device, claim.owner, room, now);
         Ok(())
     }
 
-    /// Read what the account chose, hand `book` what it gives, and forget
-    /// what the machines of an account it takes no more from had said.
-    /// Answers whether the accounts it takes room from are others than before.
+    /// Hand `book` what the account gives, as `rooms` says it, keep whom it
+    /// takes from where a session reads it, and forget what the machines of an
+    /// account it takes no more from had said.
     ///
     /// # Errors
     ///
-    /// If the store or the vault cannot be read.
-    pub fn apply_rooms(&self, book: Option<&ClaimBook>) -> crate::Result<bool> {
-        let rooms = Rooms::read(&self.store, &self.vault)?;
-        if let Some(book) = book {
-            let now = itsanas_store::now_unix();
-            let mut given = BTreeMap::new();
-            for room in &rooms.given {
-                let used = if room.price > 0 {
-                    let held = self.vault.held_bytes_for(room.to)?;
-                    meter::count(&self.home, room.to, held, now)
-                } else {
-                    0
-                };
-                let room_here = Room {
-                    bytes: room.bytes,
-                    until: room.until.unwrap_or(0),
-                    price: room.price,
-                    used,
-                };
-                given.insert(room.to, room_here);
-            }
-            book.give(given);
+    /// If the vault cannot be read, or the home written.
+    pub fn apply_rooms(&self, rooms: &Rooms, book: &ClaimBook) -> crate::Result<()> {
+        let now = itsanas_store::now_unix();
+        let mut given = BTreeMap::new();
+        for room in &rooms.given {
+            let used = if room.price > 0 && room.stands() {
+                let held = self.vault.held_bytes_for(room.to)?;
+                meter::count(&self.home, room.to, held, now)
+            } else {
+                0
+            };
+            let here = Room {
+                // This machine gives no more than it offers to everybody.
+                bytes: room.bytes.min(self.config.offered_bytes()),
+                until: room.until.unwrap_or(0),
+                price: room.price,
+                used,
+            };
+            given.insert(room.to, (here, room.most));
         }
+        book.give(given);
         let from: String = rooms
             .from
             .iter()
-            .map(|source| format!("{}\n", source.account))
+            .map(|source| {
+                let sign = if source.left { "-" } else { "" };
+                format!("{sign}{}\n", source.account)
+            })
             .collect();
         let path = self.home.join(FROM);
-        let others = std::fs::read_to_string(&path).unwrap_or_default() != from;
-        if others {
+        if std::fs::read_to_string(&path).unwrap_or_default() != from {
             std::fs::write(&path, from).map_err(|source| crate::NodeError::Io { path, source })?;
         }
         let mut rows = heard(&self.home);
-        rows.retain(|row| rooms.from.iter().any(|from| from.account == row.account));
+        rows.retain(|row| rooms.taking().any(|from| from.account == row.account));
         keep(&self.home, &rows);
-        Ok(others)
+        Ok(())
     }
 }
 
@@ -250,9 +266,14 @@ mod tests {
             &Source {
                 account: alice,
                 name: "alice".to_owned(),
+                left: false,
             },
         )
         .unwrap();
+        let apply = || {
+            let rooms = Rooms::read(&node.store, &node.vault).unwrap();
+            node.apply_rooms(&rooms, &ClaimBook::new()).unwrap();
+        };
         let now = itsanas_store::now_unix();
         let base = Node::account_allowed(&node.home, &node.config);
         let room = |until| Room {
@@ -274,14 +295,51 @@ mod tests {
         assert_eq!(earned(&node.home, now + 60), 50 * GB, "one ended");
         assert_eq!(earned(&node.home, now + HEARD_FOR), 0, "nobody heard");
 
-        node.apply_rooms(None).unwrap();
+        apply();
         assert_eq!(earned(&node.home, now), 100 * GB, "still a source");
-        rooms::leave(&node.store, &node.vault, alice).unwrap();
-        node.apply_rooms(None).unwrap();
+        let source = Source {
+            account: alice,
+            name: "alice".to_owned(),
+            left: true,
+        };
+        rooms::take_from(&node.store, &node.vault, &source).unwrap();
+        apply();
+        assert_eq!(
+            (sources(&node.home), left(&node.home)),
+            (Vec::new(), vec![alice]),
+            "the machines that keep what was sent there are forgotten"
+        );
         assert_eq!(
             earned(&node.home, now),
             0,
             "room is counted from an account this one takes no more from"
         );
+    }
+
+    /// A machine says the room it can hold, not the figure its account typed:
+    /// one that offers nothing gives nothing. Sabotage: say the figure.
+    #[test]
+    fn red_team_a_machine_that_offers_little_does_not_promise_much() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path().join("n");
+        let (mut node, _) = Node::create(&home, "a passphrase for a test", "alice").unwrap();
+        let bob = UserId::from_bytes([2; 32]);
+        let given = rooms::Given {
+            to: bob,
+            name: "bob".to_owned(),
+            bytes: 100 * GB,
+            until: None,
+            price: 0,
+            most: 0,
+        };
+        rooms::give(&node.store, &node.vault, &given).unwrap();
+        let rooms = Rooms::read(&node.store, &node.vault).unwrap();
+        for (contribute, offers) in [(false, 0), (true, GB)] {
+            node.config.contribute = contribute;
+            node.config.pledge_bytes = GB;
+            let book = ClaimBook::new();
+            node.apply_rooms(&rooms, &book).unwrap();
+            assert_eq!(book.room_of(bob).bytes, offers, "contribute: {contribute}");
+        }
     }
 }

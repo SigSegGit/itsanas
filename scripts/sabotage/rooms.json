@@ -16,7 +16,12 @@
     "red_team_room_given_no_more",
     "red_team_a_long_list_of_sources",
     "red_team_a_machine_that_was_off",
-    "red_team_a_host_is_owed"
+    "red_team_a_host_is_owed",
+    "red_team_leaving_a_giver",
+    "red_team_a_giver_just_added",
+    "red_team_a_giver_cannot",
+    "red_team_a_machine_that_offers_little",
+    "red_team_room_ended_is_not"
   ],
   "defences": {
     "rooms: room given is no credit on a promise": {
@@ -26,8 +31,8 @@
     },
     "rooms: room is one account's": {
       "file": "crates/itsanas-node/src/owners/admission.rs",
-      "live": "            .get(&owner)\n            .copied()",
-      "dead": "            .values()\n            .next()\n            .copied()"
+      "live": "            .get(&owner)\n            .map(|(room, _)| *room)",
+      "dead": "            .values()\n            .next()\n            .map(|(room, _)| *room)"
     },
     "rooms: room ends": {
       "file": "crates/itsanas-net/src/service.rs",
@@ -41,7 +46,7 @@
     },
     "rooms: an account left is forgotten": {
       "file": "crates/itsanas-node/src/rooms.rs",
-      "live": "        rows.retain(|row| rooms.from.iter().any(|from| from.account == row.account));\n",
+      "live": "        rows.retain(|row| rooms.taking().any(|from| from.account == row.account));\n",
       "dead": ""
     },
     "rooms: a phone dials who gives it room": {
@@ -56,8 +61,8 @@
     },
     "rooms: few accounts are dialled": {
       "file": "crates/itsanas-store/src/rooms.rs",
-      "live": "                && rooms.from.len() < MAX_FROM\n",
-      "dead": ""
+      "live": "source.left || rooms.taking().count() < MAX_FROM",
+      "dead": "source.left || rooms.taking().count() < usize::MAX"
     },
     "rooms: a gap is not counted whole": {
       "file": "crates/itsanas-node/src/rooms/meter.rs",
@@ -73,6 +78,36 @@
       "file": "crates/itsanas-node/src/rooms/meter.rs",
       "live": "u128::from(per_mille.min(1000))",
       "dead": "u128::from(per_mille.max(1000))"
+    },
+    "rooms: room ended is no debt of the others": {
+      "file": "crates/itsanas-node/src/owners/admission.rs",
+      "live": ".saturating_add(self.once_given(owner));",
+      "dead": ".saturating_add(self.once_given(owner).min(0));"
+    },
+    "rooms: a machine says what it can hold": {
+      "file": "crates/itsanas-node/src/rooms.rs",
+      "live": "room.bytes.min(self.config.offered_bytes())",
+      "dead": "room.bytes.max(self.config.offered_bytes())"
+    },
+    "rooms: a giver left is still asked": {
+      "file": "crates/itsanas-cli/src/files.rs",
+      "live": "let mut hosts = crate::rooms::machines_left(node);",
+      "dead": "let mut hosts = Vec::new();"
+    },
+    "rooms: a giver added is looked for at once": {
+      "file": "crates/itsanas-cli/src/daemon/pledge.rs",
+      "live": "if from != Some(&rooms.from) {",
+      "dead": "if from.is_some_and(Vec::is_empty) && rooms.from.len() > 99 {"
+    },
+    "rooms: no private network dialled": {
+      "file": "crates/itsanas-cli/src/rooms.rs",
+      "live": "(nets.on_link(at.ip()) || !coordinator::is_private_address(entry))",
+      "dead": "(!nets.on_link(at.ip()) || !entry.is_empty())"
+    },
+    "rooms: ended wins": {
+      "file": "crates/itsanas-store/src/rooms.rs",
+      "live": "kept.bytes = kept.bytes.min(given.bytes);",
+      "dead": "kept.bytes = kept.bytes.max(given.bytes);"
     }
   }
 }

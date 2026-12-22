@@ -152,7 +152,9 @@ pub(super) fn one_round(
         check_standing(node);
     }
 
-    refresh_rooms(node);
+    if let Err(error) = refresh_rooms(node, false) {
+        println!("the room between accounts could not be read ({error})");
+    }
 
     // Placement for the whole round, after the coordinator so its claims are
     // the freshest this round will have, before the first dial so every push

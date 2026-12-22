@@ -7,7 +7,8 @@
 use std::fmt::Write as _;
 use std::path::Path;
 
-use itsanas_crypto::DeviceId;
+use itsanas_crypto::{DeviceId, UserId};
+use itsanas_discover::LocalNets;
 use itsanas_node::config::{format_size, parse_size};
 use itsanas_node::{coordinator, rooms as heard};
 use itsanas_store::rooms::{self, Given, MAX_FROM, MAX_GIVEN, Rooms, Source};
@@ -40,39 +41,51 @@ pub fn give(
     now: u64,
 ) -> Result<String, Failure> {
     let name = name.trim();
-    let given = Rooms::read(&node.store, &node.vault)?.given;
+    let rooms = Rooms::read(&node.store, &node.vault)?;
     if bytes == 0 {
-        let to = given
-            .iter()
+        let given = rooms
+            .giving()
             .find(|given| given.name == name)
             .ok_or_else(|| usage(format!("no room is given to {name}")))?;
-        rooms::end(&node.store, &node.vault, to.to)?;
-        crate::locating::ask::round_now(node);
+        let ended = Given {
+            bytes: 0,
+            ..given.clone()
+        };
+        rooms::give(&node.store, &node.vault, &ended)?;
+        chosen(node)?;
         return Ok(format!(
             "{name} is given no more room. What your machines already hold for them stays."
         ));
     }
     let to = coordinator::find_member(node, name)?.0;
-    if given.len() >= MAX_GIVEN && !given.iter().any(|given| given.to == to) {
+    let before = rooms.given.iter().find(|given| given.to == to);
+    if !before.is_some_and(Given::stands) && rooms.giving().count() >= MAX_GIVEN {
         return Err(usage(format!(
             "room is given to {MAX_GIVEN} accounts at most: end one first"
         )));
     }
-    let until = days.map(|days| now.saturating_add(days.saturating_mul(DAY)));
     let given = Given {
         to,
         name: name.to_owned(),
         bytes,
-        until,
+        until: days.map(|days| now.saturating_add(days.saturating_mul(DAY))),
         price,
+        most: before.map_or(bytes, |before| before.most.max(bytes)),
     };
     rooms::give(&node.store, &node.vault, &given)?;
-    crate::locating::ask::round_now(node);
+    chosen(node)?;
     Ok(format!(
         "{name} may keep {} on each of your machines that offers space. They say on theirs: room from {}",
         format_size(bytes),
         node.config.username
     ))
+}
+
+/// Hold to a choice just made, and carry it to the others.
+fn chosen(node: &Node) -> Result<(), Failure> {
+    crate::daemon::refresh_rooms(node, true).map_err(|error| usage(error.to_string()))?;
+    crate::locating::ask::round_now(node);
+    Ok(())
 }
 
 /// Take room from the account called `name`.
@@ -82,9 +95,9 @@ pub fn give(
 /// If nobody has that name, or room is taken from too many accounts.
 pub fn take_from(node: &Node, name: &str) -> Result<String, Failure> {
     let name = name.trim();
-    let from = Rooms::read(&node.store, &node.vault)?.from;
+    let rooms = Rooms::read(&node.store, &node.vault)?;
     let account = coordinator::find_member(node, name)?.0;
-    if from.len() >= MAX_FROM && !from.iter().any(|from| from.account == account) {
+    if rooms.taking().count() >= MAX_FROM && !rooms.taking().any(|from| from.account == account) {
         return Err(usage(format!(
             "room is taken from {MAX_FROM} accounts at most: leave one first"
         )));
@@ -92,10 +105,10 @@ pub fn take_from(node: &Node, name: &str) -> Result<String, Failure> {
     let source = Source {
         account,
         name: name.to_owned(),
+        left: false,
     };
     rooms::take_from(&node.store, &node.vault, &source)?;
-    node.apply_rooms(None)?;
-    crate::locating::ask::round_now(node);
+    chosen(node)?;
     Ok(format!(
         "Your machines keep copies at {name}'s from the next round, in the room they give you."
     ))
@@ -108,14 +121,20 @@ pub fn take_from(node: &Node, name: &str) -> Result<String, Failure> {
 /// If none is taken from it.
 pub fn leave(node: &Node, name: &str) -> Result<String, Failure> {
     let name = name.trim();
-    let from = Rooms::read(&node.store, &node.vault)?.from;
-    let source = from
-        .iter()
+    let rooms = Rooms::read(&node.store, &node.vault)?;
+    let source = rooms
+        .taking()
         .find(|from| from.name == name)
         .ok_or_else(|| usage(format!("no room is taken from {name}")))?;
-    rooms::leave(&node.store, &node.vault, source.account)?;
-    node.apply_rooms(None)?;
-    Ok(format!("No more room is taken from {name}."))
+    let source = Source {
+        left: true,
+        ..source.clone()
+    };
+    rooms::take_from(&node.store, &node.vault, &source)?;
+    chosen(node)?;
+    Ok(format!(
+        "Nothing more is sent to {name}'s machines. A file they alone keep is still fetched from there."
+    ))
 }
 
 /// Both sides, for the page and `--json`.
@@ -126,7 +145,7 @@ pub fn leave(node: &Node, name: &str) -> Result<String, Failure> {
 pub fn to_json(node: &Node, now: u64) -> Result<Value, Failure> {
     let rooms = Rooms::read(&node.store, &node.vault)?;
     let mut given = Vec::new();
-    for room in &rooms.given {
+    for room in rooms.giving() {
         given.push(json!({
             "name": room.name,
             "bytes": room.bytes,
@@ -139,7 +158,7 @@ pub fn to_json(node: &Node, now: u64) -> Result<Value, Failure> {
     let said = heard::heard(&node.home);
     let uptimes = node.store.uptimes()?;
     let mut from = Vec::new();
-    for source in &rooms.from {
+    for source in rooms.taking() {
         let (mut machines, mut bytes, mut owed) = (0u64, 0u64, 0u64);
         for heard in said
             .iter()
@@ -213,13 +232,29 @@ fn parse_credits(text: &str) -> Option<u64> {
 /// the reachable first: what every path that dials adds to the account's own.
 /// An account the coordinator cannot answer for waits for the next round.
 pub(crate) fn machines(node: &Node) -> Vec<(DeviceId, String)> {
-    if node.config.coordinator.is_none() {
+    machines_of(node, &heard::sources(&node.home))
+}
+
+/// The machines of the accounts it takes no more from: asked for a file no
+/// machine of the account has.
+pub(crate) fn machines_left(node: &Node) -> Vec<(DeviceId, String)> {
+    machines_of(node, &heard::left(&node.home))
+}
+
+fn machines_of(node: &Node, accounts: &[UserId]) -> Vec<(DeviceId, String)> {
+    if accounts.is_empty() || node.config.coordinator.is_none() {
         return Vec::new();
     }
+    let nets = LocalNets::of_this_machine();
     let mut found = Vec::new();
-    for account in heard::sources(&node.home) {
-        match coordinator::peers(node, account) {
-            Ok(theirs) => found.extend(theirs),
+    for account in accounts {
+        match coordinator::peers(node, *account) {
+            Ok(theirs) => found.extend(
+                theirs
+                    .into_iter()
+                    .take(MAX_MACHINES)
+                    .filter_map(|(device, at)| Some((device, dialable(&at, &nets)?))),
+            ),
             Err(error) => println!(
                 "coordinator: could not say where the machines of {} are ({error})",
                 account.short()
@@ -227,6 +262,44 @@ pub(crate) fn machines(node: &Node) -> Vec<(DeviceId, String)> {
         }
     }
     found
+}
+
+/// Most machines of one account a round dials.
+const MAX_MACHINES: usize = 8;
+
+/// What of `address`, another account's word, may be dialled: a public one, or
+/// one on a network this machine is on (a family's NAS). Never this machine
+/// itself, nor a private network it is not on.
+fn dialable(address: &str, nets: &LocalNets) -> Option<String> {
+    let (relay, list) = match address.strip_prefix(itsanas_node::contact::RELAY_PREFIX) {
+        Some(rest) => {
+            let (id, at) = rest.split_once('@')?;
+            (Some(id), at)
+        }
+        None => (None, address),
+    };
+    let kept: Vec<&str> = list
+        .split(',')
+        .map(str::trim)
+        .filter(|entry| match entry.parse::<std::net::SocketAddr>() {
+            // The tests' machines are all this one.
+            Ok(at) if at.ip().is_loopback() => cfg!(test),
+            Ok(at) => {
+                !nets.holds(at.ip())
+                    && (nets.on_link(at.ip()) || !coordinator::is_private_address(entry))
+            }
+            // A name: resolved when dialled, as for a host the coordinator names.
+            Err(_) => !entry.is_empty(),
+        })
+        .collect();
+    if kept.is_empty() {
+        return None;
+    }
+    let kept = kept.join(",");
+    Some(match relay {
+        Some(id) => format!("{}{id}@{kept}", itsanas_node::contact::RELAY_PREFIX),
+        None => kept,
+    })
 }
 
 /// `itsanas room`, by the daemon while one holds the store.
@@ -377,6 +450,8 @@ mod tests {
         let now = itsanas_discover::now_unix();
         coordinator::ensure_enrolled(&node, now).expect("enrol");
         if let Some(server) = at {
+            node.config.contribute = true;
+            node.config.pledge_bytes = GB;
             let at = server.local_addr().expect("address").to_string();
             coordinator::announce(&node, &at, now).expect("announce");
         }
@@ -441,6 +516,79 @@ mod tests {
                 "a lost phone's files did not come back from the room it was given"
             );
         });
+    }
+
+    /// A file only the giver keeps is still asked of it once no more room is
+    /// taken, and nothing else is: a round does not dial it. Sabotage: forget
+    /// an account when it is left.
+    #[test]
+    fn red_team_leaving_a_giver_does_not_strand_the_files_it_alone_keeps() {
+        with_directory(|coordinator, _| {
+            let dir = tempfile::tempdir().expect("tempdir");
+            let door = PeerServer::bind("127.0.0.1:0").expect("bind");
+            let nas = &dir.path().join("nas");
+            let (nas, _) = member(nas, coordinator, "alice", None, Some(&door));
+            let (bob, _) = member(&dir.path().join("bob"), coordinator, "bob", None, None);
+            take_from(&bob, "alice").expect("take");
+            let device = nas.store.device_id();
+            let dials = |found: Vec<(DeviceId, String)>| found.iter().any(|(at, _)| *at == device);
+            assert!(dials(machines(&bob)) && !dials(machines_left(&bob)));
+            leave(&bob, "alice").expect("leave");
+            assert!(!dials(machines(&bob)), "a giver left is still sent files");
+            assert!(
+                crate::files::host_targets(&bob)
+                    .iter()
+                    .any(|(_, at)| *at == Some(device)),
+                "a file only the giver keeps can no longer be fetched"
+            );
+        });
+    }
+
+    /// A choice made on a machine whose daemon already looked is acted on in
+    /// its next round, not an hour later. Sabotage: keep the list of hosts the
+    /// coordinator named.
+    #[test]
+    fn red_team_a_giver_just_added_is_looked_for_at_once() {
+        with_directory(|coordinator, _| {
+            let dir = tempfile::tempdir().expect("tempdir");
+            let door = PeerServer::bind("127.0.0.1:0").expect("bind");
+            let nas = &dir.path().join("nas");
+            let (nas, _) = member(nas, coordinator, "alice", None, Some(&door));
+            let (bob, _) = member(&dir.path().join("bob"), coordinator, "bob", None, None);
+            crate::daemon::refresh_rooms(&bob, false).expect("rooms");
+            assert!(crate::daemon::introduced_for_tests(&bob).is_empty());
+            take_from(&bob, "alice").expect("take");
+            crate::daemon::refresh_rooms(&bob, false).expect("rooms");
+            assert_eq!(
+                crate::daemon::introduced_for_tests(&bob)
+                    .first()
+                    .map(|(device, _)| *device),
+                Some(nas.store.device_id()),
+                "the giver waits for the hourly question to the coordinator"
+            );
+        });
+    }
+
+    /// Another account's word sends this machine to no private network it is
+    /// not on, nor to itself. Sabotage: dial what the presence says.
+    #[test]
+    fn red_team_a_giver_cannot_send_a_machine_to_a_private_network() {
+        let ip = |text: &str| text.parse().expect("ip");
+        let home = ("eth0".to_owned(), ip("192.168.1.7"), ip("255.255.255.0"));
+        let nets = LocalNets::from_interfaces([home]);
+        let relay = itsanas_node::contact::RELAY_PREFIX;
+        for (said, kept) in [
+            ("93.184.216.34:9797", Some("93.184.216.34:9797")),
+            ("192.168.1.20:9797", Some("192.168.1.20:9797")),
+            ("192.168.1.7:80", None),
+            ("10.0.0.1:80", None),
+            ("10.0.0.1:80,93.184.216.34:9797", Some("93.184.216.34:9797")),
+        ] {
+            assert_eq!(dialable(said, &nets).as_deref(), kept, "{said}");
+            let behind = format!("{relay}ab@{said}");
+            let kept = kept.map(|kept| format!("{relay}ab@{kept}"));
+            assert_eq!(dialable(&behind, &nets), kept, "{behind}");
+        }
     }
 
     /// Room that ends takes nothing new and deletes nothing. Sabotage: keep
