@@ -3,8 +3,8 @@
 use super::*;
 
 /// A `keep` of 0 is the listing alone, never no limit: it survives the file,
-/// and a round then lists a file without fetching it. Sabotage: read 0 in the
-/// file as no limit (a person who asked for nothing here downloads everything).
+/// and a round then lists a file without fetching it. Sabotage: take a
+/// budget of 0 for none (a person who asked for nothing here downloads everything).
 #[test]
 fn red_team_a_keep_of_zero_is_the_listing_alone() {
     with_directory(|address, _| {

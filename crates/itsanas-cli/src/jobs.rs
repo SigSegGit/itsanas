@@ -28,6 +28,7 @@
 //! file read to the terminal comes back in [`JOB_OUTPUT`], and what `put`
 //! reads from its standard input waits in [`JOB_INPUT`].
 
+use crate::home_files::replace;
 use std::{
     fmt::Write as _,
     io::ErrorKind,
@@ -223,13 +224,6 @@ pub fn check_path(path: &Path) -> Result<PathBuf, String> {
         ));
     }
     Ok(path.to_owned())
-}
-
-fn replace(home: &Path, name: &str, text: &str) -> std::io::Result<()> {
-    let path = home.join(name);
-    let staging = home.join(format!("{name}.tmp"));
-    std::fs::write(&staging, text)?;
-    std::fs::rename(&staging, &path)
 }
 
 /// A new empty file at `path` that only this person reads: what crosses the

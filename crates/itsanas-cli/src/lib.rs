@@ -69,6 +69,7 @@ mod drive_commands;
 mod email;
 mod fetching;
 mod files;
+mod home_files;
 mod instances;
 mod joining;
 mod leaving;
@@ -136,6 +137,14 @@ mod coordinator {
 mod error {
     pub use itsanas_node::NodeError as CliError;
     pub use itsanas_node::Result;
+
+    /// The failure to read or write `path`, for `map_err`.
+    pub(crate) fn io_at(path: &std::path::Path) -> impl FnOnce(std::io::Error) -> CliError + '_ {
+        move |source| CliError::Io {
+            path: path.to_owned(),
+            source,
+        }
+    }
 }
 mod keeping {
     pub use itsanas_node::keeping::*;

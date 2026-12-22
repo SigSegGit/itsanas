@@ -23,10 +23,7 @@ pub struct Left {
 /// Record that a round sent `rate` bytes a second to each machine. Best
 /// effort, like the contact words beside it.
 pub fn note_rate(home: &Path, rate: u64, now: u64) {
-    let pending = home.join(format!("{PACE}.new"));
-    if std::fs::write(&pending, format!("{rate} {now}\n")).is_ok() {
-        let _ = std::fs::rename(&pending, home.join(PACE));
-    }
+    let _ = crate::home_files::replace_quick(home, PACE, format!("{rate} {now}\n"));
 }
 
 fn pace(home: &Path, now: u64) -> Option<u64> {

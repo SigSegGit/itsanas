@@ -300,25 +300,39 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         let home = dir.path().join("me");
         drop(Node::create(&home, "a passphrase", "camille").expect("node"));
-        let (failed, turn) = (Mutex::new(Vec::new()), Mutex::new(()));
-        let nodes = Opened::new(
+        let turn = Mutex::new(());
+        let nodes = Lingering(Opened::new(
             home,
             Box::new(|| Box::new(Kept)),
             Box::new(|| Err(crate::error::CliError::Usage("nobody to ask".to_owned()))),
-        );
+        ));
+        let call = || with(&nodes, &turn, |_| Ok(())).map_err(|why| why.message());
         std::thread::scope(|scope| {
-            for _ in 0..4 {
-                scope.spawn(|| {
-                    for _ in 0..3 {
-                        if let Err(why) = with(&nodes, &turn, |_| Ok(())) {
-                            failed.lock().unwrap().push(why.message());
-                        }
-                    }
-                });
+            let first = scope.spawn(call);
+            // Once the first has it open, and before it gives it back.
+            while nodes.0.slot().lock().unwrap().is_none() {
+                std::thread::sleep(Duration::from_millis(5));
             }
+            assert_eq!(call(), Ok(()), "the second lost the node to the first");
+            assert_eq!(first.join().unwrap(), Ok(()));
         });
-        let failed = failed.into_inner().unwrap();
-        assert!(failed.is_empty(), "refused: {failed:?}");
+    }
+
+    /// A computer's node, found open a while before it is used.
+    struct Lingering(Opened);
+
+    impl Nodes for Lingering {
+        fn slot(&self) -> &Slot {
+            self.0.slot()
+        }
+        fn open(&self) -> Result<(), Failure> {
+            self.0.open()?;
+            std::thread::sleep(Duration::from_millis(300));
+            Ok(())
+        }
+        fn release(&self) {
+            self.0.release();
+        }
     }
 
     /// A service that is not installed and keeps the passphrase.

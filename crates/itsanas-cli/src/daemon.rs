@@ -86,7 +86,7 @@ pub(crate) use self::round::present_claim;
 #[cfg(test)]
 pub(crate) use self::round::refusal_due;
 pub(crate) use self::shutdown::resume_after_vault_pause;
-pub(crate) use self::shutdown::{ask_restart, restart_asked};
+pub(crate) use self::shutdown::{ask_restart, pause, restart_asked};
 #[cfg(test)]
 pub(crate) use self::snapshot::OUTAGE_QUIET_FOR_TESTS;
 
@@ -111,9 +111,7 @@ use self::{
     },
     reconciling::{goes_on, left_out, look_at, open_folder, wait_for_work},
     round::{decide, one_round, say_if_alone},
-    shutdown::{
-        SHUTDOWN, StopEverythingOnDrop, install_signal_handler, stop_if_the_vault_came_or_went,
-    },
+    shutdown::{SHUTDOWN, StopEverythingOnDrop, install_signal_handler, stops_for_vault},
     snapshot::{Outage, Seen, SnapshotPace, last_contact},
     strain::Watch,
 };
@@ -662,7 +660,8 @@ fn sync_loop(
         let next_sync = watch.next_sync(last_round, interval);
         pace.touched |= wait_for_work(folder.as_ref(), next_sync, shutdown);
         between_rounds(node, shutdown);
-        stop_if_the_vault_came_or_went(node, shutdown);
+        // The loop sees the stop itself.
+        let _ = stops_for_vault(node, shutdown);
     }
 }
 

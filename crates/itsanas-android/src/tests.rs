@@ -87,10 +87,6 @@ fn answer(text: &str) -> serde_json::Value {
     serde_json::from_str(text).expect("JSON")
 }
 
-fn gib(n: i64) -> i64 {
-    n * (1 << 30)
-}
-
 /// The rule the screens state is the core's.
 #[test]
 fn the_passphrase_rule_is_the_core_s() {

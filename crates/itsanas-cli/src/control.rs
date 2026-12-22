@@ -314,12 +314,10 @@ impl Control {
     ///
     /// The home cannot be written.
     pub fn write(&self, home: &Path) -> std::io::Result<()> {
-        // Through a temporary name: the daemon reads this every two seconds,
-        // and a truncated file would read as "nothing asked" -- a paused node
-        // resuming because it was looked at mid-write.
-        let pending = home.join(format!("{CONTROL}.new"));
-        std::fs::write(&pending, self.render())?;
-        std::fs::rename(&pending, home.join(CONTROL))
+        // The daemon reads this every two seconds, and a truncated file would
+        // read as "nothing asked": a paused node resuming because it was looked
+        // at mid-write.
+        crate::home_files::replace(home, CONTROL, self.render())
     }
 }
 
@@ -377,8 +375,9 @@ mod tests {
         paused.write(home.path()).expect("write");
         Control::default().write(home.path()).expect("overwrite");
         assert_eq!(Control::read(home.path()), Ok(Control::default()));
-        assert!(
-            !home.path().join(format!("{CONTROL}.new")).exists(),
+        assert_eq!(
+            std::fs::read_dir(home.path()).expect("home").count(),
+            1,
             "the temporary file was left behind"
         );
     }

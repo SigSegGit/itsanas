@@ -81,13 +81,6 @@ pub fn due(home: &Path, now: u64) -> Vec<String> {
     record::due(&record_dir(home), now)
 }
 
-fn write_all(home: &Path, name: &str, text: &str) -> std::io::Result<()> {
-    // Renamed into place: a torn file would hide or show the wrong files.
-    let temporary = home.join(format!("{name}.new"));
-    std::fs::write(&temporary, text)?;
-    std::fs::rename(&temporary, home.join(name))
-}
-
 /// Remember what the chosen folder holds now.
 ///
 /// # Errors
@@ -99,7 +92,8 @@ pub fn note_listing(home: &Path, listed: &[FolderFile]) -> std::io::Result<()> {
         text.push_str(&file.path);
         text.push('\n');
     }
-    write_all(home, LISTED, &text)
+    // Whole or not at all: a torn listing would show the wrong files as gone.
+    crate::home_files::replace(home, LISTED, &text)
 }
 
 /// What the folders held at the last walk, as [`note_listing`] was told.

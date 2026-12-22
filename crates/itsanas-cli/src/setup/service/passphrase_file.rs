@@ -4,9 +4,9 @@
 use std::path::Path;
 
 use super::super::secrets::Secret;
-use super::io;
 #[cfg(not(unix))]
 use super::{run_powershell, texts::windows_acl_script};
+use crate::error::io_at;
 use crate::error::{CliError, Result};
 
 // ---------------------------------------------------------------------------
@@ -92,7 +92,7 @@ pub(crate) fn write_passphrase_file(path: &Path, passphrase: &str) -> Result<()>
     let dir = path
         .parent()
         .ok_or_else(|| CliError::Usage(format!("{} has no directory", path.display())))?;
-    std::fs::create_dir_all(dir).map_err(io(dir))?;
+    std::fs::create_dir_all(dir).map_err(io_at(dir))?;
     let pending = path.with_extension("new");
     let _ = std::fs::remove_file(&pending);
     let content = if os == "windows" {
@@ -109,8 +109,8 @@ pub(crate) fn write_passphrase_file(path: &Path, passphrase: &str) -> Result<()>
     };
     create_locked_down(&pending)?;
     let written = std::fs::write(&pending, content.as_bytes())
-        .map_err(io(&pending))
-        .and_then(|()| std::fs::rename(&pending, path).map_err(io(path)));
+        .map_err(io_at(&pending))
+        .and_then(|()| std::fs::rename(&pending, path).map_err(io_at(path)));
     if let Err(error) = written {
         let _ = std::fs::remove_file(&pending);
         return Err(CliError::Usage(format!(
@@ -145,12 +145,12 @@ fn create_locked_down(path: &Path) -> Result<()> {
             .create_new(true)
             .mode(0o600)
             .open(path)
-            .map_err(io(path))?;
+            .map_err(io_at(path))?;
         Ok(())
     }
     #[cfg(not(unix))]
     {
-        std::fs::write(path, b"").map_err(io(path))?;
+        std::fs::write(path, b"").map_err(io_at(path))?;
         if let Err(why) = run_powershell(&windows_acl_script(path)) {
             let _ = std::fs::remove_file(path);
             return Err(CliError::Usage(format!(

@@ -20,8 +20,8 @@
     },
     "unlock: a changed passphrase is sealed again": {
       "file": "crates/itsanas-cli/src/setup/unlock.rs",
-      "live": "        .and_then(|()| std::fs::rename(&staged, sealed_file(home)))\n",
-      "dead": ""
+      "live": "    crate::home_files::replace(home, SEALED, sealed).map_err(",
+      "dead": "    drop(sealed);\n    Ok::<(), std::io::Error>(()).map_err("
     },
     "unlock: the key must open the seal in place": {
       "file": "crates/itsanas-cli/src/setup/unlock.rs",
