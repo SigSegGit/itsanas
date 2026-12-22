@@ -128,7 +128,7 @@ final-status-level = "slow"
 # `daemon/ageing`). The short one runs on every push.
 default-filter = 'not test(red_team_a_year_of_use_leaves_every_machine_with_the_same_files)'
 
-# Alone, in CI: it writes an index of 450,000 names, and the disk pressure it
+# Alone, in CI: it writes an index of 350,000 names, and the disk pressure it
 # raises backed off the daemons of the tests beside it (an application-mode
 # test waited for its hour-long round, 2026-12-18); its own measure of the
 # processor is cleaner alone too.
