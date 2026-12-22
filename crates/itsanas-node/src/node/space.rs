@@ -7,10 +7,7 @@ use std::path::{Path, PathBuf};
 use itsanas_store::{FolderCopy, Presence, WriteBudget};
 
 use super::Node;
-use crate::{
-    config::Config,
-    error::{NodeError, Result},
-};
+use crate::{config::Config, error::Result};
 
 /// A `keep` the pledge does not earn, from [`Node::check_split`].
 ///
@@ -155,7 +152,7 @@ impl Node {
     /// Best effort, and written only when it changed: this runs every round.
     fn note_room(&self, room: u64) {
         if Self::account_room(&self.home) != Some(room) {
-            let _ = std::fs::write(self.home.join(ACCOUNT_ROOM), format!("{room}\n"));
+            let _ = crate::files::replace_quick(&self.home.join(ACCOUNT_ROOM), format!("{room}\n"));
         }
     }
 
@@ -171,11 +168,7 @@ impl Node {
     /// refuses a key it does not know, so a line added there would stop an
     /// older binary opening this node at all.
     pub fn remember_others_pledged(&self, bytes: u64) -> Result<()> {
-        let path = Self::others_pledged_path(&self.home);
-        std::fs::write(&path, format!("{bytes}\n")).map_err(|error| NodeError::Io {
-            path: path.clone(),
-            source: error,
-        })
+        crate::files::replace(&Self::others_pledged_path(&self.home), format!("{bytes}\n"))
     }
 
     /// Bound this node's writes by what the account's pledges earn, counting

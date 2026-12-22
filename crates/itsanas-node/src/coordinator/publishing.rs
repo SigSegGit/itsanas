@@ -160,15 +160,11 @@ pub(super) fn presence_time(node: &Node, now: u64) -> u64 {
         .and_then(|text| text.trim().parse::<u64>().ok())
         .unwrap_or(0);
     let at = next_presence_time(last, now);
-    // Written aside and renamed: a power cut mid-write left an empty file,
-    // the floor read as 0, and the 1970 clock it exists for came back.
-    let aside = path.with_extension("last.tmp");
-    if let Err(error) =
-        std::fs::write(&aside, at.to_string()).and_then(|()| std::fs::rename(&aside, &path))
-    {
+    // Whole and on the disk: a power cut mid-write left an empty file, the
+    // floor read as 0, and the 1970 clock it exists for came back.
+    if let Err(error) = crate::files::replace(&path, at.to_string()) {
         eprintln!(
-            "itsanas: could not keep {} ({error}); a clock reset may date presences back",
-            path.display()
+            "itsanas: could not keep the date of this presence ({error}); a clock reset may date presences back"
         );
     }
     at

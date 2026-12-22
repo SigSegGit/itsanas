@@ -32,12 +32,12 @@
 //! calls the machines travels the same way ([`names`]).
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 
 use itsanas_crypto::{DeviceId, SealContext, Signature, open_random, seal_random, verify};
 use itsanas_net::protocol::MAX_RELAYED_ROWS;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
 use crate::config::Locate;
 use crate::error::{NodeError, Result};
@@ -61,9 +61,6 @@ pub const SPACING: u64 = 15 * 60;
 const APPROXIMATE_E7: i32 = 1_000_000;
 /// The accuracy an approximate position says, in metres.
 const APPROXIMATE_M: u32 = 10_000;
-
-const DOMAIN: &str = "itsanas v1 machine place";
-const PURPOSE: &str = "machine-place";
 
 /// One reading and one writing of the file at a time: the listener and the
 /// rounds of a daemon are threads of one process.
@@ -164,9 +161,31 @@ struct Row {
     place: Option<Place>,
 }
 
+impl Said for Row {
+    const DOMAIN: &'static str = "itsanas v1 machine place";
+    const PURPOSE: &'static str = "machine-place";
+
+    fn signer(&self) -> DeviceId {
+        self.device
+    }
+}
+
+/// A row machines of the account hand on to each other, signed by the one it
+/// is the word of and sealed for the account. Its bytes are pinned per kind
+/// (`tests/sealed.rs`): neither constant moves.
+trait Said: Serialize + DeserializeOwned {
+    /// What its signature is made under.
+    const DOMAIN: &'static str;
+    /// What it is sealed under: a row of one kind does not open as another.
+    const PURPOSE: &'static str;
+
+    /// The machine whose word it is.
+    fn signer(&self) -> DeviceId;
+}
+
 #[derive(Serialize, Deserialize)]
-struct Signed {
-    row: Row,
+struct Signed<T> {
+    row: T,
     signature: Signature,
 }
 
@@ -343,7 +362,7 @@ impl Node {
             seq: had.map_or(0, |row| row.seq).saturating_add(1),
             place,
         };
-        let sealed = self.seal_place(row)?;
+        let sealed = self.seal_said(&row)?;
         known.insert(me, (row, sealed));
         self.keep_places(&known)?;
         Ok(true)
@@ -417,7 +436,7 @@ impl Node {
                     seq: row.seq.saturating_add(1),
                     device: me,
                 };
-                (now, self.seal_place(now)?)
+                (now, self.seal_said(&now)?)
             } else {
                 (row, sealed.clone())
             };
@@ -457,16 +476,7 @@ impl Node {
     }
 
     fn known_places(&self) -> Result<Known> {
-        let bytes = match std::fs::read(self.file()) {
-            Ok(bytes) => bytes,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Known::new()),
-            Err(source) => {
-                return Err(NodeError::Io {
-                    path: self.file(),
-                    source,
-                });
-            }
-        };
+        let bytes = read_or_empty(&self.file())?;
         // A file that does not read is no position: the machines say theirs
         // again at the next round.
         let rows: Vec<Vec<u8>> = postcard::from_bytes(&bytes).unwrap_or_default();
@@ -484,53 +494,57 @@ impl Node {
     fn keep_places(&self, known: &Known) -> Result<()> {
         let rows: Vec<&Vec<u8>> = known.values().map(|(_, sealed)| sealed).collect();
         let bytes = postcard::to_stdvec(&rows).unwrap_or_default();
-        write_synced(self.file(), &bytes)
+        crate::files::replace(&self.file(), bytes)
     }
 
-    fn place_context(&self) -> SealContext<'static> {
+    fn said_context<T: Said>(&self) -> SealContext<'static> {
         SealContext {
-            purpose: PURPOSE,
+            purpose: T::PURPOSE,
             owner: self.store.owner(),
             address: &[],
         }
     }
 
-    fn seal_place(&self, row: Row) -> Result<Vec<u8>> {
+    /// `row` signed by this machine and sealed for the account.
+    fn seal_said<T: Said>(&self, row: &T) -> Result<Vec<u8>> {
         let signature = self
             .device
-            .sign(DOMAIN, &postcard::to_stdvec(&row).unwrap_or_default());
+            .sign(T::DOMAIN, &postcard::to_stdvec(row).unwrap_or_default());
         let signed = postcard::to_stdvec(&Signed { row, signature }).unwrap_or_default();
         Ok(seal_random(
             &self.user.places_key(),
-            &self.place_context(),
+            &self.said_context::<T>(),
             &signed,
         )?)
     }
 
-    /// The row in `sealed`, if the account's key opens it, the machine it
-    /// speaks of signed it and it names a point of the Earth.
-    fn open_place(&self, sealed: &[u8]) -> Option<Row> {
-        let bytes = open_random(&self.user.places_key(), &self.place_context(), sealed).ok()?;
-        let Signed { row, signature } = postcard::from_bytes(&bytes).ok()?;
+    /// The row in `sealed`, if the account's key opens it as one of this kind
+    /// and the machine whose word it is signed it.
+    fn open_said<T: Said>(&self, sealed: &[u8]) -> Option<T> {
+        let context = self.said_context::<T>();
+        let bytes = open_random(&self.user.places_key(), &context, sealed).ok()?;
+        let Signed::<T> { row, signature } = postcard::from_bytes(&bytes).ok()?;
         let message = postcard::to_stdvec(&row).ok()?;
-        verify(row.device.as_bytes(), DOMAIN, &message, signature).ok()?;
-        row.place
-            .is_none_or(|place| place.on_earth())
-            .then_some(row)
+        verify(row.signer().as_bytes(), T::DOMAIN, &message, signature).ok()?;
+        Some(row)
+    }
+
+    /// The position in `sealed`, if it opens and names a point of the Earth.
+    fn open_place(&self, sealed: &[u8]) -> Option<Row> {
+        self.open_said(sealed)
+            .filter(|row: &Row| row.place.is_none_or(|place| place.on_earth()))
     }
 }
 
-/// Put `bytes` at `path` at once. Synced: a position turned off must not come
-/// back with the power.
-fn write_synced(path: PathBuf, bytes: &[u8]) -> Result<()> {
-    let aside = path.with_extension("new");
-    std::fs::File::create(&aside)
-        .and_then(|mut file| {
-            std::io::Write::write_all(&mut file, bytes)?;
-            file.sync_all()
-        })
-        .and_then(|()| std::fs::rename(&aside, &path))
-        .map_err(|source| NodeError::Io { path, source })
+/// What the file at `path` holds, nothing for one that is not there.
+fn read_or_empty(path: &Path) -> Result<Vec<u8>> {
+    match std::fs::read(path) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+        read => read.map_err(|source| NodeError::Io {
+            path: path.to_owned(),
+            source,
+        }),
+    }
 }
 
 impl itsanas_net::Places for Node {

@@ -139,7 +139,7 @@ fn red_team_a_machine_of_the_account_cannot_move_another() {
     // The phone seals a newer row about the laptop, with its own key.
     let forged = m
         .phone
-        .seal_place(Row {
+        .seal_said(&Row {
             device: m.laptop.store.device_id(),
             seq: 99,
             place: Place::at(0.0, 0.0, 1.0, *NOW + 1),
@@ -313,7 +313,7 @@ fn a_file_that_does_not_read_and_a_point_off_the_earth_are_no_position() {
     assert_eq!(wide.accuracy_m, u32::MAX);
     let off = m
         .phone
-        .seal_place(Row {
+        .seal_said(&Row {
             device: m.phone.store.device_id(),
             seq: 1,
             place: Some(Place {
@@ -365,3 +365,4 @@ fn red_team_one_wrong_date_does_not_freeze_the_position() {
 
 mod asking;
 mod naming;
+mod sealed;
