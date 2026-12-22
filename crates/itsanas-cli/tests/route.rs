@@ -51,6 +51,7 @@ fn itsanas(home: &Path, port: u16) -> Command {
         .arg("--home")
         .arg(home)
         .env("ITSANAS_PASSPHRASE", PASSPHRASE)
+        .env("ITSANAS_NO_STRAIN", "1")
         .env("ITSANAS_DISCOVERY_PORT", port.to_string())
         .env_remove("ITSANAS_INSTANCE")
         .stdin(Stdio::null());
