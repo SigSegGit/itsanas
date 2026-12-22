@@ -1,6 +1,6 @@
 # Roadmap vs Current State
 
-**Last updated: 2026-09-01.** This file is updated in the same change as the
+This file is updated in the same change as the
 code it describes. If it disagrees with the code, the code is right and this is
 a bug. For picking the project up cold, read [HANDOVER.md](HANDOVER.md) first.
 
@@ -20,7 +20,7 @@ a bug. For picking the project up cold, read [HANDOVER.md](HANDOVER.md) first.
 | M7 Daemon, CLI, synced folder | `itsanas-cli`, `itsanas-folder` | ✅ **done** (2026-11-18): a folder that syncs, alerts that fire when copies run short or rounds reach nobody, and no command refused while the service runs |
 | M8 Three-device bring-up | — | 🟨 the fleet runs every night since 2026-10-24 (`FLEET-CI.md`): the laptop, the VM and a runner away from home; the Pi skipped on its host key, and no power cut of all three yet |
 | M11 A catalogue of known-but-absent files | `itsanas-store` | ✅ **done** |
-| M12 Android shell | `android/`, `crates/itsanas-android` | 🟨 **the app exists, runs, and can now join** — 1723 lines of Kotlin over **20** JNI calls matching `Native.kt` exactly (a test holds them to it since 2026-10-01). This row said "shell not written" until 2026-09-16, which was wrong and was repeated to Nicolas as fact; the app was committed 2026-09-07. The real gap was narrower: no coordinator, no `register`. Both were added on 2026-09-16 (`setCoordinator`, `register`), which meant lifting the coordinator client out of the CLI **binary** into `itsanas-node` so something other than the CLI could reach it. Local discovery since 2026-11-18: a phone asks on its network and the account's daemons answer it at once (`rounds::nearby`, `discovery::answer_if_asked`, `red_team_a_phone_hears_its_accounts_machine_on_the_local_network`; not yet seen on a real Wi-Fi, and an iPhone sends no broadcast without Apple's multicast entitlement). The release APK is signed with the release key on the signing PC (`sign-release.ps1`, `docs/ANDROID-RELEASE.md`) and updates itself from GitHub, then the mirror; a CI build without the key is debug-signed. Still missing: a store listing |
+| M12 Android shell | `android/`, `crates/itsanas-android` | 🟨 **the app is on phones and signed**: what it does is in [PARITY.md](PARITY.md), what is left to see on real phones in HANDOVER §8 29 and 26 |
 | M9 Measurement | `itsanas bench` | ✅ **done**, and it corrected its own conclusion |
 | M10 Pack files | `itsanas-store` | 🟨 a new store starts in packs since 2026-11-17 (`ITSANAS_PACKS=0` keeps one file per chunk); an existing store converts with `itsanas convert-packs`, run on the laptop's fleet node by the nightly run since 2026-11-18 (`FLEET-CI.md` row Q), and since 2026-11-23 on its own at the daemon's start when its disk has room for the copy (`red_team_an_old_store_converts_itself_but_never_fills_its_disk`) |
 | M13 One-click install | `install/` | 🟨 six scripts; run end to end on Windows, Linux x86-64, **Linux aarch64 (the Freebox VM)** and macOS in CI, and on a **Raspberry Pi 4B on an SSD** by hand — `linux.sh`, `coordinator.sh` and the new `provision.sh`, which takes a freshly imaged machine to a running node in one command. No phone |
@@ -64,9 +64,7 @@ What is missing before this is a *network* rather than a personal sync tool:
   it is written; the other machines in the mode that are of the account or hold
   its data are dialled first in every round and alone every minute (peer
   protocol 13, `Request::AppMode`), and the snapshot's first line names the
-  newest file its copies count covers (`newest M`). Not yet: measured placement
-  preferring those hosts (§8 00 (ii)), and a check on the live `itsaresume`
-  client (§8 00 (iii)).
+  newest file its copies count covers (`newest M`).
 - ~~**Nothing challenges a host on a schedule.**~~ Built. The daemon audits
   every peer it contacts on chunks **drawn at random** from what the ledger says
   that peer took, and a host that cannot prove it still holds one has that

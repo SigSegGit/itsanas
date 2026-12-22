@@ -331,6 +331,49 @@ mod tests {
         );
     }
 
+    /// Room given adds to what a pledge earns and stops there, for that
+    /// account only, until it ends; and it takes nothing of the share lent on
+    /// promises. Sabotage: count the room as credit, or give it to everybody.
+    #[test]
+    fn red_team_an_account_given_room_stores_that_much_and_no_more() {
+        let host = host();
+        let (alice, bob) = (account(0xA1), account(0xB2));
+        present(&host, &alice, 0x21, 0);
+        present(&host, &bob, 0x22, 0);
+        let room = |until| {
+            std::collections::BTreeMap::from([(alice.user_id(), Room { bytes: 500, until })])
+        };
+        assert!(admits(&host, device(0x21), alice.user_id(), 1).is_err());
+
+        host.book.give(room(0));
+        // 500 is past the 300 lent on promises: given room is no credit.
+        assert_eq!(admits(&host, device(0x21), alice.user_id(), 500), Ok(()));
+        holds(&host, alice.user_id(), 1, 500);
+        assert!(
+            admits(&host, device(0x21), alice.user_id(), 1).is_err(),
+            "an account stored past the room it was given"
+        );
+        assert!(
+            admits(&host, device(0x22), bob.user_id(), 1).is_err(),
+            "room given to one account was taken by another"
+        );
+        assert_eq!(
+            itsanas_net::Owners::room_given(&host.book, device(0x21)).bytes,
+            500
+        );
+        assert_eq!(
+            itsanas_net::Owners::room_given(&host.book, device(0x22)),
+            Room::default(),
+            "a machine was told of room given to another account"
+        );
+
+        host.book.give(room(1));
+        assert!(
+            admits(&host, device(0x21), alice.user_id(), 0).is_err(),
+            "room that ended still admits"
+        );
+    }
+
     #[test]
     fn red_team_an_account_that_rewrites_in_a_loop_spends_its_day_not_the_hosts_bandwidth() {
         // Rodin, 2026-11-29: room was bounded, traffic over time was not. An

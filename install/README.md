@@ -9,7 +9,7 @@ says what it is doing, and can be run twice without harm.
 | Windows 10 and 11 | [`windows.ps1`](windows.ps1) | Windows 11, PowerShell 5.1, **full run, twice**: built, installed, stored and read back a file, and on 2026-09-06 created the account `sigseg42`, joined the Raspberry Pi's coordinator, and exchanged data with a second account on another machine in both directions. The second run is what found the bug below |
 | macOS, Apple silicon and Intel | [`macos.sh`](macos.sh) | macOS 26.5.2 **Apple silicon**, in CI on every push: built, installed, and stored and returned a file natively on arm64. Never on Intel |
 | Android, through Termux | [`android-termux.sh`](android-termux.sh) | **not yet run on a phone**; refuses correctly outside Termux and under `--check` |
-| Android, as an app | [`android.md`](android.md), built by `scripts/build-apk.sh` | **Android 15 emulator, 2026-09-07, end to end through the interface**: restored an account from 24 words, added a desktop peer belonging to a *different* account, pulled 5 files and 910 KiB from it, opened one, and left the foreground service running. Never on physical hardware, never on a manufacturer skin, and never installed from anywhere but `adb install` |
+| Android, as an app | [`android.md`](android.md), built by `scripts/build-apk.sh` | runs on phones and, in CI, on an Android 15 emulator through its interface (`scripts/android-e2e.sh`) |
 | Any Linux, from nothing to a running member | [`provision.sh`](provision.sh) | **Run end to end on a freshly imaged Raspberry Pi 4B (Debian 13, SSD) on 2026-09-01**, and again on the Freebox VM to create a second account by invitation. From a machine with no compiler: toolchain, build, install, account, pledge, synced folder, coordinator, registration, systemd unit, and a smoke test that stores and returns a file. Run twice on the same machine to check it changes nothing. Three faults it had are in the git log — the service branch was unreachable, the idempotence guard could not tell "no node" from "node busy", and `systemctl --user` failed in the detached context a reinstall script actually runs in. All three needed a machine it had already succeeded on |
 | Windows, from nothing to a running member | [`provision.ps1`](provision.ps1) | **Run on Windows 11 on 2026-09-06**: refuses without a passphrase and without a username, and its idempotent path was exercised against an already-provisioned node. It is the Windows half of `provision.sh` and carries the same three corrections — the passphrase from the environment only, the secret file locked down before the secret goes in, and idempotence decided by looking for the keystore rather than by asking a program that cannot tell "no node" from "node busy" |
 | A coordinator on a machine with a public address | [`coordinator.sh`](coordinator.sh) | **Run for real twice**: on the Freebox VM (2026-09-01, service enabled at boot, admitted the first member) and on the Raspberry Pi (2026-09-01, `--check` first, then `--admit-first`, which founded the account `nicolas` and then admitted `voisin` on an invitation). `--check` also exercised on Linux with a busy port and a missing binary |
@@ -382,16 +382,9 @@ opens a file. Build it in one command:
 sh scripts/build-apk.sh
 ```
 
-The APK lands in `android/app/build/outputs/apk/`. It carries three ABIs and
-weighs about 19.5 MB. There is no Play Store listing and no signed release
-channel, so installing it means enabling unknown sources on the phone — which
-is a real cost and the honest state of things, not a step being skipped here.
-
-What it does not do: no automatic photo backup, no storage-access-framework
-folder watching, no doze-proof scheduling. Android will still stop a background
-service on a manufacturer skin that decides to, and the foreground notification
-only makes that less likely. [`android.md`](android.md) has the details and the
-measurements.
+The signed application of each release is `ITSaNAS-<version>-Android.apk`. What
+it does and does not do is in [`docs/PARITY.md`](../docs/PARITY.md); installing
+and updating it, in [`docs/ANDROID-RELEASE.md`](../docs/ANDROID-RELEASE.md).
 
 **The command line, through Termux**, which is a different and older answer:
 

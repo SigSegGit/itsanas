@@ -234,16 +234,15 @@ powershell -ExecutionPolicy Bypass -File install\windows.ps1
 
 [install/README.md](install/README.md) has a column saying which of those has
 actually been executed on the system it claims to install, because an installer
-nobody has run is a hypothesis with a shebang. Today that column says Windows
-and Linux, both on x86-64, and nothing else.
+nobody has run is a hypothesis with a shebang.
 
 The Termux script installs the **command line tool**, not the app
 (`scripts/build-apk.sh` builds that), and Android will kill a daemon left running
 overnight under Termux whatever you do about it. What it is for is the one thing
 a phone is good for here — half the constants in this project are chosen for ARM
 devices, and a phone is the ARM device most people own.
-[install/android.md](install/android.md) says what a real client would take and
-why none of it is written.
+[install/android.md](install/android.md) says how to build the app, and
+[docs/PARITY.md](docs/PARITY.md) what it does.
 
 ## Building
 

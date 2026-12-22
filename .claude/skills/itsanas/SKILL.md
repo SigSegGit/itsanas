@@ -56,8 +56,28 @@ passe dans §0 (« Last passes ») avec sa date et sa PR.
 | **Rodin sur le projet** | toutes les 10 PR fusionnées depuis la dernière consultation, ou quand une étape a coûté deux tours de CI rouges ou plus | consultation complète ; ses constats deviennent des points de §8 |
 | **Passe complète** | toutes les 25 PR fusionnées, ou avant une release annoncée | workflow : lentilles par sous-système, chaque constat contre-vérifié par un sceptique, puis corrections test d'abord |
 
-Rien de tout ça pour une PR de docs seules ou d'interface sans logique. Le
-reste du temps, pas de sous-agent : une session lit et écrit elle-même.
+Rien de tout ça pour une PR de docs seules ou d'interface sans logique. Hors de
+ces passes, un agent sert à une seule chose : tenir le contexte (§3b).
+
+## 3b. Le contexte : jusqu'à 1 M de tokens, dépensés exprès
+
+Chaque appel d'outil relit tout le contexte : à 400 k, dix petits appels coûtent
+plus que le travail qu'ils font. `get_usage` donne la taille ; la lire à chaque
+changement de sujet, pas plus.
+
+- **Rester et grossir** quand tout ce qui est lu sert encore : une fonction qui
+  traverse les couches, un débogage, un plan en cours d'application.
+- **Déléguer** (agents ou workflow, un worktree et un `target` par agent) au-delà
+  de 250 k environ, quand le travail est large et déjà spécifié : audit,
+  corrections listées, balayage. Le cahier des charges va dans un fichier, l'agent
+  rend un rapport court, la session garde les décisions, la fusion et la CI.
+- **Grouper** : lectures et vérifications indépendantes dans un même appel, sorties
+  coupées à ce qui sera lu.
+- **Une frontière est un point de compactage** : PR ouverte ou sujet clos, §0 est
+  écrit avant de passer à la suite, pour qu'un compactage à cet instant ne perde
+  rien. Aucun outil ne lance `/compact` depuis la session : au-delà de 500 k, si
+  la suite est sans rapport et que Nicolas est là, le lui proposer en une ligne ;
+  sinon continuer en déléguant.
 
 ## 4. Tenir le handover court
 

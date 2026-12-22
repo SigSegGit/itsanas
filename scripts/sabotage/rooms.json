@@ -1,0 +1,52 @@
+{
+  "command": [
+    "cargo", "test", "-p", "itsanas-node", "-p", "itsanas-cli", "-p", "itsanas-store", "--lib", "--",
+    "red_team_an_account_given_room",
+    "red_team_room_that_ended",
+    "red_team_a_phone_alone",
+    "red_team_room_given_no_more",
+    "red_team_a_long_list_of_sources"
+  ],
+  "defences": {
+    "rooms: room given is no credit on a promise": {
+      "file": "crates/itsanas-node/src/owners/admission.rs",
+      "live": "            .room_earned(standing.proved)\n            .saturating_add(given);",
+      "dead": "            .room_earned(standing.proved)\n            .saturating_add(given.min(0));"
+    },
+    "rooms: room is one account's": {
+      "file": "crates/itsanas-node/src/owners/admission.rs",
+      "live": "            .get(&owner)\n            .copied()",
+      "dead": "            .values()\n            .next()\n            .copied()"
+    },
+    "rooms: room ends": {
+      "file": "crates/itsanas-net/src/service.rs",
+      "live": "if self.until == 0 || now < self.until {",
+      "dead": "if self.until == 0 || now > 0 {"
+    },
+    "rooms: a silent machine earns nothing": {
+      "file": "crates/itsanas-node/src/rooms.rs",
+      "live": "if now.saturating_sub(self.at) < HEARD_FOR {",
+      "dead": "if now.saturating_sub(self.at) < u64::MAX {"
+    },
+    "rooms: an account left is forgotten": {
+      "file": "crates/itsanas-node/src/rooms.rs",
+      "live": "        rows.retain(|row| rooms.from.iter().any(|from| from.account == row.account));\n",
+      "dead": ""
+    },
+    "rooms: a phone dials who gives it room": {
+      "file": "crates/itsanas-cli/src/phone/round.rs",
+      "live": "crate::rooms::machines(node, &from)",
+      "dead": "crate::rooms::machines(node, &from[..0])"
+    },
+    "rooms: what is given is asked": {
+      "file": "crates/itsanas-node/src/rooms.rs",
+      "live": "        self.hear_room(claim.device, claim.owner, room, now);\n",
+      "dead": "        let _ = (room, now);\n"
+    },
+    "rooms: few accounts are dialled": {
+      "file": "crates/itsanas-store/src/rooms.rs",
+      "live": "                && rooms.from.len() < MAX_FROM\n",
+      "dead": ""
+    }
+  }
+}

@@ -1,6 +1,6 @@
 # Wipe every ITSaNAS account on this Windows PC and join the fleet's three
 # test accounts again, from the signed release. Run after the VM
-# (scripts/fleet-reset.sh vm), which creates the accounts and prints their words:
+# (scripts/fleet-docker.sh), which creates the accounts and prints their words:
 #
 #   & ([scriptblock]::Create((irm https://raw.githubusercontent.com/SigSegGit/itsanas/main/scripts/fleet-reset.ps1)))
 #

@@ -471,6 +471,32 @@ member is the next lever and is not built.
 
 ---
 
+## 6b. Room given ✅ **built**
+
+Somebody who can lend nothing earns nothing past the joining allowance, and the
+hosts of a network bound them by what they pledge: a phone alone had no copy
+anywhere. So an account may **give room** to another, by its name: `itsanas room
+give NAME SIZE [--days N]`, or Settings, "Room between accounts". The other
+account says from whom it takes some (`itsanas room from NAME`), and its machines,
+phones included, then dial the giver's.
+
+- **The host enforces it.** Each machine of the giver that offers space lets that
+  account store so much beyond what its pledge earns there
+  (`red_team_an_account_given_room_stores_that_much_and_no_more`). It comes out of
+  the space offered, which still bounds everybody together, and it is no credit on
+  a promise: the share lent on promises is untouched.
+- **It counts for half.** A file is kept on two machines elsewhere, so an account
+  may keep half of all the room it is given beyond its own entitlement
+  (`red_team_room_that_ended_or_whose_machine_went_silent_earns_nothing`).
+- **Giving no more deletes nothing**: nothing new is taken, what is held stays
+  (`red_team_room_given_no_more_takes_nothing_new_and_deletes_nothing`).
+- **The coordinator is told nothing.** Both choices are files of each account,
+  sealed like the rest; the host says what it gives to the machine it serves
+  (`Request::RoomGiven`, peer protocol 15).
+
+What it does not do: reserve the room (a host already full refuses the account
+it gave some to), or give a giver its space back at a date.
+
 ## 7. What the coordinator is, and is not ✅ **built**
 
 It is a **notice board**. It holds:
