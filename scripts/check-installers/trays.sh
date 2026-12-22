@@ -107,6 +107,61 @@ if [ -n "$PY" ]; then
     else
         bad "scripts/itsanas-tray.py does not compile"
     fi
+    # The icon asks itsanas for its state every 30 s. Run on the interface's
+    # thread, a slow answer froze the icon and its menu. Stand-ins for GTK and
+    # GLib, and a command that takes two seconds.
+    if "$PY" - <<'PY'
+import importlib.util, sys, threading, time
+
+sys.dont_write_bytecode = True
+spec = importlib.util.spec_from_file_location("tray", "scripts/itsanas-tray.py")
+tray = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(tray)
+
+class Anything:
+    """Any object of the toolkit: every name and every call answers another."""
+    def __getattr__(self, _name):
+        return Anything()
+
+    def __call__(self, *args, **kwargs):
+        return Anything()
+
+idle, popped = [], []
+
+class Glib(Anything):
+    def idle_add(self, call, *args):
+        idle.append((threading.get_ident(), call, args))
+
+class Slow(tray.Tray):
+    def run(self, argv, timeout=20):
+        time.sleep(2 if argv == ["status", "--brief"] else 0)
+        return {"status": "healthy 3", "interval": "auto: x"}.get(argv[0], "")
+
+    def draw(self, brief, interval):
+        super().draw(brief, interval)
+        self.menu.popup = lambda *args: popped.append(brief)
+
+tray.load_appindicator, tray.write_icons = lambda: None, lambda: dict.fromkeys(tray.COLOURS, "")
+here, began = threading.get_ident(), time.monotonic()
+icon = Slow(Anything(), Glib(), "")
+icon.popup(None, 3, 0)
+waited = time.monotonic() - began
+if waited > 1 or popped != [""]:
+    sys.exit("the menu waited %.1f s for itsanas" % waited)
+while not idle:
+    time.sleep(0.05)
+thread, call, args = idle.pop(0)
+if thread == here or call(*args):
+    sys.exit("what was read is not handed to the interface's thread once")
+icon.popup(None, 3, 0)
+if popped != ["", "healthy 3"]:
+    sys.exit("the menu does not show what was read: %r" % popped)
+PY
+    then
+        say "the Linux tray's menu opens at once while itsanas is slow to answer"
+    else
+        bad "the Linux tray's icon and menu wait for itsanas to answer"
+    fi
     rm -rf scripts/__pycache__
 fi
 if command -v node >/dev/null 2>&1; then
