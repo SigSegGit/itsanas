@@ -164,15 +164,7 @@ fn is_global_ipv6(address: std::net::Ipv6Addr) -> bool {
 /// (a server with no NAT) stays: everybody can dial it.
 #[must_use]
 pub fn prefer_global_ipv6(local: SocketAddr, global: Option<std::net::Ipv6Addr>) -> SocketAddr {
-    let private_v4 = match local.ip() {
-        std::net::IpAddr::V4(v4) => {
-            v4.is_private()
-                || v4.is_loopback()
-                || v4.is_link_local()
-                || v4.octets()[0] == 100 && (v4.octets()[1] & 0xc0) == 64
-        }
-        std::net::IpAddr::V6(_) => false,
-    };
+    let private_v4 = local.is_ipv4() && itsanas_tls::reach::is_private_ip(local.ip());
     match global {
         Some(v6) if private_v4 => SocketAddr::new(v6.into(), local.port()),
         _ => local,

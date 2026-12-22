@@ -5,6 +5,7 @@ use std::net::{SocketAddr, ToSocketAddrs};
 
 use itsanas_coord::claim::Presence;
 use itsanas_coord::protocol::{Request, Response};
+use itsanas_coord::server::CoordClient;
 use itsanas_crypto::DeviceId;
 
 use super::ipv6::global_ipv6;
@@ -124,11 +125,7 @@ fn relayed_address() -> Option<String> {
     Some(format!("{}{relay}@{at}", crate::contact::RELAY_PREFIX))
 }
 
-/// When to date a presence signed now: never before the last one this
-/// machine signed (kept in `presence.last` in its home). A Pi rebooted with
-/// no clock into 1970 signed presences older than the one its peers hold,
-/// which they refused as stale until NTP came back: the machine was
-/// unreachable for that long. Its own record moves forward instead.
+/// The date this code was written: a clock before it has not been set.
 const CLOCK_FLOOR: u64 = 1_767_225_600; // 2026-01-01
 
 /// [`presence_time`]'s rule, without the file.
@@ -145,6 +142,11 @@ fn next_presence_time(last: u64, now: u64) -> u64 {
     }
 }
 
+/// When to date a presence signed now: never before the last one this
+/// machine signed (kept in `presence.last` in its home). A Pi rebooted with
+/// no clock into 1970 signed presences older than the one its peers hold,
+/// which they refused as stale until NTP came back: the machine was
+/// unreachable for that long. Its own record moves forward instead.
 pub(super) fn presence_time(node: &Node, now: u64) -> u64 {
     // One signer at a time in this process: two announces reading the same
     // record would sign the same date.
@@ -157,10 +159,6 @@ pub(super) fn presence_time(node: &Node, now: u64) -> u64 {
         .ok()
         .and_then(|text| text.trim().parse::<u64>().ok())
         .unwrap_or(0);
-    // A clock before this code was written is a clock that has not been
-    // set (no RTC, no NTP yet): move on from the last presence. A record
-    // ahead of a clock that *is* set came from a clock that ran ahead; kept,
-    // it would date every later presence past what peers accept, for ever.
     let at = next_presence_time(last, now);
     // Written aside and renamed: a power cut mid-write left an empty file,
     // the floor read as 0, and the 1970 clock it exists for came back.
@@ -230,8 +228,17 @@ pub const ANNOUNCE_RELAY: bool = true;
 /// happened reports what was sent instead of what it asked for. `register`
 /// printed the configured value and was wrong whenever the two differed.
 pub fn announce(node: &Node, address: &str, now: u64) -> Result<String> {
-    let mut client = dial(node)?;
-    let address = published_address(&node.config, address, client.local_addr());
+    announce_on(&mut dial(node)?, node, address, now)
+}
+
+/// [`announce`] on a connection already open.
+pub(super) fn announce_on(
+    client: &mut CoordClient,
+    node: &Node,
+    listen: &str,
+    now: u64,
+) -> Result<String> {
+    let address = published_address(&node.config, listen, client.local_addr());
     let presence = Presence {
         device: node.store.device_id(),
         address: address.clone(),

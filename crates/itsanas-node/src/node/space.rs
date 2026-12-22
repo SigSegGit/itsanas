@@ -208,9 +208,7 @@ impl Node {
             &self.store.device_id().to_hex(),
             self.config.offered_bytes(),
             held,
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0, |d| d.as_secs()),
+            itsanas_store::now_unix(),
         );
         let account_pledged = Self::account_pledge(&self.home, &self.config);
         let allowed = Self::allowed_for(&self.config, account_pledged);
@@ -330,9 +328,7 @@ impl Node {
             &self.home,
             shared.as_deref(),
             &self.store.device_id().to_hex(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0, |d| d.as_secs()),
+            itsanas_store::now_unix(),
         );
         crate::pledges::disk_refusal(bytes, free, held, others, stale)
     }

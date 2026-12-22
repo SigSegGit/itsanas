@@ -189,11 +189,52 @@ impl<'a> CoordService<'a> {
         })
     }
 
-    /// Answer one request from `caller`, at wall-clock `now_unix`.
+    /// The claim of `device` if it is enrolled: not revoked, and signed by its
+    /// account. The one answer to "is this caller a member's device".
     ///
-    /// `caller` is the device that authenticated the connection. It is an
-    /// identity, never a permission: everything it authorises is checked
-    /// against a signature the coordinator cannot produce.
+    /// It says nothing of a suspension ([`Directory::suspend`]), and what uses
+    /// it alone still serves a suspended account: its own list, its email, its
+    /// recovery container and the probe of its address. What gives it
+    /// something of the network asks [`Self::active_claim`].
+    fn live_claim(&self, device: DeviceId, now: u64) -> Result<Option<SignedClaim>> {
+        Ok(self
+            .directory
+            .claim_for(device)?
+            .filter(|claim| !claim.claim.revoked && claim.verify(now).is_ok()))
+    }
+
+    /// [`Self::live_claim`], and the account is not suspended.
+    fn active_claim(&self, device: DeviceId, now: u64) -> Result<Option<SignedClaim>> {
+        Ok(match self.live_claim(device, now)? {
+            Some(claim) if !self.directory.is_suspended(claim.claim.owner)? => Some(claim),
+            _ => None,
+        })
+    }
+
+    /// Why `device` has no [`Self::live_claim`], for the person at it.
+    fn not_live(&self, device: DeviceId) -> Result<String> {
+        Ok(if self.directory.claim_for(device)?.is_some() {
+            "this device's enrolment is revoked or invalid"
+        } else {
+            "this device is not enrolled under any account"
+        }
+        .to_owned())
+    }
+
+    /// The claim of a host worth naming or probing: it offers space, it was
+    /// heard within [`PRESENCE_TTL`], and its account is not suspended.
+    fn offers_space(&self, device: DeviceId, now: u64) -> Result<Option<SignedClaim>> {
+        let Some(claim) = self.directory.claim_for(device)? else {
+            return Ok(None);
+        };
+        let heard = self.directory.last_seen(device)?.unwrap_or(0);
+        let offers = !claim.claim.revoked
+            && claim.claim.pledged_bytes > 0
+            && now.saturating_sub(heard) <= PRESENCE_TTL
+            && !self.directory.is_suspended(claim.claim.owner)?;
+        Ok(offers.then_some(claim))
+    }
+
     /// What this coordinator holds for the device `presented` names, for a
     /// host deciding whether to store for it (HANDOVER §8 1c (ii)).
     ///
@@ -284,6 +325,11 @@ impl<'a> CoordService<'a> {
             )?)
     }
 
+    /// Answer one request from `caller`, at wall-clock `now_unix`.
+    ///
+    /// `caller` is the device that authenticated the connection. It is an
+    /// identity, never a permission: everything it authorises is checked
+    /// against a signature the coordinator cannot produce.
     pub fn handle(
         &self,
         request: &Request,
@@ -408,10 +454,6 @@ impl<'a> CoordService<'a> {
                 }
             }
 
-            // Answered in `server.rs`, which has the device keys to prove who
-            // is calling back and a socket to call with. Reaching here means
-            // somebody wired a service without that, and a silent "no" would
-            // read to a member as "your forward is broken".
             Request::BindEmail { .. }
             | Request::ConfirmEmail { .. }
             | Request::Email
@@ -422,6 +464,10 @@ impl<'a> CoordService<'a> {
             Request::Declare { level, band } => self.declare(caller, *level, *band, now_unix),
             Request::Measured { devices } => self.measured(caller, devices, now_unix),
 
+            // Answered in `server.rs`, which has the device keys to prove who
+            // is calling back and a socket to call with. Reaching here means
+            // somebody wired a service without that, and a silent "no" would
+            // read to a member as "your forward is broken".
             Request::CheckMe => Ok(Response::Refused(
                 "this coordinator cannot probe: it was built without a network".to_owned(),
             )),
@@ -463,9 +509,9 @@ impl<'a> CoordService<'a> {
     /// against anything it sent: a free keypair authenticates a connection and
     /// vouches for nothing.
     fn devices_of(&self, user: UserId, caller: DeviceId, now: u64) -> Result<Response> {
-        let member = self.directory.claim_for(caller)?.is_some_and(|claim| {
-            claim.claim.owner == user && !claim.claim.revoked && claim.verify(now).is_ok()
-        });
+        let member = self
+            .live_claim(caller, now)?
+            .is_some_and(|claim| claim.claim.owner == user);
         if !member {
             return Ok(Response::Refused(
                 "only an enrolled device of an account may list its devices; run `itsanas register` on this machine first".to_owned(),
@@ -519,16 +565,9 @@ impl<'a> CoordService<'a> {
 
     /// Store or withdraw an escrow blob, if the caller is a device of the owner.
     fn put_escrow(&self, caller: DeviceId, blob: Option<&[u8]>, now_unix: u64) -> Result<Response> {
-        let Some(claim) = self.directory.claim_for(caller)? else {
-            return Ok(Response::Refused(
-                "this device is not enrolled under any account".to_owned(),
-            ));
+        let Some(claim) = self.live_claim(caller, now_unix)? else {
+            return Ok(Response::Refused(self.not_live(caller)?));
         };
-        if claim.claim.revoked || claim.verify(now_unix).is_err() {
-            return Ok(Response::Refused(
-                "this device's enrolment is revoked or invalid".to_owned(),
-            ));
-        }
 
         let owner = claim.claim.owner;
         let outcome = match blob {

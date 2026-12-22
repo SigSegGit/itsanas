@@ -178,11 +178,8 @@ fn suspend_or_lift(directory: &Directory, name: &str, lift: bool) -> Result<(), 
             println!("{name:?} ({user}) was not suspended; nothing changed");
         }
     } else {
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |elapsed| elapsed.as_secs());
         let fresh = directory
-            .suspend(user, now)
+            .suspend(user, itsanas_coord::server::now_unix())
             .map_err(|error| format!("could not suspend {name:?}: {error}"))?;
         if fresh {
             println!("suspended {name:?} ({user})");

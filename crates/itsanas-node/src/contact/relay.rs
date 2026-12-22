@@ -21,19 +21,10 @@ fn ipv6_only(address: &str) -> bool {
 }
 
 impl Contact {
-    /// The machine of the account to park on when this one cannot be
-    /// reached (§8 0v): the first, in dialling order, with an address that
-    /// works from anywhere and is not itself a relay. Own account only in
-    /// this first version: a host of another account relays too (its
-    /// `relays_for`), but this node does not choose one yet.
-    #[must_use]
-    pub fn relay_choice(&self) -> Option<(DeviceId, String)> {
-        self.relay_choices().into_iter().next()
-    }
-
-    /// Every machine [`Self::relay_choice`] could pick, best first: a
-    /// first choice that refuses does not leave this node unreachable while
-    /// another would take the park.
+    /// The machines to park on when this one cannot be reached (§8 0v), best
+    /// first, with an address that works from anywhere and is not itself a
+    /// relay. All of them: a first choice that refuses does not leave this
+    /// node unreachable while another would take the park.
     ///
     /// The account's own machines first; then hosts of other accounts the
     /// last round reached ([`Self::hosts_reached`]), which relay for an
@@ -409,7 +400,7 @@ mod tests {
             Some((device(9), "198.51.100.9:9797".to_owned()))
         );
         assert_eq!(
-            contact.relay_choice(),
+            contact.relay_choices().into_iter().next(),
             Some((relay, "203.0.113.5:9797".to_owned())),
             "a machine parked on a private address, or on another relay"
         );

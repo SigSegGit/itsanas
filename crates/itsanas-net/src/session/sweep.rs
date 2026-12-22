@@ -88,11 +88,6 @@ fn bucket_floor(bucket: u8) -> Option<ChunkId> {
     Some(ChunkId::from_bytes(bytes))
 }
 
-/// Page through the index from `after`, asking the peer about what is found.
-///
-/// With `bucket`, stops at the end of that bucket; without, walks everything.
-/// With `since`, asks only about the chunks this peer has no record for since
-/// then.
 /// Whether the peer is full, and when "now" is, for one round's walks.
 pub(crate) struct Full {
     pub(crate) now: u64,
@@ -127,6 +122,11 @@ impl Full {
     }
 }
 
+/// Page through the index from `after`, asking the peer about what is found.
+///
+/// With `bucket`, stops at the end of that bucket; without, walks everything.
+/// With `since`, asks only about the chunks this peer has no record for since
+/// then.
 #[allow(clippy::too_many_arguments)]
 fn walk(
     store: &Store,
