@@ -433,14 +433,18 @@ fn trash_version(
     Ok(())
 }
 
-fn take_markers(store: &Store, vault: &Vault, path: &str) -> crate::Result<bool> {
-    let mut any = false;
-    for (marker, trashed) in markers(store, vault)? {
-        if trashed.path == path {
-            any |= crate::remove_known(store, vault, &marker)?;
-        }
-    }
-    Ok(any)
+/// Take `paths` out of the account's trash, nothing sealed: the caller flushes.
+pub(crate) fn take_markers(
+    store: &Store,
+    vault: &Vault,
+    paths: &BTreeSet<&str>,
+) -> crate::Result<bool> {
+    let markers = markers(store, vault)?;
+    let going = markers
+        .iter()
+        .filter(|(_, trashed)| paths.contains(trashed.path.as_str()))
+        .map(|(marker, _)| marker.as_str());
+    Ok(crate::remove_known_many(store, vault, going)? > 0)
 }
 
 /// Take `path` out of the account's trash: it shows again on every machine.
@@ -450,7 +454,7 @@ fn take_markers(store: &Store, vault: &Vault, path: &str) -> crate::Result<bool>
 ///
 /// When the store cannot be written.
 pub fn restore_shared(store: &Store, vault: &Vault, path: &str) -> crate::Result<bool> {
-    let removed = take_markers(store, vault, path)?;
+    let removed = take_markers(store, vault, &BTreeSet::from([path]))?;
     if removed {
         store.flush_segment()?;
     }
@@ -547,12 +551,7 @@ pub fn purge(store: &Store, vault: &Vault, path: &str) -> crate::Result<bool> {
 pub fn purge_many(store: &Store, vault: &Vault, paths: &[String]) -> crate::Result<usize> {
     let named: BTreeSet<&str> = paths.iter().map(String::as_str).collect();
     let removed = crate::remove_known_many(store, vault, named.iter().copied())?;
-    let markers = markers(store, vault)?;
-    let going = markers
-        .iter()
-        .filter(|(_, trashed)| named.contains(trashed.path.as_str()))
-        .map(|(marker, _)| marker.as_str());
-    crate::remove_known_many(store, vault, going)?;
+    take_markers(store, vault, &named)?;
     Ok(removed)
 }
 
