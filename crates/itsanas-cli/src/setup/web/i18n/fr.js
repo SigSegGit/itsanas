@@ -785,6 +785,7 @@ window.I18N = {
     'To nobody yet.': 'À personne pour l’instant.',
     '{size} on {count} machines': '{size} sur {count} machines',
     'nothing said yet: they must give you room, and one of their machines must be on': 'rien de dit encore : ils doivent vous donner de la place, et une de leurs machines doit être allumée',
+    '{count} test credits this month, no money': '{count} crédits de test ce mois-ci, sans argent',
     'Take no more': 'Ne plus en prendre',
     'Taken no more.': 'Plus rien n’est pris.',
     'From nobody yet.': 'Chez personne pour l’instant.',

@@ -225,7 +225,17 @@ impl PeerClient {
             return Ok(Room::default());
         }
         match self.request(&Request::RoomGiven)? {
-            Response::RoomGiven { bytes, until } => Ok(Room { bytes, until }),
+            Response::RoomGiven {
+                bytes,
+                until,
+                price,
+                used,
+            } => Ok(Room {
+                bytes,
+                until,
+                price,
+                used,
+            }),
             Response::Refused(reason) => Err(NetError::Refused(reason)),
             _ => Err(NetError::UnexpectedResponse {
                 expected: "the room given",

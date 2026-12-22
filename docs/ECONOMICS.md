@@ -497,6 +497,25 @@ phones included, then dial the giver's.
 What it does not do: reserve the room (a host already full refuses the account
 it gave some to), or give a giver its space back at a date.
 
+### At a price, in test credits 🟨 **counted and shown, nothing more**
+
+`itsanas room give NAME SIZE --price N` writes a price in **test credits** a
+terabyte a month. They are worth nothing: no money moves, nothing is refused for a
+debt, and the price is there to see what a host's months would add up to.
+
+```
+cost  =  what the host kept, over the time it was on       (counted by the host)
+         but no more than the account's ledger says it proved it holds
+         x price  x  the part of the time the account found it answering
+```
+
+The host counts and is not believed past what its audits prove
+(`red_team_a_host_is_owed_no_more_than_it_proves_and_answers_for`); a machine that
+was off is not counted for the gap
+(`red_team_a_machine_that_was_off_is_not_paid_for_the_gap`). So a host's
+availability is in what it earns, measured by the account that would pay, and no
+third party states it. Both sides show the figure: `itsanas room`, Settings.
+
 ## 7. What the coordinator is, and is not ✅ **built**
 
 It is a **notice board**. It holds:

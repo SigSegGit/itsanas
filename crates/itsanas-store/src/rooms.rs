@@ -14,7 +14,7 @@ use itsanas_crypto::UserId;
 
 use crate::{Result, catalogue, store::Store, vault::Vault};
 
-/// Where what the account gives lives: `<account>/<bytes>+<until>+<name>`.
+/// Where what the account gives lives: `<account>/<bytes>+<until>+<price>+<name>`.
 const GIVEN: &str = ".itsanas/room-given/";
 /// Where the accounts it takes room from live: `<account>/<name>`.
 const FROM: &str = ".itsanas/room-from/";
@@ -33,6 +33,8 @@ pub struct Given {
     pub bytes: u64,
     /// When it ends (unix seconds); `None` for no end.
     pub until: Option<u64>,
+    /// In thousandths of a test credit a terabyte a period; 0 is free.
+    pub price: u64,
 }
 
 /// An account this one takes room from.
@@ -67,6 +69,7 @@ impl Rooms {
             if let Some(given) = path.strip_prefix(GIVEN).and_then(parse_given) {
                 if let Some(kept) = rooms.given.iter_mut().find(|kept| kept.to == given.to) {
                     kept.bytes = kept.bytes.min(given.bytes);
+                    kept.price = kept.price.min(given.price);
                     kept.until = [kept.until, given.until].into_iter().flatten().min();
                 } else if rooms.given.len() < MAX_GIVEN {
                     rooms.given.push(given);
@@ -84,10 +87,12 @@ impl Rooms {
 
 fn parse_given(rest: &str) -> Option<Given> {
     let (to, word) = rest.split_once('/')?;
-    let mut parts = word.splitn(3, '+');
+    let mut parts = word.splitn(4, '+');
     let bytes = parts.next()?.parse().ok()?;
     let until: u64 = parts.next()?.parse().ok()?;
+    let price = parts.next()?.parse().ok()?;
     Some(Given {
+        price,
         to: to.parse().ok()?,
         name: parts.next()?.to_owned(),
         bytes,
@@ -110,9 +115,10 @@ fn parse_source(rest: &str) -> Option<Source> {
 /// When the store cannot be written.
 pub fn give(store: &Store, vault: &Vault, given: &Given) -> Result<()> {
     let word = format!(
-        "{}+{}+{}",
+        "{}+{}+{}+{}",
         given.bytes,
         given.until.unwrap_or(0),
+        given.price,
         given.name
     );
     catalogue::choose(store, vault, &format!("{GIVEN}{}/", given.to), &word)
@@ -154,11 +160,11 @@ mod tests {
     fn room_given_twice_apart_reads_as_the_smaller_and_the_first_to_end() {
         let (alice, bob) = (UserId::from_bytes([1; 32]), UserId::from_bytes([2; 32]));
         let listed = [
-            format!("{GIVEN}{bob}/200+0+bob"),
-            format!("{GIVEN}{bob}/50+900+bob"),
-            format!("{GIVEN}{bob}/90+950+bob"),
+            format!("{GIVEN}{bob}/200+0+0+bob"),
+            format!("{GIVEN}{bob}/50+900+0+bob"),
+            format!("{GIVEN}{bob}/90+950+0+bob"),
             format!("{GIVEN}{bob}/90"),
-            format!("{GIVEN}not-an-account/90+0+bob"),
+            format!("{GIVEN}not-an-account/90+0+0+bob"),
             format!("{FROM}{alice}/alice"),
             format!("{FROM}{alice}/alice-again"),
             "photos/a.jpg".to_owned(),
@@ -171,6 +177,7 @@ mod tests {
                 name: "bob".to_owned(),
                 bytes: 50,
                 until: Some(900),
+                price: 0,
             }],
             "two choices made apart gave more, or longer, than one of them said"
         );

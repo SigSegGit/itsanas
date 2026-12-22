@@ -2845,6 +2845,13 @@ contradicted; and what goes beyond what proof earns comes out of one share,
 |---|---|
 | **`red_team_room_that_ended_or_whose_machine_went_silent_earns_nothing`** | Room counts for half (two copies elsewhere), stops at its end, after thirty days without hearing the machine, and when the account takes no more from that giver. Sabotaged (`rooms.json`, each): red. |
 
+## `meter` — what room at a price would cost, in test credits (`rooms/`) (2)
+
+| Test | What it proves |
+|---|---|
+| **`red_team_a_machine_that_was_off_is_not_paid_for_the_gap`** | A host's count grows hour by hour, counts two hours at most of a gap, and starts from nothing at each period of thirty days. Sabotaged (the gap counted whole): red. |
+| **`red_team_a_host_is_owed_no_more_than_it_proves_and_answers_for`** | A host's count past what the account's ledger proves is cut to it, and the hours it did not answer are taken off. Sabotaged (the host believed; the hours ignored): red. |
+
 ## `admission` — whether an account may store more here (18)
 
 `src/owners/admission.rs`.

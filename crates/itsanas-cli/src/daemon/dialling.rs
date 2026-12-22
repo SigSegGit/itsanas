@@ -88,12 +88,7 @@ pub(super) fn introduced(node: &Node) -> Vec<(DeviceId, String)> {
         .as_ref()
         .is_none_or(|(asked, _)| asked.elapsed() >= INTRODUCED_FOR);
     if due {
-        let from = local(node)
-            .room_from
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clone();
-        let mut list = crate::rooms::machines(node, &from);
+        let mut list = crate::rooms::machines(node);
         let named = coordinator::hosts(node).unwrap_or_else(|error| {
             println!("coordinator: could not ask for hosts ({error})");
             kept.take().map(|(_, list)| list).unwrap_or_default()

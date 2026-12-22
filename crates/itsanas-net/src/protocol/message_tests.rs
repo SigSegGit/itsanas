@@ -221,6 +221,8 @@ fn one_of_each_response() -> Vec<Response> {
         Response::RoomGiven {
             bytes: 5,
             until: 300,
+            price: 2000,
+            used: 70_000,
         },
     ]
 }
@@ -233,7 +235,7 @@ const WIRE_BY_VERSION: &[(u16, u64)] = &[
     (12, 4_349_036_195_717_396_686),
     (13, 7_877_340_313_677_921_213),
     (14, 6_498_716_855_919_846_782),
-    (15, 2_109_309_431_493_581_527),
+    (15, 13_055_896_022_007_802_964),
 ];
 
 #[test]
@@ -455,7 +457,12 @@ fn red_team_every_variant_keeps_its_number_on_the_wire() {
         Response::SummaryRoot([0; 32]),
         Response::AppMode { on: false },
         Response::Places(Vec::new()),
-        Response::RoomGiven { bytes: 0, until: 0 },
+        Response::RoomGiven {
+            bytes: 0,
+            until: 0,
+            price: 0,
+            used: 0,
+        },
     ];
     let numbered: std::collections::BTreeSet<u8> = responses.iter().map(response_number).collect();
     assert_eq!(

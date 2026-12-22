@@ -29,6 +29,7 @@
       const words = [room.name, room.machines
         ? t('{size} on {count} machines').replace('{size}', gigabytes(room.bytes)).replace('{count}', room.machines)
         : t('nothing said yet: they must give you room, and one of their machines must be on')];
+      if (room.owed) { words.push(t('{count} test credits this month, no money').replace('{count}', (room.owed / 1000).toFixed(3))); }
       roomRow(from, words, t('Take no more'), { action: 'leave', name: room.name }, t('Taken no more.'));
     });
     if (!reply.from.length) { from.appendChild(holdingLine([t('From nobody yet.')])); }

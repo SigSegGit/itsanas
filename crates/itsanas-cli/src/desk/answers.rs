@@ -212,7 +212,11 @@ impl Ask {
                             .map_err(|_| usage("Type a whole number of days."))?,
                     ),
                 };
-                crate::rooms::give(node, name, bytes, days, now)?
+                let price = self
+                    .field("price")
+                    .and_then(|price| price.parse().ok())
+                    .unwrap_or(0);
+                crate::rooms::give(node, name, bytes, days, price, now)?
             }
             "from" => crate::rooms::take_from(node, name)?,
             "leave" => crate::rooms::leave(node, name)?,

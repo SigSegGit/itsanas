@@ -1,11 +1,22 @@
 {
   "command": [
-    "cargo", "test", "-p", "itsanas-node", "-p", "itsanas-cli", "-p", "itsanas-store", "--lib", "--",
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-node",
+    "-p",
+    "itsanas-cli",
+    "-p",
+    "itsanas-store",
+    "--lib",
+    "--",
     "red_team_an_account_given_room",
     "red_team_room_that_ended",
     "red_team_a_phone_alone",
     "red_team_room_given_no_more",
-    "red_team_a_long_list_of_sources"
+    "red_team_a_long_list_of_sources",
+    "red_team_a_machine_that_was_off",
+    "red_team_a_host_is_owed"
   ],
   "defences": {
     "rooms: room given is no credit on a promise": {
@@ -34,9 +45,9 @@
       "dead": ""
     },
     "rooms: a phone dials who gives it room": {
-      "file": "crates/itsanas-cli/src/phone/round.rs",
-      "live": "crate::rooms::machines(node, &from)",
-      "dead": "crate::rooms::machines(node, &from[..0])"
+      "file": "crates/itsanas-cli/src/syncing.rs",
+      "live": "    targets.extend(given.map(|(device, address)| (address, Some(device))));\n",
+      "dead": "    drop(given);\n"
     },
     "rooms: what is given is asked": {
       "file": "crates/itsanas-node/src/rooms.rs",
@@ -47,6 +58,21 @@
       "file": "crates/itsanas-store/src/rooms.rs",
       "live": "                && rooms.from.len() < MAX_FROM\n",
       "dead": ""
+    },
+    "rooms: a gap is not counted whole": {
+      "file": "crates/itsanas-node/src/rooms/meter.rs",
+      "live": "since.unwrap_or(0).min(MOST)",
+      "dead": "since.unwrap_or(0)"
+    },
+    "rooms: a host is not believed past its proofs": {
+      "file": "crates/itsanas-node/src/rooms/meter.rs",
+      "live": "cost(used.min(most), price)",
+      "dead": "cost(used.max(most.min(0)), price)"
+    },
+    "rooms: hours off are not owed": {
+      "file": "crates/itsanas-node/src/rooms/meter.rs",
+      "live": "u128::from(per_mille.min(1000))",
+      "dead": "u128::from(per_mille.max(1000))"
     }
   }
 }

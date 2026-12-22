@@ -25,7 +25,8 @@ fn usage(what: impl Into<String>) -> Failure {
 }
 
 /// Give the account called `name` `bytes` on each machine of this one that
-/// hosts, for `days` or without end; 0 bytes gives nothing more.
+/// hosts, for `days` or without end, at `price` thousandths of a test credit
+/// a terabyte a month; 0 bytes gives nothing more.
 ///
 /// # Errors
 ///
@@ -35,6 +36,7 @@ pub fn give(
     name: &str,
     bytes: u64,
     days: Option<u64>,
+    price: u64,
     now: u64,
 ) -> Result<String, Failure> {
     let name = name.trim();
@@ -62,6 +64,7 @@ pub fn give(
         name: name.to_owned(),
         bytes,
         until,
+        price,
     };
     rooms::give(&node.store, &node.vault, &given)?;
     crate::locating::ask::round_now(node);
@@ -130,21 +133,31 @@ pub fn to_json(node: &Node, now: u64) -> Result<Value, Failure> {
             "until": room.until,
             "ended": room.until.is_some_and(|until| until <= now),
             "held": node.vault.held_bytes_for(room.to)?,
+            "price": room.price,
         }));
     }
     let said = heard::heard(&node.home);
-    let from: Vec<Value> = rooms
-        .from
-        .iter()
-        .map(|source| {
-            let theirs = || said.iter().filter(|heard| heard.account == source.account);
-            json!({
-                "name": source.name,
-                "machines": theirs().filter(|heard| heard.at(now) > 0).count(),
-                "bytes": theirs().fold(0u64, |sum, heard| sum.saturating_add(heard.at(now))),
-            })
-        })
-        .collect();
+    let uptimes = node.store.uptimes()?;
+    let mut from = Vec::new();
+    for source in &rooms.from {
+        let (mut machines, mut bytes, mut owed) = (0u64, 0u64, 0u64);
+        for heard in said
+            .iter()
+            .filter(|heard| heard.account == source.account && heard.at(now) > 0)
+        {
+            machines += 1;
+            bytes = bytes.saturating_add(heard.at(now));
+            if heard.room.price > 0 {
+                owed = owed.saturating_add(owed_to(node, heard, &uptimes, now)?);
+            }
+        }
+        from.push(json!({
+            "name": source.name,
+            "machines": machines,
+            "bytes": bytes,
+            "owed": owed,
+        }));
+    }
     Ok(json!({
         "hosting": node.config.offered_bytes() > 0,
         "given": given,
@@ -153,20 +166,63 @@ pub fn to_json(node: &Node, now: u64) -> Result<Value, Failure> {
     }))
 }
 
+/// What this account would owe `heard`'s machine for the period so far, in
+/// thousandths of a test credit ([`heard::meter`]).
+fn owed_to(
+    node: &Node,
+    heard: &heard::Heard,
+    uptimes: &[(DeviceId, itsanas_placement::Uptime)],
+    now: u64,
+) -> Result<u64, Failure> {
+    // Too little seen of it to tell: every hour counts as answered.
+    let answered = uptimes
+        .iter()
+        .find(|(device, _)| *device == heard.device)
+        .and_then(|(_, uptime)| {
+            let lost = itsanas_placement::lost_after(Some(uptime));
+            uptime.availability(now / 3600, lost / 3600)
+        })
+        .unwrap_or(1000);
+    let proved = node.store.bytes_held_by(&heard.device)?;
+    let room = heard.room;
+    Ok(heard::meter::owed(
+        room.used, room.price, proved, answered, now,
+    ))
+}
+
+/// Thousandths of a test credit, as written.
+fn credits(thousandths: u64) -> String {
+    format!("{}.{:03}", thousandths / 1000, thousandths % 1000)
+}
+
+/// `2.5` test credits as thousandths.
+fn parse_credits(text: &str) -> Option<u64> {
+    let (whole, part) = text.trim().split_once('.').unwrap_or((text.trim(), ""));
+    if part.len() > 3 || !part.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    let part: u64 = format!("{part:0<3}").parse().ok()?;
+    whole
+        .parse::<u64>()
+        .ok()?
+        .checked_mul(1000)?
+        .checked_add(part)
+}
+
 /// The machines of the accounts room is taken from, as `(device, address)`,
-/// the reachable first: what a round dials beside its own. An account the
-/// coordinator cannot answer for waits for the next one.
-pub(crate) fn machines(node: &Node, from: &[Source]) -> Vec<(DeviceId, String)> {
+/// the reachable first: what every path that dials adds to the account's own.
+/// An account the coordinator cannot answer for waits for the next round.
+pub(crate) fn machines(node: &Node) -> Vec<(DeviceId, String)> {
     if node.config.coordinator.is_none() {
         return Vec::new();
     }
     let mut found = Vec::new();
-    for source in from {
-        match coordinator::peers(node, source.account) {
+    for account in heard::sources(&node.home) {
+        match coordinator::peers(node, account) {
             Ok(theirs) => found.extend(theirs),
             Err(error) => println!(
                 "coordinator: could not say where the machines of {} are ({error})",
-                source.name
+                account.short()
             ),
         }
     }
@@ -178,7 +234,20 @@ pub(crate) fn command(home: &Path, action: Option<&RoomAction>) -> crate::error:
     let refused = |failure: Failure| crate::error::CliError::Usage(failure.message());
     let ask = match action {
         None => Ask::new("rooms", &[]),
-        Some(RoomAction::Give { name, size, days }) => {
+        Some(RoomAction::Give {
+            name,
+            size,
+            days,
+            price,
+        }) => {
+            let price = price.as_deref().unwrap_or("0");
+            let price = parse_credits(price)
+                .ok_or_else(|| {
+                    crate::error::CliError::Usage(format!(
+                        "{price:?} is not a price: a number, with three decimals at most"
+                    ))
+                })?
+                .to_string();
             let bytes = parse_size(size)?.to_string();
             let days = days.map(|days| days.to_string()).unwrap_or_default();
             Ask::new(
@@ -188,6 +257,7 @@ pub(crate) fn command(home: &Path, action: Option<&RoomAction>) -> crate::error:
                     ("name", name),
                     ("bytes", &bytes),
                     ("days", &days),
+                    ("price", &price),
                 ],
             )
         }
@@ -228,9 +298,15 @@ fn render(shown: &Value) -> String {
             ),
             None => String::new(),
         };
+        let price = match row["price"].as_u64() {
+            Some(price) if price > 0 => {
+                format!(", at {} test credits a TB a month", credits(price))
+            }
+            _ => String::new(),
+        };
         let _ = writeln!(
             out,
-            "  {}  {}{end}, {} used here",
+            "  {}  {}{end}, {} used here{price}",
             name(&row),
             size(&row["bytes"]),
             size(&row["held"])
@@ -247,12 +323,18 @@ fn render(shown: &Value) -> String {
     let _ = writeln!(out, "room taken from others");
     for row in rows("from") {
         let machines = row["machines"].as_u64().unwrap_or(0);
+        let owed = match row["owed"].as_u64() {
+            Some(owed) if owed > 0 => {
+                format!(", {} test credits this month (no money)", credits(owed))
+            }
+            _ => String::new(),
+        };
         let _ = if machines == 0 {
             writeln!(out, "  {}  nothing said yet", name(&row))
         } else {
             writeln!(
                 out,
-                "  {}  {} on {machines} machine(s)",
+                "  {}  {} on {machines} machine(s){owed}",
                 name(&row),
                 size(&row["bytes"])
             )
@@ -338,7 +420,7 @@ mod tests {
 
             let now = itsanas_discover::now_unix();
             let before = Node::account_allowed(&bob.home, &bob.config);
-            give(&nas, "bob", GB, None, now).expect("give");
+            give(&nas, "bob", GB, None, 0, now).expect("give");
             let sent = hosting(&door, &nas, |_| round(&bob));
             assert!(held() >= 300_000, "the room given took nothing: {sent}");
             assert_eq!(
@@ -378,19 +460,22 @@ mod tests {
             let held = || nas.vault.held_bytes_for(bob.store.owner()).expect("held");
             let now = itsanas_discover::now_unix();
             take_from(&bob, "alice").expect("take");
-            give(&nas, "bob", GB, Some(1), now).expect("give");
+            give(&nas, "bob", GB, Some(1), 0, now).expect("give");
             write("first", 100_000);
             hosting(&door, &nas, |_| round(&bob));
             let first = held();
             assert!(first >= 100_000, "{first}");
 
-            give(&nas, "bob", 0, None, now).expect("end");
+            give(&nas, "bob", 0, None, 0, now).expect("end");
             write("second", 200_000);
             hosting(&door, &nas, |_| round(&bob));
             assert_eq!(held(), first, "room given no more took or lost something");
             let shown = to_json(&bob, now).expect("json");
             assert_eq!(shown["earned"], 0, "{shown}");
-            assert!(give(&nas, "nobody-here", GB, None, now).is_err());
+            for (text, thousandths) in [("2.5", Some(2500)), ("0", Some(0)), ("1.2345", None)] {
+                assert_eq!(parse_credits(text), thousandths, "{text}");
+            }
+            assert!(give(&nas, "nobody-here", GB, None, 0, now).is_err());
         });
     }
 }

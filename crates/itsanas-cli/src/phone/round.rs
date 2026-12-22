@@ -74,6 +74,7 @@ pub fn sync_node_within(node: &Node, metadata_only: bool, now: u64, limits: Limi
     let _ = itsanas_node::coordinator::ensure_enrolled(node, now);
     let _ = itsanas_node::coordinator::refresh_others_pledged(node);
 
+    node.apply_rooms(None)?;
     let mut targets = targets(node);
     // The account's machines on this network, asked, ahead of the rest: a
     // phone runs no daemon to hear their beacons, and at home with no
@@ -85,14 +86,6 @@ pub fn sync_node_within(node: &Node, metadata_only: bool, now: u64, limits: Limi
         near.append(&mut targets);
         targets = near;
     }
-    // The machines of accounts that give this one room, after its own: for a
-    // phone that is the account's only machine, the only copies there are.
-    let from = node.apply_rooms(None)?.from;
-    targets.extend(
-        crate::rooms::machines(node, &from)
-            .into_iter()
-            .map(|(device, address)| (address, Some(device))),
-    );
     if targets.is_empty() {
         // The wait starts here: a phone with no machine yet is reaching nobody.
         crate::note_phone_contact(&node.home, false, now);

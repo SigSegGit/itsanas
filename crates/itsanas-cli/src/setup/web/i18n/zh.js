@@ -626,6 +626,7 @@
     'To nobody yet.': '尚未给任何人。',
     '{size} on {count} machines': '{count} 台机器上共 {size}',
     'nothing said yet: they must give you room, and one of their machines must be on': '尚无消息：对方需要给您空间，并且至少有一台机器开机',
+    '{count} test credits this month, no money': '本月 {count} 测试积分，不涉及金钱',
     'Take no more': '不再使用',
     'Taken no more.': '已不再使用。',
     'From nobody yet.': '尚未使用任何人的空间。',

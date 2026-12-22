@@ -6,6 +6,8 @@
 //! this machine's own note, in a file of its home read without the store, as
 //! what the account's other machines pledge is.
 
+pub mod meter;
+
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -17,7 +19,8 @@ use crate::config::Config;
 use crate::node::Node;
 use crate::owners::ClaimBook;
 
-/// The file in the home: one line per machine, `device account bytes until heard`.
+/// The file in the home: one line per machine, `device account bytes until price
+/// used heard`.
 const HEARD: &str = "room-given";
 
 /// The accounts room is taken from, one id a line: what a session reads.
@@ -46,6 +49,8 @@ impl Heard {
             room: Room {
                 bytes: words.next()?.parse().ok()?,
                 until: words.next()?.parse().ok()?,
+                price: words.next()?.parse().ok()?,
+                used: words.next()?.parse().ok()?,
             },
             at: words.next()?.parse().ok()?,
         })
@@ -67,6 +72,14 @@ impl Heard {
 pub fn heard(home: &Path) -> Vec<Heard> {
     std::fs::read_to_string(home.join(HEARD))
         .map(|text| text.lines().filter_map(Heard::parse).collect())
+        .unwrap_or_default()
+}
+
+/// The accounts room is taken from, as [`Node::apply_rooms`] last read them.
+#[must_use]
+pub fn sources(home: &Path) -> Vec<UserId> {
+    std::fs::read_to_string(home.join(FROM))
+        .map(|text| text.lines().filter_map(|id| id.parse().ok()).collect())
         .unwrap_or_default()
 }
 
@@ -96,8 +109,14 @@ fn keep(home: &Path, rows: &[Heard]) {
         .iter()
         .map(|row| {
             format!(
-                "{} {} {} {} {}\n",
-                row.device, row.account, row.room.bytes, row.room.until, row.at
+                "{} {} {} {} {} {} {}\n",
+                row.device,
+                row.account,
+                row.room.bytes,
+                row.room.until,
+                row.room.price,
+                row.room.used,
+                row.at
             )
         })
         .collect();
@@ -144,7 +163,7 @@ impl Node {
         claim: &[u8],
         now: u64,
     ) -> crate::Result<()> {
-        let from = std::fs::read_to_string(self.home.join(FROM)).unwrap_or_default();
+        let from = sources(&self.home);
         if from.is_empty() {
             return Ok(());
         }
@@ -155,7 +174,7 @@ impl Node {
         if claim.device != client.peer_device()
             || claim.revoked
             || signed.verify_origin().is_err()
-            || !from.lines().any(|id| id == claim.owner.to_hex())
+            || !from.contains(&claim.owner)
         {
             return Ok(());
         }
@@ -166,26 +185,32 @@ impl Node {
 
     /// Read what the account chose, hand `book` what it gives, and forget
     /// what the machines of an account it takes no more from had said.
+    /// Answers whether the accounts it takes room from are others than before.
     ///
     /// # Errors
     ///
     /// If the store or the vault cannot be read.
-    pub fn apply_rooms(&self, book: Option<&ClaimBook>) -> crate::Result<Rooms> {
+    pub fn apply_rooms(&self, book: Option<&ClaimBook>) -> crate::Result<bool> {
         let rooms = Rooms::read(&self.store, &self.vault)?;
         if let Some(book) = book {
-            book.give(
-                rooms
-                    .given
-                    .iter()
-                    .map(|given| {
-                        let room = Room {
-                            bytes: given.bytes,
-                            until: given.until.unwrap_or(0),
-                        };
-                        (given.to, room)
-                    })
-                    .collect::<BTreeMap<_, _>>(),
-            );
+            let now = itsanas_store::now_unix();
+            let mut given = BTreeMap::new();
+            for room in &rooms.given {
+                let used = if room.price > 0 {
+                    let held = self.vault.held_bytes_for(room.to)?;
+                    meter::count(&self.home, room.to, held, now)
+                } else {
+                    0
+                };
+                let room_here = Room {
+                    bytes: room.bytes,
+                    until: room.until.unwrap_or(0),
+                    price: room.price,
+                    used,
+                };
+                given.insert(room.to, room_here);
+            }
+            book.give(given);
         }
         let from: String = rooms
             .from
@@ -193,13 +218,14 @@ impl Node {
             .map(|source| format!("{}\n", source.account))
             .collect();
         let path = self.home.join(FROM);
-        if std::fs::read_to_string(&path).unwrap_or_default() != from {
+        let others = std::fs::read_to_string(&path).unwrap_or_default() != from;
+        if others {
             std::fs::write(&path, from).map_err(|source| crate::NodeError::Io { path, source })?;
         }
         let mut rows = heard(&self.home);
         rows.retain(|row| rooms.from.iter().any(|from| from.account == row.account));
         keep(&self.home, &rows);
-        Ok(rooms)
+        Ok(others)
     }
 }
 
@@ -232,6 +258,7 @@ mod tests {
         let room = |until| Room {
             bytes: 100 * GB,
             until,
+            ..Room::default()
         };
         let (nas, pi) = (DeviceId::from_bytes([2; 32]), DeviceId::from_bytes([3; 32]));
 

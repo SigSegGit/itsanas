@@ -117,6 +117,11 @@ pub(crate) enum RoomAction {
         /// For this many days; without it, no end.
         #[arg(long)]
         days: Option<u64>,
+        /// What it would cost, in test credits a terabyte a month. An
+        /// experiment: it is counted and shown on both sides, no money moves
+        /// and nothing is refused for it.
+        #[arg(long)]
+        price: Option<String>,
     },
     /// Keep copies at the account NAME's machines, in the room it gives you.
     From { name: String },

@@ -116,8 +116,6 @@ pub(super) struct Local {
     pub(super) answers_only: AtomicBool,
     /// The hosts the coordinator last named, and when ([`introduced`](super::dialling::introduced)).
     pub(super) introduced: std::sync::Mutex<Option<Introduced>>,
-    /// The accounts room is taken from, as the last round read them.
-    pub(super) room_from: std::sync::Mutex<Vec<itsanas_store::rooms::Source>>,
     /// Whether this machine runs in application mode and syncs in full now:
     /// what the listener answers to [`itsanas_net::protocol::Request::AppMode`],
     /// and whether a round asks its peers the same (HANDOVER §8 00).
@@ -164,7 +162,6 @@ pub(super) fn local(node: &Node) -> &'static Local {
                 .asking(node.store.owner(), coordinator::asker(node)),
             answers_only: AtomicBool::new(false),
             introduced: std::sync::Mutex::new(None),
-            room_from: std::sync::Mutex::new(Vec::new()),
             app: AtomicBool::new(false),
             app_peers: std::sync::Mutex::new(crate::app_mode::AppPeers::default()),
             carried: std::sync::Mutex::new(crate::carried::Carried::default()),
@@ -188,24 +185,15 @@ pub(super) fn owners(node: &Node) -> &'static itsanas_node::owners::ClaimBook {
 /// holds other accounts to it from now, and the machines of an account just
 /// added are looked for in this round.
 pub(super) fn refresh_rooms(node: &Node) {
-    let rooms = match node.apply_rooms(Some(owners(node))) {
-        Ok(rooms) => rooms,
-        Err(error) => {
-            println!("the room given to other accounts could not be read ({error})");
-            return;
+    match node.apply_rooms(Some(owners(node))) {
+        Ok(true) => {
+            *local(node)
+                .introduced
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
         }
-    };
-    let local = local(node);
-    let mut from = local
-        .room_from
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    if *from != rooms.from {
-        *from = rooms.from;
-        *local
-            .introduced
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+        Ok(false) => {}
+        Err(error) => println!("the room given to other accounts could not be read ({error})"),
     }
 }
 

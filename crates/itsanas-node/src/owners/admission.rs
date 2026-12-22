@@ -341,7 +341,14 @@ mod tests {
         present(&host, &alice, 0x21, 0);
         present(&host, &bob, 0x22, 0);
         let room = |until| {
-            std::collections::BTreeMap::from([(alice.user_id(), Room { bytes: 500, until })])
+            std::collections::BTreeMap::from([(
+                alice.user_id(),
+                Room {
+                    bytes: 500,
+                    until,
+                    ..Room::default()
+                },
+            )])
         };
         assert!(admits(&host, device(0x21), alice.user_id(), 1).is_err());
 

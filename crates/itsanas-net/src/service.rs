@@ -321,6 +321,12 @@ pub struct Room {
     pub bytes: u64,
     /// When it ends (unix seconds); 0 for no end.
     pub until: u64,
+    /// What it would cost, in thousandths of a test credit a terabyte a
+    /// period; 0 when it is free. No money: see `itsanas_node::rooms::meter`.
+    pub price: u64,
+    /// What this machine kept there this period, in mebibyte seconds; counted
+    /// only at a price.
+    pub used: u64,
 }
 
 impl Room {
@@ -699,6 +705,8 @@ impl<'a> PeerService<'a> {
                 Ok(Response::RoomGiven {
                     bytes: room.bytes,
                     until: room.until,
+                    price: room.price,
+                    used: room.used,
                 })
             }
             Request::SummaryRoot { owner } => Ok(Response::SummaryRoot(

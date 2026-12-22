@@ -444,12 +444,17 @@ pub(crate) fn account_targets(
         &itsanas_node::contact::Contact::path(&node.home),
         node.store.owner(),
     );
-    peer_targets(
+    let mut targets = peer_targets(
         &node.config.peers,
         &listed.and_then(std::result::Result::ok).unwrap_or_default(),
         &book.candidates(),
         |address| book.through(address),
-    )
+    );
+    // After its own, the machines of the accounts that give it room: for a
+    // phone that is the account's only machine, the only copies there are.
+    let given = crate::rooms::machines(node).into_iter();
+    targets.extend(given.map(|(device, address)| (address, Some(device))));
+    targets
 }
 
 /// [`account_targets`]'s decision, given what it read: the configured peers,

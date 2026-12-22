@@ -373,13 +373,15 @@ pub enum Response {
     ///
     /// Appended last: postcard numbers variants by position.
     Places(#[serde(deserialize_with = "few_rows")] Vec<Vec<u8>>),
-    /// The answer to [`Request::RoomGiven`]: bytes on this machine, and when
-    /// it ends (unix seconds, 0 for no end). No room is 0 bytes.
+    /// The answer to [`Request::RoomGiven`], as [`crate::Room`] says it. No
+    /// room is 0 bytes.
     ///
     /// Appended last: postcard numbers variants by position.
     RoomGiven {
         bytes: u64,
         until: u64,
+        price: u64,
+        used: u64,
     },
 }
 

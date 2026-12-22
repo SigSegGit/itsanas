@@ -82,6 +82,7 @@ SURFACES = [
         'itsanas-node/src/owners/',
         'itsanas-node/src/pledges.rs',
         'itsanas-node/src/rooms.rs',
+        'itsanas-node/src/rooms/',
         'itsanas-store/src/rooms.rs',
         'itsanas-cli/src/rooms.rs',
         'itsanas-node/src/pledges/pledge_tests.rs',
