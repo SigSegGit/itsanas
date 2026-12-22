@@ -31,8 +31,8 @@
     },
     "a row is signed by the machine it speaks of": {
       "file": "crates/itsanas-node/src/places.rs",
-      "live": "verify(row.device.as_bytes(), DOMAIN, &message, signature).ok()?;",
-      "dead": "let _ = verify(row.device.as_bytes(), DOMAIN, &message, signature);"
+      "live": "verify(row.signer().as_bytes(), T::DOMAIN, &message, signature).ok()?;",
+      "dead": "let _ = verify(row.signer().as_bytes(), T::DOMAIN, &message, signature);"
     },
     "an older row replaces nothing": {
       "file": "crates/itsanas-node/src/places.rs",

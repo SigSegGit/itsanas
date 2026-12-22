@@ -376,7 +376,7 @@ struct Words {
 }
 
 /// Whether the trash's words, as a job carries them, delete for good or change
-/// what a delete does ([`crate::jobs::needs_the_person`]). Words that are no
+/// what a delete does (`jobs::needs_the_person`). Words that are no
 /// command do nothing.
 pub(crate) fn words_need_the_person(said: &str) -> bool {
     use clap::Parser as _;

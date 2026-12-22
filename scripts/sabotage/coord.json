@@ -27,9 +27,9 @@
       "dead": "                || self.directory.is_suspended(claim.claim.owner)?\n            {\n                continue;\n            }\n            out.push"
     },
     "hosts: not a suspended account": {
-      "file": "crates/itsanas-coord/src/service/peers.rs",
-      "live": "                || now.saturating_sub(seen) > PRESENCE_TTL\n                || self.directory.is_suspended(claim.claim.owner)?\n            {\n                continue;\n            }\n            out.push",
-      "dead": "                || now.saturating_sub(seen) > PRESENCE_TTL\n            {\n                continue;\n            }\n            out.push"
+      "file": "crates/itsanas-coord/src/service.rs",
+      "live": "            && !self.directory.is_suspended(claim.claim.owner)?;\n        Ok(offers.then_some(claim))",
+      "dead": "            ;\n        Ok(offers.then_some(claim))"
     },
     "presence: a clock set back erases": {
       "file": "crates/itsanas-coord/src/directory/expiry.rs",

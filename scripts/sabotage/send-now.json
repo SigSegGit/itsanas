@@ -62,7 +62,7 @@
     },
     "a new passphrase ends the fingerprint": {
       "file": "android/app/src/main/java/fr/ngas/itsanas/Host.kt",
-      "live": "        if (kept != null && kept != p) Biometric.disable(c)",
+      "live": "        if (Vault.current(c) != p) Biometric.disable(c)",
       "dead": "        if (false) Biometric.disable(c)"
     }
   }

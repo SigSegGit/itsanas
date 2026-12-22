@@ -556,7 +556,7 @@ mod tests {
             let (nas, _) = member(nas, coordinator, "alice", None, Some(&door));
             let (bob, _) = member(&dir.path().join("bob"), coordinator, "bob", None, None);
             crate::daemon::refresh_rooms(&bob, false).expect("rooms");
-            assert!(crate::daemon::introduced_for_tests(&bob).is_empty());
+            assert_eq!(crate::daemon::introduced_for_tests(&bob), []);
             take_from(&bob, "alice").expect("take");
             crate::daemon::refresh_rooms(&bob, false).expect("rooms");
             assert_eq!(

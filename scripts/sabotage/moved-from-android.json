@@ -64,7 +64,7 @@
     },
     "logout: no claim presented to the host": {
       "file": "crates/itsanas-node/src/node/roster.rs",
-      "live": "        if let Ok(Some(theirs)) = client.present_claim(self.claim_bytes(now)) {\n            siblings.push(theirs);\n        }\n",
+      "live": "        if let Ok(Some(theirs)) = client.present_claim(self.claim_bytes(now)) {\n            // Not answered costs the room counted, never the session.\n            let _ = self.ask_room(client, &theirs, now);\n            siblings.push(theirs);\n        }\n",
       "dead": "        let _ = now;\n"
     },
     "logout check: coverage before the round": {

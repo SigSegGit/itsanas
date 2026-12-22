@@ -6,6 +6,7 @@
 //! account believes that only up to what its own ledger says the machine
 //! holds, and pays for the hours the machine answered.
 
+use std::fmt::Write as _;
 use std::path::Path;
 
 use itsanas_crypto::UserId;
@@ -52,6 +53,7 @@ fn read(home: &Path) -> Vec<Row> {
 
 /// Count that `held` bytes are kept for `account` at `now`; the mebibyte
 /// seconds of this period so far.
+#[must_use]
 pub fn count(home: &Path, account: UserId, held: u64, now: u64) -> u64 {
     let period = now / PERIOD;
     let mut rows = read(home);
@@ -74,10 +76,14 @@ pub fn count(home: &Path, account: UserId, held: u64, now: u64) -> u64 {
         Some(at) => rows[at] = row,
         None => rows.push(row),
     }
-    let text: String = rows
-        .iter()
-        .map(|row| format!("{} {} {} {}\n", row.account, row.period, row.used, row.at))
-        .collect();
+    let mut text = String::new();
+    for row in &rows {
+        let _ = writeln!(
+            text,
+            "{} {} {} {}",
+            row.account, row.period, row.used, row.at
+        );
+    }
     // Best effort: a count that is lost is a period that costs less.
     let _ = crate::files::replace_quick(&home.join(METER), text);
     used

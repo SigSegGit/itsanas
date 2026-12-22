@@ -152,10 +152,6 @@ pub(super) fn one_round(
         check_standing(node);
     }
 
-    if let Err(error) = refresh_rooms(node, false) {
-        println!("the room between accounts could not be read ({error})");
-    }
-
     // Placement for the whole round, after the coordinator so its claims are
     // the freshest this round will have, before the first dial so every push
     // of the round ranks with the same one (`placing`).
@@ -546,6 +542,9 @@ fn begin(node: &Node) {
     local(node).carried().round();
     hold_the_pledge(node);
     crate::locating::keep_current(node);
+    if let Err(error) = refresh_rooms(node, false) {
+        println!("the room between accounts could not be read ({error})");
+    }
 }
 
 /// Tell a host whose this device is and what it offers, before offering it

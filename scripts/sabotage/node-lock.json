@@ -16,12 +16,12 @@
   ],
   "defences": {
     "a call holds the node lock only to take a handle": {
-      "file": "crates/itsanas-android/src/lib.rs",
-      "live": "        .clone()\n        .ok_or(Failure::Closed)?;\n    body(&node)\n}",
-      "dead": "        .clone()\n        .ok_or(Failure::Closed)?;\n    let _held = NODE.lock();\n    body(&node)\n}"
+      "file": "crates/itsanas-cli/src/phone.rs",
+      "live": "    body(&node)\n}\n\n/// One sync round",
+      "dead": "    let _held = slot.lock();\n    body(&node)\n}\n\n/// One sync round"
     },
     "rounds take turns": {
-      "file": "crates/itsanas-android/src/lib.rs",
+      "file": "crates/itsanas-cli/src/phone.rs",
       "live": "    let _turn = ROUND\n        .lock()\n        .unwrap_or_else(std::sync::PoisonError::into_inner);\n    body()",
       "dead": "    body()"
     },

@@ -9,6 +9,7 @@
 pub mod meter;
 
 use std::collections::BTreeMap;
+use std::fmt::Write as _;
 use std::path::Path;
 
 use itsanas_crypto::{DeviceId, UserId};
@@ -119,21 +120,20 @@ fn keep(home: &Path, rows: &[Heard]) {
     if same {
         return;
     }
-    let text: String = rows
-        .iter()
-        .map(|row| {
-            format!(
-                "{} {} {} {} {} {} {}\n",
-                row.device,
-                row.account,
-                row.room.bytes,
-                row.room.until,
-                row.room.price,
-                row.room.used,
-                row.at
-            )
-        })
-        .collect();
+    let mut text = String::new();
+    for row in rows {
+        let Room {
+            bytes,
+            until,
+            price,
+            used,
+        } = row.room;
+        let _ = writeln!(
+            text,
+            "{} {} {bytes} {until} {price} {used} {}",
+            row.device, row.account, row.at
+        );
+    }
     // Best effort: what is lost is asked again at the next round.
     let _ = crate::files::replace_quick(&home.join(HEARD), text);
 }
@@ -226,14 +226,11 @@ impl Node {
             given.insert(room.to, (here, room.most));
         }
         book.give(given);
-        let from: String = rooms
-            .from
-            .iter()
-            .map(|source| {
-                let sign = if source.left { "-" } else { "" };
-                format!("{sign}{}\n", source.account)
-            })
-            .collect();
+        let mut from = String::new();
+        for source in &rooms.from {
+            let sign = if source.left { "-" } else { "" };
+            let _ = writeln!(from, "{sign}{}", source.account);
+        }
         let path = self.home.join(FROM);
         if std::fs::read_to_string(&path).unwrap_or_default() != from {
             crate::files::replace_quick(&path, from)?;
