@@ -433,7 +433,7 @@ fn changed(node: &Node, all: bool, change: impl FnOnce(&mut Rules)) -> Result<St
 /// `itsanas trash ...`. The terminal opened the node with the passphrase, so
 /// who is there is already proved; a running daemon that holds the store
 /// does it instead (2026-11-17), unless the passphrase is sealed and this
-/// deletes for good or changes a rule ([`crate::jobs::needs_the_person`]).
+/// deletes for good or changes a rule (`jobs::needs_the_person`).
 ///
 /// # Errors
 ///

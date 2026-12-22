@@ -1524,7 +1524,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 
 ---
 
-# `itsanas-cli` — unit tests (548)
+# `itsanas-cli` — unit tests (550)
 
 ## `email` — the `itsanas email` command (1)
 
@@ -2144,6 +2144,8 @@ Plan: `scripts/sabotage/sort-and-send-once.json`.
 | `a_file_put_twice_under_two_names_is_listed_once_with_what_it_frees` | Two files of one content written under two paths are one group in the JSON (`freed` is one copy) and in the text; a file held once is not listed. |
 | **`red_team_one_click_removes_the_copies_of_photos_and_keeps_one_of_each`** | Of a photo under three names two go to the trash, the one kept does not, a licence two projects hold stays in both, and what went is listed no more. Sabotaged (every file taken for a photo): red. |
 | **`red_team_a_burst_removed_keeps_its_largest_shot_and_nothing_else`** | Three shots of one folder a second apart are listed as a burst, the largest to keep; listing removes nothing, a stale list removes nothing, and the burst's button puts the two others in the account's trash. Sabotaged (`batch-2.json`): red. |
+| **`red_team_everything_at_once_leaves_one_file_of_every_content_worth_keeping`** | One request takes the copies then the shots of the bursts, read again without the copies: one file of each content stays, the largest shot of the burst, and a stale list removes nothing. Sabotaged (the bursts read before the copies left): red. |
+| **`red_team_a_machine_that_deletes_for_itself_lets_its_copies_go_here_only`** | On a machine whose rule is "this machine only", the copies leave it alone, nothing goes to the account's trash, and they are not listed again. Sabotaged (the account's trash whatever the rule): red. |
 | **`red_team_a_file_in_the_trash_is_never_the_one_kept`** | The oldest file of a pair is in the trash already: its copy is no copy any more and stays. Sabotaged (the trash's files listed too): red. |
 | **`red_team_nothing_leaves_that_the_list_did_not_show`** | A file added after the list was shown: the removal is refused and nothing goes; with the list as it is now, it goes. Sabotaged (any stamp taken): red. |
 | **`red_team_the_file_kept_holds_its_content_before_its_copy_goes`** | A phone that holds a photo under the copy's name alone keeps it under the name that stays before the copy goes to the trash. Sabotaged (the check skipped): red. |
