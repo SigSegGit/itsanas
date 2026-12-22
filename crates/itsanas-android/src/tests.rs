@@ -12,7 +12,6 @@ mod writes;
 
 use super::*;
 use itsanas_cli::account::{logout_check, logout_into, restore_account};
-use itsanas_cli::limits::set_limits_on;
 use itsanas_cli::testing::{NOW, PASSPHRASE, live, phone, serving, serving_on, with_directory};
 use itsanas_node::NodeError;
 use itsanas_node::coordinator;

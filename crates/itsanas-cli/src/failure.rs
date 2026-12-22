@@ -36,12 +36,9 @@ impl From<itsanas_net::NetError> for Failure {
     }
 }
 
-/// The Settings section where this phone says how much it offers, and the one
-/// where it says how much it keeps. A refusal names the place to act, since the
+/// The Settings section where this phone says how much it offers. A refusal names the place to act, since the
 /// commands the core's own sentences name do not exist here.
 pub const PLEDGE_SECTION: &str = "Space you offer other people";
-
-pub const KEEP_SECTION: &str = "How much of your data to keep here";
 
 impl Failure {
     #[must_use]
@@ -80,3 +77,50 @@ impl Failure {
 }
 
 pub type Answer = Result<String, Failure>;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const GIB: u64 = 1 << 30;
+
+    /// A refusal from the store on a phone names the Settings section, in sizes a
+    /// person reads, never a command it has not got. Sabotage: fall through to the
+    /// store's own `Display`.
+    #[test]
+    fn red_team_a_full_disk_and_a_full_account_are_said_in_the_phone_s_words() {
+        use itsanas_store::StoreError;
+        let full = Failure::from(StoreError::DiskFull {
+            path: "one.jpg".to_owned(),
+            incoming: 3 * GIB,
+            room: GIB,
+        })
+        .message();
+        let over = Failure::from(StoreError::OverBudget {
+            path: "one.jpg".to_owned(),
+            account: 9 * GIB,
+            total: 12 * GIB,
+            allowed: 10 * GIB,
+        })
+        .message();
+        for said in [&full, &over] {
+            assert!(
+                said.contains("Space you offer") && said.contains("Settings"),
+                "the phone was not told where to act: {said}"
+            );
+            assert!(
+                !said.contains("itsanas ") && !said.contains(" bytes"),
+                "the phone was told a command it lacks, or a count of bytes: {said}"
+            );
+            assert!(said.contains("one.jpg"), "which file: {said}");
+        }
+        assert!(
+            full.contains("3.0 GiB") && full.contains("1.0 GiB"),
+            "{full}"
+        );
+        assert!(
+            over.contains("12.0 GiB") && over.contains("10.0 GiB"),
+            "{over}"
+        );
+    }
+}

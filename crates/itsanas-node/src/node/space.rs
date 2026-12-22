@@ -67,7 +67,7 @@ impl Node {
     /// keeping more than the pledge earns.
     ///
     /// The one rule every setter asks before it saves -- `keep`, `pledge`,
-    /// `space --apply` and the phone's `setKeep` and `setPledge`. Until
+    /// `space --apply` and the Settings page. Until
     /// 2026-09-30 only `keep` and `space` asked, so `keep 70G` then
     /// `pledge 1G` left a node keeping far more than it earned, and nobody
     /// found out until a coordinator refused it. `None` keeps everything,
@@ -313,18 +313,6 @@ impl Node {
             .ok()
             .filter(|free| *free > 0)
             .map(|free| free.saturating_add(reserved));
-        self.disk_refusal_given(free, bytes, held)
-    }
-
-    /// [`Self::disk_refusal`] with what is free given, not read: the phone's
-    /// setters pass what they read themselves, and a test what it pretends.
-    #[must_use]
-    pub fn disk_refusal_given(
-        &self,
-        free: Option<u64>,
-        bytes: u64,
-        held: u64,
-    ) -> Option<crate::pledges::DiskRefusal> {
         let shared = crate::pledges::shared_dir();
         let (others, stale) = crate::pledges::others(
             &self.home,
@@ -335,6 +323,32 @@ impl Node {
                 .map_or(0, |d| d.as_secs()),
         );
         crate::pledges::disk_refusal(bytes, free, held, others, stale)
+    }
+
+    /// What the disk under this node can take of a `pledge` and a `keep`
+    /// together, when it cannot take both ([`crate::pledges::overcommitted`]).
+    /// A vault on a disk of its own leaves the home's to `keep`.
+    ///
+    /// # Errors
+    ///
+    /// If what is held here cannot be read.
+    pub fn overcommitted(&self, pledge: u64, keep: Option<u64>) -> Result<Option<u64>> {
+        let vault = self.vault_dir();
+        let shared = same_volume(&self.home, &vault).unwrap_or(true);
+        // The reserve file holds this node's own pledge: free to it.
+        let (pledge, held, reserved) = if shared {
+            let reserved = crate::pledges::reserved(&vault);
+            (pledge, self.held_for_others()?, reserved)
+        } else {
+            (0, 0, 0)
+        };
+        let free = fs4::available_space(&self.home)
+            .ok()
+            .filter(|free| *free > 0)
+            .map(|free| free.saturating_add(reserved));
+        let own = self.store.local_bytes()?;
+        Ok(crate::pledges::overcommitted(pledge, keep, free, own, held)
+            .map(|_| free.unwrap_or(0).saturating_add(own).saturating_add(held)))
     }
 }
 
