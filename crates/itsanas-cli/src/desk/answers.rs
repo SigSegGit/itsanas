@@ -77,8 +77,7 @@ impl Ask {
             "rooms" => return Ok(crate::rooms::to_json(node, now)?.to_string()),
             "rooms.save" => return self.save_rooms(node, now),
             "duplicates" => {
-                let found = crate::duplicates::duplicates(node)?;
-                return Ok(crate::duplicates::to_json(&found).to_string());
+                return Ok(crate::duplicates::shown(node)?.to_string());
             }
             "duplicates.remove" => return self.remove_duplicates(node),
             "files" => return crate::freeing::files(node),
@@ -141,19 +140,22 @@ impl Ask {
         Ok(())
     }
 
-    /// The copies of one file (`keep`, its path) or of every photo, film and
-    /// recording into the account's trash, the list being the one shown; then
+    /// The copies of one file (`keep`, its path), the shots of one burst
+    /// (`burst`), all of both (`everything`), or the copies of every photo,
+    /// film and recording into the account's trash, the list being the one shown; then
     /// the list as it now stands.
     fn remove_duplicates(&self, node: &Node) -> Answer {
-        use crate::duplicates::{Which, duplicates, remove, remove_burst, to_json};
+        use crate::duplicates::{Which, remove, remove_burst, remove_everything, shown};
         let stamp = self.need("stamp")?;
-        let done = if let Some(kept) = self.field("burst") {
+        let done = if self.is("everything") {
+            remove_everything(node, Some(stamp))?
+        } else if let Some(kept) = self.field("burst") {
             remove_burst(node, kept, stamp)?
         } else {
             let which = self.field("keep").map_or(Which::Media, Which::Of);
             remove(node, which, Some(stamp))?
         };
-        let mut shown = to_json(&duplicates(node)?);
+        let mut shown = shown(node)?;
         shown["removed"] = json!({
             "copies": done.copies,
             "bytes": done.bytes,

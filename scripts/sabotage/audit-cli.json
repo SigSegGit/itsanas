@@ -16,7 +16,9 @@
     "leaves_no_clear_file",
     "leaves_the_control_file_alone",
     "space_forms",
-    "an_erased_home"
+    "an_erased_home",
+    "red_team_everything_at_once",
+    "red_team_a_machine_that_deletes_for_itself"
   ],
   "defences": {
     "jobs: a sealed machine obeys a job file": {
@@ -78,6 +80,16 @@
       "file": "crates/itsanas-cli/src/home_files.rs",
       "live": "    if home.is_dir() {",
       "dead": "    if home.is_dir() || !home.is_dir() {"
+    },
+    "duplicates: bursts read again without the copies": {
+      "file": "crates/itsanas-cli/src/duplicates.rs",
+      "live": "    files.retain(|file| !gone.contains(&file.path));\n",
+      "dead": "    drop(gone);\n"
+    },
+    "duplicates: a machine that deletes for itself": {
+      "file": "crates/itsanas-cli/src/duplicates.rs",
+      "live": "        let here_only = rules.mode == deletion::Mode::Local;",
+      "dead": "        let here_only = rules.mode == deletion::Mode::Local && rules.days > 9_999;"
     }
   }
 }

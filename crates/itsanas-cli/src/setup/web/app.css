@@ -398,3 +398,5 @@ details.group > .card:last-child { border-bottom: none; border-radius: 0 0 12px 
 #st-phone-folders { list-style: none; padding: 0; }
 #st-phone-folders li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 0; }
 #st-phone-folders span { min-width: 0; overflow-wrap: anywhere; }
+/* A row asked to leave, until the list is drawn again. */
+.devices li.leaving { opacity: .45; text-decoration: line-through; }
