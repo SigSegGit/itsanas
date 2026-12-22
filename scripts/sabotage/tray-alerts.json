@@ -44,6 +44,16 @@
       "file": "scripts/itsanas-tray.py",
       "live": "        items.append(entry(\"status\", SHORT_ADVICE))",
       "dead": "        pass"
+    },
+    "py: no answer is taken for a state": {
+      "file": "scripts/itsanas-tray.py",
+      "live": "        if brief:\n            self.last_brief = brief",
+      "dead": "        self.last_brief = brief"
+    },
+    "ps1: no answer is taken for a state": {
+      "file": "scripts/itsanas-tray.ps1",
+      "live": "    if ($brief) { $script:lastBrief = $brief }",
+      "dead": "    $script:lastBrief = $brief"
     }
   }
 }

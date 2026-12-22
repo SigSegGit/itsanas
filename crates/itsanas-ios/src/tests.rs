@@ -275,12 +275,39 @@ fn red_team_a_close_waits_for_the_round_that_holds_the_store() {
         std::thread::sleep(Duration::from_secs(1));
         drop(node);
     });
-    close_unless_reopened(&slot, &AtomicU64::new(0), 0).expect("close");
+    close_unless_reopened(&slot, &AtomicU64::new(0), 0, PATIENCE).expect("close");
     let still_held = store.strong_count();
     round.join().expect("round");
     assert_eq!(
         still_held, 0,
         "a close answered while a round still held the store"
+    );
+}
+
+const PATIENCE: Duration = itsanas_cli::account::ALONE_PATIENCE;
+
+/// A round longer than one wait does not leave the account open in an app off
+/// the screen: nobody hears a close that gives up. Sabotage: one wait alone.
+#[test]
+fn red_team_a_close_outlasts_a_round_longer_than_its_wait() {
+    let _turn = host::tests::SERIAL
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    let dir = tempfile::tempdir().expect("scratch");
+    let (node, _) =
+        Node::create(&dir.path().join("phone"), "a passphrase", "camille").expect("create");
+    let node = Arc::new(node);
+    let slot = Mutex::new(Some(Arc::clone(&node)));
+    let round = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(1));
+        drop(node);
+    });
+    let wait = Duration::from_millis(50);
+    let closed = close_unless_reopened(&slot, &AtomicU64::new(0), 0, wait);
+    round.join().expect("round");
+    assert!(
+        closed.is_ok() && slot.lock().expect("slot").is_none(),
+        "the close gave up and the account stayed open"
     );
 }
 
@@ -302,12 +329,12 @@ fn a_close_asked_before_the_account_was_opened_again_leaves_it_open() {
     opens.fetch_add(1, Ordering::SeqCst);
     open_into(&slot, &home, "a passphrase", &nowhere(), NOW).expect("open again");
 
-    close_unless_reopened(&slot, &opens, asked).expect("close");
+    close_unless_reopened(&slot, &opens, asked, PATIENCE).expect("close");
     assert!(
         slot.lock().expect("slot").is_some(),
         "a close asked before the person came back closed the account they had just opened"
     );
-    close_unless_reopened(&slot, &opens, opens.load(Ordering::SeqCst)).expect("close");
+    close_unless_reopened(&slot, &opens, opens.load(Ordering::SeqCst), PATIENCE).expect("close");
     assert!(
         slot.lock().expect("slot").is_none(),
         "a close asked after the last opening left the account open"

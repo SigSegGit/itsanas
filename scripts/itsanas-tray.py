@@ -534,7 +534,10 @@ class Tray:
         tip = "\n".join(["%s: %s%s" % (self.label, state_words(brief), format_age(age))] + usage_lines(self.usage))
         now = int(time.time())
         said = notice(self.last_brief, brief, self.label, now - self.last_said_at)
-        self.last_brief = brief
+        # No answer (a busy machine, a command ended for being late) is no news:
+        # taken for a state, the next answer told the same alert again.
+        if brief:
+            self.last_brief = brief
         if said:
             self.last_said_at = now
         if said and shutil.which("notify-send"):

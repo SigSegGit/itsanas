@@ -33,10 +33,13 @@ pub(crate) fn start_daemon(home: &Path, args: &crate::cli::DaemonArgs) -> Result
     let interval = args
         .interval
         .map(|seconds| std::time::Duration::from_secs(seconds.max(1)));
+    // Seen now, before any other program can take the seal away: it counts for
+    // as long as this process runs.
+    let sealed = setup::unlock::needs_the_person(home);
     // Sealed, the system asks now; refused, this stops here and nothing runs on
     // an empty passphrase.
     let passphrase = if std::env::var(PASSPHRASE_ENV).map_or(true, |value| value.trim().is_empty())
-        && setup::unlock::is_on(home)
+        && sealed
     {
         setup::unlock::opened_at_start(home, &setup::unlock::SignIn, setup::unlock::platform_gate)
             .map_err(|why| CliError::Usage(format!("the passphrase stays sealed: {why}")))?

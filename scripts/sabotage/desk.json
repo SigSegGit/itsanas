@@ -43,8 +43,8 @@
     },
     "a sealed account deletes nothing on a file's word": {
       "file": "crates/itsanas-cli/src/desk.rs",
-      "live": "deletes && crate::setup::unlock::is_on(home)",
-      "dead": "false && deletes && crate::setup::unlock::is_on(home)"
+      "live": "deletes && crate::setup::unlock::needs_the_person(home)",
+      "dead": "false && deletes && crate::setup::unlock::needs_the_person(home)"
     },
     "a stop is not undone by a saved setting": {
       "file": "crates/itsanas-cli/src/daemon/shutdown.rs",

@@ -132,7 +132,7 @@ impl Folder {
         let off = trash::days(store.root()) == 0;
         match rules.mode {
             deletion::Mode::Direct if rules.ask_auth && !off => {
-                trash::put(store.root(), path, now, trash::MAX_DAYS)
+                trash::put(store, path, now, trash::MAX_DAYS)
                     .map_err(|error| FolderError::io(real.to_owned(), error))
             }
             _ if off || rules.mode == deletion::Mode::Direct => {

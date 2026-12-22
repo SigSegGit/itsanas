@@ -67,12 +67,15 @@ pub fn trash_rows(
 ) -> Result<serde_json::Value, Failure> {
     use itsanas_store::deletion;
     let shared = deletion::shared(&node.store, &node.vault)?;
+    let unproved = itsanas_store::trash::unproved(&node.store);
     let mut rows: Vec<_> = hidden
         .iter()
         .map(|(path, due)| {
             let kind = if shared.contains_key(path) {
                 "shared"
-            } else if *due >= itsanas_store::trash::MAX_DAYS * itsanas_store::trash::DAY {
+            } else if *due >= itsanas_store::trash::MAX_DAYS * itsanas_store::trash::DAY
+                || unproved.contains(path)
+            {
                 "waiting"
             } else {
                 "here"
@@ -202,18 +205,25 @@ pub fn unix_now() -> u64 {
 /// over are let go. What is hidden here is this machine's record and the
 /// account's trash, which is also noted next to the store for a screen that
 /// cannot wait for the node ([`itsanas_store::deletion::noted_shared`]).
+///
+/// With the passphrase sealed, a line of this machine's record that nothing
+/// proves waits for the person, however old it says it is: any program can
+/// write one. Otherwise a program that can write there can read the passphrase
+/// too, and the lines of an older version are given their proof.
 pub fn purged_trash(node: &Node) -> Result<BTreeMap<String, u64>, Failure> {
     use itsanas_store::deletion;
     let now = unix_now();
-    let due = trash::due(&node.home, now);
+    // Where the record lies now, an older version's moved there.
+    let record = trash::record_dir(&node.home);
+    if !crate::setup::unlock::needs_the_person(&node.home) {
+        itsanas_store::trash::prove_all(&node.store).map_err(|error| trash_failed(&error))?;
+    }
+    let due = itsanas_store::trash::due(&node.store, now);
     if !due.is_empty() {
         itsanas_store::remove_known_many(&node.store, &node.vault, due.iter().map(String::as_str))?;
         node.store.flush_segment()?;
-        itsanas_store::trash::take_out_many(
-            &trash::record_dir(&node.home),
-            due.iter().map(String::as_str),
-        )
-        .map_err(|error| trash_failed(&error))?;
+        itsanas_store::trash::take_out_many(&record, due.iter().map(String::as_str))
+            .map_err(|error| trash_failed(&error))?;
     }
     // Before the purge: a file edited elsewhere since it was trashed is wanted.
     deletion::untrash_edited(&node.store, &node.vault)?;

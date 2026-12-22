@@ -21,7 +21,8 @@ master secret (32 bytes)
   ├── "itsanas v1 user master agreement key"   → X25519
   ├── "itsanas v1 user chunk data key"         → chunk sealing root
   ├── "itsanas v1 user chunk id blinding key"  → address blinding
-  └── "itsanas v1 user oplog object key"       → log segment sealing root
+  ├── "itsanas v1 user oplog object key"       → log segment sealing root
+  └── "itsanas v1 user trash record key"       → proof of a line of a machine's trash record
 ```
 
 **Why derive rather than generate independently:** recovery. A user who loses

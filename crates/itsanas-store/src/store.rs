@@ -310,6 +310,11 @@ impl Store {
         &self.root
     }
 
+    /// The key that proves the lines of the trash record ([`crate::trash`]).
+    pub(crate) fn trash_key(&self) -> itsanas_crypto::SymmetricKey {
+        self.user.trash_key()
+    }
+
     #[must_use]
     pub fn owner(&self) -> UserId {
         self.user.user_id()

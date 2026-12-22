@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-18 — 2170 test functions across 50 binaries, 25 of them
-`#[ignore]`d, plus 2 doctests. 955 are red-team tests.**
+**Last updated: 2026-12-18 — 2181 test functions across 50 binaries, 25 of them
+`#[ignore]`d, plus 2 doctests. 965 are red-team tests.**
 
-**2054 of the 2170 tests have an entry of their own on this page** — an *entry*,
+**2065 of the 2181 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -158,7 +158,7 @@ guarantee and is not one.
 | `itsanas-wire` unit | 19 |
 | `itsanas-tls` unit | 27 |
 | `itsanas-tls` handshake (`tests/handshake.rs`) | 5 |
-| `itsanas-store` unit | 266 |
+| `itsanas-store` unit | 268 |
 | `itsanas-store` keyed chunking (`tests/keyed_chunking.rs`) | 3 |
 | `itsanas-store` integration (`tests/store/main.rs`) | 62 (1 `#[ignore]`d) |
 | `itsanas-store` packs (`tests/packs.rs`) | 3 |
@@ -182,9 +182,9 @@ guarantee and is not one.
 | `itsanas-folder` integration (`tests/folder.rs`) | 32 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 8 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 548 |
+| `itsanas-cli` unit | 556 |
 | `itsanas-android` unit | 33 |
-| `itsanas-ios` unit | 25 |
+| `itsanas-ios` unit | 26 |
 | `itsanas-drive` unit | 23 |
 | `itsanas-node` unit | 252 |
 | `itsanas-node` away-from-home (`tests/away_from_home.rs`) | 5 |
@@ -228,8 +228,8 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `placement-audit` | where copies go, audits, reliability, release | 60 |
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
 | `peers-sync` | two nodes over sockets, logs and convergence | 85 |
-| `local-store` | the index, packs, folders, the virtual drive, crash | 104 |
-| `local-control` | setup, secrets, the control socket, the daemon, updates | 339 |
+| `local-store` | the index, packs, folders, the virtual drive, crash | 105 |
+| `local-control` | setup, secrets, the control socket, the daemon, updates | 348 |
 
 Every automated test in ITSaNAS is listed here with the property it establishes.
 The rule this project holds itself to: **if you cannot state in one sentence
@@ -479,7 +479,7 @@ These protect the test data itself. See [TEST-USERS.md](TEST-USERS.md).
 
 ---
 
-# `itsanas-store` — unit tests (224, plus the 42 vault tests below)
+# `itsanas-store` — unit tests (226, plus the 42 vault tests below)
 
 | **`red_team_what_the_store_writes_to_disk_keeps_its_bytes`** | One sample of each type the store writes to its index, its segments and its protected list (`FileEntry`, `Tombstone`, `LogEntry`, `SegmentEnvelope`, `SegmentBody`, `LocalState`, `Reliability`, `Uptime`, the protected map), folded and pinned one row per type and format (`disk_bytes.rs`, §8 17): a format that moves without a reader for the old one is a node that cannot open what it wrote. Sabotaged (two fields of `Reliability` swapped): red. |
 | **`red_team_a_holder_silent_past_the_window_stops_counting_as_a_copy`** | The ledger was optimistic in the one direction that loses data. Repair drained `under_replicated`, which counted **every holder record whatever its age** — so a machine that died six months ago still counted as one of your three copies and repair never fired. The only thing that withdraws those records is a *failed audit*, which needs that machine to answer; a dead one never does. The account believed it had three copies, had one, and nothing said otherwise. |
@@ -788,11 +788,12 @@ with `scripts/sabotage.py`: each defence below turned its test red.
 | **`red_team_room_ended_is_not_given_again_by_a_machine_that_did_not_know`** | Room ended on one machine while another raised it: it stays ended, and the most ever given is remembered. Sabotaged (the larger read): red. |
 | **`red_team_an_account_named_as_a_windows_device_can_be_taken_room_from`** | An account called `con` is written behind a sign, so every system can hold the file. |
 
-## `whole` — a small file replaced whole (1)
+## `whole` — a small file replaced whole (2)
 
 | Test | What it proves |
 | --- | --- |
 | `a_sweep_takes_what_another_process_left_and_nothing_else` | A write cut short by another process is removed at the next start; a file of this process, or one somebody named alike, stays. |
+| `a_directory_that_cannot_be_synced_is_no_failed_write` | A filesystem with no sync of a directory does not make a write that is in place read as failed; any other error still does. Sabotaged (`trash-records.json`): red. |
 
 ## `walk` — the last walk of the logs, kept (`catalogue/`) (1)
 
@@ -806,12 +807,13 @@ with `scripts/sabotage.py`: each defence below turned its test red.
 | --- | --- |
 | **`red_team_a_release_under_way_when_a_replay_starts_voids_its_mark`** | A replay begun while a file is being let go of saw it still here; its mark changes nothing, so the file stays in the next replay. Sabotaged (the release counted before it is written): red. |
 
-## `trash` — the record every delete on a machine goes through (4)
+## `trash` — the record every delete on a machine goes through (5)
 
 | Test | What it proves |
 |---|---|
 | **`red_team_files_freed_at_once_all_stay_freed`** | Eight threads free files and keep others at once: every freed file stays in the record. The freed, protected and noted-trash records share the trash's one edit at a time. Sabotaged (no turn in `freed::add`): red. |
 | **`red_team_records_written_at_once_all_land`** | Eight threads put files in the trash and set its days at once: no write fails and no put is lost. Each write has a temporary name of its own and an edit of the record is one at a time (phone e2e: two calls renaming one temporary file, the second found nothing). Sabotaged (one shared temporary name; no turn): red. |
+| **`red_team_a_line_nothing_proves_is_never_due`** | A line of the trash record with no proof, or with its date changed, is shown and never due until it is given a proof; a put or a restore keeps the proof of the others. Sabotaged (a proof that leaves the date out): red. |
 | `a_trashed_file_comes_due_after_its_days_and_not_before` | A delete waits for its delay, and then happens: earlier loses a file the person could still want, never keeps taking their space. |
 | `a_restored_file_never_comes_due` | Restoring cancels the delete: otherwise a file brought back would vanish when the delay ran out. |
 | `the_wait_is_thirty_days_until_a_person_sets_it_and_stays_in_bounds` | Thirty days by default; zero is kept as "off", not turned into one; a wait past `MAX_DAYS` is cut to it; a path with a line break is refused rather than trashing another file. |
@@ -1280,6 +1282,7 @@ Real stores, real chunking, real sealing, real signatures, real TCP.
 | `the_form_reaches_every_setting` | Each field of the form reaches its setting. |
 | **`red_team_a_sealed_passphrase_opens_for_the_person_and_leaves_no_clear_copy`** | Sealed behind the system's unlock: the clear copy is gone, another key opens nothing, and switching off puts the passphrase back. |
 | **`red_team_a_seal_that_cannot_be_opened_never_replaces_the_passphrase`** | A refusal, or a system answering differently twice, leaves the passphrase where it was. |
+| **`red_team_a_seal_replaces_the_one_before_whole`** | The seal is written beside its place, synced and renamed before the clear passphrase goes: a hard link keeps the old bytes. Sabotaged (written straight over it): red. |
 | **`red_team_a_passphrase_changed_while_sealed_is_the_one_the_seal_gives`** | A passphrase changed while sealed is sealed again; a refusal or another key changes neither the keystore nor the seal. |
 | **`red_team_three_accounts_at_sign_in_ask_the_system_once`** | Three accounts whose services start at sign-in ask Windows Hello or Touch ID once, the key then kept under the sign-in's own protection; a kept key that no longer opens the seal is dropped and asked again; a refusal opens nothing. Sabotaged (what is kept ignored): red. |
 | `a_key_protected_for_this_user_comes_back_and_is_not_kept_in_clear` | Windows only: the key kept for the next start goes through DPAPI for this user and comes back the same, and the protected bytes do not hold it. |
@@ -1524,7 +1527,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 
 ---
 
-# `itsanas-cli` — unit tests (550)
+# `itsanas-cli` — unit tests (556)
 
 ## `email` — the `itsanas email` command (1)
 
@@ -1669,6 +1672,7 @@ person and a fake service manager; no real window or service is ever opened.
 | `the_default_passphrase_methods_read_write_and_forget_today_s_file` | A desktop's `stored_passphrase`, `store_passphrase` and `forget_passphrase` read, write and delete the file the service reads, and say so in the words signout always used. |
 | **`red_team_an_unreachable_coordinator_writes_no_key_on_a_new_account`** | No next step without a positive check: when the name check cannot be answered, a new account is not made, no words are shown and nothing is written, and the person is told the network could not be asked. Sabotaged (`Err` let through): red. |
 | **`red_team_the_words_of_another_account_are_refused_before_a_passphrase_is_asked`** | Joining with the words of an account other than the one the coordinator gives the name to is refused before a passphrase is asked and before a key is written; the account's own words, and a coordinator that does not know the name, go on. Sabotaged (comparison dropped): red. |
+| **`red_team_setup_asks_a_mistyped_passphrase_again_without_a_second_fetch`** | Setup joining from the coordinator with a typo, then the right passphrase, and one try left at the coordinator for that name: the account is restored from the container fetched once. Sabotaged (one try): red. |
 | **`red_team_a_keep_above_what_is_earned_is_refused_and_a_phone_earns_on_the_whole_account`** | The keep is set with the pledge as one pair through one check: a phone with the account's other machines lending 100 GiB may keep 42 GiB and not 43, a computer is held to its own pledge and the joining allowance, no limit is written as none, and a refused pair writes neither. Sabotaged (keep not set with the pledge; a phone counting only itself): red. |
 | **`red_team_a_refused_passphrase_is_asked_again_with_the_reason_and_three_refusals_stop_the_run`** | A new passphrase that breaks the rule is asked again, with the reason in an event that never holds what was typed, instead of ending a long setup; three refusals stop it with nothing written. Sabotaged (one attempt; the reason not said): red. |
 | **`red_team_forgetting_the_passphrase_replaces_the_keys_only_for_the_account_s_own_words`** | `forgot` leaves the node byte for byte as it was, and the service unstopped, for the words of another account, words that do not parse and a passphrase refused three times; the account's own words give the same account and a new device under the new passphrase, keep what was set up, store the passphrase for the service and start it. Sabotaged (owner comparison, store, stop, attempts): red. |
@@ -2222,11 +2226,13 @@ Plan: `scripts/sabotage/sort-and-send-once.json`.
 | `a_file_gone_from_the_folder_is_listed_and_another_folders_is_not` | A file gone from the chosen folder is listed; choosing another folder does not offer the previous one's files for deletion. |
 | `a_file_kept_after_it_left_the_folder_is_not_asked_about_again` | A file the person kept after it left the folder is no longer listed, the others still are; a path with a line break is refused rather than keeping another file. |
 
-## `deleting` — a delete for good, and emptying the trash (2)
+## `deleting` — a delete for good, and emptying the trash (4)
 
 | Test | What it proves |
 | --- | --- |
 | **`red_team_an_unreadable_protected_record_deletes_nothing`** | A protected-files record that cannot be read stops a delete for good before anything is removed: an error, and no tombstone for the file kept here. Sabotage: `trash_delete_many` reading the record with `deletion::protected`. |
+| **`red_team_a_sealed_account_purges_no_line_another_program_wrote`** | With the passphrase sealed, a line written by hand in the trash record, bare or carrying another line's proof, deletes nothing and is shown as waiting for the person; what this program put there goes when due, and so does an older version's line where nothing is sealed. Sabotaged (`audit-cli.json`: the proof not asked; every line proved; none proved; shown as any other): red each. |
+| **`red_team_a_long_list_is_handed_in_parts_an_older_daemon_reads`** | `trash delete` of 2,000 files goes to the daemon in jobs short enough for the version before, which cut a longer one and said it was done; every file is named once. Sabotaged (one job): red. |
 | `purging_many_from_the_trash_writes_one_segment` | Emptying 40 files out of the trash seals one segment, empties the trash and leaves a tombstone for each file. |
 
 ## `daemon` — the interval, the guard's floor, a portable copy's pace and banner, a phone's files sent while it hosts (6)
@@ -2263,11 +2269,12 @@ Plan: `scripts/sabotage/sort-and-send-once.json`.
 | `the_kernel_s_files_are_read_as_they_are_written` | `/proc/pressure/io` some avg10, the first `/proc/loadavg` field and the `cpuN` lines of `/proc/stat` are parsed. Garbage gives none. |
 | `four_machines_started_together_re_hash_at_different_times` | Four device ids give four different first deep re-hash points within the hour, and one id always gives the same point. |
 
-## `disk_work` — disk work and file commands handed to the running daemon (5)
+## `disk_work` — disk work and file commands handed to the running daemon (6)
 
 | Test | What it proves |
 | --- | --- |
 | **`red_team_a_sealed_account_carries_out_no_delete_a_job_file_asks`** | With the passphrase sealed, a `job` file deletes nothing for good and changes no rule; reading the rules still answers. Sabotaged (`audit-cli.json`): red. |
+| **`red_team_a_seal_removed_under_the_daemon_still_counts`** | `passphrase.sealed` removed while the daemon runs: a `job` file still deletes nothing for good, and the trash record still needs its proofs, until the next start. Sabotaged (the file alone looked at): red. |
 | **`red_team_a_command_that_opens_the_store_stops_the_daemon_first`** | A command that opens the store (`keep`, `peer`, `device`...) asks the daemon holding it to stop and goes on once the store is let go, instead of refusing; the service is started again after. Sabotaged (opened without stopping it): red. |
 | **`red_team_an_old_store_converts_itself_but_never_fills_its_disk`** | At the daemon's start, a store still in one file per chunk goes into packs on its own (`conversion_due`, ROADMAP M10), unless packs are off, and never when its disk lacks room for the copy the conversion makes before it deletes (the store's bytes, a quarter more and a gigabyte). Sabotaged (the free-space check dropped): red. |
 | **`red_team_convert_packs_while_the_service_runs_stops_the_run_and_waits_for_the_store`** | `itsanas convert-packs` handed to the daemon stops its run with the job left for `start_daemon`, as a vault move, since packs cannot be written beside an open store; converted once the store is closed, the store is in packs. Sabotaged (the daemon reports it done and converts nothing): red. |
@@ -2415,11 +2422,12 @@ output of `install/provision.sh`, which pipes `status` into `head` itself.
 | `migration_advice_says_the_old_unit_restart_loops` | After `migrate` the old unit still points at `~/.itsanas`, fails at each start and is restarted by `Restart=` or the logon task until disabled; the advice says so. Sabotaged (sentence softened): red. |
 | **`red_team_an_empty_mount_point_is_not_a_reachable_folder`** | An unmounted disk leaves an empty mount point; `instances` must say UNREACHABLE unless 0l's `.itsanas-folder` marker is there, never trust `is_dir` alone. |
 
-## `fetching` — a file got back, whole or not at all (1)
+## `fetching` — a file got back, whole or not at all (2)
 
 | Test | What it proves |
 |---|---|
 | **`red_team_a_file_got_back_replaces_the_old_one_whole`** | `get` over an existing file renames the whole new one into its place: a hard link keeps the old bytes, and Unix keeps the mode. Sabotaged (written straight over it): red. |
+| **`red_team_a_half_written_get_is_not_synced`** | The temporary file of a `get` has a name the synced folder passes over, so one killed half way is not sent to the other machines. Sabotaged (the default name): red. |
 
 ## `home_files` — writing the home's small files (1)
 
@@ -3194,7 +3202,7 @@ from a host over a real socket, and one of them opened.
 | `a_phone_with_no_machine_is_told_its_files_are_only_here` | `logoutCheck` with nobody to reach says every piece is only here, and closes nothing. |
 | **`every_kotlin_native_call_has_its_rust_entry_point_and_back`** | Reads `Native.kt` and `lib.rs`: every `external fun` has its `Java_fr_ngas_itsanas_Native_*` and back. A name on one side only compiles on both and fails on the phone at the first tap with `UnsatisfiedLinkError`, and no CI job runs the app. Sabotaged by renaming `withdrawDevice`'s export: red. |
 
-# `itsanas-ios` — the C boundary (25)
+# `itsanas-ios` — the C boundary (26)
 
 `src/lib.rs`, `src/host.rs`, `src/c.rs`. The iPhone's twin of `itsanas-android`:
 what both phones ask the core is `itsanas_cli::phone`, and the `itsanas-android`
@@ -3254,6 +3262,7 @@ below, and the app's side is read in the Mac job's log.
 | `a_close_asked_before_the_account_was_opened_again_leaves_it_open` | A close asked before the account was opened again leaves the node open, and a close asked after the last opening closes it. |
 | **`red_team_a_round_on_an_iphone_leaves_the_files_list_answering`** | The file list answers while a round runs. Sabotaged (`ios.json`): red. |
 | **`red_team_a_close_waits_for_the_round_that_holds_the_store`** | A close asked during a round answers once the store is let go, so the next opening finds it free. Sabotaged (`ios.json`): red. |
+| **`red_team_a_close_outlasts_a_round_longer_than_its_wait`** | A round longer than one wait: the close waits again and the account ends closed, where it gave up and nobody heard it. Sabotaged (`ios.json`, one wait): red. |
 
 # `itsanas-drive` — the account as a folder (23)
 

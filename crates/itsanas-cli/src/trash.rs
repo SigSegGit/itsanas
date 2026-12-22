@@ -42,15 +42,6 @@ pub fn list(home: &Path) -> BTreeMap<String, u64> {
     record::list(&record_dir(home))
 }
 
-/// Put `path` in the trash for `days` days.
-///
-/// # Errors
-///
-/// When the record cannot be written; the file then stays where it was.
-pub fn put(home: &Path, path: &str, now: u64, days: u64) -> std::io::Result<()> {
-    record::put(&record_dir(home), path, now, days)
-}
-
 /// Take `path` out of the trash: it is a file like any other again.
 ///
 /// # Errors
@@ -73,12 +64,6 @@ pub(crate) fn put_again(node: &itsanas_node::Node, path: &str) -> itsanas_node::
     })?;
     itsanas_store::deletion::restore_shared(&node.store, &node.vault, path)?;
     Ok(())
-}
-
-/// The trashed paths whose delay has run out.
-#[must_use]
-pub fn due(home: &Path, now: u64) -> Vec<String> {
-    record::due(&record_dir(home), now)
 }
 
 /// Remember what the chosen folder holds now.

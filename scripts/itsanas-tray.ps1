@@ -474,7 +474,9 @@ function Update-Icon {
     $icon.Text = $text
     $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
     $said = Get-Notice $script:lastBrief $brief $label ($now - $script:lastSaidAt)
-    $script:lastBrief = $brief
+    # No answer (a command ended for being late) is no news: taken for a state,
+    # the next answer told the same alert again.
+    if ($brief) { $script:lastBrief = $brief }
     if ($said) { Show-Notice $said; $script:lastSaidAt = $now }
 }
 

@@ -7,7 +7,9 @@
     "--lib",
     "--",
     "red_team_records_written_at_once_all_land",
-    "red_team_files_freed_at_once_all_stay_freed"
+    "red_team_files_freed_at_once_all_stay_freed",
+    "red_team_a_line_nothing_proves",
+    "a_directory_that_cannot"
   ],
   "defences": {
     "each write has a temporary name of its own": {
@@ -24,6 +26,16 @@
       "file": "crates/itsanas-store/src/freed.rs",
       "live": "    let _turn = crate::trash::edit();\n    let mut freed = list(dir);\n    let before = freed.len();",
       "dead": "    let mut freed = list(dir);\n    let before = freed.len();"
+    },
+    "a proof is of one date": {
+      "file": "crates/itsanas-store/src/trash.rs",
+      "live": "            .update(&due.to_le_bytes())\n",
+      "dead": "            .update(&[u8::from(due == u64::MAX)])\n"
+    },
+    "a filesystem without a directory sync fails every write": {
+      "file": "crates/itsanas-store/src/whole.rs",
+      "live": "matches!(error.kind(), Unsupported | InvalidInput)",
+      "dead": "matches!(error.kind(), Unsupported | InvalidInput) && false"
     }
   }
 }

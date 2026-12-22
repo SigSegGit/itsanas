@@ -408,6 +408,13 @@ impl UserKeys {
         kdf::derive(kdf::CTX_USER_PLACES, self.master.expose())
     }
 
+    /// This account's key for the lines of a machine's trash record; see
+    /// [`kdf::CTX_USER_TRASH`]. Never sent.
+    #[must_use]
+    pub fn trash_key(&self) -> SymmetricKey {
+        kdf::derive(kdf::CTX_USER_TRASH, self.master.expose())
+    }
+
     /// Derive a shared secret with another user, for wrapping keys to them.
     ///
     /// # Errors

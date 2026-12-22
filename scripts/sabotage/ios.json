@@ -14,8 +14,8 @@
     },
     "ios: a close does not wait for a round": {
       "file": "crates/itsanas-ios/src/lib.rs",
-      "live": "itsanas_cli::account::lock_alone(slot, itsanas_cli::account::ALONE_PATIENCE, || {})?",
-      "dead": "itsanas_cli::account::lock(slot)?"
+      "live": "match itsanas_cli::account::lock_alone(slot, patience, || {}) {",
+      "dead": "let _ = patience;\n        match itsanas_cli::account::lock(slot) {"
     },
     "background: stops with Touch ID on": {
       "file": "crates/itsanas-ios/src/lib.rs",
@@ -111,6 +111,11 @@
       "file": "crates/itsanas-ios/src/keychain.rs",
       "live": "        system::forget(GUARDED);\n        system::forget(FINGERS);\n        true\n",
       "dead": "        system::forget(GUARDED);\n        true\n"
+    },
+    "ios: a close gives up after one wait": {
+      "file": "crates/itsanas-ios/src/lib.rs",
+      "live": "            Err(Failure::Usage(why)) if why == itsanas_cli::account::STILL_SYNCING => {}\n",
+      "dead": ""
     }
   }
 }

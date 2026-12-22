@@ -159,43 +159,7 @@ impl Setup<'_> {
             Account::Join {
                 username,
                 from: Some(address),
-            } => {
-                let asked_in = self.prompt.where_asked();
-                self.emit(&Event::NeedsSecret {
-                    step: Step::Account,
-                    what: "the passphrase the recovery container was sealed with",
-                    asked_in,
-                });
-                let secret = self.prompt.passphrase(
-                    "The passphrase the recovery container was sealed with (that of the machine \
-                     that lodged it):",
-                )?;
-                if self.answers.service {
-                    // The same check new_passphrase makes, and for the same
-                    // reason: said before the keystore is written under a
-                    // passphrase the service's file could not hold, which
-                    // would leave a node with no service on every re-run.
-                    service::fits_service_file(std::env::consts::OS, &secret)?;
-                }
-                let node = crate::recover_from_coordinator(
-                    &self.home,
-                    username,
-                    address,
-                    self.answers
-                        .coordinator_device
-                        .as_deref()
-                        .or_else(|| super::pinned_for(address)),
-                    &secret,
-                    // The setup page asks no mailed code yet: an account with
-                    // a verified address is recovered here with the code in
-                    // ITSANAS_EMAIL_CODE, or by `itsanas login --from`.
-                    std::env::var(crate::email::EMAIL_CODE_ENV)
-                        .unwrap_or_default()
-                        .trim(),
-                )?;
-                self.passphrase = Some(secret);
-                node
-            }
+            } => self.join_from_coordinator(username, address)?,
         };
         Ok(format!(
             "account {:?} on this machine, as device {}",
@@ -291,6 +255,63 @@ impl Setup<'_> {
             return Some(error);
         }
         None
+    }
+
+    /// Restore the account from the container its coordinator keeps. A mistyped
+    /// passphrase is asked again at the container already fetched: the mailed
+    /// code that fetched it is spent.
+    fn join_from_coordinator(&mut self, username: &str, address: &str) -> Result<Node> {
+        let secret = self.container_passphrase()?;
+        let (home, device) = (
+            self.home.clone(),
+            self.answers
+                .coordinator_device
+                .clone()
+                .or_else(|| super::pinned_for(address).map(str::to_owned)),
+        );
+        // The setup page asks no mailed code yet: an account with a verified
+        // address is recovered here with the code in ITSANAS_EMAIL_CODE, or by
+        // `itsanas login --from`.
+        let code = std::env::var(crate::email::EMAIL_CODE_ENV).unwrap_or_default();
+        let (node, secret) = crate::recover_from_coordinator(
+            &home,
+            username,
+            address,
+            device.as_deref(),
+            secret,
+            code.trim(),
+            || {
+                self.emit(&Event::AskingAgain {
+                    step: Step::Account,
+                    why: crate::coordinator::NOTHING_OPENS.to_owned(),
+                });
+                self.container_passphrase()
+            },
+        )?;
+        self.passphrase = Some(secret);
+        Ok(node)
+    }
+
+    /// The passphrase a recovery container was sealed with, fit for the service.
+    fn container_passphrase(&mut self) -> Result<secrets::Secret> {
+        let asked_in = self.prompt.where_asked();
+        self.emit(&Event::NeedsSecret {
+            step: Step::Account,
+            what: "the passphrase the recovery container was sealed with",
+            asked_in,
+        });
+        let secret = self.prompt.passphrase(
+            "The passphrase the recovery container was sealed with (that of the machine \
+             that lodged it):",
+        )?;
+        if self.answers.service {
+            // The same check new_passphrase makes, and for the same reason: said
+            // before the keystore is written under a passphrase the service's
+            // file could not hold, which would leave a node with no service on
+            // every re-run.
+            service::fits_service_file(std::env::consts::OS, &secret)?;
+        }
+        Ok(secret)
     }
 
     fn join_from_words(&mut self, username: &str) -> Result<Node> {

@@ -14,13 +14,22 @@
 //! A phone's screen reads the trash while a round holds the store's database,
 //! which a second open would refuse. So the record is a small text file in the
 //! store's directory, rewritten whole and renamed into place.
+//!
+//! # Whose word a line is
+//!
+//! A line that comes due deletes a file on every machine, and any program of
+//! this person can write the file. So each line carries a proof made with a key
+//! of the account (`Store::trash_proof`), which a program without the
+//! passphrase cannot make: [`due`] leaves
+//! out the lines without one. Up to 0.1.30 no line had a proof; [`prove_all`] gives them one.
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::Path;
 
 use crate::{Store, error::StoreError, vault::Vault};
 
-/// One line per trashed file, `due_unix<TAB>path`.
+/// One line per trashed file, `due_unix<TAB>path<TAB>proof`; without the last
+/// field when it was written before the proofs.
 const RECORD: &str = "trash";
 
 /// How many days a file waits, as a decimal number, when a person set it. Zero
@@ -37,17 +46,86 @@ pub const MAX_DAYS: u64 = 9_999;
 /// Seconds in a day.
 pub const DAY: u64 = 24 * 60 * 60;
 
-/// Trashed paths, each with when it is really deleted.
-#[must_use]
-pub fn list(dir: &Path) -> BTreeMap<String, u64> {
+/// What the record says of one path.
+struct Line {
+    due: u64,
+    /// The proof as it was read, right or wrong.
+    proof: Option<blake3::Hash>,
+}
+
+type Lines = BTreeMap<String, Line>;
+
+fn read(dir: &Path) -> Lines {
     let text = std::fs::read(dir.join(RECORD)).unwrap_or_default();
     String::from_utf8_lossy(&text)
         .lines()
         .filter_map(|line| {
-            let (due, path) = line.split_once('\t')?;
-            Some((path.to_owned(), due.parse().ok()?))
+            let (due, rest) = line.split_once('\t')?;
+            let proved = rest
+                .rsplit_once('\t')
+                .and_then(|(path, proof)| Some((path, blake3::Hash::from_hex(proof).ok()?)));
+            let (path, proof) = proved.map_or((rest, None), |(path, proof)| (path, Some(proof)));
+            let due = due.parse().ok()?;
+            Some((path.to_owned(), Line { due, proof }))
         })
         .collect()
+}
+
+/// Trashed paths, each with when it is really deleted.
+#[must_use]
+pub fn list(dir: &Path) -> BTreeMap<String, u64> {
+    let lines = read(dir).into_iter();
+    lines.map(|(path, line)| (path, line.due)).collect()
+}
+
+impl Store {
+    /// What proves this account's program on this machine put `path` in the
+    /// trash until `due`.
+    fn trash_proof(&self, path: &str, due: u64) -> blake3::Hash {
+        blake3::Hasher::new_keyed(self.trash_key().expose())
+            .update(self.device_id().as_bytes())
+            .update(&due.to_le_bytes())
+            .update(path.as_bytes())
+            .finalize()
+    }
+
+    fn wrote(&self, path: &str, line: &Line) -> bool {
+        // Compared in constant time, by blake3.
+        line.proof == Some(self.trash_proof(path, line.due))
+    }
+}
+
+/// Paths in the record whose line nothing proves: written before the proofs,
+/// or by another program.
+#[must_use]
+pub fn unproved(store: &Store) -> BTreeSet<String> {
+    read(store.root())
+        .into_iter()
+        .filter(|(path, line)| !store.wrote(path, line))
+        .map(|(path, _)| path)
+        .collect()
+}
+
+/// Give every line of the record a proof: for a machine where another program
+/// could delete the files anyway, so the lines of an older version count.
+///
+/// # Errors
+///
+/// When the record cannot be written.
+pub fn prove_all(store: &Store) -> std::io::Result<()> {
+    let _turn = edit();
+    let mut lines = read(store.root());
+    let mut any = false;
+    for (path, line) in &mut lines {
+        if !store.wrote(path, line) {
+            line.proof = Some(store.trash_proof(path, line.due));
+            any = true;
+        }
+    }
+    if any {
+        save(store.root(), &lines)?;
+    }
+    Ok(())
 }
 
 /// One edit of a record at a time in this process: two read the record, each
@@ -61,12 +139,16 @@ pub(crate) fn edit() -> std::sync::MutexGuard<'static, ()> {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-fn save(dir: &Path, trashed: &BTreeMap<String, u64>) -> std::io::Result<()> {
+fn save(dir: &Path, trashed: &Lines) -> std::io::Result<()> {
     let mut text = String::new();
-    for (path, due) in trashed {
-        text.push_str(&due.to_string());
+    for (path, line) in trashed {
+        text.push_str(&line.due.to_string());
         text.push('\t');
         text.push_str(path);
+        if let Some(proof) = &line.proof {
+            text.push('\t');
+            text.push_str(&proof.to_hex());
+        }
         text.push('\n');
     }
     crate::whole::replace(dir, RECORD, &text)
@@ -78,8 +160,8 @@ fn save(dir: &Path, trashed: &BTreeMap<String, u64>) -> std::io::Result<()> {
 ///
 /// When the record cannot be written, or `path` holds a line break, which
 /// would make one line say two things. The file then stays where it was.
-pub fn put(dir: &Path, path: &str, now: u64, days: u64) -> std::io::Result<()> {
-    put_many(dir, [path], now, days)
+pub fn put(store: &Store, path: &str, now: u64, days: u64) -> std::io::Result<()> {
+    put_many(store, [path], now, days)
 }
 
 /// [`put`] for many paths, the record written once. None is put when one of
@@ -89,14 +171,14 @@ pub fn put(dir: &Path, path: &str, now: u64, days: u64) -> std::io::Result<()> {
 ///
 /// As [`put`].
 pub fn put_many<'a>(
-    dir: &Path,
+    store: &Store,
     paths: impl IntoIterator<Item = &'a str>,
     now: u64,
     days: u64,
 ) -> std::io::Result<()> {
     let due = now.saturating_add(days.min(MAX_DAYS).saturating_mul(DAY));
     let _turn = edit();
-    let mut trashed = list(dir);
+    let mut trashed = read(store.root());
     for path in paths {
         if path.contains(['\n', '\r', '\t']) {
             return Err(std::io::Error::new(
@@ -104,9 +186,10 @@ pub fn put_many<'a>(
                 "a path in the trash holds no tab or line break",
             ));
         }
-        trashed.insert(path.to_owned(), due);
+        let proof = Some(store.trash_proof(path, due));
+        trashed.insert(path.to_owned(), Line { due, proof });
     }
-    save(dir, &trashed)
+    save(store.root(), &trashed)
 }
 
 /// Take `path` out of the trash: it is a file like any other again.
@@ -128,7 +211,7 @@ pub fn take_out_many<'a>(
     paths: impl IntoIterator<Item = &'a str>,
 ) -> std::io::Result<()> {
     let _turn = edit();
-    let mut trashed = list(dir);
+    let mut trashed = read(dir);
     let before = trashed.len();
     for path in paths {
         trashed.remove(path);
@@ -139,12 +222,12 @@ pub fn take_out_many<'a>(
     Ok(())
 }
 
-/// The trashed paths whose delay has run out.
+/// The trashed paths whose delay has run out, those nothing proves left out.
 #[must_use]
-pub fn due(dir: &Path, now: u64) -> Vec<String> {
-    list(dir)
+pub fn due(store: &Store, now: u64) -> Vec<String> {
+    read(store.root())
         .into_iter()
-        .filter(|(_, due)| *due <= now)
+        .filter(|(path, line)| line.due <= now && store.wrote(path, line))
         .map(|(path, _)| path)
         .collect()
 }
@@ -255,7 +338,7 @@ fn delete_chosen(
     let direct = rules.mode == crate::deletion::Mode::Direct || rules.days == 0 || off;
     let failed = |error| StoreError::io(chosen.first().copied().unwrap_or_default(), error);
     if direct && rules.ask_auth && !off {
-        put_many(store.root(), chosen.iter().copied(), now, MAX_DAYS).map_err(failed)?;
+        put_many(store, chosen.iter().copied(), now, MAX_DAYS).map_err(failed)?;
         return Ok(Deleted::Waiting);
     }
     if direct {
@@ -282,16 +365,25 @@ fn delete_chosen(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use itsanas_crypto::{DeviceKeys, MasterSecret, SecretBytes, UserKeys};
+
+    fn store() -> (tempfile::TempDir, Store) {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let user = UserKeys::derive(&MasterSecret::from_bytes([7; 32]));
+        let device = DeviceKeys::from_seed(&SecretBytes::new([8; 32]));
+        let store = Store::open(dir.path(), user, device).expect("store");
+        (dir, store)
+    }
 
     #[test]
     fn red_team_records_written_at_once_all_land() {
-        let dir = tempfile::tempdir().expect("tempdir");
+        let (dir, store) = store();
         std::thread::scope(|scope| {
             for thread in 0..8 {
-                let dir = dir.path();
+                let (dir, store) = (dir.path(), &store);
                 scope.spawn(move || {
                     for n in 0..25 {
-                        put(dir, &format!("{thread}/{n}"), 1_000, 30).expect("a put failed");
+                        put(store, &format!("{thread}/{n}"), 1_000, 30).expect("a put failed");
                     }
                     // Records written apart from one another: no turn between
                     // them, only their temporary names.
@@ -306,33 +398,57 @@ mod tests {
 
     #[test]
     fn a_trashed_file_comes_due_after_its_days_and_not_before() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        put(dir.path(), "a/b.jpg", 1_000, 30).expect("put");
+        let (_dir, store) = store();
+        put(&store, "a/b.jpg", 1_000, 30).expect("put");
         assert!(
-            due(dir.path(), 1_000 + 30 * DAY - 1).is_empty(),
+            due(&store, 1_000 + 30 * DAY - 1).is_empty(),
             "deleted before its delay ran out"
         );
         assert_eq!(
-            due(dir.path(), 1_000 + 30 * DAY),
+            due(&store, 1_000 + 30 * DAY),
             ["a/b.jpg"],
             "never deleted: the space stays taken"
         );
     }
 
+    /// A line keeps its proof when another path is put in or taken out, one
+    /// without is not due until it is given one, and a proof made for a date
+    /// proves no other. Sabotage: a proof that leaves the date out.
+    #[test]
+    fn red_team_a_line_nothing_proves_is_never_due() {
+        let (dir, store) = store();
+        put(&store, "a", 0, 1).expect("put");
+        put(&store, "b", 0, 1).expect("put");
+        put(&store, "c", 0, 1).expect("put");
+        take_out(dir.path(), "c").expect("take out");
+        assert_eq!(due(&store, DAY), ["a", "b"]);
+
+        let record = dir.path().join(RECORD);
+        let written = std::fs::read_to_string(&record).expect("record");
+        let sooner = written.replace(&DAY.to_string(), "5");
+        std::fs::write(&record, format!("{sooner}5\told.jpg\n")).expect("write");
+        assert!(due(&store, u64::MAX).is_empty(), "deleted on a file's word");
+        assert_eq!(list(dir.path()).len(), 3, "a line is no longer shown");
+        assert_eq!(unproved(&store).len(), 3);
+
+        prove_all(&store).expect("prove");
+        assert_eq!(due(&store, 5), ["a", "b", "old.jpg"]);
+    }
+
     #[test]
     fn a_restored_file_never_comes_due() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        put(dir.path(), "a.jpg", 0, 1).expect("put");
+        let (dir, store) = store();
+        put(&store, "a.jpg", 0, 1).expect("put");
         take_out(dir.path(), "a.jpg").expect("take out");
         assert!(
-            due(dir.path(), u64::MAX).is_empty(),
+            due(&store, u64::MAX).is_empty(),
             "a restored file was deleted when the delay ran out"
         );
     }
 
     #[test]
     fn the_wait_is_thirty_days_until_a_person_sets_it_and_stays_in_bounds() {
-        let dir = tempfile::tempdir().expect("tempdir");
+        let (dir, store) = store();
         assert_eq!(days(dir.path()), DEFAULT_DAYS);
         set_days(dir.path(), 0).expect("set");
         assert_eq!(
@@ -343,7 +459,7 @@ mod tests {
         set_days(dir.path(), u64::MAX).expect("set");
         assert_eq!(days(dir.path()), MAX_DAYS);
         assert!(
-            put(dir.path(), "a\nb", 0, 1).is_err(),
+            put(&store, "a\nb", 0, 1).is_err(),
             "a line break in a path would trash another file than the one deleted"
         );
     }

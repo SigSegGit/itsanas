@@ -46,8 +46,11 @@ pub(crate) fn take_pending_move() -> Option<crate::jobs::Job> {
 
 /// Why a job is refused on a machine whose passphrase is sealed. A command of
 /// this version never meets it: it asks the passphrase by itself.
-const NEEDS_THE_PERSON: &str = "the passphrase of this machine is protected by its system, and \
-     this asks for it first: use the Settings page, or the `itsanas` of this version";
+const NEEDS_THE_PERSON: &str = concat!(
+    "the passphrase of this machine is protected by its system, and this asks for it first: ",
+    "use the Settings page, or the `itsanas` of this version. If you have just turned that ",
+    "protection off, restart ITSaNAS first"
+);
 
 /// Do the disk job waiting in the home, if any (`jobs.rs`). An export or a
 /// restore runs here, on the open node; a move stops this run, as a disk
@@ -268,6 +271,39 @@ mod tests {
         assert!(node.store.stat("kept.txt").expect("stat").is_some());
         assert_eq!(rules().expect("rules"), before, "a rule was changed");
         assert_eq!(traces(), kept_for, "the traces were shortened");
+    }
+
+    /// The seal taken away while the daemon runs changes nothing until the next
+    /// start: whoever can write a `job` file can remove the seal too. Sabotage:
+    /// look at the seal alone.
+    #[test]
+    fn red_team_a_seal_removed_under_the_daemon_still_counts() {
+        use crate::jobs::{self, Kind, State};
+        let dir = tempfile::tempdir().expect("tempdir");
+        let home = dir.path().join("home");
+        let (node, _) = Node::create(&home, "a passphrase", "camille").expect("create");
+        node.store.write_file("kept.txt", b"kept").expect("write");
+        node.store.flush_segment().expect("flush");
+        let seal = home.join("passphrase.sealed");
+        std::fs::write(&seal, "sealed").expect("seal");
+        // What a daemon's start does.
+        assert!(crate::setup::unlock::needs_the_person(&home));
+        std::fs::remove_file(&seal).expect("remove");
+        std::fs::write(node.store.root().join("trash"), "0\tkept.txt\n").expect("record");
+        let output = home.join(jobs::JOB_OUTPUT);
+        for (kind, name) in [
+            (Kind::Remove { now: true }, "kept.txt"),
+            (Kind::Trash, "empty"),
+        ] {
+            jobs::ask_named(&home, kind, &output, Some(name)).expect("asked");
+            run_disk_job(&node, &AtomicBool::new(false));
+            assert_eq!(jobs::result(&home).expect("a result").state, State::Failed);
+        }
+        crate::phone::purged_trash(&node).expect("the trash");
+        assert!(
+            node.store.stat("kept.txt").expect("stat").is_some(),
+            "removing the seal let a file delete for good"
+        );
     }
 
     /// A command that opens the store (`keep`, `peer`, `device`...) refused

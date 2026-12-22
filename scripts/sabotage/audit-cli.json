@@ -18,7 +18,12 @@
     "space_forms",
     "an_erased_home",
     "red_team_everything_at_once",
-    "red_team_a_machine_that_deletes_for_itself"
+    "red_team_a_machine_that_deletes_for_itself",
+    "purges_no_line_another",
+    "a_seal_removed_under",
+    "half_written_get",
+    "without_a_second_fetch",
+    "handed_in_parts"
   ],
   "defences": {
     "jobs: a sealed machine obeys a job file": {
@@ -90,6 +95,46 @@
       "file": "crates/itsanas-cli/src/duplicates.rs",
       "live": "        let here_only = rules.mode == deletion::Mode::Local;",
       "dead": "        let here_only = rules.mode == deletion::Mode::Local && rules.days > 9_999;"
+    },
+    "trash: a line another program wrote is purged": {
+      "file": "crates/itsanas-store/src/trash.rs",
+      "live": "line.due <= now && store.wrote(path, line)",
+      "dead": "line.due <= now"
+    },
+    "trash: every line is proved on a sealed machine": {
+      "file": "crates/itsanas-cli/src/phone/deletes.rs",
+      "live": "    if !crate::setup::unlock::needs_the_person(&node.home) {",
+      "dead": "    if true {"
+    },
+    "trash: an older version's line never leaves": {
+      "file": "crates/itsanas-cli/src/phone/deletes.rs",
+      "live": "    if !crate::setup::unlock::needs_the_person(&node.home) {",
+      "dead": "    if false {"
+    },
+    "trash: a forged line looks like any other": {
+      "file": "crates/itsanas-cli/src/phone/deletes.rs",
+      "live": "                || unproved.contains(path)\n",
+      "dead": "                || (false && unproved.contains(path))\n"
+    },
+    "seal: removed, it no longer counts": {
+      "file": "crates/itsanas-cli/src/setup/unlock.rs",
+      "live": "    seen.contains(home)\n",
+      "dead": "    is_on(home)\n"
+    },
+    "get: a half file is synced": {
+      "file": "crates/itsanas-cli/src/fetching.rs",
+      "live": "    builder.prefix(\".itsanas-get-\").suffix(\".part\");\n",
+      "dead": "    builder.prefix(\".itsanas-get-\");\n"
+    },
+    "setup: one try at the container": {
+      "file": "crates/itsanas-cli/src/joining.rs",
+      "live": "open_with_tries(&blob, secret, PASSPHRASE_TRIES, another)?",
+      "dead": "open_with_tries(&blob, secret, 1, another)?"
+    },
+    "trash: a long list goes in one job": {
+      "file": "crates/itsanas-cli/src/deleting.rs",
+      "live": "            Some(part) if part.len() + 1 + path.len() <= room => {",
+      "dead": "            Some(part) if part.len() + 1 + path.len() <= room.max(usize::MAX) => {"
     }
   }
 }
