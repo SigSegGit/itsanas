@@ -4,8 +4,11 @@
 //!
 //! The address is the only thing here a person could be found by, so it is
 //! kept no longer than the account and erased with it ([`forget_rows`]). A
-//! code is never stored: only a hash keyed by a secret of this coordinator's,
-//! so a copy of the database names no code that would open anything.
+//! code is never written in clear: a hash keyed by a secret of this
+//! coordinator's is, for [`CODE_LIFETIME_SECS`] and [`CODE_TRIES`] tries. The
+//! secret is in the same database, so what a code stands against is a guess
+//! asked of the coordinator, not a copy of its database: that one holds the
+//! sealed containers already, which only their passphrase opens.
 
 use itsanas_crypto::{SecretBytes, UserId};
 use redb::{ReadableTable, TableDefinition};
@@ -37,18 +40,18 @@ pub const CODE_TRIES: u32 = 5;
 
 /// A code waiting, hashed, with its end and the wrong guesses it has had.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
-struct Pending {
-    hash: [u8; 32],
-    expires_unix: u64,
-    tries: u32,
+pub(super) struct Pending {
+    pub(super) hash: [u8; 32],
+    pub(super) expires_unix: u64,
+    pub(super) tries: u32,
 }
 
 /// An account's address as the coordinator keeps it.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
-struct Bound {
-    address: String,
-    verified: bool,
-    pending: Option<Pending>,
+pub(super) struct Bound {
+    pub(super) address: String,
+    pub(super) verified: bool,
+    pub(super) pending: Option<Pending>,
 }
 
 /// What a code given back does.
@@ -103,11 +106,7 @@ impl Directory {
         {
             let mut emails = txn.open_table(EMAILS)?;
             let mut owners = txn.open_table(EMAIL_OWNERS)?;
-            if let Some(row) = emails.get(owner.as_bytes().as_slice())? {
-                let before: Bound = postcard::from_bytes(row.value())?;
-                drop(row);
-                owners.remove(before.address.to_lowercase().as_str())?;
-            }
+            let_go(&mut emails, &mut owners, owner)?;
             let bound = Bound {
                 address: address.to_owned(),
                 verified: false,
@@ -135,7 +134,7 @@ impl Directory {
     }
 
     /// Check the code a [`Directory::bind_email`] mailed; the right one
-    /// verifies the address.
+    /// verifies the address, unless another account has verified it since.
     ///
     /// # Errors
     ///
@@ -150,13 +149,19 @@ impl Directory {
             };
             let mut bound: Bound = postcard::from_bytes(row.value())?;
             drop(row);
-            let check = spend(&mut bound.pending, &hash, now);
+            let mut check = spend(&mut bound.pending, &hash, now);
             if check == CodeCheck::Accepted {
-                bound.verified = true;
-                txn.open_table(EMAIL_OWNERS)?.insert(
-                    bound.address.to_lowercase().as_str(),
-                    owner.as_bytes().as_slice(),
-                )?;
+                let mut owners = txn.open_table(EMAIL_OWNERS)?;
+                let folded = bound.address.to_lowercase();
+                let taken = owners
+                    .get(folded.as_str())?
+                    .is_some_and(|holder| holder.value() != owner.as_bytes());
+                if taken {
+                    check = CodeCheck::Refused;
+                } else {
+                    bound.verified = true;
+                    owners.insert(folded.as_str(), owner.as_bytes().as_slice())?;
+                }
             }
             emails.insert(
                 owner.as_bytes().as_slice(),
@@ -235,7 +240,7 @@ impl Directory {
     }
 
     /// The hash a code of `owner` is kept as: keyed by this coordinator's
-    /// secret, so the database alone tells no code.
+    /// secret, so no code is written in clear.
     fn code_hash(&self, owner: UserId, code: &str) -> Result<[u8; 32]> {
         let txn = self.db.begin_read()?;
         let secrets = txn.open_table(SECRETS)?;
@@ -253,14 +258,39 @@ impl Directory {
 /// Erase every email row of `owner` inside `txn`: what unbinding and
 /// forgetting the account both do.
 pub(super) fn forget_rows(txn: &redb::WriteTransaction, owner: UserId) -> Result<()> {
-    let mut emails = txn.open_table(EMAILS)?;
-    if let Some(row) = emails.remove(owner.as_bytes().as_slice())? {
-        let bound: Bound = postcard::from_bytes(row.value())?;
-        txn.open_table(EMAIL_OWNERS)?
-            .remove(bound.address.to_lowercase().as_str())?;
-    }
+    let_go(
+        &mut txn.open_table(EMAILS)?,
+        &mut txn.open_table(EMAIL_OWNERS)?,
+        owner,
+    )?;
     txn.open_table(RECOVERY_CODES)?
         .remove(owner.as_bytes().as_slice())?;
+    Ok(())
+}
+
+/// Remove `owner`'s address, and the index row that names `owner` by it: an
+/// address only typed may be the verified one of another account, whose row
+/// stays. A row that does not decode goes too, its index entry found by the
+/// account: it must not keep the account from being deleted.
+fn let_go(
+    emails: &mut redb::Table<'_, &[u8], &[u8]>,
+    owners: &mut redb::Table<'_, &str, &[u8]>,
+    owner: UserId,
+) -> Result<()> {
+    let Some(row) = emails.remove(owner.as_bytes().as_slice())? else {
+        return Ok(());
+    };
+    if let Ok(bound) = postcard::from_bytes::<Bound>(row.value()) {
+        let folded = bound.address.to_lowercase();
+        let own = owners
+            .get(folded.as_str())?
+            .is_some_and(|holder| holder.value() == owner.as_bytes());
+        if own {
+            owners.remove(folded.as_str())?;
+        }
+    } else {
+        owners.retain(|_, holder| holder != owner.as_bytes())?;
+    }
     Ok(())
 }
 
@@ -290,4 +320,42 @@ fn user_id(bytes: &[u8]) -> Result<UserId> {
         .try_into()
         .map_err(|_| CoordError::Rejected("a damaged account id"))?;
     Ok(UserId::from_bytes(bytes))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// An address row this version cannot read must not keep an account from
+    /// being deleted, nor its address from being let go. Sabotage: decode with
+    /// `?` in `let_go`.
+    #[test]
+    fn red_team_an_unreadable_address_row_goes_with_its_account() {
+        let dir = tempfile::tempdir().unwrap();
+        let directory = Directory::open(dir.path().join("directory.redb")).unwrap();
+        let owner = UserId::from_bytes([9; 32]);
+        let other = UserId::from_bytes([8; 32]);
+        for (account, address) in [(owner, "a@mail.example"), (other, "b@mail.example")] {
+            directory.bind_email(account, address, "1", 0).unwrap();
+            assert_eq!(
+                directory.confirm_email(account, "1", 0).unwrap(),
+                CodeCheck::Accepted
+            );
+        }
+        let txn = directory.db.begin_write().unwrap();
+        txn.open_table(EMAILS)
+            .unwrap()
+            .insert(owner.as_bytes().as_slice(), [0xFF].as_slice())
+            .unwrap();
+        txn.commit().unwrap();
+
+        directory.unbind_email(owner).unwrap();
+        assert_eq!(directory.email_of(owner).unwrap(), None);
+        assert_eq!(directory.owner_of_email("a@mail.example").unwrap(), None);
+        assert_eq!(
+            directory.owner_of_email("b@mail.example").unwrap(),
+            Some(other),
+            "another account's address went too"
+        );
+    }
 }

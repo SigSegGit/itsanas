@@ -311,6 +311,59 @@ fn red_team_a_verified_address_names_one_account() {
     );
 }
 
+/// THE ATTACK: an account types somebody's address before its owner does,
+/// never verifies it, and once the owner has, lets it go: unbound, replaced,
+/// or with the whole account. The owner's row went with it, the reminder of
+/// their name found nobody, and a third account could take the address.
+/// Sabotage: remove the index row in `let_go` without comparing its
+/// account, or insert in `confirm_email` without reading who holds it.
+#[test]
+fn red_team_an_address_only_typed_takes_nothing_from_the_account_that_verified_it() {
+    let bind = |address: Option<&str>| Request::BindEmail {
+        address: address.map(str::to_owned),
+    };
+    let directory = directory();
+    let (outbox, receiver) = Outbox::new();
+    let service = CoordService::new(&directory).with_outbox(&outbox);
+    // The squatters type it first, one for each way of letting go.
+    let squatters: Vec<_> = (72..75)
+        .map(|seed| member_with_escrow(&directory, seed))
+        .collect();
+    let mut codes = Vec::new();
+    for (seed, _) in (72..75).zip(&squatters) {
+        // Straight to the directory: one address is mailed three times a day.
+        let code = format!("{seed:08}");
+        directory
+            .bind_email(user(seed).user_id(), "OWNER@mail.example", &code, NOW)
+            .unwrap();
+        codes.push(code);
+    }
+    let (_, owner) = member_with_escrow(&directory, 75);
+    bind_and_verify(&service, owner, &receiver);
+    let held = || directory.owner_of_email("owner@mail.example").unwrap();
+    assert_eq!(held(), Some(user(75).user_id()));
+
+    let late = Request::ConfirmEmail {
+        code: codes[0].clone(),
+    };
+    let answer = ask(&service, &late, squatters[0].1);
+    assert!(
+        matches!(answer, Response::Refused(_)),
+        "the code of an address another account has verified was taken: {answer:?}"
+    );
+    assert_eq!(held(), Some(user(75).user_id()), "a late code took the row");
+
+    assert_eq!(ask(&service, &bind(None), squatters[0].1), Response::Done);
+    assert_eq!(held(), Some(user(75).user_id()), "unbinding took the row");
+
+    let other = bind(Some("other@mail.example"));
+    assert_eq!(ask(&service, &other, squatters[1].1), Response::Done);
+    assert_eq!(held(), Some(user(75).user_id()), "rebinding took the row");
+
+    directory.forget_account(&squatters[2].0).unwrap();
+    assert_eq!(held(), Some(user(75).user_id()), "deleting took the row");
+}
+
 #[test]
 fn red_team_unbinding_and_deleting_let_the_address_go() {
     let directory = directory();
