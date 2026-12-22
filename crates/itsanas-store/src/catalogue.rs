@@ -528,15 +528,8 @@ pub enum Renamed {
 pub fn rename_known(store: &Store, vault: &Vault, from: &str, to: &str) -> Result<Renamed> {
     let from = from.trim_end_matches('/');
     let to = to.trim_end_matches('/');
-    for path in [from, to] {
-        crate::path::validate(path)?;
-        if crate::deletion::is_reserved(path) {
-            return Err(crate::StoreError::InvalidPath(
-                path.to_owned(),
-                "one of the account's own files, which no one renames",
-            ));
-        }
-    }
+    movable(from)?;
+    movable(to)?;
     let listed: BTreeSet<String> = catalogue(store, vault)?
         .files
         .into_iter()
@@ -575,20 +568,62 @@ pub fn rename_known(store: &Store, vault: &Vault, from: &str, to: &str) -> Resul
         crate::path::validate(new)?;
     }
 
+    move_all(store, vault, &moves)?;
+    Ok(Renamed::Moved(moves.len()))
+}
+
+/// Move files, each `(old, new)`, onto names that may be taken, as a file
+/// manager does once the person said yes: the file there gets this content as
+/// its newest version and keeps the ones before. A new name leaves the trash,
+/// where it would hide the file. An old name the account no longer has is
+/// passed over. Otherwise as [`rename_known`]; answers how many moved.
+///
+/// # Errors
+///
+/// As [`rename_known`].
+pub fn rename_over(store: &Store, vault: &Vault, moves: &[(String, String)]) -> Result<usize> {
+    for (old, new) in moves {
+        movable(old)?;
+        movable(new)?;
+    }
+    let names = moves.iter().map(|(_, new)| new.as_str()).collect();
+    crate::deletion::take_markers(store, vault, &names)?;
+    move_all(store, vault, moves)
+}
+
+fn movable(path: &str) -> Result<()> {
+    crate::path::validate(path)?;
+    if crate::deletion::is_reserved(path) {
+        return Err(crate::StoreError::InvalidPath(
+            path.to_owned(),
+            "one of the account's own files, which no one renames",
+        ));
+    }
+    Ok(())
+}
+
+fn move_all(store: &Store, vault: &Vault, moves: &[(String, String)]) -> Result<usize> {
     let from_log = walk_vault(store, vault, store.owner(), store.device_id())?.latest;
-    for (old, new) in &moves {
+    let mut done = 0;
+    for (old, new) in moves.iter().filter(|(old, new)| old != new) {
+        let seen = from_log.get(new).map(|latest| &latest.version);
         if let Some(entry) = store.stat(old)? {
-            store.place(new, &entry, true)?;
+            store.place(new, &entry, true, seen)?;
             store.remove_file(old)?;
         } else if let Some(latest) = from_log.get(old)
             && let Some(entry) = still_a_file(store, old, latest)?
         {
-            store.place(new, entry, false)?;
+            // Held here, the replaced content would go on showing as the file.
+            store.remove_file(new)?;
+            store.place(new, entry, false, seen)?;
             store.remove_unheld(old, &latest.version)?;
+        } else {
+            continue;
         }
+        done += 1;
     }
     store.flush_segment()?;
-    Ok(Renamed::Moved(moves.len()))
+    Ok(done)
 }
 
 /// The chunks of many known-but-absent files, from a single walk.

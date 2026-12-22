@@ -25,7 +25,7 @@ use zeroize::Zeroizing;
 
 use super::{
     Account, Answers, DEFAULT_COORDINATOR, Event, Keep, SETUP_LOG, Secret, SecretPrompt,
-    ServiceControl, Setup, Step, answers, forgot, pinned_for, service, sign, steps,
+    ServiceControl, Setup, Step, answers, forgot, keys, pinned_for, service, sign, steps,
 };
 use crate::{
     error::{CliError, Result},

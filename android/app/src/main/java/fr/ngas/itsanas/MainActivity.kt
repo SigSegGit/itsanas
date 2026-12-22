@@ -25,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,8 +56,7 @@ class MainActivity : FragmentActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             setRecentsScreenshotEnabled(false)
         }
-        val shared = incoming(intent)
-        setContent { ITSaNASTheme { App(shared) } }
+        setContent { ITSaNASTheme { App { taken -> incoming(intent, taken) } } }
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -68,7 +68,8 @@ class MainActivity : FragmentActivity() {
         config.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
 
     /**
-     * Files another application shared into this one, if any.
+     * Files another application shared into this one, if any, past the [taken]
+     * first ones: Android hands a screen it makes again the intent it had.
      *
      * Two spellings because the typed accessors arrived in Android 13 and the
      * older ones are deprecated but not gone. Using only the new pair would
@@ -76,8 +77,8 @@ class MainActivity : FragmentActivity() {
      * stop working. Both, chosen at runtime.
      */
     @Suppress("DEPRECATION")
-    private fun incoming(intent: Intent?): List<Uri> = when (intent?.action) {
-        Intent.ACTION_SEND -> {
+    private fun incoming(intent: Intent?, taken: Int): List<Uri> = when (intent?.action) {
+        Intent.ACTION_SEND -> if (taken > 0) emptyList() else {
             val stream = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
             } else {
@@ -91,7 +92,7 @@ class MainActivity : FragmentActivity() {
                 intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
             } else {
                 intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM)
-            }.orEmpty().filter(::foreign)
+            }.orEmpty().filter(::foreign).drop(taken)
 
         else -> emptyList()
     }
@@ -132,8 +133,12 @@ private sealed interface Screen {
 }
 
 @Composable
-private fun App(shared: List<Uri>) {
+private fun App(shared: (Int) -> List<Uri>) {
     val context = LocalContext.current
+    // What was shared in, less what already went in: the files screen is drawn
+    // anew after each Settings, and added it all again.
+    var taken by rememberSaveable { mutableStateOf(0) }
+    var incoming by remember { mutableStateOf(shared(taken)) }
     var screen by remember { mutableStateOf<Screen>(Screen.Opening) }
     var complaint by remember { mutableStateOf<String?>(null) }
     var offered by remember { mutableStateOf<Updater.Offer?>(null) }
@@ -269,9 +274,8 @@ private fun App(shared: List<Uri>) {
                         screen = if (value == "done") {
                             // The engine leaves the node closed: open it here, or
                             // Ready would stand on an empty slot.
-                            val remembered =
-                                if (Account.open) null else Vault.rememberedPassphrase(context)
-                            // The copy is the background's: the fingerprint still guards the screen.
+                            val remembered = if (Account.open) null else Vault.current(context)
+                            // Kept or typed, it does not stand in for the fingerprint.
                             if (remembered != null && Biometric.enabled(context)) {
                                 Screen.Biometric
                             } else {
@@ -305,7 +309,7 @@ private fun App(shared: List<Uri>) {
 
                     "biometric" -> {
                         if (value == "on") {
-                            val passphrase = Vault.rememberedPassphrase(context) ?: Vault.typed
+                            val passphrase = Vault.current(context)
                             if (passphrase != null) {
                                 Biometric.enable(context as FragmentActivity, passphrase) { on ->
                                     if (!on) complaint = context.getString(R.string.biometric_failed)
@@ -347,7 +351,7 @@ private fun App(shared: List<Uri>) {
                                 // Opened by the background already: the check was the point,
                                 // but what it holds must be what opened the node.
                                 if (Account.open) {
-                                    val kept = Vault.rememberedPassphrase(context)
+                                    val kept = Vault.current(context)
                                     check(kept == null || kept == passphrase) { context.getString(R.string.biometric_stale) }
                                     Vault.keep(context, passphrase)
                                 } else {
@@ -385,7 +389,8 @@ private fun App(shared: List<Uri>) {
             )
             Screen.Ready -> {
                 Files(
-                    shared,
+                    incoming,
+                    onTaken = { taken += 1; incoming = incoming.drop(1) },
                     onSettings = {
                         scope.launch {
                             try {
@@ -407,7 +412,7 @@ private fun App(shared: List<Uri>) {
                             TextButton({
                                 offer = false
                                 Biometric.answered(context)
-                                val passphrase = Vault.rememberedPassphrase(context) ?: Vault.typed
+                                val passphrase = Vault.current(context)
                                 if (passphrase != null) {
                                     Biometric.enable(context as FragmentActivity, passphrase) { on ->
                                         if (!on) complaint = context.getString(R.string.biometric_failed)

@@ -841,7 +841,6 @@ name = "itsanas-drive"
 version = "0.1.30"
 dependencies = [
  "getrandom 0.4.3",
- "itsanas-crypto",
  "itsanas-folder",
  "itsanas-net",
  "itsanas-node",

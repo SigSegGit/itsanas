@@ -267,14 +267,25 @@ impl Store {
     /// a phone that lists the account without downloading it, nothing enters
     /// the index (as [`Self::remove_unheld`]): the log alone carries the name,
     /// and the listing shows it as not here, which it is not.
-    pub(crate) fn place(&self, path: &str, kept: &FileEntry, held: bool) -> Result<FileEntry> {
+    ///
+    /// `seen` is the newest version the log shows at `path`, if any: this one
+    /// comes after it on every machine, not beside it as a conflict.
+    pub(crate) fn place(
+        &self,
+        path: &str,
+        kept: &FileEntry,
+        held: bool,
+        seen: Option<&crate::VersionVector>,
+    ) -> Result<FileEntry> {
         logical_path::validate(path)?;
         let _guard = self.turn()?;
         let sequence = self.index.next_sequence()?;
+        let mut base = self.base_version(path)?;
+        if let Some(seen) = seen {
+            base.merge(seen);
+        }
         let entry = FileEntry {
-            version: self
-                .base_version(path)?
-                .advanced(self.device.device_id(), sequence),
+            version: base.advanced(self.device.device_id(), sequence),
             author: self.device.device_id(),
             ..kept.clone()
         };

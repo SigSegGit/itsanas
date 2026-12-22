@@ -47,10 +47,10 @@
       "live": ".retain(|at| now.saturating_sub(*at) < DELETION_WINDOW_SECS);",
       "dead": ".retain(|_| true);"
     },
-    "drive: a failed copy still removes": {
+    "drive: a refused rename still removes": {
       "file": "crates/itsanas-drive/src/writes.rs",
-      "live": "target.copy(file, &new)?;",
-      "dead": "let _ = target.copy(file, &new);"
+      "live": "                target.rename(&pairs)?;",
+      "dead": "                if target.rename(&pairs).is_err() {\n                    target.remove(&pairs.iter().map(|(old, _)| old.clone()).collect::<Vec<_>>())?;\n                }"
     },
     "drive: a save by rename is lost": {
       "file": "crates/itsanas-drive/src/writes.rs",

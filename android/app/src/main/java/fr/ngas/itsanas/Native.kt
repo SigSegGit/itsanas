@@ -107,8 +107,6 @@ object Native {
 
     external fun put(path: String, source: String): String
 
-    external fun remove(path: String): String
-
     external fun trashPut(path: String, days: String): String
 
     /** A new name for a file, or a new place for a folder, on every machine: {"moved": n}. */
@@ -127,8 +125,6 @@ object Native {
     external fun trashRestore(home: String, path: String): String
 
     external fun trashKeep(home: String, path: String): String
-
-    external fun trashDelete(path: String): String
 
     /** Delete many at once, one segment for all; [pathsJson] is a JSON list: `{"became":[word,...]}`. */
     external fun trashPutMany(pathsJson: String): String
@@ -274,8 +270,6 @@ object Answers {
             silentFor = if (o.isNull("silentFor")) null else o.getLong("silentFor"),
         )
     }
-
-    fun phrase(json: String): String = JSONObject(json).getString("phrase")
 
     fun strings(array: JSONArray): List<String> =
         (0 until array.length()).map { array.getString(it) }

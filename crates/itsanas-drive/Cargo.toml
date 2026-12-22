@@ -9,7 +9,6 @@ authors.workspace = true
 description = "The account as a folder: everything listed, downloaded when opened"
 
 [dependencies]
-itsanas-crypto = { version = "0.1.0", path = "../itsanas-crypto" }
 itsanas-folder = { version = "0.1.0", path = "../itsanas-folder" }
 itsanas-store = { version = "0.1.0", path = "../itsanas-store" }
 

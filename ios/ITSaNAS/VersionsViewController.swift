@@ -24,7 +24,7 @@ final class VersionsViewController: UITableViewController {
         reload()
     }
 
-    /// Off the main thread: the list waits for a round another screen started.
+    /// Off the main thread: the list reads the disk.
     private func reload() {
         let path = self.path
         DispatchQueue.global(qos: .userInitiated).async {
