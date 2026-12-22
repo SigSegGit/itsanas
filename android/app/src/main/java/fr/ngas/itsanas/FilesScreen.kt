@@ -50,13 +50,20 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun Files(shared: List<Uri>, onSettings: () -> Unit, complain: (String) -> Unit) {
+internal fun Files(
+    shared: List<Uri>,
+    onTaken: () -> Unit,
+    onSettings: () -> Unit,
+    complain: (String) -> Unit,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
@@ -129,15 +136,22 @@ internal fun Files(shared: List<Uri>, onSettings: () -> Unit, complain: (String)
             // Anything shared into the application on this launch goes in
             // straight away: the person already chose, and asking again is a
             // second decision for the same intention.
-            shared.forEach { uri ->
-                val name = nameOf(context, uri)
-                Account.add(context, uri, name, folder = "")
+            val added = shared.count { uri ->
+                // Taken first, and seen through if the person leaves meanwhile:
+                // this screen drawn again goes on with the next one.
+                ensureActive()
+                withContext(NonCancellable) {
+                    onTaken()
+                    addShared(context, uri, complain)
+                }
             }
-            if (shared.isNotEmpty()) {
+            if (added > 0) {
                 refresh()
-                snackbar.showSnackbar(context.getString(R.string.files_added, shared.size))
+                snackbar.showSnackbar(context.getString(R.string.files_added, added))
                 syncOnce()
             }
+        } catch (left: CancellationException) {
+            throw left
         } catch (error: Throwable) {
             complain(error.message ?: "could not read the account")
         }

@@ -73,9 +73,10 @@ internal fun Unlock(onOpen: () -> Unit, complain: (String) -> Unit) {
                         }
                         // The old passphrase behind a fingerprint is stale now.
                         Biometric.disable(context)
-                        val remembered = Vault.rememberedPassphrase(context)
-                        if (remembered != null) {
-                            Account.unlock(context, remembered)
+                        // Typed and not kept, when the background may have no copy.
+                        val chosen = Vault.current(context)
+                        if (chosen != null) {
+                            Account.unlock(context, chosen)
                             onOpen()
                         }
                     } catch (error: Throwable) {
