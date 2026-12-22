@@ -68,6 +68,7 @@ mod device_command;
 mod doctor;
 mod drive_commands;
 mod email;
+mod fetching;
 mod files;
 mod instances;
 mod joining;
@@ -95,8 +96,8 @@ use doctor::{conversion_due, convert_stores};
 use drive_commands::{backup_command, switch_empty_vault, to_a_drive};
 use email::email_command;
 use files::{
-    fetch_absent, fetch_version_here, file_job, folder, free, get, host_targets, list, put, remove,
-    rename, scan, set_folder, taken_output, trash_command, versions,
+    fetch_version_here, file_job, folder, free, get, list, put, remove, rename, scan, set_folder,
+    taken_output, trash_command, versions,
 };
 use instances::{instances_report, migrate};
 use joining::{

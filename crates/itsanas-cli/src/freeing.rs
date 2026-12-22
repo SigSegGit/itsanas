@@ -69,7 +69,7 @@ pub fn keep(node: &Node, path: &str) -> Result<String, Failure> {
         return Ok(format!("{path} was not freed here."));
     }
     if node.store.stat(path)?.is_none() {
-        crate::fetch_absent(node, path).map_err(usage)?;
+        crate::fetching::here(node, path, crate::files::NOBODY_TO_ASK)?;
     }
     Ok(format!(
         "{path} comes back into the folder on the next pass."

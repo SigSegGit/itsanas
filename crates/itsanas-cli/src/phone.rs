@@ -18,8 +18,8 @@ mod deletes;
 mod round;
 
 pub use account_files::{
-    PLEDGES_FRESH_FOR, bring_back, fetch, get_file, list_all, list_at, put_file,
-    refresh_old_pledges, rename, versions_of, write_file,
+    PLEDGES_FRESH_FOR, bring_back, get_file, list_all, list_at, put_file, refresh_old_pledges,
+    rename, versions_of, write_file,
 };
 pub use alerts::alert_due;
 pub use deletes::{

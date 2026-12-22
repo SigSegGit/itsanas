@@ -60,6 +60,21 @@ pub fn take_out(home: &Path, path: &str) -> std::io::Result<()> {
     record::take_out(&record_dir(home), path)
 }
 
+/// A file written again under a path in the trash leaves it: the person just
+/// put it back. Left there, it would stay hidden, and leave every machine when
+/// it came due or when a definitive delete was confirmed.
+///
+/// # Errors
+///
+/// When this machine's record or the account's trash cannot be written.
+pub(crate) fn put_again(node: &itsanas_node::Node, path: &str) -> itsanas_node::Result<()> {
+    take_out(&node.home, path).map_err(|error| {
+        itsanas_node::NodeError::Usage(crate::phone::trash_failed(&error).message())
+    })?;
+    itsanas_store::deletion::restore_shared(&node.store, &node.vault, path)?;
+    Ok(())
+}
+
 /// The trashed paths whose delay has run out.
 #[must_use]
 pub fn due(home: &Path, now: u64) -> Vec<String> {

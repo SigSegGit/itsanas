@@ -46,8 +46,14 @@ pub const JOB_OUTPUT: &str = "job-output";
 /// Where `itsanas put NAME -` leaves what it read, for the daemon to store.
 pub const JOB_INPUT: &str = "job-input";
 
-/// The most of either file read: three short lines and a path.
-const MAX_JOB_BYTES: u64 = 8192;
+/// The largest request or result: `trash delete` names many files on one line.
+/// A longer one is refused, never cut: a list cut short would be done for the
+/// files that fitted and said done.
+const MAX_JOB_BYTES: u64 = 256 * 1024;
+
+/// The most characters of what a job says that travel back, each at most four
+/// bytes, so the result stays under [`MAX_JOB_BYTES`].
+const MAX_SAID: usize = 60_000;
 
 /// What the daemon is asked to do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -155,6 +161,19 @@ pub struct Job {
     pub name: Option<String>,
 }
 
+/// Whether the daemon must not do this on a file's word: with the passphrase
+/// sealed, what deletes for good or loosens a rule waits for the person, as
+/// at the desk (`desk.rs`, `is_kept_from_the_desk`: the two go together). The
+/// command then opens the store itself, which asks the passphrase.
+pub(crate) fn needs_the_person(home: &Path, kind: Kind, name: Option<&str>) -> bool {
+    let asks = match kind {
+        Kind::Remove { now } => now,
+        Kind::Trash => crate::deleting::words_need_the_person(name.unwrap_or_default()),
+        _ => false,
+    };
+    asks && crate::setup::unlock::is_on(home)
+}
+
 /// How far a job went.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum State {
@@ -213,6 +232,30 @@ fn replace(home: &Path, name: &str, text: &str) -> std::io::Result<()> {
     std::fs::rename(&staging, &path)
 }
 
+/// A new empty file at `path` that only this person reads: what crosses the
+/// home for a terminal is in clear, and the store beside it is not. What was
+/// there goes; the daemon writes into this one and keeps who may read it.
+pub(crate) fn private_file(path: &Path) -> std::io::Result<std::fs::File> {
+    match std::fs::remove_file(path) {
+        Err(error) if error.kind() != ErrorKind::NotFound => return Err(error),
+        _ => {}
+    }
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        options.mode(0o600);
+    }
+    options.open(path)
+}
+
+/// Whether `path` is where the daemon answers a terminal, and not a file the
+/// person named.
+pub(crate) fn is_output(home: &Path, path: &Path) -> bool {
+    std::path::absolute(home.join(JOB_OUTPUT)).is_ok_and(|output| output == path)
+}
+
 fn read_capped(path: &Path) -> std::io::Result<Option<String>> {
     use std::io::Read as _;
     let file = match std::fs::File::open(path) {
@@ -221,7 +264,13 @@ fn read_capped(path: &Path) -> std::io::Result<Option<String>> {
         Err(error) => return Err(error),
     };
     let mut text = String::new();
-    file.take(MAX_JOB_BYTES).read_to_string(&mut text)?;
+    file.take(MAX_JOB_BYTES + 1).read_to_string(&mut text)?;
+    if text.len() as u64 > MAX_JOB_BYTES {
+        return Err(std::io::Error::new(
+            ErrorKind::InvalidData,
+            "it is longer than any job",
+        ));
+    }
     Ok(Some(text))
 }
 
@@ -276,6 +325,12 @@ pub fn ask_named(home: &Path, kind: Kind, path: &Path, name: Option<&str>) -> Re
     if let Some(name) = name {
         let _ = writeln!(text, "name {name}");
     }
+    if text.len() as u64 > MAX_JOB_BYTES {
+        return Err("too many files for one command: name fewer at a time".to_owned());
+    }
+    if is_output(home, &path) {
+        private_file(&path).map_err(|error| format!("could not make {JOB_OUTPUT}: {error}"))?;
+    }
     replace(home, JOB, &text).map_err(|error| format!("could not write the job: {error}"))?;
     Ok(id)
 }
@@ -323,8 +378,15 @@ pub fn take(home: &Path) -> Option<Result<Job, String>> {
 }
 
 /// At a daemon's start: a job its last process left running will never
-/// finish, and would refuse every later one as busy.
+/// finish, and would refuse every later one as busy. What an interrupted `get`
+/// or `put NAME -` left in clear goes too, unless a job still waits for it or
+/// another daemon runs, which may be writing it.
 pub fn clear_stale(home: &Path) {
+    if !home.join(JOB).exists() && !crate::daemon_holds(home) {
+        for left in [JOB_OUTPUT, JOB_INPUT] {
+            let _ = std::fs::remove_file(home.join(left));
+        }
+    }
     if let Some(report) = result(home).filter(|report| report.state == State::Running) {
         report_line(
             home,
@@ -349,6 +411,7 @@ fn report_line(home: &Path, id: u64, state: State, said: &str) {
     let _ = writeln!(text, "id {id}");
     let _ = writeln!(text, "state {}", state.name());
     // One line: the reader takes the rest of it.
+    let said: String = said.chars().take(MAX_SAID).collect();
     let _ = writeln!(text, "said {}", said.replace(['\n', '\r'], " "));
     if let Err(error) = replace(home, JOB_RESULT, &text) {
         eprintln!("itsanas: could not write the disk job's result: {error}");
@@ -449,6 +512,58 @@ mod tests {
         clear_stale(home.path());
         assert_eq!(result(home.path()).expect("result").state, State::Failed);
         ask(home.path(), Kind::Export, &target).expect("asked after the clear");
+    }
+
+    /// `trash delete` with many names arrives whole or is refused: cut at 8 KB
+    /// it deleted the files that fitted and said it was done. Sabotage: read
+    /// with `take(MAX_JOB_BYTES)` and no check of the length.
+    #[test]
+    fn red_team_a_long_list_of_files_is_never_cut() {
+        let home = tempfile::tempdir().expect("home");
+        let target = absolute(home.path(), "out");
+        let names: Vec<String> = (0..2_000).map(|n| format!("photos/{n:06}.jpg")).collect();
+        let name = names.join("\t");
+        ask_named(home.path(), Kind::Trash, &target, Some(&name)).expect("asked");
+        let job = take(home.path()).expect("one").expect("a job");
+        assert_eq!(job.name.as_deref(), Some(&*name), "the list arrived cut");
+
+        let long = "x".repeat(300_000);
+        assert!(ask_named(home.path(), Kind::Trash, &target, Some(&long)).is_err());
+        assert!(!home.path().join(JOB).exists(), "written all the same");
+        let by_hand = format!("id 1\nkind trash\npath {}\nname {long}\n", target.display());
+        std::fs::write(home.path().join(JOB), by_hand).expect("write");
+        assert!(take(home.path()).expect("one").is_err(), "a cut job is run");
+
+        report(home.path(), 9, State::Done, &"é".repeat(300_000));
+        assert!(result(home.path()).is_some(), "a long answer is never read");
+    }
+
+    /// What `get` to a terminal and `put NAME -` leave in clear when they are
+    /// interrupted goes at the daemon's next start, and only its owner reads
+    /// it meanwhile. Sabotage: leave them in `clear_stale`.
+    #[test]
+    fn red_team_an_interrupted_command_leaves_no_clear_file_in_the_home() {
+        let home = tempfile::tempdir().expect("home");
+        let (output, input) = (
+            absolute(home.path(), JOB_OUTPUT),
+            home.path().join(JOB_INPUT),
+        );
+        std::fs::write(&output, "an older answer").expect("write");
+        ask_named(home.path(), Kind::Get, &output, Some("a.txt")).expect("asked");
+        assert_eq!(std::fs::read(&output).expect("read"), b"", "an old answer");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            let meta = std::fs::metadata(&output).expect("meta");
+            assert_eq!(meta.permissions().mode() & 0o777, 0o600);
+        }
+        std::fs::write(&input, "in clear").expect("write");
+        clear_stale(home.path());
+        assert!(input.exists(), "a job that waits lost what it stores");
+
+        let _ = take(home.path());
+        clear_stale(home.path());
+        assert!(!output.exists() && !input.exists(), "left in clear");
     }
 
     #[test]
