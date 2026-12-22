@@ -9,9 +9,9 @@
   ],
   "defences": {
     "replay: every entry applied in log order": {
-      "file": "crates/itsanas-sync/src/engine.rs",
-      "live": "    let superseded = superseded_upserts(&entries);\n",
-      "dead": "    let superseded = BTreeSet::<usize>::new();\n"
+      "file": "crates/itsanas-sync/src/history.rs",
+      "live": "        let superseded = superseded_upserts(entries);\n",
+      "dead": "        let superseded = BTreeSet::<usize>::new();\n"
     },
     "replay: a chunk asked for again for every file that shares it": {
       "file": "crates/itsanas-sync/src/engine.rs",

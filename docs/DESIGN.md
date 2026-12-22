@@ -248,6 +248,11 @@ Which version keeps the original path is decided by a total order on
 winner to `report.pdf` and they would overwrite each other forever instead of
 converging.
 
+No log names a sibling at first: each device works it out. The next edit or
+delete of the file, made by a device that saw both versions, comes after both,
+and names the sibling in its log: from then on it is a file like any other, and
+the losing version never contests the name again.
+
 **Why not last-writer-wins:** it requires trusting clocks across machines, and
 it silently destroys work. A user who loses an afternoon's edits to a clock skew
 will not trust the system again. Siblings are ugly and obvious, which is the

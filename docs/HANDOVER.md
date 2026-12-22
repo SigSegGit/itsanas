@@ -817,14 +817,14 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
 
 8. ✅ **Removable disks** (archived 2026-12-09). Open: a real disk pulled mid-write (8.0c, by hand).
 
-32. 🟨 **The gate before opening the network** (Nicolas, 2026-12-22: the audit found silent losses in
-    a published version under 2,100 green tests, so nobody new is looked for until it holds).
-    (a) two full audits in a row with no data loss and no serious security flaw (the one of
-    2026-12-22 found some: the count starts at the next); (b) an ageing test: a year of use,
-    accelerated, thousands of edits, cuts, machines away for weeks, then every file compared on every
-    machine; (c) thirty days of the real fleet with that comparison every night, on accounts kept for
-    their age and never reset, made with old releases, on the permanent machines and one that comes and
-    goes; (d) a whole restore from nothing by somebody else than the owner. New features wait behind.
+32. 🟨 **The gate before opening the network** (Nicolas, 2026-12-22: the audit found silent losses in a
+    published version under 2,100 green tests, so nobody new is looked for until it holds). (a) two full
+    audits in a row with no data loss and no serious security flaw (the one of 2026-12-22 found some: the
+    count starts at the next); (b) ✅ an ageing test (`daemon/ageing`, the year by hand before a release):
+    eleven defects fixed. **Left:** a restored machine reads 256 segments of a log a round, showing files
+    deleted later until then; (c) thirty days of the real fleet with that comparison every night, on accounts
+    kept for their age and never reset, made with old releases, on the permanent machines and one that comes
+    and goes; (d) a whole restore from nothing by somebody else than the owner. New features wait behind.
 
 31. 🟨 **Room between accounts** (ECONOMICS §6b; `itsanas room`, Settings, `/api/rooms`). Built
     2026-12-22: `itsanas_store::rooms`, `itsanas_node::rooms`, `ClaimBook::give`, `Request::RoomGiven`

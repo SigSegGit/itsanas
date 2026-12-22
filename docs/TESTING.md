@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-18 — 2182 test functions across 50 binaries, 25 of them
-`#[ignore]`d, plus 2 doctests. 966 are red-team tests.**
+**Last updated: 2026-12-18 — 2195 test functions across 50 binaries, 26 of them
+`#[ignore]`d, plus 2 doctests. 979 are red-team tests.**
 
-**2066 of the 2182 tests have an entry of their own on this page** — an *entry*,
+**2079 of the 2195 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -158,12 +158,12 @@ guarantee and is not one.
 | `itsanas-wire` unit | 19 |
 | `itsanas-tls` unit | 27 |
 | `itsanas-tls` handshake (`tests/handshake.rs`) | 5 |
-| `itsanas-store` unit | 268 |
+| `itsanas-store` unit | 269 |
 | `itsanas-store` keyed chunking (`tests/keyed_chunking.rs`) | 3 |
-| `itsanas-store` integration (`tests/store/main.rs`) | 62 (1 `#[ignore]`d) |
+| `itsanas-store` integration (`tests/store/main.rs`) | 64 (1 `#[ignore]`d) |
 | `itsanas-store` packs (`tests/packs.rs`) | 3 |
 | `itsanas-sync` unit | 13 |
-| `itsanas-sync` convergence (`tests/convergence/main.rs`) | 30 |
+| `itsanas-sync` convergence (`tests/convergence/main.rs`) | 35 |
 | `itsanas-sync` deletion rules (`tests/deletion.rs`) | 11 |
 | `itsanas-sync` replay from nothing (`tests/replay.rs`) | 4 |
 | `itsanas-net` unit | 85 |
@@ -182,11 +182,11 @@ guarantee and is not one.
 | `itsanas-folder` integration (`tests/folder.rs`) | 32 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 8 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 557 |
+| `itsanas-cli` unit | 559 (1 `#[ignore]`d) |
 | `itsanas-android` unit | 33 |
 | `itsanas-ios` unit | 26 |
 | `itsanas-drive` unit | 23 |
-| `itsanas-node` unit | 252 |
+| `itsanas-node` unit | 255 |
 | `itsanas-node` away-from-home (`tests/away_from_home.rs`) | 5 |
 | `itsanas-node` says-what-is-wrong (`tests/says_what_is_wrong.rs`) | 4 |
 | `itsanas-node` five devices (`tests/five_devices.rs`) | 4 |
@@ -227,9 +227,9 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 101 |
 | `placement-audit` | where copies go, audits, reliability, release | 60 |
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
-| `peers-sync` | two nodes over sockets, logs and convergence | 85 |
-| `local-store` | the index, packs, folders, the virtual drive, crash | 105 |
-| `local-control` | setup, secrets, the control socket, the daemon, updates | 349 |
+| `peers-sync` | two nodes over sockets, logs and convergence | 94 |
+| `local-store` | the index, packs, folders, the virtual drive, crash | 107 |
+| `local-control` | setup, secrets, the control socket, the daemon, updates | 351 |
 
 Every automated test in ITSaNAS is listed here with the property it establishes.
 The rule this project holds itself to: **if you cannot state in one sentence
@@ -302,7 +302,7 @@ Defined in [`.github/workflows/ci.yml`](../.github/workflows/ci.yml).
 | **changes** | `scripts/ci_scope.py plan`: the files a pull request changed, mapped to crates, plus every crate depending on them | Since 2026-10-06 a pull request tests what it touches (ROADMAP "Selective CI"). Every job below except lint and supply-chain takes its crates, or its skip, from this one. Push to `main`, the nightly run, a `milestone` label and a change to Cargo.lock, a manifest, the toolchain, `.config/` or a workflow run everything. |
 | **lint** | `cargo fmt --check`, `cargo clippy -D warnings`, `cargo doc` with `RUSTDOCFLAGS=-D warnings`, and the five checking scripts below | Style drift and lint debt compound, and clippy catches real bugs in crypto code — sign confusion, lossy casts, misused ranges. Broken intra-doc links are the quietest kind of rot: the documentation keeps claiming a relationship the code no longer has and nothing fails until a reader clicks it. |
 | **test** | `cargo nextest run` and the doctests, on the affected crates (the workspace on a full run), on Ubuntu and Windows, and on macOS for `main`, the nightly run, the `milestone` label and a change to Mac code; gated per step, never skipped as a job, because a skipped matrix job reports under an unexpanded name | ITSaNAS must run on a Windows laptop and a Linux Pi at once. Path handling, endianness assumptions and filesystem semantics differ; a Linux-only suite would not notice. macOS also catches things the other two share — a watcher test that assumed a folder is quiet the instant it is created passes on both and is a race there. |
-| **slow-tests** | `cargo test -- --ignored --test-threads 1` | Three tests are marked `#[ignore]`: the real 64 MiB Argon2id cost, a 64 MiB streaming round trip that takes ~45s in a debug build, and the crash-consistency test that spawns a dozen processes each paying a full derivation. Too slow for every push, far too important to never run. |
+| **slow-tests** | `cargo test -- --ignored --test-threads 1` | The year of `daemon/ageing` is left out: it takes forty minutes. Three others are marked `#[ignore]`: the real 64 MiB Argon2id cost, a 64 MiB streaming round trip that takes ~45s in a debug build, and the crash-consistency test that spawns a dozen processes each paying a full derivation. Too slow for every push, far too important to never run. |
 | **cross-build** | `cargo build --release` for `aarch64-unknown-linux-gnu`, then `cargo test --workspace` for that target under `qemu-user-static`, then `scripts/smoke.sh` | The Raspberry Pi 4B+ and the Freebox VM are first-class targets, and a cross-*build* only says the types line up. aarch64 is where blake3 switches to its NEON backend, which links cleanly and hashes wrong. Emulation runs the instruction set on the host's kernel, so it does not reproduce aarch64's weaker memory ordering and asks an emulated CPU which features it has. The smoke script is the same one an installer runs at the end of a real install, so what CI checks is what a person sees on their own machine. |
 | **android-core** | `cargo check --target aarch64-linux-android` for the data-path crates | The app is built from these crates, so this job is what stops a change breaking the phone build a week before anybody opens Gradle. `ring` is excluded because it assembles its own primitives, which is a build-tool question rather than a code one. The job needed an NDK it did not have for two weeks, because its own comment claimed the crates were pure Rust and blake3 compiles C. |
 | **android-app** | `android.yml`, called from `ci.yml`: the APK, the lint a release runs, and the end-to-end protocol on an emulator | A pull request that affects the phone app does not merge without this verdict: beside `ci.yml` it merged while the emulator was still running (#378) |
@@ -479,7 +479,7 @@ These protect the test data itself. See [TEST-USERS.md](TEST-USERS.md).
 
 ---
 
-# `itsanas-store` — unit tests (226, plus the 42 vault tests below)
+# `itsanas-store` — unit tests (227, plus the 42 vault tests below)
 
 | **`red_team_what_the_store_writes_to_disk_keeps_its_bytes`** | One sample of each type the store writes to its index, its segments and its protected list (`FileEntry`, `Tombstone`, `LogEntry`, `SegmentEnvelope`, `SegmentBody`, `LocalState`, `Reliability`, `Uptime`, the protected map), folded and pinned one row per type and format (`disk_bytes.rs`, §8 17): a format that moves without a reader for the old one is a node that cannot open what it wrote. Sabotaged (two fields of `Reliability` swapped): red. |
 | **`red_team_a_holder_silent_past_the_window_stops_counting_as_a_copy`** | The ledger was optimistic in the one direction that loses data. Repair drained `under_replicated`, which counted **every holder record whatever its age** — so a machine that died six months ago still counted as one of your three copies and repair never fired. The only thing that withdraws those records is a *failed audit*, which needs that machine to answer; a dead one never does. The account believed it had three copies, had one, and nothing said otherwise. |
@@ -795,11 +795,12 @@ with `scripts/sabotage.py`: each defence below turned its test red.
 | `a_sweep_takes_what_another_process_left_and_nothing_else` | A write cut short by another process is removed at the next start; a file of this process, or one somebody named alike, stays. |
 | `a_directory_that_cannot_be_synced_is_no_failed_write` | A filesystem with no sync of a directory does not make a write that is in place read as failed; any other error still does. Sabotaged (`trash-records.json`): red. |
 
-## `walk` — the last walk of the logs, kept (`catalogue/`) (1)
+## `walk` — the last walk of the logs, kept (`catalogue/`) (2)
 
 | Test | What it proves |
 | --- | --- |
 | **`red_team_the_logs_are_walked_again_when_they_moved_and_only_then`** | A listing with nothing changed opens no segment; an entry written and not sealed, a segment sealed here and one of a sibling's are each in the next listing. Sabotaged (no walk kept; the kept one answered whatever the logs are): red both times. |
+| **`red_team_a_path_reads_the_same_in_whatever_order_the_logs_come`** | Three histories of one path (an edit of the version that had won a conflict; a file written anew once the trace of its delete was gone; a delete of one of two edits made apart), by three devices in each of their six roles, read in every order: one version keeps the name and the same ones are set aside. Sabotaged (no contest, a version that one set aside had seen, the deletes forgotten): red. |
 
 ## `peers` — what a replay may mark as applied (`store/`) (1)
 
@@ -850,7 +851,7 @@ holds a copy of.
 
 ---
 
-# `itsanas-store` — integration tests (62)
+# `itsanas-store` — integration tests (64)
 
 Full path from plaintext to disk and back. `tests/store/`.
 
@@ -893,6 +894,8 @@ Full path from plaintext to disk and back. `tests/store/`.
 | `a_non_default_chunker_still_round_trips` | The tuning knob does not produce unreadable data. |
 | `a_refused_write_does_not_remove_a_chunk_repair_brought_back_meanwhile` | After a `write_stream` refused by its budget that shares a lost chunk with another file, and an `accept_chunk` of that chunk while the stream is paused, the chunk is still stored or still queued as lost and the other file reads back intact: `accept_chunk` takes the store's write lock. |
 | **`red_team_a_mass_delete_writes_one_segment_and_keeps_the_listing_complete`** | Putting many files in the trash at once seals one segment, and the listing still shows every file left. Sabotaged (`flush_segment` inside the loop of `trash::delete_many`): red. |
+| **`red_team_an_edit_outlives_a_delete_made_where_the_file_was_only_listed`** | A file deleted on a machine that lists it without holding it goes in the trash at the version listed, so an edit made elsewhere meanwhile takes it out. The trash held no version for it: the edit was hidden everywhere, and deleted with it thirty days later. Sabotaged (the version read from what is held): red. |
+| **`red_team_a_machine_behind_on_a_file_leaves_it_in_the_trash`** | A machine that holds an older version than the one deleted, or has read only the start of a log, took that older version for an edit made since, and the deleted file came back on every machine. It is now told from the logs, once they name the version deleted. Sabotaged (compared with what is held; the version deleted not looked for): red. |
 
 ---
 | **`red_team_a_node_does_not_tell_its_own_account_it_holds_what_its_disk_lost`** | Found by Rodin on the 4c plan: a machine answers its own account's summary from its index, so a Pi whose disk lost a blob kept agreeing with the laptop, which re-stamped it as a copy. `Store::check_disk` records the loss and `held_summary` leaves it out, while `chunk_summary` -- the set this node wants held -- keeps it. Sabotaged by counting losses in `held_summary`. |
@@ -960,7 +963,7 @@ new phone, a replacement disk. `tests/replay.rs`.
 
 ---
 
-# `itsanas-sync` — convergence tests (30)
+# `itsanas-sync` — convergence tests (35)
 
 The M3 exit criteria. Real stores, real chunking, real sealing, real signatures;
 only the network is simulated. Nothing uses randomness or wall-clock time, so a
@@ -1011,6 +1014,11 @@ failure reproduces exactly. `tests/convergence/`, one module per family of scena
 | **`the_chunks_a_device_holds_can_be_paged_without_walking_the_directories`** | The push sweep built its list with `BlobStore::addresses`, which walks the fan-out directories and says in its own documentation that it is never on a hot path. It was on the hottest one: every round, per peer — at a terabyte, a recursive `readdir` over sixteen million files every five minutes and 537 MB allocated in one go, against a measured peak of 17 MiB. The replacement pages from the index in chunk order; the test checks the paging is exact, and that chunks awaiting collection stay in it, because a replay needs the chunks of the operation it is applying and not only of the current state. |
 | **`red_team_a_replayed_conflict_keeps_an_edit_made_to_the_conflict_copy`** | After a settled two-device conflict, an edit made to the conflict copy on the device that kept the original path survives the next sync, which counts no new conflict: a host re-serving the loser's segment does not put the old version back. |
 | **`red_team_a_replayed_conflict_does_not_bring_back_a_deleted_conflict_copy`** | After a settled two-device conflict, a conflict copy deleted on the device that kept the original path stays deleted after the next sync, which counts no new conflict. |
+| **`red_team_a_conflict_everybody_saw_does_not_come_back_with_the_next_edit`** | Once a conflict is applied, the next edit or delete of the file comes after both versions on every machine, and the copy stays, on a machine that slept through it too. It came after the winner alone: the losing version took the name back over the edit, or over the delete, and the machines did not agree. Sabotaged twice: red. |
+| **`red_team_an_edit_followed_by_another_is_not_set_aside_beside_a_third`** | Two edits in a row made apart from a third: the first of the two is nobody's conflict, whether they arrive together or a round apart, whether the second is an edit or a delete. Sabotaged twice: red. |
+| **`red_team_the_name_is_contested_again_when_its_version_is_edited`** | The version that kept the name is edited by a machine that saw none of the others: which one has the name now is the same on every machine, in the six roles three machines can take. Sabotaged: red. |
+| **`red_team_a_deleted_file_stays_deleted_once_its_trace_is_gone`** | A year on, the traces of deletes go and the logs stay. The machine that had deleted a file replayed the others' logs and not its own delete, and had the file again; a file written anew at a deleted name had the deleted content beside it. Neither happens, on a machine that slept meanwhile either. Sabotaged twice: red. |
+| **`red_team_a_deleted_conflict_copy_is_not_made_again_once_its_trace_is_gone`** | The copy a conflict left, deleted, is not worked out again from the logs of the conflict. Sabotaged: red. |
 
 ---
 
@@ -1527,7 +1535,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 
 ---
 
-# `itsanas-cli` — unit tests (557)
+# `itsanas-cli` — unit tests (559)
 
 ## `email` — the `itsanas email` command (1)
 
@@ -2270,6 +2278,25 @@ Plan: `scripts/sabotage/sort-and-send-once.json`.
 | `the_kernel_s_files_are_read_as_they_are_written` | `/proc/pressure/io` some avg10, the first `/proc/loadavg` field and the `cpuN` lines of `/proc/stat` are parsed. Garbage gives none. |
 | `four_machines_started_together_re_hash_at_different_times` | Four device ids give four different first deep re-hash points within the hour, and one id always gives the same point. |
 
+## `daemon/ageing` — an account that aged, compared on every machine (2)
+
+Three machines of one account and a host of another, with real stores, vaults,
+folders and the daemon's own passes and sessions over loopback, live simulated
+days drawn from a seed; a model beside them says what the account must hold.
+Files are created, edited, renamed, copied, deleted, restored, freed; edits are
+made apart; sessions are cut; a limit and the room of the other account come and
+go; stores are closed and opened. At each comparison every machine lists the
+model's files and trash and nothing else, every content held reads back by its
+hash, folders show it, chains validate. A failure prints its seed and a journal.
+**Not aged:** the product reads the real clock, so a file whose days in the trash
+are over is one deleted with an old date, the sweep of the traces is told that a
+year went by, and what expires by silence (a host's proof, a claim) never does.
+
+| Test | What it proves |
+| --- | --- |
+| **`red_team_an_account_that_aged_lists_and_holds_the_same_files_on_every_machine`** | Nine days on a log already past 256 segments, on every push, then the traces swept, then a machine restored from nothing, compared from the logs alone before any content. Sabotaged (`scripts/sabotage/ageing.json`: a log read only up to its 256th segment): red. |
+| **`red_team_a_year_of_use_leaves_every_machine_with_the_same_files`** | The year, `#[ignore]`d: 365 days, over 1,000 segments a machine, three seeds at once, some forty minutes in release on a laptop: `cargo test --release -p itsanas-cli --lib ageing -- --ignored`. `ITSANAS_AGEING_DAYS` sizes it, `ITSANAS_AGEING_SEED` plays one seed. Over the three minutes a test may take in CI, so run by hand (left out of the `ci` profile). |
+
 ## `disk_work` — disk work and file commands handed to the running daemon (6)
 
 | Test | What it proves |
@@ -2629,7 +2656,7 @@ swapping the same two files back and forth.
 | `smallest_first_keeps_the_most_files_and_oldest_first_keeps_the_archive` | Same account, same budget, three orders, three different answers — which is the point. A device that ignored the setting would give the same answer to all three. |
 | `an_empty_choice_asks_for_nothing` | No work invented from an empty listing. |
 
-# `itsanas-node` — a node on disk (277)
+# `itsanas-node` — a node on disk (280)
 
 `src/`. Keystore, configuration, and the one sync round that honours what a
 device was told to keep. It lived inside the command-line binary until the
@@ -2992,7 +3019,7 @@ contradicted; and what goes beyond what proof earns comes out of one share,
 | **`red_team_a_sibling_presenting_here_joins_the_roster_and_a_stranger_does_not`** | A machine only ever pushed to learns its siblings from the claims they present; another account's device presenting here joins nothing. |
 | **`red_team_only_a_confirmed_device_of_the_account_speaks_for_it`** | The `MayEvict` gate: only a confirmed device of the account speaks for it. |
 
-## `keeping::tests` — a round on a device short of room, or with files freed (12)
+## `keeping::tests` — a round on a device short of room, or with files freed (15)
 
 `src/keeping.rs` (tests in `keeping/tests.rs`). Where the choice, the catalogue and a real socket meet. Both
 tests were confirmed by sabotage: removing the release, and removing the notice
@@ -3001,6 +3028,9 @@ to the peer, each turns the matching test red.
 | Test | What it proves |
 | --- | --- |
 | **`red_team_a_round_of_a_limited_machine_with_nothing_new_replays_nothing`** | A machine with a limit, nothing to fetch and every log applied: the round replays nothing, still says what the limit left out, and the next edit elsewhere arrives. Sabotaged (replayed all the same; nothing said left out): red. |
+| **`red_team_a_limit_lifted_brings_back_what_this_machine_wrote_and_let_go_of`** | A machine told to have everything again fetches the files it had written itself and let go of under its limit; one freed by hand stays away. A pull applies the others' logs alone, so they never came back. Sabotaged: red. |
+| **`red_team_a_file_edited_here_and_let_go_of_comes_back_as_edited`** | A file another machine wrote, edited here and let go of, came back as it was before the edit, and what was saved over that replaced the edit everywhere. Sabotaged: red. |
+| **`red_team_the_copy_a_conflict_left_is_listed_and_comes_back_on_its_own`** | A machine that holds neither version of a conflict lists both, and has the copy back though the file itself is freed by hand, whichever side wrote it. Sabotaged twice: red. |
 | **`a_full_device_makes_room_for_a_better_ranked_file`** | The property that separates a budget from a ratchet. The first version filled up once and from then on nothing new could arrive, because nothing old could leave — measured on the trial device, told to keep 200 KiB and holding 907 KiB with no path back down. |
 | **`releasing_content_withdraws_this_device_from_the_peers_ledger`** | A device that lets go of content and does not say so becomes a liar, and the lie inflates the one number somebody consults before believing their data is safe. The audit would find it eventually: sixteen chunks per peer per round, which on a million-chunk account is most of a year. |
 | **`red_team_a_forged_chain_does_not_stop_a_budgeted_round`** | §8 2c, the phone's door. A budgeted round lists the account from its vault and fetches what it chose; a stranger's segment the host kept lands in that vault, and both the listing and the fetch failed on it, so every budgeted round errored for good and the phone fetched nothing again. Now the chosen file arrives and the round names the refused device. Sabotaged (the catalogue walk strict again; `fetch_only` back on one `apply_replaying`): red both times. Not proven here: the switch to `refresh_tolerant`, which no honest test server can reach (see `red_team_a_host_serving_a_forged_segment_loses_that_chain_not_the_call`). |

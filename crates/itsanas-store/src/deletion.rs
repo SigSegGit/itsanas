@@ -486,17 +486,41 @@ fn edited(
 /// shows again everywhere, as a file put back by hand does. Called before the
 /// due files are purged. The paths taken out, once each.
 ///
+/// Compared with the newest version the logs name, not with the one here, and
+/// only once they name the version deleted: a machine that knew of the delete
+/// and had not fetched that version, or was still reading the logs, took an
+/// older one for an edit made since, and brought the file back on every
+/// machine.
+///
 /// # Errors
 ///
 /// When the store or the vault cannot be read or written.
 pub fn untrash_edited(store: &Store, vault: &Vault) -> crate::Result<Vec<String>> {
-    let versions: BTreeMap<String, String> = crate::catalogue(store, vault)?
-        .files
-        .into_iter()
-        .map(|known| (known.path, version_tag(known.modified_unix, known.size)))
+    let versions = crate::catalogue::newest(store, vault)?;
+    let newest = |path: &str| {
+        let (modified_unix, size) = versions.get(path)?;
+        Some(version_tag(*modified_unix, *size))
+    };
+    let markers = markers(store, vault)?;
+    let deleted: BTreeMap<String, (String, u64, u64)> = markers
+        .iter()
+        .filter_map(|(marker, trashed)| {
+            let (modified_unix, size) = trashed.version.as_ref()?.split_once('.')?;
+            let version = (modified_unix.parse().ok()?, size.parse().ok()?);
+            Some((marker.clone(), (trashed.path.clone(), version.0, version.1)))
+        })
         .collect();
+    let edited = edited(markers, newest);
+    let sought = edited.iter().filter_map(|(marker, _)| deleted.get(marker));
+    let read = crate::catalogue::written(store, vault, &sought.cloned().collect())?;
     let mut out = BTreeSet::new();
-    for (marker, path) in edited(markers(store, vault)?, |path| versions.get(path).cloned()) {
+    for (marker, path) in edited {
+        if deleted
+            .get(&marker)
+            .is_none_or(|version| !read.contains(version))
+        {
+            continue;
+        }
         crate::remove_known(store, vault, &marker)?;
         out.insert(path);
     }

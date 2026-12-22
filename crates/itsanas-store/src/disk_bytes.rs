@@ -23,6 +23,7 @@ use serde::Serialize;
 
 use crate::{
     LocalState, Reliability, VersionVector,
+    index::SetAside,
     oplog::{FileEntry, LogEntry, Operation, SegmentBody, SegmentEnvelope, Tombstone},
 };
 
@@ -60,6 +61,7 @@ const PINNED: &[(&str, u64)] = &[
     ("Reliability", 14_614_567_821_536_524_767),
     ("Uptime", 10_789_397_639_158_953_223),
     ("protected", 6_536_339_770_227_908_172),
+    ("SetAside", 1_669_310_687_346_242_335),
 ];
 
 #[test]
@@ -140,6 +142,13 @@ fn red_team_what_the_store_writes_to_disk_keeps_its_bytes() {
                 "a/b.txt".to_owned(),
                 (1_700_100_000_u64, entry()),
             )])),
+        ),
+        (
+            "SetAside",
+            folded(&vec![SetAside {
+                copy: "a/b.conflict-020202020202-7.txt".to_owned(),
+                entry: entry(),
+            }]),
         ),
     ];
     itsanas_testkit::check_pinned(&found, PINNED);

@@ -38,6 +38,7 @@
 pub mod conflict;
 pub mod engine;
 pub mod error;
+mod history;
 #[cfg(feature = "simulation")]
 pub mod sim;
 pub mod source;

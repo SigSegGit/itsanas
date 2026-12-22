@@ -1,0 +1,18 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-cli",
+    "--lib",
+    "--",
+    "red_team_an_account_that_aged"
+  ],
+  "defences": {
+    "a log is read past its 256th segment": {
+      "file": "crates/itsanas-store/src/catalogue/walk.rs",
+      "live": "    let mut opens = true;\n    vault.each_segment(store.owner(), device, |envelope| {\n",
+      "dead": "    let mut opens = true;\n    let mut read = 0;\n    vault.each_segment(store.owner(), device, |envelope| {\n        read += 1;\n        if read > 256 {\n            return false;\n        }\n"
+    }
+  }
+}

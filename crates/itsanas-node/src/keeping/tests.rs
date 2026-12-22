@@ -698,3 +698,105 @@ fn a_machine_with_room_takes_the_ordinary_path() {
         "a machine with room did not take the whole account"
     );
 }
+
+/// A file this machine wrote and let go of under its limit comes back once
+/// the limit is lifted, and one freed by hand does not. A pull applies the
+/// other machines' logs, never this one's own, so the file stayed away for
+/// good on a machine told to have everything. Found by the ageing test.
+/// Sabotage: leave [`itsanas_store::catalogue::lacks_what_no_pull_brings`] out of a round.
+#[test]
+fn red_team_a_limit_lifted_brings_back_what_this_machine_wrote_and_let_go_of() {
+    let master = MasterSecret::from_bytes([0x97; 32]);
+    let big = machine(&master, 104);
+    let small = machine(&master, 105);
+    for path in ["mine.bin", "freed.bin"] {
+        let content = path.repeat(1_000);
+        small.store.write_file(path, content.as_bytes()).unwrap();
+    }
+    small.store.flush_segment().expect("flush");
+    sync(&small, &big, &Keeping::default());
+    note_a_second_holder(&small);
+    itsanas_store::freed::add(small.store.root(), "freed.bin").expect("free");
+    let nothing = Keeping {
+        budget: Some(1),
+        ..tight()
+    };
+    sync(&small, &big, &nothing);
+    assert_eq!(small.store.list().unwrap(), Vec::<String>::new());
+
+    let report = sync(&small, &big, &Keeping::default());
+    assert_eq!(
+        small.store.list().unwrap(),
+        ["mine.bin"],
+        "without a limit this machine still lacks its own file: {report:?}"
+    );
+}
+
+/// A file another machine wrote, edited here and let go of, comes back as the
+/// edit left it. It came back as the other machine's log has it, before the
+/// edit, and what was saved over that replaced the edit everywhere. Found by
+/// the ageing test. Sabotage: read none of this device's own log in a pull.
+#[test]
+fn red_team_a_file_edited_here_and_let_go_of_comes_back_as_edited() {
+    let master = MasterSecret::from_bytes([0x98; 32]);
+    let big = machine(&master, 106);
+    let small = machine(&master, 107);
+    big.store.write_file("notes.txt", b"theirs").expect("write");
+    big.store.flush_segment().expect("flush");
+    sync(&small, &big, &Keeping::default());
+    small.store.write_file("notes.txt", b"mine").expect("edit");
+    small.store.flush_segment().expect("flush");
+    sync(&small, &big, &Keeping::default());
+    note_a_second_holder(&small);
+    let nothing = Keeping {
+        budget: Some(1),
+        ..tight()
+    };
+    sync(&small, &big, &nothing);
+    assert_eq!(small.store.list().unwrap(), Vec::<String>::new());
+
+    push_to(&small, &big);
+    drain(&small, &Keeping::default());
+    let now = small.store.read_file("notes.txt").expect("read");
+    assert_ne!(now, Some(b"theirs".to_vec()), "the edit is undone");
+    sync(&small, &big, &Keeping::default());
+    let now = small.store.read_file("notes.txt").expect("read");
+    assert_eq!(now, Some(b"mine".to_vec()));
+}
+
+/// The copy a conflict left is a file of the account: a machine that holds
+/// neither version lists both, and one with no limit has the copy back though
+/// the file itself was freed by hand. No log names the copy, so it was in no
+/// such listing; and asked for alone it came in under the file's own name, for
+/// the next edit to replace the other version. Whichever side wrote it. Found
+/// by the ageing test. Sabotages: name no copy in a listing; bring a version
+/// that lost its path in at that path.
+#[test]
+fn red_team_the_copy_a_conflict_left_is_listed_and_comes_back_on_its_own() {
+    let master = MasterSecret::from_bytes([0x99; 32]);
+    for (theirs, ours) in [(108, 109), (109, 108)] {
+        let big = machine(&master, theirs);
+        let small = machine(&master, ours);
+        for (machine, content) in [(&big, b"theirs"), (&small, b"ours  ")] {
+            machine.store.write_file("notes.txt", content).unwrap();
+            machine.store.flush_segment().expect("flush");
+        }
+        sync(&small, &big, &Keeping::default());
+        let both = small.store.list().unwrap();
+        assert_eq!(both.len(), 2, "{both:?}");
+        note_a_second_holder(&small);
+        itsanas_store::freed::add(small.store.root(), "notes.txt").expect("free");
+        let nothing = Keeping {
+            budget: Some(1),
+            ..tight()
+        };
+        sync(&small, &big, &nothing);
+        assert_eq!(small.store.list().unwrap(), Vec::<String>::new());
+
+        let listed = itsanas_store::catalogue(&small.store, &small.vault).unwrap();
+        let listed: Vec<String> = listed.files.into_iter().map(|file| file.path).collect();
+        assert_eq!(listed, both, "a version is in no listing");
+        sync(&small, &big, &Keeping::default());
+        assert_eq!(small.store.list().unwrap(), both[..1], "{both:?}");
+    }
+}

@@ -65,6 +65,8 @@
 //! flag, so `--metered` is asked for. Guessing it from the interface type is
 //! how a sync tool ends up costing somebody fifty euros, and is refused.
 
+#[cfg(test)]
+mod ageing;
 mod app_peers;
 mod dialling;
 mod disk_work;

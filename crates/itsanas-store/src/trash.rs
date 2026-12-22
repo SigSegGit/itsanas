@@ -23,10 +23,10 @@
 //! passphrase cannot make: [`due`] leaves
 //! out the lines without one. Up to 0.1.30 no line had a proof; [`prove_all`] gives them one.
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use crate::{Store, error::StoreError, vault::Vault};
+use crate::{Known, Store, error::StoreError, vault::Vault};
 
 /// One line per trashed file, `due_unix<TAB>path<TAB>proof`; without the last
 /// field when it was written before the proofs.
@@ -296,16 +296,16 @@ pub fn delete_many(
     paths: &[String],
     now: u64,
 ) -> crate::Result<Vec<Deleted>> {
-    let known: HashSet<String> = crate::catalogue(store, vault)?
+    let known: BTreeMap<String, Known> = crate::catalogue(store, vault)?
         .files
         .into_iter()
-        .map(|file| file.path)
+        .map(|file| (file.path.clone(), file))
         .collect();
-    let is_known = |path: &str| known.contains(path) && !crate::deletion::is_reserved(path);
-    let chosen: BTreeSet<&str> = paths
+    let is_known = |path: &str| known.contains_key(path) && !crate::deletion::is_reserved(path);
+    let chosen: BTreeMap<&str, &Known> = paths
         .iter()
-        .map(String::as_str)
         .filter(|path| is_known(path))
+        .map(|path| (path.as_str(), &known[path]))
         .collect();
     let became = if chosen.is_empty() {
         Deleted::Unknown
@@ -329,7 +329,7 @@ pub fn delete_many(
 fn delete_chosen(
     store: &Store,
     vault: &Vault,
-    chosen: &BTreeSet<&str>,
+    chosen: &BTreeMap<&str, &Known>,
     now: u64,
 ) -> crate::Result<Deleted> {
     let rules = crate::deletion::rules_here(store, vault)?;
@@ -339,27 +339,29 @@ fn delete_chosen(
     // trash was set to before.
     let direct = rules.mode != crate::deletion::Mode::Local
         && (rules.mode == crate::deletion::Mode::Direct || rules.days == 0 || off);
-    let failed = |error| StoreError::io(chosen.first().copied().unwrap_or_default(), error);
+    let failed = |error| StoreError::io(chosen.keys().next().copied().unwrap_or_default(), error);
     if direct && rules.ask_auth && !off {
-        put_many(store, chosen.iter().copied(), now, MAX_DAYS).map_err(failed)?;
+        put_many(store, chosen.keys().copied(), now, MAX_DAYS).map_err(failed)?;
         return Ok(Deleted::Waiting);
     }
     if direct {
-        crate::remove_known_many(store, vault, chosen.iter().copied())?;
+        crate::remove_known_many(store, vault, chosen.keys().copied())?;
         store.flush_segment()?;
         return Ok(Deleted::Everywhere);
     }
     if rules.mode == crate::deletion::Mode::Local {
-        crate::freed::add_many(store.root(), chosen.iter().copied()).map_err(failed)?;
+        crate::freed::add_many(store.root(), chosen.keys().copied()).map_err(failed)?;
         // The ledger keeps its entry: that is how the synced folder's next pass
         // knows the plain copy is still to be removed.
-        for path in chosen {
+        for path in chosen.keys() {
             store.release(path, now)?;
         }
         return Ok(Deleted::HereOnly);
     }
-    for path in chosen {
-        crate::deletion::trash_shared(store, path, now, rules.days)?;
+    // As listed, its content here or not: the version deleted goes with it, or
+    // an edit another machine made meanwhile would be deleted with the file.
+    for known in chosen.values() {
+        crate::deletion::trash_shared_known(store, known, now, rules.days)?;
     }
     store.flush_segment()?;
     Ok(Deleted::Trashed)

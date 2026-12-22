@@ -122,8 +122,8 @@ impl Store {
         // there is one, otherwise the tombstone left by a delete, otherwise
         // nothing. Skipping the tombstone would make re-creating a deleted file
         // look concurrent with the delete rather than after it.
+        let base = self.base_of_next(path)?;
         let sequence = self.index.next_sequence()?;
-        let base = self.version_at(path)?;
         let now = now_unix();
 
         let entry = FileEntry {
@@ -173,11 +173,10 @@ impl Store {
     pub fn republish(&self, path: &str, kept: &FileEntry) -> Result<FileEntry> {
         logical_path::validate(path)?;
         let _guard = self.turn()?;
+        let base = self.base_of_next(path)?;
         let sequence = self.index.next_sequence()?;
         let entry = FileEntry {
-            version: self
-                .version_at(path)?
-                .advanced(self.device.device_id(), sequence),
+            version: base.advanced(self.device.device_id(), sequence),
             author: self.device.device_id(),
             modified_unix: now_unix(),
             ..kept.clone()
@@ -203,11 +202,10 @@ impl Store {
             return Ok(false);
         }
 
+        let base = self.base_of_next(path)?;
         let sequence = self.index.next_sequence()?;
         let tombstone = Tombstone {
-            version: self
-                .version_at(path)?
-                .advanced(self.device.device_id(), sequence),
+            version: base.advanced(self.device.device_id(), sequence),
             removed_unix: now_unix(),
             author: self.device.device_id(),
         };
@@ -236,8 +234,8 @@ impl Store {
 
         let _guard = self.turn()?;
 
+        let mut base = self.base_of_next(path)?;
         let sequence = self.index.next_sequence()?;
-        let mut base = self.version_at(path)?;
         base.merge(seen);
         let tombstone = Tombstone {
             version: base.advanced(self.device.device_id(), sequence),
@@ -279,8 +277,8 @@ impl Store {
     ) -> Result<FileEntry> {
         logical_path::validate(path)?;
         let _guard = self.turn()?;
+        let mut base = self.base_of_next(path)?;
         let sequence = self.index.next_sequence()?;
-        let mut base = self.version_at(path)?;
         if let Some(seen) = seen {
             base.merge(seen);
         }
@@ -329,8 +327,8 @@ impl Store {
     ) -> Result<FileEntry> {
         logical_path::validate(path)?;
         let _guard = self.turn()?;
+        let mut base = self.base_of_next(path)?;
         let sequence = self.index.next_sequence()?;
-        let mut base = self.version_at(path)?;
         base.merge(seen);
         let entry = FileEntry {
             version: base.advanced(self.device.device_id(), sequence),
@@ -484,7 +482,12 @@ impl Store {
     }
 
     /// Put `operation` in this device's log, for the next flush to seal.
-    fn announce(&self, sequence: u64, recorded_unix: u64, operation: Operation) -> Result<()> {
+    pub(super) fn announce(
+        &self,
+        sequence: u64,
+        recorded_unix: u64,
+        operation: Operation,
+    ) -> Result<()> {
         self.index.push_pending(&LogEntry {
             sequence,
             recorded_unix,

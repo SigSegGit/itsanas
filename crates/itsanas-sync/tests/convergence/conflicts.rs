@@ -212,3 +212,143 @@ fn red_team_our_version_is_on_disk_at_every_moment_of_a_conflict() {
     });
     assert_eq!(lost, [].into());
 }
+
+/// A conflict everybody saw is over: the next edit or delete of the file comes
+/// after both versions, on every machine, and the copy stays. Before, it came
+/// after the winning one alone: the losing version took the name back, over
+/// the newest edit, or over a delete. Whoever acts, as which of two versions
+/// is newer in the tie-break depends on the devices. The laptop that slept
+/// through it all has the same files, the copy too. Sabotages: write over the
+/// version kept at the name alone; do not put the copy in the log.
+#[test]
+fn red_team_a_conflict_everybody_saw_does_not_come_back_with_the_next_edit() {
+    for (actor, deletes) in [(PI, false), (VM, false), (PI, true), (VM, true)] {
+        let mut swarm = swarm();
+        swarm.device(LAPTOP).write("notes.txt", b"first").unwrap();
+        swarm.settle_and_check().unwrap();
+
+        swarm.set_online(LAPTOP, false);
+        swarm.set_online(VM, false);
+        swarm.device(PI).write("notes.txt", b"from the pi").unwrap();
+        swarm.set_online(PI, false);
+        swarm.set_online(VM, true);
+        swarm.device(VM).write("notes.txt", b"from the vm").unwrap();
+        swarm.set_online(PI, true);
+        swarm.settle().unwrap();
+        let both = swarm.device(PI).list().unwrap();
+        assert_eq!(both.len(), 2, "{both:?}");
+        let copy = both.iter().find(|path| *path != "notes.txt").unwrap();
+        let set_aside = swarm.device(PI).read(copy).unwrap();
+
+        if deletes {
+            assert!(swarm.device(actor).remove("notes.txt").unwrap());
+        } else {
+            swarm.device(actor).write("notes.txt", b"since").unwrap();
+        }
+        swarm.set_online(LAPTOP, true);
+        swarm.settle_and_check().unwrap();
+
+        for machine in [LAPTOP, PI, VM] {
+            let device = swarm.device(machine);
+            let now = device.read("notes.txt").unwrap();
+            let must = (!deletes).then(|| b"since".to_vec());
+            assert_eq!(now, must, "machine {machine}, after {actor}");
+            assert_eq!(device.read(copy).unwrap(), set_aside, "machine {machine}");
+            let files = device.list().unwrap();
+            assert_eq!(files.len(), 1 + usize::from(!deletes), "{files:?}");
+        }
+    }
+}
+
+/// Two edits made one after the other, apart from a third: the first of the two
+/// was seen by the second and is nobody's conflict, whether the two arrive
+/// together, one round after the other, or on a machine that has none of it.
+/// Met last, the first one was set aside next to the third, on the machines
+/// where the third kept the name. Found by the ageing test. Sabotages: apply a
+/// superseded version whatever is in place; keep the copy made of the first
+/// when the second arrives.
+#[test]
+fn red_team_an_edit_followed_by_another_is_not_set_aside_beside_a_third() {
+    for (twice, once) in [(PI, VM), (VM, PI)] {
+        for together in [true, false] {
+            for deletes in [true, false] {
+                let mut swarm = swarm();
+                swarm.set_online(LAPTOP, false);
+                swarm.device(once).write("notes.txt", b"third").unwrap();
+                swarm.set_online(once, together);
+                swarm.device(twice).write("notes.txt", b"first").unwrap();
+                swarm.device(twice).publish().unwrap();
+                if !together {
+                    // The first alone reaches the other machine.
+                    swarm.set_online(twice, false);
+                    swarm.set_online(once, true);
+                    swarm.device(once).sync().unwrap();
+                    swarm.set_online(once, false);
+                    swarm.set_online(twice, true);
+                }
+                if deletes {
+                    swarm.device(twice).remove("notes.txt").unwrap();
+                } else {
+                    swarm.device(twice).write("notes.txt", b"second").unwrap();
+                }
+                swarm.set_online(once, true);
+                swarm.set_online(LAPTOP, true);
+                swarm.settle_and_check().unwrap();
+
+                let laptop = swarm.device(LAPTOP);
+                let mut held: Vec<Vec<u8>> = laptop
+                    .list()
+                    .unwrap()
+                    .iter()
+                    .map(|path| laptop.read(path).unwrap().unwrap())
+                    .collect();
+                held.sort();
+                let mut must = vec![b"third".to_vec()];
+                if !deletes {
+                    must.insert(0, b"second".to_vec());
+                }
+                assert_eq!(held, must, "{twice} twice, together {together}");
+            }
+        }
+    }
+}
+
+/// The version that kept the name is edited by a machine that saw none of the
+/// others: the name goes to whichever wins now, on every machine, those that
+/// had applied the first conflict and the one that meets it all at once. The
+/// machine that had set its own version aside kept it there, as it does not
+/// replay its log. Found by the ageing test. Sabotage: contest nothing once
+/// something is applied.
+#[test]
+fn red_team_the_name_is_contested_again_when_its_version_is_edited() {
+    for (first, apart, editor) in [
+        (LAPTOP, PI, VM),
+        (LAPTOP, VM, PI),
+        (PI, LAPTOP, VM),
+        (PI, VM, LAPTOP),
+        (VM, LAPTOP, PI),
+        (VM, PI, LAPTOP),
+    ] {
+        let mut swarm = swarm();
+        swarm.set_online(apart, false);
+        swarm.device(first).write("notes.txt", b"first").unwrap();
+        swarm.settle().unwrap();
+        swarm.set_online(editor, false);
+        swarm.set_online(apart, true);
+        swarm.device(apart).write("notes.txt", b"apart").unwrap();
+        swarm.settle().unwrap();
+        swarm.device(editor).write("notes.txt", b"edited").unwrap();
+        swarm.set_online(editor, true);
+        swarm.settle_and_check().unwrap();
+
+        let device = swarm.device(first);
+        let mut held: Vec<Vec<u8>> = device
+            .list()
+            .unwrap()
+            .iter()
+            .map(|path| device.read(path).unwrap().unwrap())
+            .collect();
+        held.sort();
+        assert_eq!(held, [b"apart".to_vec(), b"edited".to_vec()]);
+    }
+}
