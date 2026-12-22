@@ -51,9 +51,7 @@ pub use claims::{
 pub use email::{
     NO_EMAIL_HERE, ask_recovery_code, bind_email, confirm_email, email_status, remind_username,
 };
-pub use escrow::{
-    NOTHING_OPENS, fetch_escrow, fetch_escrow_with_code, recovery_container, set_escrow,
-};
+pub use escrow::{NOTHING_OPENS, fetch_container, open_container, recovery_container, set_escrow};
 pub use ipv6::{prefer_global_ipv6, with_global_ipv6};
 pub use lookup::{
     Located, OtherPledges, devices, devices_as, enrolled, enrolled_as, find_member, hosts,
