@@ -202,22 +202,34 @@ static OPENS: AtomicU64 = AtomicU64::new(0);
 #[unsafe(no_mangle)]
 pub extern "C" fn itsanas_close() -> *mut c_char {
     let asked = OPENS.load(Ordering::SeqCst);
-    answer(move || close_unless_reopened(&NODE, &OPENS, asked))
+    answer(move || {
+        close_unless_reopened(&NODE, &OPENS, asked, itsanas_cli::account::ALONE_PATIENCE)
+    })
 }
 
 /// Empty `slot`, unless the account was asked open again since `asked` (what
-/// `opens` counted when the close was asked).
-fn close_unless_reopened(slot: &Mutex<Option<Arc<Node>>>, opens: &AtomicU64, asked: u64) -> Answer {
-    if opens.load(Ordering::SeqCst) != asked {
-        return Ok("{}".to_owned());
-    }
-    stop_page();
-    // A round still running holds the node too: a node opened again at once
-    // would find its store still held.
-    let mut guard =
-        itsanas_cli::account::lock_alone(slot, itsanas_cli::account::ALONE_PATIENCE, || {})?;
-    if opens.load(Ordering::SeqCst) == asked {
-        *guard = None;
+/// `opens` counted when the close was asked). Nobody hears a close that gives
+/// up, so one that finds the node held waits `patience` again until it is not.
+fn close_unless_reopened(
+    slot: &Mutex<Option<Arc<Node>>>,
+    opens: &AtomicU64,
+    asked: u64,
+    patience: Duration,
+) -> Answer {
+    while opens.load(Ordering::SeqCst) == asked {
+        stop_page();
+        // A round still running holds the node too: a node opened again at once
+        // would find its store still held.
+        match itsanas_cli::account::lock_alone(slot, patience, || {}) {
+            Ok(mut guard) => {
+                if opens.load(Ordering::SeqCst) == asked {
+                    *guard = None;
+                }
+                break;
+            }
+            Err(Failure::Usage(why)) if why == itsanas_cli::account::STILL_SYNCING => {}
+            Err(why) => return Err(why),
+        }
     }
     Ok("{}".to_owned())
 }

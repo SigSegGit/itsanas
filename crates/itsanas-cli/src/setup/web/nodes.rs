@@ -301,7 +301,7 @@ mod tests {
         let home = dir.path().join("me");
         drop(Node::create(&home, "a passphrase", "camille").expect("node"));
         let turn = Mutex::new(());
-        let nodes = Lingering(Opened::new(
+        let nodes = Lingering::new(Opened::new(
             home,
             Box::new(|| Box::new(Kept)),
             Box::new(|| Err(crate::error::CliError::Usage("nobody to ask".to_owned()))),
@@ -310,7 +310,7 @@ mod tests {
         std::thread::scope(|scope| {
             let first = scope.spawn(call);
             // Once the first has it open, and before it gives it back.
-            while nodes.0.slot().lock().unwrap().is_none() {
+            while nodes.inner.slot().lock().unwrap().is_none() {
                 std::thread::sleep(Duration::from_millis(5));
             }
             assert_eq!(call(), Ok(()), "the second lost the node to the first");
@@ -318,20 +318,43 @@ mod tests {
         });
     }
 
-    /// A computer's node, found open a while before it is used.
-    struct Lingering(Opened);
+    /// A computer's node at its worst moment: the first call does not go on
+    /// before a second has come, and a call that found the node open goes on
+    /// only once the other gave it back. With a turn neither ever happens.
+    struct Lingering {
+        inner: Opened,
+        came: std::sync::atomic::AtomicUsize,
+    }
+
+    impl Lingering {
+        fn new(inner: Opened) -> Self {
+            Self {
+                inner,
+                came: std::sync::atomic::AtomicUsize::new(0),
+            }
+        }
+    }
 
     impl Nodes for Lingering {
         fn slot(&self) -> &Slot {
-            self.0.slot()
+            self.inner.slot()
         }
         fn open(&self) -> Result<(), Failure> {
-            self.0.open()?;
-            std::thread::sleep(Duration::from_millis(300));
+            let is_open = || self.slot().lock().unwrap().is_some();
+            let found = is_open();
+            self.came.fetch_add(1, Ordering::SeqCst);
+            self.inner.open()?;
+            if found {
+                wait_until(Duration::from_secs(20), || !is_open());
+            } else {
+                wait_until(Duration::from_secs(2), || {
+                    self.came.load(Ordering::SeqCst) > 1
+                });
+            }
             Ok(())
         }
         fn release(&self) {
-            self.0.release();
+            self.inner.release();
         }
     }
 

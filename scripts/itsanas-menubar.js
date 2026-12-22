@@ -455,7 +455,8 @@ function run(argv) {
             .concat(usageLines(usage)).join('\n');
         var now = Math.floor(Date.now() / 1000);
         var said = notice(lastBrief, brief, label, now - lastSaidAt);
-        lastBrief = brief;
+        // No answer is no news: the next one would tell the same alert again.
+        if (brief) { lastBrief = brief; }
         if (said) { shell.displayNotification(said, { withTitle: 'ITSaNAS' }); lastSaidAt = now; }
         actions = [];
         var menu = $.NSMenu.alloc.initWithTitle(label);

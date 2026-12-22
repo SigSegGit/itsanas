@@ -14,7 +14,9 @@
 //! times on top of the sign-in itself (Nicolas, 2026-11-15). A delete for good
 //! or the 24 words still ask, every time ([`opened`] with [`platform_gate`]).
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 
 use itsanas_crypto::{SealContext, SymmetricKey, UserId, open_random, seal_random};
 
@@ -65,6 +67,20 @@ pub(crate) fn is_on(home: &Path) -> bool {
     sealed_file(home).is_file()
 }
 
+/// Whether what deletes for good waits for the person on `home`: its passphrase
+/// is sealed, or was at any time since this process started. A program that can
+/// ask the daemon for a delete by writing a file can remove the seal first, and
+/// a daemon whose store is open would then have obeyed it. A seal the person
+/// took away in Settings counts until the next start.
+pub(crate) fn needs_the_person(home: &Path) -> bool {
+    static SEEN: Mutex<BTreeSet<PathBuf>> = Mutex::new(BTreeSet::new());
+    let mut seen = SEEN.lock().unwrap_or_else(PoisonError::into_inner);
+    if is_on(home) && !seen.contains(home) {
+        seen.insert(home.to_owned());
+    }
+    seen.contains(home)
+}
+
 /// Seal what the service remembers, then forget the file: both never remain.
 pub(crate) fn enable(
     home: &Path,
@@ -76,7 +92,8 @@ pub(crate) fn enable(
         .ok_or("no passphrase is kept on this machine to protect")?;
     let key = SymmetricKey::new(gate()?);
     let sealed = seal_random(&key, &context(), passphrase.as_bytes()).map_err(|e| e.to_string())?;
-    std::fs::write(sealed_file(home), sealed).map_err(|e| e.to_string())?;
+    // On the disk before the only other copy goes, as a power cut finds it.
+    crate::home_files::replace(home, SEALED, sealed).map_err(|e| e.to_string())?;
     // Read back before the only other copy goes.
     if !opened(home, gate).is_ok_and(|back| back.as_str() == passphrase.as_str()) {
         let _ = std::fs::remove_file(sealed_file(home));
@@ -395,6 +412,22 @@ mod tests {
             *self.0.borrow_mut() = None;
             Ok(())
         }
+    }
+
+    /// The seal is written beside its place and synced before the only other
+    /// copy goes: a power cut leaves no empty seal. Sabotage: `fs::write`.
+    #[test]
+    fn red_team_a_seal_replaces_the_one_before_whole() {
+        let dir = tempfile::tempdir().expect("scratch");
+        let other = dir.path().join("other");
+        std::fs::write(sealed_file(dir.path()), "old").expect("seal");
+        std::fs::hard_link(sealed_file(dir.path()), &other).expect("link");
+        enable(dir.path(), &stand(), the_person).expect("seals");
+        assert_eq!(
+            std::fs::read(&other).expect("read"),
+            b"old",
+            "the seal was written over in place"
+        );
     }
 
     fn stand() -> Stand {

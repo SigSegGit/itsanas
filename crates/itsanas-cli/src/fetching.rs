@@ -84,11 +84,11 @@ fn beside_it(
 ) -> std::io::Result<tempfile::NamedTempFile> {
     use std::os::unix::fs::PermissionsExt as _;
     let Some(replaced) = replaced else {
-        return tempfile::Builder::new()
+        return unfinished()
             .permissions(std::fs::Permissions::from_mode(0o666))
             .tempfile_in(dir);
     };
-    let file = tempfile::NamedTempFile::new_in(dir)?;
+    let file = unfinished().tempfile_in(dir)?;
     let mode = replaced.permissions().mode() & 0o777;
     file.as_file()
         .set_permissions(std::fs::Permissions::from_mode(mode))?;
@@ -100,7 +100,15 @@ fn beside_it(
     dir: &Path,
     _replaced: Option<&std::fs::Metadata>,
 ) -> std::io::Result<tempfile::NamedTempFile> {
-    tempfile::NamedTempFile::new_in(dir)
+    unfinished().tempfile_in(dir)
+}
+
+/// A name the synced folder passes over: a `get` into it that is killed leaves
+/// half a file there, which went to every machine.
+fn unfinished() -> tempfile::Builder<'static, 'static> {
+    let mut builder = tempfile::Builder::new();
+    builder.prefix(".itsanas-get-").suffix(".part");
+    builder
 }
 
 /// Fetch exactly the chunks of `path`, from the first machine that has them:
@@ -151,6 +159,22 @@ fn fetch(node: &Node, path: &str, nobody: &str) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What a `get` cut short leaves in the synced folder is never sent.
+    /// Sabotage: the name `tempfile` gives by default.
+    #[test]
+    fn red_team_a_half_written_get_is_not_synced() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let there = std::fs::metadata(dir.path()).expect("meta");
+        for replaced in [None, Some(&there)] {
+            let file = beside_it(dir.path(), replaced).expect("temporary");
+            let name = file.path().file_name().expect("name").to_string_lossy();
+            assert!(
+                itsanas_folder::scan::is_ignored(&name),
+                "{name} would be synced"
+            );
+        }
+    }
 
     /// A file written out takes the place of the old one whole: what was open
     /// or linked elsewhere keeps the old bytes, so a write cut short (a full

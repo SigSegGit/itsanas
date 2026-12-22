@@ -96,7 +96,7 @@ impl Ask {
                 .form
                 .iter()
                 .any(|(key, value)| key == "action" && value == "everywhere"));
-        deletes && crate::setup::unlock::is_on(home)
+        deletes && crate::setup::unlock::needs_the_person(home)
     }
 
     /// Whether this may change what the loop looks at. The looks an open page

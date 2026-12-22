@@ -52,6 +52,10 @@ pub const JOB_INPUT: &str = "job-input";
 /// files that fitted and said done.
 const MAX_JOB_BYTES: u64 = 256 * 1024;
 
+/// The longest name the daemon up to 0.1.30 reads whole: it cut a job at
+/// 8,192 bytes, and the lines before the name take a path of the home.
+pub(crate) const OLD_NAME_BYTES: usize = 6_000;
+
 /// The most characters of what a job says that travel back, each at most four
 /// bytes, so the result stays under [`MAX_JOB_BYTES`].
 const MAX_SAID: usize = 60_000;
@@ -172,7 +176,7 @@ pub(crate) fn needs_the_person(home: &Path, kind: Kind, name: Option<&str>) -> b
         Kind::Trash => crate::deleting::words_need_the_person(name.unwrap_or_default()),
         _ => false,
     };
-    asks && crate::setup::unlock::is_on(home)
+    asks && crate::setup::unlock::needs_the_person(home)
 }
 
 /// How far a job went.

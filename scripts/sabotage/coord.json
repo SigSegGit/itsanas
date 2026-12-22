@@ -7,24 +7,24 @@
   ],
   "defences": {
     "hosts: not a withdrawn device": {
-      "file": "crates/itsanas-coord/src/service/peers.rs",
-      "live": "if claim.claim.revoked\n                || claim.claim.pledged_bytes == 0",
-      "dead": "if claim.claim.pledged_bytes == 0"
+      "file": "crates/itsanas-coord/src/service.rs",
+      "live": "let offers = !claim.claim.revoked\n            && claim",
+      "dead": "let offers = claim"
     },
     "hosts: not one offering nothing": {
-      "file": "crates/itsanas-coord/src/service/peers.rs",
-      "live": "                || claim.claim.pledged_bytes == 0\n",
-      "dead": ""
+      "file": "crates/itsanas-coord/src/service.rs",
+      "live": "            && claim.claim.pledged_bytes > 0\n            && now",
+      "dead": "            && now"
     },
     "hosts: not the asker's own": {
       "file": "crates/itsanas-coord/src/service/peers.rs",
-      "live": "                || claim.claim.owner == mine.claim.owner\n",
-      "dead": ""
+      "live": "                .filter(|claim| claim.claim.owner != mine.claim.owner)\n",
+      "dead": "                .filter(|_| mine.claim.owner == mine.claim.owner)\n"
     },
     "hosts: not one silent": {
-      "file": "crates/itsanas-coord/src/service/peers.rs",
-      "live": "                || now.saturating_sub(seen) > PRESENCE_TTL\n                || self.directory.is_suspended(claim.claim.owner)?\n            {\n                continue;\n            }\n            out.push",
-      "dead": "                || self.directory.is_suspended(claim.claim.owner)?\n            {\n                continue;\n            }\n            out.push"
+      "file": "crates/itsanas-coord/src/service.rs",
+      "live": "            && now.saturating_sub(heard) <= PRESENCE_TTL\n            && !self.directory.is_suspended(claim.claim.owner)?;",
+      "dead": "            && now >= heard\n            && !self.directory.is_suspended(claim.claim.owner)?;"
     },
     "hosts: not a suspended account": {
       "file": "crates/itsanas-coord/src/service.rs",

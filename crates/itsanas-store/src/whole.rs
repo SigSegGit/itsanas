@@ -54,9 +54,21 @@ fn write(dir: &Path, name: &str, bytes: &[u8], synced: bool) -> Result<()> {
     // The rename itself is in the directory, which Unix syncs apart.
     #[cfg(unix)]
     if synced {
-        std::fs::File::open(dir)?.sync_all()?;
+        settled(std::fs::File::open(dir).and_then(|dir| dir.sync_all()))?;
     }
     Ok(())
+}
+
+/// What a sync of the directory after the rename came to. Some network and
+/// FUSE filesystems have no such sync: the new file is in place, and saying it
+/// failed would make its writer act on the old one.
+#[cfg(any(unix, test))]
+fn settled(synced: Result<()>) -> Result<()> {
+    use std::io::ErrorKind::{InvalidInput, Unsupported};
+    match synced {
+        Err(error) if matches!(error.kind(), Unsupported | InvalidInput) => Ok(()),
+        synced => synced,
+    }
 }
 
 /// Remove what a write cut short left in `dir`: files named as [`replace`]
@@ -85,6 +97,17 @@ pub fn sweep(dir: &Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Sabotage: hand back whatever the sync answered.
+    #[test]
+    fn a_directory_that_cannot_be_synced_is_no_failed_write() {
+        use std::io::{Error, ErrorKind};
+        for kind in [ErrorKind::Unsupported, ErrorKind::InvalidInput] {
+            assert!(settled(Err(Error::from(kind))).is_ok(), "{kind}");
+        }
+        assert!(settled(Err(Error::from(ErrorKind::StorageFull))).is_err());
+        assert!(settled(Ok(())).is_ok());
+    }
 
     #[test]
     fn a_sweep_takes_what_another_process_left_and_nothing_else() {

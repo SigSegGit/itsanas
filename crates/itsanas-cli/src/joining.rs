@@ -313,19 +313,23 @@ fn open_with_tries(
 
 /// Fetch the account's recovery container from `address`, open it with
 /// `secret` and write this machine's node from it: `login --from` without
-/// its messages, so `setup` runs the same restore.
+/// its messages, so `setup` runs the same restore. `another` asks for a
+/// passphrase again, at the same container ([`open_with_tries`]). With the
+/// node, the passphrase that opened it.
 pub(crate) fn recover_from_coordinator(
     home: &Path,
     username: &str,
     address: &str,
     device: Option<&str>,
-    secret: &str,
+    secret: zeroize::Zeroizing<String>,
     code: &str,
-) -> Result<Node> {
+    another: impl FnMut() -> Result<zeroize::Zeroizing<String>>,
+) -> Result<(Node, zeroize::Zeroizing<String>)> {
     let expect = device.map(coordinator::parse_device).transpose()?;
     let blob = coordinator::fetch_container(address, expect, username, code)?;
-    let secrets = coordinator::open_container(&blob, secret)?;
-    write_recovered(home, username, address, device, secret, &secrets)
+    let (secret, secrets) = open_with_tries(&blob, secret, PASSPHRASE_TRIES, another)?;
+    let node = write_recovered(home, username, address, device, &secret, &secrets)?;
+    Ok((node, secret))
 }
 
 /// Write this machine's node from the `secrets` a coordinator's container held.
