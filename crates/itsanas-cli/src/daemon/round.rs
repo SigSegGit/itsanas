@@ -17,7 +17,10 @@ use itsanas_policy::Scope as PolicyScope;
 use super::{
     app_peers::{app_peers_known, ask_app_mode, dial_app_peers, note_app_peer, preferred_hosts},
     dialling::{Outcome, counts_as_contact, dial, dial_configured, dial_introduced, dial_listed},
-    pledge::{check_standing, hold_the_pledge, local, owners, report_keeping, take_on_hosting},
+    pledge::{
+        check_standing, hold_the_pledge, local, owners, refresh_rooms, report_keeping,
+        take_on_hosting,
+    },
     reachability::publish,
     reconciling::reconcile_once,
     shutdown::{halted, stops_for_vault},
@@ -148,6 +151,8 @@ pub(super) fn one_round(
     if !shutdown.load(Ordering::Relaxed) {
         check_standing(node);
     }
+
+    refresh_rooms(node);
 
     // Placement for the whole round, after the coordinator so its claims are
     // the freshest this round will have, before the first dial so every push
@@ -555,6 +560,9 @@ pub(crate) fn present_claim(node: &Node, peer: &str, client: &mut PeerClient) {
             // which is the only way a machine behind a router learns one it
             // dials and that never dials it.
             siblings.push(theirs.clone());
+            if let Err(error) = node.ask_room(client, &theirs, itsanas_discover::now_unix()) {
+                println!("{peer}: could not ask what room it gives ({error})");
+            }
             if let Err(why) = owners(node).take(client.peer_device(), &theirs, &node.vault) {
                 println!("{peer}: its own claim does not check out ({why}); not hosting for it");
             }

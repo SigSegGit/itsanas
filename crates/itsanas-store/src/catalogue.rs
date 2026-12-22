@@ -169,14 +169,27 @@ pub fn reserved(store: &Store, vault: &Vault) -> Result<Vec<String>> {
 /// Make `word` the account's only choice under `prefix`: an empty file whose
 /// path says it, and none of the others.
 pub(crate) fn choose(store: &Store, vault: &Vault, prefix: &str, word: &str) -> Result<()> {
+    clear(store, vault, prefix)?;
+    store.write_file(&format!("{prefix}{word}"), b"")?;
+    store.flush_segment()?;
+    Ok(())
+}
+
+/// Leave the account no choice under `prefix`.
+pub(crate) fn unchoose(store: &Store, vault: &Vault, prefix: &str) -> Result<()> {
+    clear(store, vault, prefix)?;
+    store.flush_segment()?;
+    Ok(())
+}
+
+/// Remove the account's files under `prefix`, sealing nothing.
+fn clear(store: &Store, vault: &Vault, prefix: &str) -> Result<()> {
     for path in reserved(store, vault)?
         .iter()
         .filter(|path| path.starts_with(prefix))
     {
         remove_known(store, vault, path)?;
     }
-    store.write_file(&format!("{prefix}{word}"), b"")?;
-    store.flush_segment()?;
     Ok(())
 }
 

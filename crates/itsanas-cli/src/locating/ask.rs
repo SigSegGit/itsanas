@@ -54,7 +54,7 @@ pub(crate) fn answer_asked(node: &Node) -> bool {
 
 /// Ask a running daemon for a round now, as `itsanas sync-now` does; with
 /// none running, the ask leaves at the next start.
-pub(super) fn round_now(node: &Node) {
+pub(crate) fn round_now(node: &Node) {
     if let Ok(mut control) = crate::control::Control::read(&node.home) {
         control.sync_asked = Some(itsanas_discover::now_unix());
         let _ = control.write(&node.home);

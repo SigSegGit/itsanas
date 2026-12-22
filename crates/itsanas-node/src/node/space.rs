@@ -213,7 +213,7 @@ impl Node {
                 .map_or(0, |d| d.as_secs()),
         );
         let account_pledged = Self::account_pledge(&self.home, &self.config);
-        let allowed = Self::allowed_for(&self.config, account_pledged);
+        let allowed = Self::account_allowed(&self.home, &self.config);
         let own_used = elsewhere.saturating_add(local);
         self.note_room(allowed.saturating_sub(own_used));
         // Home only, never the shared directory `publish` writes: what this

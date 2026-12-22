@@ -178,7 +178,7 @@ mod tests {
         assert!(usage.own_used >= 4000, "{usage:?}");
         assert_eq!(
             usage.own_allowed,
-            Node::allowed_for(&node.config, Node::account_pledge(&node.home, &node.config))
+            Node::account_allowed(&node.home, &node.config)
         );
         assert!(usage.own_allowed > 0);
     }

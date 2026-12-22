@@ -25,6 +25,7 @@ pub fn space_of(node: &Node, disk: itsanas_node::pledges::DiskSpace) -> Answer {
         .fold(0, |sum, file| sum.saturating_add(file.size));
     let pledged = others.saturating_add(node.config.pledge_bytes);
     let split = node.config.split;
+    let given = itsanas_node::rooms::earned(&node.home, itsanas_discover::now_unix());
     let usable = pledges::phone_usable(total, free, local);
     let suggested = pledges::suggest(&node.config, total, free, local, others, largest);
 
@@ -39,7 +40,7 @@ pub fn space_of(node: &Node, disk: itsanas_node::pledges::DiskSpace) -> Answer {
         "largestOtherPledgeBytes": largest,
         "accountBytes": account,
         "earnedBytes": split.room_earned(pledged),
-        "allowedBytes": Node::allowed_for(&node.config, pledged),
+        "allowedBytes": Node::allowed_for(&node.config, pledged).saturating_add(given),
         // What leaves the phone its headroom, and what the disk can promise at
         // all. Sliders end here; `setLimits` is what refuses.
         "maxPledgeBytes": usable.min(free.saturating_add(held)),

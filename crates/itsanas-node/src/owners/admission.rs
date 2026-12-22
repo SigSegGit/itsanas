@@ -6,7 +6,7 @@ use std::time::Instant;
 
 use itsanas_coord::accounting::Split;
 use itsanas_crypto::{DeviceId, UserId};
-use itsanas_net::DAILY_SHARE;
+use itsanas_net::{DAILY_SHARE, Room};
 use itsanas_store::{Store, Vault};
 
 use super::{
@@ -50,11 +50,17 @@ impl ClaimBook {
         }
 
         let standing = standing(&book, owner, store)?;
-        let earned_by_proof = Split::DEFAULT.room_earned(standing.proved);
+        let given = self.given(owner, now_unix());
+        // Given room is no credit: it is added to what proof earns.
+        let earned_by_proof = Split::DEFAULT
+            .room_earned(standing.proved)
+            .saturating_add(given);
         let allowance = if standing.contradicted {
             earned_by_proof
         } else {
-            Split::DEFAULT.room_earned(standing.pledged)
+            Split::DEFAULT
+                .room_earned(standing.pledged)
+                .saturating_add(given)
         };
         let mine = vault.held_bytes_for(owner).map_err(|_| storage_failing())?;
         let after = mine.saturating_add(incoming);
@@ -96,7 +102,7 @@ impl ClaimBook {
                 .counted
                 .is_some_and(|at| at.elapsed() < RECOUNT_ON_REFUSAL);
             if stale || (over && !recent) {
-                lent.total = lent_on_promise(&book, store, vault)?;
+                lent.total = self.lent_on_promise(&book, store, vault)?;
                 lent.counted = Some(Instant::now());
             }
             if lent.total.saturating_add(on_promise) > share {
@@ -178,6 +184,53 @@ impl ClaimBook {
         let today = sent.1.entry(owner).or_insert(0);
         *today = today.saturating_add(incoming);
     }
+
+    /// Give each account of `rooms` its room here, and nobody else any (the
+    /// daemon says it at every round).
+    pub fn give(&self, rooms: BTreeMap<UserId, Room>) {
+        *self
+            .rooms
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = rooms;
+    }
+
+    /// The room `owner` is given here, whatever is left of its time.
+    pub(super) fn room_of(&self, owner: UserId) -> Room {
+        self.rooms
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(&owner)
+            .copied()
+            .unwrap_or_default()
+    }
+
+    fn given(&self, owner: UserId, now: u64) -> u64 {
+        self.room_of(owner).at(now)
+    }
+
+    /// What this host holds, for every account in the book, beyond what its
+    /// proof earns and what it was given: the credit outstanding on promises alone.
+    fn lent_on_promise(
+        &self,
+        book: &BTreeMap<DeviceId, Held>,
+        store: &Store,
+        vault: &Vault,
+    ) -> Result<u64, String> {
+        let mut owners: Vec<UserId> = book.values().map(|held| held.owner).collect();
+        owners.sort_unstable();
+        owners.dedup();
+        let now = now_unix();
+        let mut total = 0u64;
+        for owner in owners.into_iter().filter(|owner| *owner != store.owner()) {
+            let proved = standing(book, owner, store)?.proved;
+            let earned = Split::DEFAULT
+                .room_earned(proved)
+                .saturating_add(self.given(owner, now));
+            let held = vault.held_bytes_for(owner).map_err(|_| storage_failing())?;
+            total = total.saturating_add(held.saturating_sub(earned));
+        }
+        Ok(total)
+    }
 }
 
 /// A UTC day, in seconds.
@@ -255,25 +308,6 @@ fn now_unix() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| since.as_secs())
-}
-
-/// What this host holds, for every account in the book, beyond what its
-/// proof earns: the credit outstanding on promises alone.
-fn lent_on_promise(
-    book: &BTreeMap<DeviceId, Held>,
-    store: &Store,
-    vault: &Vault,
-) -> Result<u64, String> {
-    let mut owners: Vec<UserId> = book.values().map(|held| held.owner).collect();
-    owners.sort_unstable();
-    owners.dedup();
-    let mut total = 0u64;
-    for owner in owners.into_iter().filter(|owner| *owner != store.owner()) {
-        let proved = standing(book, owner, store)?.proved;
-        let held = vault.held_bytes_for(owner).map_err(|_| storage_failing())?;
-        total = total.saturating_add(held.saturating_sub(Split::DEFAULT.room_earned(proved)));
-    }
-    Ok(total)
 }
 
 #[cfg(test)]

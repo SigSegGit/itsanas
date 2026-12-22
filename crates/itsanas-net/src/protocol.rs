@@ -32,7 +32,7 @@ mod messages;
 pub use messages::{Head, Request, Response, bounded_rows};
 
 /// Protocol version, negotiated in the opening exchange.
-pub const PROTOCOL_VERSION: u16 = 14;
+pub const PROTOCOL_VERSION: u16 = 15;
 
 /// The oldest version this node will still talk to.
 ///
@@ -161,6 +161,12 @@ pub const PROTOCOL_WITH_APP_MODE: u16 = 13;
 /// A peer at 13 is not asked: it learns no position and gives none.
 pub const PROTOCOL_WITH_PLACES: u16 = 14;
 
+/// The first version in which a host says what room its account gives the
+/// caller's ([`Request::RoomGiven`]).
+///
+/// A peer at 14 is not asked: it gives none.
+pub const PROTOCOL_WITH_ROOM: u16 = 15;
+
 /// Largest encoded claim a host reads. A `SignedClaim` is two ids, three
 /// integers, a flag and a signature: under 200 bytes.
 pub const MAX_CLAIM_BYTES: usize = 512;
@@ -273,7 +279,8 @@ mod tests {
         // The client gates `MayEvict` on this number; a version bump that
         // forgot it would send the verb to a peer that closes the connection
         // on it. Sabotage: leave `PROTOCOL_VERSION` at 11.
-        assert_eq!(PROTOCOL_WITH_PLACES, PROTOCOL_VERSION);
+        assert_eq!(PROTOCOL_WITH_ROOM, PROTOCOL_VERSION);
+        const { assert!(PROTOCOL_WITH_ROOM > PROTOCOL_WITH_PLACES) };
         const { assert!(PROTOCOL_WITH_PLACES > PROTOCOL_WITH_APP_MODE) };
         const { assert!(PROTOCOL_WITH_APP_MODE > PROTOCOL_WITH_SUMMARY_ROOT) };
         const { assert!(PROTOCOL_WITH_SUMMARY_ROOT > PROTOCOL_WITH_ROSTER) };

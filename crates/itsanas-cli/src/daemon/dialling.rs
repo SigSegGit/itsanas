@@ -73,7 +73,8 @@ pub(super) fn dial_introduced(
 /// the same caller is told the same few.
 pub(super) const INTRODUCED_FOR: Duration = Duration::from_secs(3600);
 
-/// The hosts the coordinator names, asked at most once per [`INTRODUCED_FOR`]. A
+/// The machines of the accounts room is taken from, then the hosts the
+/// coordinator names, asked at most once per [`INTRODUCED_FOR`]. A
 /// coordinator that cannot be reached leaves the last list in use.
 pub(super) fn introduced(node: &Node) -> Vec<(DeviceId, String)> {
     if node.config.coordinator.is_none() {
@@ -87,10 +88,21 @@ pub(super) fn introduced(node: &Node) -> Vec<(DeviceId, String)> {
         .as_ref()
         .is_none_or(|(asked, _)| asked.elapsed() >= INTRODUCED_FOR);
     if due {
-        let list = coordinator::hosts(node).unwrap_or_else(|error| {
+        let from = local(node)
+            .room_from
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        let mut list = crate::rooms::machines(node, &from);
+        let named = coordinator::hosts(node).unwrap_or_else(|error| {
             println!("coordinator: could not ask for hosts ({error})");
             kept.take().map(|(_, list)| list).unwrap_or_default()
         });
+        for host in named {
+            if !list.contains(&host) {
+                list.push(host);
+            }
+        }
         *kept = Some((Instant::now(), list));
     }
     kept.as_ref()

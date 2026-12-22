@@ -26,6 +26,7 @@ use super::{
     lock, ok_json,
     places::{name_save, places, places_ask, places_save},
     preferences::{choose_language, choose_theme, index_html},
+    rooms::{rooms_save, rooms_view},
     settings_actions::{
         autostart_change, autostart_json, copies_save, copies_values, disk_job, files_change,
         host_setting, hosting_save, hosting_values, keep_save, machine_save, peers_change,
@@ -157,6 +158,8 @@ pub(super) fn api(ctx: &Arc<Context>, request: &Request) -> Response {
         ("POST", "/api/names") if ctx.mode == Mode::Settings => name_save(ctx, request),
         ("POST", "/api/places/ask") if ctx.mode == Mode::Settings => places_ask(ctx, request),
         ("GET", "/api/holdings") if ctx.mode == Mode::Settings => holdings_view(ctx),
+        ("GET", "/api/rooms") if ctx.mode == Mode::Settings => rooms_view(ctx),
+        ("POST", "/api/rooms") if ctx.mode == Mode::Settings => rooms_save(ctx, request),
         ("GET", "/api/duplicates") if ctx.mode == Mode::Settings => duplicates_view(ctx),
         ("POST", "/api/duplicates") if ctx.mode == Mode::Settings => {
             duplicates_remove(ctx, request)

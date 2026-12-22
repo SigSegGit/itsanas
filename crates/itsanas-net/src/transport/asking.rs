@@ -9,10 +9,12 @@ use crate::{
     protocol::{
         Head, PROTOCOL_WITH_APP_MODE, PROTOCOL_WITH_CHUNK_SUMMARY, PROTOCOL_WITH_CLAIMS,
         PROTOCOL_WITH_DRAINING, PROTOCOL_WITH_DROP_NOTICES, PROTOCOL_WITH_EVICTION,
-        PROTOCOL_WITH_LEAVING, PROTOCOL_WITH_PLACES, PROTOCOL_WITH_PRESENCES,
+        PROTOCOL_WITH_LEAVING, PROTOCOL_WITH_PLACES, PROTOCOL_WITH_PRESENCES, PROTOCOL_WITH_ROOM,
         PROTOCOL_WITH_SUMMARY_ROOT, Request, Response,
     },
 };
+
+use crate::service::Room;
 
 use super::client::{Offer, PeerClient};
 
@@ -212,6 +214,21 @@ impl PeerClient {
             Response::Refused(reason) => Err(NetError::Refused(reason)),
             _ => Err(NetError::UnexpectedResponse {
                 expected: "whether the peer runs in application mode",
+            }),
+        }
+    }
+
+    /// The room this peer's account gives this one there: none from a peer
+    /// too old to be asked (before [`PROTOCOL_WITH_ROOM`]).
+    pub fn room_given(&mut self) -> Result<Room> {
+        if self.spoken < PROTOCOL_WITH_ROOM {
+            return Ok(Room::default());
+        }
+        match self.request(&Request::RoomGiven)? {
+            Response::RoomGiven { bytes, until } => Ok(Room { bytes, until }),
+            Response::Refused(reason) => Err(NetError::Refused(reason)),
+            _ => Err(NetError::UnexpectedResponse {
+                expected: "the room given",
             }),
         }
     }

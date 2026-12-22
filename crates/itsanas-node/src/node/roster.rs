@@ -38,6 +38,8 @@ impl Node {
         let mut siblings = Vec::new();
         // The host's own claim, which names a sibling when the host is one.
         if let Ok(Some(theirs)) = client.present_claim(self.claim_bytes(now)) {
+            // Not answered costs the room counted, never the session.
+            let _ = self.ask_room(client, &theirs, now);
             siblings.push(theirs);
         }
         // The account's withdrawals this machine knows, passed on: a host of

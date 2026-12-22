@@ -68,6 +68,8 @@ impl Ask {
             "holdings" => {
                 return Ok(crate::holdings::holdings(node, now)?.to_json().to_string());
             }
+            "rooms" => return Ok(crate::rooms::to_json(node, now)?.to_string()),
+            "rooms.save" => return self.save_rooms(node, now),
             "duplicates" => {
                 let found = crate::duplicates::duplicates(node)?;
                 return Ok(crate::duplicates::to_json(&found).to_string());
@@ -191,6 +193,34 @@ impl Ask {
             listed["versions"] = json!({ "path": path, "list": versions["versions"] });
         }
         Ok(listed.to_string())
+    }
+
+    /// Give, take or leave room, then both sides as they now stand.
+    fn save_rooms(&self, node: &Node, now: u64) -> Answer {
+        let name = self.need("name")?;
+        let said = match self.need("action")? {
+            "give" => {
+                let bytes = match self.field("bytes") {
+                    Some(bytes) => bytes.parse().ok(),
+                    None => self.gigabytes("gb")?,
+                }
+                .ok_or_else(|| usage("Type a whole number of GB."))?;
+                let days = match self.field("days").map(str::trim) {
+                    None | Some("") => None,
+                    Some(days) => Some(
+                        days.parse()
+                            .map_err(|_| usage("Type a whole number of days."))?,
+                    ),
+                };
+                crate::rooms::give(node, name, bytes, days, now)?
+            }
+            "from" => crate::rooms::take_from(node, name)?,
+            "leave" => crate::rooms::leave(node, name)?,
+            _ => return Err(usage("the action is give, from or leave")),
+        };
+        let mut shown = crate::rooms::to_json(node, now)?;
+        shown["said"] = said.into();
+        Ok(shown.to_string())
     }
 
     fn save_copies(&self, node: &Node, config: &mut Config) -> Answer {

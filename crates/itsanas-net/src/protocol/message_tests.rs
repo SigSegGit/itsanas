@@ -99,6 +99,7 @@ fn one_of_each() -> Vec<Request> {
         Request::Places {
             rows: vec![vec![1, 2], Vec::new()],
         },
+        Request::RoomGiven,
     ]
 }
 
@@ -136,6 +137,7 @@ fn every_variant_is_in_the_round_trip_list(request: &Request) {
         Request::SummaryRoot { .. } => {}
         Request::AppMode => {}
         Request::Places { .. } => {}
+        Request::RoomGiven => {}
     }
 }
 
@@ -216,6 +218,10 @@ fn one_of_each_response() -> Vec<Response> {
         Response::SummaryRoot([3; 32]),
         Response::AppMode { on: true },
         Response::Places(vec![vec![3], Vec::new()]),
+        Response::RoomGiven {
+            bytes: 5,
+            until: 300,
+        },
     ]
 }
 
@@ -227,6 +233,7 @@ const WIRE_BY_VERSION: &[(u16, u64)] = &[
     (12, 4_349_036_195_717_396_686),
     (13, 7_877_340_313_677_921_213),
     (14, 6_498_716_855_919_846_782),
+    (15, 2_109_309_431_493_581_527),
 ];
 
 #[test]
@@ -367,6 +374,7 @@ fn request_number(request: &Request) -> u8 {
         Request::SummaryRoot { .. } => 20,
         Request::AppMode => 21,
         Request::Places { .. } => 22,
+        Request::RoomGiven => 23,
     }
 }
 
@@ -394,6 +402,7 @@ fn response_number(response: &Response) -> u8 {
         Response::SummaryRoot(_) => 18,
         Response::AppMode { .. } => 19,
         Response::Places(_) => 20,
+        Response::RoomGiven { .. } => 21,
     }
 }
 
@@ -446,6 +455,7 @@ fn red_team_every_variant_keeps_its_number_on_the_wire() {
         Response::SummaryRoot([0; 32]),
         Response::AppMode { on: false },
         Response::Places(Vec::new()),
+        Response::RoomGiven { bytes: 0, until: 0 },
     ];
     let numbered: std::collections::BTreeSet<u8> = responses.iter().map(response_number).collect();
     assert_eq!(

@@ -604,6 +604,31 @@
       </section>
       </details>
 
+      <details class="group" id="st-g-rooms">
+        <summary><span class="group-title">Room between accounts</span> <span class="group-help">Keep the copies of somebody who has no space to offer, or have yours kept by somebody who does.</span></summary>
+      <section class="card" id="st-rooms-card" aria-labelledby="st-h-rooms">
+        <h2 id="st-h-rooms" tabindex="-1">Room between accounts</h2>
+        <h3>Room you give</h3>
+        <p class="help">Each of your machines that offers space keeps up to this much for them, sealed: you cannot read it. It comes out of the space you offer, not on top of it.</p>
+        <ul id="st-rooms-given" class="devices"><li>One moment&hellip;</li></ul>
+        <p id="st-rooms-off" class="help" hidden>This machine offers no space, so it holds none of it.</p>
+        <label for="st-rooms-name">Their account name</label>
+        <input id="st-rooms-name" autocomplete="off" autocapitalize="none" spellcheck="false">
+        <label for="st-rooms-gb">Room on each of your machines, in GB</label>
+        <input id="st-rooms-gb" inputmode="numeric" autocomplete="off">
+        <label for="st-rooms-days">For how many days (empty: no end)</label>
+        <input id="st-rooms-days" inputmode="numeric" autocomplete="off">
+        <div class="controls"><button type="button" id="st-rooms-give">Give this room</button></div>
+        <h3>Room you take</h3>
+        <p class="help">Type the account name of somebody who gives you room. Your machines, a phone too, then keep copies at theirs. On a new phone or computer with no other machine of yours, do this first: your files come back from there.</p>
+        <ul id="st-rooms-from" class="devices"></ul>
+        <p id="st-rooms-earned" class="help"></p>
+        <label for="st-rooms-from-name">Their account name</label>
+        <div class="controls"><input id="st-rooms-from-name" autocomplete="off" autocapitalize="none" spellcheck="false"><button type="button" id="st-rooms-take">Take room from them</button></div>
+        <p id="st-rooms-said" class="said" role="status" aria-live="polite"></p>
+      </section>
+      </details>
+
       <details class="group" id="st-g-duplicates">
         <summary><span class="group-title">Duplicates</span> <span class="group-help">The files of this account whose content another holds, and the space removing the copies would free.</span></summary>
       <section class="card" id="st-duplicates-card" aria-labelledby="st-h-duplicates">

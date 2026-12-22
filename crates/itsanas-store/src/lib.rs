@@ -67,6 +67,7 @@ pub mod origins;
 pub mod pack;
 pub mod path;
 pub mod reliability;
+pub mod rooms;
 pub mod sending;
 pub mod store;
 pub mod summary;

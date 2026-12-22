@@ -239,7 +239,11 @@ pub(crate) fn over_budget(node: &Node, error: itsanas_store::StoreError) -> CliE
     // lend, is what this one would have to offer.
     let account = Node::account_pledge(&node.home, &node.config);
     let others = account.saturating_sub(node.config.pledge_bytes);
-    let needed = node.config.split.pledge_needed_for(total);
+    let given = itsanas_node::rooms::earned(&node.home, itsanas_discover::now_unix());
+    let needed = node
+        .config
+        .split
+        .pledge_needed_for(total.saturating_sub(given));
     let here = needed.saturating_sub(others);
     CliError::Usage(format!(
         concat!(
