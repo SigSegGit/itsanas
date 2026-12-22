@@ -128,10 +128,14 @@ const ROSTER: TableDefinition<'_, &[u8], u8> = TableDefinition::new("account_ros
 /// answers "is there anything here I have not managed to apply yet" in two
 /// lookups, instead of walking and decoding an entire chain to find out.
 ///
-/// Only written when a round completes with **zero** deferrals, so a device
+/// Only written when a replay finishes with **zero** deferrals, so a device
 /// whose chunks were unreachable stays marked as outstanding and gets replayed
-/// on the next round that can move content.
-const APPLIED: TableDefinition<'_, &[u8], &[u8]> = TableDefinition::new("applied_heads");
+/// on the next round that can move content. Emptied when a file is let go of.
+///
+/// `applied_heads`, its name before, is not read: it was moved past segments
+/// after a chain's 256th that nobody had read, so an updated machine replays
+/// every chain once.
+const APPLIED: TableDefinition<'_, &[u8], &[u8]> = TableDefinition::new("applied_to");
 
 /// device id -> the longest chain length that device signed in a presence
 /// this node read (`Presence::head`): what its log is known to hold at

@@ -184,9 +184,8 @@ impl Node {
     /// Opening a node already bounds writes, counting only what is here: that
     /// needs no walk and cannot be forgotten by a new caller. This adds what
     /// only the vault knows, at the cost of walking it, so the callers that
-    /// are about to write call it and nobody else pays. A walk that stopped at
-    /// [`MAX_SEGMENTS_WALKED`](itsanas_store::catalogue::MAX_SEGMENTS_WALKED)
-    /// counts less than the account holds, which errs towards accepting.
+    /// are about to write call it and nobody else pays. A listing that is not
+    /// complete counts less than the account holds, which errs towards accepting.
     pub fn bound_writes(&self) -> Result<()> {
         let listing = itsanas_store::catalogue(&self.store, &self.vault)?;
         let elsewhere = listing

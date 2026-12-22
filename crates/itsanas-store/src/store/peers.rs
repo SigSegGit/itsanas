@@ -1,10 +1,27 @@
 //! Peers: what auditing showed of each device, who is a member of this
 //! account, and whether the vault holds work not yet applied here.
 
+use std::{collections::BTreeSet, sync::atomic::Ordering};
+
 use itsanas_crypto::{ChunkId, DeviceId};
 
 use super::Store;
-use crate::{error::Result, index::now_unix, reliability::Reliability, vault::Vault};
+use crate::{
+    error::Result, index::now_unix, oplog::SegmentEnvelope, reliability::Reliability, vault::Vault,
+};
+
+/// What [`Store::unapplied`] found.
+#[derive(Debug, Default)]
+pub struct Unapplied {
+    /// The segments, chain by chain, each oldest first.
+    pub segments: Vec<SegmentEnvelope>,
+    /// How many chains are of a device that is not on this account's roster.
+    pub unrostered: usize,
+    /// The devices that were on it before the replay began.
+    applicable: BTreeSet<DeviceId>,
+    /// [`Store::releases`] when they were read.
+    releases: u64,
+}
 
 impl Store {
     // ---------------------------------------------------------- reliability
@@ -135,40 +152,72 @@ impl Store {
 
     // ---------------------------------------------------- outstanding work
 
-    /// Whether the vault holds work this device has not managed to apply.
+    /// What a replay reads when the vault holds something of the account's other
+    /// devices this one has not applied to the end: every chain, whole. No
+    /// segments when nothing is outstanding, at the cost of a few lookups a
+    /// device.
     ///
-    /// Two lookups per device, not a walk. The answer is *conservative*: a
-    /// device whose head has moved is reported as outstanding even if the new
-    /// segments would apply cleanly, because finding out costs exactly the walk
-    /// this is here to avoid. Being wrong in that direction means one extra
-    /// replay; being wrong in the other means a file that never arrives.
-    pub fn has_unapplied(&self, vault: &Vault) -> Result<bool> {
+    /// Whole, and not from the last segment applied: a file deleted long ago
+    /// may have no tombstone left here (`traces::sweep`), and then only the
+    /// delete, read beside an old write arriving late, keeps it deleted.
+    ///
+    /// # Errors
+    ///
+    /// If the index or the vault cannot be read.
+    pub fn unapplied(&self, vault: &Vault) -> Result<Unapplied> {
+        // Before anything is read: see `note_applied`.
+        let mut found = Unapplied {
+            releases: self.releases.load(Ordering::Relaxed),
+            ..Unapplied::default()
+        };
         let mine = self.device_id();
+        let mut outstanding = false;
+        let mut chains = Vec::new();
         for (device, head, _) in vault.heads_for(self.owner())? {
             if device == mine {
                 continue;
             }
-            if self.index.applied_head(&device)? != Some(head) {
-                return Ok(true);
+            chains.push(device);
+            if self.may_apply_chain_of(&device)? {
+                outstanding |= self.index.applied_head(&device)? != Some(head);
+                found.applicable.insert(device);
+            } else {
+                found.unrostered += 1;
             }
         }
-        Ok(false)
+        if outstanding {
+            for device in chains {
+                let chain = vault.segments_for(self.owner(), device, None, usize::MAX)?;
+                found.segments.extend(chain);
+            }
+        }
+        Ok(found)
     }
 
-    /// Record that everything the vault currently holds has been applied.
+    /// Record that `replayed` was applied, except the chains of `refused`.
     ///
-    /// Call only after a round that deferred nothing. A round with even one
-    /// deferral must leave the markers alone, or the work it could not finish
-    /// is never looked at again — which is the bug this whole mechanism exists
-    /// to make impossible.
-    pub fn note_all_applied(&self, vault: &Vault) -> Result<()> {
-        let mine = self.device_id();
-        for (device, head, _) in vault.heads_for(self.owner())? {
-            if device == mine {
-                continue;
-            }
-            self.index.set_applied_head(&device, &head)?;
+    /// Call only after a replay that deferred nothing and left nothing out: a
+    /// marker moved past work that did not finish means it is never looked at
+    /// again. For the same reason nothing is marked for a device off the
+    /// roster, whose chain was passed over, nor when a file was let go of
+    /// meanwhile, which only a whole replay brings back.
+    ///
+    /// # Errors
+    ///
+    /// If the index cannot be written.
+    pub fn note_applied(&self, replayed: &Unapplied, refused: &BTreeSet<DeviceId>) -> Result<()> {
+        let _guard = self.writing()?;
+        if self.releases.load(Ordering::Relaxed) != replayed.releases {
+            return Ok(());
         }
-        Ok(())
+        // The last segment of each chain that was read, not the vault's head:
+        // a peer may have pushed more since.
+        let upto = replayed
+            .segments
+            .iter()
+            .map(|segment| (segment.device, segment.segment_id))
+            .filter(|(device, _)| replayed.applicable.contains(device) && !refused.contains(device))
+            .collect();
+        self.index.set_applied_heads(&upto)
     }
 }

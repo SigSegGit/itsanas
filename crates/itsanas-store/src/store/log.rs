@@ -46,7 +46,9 @@ impl Store {
     ///
     /// Returns the last segment made, `None` when there is nothing to seal.
     pub fn flush_segment(&self) -> Result<Option<SegmentEnvelope>> {
-        self.refuse_if_twin()?;
+        // Read and appended in one turn: two flushes holding the same entries
+        // would seal them twice, and no machine takes such a chain again.
+        let _guard = self.turn()?;
         let pending = self.index.pending_entries()?;
         if pending.is_empty() {
             return Ok(None);
@@ -100,7 +102,7 @@ impl Store {
     ///
     /// If the chain cannot be read or written.
     pub fn reseal_from(&self, position: u64, limit: usize) -> Result<()> {
-        self.refuse_if_twin()?;
+        let _guard = self.turn()?;
         let chain = self.index.segments()?;
         let at = usize::try_from(position).unwrap_or(usize::MAX);
         let Some((whole, rest)) = chain.get(at..).and_then(<[SegmentEnvelope]>::split_first) else {
@@ -142,6 +144,15 @@ impl Store {
     /// This device's whole segment chain, oldest first.
     pub fn segments(&self) -> Result<Vec<SegmentEnvelope>> {
         self.index.segments()
+    }
+
+    /// [`Self::segments`], one in memory at a time.
+    ///
+    /// # Errors
+    ///
+    /// If the index cannot be read, or what `visit` answers.
+    pub fn each_segment(&self, visit: impl FnMut(SegmentEnvelope) -> Result<()>) -> Result<()> {
+        self.index.each_segment(visit)
     }
 
     /// Verify and open a segment belonging to this store's owner.
@@ -289,9 +300,7 @@ impl Store {
         // Under the write lock: a refused `write_stream` removes the chunks it
         // created, and one it created that repair restores meanwhile would go
         // with them after its loss had been cleared.
-        let _guard = self.write_lock.lock().map_err(|_| {
-            StoreError::Corrupt("the store write lock was poisoned by a panic".to_owned())
-        })?;
+        let _guard = self.writing()?;
         self.blobs.put(address, sealed)?;
         // It is here, so it is not lost. The queue must shrink on success or
         // repair would keep asking about chunks it has already recovered.

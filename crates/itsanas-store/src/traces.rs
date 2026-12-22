@@ -121,7 +121,7 @@ pub fn account(store: &Store, vault: &Vault) -> Result<Keep> {
 ///
 /// When the store cannot be read.
 pub fn known_here(store: &Store) -> Result<Keep> {
-    Ok(under(&store.list()?))
+    Ok(under(&store.paths_under(PREFIX)?))
 }
 
 /// [`set`], from the index alone: for a machine that takes in the account,
@@ -131,8 +131,8 @@ pub fn known_here(store: &Store) -> Result<Keep> {
 ///
 /// When the store cannot be written.
 pub fn set_known(store: &Store, keep: Keep) -> Result<()> {
-    for path in store.list()?.iter().filter(|path| path.starts_with(PREFIX)) {
-        store.remove_file(path)?;
+    for path in store.paths_under(PREFIX)? {
+        store.remove_file(&path)?;
     }
     store.write_file(&format!("{PREFIX}{}", keep.word()), b"")?;
     store.flush_segment()?;

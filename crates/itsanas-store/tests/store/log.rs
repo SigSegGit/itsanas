@@ -261,3 +261,117 @@ fn red_team_a_large_batch_is_sealed_in_segments_a_frame_can_carry() {
     assert_eq!(sequences, (1..=8).collect::<Vec<_>>(), "an entry was lost");
     assert!(store.flush_segment().unwrap().is_none(), "sealed twice");
 }
+
+/// The page, the folder pass and a phone's buttons all seal on the same store.
+/// Two flushes that read the same pending entries used to seal them twice, and
+/// every other machine then refused this device's chain for good.
+#[test]
+fn red_team_flushes_at_the_same_moment_seal_each_entry_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = store_for(&MasterSecret::from_bytes([28; 32]), dir.path());
+    let together = std::sync::Barrier::new(4);
+
+    let refused: usize = std::thread::scope(|scope| {
+        let writers: Vec<_> = (0..4)
+            .map(|writer| {
+                let (store, together) = (&store, &together);
+                scope.spawn(move || {
+                    let flushes = (0..12).map(|turn| {
+                        let path = format!("{writer}/{turn}.txt");
+                        let written = store.write_file(&path, b"x").is_ok();
+                        // Every thread comes here every turn, or the others
+                        // would wait for one that gave up.
+                        together.wait();
+                        written && store.flush_segment().is_ok()
+                    });
+                    flushes.filter(|done| !done).count()
+                })
+            })
+            .collect();
+        writers.into_iter().map(|one| one.join().unwrap()).sum()
+    });
+    assert_eq!(refused, 0, "a write or a flush was refused");
+
+    let segments = store.segments().unwrap();
+    validate_chain(&segments).unwrap();
+    let entries: usize = segments
+        .iter()
+        .map(|segment| store.open_segment(segment).unwrap().entries.len())
+        .sum();
+    assert_eq!(entries, 4 * 12, "an entry was sealed twice or never");
+}
+
+/// A store whose identity another disk also uses writes nothing: not a
+/// rename, not an older version brought back, not a protected file, not a
+/// delete of a file it only lists. Each of these changed the index and the
+/// pending log first and only then failed to seal, so the file showed under
+/// two names for good. Sabotage: take `writing` instead of `turn` in `place`,
+/// `bring_back`, `republish` or `remove_unheld`.
+#[test]
+fn red_team_a_store_with_a_twin_changes_nothing_at_all() {
+    use itsanas_crypto::{DeviceKeys, SecretBytes};
+    use itsanas_store::{ChunkerConfig, Store, StoreError, Tombstone, Vault, deletion};
+
+    let dir = tempfile::tempdir().unwrap();
+    let master = MasterSecret::from_bytes([0x2C; 32]);
+    let open = |name: &str, seed: u8| {
+        Store::open_for_testing(
+            dir.path().join(name),
+            UserKeys::derive(&master),
+            DeviceKeys::from_seed(&SecretBytes::new([seed; 32])),
+            ChunkerConfig::default(),
+        )
+        .unwrap()
+    };
+    let store = open("one", 1);
+    let vault = Vault::open(dir.path().join("vault")).unwrap();
+    store.write_file("a.txt", b"first").unwrap();
+    store.write_file("a.txt", b"second").unwrap();
+    let kept = store.write_file("kept.txt", b"kept").unwrap();
+    store.flush_segment().unwrap();
+
+    // Listed from a sibling's log, and not here.
+    let sibling = open("sibling", 2);
+    sibling.write_file("listed.txt", b"there").unwrap();
+    vault
+        .put_segment(&sibling.flush_segment().unwrap().unwrap())
+        .unwrap();
+
+    // Deleted outright by that sibling, and protected here.
+    let version = kept.version.advanced(sibling.device_id(), 9);
+    let gone = Operation::Remove {
+        path: "kept.txt".to_owned(),
+        version: version.clone(),
+    };
+    deletion::protect(&store, &sibling.device_id(), &gone, 1_000).unwrap();
+    let tombstone = Tombstone {
+        version,
+        removed_unix: 1_000,
+        author: sibling.device_id(),
+    };
+    store.adopt_tombstone("kept.txt", &tombstone).unwrap();
+
+    let twin = open("two", 1);
+    twin.write_file("b.txt", b"elsewhere").unwrap();
+    store
+        .note_twin(&twin.flush_segment().unwrap().unwrap())
+        .unwrap();
+    let older = itsanas_store::versions(&store, &vault, "a.txt").unwrap();
+    let older = older.iter().find(|version| !version.current).unwrap().id();
+
+    let refused = [
+        itsanas_store::rename_known(&store, &vault, "a.txt", "c.txt").map(|_| ()),
+        itsanas_store::bring_back_version(&store, &vault, "a.txt", &older).map(|_| ()),
+        deletion::restore_protected(&store, "kept.txt").map(|_| ()),
+        itsanas_store::remove_known(&store, &vault, "listed.txt").map(|_| ()),
+    ];
+    for (at, answer) in refused.iter().enumerate() {
+        assert!(
+            matches!(answer, Err(StoreError::Twin(_))),
+            "{at}: {answer:?}"
+        );
+    }
+    assert_eq!(store.list().unwrap(), vec!["a.txt"]);
+    assert_eq!(store.read_file("a.txt").unwrap().unwrap(), b"second");
+    assert_eq!(store.stats().unwrap().unsealed_entries, 0);
+}

@@ -36,6 +36,9 @@ use crate::{FileEntry, Store, error::StoreError, oplog::Operation, trash, vault:
 /// The top folder of the account that holds the rules and the shared trash.
 pub const RESERVED: &str = ".itsanas";
 
+/// What the path of every one of them starts with.
+const RESERVED_UNDER: &str = ".itsanas/";
+
 const ACCOUNT: &str = ".itsanas/account/";
 const MACHINES: &str = ".itsanas/machines/";
 const SHARED: &str = ".itsanas/trash/";
@@ -50,7 +53,7 @@ const NOTED: &str = "trash-shared";
 /// Whether `path` is one of the account's own files, never a person's.
 #[must_use]
 pub fn is_reserved(path: &str) -> bool {
-    path == RESERVED || path.starts_with(".itsanas/")
+    path == RESERVED || path.starts_with(RESERVED_UNDER)
 }
 
 /// What a delete made on a machine does to the rest of the account.
@@ -654,13 +657,10 @@ fn save_protected(
 
 /// The account's own files this machine has in its index. A synced folder and
 /// the sync engine have no vault: on a computer, which takes in the account,
-/// the index holds every one of them.
+/// the index holds every one of them. Asked for each delete applied, so it
+/// reads those paths alone and not the index.
 fn known_here(store: &Store) -> crate::Result<Vec<String>> {
-    Ok(store
-        .list()?
-        .into_iter()
-        .filter(|path| is_reserved(path))
-        .collect())
+    store.paths_under(RESERVED_UNDER)
 }
 
 /// [`rules_here`], from the index alone.

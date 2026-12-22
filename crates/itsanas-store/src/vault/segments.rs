@@ -149,6 +149,30 @@ impl Vault {
         Ok(out)
     }
 
+    /// Every segment held for one device's chain, oldest first, one in memory at
+    /// a time, until `visit` answers false.
+    ///
+    /// # Errors
+    ///
+    /// If the vault cannot be read.
+    pub fn each_segment(
+        &self,
+        owner: UserId,
+        device: DeviceId,
+        mut visit: impl FnMut(SegmentEnvelope) -> bool,
+    ) -> Result<()> {
+        let txn = self.db.begin_read()?;
+        let table = txn.open_table(SEGMENTS)?;
+        let start = segment_key(owner, device, 0);
+        let end = segment_key(owner, device, u64::MAX);
+        for row in table.range(start.as_slice()..=end.as_slice())? {
+            if !visit(SegmentEnvelope::decode(row?.1.value())?) {
+                break;
+            }
+        }
+        Ok(())
+    }
+
     /// Chain tips held for one owner, across all their devices.
     pub fn heads_for(&self, owner: UserId) -> Result<Vec<(DeviceId, ObjectId, u64)>> {
         let txn = self.db.begin_read()?;

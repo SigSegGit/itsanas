@@ -29,8 +29,8 @@
     },
     "delete: a concurrent delete hides the edit": {
       "file": "crates/itsanas-store/src/catalogue.rs",
-      "live": "        // version keeps the file hidden.\n        if let Some(tombstone) = store.tombstone(&path)?\n            && matches!(\n                tombstone.version.compare(&latest.version),\n                CausalOrder::After | CausalOrder::Equal\n",
-      "dead": "        // version keeps the file hidden.\n        if let Some(tombstone) = store.tombstone(&path)?\n            && matches!(\n                tombstone.version.compare(&latest.version),\n                CausalOrder::After | CausalOrder::Equal | CausalOrder::Concurrent\n"
+      "live": "            tombstone.version.compare(&latest.version),\n            CausalOrder::After | CausalOrder::Equal\n",
+      "dead": "            tombstone.version.compare(&latest.version),\n            CausalOrder::After | CausalOrder::Equal | CausalOrder::Concurrent\n"
     }
   }
 }
