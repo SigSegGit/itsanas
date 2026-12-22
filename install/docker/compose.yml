@@ -23,6 +23,9 @@ services:
     mem_limit: ${ITSANAS_COORD_MEMORY:-256m}
     memswap_limit: ${ITSANAS_COORD_MEMORY:-256m}
     cpus: ${ITSANAS_COORD_CPUS:-0.5}
+    # Served first when the machine is busy: every member waits on it, and it
+    # uses next to nothing. The default is 1024.
+    cpu_shares: 4096
     pids_limit: 256
     read_only: true
     cap_drop: [ALL]
