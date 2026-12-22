@@ -23,7 +23,8 @@
     "a_seal_removed_under",
     "half_written_get",
     "without_a_second_fetch",
-    "handed_in_parts"
+    "handed_in_parts",
+    "red_team_a_row_clicked_later"
   ],
   "defences": {
     "jobs: a sealed machine obeys a job file": {
@@ -135,6 +136,16 @@
       "file": "crates/itsanas-cli/src/deleting.rs",
       "live": "            Some(part) if part.len() + 1 + path.len() <= room => {",
       "dead": "            Some(part) if part.len() + 1 + path.len() <= room.max(usize::MAX) => {"
+    },
+    "duplicates: a row takes what it showed": {
+      "file": "crates/itsanas-cli/src/duplicates.rs",
+      "live": "    if now.is_some_and(|paths| paths.iter().eq(shown.lines())) {",
+      "dead": "    if now.is_some_and(|paths| paths.iter().eq(shown.lines()) || !paths.is_empty()) {"
+    },
+    "duplicates: this machine only, whatever its trash days": {
+      "file": "crates/itsanas-store/src/trash.rs",
+      "live": "rules.mode != crate::deletion::Mode::Local\n        && (",
+      "dead": "rules.days < 99_999\n        && ("
     }
   }
 }

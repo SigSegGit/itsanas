@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-18 — 2181 test functions across 50 binaries, 25 of them
-`#[ignore]`d, plus 2 doctests. 965 are red-team tests.**
+**Last updated: 2026-12-18 — 2182 test functions across 50 binaries, 25 of them
+`#[ignore]`d, plus 2 doctests. 966 are red-team tests.**
 
-**2065 of the 2181 tests have an entry of their own on this page** — an *entry*,
+**2066 of the 2182 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -182,7 +182,7 @@ guarantee and is not one.
 | `itsanas-folder` integration (`tests/folder.rs`) | 32 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 8 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 556 |
+| `itsanas-cli` unit | 557 |
 | `itsanas-android` unit | 33 |
 | `itsanas-ios` unit | 26 |
 | `itsanas-drive` unit | 23 |
@@ -229,7 +229,7 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
 | `peers-sync` | two nodes over sockets, logs and convergence | 85 |
 | `local-store` | the index, packs, folders, the virtual drive, crash | 105 |
-| `local-control` | setup, secrets, the control socket, the daemon, updates | 348 |
+| `local-control` | setup, secrets, the control socket, the daemon, updates | 349 |
 
 Every automated test in ITSaNAS is listed here with the property it establishes.
 The rule this project holds itself to: **if you cannot state in one sentence
@@ -1527,7 +1527,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 
 ---
 
-# `itsanas-cli` — unit tests (556)
+# `itsanas-cli` — unit tests (557)
 
 ## `email` — the `itsanas email` command (1)
 
@@ -2149,6 +2149,7 @@ Plan: `scripts/sabotage/sort-and-send-once.json`.
 | **`red_team_one_click_removes_the_copies_of_photos_and_keeps_one_of_each`** | Of a photo under three names two go to the trash, the one kept does not, a licence two projects hold stays in both, and what went is listed no more. Sabotaged (every file taken for a photo): red. |
 | **`red_team_a_burst_removed_keeps_its_largest_shot_and_nothing_else`** | Three shots of one folder a second apart are listed as a burst, the largest to keep; listing removes nothing, a stale list removes nothing, and the burst's button puts the two others in the account's trash. Sabotaged (`batch-2.json`): red. |
 | **`red_team_everything_at_once_leaves_one_file_of_every_content_worth_keeping`** | One request takes the copies then the shots of the bursts, read again without the copies: one file of each content stays, the largest shot of the burst, and a stale list removes nothing. Sabotaged (the bursts read before the copies left): red. |
+| **`red_team_a_row_clicked_later_takes_the_copies_it_showed_and_no_other`** | Rows clicked one after another are each taken as they were seen, though the first changed the list; a copy that joined a group meanwhile makes that row refused. Sabotaged (whatever the group is now): red. |
 | **`red_team_a_machine_that_deletes_for_itself_lets_its_copies_go_here_only`** | On a machine whose rule is "this machine only", the copies leave it alone, nothing goes to the account's trash, and they are not listed again. Sabotaged (the account's trash whatever the rule): red. |
 | **`red_team_a_file_in_the_trash_is_never_the_one_kept`** | The oldest file of a pair is in the trash already: its copy is no copy any more and stays. Sabotaged (the trash's files listed too): red. |
 | **`red_team_nothing_leaves_that_the_list_did_not_show`** | A file added after the list was shown: the removal is refused and nothing goes; with the list as it is now, it goes. Sabotaged (any stamp taken): red. |

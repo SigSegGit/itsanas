@@ -15,6 +15,7 @@
     if (!duplicatesBusy) { duplicates(); }
   }
   async function duplicates() {
+    if (duplicatesBusy) { return; }
     const line = $('st-duplicates-said');
     const done = busy(line);
     let reply;
@@ -75,7 +76,7 @@
       const button = document.createElement('button');
       button.type = 'button';
       button.textContent = t('Remove the copies');
-      button.onclick = function () { askDuplicates(item, { keep: group.keep }); };
+      button.onclick = function () { askDuplicates(item, { keep: group.keep, paths: [group.keep].concat(group.others).join('\n') }); };
       item.appendChild(document.createTextNode(' '));
       item.appendChild(button);
       list.appendChild(item);
@@ -109,7 +110,7 @@
       button.textContent = t('Keep this one only');
       button.onclick = function () {
         if (window.confirm(t('The other shots of this burst leave.') + ' ' + $('st-duplicates-rule').textContent)) {
-          askDuplicates(item, { burst: burst.keep });
+          askDuplicates(item, { burst: burst.keep, paths: [burst.keep].concat(burst.others).join('\n') });
         }
       };
       item.appendChild(document.createTextNode(' '));

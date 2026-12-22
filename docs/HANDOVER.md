@@ -667,7 +667,7 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
     `scripts/sabotage/host-tier.json`. Hourly bits over four weeks cannot tell 99.9 % from
     99.99 %: one missed hour is 99.85 %, so 99.9 is "never missed" and nothing finer is offered.
     (e, first part) ✅ A declared level and probes a host cannot predict (coordinator protocol 3;
-    archived 2026-12-22): `declared_availability`, `server/rounds.rs`, plans `avail-probes*.json`.
+    archived 2026-12-22): `server/rounds.rs`, plans `avail-probes*.json`.
     The coordinator's bound orders candidates and never decides what is safe.
     (b) ✅ Where the copies go: `copies_where = anywhere|near|2|3` and Settings → Copies of your
     files (`itsanas_placement::CopiesWhere`). Six bands of time zones; a machine that offers space

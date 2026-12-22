@@ -335,7 +335,10 @@ fn delete_chosen(
     let rules = crate::deletion::rules_here(store, vault)?;
     let off = days(store.root()) == 0;
     // `trash days 0` before the rules existed meant "no trash": it still does.
-    let direct = rules.mode == crate::deletion::Mode::Direct || rules.days == 0 || off;
+    // A machine that lets go for itself never deletes elsewhere, whatever its
+    // trash was set to before.
+    let direct = rules.mode != crate::deletion::Mode::Local
+        && (rules.mode == crate::deletion::Mode::Direct || rules.days == 0 || off);
     let failed = |error| StoreError::io(chosen.first().copied().unwrap_or_default(), error);
     if direct && rules.ask_auth && !off {
         put_many(store, chosen.iter().copied(), now, MAX_DAYS).map_err(failed)?;

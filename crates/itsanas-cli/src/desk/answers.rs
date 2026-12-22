@@ -150,10 +150,12 @@ impl Ask {
         let done = if self.is("everything") {
             remove_everything(node, Some(stamp))?
         } else if let Some(kept) = self.field("burst") {
-            remove_burst(node, kept, stamp)?
+            remove_burst(node, kept, self.need("paths")?)?
         } else {
-            let which = self.field("keep").map_or(Which::Media, Which::Of);
-            remove(node, which, Some(stamp))?
+            match self.field("keep") {
+                Some(kept) => remove(node, Which::Of(kept), Some(self.need("paths")?))?,
+                None => remove(node, Which::Media, Some(stamp))?,
+            }
         };
         let mut shown = shown(node)?;
         shown["removed"] = json!({
