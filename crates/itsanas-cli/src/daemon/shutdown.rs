@@ -84,6 +84,11 @@ pub(crate) fn ask_restart() {
     RESTART_ASKED.store(true, Ordering::SeqCst);
 }
 
+/// Whether this process is stopping: what cuts short a wait of its own.
+pub(crate) fn stopping() -> bool {
+    SHUTDOWN.load(Ordering::Relaxed)
+}
+
 /// Sleep `length`, a second at a time; `false` once stopping.
 pub(crate) fn pause(length: Duration, shutdown: &AtomicBool) -> bool {
     let until = Instant::now() + length;

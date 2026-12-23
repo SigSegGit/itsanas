@@ -100,7 +100,16 @@ pub(super) struct Outage {
     next_complaint: Instant,
     /// Whether the last round reached it.
     was_reachable: bool,
+    /// When to ask it again without waiting for a round, an hour away in
+    /// application mode, and the wait after that one.
+    again: Option<Instant>,
+    wait: Duration,
 }
+
+/// The wait before the coordinator is asked again after a first failure,
+/// doubled at each up to [`OUTAGE_QUIET`]. Longer than a machine's
+/// (`retrying`): asking a silent one holds the loop for half a minute.
+const ASK_AGAIN: Duration = Duration::from_secs(30);
 
 impl Outage {
     pub(super) fn new() -> Self {
@@ -108,36 +117,48 @@ impl Outage {
             silent_rounds: 0,
             next_complaint: Instant::now(),
             was_reachable: true,
+            again: None,
+            wait: ASK_AGAIN,
         }
     }
 
-    /// Report a failed round, at most once per [`OUTAGE_QUIET`].
-    pub(super) fn failed(&mut self, why: &str) {
+    /// What to say of a round that failed at `now`, at most once per
+    /// [`OUTAGE_QUIET`].
+    pub(super) fn failed(&mut self, why: &str, now: Instant) -> Option<String> {
         self.silent_rounds += 1;
-        if Instant::now() < self.next_complaint {
-            return;
+        self.again = Some(now + self.wait);
+        self.wait = (self.wait * 2).min(OUTAGE_QUIET);
+        if now < self.next_complaint {
+            return None;
         }
-        if self.silent_rounds == 1 {
-            println!("coordinator: unreachable ({why})");
-            println!("  Peers already known keep syncing. New machines cannot be found.");
+        self.next_complaint = now + OUTAGE_QUIET;
+        self.was_reachable = false;
+        Some(if self.silent_rounds == 1 {
+            format!(
+                "coordinator: unreachable for now; the machines already known keep syncing, \
+                 and new ones are found once it is back ({why})"
+            )
         } else {
-            println!(
+            format!(
                 "coordinator: still unreachable after {} rounds ({why})",
                 self.silent_rounds
-            );
-        }
-        self.next_complaint = Instant::now() + OUTAGE_QUIET;
-        self.was_reachable = false;
+            )
+        })
     }
 
-    /// Report a round that reached it, but only if the last one did not.
-    pub(super) fn succeeded(&mut self) {
-        if !self.was_reachable {
-            println!("coordinator: reachable again");
-        }
+    /// Whether to ask it again now; once for each failure.
+    pub(super) fn ask_again(&mut self, now: Instant) -> bool {
+        self.again.take_if(|at| *at <= now).is_some()
+    }
+
+    /// What to say of a round that reached it, if the last one did not.
+    pub(super) fn succeeded(&mut self, now: Instant) -> Option<&'static str> {
         self.silent_rounds = 0;
-        self.next_complaint = Instant::now();
-        self.was_reachable = true;
+        self.next_complaint = now;
+        self.again = None;
+        self.wait = ASK_AGAIN;
+        (!std::mem::replace(&mut self.was_reachable, true))
+            .then_some("coordinator: reachable again")
     }
 }
 
@@ -290,6 +311,63 @@ mod tests {
     use itsanas_crypto::DeviceId;
 
     use super::super::pledge::probe_vault;
+
+    /// Sabotage: wait for the round, an hour away in application mode.
+    #[test]
+    fn red_team_a_coordinator_out_of_reach_is_asked_again_before_the_next_round() {
+        let start = Instant::now();
+        let mut outage = Outage::new();
+        assert!(!outage.ask_again(start), "asked again with nothing wrong");
+        let mut asked = Vec::new();
+        outage.failed("i/o", start);
+        for second in 0..3600 {
+            let now = start + Duration::from_secs(second);
+            if outage.ask_again(now) {
+                asked.push(second);
+                outage.failed("i/o", now);
+            }
+        }
+        assert_eq!(asked, [30, 90, 210, 450, 930, 1890]);
+        outage.succeeded(start);
+        assert!(!outage.ask_again(start + OUTAGE_QUIET));
+        outage.failed("i/o", start);
+        assert!(
+            outage.ask_again(start + ASK_AGAIN),
+            "the wait never starts again"
+        );
+    }
+
+    /// Sabotage: say it at every round, or never that it is back.
+    #[test]
+    fn red_team_a_coordinator_out_of_reach_is_said_once_and_so_is_its_return() {
+        let start = Instant::now();
+        let mut outage = Outage::new();
+        let round = |n: u32| start + n * Duration::from_secs(300);
+        let said = outage
+            .failed("i/o: os error 10060", round(1))
+            .expect("said");
+        assert!(
+            said.starts_with("coordinator: unreachable for now; the machines already known"),
+            "a code before the words: {said}"
+        );
+        for n in 2..7 {
+            assert_eq!(outage.failed("i/o", round(n)), None);
+        }
+        assert!(
+            outage
+                .failed("i/o", round(8))
+                .is_some_and(|said| said.contains("still"))
+        );
+        assert_eq!(
+            outage.succeeded(round(9)),
+            Some("coordinator: reachable again")
+        );
+        assert_eq!(outage.succeeded(round(10)), None);
+        assert!(
+            outage.failed("i/o", round(11)).is_some(),
+            "a new outage goes unsaid"
+        );
+    }
 
     #[test]
     fn the_snapshot_says_which_version_wrote_it_and_still_reads_as_before() {

@@ -39,7 +39,6 @@ use std::{
     cell::Cell,
     io,
     path::{Path, PathBuf},
-    process::Command,
     sync::atomic::{AtomicBool, Ordering},
     time::Duration,
 };
@@ -51,6 +50,14 @@ use crate::{
     error::{CliError, Result, io_at},
     node::Node,
 };
+
+mod download;
+pub(crate) use download::Curl;
+#[cfg(test)]
+pub(crate) use download::curl_command;
+
+/// After a look that failed: an hour, and up to one more.
+const AGAIN_AFTER: Duration = Duration::from_secs(3600);
 
 /// Where published releases are. `latest/` is GitHub's newest published,
 /// non-draft release: a draft nobody signed is never offered.
@@ -82,65 +89,6 @@ pub(crate) trait Fetch {
     /// Fetch `path` (relative to the releases URL) into `to`, refusing more
     /// than `max_bytes`.
     fn get(&self, path: &str, to: &Path, max_bytes: u64) -> std::result::Result<(), String>;
-}
-
-/// The real fetch from one source: `curl`, HTTPS only, redirects (GitHub's
-/// `latest` is one) HTTPS only too.
-pub(crate) struct Curl {
-    base: String,
-}
-
-impl Curl {
-    /// Files under `base`, a URL ending in `/`.
-    pub(crate) fn at(base: impl Into<String>) -> Self {
-        Self { base: base.into() }
-    }
-}
-
-impl Fetch for Curl {
-    fn get(&self, path: &str, to: &Path, max_bytes: u64) -> std::result::Result<(), String> {
-        let output = curl_command(&self.base, path, to, max_bytes)
-            .output()
-            .map_err(|error| format!("could not run curl ({error}); is it installed?"))?;
-        if output.status.success() {
-            Ok(())
-        } else {
-            Err(format!(
-                "could not download {path}: {}",
-                String::from_utf8_lossy(&output.stderr).trim()
-            ))
-        }
-    }
-}
-
-/// The `curl` call a download makes, apart so a test can read it: HTTPS
-/// only, redirects included (GitHub sends `latest/download` to its CDN, and a
-/// redirect to plain HTTP would hand the file to anyone on the path); a cap
-/// on the size; the URL always under this project's releases, with the path
-/// passed as one argument and never through a shell.
-pub(crate) fn curl_command(base: &str, path: &str, to: &Path, max_bytes: u64) -> Command {
-    let mut command = Command::new("curl");
-    command
-        .args([
-            "--fail",
-            "--silent",
-            "--show-error",
-            "--location",
-            "--proto",
-            "=https",
-            "--proto-redir",
-            "=https",
-            "--connect-timeout",
-            "30",
-            "--max-time",
-            "900",
-            "--max-filesize",
-            &max_bytes.to_string(),
-            "--output",
-        ])
-        .arg(to)
-        .arg(format!("{base}{}", path.trim_start_matches('/')));
-    command
 }
 
 /// Several sources tried in turn, starting from the one that answered last,
@@ -727,6 +675,8 @@ pub(crate) fn watch(home: &Path, shutdown: &AtomicBool, updated: &AtomicBool) {
     } else {
         jittered(Duration::from_secs(5 * 60), Duration::from_secs(60 * 60))
     };
+    // Said once, however long the network is away.
+    let mut failing = false;
     while crate::daemon::pause(wait, shutdown) {
         wait = jittered(
             Duration::from_secs(23 * 3600),
@@ -760,8 +710,18 @@ pub(crate) fn watch(home: &Path, shutdown: &AtomicBool, updated: &AtomicBool) {
                 shutdown.store(true, Ordering::SeqCst);
                 return;
             }
-            Err(error) => eprintln!("itsanas: the daily update check failed: {error}"),
+            Err(error) => {
+                wait = jittered(AGAIN_AFTER, AGAIN_AFTER);
+                if !std::mem::replace(&mut failing, true) {
+                    eprintln!(
+                        "itsanas: could not look for an update; it is tried again within two \
+                         hours ({error})"
+                    );
+                }
+                continue;
+            }
         }
+        failing = false;
     }
 }
 

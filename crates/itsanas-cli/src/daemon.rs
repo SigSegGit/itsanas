@@ -92,7 +92,7 @@ pub(crate) use self::round::present_claim;
 #[cfg(test)]
 pub(crate) use self::round::refusal_due;
 pub(crate) use self::shutdown::resume_after_vault_pause;
-pub(crate) use self::shutdown::{ask_restart, pause, restart_asked};
+pub(crate) use self::shutdown::{ask_restart, pause, restart_asked, stopping};
 #[cfg(test)]
 pub(crate) use self::snapshot::OUTAGE_QUIET_FOR_TESTS;
 
@@ -596,6 +596,10 @@ fn sync_loop(
         }
         if next == Next::Wait && !paused && dial_again(node, shutdown, folder.as_ref(), scope) {
             seen.reached = last_contact(true, seen.reached);
+        }
+        if next == Next::Wait && !paused && outage.ask_again(Instant::now()) {
+            publish(node, shutdown, &mut contact, bound, &mut outage);
+            board.replace(contact.board());
         }
         if next == Next::Light {
             light_round(node, shutdown, folder.as_ref(), scope);

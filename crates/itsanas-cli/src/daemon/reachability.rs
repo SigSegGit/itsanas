@@ -261,7 +261,9 @@ pub(super) fn publish(
             contact.asked(&due, Instant::now());
             match coordinator::contact(node, &listen, itsanas_discover::now_unix(), &due) {
                 Ok(contacted) => {
-                    outage.succeeded();
+                    if let Some(said) = outage.succeeded(Instant::now()) {
+                        println!("{said}");
+                    }
                     forget_deleted(node, shutdown);
                     if let Some(published) = contacted.published {
                         contact.published(here.as_deref(), Instant::now());
@@ -301,7 +303,11 @@ pub(super) fn publish(
                         );
                     }
                 }
-                Err(error) => outage.failed(&error.to_string()),
+                Err(error) => {
+                    if let Some(said) = outage.failed(&error.to_string(), Instant::now()) {
+                        println!("{said}");
+                    }
+                }
             }
         }
     }

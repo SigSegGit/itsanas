@@ -377,4 +377,46 @@ mod tests {
             });
         });
     }
+
+    /// The coordinator away, refusing or silent: the machines already known
+    /// sync, and it hears of this one soon after it is back, not in an hour.
+    /// Sabotage: leave the coordinator to the next round.
+    #[test]
+    fn red_team_a_coordinator_that_is_away_holds_up_no_known_machine() {
+        crate::testing::with_directory(|coordinator, directory| {
+            let dir = tempfile::tempdir().expect("tempdir");
+            let (mut me, phrase) = machine(&dir.path().join("me"), None);
+            let (host, _) = machine(&dir.path().join("host"), Some(&phrase));
+            let away = Weather {
+                refuse: true,
+                ..Weather::default()
+            };
+            let link = BadLink::to(coordinator, 23, away).expect("link");
+            me.config.coordinator = Some(coordinator.to_string());
+            itsanas_node::coordinator::register_with(&me, None, itsanas_discover::now_unix())
+                .expect("register");
+            me.config.coordinator = Some(link.address().to_string());
+            me.store.write_file("a.txt", b"a").expect("write");
+            me.store.flush_segment().expect("flush");
+            serving(&host, |at| {
+                me.config.peers = vec![at.to_string()];
+                let began = Instant::now();
+                let synced = std::cell::Cell::new(None);
+                let known = || {
+                    directory
+                        .presence_of(me.store.device_id())
+                        .is_ok_and(|row| row.is_some())
+                };
+                run_until(&me, || {
+                    if synced.get().is_none() && holds_all(&host, &me) {
+                        synced.set(Some(began.elapsed()));
+                        link.change(|weather| weather.refuse = false);
+                    }
+                    synced.get().is_some() && known()
+                });
+                assert!(synced.get().expect("synced") < Duration::from_secs(25));
+                assert!(known(), "back, and not asked before the next hour");
+            });
+        });
+    }
 }

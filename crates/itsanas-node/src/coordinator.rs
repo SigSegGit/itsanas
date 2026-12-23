@@ -144,8 +144,34 @@ pub fn dial_as(config: &crate::config::Config, device: &DeviceKeys) -> Result<Co
         .map(parse_device)
         .transpose()?;
 
-    CoordClient::connect(address, device, expect)
-        .map_err(|error| CliError::Usage(format!("{address}: {error}")))
+    let began = std::time::Instant::now();
+    let mut dialled = CoordClient::connect(address, device, expect);
+    // Nothing was asked yet, so nothing is asked twice.
+    if dialled.as_ref().is_err_and(line_was_cut) && began.elapsed() < QUICK {
+        std::thread::sleep(AFTER_CUT);
+        dialled = CoordClient::connect(address, device, expect);
+    }
+    dialled.map_err(|error| CliError::Usage(format!("{address}: {error}")))
+}
+
+/// A dial that failed within this is tried once more, [`AFTER_CUT`] later; one
+/// that took longer met a silent line, and the caller has waited enough.
+const QUICK: std::time::Duration = std::time::Duration::from_secs(5);
+const AFTER_CUT: std::time::Duration = std::time::Duration::from_secs(1);
+
+/// Whether a dial met a line that was cut: not a machine where nothing
+/// listens, nor one that is not the coordinator asked for.
+fn line_was_cut(error: &itsanas_coord::CoordError) -> bool {
+    use itsanas_coord::CoordError;
+    match error {
+        CoordError::Io(error) => error.kind() != std::io::ErrorKind::ConnectionRefused,
+        CoordError::Transport(why) => {
+            why.starts_with("handshake failed: i/o")
+                || why.starts_with("handshake failed: framing")
+                || why.starts_with("handshake failed: the peer closed")
+        }
+        _ => false,
+    }
 }
 
 /// Read a device id from its hexadecimal form.
