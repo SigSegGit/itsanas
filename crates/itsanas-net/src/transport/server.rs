@@ -2,12 +2,11 @@
 //! relaying and parking, and what reached the listener from where.
 
 use std::{
-    collections::BTreeMap,
     io::{Read, Write},
     net::{IpAddr, SocketAddr, TcpStream, ToSocketAddrs},
     sync::{
         Arc,
-        atomic::{AtomicBool, AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
     },
     time::{Duration, Instant},
 };
@@ -29,7 +28,7 @@ use crate::{
 };
 
 use super::client::PeerClient;
-use super::{IO_TIMEOUT, PEER_SESSION_BUDGET};
+use super::{Budgeted, IO_TIMEOUT, Limits, PEER_SESSION_BUDGET, timed_out};
 
 /// What has actually reached this listener, and from where.
 ///
@@ -176,7 +175,8 @@ impl PeerServer {
         let Some(slot) = limits.admit(from.ip()) else {
             return Ok(());
         };
-        self.serve_connection(stream, service, device, slot, &AtomicBool::new(false))
+        let no = Arc::new(AtomicBool::new(false));
+        self.serve_connection(stream, service, device, slot, &no, &no)
     }
 
     /// Serve until `shutdown` is set.
@@ -207,9 +207,9 @@ impl PeerServer {
     ) -> Result<()> {
         self.listener.set_nonblocking(true)?;
         let limits = limits();
-        // The sockets being served, to shut when stopping.
-        let live = std::sync::Mutex::new(BTreeMap::<u64, TcpStream>::new());
-        let (live, mut number) = (&live, 0u64);
+        // Said to the sessions once their answers under way had time to end.
+        let ending = Arc::new(AtomicBool::new(false));
+        let (ending, open) = (&ending, &AtomicUsize::new(0));
 
         std::thread::scope(|scope| {
             while !shutdown.load(Ordering::Relaxed) {
@@ -233,17 +233,14 @@ impl PeerServer {
                         let Some(slot) = limits.admit(from.ip()) else {
                             continue;
                         };
-                        number += 1;
-                        let own = number;
-                        if let Ok(kept) = stream.try_clone() {
-                            serving(live).insert(own, kept);
-                        }
+                        open.fetch_add(1, Ordering::SeqCst);
                         scope.spawn(move || {
                             // One peer misbehaving must not stop the server. A
                             // failed handshake is the most ordinary thing on a
                             // public port.
-                            let _ = self.serve_connection(stream, service, device, slot, shutdown);
-                            serving(live).remove(&own);
+                            let _ = self
+                                .serve_connection(stream, service, device, slot, shutdown, ending);
+                            open.fetch_sub(1, Ordering::SeqCst);
                         });
                     }
                     Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
@@ -265,12 +262,10 @@ impl PeerServer {
             // An answer under way ends by itself; a peer that says nothing
             // held the stop for `IO_TIMEOUT`.
             let until = Instant::now() + STOP_GRACE;
-            while !serving(live).is_empty() && Instant::now() < until {
+            while open.load(Ordering::SeqCst) > 0 && Instant::now() < until {
                 std::thread::sleep(Duration::from_millis(20));
             }
-            for stream in serving(live).values() {
-                let _ = stream.shutdown(std::net::Shutdown::Both);
-            }
+            ending.store(true, Ordering::SeqCst);
             Ok(())
         })
     }
@@ -282,8 +277,15 @@ impl PeerServer {
         device: &DeviceKeys,
         mut slot: Slot<'_>,
         shutdown: &AtomicBool,
+        ending: &Arc<AtomicBool>,
     ) -> Result<()> {
         let from = stream.peer_addr().ok().map(|address| address.ip());
+        let ending = Arc::clone(ending);
+        let limits = Limits {
+            budget: None,
+            halt: Some(Arc::new(move || ending.load(Ordering::SeqCst))),
+        };
+        let stream = Budgeted::new(Box::new(stream), limits);
         let Authenticated {
             peer,
             mut connection,
@@ -520,23 +522,8 @@ const PARK_LISTEN: Duration = Duration::from_secs(1);
 /// waits for it, inner handshake running.
 const RELAY_LISTEN: Duration = Duration::from_millis(50);
 
-/// A read that ran out of time, which on a park is the ordinary case.
-fn timed_out(error: &std::io::Error) -> bool {
-    matches!(
-        error.kind(),
-        std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
-    )
-}
-
 /// How long a stopping listener lets the answers under way end.
 const STOP_GRACE: Duration = Duration::from_secs(2);
-
-fn serving(
-    live: &std::sync::Mutex<BTreeMap<u64, TcpStream>>,
-) -> std::sync::MutexGuard<'_, BTreeMap<u64, TcpStream>> {
-    live.lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-}
 
 /// Answer one request; `false` when the connection is to close.
 fn answer<S: Read + Write>(

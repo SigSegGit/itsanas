@@ -15,7 +15,7 @@ use crate::{
     protocol::{MIN_PROTOCOL_VERSION, PROTOCOL_VERSION, Request, Response},
 };
 
-use super::{Budgeted, IO_TIMEOUT, Limits, watch};
+use super::{Budgeted, Limits};
 
 /// What a peer did with something offered for storage.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -255,13 +255,10 @@ impl PeerClient {
         let addresses: Vec<SocketAddr> = address.to_socket_addrs()?.collect();
 
         let stream = connect_to_one_of(&addresses)?;
-        stream.set_read_timeout(Some(IO_TIMEOUT))?;
-        stream.set_write_timeout(Some(IO_TIMEOUT))?;
         stream.set_nodelay(true)?;
         let direct = stream.peer_addr().ok().map(|address| address.ip());
-        let watched = limits.halt.map(|halt| watch(&stream, halt)).transpose()?;
         Self::establish(
-            Budgeted::new(Box::new(stream), limits.budget, watched),
+            Budgeted::new(Box::new(stream), limits),
             device,
             owner,
             expect,
@@ -309,7 +306,7 @@ impl PeerClient {
         // What halts the outer session is inside `stream` and halts this one.
         let spliced = Box::new(crate::relay::Prefixed::new(rest, stream));
         let mut spliced = Self::establish(
-            Budgeted::new(spliced, budget, None),
+            Budgeted::new(spliced, budget.into()),
             device,
             owner,
             Some(target),

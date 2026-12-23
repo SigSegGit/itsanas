@@ -233,6 +233,12 @@ pub trait Socket: Read + Write + Send {
     ///
     /// The socket's.
     fn set_write_timeout(&self, timeout: Option<Duration>) -> std::io::Result<()>;
+    /// As [`TcpStream::set_nonblocking`].
+    ///
+    /// # Errors
+    ///
+    /// The socket's.
+    fn set_nonblocking(&self, on: bool) -> std::io::Result<()>;
 }
 
 impl Socket for TcpStream {
@@ -241,6 +247,9 @@ impl Socket for TcpStream {
     }
     fn set_write_timeout(&self, timeout: Option<Duration>) -> std::io::Result<()> {
         Self::set_write_timeout(self, timeout)
+    }
+    fn set_nonblocking(&self, on: bool) -> std::io::Result<()> {
+        Self::set_nonblocking(self, on)
     }
 }
 
@@ -251,6 +260,9 @@ impl<S: Socket + ?Sized> Socket for Box<S> {
     fn set_write_timeout(&self, timeout: Option<Duration>) -> std::io::Result<()> {
         (**self).set_write_timeout(timeout)
     }
+    fn set_nonblocking(&self, on: bool) -> std::io::Result<()> {
+        (**self).set_nonblocking(on)
+    }
 }
 
 impl<S: Socket> Socket for ClientStream<S> {
@@ -260,6 +272,9 @@ impl<S: Socket> Socket for ClientStream<S> {
     fn set_write_timeout(&self, timeout: Option<Duration>) -> std::io::Result<()> {
         self.sock.set_write_timeout(timeout)
     }
+    fn set_nonblocking(&self, on: bool) -> std::io::Result<()> {
+        self.sock.set_nonblocking(on)
+    }
 }
 
 impl<S: Socket> Socket for ServerStream<S> {
@@ -268,6 +283,9 @@ impl<S: Socket> Socket for ServerStream<S> {
     }
     fn set_write_timeout(&self, timeout: Option<Duration>) -> std::io::Result<()> {
         self.sock.set_write_timeout(timeout)
+    }
+    fn set_nonblocking(&self, on: bool) -> std::io::Result<()> {
+        self.sock.set_nonblocking(on)
     }
 }
 
@@ -321,6 +339,9 @@ impl<S: Socket> Socket for Bounded<S> {
     }
     fn set_write_timeout(&self, timeout: Option<Duration>) -> std::io::Result<()> {
         self.stream.set_write_timeout(timeout)
+    }
+    fn set_nonblocking(&self, on: bool) -> std::io::Result<()> {
+        self.stream.set_nonblocking(on)
     }
 }
 

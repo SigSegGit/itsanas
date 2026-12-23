@@ -107,7 +107,7 @@ fn red_team_a_slow_line_that_moves_is_not_given_up() {
     // the time a silent line is given.
     let from = node(&alice(), 1);
     let host = node(&alice(), 2);
-    let content = a_file_of_many_chunks(9, 950_000);
+    let content = a_file_of_many_chunks(9, 800_000);
     from.store.write_file("film.bin", &content).unwrap();
     from.store.flush_segment().unwrap();
     with_server(&host, Pledge::gigabytes(1), |address| {

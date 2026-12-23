@@ -36,8 +36,8 @@
 //! of an executor in every signature.
 
 use std::{
+    cell::Cell,
     io::{Read, Write},
-    net::TcpStream,
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -72,19 +72,20 @@ pub const SENDING_BUDGET: Duration = Duration::from_secs(240);
 
 /// A socket whose whole conversation, not just each read, has a deadline.
 ///
-/// Every read and write is given the smaller of [`IO_TIMEOUT`] and what is left
-/// of the budget, and fails once nothing is. Without a budget it behaves as a
-/// plain socket under [`IO_TIMEOUT`], which is what interactive commands want:
-/// somebody watching `itsanas sync` can stop it themselves.
+/// Every read and write is given the smaller of its timeout ([`IO_TIMEOUT`]
+/// unless one was set) and what is left of the budget, and fails once nothing
+/// is. Without a budget it behaves as a plain socket, which is what
+/// interactive commands want: somebody watching `itsanas sync` can stop it
+/// themselves. With a [`Limits::halt`] it ends within a second of it.
 pub struct Budgeted {
     stream: Box<dyn Socket>,
     until: Option<Instant>,
+    halt: Option<Halt>,
+    /// The timeouts last set, [`IO_TIMEOUT`] unless a park wants less.
+    read_wait: Cell<Duration>,
+    write_wait: Cell<Duration>,
     /// Written since the peer was last heard.
     unanswered: u64,
-    /// The read timeout was raised for a large message, and is to be put back.
-    patient: bool,
-    /// Ends this session's [`Limits::halt`] thread when dropped.
-    _watched: Option<std::sync::mpsc::Sender<()>>,
 }
 
 /// Whether to end a session at once: a stop, or a pause.
@@ -95,7 +96,7 @@ pub type Halt = Arc<dyn Fn() -> bool + Send + Sync>;
 pub struct Limits {
     /// The whole conversation, handshake included ([`PEER_SESSION_BUDGET`]).
     pub budget: Option<Duration>,
-    /// Asked every [`HALT_LOOK`]; the socket is shut once it says yes. Without
+    /// Asked every [`HALT_LOOK`]; the session fails once it says yes. Without
     /// it a stop waited for a silent peer, or for the whole of a slow transfer.
     pub halt: Option<Halt>,
 }
@@ -117,23 +118,6 @@ impl From<Option<Duration>> for Limits {
 
 /// How often a session under way asks whether to end.
 pub const HALT_LOOK: Duration = Duration::from_millis(500);
-
-/// Shut `stream` once `halt` says so, until the sender returned is dropped.
-/// From another thread: a write that timed out leaves a Windows socket in no
-/// known state, so a session cannot be cut into short waits.
-fn watch(stream: &TcpStream, halt: Halt) -> std::io::Result<std::sync::mpsc::Sender<()>> {
-    let (kept, dropped) = std::sync::mpsc::channel();
-    let stream = stream.try_clone()?;
-    std::thread::spawn(move || {
-        while dropped.recv_timeout(HALT_LOOK) == Err(std::sync::mpsc::RecvTimeoutError::Timeout) {
-            if halt() {
-                let _ = stream.shutdown(std::net::Shutdown::Both);
-                return;
-            }
-        }
-    });
-    Ok(kept)
-}
 
 /// The slowest line a large message is waited for on.
 const SLOWEST: u64 = 16 * 1024;
@@ -160,25 +144,32 @@ impl std::fmt::Debug for Budgeted {
     }
 }
 
+/// A read that ran out of time.
+fn timed_out(error: &std::io::Error) -> bool {
+    matches!(
+        error.kind(),
+        std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+    )
+}
+
 impl Budgeted {
-    fn new(
-        stream: Box<dyn Socket>,
-        budget: Option<Duration>,
-        watched: Option<std::sync::mpsc::Sender<()>>,
-    ) -> Self {
+    /// Over `stream`, which waits [`IO_TIMEOUT`] at most each way until told
+    /// otherwise.
+    fn new(stream: Box<dyn Socket>, limits: Limits) -> Self {
         Self {
             stream,
-            until: budget.map(|budget| Instant::now() + budget),
+            until: limits.budget.map(|budget| Instant::now() + budget),
+            halt: limits.halt,
+            read_wait: Cell::new(IO_TIMEOUT),
+            write_wait: Cell::new(IO_TIMEOUT),
             unanswered: 0,
-            patient: false,
-            _watched: watched,
         }
     }
 
     /// `longest`, or what is left of the budget if that is less.
-    fn left(&self, longest: Duration) -> std::io::Result<Option<Duration>> {
+    fn within_budget(&self, longest: Duration) -> std::io::Result<Duration> {
         let Some(until) = self.until else {
-            return Ok(None);
+            return Ok(longest);
         };
         let left = until.saturating_duration_since(Instant::now());
         if left.is_zero() {
@@ -187,41 +178,100 @@ impl Budgeted {
                 "this peer used up its time for this round; the rest waits for the next",
             ));
         }
-        Ok(Some(left.min(longest)))
+        Ok(left.min(longest))
+    }
+
+    fn check_halt(&self) -> std::io::Result<()> {
+        if self.halt.as_ref().is_some_and(|halt| halt()) {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::ConnectionAborted,
+                "stopped here before the end",
+            ));
+        }
+        Ok(())
+    }
+
+    /// One write that asks [`Limits::halt`] while the line takes nothing.
+    ///
+    /// Not in short waits, as a read is: a write that timed out leaves a
+    /// Windows socket in no known state, and closing it from another thread
+    /// does not wake it.
+    fn write_unless_halted(&mut self, buf: &[u8], longest: Duration) -> std::io::Result<usize> {
+        let began = Instant::now();
+        let mut asked = began;
+        let mut pause = Duration::from_millis(1);
+        loop {
+            match self.stream.write(buf) {
+                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {}
+                ended => return ended,
+            }
+            if began.elapsed() >= longest {
+                return Err(std::io::ErrorKind::TimedOut.into());
+            }
+            if asked.elapsed() >= HALT_LOOK {
+                self.check_halt()?;
+                asked = Instant::now();
+            }
+            std::thread::sleep(pause);
+            pause = (pause * 2).min(Duration::from_millis(16));
+        }
     }
 }
 
 impl Socket for Budgeted {
     fn set_read_timeout(&self, timeout: Option<Duration>) -> std::io::Result<()> {
-        self.stream.set_read_timeout(timeout)
+        self.read_wait.set(timeout.unwrap_or(IO_TIMEOUT));
+        Ok(())
     }
     fn set_write_timeout(&self, timeout: Option<Duration>) -> std::io::Result<()> {
-        self.stream.set_write_timeout(timeout)
+        self.write_wait.set(timeout.unwrap_or(IO_TIMEOUT));
+        Ok(())
+    }
+    fn set_nonblocking(&self, on: bool) -> std::io::Result<()> {
+        self.stream.set_nonblocking(on)
     }
 }
 
 impl Read for Budgeted {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        let allowed = silence_allowed(self.unanswered);
-        let patient = allowed > IO_TIMEOUT;
-        if let Some(limit) = self.left(allowed)? {
-            self.stream.set_read_timeout(Some(limit))?;
-        } else if patient || self.patient {
-            self.stream.set_read_timeout(Some(allowed))?;
+        let wait = match self.read_wait.get() {
+            IO_TIMEOUT => silence_allowed(self.unanswered),
+            shorter => shorter,
+        };
+        let end = Instant::now() + self.within_budget(wait)?;
+        loop {
+            let left = end.saturating_duration_since(Instant::now());
+            let look = if self.halt.is_some() {
+                HALT_LOOK
+            } else {
+                LONGEST_SILENCE
+            };
+            self.stream
+                .set_read_timeout(Some(left.clamp(Duration::from_millis(1), look)))?;
+            match self.stream.read(buf) {
+                Err(error) if timed_out(&error) && Instant::now() < end => self.check_halt()?,
+                Ok(read) => {
+                    self.unanswered = 0;
+                    return Ok(read);
+                }
+                failed => return failed,
+            }
         }
-        self.patient = patient;
-        let read = self.stream.read(buf)?;
-        self.unanswered = 0;
-        Ok(read)
     }
 }
 
 impl Write for Budgeted {
     fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-        if let Some(limit) = self.left(IO_TIMEOUT)? {
+        let limit = self.within_budget(self.write_wait.get())?;
+        let written = if self.halt.is_some() {
+            self.stream.set_nonblocking(true)?;
+            let written = self.write_unless_halted(buf, limit);
+            self.stream.set_nonblocking(false)?;
+            written?
+        } else {
             self.stream.set_write_timeout(Some(limit))?;
-        }
-        let written = self.stream.write(buf)?;
+            self.stream.write(buf)?
+        };
         self.unanswered = self.unanswered.saturating_add(written as u64);
         Ok(written)
     }
@@ -272,6 +322,9 @@ mod tests {
         fn set_write_timeout(&self, _: Option<Duration>) -> std::io::Result<()> {
             Ok(())
         }
+        fn set_nonblocking(&self, _: bool) -> std::io::Result<()> {
+            Ok(())
+        }
     }
 
     /// Sabotage: allow `IO_TIMEOUT` whatever was written, or go on allowing
@@ -279,17 +332,20 @@ mod tests {
     #[test]
     fn red_team_a_large_message_on_a_slow_line_is_waited_for_and_no_longer_after() {
         let given = Arc::new(Mutex::new(Vec::new()));
-        let mut stream = Budgeted::new(Box::new(Buffer(Arc::clone(&given))), None, None);
+        let mut stream = Budgeted::new(Box::new(Buffer(Arc::clone(&given))), Limits::default());
         // Two and a half megabytes of log at 300 kbit/s.
         stream.write_all(&vec![0; 2_500_000]).unwrap();
         stream.read_exact(&mut [0]).unwrap();
         stream.read_exact(&mut [0]).unwrap();
-        let given = given.lock().unwrap().clone();
-        assert!(
-            given[0] > Duration::from_secs(2_500_000 * 8 / 300_000),
-            "{given:?}"
-        );
-        assert_eq!(given[1..], [IO_TIMEOUT]);
+        // To the second: the clock moves between two looks.
+        let given: Vec<f64> = given
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|wait| wait.as_secs_f64().round())
+            .collect();
+        assert!(given[0] > f64::from(2_500_000 * 8 / 300_000), "{given:?}");
+        assert_eq!(given[1..], [IO_TIMEOUT.as_secs_f64()]);
         assert_eq!(silence_allowed(u64::MAX), LONGEST_SILENCE);
         assert_eq!(silence_allowed(UNHURRIED), IO_TIMEOUT);
     }

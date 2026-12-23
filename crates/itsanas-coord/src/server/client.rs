@@ -46,6 +46,9 @@ impl itsanas_tls::Socket for Deadline {
     fn set_write_timeout(&self, timeout: Option<Duration>) -> io::Result<()> {
         self.stream.set_write_timeout(timeout)
     }
+    fn set_nonblocking(&self, on: bool) -> io::Result<()> {
+        self.stream.set_nonblocking(on)
+    }
 }
 
 impl Read for Deadline {
