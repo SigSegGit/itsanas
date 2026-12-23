@@ -170,30 +170,34 @@ impl Store {
         Ok(())
     }
 
-    /// The file at `copy` was edited or deleted: when it is the copy of a
-    /// version that still has its first name here, that version is over there.
-    /// It got the name back once the one that had won it was deleted, before
-    /// this was heard; nothing else would ever take it away.
+    /// The file at `copy` was edited or deleted, at `version`: when it is the
+    /// copy of a version that still has its first name here, or may have it
+    /// back, that version is over there. It got the name once the one that had
+    /// won it was deleted, before this was heard; nothing else would ever take
+    /// it away. `version` is told and not looked up: a machine with a limit
+    /// leaves the copy out, and has nothing of it.
     ///
     /// # Errors
     ///
     /// When the index cannot be read or written.
-    pub fn end_first_name(&self, copy: &str) -> Result<()> {
+    pub fn end_first_name(&self, copy: &str, version: &VersionVector) -> Result<()> {
         for path in conflict::originals(copy) {
-            if self.index.get_file(&path)?.is_none() {
-                continue;
-            }
             let _guard = self.writing()?;
-            let Some(here) = self.index.get_file(&path)? else {
-                continue;
-            };
-            let known = self.known_at(&path, Some(&here))?;
+            let here = self.index.get_file(&path)?;
+            let known = self.known_at(&path, here.as_ref())?;
             let mut latest = unseen(&known);
             let before = latest.len();
-            self.drop_settled(&path, &mut latest, &known)?;
+            let settled =
+                |one: &FileEntry| sibling(&path, one) == copy && is_past(version, one, &known);
+            let over: Vec<_> = latest.iter().filter(|one| settled(one)).cloned().collect();
+            latest.retain(|one| !over.iter().any(|gone| conflict::alike(gone, one)));
             if latest.len() == before {
                 continue;
             }
+            let Some(here) = here else {
+                self.keep_rows(&path, &latest)?;
+                continue;
+            };
             if let Some(standing) = conflict::standing(&latest) {
                 self.put_standing(&path, &latest, &standing, &|_| false)?;
             } else {
@@ -307,9 +311,7 @@ impl Store {
         let mut over = Vec::new();
         for one in &*latest {
             let copy = self.version_at(&sibling(path, one))?;
-            if copy.compare(&one.version) == CausalOrder::After
-                && !conflict::is_made_of(&copy, one, before)
-            {
+            if is_past(&copy, one, before) {
                 over.push(one.clone());
             }
         }
@@ -389,6 +391,12 @@ impl Store {
         self.index.put_file(path, file)?;
         Ok(had.is_none_or(|had| !conflict::alike(&had, file)))
     }
+}
+
+/// Whether the copy of `one`, at `copy`, was edited or deleted since it was
+/// made of `known`.
+fn is_past(copy: &VersionVector, one: &FileEntry, known: &[FileEntry]) -> bool {
+    copy.compare(&one.version) == CausalOrder::After && !conflict::is_made_of(copy, one, known)
 }
 
 /// The name of the copy of `file`, should `path` go to another.

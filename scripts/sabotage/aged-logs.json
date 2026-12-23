@@ -17,6 +17,7 @@
     "--",
     "a_conflict_everybody_saw",
     "heard_one_at_a_time",
+    "left_out_by_a_limit",
     "settled_as_a_copy",
     "an_edit_followed",
     "the_name_is_contested",
@@ -128,7 +129,7 @@
     },
     "the first name ends once the copy moves on": {
       "file": "crates/itsanas-sync/src/engine.rs",
-      "live": "            store.end_first_name(path)?;\n",
+      "live": "        store.end_first_name(entry.operation.path(), entry.operation.version())?;\n",
       "dead": ""
     },
     "a version settled as a copy takes no name": {
@@ -140,6 +141,11 @@
       "file": "crates/itsanas-store/src/store/set_aside.rs",
       "live": "            if !stays && self.index",
       "dead": "            if self.index"
+    },
+    "a copy left out is settled by the log": {
+      "file": "crates/itsanas-store/src/store/set_aside.rs",
+      "live": "is_past(version, one, &known)",
+      "dead": "is_past(&self.version_at(copy).unwrap_or_default(), one, &known)"
     }
   }
 }

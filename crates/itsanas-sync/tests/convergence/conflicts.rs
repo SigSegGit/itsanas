@@ -450,3 +450,71 @@ fn red_team_a_version_settled_as_a_copy_does_not_keep_or_take_its_first_name() {
     swarm.settle_and_check().unwrap();
     assert_eq!(swarm.agreed_listing().unwrap(), [copy]);
 }
+
+/// The same on a machine with a limit, which leaves the copy out: it knows of
+/// the edit from the log alone, and still has the losing content it began
+/// with. Once the winner is deleted, that one does not come back. Found by the
+/// year of the ageing test, on its last day. Sabotage: look the copy's version
+/// up, as if it were here.
+#[test]
+fn red_team_a_copy_left_out_by_a_limit_is_settled_all_the_same() {
+    use itsanas_sync::{ChunkSource, Replay, apply_replaying};
+
+    struct Limited<'a>(&'a dyn ChunkSource);
+    impl ChunkSource for Limited<'_> {
+        fn fetch(
+            &self,
+            owner: itsanas_crypto::UserId,
+            address: &itsanas_crypto::ChunkId,
+        ) -> itsanas_sync::Result<Option<Vec<u8>>> {
+            self.0.fetch(owner, address)
+        }
+
+        fn leaves_out(&self, path: &str) -> bool {
+            path.contains("conflict")
+        }
+    }
+
+    let mut swarm = itsanas_sync::sim::Swarm::new(4).unwrap();
+    let limited = 3;
+    swarm.set_online(limited, false);
+    let ids = [LAPTOP, PI].map(|at| swarm.device(at).store().device_id());
+    let (winner, loser) = if conflict::wins_original_path((ids[0], 1), (ids[1], 1)) {
+        (LAPTOP, PI)
+    } else {
+        (PI, LAPTOP)
+    };
+    let store = swarm.device(limited).store();
+    let hears_all = |store: &itsanas_store::Store| {
+        let segments = swarm.cloud().with(|cloud| cloud.segments().to_vec());
+        apply_replaying(store, segments, &Limited(swarm.cloud()), Replay::OthersOnly).unwrap();
+    };
+    let hears = |of: usize| {
+        swarm.device(of).publish().unwrap();
+        let from = swarm.device(of).store().device_id();
+        let segments = swarm.cloud().with(|cloud| cloud.segments().to_vec());
+        let segments = segments.into_iter().filter(|one| one.device == from);
+        let source = Limited(swarm.cloud());
+        apply_replaying(store, segments.collect(), &source, Replay::OthersOnly).unwrap();
+    };
+    let copy = conflict::sibling_path("notes.txt", ids[usize::from(loser == PI)], 1);
+
+    // The same content under another name: it stays on this disk.
+    store.write_file("mine.txt", b"lost").unwrap();
+    swarm.device(loser).write("notes.txt", b"lost").unwrap();
+    hears(loser);
+    swarm.device(winner).write("notes.txt", b"kept").unwrap();
+    hears(winner);
+    let gone = store.release(&copy, itsanas_store::now_unix()).unwrap();
+    assert!(matches!(gone, itsanas_store::Release::Gone(_)), "{gone:?}");
+
+    swarm.device(VM).sync().unwrap();
+    swarm.device(VM).write(&copy, b"edited").unwrap();
+    hears(VM);
+    swarm.device(winner).remove("notes.txt").unwrap();
+    hears(winner);
+    let listed = || swarm.device(limited).list().unwrap();
+    assert_eq!(listed(), ["mine.txt"], "the settled version came back");
+    hears_all(store);
+    assert_eq!(listed(), ["mine.txt"], "it came back with a replay");
+}

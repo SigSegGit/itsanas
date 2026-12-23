@@ -334,10 +334,14 @@ pub fn apply_replaying(
             // here yet, unless a log names it.
             let deleted = was_here && store.stat(path)?.is_none();
             store.settle_copies(path, version, deleted, |copy| named.contains(copy))?;
-            store.end_first_name(path)?;
         }
         report.record(&outcome.applied);
         outcomes.push(outcome);
+    }
+    // Once all is in: the version may come after the edit of its copy, which a
+    // limit left out and of which nothing here would say it is settled.
+    for (_, _, entry) in &entries {
+        store.end_first_name(entry.operation.path(), entry.operation.version())?;
     }
 
     Ok((report, outcomes))
