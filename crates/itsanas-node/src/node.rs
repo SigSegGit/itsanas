@@ -30,6 +30,10 @@ use std::path::{Path, PathBuf};
 /// reads it says how old it is.
 pub const SNAPSHOT: &str = "status.snapshot";
 
+/// In a node's home, the version whose news this person has seen: a home is
+/// made with its own, so only an update brings any.
+pub const NEWS_FILE: &str = "news-seen";
+
 /// In a vault directory, the id of the device it belongs to: what tells a
 /// vault from an empty directory left by a disk that is not mounted.
 pub const VAULT_MARKER: &str = ".itsanas-vault";

@@ -43,7 +43,9 @@ mod jobs;
 mod left_to_send;
 mod lifecycle;
 pub mod locating;
+pub mod machines;
 mod natpmp;
+pub mod news;
 pub mod phone;
 pub mod phone_folder;
 pub mod phone_media;
@@ -280,6 +282,8 @@ pub fn run() -> ExitCode {
             ExitCode::from(u8::try_from(lifecycle::RESTART_EXIT).expect("a small exit code"))
         }
         Ok(()) => ExitCode::SUCCESS,
+        // Its sentence is on the screen already.
+        Err(_) if update::said_plainly() => ExitCode::FAILURE,
         Err(error) => {
             eprintln!("itsanas: {}", failure::plainly(&error.to_string()));
             ExitCode::FAILURE
@@ -355,7 +359,12 @@ fn machine_wide(cli: &Cli) -> Option<Result<()>> {
         Command::Bench { size, quick } => {
             Some(parse_size(size).and_then(|size| bench::run(size, *quick)))
         }
-        Command::Update { check } => Some(update::command(*check)),
+        Command::Update {
+            check,
+            brief,
+            told,
+            lang,
+        } => Some(update_command(cli, (*check, *brief, *told), lang.as_deref())),
         // Programs and launchers on a drive, no account: it refused on a
         // laptop with named instances only (USB key, 2026-12-02).
         Command::Portable { dir, update } => {
@@ -375,6 +384,27 @@ fn machine_wide(cli: &Cli) -> Option<Result<()>> {
         }
         _ => None,
     }
+}
+
+/// `itsanas update`: the program's, except what a tray draws of it, which is
+/// its own node's.
+fn update_command(
+    cli: &Cli,
+    (check, brief, told): (bool, bool, bool),
+    lang: Option<&str>,
+) -> Result<()> {
+    let home = resolve_home(cli.instance.as_deref(), cli.home.clone());
+    let language = update::gesture::language(home.as_deref().ok(), lang);
+    if told {
+        news::note(&home?, itsanas_release::Version::running(), true);
+        return Ok(());
+    }
+    if brief {
+        let now = itsanas_discover::now_unix();
+        print!("{}", update::gesture::brief(&home?, now, language));
+        return Ok(());
+    }
+    update::command(check, lang.map(|_| language))
 }
 
 fn dispatch() -> Result<()> {

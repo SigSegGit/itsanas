@@ -65,7 +65,9 @@ fn red_team_a_strangers_ask_is_refused_and_never_relayed() {
         assert_eq!(asks_held(holder, *NOW + 120), 0, "a stranger's ask held");
         let given = holder.place_rows().expect("rows");
         assert!(
-            given.iter().all(|row| holder.open_place(row).is_some()),
+            given
+                .iter()
+                .all(|row| holder.open_said::<Ask>(row).is_none()),
             "an ask passed on"
         );
     }
@@ -234,7 +236,11 @@ fn red_team_a_future_dated_ask_is_refused_and_does_not_block_a_newer_one() {
 fn an_older_peer_ignores_an_ask_among_positions() {
     let m = asked_phone(false);
     let rows = m.laptop.place_rows().expect("rows");
-    assert_eq!(rows.len(), 2, "a position and an ask");
+    let asks = rows
+        .iter()
+        .filter(|row| m.phone.open_said::<Ask>(row).is_some())
+        .count();
+    assert_eq!(asks, 1, "no ask among the rows");
     let opened = rows
         .iter()
         .filter(|row| m.phone.open_place(row).is_some())

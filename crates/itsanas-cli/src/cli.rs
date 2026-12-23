@@ -718,6 +718,17 @@ pub(crate) enum Command {
         /// Only say whether a newer release exists; change nothing.
         #[arg(long)]
         check: bool,
+        /// What a tray icon draws of the update: ready, at work, or its news
+        /// not read yet, then the texts to show. Looks at nothing outside.
+        #[arg(long, hide = true)]
+        brief: bool,
+        /// The news of this version was notified: not again.
+        #[arg(long, hide = true)]
+        told: bool,
+        /// Say how it went in one sentence, in this language (en, fr, zh; the
+        /// one chosen in Settings wins).
+        #[arg(long, value_name = "LANGUAGE")]
+        lang: Option<String>,
     },
     /// Show this account's 24 recovery words again, for a lost sheet.
     ///
