@@ -401,8 +401,9 @@ mod tests {
             me.store.flush_segment().expect("flush");
             serving(&host, |at| {
                 me.config.peers = vec![at.to_string()];
-                let (synced, _) = run_until(&me, || holds_all(&host, &me));
+                let (synced, stopping) = run_until(&me, || holds_all(&host, &me));
                 assert!(synced < Duration::from_secs(25), "{synced:?}");
+                assert!(stopping < Duration::from_secs(12), "stop took {stopping:?}");
             });
         });
     }

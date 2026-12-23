@@ -49,7 +49,7 @@ mod rounds;
 use names::{is_a_question, is_about_a_name};
 use probe::answer_check_me;
 
-pub use client::{CoordClient, Deadline};
+pub use client::{CoordClient, Deadline, stopping};
 pub use names::NameBudget;
 pub use probe::{MAX_PROBES_IN_FLIGHT, PROBE_TIMEOUT, ProbeBudget};
 pub use rounds::{

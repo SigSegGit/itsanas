@@ -2,10 +2,11 @@
 //! under.
 
 use std::cell::Cell;
+use std::collections::BTreeMap;
 use std::io;
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use itsanas_crypto::{DeviceId, DeviceKeys};
@@ -28,7 +29,28 @@ pub struct Deadline {
     until: Instant,
     /// The timeout last set: less than [`IO_TIMEOUT`] during the handshake.
     wait: Cell<Duration>,
+    /// Whose request this is ([`stopping`]).
+    device: DeviceId,
 }
+
+/// The devices of this process whose daemon is stopping, and how long their
+/// coordinator has said nothing since.
+static STOPPING: Mutex<BTreeMap<DeviceId, Duration>> = Mutex::new(BTreeMap::new());
+
+/// Whether the daemon of `device` is stopping: from then on, a coordinator
+/// that says nothing for two seconds, all requests together, is no longer
+/// waited for. One that answers still is. Per device, because a process may run several.
+pub fn stopping(device: DeviceId, yes: bool) {
+    let mut devices = STOPPING.lock().unwrap_or_else(PoisonError::into_inner);
+    if yes {
+        devices.insert(device, Duration::ZERO);
+    } else {
+        devices.remove(&device);
+    }
+}
+
+/// How long a silent coordinator is waited for once stopping.
+const LAST_WAIT: Duration = Duration::from_secs(2);
 
 impl Deadline {
     fn left(&self) -> io::Result<Duration> {
@@ -58,8 +80,29 @@ impl itsanas_tls::Socket for Deadline {
 
 impl Read for Deadline {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        self.stream.set_read_timeout(Some(self.left()?))?;
-        self.stream.read(buf)
+        let end = Instant::now() + self.left()?;
+        loop {
+            let left = end.saturating_duration_since(Instant::now());
+            let look = left.clamp(Duration::from_millis(1), LAST_WAIT / 4);
+            self.stream.set_read_timeout(Some(look))?;
+            match self.stream.read(buf) {
+                Err(error)
+                    if matches!(
+                        error.kind(),
+                        io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+                    ) && Instant::now() < end =>
+                {
+                    let mut stopping = STOPPING.lock().unwrap_or_else(PoisonError::into_inner);
+                    if let Some(silent) = stopping.get_mut(&self.device) {
+                        *silent += look;
+                        if *silent >= LAST_WAIT {
+                            return Err(error);
+                        }
+                    }
+                }
+                ended => return ended,
+            }
+        }
     }
 }
 
@@ -132,6 +175,7 @@ impl CoordClient {
             stream,
             until,
             wait: Cell::new(IO_TIMEOUT),
+            device: device.device_id(),
         };
 
         // A fresh identity per client process, same as a peer connection: the

@@ -2353,7 +2353,7 @@ Through the daemon's own loop at an interval of an hour, over `itsanas_testkit::
 | **`red_team_a_machine_that_is_off_and_a_stranger_are_left_to_the_rounds`** | A machine that never answered this process and a stranger that hangs up are not dialled again before the round, and the list is bounded. |
 | **`red_team_a_transfer_cut_again_and_again_goes_on_before_the_next_round`** | 1.5 MB over a line cut every 400 to 700 kB arrives in seconds. It waited a whole interval at each cut. |
 | **`red_team_a_silent_machine_holds_up_neither_the_others_nor_a_stop`** | With one machine that takes the connection and says nothing, the other has the file within half a minute, and a stop during the silence takes seconds. |
-| **`red_team_a_silent_coordinator_holds_up_no_known_machine_for_long`** | A coordinator that takes the connection and says nothing is given up at `HANDSHAKE_DEADLINE` (15 s), and the machines already known then sync. |
+| **`red_team_a_silent_coordinator_holds_up_no_known_machine_for_long`** | A coordinator that takes the connection and says nothing is given up at `HANDSHAKE_DEADLINE` (15 s), and the machines already known then sync; a stop meanwhile takes seconds, where each request held it for its whole wait. |
 | **`red_team_a_coordinator_back_from_a_cut_is_asked_before_the_next_round`** | Back after a round without it, the coordinator hears of this machine within the minute; and a list of hosts that never came is not kept for an hour as an answer. |
 
 ## `disk_work` — disk work and file commands handed to the running daemon (6)

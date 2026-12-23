@@ -520,6 +520,7 @@ fn serve_and_round(node: &Node, server: &PeerServer, lan: Option<&Lan>, beat: Be
             &board,
         );
     });
+    self::shutdown::stopped(node);
 }
 
 /// Reconcile the folder, sync with peers, and wait for whichever comes first.

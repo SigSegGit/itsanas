@@ -146,14 +146,30 @@ pub(super) fn halt(node: &Node) -> itsanas_net::transport::Halt {
     })
 }
 
-/// Keep `Local::stopping` as `shutdown` is, until `over`.
+/// Keep `Local::stopping` as `shutdown` is, until `over`; [`stopped`] ends it.
 pub(super) fn mirror(node: &Node, shutdown: &AtomicBool, over: &AtomicBool) {
     let stopping = &super::pledge::local(node).stopping;
-    while !over.load(Ordering::Relaxed) {
-        stopping.store(shutdown.load(Ordering::Relaxed), Ordering::Relaxed);
+    loop {
+        // Looked at first: the loop may end between two looks, stop included.
+        let last = over.load(Ordering::SeqCst);
+        let stop = shutdown.load(Ordering::SeqCst);
+        if stopping.swap(stop, Ordering::Relaxed) != stop {
+            itsanas_coord::server::stopping(node.store.device_id(), stop);
+        }
+        if last {
+            return;
+        }
         std::thread::sleep(super::SHUTDOWN_POLL);
     }
-    stopping.store(false, Ordering::Relaxed);
+}
+
+/// Forget that this run was stopping, once its last thread has ended: one
+/// that enrols still waits when the loop has returned.
+pub(super) fn stopped(node: &Node) {
+    super::pledge::local(node)
+        .stopping
+        .store(false, Ordering::Relaxed);
+    itsanas_coord::server::stopping(node.store.device_id(), false);
 }
 
 pub(super) fn install_signal_handler() -> Result<()> {
