@@ -18,9 +18,8 @@ pub fn fold(text: &str) -> String {
     let mut folded = String::with_capacity(text.len());
     for letter in text
         .nfkd()
-        .filter(|letter| !is_combining_mark(*letter))
+        // Before the marks go: a letter may lower to one and a mark.
         .flat_map(char::to_lowercase)
-        // `İ` lowers to an `i` and a mark of its own.
         .filter(|letter| !is_combining_mark(*letter))
     {
         // Letters of their own that a keyboard without them writes so.
@@ -132,10 +131,11 @@ mod tests {
     #[test]
     fn every_word_in_any_order_the_names_before_the_folders() {
         let files = [
-            "Trip to Rome/bill.pdf",
             "rome trip.txt",
             "Trip/notes.txt",
             "Rome, the trip.txt",
+            // The newest, and yet last: a folder alone has the words.
+            "Trip to Rome/bill.pdf",
         ];
         assert_eq!(
             found(&files, "  trip   rome "),

@@ -415,6 +415,10 @@ mod tests {
             ],
             "a photo is shown from the library as another than the account's"
         );
+        assert!(
+            crate::phone::bring_here(&node, "Phone/Camera/c.jpg").is_err(),
+            "a photo no machine served reads as fetched"
+        );
     }
 
     fn file(path: &str, size: u64, modified: u64) -> FolderFile {

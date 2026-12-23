@@ -45,8 +45,8 @@
     },
     "search: accents": {
       "file": "crates/itsanas-store/src/search.rs",
-      "live": "        .filter(|letter| !is_combining_mark(*letter))\n        .flat_map(char::to_lowercase)",
-      "dead": "        .flat_map(char::to_lowercase)\n        .filter(|_| is_combining_mark('\\u{301}'))"
+      "live": "        .filter(|letter| !is_combining_mark(*letter))",
+      "dead": "        .filter(|letter| *letter != '\\0' || is_combining_mark(*letter))"
     },
     "search: every word": {
       "file": "crates/itsanas-store/src/search.rs",
