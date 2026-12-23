@@ -22,6 +22,9 @@ pub(super) fn machine(machine: &Machine, model: &Model, when: &str) {
 /// nothing else.
 pub(super) fn listing(machine: &Machine, model: &Model, when: &str) {
     let who = format!("{when}, {}", machine.name());
+    let node = machine.node();
+    let read = itsanas_store::catalogue(&node.store, &node.vault).expect("listing");
+    assert!(read.complete, "{who}: behind {:?}", read.behind);
     same_files(&machine.listed(), &model.live, &who);
     let in_trash = machine.trashed();
     let in_trash: BTreeSet<_> = machine

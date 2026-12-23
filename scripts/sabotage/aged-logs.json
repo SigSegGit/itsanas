@@ -16,6 +16,8 @@
     "--no-fail-fast",
     "--",
     "a_conflict_everybody_saw",
+    "heard_one_at_a_time",
+    "settled_as_a_copy",
     "an_edit_followed",
     "the_name_is_contested",
     "stays_deleted_once",
@@ -123,6 +125,21 @@
       "file": "crates/itsanas-store/src/deletion.rs",
       "live": "            .is_none_or(|version| !read.contains(version))",
       "dead": "            .is_none_or(|version| false && !read.contains(version))"
+    },
+    "the first name ends once the copy moves on": {
+      "file": "crates/itsanas-sync/src/engine.rs",
+      "live": "            store.end_first_name(path)?;\n",
+      "dead": ""
+    },
+    "a version settled as a copy takes no name": {
+      "file": "crates/itsanas-sync/src/engine.rs",
+      "live": "    if local.is_none() && store.place_of(path, remote)? == Place::Over {",
+      "dead": "    if false {"
+    },
+    "the version that keeps the name stays": {
+      "file": "crates/itsanas-store/src/store/set_aside.rs",
+      "live": "            if !stays && self.index",
+      "dead": "            if self.index"
     }
   }
 }

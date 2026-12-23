@@ -170,6 +170,44 @@ impl Store {
         Ok(())
     }
 
+    /// The file at `copy` was edited or deleted: when it is the copy of a
+    /// version that still has its first name here, that version is over there.
+    /// It got the name back once the one that had won it was deleted, before
+    /// this was heard; nothing else would ever take it away.
+    ///
+    /// # Errors
+    ///
+    /// When the index cannot be read or written.
+    pub fn end_first_name(&self, copy: &str) -> Result<()> {
+        for path in conflict::originals(copy) {
+            if self.index.get_file(&path)?.is_none() {
+                continue;
+            }
+            let _guard = self.writing()?;
+            let Some(here) = self.index.get_file(&path)? else {
+                continue;
+            };
+            let known = self.known_at(&path, Some(&here))?;
+            let mut latest = unseen(&known);
+            let before = latest.len();
+            self.drop_settled(&path, &mut latest, &known)?;
+            if latest.len() == before {
+                continue;
+            }
+            if let Some(standing) = conflict::standing(&latest) {
+                self.put_standing(&path, &latest, &standing, &|_| false)?;
+            } else {
+                self.keep_rows(&path, &[])?;
+            }
+            // Gone too when what takes the name is not on this disk yet.
+            let stays = latest.iter().any(|one| conflict::alike(one, &here));
+            if !stays && self.index.get_file(&path)?.as_ref() == Some(&here) {
+                self.index.release_file(&path)?;
+            }
+        }
+        Ok(())
+    }
+
     /// Where `remote` goes, which was made apart from the version at `path`.
     ///
     /// # Errors

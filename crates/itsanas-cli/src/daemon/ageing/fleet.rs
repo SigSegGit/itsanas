@@ -81,11 +81,13 @@ impl Machine {
         listed
     }
 
-    /// Every file of the account the machine knows of, in the trash or not.
+    /// Every file of the account the machine knows of, in the trash or not. A
+    /// log cut short on its way here is only behind, as before that session.
     pub(super) fn known(&self) -> BTreeMap<String, Content> {
         let node = self.node();
         let listing = itsanas_store::catalogue(&node.store, &node.vault).expect("listing");
-        assert!(listing.complete, "{}: a chain is left out", self.name());
+        let (name, left_out) = (self.name(), &listing.left_out);
+        assert!(left_out.is_empty(), "{name}: left out {left_out:?}");
         let files = listing.files.into_iter();
         files.map(|file| (file.path, file.content_hash)).collect()
     }

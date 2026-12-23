@@ -140,6 +140,21 @@ pub fn sibling_path(path: &str, device: DeviceId, sequence: u64) -> String {
     )
 }
 
+/// The paths `copy` may be the [`sibling_path`] of, whatever version it is of:
+/// one for each marker in its name, as a copy of a copy has two.
+#[must_use]
+pub fn originals(copy: &str) -> Vec<String> {
+    let start = copy.rfind('/').map_or(0, |at| at + 1);
+    let marker = format!(".{CONFLICT_MARKER}-");
+    let markers = copy[start..].match_indices(&marker as &str);
+    let without = markers.map(|(at, _)| {
+        let (before, rest) = copy.split_at(start + at);
+        let end = rest[1..].find('.').map_or(rest.len(), |dot| dot + 1);
+        format!("{before}{}", &rest[end..])
+    });
+    without.collect()
+}
+
 /// Whether `path` has a name [`sibling_path`] gives: what this account makes of
 /// a conflict of its own, which means nothing in another.
 #[must_use]
@@ -206,6 +221,10 @@ mod tests {
             assert!(is_sibling(&copy), "{copy}");
             assert!(is_sibling(&beside(&copy, &[1; 32])), "a copy of a copy");
             assert!(!is_sibling(&beside(path, &[1; 32])));
+            assert!(originals(&copy).contains(&path.to_owned()), "{copy}");
+            let twice = sibling_path(&copy, device, 13);
+            assert!(originals(&twice).contains(&copy), "{twice}");
+            assert_eq!(originals(path), Vec::<String>::new());
         }
         assert!(!is_sibling("a.conflict-of-interest-2.txt"));
         assert!(!is_sibling(&format!(

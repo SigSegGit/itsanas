@@ -1,7 +1,7 @@
 //! Histories drawn from a seed: whatever three machines did of a few files,
 //! apart or not, one that was never there ends with the same files.
 
-use super::LAPTOP;
+use super::{LAPTOP, hears_only};
 use itsanas_sync::sim::Swarm;
 
 /// The machine that has nothing until the end.
@@ -21,8 +21,9 @@ impl Dice {
     }
 }
 
-/// Live the history `seed` draws; what was done, for a failure to say.
-fn lived(seed: u64) -> (Swarm, Vec<String>) {
+/// Live the history `seed` draws; what was done, for a failure to say. With
+/// `apart`, a machine at times hears one log alone.
+fn lived(seed: u64, apart: bool) -> (Swarm, Vec<String>) {
     let mut dice = Dice(seed);
     let mut swarm = Swarm::new(4).unwrap();
     swarm.set_online(RESTORED, false);
@@ -53,6 +54,11 @@ fn lived(seed: u64) -> (Swarm, Vec<String>) {
                 device.publish().unwrap();
                 done.push(format!("{at} publishes"));
             }
+            6 if apart => {
+                let of = (at + 1 + dice.below(2)) % 3;
+                hears_only(&swarm, at, of);
+                done.push(format!("{at} hears {of} alone"));
+            }
             _ => {
                 device.publish().unwrap();
                 device.sync().unwrap();
@@ -77,8 +83,8 @@ fn listed(swarm: &Swarm) -> Vec<String> {
 }
 
 /// What `seed` draws, if it ends in anything but the same files everywhere.
-fn differs(seed: u64) -> Option<String> {
-    let (mut swarm, done) = lived(seed);
+fn differs(seed: u64, apart: bool) -> Option<String> {
+    let (mut swarm, done) = lived(seed, apart);
     let three = swarm.settle_and_check().err();
     let listed = listed(&swarm);
     swarm.set_online(RESTORED, true);
@@ -97,15 +103,24 @@ fn differs(seed: u64) -> Option<String> {
 /// them has the name.
 #[test]
 fn red_team_whatever_was_edited_apart_a_restored_machine_has_the_same_files() {
+    all_end_the_same(&[2104, 3690, 2395, 1290, 5876, 503, 520], false);
+}
+
+/// The same, each machine hearing at times one log alone. The first seeds
+/// drew a version that kept its name and was let go of once the copy beside it
+/// was edited. Sabotage: let go of it whoever has the name.
+#[test]
+fn red_team_logs_heard_one_at_a_time_end_in_the_same_files() {
+    all_end_the_same(&[267, 1305, 2079], true);
+}
+
+fn all_end_the_same(first: &[u64], apart: bool) {
     let more = std::env::var("ITSANAS_DRAWN").map_or(20, |count| count.parse().unwrap());
-    let seeds: Vec<u64> = [2104, 3690, 2395, 1290, 5876, 503, 520]
-        .into_iter()
-        .chain(0..more)
-        .collect();
+    let seeds: Vec<u64> = first.iter().copied().chain(0..more).collect();
     let found: Vec<String> = std::thread::scope(|scope| {
         let parts = seeds.chunks(seeds.len().div_ceil(4));
         let threads: Vec<_> = parts
-            .map(|part| scope.spawn(|| part.iter().find_map(|seed| differs(*seed))))
+            .map(|part| scope.spawn(|| part.iter().find_map(|seed| differs(*seed, apart))))
             .collect();
         let found = threads.into_iter();
         found.filter_map(|thread| thread.join().unwrap()).collect()

@@ -334,6 +334,7 @@ pub fn apply_replaying(
             // here yet, unless a log names it.
             let deleted = was_here && store.stat(path)?.is_none();
             store.settle_copies(path, version, deleted, |copy| named.contains(copy))?;
+            store.end_first_name(path)?;
         }
         report.record(&outcome.applied);
         outcomes.push(outcome);
@@ -427,6 +428,11 @@ fn apply_upsert(
             CausalOrder::Before | CausalOrder::Concurrent => {}
         }
         seen = tombstone.version;
+    }
+
+    // Its copy was edited or deleted since: settled there, it is over here.
+    if local.is_none() && store.place_of(path, remote)? == Place::Over {
+        return Ok(Applied::Superseded);
     }
 
     if local.is_none() && source.leaves_out(path) {

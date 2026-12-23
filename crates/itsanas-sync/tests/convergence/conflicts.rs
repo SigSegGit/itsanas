@@ -399,3 +399,51 @@ fn red_team_an_edit_followed_by_another_does_not_take_a_name_left_empty() {
         [conflict::sibling_path("notes.txt", author, sequence)]
     );
 }
+
+/// The copy of a version that lost its name was edited, which settled that
+/// version, and a machine hears of it last: once it gave the version its name
+/// back, the winner being deleted; or before it heard of that version at all.
+/// It showed for good a file no other machine had, and that came back wherever
+/// it was deleted. Found by the year of the ageing test. Sabotages: look at the
+/// first name no more once the copy moves on; take a settled version in.
+#[test]
+fn red_team_a_version_settled_as_a_copy_does_not_keep_or_take_its_first_name() {
+    use super::hears_only;
+
+    let mut swarm = itsanas_sync::sim::Swarm::new(4).unwrap();
+    let late = 3;
+    swarm.set_online(late, false);
+    let ids = [LAPTOP, PI].map(|at| swarm.device(at).store().device_id());
+    let (winner, loser) = if conflict::wins_original_path((ids[0], 1), (ids[1], 1)) {
+        (LAPTOP, PI)
+    } else {
+        (PI, LAPTOP)
+    };
+    swarm.device(winner).write("notes.txt", b"kept").unwrap();
+    swarm.device(loser).write("notes.txt", b"lost").unwrap();
+    // The winner never hears of the other: its delete says nothing of it.
+    for device in [winner, loser].map(|at| swarm.device(at)) {
+        device.publish().unwrap();
+    }
+    swarm.device(loser).sync().unwrap();
+    swarm.device(VM).sync().unwrap();
+    let copy = conflict::sibling_path("notes.txt", ids[usize::from(loser == PI)], 1);
+    swarm.device(VM).write(&copy, b"edited").unwrap();
+    swarm.device(VM).publish().unwrap();
+    swarm.device(winner).remove("notes.txt").unwrap();
+    swarm.device(winner).publish().unwrap();
+
+    hears_only(&swarm, loser, winner);
+    let device = swarm.device(loser);
+    assert_eq!(device.list().unwrap(), ["notes.txt"], "the case is gone");
+    hears_only(&swarm, loser, VM);
+    assert_eq!(device.list().unwrap(), [copy.clone()]);
+
+    hears_only(&swarm, late, VM);
+    hears_only(&swarm, late, loser);
+    assert_eq!(swarm.device(late).list().unwrap(), [copy.clone()]);
+
+    swarm.set_online(late, true);
+    swarm.settle_and_check().unwrap();
+    assert_eq!(swarm.agreed_listing().unwrap(), [copy]);
+}
