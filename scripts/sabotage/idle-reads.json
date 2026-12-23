@@ -1,0 +1,49 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-cli",
+    "--lib",
+    "--no-fail-fast",
+    "--",
+    "red_team_an_idle_round_does_not_read"
+  ],
+  "defences": {
+    "what a machine is to hold is read once": {
+      "file": "crates/itsanas-net/src/service/holders.rs",
+      "live": "                .most_at_risk(itsanas_store::REPLICATION_TARGET, itsanas_store::now_unix())?\n                .worst\n",
+      "dead": "                .under_replicated(itsanas_store::REPLICATION_TARGET, itsanas_store::now_unix())?\n"
+    },
+    "a bucket in order is not walked again": {
+      "file": "crates/itsanas-net/src/session/sweep.rs",
+      "live": "    buckets.retain(|bucket| !store.in_order(&peer, *bucket, full.yes, now));\n",
+      "dead": ""
+    },
+    "a walk that found nothing is noted": {
+      "file": "crates/itsanas-net/src/session/sweep.rs",
+      "live": "            store.note_in_order(&peer, bucket, at, full.yes, oldest);",
+      "dead": "            let _ = (at, oldest);"
+    },
+    "the snapshot counts the copies once": {
+      "file": "crates/itsanas-store/src/index/kept.rs",
+      "live": "        *lock(&self.kept.coverage) = Some((moved, standing, coverage));",
+      "dead": "        let _ = (moved, standing);"
+    },
+    "the snapshot counts the chunks short once": {
+      "file": "crates/itsanas-store/src/index/kept.rs",
+      "live": "            && kept.at == at\n",
+      "dead": "            && kept.at.2 > at.2\n"
+    },
+    "a new file is offered in the round after it": {
+      "file": "crates/itsanas-store/src/index/files.rs",
+      "live": "        self.kept.to_ask(&entry.chunks);",
+      "dead": "        let _ = &entry.chunks;"
+    },
+    "a host that will not lend is left alone": {
+      "file": "crates/itsanas-net/src/session/sweep.rs",
+      "live": "        store.note_refused(peer, full.now);",
+      "dead": "        let _ = peer;"
+    }
+  }
+}

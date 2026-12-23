@@ -1,6 +1,8 @@
 //! The loss queue: chunks this node's files need whose bytes are not on this
 //! disk, written by `doctor` and the repair scan, drained by repair.
 
+use std::sync::atomic::Ordering;
+
 use itsanas_crypto::ChunkId;
 use redb::{ReadableTable, ReadableTableMetadata};
 
@@ -19,6 +21,9 @@ impl Index {
                 .insert(chunk.as_bytes().as_slice(), now)?;
         }
         txn.commit()?;
+        // One lost.
+        self.kept.losses.fetch_add(1, Ordering::Release);
+        self.kept.away.fetch_add(1, Ordering::Release);
         Ok(())
     }
 
@@ -53,6 +58,9 @@ impl Index {
             }
         }
         txn.commit()?;
+        // Some lost, or found again.
+        self.kept.losses.fetch_add(1, Ordering::Release);
+        self.kept.away.fetch_add(1, Ordering::Release);
         Ok(())
     }
 
@@ -74,6 +82,8 @@ impl Index {
                 .remove(chunk.as_bytes().as_slice())?;
         }
         txn.commit()?;
+        // One back.
+        self.kept.losses.fetch_add(1, Ordering::Release);
         Ok(())
     }
 

@@ -19,6 +19,10 @@ serde = { version = "1.0.229", features = ["derive"] }
 thiserror = "2.0.20"
 zeroize = "1.9"
 
+[features]
+# What the databases read, counted (`reads`). For tests; nothing ships with it.
+testing = []
+
 [lints]
 workspace = true
 

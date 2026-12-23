@@ -222,10 +222,11 @@ fn red_team_a_host_that_refuses_everything_is_not_reported_as_nothing_to_send() 
 }
 
 /// A host that lends no more on promises: every store is refused with
-/// `UNPROVEN_FULL`, as a node's claim book refuses it.
-struct LendsNoMore;
+/// Refuses every store with these words while the flag is up, as a node's claim
+/// book does.
+struct Refuses(&'static str, AtomicBool);
 
-impl itsanas_net::Owners for LendsNoMore {
+impl itsanas_net::Owners for Refuses {
     fn may_read(&self, _: itsanas_crypto::DeviceId, _: itsanas_crypto::UserId) -> bool {
         true
     }
@@ -243,7 +244,10 @@ impl itsanas_net::Owners for LendsNoMore {
         _: &Vault,
         _: u64,
     ) -> Result<(), String> {
-        Err(itsanas_net::UNPROVEN_FULL.to_owned())
+        if self.1.load(std::sync::atomic::Ordering::Relaxed) {
+            return Err(self.0.to_owned());
+        }
+        Ok(())
     }
 }
 
@@ -271,8 +275,9 @@ fn red_team_a_host_lending_no_more_is_offered_one_chunk() {
     let server = PeerServer::bind("127.0.0.1:0").expect("bind loopback");
     let address = server.local_addr().expect("local address");
     let shutdown = AtomicBool::new(false);
+    let refuses = Refuses(itsanas_net::UNPROVEN_FULL, AtomicBool::new(true));
     let service =
-        PeerService::new(&host.store, &host.vault, Pledge::gigabytes(1)).with_owners(&LendsNoMore);
+        PeerService::new(&host.store, &host.vault, Pledge::gigabytes(1)).with_owners(&refuses);
     let report = std::thread::scope(|scope| {
         scope.spawn(|| {
             let _ = server.serve_until(&service, &host.device, &shutdown);
@@ -289,6 +294,65 @@ fn red_team_a_host_lending_no_more_is_offered_one_chunk() {
         "the sender kept offering chunks to a host that lends no more: {report:?}"
     );
     assert_eq!(host.vault.stats().unwrap().bytes, 0);
+}
+
+/// What a host refuses for lack of a proof does not change in minutes: it is
+/// asked nothing for `FULL_RETRY`, then offered one chunk, and once it takes
+/// them, all of them. One that has only not confirmed this device yet is tried
+/// at each round, with one chunk. Either is offered one segment of the log and
+/// not the rest, which would be refused for following it. Sabotage: the hour
+/// not kept, or kept for ever; every chunk or every segment offered.
+#[test]
+fn red_team_a_host_that_refuses_costs_one_chunk_an_hour_and_takes_all_once_it_can() {
+    for (why, spaced) in [
+        (itsanas_net::UNPROVEN_FULL, true),
+        (itsanas_net::service::CONTRADICTED, true),
+        (itsanas_net::service::UNCONFIRMED, false),
+    ] {
+        let host = node(&MasterSecret::from_bytes([0xB9; 32]), 36);
+        let owner = node(&alice(), 37);
+        for index in 0..4 {
+            let text = format!("chunk number {index} waits for a host");
+            let path = format!("waiting-{index}.txt");
+            owner.store.write_file(&path, text.as_bytes()).unwrap();
+            owner.store.flush_segment().unwrap();
+        }
+        let refuses = Refuses(why, AtomicBool::new(true));
+        let service =
+            PeerService::new(&host.store, &host.vault, Pledge::gigabytes(1)).with_owners(&refuses);
+        let server = PeerServer::bind("127.0.0.1:0").expect("bind loopback");
+        let address = server.local_addr().expect("local address");
+        let shutdown = AtomicBool::new(false);
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                let _ = server.serve_until(&service, &host.device, &shutdown);
+            });
+            let _stop = StopOnDrop(&shutdown, address);
+            let mut client =
+                PeerClient::connect(address, &owner.device, owner.store.owner(), None).unwrap();
+            let mut push = || {
+                let report = session::push(&owner.store, &mut client).unwrap();
+                (report.segments_offered, report.chunks_offered)
+            };
+            assert_eq!(push(), (1, 1), "{why}: the first round");
+            assert_eq!(
+                push(),
+                (1, usize::from(!spaced)),
+                "{why}: the round after a refusal"
+            );
+            // The hour has passed: moved back rather than waited for.
+            owner.store.note_refused(&host.store.device_id(), 0);
+            assert_eq!(push(), (1, 1), "{why}: an hour later, the probe");
+            refuses.1.store(false, std::sync::atomic::Ordering::Relaxed);
+            owner.store.note_refused(&host.store.device_id(), 0);
+            assert_eq!(
+                push(),
+                (4, 4),
+                "{why}: a host that takes them is not offered them all"
+            );
+            assert_eq!(push(), (0, 0), "{why}: offered again what it holds");
+        });
+    }
 }
 
 #[test]

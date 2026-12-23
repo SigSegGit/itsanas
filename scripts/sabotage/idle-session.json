@@ -1,0 +1,56 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-net",
+    "--test",
+    "two_nodes",
+    "--no-fail-fast",
+    "--",
+    "red_team_a_host_that_refuses_costs",
+    "red_team_a_session_with_nothing_new"
+  ],
+  "defences": {
+    "a host that will not lend is asked again after an hour": {
+      "file": "crates/itsanas-net/src/session/sweep.rs",
+      "live": "                || store.refused_since(peer).is_some_and(lately),",
+      "dead": "                || store.refused_since(peer).is_some(),"
+    },
+    "a host that will not lend is left alone for it": {
+      "file": "crates/itsanas-net/src/session/sweep.rs",
+      "live": "        store.note_refused(peer, full.now);",
+      "dead": "        let _ = peer;"
+    },
+    "a host that has not confirmed is tried at each round": {
+      "file": "crates/itsanas-net/src/transport/client.rs",
+      "live": "        matches!(self, Self::Unproven | Self::Withdrawn | Self::Contradicted)",
+      "dead": "        matches!(self, Self::Unproven | Self::Withdrawn | Self::Contradicted | Self::Unconfirmed)"
+    },
+    "a host that has not confirmed is offered one chunk": {
+      "file": "crates/itsanas-net/src/transport/client.rs",
+      "live": "                | Self::Unconfirmed\n",
+      "dead": ""
+    },
+    "a refused log stops at its first segment": {
+      "file": "crates/itsanas-net/src/session/pushing.rs",
+      "live": "    let refused = matches!(offer, Offer::Refused(why) if why != Refusal::Rejected);",
+      "dead": "    let refused = matches!(offer, Offer::Refused(why) if why == Refusal::Rejected);"
+    },
+    "a log taken goes on after its first segment": {
+      "file": "crates/itsanas-net/src/session/pushing.rs",
+      "live": "        begun = 1;",
+      "dead": "        begun = usize::MAX;"
+    },
+    "the records of a machine that holds what is here are not read again": {
+      "file": "crates/itsanas-net/src/session/sweep.rs",
+      "live": "    if store.all_recorded_are_here(peer) {",
+      "dead": "    if store.all_recorded_are_here(peer) && !store.all_recorded_are_here(peer) {"
+    },
+    "a log both ends agree on is not read again": {
+      "file": "crates/itsanas-net/src/session/pushing.rs",
+      "live": "    if already.is_some() && already == store.head_segment()? {",
+      "dead": "    if already.is_some() && already != already {"
+    }
+  }
+}

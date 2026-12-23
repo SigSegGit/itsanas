@@ -138,6 +138,7 @@ SURFACES = [
         'itsanas-store/src/index/audits.rs',
         'itsanas-store/src/index/chain.rs',
         'itsanas-store/src/index/chunks.rs',
+        'itsanas-store/src/index/kept.rs',
         'itsanas-store/src/index/coverage.rs',
         'itsanas-store/src/index/files.rs',
         'itsanas-store/src/index/ledger.rs',

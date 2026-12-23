@@ -1,6 +1,8 @@
 //! The holder ledger: which device holds which chunk, in both orderings,
 //! written and forgotten together.
 
+use std::sync::atomic::Ordering;
+
 use itsanas_crypto::{ChunkId, DeviceId};
 use redb::ReadableTable;
 
@@ -81,24 +83,36 @@ impl Index {
             return Ok(());
         }
         let txn = self.db.begin_write()?;
+        // What the walks kept in memory saw as no copy, and what they did not
+        // expect a record of ([`super::kept`]).
+        let (mut more, mut away) = (false, false);
         {
             txn.open_table(DEVICE_SEEN)?
                 .insert(device.as_bytes().as_slice(), now)?;
+            let refs = txn.open_table(CHUNK_REFS)?;
             let mut holders = txn.open_table(HOLDERS)?;
             let mut holdings = txn.open_table(HOLDINGS)?;
             let mut counts = txn.open_table(HOLDER_COUNTS)?;
             for chunk in due {
                 let tag = holders::audit_tag(&self.audit_key, chunk);
-                if holders
+                let before = holders
                     .insert(holders::key(chunk, device).as_slice(), now)?
-                    .is_none()
-                {
+                    .map(|stamp| stamp.value());
+                if before.is_none() {
                     bump(&mut counts, device, 1)?;
+                    away |= refs.get(chunk.as_bytes().as_slice())?.is_none();
                 }
+                more |= before.is_none_or(|stamp| stamp < now.saturating_sub(holders::LIVE_FOR));
                 holdings.insert(holders::by_device(device, &tag, chunk).as_slice(), now)?;
             }
         }
         txn.commit()?;
+        if more {
+            self.kept.ledger.fetch_add(1, Ordering::Release);
+        }
+        if away {
+            self.kept.away.fetch_add(1, Ordering::Release);
+        }
         Ok(())
     }
 
@@ -129,18 +143,31 @@ impl Index {
         device: &DeviceId,
         since: u64,
     ) -> Result<Vec<ChunkId>> {
+        Ok(self.record_ages(chunks, device, since)?.0)
+    }
+
+    /// [`Self::without_record_since`], and the oldest stamp among the others:
+    /// until when that answer holds.
+    pub fn record_ages(
+        &self,
+        chunks: &[ChunkId],
+        device: &DeviceId,
+        since: u64,
+    ) -> Result<(Vec<ChunkId>, u64)> {
         let txn = self.db.begin_read()?;
         let holders_table = txn.open_table(HOLDERS)?;
         let mut out = Vec::new();
+        let mut oldest = u64::MAX;
         for chunk in chunks {
-            let fresh = holders_table
+            match holders_table
                 .get(holders::key(chunk, device).as_slice())?
-                .is_some_and(|value| value.value() >= since);
-            if !fresh {
-                out.push(*chunk);
+                .map(|value| value.value())
+            {
+                Some(stamp) if stamp >= since => oldest = oldest.min(stamp),
+                _ => out.push(*chunk),
             }
         }
-        Ok(out)
+        Ok((out, oldest))
     }
 
     /// Of `chunks`, the ones `device` has any holder record for, fresh or not,
@@ -204,6 +231,9 @@ impl Index {
         }
         if changed {
             crate::commit(txn)?;
+            // Records a peer said it lacks.
+            self.kept.ledger.fetch_add(1, Ordering::Release);
+            self.kept.to_ask(chunks);
         } else {
             txn.abort()?;
         }
@@ -236,6 +266,9 @@ impl Index {
                 .remove(holders::by_device(device, &tag, chunk).as_slice())?;
         }
         txn.commit()?;
+        // A record a challenge disproved.
+        self.kept.ledger.fetch_add(1, Ordering::Release);
+        self.kept.to_ask(std::slice::from_ref(chunk));
         Ok(())
     }
 
@@ -245,7 +278,7 @@ impl Index {
     /// dropped, so the caller can say what a departure actually cost.
     pub fn forget_device(&self, device: &DeviceId) -> Result<usize> {
         let txn = self.db.begin_write()?;
-        let dropped;
+        let gone;
         {
             let mut holders = txn.open_table(HOLDERS)?;
             let mut holdings = txn.open_table(HOLDINGS)?;
@@ -264,7 +297,6 @@ impl Index {
                 }
             }
 
-            dropped = doomed.len();
             txn.open_table(HOLDER_COUNTS)?
                 .remove(device.as_bytes().as_slice())?;
             txn.open_table(DRAINING)?
@@ -278,15 +310,19 @@ impl Index {
             let mut short = placement::ShortQueue::open(&txn)?;
             let refs = txn.open_table(CHUNK_REFS)?;
             let now = now_unix();
-            for chunk in doomed {
-                let tag = holders::audit_tag(&self.audit_key, &chunk);
-                holders.remove(holders::key(&chunk, device).as_slice())?;
-                holdings.remove(holders::by_device(device, &tag, &chunk).as_slice())?;
-                placement::enqueue_in(&mut short, &refs, &chunk, now)?;
+            for chunk in &doomed {
+                let tag = holders::audit_tag(&self.audit_key, chunk);
+                holders.remove(holders::key(chunk, device).as_slice())?;
+                holdings.remove(holders::by_device(device, &tag, chunk).as_slice())?;
+                placement::enqueue_in(&mut short, &refs, chunk, now)?;
             }
+            gone = doomed;
         }
         txn.commit()?;
-        Ok(dropped)
+        // Every record of a machine gone.
+        self.kept.ledger.fetch_add(1, Ordering::Release);
+        self.kept.to_ask(&gone);
+        Ok(gone.len())
     }
 
     /// Every **other** device known to hold `chunk`, sorted by device id.
@@ -408,12 +444,11 @@ impl Index {
     /// For `itsanas status`, so an operator can see the ledger growing rather
     /// than having to take its existence on trust.
     pub fn holder_records(&self) -> Result<u64> {
+        // One row per device, kept with every record, not every record.
         let txn = self.db.begin_read()?;
-        let table = txn.open_table(HOLDERS)?;
         let mut count = 0u64;
-        for row in table.iter()? {
-            row?;
-            count += 1;
+        for row in txn.open_table(HOLDER_COUNTS)?.iter()? {
+            count = count.saturating_add(row?.1.value());
         }
         Ok(count)
     }

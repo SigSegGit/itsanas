@@ -2,15 +2,27 @@
 //! running totals the pledge reads, and the ordered list and summary a
 //! reconciliation compares.
 
+use std::sync::atomic::Ordering;
+
 use itsanas_crypto::{ChunkId, UserId};
 use redb::{ReadableTable, ReadableTableMetadata};
 
 use super::{
-    CHAIN_BYTES, CHAIN_KEY_LEN, CHUNK_BYTES, CHUNKS, EVICTABLE, OWNER_CHUNK_BYTES, TOTALS, Unsure,
-    Vault, chunk_from_key, chunk_key, chunk_range_end, chunk_range_start, eviction::mark_stands,
-    eviction::unmark, fault,
+    CHAIN_BYTES, CHAIN_KEY_LEN, CHUNK_BYTES, CHUNKS, EVICTABLE, MARK_EXPIRES, OWNER_CHUNK_BYTES,
+    OWNERS_KEPT_OPEN, TOTALS, Unsure, Vault, chunk_from_key, chunk_key, chunk_range_end,
+    chunk_range_start, eviction::mark_stands, eviction::unmark, fault,
 };
 use crate::error::{Result, StoreError};
+
+/// One owner's summary: true from `from` until `until`, while the vault's
+/// count of writes is `at`.
+#[derive(Debug)]
+pub(super) struct KeptSummary {
+    at: u64,
+    from: u64,
+    until: u64,
+    digests: Vec<crate::summary::Digest>,
+}
 
 impl Vault {
     // ---------------------------------------------------------------- chunks
@@ -64,6 +76,8 @@ impl Vault {
             txn.abort()?;
         } else {
             crate::commit(txn)?;
+            // One more here, or one wanted again.
+            self.chunks_moved();
         }
         unsure.defuse();
         Ok(stored)
@@ -111,6 +125,8 @@ impl Vault {
         // A mark is about a chunk held here; one that is gone has none.
         unmark(&txn, owner, address)?;
         txn.commit()?;
+        // One fewer here.
+        self.chunks_moved();
         unsure.defuse();
         Ok(removed)
     }
@@ -213,7 +229,52 @@ impl Vault {
     /// # Errors
     ///
     /// The database's.
+    ///
+    /// Kept until a chunk or a mark of the vault moves, or a mark lapses: every
+    /// machine of the owner's account asks for it at every session.
     pub fn chunk_summary_at(&self, owner: UserId, now: u64) -> Result<Vec<crate::summary::Digest>> {
+        // Read before the tables, as `Index::moved`.
+        let at = self.chunks_changed.load(Ordering::Acquire);
+        let kept = || {
+            self.summaries
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+        };
+        if let Some(summary) = kept().get(&owner)
+            && summary.at == at
+            && (summary.from..summary.until).contains(&now)
+        {
+            return Ok(summary.digests.clone());
+        }
+        let (digests, until) = self.chunk_summary_read(owner, now)?;
+        let mut kept = kept();
+        if kept.len() >= OWNERS_KEPT_OPEN && !kept.contains_key(&owner) {
+            kept.clear();
+        }
+        kept.insert(
+            owner,
+            KeptSummary {
+                at,
+                from: now,
+                until,
+                digests: digests.clone(),
+            },
+        );
+        Ok(digests)
+    }
+
+    /// A write to the chunks or the marks was committed.
+    pub(super) fn chunks_moved(&self) {
+        self.chunks_changed.fetch_add(1, Ordering::Release);
+    }
+
+    /// [`Self::chunk_summary_at`] read from the tables, and when the first mark
+    /// it left a chunk out for lapses.
+    fn chunk_summary_read(
+        &self,
+        owner: UserId,
+        now: u64,
+    ) -> Result<(Vec<crate::summary::Digest>, u64)> {
         // Streamed, for the same reason the owner's side is: a host holding a
         // terabyte for somebody would otherwise build a `Vec` of sixteen
         // million ids to answer one question about them.
@@ -224,10 +285,14 @@ impl Vault {
             table.range(chunk_range_start(owner).as_slice()..=chunk_range_end(owner).as_slice())?;
 
         let mut failed: Option<StoreError> = None;
+        let mut until = u64::MAX;
         let digests = crate::summary::buckets(range.filter_map(|row| match row {
             Ok((key, _)) => {
                 match marks.get(key.value()) {
-                    Ok(Some(at)) if mark_stands(at.value(), now) => return None,
+                    Ok(Some(at)) if mark_stands(at.value(), now) => {
+                        until = until.min(at.value().saturating_add(MARK_EXPIRES));
+                        return None;
+                    }
                     Ok(_) => {}
                     Err(error) => {
                         failed.get_or_insert(StoreError::from(error));
@@ -244,7 +309,7 @@ impl Vault {
 
         match failed {
             Some(error) => Err(error),
-            None => Ok(digests),
+            None => Ok((digests, until)),
         }
     }
 }
@@ -290,6 +355,60 @@ mod tests {
             vault.mark_evictable(owner, &[address], 2_000).unwrap(),
             1,
             "the chunk stored again was still marked, and would be evicted"
+        );
+    }
+
+    /// The summary kept for an owner is the one of the tables after each thing
+    /// that changes it, a mark that lapses with no write included, and asked
+    /// again with nothing changed it reads none of them. Sabotage: any one
+    /// write that no longer counts, or a summary kept past a mark's end.
+    #[test]
+    fn red_team_a_summary_kept_for_an_owner_is_never_one_from_before_a_write() {
+        crate::reads::cache(1);
+        let (dir, vault) = vault();
+        let (owner, other) = (keys(1).user_id(), keys(2).user_id());
+        let now = 10 * MARK_EXPIRES;
+        let id = |at: u8| ChunkId::from_bytes([at; 32]);
+        let check = |at: u64, after: &str| {
+            for owner in [owner, other] {
+                assert_eq!(
+                    vault.chunk_summary_at(owner, at).unwrap(),
+                    vault.chunk_summary_read(owner, at).unwrap().0,
+                    "after {after}: an owner is told this vault holds what it held before it"
+                );
+            }
+        };
+        check(now, "nothing");
+        for at in 1..=5 {
+            vault.put_chunk(owner, &id(at), b"sealed").unwrap();
+            check(now, "a chunk stored");
+        }
+        vault.put_chunk(other, &id(1), b"sealed").unwrap();
+        check(now, "another account's chunk");
+        vault.remove_chunk(owner, &id(1)).unwrap();
+        check(now, "a chunk removed");
+        vault.mark_evictable(owner, &[id(2), id(3)], now).unwrap();
+        check(now, "two marks");
+        vault.put_chunk(owner, &id(3), b"sealed").unwrap();
+        check(now, "a marked chunk stored again");
+        check(now + MARK_EXPIRES - 1, "a month but a second");
+        check(now + MARK_EXPIRES, "a mark that lapsed");
+        check(now, "a clock set back");
+        assert!(vault.evict_marked(owner, 1, now).unwrap() > 0);
+        check(now, "an eviction");
+        vault.blobs_for(owner).unwrap().damage(&id(4)).unwrap();
+        while vault.check_disk(10).unwrap().removed == 0 {}
+        check(now, "a chunk the disk lost");
+        vault.forget_owner(owner).unwrap();
+        check(now, "an account deleted");
+
+        vault.chunk_summary_at(other, now).unwrap();
+        let before = crate::reads::under(dir.path());
+        vault.chunk_summary_at(other, now).unwrap();
+        assert_eq!(
+            crate::reads::under(dir.path()),
+            before,
+            "asked again with nothing changed, the vault was read again"
         );
     }
 
