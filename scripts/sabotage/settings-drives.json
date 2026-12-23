@@ -7,6 +7,7 @@
     "--lib",
     "--",
     "writing_a_portable_copy_asks_for_no_home",
+    "what_an_installer_opens_after_an_update_is_a_command_there_is",
     "red_team_the_windows_folder_chooser",
     "a_disk_action_says_it_is_working",
     "the_usb_copy_and_the_portable_copy_are_in_one_group",
@@ -84,6 +85,16 @@
       "file": "crates/itsanas-cli/src/setup/web/state.rs",
       "live": "quote(chosen.locate.name())",
       "dead": "quote(itsanas_node::config::Locate::Off.name())"
+    },
+    "an update opens what is new": {
+      "file": "crates/itsanas-cli/src/cli.rs",
+      "live": "[\"key\", \"news\"]",
+      "dead": "[\"key\"]"
+    },
+    "what is new asks for no instance": {
+      "file": "crates/itsanas-cli/src/lib.rs",
+      "live": "(name != \"(unnamed)\").then_some(name)",
+      "dead": "(name == \"(unnamed)\").then_some(name)"
     }
   }
 }

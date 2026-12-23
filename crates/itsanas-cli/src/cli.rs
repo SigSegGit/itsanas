@@ -253,8 +253,9 @@ pub(crate) enum Command {
     /// interval, space offered, folder, coordinator, sign out.
     Settings {
         /// Open the page at this section: `key` is "Copy this account to a
-        /// USB key", what the tray icon's item opens.
-        #[arg(long, value_parser = ["key"])]
+        /// USB key", what the tray icon's item opens; `news` is what this
+        /// version brings, what an update opens.
+        #[arg(long, value_parser = ["key", "news"])]
         section: Option<String>,
     },
     /// Show this node's identity, contents and hosting.

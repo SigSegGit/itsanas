@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-18 — 2349 test functions across 50 binaries, 28 of them
+**Last updated: 2026-12-18 — 2350 test functions across 50 binaries, 28 of them
 `#[ignore]`d, plus 2 doctests. 1085 are red-team tests.**
 
-**2233 of the 2349 tests have an entry of their own on this page** — an *entry*,
+**2234 of the 2350 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -182,7 +182,7 @@ guarantee and is not one.
 | `itsanas-folder` integration (`tests/folder.rs`) | 32 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 8 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 614 (2 `#[ignore]`d) |
+| `itsanas-cli` unit | 615 (2 `#[ignore]`d) |
 | `itsanas-android` unit | 33 |
 | `itsanas-ios` unit | 26 |
 | `itsanas-drive` unit | 23 |
@@ -1686,7 +1686,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 
 ---
 
-# `itsanas-cli` — unit tests (614)
+# `itsanas-cli` — unit tests (615)
 
 ## `email` — the `itsanas email` command (1)
 
@@ -2662,7 +2662,7 @@ twenty lines around `session::round`, which the two-node suite covers
 thoroughly; a test with a fake clock around it would assert that the loop calls
 the function, which is not a property worth having a test for.
 
-## `lib` — leaving quietly when the pipe closes, a node under the other home variable, and a portable copy that needs no home (4)
+## `lib` — leaving quietly when the pipe closes, a node under the other home variable, and a portable copy that needs no home (5)
 
 `itsanas status | head -20` printed twenty lines and then a Rust panic and a
 note about `RUST_BACKTRACE`. Rust disables SIGPIPE at startup, so `println!`
@@ -2672,6 +2672,7 @@ output of `install/provision.sh`, which pipes `status` into `head` itself.
 | Test | What it proves |
 | --- | --- |
 | `writing_a_portable_copy_asks_for_no_home` | `itsanas portable DIR` writes programs and launchers and no account, so it runs before any home is chosen: on the laptop, whose nodes are named instances only, it refused until `--instance` was given (a USB key, 2026-12-02). Sabotaged (`Portable` left out of `machine_wide`): red. |
+| `what_an_installer_opens_after_an_update_is_a_command_there_is` | After an update, the installers and the page open Settings at what is new: that command parses, and on a machine with named instances only it opens the first instead of asking which. Sabotaged (`scripts/sabotage/settings-drives.json`): red. |
 | **`a_panic_that_is_not_a_closed_pipe_is_never_swallowed`** | The dangerous half of the fix. A hook that exits 0 on the wrong panic turns a crash into a silent success, which is worse than the noise it removed. Five real panic messages must still reach the reader. |
 | `the_message_std_prints_when_a_pipe_closes_is_recognised` | The message copied from the Pi, and its Windows spelling, are both matched — only on the prefix, because the tail belongs to the platform. |
 | **`red_team_a_node_under_the_other_home_variable_is_not_shadowed`** | On Windows the CLI prefers `USERPROFILE`; a node made when `HOME` won is invisible there, and `init`/`login` would mint a second identity. A derived home with no node, when the other variable's home holds one at the same place, is refused with the path and `--home` named; an explicit `--home` is never second-guessed. Sabotaged (`stranded_node` never finding): red. |

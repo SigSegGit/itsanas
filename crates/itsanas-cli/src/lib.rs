@@ -409,11 +409,26 @@ fn dispatch() -> Result<()> {
     if let Some(done) = machine_wide(&cli) {
         return done;
     }
-    let home = resolve_home(cli.instance.as_deref(), cli.home)?;
+    let instance = shown_news(&cli, &config::user_home()).or(cli.instance);
+    let home = resolve_home(instance.as_deref(), cli.home)?;
     set_prompt_context(&home, &cli.command);
-    let done = command(&home, cli.instance.as_deref(), cli.command);
+    let done = command(&home, instance.as_deref(), cli.command);
     resume_paused_daemon(&home);
     done
+}
+
+/// The instance an installer's `settings --section news` opens on a machine
+/// with named instances only: what is new is the same for each, so the first,
+/// where every other command asks which.
+fn shown_news(cli: &Cli, base: &Path) -> Option<String> {
+    let Command::Settings { section } = &cli.command else {
+        return None;
+    };
+    if section.as_deref() != Some("news") || cli.instance.is_some() || cli.home.is_some() {
+        return None;
+    }
+    let (name, _) = config::node_homes(base).into_iter().next()?;
+    (name != "(unnamed)").then_some(name)
 }
 
 /// The command, on the node at `home`.
@@ -604,6 +619,59 @@ mod tests {
         let done = super::machine_wide(&cli).expect("portable resolved a home first");
         let said = done.expect_err("a drive under a file").to_string();
         assert!(!said.contains("instance"), "{said}");
+    }
+
+    /// What the installers and the page run after an update is a command this
+    /// program takes: `news` was refused, unseen, and no page opened (the
+    /// installer's line tried whole, 2026-12-23). On named instances only too.
+    /// Sabotage: take `news` out of the sections, or ask which instance.
+    #[test]
+    fn what_an_installer_opens_after_an_update_is_a_command_there_is() {
+        use clap::Parser as _;
+        for (from, line) in [
+            (
+                include_str!("../../../install/get.sh"),
+                "settings --section news",
+            ),
+            (
+                include_str!("../../../install/get.ps1"),
+                "'settings', '--section', 'news'",
+            ),
+            (
+                include_str!("setup/web/features.rs"),
+                r#"["settings", "--section", "news"]"#,
+            ),
+        ] {
+            assert!(from.contains(line), "it opens something else now: {line}");
+        }
+        let asked = |more: &[&str]| {
+            let line = ["itsanas", "settings", "--section", "news"];
+            super::Cli::try_parse_from(line.iter().chain(more)).expect("the command parses")
+        };
+        let base = tempfile::tempdir().expect("temp dir");
+        let node = |name: &str| {
+            let home = base.path().join(name);
+            std::fs::create_dir_all(&home).expect("home");
+            std::fs::write(home.join("keystore.bin"), b"").expect("keystore");
+        };
+        let mut plain = asked(&[]);
+        plain.home = None;
+        plain.instance = None;
+        assert_eq!(super::shown_news(&plain, base.path()), None, "no node yet");
+        node(".itsanas-second");
+        node(".itsanas-first");
+        assert_eq!(
+            super::shown_news(&plain, base.path()).as_deref(),
+            Some("first")
+        );
+        let named = asked(&["--instance", "second"]);
+        assert_eq!(super::shown_news(&named, base.path()), None, "it was said");
+        node(".itsanas");
+        assert_eq!(
+            super::shown_news(&plain, base.path()),
+            None,
+            "the usual one"
+        );
     }
 
     #[test]

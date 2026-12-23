@@ -339,7 +339,13 @@ mod tests {
         let link = BadLink::to(echo(), 1, weather).unwrap();
         let began = Instant::now();
         let sent = crate::filler("slow", 50_000);
-        assert_eq!(back(&dialled(&link), &sent).0, sent);
+        // A busy machine sleeps longer than asked: the first bytes came after
+        // 400 ms on a Mac runner.
+        let stream = dialled(&link);
+        stream
+            .set_read_timeout(Some(Duration::from_secs(10)))
+            .unwrap();
+        assert_eq!(back(&stream, &sent).0, sent);
         assert!(began.elapsed() >= Duration::from_millis(600), "{began:?}");
     }
 
