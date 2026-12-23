@@ -54,13 +54,13 @@
     },
     "the daemon goes on soon": {
       "file": "crates/itsanas-cli/src/daemon/round.rs",
-      "live": "if push.more && push.chunks_accepted > 0 {",
-      "dead": "if push.more && push.chunks_accepted > 1_000 {"
+      "live": "    if (push.more && push.chunks_accepted > 0)",
+      "dead": "    if (push.more && push.chunks_accepted > 1_000)"
     },
     "it leaves alone a machine that takes nothing": {
       "file": "crates/itsanas-cli/src/daemon/round.rs",
-      "live": "if push.more && push.chunks_accepted > 0 {",
-      "dead": "if push.more {"
+      "live": "    if (push.more && push.chunks_accepted > 0)",
+      "dead": "    if push.more"
     },
     "a drive with files to send is not told to go": {
       "file": "crates/itsanas-cli/src/carried.rs",

@@ -1,0 +1,105 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-net",
+    "-p",
+    "itsanas-store",
+    "-p",
+    "itsanas-sync",
+    "-p",
+    "itsanas-cli",
+    "--lib",
+    "--test",
+    "two_nodes",
+    "--test",
+    "convergence",
+    "--no-fail-fast",
+    "--",
+    "reading_tests::",
+    "rest_of_a_log",
+    "one_session_restores",
+    "rename_follows",
+    "a_restored_machine_has",
+    "says_how_far",
+    "a_backlog_goes_on"
+  ],
+  "defences": {
+    "one session reads as many pages as it takes": {
+      "file": "crates/itsanas-net/src/session/pulling.rs",
+      "live": "            if was_refused || !ours || length >= head.length {",
+      "dead": "            if was_refused || !ours || length >= 1 {"
+    },
+    "a page that brings nothing is the last": {
+      "file": "crates/itsanas-net/src/session/pulling.rs",
+      "live": ".filter(|_| new > 0)",
+      "dead": ".filter(|_| new < usize::MAX)"
+    },
+    "only what was asked for is taken": {
+      "file": "crates/itsanas-net/src/session/pulling.rs",
+      "live": "            page.truncate(page.iter().take_while(|one| asked(one)).count());",
+      "dead": "            let _ = page.iter().take_while(|one| asked(one)).count();\n            page.truncate(usize::MAX);"
+    },
+    "a session reads for so long and so much": {
+      "file": "crates/itsanas-net/src/session/pulling.rs",
+      "live": "            if long && ours && allowance.is_over() {",
+      "dead": "            if false && long && ours && allowance.is_over() {"
+    },
+    "one page of a stranger's log": {
+      "file": "crates/itsanas-net/src/session/pulling.rs",
+      "live": "        let ours = store.may_apply_chain_of(&head.device)?;",
+      "dead": "        let ours = store.may_apply_chain_of(&head.device)? || true;"
+    },
+    "the rest is noted before the next page is asked for": {
+      "file": "crates/itsanas-net/src/session/pulling.rs",
+      "live": "                // The next page may never come: said before it is asked for.\n                note(&awaited)?;",
+      "dead": "                // The next page may never come: said before it is asked for.\n                let _ = &note;"
+    },
+    "what a peer has no more of is not awaited": {
+      "file": "crates/itsanas-net/src/session/pulling.rs",
+      "live": "before.contains_key(device) || stopped.contains(device)",
+      "dead": "before.contains_key(device) || stopped.contains(device) || true"
+    },
+    "nothing of a log cut short is applied": {
+      "file": "crates/itsanas-net/src/session/pulling.rs",
+      "live": "    if segments_unread > 0 {\n        return Ok(SyncReport {",
+      "dead": "    if false && segments_unread > 0 {\n        return Ok(SyncReport {"
+    },
+    "the rest of a log is not awaited for ever": {
+      "file": "crates/itsanas-store/src/store/reading.rs",
+      "live": "        if now.abs_diff(since) >= REST_AWAITED_FOR {",
+      "dead": "        if false && now.abs_diff(since) >= REST_AWAITED_FOR {"
+    },
+    "a listing says it is partial": {
+      "file": "crates/itsanas-store/src/store/log.rs",
+      "live": "                behind.push(row);",
+      "dead": "                let _ = row;"
+    },
+    "two alike beside a third are one copy": {
+      "file": "crates/itsanas-store/src/conflict.rs",
+      "live": "files.iter_mut().find(|file| alike(file, entry))",
+      "dead": "files.iter_mut().take(1).find(|file| alike(file, entry))"
+    },
+    "a rename follows the edit": {
+      "file": "crates/itsanas-store/src/catalogue/following.rs",
+      "live": "            } else if edited.version.compare(&known.version) == CausalOrder::After {",
+      "dead": "            } else if false && edited.version.compare(&known.version) == CausalOrder::After {"
+    },
+    "and only one that did not know of it": {
+      "file": "crates/itsanas-store/src/catalogue/following.rs",
+      "live": "            if edited.version.dominates(&placed.version) {",
+      "dead": "            if false && edited.version.dominates(&placed.version) {"
+    },
+    "status says how far a restored machine is": {
+      "file": "crates/itsanas-cli/src/status.rs",
+      "live": "    out.push_str(&crate::coming::status_lines(node)?);",
+      "dead": "    let _ = crate::coming::status_lines(node)?;"
+    },
+    "the rest of a history comes soon": {
+      "file": "crates/itsanas-cli/src/daemon/round.rs",
+      "live": "pull.segments_unread > 0 && pull.segments_read > 0)\n    {",
+      "dead": "pull.segments_unread > 0 && pull.segments_read > 1_000)\n    {"
+    }
+  }
+}
