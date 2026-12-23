@@ -92,6 +92,22 @@ impl Store {
         Ok(true)
     }
 
+    /// Delete the files at `paths`, if `unmoved` once nothing else can write.
+    pub(crate) fn remove_while(
+        &self,
+        paths: &[&String],
+        unmoved: impl Fn() -> Result<bool>,
+    ) -> Result<bool> {
+        let _guard = self.turn()?;
+        if !unmoved()? {
+            return Ok(false);
+        }
+        for path in paths {
+            self.remove_here(path)?;
+        }
+        Ok(true)
+    }
+
     /// Name `kept`, a file of this account, `path` too, as any other machine of
     /// the account that settles the same conflict does.
     pub(crate) fn place_beside(

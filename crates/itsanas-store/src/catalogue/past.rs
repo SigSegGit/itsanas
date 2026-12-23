@@ -125,6 +125,7 @@ pub fn group_of(path: &str) -> usize {
 /// The shared folders as the logs were at one time.
 #[derive(Debug)]
 pub struct Folders {
+    logs: Logs,
     walk: Arc<Walk>,
     by_place: BTreeMap<String, Arc<Folder>>,
     /// The last entry each device of the account is known to have written.
@@ -156,7 +157,7 @@ pub fn folders(store: &Store, vault: &Vault, places: &[String]) -> Result<Arc<Fo
         return Ok(Arc::clone(folders));
     }
     *kept = None;
-    let folders = Arc::new(Folders::read(store, vault, places)?);
+    let folders = Arc::new(Folders::read(store, vault, places, logs.clone())?);
     *kept = Some((logs, places.to_vec(), Arc::clone(&folders)));
     Ok(folders)
 }
@@ -167,8 +168,8 @@ enum Did {
     Wrote([u8; 32], VersionVector),
     Deleted(VersionVector),
     /// A marker put it in the account's trash, or was taken out of it.
-    Trashed(String),
-    Restored(String),
+    Trashed(String, VersionVector),
+    Restored(String, VersionVector),
 }
 
 #[derive(Clone, Debug)]
@@ -177,6 +178,26 @@ struct Event {
     device: DeviceId,
     sequence: u64,
     did: Did,
+}
+
+impl Event {
+    /// More than that of any it had seen.
+    fn weight(&self) -> u128 {
+        match &self.did {
+            Did::Wrote(_, version)
+            | Did::Deleted(version)
+            | Did::Trashed(_, version)
+            | Did::Restored(_, version) => version.weight(),
+        }
+    }
+
+    /// The marker it made or took away.
+    fn marker(&self) -> &str {
+        match &self.did {
+            Did::Trashed(marker, _) | Did::Restored(marker, _) => marker,
+            Did::Wrote(..) | Did::Deleted(_) => "",
+        }
+    }
 }
 
 #[derive(Default)]
@@ -209,11 +230,11 @@ impl Reading<'_> {
                 did,
             };
             let (path, event) = match (trashed, entry.operation) {
-                (Some(trashed), Operation::Upsert { path, .. }) => {
-                    (trashed.path, event(Did::Trashed(path)))
+                (Some(trashed), Operation::Upsert { path, entry }) => {
+                    (trashed.path, event(Did::Trashed(path, entry.version)))
                 }
-                (Some(trashed), Operation::Remove { path, .. }) => {
-                    (trashed.path, event(Did::Restored(path)))
+                (Some(trashed), Operation::Remove { path, version }) => {
+                    (trashed.path, event(Did::Restored(path, version)))
                 }
                 (None, Operation::Upsert { path, entry }) if self.shared(&path) => {
                     let did = Did::Wrote(entry.content_hash, entry.version);
@@ -234,7 +255,7 @@ fn under<'a>(path: &'a str, place: &str) -> Option<&'a str> {
 }
 
 impl Folders {
-    fn read(store: &Store, vault: &Vault, places: &[String]) -> Result<Self> {
+    fn read(store: &Store, vault: &Vault, places: &[String], logs: Logs) -> Result<Self> {
         let walk = walk_vault(store, vault)?;
         let mut reading = Reading {
             places,
@@ -271,6 +292,7 @@ impl Folders {
             by_place.insert(place.clone(), Arc::new(folder));
         }
         Ok(Self {
+            logs,
             walk,
             by_place,
             known: reading.known,
@@ -304,8 +326,10 @@ impl Folders {
             .collect();
         // One this machine alone kept, its original deleted since where the
         // account heard of it: no log names it.
+        let mut ended = false;
         for place in self.by_place.keys() {
             let here = store.paths_under(&format!("{place}/"))?;
+            ended |= self.end_what_is_over(store, vault, &here)?;
             copies.extend(here.into_iter().filter(|path| conflict::is_sibling(path)));
         }
         let mut settled = Vec::new();
@@ -322,7 +346,7 @@ impl Folders {
             settled.push(path.as_str());
         }
         super::remove_known_many(store, vault, settled.iter().copied())?;
-        Ok(!settled.is_empty())
+        Ok(ended || !settled.is_empty())
     }
 
     /// Keep the file at `path` under the name `copy` too: what this account
@@ -341,6 +365,24 @@ impl Folders {
             store.place_beside(copy, &entry, held, seen)?;
         }
         Ok(())
+    }
+
+    /// Delete those of the files `held` here that the logs say are over: this
+    /// machine has a version that lost its name to another, deleted since by
+    /// somebody who had not seen it, and whose copy was settled. No other
+    /// machine of the account shows it, none would hear why, and nothing the
+    /// other account sends could be written over it. Only while the logs are
+    /// those read: a newer one would be deleted with it.
+    fn end_what_is_over(&self, store: &Store, vault: &Vault, held: &[String]) -> Result<bool> {
+        let over = |path: &&String| {
+            let latest = self.walk.latest.get(*path);
+            !conflict::is_sibling(path) && latest.is_some_and(|latest| latest.file.is_none())
+        };
+        let over: Vec<&String> = held.iter().filter(over).collect();
+        if over.is_empty() {
+            return Ok(false);
+        }
+        store.remove_while(&over, || Ok(Logs::now(store, vault)? == self.logs))
     }
 
     /// The file at `path`, and whether this machine holds it: the one the logs
@@ -488,25 +530,48 @@ fn shown(
     Ok((!waits).then(|| Shown::of(entry)))
 }
 
+/// What the trash did to one path, by date; but a file is taken out of it after
+/// it went there, whatever the clocks of the two machines say. Out of order, a
+/// file put back was never seen to be, and of three accounts two that said
+/// otherwise had the third delete it and take it again at every session.
+fn trash_in_order(mut events: Vec<Event>) -> Vec<Event> {
+    events.sort_by(|a, b| {
+        let of_one = |event: &Event| (event.weight(), event.at, event.device, event.sequence);
+        (a.marker(), of_one(a)).cmp(&(b.marker(), of_one(b)))
+    });
+    // Within a second: out of the trash first, then in and out, then in.
+    let mut ranked: Vec<(u8, Event)> = Vec::new();
+    for mut event in events {
+        let mut rank = 2;
+        if let Some((before, last)) = ranked.last_mut()
+            && last.marker() == event.marker()
+        {
+            event.at = event.at.max(last.at);
+            if matches!(event.did, Did::Restored(..)) {
+                rank = u8::from(event.at == last.at);
+                *before = if rank == 1 { 1 } else { *before };
+            }
+        }
+        ranked.push((rank, event));
+    }
+    ranked.sort_by_key(|(rank, event)| (event.at, *rank));
+    ranked.into_iter().map(|(_, event)| event).collect()
+}
+
 /// The history of one path: the versions in the order they were made, each
 /// having seen the ones before, and what the trash did between them by its
 /// date.
 fn row_of(events: Vec<Event>, now: Option<Shown>) -> Row {
-    let (mut files, mut trash): (Vec<Event>, Vec<Event>) = events
+    let (mut files, trash): (Vec<Event>, Vec<Event>) = events
         .into_iter()
         .partition(|event| matches!(event.did, Did::Wrote(..) | Did::Deleted(_)));
-    let weight = |event: &Event| match &event.did {
-        Did::Wrote(_, version) | Did::Deleted(version) => version.weight(),
-        Did::Trashed(_) | Did::Restored(_) => 0,
-    };
-    files.sort_by_key(|event| (weight(event), event.at, event.device, event.sequence));
-    trash.sort_by_key(|event| (event.at, event.sequence, event.device));
+    files.sort_by_key(|event| (event.weight(), event.at, event.device, event.sequence));
     let mut so_far = 0;
     for event in &mut files {
         so_far = event.at.max(so_far);
         event.at = so_far;
     }
-    for event in trash {
+    for event in trash_in_order(trash) {
         let before = |file: &Event| {
             if file.device == event.device {
                 file.sequence < event.sequence
@@ -526,10 +591,10 @@ fn row_of(events: Vec<Event>, now: Option<Shown>) -> Row {
         match event.did {
             Did::Wrote(hash, _) => file = Some(hash),
             Did::Deleted(_) => file = None,
-            Did::Trashed(marker) => {
+            Did::Trashed(marker, _) => {
                 markers.insert(marker);
             }
-            Did::Restored(marker) => {
+            Did::Restored(marker, _) => {
                 markers.remove(&marker);
             }
         }

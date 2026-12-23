@@ -32,7 +32,7 @@ const PATH_BYTES: usize = 1_300;
 
 /// What the logs were when a walk was made. Any segment taken in, sealed or
 /// sealed again, and any entry written here, makes another.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Logs {
     /// The end of each chain the vault holds for the account.
     heads: Vec<(DeviceId, ObjectId, u64)>,

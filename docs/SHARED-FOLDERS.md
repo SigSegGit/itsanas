@@ -88,7 +88,9 @@ Otherwise the new version comes after both, the same on whichever machine makes 
 **An account's own conflicts stay its own.** A conflict copy inside one account has a name that says
 which device's version it was, and that name means nothing in the other. Such a copy is not told and
 not accepted; before the comparison it takes the name its content gives it, and is then a file like
-any other in both.
+any other in both. A version that lost its name, and whose copy was
+settled, is over for the account: a machine that still held it deletes it, or nothing the other sends
+could be written over it there.
 
 A side that may only read takes, and is never taken from. A side whose own log is still being read
 (a restored machine), or that is behind on it, takes nothing yet. Several machines of one account may

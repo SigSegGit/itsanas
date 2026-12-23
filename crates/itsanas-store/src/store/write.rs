@@ -230,7 +230,11 @@ impl Store {
     pub fn remove_file(&self, path: &str) -> Result<bool> {
         logical_path::validate(path)?;
         let _guard = self.turn()?;
+        self.remove_here(path)
+    }
 
+    /// [`Self::remove_file`], in the turn of the caller.
+    pub(super) fn remove_here(&self, path: &str) -> Result<bool> {
         if self.index.get_file(path)?.is_none() {
             return Ok(false);
         }

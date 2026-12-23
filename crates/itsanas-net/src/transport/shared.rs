@@ -38,13 +38,23 @@ impl<S: Read + Write> Asks for Line<'_, S> {
         requests: &[Request],
         heard: &mut dyn FnMut(Result<Response>),
     ) -> Result<()> {
-        for request in requests {
-            self.0.ask(request)?;
+        let mut sent = 0;
+        let mut broken = Ok(());
+        while sent < requests.len() && broken.is_ok() {
+            broken = self.0.ask(&requests[sent]);
+            sent += usize::from(broken.is_ok());
         }
-        for request in requests {
-            heard(checked(request, self.0.answer()?));
+        // A line that breaks has often brought answers not read yet.
+        for request in &requests[..sent] {
+            match self.0.answer() {
+                Ok(answer) => heard(checked(request, answer)),
+                Err(error) => {
+                    broken?;
+                    return Err(error.into());
+                }
+            }
         }
-        Ok(())
+        Ok(broken?)
     }
 }
 
@@ -127,5 +137,72 @@ impl PeerClient {
             };
             self.connection.send(&answer)?;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What came is there to be read, and the line takes `left` writes more.
+    struct Breaking {
+        came: std::io::Cursor<Vec<u8>>,
+        left: usize,
+    }
+
+    impl Read for Breaking {
+        fn read(&mut self, out: &mut [u8]) -> std::io::Result<usize> {
+            self.came.read(out)
+        }
+    }
+
+    impl Write for Breaking {
+        fn write(&mut self, data: &[u8]) -> std::io::Result<usize> {
+            if self.left == 0 {
+                return Err(std::io::ErrorKind::BrokenPipe.into());
+            }
+            self.left -= 1;
+            Ok(data.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    /// Three pieces asked for over a line that takes `left` requests, with two
+    /// answers on their way: those heard, and how it ended.
+    fn asked(left: usize) -> (usize, Result<()>) {
+        let piece = Response::SharedPiece { bytes: vec![7; 9] };
+        let came = [0, 1].map(|_| itsanas_wire::encode(&piece).expect("encode"));
+        let came = std::io::Cursor::new(came.concat());
+        let mut connection = Connection::new(Breaking { came, left });
+        let request = |chunk| Request::SharedRead {
+            share: [1; 16],
+            path: "a".to_owned(),
+            content_hash: [2; 32],
+            chunk,
+        };
+        let mut heard = 0;
+        let ended = Line(&mut connection).ask_each(&[0, 1, 2].map(request), &mut |answer| {
+            assert!(matches!(answer, Ok(Response::SharedPiece { .. })));
+            heard += 1;
+        });
+        (heard, ended)
+    }
+
+    /// A request that cannot go ends it with why, never with what that did to
+    /// the connection; one unanswered ends it after the answers that came. How
+    /// many are read after a request that did not go is the connection's to
+    /// say: none or all that came, and never one more.
+    #[test]
+    fn red_team_a_line_that_breaks_while_asked_says_so_and_loses_no_answer_read() {
+        let (heard, ended) = asked(2);
+        assert!(heard == 0 || heard == 2, "{heard}");
+        let why = format!("{:?}", ended.expect_err("the third never went"));
+        assert!(why.contains("BrokenPipe"), "{why}");
+        let (heard, ended) = asked(3);
+        assert_eq!(heard, 2);
+        assert!(ended.is_err(), "the third was never answered");
     }
 }

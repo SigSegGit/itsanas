@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-18 — 2322 test functions across 50 binaries, 28 of them
-`#[ignore]`d, plus 2 doctests. 1074 are red-team tests.**
+**Last updated: 2026-12-18 — 2325 test functions across 50 binaries, 28 of them
+`#[ignore]`d, plus 2 doctests. 1077 are red-team tests.**
 
-**2206 of the 2322 tests have an entry of their own on this page** — an *entry*,
+**2209 of the 2325 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -158,7 +158,7 @@ guarantee and is not one.
 | `itsanas-wire` unit | 19 |
 | `itsanas-tls` unit | 28 |
 | `itsanas-tls` handshake (`tests/handshake.rs`) | 5 |
-| `itsanas-store` unit | 294 |
+| `itsanas-store` unit | 296 |
 | `itsanas-store` keyed chunking (`tests/keyed_chunking.rs`) | 3 |
 | `itsanas-store` integration (`tests/store/main.rs`) | 64 (1 `#[ignore]`d) |
 | `itsanas-store` packs (`tests/packs.rs`) | 3 |
@@ -166,7 +166,7 @@ guarantee and is not one.
 | `itsanas-sync` convergence (`tests/convergence/main.rs`) | 37 |
 | `itsanas-sync` deletion rules (`tests/deletion.rs`) | 11 |
 | `itsanas-sync` replay from nothing (`tests/replay.rs`) | 4 |
-| `itsanas-net` unit | 91 |
+| `itsanas-net` unit | 92 |
 | `itsanas-net` two-node (`tests/two_nodes/main.rs`) | 111 (1 `#[ignore]`d) |
 | `itsanas-net` relay (`tests/relay.rs`) | 7 |
 | `itsanas-net` eviction (`tests/eviction.rs`) | 2 |
@@ -224,10 +224,10 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `tls` | handshakes, session limits | 6 |
 | `identity` | keys, accounts, devices, claims, invitations, where the account's machines are | 106 |
 | `coordinator` | directory, presences, accounting, the coordinator as an adversary | 112 |
-| `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 103 |
+| `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 104 |
 | `placement-audit` | where copies go, audits, reliability, release | 64 |
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
-| `peers-sync` | two nodes over sockets, logs and convergence | 147 |
+| `peers-sync` | two nodes over sockets, logs and convergence | 149 |
 | `local-store` | the index, packs, folders, the virtual drive, crash | 112 |
 | `local-control` | setup, secrets, the control socket, the daemon, updates | 378 |
 
@@ -492,7 +492,7 @@ The proxy the tests of a poor network put between two real nodes.
 
 ---
 
-# `itsanas-store` — unit tests (251, plus the 42 vault tests below)
+# `itsanas-store` — unit tests (253, plus the 42 vault tests below)
 
 | Test | What it proves |
 | --- | --- |
@@ -845,6 +845,8 @@ with `scripts/sabotage.py`: each defence below turned its test red.
 | **`red_team_the_past_of_a_path_is_all_that_was_there_in_order`** | Edits, a delete, the trash and what came out of it, on two machines whose clocks differ: told in the order they were made. Sabotaged (the trash left out): red. |
 | **`red_team_a_conflict_of_ones_own_is_settled_before_it_is_told`** | Two machines of one account edited apart: the conflict copy is not told under its own name, takes the one its content gives, and the same on both machines. Sabotaged (nothing settled): red. |
 | **`red_team_what_is_kept_beside_is_the_newest_version_not_the_one_here`** | This machine has an old version and heard of the newer one another machine wrote: the copy kept beside is the newer. Sabotaged (the one here kept): red. |
+| **`red_team_a_file_taken_out_of_the_trash_was_there_whatever_the_clocks_say`** | Put in the trash by one machine and taken out by another whose clock is behind, or in the same second, a file was deleted and put back in the history told. Out of order it was not, and of three accounts two had the third delete it and take it again at every session. Sabotaged (the dates alone; no order within a second): red. |
+| **`red_team_a_file_the_account_says_is_over_does_not_stay_where_it_was_written`** | Two machines wrote a file apart, one that had not heard of the other deleted the one that kept the name, and the copy was deleted elsewhere: the machine that wrote the other deletes it too, once the logs say so, and never on logs that moved since they were read. It kept it, and nothing the other account sent was written over it. Sabotaged (left there; the logs not looked at again): red. |
 | `the_folders_are_read_again_when_a_log_moved_and_only_then` | The same reading serves until a log moves. |
 | **`red_team_two_machines_that_take_one_after_the_other_make_no_conflict`** | Two machines of an account take two versions of the other's file: the later is the file on both, with no copy beside. Sabotaged (each stamps its own version): red. |
 | **`red_team_a_version_that_claims_what_this_account_never_wrote_hides_no_edit`** | An account that says it has seen what this machine will only write later does not make its next edit old. Sabotaged (believed): red. |
@@ -1162,7 +1164,7 @@ about reading.
 | **`red_team_a_rebuild_in_batches_agrees_with_the_disk_across_every_boundary`** | The rebuild after an unclean exit streams the index in batches instead of one map; stale rows must be removed in every batch, not only the first, and the total must agree with the disk across each batch boundary. Sabotaged by stopping stale removal after the first batch. |
 | `the_disk_check_keeps_every_row_whose_blob_is_there` | A healthy disk loses nothing to the check: every row examined, none removed, the summary unchanged. |
 
-# `itsanas-net` — unit tests (91)
+# `itsanas-net` — unit tests (92)
 
 ## `protocol` — storage challenges and the version gates (4)
 
@@ -1281,6 +1283,12 @@ After a large message, which the system takes at once and sends at the line's pa
 | `a_host_that_has_no_room_for_this_account_is_not_reported_as_rejecting_it` | `Refusal::AccountFull` is distinct from rejection; a full peer is ineligible for both refusals and is not marked as rejecting the account. |
 | `a_host_that_had_this_accounts_share_for_today_takes_nothing_more_this_round` | A host's day-share refusal (`DAILY_SHARE`, with its numbers) reads as `Refusal::DailyShare`, not as a full account: the sender stops offering to that host this round and asks it to evict nothing. |
 | `every_host_refusal_has_its_own_kind` | `UNPROVEN_FULL`, `UPDATE_REQUIRED`, `HOSTING_AWAY` and `HOST_STORAGE_FAILING` read as `Unproven`, `UpdateRequired`, `Away` and `HostFailing`. Only a `SEGMENT_REJECTED` text reads as `Rejected`. A claim for another account, a raw store error, or an older host's bare chain error reads as `Other`, never as a fault in what was sent. The five lasting kinds say so and `Rejected` does not. |
+
+## `shared` — many questions sent at once about a shared folder (`transport/`) (1)
+
+| Test | What it proves |
+|---|---|
+| **`red_team_a_line_that_breaks_while_asked_says_so_and_loses_no_answer_read`** | A request that cannot be sent ends it with the reason the line gave, after the answers the connection still reads to those sent before it; one unanswered ends it after those that came. Sabotaged (the reason not looked at first): red. |
 
 ## `asking` — what a peer's answer to the owner's question may be (`transport/`) (3)
 

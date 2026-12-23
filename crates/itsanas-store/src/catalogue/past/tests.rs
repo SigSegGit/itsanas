@@ -157,6 +157,97 @@ fn red_team_a_conflict_of_ones_own_is_settled_before_it_is_told() {
     assert_eq!(listing.files.len(), 2, "{:?}", listing.files);
 }
 
+/// Two machines wrote a file apart; who deleted the one that kept the name had
+/// not heard of the other, whose copy a third deleted. The logs say it is over,
+/// and the machine that wrote it still held it: nothing from the other account
+/// was written over it, ever. What is written since the logs were read stays.
+/// Sabotages: leave it; look at the logs no more before deleting.
+#[test]
+fn red_team_a_file_the_account_says_is_over_does_not_stay_where_it_was_written() {
+    let (one, two, three) = (machine(1), machine(2), machine(3));
+    let hears = |to: &Machine, from: &Machine| {
+        from.store.flush_segment().expect("flush");
+        for segment in from.store.segments().expect("segments") {
+            let _ = to.vault.put_segment(&segment);
+        }
+    };
+    one.write("photos/x", "a");
+    two.write("photos/x", "b");
+    hears(&three, &one);
+    hears(&three, &two);
+    let listed = crate::catalogue(&three.store, &three.vault).expect("list");
+    let copy = listed
+        .files
+        .iter()
+        .find(|file| conflict::is_sibling(&file.path));
+    let copy = copy.expect("a conflict");
+    let lost = *blake3::hash(b"a").as_bytes() == copy.content_hash;
+    let (author, winner) = if lost { (&one, &two) } else { (&two, &one) };
+    assert!(crate::remove_known(&three.store, &three.vault, &copy.path).expect("remove"));
+    winner.store.remove_file("photos/x").expect("remove");
+    hears(author, &three);
+    hears(author, winner);
+
+    let read = || folders(&author.store, &author.vault, &["photos".to_owned()]).expect("read");
+    let held = || author.store.stat("photos/x").expect("stat");
+    let before = read();
+    assert!(before.at("photos").expect("asked").rows["x"].now.is_none());
+    assert!(held().is_some(), "the case is gone");
+    author.write("photos/y", "c");
+    assert!(!before.settle(&author.store, &author.vault).expect("settle"));
+    assert!(held().is_some(), "deleted on logs that moved since");
+    assert!(read().settle(&author.store, &author.vault).expect("settle"));
+    assert!(held().is_none());
+    assert!(!read().settle(&author.store, &author.vault).expect("settle"));
+}
+
+/// A file one machine put in the trash and another took out, whose clock is
+/// behind or in the same second, was deleted and put back; and again when it
+/// went there twice. Sabotage: the dates alone, then the numbers of the logs.
+#[test]
+fn red_team_a_file_taken_out_of_the_trash_was_there_whatever_the_clocks_say() {
+    let (fast, slow) = (other(1), other(2));
+    let version = |steps: &[(DeviceId, u64)]| {
+        let mut version = VersionVector::new();
+        for (device, sequence) in steps {
+            version.observe(*device, *sequence);
+        }
+        version
+    };
+    let event = |at, device, sequence, did| Event {
+        at,
+        device,
+        sequence,
+        did,
+    };
+    let trashed = |at, name: &str, n| {
+        let did = Did::Trashed(name.to_owned(), version(&[(fast, n)]));
+        event(at, fast, n, did)
+    };
+    let restored = |at, name: &str, n, mine| {
+        let did = Did::Restored(name.to_owned(), version(&[(fast, n), (slow, mine)]));
+        event(at, slow, mine, did)
+    };
+    let wrote = || event(1, fast, 1, Did::Wrote([7; 32], version(&[(fast, 1)])));
+    let file = Shown {
+        content_hash: [7; 32],
+        ..Machine::theirs("a", version(&[(fast, 1)]))
+    };
+    let past = |events, now| row_of(events, now).past;
+    let was = Some([7; 32]);
+    for back in [6, 10] {
+        let events = vec![wrote(), trashed(10, "m", 28), restored(back, "m", 28, 5)];
+        assert_eq!(past(events, Some(file.clone())), [None, was], "at {back}");
+    }
+    let events = vec![
+        wrote(),
+        trashed(10, "z", 28),
+        restored(10, "z", 28, 5),
+        trashed(10, "a", 29),
+    ];
+    assert_eq!(past(events, None), [was, None, was]);
+}
+
 /// This machine has an old version, and heard of the newer one another machine
 /// of the account wrote: what is kept beside is the newer, which nothing else
 /// would show again. Sabotage: keep what is here.

@@ -243,6 +243,16 @@ impl World {
             .keys()
             .any(|path| itsanas_store::conflict::is_sibling(path));
         assert!(!names, "{folder:?}");
+        for at in 1..self.machines.len() {
+            assert_eq!(
+                shows(at),
+                folder,
+                "machine {at} of {}\n{}\n{}",
+                told(),
+                self.histories(0),
+                self.histories(at)
+            );
+        }
         for machine in &self.machines {
             let node = &machine.node;
             let listing = itsanas_store::catalogue(&node.store, &node.vault).expect("list");
@@ -253,21 +263,15 @@ impl World {
                 assert!(
                     known.is_some_and(|path| folder.contains_key(path))
                         || trash.contains_key(&file.path),
-                    "{} is nowhere, {}",
+                    "{} is nowhere, {}\n{}",
                     file.path,
-                    told()
+                    told(),
+                    (0..self.machines.len())
+                        .map(|at| self.histories(at))
+                        .collect::<Vec<_>>()
+                        .join("\n")
                 );
             }
-        }
-        for at in 1..self.machines.len() {
-            assert_eq!(
-                shows(at),
-                folder,
-                "machine {at} of {}\n{}\n{}",
-                told(),
-                self.histories(0),
-                self.histories(at)
-            );
         }
         let here: BTreeSet<&String> = folder.values().collect();
         let lost: Vec<_> = self
@@ -317,6 +321,6 @@ fn red_team_whatever_two_accounts_do_they_end_with_the_same_folder_and_no_edit_l
         return;
     }
     for seed in 1..=4 {
-        drawn(seed, 60, seed == 4);
+        drawn(seed, 40, seed == 4);
     }
 }

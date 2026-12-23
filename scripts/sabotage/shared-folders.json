@@ -12,7 +12,8 @@
     "--",
     "sharing",
     "past::tests",
-    "red_team_what_is_said_of_a_shared"
+    "red_team_what_is_said_of_a_shared",
+    "transport::shared"
   ],
   "defences": {
     "shared folders: agreements: the end wins": {
@@ -189,6 +190,31 @@
       "file": "crates/itsanas-net/src/protocol/shared.rs",
       "live": " && file.version.can_grow()",
       "dead": ""
+    },
+    "shared folders: past: what is over is deleted where it was written": {
+      "file": "crates/itsanas-store/src/catalogue/past.rs",
+      "live": "        if over.is_empty() {\n",
+      "dead": "        if over.len() < usize::MAX {\n"
+    },
+    "shared folders: past: never on logs that moved since": {
+      "file": "crates/itsanas-store/src/catalogue/past.rs",
+      "live": "Ok(Logs::now(store, vault)? == self.logs)",
+      "dead": "Ok(Logs::now(store, vault)? == self.logs || !over.is_empty())"
+    },
+    "shared folders: files: answers are read when a request could not go": {
+      "file": "crates/itsanas-net/src/transport/shared.rs",
+      "live": "                    broken?;\n",
+      "dead": ""
+    },
+    "shared folders: past: out of the trash after it went there": {
+      "file": "crates/itsanas-store/src/catalogue/past.rs",
+      "live": "            event.at = event.at.max(last.at);\n",
+      "dead": ""
+    },
+    "shared folders: past: in and out of the trash within a second": {
+      "file": "crates/itsanas-store/src/catalogue/past.rs",
+      "live": "(event.at, *rank)",
+      "dead": "(event.at, *rank > 9)"
     }
   }
 }
