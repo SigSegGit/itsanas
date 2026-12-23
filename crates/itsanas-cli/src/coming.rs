@@ -30,11 +30,11 @@ impl Coming {
     }
 }
 
-/// The lines of `status` under the count of files; none once all is here.
-pub(crate) fn status_lines(node: &Node) -> Result<String> {
+/// The count of `files` here as `status` has it, and what is still to come.
+pub(crate) fn status_lines(node: &Node, files: impl std::fmt::Display) -> Result<String> {
     let listing = itsanas_store::catalogue(&node.store, &node.vault)?;
     let coming = Coming::of(node, &listing)?;
-    let mut out = String::new();
+    let mut out = format!("  files           {files}\n");
     if coming.here < coming.known {
         let _ = writeln!(
             out,

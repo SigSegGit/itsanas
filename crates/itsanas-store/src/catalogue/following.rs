@@ -48,11 +48,11 @@ pub fn follow_edits(store: &Store, vault: &Vault) -> Result<usize> {
     }
     // Moved before it is forgotten: stopped in between, there is nothing left
     // at the old name, and the row goes with the next look.
-    let moved = if moves.is_empty() {
+    let count = if moves.is_empty() {
         0
     } else {
         move_all(store, vault, &moves)?
     };
     store.forget_renamed(&over)?;
-    Ok(moved)
+    Ok(count)
 }

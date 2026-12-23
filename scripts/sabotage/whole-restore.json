@@ -93,9 +93,9 @@
       "dead": "            if false && edited.version.dominates(&placed.version) {"
     },
     "status says how far a restored machine is": {
-      "file": "crates/itsanas-cli/src/status.rs",
-      "live": "    out.push_str(&crate::coming::status_lines(node)?);",
-      "dead": "    let _ = crate::coming::status_lines(node)?;"
+      "file": "crates/itsanas-cli/src/coming.rs",
+      "live": "    if coming.here < coming.known {",
+      "dead": "    if false && coming.here < coming.known {"
     },
     "the rest of a history comes soon": {
       "file": "crates/itsanas-cli/src/daemon/round.rs",

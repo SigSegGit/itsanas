@@ -107,6 +107,11 @@ fn plenty() -> Allowance {
     }
 }
 
+type Lie<'a> = (
+    &'a str,
+    &'a dyn Fn(Option<ObjectId>) -> Vec<SegmentEnvelope>,
+);
+
 type Asked<'a> = &'a mut dyn FnMut(DeviceId, Option<ObjectId>) -> Result<Vec<SegmentEnvelope>>;
 
 fn read(to: &Machine, heads: &[Head], mut allowance: Allowance, ask: Asked<'_>) -> Result<Came> {
@@ -205,10 +210,6 @@ fn red_team_a_peer_that_lies_about_a_log_holds_nothing() {
         ..head_of(&log)
     };
     let stranger = a_log(5, 3);
-    type Lie<'a> = (
-        &'a str,
-        &'a dyn Fn(Option<ObjectId>) -> Vec<SegmentEnvelope>,
-    );
     let lies: [Lie<'_>; 4] = [
         ("no more", &|after| page_of(&log, after)),
         ("the same page", &|after| {
