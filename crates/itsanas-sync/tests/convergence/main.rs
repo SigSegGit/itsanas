@@ -13,6 +13,7 @@ mod chunks;
 mod conflicts;
 mod deletes;
 mod disk_bound;
+mod drawn;
 mod hosts;
 mod ordering;
 
