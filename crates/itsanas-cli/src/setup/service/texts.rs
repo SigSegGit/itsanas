@@ -275,6 +275,7 @@ pub(crate) fn systemd_unit(template: bool, exe: &Path) -> String {
          Type=simple\n\
          ExecStart=\"{exe}\" daemon\n\
          {home}\
+         Environment=MALLOC_ARENA_MAX=2\n\
          Restart=on-failure\n\
          RestartSec=30\n\
          # Written by `itsanas setup`; install/linux.sh explains each limit below.\n\
@@ -718,6 +719,30 @@ mod tests {
                 "the tray is started without checking for one already running ({instance:?}): \
                  every run of setup adds an icon: {script}"
             );
+        }
+    }
+
+    /// The daemon of a large account held 300 MB on Linux, in up to eight
+    /// pools of the system's allocator: each way of installing it keeps two,
+    /// under the same limits. Sabotage: drop the line from one of them.
+    #[test]
+    fn every_linux_install_keeps_two_memory_pools_and_the_same_limits() {
+        let script = include_str!("../../../../../install/linux.sh");
+        let image = include_str!("../../../../../install/docker/Dockerfile.client");
+        assert!(image.lines().any(|line| line == "ENV MALLOC_ARENA_MAX=2"));
+        for template in [false, true] {
+            let unit = systemd_unit(template, Path::new("/usr/local/bin/itsanas"));
+            for limit in [
+                "Environment=MALLOC_ARENA_MAX=2",
+                "MemoryHigh=384M",
+                "MemoryMax=512M",
+            ] {
+                assert!(unit.lines().any(|line| line == limit), "{limit}: {unit}");
+                assert!(
+                    script.lines().any(|line| line == limit),
+                    "linux.sh: {limit}"
+                );
+            }
         }
     }
 

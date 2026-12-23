@@ -42,6 +42,9 @@ pub struct Connection<S> {
     /// An [`Connection::exchange`] failed part-way: a late answer to it may
     /// still arrive, and must never be read as the answer to the next one.
     desynced: bool,
+    /// A request could not be sent whole: none is any more. The answers to
+    /// those sent before it may have come, and are read ([`Connection::answer`]).
+    unsent: bool,
     /// Requests sent with [`Connection::ask`] whose answers are still to come.
     owed: usize,
     /// Bytes written and read, and how many when the last answer came.
@@ -56,6 +59,7 @@ impl<S: Read + Write> Connection<S> {
             stream,
             reader: FrameReader::new(),
             desynced: false,
+            unsent: false,
             owed: 0,
             moved: 0,
             carried: 0,
@@ -109,7 +113,7 @@ impl<S: Read + Write> Connection<S> {
     /// Whether an exchange failed part-way: nothing more goes through.
     #[must_use]
     pub const fn is_broken(&self) -> bool {
-        self.desynced
+        self.desynced || self.unsent
     }
 
     /// The stream underneath, to set its timeouts.
@@ -159,17 +163,19 @@ impl<S: Read + Write> Connection<S> {
     ///
     /// As [`Connection::exchange`], with the same end to the connection.
     pub fn ask<Q: Serialize>(&mut self, request: &Q) -> Result<(), StreamError> {
-        if self.desynced {
+        if self.is_broken() {
             return Err(StreamError::Desynced);
         }
         let sent = self.send(request);
-        self.desynced = sent.is_err();
+        self.unsent = sent.is_err();
         sent?;
         self.owed += 1;
         Ok(())
     }
 
-    /// The answer to the oldest request [`Connection::ask`] sent.
+    /// The answer to the oldest request [`Connection::ask`] sent. After one
+    /// that could not be sent, those to the earlier ones are still read: on a
+    /// poor line they are often here already.
     ///
     /// # Errors
     ///
@@ -360,6 +366,57 @@ mod tests {
         // Polling is not an exchange: a listener's read timeout between
         // requests owes nothing, and reading on is still allowed.
         assert_eq!(connection.receive::<Message>().unwrap(), Some(message(1)));
+    }
+
+    /// Three answers here to be read, and a side that takes two requests.
+    struct GoneAfterTwo(Loopback, usize);
+
+    impl Read for GoneAfterTwo {
+        fn read(&mut self, out: &mut [u8]) -> std::io::Result<usize> {
+            self.0.read(out)
+        }
+    }
+
+    impl Write for GoneAfterTwo {
+        fn write(&mut self, data: &[u8]) -> std::io::Result<usize> {
+            if self.1 == 2 {
+                return Err(std::io::ErrorKind::BrokenPipe.into());
+            }
+            self.1 += 1;
+            Ok(data.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    /// A poor line: what was asked for has come, and the line breaks on the
+    /// next request. What came is read, and nothing past what was asked.
+    #[test]
+    fn red_team_answers_that_came_are_read_after_a_request_that_could_not_go() {
+        let mut came = Loopback::default();
+        for number in 1..=3 {
+            came.write_all(&wire::encode(&message(number)).unwrap())
+                .unwrap();
+        }
+        let mut connection = Connection::new(GoneAfterTwo(came, 0));
+        connection.ask(&message(1)).unwrap();
+        connection.ask(&message(2)).unwrap();
+        assert!(matches!(
+            connection.ask(&message(3)),
+            Err(StreamError::Io(_))
+        ));
+        assert!(connection.is_broken());
+        assert_eq!(connection.answer::<Message>().unwrap(), message(1));
+        assert!(matches!(
+            connection.ask(&message(4)),
+            Err(StreamError::Desynced)
+        ));
+        assert_eq!(connection.answer::<Message>().unwrap(), message(2));
+        assert!(matches!(
+            connection.answer::<Message>(),
+            Err(StreamError::Desynced)
+        ));
     }
 
     #[test]

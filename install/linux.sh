@@ -721,6 +721,9 @@ Wants=network-online.target
 Type=simple
 ExecStart=$BIN_DIR/itsanas daemon
 $UNIT_HOME_ENV
+# The system's allocator keeps freed memory apart for each thread: on accounts of
+# 34 000 chunks, up to eight pools and 300 MB in all, near the limit below.
+Environment=MALLOC_ARENA_MAX=2
 Restart=on-failure
 RestartSec=30
 

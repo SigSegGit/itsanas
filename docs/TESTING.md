@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-18 — 2289 test functions across 50 binaries, 28 of them
-`#[ignore]`d, plus 2 doctests. 1037 are red-team tests.**
+**Last updated: 2026-12-18 — 2292 test functions across 50 binaries, 28 of them
+`#[ignore]`d, plus 2 doctests. 1039 are red-team tests.**
 
-**2173 of the 2289 tests have an entry of their own on this page** — an *entry*,
+**2176 of the 2292 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -155,8 +155,8 @@ guarantee and is not one.
 | --- | --- |
 | `itsanas-crypto` unit | 68 (1 `#[ignore]`d) |
 | `itsanas-crypto` property (`tests/properties.rs`) | 15 |
-| `itsanas-wire` unit | 19 |
-| `itsanas-tls` unit | 28 |
+| `itsanas-wire` unit | 20 |
+| `itsanas-tls` unit | 29 |
 | `itsanas-tls` handshake (`tests/handshake.rs`) | 5 |
 | `itsanas-store` unit | 286 |
 | `itsanas-store` keyed chunking (`tests/keyed_chunking.rs`) | 3 |
@@ -182,7 +182,7 @@ guarantee and is not one.
 | `itsanas-folder` integration (`tests/folder.rs`) | 32 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 8 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 607 (2 `#[ignore]`d) |
+| `itsanas-cli` unit | 608 (2 `#[ignore]`d) |
 | `itsanas-android` unit | 33 |
 | `itsanas-ios` unit | 26 |
 | `itsanas-drive` unit | 23 |
@@ -220,8 +220,8 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 
 | Surface | What it attacks | Red-team tests |
 | --- | --- | --- |
-| `wire` | peer and coordinator framing, versions, verb numbering | 12 |
-| `tls` | handshakes, session limits | 6 |
+| `wire` | peer and coordinator framing, versions, verb numbering | 13 |
+| `tls` | handshakes, session limits | 7 |
 | `identity` | keys, accounts, devices, claims, invitations, where the account's machines are | 106 |
 | `coordinator` | directory, presences, accounting, the coordinator as an adversary | 112 |
 | `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 103 |
@@ -1637,7 +1637,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 
 ---
 
-# `itsanas-cli` — unit tests (607)
+# `itsanas-cli` — unit tests (608)
 
 ## `email` — the `itsanas email` command (1)
 
@@ -1896,13 +1896,14 @@ tested: no window was opened by a test.
 | `an_update_brings_an_old_wrapper_up_to_date_and_creates_none` | `update` rewrites each node's `run-daemon*.ps1` that differs from this version's (`refresh_windows_wrapper`, called from `restart_every_node`): the laptop's log after 0.1.12 still showed `NativeCommandError` blocks, because only `setup` wrote the wrapper. An up-to-date wrapper is left alone, a missing one is not created. Takes effect at the next logon: the running loop keeps the text it started with. Sabotaged (never rewritten): red. |
 | **`red_team_an_update_brings_the_icon_of_a_mac_and_of_linux_too`** | The first start of a new version rewrites the menu-bar script of a Mac and the Linux tray's, beside the program or in the share directory, once, and makes none where there was none. Sabotaged (beside the program only): red. |
 
-## `texts` — the Windows wrapper's log and restarts, the task, tray, unit and plist as text (8)
+## `texts` — the Windows wrapper's log and restarts, the task, tray, unit and plist as text (9)
 
 | Test | What it proves |
 | --- | --- |
 | `names_and_paths_are_quoted_where_they_land` | Instance names and paths are quoted in the generated task script, unit and plist, and none of them contains the passphrase. |
 | `the_windows_tray_starts_now_and_only_once` | The Windows tray script starts the icon at once, not only at the next logon, and first looks for one already running for that node (default or instance), so a second setup adds no second icon. Sabotaged (no start; check ignoring the instance): red. |
 | **`red_team_the_windows_wrapper_logs_plain_utf8_and_restarts_a_requested_restart_at_once`** | The wrapper the logon task runs sets the console's encoding to UTF-8 before the daemon starts, merges stderr with `2>&1` and writes each line as its text (`ForEach-Object { "$_" }`), so `daemon-NAME.log` holds what the daemon wrote: it showed `nÔÇÖa pu ├¬tre` and a `NativeCommandError` block around each stderr line (hand test, 2026-10-22). Exit 0 still ends the loop; exit 75 restarts at once with the failure pause reset, at most three times in 60 s (red team, 2026-10-23: a daemon exiting 75 at every start restarted every second for ever) -- past that it takes the failure path's pause, doubled up to 300 s, and logs one line saying so; any other code restarts after the pause. The script is ASCII (written without a BOM), and `install/provision.ps1` writes the same code. Sabotaged seven times (encoding line, the `ForEach-Object`, the exit-75 branch, the `ForEach-Object` in provision.ps1, the restart limit removed, a restart not counted, the limit widened in provision.ps1 alone): red each time. |
+| `every_linux_install_keeps_two_memory_pools_and_the_same_limits` | The unit `itsanas setup` writes, the one of `install/linux.sh` and the client image all set `MALLOC_ARENA_MAX=2`; both units have the same memory limits. |
 | `the_windows_scripts_parse` | (Windows) The generated wrapper, task, tray and ACL scripts, the secret window and the tray icon script all pass PowerShell's Parser::ParseFile, with and without an instance. |
 | **`red_team_a_stop_on_purpose_survives_the_repetition`** | The task's five-minute repetition must not undo a stop on purpose (red team, 2026-12-06: `itsanas` ends the task to reset a passphrase, sign keys, delete a node or replace the program, and a daemon that exits 0 is done). The wrapper defines `$stopFlag` (`%LOCALAPPDATA%\itsanas\stopped-NAME`). Before its loop it exits when that file is younger than this boot and removes an older one. The loop's first line breaks when the file appears, and exit 0 writes it. Sabotaged twice (the boot check emptied, exit 0 writing nothing): red each time. |
 | **`red_team_update_keeps_a_disabled_task_disabled`** | `update` re-registers a task that lacks the new settings with `Register-ScheduledTask -Force`, which enables it. When the old task's state was `Disabled`, the refresh script runs `Disable-ScheduledTask` after registering and before saying `re-registered`, so a node kept off logon stays off (red team, 2026-12-06). Sabotaged (the line removed): red. |
@@ -4116,7 +4117,7 @@ the open-request list:
 
 ---
 
-# `itsanas-wire` — framing (19)
+# `itsanas-wire` — framing (20)
 
 Every byte parsed here comes from a stranger's computer.
 
@@ -4135,6 +4136,7 @@ Every byte parsed here comes from a stranger's computer.
 | `a_frame_round_trips` / `an_empty_payload_is_a_valid_frame` | The basic paths. |
 | **`red_team_an_answer_late_after_a_timeout_is_never_taken_for_the_next_one`** | A scripted stream whose first read times out, then yields answers A and B: the first `exchange` fails with an i/o error, and the second fails with `StreamError::Desynced` instead of returning A as its answer. The field logs showed a timed-out claim, then places, challenge and heads each answered with the reply to the request before. A plain `receive` after it still reads A, because polling with read timeouts is how listeners wait. Sabotaged (`desynced` never set): red. |
 | **`red_team_a_question_is_never_answered_by_what_an_earlier_one_is_owed`** | With two questions asked ahead and one answer read, a third question that expects its own answer is refused until the second has been read; an answer nobody owes is not waited for. Sabotaged (the count of what is owed ignored): red. Plan `scripts/sabotage/first-backup.json`. |
+| **`red_team_answers_that_came_are_read_after_a_request_that_could_not_go`** | Two requests go, the third finds the line broken: the answers to the two are read, no request goes any more, and nothing past what was asked is taken. Every chunk already here used to be thrown away with the line and fetched again. Plan `scripts/sabotage/cut-answers.json`. |
 
 The five remaining tests cover `Connection`, the generic `Read + Write` wrapper:
 
@@ -4147,7 +4149,7 @@ The five remaining tests cover `Connection`, the generic `Read + Write` wrapper:
 
 ---
 
-# `itsanas-tls` — device authentication and listener limits (33)
+# `itsanas-tls` — device authentication and listener limits (34)
 
 Six unit tests in `auth.rs`, four in `session.rs`, six in `limits.rs`, eleven in
 `reach.rs`, five integration tests in `tests/handshake.rs`.
@@ -4165,6 +4167,7 @@ Six unit tests in `auth.rs`, four in `session.rs`, six in `limits.rs`, eleven in
 | `every_process_presents_a_different_certificate` | Certificates are anonymous and disposable, so an observer cannot correlate two connections by them. |
 | `two_devices_authenticate_each_other_and_exchange_a_message` | End to end over a real socket. |
 | **`red_team_a_handshake_trickled_a_byte_at_a_time_is_cut_off_at_the_deadline`** | A read timeout bounds one read, not a handshake: a caller sending a byte a little inside it holds a server slot for ever. `accept_within` gives every read and write only what is left of a total deadline. Fails when the deadline is ignored. |
+| **`red_team_a_side_that_is_gone_is_said_once_and_what_it_sent_is_read`** | A write that finds the other side gone fails once, and later ones are dropped, so rustls, which writes before it reads, reads what had come; a write that only waited too long fails each time. Plan `scripts/sabotage/cut-answers.json`. |
 | **`red_team_a_hello_names_no_server_a_filter_could_match`** | Parses the client hello as a censor's filter does: a TLS 1.3 hello with no `server_name` extension at all, and no "itsanas" anywhere. Every hello used to carry `itsanas.invalid`, one rule for a national filter to block every member on any port. Sabotaged (the fixed name back; an ordinary name, `example.com`): red each. |
 | **`the_deadline_is_lifted_once_the_caller_has_authenticated`** | The deadline is for proving who you are. The first version restored the idle timeout through a clone of the socket, and on Windows a duplicated socket handle does not share its timeouts, so an authenticated peer was cut off a few hundred milliseconds in. This test found it. |
 | **`red_team_one_address_cannot_take_every_slot`** | One machine opening connections until the global cap is reached leaves the listener up and serving nobody else. At most `per_address` from one IP address. |

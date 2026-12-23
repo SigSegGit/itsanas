@@ -311,6 +311,10 @@ pub struct Bounded<S = TcpStream> {
     /// milliseconds in force and cut off the authenticated peer. Found by
     /// `the_deadline_is_lifted_once_the_caller_has_authenticated`.
     idle: Option<Duration>,
+    /// A write failed for good: the other side reads nothing more. What it had
+    /// sent before is still here to be read, and rustls writes before it
+    /// reads, so what it writes from now on is dropped.
+    unheard: bool,
 }
 
 impl<S: Socket> Bounded<S> {
@@ -359,7 +363,18 @@ impl<S: Socket> Write for Bounded<S> {
         if let Some(left) = self.remaining()? {
             self.stream.set_write_timeout(Some(left))?;
         }
-        self.stream.write(buf)
+        if self.unheard {
+            return Ok(buf.len());
+        }
+        let written = self.stream.write(buf);
+        self.unheard = written.as_ref().is_err_and(|error| {
+            use std::io::ErrorKind::{BrokenPipe, ConnectionAborted, ConnectionReset};
+            matches!(
+                error.kind(),
+                BrokenPipe | ConnectionAborted | ConnectionReset
+            )
+        });
+        written
     }
 
     fn flush(&mut self) -> std::io::Result<()> {
@@ -386,6 +401,7 @@ pub fn accept_within<S: Socket>(
         until: Instant::now() + limit,
         armed: Arc::clone(&armed),
         idle: Some(idle),
+        unheard: false,
     };
 
     let authenticated = accept(config, device, bounded)?;
@@ -419,6 +435,7 @@ pub fn connect_within<S: Socket>(
         until: Instant::now() + HANDSHAKE_DEADLINE,
         armed: Arc::clone(&armed),
         idle: Some(idle),
+        unheard: false,
     };
     let authenticated = connect(config, device, bounded, expected)?;
     armed.store(false, Ordering::Relaxed);
@@ -484,6 +501,7 @@ pub fn answers_within<S: Socket>(
         until: Instant::now() + limit,
         armed: Arc::new(AtomicBool::new(true)),
         idle: None,
+        unheard: false,
     };
     connect(config, device, bounded, Some(expected)).map(|_| ())
 }
@@ -500,6 +518,62 @@ mod tests {
     use super::*;
     use itsanas_crypto::SecretBytes;
     use std::net::TcpListener;
+
+    /// A socket whose other side is gone, with what it sent still to be read.
+    struct Gone(&'static [u8], std::io::ErrorKind);
+
+    impl Read for Gone {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            self.0.read(buf)
+        }
+    }
+
+    impl Write for Gone {
+        fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+            Err(self.1.into())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    impl Socket for Gone {
+        fn set_read_timeout(&self, _: Option<Duration>) -> std::io::Result<()> {
+            Ok(())
+        }
+        fn set_write_timeout(&self, _: Option<Duration>) -> std::io::Result<()> {
+            Ok(())
+        }
+        fn set_nonblocking(&self, _: bool) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    /// rustls writes what it still has before it reads: a write that failed is
+    /// said once, then no longer stands before what had come. One that only
+    /// waited too long is said each time.
+    #[test]
+    fn red_team_a_side_that_is_gone_is_said_once_and_what_it_sent_is_read() {
+        use std::io::ErrorKind::{ConnectionReset, WouldBlock};
+        let bounded = |error| Bounded {
+            stream: Gone(b"came", error),
+            until: Instant::now(),
+            armed: Arc::new(AtomicBool::new(false)),
+            idle: None,
+            unheard: false,
+        };
+        let mut gone = bounded(ConnectionReset);
+        assert_eq!(gone.write(b"ask").unwrap_err().kind(), ConnectionReset);
+        assert_eq!(gone.write(b"left").expect("said already"), 4);
+        let mut came = Vec::new();
+        gone.read_to_end(&mut came).expect("read");
+        assert_eq!(came, b"came");
+
+        let mut slow = bounded(WouldBlock);
+        for _ in 0..2 {
+            assert_eq!(slow.write(b"ask").unwrap_err().kind(), WouldBlock);
+        }
+    }
 
     /// THE ATTACK, by a censor: its filter reads the clear part of every TLS
     /// hello and blocks those that name a server it dislikes, on any port. A

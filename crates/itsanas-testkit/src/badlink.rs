@@ -164,6 +164,11 @@ fn accept(listener: &TcpListener, target: SocketAddr, seed: u64, shared: &Arc<Sh
             least + drawn % (most - least + 1)
         });
         let _ = caller.set_nonblocking(false);
+        // Or megabytes that never left this side count as carried, and a cut
+        // throws them away (Linux).
+        for end in [&caller, &node] {
+            let _ = SockRef::from(end).set_send_buffer_size(BUFFER);
+        }
         let line = Arc::new(Line {
             a: caller,
             b: node,

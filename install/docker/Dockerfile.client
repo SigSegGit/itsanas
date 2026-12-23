@@ -12,6 +12,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
     && rm -rf /var/lib/apt/lists/*
 COPY --from=build /src/target/release/itsanas /usr/local/bin/itsanas
 ENV ITSANAS_HOME=/data/home
+# Freed memory kept for two threads, not for each: a daemon has about ten.
+ENV MALLOC_ARENA_MAX=2
 # A container's version is this image's, rebuilt from the checkout: the
 # daemon's daily look for a signed release has nothing to install here.
 ENV ITSANAS_UPDATES=off

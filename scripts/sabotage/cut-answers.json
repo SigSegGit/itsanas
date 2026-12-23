@@ -1,0 +1,34 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-wire",
+    "-p",
+    "itsanas-tls",
+    "--lib",
+    "red_team_a"
+  ],
+  "defences": {
+    "a request that could not go leaves the answers to be read": {
+      "file": "crates/itsanas-wire/src/stream.rs",
+      "live": "        self.unsent = sent.is_err();",
+      "dead": "        self.desynced = sent.is_err();"
+    },
+    "no request goes after one that could not": {
+      "file": "crates/itsanas-wire/src/stream.rs",
+      "live": "        if self.is_broken() {",
+      "dead": "        if self.desynced {"
+    },
+    "a side that is gone is said once": {
+      "file": "crates/itsanas-tls/src/session.rs",
+      "live": "        if self.unheard {",
+      "dead": "        if self.unheard && buf.is_empty() {"
+    },
+    "a write that waited too long is no farewell": {
+      "file": "crates/itsanas-tls/src/session.rs",
+      "live": "matches!(error.kind(), BrokenPipe | ConnectionAborted | ConnectionReset)",
+      "dead": "matches!(error.kind(), BrokenPipe | ConnectionAborted | ConnectionReset | std::io::ErrorKind::WouldBlock)"
+    }
+  }
+}
