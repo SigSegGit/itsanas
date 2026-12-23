@@ -10,10 +10,11 @@ mod parts;
 mod taking;
 
 use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use itsanas_crypto::{DeviceId, UserId};
+use itsanas_crypto::UserId;
 use itsanas_net::protocol::shared::{
     MAX_SAID, MAX_SHARED_ROWS, SharedFile, SharedRow, SharedSaid, SharedState,
 };
@@ -40,7 +41,7 @@ pub const TURN: Duration = Duration::from_secs(45);
 /// its other machines.
 pub const TURN_BYTES: u64 = 2 << 30;
 
-/// What outlives a session, for one machine of this process.
+/// What outlives a session, for one home of this process.
 #[derive(Debug, Default)]
 struct Live {
     /// One session takes at a time.
@@ -52,29 +53,29 @@ struct Live {
     took: bool,
 }
 
-fn live<T>(device: DeviceId, change: impl FnOnce(&mut Live) -> T) -> T {
-    static LIVE: Mutex<BTreeMap<DeviceId, Live>> = Mutex::new(BTreeMap::new());
+fn live<T>(home: &Path, change: impl FnOnce(&mut Live) -> T) -> T {
+    static LIVE: Mutex<BTreeMap<PathBuf, Live>> = Mutex::new(BTreeMap::new());
     let mut all = LIVE
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    change(all.entry(device).or_default())
+    change(all.entry(home.to_owned()).or_default())
 }
 
 /// Held while this machine takes from another account.
-struct Busy(DeviceId);
+struct Busy<'a>(&'a Path);
 
-impl Busy {
-    fn take(device: DeviceId) -> Option<Self> {
-        live(device, |live| {
+impl<'a> Busy<'a> {
+    fn take(home: &'a Path) -> Option<Self> {
+        live(home, |live| {
             let free = !live.busy;
             live.busy = true;
             free
         })
-        .then_some(Self(device))
+        .then_some(Self(home))
     }
 }
 
-impl Drop for Busy {
+impl Drop for Busy<'_> {
     fn drop(&mut self) {
         live(self.0, |live| live.busy = false);
     }
@@ -83,14 +84,14 @@ impl Drop for Busy {
 /// Take nothing from other accounts at `node` while `held`: a round says so
 /// by its connection.
 pub fn hold(node: &Node, held: bool) {
-    live(node.store.device_id(), |live| live.held = held);
+    live(&node.home, |live| live.held = held);
 }
 
 /// Whether files came from another account through the listener since this was
 /// last asked, and what is to be said of it.
 #[must_use]
 pub fn took(node: &Node) -> (bool, Vec<String>) {
-    live(node.store.device_id(), |live| {
+    live(&node.home, |live| {
         (
             std::mem::take(&mut live.took),
             std::mem::take(&mut live.said),
@@ -105,8 +106,7 @@ impl Answers for Node {
     }
 
     fn turn(&self, account: UserId, ask: &mut dyn Asks) {
-        let device = self.store.device_id();
-        if live(device, |live| live.held) {
+        if live(&self.home, |live| live.held) {
             return;
         }
         let named = |name: &str| {
@@ -114,7 +114,7 @@ impl Answers for Node {
             Some(found.0)
         };
         let report = self.take_shared(account, ask, &Limits::now(&named));
-        live(device, |live| {
+        live(&self.home, |live| {
             live.took |= report.changed();
             live.said.extend(report.said);
         });

@@ -252,7 +252,7 @@ fn red_team_a_machine_still_reading_its_log_takes_and_gives_nothing() {
     alice.write("photos/a", b"a");
     let (given, taken) = shared(&alice, &bob, true);
     let reading = |machine: &Machine, at: u64| {
-        let sibling = DeviceId::from_bytes([0xCC; 32]);
+        let sibling = itsanas_crypto::DeviceId::from_bytes([0xCC; 32]);
         machine
             .node
             .store

@@ -143,7 +143,7 @@ impl Node {
     pub fn take_shared(&self, account: UserId, ask: &mut dyn Asks, limits: &Limits<'_>) -> Report {
         let mut report = Report::default();
         // Another session takes: what is here now is not known to this one.
-        let Some(_busy) = Busy::take(self.store.device_id()) else {
+        let Some(_busy) = Busy::take(&self.home) else {
             return report;
         };
         if let Err(Stop::Failed(error)) = self.take_each(account, ask, limits, &mut report) {
@@ -161,7 +161,7 @@ impl Node {
 
     /// Note that a machine of `account` is too old to share a folder with.
     pub fn note_older(&self, account: UserId, now: u64) -> Result<()> {
-        let Some(_busy) = Busy::take(self.store.device_id()) else {
+        let Some(_busy) = Busy::take(&self.home) else {
             return Ok(());
         };
         let shares = Shares::read(&self.store, &self.vault)?;

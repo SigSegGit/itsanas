@@ -189,7 +189,8 @@ fn red_team_two_machines_that_take_one_after_the_other_make_no_conflict() {
     }
     for machine in [&one, &two] {
         assert_eq!(machine.told("x"), "ba", "the later version is not the file");
-        assert_eq!(machine.folder().rows.len(), 1, "a conflict nobody made");
+        let listed = crate::catalogue::catalogue(&machine.store, &machine.vault).expect("list");
+        assert_eq!(listed.files.len(), 1, "a conflict nobody made");
     }
 }
 
