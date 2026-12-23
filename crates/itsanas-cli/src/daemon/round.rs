@@ -799,4 +799,30 @@ mod tests {
             "a chain refused beyond the named ones went unsaid for the rest of the half hour"
         );
     }
+
+    /// Sabotage: leave a refusal that passes to the next round.
+    #[test]
+    fn red_team_a_refusal_that_passes_is_tried_again_before_an_hour_and_a_full_host_is_not() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (node, _) =
+            Node::create(dir.path(), "correct horse battery", "camille").expect("create");
+        let link = Link {
+            address: "host:1".to_owned(),
+            through: None,
+            expect: None,
+        };
+        let due_after = |refusal| {
+            let mut report = session::RoundReport::default();
+            report.push.refusal = refusal;
+            session_went_well(&node, &link, &report);
+            (0..60).find(|minute| {
+                let then = Instant::now() + Duration::from_secs(60 * minute);
+                !retries(&node).due(then).is_empty()
+            })
+        };
+        assert_eq!(due_after(Some(itsanas_net::Refusal::Unconfirmed)), Some(1));
+        assert_eq!(due_after(Some(itsanas_net::Refusal::Away)), Some(1));
+        assert_eq!(due_after(Some(itsanas_net::Refusal::PledgeFull)), None);
+        assert_eq!(due_after(None), None);
+    }
 }

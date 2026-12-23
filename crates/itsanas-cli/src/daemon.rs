@@ -487,7 +487,7 @@ fn serve_and_round(node: &Node, server: &PeerServer, lan: Option<&Lan>, beat: Be
         // A key copied while its coordinator could not be reached, or was
         // full, enrols here, once (`copy_to_key.rs`). Beside the rounds,
         // which need no coordinator to start.
-        scope.spawn(move || enrol_once(node, bound));
+        scope.spawn(move || enrol_once(node, bound, shutdown));
 
         open_the_router_port(
             scope,

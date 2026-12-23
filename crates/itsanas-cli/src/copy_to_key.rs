@@ -361,7 +361,7 @@ impl Drop for CopyLock {
 /// At a daemon's start: a node with a coordinator and no `registered`
 /// marker -- a key that could not enrol when it was made -- enrols once,
 /// through `register`, and writes the marker. Failing, it carries on
-/// unenrolled and tries again at the next start. What to print, `None` when
+/// unenrolled, and the daemon tries again later. What to print, `None` when
 /// there was nothing to do.
 pub(crate) fn enrol_at_start(
     node: &Node,
@@ -378,7 +378,7 @@ pub(crate) fn enrol_at_start(
             format!("  enrolled  with {address}, at this first start")
         }
         Err(error) => format!(
-            "  enrolled  not yet ({error}); it is tried again at the next start, and the \
+            "  enrolled  not yet ({error}); it is tried again until it works, and the \
              machines on this network sync meanwhile"
         ),
     })
