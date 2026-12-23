@@ -46,11 +46,19 @@ import kotlinx.coroutines.withContext
  */
 // A FragmentActivity because the biometric prompt is a fragment.
 class MainActivity : FragmentActivity() {
+    /** The name of the note the words shared into this screen are in ([sharedText]). */
+    private var note: String? = null
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString("note", note)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         Appearance.load(this)
         Appearance.phoneDark = isNight(resources.configuration)
         super.onCreate(savedInstanceState)
+        note = savedInstanceState?.getString("note")
         Host.attach(applicationContext)
         // The Recents card would show a file list, or the words.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -110,15 +118,21 @@ class MainActivity : FragmentActivity() {
      * A share that carries words and no file -- a link from the browser, a
      * passage of text -- kept as a note, as a storage app does. Without this
      * the app opened and nothing came in, with nothing said.
+     *
+     * In clear in the cache until the account takes it: the same one when the
+     * screen is made again meanwhile, over the unlock, and not one more.
      */
     private fun sharedText(intent: Intent): Uri? {
         val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.takeIf { it.isNotBlank() }
             ?: return null
-        val stamp = java.text.SimpleDateFormat("yyyy-MM-dd HH-mm-ss", java.util.Locale.ROOT).format(java.util.Date())
         val dir = java.io.File(cacheDir, "shared-text").also { it.mkdirs() }
-        val note = java.io.File(dir, "Note $stamp.txt")
-        note.writeText(text)
-        return Uri.fromFile(note)
+        val name = note ?: run {
+            val stamp = java.text.SimpleDateFormat("yyyy-MM-dd HH-mm-ss", java.util.Locale.ROOT)
+            "Note ${stamp.format(java.util.Date())}.txt".also { note = it }
+        }
+        val words = java.io.File(dir, name)
+        words.writeText(text)
+        return Uri.fromFile(words)
     }
 }
 

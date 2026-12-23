@@ -137,6 +137,36 @@ class ShareTest {
     }
 
     /**
+     * Shared into a locked application whose screen is made again (turned, left
+     * for a while), the words were written in clear once each time, and only the
+     * last copy went once the account took them. Sabotage: name the note anew.
+     */
+    @Test
+    fun red_team_words_shared_while_locked_are_in_clear_once_and_then_not_at_all() {
+        Flows.createAccount(compose, Flows.freshName())
+        Flows.lock(compose)
+        val share = Intent(E2e.context, MainActivity::class.java)
+            .setAction(Intent.ACTION_SEND)
+            .setType("text/plain")
+            .putExtra(Intent.EXTRA_TEXT, "shared while locked")
+        E2e.reopenWith(share)
+        val clear = java.io.File(E2e.context.cacheDir, "shared-text")
+        repeat(3) {
+            Flows.waitTag(compose, "unlock-pass", "the locked app did not ask for the passphrase")
+            assertEquals("copies in clear, screen made $it more time(s)", 1, clear.listFiles().orEmpty().size)
+            // A second later, or the note of the next one has the same name.
+            E2e.pause(1_100)
+            E2e.recreate()
+        }
+        Flows.waitTag(compose, "unlock-pass", "the screen made again does not ask for the passphrase")
+        Flows.unlock(compose, Flows.PASSPHRASE)
+        compose.waitUntil(90_000) { runCatching { Native.list().contains("Note ") }.getOrDefault(false) }
+        runCatching { compose.waitUntil(15_000) { clear.listFiles().orEmpty().isEmpty() } }
+        assertEquals("the words shared stayed in clear in the cache", 0, clear.listFiles().orEmpty().size)
+        assertEquals("the words went in more than once", 1, Regex("Note [0-9 -]+\\.txt").findAll(Native.list()).count())
+    }
+
+    /**
      * The files screen is drawn anew on the way back from Settings, and what was
      * shared went in again: a file deleted since came back. Sabotage: hand the
      * screen the whole share each time.
