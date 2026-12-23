@@ -96,6 +96,12 @@ object Native {
     /** "ok" when the file at [path] is the APK the signed release names. */
     external fun checkApk(manifest: String, signature: String, path: String): String
 
+    /**
+     * `{"fresh", "versions": [{"version", "en", "fr", "zh"}]}`: what the version
+     * [running] brought the node at [home]; [read] keeps that it was read.
+     */
+    external fun news(home: String, running: String, read: Boolean): String
+
     external fun list(): String
 
     external fun listAt(folder: String): String

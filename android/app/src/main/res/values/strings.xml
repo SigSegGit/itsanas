@@ -114,13 +114,26 @@
     <string name="delete_everywhere">Move to trash</string>
     <string name="delete_keep">Keep it</string>
 
-    <string name="update_title">ITSaNAS %1$s is available</string>
-    <string name="update_body">This phone runs %1$s. Android asks before installing it.</string>
+    <string name="update_title">ITSaNAS %1$s is ready</string>
+    <string name="update_body">It takes a minute or two (%1$d MB). Your account and your files stay as they are. At the end, Android asks you to confirm: press \"Update\".</string>
+    <string name="update_allow_title">Android asks for your permission</string>
+    <string name="update_allow_body">On the next screen, turn on \"Allow from this source\" for ITSaNAS, then come back here: the update goes on by itself. You do this only once.</string>
+    <string name="update_allow_go">Continue</string>
+    <string name="update_coming_title">Downloading the update</string>
+    <string name="update_coming_body">Android then asks you to confirm: press \"Update\".</string>
+    <string name="update_stop">Stop</string>
+    <string name="update_stopped_title">The update is not installed</string>
+    <string name="update_not_finished">Android did not finish the installation. Nothing was lost, and ITSaNAS works as before.</string>
+    <string name="update_no_network">The connection was cut before the update arrived. Nothing was lost, and ITSaNAS works as before.</string>
+    <string name="update_no_room">This phone does not have enough free space for the update. Free some space, then try again. Nothing was lost.</string>
+    <string name="update_refused">The update could not be checked, so it was not installed. Nothing was lost, and ITSaNAS works as before.</string>
+    <string name="news_title">What is new</string>
+    <string name="news_ok">Got it</string>
+    <string name="retry">Try again</string>
     <string name="update_none">ITSaNAS %1$s is the latest version.</string>
     <string name="update_install">Install</string>
     <string name="update_later">Later</string>
     <string name="unlock_use_passphrase">Use the passphrase</string>
-    <string name="update_failed">The update was not installed: %1$s</string>
 
     <string name="biometric_title">Unlock with your fingerprint or face?</string>
     <string name="biometric_body">ITSaNAS then opens after a fingerprint or face check instead of keeping your passphrase ready. Adding a new fingerprint to this phone turns it off until you type the passphrase again.</string>

@@ -299,7 +299,7 @@ if [ -n "$PY" ]; then
     fi
     # An update: one press at the top of the menu, said once, then its news.
     # The texts are the command's (`itsanas update --brief`), drawn as they come.
-    ready=$'ready 0.2.0\nITSaNAS 0.2.0 est pr\303\252t\nPress it\nStarted'
+    ready=$'ready 0.2.0\nITSaNAS 0.2.0 is ready\nPress it\nStarted'
     fresh=$'fresh 0.2.0\nWhat is new\nIt was updated'
     busy=$'busy\nDownloading 40 %'
     for tray in py $others; do
