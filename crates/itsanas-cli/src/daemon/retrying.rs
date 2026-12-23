@@ -378,45 +378,73 @@ mod tests {
         });
     }
 
-    /// The coordinator away, refusing or silent: the machines already known
-    /// sync, and it hears of this one soon after it is back, not in an hour.
-    /// Sabotage: leave the coordinator to the next round.
+    fn known_to(directory: &itsanas_coord::Directory, me: &Node) -> bool {
+        directory
+            .presence_of(me.store.device_id())
+            .is_ok_and(|row| row.is_some())
+    }
+
+    /// Sabotage: give the coordinator's handshake as long as any silence.
     #[test]
-    fn red_team_a_coordinator_that_is_away_holds_up_no_known_machine() {
-        crate::testing::with_directory(|coordinator, directory| {
+    fn red_team_a_silent_coordinator_holds_up_no_known_machine_for_long() {
+        crate::testing::with_directory(|coordinator, _| {
             let dir = tempfile::tempdir().expect("tempdir");
             let (mut me, phrase) = machine(&dir.path().join("me"), None);
             let (host, _) = machine(&dir.path().join("host"), Some(&phrase));
-            let away = Weather {
-                refuse: true,
+            let mute = Weather {
+                silent: true,
                 ..Weather::default()
             };
-            let link = BadLink::to(coordinator, 23, away).expect("link");
-            me.config.coordinator = Some(coordinator.to_string());
-            itsanas_node::coordinator::register_with(&me, None, itsanas_discover::now_unix())
-                .expect("register");
+            let link = BadLink::to(coordinator, 23, mute).expect("link");
             me.config.coordinator = Some(link.address().to_string());
             me.store.write_file("a.txt", b"a").expect("write");
             me.store.flush_segment().expect("flush");
             serving(&host, |at| {
                 me.config.peers = vec![at.to_string()];
-                let began = Instant::now();
-                let synced = std::cell::Cell::new(None);
-                let known = || {
-                    directory
-                        .presence_of(me.store.device_id())
-                        .is_ok_and(|row| row.is_some())
-                };
+                let (synced, _) = run_until(&me, || holds_all(&host, &me));
+                assert!(synced < Duration::from_secs(25), "{synced:?}");
+            });
+        });
+    }
+
+    /// Back after a round without it, the coordinator hears of this machine
+    /// soon, not in an hour, and a new host is asked for at the next round.
+    /// Sabotage: leave the coordinator to the next round, or keep an answer
+    /// that never came for an hour.
+    #[test]
+    fn red_team_a_coordinator_back_from_a_cut_is_asked_before_the_next_round() {
+        crate::testing::with_directory(|coordinator, directory| {
+            let dir = tempfile::tempdir().expect("tempdir");
+            let (mut me, phrase) = machine(&dir.path().join("me"), None);
+            let (host, _) = machine(&dir.path().join("host"), Some(&phrase));
+            me.config.coordinator = Some(coordinator.to_string());
+            let now = itsanas_discover::now_unix();
+            itsanas_node::coordinator::register_with(&me, None, now).expect("register");
+            let away = Weather {
+                refuse: true,
+                ..Weather::default()
+            };
+            let link = BadLink::to(coordinator, 24, away).expect("link");
+            me.config.coordinator = Some(link.address().to_string());
+            assert!(super::super::dialling::introduced(&me).is_empty());
+            assert!(
+                local(&me).introduced.lock().expect("lock").is_none(),
+                "a question that met a cut counts as answered for an hour"
+            );
+            me.store.write_file("a.txt", b"a").expect("write");
+            me.store.flush_segment().expect("flush");
+            assert!(!known_to(directory, &me), "known before it was asked");
+            serving(&host, |at| {
+                me.config.peers = vec![at.to_string()];
+                // The files are there: the round without it went by.
                 run_until(&me, || {
-                    if synced.get().is_none() && holds_all(&host, &me) {
-                        synced.set(Some(began.elapsed()));
+                    if holds_all(&host, &me) {
                         link.change(|weather| weather.refuse = false);
                     }
-                    synced.get().is_some() && known()
+                    known_to(directory, &me)
                 });
-                assert!(synced.get().expect("synced") < Duration::from_secs(25));
-                assert!(known(), "back, and not asked before the next hour");
             });
+            assert!(known_to(directory, &me), "back, and not asked");
         });
     }
 }

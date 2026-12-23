@@ -1,6 +1,7 @@
 //! The client that talks to a coordinator, and the socket deadline it runs
 //! under.
 
+use std::cell::Cell;
 use std::io;
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
@@ -8,7 +9,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use itsanas_crypto::{DeviceId, DeviceKeys};
-use itsanas_tls::{Authenticated, Identity, connect};
+use itsanas_tls::session::connect_within;
+use itsanas_tls::{Authenticated, Bounded, Identity};
 use itsanas_wire::Connection;
 use rustls::ClientConfig;
 
@@ -24,6 +26,8 @@ use crate::protocol::{COORD_VERSION, Request, Response};
 pub struct Deadline {
     stream: TcpStream,
     until: Instant,
+    /// The timeout last set: less than [`IO_TIMEOUT`] during the handshake.
+    wait: Cell<Duration>,
 }
 
 impl Deadline {
@@ -35,16 +39,17 @@ impl Deadline {
                 "the coordinator took longer than this client gives it; the path to it may be throttled",
             ));
         }
-        Ok(left.min(IO_TIMEOUT))
+        Ok(left.min(self.wait.get()))
     }
 }
 
 impl itsanas_tls::Socket for Deadline {
     fn set_read_timeout(&self, timeout: Option<Duration>) -> io::Result<()> {
-        self.stream.set_read_timeout(timeout)
+        self.wait.set(timeout.unwrap_or(IO_TIMEOUT));
+        Ok(())
     }
     fn set_write_timeout(&self, timeout: Option<Duration>) -> io::Result<()> {
-        self.stream.set_write_timeout(timeout)
+        itsanas_tls::Socket::set_read_timeout(self, timeout)
     }
     fn set_nonblocking(&self, on: bool) -> io::Result<()> {
         self.stream.set_nonblocking(on)
@@ -71,7 +76,7 @@ impl Write for Deadline {
 /// A client for one coordinator.
 #[derive(Debug)]
 pub struct CoordClient {
-    connection: Connection<itsanas_tls::session::ClientStream<Deadline>>,
+    connection: Connection<itsanas_tls::session::ClientStream<Bounded<Deadline>>>,
     /// The local end of the socket, kept because the TLS wrapper consumes the
     /// `TcpStream` and a caller cannot ask it afterwards.
     ///
@@ -123,7 +128,11 @@ impl CoordClient {
 
         let stream = itsanas_tls::reach::connect_to_one_of(&targets).map_err(CoordError::from)?;
         let local = stream.local_addr().map_err(CoordError::from)?;
-        let stream = Deadline { stream, until };
+        let stream = Deadline {
+            stream,
+            until,
+            wait: Cell::new(IO_TIMEOUT),
+        };
 
         // A fresh identity per client process, same as a peer connection: the
         // certificate is a key transport for the handshake and nothing else, so
@@ -134,8 +143,9 @@ impl CoordClient {
             .client_config()
             .map_err(|error| CoordError::Transport(format!("no TLS config: {error}")))?;
 
-        let Authenticated { peer, connection } = connect(&config, device, stream, expect)
-            .map_err(|error| CoordError::Transport(format!("handshake failed: {error}")))?;
+        let Authenticated { peer, connection } =
+            connect_within(&config, device, stream, expect, IO_TIMEOUT)
+                .map_err(|error| CoordError::Transport(format!("handshake failed: {error}")))?;
         let _ = peer;
 
         let mut client = Self {

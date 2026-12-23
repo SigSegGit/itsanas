@@ -168,7 +168,8 @@ impl Refusal {
 
 /// A connection to a peer, from the asking side.
 pub struct PeerClient {
-    pub(super) connection: Connection<itsanas_tls::session::ClientStream<Budgeted>>,
+    pub(super) connection:
+        Connection<itsanas_tls::session::ClientStream<itsanas_tls::Bounded<Budgeted>>>,
     peer_device: DeviceId,
     /// The version both sides agreed to speak.
     ///
@@ -330,7 +331,12 @@ impl PeerClient {
 
     /// The stream back, and what was read past the last message: a park
     /// becomes a splice (§8 0v).
-    pub(crate) fn into_parts(self) -> (itsanas_tls::session::ClientStream<Budgeted>, Vec<u8>) {
+    pub(crate) fn into_parts(
+        self,
+    ) -> (
+        itsanas_tls::session::ClientStream<itsanas_tls::Bounded<Budgeted>>,
+        Vec<u8>,
+    ) {
         self.connection.into_parts()
     }
 
@@ -343,8 +349,13 @@ impl PeerClient {
         offering: u16,
     ) -> Result<Self> {
         let identity = Identity::generate()?;
-        let Authenticated { peer, connection } =
-            itsanas_tls::connect(&identity.client_config()?, device, stream, expect)?;
+        let Authenticated { peer, connection } = itsanas_tls::session::connect_within(
+            &identity.client_config()?,
+            device,
+            stream,
+            expect,
+            super::IO_TIMEOUT,
+        )?;
 
         let mut client = Self {
             connection,

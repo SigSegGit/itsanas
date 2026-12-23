@@ -555,11 +555,7 @@ fn answer<S: Read + Write>(
 }
 
 /// How long a caller has, in total, to complete TLS and prove its device key.
-///
-/// Generous for a phone on a bad link -- the handshake is a few kilobytes and
-/// two signatures -- and short enough that holding a slot costs an attacker a
-/// fresh connection every quarter of a minute.
-pub const HANDSHAKE_DEADLINE: Duration = Duration::from_secs(15);
+pub const HANDSHAKE_DEADLINE: Duration = itsanas_tls::session::HANDSHAKE_DEADLINE;
 
 /// Connections served at once, from everybody.
 ///
