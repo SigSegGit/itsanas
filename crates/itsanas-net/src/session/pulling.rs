@@ -615,6 +615,9 @@ impl ChunkSource for VaultChunks<'_> {
 }
 
 #[cfg(test)]
+mod reading_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 

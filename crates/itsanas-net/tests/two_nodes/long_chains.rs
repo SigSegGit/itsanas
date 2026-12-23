@@ -52,6 +52,31 @@ fn red_team_edits_past_the_first_page_of_a_log_are_pulled_and_opened() {
     assert_eq!(phone.store.list().expect("list"), vec![last]);
 }
 
+/// A machine restored from nothing read 256 segments of each log a session, and
+/// had the files deleted later in its folder meanwhile. One session brings the
+/// whole of two logs, and what one machine wrote and the other deleted is
+/// nowhere. Sabotage: one page a chain.
+#[test]
+fn red_team_one_session_restores_the_whole_of_long_logs() {
+    let laptop = long_writer(0xA1);
+    let pi = node(&alice(), 0xA2);
+    pull_all(&pi, &laptop);
+    for edit in 0..EDITS - 5 {
+        let path = format!("{edit:03}.txt");
+        pi.store.remove_file(&path).expect("remove");
+        pi.store.flush_segment().expect("flush");
+    }
+    pull_all(&laptop, &pi);
+    let left = laptop.store.list().expect("list");
+    assert_eq!(left.len(), 5);
+
+    let restored = node(&alice(), 0xA3);
+    pull_all(&restored, &pi);
+    assert_eq!(restored.store.list().expect("list"), left);
+    let trace = restored.store.tombstone("000.txt").expect("read");
+    assert!(trace.is_some(), "the delete was not read");
+}
+
 /// The same through the vault, on a machine that only ever answers: what was
 /// pushed to it. Sabotage: have `outstanding` forget which files were left out.
 #[test]
