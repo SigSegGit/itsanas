@@ -1,0 +1,96 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-node",
+    "-p",
+    "itsanas-cli",
+    "--lib",
+    "--",
+    "update::gesture",
+    "update::tests::pressed",
+    "news::",
+    "machines::",
+    "places::tests::running",
+    "service::refresh",
+    "web::tests::update"
+  ],
+  "defences": {
+    "press: a step nobody writes any more has ended": {
+      "file": "crates/itsanas-cli/src/update/gesture.rs",
+      "live": "            _ if self.working() && age <= LOST_AFTER => (self.step, LOST_AFTER),",
+      "dead": "            _ if self.working() => (self.step, u64::MAX),"
+    },
+    "press: one update at a time": {
+      "file": "crates/itsanas-cli/src/update/gesture.rs",
+      "live": "Err(fs4::TryLockError::WouldBlock) => Err(()),",
+      "dead": "Err(fs4::TryLockError::WouldBlock) => Ok(None),"
+    },
+    "press: no download without the room": {
+      "file": "crates/itsanas-cli/src/update.rs",
+      "live": "if free < entry.size.saturating_add(MARGIN) {",
+      "dead": "if free == u64::MAX - 1 {"
+    },
+    "press: nodes left behind are restarted when nothing is newer": {
+      "file": "crates/itsanas-cli/src/update/command.rs",
+      "live": "return Ok(ended(!restart(version, true)?, Step::Latest));",
+      "dead": "return Ok(ended(false, Step::Latest));"
+    },
+    "press: the reason of a failure": {
+      "file": "crates/itsanas-cli/src/update/command.rs",
+      "live": "let why = Trouble::of(&error.to_string());",
+      "dead": "let why = Trouble::Other;"
+    },
+    "news: read is not told again": {
+      "file": "crates/itsanas-cli/src/news.rs",
+      "live": "        Some(running)\n    };",
+      "dead": "        noted(home, \"seen \")\n    };"
+    },
+    "news: not of a version to come": {
+      "file": "crates/itsanas-cli/src/news.rs",
+      "live": "entry.version <= running && ",
+      "dead": ""
+    },
+    "news: a new home has seen its version": {
+      "file": "crates/itsanas-node/src/node/lifecycle.rs",
+      "live": "let _ = std::fs::write(home.join(super::NEWS_FILE), seen);",
+      "dead": "drop(seen);"
+    },
+    "machines: one not met is not called old": {
+      "file": "crates/itsanas-cli/src/machines.rs",
+      "live": "None => seen.is_some_and(|seen| seen > since.saturating_add(MET_SINCE)),",
+      "dead": "None => seen >= Some(since) || seen.is_none(),"
+    },
+    "versions: only what reads as one": {
+      "file": "crates/itsanas-node/src/places/versions.rs",
+      "live": ".filter(|runs: &Runs| reads(&runs.version))",
+      "dead": ".filter(|_: &Runs| true)"
+    },
+    "versions: given to the others": {
+      "file": "crates/itsanas-node/src/places.rs",
+      "live": "        rows.extend(self.version_rows(room)?);",
+      "dead": "        let _ = room;"
+    },
+    "versions: a home put back says its own": {
+      "file": "crates/itsanas-node/src/places/versions.rs",
+      "live": "let (row, sealed) = if row.device == me {",
+      "dead": "let (row, sealed) = if false {"
+    },
+    "icon: found wherever it was installed": {
+      "file": "crates/itsanas-cli/src/setup/service/refresh.rs",
+      "live": "[self.paths.bin_dir(self.os), share]",
+      "dead": "[self.paths.bin_dir(self.os), share.join(\"x\")]"
+    },
+    "page: the update's note": {
+      "file": "crates/itsanas-cli/src/setup/web/state.rs",
+      "live": "crate::update::gesture::to_json(home, itsanas_discover::now_unix()).to_string(),",
+      "dead": "\"{\\\"ready\\\":null,\\\"said\\\":null}\".to_owned(),"
+    },
+    "page: the new version's page is opened": {
+      "file": "crates/itsanas-cli/src/setup/web/settings_actions.rs",
+      "live": "        ctx.backends.host.event(name, \"check\");\n        return ok_json(object(&[(\"name\", quote(name))]));",
+      "dead": "        ctx.backends.host.event(\"update\", \"check\");\n        return ok_json(object(&[(\"name\", quote(name))]));"
+    }
+  }
+}

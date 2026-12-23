@@ -187,6 +187,8 @@ SURFACES = [
         'itsanas-cli/src/space.rs',
         'itsanas-cli/src/status.rs',
         'itsanas-cli/src/unseen.rs',
+        'itsanas-cli/src/machines.rs',
+        'itsanas-cli/src/news.rs',
         'itsanas-cli/src/usage.rs',
         'itsanas-cli/src/steering.rs',
         'itsanas-cli/src/syncing.rs',

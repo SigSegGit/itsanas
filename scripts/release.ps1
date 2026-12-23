@@ -143,6 +143,13 @@ $tag = "v$version"
 $head = (git rev-parse HEAD).Trim()
 Write-Host "main is $(git log -1 --format='%h %s'); version $version, tag $tag"
 
+# What people read after the update: a version with nothing to say is not
+# tagged (the Release workflow refuses it too, twenty minutes later).
+if (Get-Command python -ErrorAction SilentlyContinue) {
+    $env:PYTHONUTF8 = '1'
+    Invoke-Checked "$version says nothing of what it brings: write its lines in crates/itsanas-cli/src/news.txt" { python scripts/check-news.py }
+}
+
 $draft = (gh release view $tag -R $Repo --json isDraft -q .isDraft 2>$null)
 if ($draft -eq 'false') {
     Stop-Plain "$tag is already published: bump the version in Cargo.toml (in the PR) first"
