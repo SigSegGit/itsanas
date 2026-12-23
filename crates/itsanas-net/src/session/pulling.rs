@@ -3,14 +3,15 @@
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
+use std::time::{Duration, Instant};
 
-use itsanas_crypto::{ChunkId, DeviceId, UserId};
-use itsanas_store::{SegmentEnvelope, Store, StoreError, Unapplied, Vault};
+use itsanas_crypto::{ChunkId, DeviceId, ObjectId, UserId};
+use itsanas_store::{SegmentEnvelope, Store, Unapplied, Vault};
 use itsanas_sync::{ChunkSource, Replay, SyncReport};
 
 use crate::{
     error::{NetError, Result},
-    protocol::MAX_SEGMENTS_PER_REQUEST,
+    protocol::{Head, MAX_SEGMENTS_PER_REQUEST},
     transport::PeerClient,
 };
 
@@ -45,8 +46,8 @@ pub fn pull(store: &Store, vault: &Vault, client: &mut PeerClient) -> Result<Syn
 /// which ones are worth its remaining room before spending a byte of it on
 /// content.
 ///
-/// Returns the segments newly fetched in this call, which is what the callers
-/// that go on to apply them need.
+/// Returns the segments newly fetched in this call; none of a history longer
+/// than a page, which is read from the vault instead of held in memory.
 ///
 /// # Errors
 ///
@@ -56,11 +57,12 @@ pub fn refresh(
     vault: &Vault,
     client: &mut PeerClient,
 ) -> Result<Vec<SegmentEnvelope>> {
-    refresh_chains(store, vault, client, Tolerate::Nothing).map(|(fetched, _)| fetched)
+    refresh_chains(store, vault, client, Tolerate::Nothing).map(|came| came.fetched)
 }
 
 /// [`refresh`], leaving out a device chain the peer served forged instead of
-/// failing the call, and returning the devices it left out.
+/// failing the call. The report has how much of the logs came and is still to
+/// come, and nothing else; the devices left out are named beside it.
 ///
 /// For a round that goes on to fetch what it chose: one forged chain must not
 /// stop it learning the others.
@@ -72,8 +74,21 @@ pub fn refresh_tolerant(
     store: &Store,
     vault: &Vault,
     client: &mut PeerClient,
-) -> Result<(Vec<SegmentEnvelope>, BTreeSet<DeviceId>)> {
-    refresh_chains(store, vault, client, Tolerate::RefusedChains)
+) -> Result<(SyncReport, BTreeSet<DeviceId>)> {
+    let came = refresh_chains(store, vault, client, Tolerate::RefusedChains)?;
+    let report = SyncReport {
+        segments_read: came.read,
+        segments_unread: unread(store, vault)?,
+        ..SyncReport::default()
+    };
+    Ok((report, came.refused))
+}
+
+/// How many segments of long logs are still to come before anything of the
+/// logs is applied ([`Store::still_reading`]).
+fn unread(store: &Store, vault: &Vault) -> Result<u64> {
+    let rest = store.still_reading(vault, itsanas_store::now_unix())?;
+    Ok(rest.iter().map(|(_, have, said)| said - have).sum())
 }
 
 /// Whether a segment that fails its checks ends the call or only its chain.
@@ -86,72 +101,181 @@ enum Tolerate {
     RefusedChains,
 }
 
+/// How long one session reads logs. The rest comes in the next one, and leaves
+/// this one time for contents ([`PEER_SESSION_BUDGET`](crate::PEER_SESSION_BUDGET)).
+const READING_FOR: Duration = Duration::from_secs(120);
+
+/// How much of the logs one session takes, in bytes: twenty thousand photos
+/// are 40 MB. The device that wrote a chain can make it endless.
+const READING_BYTES: usize = 256 << 20;
+
+/// What is left of a session's reading.
+struct Allowance {
+    until: Instant,
+    bytes: usize,
+}
+
+impl Allowance {
+    fn is_over(&self) -> bool {
+        self.bytes == 0 || Instant::now() >= self.until
+    }
+}
+
+/// What [`refresh_chains`] brought.
+#[derive(Default)]
+struct Came {
+    /// The segments, unless there were more than a page of them.
+    fetched: Vec<SegmentEnvelope>,
+    /// How many there were.
+    read: usize,
+    /// The devices whose chain was refused part-way.
+    refused: BTreeSet<DeviceId>,
+}
+
 /// [`refresh`], also returning the devices whose chain was refused part-way.
 fn refresh_chains(
     store: &Store,
     vault: &Vault,
     client: &mut PeerClient,
     tolerate: Tolerate,
-) -> Result<(Vec<SegmentEnvelope>, BTreeSet<DeviceId>)> {
+) -> Result<Came> {
     let owner = store.owner();
-    let mine = store.device_id();
-
+    let mut allowance = Allowance {
+        until: Instant::now() + READING_FOR,
+        bytes: READING_BYTES,
+    };
     let heads = client.heads(owner)?;
-    let mut fetched: Vec<SegmentEnvelope> = Vec::new();
-    let mut refused = BTreeSet::new();
-
-    for head in heads {
-        if head.device == mine {
-            continue;
-        }
-
-        // Resume from whatever this node's vault already holds for that device.
-        let local_head = vault
-            .heads_for(owner)?
-            .into_iter()
-            .find(|(device, _, _)| *device == head.device)
-            .map(|(_, head, _)| head);
-
-        if local_head == Some(head.head) {
-            // Already current with this device. Nothing to ask for.
-            continue;
-        }
-
-        let segments = client.segments(owner, head.device, local_head, MAX_SEGMENTS_PER_REQUEST)?;
-
-        let (kept, was_refused) = keep_chain(vault, segments, tolerate)?;
-        if was_refused {
-            refused.insert(head.device);
-        }
-        fetched.extend(kept);
-    }
-
-    Ok((fetched, refused))
+    read_heads(
+        store,
+        vault,
+        &heads,
+        tolerate,
+        &mut allowance,
+        |device, after| client.segments(owner, device, after, MAX_SEGMENTS_PER_REQUEST),
+    )
 }
 
-/// Put one device's segments into the vault, oldest first.
+/// Bring the vault to `heads`, a peer's word, asking `ask` for a page of one
+/// device's chain past a segment.
+///
+/// As many pages as it takes: at one a session, a machine restored from nothing
+/// read a log of 20,000 segments in eighty rounds, and showed the files deleted
+/// in it as they came. The peer's word is only a word: each page must bring the
+/// next segments of the chain, signed by its device, or it is the last.
+fn read_heads(
+    store: &Store,
+    vault: &Vault,
+    heads: &[Head],
+    tolerate: Tolerate,
+    allowance: &mut Allowance,
+    mut ask: impl FnMut(DeviceId, Option<ObjectId>) -> Result<Vec<SegmentEnvelope>>,
+) -> Result<Came> {
+    let mut held: BTreeMap<DeviceId, (ObjectId, u64)> = vault
+        .heads_for(store.owner())?
+        .into_iter()
+        .map(|(device, head, length)| (device, (head, length)))
+        .collect();
+    let mut came = Came::default();
+    // What was awaited before this session, and what this peer says there is.
+    let mut awaited: BTreeMap<DeviceId, u64> = store
+        .still_reading(vault, itsanas_store::now_unix())?
+        .into_iter()
+        .map(|(device, _, said)| (device, said))
+        .collect();
+    let before = awaited.clone();
+    let mut missing = 0_u64;
+    let mut chains = Vec::new();
+    for head in heads {
+        let had = held.get(&head.device);
+        if head.device == store.device_id() || had.is_some_and(|(at, _)| *at == head.head) {
+            // This device's own, or already current. Nothing to ask for.
+            continue;
+        }
+        // A page, and no more, of a chain that is applied to nothing: any
+        // device key can sign one, as long as it likes.
+        let ours = store.may_apply_chain_of(&head.device)?;
+        let more = head
+            .length
+            .saturating_sub(had.map_or(0, |(_, length)| *length));
+        if ours && more > 0 {
+            missing = missing.saturating_add(more);
+            let said = awaited.entry(head.device).or_default();
+            *said = head.length.max(*said);
+        }
+        chains.push((*head, ours));
+    }
+    let long = missing > u64::from(MAX_SEGMENTS_PER_REQUEST);
+    let note = |awaited: &BTreeMap<DeviceId, u64>| {
+        let rows: Vec<_> = awaited.iter().map(|(at, said)| (*at, *said)).collect();
+        store.note_reading(&rows, itsanas_store::now_unix())
+    };
+
+    let mut stopped = BTreeSet::new();
+    for (head, ours) in chains {
+        loop {
+            if long && ours && allowance.is_over() {
+                stopped.insert(head.device);
+                break;
+            }
+            let after = held.get(&head.device).map(|(at, _)| *at);
+            let mut page = ask(head.device, after)?;
+            // What was not asked for is not taken.
+            let asked =
+                |one: &SegmentEnvelope| one.device == head.device && one.owner == store.owner();
+            page.truncate(page.iter().take_while(|one| asked(one)).count());
+            let size: usize = page.iter().map(|one| one.sealed_body.len()).sum();
+            allowance.bytes = allowance.bytes.saturating_sub(size);
+            let (kept, new, was_refused) = keep_chain(vault, page, tolerate)?;
+            if was_refused {
+                came.refused.insert(head.device);
+            }
+            let Some(last) = kept.last().filter(|_| new > 0) else {
+                break;
+            };
+            let length = held.get(&head.device).map_or(0, |(_, length)| *length) + new as u64;
+            held.insert(head.device, (last.segment_id, length));
+            came.read += new;
+            if long {
+                // The next page may never come: said before it is asked for.
+                note(&awaited)?;
+            } else {
+                came.fetched.extend(kept);
+            }
+            if was_refused || !ours || length >= head.length {
+                break;
+            }
+        }
+    }
+    if long && came.read > 0 {
+        // A chain this peer has no more of is not awaited on its word alone.
+        awaited.retain(|device, _| before.contains_key(device) || stopped.contains(device));
+        note(&awaited)?;
+    }
+    Ok(came)
+}
+
+/// Put one device's segments into the vault, oldest first, and answer those it
+/// holds, how many are new, and whether one was refused.
 ///
 /// Retained so this node can relay them onwards, and so the next pull has a
-/// resume point. `put_segment` verifies the signature and refuses a chain with
-/// a hole. Under [`Tolerate::RefusedChains`] that refusal keeps the prefix
+/// resume point. `put_segments` verifies each signature and refuses a chain
+/// with a hole. Under [`Tolerate::RefusedChains`] that refusal keeps the prefix
 /// already taken, drops the rest of this chain, and says so; anything else
 /// (the vault's own disk failing) is still an error.
 fn keep_chain(
     vault: &Vault,
-    segments: Vec<SegmentEnvelope>,
+    mut segments: Vec<SegmentEnvelope>,
     tolerate: Tolerate,
-) -> Result<(Vec<SegmentEnvelope>, bool)> {
-    let mut kept = Vec::with_capacity(segments.len());
-    for envelope in segments {
-        match vault.put_segment(&envelope) {
-            Ok(_) => kept.push(envelope),
-            Err(error) if tolerate == Tolerate::RefusedChains && refuses_segment(&error) => {
-                return Ok((kept, true));
-            }
-            Err(error) => return Err(error.into()),
-        }
+) -> Result<(Vec<SegmentEnvelope>, usize, bool)> {
+    let (new, refusal) = vault.put_segments(&segments)?;
+    let Some((at, error)) = refusal else {
+        return Ok((segments, new, false));
+    };
+    if tolerate == Tolerate::Nothing {
+        return Err(error.into());
     }
-    Ok((kept, false))
+    segments.truncate(at);
+    Ok((segments, new, true))
 }
 
 /// The first segment of this machine's own chain, as `client` holds it,
@@ -193,14 +317,6 @@ pub(super) fn forked_segment(
         after = Some(last);
     }
     Ok(None)
-}
-
-/// Whether `put_segment` refused the segment itself, as opposed to failing.
-const fn refuses_segment(error: &StoreError) -> bool {
-    matches!(
-        error,
-        StoreError::SegmentSignature { .. } | StoreError::SegmentChainBroken { .. }
-    )
 }
 
 /// Apply `segments` one device chain at a time, leaving out a chain that does
@@ -296,7 +412,21 @@ pub fn pull_scoped(
 ) -> Result<SyncReport> {
     // A refused chain is left out, not fatal: see `apply_per_chain`. The set
     // spans both stages so one device is counted once.
-    let (fetched, mut refused) = refresh_chains(store, vault, client, Tolerate::RefusedChains)?;
+    let Came {
+        fetched,
+        read,
+        mut refused,
+    } = refresh_chains(store, vault, client, Tolerate::RefusedChains)?;
+    let segments_unread = unread(store, vault)?;
+    if segments_unread > 0 {
+        let mut report = SyncReport {
+            segments_read: read,
+            segments_unread,
+            ..SyncReport::default()
+        };
+        report.note_refused(&refused);
+        return Ok(report);
+    }
 
     // A round that can move content applies from the **vault**, not from what
     // this round happened to fetch.
@@ -326,6 +456,7 @@ pub fn pull_scoped(
 
     if segments.is_empty() {
         let mut report = SyncReport {
+            segments_read: read,
             unrostered_chains: outstanding.unrostered,
             ..SyncReport::default()
         };
@@ -365,6 +496,7 @@ pub fn pull_scoped(
     }
 
     let mut report = outcome.map_err(|error| NetError::Refused(error.to_string()))?;
+    report.segments_read = read;
     report.unrostered_chains += outstanding.unrostered;
     report.note_refused(&refused);
 
@@ -431,6 +563,13 @@ pub fn drain_vault_without(
     left: &BTreeSet<String>,
 ) -> Result<SyncReport> {
     let owner = store.owner();
+    let segments_unread = unread(store, vault)?;
+    if segments_unread > 0 {
+        return Ok(SyncReport {
+            segments_unread,
+            ..SyncReport::default()
+        });
+    }
     let mut outstanding = store.unapplied(vault, left)?;
     let segments = std::mem::take(&mut outstanding.segments);
     if segments.is_empty() {
@@ -525,7 +664,7 @@ mod tests {
         let mut chain = a_chain(0x31);
         chain[1].sealed_body[0] ^= 0xFF;
 
-        let (kept, refused) =
+        let (kept, _, refused) =
             keep_chain(&vault, chain.clone(), Tolerate::RefusedChains).expect(concat!(
                 "one forged segment ended the whole refresh: every other device's ",
                 "chain on this host is stalled behind it"

@@ -259,19 +259,19 @@ pub fn round_placed(
 
     // Tolerant, as `pull_scoped` is: a host serving one device's chain
     // tampered must not stop this device learning every other chain.
-    let (fetched, mut refused) = session::refresh_tolerant(store, vault, client)?;
+    let (mut heard, mut refused) = session::refresh_tolerant(store, vault, client)?;
 
     let mut report = KeepingReport::default();
 
-    if !scope.moves_content() {
+    // Nor is anything chosen from the start of a log: what was deleted later
+    // would be fetched.
+    if !scope.moves_content() || heard.segments_unread > 0 {
         // The list is current and nothing was downloaded, which is the whole
         // point of a metadata round. Choosing now would be choosing what to
         // fetch on a connection this device has decided not to fetch over.
-        let mut pull = itsanas_sync::SyncReport::default();
-        pull.note_refused(&refused);
-        return Ok((session::RoundReport { push, pull }, report));
+        heard.note_refused(&refused);
+        return Ok((session::RoundReport { push, pull: heard }, report));
     }
-    drop(fetched);
 
     let chosen = choose_here(store, vault, keeping)?;
     report.too_large = chosen.too_large;

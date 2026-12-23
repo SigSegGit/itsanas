@@ -135,7 +135,7 @@ impl Carried {
 /// copies would tell.
 pub(crate) const fn whole(wire: session::Scope, report: &session::RoundReport) -> bool {
     matches!(wire, session::Scope::Everything)
-        && report.pull.deferred == 0
+        && !report.pull.needs_another_round()
         && !report.push.twin
         && !report.push.more
         && report.push.segments_accepted == report.push.segments_offered

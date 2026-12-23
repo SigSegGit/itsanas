@@ -8,8 +8,11 @@ use redb::ReadableTable;
 
 use super::{
     APPLIED, Index, KNOWN_HEADS, META, META_APPLIED_WITHOUT, META_CHAIN_LENGTH, META_HEAD_SEGMENT,
-    META_NEXT_SEQUENCE, META_SEALED_AGAIN, PENDING, SEGMENTS,
+    META_NEXT_SEQUENCE, META_READING, META_SEALED_AGAIN, PENDING, SEGMENTS,
 };
+/// When segments of long logs last came, and how long each log is.
+pub(crate) type Reading = (u64, Vec<(DeviceId, u64)>);
+
 use crate::{
     error::{Result, StoreError},
     oplog::{LogEntry, SegmentEnvelope},
@@ -177,6 +180,18 @@ impl Index {
         Ok(())
     }
 
+    /// A page of the chain ([`crate::vault::Vault::segments_page`]).
+    pub fn segments_page(
+        &self,
+        after: Option<ObjectId>,
+        limit: usize,
+        max_bytes: usize,
+    ) -> Result<Vec<SegmentEnvelope>> {
+        let txn = self.db.begin_read()?;
+        let table = txn.open_table(SEGMENTS)?;
+        crate::vault::segments_page(table.iter()?, after, limit, max_bytes)
+    }
+
     /// The whole chain, oldest first.
     pub fn segments(&self) -> Result<Vec<SegmentEnvelope>> {
         let mut out = Vec::new();
@@ -292,6 +307,24 @@ impl Index {
             out.push((DeviceId::from_slice(key.value())?, value.value()));
         }
         Ok(out)
+    }
+
+    pub(crate) fn set_reading(&self, reading: &Reading) -> Result<()> {
+        let encoded = postcard::to_stdvec(reading)?;
+        let txn = self.db.begin_write()?;
+        txn.open_table(META)?
+            .insert(META_READING, encoded.as_slice())?;
+        txn.commit()?;
+        Ok(())
+    }
+
+    /// Unreadable, it is no note: nothing waits on it.
+    pub(crate) fn reading(&self) -> Result<Option<Reading>> {
+        let txn = self.db.begin_read()?;
+        let meta = txn.open_table(META)?;
+        Ok(meta
+            .get(META_READING)?
+            .and_then(|row| postcard::from_bytes(row.value()).ok()))
     }
 
     /// What names the files the last replay marked as applied left out.

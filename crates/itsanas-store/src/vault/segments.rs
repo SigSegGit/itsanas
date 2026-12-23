@@ -12,6 +12,94 @@ use crate::{
     oplog::SegmentEnvelope,
 };
 
+/// Put `envelope` at the end of its chain; false when it is that end already.
+fn put_in(txn: &redb::WriteTransaction, envelope: &SegmentEnvelope) -> Result<bool> {
+    let encoded = envelope.encode()?;
+    let key = chain_key(envelope.owner, envelope.device);
+    let mut segments = txn.open_table(SEGMENTS)?;
+    let mut lengths = txn.open_table(CHAIN_LENGTHS)?;
+    let mut chain_bytes = txn.open_table(CHAIN_BYTES)?;
+    let mut heads = txn.open_table(HEADS)?;
+
+    let length = lengths.get(key.as_slice())?.map_or(0, |v| v.value());
+    let head = match heads.get(key.as_slice())? {
+        Some(value) => Some(ObjectId::from_slice(value.value())?),
+        None => None,
+    };
+    if head == Some(envelope.segment_id) {
+        // Already the tip. Re-offering is normal, not an error.
+        return Ok(false);
+    }
+    if envelope.previous != head {
+        return Err(StoreError::SegmentChainBroken {
+            segment: envelope.segment_id.short(),
+            expected: head.map_or_else(|| "none".to_owned(), |id| id.short()),
+            found: envelope
+                .previous
+                .map_or_else(|| "none".to_owned(), |id| id.short()),
+        });
+    }
+    segments.insert(
+        segment_key(envelope.owner, envelope.device, length).as_slice(),
+        encoded.as_slice(),
+    )?;
+    lengths.insert(key.as_slice(), length + 1)?;
+    let so_far = chain_bytes.get(key.as_slice())?.map_or(0, |v| v.value());
+    chain_bytes.insert(key.as_slice(), so_far.saturating_add(encoded.len() as u64))?;
+    heads.insert(key.as_slice(), envelope.segment_id.as_bytes().as_slice())?;
+    Ok(true)
+}
+
+/// The segments of `rows`, one chain oldest first: past the one named `after`
+/// when there is one, at most `limit`, and stopped before their encoding would
+/// pass `max_bytes`, but never empty while one is left. Nothing when `after` is
+/// not in it.
+pub(crate) fn page<'a, K: redb::Key + 'static>(
+    rows: impl Iterator<
+        Item = std::result::Result<
+            (
+                redb::AccessGuard<'a, K>,
+                redb::AccessGuard<'a, &'static [u8]>,
+            ),
+            redb::StorageError,
+        >,
+    >,
+    after: Option<ObjectId>,
+    limit: usize,
+    max_bytes: usize,
+) -> Result<Vec<SegmentEnvelope>> {
+    let mut out = Vec::new();
+    let mut bytes = 0usize;
+    let mut skipping = after.is_some();
+    for row in rows {
+        let (_, value) = row?;
+        if skipping {
+            // Resume *after* the named segment, so the caller does not receive
+            // one it already has on every round. Only the id is read, the
+            // envelope's first field: decoding each one whole just to pass it
+            // cost a copy of every body up to `after`.
+            let (id, _) = postcard::take_from_bytes::<ObjectId>(value.value())?;
+            if Some(id) == after {
+                skipping = false;
+            }
+            continue;
+        }
+        let size = value.value().len();
+        if !out.is_empty() && bytes.saturating_add(size) > max_bytes {
+            break;
+        }
+        bytes = bytes.saturating_add(size);
+        out.push(SegmentEnvelope::decode(value.value())?);
+        if out.len() >= limit {
+            break;
+        }
+    }
+    // `after` not found leaves nothing: the caller is ahead of this machine, or
+    // speaks of another chain. Everything would re-send history it already has;
+    // nothing is the honest answer.
+    Ok(out)
+}
+
 impl Vault {
     // -------------------------------------------------------------- segments
 
@@ -22,54 +110,48 @@ impl Vault {
     /// cannot be induced to store a chain with a hole in it and then serve that
     /// hole to a peer as though it were complete.
     pub fn put_segment(&self, envelope: &SegmentEnvelope) -> Result<bool> {
-        // Before anything is written. A host that stored unverified envelopes
-        // would be a convenient way to attribute garbage to someone's device.
-        envelope.verify_signature()?;
+        let (stored, refused) = self.put_segments(std::slice::from_ref(envelope))?;
+        refused.map_or(Ok(stored > 0), |(_, error)| Err(error))
+    }
 
-        let encoded = envelope.encode()?;
-        let key = chain_key(envelope.owner, envelope.device);
-
+    /// [`Self::put_segment`] for a run of them, in one commit: a page of 256 was
+    /// as many writes to the disk, and a whole history thousands. Stops at the
+    /// first one refused, keeping those before it; answers how many are new,
+    /// and which was refused and why.
+    ///
+    /// # Errors
+    ///
+    /// If the vault cannot be read or written.
+    pub fn put_segments(
+        &self,
+        envelopes: &[SegmentEnvelope],
+    ) -> Result<(usize, Option<(usize, StoreError)>)> {
         let txn = self.db.begin_write()?;
-        let stored;
-
-        {
-            let mut segments = txn.open_table(SEGMENTS)?;
-            let mut lengths = txn.open_table(CHAIN_LENGTHS)?;
-            let mut chain_bytes = txn.open_table(CHAIN_BYTES)?;
-            let mut heads = txn.open_table(HEADS)?;
-
-            let length = lengths.get(key.as_slice())?.map_or(0, |v| v.value());
-            let head = match heads.get(key.as_slice())? {
-                Some(value) => Some(ObjectId::from_slice(value.value())?),
-                None => None,
-            };
-
-            if head == Some(envelope.segment_id) {
-                // Already the tip. Re-offering is normal, not an error.
-                stored = false;
-            } else if envelope.previous == head {
-                segments.insert(
-                    segment_key(envelope.owner, envelope.device, length).as_slice(),
-                    encoded.as_slice(),
-                )?;
-                lengths.insert(key.as_slice(), length + 1)?;
-                let so_far = chain_bytes.get(key.as_slice())?.map_or(0, |v| v.value());
-                chain_bytes.insert(key.as_slice(), so_far.saturating_add(encoded.len() as u64))?;
-                heads.insert(key.as_slice(), envelope.segment_id.as_bytes().as_slice())?;
-                stored = true;
-            } else {
-                return Err(StoreError::SegmentChainBroken {
-                    segment: envelope.segment_id.short(),
-                    expected: head.map_or_else(|| "none".to_owned(), |id| id.short()),
-                    found: envelope
-                        .previous
-                        .map_or_else(|| "none".to_owned(), |id| id.short()),
-                });
+        let mut stored = 0;
+        let mut refused = None;
+        for (at, envelope) in envelopes.iter().enumerate() {
+            // Before anything is written. A host that stored unverified
+            // envelopes would be a convenient way to attribute garbage to
+            // someone's device.
+            let put = envelope
+                .verify_signature()
+                .and_then(|()| put_in(&txn, envelope));
+            match put {
+                Ok(new) => stored += usize::from(new),
+                Err(
+                    error @ (StoreError::SegmentSignature { .. }
+                    | StoreError::SegmentChainBroken { .. }),
+                ) => {
+                    refused = Some((at, error));
+                    break;
+                }
+                Err(error) => return Err(error),
             }
         }
-
-        txn.commit()?;
-        Ok(stored)
+        if stored > 0 {
+            txn.commit()?;
+        }
+        Ok((stored, refused))
     }
 
     /// Segments held for one device's chain, oldest first.
@@ -98,55 +180,16 @@ impl Vault {
         limit: usize,
         max_bytes: usize,
     ) -> Result<Vec<SegmentEnvelope>> {
-        let prefix = chain_key(owner, device);
         let txn = self.db.begin_read()?;
         let table = txn.open_table(SEGMENTS)?;
-
         let start = segment_key(owner, device, 0);
         let end = segment_key(owner, device, u64::MAX);
-
-        let mut out = Vec::new();
-        let mut bytes = 0usize;
-        let mut skipping = after.is_some();
-
-        for row in table.range(start.as_slice()..=end.as_slice())? {
-            let (key, value) = row?;
-            if !key.value().starts_with(&prefix) {
-                break;
-            }
-
-            if skipping {
-                // Resume *after* the named segment, so the caller does not
-                // receive one it already has on every round. Only the id is
-                // read, the envelope's first field: decoding each one whole
-                // just to pass it cost a copy of every body up to `after`.
-                let (id, _) = postcard::take_from_bytes::<ObjectId>(value.value())?;
-                if Some(id) == after {
-                    skipping = false;
-                }
-                continue;
-            }
-
-            let size = value.value().len();
-            if !out.is_empty() && bytes.saturating_add(size) > max_bytes {
-                break;
-            }
-            bytes = bytes.saturating_add(size);
-            out.push(SegmentEnvelope::decode(value.value())?);
-            if out.len() >= limit {
-                break;
-            }
-        }
-
-        // `after` naming a segment this vault does not hold means the caller is
-        // ahead of us, or is talking about a different chain. Returning
-        // everything would re-send history it already has; returning nothing is
-        // the honest answer.
-        if skipping {
-            return Ok(Vec::new());
-        }
-
-        Ok(out)
+        page(
+            table.range(start.as_slice()..=end.as_slice())?,
+            after,
+            limit,
+            max_bytes,
+        )
     }
 
     /// Every segment held for one device's chain, oldest first, one in memory at

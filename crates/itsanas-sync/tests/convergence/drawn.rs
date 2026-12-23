@@ -65,7 +65,14 @@ fn lived(seed: u64) -> (Swarm, Vec<String>) {
 #[test]
 fn fuzz() {
     let n: u64 = std::env::var("N").map_or(3000, |n| n.parse().unwrap());
-    let bad: usize = std::thread::scope(|s| (0..4).map(|t| s.spawn(move || run(t * n..(t + 1) * n))).collect::<Vec<_>>().into_iter().map(|h| h.join().unwrap()).sum());
+    let bad: usize = std::thread::scope(|s| {
+        (0..4)
+            .map(|t| s.spawn(move || run(t * n..(t + 1) * n)))
+            .collect::<Vec<_>>()
+            .into_iter()
+            .map(|h| h.join().unwrap())
+            .sum()
+    });
     assert_eq!(bad, 0);
 }
 fn run(seeds: std::ops::Range<u64>) -> usize {

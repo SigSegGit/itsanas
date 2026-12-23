@@ -36,6 +36,7 @@ mod log;
 mod peers;
 mod placement;
 mod read;
+mod reading;
 mod set_aside;
 mod write;
 

@@ -125,6 +125,11 @@ pub struct SyncReport {
     /// roster: a stranger's key, or a sibling whose claim has not reached
     /// this node yet. Applied on a later round once its claim is admitted.
     pub unrostered_chains: usize,
+    /// How many log segments this session brought.
+    pub segments_read: usize,
+    /// How many of a long log are still to come. None of what is here is
+    /// applied before: its start says that files deleted since are there.
+    pub segments_unread: u64,
 }
 
 impl SyncReport {
@@ -162,6 +167,8 @@ impl SyncReport {
             refused_chains,
             refused_devices,
             unrostered_chains,
+            segments_read,
+            segments_unread,
         } = other;
         self.adopted += adopted;
         self.already_known += already_known;
@@ -172,6 +179,8 @@ impl SyncReport {
         self.no_room += no_room;
         self.left_out += left_out;
         self.unrostered_chains += unrostered_chains;
+        self.segments_read += segments_read;
+        self.segments_unread = self.segments_unread.max(*segments_unread);
         // Not summed. The refused chains are a set of devices, set whole by
         // `note_refused` once a round knows them all: two reports that each
         // refused the same stranger's chain would add up to two chains, and
@@ -195,7 +204,7 @@ impl SyncReport {
     /// Whether anything still needs another round.
     #[must_use]
     pub const fn needs_another_round(&self) -> bool {
-        self.deferred > 0
+        self.deferred > 0 || self.segments_unread > 0
     }
 
     /// Whether this round changed anything at all.

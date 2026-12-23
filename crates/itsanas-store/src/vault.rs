@@ -56,6 +56,7 @@ mod rebuild;
 mod segments;
 use disk_check::CursorMemo;
 pub use disk_check::{CHECK_CURSOR_STEP, DiskCheck, MAX_CHECK_BATCH};
+pub(crate) use segments::page as segments_page;
 
 /// `owner ‖ device ‖ position` → postcard-encoded [`SegmentEnvelope`].
 ///

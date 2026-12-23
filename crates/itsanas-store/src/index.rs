@@ -314,6 +314,8 @@ const META_SEALED_AGAIN: &str = "sealed_again";
 
 /// What names the files the replay behind `APPLIED` left out.
 const META_APPLIED_WITHOUT: &str = "applied_without";
+/// The long logs on their way here ([`crate::Store::note_reading`]).
+const META_READING: &str = "reading";
 
 /// Seconds since the Unix epoch, by this machine's clock.
 ///
