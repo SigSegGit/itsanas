@@ -218,9 +218,6 @@ pub(crate) fn render_status_and_copies(
     let copies = coverage_report(node, &mut out)?;
     w!("  placements     {} recorded", store.holder_records);
 
-    let machines = crate::machines::status_lines(node, itsanas_discover::now_unix());
-    out.push_str(&machines.map_err(|why| CliError::Usage(why.message()))?);
-
     report_unreliable_peers(node, &mut out)?;
 
     // In every mode: the figures are read before anyone acts on them.

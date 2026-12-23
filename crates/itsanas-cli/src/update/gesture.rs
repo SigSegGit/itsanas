@@ -298,10 +298,13 @@ fn write(homes: &[PathBuf], state: State) {
     }
 }
 
+/// The step under way, and the file that is arriving with its whole size.
+type Noted = (State, Option<(PathBuf, u64)>);
+
 /// An update at work, noted in every home until it is dropped.
 pub(crate) struct Progress {
     homes: Vec<PathBuf>,
-    now: Arc<Mutex<(State, Option<(PathBuf, u64)>)>>,
+    now: Arc<Mutex<Noted>>,
     ticker: Option<(mpsc::Sender<()>, std::thread::JoinHandle<()>)>,
 }
 
@@ -310,7 +313,7 @@ impl Progress {
     pub(crate) fn start(homes: Vec<PathBuf>) -> Self {
         let state = State::new(Step::Looking, None, itsanas_discover::now_unix());
         write(&homes, state);
-        let now = Arc::new(Mutex::new((state, None::<(PathBuf, u64)>)));
+        let now = Arc::new(Mutex::new(Noted::from((state, None))));
         let (stop, stopped) = mpsc::channel();
         let ticker = std::thread::spawn({
             let (homes, now) = (homes.clone(), Arc::clone(&now));

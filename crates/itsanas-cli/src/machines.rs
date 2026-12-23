@@ -48,7 +48,7 @@ fn behind(said: Option<Version>, newest: Version, seen: Option<u64>, since: u64)
 }
 
 /// This machine first, then the others by name.
-fn machines(node: &Node) -> Result<Vec<Machine>, Failure> {
+fn machines(node: &Node) -> crate::error::Result<Vec<Machine>> {
     let me = node.store.device_id();
     let said = node.machine_versions()?;
     let of = |text: &str| Version::parse(text).ok();
@@ -117,7 +117,7 @@ pub fn to_json(node: &Node, now: u64) -> Result<Value, Failure> {
 
 /// What `itsanas status` says of the machines; nothing for an account with
 /// this one alone.
-pub(crate) fn status_lines(node: &Node, now: u64) -> Result<String, Failure> {
+pub(crate) fn status_lines(node: &Node, now: u64) -> crate::error::Result<String> {
     let machines = machines(node)?;
     if machines.len() < 2 {
         return Ok(String::new());
