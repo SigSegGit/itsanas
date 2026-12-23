@@ -722,6 +722,11 @@ pub(crate) enum Command {
         /// not read yet, then the texts to show. Looks at nothing outside.
         #[arg(long, hide = true)]
         brief: bool,
+        /// An installer just replaced this program: bring every account of
+        /// this machine onto it, looking at nothing outside. Fails without a
+        /// word where there is no account yet.
+        #[arg(long, hide = true)]
+        installed: bool,
         /// The news of this version was notified: not again.
         #[arg(long, hide = true)]
         told: bool,

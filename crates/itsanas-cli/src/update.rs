@@ -54,7 +54,7 @@ use crate::{
 mod command;
 mod download;
 pub(crate) mod gesture;
-pub(crate) use command::{command, said_plainly};
+pub(crate) use command::{command, installed, said_plainly};
 pub(crate) use download::Curl;
 #[cfg(test)]
 pub(crate) use {command::restart_line, download::curl_command};

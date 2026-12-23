@@ -87,6 +87,29 @@ pub(crate) fn command(check_only: bool, plain: Option<usize>) -> Result<()> {
     done
 }
 
+/// `itsanas update --installed`: an installer put this program in place of an
+/// older one, whose accounts go on under the version before until they are
+/// restarted. Says how it went in one sentence; nothing, and a failure, where
+/// no account is set up.
+pub(crate) fn installed(lang: usize) -> Result<()> {
+    SAID_PLAINLY.store(true, Ordering::SeqCst);
+    let homes = gesture::homes();
+    if homes.is_empty() {
+        return Err(CliError::Usage("no account here yet".to_owned()));
+    }
+    let running = Version::running();
+    let progress = Progress::start(homes);
+    progress.restarting(running);
+    let back = restart_every_node(&running.to_string(), true, &|_| {});
+    let state = progress.end(if back {
+        Step::Done
+    } else {
+        Step::Failed(Trouble::Asleep)
+    });
+    println!("{}", state.said()[lang]);
+    Ok(())
+}
+
 /// One press: look for a release, install it, then have `restart` bring every
 /// node onto it (its second argument: only those left on an older one).
 /// Returns how it ended, noted, and the technical reason of a failure.
