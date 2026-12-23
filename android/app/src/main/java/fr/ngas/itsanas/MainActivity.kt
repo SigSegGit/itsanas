@@ -402,7 +402,7 @@ private fun App(shared: (Int) -> List<Uri>) {
                 complain = { complaint = it },
             )
             Screen.Ready -> {
-                Files(
+                Home(
                     incoming,
                     onTaken = { taken += 1; incoming = incoming.drop(1) },
                     onSettings = {

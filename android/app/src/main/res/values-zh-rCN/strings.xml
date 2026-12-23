@@ -156,4 +156,26 @@
     <string name="gap_text">手机已有 %1$d 小时没有让 ITSaNAS 运行：此后的新文件只在这部手机上。请打开 ITSaNAS 的设置，查看需要允许哪些项目。</string>
     <string name="biometric_prompt_enrol">使用指纹或面容解锁 ITSaNAS</string>
     <string name="biometric_prompt_unlock">解锁 ITSaNAS</string>
+    <!-- Photos (PhotosScreen, PhotoView) and the search of the Files screen. -->
+    <string name="photos_title">照片</string>
+    <string name="files_title">文件</string>
+    <string name="photos_count">%1$d 张照片和视频</string>
+    <string name="photos_empty">此账户中还没有照片或视频。在“文件”中，用文件夹按钮选择此手机上要发送的文件夹，例如相机文件夹。</string>
+    <string name="photos_unread">账户的部分历史尚未到达此手机：这里可能缺少一些照片。</string>
+    <string name="photo_details">详细信息</string>
+    <string name="photo_play">播放</string>
+    <string name="photo_fetching">正在从其他设备获取…</string>
+    <string name="photo_asks">不在此手机上。</string>
+    <string name="photo_fetch">获取（%1$s）</string>
+    <string name="photo_unreached">它不在此手机上，目前也没有存有它的设备应答。请在有设备开机时重试。</string>
+    <string name="photo_undrawable">此文件无法显示为图片。可以分享它，用其他应用打开。</string>
+    <string name="photo_folder">文件夹：%1$s</string>
+    <string name="photo_in_store">在此手机上</string>
+    <string name="photo_in_library">在此手机自己的图库中</string>
+    <string name="photo_elsewhere">不在此手机上：在其他设备上</string>
+    <string name="search_hint">查找文件</string>
+    <string name="search_clear">清除搜索</string>
+    <string name="search_none">没有文件的名称或文件夹包含这些词。</string>
+    <string name="search_found">找到 %1$d 个</string>
+    <string name="search_first">显示 %2$d 个中的前 %1$d 个：再加一个词以缩小范围。</string>
 </resources>

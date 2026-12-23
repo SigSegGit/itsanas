@@ -65,7 +65,10 @@ object Account {
             Native.close()
             open = false
         }
-        context?.let { clearOpened(it, olderThanMillis = 0L) }
+        context?.let {
+            clearOpened(it, olderThanMillis = 0L)
+            Thumbs.forget(it)
+        }
     }
 
     /**
@@ -98,6 +101,11 @@ object Account {
 
     suspend fun level(folder: String): Level = withContext(Dispatchers.IO) {
         Answers.level(Native.listAt(folder))
+    }
+
+    suspend fun find(asked: String): Found = withContext(Dispatchers.IO) {
+        val answer = Native.find(asked)
+        Found(Answers.files(answer), org.json.JSONObject(answer).getInt("found"))
     }
 
     suspend fun status(): Status = withContext(Dispatchers.IO) {

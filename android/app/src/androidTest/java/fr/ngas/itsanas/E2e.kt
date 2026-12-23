@@ -122,6 +122,8 @@ object E2e {
         runCatching { Vault.setKeepsForBackground(context, true) }
         runCatching { Biometric.disable(context) }
         runCatching { PhoneFolder.forget(context) }
+        Thumbs.forget(context)
+        HomeView.forget(context)
         // An alert an earlier test raised would read as this one's, once a test
         // has granted notifications (SendNowJobTest does, for the rest of the run).
         context.getSystemService(android.app.NotificationManager::class.java)?.cancelAll()

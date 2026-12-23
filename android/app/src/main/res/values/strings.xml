@@ -156,4 +156,26 @@
     <string name="gap_text">The phone let ITSaNAS do nothing for %1$d hours: files new since then are on this phone alone. Open ITSaNAS, then Settings, to see what to allow.</string>
     <string name="biometric_prompt_enrol">Use your fingerprint or face to unlock ITSaNAS</string>
     <string name="biometric_prompt_unlock">Unlock ITSaNAS</string>
+    <!-- Photos (PhotosScreen, PhotoView) and the search of the Files screen. -->
+    <string name="photos_title">Photos</string>
+    <string name="files_title">Files</string>
+    <string name="photos_count">%1$d photos and videos</string>
+    <string name="photos_empty">No photo or video in this account yet. In Files, the folder button chooses a folder of this phone to send, such as the camera\'s.</string>
+    <string name="photos_unread">Part of the account\'s history has not reached this phone yet: some photos may be missing here.</string>
+    <string name="photo_details">Details</string>
+    <string name="photo_play">Play</string>
+    <string name="photo_fetching">Fetching it from another machine…</string>
+    <string name="photo_asks">It is not on this phone.</string>
+    <string name="photo_fetch">Fetch it (%1$s)</string>
+    <string name="photo_unreached">It is not on this phone, and no machine that has it answers right now. Try again when one is on.</string>
+    <string name="photo_undrawable">This file cannot be shown as a picture. Share it to open it with another app.</string>
+    <string name="photo_folder">Folder: %1$s</string>
+    <string name="photo_in_store">On this phone</string>
+    <string name="photo_in_library">On this phone, in its own library</string>
+    <string name="photo_elsewhere">Not on this phone: on other machines</string>
+    <string name="search_hint">Find a file</string>
+    <string name="search_clear">Clear the search</string>
+    <string name="search_none">No file has these words in its name or its folders.</string>
+    <string name="search_found">%1$d found</string>
+    <string name="search_first">The first %1$d of %2$d: add a word to narrow it.</string>
 </resources>

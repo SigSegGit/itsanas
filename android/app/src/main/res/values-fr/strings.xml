@@ -154,4 +154,26 @@
     <string name="gap_text">Le téléphone n\'a rien laissé faire à ITSaNAS pendant %1$d heures : les fichiers ajoutés depuis ne sont que sur ce téléphone. Ouvrez ITSaNAS, puis les réglages, pour voir quoi autoriser.</string>
     <string name="biometric_prompt_enrol">Utilisez votre empreinte ou votre visage pour déverrouiller ITSaNAS</string>
     <string name="biometric_prompt_unlock">Déverrouiller ITSaNAS</string>
+    <!-- Photos (PhotosScreen, PhotoView) and the search of the Files screen. -->
+    <string name="photos_title">Photos</string>
+    <string name="files_title">Fichiers</string>
+    <string name="photos_count">%1$d photos et vidéos</string>
+    <string name="photos_empty">Pas encore de photo ni de vidéo dans ce compte. Dans Fichiers, le bouton dossier choisit un dossier de ce téléphone à envoyer, comme celui de l\'appareil photo.</string>
+    <string name="photos_unread">Une partie de l\'historique du compte n\'est pas encore arrivée sur ce téléphone : des photos peuvent manquer ici.</string>
+    <string name="photo_details">Détails</string>
+    <string name="photo_play">Lire</string>
+    <string name="photo_fetching">Récupération depuis une autre machine…</string>
+    <string name="photo_asks">Pas sur ce téléphone.</string>
+    <string name="photo_fetch">La récupérer (%1$s)</string>
+    <string name="photo_unreached">Elle n\'est pas sur ce téléphone, et aucune machine qui l\'a ne répond pour l\'instant. Réessayez quand l\'une est allumée.</string>
+    <string name="photo_undrawable">Ce fichier ne peut pas être affiché comme une image. Partagez-le pour l\'ouvrir avec une autre application.</string>
+    <string name="photo_folder">Dossier : %1$s</string>
+    <string name="photo_in_store">Sur ce téléphone</string>
+    <string name="photo_in_library">Sur ce téléphone, dans sa propre galerie</string>
+    <string name="photo_elsewhere">Pas sur ce téléphone : sur d\'autres machines</string>
+    <string name="search_hint">Trouver un fichier</string>
+    <string name="search_clear">Effacer la recherche</string>
+    <string name="search_none">Aucun fichier n\'a ces mots dans son nom ou ses dossiers.</string>
+    <string name="search_found">%1$d trouvé(s)</string>
+    <string name="search_first">Les %1$d premiers sur %2$d : ajoutez un mot pour préciser.</string>
 </resources>

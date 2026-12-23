@@ -100,6 +100,27 @@ object Native {
 
     external fun listAt(folder: String): String
 
+    /**
+     * Every photo and film of the account, the newest first, on a clock [utcOffset] seconds
+     * ahead of UTC: `{"photos":[[path,size,taken,where,film,key,onPhone?],...],"months":[[202612,n],...],"complete":true}`.
+     * [Photos] reads it.
+     */
+    external fun photos(utcOffset: Long): String
+
+    /** The files whose name or folders hold every word of [asked]: `{"files":[...],"found":n}`. */
+    external fun find(asked: String): String
+
+    /** Have a file on this phone, fetched from another machine when it is not. */
+    external fun bringHere(path: String): String
+
+    /** At most [most] bytes of a file from [offset] on, from this phone only; empty past its end. */
+    external fun readPart(path: String, offset: Long, most: Int): ByteArray
+
+    /** The small picture kept under [key], or null when it is to be made ([Thumbs]). */
+    external fun thumb(key: String): ByteArray?
+
+    external fun keepThumb(key: String, picture: ByteArray): String
+
     external fun get(path: String, destination: String): String
 
     /** Let this phone's copy go once other machines prove they hold it: `{"freed","said"}`. */
@@ -180,6 +201,9 @@ data class Known(
 
 /** A folder inside the one on screen, with everything below it counted. */
 data class KnownFolder(val name: String, val path: String, val files: Long, val size: Long, val notHere: Long)
+
+/** What a search found: the first files, and how many there are. */
+data class Found(val files: List<Known>, val count: Int)
 
 /** One folder of the account. */
 data class Level(val at: String, val folders: List<KnownFolder>, val files: List<Known>)

@@ -93,6 +93,8 @@ internal fun FileRow(
     onShare: () -> Unit,
     onDelete: () -> Unit,
     onFree: () -> Unit,
+    /** Where it is, for a list that is not one folder's. */
+    folder: String = "",
 ) {
     Card(
         Modifier
@@ -131,8 +133,11 @@ internal fun FileRow(
                     buildString {
                         append(humanSize(file.size))
                         if (!file.here) append(" · ${stringResource(R.string.file_not_here)}")
+                        if (folder.isNotEmpty()) append(" · $folder")
                     },
                     style = MaterialTheme.typography.labelSmall,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             IconButton(onOpen) {
@@ -152,6 +157,37 @@ internal fun FileRow(
             IconButton(onDelete, Modifier.testTag("file-delete")) { Icon(Icons.Default.Delete, stringResource(R.string.file_delete)) }
         }
     }
+}
+
+/** What a delete asks, in the words of this phone's rules: one file named, several counted. */
+@Composable
+internal fun DeleteDialog(files: List<Known>, onKeep: () -> Unit, onDelete: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onKeep,
+        title = {
+            Text(
+                if (files.size == 1) {
+                    stringResource(R.string.delete_title, files[0].name)
+                } else {
+                    stringResource(R.string.delete_title_many, files.size)
+                },
+            )
+        },
+        text = {
+            val rules = Trash.rules
+            Text(
+                when (rules.mode) {
+                    "direct" -> stringResource(R.string.delete_body_direct)
+                    "local" -> stringResource(R.string.delete_body_local)
+                    else -> stringResource(R.string.delete_body, rules.days)
+                },
+            )
+        },
+        confirmButton = {
+            TextButton(onDelete, Modifier.testTag("delete-confirm")) { Text(stringResource(R.string.delete_everywhere)) }
+        },
+        dismissButton = { TextButton(onKeep) { Text(stringResource(R.string.delete_keep)) } },
+    )
 }
 
 /** Every version of one file, newest first; one held here and not current can come back. */
