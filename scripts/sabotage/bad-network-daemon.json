@@ -76,8 +76,8 @@
     },
     "a download goes on from the cut": {
       "file": "crates/itsanas-cli/src/update/download.rs",
-      "live": "        if had > 0 && failed.cannot_resume() {",
-      "dead": "        if had > 0 {"
+      "live": "restarts < TRIES && failed.cannot_resume() {",
+      "dead": "restarts < 99 {"
     },
     "another download's rest is removed": {
       "file": "crates/itsanas-cli/src/update/download.rs",
@@ -103,6 +103,11 @@
       "file": "crates/itsanas-cli/src/daemon/round.rs",
       "live": "    if may_pass(&report.push) {",
       "dead": "    if may_pass(&report.push) && false {"
+    },
+    "restarts are bounded": {
+      "file": "crates/itsanas-cli/src/update/download.rs",
+      "live": "had > 0 && restarts < TRIES &&",
+      "dead": "had > 0 &&"
     }
   }
 }

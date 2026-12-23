@@ -426,6 +426,9 @@ mod tests {
             };
             let link = BadLink::to(coordinator, 24, away).expect("link");
             me.config.coordinator = Some(link.address().to_string());
+            // Enrolled: the thread that enrols would announce it as well.
+            std::fs::write(me.home.join(crate::REGISTERED), link.address().to_string())
+                .expect("marker");
             assert_eq!(super::super::dialling::introduced(&me), []);
             assert!(
                 local(&me).introduced.lock().expect("lock").is_none(),

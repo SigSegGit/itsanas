@@ -73,13 +73,14 @@ pub(super) fn resuming(
     let size = || std::fs::metadata(to).map_or(0, |file| file.len());
     // Never the end of one release after the start of another.
     let _ = std::fs::remove_file(to);
-    let mut in_a_row = 0;
+    let (mut in_a_row, mut restarts) = (0, 0);
     for _ in 0..MOST_TRIES {
         let had = size();
         let Err(failed) = attempt() else {
             return Ok(());
         };
-        if had > 0 && failed.cannot_resume() {
+        if had > 0 && restarts < TRIES && failed.cannot_resume() {
+            restarts += 1;
             let _ = std::fs::remove_file(to);
         } else if !failed.line_was_lost() {
             return Err(format!("could not download {path}: {}", failed.said));
@@ -298,5 +299,22 @@ mod tests {
             |_| true,
         )
         .unwrap();
+
+        // Cut each time, and never going on: not sixty times the start of it.
+        let mut starts = 0;
+        let said = resuming(
+            "file",
+            &to,
+            || {
+                if to.exists() {
+                    return Err(failed(33, "curl: (33) no ranges"));
+                }
+                starts += 1;
+                std::fs::write(&to, b"part").unwrap();
+                Err(failed(18, "curl: (18) bytes missing"))
+            },
+            |_| true,
+        );
+        assert!(said.is_err() && starts <= TRIES + 1, "{starts} starts");
     }
 }
