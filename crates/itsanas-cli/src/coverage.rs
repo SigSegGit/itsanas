@@ -38,9 +38,11 @@ pub(crate) fn report_dormant_members(node: &Node, out: &mut String, now: u64) ->
 /// Silence means every peer that has ever been audited answered, which is the
 /// ordinary case and worth no words at all.
 pub(crate) fn report_unreliable_peers(node: &Node, out: &mut String) -> Result<()> {
-    // The machines resting past a week first: the other half of "which of my
-    // machines is not doing its part", and the calm one.
-    report_dormant_members(node, out, itsanas_store::now_unix())?;
+    // Every machine of the account and the version it runs, then those resting
+    // past a week: the calm half of "which is not doing its part".
+    let now = itsanas_store::now_unix();
+    out.push_str(&crate::machines::status_lines(node, now)?);
+    report_dormant_members(node, out, now)?;
     if let Some(why) = node.store.twin() {
         let _ = writeln!(
             out,

@@ -39,6 +39,9 @@ the fingerprint); until the app does, `docs/HANDOVER.md` §8 says where it stand
 | Contribute to the network · `/api/hosting` (the switch and its settings; the battery and mobile-data ones draw on a phone only) | ✅ | ✅ | ✅ | ✅ |
 | How much of the account this machine keeps · `/api/keep` | ✅ | ✅ | ✅ | ✅ |
 | The synced folder, and what a new version does · `/api/machine` | ✅ | ✅ | ✅ | ⬜ a phone syncs the folders its app names, and its system installs updates |
+| Update (the version that is ready, one button that installs it and restarts, how far it is, why it stopped and "Try again"; in the tray's menu too, `itsanas update --brief`) | ✅ | ✅ | ✅ | ✅ |
+| What is new · `/api/news` (a few lines once after an update, every version missed; again from About; on the phone a window of the app) | ✅ | ✅ | ✅ | ✅ |
+| My machines · `/api/machines` (each by its name, when it was last heard from, its version and whether it waits for an update, and whether the files are safe; `itsanas status` says the same) | ✅ | ✅ | ✅ | ✅ |
 | Welcome · `/api/state` · `/api/plan` · `/api/run` · `/api/quit` | ✅ | ✅ | ✅ | ✅ |
 | A promise to others broken, at the top of Settings with what to do (lower the pledge to what fits), and notified when it starts and every 12 hours (the tray icon; on a phone, a notification of its own) | ✅ | ✅ | ✅ | ✅ |
 | A machine of the account unheard for over 30 hours (`SILENT_AFTER`): named in `itsanas status`, "its files since then are not backed up here", and the tray orange (`unseen`); past a week, resting: one calm line, not orange | ✅ | ✅ | ✅ | ⬜ the phone draws no tray and says nothing of it yet; it is to read the same `SILENT_AFTER` |

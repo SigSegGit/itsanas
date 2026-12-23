@@ -138,6 +138,9 @@ impl Node {
                     .map_err(io(&config_path))?;
             }
             config.save(&config_path)?;
+            // Not worth a refusal: without it, the news is shown once.
+            let seen = format!("seen {}\n", env!("CARGO_PKG_VERSION"));
+            let _ = std::fs::write(home.join(super::NEWS_FILE), seen);
             Self::assemble(home, config, master, &device, encoded)
         })();
         if rest.is_err() {

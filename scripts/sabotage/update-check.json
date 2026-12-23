@@ -15,7 +15,7 @@
     },
     "page: the computer is never told to check": {
       "file": "crates/itsanas-cli/src/setup/web/settings_actions.rs",
-      "live": "        ctx.backends.host.event(\"update\", \"check\");\n",
+      "live": "        ctx.backends.host.event(name, \"check\");\n",
       "dead": ""
     }
   }

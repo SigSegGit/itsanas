@@ -49,6 +49,16 @@ pub(super) fn apk_matches(
     Ok("ok".to_owned())
 }
 
+/// [`Java_fr_ngas_itsanas_Native_news`] without the JNI.
+pub(super) fn news(home: &Path, running: &str, read: bool) -> Answer {
+    let running =
+        itsanas_release::Version::parse(running).map_err(|error| release_failure(&error))?;
+    if read {
+        itsanas_cli::news::note(home, running, false);
+    }
+    Ok(itsanas_cli::news::to_json(home, running).to_string())
+}
+
 pub(super) fn release_failure(error: &itsanas_release::ReleaseError) -> Failure {
     Failure::Usage(error.to_string())
 }

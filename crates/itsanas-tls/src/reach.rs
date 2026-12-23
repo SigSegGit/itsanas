@@ -183,15 +183,34 @@ pub fn listen_on(resolved: &[SocketAddr]) -> io::Result<Listeners> {
     Listeners::of(vec![TcpListener::bind(resolved)?])
 }
 
+/// Set to `1`, "every interface" is this machine alone (Windows).
+///
+/// Its firewall asks a person about each program that listens to the network,
+/// by path, and a test build has a new path each time: hundreds of windows in
+/// a month. `.cargo/config.toml` sets it for what cargo runs; CI does not.
+pub const LOOPBACK_ONLY: &str = "ITSANAS_LOOPBACK_ONLY";
+
+/// The addresses that stand for every interface: `0.0.0.0` and `[::]`, or the
+/// loopback ones under [`LOOPBACK_ONLY`].
+#[must_use]
+pub fn every_interface() -> (std::net::Ipv4Addr, std::net::Ipv6Addr) {
+    use std::net::{Ipv4Addr, Ipv6Addr};
+
+    if cfg!(windows) && std::env::var_os(LOOPBACK_ONLY).is_some_and(|value| value == "1") {
+        (Ipv4Addr::LOCALHOST, Ipv6Addr::LOCALHOST)
+    } else {
+        (Ipv4Addr::UNSPECIFIED, Ipv6Addr::UNSPECIFIED)
+    }
+}
+
 /// How often port 0 is picked again when its IPv6 twin is taken.
 #[cfg(windows)]
 const PORT_PICKS: usize = 8;
 
-/// `0.0.0.0:port` and `[::]:port` as two plain std sockets (Windows).
+/// [`every_interface`] on `port`, as two plain std sockets (Windows).
 #[cfg(windows)]
 fn bind_side_by_side(port: u16) -> io::Result<Listeners> {
-    use std::net::{Ipv4Addr, Ipv6Addr};
-
+    let (every_v4, every_v6) = every_interface();
     let taken = |error: &io::Error| {
         matches!(
             error.kind(),
@@ -200,9 +219,9 @@ fn bind_side_by_side(port: u16) -> io::Result<Listeners> {
     };
     let mut picks = 0;
     loop {
-        let v4 = TcpListener::bind((Ipv4Addr::UNSPECIFIED, port))?;
+        let v4 = TcpListener::bind((every_v4, port))?;
         let bound = v4.local_addr()?.port();
-        match TcpListener::bind((Ipv6Addr::UNSPECIFIED, bound)) {
+        match TcpListener::bind((every_v6, bound)) {
             Ok(v6) => return Listeners::of(vec![v4, v6]),
             Err(error) if taken(&error) && port == 0 && picks < PORT_PICKS => picks += 1,
             Err(error) if taken(&error) => return Err(error),
@@ -502,6 +521,24 @@ mod tests {
         .expect("and the IPv4 callers it already had must keep reaching it");
     }
 
+    /// Hundreds of firewall windows in a month: each build of a test that
+    /// listened to the network was a program Windows had never met.
+    #[test]
+    #[cfg(windows)]
+    fn a_test_on_a_developers_windows_listens_to_this_machine_alone() {
+        if std::env::var_os("CI").is_some() {
+            return;
+        }
+        let held = listen_on(&[SocketAddr::new(IpAddr::V4(Ipv4Addr::UNSPECIFIED), 0)]).unwrap();
+        for socket in &held.sockets {
+            assert!(
+                socket.local_addr().unwrap().ip().is_loopback(),
+                "this test listens to the network, and Windows asks about each build of it: \
+                 {LOOPBACK_ONLY}=1 is missing (.cargo/config.toml)"
+            );
+        }
+    }
+
     /// THE ATTACK ON WINDOWS: `SO_REUSEADDR` there does not mean what it means
     /// on Unix -- it lets a *second* process bind a port a first one already
     /// holds and take its traffic. Building the listener by hand is where that
@@ -531,7 +568,7 @@ mod tests {
         if !has_ipv6() {
             return;
         }
-        let v6 = SocketAddr::new(IpAddr::V6(Ipv6Addr::UNSPECIFIED), port);
+        let v6 = SocketAddr::new(IpAddr::V6(every_interface().1), port);
 
         assert!(
             StdListener::bind(v6).is_err(),

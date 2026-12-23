@@ -244,8 +244,11 @@ fn red_team_a_withdrawn_machine_is_told_nothing_and_shown_no_more() {
         "a withdrawn machine is shown"
     );
     assert_eq!(m.laptop.exchange(m.phone.store.device_id(), &[]), None);
-    let rows = m.laptop.place_rows().expect("rows");
-    assert_eq!(rows.len(), 1, "a withdrawn machine's position is passed on");
+    assert_eq!(
+        positions_given(&m.laptop),
+        1,
+        "a withdrawn machine's position is passed on"
+    );
 }
 
 #[test]
@@ -267,7 +270,7 @@ fn a_position_is_a_place_and_not_a_track() {
             .place_read(next(SPACING), *NOW + SPACING)
             .expect("read")
     );
-    assert_eq!(m.phone.place_rows().expect("rows").len(), 1, "a trail");
+    assert_eq!(positions_given(&m.phone), 1, "a trail");
 }
 
 #[test]
@@ -363,6 +366,15 @@ fn red_team_one_wrong_date_does_not_freeze_the_position() {
     assert_eq!(seen(&m.phone, &m.phone), Some(paris));
 }
 
+/// How many of the rows `node` gives are positions.
+fn positions_given(node: &Node) -> usize {
+    let rows = node.place_rows().expect("rows");
+    rows.iter()
+        .filter(|sealed| node.open_place(sealed).is_some())
+        .count()
+}
+
 mod asking;
 mod naming;
+mod running;
 mod sealed;

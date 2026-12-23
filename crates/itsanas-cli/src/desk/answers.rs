@@ -79,6 +79,7 @@ impl Ask {
             "holdings" => {
                 return Ok(crate::holdings::holdings(node, now)?.to_json().to_string());
             }
+            "machines" => return Ok(crate::machines::to_json(node, now)?.to_string()),
             "rooms" => return Ok(crate::rooms::to_json(node, now)?.to_string()),
             "rooms.save" => return self.save_rooms(node, now),
             "shared" => return Ok(crate::sharing::to_json(node)?.to_string()),
