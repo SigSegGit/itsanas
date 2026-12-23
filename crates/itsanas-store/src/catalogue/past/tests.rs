@@ -236,16 +236,12 @@ fn red_team_a_file_taken_out_of_the_trash_was_there_whatever_the_clocks_say() {
     let past = |events, now| row_of(events, now).past;
     let was = Some([7; 32]);
     for back in [6, 10] {
-        let events = vec![wrote(), trashed(10, "m", 28), restored(back, "m", 28, 5)];
-        assert_eq!(past(events, Some(file.clone())), [None, was], "at {back}");
+        let mut events = vec![wrote(), trashed(10, "z", 28), restored(back, "z", 28, 5)];
+        let now = past(events.clone(), Some(file.clone()));
+        assert_eq!(now, [None, was], "at {back}");
+        events.push(trashed(10, "a", 29));
+        assert_eq!(past(events, None), [was, None, was], "at {back}");
     }
-    let events = vec![
-        wrote(),
-        trashed(10, "z", 28),
-        restored(10, "z", 28, 5),
-        trashed(10, "a", 29),
-    ];
-    assert_eq!(past(events, None), [was, None, was]);
 }
 
 /// This machine has an old version, and heard of the newer one another machine
