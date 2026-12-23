@@ -2,6 +2,7 @@
 //! small, bounded pieces of [`Request`](super::Request) and
 //! [`Response`](super::Response).
 
+use itsanas_crypto::DeviceId;
 use itsanas_store::VersionVector;
 use serde::de::{Error as _, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
@@ -49,6 +50,9 @@ pub struct SharedFile {
     pub modified_unix: u64,
     pub content_hash: [u8; 32],
     pub version: VersionVector,
+    /// What its account says wrote that version: with it, a version that came
+    /// from the other side is the same one when it goes back.
+    pub author: DeviceId,
 }
 
 /// One path of the folder: what it holds and held

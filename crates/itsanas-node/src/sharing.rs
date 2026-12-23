@@ -241,6 +241,7 @@ fn rows_after(folder: &Folder, groups: &[[u8; 8]], after: Option<&str>) -> (Vec<
                 modified_unix: shown.modified_unix,
                 content_hash: shown.content_hash,
                 version: shown.version.clone(),
+                author: shown.author,
             }),
             at: row.at,
             past: row.past.clone(),

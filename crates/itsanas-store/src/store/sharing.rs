@@ -13,9 +13,9 @@ use crate::{
     version::VersionVector,
 };
 
-/// Who wrote a version taken as it is from another account, for this one: no
-/// device, since none of its own did and the other's are not its business, and
-/// the same on every machine that takes it.
+/// Who wrote a version that comes after both accounts' in this one, or a
+/// conflict of its own settled for the other: no device, and the same on every
+/// machine that does it.
 fn writer(owner: UserId, content: &[u8; 32]) -> DeviceId {
     let mut hasher = blake3::Hasher::new_derive_key("itsanas v1 shared folder writer");
     hasher.update(owner.as_bytes());
@@ -60,11 +60,15 @@ impl Store {
         let mut base = self.base_of_next(path)?;
         base.merge(seen);
         let sequence = self.index.next_sequence()?;
-        let as_theirs = whole && theirs.version.dominates(&base) && theirs.version != base;
+        let as_theirs = whole
+            && theirs.version.get(&theirs.author) > 0
+            && theirs.version.dominates(&base)
+            && theirs.version != base;
         let mut version = base;
         version.merge(&theirs.version);
-        let author = writer(self.owner(), &cut.content_hash);
+        let mut author = theirs.author;
         if !as_theirs {
+            author = writer(self.owner(), &cut.content_hash);
             version.observe(author, version.get(&author) + 1);
         }
         let entry = FileEntry {

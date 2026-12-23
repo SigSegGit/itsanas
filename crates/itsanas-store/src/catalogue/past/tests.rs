@@ -60,6 +60,7 @@ impl Machine {
             modified_unix: 5,
             content_hash: *blake3::hash(content.as_bytes()).as_bytes(),
             version,
+            author: other(1),
         }
     }
 

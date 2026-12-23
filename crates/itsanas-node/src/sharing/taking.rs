@@ -440,6 +440,7 @@ impl Taking<'_> {
                     modified_unix: file.modified_unix,
                     content_hash: file.content_hash,
                     version: file.version.clone(),
+                    author: file.author,
                 },
             }),
         }

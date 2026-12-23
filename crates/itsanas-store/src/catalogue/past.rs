@@ -41,6 +41,7 @@ pub struct Shown {
     pub content_hash: [u8; 32],
     /// What was known when this version was written.
     pub version: VersionVector,
+    pub author: DeviceId,
 }
 
 impl Shown {
@@ -51,6 +52,7 @@ impl Shown {
             modified_unix: entry.modified_unix,
             content_hash: entry.content_hash,
             version: entry.version.clone(),
+            author: entry.author,
         }
     }
 }

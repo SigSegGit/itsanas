@@ -271,6 +271,7 @@ fn shared_row(past: usize) -> SharedRow {
             modified_unix: 300,
             content_hash: [8; 32],
             version: itsanas_store::VersionVector::new().advanced(device(), 4),
+            author: device(),
         }),
         at: 300,
         past: vec![None; past],
