@@ -33,13 +33,23 @@ const PATH_BYTES: usize = 1_300;
 /// What the logs were when a walk was made. Any segment taken in, sealed or
 /// sealed again, and any entry written here, makes another.
 #[derive(Debug, PartialEq, Eq)]
-struct Logs {
+pub(super) struct Logs {
     /// The end of each chain the vault holds for the account.
     heads: Vec<(DeviceId, ObjectId, u64)>,
     /// The end of this device's own.
     mine: Option<ObjectId>,
     /// Past the last entry written here, sealed or not.
     next: u64,
+}
+
+impl Logs {
+    pub(super) fn now(store: &Store, vault: &Vault) -> Result<Self> {
+        Ok(Self {
+            heads: vault.heads_for(store.owner())?,
+            mine: store.head_segment()?,
+            next: store.next_sequence()?,
+        })
+    }
 }
 
 /// The last walk of a store's logs. One, whatever is asked.
@@ -60,11 +70,7 @@ pub(super) fn walk_vault(store: &Store, vault: &Vault) -> Result<Arc<Walk>> {
         .unwrap_or_else(PoisonError::into_inner);
     // Read before the logs are. One that moves meanwhile leaves a walk kept
     // under what they no longer are, which the next call makes again.
-    let logs = Logs {
-        heads: vault.heads_for(store.owner())?,
-        mine: store.head_segment()?,
-        next: store.next_sequence()?,
-    };
+    let logs = Logs::now(store, vault)?;
     if let Some((of, walk)) = kept.as_ref()
         && *of == logs
     {

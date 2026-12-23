@@ -69,6 +69,7 @@ pub mod path;
 pub mod reliability;
 pub mod rooms;
 pub mod sending;
+pub mod sharing;
 pub mod store;
 pub mod summary;
 pub mod traces;

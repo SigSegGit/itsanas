@@ -1,0 +1,241 @@
+use itsanas_crypto::{DeviceKeys, MasterSecret, SecretBytes, UserKeys};
+
+use super::*;
+
+struct Machine {
+    _dir: tempfile::TempDir,
+    store: Store,
+    vault: Vault,
+}
+
+fn machine(seed: u8) -> Machine {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let store = Store::open_for_testing(
+        dir.path().join("store"),
+        UserKeys::derive(&MasterSecret::from_bytes([0xE4; 32])),
+        DeviceKeys::from_seed(&SecretBytes::new([seed; 32])),
+        crate::ChunkerConfig::default(),
+    )
+    .expect("store");
+    let vault = Vault::open(dir.path().join("vault")).expect("vault");
+    Machine {
+        _dir: dir,
+        store,
+        vault,
+    }
+}
+
+impl Machine {
+    fn folder(&self) -> Arc<Folder> {
+        let folders = folders(&self.store, &self.vault, &["photos".to_owned()]).expect("read");
+        Arc::clone(folders.at("photos").expect("asked for"))
+    }
+
+    /// Now, then before, a letter each: the content, or `-` for deleted.
+    fn told(&self, path: &str) -> String {
+        let folder = self.folder();
+        let Some(row) = folder.rows.get(path) else {
+            return String::new();
+        };
+        let letter = |content: &Content| match content {
+            None => '-',
+            Some(hash) => ('a'..='z')
+                .find(|letter| blake3::hash(letter.to_string().as_bytes()).as_bytes() == hash)
+                .unwrap_or('?'),
+        };
+        let now = row.word().now;
+        std::iter::once(&now).chain(&row.past).map(letter).collect()
+    }
+
+    fn write(&self, path: &str, content: &str) {
+        self.store
+            .write_file(path, content.as_bytes())
+            .expect("write");
+    }
+
+    fn theirs(content: &str, version: VersionVector) -> Shown {
+        Shown {
+            size: content.len() as u64,
+            modified_unix: 5,
+            content_hash: *blake3::hash(content.as_bytes()).as_bytes(),
+            version,
+            author: other(1),
+        }
+    }
+
+    fn take(&self, folders: &Folders, theirs: &Shown, content: &str) -> Result<bool> {
+        folders.take(&self.store, "photos/x", theirs, content.as_bytes())
+    }
+}
+
+/// A device of the other account.
+fn other(seed: u8) -> DeviceId {
+    DeviceId::from_bytes([0xB0 + seed; 32])
+}
+
+/// Every edit, delete, stay in the trash and rename of a path is in its past,
+/// in order, on any machine that reads the logs; other folders are not.
+/// Sabotage: leave the trash out; or sort by date alone.
+#[test]
+fn red_team_the_past_of_a_path_is_all_that_was_there_in_order() {
+    let here = machine(1);
+    here.write("photos/x", "a");
+    here.write("photos2/x", "z");
+    here.write("photos/x", "b");
+    assert_eq!(here.told("x"), "ba");
+    deletion::trash_shared(&here.store, "photos/x", crate::now_unix(), 30).expect("trash");
+    assert_eq!(here.told("x"), "-ba", "in the trash and still shown");
+    deletion::restore_shared(&here.store, &here.vault, "photos/x").expect("restore");
+    assert_eq!(here.told("x"), "b-ba");
+    here.store.flush_segment().expect("flush");
+    here.store.remove_file("photos/x").expect("remove");
+    assert_eq!(here.told("x"), "-b-ba");
+    here.write("photos/x", "a");
+    crate::rename_known(&here.store, &here.vault, "photos/x", "photos/y").expect("rename");
+    assert_eq!(
+        (here.told("x"), here.told("y")),
+        ("-a-b-ba".into(), "a".into())
+    );
+    assert_eq!(here.folder().live, 1);
+    assert_eq!(here.folder().rows.len(), 2, "another folder is told");
+
+    let sibling = machine(2);
+    for segment in here.store.segments().expect("segments") {
+        sibling.vault.put_segment(&segment).expect("put");
+    }
+    assert_eq!(sibling.told("x"), "-a-b-ba", "a machine that only lists");
+    assert_eq!(sibling.folder().groups, here.folder().groups);
+}
+
+/// A conflict copy no log names has a past once it is gone, or the other
+/// account, which took it, gives it back for ever. Sabotage: only what the
+/// log says of the path.
+#[test]
+fn red_team_a_conflict_copy_deleted_was_something_before() {
+    let (one, two) = (machine(1), machine(2));
+    one.write("photos/x", "a");
+    two.write("photos/x", "b");
+    for (from, to) in [(&one, &two), (&two, &one)] {
+        let segment = from.store.flush_segment().expect("flush").expect("one");
+        to.vault.put_segment(&segment).expect("put");
+    }
+    let folder = one.folder();
+    let copy = folder
+        .rows
+        .keys()
+        .find(|path| path.contains(conflict::CONFLICT_MARKER))
+        .expect("a copy")
+        .clone();
+    let held = one.told(&copy);
+    assert!(held == "a" || held == "b", "{held}");
+    crate::remove_known(&one.store, &one.vault, &format!("photos/{copy}")).expect("remove");
+    assert_eq!(one.told(&copy), format!("-{held}"));
+}
+
+/// Asked again with nothing changed, the logs are not read again; asked once
+/// something was written, they are.
+#[test]
+fn the_folders_are_read_again_when_a_log_moved_and_only_then() {
+    let here = machine(1);
+    here.write("photos/x", "a");
+    let first = here.folder();
+    assert!(Arc::ptr_eq(&first, &here.folder()));
+    here.write("photos/x", "b");
+    assert_eq!(here.told("x"), "ba");
+}
+
+/// Two machines of one account take two versions of the other's file, one
+/// after the other: the later is the file on both, with no conflict. Sabotage:
+/// stamp each with this device's own version.
+#[test]
+fn red_team_two_machines_that_take_one_after_the_other_make_no_conflict() {
+    let (one, two) = (machine(1), machine(2));
+    let first = VersionVector::new().advanced(other(1), 3);
+    let second = first.advanced(other(1), 7);
+    for (machine, version, content) in [(&one, &first, "a"), (&two, &second, "b")] {
+        let folders =
+            folders(&machine.store, &machine.vault, &["photos".to_owned()]).expect("read");
+        let theirs = Machine::theirs(content, version.clone());
+        assert!(machine.take(&folders, &theirs, content).expect("take"));
+    }
+    for (from, to) in [(&one, &two), (&two, &one)] {
+        let segment = from.store.flush_segment().expect("flush").expect("one");
+        to.vault.put_segment(&segment).expect("put");
+    }
+    for machine in [&one, &two] {
+        assert_eq!(machine.told("x"), "ba", "the later version is not the file");
+        assert_eq!(machine.folder().rows.len(), 1, "a conflict nobody made");
+    }
+}
+
+/// THE ATTACK: the other account says it has seen what this machine will only
+/// write later. Believed, this machine's next edit is older than what is there
+/// and no other machine ever takes it. Sabotage: keep their version whole.
+#[test]
+fn red_team_a_version_that_claims_what_this_account_never_wrote_hides_no_edit() {
+    let here = machine(1);
+    let me = here.store.device_id();
+    let lie = VersionVector::new()
+        .advanced(other(1), 3)
+        .advanced(me, 1_000_000);
+    let folders = folders(&here.store, &here.vault, &["photos".to_owned()]).expect("read");
+    let theirs = Machine::theirs("a", lie);
+    assert!(here.take(&folders, &theirs, "a").expect("take"));
+    let taken = here.store.stat("photos/x").expect("stat").expect("here");
+    here.write("photos/x", "b");
+    let edited = here.store.stat("photos/x").expect("stat").expect("here");
+    assert_eq!(
+        edited.version.compare(&taken.version),
+        crate::version::CausalOrder::After,
+        "an edit made here is as old as what it replaced"
+    );
+}
+
+/// What came is not what was said, or the file changed here meanwhile: nothing
+/// is written, and nothing is left on the disk. Sabotage: write, then look.
+#[test]
+fn red_team_only_the_content_said_is_written_and_never_over_a_newer_edit() {
+    let here = machine(1);
+    here.write("photos/x", "a");
+    let folders = folders(&here.store, &here.vault, &["photos".to_owned()]).expect("read");
+    let theirs = Machine::theirs("b", VersionVector::new().advanced(other(1), 3));
+    let blobs = || {
+        here.store
+            .verify_integrity(false)
+            .expect("verify")
+            .orphan_blobs
+            .len()
+    };
+    let before = blobs();
+    assert!(here.take(&folders, &theirs, "c").is_err());
+    assert!(here.take(&folders, &theirs, "bb").is_err());
+    assert_eq!(blobs(), before, "what was refused stays on the disk");
+    assert_eq!(here.told("x"), "a");
+    here.write("photos/x", "d");
+    assert!(!here.take(&folders, &theirs, "b").expect("take"));
+    assert_eq!(here.told("x"), "da", "an edit made meanwhile was replaced");
+}
+
+/// The file here is kept beside, whether its content is here or not, once.
+#[test]
+fn what_was_here_is_kept_beside_once() {
+    let here = machine(1);
+    here.write("photos/x", "a");
+    let read = || folders(&here.store, &here.vault, &["photos".to_owned()]).expect("read");
+    for _ in 0..2 {
+        read()
+            .keep_beside(&here.store, "photos/x", "photos/x.copy")
+            .expect("copy");
+        assert_eq!(here.told("x.copy"), "a");
+    }
+    here.store.flush_segment().expect("flush");
+    let lists = machine(2);
+    for segment in here.store.segments().expect("segments") {
+        lists.vault.put_segment(&segment).expect("put");
+    }
+    folders(&lists.store, &lists.vault, &["photos".to_owned()])
+        .expect("read")
+        .keep_beside(&lists.store, "photos/x", "photos/x.other")
+        .expect("copy");
+    assert_eq!(lists.told("x.other"), "a");
+}

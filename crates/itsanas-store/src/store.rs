@@ -38,6 +38,7 @@ mod placement;
 mod read;
 mod reading;
 mod set_aside;
+mod sharing;
 mod write;
 
 pub use log::SEGMENT_FILL;
@@ -79,6 +80,8 @@ pub struct Store {
     releases: AtomicU64,
     /// The last walk of the account's logs ([`catalogue`](mod@crate::catalogue)).
     walked: crate::catalogue::Kept,
+    /// The last history of the shared folders ([`crate::sharing`]).
+    shared: crate::catalogue::past::Kept,
 }
 
 /// How much an account may hold, as far as a write on this device can tell.
@@ -305,6 +308,7 @@ impl Store {
             budget: Mutex::new(None),
             releases: AtomicU64::new(0),
             walked: crate::catalogue::Kept::default(),
+            shared: crate::catalogue::past::Kept::default(),
         })
     }
 

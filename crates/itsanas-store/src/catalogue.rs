@@ -49,6 +49,7 @@ use crate::vault::Vault;
 use crate::version::{CausalOrder, VersionVector};
 
 mod following;
+pub(crate) mod past;
 mod walk;
 
 pub use following::follow_edits;
@@ -141,14 +142,25 @@ pub fn reserved(store: &Store, vault: &Vault) -> Result<Vec<String>> {
         .collect())
 }
 
+/// Those of [`reserved`] that start with `prefix`, without listing the whole
+/// account: asked at every request about a shared folder.
+pub(crate) fn reserved_under(store: &Store, vault: &Vault, prefix: &str) -> Result<Vec<String>> {
+    let mut found: BTreeSet<String> = store.paths_under(prefix)?.into_iter().collect();
+    let walk = walk_vault(store, vault)?;
+    let named = walk.latest.range(prefix.to_owned()..);
+    for (path, latest) in named.take_while(|(path, _)| path.starts_with(prefix)) {
+        if !found.contains(path) && still_a_file(store, path, latest)?.is_some() {
+            found.insert(path.clone());
+        }
+    }
+    Ok(found.into_iter().collect())
+}
+
 /// Make `word` the account's only choice under `prefix`: an empty file whose
 /// path says it, and none of the others.
 pub(crate) fn choose(store: &Store, vault: &Vault, prefix: &str, word: &str) -> Result<()> {
-    for path in reserved(store, vault)?
-        .iter()
-        .filter(|path| path.starts_with(prefix))
-    {
-        remove_known(store, vault, path)?;
+    for path in reserved_under(store, vault, prefix)? {
+        remove_known(store, vault, &path)?;
     }
     store.write_file(&format!("{prefix}{word}"), b"")?;
     store.flush_segment()?;
