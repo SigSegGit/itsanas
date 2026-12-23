@@ -75,6 +75,7 @@ mod parking;
 mod pledge;
 mod reachability;
 mod reconciling;
+mod retrying;
 mod round;
 mod shutdown;
 mod snapshot;
@@ -115,6 +116,7 @@ use self::{
         Reach, bind_lan, bind_listener, check_reachable, enrol_once, note_inbound, publish,
     },
     reconciling::{goes_on, left_out, look_at, open_folder, wait_for_work},
+    retrying::dial_again,
     round::{decide, one_round, say_if_alone},
     shutdown::{SHUTDOWN, StopEverythingOnDrop, install_signal_handler, stops_for_vault},
     snapshot::{Outage, Seen, SnapshotPace, last_contact},
@@ -443,6 +445,7 @@ fn serve_and_round(node: &Node, server: &PeerServer, lan: Option<&Lan>, beat: Be
     // Derived from the account's master secret, which only its own machines
     // hold; see `itsanas_discover::beacon`. Never sent.
     let household = HouseholdKey::of(&node.user);
+    let over = AtomicBool::new(false);
 
     std::thread::scope(|scope| {
         // If the sync loop panics, the scope joins the listener thread, the
@@ -455,6 +458,8 @@ fn serve_and_round(node: &Node, server: &PeerServer, lan: Option<&Lan>, beat: Be
         // `itsanas-coord`'s tests, applied nowhere else, and its absence in
         // `itsanas-net` turned every caught attack into a sixty-second timeout.
         let _stop = StopEverythingOnDrop(shutdown);
+        let _over = StopEverythingOnDrop(&over);
+        scope.spawn(|| self::shutdown::mirror(node, shutdown, &over));
 
         scope.spawn(|| {
             if let Err(error) = server.serve_until(&service, &node.device, shutdown) {
@@ -588,6 +593,9 @@ fn sync_loop(
             // What a round sends is what is in the folder now. A light one
             // looks at the folder itself.
             changed_here = look_at(node, folder.as_ref(), false, &mut pace);
+        }
+        if next == Next::Wait && !paused && dial_again(node, shutdown, folder.as_ref(), scope) {
+            seen.reached = last_contact(true, seen.reached);
         }
         if next == Next::Light {
             light_round(node, shutdown, folder.as_ref(), scope);

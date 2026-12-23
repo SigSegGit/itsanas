@@ -23,7 +23,8 @@ use super::{
     },
     reachability::publish,
     reconciling::reconcile_once,
-    shutdown::{halted, stops_for_vault},
+    retrying::{Link, MOVED, Say, may_pass, retries},
+    shutdown::{halt, halted, stops_for_vault},
     snapshot::{OUTAGE_QUIET, Outage},
 };
 use crate::{
@@ -283,6 +284,9 @@ pub(super) fn one_round(
         } else {
             neighbourhood.unanswered(&candidate.device, candidate.address);
         }
+        if !candidate.mine && !neighbourhood.is_confirmed(&candidate.device) {
+            retries(node).forget(&candidate.address.to_string());
+        }
     }
     contact.hosts_reached(hosts, Instant::now());
     // A machine of the account that answered nowhere -- not at the book's
@@ -357,6 +361,7 @@ fn hold_to_account(node: &Node, peer: &str, client: &mut PeerClient) {
             }
         }
         Ok(_) => {}
+        Err(_) if client.is_broken() => return,
         Err(error) => println!("{peer}: could not repair ({error})"),
     }
 
@@ -395,6 +400,7 @@ fn hold_to_account(node: &Node, peer: &str, client: &mut PeerClient) {
         Ok(_) => {}
         // An audit that could not run is not an accusation. The peer may have
         // hung up, or this device may no longer hold a copy to check against.
+        Err(_) if client.is_broken() => {}
         Err(error) => println!("{peer}: could not audit ({error})"),
     }
 }
@@ -420,11 +426,23 @@ pub(super) fn sync_once(
 ) -> Option<Outcome> {
     // Bounded as a whole: one peer that stalls must not hold the round, and
     // with it the folder pass and every other peer (PEER_SESSION_BUDGET).
+    let link = Link {
+        address: peer.to_owned(),
+        through: through.cloned(),
+        expect,
+    };
+    let stopping = halt(node);
     let mut client = match dial(node, peer, through, expect) {
         Ok(client) => client,
+        Err(_) if stopping() => return None,
         Err(error) => {
-            if announce_failure {
-                println!("{peer}: unreachable ({error})");
+            let say = retries(node).cut(&link, None, Instant::now());
+            match say {
+                Say::Again => {
+                    println!("{peer}: unreachable for now; it is tried again soon ({error})");
+                }
+                Say::Unreached if announce_failure => println!("{peer}: unreachable ({error})"),
+                Say::Unreached | Say::Nothing => {}
             }
             crate::placing::unreached(&node.store, expect);
             return None;
@@ -449,6 +467,7 @@ pub(super) fn sync_once(
         placement.as_deref(),
     ) {
         Ok((report, keeping)) => {
+            session_went_well(node, &link, &report);
             report_round(peer, &report);
             go_on_sending(node, &report.push);
             note_for_the_window(node, answered, wire, Some(&report));
@@ -459,8 +478,18 @@ pub(super) fn sync_once(
             report.peer_earned_trust()
         }
         Err(error) => {
-            println!("{peer}: failed ({error})");
             note_for_the_window(node, answered, wire, None);
+            if client.is_broken() {
+                if !stopping() {
+                    was_cut(node, &link, &client, &error.to_string());
+                }
+                return Some(Outcome {
+                    device: answered,
+                    earned_trust: false,
+                    relayed: None,
+                });
+            }
+            println!("{peer}: failed ({error})");
             false
         }
     };
@@ -474,18 +503,52 @@ pub(super) fn sync_once(
     // pinned too, and its answer would be read for nothing (Rodin).
     let relayed = if ask_presences {
         client.presences().unwrap_or_else(|error| {
-            println!("{peer}: could not ask where the account's machines are ({error})");
+            if !client.is_broken() {
+                println!("{peer}: could not ask where the account's machines are ({error})");
+            }
             None
         })
     } else {
         None
     };
+    if client.is_broken() && !stopping() {
+        was_cut(node, &link, &client, "after the files, before the rest");
+    }
 
     Some(Outcome {
         device: answered,
         earned_trust,
         relayed,
     })
+}
+
+/// Note that the session over `link` was lost part-way, saying so once.
+fn was_cut(node: &Node, link: &Link, client: &PeerClient, why: &str) {
+    let moved = client.carried() >= MOVED;
+    let say = retries(node).cut(link, Some(moved), Instant::now());
+    if say == Say::Again {
+        println!(
+            "{}: the connection was cut; what arrived is kept and the rest follows soon ({why})",
+            link.address
+        );
+    }
+}
+
+/// Note that the session over `link` ended as it should: whatever cut it
+/// before is over. With every machine out of reach until now, it was this
+/// machine's network: a round, for the address it may have changed.
+fn session_went_well(node: &Node, link: &Link, report: &session::RoundReport) {
+    let now = Instant::now();
+    let (was_cut, all_were) = retries(node).went_well(link, now);
+    if was_cut {
+        println!("{}: reachable again", link.address);
+    }
+    if all_were {
+        super::note_round(node);
+    }
+    if may_pass(&report.push) {
+        retries(node).refused(link, now);
+    }
 }
 
 /// A backlog the session had no time for is sent in a round soon, as a file
@@ -569,6 +632,8 @@ pub(crate) fn present_claim(node: &Node, peer: &str, client: &mut PeerClient) {
             }
         }
         Ok(None) => {}
+        // The session says it once, where it ends.
+        Err(_) if client.is_broken() => return,
         Err(error) => {
             println!("{peer}: refused this device's claim ({error}); it will store nothing here");
         }
@@ -582,7 +647,9 @@ pub(crate) fn present_claim(node: &Node, peer: &str, client: &mut PeerClient) {
         println!("{peer}: this account's device list could not be updated ({error})");
     }
     // On the roster just read: a withdrawn machine is told nothing.
-    if let Err(error) = node.exchange_places(client) {
+    if let Err(error) = node.exchange_places(client)
+        && !client.is_broken()
+    {
         println!("{peer}: could not say where the account's machines are ({error})");
     }
 }

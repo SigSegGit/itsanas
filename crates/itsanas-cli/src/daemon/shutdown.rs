@@ -131,6 +131,26 @@ pub(super) fn halted(node: &Node, shutdown: &AtomicBool) -> bool {
     shutdown.load(Ordering::Relaxed) || control::paused_on_disk(&node.home)
 }
 
+/// Whether a session under way ends now ([`itsanas_net::transport::Limits`]):
+/// [`halted`], for a thread that outlives nobody's borrow. Nothing is lost by
+/// it, every chunk is acknowledged on its own.
+pub(super) fn halt(node: &Node) -> itsanas_net::transport::Halt {
+    let (own, home) = (super::pledge::local(node), node.home.clone());
+    std::sync::Arc::new(move || {
+        own.stopping.load(Ordering::Relaxed) || control::paused_on_disk(&home)
+    })
+}
+
+/// Keep `Local::stopping` as `shutdown` is, until `over`.
+pub(super) fn mirror(node: &Node, shutdown: &AtomicBool, over: &AtomicBool) {
+    let stopping = &super::pledge::local(node).stopping;
+    while !over.load(Ordering::Relaxed) {
+        stopping.store(shutdown.load(Ordering::Relaxed), Ordering::Relaxed);
+        std::thread::sleep(super::SHUTDOWN_POLL);
+    }
+    stopping.store(false, Ordering::Relaxed);
+}
+
 pub(super) fn install_signal_handler() -> Result<()> {
     // Once per process: a run that resumes after its vault's disk came back
     // installs nothing new, and `ctrlc` refuses a second handler.

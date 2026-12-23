@@ -409,6 +409,18 @@ impl PeerClient {
         }
     }
 
+    /// Bytes that went through, both ways, up to the last answer.
+    #[must_use]
+    pub const fn carried(&self) -> u64 {
+        self.connection.carried()
+    }
+
+    /// Whether the line was lost: every further request fails at once.
+    #[must_use]
+    pub const fn is_broken(&self) -> bool {
+        self.connection.is_broken()
+    }
+
     /// The protocol version both sides settled on.
     #[must_use]
     pub const fn spoken(&self) -> u16 {
