@@ -218,7 +218,13 @@ data class KnownFolder(val name: String, val path: String, val files: Long, val 
 data class Found(val files: List<Known>, val count: Int)
 
 /** One folder of the account. */
-data class Level(val at: String, val folders: List<KnownFolder>, val files: List<Known>)
+data class Level(val at: String, val folders: List<KnownFolder>, val files: List<Known>) {
+    /**
+     * What to show once [read], the folder [asked] read again, is there: the person may
+     * have opened another one meanwhile, and is not taken back to the one they left.
+     */
+    fun readAgain(asked: String, read: Level): Level = if (at == asked) read else this
+}
 
 /** What the node is and what it holds. */
 data class Status(

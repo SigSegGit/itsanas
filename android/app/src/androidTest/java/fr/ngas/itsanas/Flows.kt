@@ -47,6 +47,15 @@ object Flows {
         E2e.waitFor(why, seconds) { !has(compose, tag) }
     }
 
+    /** What the Files screen says covers its rows on a small screen: wait for it to go, and for no other to follow. */
+    fun waitQuiet(compose: ComposeTestRule) {
+        var since = System.nanoTime()
+        E2e.waitFor("what the Files screen says never goes, over the files", 60) {
+            if (has(compose, "files-told")) since = System.nanoTime()
+            System.nanoTime() - since > 2_000_000_000L
+        }
+    }
+
     fun type(compose: ComposeTestRule, tag: String, text: String) {
         runCatching { compose.onNodeWithTag(tag).performScrollTo() }
         compose.onNodeWithTag(tag).performTextInput(text)

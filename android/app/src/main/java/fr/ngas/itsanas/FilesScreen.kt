@@ -97,8 +97,11 @@ internal fun Files(
     // Files chosen by a long press, to share together. Only files on the screen.
     var chosen by remember { mutableStateOf(emptySet<String>()) }
 
-    suspend fun refresh(folder: String = level.at) {
-        level = Account.level(folder)
+    // The folder on screen again, or the [folder] the person opens.
+    suspend fun refresh(folder: String? = null) {
+        val here = level.at
+        val read = Account.level(folder ?: here)
+        level = if (folder == null) level.readAgain(here, read) else read
         if (asked.isNotBlank()) found = Account.find(asked, again = true)
         val listed = if (asked.isNotBlank()) found?.files.orEmpty() else level.files
         chosen = chosen.filter { path -> listed.any { it.path == path } }.toSet()

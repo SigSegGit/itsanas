@@ -25,6 +25,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pinch
 import androidx.compose.ui.test.swipeLeft
+import androidx.test.espresso.Espresso.closeSoftKeyboard
 import androidx.test.espresso.Espresso.pressBack
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -125,14 +126,22 @@ class PhotosTest {
         put("Phone/notes.txt", text("not a photo"))
 
         Flows.click(compose, "view-photos")
-        E2e.waitFor("the photos of the account are not drawn") { count("photo-drawn") >= 20 }
+        // As many as the screen shows: a small one has twelve, and the end is a scroll away.
+        fun allDrawn() = count("photo-drawn") >= 9 && count("photo-drawn") + count("photo-undrawn") == count("photo-cell")
+        E2e.waitFor("the photos of the account are not drawn") { allDrawn() }
         assertEquals("26 photos and videos", Flows.textOf(compose, "photos-count"))
         E2e.waitFor("a photo that cannot be drawn has no placeholder, or took the others with it") { count("photo-undrawn") == 2 }
         val film = Photos.read(Native.photos(0)).photos.first()
         assertTrue("the film is not told from a photo", film.film)
         E2e.waitFor("the film shows no frame") { Thumbs.ready(film) != null }
         assertTrue("the months are not named", compose.onAllNodesWithText("May 2026").fetchSemanticsNodes().isNotEmpty())
-        assertTrue("no thumbnail is kept", thumbs.list()!!.size >= 20)
+        // Three months and 26 photos: the last is the 29th.
+        compose.onNodeWithTag("photos-grid").performScrollToIndex(28)
+        E2e.waitFor("the oldest photos are not drawn") { allDrawn() }
+        assertTrue("the oldest month is not named", compose.onAllNodesWithText("December 2025").fetchSemanticsNodes().isNotEmpty())
+        compose.onNodeWithTag("photos-grid").performScrollToIndex(0)
+        E2e.waitFor("the newest photos are not drawn again") { allDrawn() && count("photo-undrawn") == 2 }
+        assertTrue("no thumbnail is kept", thumbs.list()!!.size >= 15)
         assertTrue("a thumbnail is kept in clear", thumbs.listFiles()!!.none { BitmapFactory.decodeFile(it.path) != null })
         assertEquals("a photo was left in clear in the cache", 0, File(context.cacheDir, "opened").list()?.size ?: 0)
         shots("60-photos")
@@ -162,7 +171,8 @@ class PhotosTest {
         E2e.waitFor("a swipe did not go to the next photo") { name() == "IMG_20260522_101522.jpg" && count("photo-whole") >= 1 }
 
         compose.onAllNodesWithTag("photo-zoom").onFirst().performTouchInput {
-            pinch(center - Offset(80f, 0f), center - Offset(400f, 0f), center + Offset(80f, 0f), center + Offset(400f, 0f))
+            val (near, far) = Offset(width * 0.08f, 0f) to Offset(width * 0.4f, 0f)
+            pinch(center - near, center - far, center + near, center + far)
         }
         E2e.pause(500)
         E2e.shot("62-photo-zoomed")
@@ -331,6 +341,8 @@ class PhotosTest {
             Flows.has(compose, "search-said") && Flows.textOf(compose, "search-said") == Flows.string(R.string.search_none)
         }
         Flows.click(compose, "search-clear")
+        // The keyboard is still open, over the last rows of a small screen.
+        closeSoftKeyboard()
         E2e.waitFor("clearing the search did not bring the folder back") { count("folder-row") == 1 && count("file-row") == 1 }
     }
 }
