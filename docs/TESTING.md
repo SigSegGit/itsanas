@@ -835,7 +835,7 @@ with `scripts/sabotage.py`: each defence below turned its test red.
 | **`red_team_each_case_of_two_sides_apart_ends_as_it_should`** | The five cases by name, a file put back as it was, an edit against a delete, and a folder given to read. Sabotaged (a delete stands before an edit that did not know of it; the dates alone): red. |
 | **`red_team_of_any_two_histories_one_side_takes_once_and_both_end_the_same`** | Every pair of histories of up to four steps over three contents and deletes: at most one side takes, once, both then say the same, and nothing moves after. |
 
-## `past` — what a path of a shared folder held before (`catalogue/`) (0)
+## `past::tests` — what a path of a shared folder held before (`catalogue/`) (7)
 
 `src/catalogue/past/tests.rs`. Read from the logs, for the shared folders alone. Plan `scripts/sabotage/shared-folders.json`.
 

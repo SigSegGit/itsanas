@@ -41,7 +41,7 @@ pub(super) fn machine(account: u8, device: u8) -> Machine {
         dir.path().join("store"),
         keys(account),
         device(),
-        itsanas_store::ChunkerConfig::default(),
+        itsanas_store::ChunkerConfig::new(4 << 10, 16 << 10, 64 << 10).expect("bounds"),
     )
     .expect("store");
     let node = Node {

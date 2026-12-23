@@ -1,0 +1,136 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-node",
+    "-p",
+    "itsanas-store",
+    "--lib",
+    "--",
+    "sharing",
+    "past::tests"
+  ],
+  "defences": {
+    "shared folders: agreements: the end wins": {
+      "file": "crates/itsanas-store/src/sharing.rs",
+      "live": "kept.stands &= share.stands;",
+      "dead": "kept.stands = share.stands;"
+    },
+    "shared folders: agreements: a path is looked at alone": {
+      "file": "crates/itsanas-store/src/sharing.rs",
+      "live": "        path::validate(under).ok()?;\n",
+      "dead": ""
+    },
+    "shared folders: agreements: no folder inside another": {
+      "file": "crates/itsanas-store/src/sharing.rs",
+      "live": "if inside(folder, &share.folder) || inside(&share.folder, folder) {",
+      "dead": "if inside(folder, &share.folder) && inside(&share.folder, folder) {"
+    },
+    "shared folders: rule: an edit stands before a delete": {
+      "file": "crates/itsanas-store/src/sharing/rule.rs",
+      "live": "            (None, _) => Verdict::Take,\n            (Some(_), None) => Verdict::Nothing,",
+      "dead": "            (None, _) => Verdict::Nothing,\n            (Some(_), None) => Verdict::Take,"
+    },
+    "shared folders: rule: the longer history is ahead": {
+      "file": "crates/itsanas-store/src/sharing/rule.rs",
+      "live": "            (true, false) => Verdict::Take,\n            (false, true) => Verdict::Nothing,\n            _ if later",
+      "dead": "            _ if later"
+    },
+    "shared folders: past: the trash is told": {
+      "file": "crates/itsanas-store/src/catalogue/past.rs",
+      "live": "let holds = file.filter(|_| markers.is_empty());",
+      "dead": "let holds = file;"
+    },
+    "shared folders: versions: kept as they are": {
+      "file": "crates/itsanas-store/src/store/sharing.rs",
+      "live": "let as_theirs = whole\n",
+      "dead": "let as_theirs = !whole\n"
+    },
+    "shared folders: versions: a claim on this account's own is dropped": {
+      "file": "crates/itsanas-store/src/catalogue/past.rs",
+      "live": "                sequence >= next\n",
+      "dead": "                sequence == 0 && next > 0\n"
+    },
+    "shared folders: files: the content is looked at": {
+      "file": "crates/itsanas-store/src/store/sharing.rs",
+      "live": "if cut.content_hash != theirs.content_hash || cut.size != theirs.size {",
+      "dead": "if cut.size == u64::MAX {"
+    },
+    "shared folders: files: never over a newer edit": {
+      "file": "crates/itsanas-store/src/store/sharing.rs",
+      "live": "if !seen.dominates(&self.version_at(path)?) {",
+      "dead": "if !seen.dominates(seen) {"
+    },
+    "shared folders: files: no more bytes than said": {
+      "file": "crates/itsanas-node/src/sharing/taking.rs",
+      "live": "if bytes.is_empty() || !fits {",
+      "dead": "if bytes.is_empty() && !fits {"
+    },
+    "shared folders: files: a cut goes on from there": {
+      "file": "crates/itsanas-node/src/sharing/parts.rs",
+      "live": "while parts.next < of",
+      "dead": "while parts.next > of"
+    },
+    "shared folders: files: room is looked at first": {
+      "file": "crates/itsanas-node/src/sharing/taking.rs",
+      "live": "        self.room_for(take)?;\n",
+      "dead": ""
+    },
+    "shared folders: files: a list goes forward": {
+      "file": "crates/itsanas-node/src/sharing/taking.rs",
+      "live": "|| after.as_ref().is_some_and(|last| *last >= row.path)",
+      "dead": ""
+    },
+    "shared folders: serving: to the account of the share": {
+      "file": "crates/itsanas-node/src/sharing.rs",
+      "live": "share.account == account && share.is_read()",
+      "dead": "share.is_read() && account == account"
+    },
+    "shared folders: serving: a stopped share is not read": {
+      "file": "crates/itsanas-store/src/sharing.rs",
+      "live": "self.stands && (self.may_edit || matches!(self.side, Side::Gives))",
+      "dead": "(self.may_edit || matches!(self.side, Side::Gives))"
+    },
+    "shared folders: serving: not before the log is read": {
+      "file": "crates/itsanas-node/src/sharing.rs",
+      "live": "if !self.store.still_reading(&self.vault, now)?.is_empty() {",
+      "dead": "if self.store.still_reading(&self.vault, now)?.len() > 9 {"
+    },
+    "shared folders: taking: not before the log is read": {
+      "file": "crates/itsanas-node/src/sharing/taking.rs",
+      "live": "if !self.store.still_reading(&self.vault, now)?.is_empty() {",
+      "dead": "if self.store.still_reading(&self.vault, now)?.len() > 9 {"
+    },
+    "shared folders: taking: the giver of a folder to read takes nothing": {
+      "file": "crates/itsanas-store/src/sharing.rs",
+      "live": "self.stands && (self.may_edit || matches!(self.side, Side::Takes))",
+      "dead": "self.stands"
+    },
+    "shared folders: taking: many deletes wait": {
+      "file": "crates/itsanas-node/src/sharing/taking.rs",
+      "live": "let many = count > DELETES_ASKED",
+      "dead": "let many = count > u64::MAX - DELETES_ASKED"
+    },
+    "shared folders: taking: an emptied folder waits": {
+      "file": "crates/itsanas-node/src/sharing/taking.rs",
+      "live": "let emptied = todo.live == 0 && count > 1;",
+      "dead": "let emptied = todo.live == u64::MAX && count > 1;"
+    },
+    "shared folders: offers: the name is looked up": {
+      "file": "crates/itsanas-node/src/sharing/taking.rs",
+      "live": "(known || (limits.named)(&one.name) == Some(account))",
+      "dead": "(known || (limits.named)(&one.name) != Some(account) || !known)"
+    },
+    "shared folders: offers: a few at most": {
+      "file": "crates/itsanas-node/src/sharing/notes.rs",
+      "live": "if self.offers.len() >= MAX_OFFERS || from.count() >= MAX_OFFERS_EACH {",
+      "dead": "if from.count() == usize::MAX {"
+    },
+    "shared folders: drawn: conflicts of one account are settled": {
+      "file": "crates/itsanas-node/src/sharing/taking.rs",
+      "live": "if folders.settle(&self.store, &self.vault)? {",
+      "dead": "if shares.places().is_empty() && folders.settle(&self.store, &self.vault)? {"
+    }
+  }
+}

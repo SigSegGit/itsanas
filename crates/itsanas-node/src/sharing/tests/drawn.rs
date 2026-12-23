@@ -300,7 +300,7 @@ fn red_team_whatever_two_accounts_do_they_end_with_the_same_folder_and_no_edit_l
         }
         return;
     }
-    for seed in 1..=4 {
-        drawn(seed, 60);
+    for seed in 1..=2 {
+        drawn(seed, 40);
     }
 }

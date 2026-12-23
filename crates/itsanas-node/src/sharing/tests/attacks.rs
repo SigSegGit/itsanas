@@ -105,7 +105,7 @@ type Lie = Box<dyn FnMut(&mut Vec<u8>)>;
 #[test]
 fn red_team_a_peer_that_lies_about_a_file_gets_none_of_it_written() {
     let (alice, bob) = (machine(1, 11), machine(2, 21));
-    let film = itsanas_testkit::filler("film", 1 << 20);
+    let film = itsanas_testkit::filler("film", 1 << 16);
     alice.write("photos/film.mp4", &film);
     let (_, taken) = shared(&alice, &bob, true);
     let path = format!("{}/film.mp4", taken.folder);
@@ -113,7 +113,7 @@ fn red_team_a_peer_that_lies_about_a_file_gets_none_of_it_written() {
         Box::new(|bytes| bytes[0] ^= 1),
         Box::new(|bytes| bytes.push(0)),
         Box::new(Vec::clear),
-        Box::new(|bytes| bytes.extend(vec![7; 2 << 20])),
+        Box::new(|bytes| bytes.extend(vec![7; 2 << 16])),
     ];
     for (at, mut change) in lies.into_iter().enumerate() {
         let mut asked_for = 0;

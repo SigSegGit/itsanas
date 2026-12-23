@@ -278,8 +278,10 @@ fn red_team_a_machine_still_reading_its_log_takes_and_gives_nothing() {
 #[test]
 fn red_team_a_file_cut_on_its_way_goes_on_from_there() {
     let (alice, bob) = both();
-    let film = itsanas_testkit::filler("film", 3 << 20);
+    let film = itsanas_testkit::filler("film", 3 << 16);
     alice.write("photos/film.mp4", &film);
+    let cut = alice.node.store.stat("photos/film.mp4").expect("stat");
+    let chunks = cut.expect("written").chunks.len();
     let (_, taken) = shared(&alice, &bob, true);
     let mut pieces = 0;
     let mut session = |after: usize| {
@@ -307,7 +309,7 @@ fn red_team_a_file_cut_on_its_way_goes_on_from_there() {
     assert_eq!(cut.files, 0);
     let (done, asked_for) = session(usize::MAX);
     assert_eq!(done.files, 1, "{done:?}");
-    assert!(asked_for <= 5, "{asked_for} pieces for three megabytes");
+    assert_eq!(asked_for, chunks, "a piece came twice");
     let path = format!("{}/film.mp4", taken.folder);
     let here = bob.node.store.read_file(&path).expect("read");
     assert!(here.is_some_and(|here| here == film));
@@ -320,7 +322,7 @@ fn red_team_a_file_cut_on_its_way_goes_on_from_there() {
 fn red_team_one_session_does_not_take_a_whole_library() {
     let (alice, bob) = both();
     for n in 0..5 {
-        let film = itsanas_testkit::filler(&format!("film {n}"), 1 << 20);
+        let film = itsanas_testkit::filler(&format!("film {n}"), 1 << 16);
         alice.write(&format!("photos/{n}.mp4"), &film);
     }
     let (_, taken) = shared(&alice, &bob, true);
@@ -330,12 +332,12 @@ fn red_team_one_session_does_not_take_a_whole_library() {
             alice.id(),
             &mut |request: &Request| asked(&alice.node, bob.id(), request),
             &Limits {
-                bytes: 3 << 19,
+                bytes: 3 << 15,
                 ..Limits::now(&honest)
             },
         );
         sessions += 1;
-        assert!(report.bytes <= 5 << 19, "{report:?}");
+        assert!(report.bytes <= 5 << 15, "{report:?}");
         if !report.more {
             break;
         }
@@ -350,7 +352,7 @@ fn red_team_one_session_does_not_take_a_whole_library() {
 #[test]
 fn red_team_a_file_with_no_room_for_it_is_not_fetched() {
     let (alice, bob) = both();
-    alice.write("photos/film.mp4", &itsanas_testkit::filler("film", 1 << 20));
+    alice.write("photos/film.mp4", &itsanas_testkit::filler("film", 1 << 16));
     let (given, taken) = shared(&alice, &bob, true);
     let budget = |allowed| itsanas_store::store::WriteBudget {
         allowed,
@@ -359,12 +361,12 @@ fn red_team_a_file_with_no_room_for_it_is_not_fetched() {
         folder_copy: itsanas_store::store::FolderCopy::None,
     };
     let store = &bob.node.store;
-    store.set_write_budget(Some(budget(1 << 19))).expect("set");
+    store.set_write_budget(Some(budget(1 << 15))).expect("set");
     let report = bob.takes_from(&alice);
     assert_eq!((report.files, report.bytes), (0, 0));
     let no_room = state(&bob, given.id).no_room;
-    assert_eq!(no_room, Some(("film.mp4".to_owned(), 1 << 20)));
-    store.set_write_budget(Some(budget(3 << 20))).expect("set");
+    assert_eq!(no_room, Some(("film.mp4".to_owned(), 1 << 16)));
+    store.set_write_budget(Some(budget(3 << 16))).expect("set");
     bob.takes_from(&alice);
     assert_eq!(state(&bob, given.id).no_room, None);
     assert_eq!(bob.shows(&taken.folder).len(), 1);
