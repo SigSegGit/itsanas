@@ -273,6 +273,13 @@ if [ "$DO_SETUP" -eq 0 ]; then
     say "Installed. Next: $BIN_DIR/itsanas setup"
     exit 0
 fi
+# Over an older version that has accounts here: nothing to set up, and its
+# service still runs the program before. Restarted, and what is new shown.
+say ""
+if "$BIN_DIR/itsanas" update --installed --lang "${LC_ALL:-${LANG:-en}}" 2>/dev/null; then
+    nohup "$BIN_DIR/itsanas" settings --section news </dev/null >/dev/null 2>&1 &
+    exit 0
+fi
 if ! have_tty; then
     say "Installed. There is no terminal here to set it up in; next, run: $BIN_DIR/itsanas setup"
     exit 0

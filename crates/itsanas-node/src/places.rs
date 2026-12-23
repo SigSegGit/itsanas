@@ -29,7 +29,8 @@
 //!
 //! Another machine of the account may ask this one where it is now
 //! ([`asks`]); it answers only if a person allowed it here. What a person
-//! calls the machines travels the same way ([`names`]).
+//! calls the machines travels the same way ([`names`]), and the version each
+//! runs ([`versions`]).
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -45,6 +46,7 @@ use crate::node::Node;
 
 pub mod asks;
 pub mod names;
+pub mod versions;
 
 pub use asks::{ASK_LIFE, ASKS_FILE, Pending};
 pub use names::NAMES_FILE;
@@ -390,6 +392,8 @@ impl Node {
         rows.extend(self.ask_rows(room, itsanas_discover::now_unix())?);
         let room = MAX_RELAYED_ROWS.saturating_sub(rows.len());
         rows.extend(self.name_rows(room)?);
+        let room = MAX_RELAYED_ROWS.saturating_sub(rows.len());
+        rows.extend(self.version_rows(room)?);
         Ok(rows)
     }
 
@@ -409,6 +413,7 @@ impl Node {
         self.take_rows(rows)?;
         self.take_asks(rows, now)?;
         self.take_names(rows)?;
+        self.take_versions(rows)?;
         self.answer_typed(now)
     }
 

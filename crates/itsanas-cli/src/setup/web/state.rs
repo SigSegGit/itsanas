@@ -343,8 +343,8 @@ pub(super) fn settings_json(home: &Path) -> String {
         ("updates", quote(chosen.updates.name())),
         ("locate", quote(chosen.locate.name())),
         (
-            "update_notice",
-            optional(crate::update::notice(home).as_deref()),
+            "update",
+            crate::update::gesture::to_json(home, itsanas_discover::now_unix()).to_string(),
         ),
         (
             "vault",

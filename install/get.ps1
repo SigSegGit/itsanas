@@ -252,6 +252,14 @@ function Install-ITSaNAS {
         return
     }
     Write-Host ''
+    # Over an older version that has accounts here: nothing to set up, and its
+    # service still runs the program before. Restarted, and what is new shown.
+    $said = & { $ErrorActionPreference = 'Continue'; & $exe update --installed --lang (Get-UICulture).TwoLetterISOLanguageName 2>$null }
+    if ($LASTEXITCODE -eq 0) {
+        Write-Host $said
+        Start-Process -FilePath $exe -ArgumentList 'settings', '--section', 'news' -WindowStyle Hidden
+        return
+    }
     Write-Host 'Installed. Starting the setup...'
     & $exe setup
 }

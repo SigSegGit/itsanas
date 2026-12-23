@@ -135,6 +135,7 @@ and nothing in the toolchain noticed.
 | Check | What went wrong first |
 | --- | --- |
 | `scripts/check-catalogue.sh` | The catalogue listed three deleted `transport` tests, one in bold as the security property that mattered. HANDOVER.md later cited an invariant's evidence by a name missing one word, which had never existed. |
+| `scripts/check-news.py` | After an update people read a few lines of what is new, in three languages, from `crates/itsanas-cli/src/news.txt`. A version without its text would show nothing. |
 | `scripts/check-messages.py` | `cargo fmt` removes a string literal's trailing backslash and keeps the indentation as literal spaces. Every continuation in the repository had been eaten that way, including the one line an operator sees when a peer is sanctioned — and a correction to it was undone by the `cargo fmt` in the same breath and committed. |
 | `scripts/check-wired.py` | See house rule 4. Note what it cannot see: a function called only from a path that never runs. The sync policy would have passed it on the day it was written, because its tests called it. |
 

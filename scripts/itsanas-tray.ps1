@@ -39,7 +39,11 @@ param(
     # With -Describe: seconds since the last notification, for the reminder.
     [int64]$SaidAgo = 0,
     # With -Describe: what `itsanas space --brief` would have said.
-    [string]$Usage = ''
+    [string]$Usage = '',
+    # With -Describe: what `itsanas update --brief` would have said, now and at
+    # the poll before.
+    [string]$Update = '',
+    [string]$PreviousUpdate = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -274,6 +278,33 @@ function Get-Menu([string]$Brief, [string]$IntervalLine, [string]$UsageText = ''
     return ,$menu
 }
 
+# `itsanas update --brief`: the kind (ready, busy, fresh, updated) its first
+# line begins with, and its lines, whose texts are drawn as they come.
+function Get-UpdateLines([string]$Text) { return ,@($Text -split "`r?`n" | Where-Object { $_ }) }
+function Get-UpdateKind([string]$Text) { return ("$((Get-UpdateLines $Text)[0])" -split ' ')[0] }
+
+# What an update adds at the top of the menu: one press installs it.
+function Get-UpdateEntries([string]$Text, [string]$Language) {
+    $lines = Get-UpdateLines $Text
+    if ($lines.Count -lt 2) { return ,@() }
+    $entry = switch (Get-UpdateKind $Text) {
+        'ready' { New-Entry 'item' $lines[1] @('update', '--lang', $Language) }
+        'busy' { New-Entry 'status' $lines[1] $null }
+        { $_ -in 'fresh', 'updated' } { New-Entry 'item' $lines[1] @('settings', '--section', 'news') }
+    }
+    if (-not $entry) { return ,@() }
+    return ,@($entry, (New-Entry 'sep' '' $null))
+}
+
+# The notification of an update: once per version ready, and once for what is
+# new (`fresh`, until this icon says it told).
+function Get-UpdateNotice([string]$Before, [string]$Text) {
+    $lines = Get-UpdateLines $Text
+    if ((Get-UpdateKind $Text) -notin 'ready', 'fresh' -or $lines.Count -lt 3) { return $null }
+    if ((Get-UpdateLines $Before)[0] -eq $lines[0]) { return $null }
+    return $lines[2]
+}
+
 function Get-CliArguments([string[]]$Arguments) {
     $all = @()
     if ($Instance) { $all += @('--instance', $Instance) }
@@ -303,6 +334,9 @@ if ($PSBoundParameters.ContainsKey('Describe')) {
     "icon $(Get-Colour $state $Describe)"
     $said = Get-Notice $Previous $Describe $label $SaidAgo
     if ($said) { "notice $said" }
+    $said = Get-UpdateNotice $PreviousUpdate $Update
+    if ($said) { "notice $said" }
+    Write-Menu (Get-UpdateEntries $Update 'en') ''
     Write-Menu (Get-Menu $Describe $Interval $Usage) ''
     exit 0
 }
@@ -388,7 +422,10 @@ $icon.Visible = $true
 # What the commands said last. They are started and looked at by a timer, never
 # waited on: on a busy machine each takes seconds, and the icon and its menu
 # stood still for all three.
-$script:said = @{ brief = ''; interval = ''; space = '' }
+$script:said = @{ brief = ''; interval = ''; space = ''; update = '' }
+$script:lastUpdate = ''
+$language = (Get-UICulture).TwoLetterISOLanguageName
+$startedAs = (Get-Item -LiteralPath $PSCommandPath).LastWriteTimeUtc
 $script:reading = $null
 $script:readAgain = $false
 $script:polls = 0
@@ -402,6 +439,9 @@ function Start-Reading([switch]$Everything) {
     if ($Everything -or $script:polls % 10 -eq 0) {
         $wanted.interval = @('interval')
         $wanted.space = @('space', '--brief')
+    }
+    if ($Everything -or $script:polls % 10 -eq 0 -or (Get-UpdateKind $script:said.update) -eq 'busy') {
+        $wanted.update = @('update', '--brief', '--lang', $language)
     }
     $script:polls++
     $jobs = @{}
@@ -433,6 +473,7 @@ function Test-Reading {
     }
     $script:reading = $null
     Update-Icon
+    Show-Update
     if ($script:readAgain) { $script:readAgain = $false; Start-Reading -Everything }
 }
 
@@ -456,6 +497,26 @@ function Show-Notice([string]$Text) {
     } catch {
         $icon.ShowBalloonTip(20000, 'ITSaNAS', $Text, [System.Windows.Forms.ToolTipIcon]::Warning)
     }
+}
+
+function Show-Update {
+    $kind = Get-UpdateKind $script:said.update
+    $told = Get-UpdateNotice $script:lastUpdate $script:said.update
+    if ($kind -and $kind -ne 'busy') { $script:lastUpdate = $script:said.update }
+    if ($told) { Show-Notice $told }
+    if ($told -and $kind -eq 'fresh') {
+        Start-Process -FilePath $exe -ArgumentList (Get-CliArguments @('update', '--told')) -WindowStyle Hidden
+    }
+}
+
+# An update brought another version of this icon: it takes over.
+function Test-OwnUpdate {
+    if ($script:watched -or (Get-Item -LiteralPath $PSCommandPath).LastWriteTimeUtc -eq $startedAs) { return }
+    $again = "--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$PSCommandPath`""
+    if ($Instance) { $again += " -Instance $Instance" }
+    Start-Process conhost.exe -ArgumentList $again -WindowStyle Hidden
+    $icon.Visible = $false
+    [System.Windows.Forms.Application]::Exit()
 }
 
 function Update-Icon {
@@ -507,10 +568,11 @@ function Start-Watched([string[]]$Arguments, [string]$What) {
 function Test-Watched {
     $job = $script:watched
     if (-not $job -or -not $job.Process.HasExited) { return }
-    $said = ((Get-Content -LiteralPath $job.Out, "$($job.Out).err" -ErrorAction SilentlyContinue) -join "`n").Trim()
+    $said = ((Get-Content -LiteralPath $job.Out, "$($job.Out).err" -Encoding UTF8 -ErrorAction SilentlyContinue) -join "`n").Trim()
     Remove-Item -LiteralPath $job.Out, "$($job.Out).err", $job.None -ErrorAction SilentlyContinue
     $script:watched = $null
-    if ($job.Process.ExitCode -eq 0) { Show-Message "$($job.What) done.`n`n$said" } else { Show-Message "$($job.What) did not work:`n`n$said" }
+    # An update (no `What`) says it all itself.
+    if (-not $job.What) { Show-Message $said } elseif ($job.Process.ExitCode -eq 0) { Show-Message "$($job.What) done.`n`n$said" } else { Show-Message "$($job.What) did not work:`n`n$said" }
     Start-Reading -Everything
 }
 
@@ -545,6 +607,12 @@ function Invoke-Entry($entry) {
             'settings' { Start-Process -FilePath $exe -ArgumentList (Get-CliArguments $entry.Action) -WindowStyle Hidden }
             'signin' { Start-InWindow @('signin') }
             'signout' { Start-Watched @('signout') 'Sign out' }
+            'update' {
+                if ($script:watched) { break }
+                $started = (Get-UpdateLines $script:said.update)[3]
+                if ($started) { Show-Notice $started }
+                Start-Watched $entry.Action ''
+            }
             'leave' {
                 # The daemon holds the store open: it stops before the drain can.
                 Stop-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
@@ -600,6 +668,7 @@ $menu.add_Opening({
     param($sender, $opening)
     $menu.Items.Clear()
     # The space figures are here: the tooltip keeps its 63 characters for the state.
+    Add-Entries $menu.Items (Get-UpdateEntries $script:said.update $language)
     Add-Entries $menu.Items (Get-Menu ($script:said.brief -split "`n")[0] ($script:said.interval -split "`n")[0] $script:said.space)
     Start-Reading -Everything
     # An empty strip is cancelled before it opens; give it the entries first.
@@ -615,7 +684,7 @@ $icon.add_MouseClick({
 
 $timer = New-Object System.Windows.Forms.Timer
 $timer.Interval = 30000
-$timer.add_Tick({ if (-not $script:reading) { Start-Reading } })
+$timer.add_Tick({ Test-OwnUpdate; if (-not $script:reading) { Start-Reading } })
 $timer.Start()
 $watcher = New-Object System.Windows.Forms.Timer
 $watcher.Interval = 1000

@@ -243,11 +243,11 @@ if command -v pwsh >/dev/null 2>&1; then
     fi
 fi
 
-tray_menu() {  # $1 tray, $2 instance, $3 brief, $4 interval line, $5 the brief before, $6 seconds since the last notice, $7 what `space --brief` said
+tray_menu() {  # $1 tray, $2 instance, $3 brief, $4 interval line, $5 the brief before, $6 seconds since the last notice, $7 what `space --brief` said, $8 what `update --brief` said, $9 the one before
     case "$1" in
-        py) "$PY" scripts/itsanas-tray.py ${2:+"$2"} --describe "$3" --interval "$4" --previous "${5:-}" --said-ago "${6:-0}" --usage "${7:-}" ;;
-        js) node scripts/itsanas-menubar.js ${2:+"$2"} --describe "$3" --interval "$4" --previous "${5:-}" --said-ago "${6:-0}" --usage "${7:-}" ;;
-        ps1) pwsh -NoProfile -File scripts/itsanas-tray.ps1 ${2:+-Instance "$2"} -Describe "$3" -Interval "$4" -Previous "${5:-}" -SaidAgo "${6:-0}" -Usage "${7:-}" ;;
+        py) "$PY" scripts/itsanas-tray.py ${2:+"$2"} --describe "$3" --interval "$4" --previous "${5:-}" --said-ago "${6:-0}" --usage "${7:-}" --update "${8:-}" --previous-update "${9:-}" ;;
+        js) node scripts/itsanas-menubar.js ${2:+"$2"} --describe "$3" --interval "$4" --previous "${5:-}" --said-ago "${6:-0}" --usage "${7:-}" --update "${8:-}" --previous-update "${9:-}" ;;
+        ps1) pwsh -NoProfile -File scripts/itsanas-tray.ps1 ${2:+-Instance "$2"} -Describe "$3" -Interval "$4" -Previous "${5:-}" -SaidAgo "${6:-0}" -Usage "${7:-}" -Update "${8:-}" -PreviousUpdate "${9:-}" ;;
     esac 2>&1 | tr -d '\r'
 }
 if [ -n "$PY" ]; then
@@ -297,6 +297,26 @@ if [ -n "$PY" ]; then
         printf '%s\n' "$spaced" | sed 's/^/    /'
         menus_ok=0
     fi
+    # An update: one press at the top of the menu, said once, then its news.
+    # The texts are the command's (`itsanas update --brief`), drawn as they come.
+    ready=$'ready 0.2.0\nITSaNAS 0.2.0 is ready\nPress it\nStarted'
+    fresh=$'fresh 0.2.0\nWhat is new\nIt was updated'
+    busy=$'busy\nDownloading 40 %'
+    for tray in py $others; do
+        while IFS='|' read -r before now said line; do
+            drawn=$(tray_menu "$tray" '' 'healthy 30' 'auto: x' '' 0 '' "${!now}" "${before:+${!before}}")
+            [ "$said" = "$(printf '%s\n' "$drawn" | sed -n 's/^notice //p')" ] \
+                || { bad "the $tray tray says '$(printf '%s\n' "$drawn" | grep '^notice ')' where '$said' is due ($now after '$before')"; menus_ok=0; }
+            [ "$(printf '%s\n' "$drawn" | grep -v '^notice ' | sed -n 2p)" = "$line" ] \
+                || { bad "the $tray tray's menu does not begin with '$line'"; menus_ok=0; }
+        done <<ROWS
+|ready|Press it|item $(printf '%s\n' "$ready" | sed -n 2p) -> itsanas update --lang en
+ready|ready||item $(printf '%s\n' "$ready" | sed -n 2p) -> itsanas update --lang en
+ready|busy||status Downloading 40 %
+ready|fresh|It was updated|item What is new -> itsanas settings --section news
+fresh|fresh||item What is new -> itsanas settings --section news
+ROWS
+    done
     # And the one text they share says what HANDOVER §8 0w promises.
     healthy=$(tray_menu py b 'healthy 30' 'every 15 min (set with x)')
     for line in 'icon green' 'item Open the synced folder -> open-folder' \

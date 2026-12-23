@@ -155,8 +155,7 @@ private fun App(shared: (Int) -> List<Uri>) {
     var incoming by remember { mutableStateOf(shared(taken)) }
     var screen by remember { mutableStateOf<Screen>(Screen.Opening) }
     var complaint by remember { mutableStateOf<String?>(null) }
-    var offered by remember { mutableStateOf<Updater.Offer?>(null) }
-    var offerAsked by remember { mutableStateOf(false) }
+    var updateAsked by remember { mutableStateOf(0) }
     val scope = rememberCoroutineScope()
 
     suspend fun page(mode: String): Screen = withContext(Dispatchers.IO) {
@@ -172,14 +171,6 @@ private fun App(shared: (Int) -> List<Uri>) {
         // could land after the next page opened, and stop that one.
         runCatching { Native.pageStop() }
         Host.cancelAll()
-    }
-
-    // A newer release, asked at most once a day when the application opens:
-    // installed by hand, it hears of one from nothing else (Updater). Quiet
-    // when offline or when GitHub does not answer: a failure here is not news
-    // worth a dialog at every launch.
-    LaunchedEffect(Unit) {
-        offered = Updater.dueOffer(context)
     }
 
     // Unlock without asking, when the passphrase was remembered. An application
@@ -259,21 +250,8 @@ private fun App(shared: (Int) -> List<Uri>) {
             val current = screen
             try {
                 when (name) {
-                    "update" -> scope.launch {
-                        try {
-                            val offer = Updater.check()
-                            if (offer == null) {
-                                val latest = context.getString(R.string.update_none, BuildConfig.VERSION_NAME)
-                                Toast.makeText(context, latest, Toast.LENGTH_LONG).show()
-                            }
-                            offerAsked = offer != null
-                            offered = offer
-                        } catch (e: Exception) {
-                            complaint = context.getString(R.string.update_failed, e.message ?: "")
-                        } finally {
-                            Updater.askedChecks += 1
-                        }
-                    }
+                    "update" -> updateAsked += 1
+
                     "locate" -> if (value != "off") placePermission.launch(Whereabouts.wanted(value))
 
                     "media-ask" -> mediaPermission.launch(PhoneMedia.wanted())
@@ -450,30 +428,8 @@ private fun App(shared: (Int) -> List<Uri>) {
 
     // Not over the fingerprint: answering one interrupted the other, on a real phone,
     // and the screen under them never came back. Settings asked for this one.
-    offered?.takeIf { screen == Screen.Ready || (offerAsked && screen is Screen.Page) }?.let { offer ->
-        AlertDialog(
-            onDismissRequest = { offered = null },
-            title = { Text(stringResource(R.string.update_title, offer.version)) },
-            text = { Text(stringResource(R.string.update_body, BuildConfig.VERSION_NAME)) },
-            confirmButton = {
-                TextButton({
-                    // Without the permission, Android's settings open and this stays
-                    // for the person coming back: the offer is made once a day.
-                    if (context.packageManager.canRequestPackageInstalls()) offered = null
-                    scope.launch {
-                        try {
-                            Updater.install(context, offer)
-                        } catch (e: Exception) {
-                            complaint = context.getString(R.string.update_failed, e.message ?: "")
-                        }
-                    }
-                }) { Text(stringResource(R.string.update_install)) }
-            },
-            dismissButton = {
-                TextButton({ offered = null }) { Text(stringResource(R.string.update_later)) }
-            },
-        )
-    }
+    UpdateOffer(screen == Screen.Ready || (updateAsked > 0 && screen is Screen.Page), updateAsked)
+    WhatIsNew(screen == Screen.Ready)
 
     complaint?.let { message ->
         AlertDialog(

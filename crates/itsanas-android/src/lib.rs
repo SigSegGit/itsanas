@@ -804,6 +804,23 @@ pub extern "system" fn Java_fr_ngas_itsanas_Native_checkApk(
     })
 }
 
+/// What the version `running` brought, for the node at `home`
+/// ([`itsanas_cli::news`]); `read` keeps that the person has read it.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_ngas_itsanas_Native_news(
+    mut env: JNIEnv,
+    _class: JClass,
+    home: JString,
+    running: JString,
+    read: jboolean,
+) -> jstring {
+    let home = text(&mut env, &home, "the node's home");
+    let running = text(&mut env, &running, "the version running");
+    answer(&mut env, move || {
+        update::news(Path::new(&home?), &running?, read != 0)
+    })
+}
+
 /// The battery's state from the last tick, so a reading wavering at an edge
 /// does not stop and restart the hosting loop (`Power::settled`).
 /// Older than [`POWER_FRESH`], it is forgotten: a phone charged while no tick
