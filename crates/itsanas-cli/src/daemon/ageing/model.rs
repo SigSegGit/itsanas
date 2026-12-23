@@ -52,6 +52,8 @@ pub(super) struct Model {
     pub(super) live: BTreeMap<String, Content>,
     /// The account's trash: the content deleted, and the day.
     pub(super) trashed: BTreeMap<String, (Content, u64)>,
+    /// When each path last went there, on the real clock.
+    pub(super) last_trashed: BTreeMap<String, u64>,
     /// Paths edited apart: every one of these contents must exist, one at the
     /// path and each other in a copy beside it. [`Model::settled`] reads which is
     /// which once everybody met.
@@ -221,6 +223,8 @@ impl Model {
         if self.live.get(path) == Some(&seen) {
             self.live.remove(path);
             self.trashed.insert(path.to_owned(), (seen, self.today));
+            let now = itsanas_store::now_unix();
+            self.last_trashed.insert(path.to_owned(), now);
         }
     }
 

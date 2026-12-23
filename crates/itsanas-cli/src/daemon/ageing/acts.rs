@@ -263,8 +263,13 @@ fn delete(machine: &Machine, model: &mut Model, dice: &mut Dice, seen: &mut Seen
     }
 }
 
+/// Out of the trash, by a person who heard of its last delete: a file somebody
+/// deleted again meanwhile stays there, and one machine shows it so already.
 fn restore(machine: &Machine, model: &mut Model, dice: &mut Dice, seen: &Seen) {
-    let there = in_both_trashes(model, seen);
+    let mut there = in_both_trashes(model, seen);
+    let node = machine.node();
+    let shared = itsanas_store::deletion::shared(&node.store, &node.vault).expect("trash");
+    there.retain(|path| shared[path].due >= model.last_trashed[path] + 30 * DAY);
     if let Some(path) = dice.pick(&there) {
         say(machine, model, "restores", path);
         crate::phone::trash_restore_in(machine.node(), path)

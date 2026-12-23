@@ -437,11 +437,14 @@ fn red_team_a_version_settled_as_a_copy_does_not_keep_or_take_its_first_name() {
     let device = swarm.device(loser);
     assert_eq!(device.list().unwrap(), ["notes.txt"], "the case is gone");
     hears_only(&swarm, loser, VM);
-    assert_eq!(device.list().unwrap(), [copy.clone()]);
+    assert_eq!(device.list().unwrap(), std::slice::from_ref(&copy));
 
     hears_only(&swarm, late, VM);
     hears_only(&swarm, late, loser);
-    assert_eq!(swarm.device(late).list().unwrap(), [copy.clone()]);
+    assert_eq!(
+        swarm.device(late).list().unwrap(),
+        std::slice::from_ref(&copy)
+    );
 
     swarm.set_online(late, true);
     swarm.settle_and_check().unwrap();
