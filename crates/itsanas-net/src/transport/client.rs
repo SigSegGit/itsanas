@@ -15,7 +15,7 @@ use crate::{
     protocol::{MIN_PROTOCOL_VERSION, PROTOCOL_VERSION, Request, Response},
 };
 
-use super::{Budgeted, IO_TIMEOUT};
+use super::{Budgeted, IO_TIMEOUT, Limits, watch};
 
 /// What a peer did with something offered for storage.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -208,8 +208,8 @@ impl PeerClient {
         Self::connect_within(address, device, owner, expect, None)
     }
 
-    /// [`Self::connect`], with the whole conversation bounded by `budget`,
-    /// handshake included: once it is spent every read and write fails, so a
+    /// [`Self::connect`], with the whole conversation bounded by `limits`,
+    /// handshake included: once its budget is spent every read and write fails, so a
     /// peer that stalls cannot hold the caller past it. The daemon passes
     /// [`PEER_SESSION_BUDGET`](super::PEER_SESSION_BUDGET).
     pub fn connect_within(
@@ -217,9 +217,16 @@ impl PeerClient {
         device: &DeviceKeys,
         owner: UserId,
         expect: Option<DeviceId>,
-        budget: Option<Duration>,
+        limits: impl Into<Limits>,
     ) -> Result<Self> {
-        Self::dial(address, device, owner, expect, budget, PROTOCOL_VERSION)
+        Self::dial(
+            address,
+            device,
+            owner,
+            expect,
+            limits.into(),
+            PROTOCOL_VERSION,
+        )
     }
 
     /// [`Self::connect`] as a node of an older release would: offering
@@ -234,7 +241,7 @@ impl PeerClient {
         expect: Option<DeviceId>,
         offering: u16,
     ) -> Result<Self> {
-        Self::dial(address, device, owner, expect, None, offering)
+        Self::dial(address, device, owner, expect, None.into(), offering)
     }
 
     fn dial(
@@ -242,7 +249,7 @@ impl PeerClient {
         device: &DeviceKeys,
         owner: UserId,
         expect: Option<DeviceId>,
-        budget: Option<Duration>,
+        limits: Limits,
         offering: u16,
     ) -> Result<Self> {
         let addresses: Vec<SocketAddr> = address.to_socket_addrs()?.collect();
@@ -252,12 +259,9 @@ impl PeerClient {
         stream.set_write_timeout(Some(IO_TIMEOUT))?;
         stream.set_nodelay(true)?;
         let direct = stream.peer_addr().ok().map(|address| address.ip());
-        let until = budget.map(|budget| Instant::now() + budget);
+        let watched = limits.halt.map(|halt| watch(&stream, halt)).transpose()?;
         Self::establish(
-            Budgeted {
-                stream: Box::new(stream),
-                until,
-            },
+            Budgeted::new(Box::new(stream), limits.budget, watched),
             device,
             owner,
             expect,
@@ -283,9 +287,11 @@ impl PeerClient {
         target: DeviceId,
         device: &DeviceKeys,
         owner: UserId,
-        budget: Option<Duration>,
+        limits: impl Into<Limits>,
     ) -> Result<Self> {
-        let mut outer = Self::connect_within(relay, device, owner, Some(relay_device), budget)?;
+        let limits = limits.into();
+        let budget = limits.budget;
+        let mut outer = Self::connect_within(relay, device, owner, Some(relay_device), limits)?;
         if outer.spoken < crate::protocol::PROTOCOL_WITH_RELAY {
             return Err(NetError::Refused(crate::relay::RELAY_TOO_OLD.to_owned()));
         }
@@ -300,12 +306,10 @@ impl PeerClient {
         }
         let via = outer.direct;
         let (stream, rest) = outer.connection.into_parts();
-        let until = budget.map(|budget| Instant::now() + budget);
+        // What halts the outer session is inside `stream` and halts this one.
+        let spliced = Box::new(crate::relay::Prefixed::new(rest, stream));
         let mut spliced = Self::establish(
-            Budgeted {
-                stream: Box::new(crate::relay::Prefixed::new(rest, stream)),
-                until,
-            },
+            Budgeted::new(spliced, budget, None),
             device,
             owner,
             Some(target),

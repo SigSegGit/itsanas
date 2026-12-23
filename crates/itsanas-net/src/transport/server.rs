@@ -2,6 +2,7 @@
 //! relaying and parking, and what reached the listener from where.
 
 use std::{
+    collections::BTreeMap,
     io::{Read, Write},
     net::{IpAddr, SocketAddr, TcpStream, ToSocketAddrs},
     sync::{
@@ -206,6 +207,9 @@ impl PeerServer {
     ) -> Result<()> {
         self.listener.set_nonblocking(true)?;
         let limits = limits();
+        // The sockets being served, to shut when stopping.
+        let live = std::sync::Mutex::new(BTreeMap::<u64, TcpStream>::new());
+        let (live, mut number) = (&live, 0u64);
 
         std::thread::scope(|scope| {
             while !shutdown.load(Ordering::Relaxed) {
@@ -229,11 +233,17 @@ impl PeerServer {
                         let Some(slot) = limits.admit(from.ip()) else {
                             continue;
                         };
+                        number += 1;
+                        let own = number;
+                        if let Ok(kept) = stream.try_clone() {
+                            serving(live).insert(own, kept);
+                        }
                         scope.spawn(move || {
                             // One peer misbehaving must not stop the server. A
                             // failed handshake is the most ordinary thing on a
                             // public port.
                             let _ = self.serve_connection(stream, service, device, slot, shutdown);
+                            serving(live).remove(&own);
                         });
                     }
                     Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
@@ -251,6 +261,15 @@ impl PeerServer {
                     // was not reproduced, and no test here can provoke it.
                     Err(_) => std::thread::sleep(Duration::from_millis(200)),
                 }
+            }
+            // An answer under way ends by itself; a peer that says nothing
+            // held the stop for `IO_TIMEOUT`.
+            let until = Instant::now() + STOP_GRACE;
+            while !serving(live).is_empty() && Instant::now() < until {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            for stream in serving(live).values() {
+                let _ = stream.shutdown(std::net::Shutdown::Both);
             }
             Ok(())
         })
@@ -507,6 +526,16 @@ fn timed_out(error: &std::io::Error) -> bool {
         error.kind(),
         std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
     )
+}
+
+/// How long a stopping listener lets the answers under way end.
+const STOP_GRACE: Duration = Duration::from_secs(2);
+
+fn serving(
+    live: &std::sync::Mutex<BTreeMap<u64, TcpStream>>,
+) -> std::sync::MutexGuard<'_, BTreeMap<u64, TcpStream>> {
+    live.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 /// Answer one request; `false` when the connection is to close.

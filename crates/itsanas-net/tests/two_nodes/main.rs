@@ -168,6 +168,7 @@ fn a_file_of_many_chunks(seed: u8, bytes: usize) -> Vec<u8> {
 }
 
 mod audit;
+mod bad_network;
 mod convergence;
 mod edits;
 mod exit_criterion;

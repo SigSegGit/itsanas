@@ -387,7 +387,9 @@ mod tests {
             ..Weather::default()
         };
         let link = BadLink::to(echo(), 1, weather).unwrap();
-        assert!(TcpStream::connect(link.address()).is_err() || back(&dialled(&link), b"x").0 == b"");
+        assert!(
+            TcpStream::connect(link.address()).is_err() || back(&dialled(&link), b"x").0 == b""
+        );
         link.change(|weather| weather.refuse = false);
         assert_eq!(back(&dialled(&link), b"x").0, b"x");
     }
