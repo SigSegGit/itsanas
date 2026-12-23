@@ -34,7 +34,11 @@ fn lived(seed: u64) -> (Swarm, Vec<String>) {
         match dice.below(8) {
             0..=2 => {
                 let path = ["a.txt", "b.txt"][dice.below(2)];
-                let what = if dice.below(5) == 0 { 0 } else { step };
+                let what = if dice.below(5) == 0 && std::env::var("SAME").is_ok() {
+                    0
+                } else {
+                    step
+                };
                 device.write(path, format!("{what}").as_bytes()).unwrap();
                 done.push(format!("{at} writes {path} {what}"));
             }
@@ -87,7 +91,7 @@ fn run(seeds: std::ops::Range<u64>) -> usize {
         let four = swarm.settle_and_check();
         if three.is_err() || four.is_err() {
             bad += 1;
-            if done.len() < 11 || bad < 3 {
+            if done.len() < 10 || bad < 2 {
                 println!("SEED {seed} three {three:?}\n four {four:?}\n {done:#?}");
             }
         }

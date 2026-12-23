@@ -33,7 +33,8 @@ use std::collections::BTreeSet;
 
 use itsanas_crypto::{ChunkId, DeviceId, UserId};
 use itsanas_store::{
-    CausalOrder, FileEntry, LogEntry, Operation, SegmentEnvelope, Store, Tombstone, VersionVector,
+    CausalOrder, FileEntry, LogEntry, Operation, Place, SegmentEnvelope, Store, Tombstone,
+    VersionVector,
 };
 
 use crate::{
@@ -272,6 +273,7 @@ pub fn apply_replaying(
         order,
         superseded,
         losers,
+        alike,
     } = Plan::of(&entries, replay);
     let passed: BTreeSet<&str> = superseded
         .iter()
@@ -307,6 +309,14 @@ pub fn apply_replaying(
         )?;
         let was_here = store.stat(path)?.is_some();
         let outcome = match &entry.operation {
+            // Another copy holds the same.
+            Operation::Upsert { entry, .. } if alike.contains(&index) && !was_here => {
+                store.note_set_aside(path, entry)?;
+                Outcome {
+                    path: path.to_owned(),
+                    applied: Applied::AlreadyKnown,
+                }
+            }
             Operation::Upsert { entry, .. } if losers.contains(&index) && !was_here => Outcome {
                 path: path.to_owned(),
                 applied: apply_as_a_copy(store, path, entry, *owner, source)?,
@@ -460,116 +470,57 @@ fn apply_conflict(
     owner: UserId,
     source: &dyn ChunkSource,
 ) -> Result<Applied> {
-    // Authorship, not "who is running this code". The local copy may itself
-    // have been adopted from a third device, and using this device's identity
-    // for it would make two devices reach different verdicts about the same
-    // pair of versions.
-    if remote.content_hash == local.content_hash && remote.size == local.size {
-        return same_content(store, path, remote, local, owner, source);
-    }
-    let (remote_device, remote_sequence) = remote.authorship();
-    let (local_device, local_sequence) = local.authorship();
-
-    let remote_wins = conflict::wins_original_path(
-        (remote_device, remote_sequence),
-        (local_device, local_sequence),
-    );
-
-    let (loser, loser_device, loser_sequence) = if remote_wins {
-        (local, local_device, local_sequence)
-    } else {
-        (remote, remote_device, remote_sequence)
-    };
-    let sibling = conflict::sibling_path(path, loser_device, loser_sequence);
-    // Before any way out: the next edit here comes after both versions, on
-    // this device too when its limit leaves the copy out.
-    store.note_set_aside(path, loser)?;
-
-    // Idempotence. Hosts re-serve segments freely — there is no acknowledgement
-    // protocol telling one it can stop — so applying the same conflicting
-    // operation twice must be a no-op. Without this check a resolved conflict
-    // is re-resolved on every sync round, and a settle loop that stops when
-    // nothing changes would never stop.
-    // The copy may also have been edited or deleted here since: an edit or a
-    // delete that saw the losing version settles it, and the replay must not
-    // put the old version back over it.
-    let aside = store.version_at(&sibling)?;
-    let settled = sibling_settled(store, &sibling, &loser.version)?;
-    let copy_settled = settled.is_some();
-    if !remote_wins && let Some(outcome) = settled {
-        return Ok(outcome);
-    }
-    // Over this device's limit: made here, the copy would be let go of and
-    // made again at every round. Ours moving aside is already here, and goes
-    // the way any file over the limit does.
-    if !remote_wins && source.leaves_out(&sibling) {
-        return Ok(Applied::LeftOut);
-    }
-
-    // Both versions are about to exist, so the incoming one is charged whole
-    // (nothing is replaced) and needs its chunks. After the idempotence check:
-    // a conflict resolved earlier costs nothing more and must not read as a
-    // disk with no room.
-    if let Some(room) = store.pull_room(path, remote.size, false)? {
-        return Ok(Applied::NoRoom {
-            incoming: remote.size,
-            room,
-        });
-    }
-    let missing = fetch_missing(store, owner, &remote.chunks, source)?;
-    if missing > 0 {
-        return Ok(Applied::Deferred { missing });
-    }
-
-    let here = &local.version;
-    let conflicted = Applied::Conflicted {
-        sibling: sibling.clone(),
-        remote_kept_original: remote_wins,
-    };
-    if remote_wins {
-        // The incoming version takes the original path; ours moves aside,
-        // unless the copy here already went past it. Aside first: stopped in
-        // between, the replay finds the conflict again and finishes it, where
-        // the other order had it find nothing to do and ours was gone.
-        if copy_settled {
-            return adopt(store, &[(path, here, remote)], Applied::Adopted);
+    let place = store.place_of(path, remote)?;
+    // The incoming one is charged whole: nothing is replaced. Not when it needs
+    // nothing: a conflict resolved earlier must not read as a disk with no room.
+    let goes_to = match &place {
+        Place::Over => return Ok(Applied::Superseded),
+        Place::Alike => None,
+        Place::Path => Some(path),
+        Place::Copy(copy) => {
+            // Before any way out: the next edit here comes after both versions,
+            // on this device too when its limit leaves the copy out.
+            store.note_set_aside(path, remote)?;
+            // Over this device's limit: made here, the copy would be let go of
+            // and made again at every round. Ours moving aside is already here,
+            // and goes the way any file over the limit does.
+            if source.leaves_out(copy) {
+                return Ok(Applied::LeftOut);
+            }
+            Some(copy.as_str())
         }
-        adopt(
-            store,
-            &[(&sibling, &aside, local), (path, here, remote)],
-            conflicted,
-        )
-    } else {
-        // We keep the original path; the incoming version moves aside.
-        adopt(store, &[(&sibling, &aside, remote)], conflicted)
+    };
+    if goes_to.is_some() {
+        if let Some(room) = store.pull_room(path, remote.size, false)? {
+            return Ok(Applied::NoRoom {
+                incoming: remote.size,
+                room,
+            });
+        }
+        let missing = fetch_missing(store, owner, &remote.chunks, source)?;
+        if missing > 0 {
+            return Ok(Applied::Deferred { missing });
+        }
     }
-}
-
-/// Two devices wrote the same content apart: one file, not a conflict. A phone
-/// set up again writes every file of its folder a second time under a new
-/// device, and each made a copy beside itself (2026-12-13).
-///
-/// It keeps the winner's entry under a version that has seen both, so neither
-/// comes back as news, and a later edit here supersedes both.
-fn same_content(
-    store: &Store,
-    path: &str,
-    remote: &FileEntry,
-    local: &FileEntry,
-    owner: UserId,
-    source: &dyn ChunkSource,
-) -> Result<Applied> {
-    // Cut otherwise, the same content has other chunks.
-    let remote_wins = conflict::wins_original_path(remote.authorship(), local.authorship())
-        && fetch_missing(store, owner, &remote.chunks, source)? == 0;
-    let mut kept = if remote_wins { remote } else { local }.clone();
-    kept.version.merge(&remote.version);
-    kept.version.merge(&local.version);
-    adopt(
-        store,
-        &[(path, &local.version, &kept)],
-        Applied::AlreadyKnown,
-    )
+    let changed = store.take_beside(path, &local.version, remote, &|copy| {
+        // Ours has its content here, limit or not.
+        goes_to != Some(copy)
+            && source.leaves_out(copy)
+            && store.stat(copy).is_ok_and(|had| had.is_none())
+    })?;
+    let (author, sequence) = local.authorship();
+    Ok(match (changed, place) {
+        (None, _) => Applied::Deferred { missing: 0 },
+        (Some(false), _) | (_, Place::Alike | Place::Over) => Applied::AlreadyKnown,
+        (Some(true), Place::Path) => Applied::Conflicted {
+            sibling: conflict::sibling_path(path, author, sequence),
+            remote_kept_original: true,
+        },
+        (Some(true), Place::Copy(sibling)) => Applied::Conflicted {
+            sibling,
+            remote_kept_original: false,
+        },
+    })
 }
 
 /// Whether the conflict copy at `sibling` already holds the losing version,

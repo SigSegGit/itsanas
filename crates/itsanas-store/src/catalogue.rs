@@ -653,6 +653,11 @@ fn move_all(store: &Store, vault: &Vault, moves: &[(String, String)]) -> Result<
     let mut done = 0;
     for (old, new) in moves.iter().filter(|(old, new)| old != new) {
         let seen = from_log.get(new).map(|latest| &latest.version);
+        if let Some(latest) = from_log.get(new)
+            && store.stat(new)?.is_none()
+        {
+            after_what_lost(store, new, latest)?;
+        }
         if let Some(entry) = store.stat(old)? {
             store.place(new, &entry, true, seen)?;
             store.remove_file(old)?;

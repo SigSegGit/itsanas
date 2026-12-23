@@ -25,7 +25,11 @@
 //! time. The sequence number is what replaced it — it is already unique per
 //! device and every device sees the same value.
 
+use std::cmp::Ordering;
+
 use itsanas_crypto::DeviceId;
+
+use crate::{oplog::FileEntry, version::VersionVector};
 
 /// Marker inserted into a conflicted file's name.
 pub const CONFLICT_MARKER: &str = "conflict";
@@ -44,10 +48,82 @@ pub fn wins_original_path(left: (DeviceId, u64), right: (DeviceId, u64)) -> bool
     // device, which cannot actually be concurrent — but the ordering must still
     // be total for the rule to be well defined.
     match left_device.as_bytes().cmp(right_device.as_bytes()) {
-        std::cmp::Ordering::Greater => true,
-        std::cmp::Ordering::Less => false,
-        std::cmp::Ordering::Equal => left_sequence > right_sequence,
+        Ordering::Greater => true,
+        Ordering::Less => false,
+        Ordering::Equal => left_sequence > right_sequence,
     }
+}
+
+/// Whether the two are one content, which is one file however many wrote it.
+#[must_use]
+pub fn alike(one: &FileEntry, other: &FileEntry) -> bool {
+    one.content_hash == other.content_hash && one.size == other.size
+}
+
+/// What a path and the copies beside it hold.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Standing {
+    /// The version at the path.
+    pub at_path: FileEntry,
+    /// The versions set aside, each to be found at its [`sibling_path`].
+    pub copies: Vec<FileEntry>,
+}
+
+impl Standing {
+    /// All of them, the one at the path first.
+    #[must_use]
+    pub fn into_files(self) -> Vec<FileEntry> {
+        std::iter::once(self.at_path).chain(self.copies).collect()
+    }
+}
+
+/// Where each of `latest` goes: the versions of one path no other has seen the
+/// end of. `None` when there are none.
+///
+/// One rule for the engine, the listing and a machine that meets them all at
+/// once: worked out two by two as they came, two edits alike beside a third
+/// gave one copy or two, under one name or the other, by who met whom first.
+///
+/// Those of one content are one file, by the author who wins among them, at a
+/// version that has seen them all.
+#[must_use]
+pub fn standing(latest: &[FileEntry]) -> Option<Standing> {
+    let mut first: Vec<&FileEntry> = latest.iter().collect();
+    first.sort_by(|one, other| {
+        if wins_original_path(one.authorship(), other.authorship()) {
+            Ordering::Less
+        } else if one.authorship() == other.authorship() {
+            Ordering::Equal
+        } else {
+            Ordering::Greater
+        }
+    });
+    let mut files: Vec<FileEntry> = Vec::new();
+    for entry in first {
+        if let Some(file) = files.iter_mut().find(|file| alike(file, entry)) {
+            file.version.merge(&entry.version);
+        } else {
+            files.push(entry.clone());
+        }
+    }
+    let mut files = files.into_iter();
+    Some(Standing {
+        at_path: files.next()?,
+        copies: files.collect(),
+    })
+}
+
+/// Whether `version` is that of `file` as [`standing`] made it of `latest`, or
+/// of some of them: nothing was written over it since.
+#[must_use]
+pub fn is_made_of(version: &VersionVector, file: &FileEntry, latest: &[FileEntry]) -> bool {
+    let mut made = VersionVector::new();
+    for one in latest.iter().filter(|one| alike(one, file)) {
+        if version.dominates(&one.version) {
+            made.merge(&one.version);
+        }
+    }
+    !made.is_empty() && made == *version
 }
 
 /// The path a losing version is materialised at.

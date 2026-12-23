@@ -42,6 +42,7 @@ mod write;
 
 pub use log::SEGMENT_FILL;
 pub use peers::Unapplied;
+pub use set_aside::Place;
 pub use write::MAX_FILE_SIZE;
 
 /// Seal purpose for file chunks.

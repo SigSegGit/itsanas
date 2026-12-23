@@ -3,7 +3,9 @@
 //! The rule lives in [`itsanas_store::conflict`]: the store's listing applies
 //! it too, and two copies of it would disagree one day.
 
-pub use itsanas_store::conflict::{CONFLICT_MARKER, sibling_path, wins_original_path, with_marker};
+pub use itsanas_store::conflict::{
+    CONFLICT_MARKER, alike, sibling_path, standing, wins_original_path, with_marker,
+};
 
 #[cfg(test)]
 mod tests {
