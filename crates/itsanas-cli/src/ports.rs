@@ -194,7 +194,7 @@ mod tests {
         // On Windows a node takes `0.0.0.0` and `[::]` as two sockets. A
         // probe of `0.0.0.0` alone offered a port another program held over
         // IPv6, and the node told to move there refused to start again.
-        let Ok(held) = std::net::TcpListener::bind((std::net::Ipv6Addr::UNSPECIFIED, 0)) else {
+        let Ok(held) = std::net::TcpListener::bind((itsanas_net::every_interface().1, 0)) else {
             return;
         };
         let port = held.local_addr().unwrap().port();

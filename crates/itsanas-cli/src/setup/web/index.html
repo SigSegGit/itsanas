@@ -186,12 +186,26 @@
       <div class="card status-card">
         <p class="status-line"><span id="st-dot" class="dot" aria-hidden="true"></span> <span id="st-status">Reading&hellip;</span></p>
         <p id="st-said" class="said" role="status" aria-live="polite"></p>
-        <p id="st-update" class="help" hidden></p>
         <div id="st-alert" class="warn" role="alert" hidden>
           <p id="st-alert-text"></p>
           <div class="controls"><button type="button" id="st-alert-fit" hidden></button></div>
         </div>
       </div>
+
+      <section class="card" id="st-update-card" data-feature="update_check" aria-labelledby="st-h-update" hidden>
+        <h2 id="st-h-update">Update</h2>
+        <p id="st-update-state" role="status" aria-live="polite"></p>
+        <div class="controls">
+          <button type="button" class="primary" id="st-update-go" hidden>Install it</button>
+          <button type="button" class="primary" id="st-update-open" hidden>See what is new</button>
+        </div>
+      </section>
+
+      <section class="card" id="st-news-card" aria-labelledby="st-h-news" hidden>
+        <h2 id="st-h-news" tabindex="-1">What is new</h2>
+        <ul id="st-news-lines"></ul>
+        <div class="controls"><button type="button" class="primary" id="st-news-ok">Got it</button></div>
+      </section>
 
       <section class="card" id="st-usage" aria-labelledby="st-h-usage" hidden>
         <h2 id="st-h-usage">Space used</h2>
@@ -201,6 +215,15 @@
         <meter id="st-usage-own" min="0" max="1" value="0" aria-labelledby="st-usage-own-label"></meter>
         <p class="help" id="st-usage-said"></p>
       </section>
+
+      <details class="group" id="st-g-machines">
+        <summary><span class="group-title">My machines</span> <span class="group-help">Each of your machines, when it was last seen, and whether your files are safe.</span> <strong id="st-machines-behind" hidden></strong></summary>
+      <section class="card" aria-labelledby="st-h-machines">
+        <h2 id="st-h-machines">My machines</h2>
+        <p id="st-machines-safe" role="status" aria-live="polite">One moment&hellip;</p>
+        <ul id="st-machines" class="devices"></ul>
+      </section>
+      </details>
 
       <details class="group" id="st-g-machine">
         <summary><span class="group-title">This machine</span> <span class="group-help">Syncing, the folder and how it connects, start at login.</span></summary>
@@ -744,6 +767,7 @@
       <section class="card" aria-labelledby="st-h-about">
         <h2 id="st-h-about">About and legal</h2>
         <p class="help">ITSaNAS <span id="st-version"></span></p>
+        <div class="controls"><button type="button" id="st-news-show" hidden>What is new</button></div>
         <details class="legal" data-legal="/legal/notice"><summary>Legal notice</summary><pre></pre></details>
         <details class="legal" data-legal="/legal/privacy"><summary>Privacy policy</summary><pre></pre></details>
         <details class="legal" data-legal="/legal/terms"><summary>Terms of use</summary><pre></pre></details>

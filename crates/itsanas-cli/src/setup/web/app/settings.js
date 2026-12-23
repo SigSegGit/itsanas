@@ -150,8 +150,7 @@
     follow('st-folder', settings.folder || '');
     follow('st-coordinator', settings.coordinator || '');
     follow('st-updates', settings.updates || 'notify');
-    $('st-update').hidden = !settings.update_notice;
-    $('st-update').textContent = said(settings.update_notice || '');
+    showUpdate(settings.update);
     if (settings.vault) { delete $('st-vault').dataset.en; $('st-vault').textContent = settings.vault; }
     else { show($('st-vault'), N('the default place, next to the data of this machine')); }
     // An old result (yesterday's failure, a terminal's job) is not this

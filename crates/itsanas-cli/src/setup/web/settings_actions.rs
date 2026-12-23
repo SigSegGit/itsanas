@@ -29,12 +29,12 @@ pub(super) fn host_setting(ctx: &Context, request: &Request) -> Response {
     };
     let features = ctx.backends.features;
     // Not a setting: a phone's shell asks GitHub, a computer runs `itsanas update`.
-    if field(&form, "name") == Some("update") {
+    if let Some(name @ ("update" | "update-open")) = field(&form, "name") {
         if let Some(refusal) = Features::refuse(features.update_check, "update check") {
             return refusal;
         }
-        ctx.backends.host.event("update", "check");
-        return ok_json(object(&[("name", quote("update"))]));
+        ctx.backends.host.event(name, "check");
+        return ok_json(object(&[("name", quote(name))]));
     }
     // Folders: the shell opens the system's picker, at the folder named if one
     // is, stops one it named, or asks for the library's permission.

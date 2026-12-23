@@ -141,6 +141,15 @@ impl Store {
         self.index.sealed_again(segment)
     }
 
+    /// The first segment of this device's chain, if it has one.
+    ///
+    /// # Errors
+    ///
+    /// If the index cannot be read.
+    pub fn first_segment(&self) -> Result<Option<SegmentEnvelope>> {
+        self.index.first_segment()
+    }
+
     /// This device's whole segment chain, oldest first.
     pub fn segments(&self) -> Result<Vec<SegmentEnvelope>> {
         self.index.segments()

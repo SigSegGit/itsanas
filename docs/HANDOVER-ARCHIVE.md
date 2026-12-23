@@ -11,6 +11,30 @@ both.
 
 ---
 
+## Moved from HANDOVER.md on 2026-12-23 (§8, finished items)
+
+      1. ✅ The control channel (`itsanas pause|resume|sync-now|interval`, `control.rs`).
+      8. ✅ Account deletion (`itsanas delete-account --confirm NAME`, 2026-10-12).
+   n. ✅ Refuse a file that will not fit, before copying it (2026-09-28). Remaining, 🟨: native
+      quotas per platform, research and presentation only.
+   o. ✅ Reach the network from outside the LAN, with machines that move (phases 1 and 2,
+      2026-09-29). **Left:** that the `Dialling` adapter hands the relay and `ask_presences` on is
+      still read, not run; phase 3 only if the fleet shows 1 and 2 fall short.
+   s. ✅ The vault on another disk (a NAS), the default unchanged (2026-10-13). Not done: moving the
+      VM's vault (Nicolas, later); the index on local disk with blobs on the share; `clean`
+      removing an external vault.
+   t. **A release that updates itself, signed with Nicolas's key.** Split on 2026-10-06 into 0w (3)
+      (parts 1-3, the release) and 0w (6) (part 4, the self-update); its text stays their
+      specification, in HANDOVER-ARCHIVE.md. The signing key is Nicolas's, on his PC (§10 12).
+   a. ✅ Selective CI, by crate (2026-10-06, #228).
+   b. ✅ Red-team tests by attack surface (2026-10-19, `scripts/redteam_surfaces.py`).
+    c. ✅ **Android 15's six hours.** No service any more; its hours with the app closed are item 29.
+12. ✅ **Start at login, per account, from Settings** (asked by Nicolas, 2026-11-10).
+1. ✅ **Enforce the space split** — archived 2026-12-06.
+2. ✅ **Finish the red team, one surface per session** — archived 2026-12-06.
+3. ✅ **The open findings** listed in ROADMAP.md, (a) to (f) — archived 2026-12-08.
+4. ✅ **Verification at a terabyte** (2026-10-04; archived 2026-12-06).
+
 ## Moved from HANDOVER.md on 2026-12-23 (§10, settled)
 
 4. ✅ **Merging**: the agent merges once CI is green (2026-09-17); the rule now lives in AGENTS.md.

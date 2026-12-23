@@ -68,7 +68,7 @@ fn run_until_stopped(
     passphrase: &str,
 ) -> Result<()> {
     // Beside the start, which does not wait for PowerShell.
-    if cfg!(windows) {
+    if cfg!(any(windows, target_os = "macos", target_os = "linux")) {
         let home = home.to_owned();
         std::thread::spawn(move || setup::service::Platform::refresh_around(&home));
     }

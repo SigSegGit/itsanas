@@ -113,13 +113,26 @@
     <string name="delete_everywhere">移到回收站</string>
     <string name="delete_keep">保留</string>
 
-    <string name="update_title">ITSaNAS %1$s 已发布</string>
-    <string name="update_body">此手机运行的是 %1$s。安装前 Android 会征求你的同意。</string>
+    <string name="update_title">ITSaNAS %1$s 已就绪</string>
+    <string name="update_body">需要一两分钟（%1$d MB）。您的账户和文件保持不变。最后 Android 会请您确认：请点“更新”。</string>
+    <string name="update_allow_title">Android 需要您的许可</string>
+    <string name="update_allow_body">在下一个界面为 ITSaNAS 打开“允许来自此来源的应用”，然后回到这里，更新会自动继续。只需设置一次。</string>
+    <string name="update_allow_go">继续</string>
+    <string name="update_coming_title">正在下载更新</string>
+    <string name="update_coming_body">随后 Android 会请您确认：请点“更新”。</string>
+    <string name="update_stop">停止</string>
+    <string name="update_stopped_title">更新未安装</string>
+    <string name="update_not_finished">Android 没有完成安装。没有丢失任何内容，ITSaNAS 照常工作。</string>
+    <string name="update_no_network">更新下载完之前网络中断了。没有丢失任何内容，ITSaNAS 照常工作。</string>
+    <string name="update_no_room">此手机的可用空间不足，无法更新。请腾出一些空间后重试。没有丢失任何内容。</string>
+    <string name="update_refused">更新无法通过检查，因此没有安装。没有丢失任何内容，ITSaNAS 照常工作。</string>
+    <string name="news_title">新功能</string>
+    <string name="news_ok">知道了</string>
+    <string name="retry">重试</string>
     <string name="update_none">ITSaNAS %1$s 已是最新版本。</string>
     <string name="update_install">安装</string>
     <string name="update_later">稍后</string>
     <string name="unlock_use_passphrase">使用密码短语</string>
-    <string name="update_failed">更新未安装：%1$s</string>
 
     <string name="biometric_title">使用指纹或面容解锁？</string>
     <string name="biometric_body">开启后，ITSaNAS 会在验证指纹或面容后打开，而不是一直保留你的密码短语。在此手机上添加新指纹会关闭此功能，直到你再次输入密码短语。</string>

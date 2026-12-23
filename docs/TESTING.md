@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-18 — 2255 test functions across 50 binaries, 27 of them
-`#[ignore]`d, plus 2 doctests. 1018 are red-team tests.**
+**Last updated: 2026-12-18 — 2289 test functions across 50 binaries, 28 of them
+`#[ignore]`d, plus 2 doctests. 1037 are red-team tests.**
 
-**2139 of the 2255 tests have an entry of their own on this page** — an *entry*,
+**2173 of the 2289 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -156,9 +156,9 @@ guarantee and is not one.
 | `itsanas-crypto` unit | 68 (1 `#[ignore]`d) |
 | `itsanas-crypto` property (`tests/properties.rs`) | 15 |
 | `itsanas-wire` unit | 19 |
-| `itsanas-tls` unit | 27 |
+| `itsanas-tls` unit | 28 |
 | `itsanas-tls` handshake (`tests/handshake.rs`) | 5 |
-| `itsanas-store` unit | 280 |
+| `itsanas-store` unit | 286 |
 | `itsanas-store` keyed chunking (`tests/keyed_chunking.rs`) | 3 |
 | `itsanas-store` integration (`tests/store/main.rs`) | 64 (1 `#[ignore]`d) |
 | `itsanas-store` packs (`tests/packs.rs`) | 3 |
@@ -167,7 +167,7 @@ guarantee and is not one.
 | `itsanas-sync` deletion rules (`tests/deletion.rs`) | 11 |
 | `itsanas-sync` replay from nothing (`tests/replay.rs`) | 4 |
 | `itsanas-net` unit | 90 |
-| `itsanas-net` two-node (`tests/two_nodes/main.rs`) | 109 (1 `#[ignore]`d) |
+| `itsanas-net` two-node (`tests/two_nodes/main.rs`) | 111 (1 `#[ignore]`d) |
 | `itsanas-net` relay (`tests/relay.rs`) | 7 |
 | `itsanas-net` eviction (`tests/eviction.rs`) | 2 |
 | `itsanas-net` placement (`tests/placement/main.rs`) | 21 |
@@ -182,11 +182,11 @@ guarantee and is not one.
 | `itsanas-folder` integration (`tests/folder.rs`) | 32 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 8 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 585 (1 `#[ignore]`d) |
+| `itsanas-cli` unit | 607 (2 `#[ignore]`d) |
 | `itsanas-android` unit | 33 |
 | `itsanas-ios` unit | 26 |
 | `itsanas-drive` unit | 23 |
-| `itsanas-node` unit | 257 |
+| `itsanas-node` unit | 260 |
 | `itsanas-node` away-from-home (`tests/away_from_home.rs`) | 5 |
 | `itsanas-node` says-what-is-wrong (`tests/says_what_is_wrong.rs`) | 4 |
 | `itsanas-node` five devices (`tests/five_devices.rs`) | 4 |
@@ -222,14 +222,14 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | --- | --- | --- |
 | `wire` | peer and coordinator framing, versions, verb numbering | 12 |
 | `tls` | handshakes, session limits | 6 |
-| `identity` | keys, accounts, devices, claims, invitations, where the account's machines are | 104 |
+| `identity` | keys, accounts, devices, claims, invitations, where the account's machines are | 106 |
 | `coordinator` | directory, presences, accounting, the coordinator as an adversary | 112 |
-| `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 102 |
+| `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 103 |
 | `placement-audit` | where copies go, audits, reliability, release | 64 |
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
-| `peers-sync` | two nodes over sockets, logs and convergence | 108 |
-| `local-store` | the index, packs, folders, the virtual drive, crash | 108 |
-| `local-control` | setup, secrets, the control socket, the daemon, updates | 369 |
+| `peers-sync` | two nodes over sockets, logs and convergence | 110 |
+| `local-store` | the index, packs, folders, the virtual drive, crash | 112 |
+| `local-control` | setup, secrets, the control socket, the daemon, updates | 379 |
 
 Every automated test in ITSaNAS is listed here with the property it establishes.
 The rule this project holds itself to: **if you cannot state in one sentence
@@ -322,6 +322,7 @@ checks had already gone wrong:
 | `check-ci.py` | A gate in `scripts/` that no workflow runs, or names only in a comment. And a `Swatinem/rust-cache` step, in a workflow a pull request runs, that saves off `main`: each pull request's run saved about 2.3 GB, GitHub evicts past 10 GB, and on 2026-12-08 that took the fleet runner's sealed home (red against the workflows before `save-if`). |
 | `check-ci-scope.py` | A scope decision that tests less than it must: a change to `itsanas-crypto` that does not reach every dependent (checked against a fixpoint over the real workspace), a docs- or scripts-only PR that runs a Rust test job, a Cargo.lock, manifest, toolchain, `.config/` or workflow change that is not a full run, an unclassified path that is not a full run, a verdict that accepts an unplanned skip. And `ci.yml` disobeying the plan: a gated job without its gate, the test matrix skipped by job (its required checks would never report), a job testing `--workspace` instead of the plan's crates, android-core checking other crates than the plan assumes. Sabotaged eight ways through `scripts/sabotage.py`, red each time; the Cargo.lock sabotage first went green through the unknown-path fallback, and the check now demands the named reason (HANDOVER §0, 2026-10-06). |
 | `check-counts.py` | Any number about tests in README.md, ROADMAP.md or this file that the source does not support. All three disagreed with the tree and with each other. |
+| `check-news.py` | A version with nothing to say to the people who use it: no text for the workspace version in `crates/itsanas-cli/src/news.txt`, a language missing or shorter than another, fewer than three lines or more than six, a line too long or with a word of the trade. `release.ps1` runs it before tagging and `release.yml` before building. |
 | `check-messages.py` | A line continuation collapsed into a message or a command. `cargo fmt` eats them in string literals and the scripts that write large edits eat them everywhere else; the Android job ran with thirteen literal spaces in it from the day it was written. |
 | `check-fleet.sh` | A fleet agent that runs what a leaked key asks: 21 requests (`;`, `$(...)`, backquotes, a pipe, `..`, an option, a file the kit did not write, the test account's own home, an unknown account, a shell, an empty or 300-character request) must be refused with exit 64 and leave the folder as it was, and past `MAX_FILES` a write is refused. And a fleet run that cannot fail: each scenario of `scripts/fleet/run.sh` run once where it passes and once where it must not (a machine whose daemon runs another build, a file that never arrives, a canary readable in another account's home, a daemon ten intervals late, one machine alone). Sabotaged three ways (any file name accepted, a wait that always passes, a stale snapshot ignored): red each time. And that `fleet.yml` runs on a schedule or by hand only, every job in the `fleet` environment, and that no other workflow reads a fleet secret (sabotaged: a `pull_request` trigger, another environment: red). Where pwsh is installed, also that `scripts/fleet/agent.ps1` refuses the same 18 requests and leaves the folder as it was, and that `acceptance.ps1` and `acceptance.sh` agree: each finds the other's write by its code, the Windows kit fails a code no file has, a canary planted on Windows has the digest `run.sh` works out. Both agents refuse a second request while one holds the lock (held shared, so an agent taking a shared lock itself shows; sabotaged: the refusal removed, a share mode other than none: red). And `scripts/fleet/setup.ps1` run on a profile laid out as the laptop's (a space in its path, a home emptied by `clean`, the passphrase file, another key and an older line of this one in the keys file), twice: `agent.json` names the two nodes and the test folder, the other key is untouched, the CI key is there once behind `restrict,command=`, and that line, run by `sh -c` as sshd runs it, reaches the installed agent, which refuses `sh` and writes through the kit it copied; an RSA key or a key with a quote in it, a profile whose path holds a `%` (which cmd.exe would expand in the forced command), and a profile without a test node, are refused with the keys file unchanged (sabotaged: the keystore test, the replace of an older line, the quotes round the path, the key pattern, the path guard, the test-node check: red each time). And a SKIP nobody planned turns FAIL on its seventh night in a row (six still SKIP, a PASS between restarts the count, a row in `scripts/fleet/planned-skips` stays SKIP eight nights and names its item), and every planned skip names an item still under "Waiting on Nicolas" in HANDOVER §0 (sabotaged four ways: the FAIL dropped, the count never cleared, the plan ignored, the item check skipped: red each time). docs/FLEET-CI.md. |
 | `check-fleet-member.sh` (run by `check-fleet.sh`) | Fake-binary lifecycle tests verify that fresh startup withdraws only valid saved Fleet IDs before registration, preserves the state file when registration fails, withdraws only a newly registered ID on later initialization failure or TERM, never withdraws a restored device, and leaves unrelated account devices untouched. And that the daemon's lines the member prints to the run's log, which is public, carry no address: a fake daemon logs IPv4 and IPv6 peers, bracketed and bare, and `member.sh stop` must print `<addr>` and none of them (red before the filter in `member.sh`: the last lines printed a home's address on 2026-12-07). |
@@ -491,7 +492,7 @@ The proxy the tests of a poor network put between two real nodes.
 
 ---
 
-# `itsanas-store` — unit tests (238, plus the 42 vault tests below)
+# `itsanas-store` — unit tests (243, plus the 42 vault tests below)
 
 | Test | What it proves |
 | --- | --- |
@@ -668,6 +669,18 @@ something nobody looked at, and disagreeing for a reason that is not data.
 | `a_file_round_trips` | Entries store and load unchanged. |
 | **`removing_an_absent_file_still_records_the_tombstone`** | A device deleting a file it never downloaded must still record the deletion, or a machine that was away when a file arrived cannot take part in removing it — and the file comes back on the next sync. |
 | `forgetting_a_chunk_clears_both_tables` | Post-GC cleanup leaves no half-state. |
+
+## `kept` — what a walk of the index found, kept until something moves (`index/`) (5)
+
+`crates/itsanas-store/src/index/kept.rs`. Plan: `scripts/sabotage/index-kept.json`.
+
+| Test | What it proves |
+| --- | --- |
+| **`red_team_a_kept_answer_is_never_one_from_before_a_write`** | Coverage, the chunks closest to being lost, the summary of what is held here and the number of chunks in use, each kept in memory, are compared with a fresh read of the tables after each kind of write: a file, a record, a chunk stored, a record forgotten four ways, a drain, a pause, a loss noted, settled and cleared, a chunk collected, a chunk released. Sabotaged (each write no longer counted, but the two a second count also catches; which machines count left out): red each. |
+| **`red_team_a_kept_answer_ages_with_the_records_it_counted`** | With nothing written, records pass their week and machines their fortnight, and come back under a clock set back: the kept answers are the tables' at each step. Sabotaged (the age of the counted records, or of the ones left out, ignored): red. |
+| **`red_team_a_machine_is_asked_again_as_soon_as_there_is_something_to_ask`** | A bucket found in order for a machine is walked again after a new file, a record it lacks, one a challenge disproved, the machine forgotten, and once its oldest record is due; a new file leaves the other buckets alone, and a walk made while the machine was full says nothing of what it lacks. Sabotaged: red each. |
+| **`red_team_a_chunk_that_leaves_this_disk_is_asked_about_again`** | A machine whose recorded chunks were all on this disk has its records read again after a loss, a release, or a record of a chunk that is not here; a new file and an ordinary record do not cause it. Sabotaged: red. |
+| `a_question_asked_again_reads_next_to_nothing` | 2 000 chunks on three machines, with next to no cache: the six questions of a snapshot and a session, asked again with nothing moved, read under a tenth of the first time and under 256 KB. Counted in bytes at the storage backend (`itsanas_store::reads`), not in time. |
 
 ## `oplog` — the operation log (18)
 
@@ -1082,7 +1095,7 @@ failure reproduces exactly. `tests/convergence/`, one module per family of scena
 
 ---
 
-# `itsanas-store` — the vault (42 of the store's unit tests)
+# `itsanas-store` — the vault (43 of the store's unit tests)
 
 Storage for *other people's* data. The vault holds no keys and no constructor
 takes one, so these tests are about accepting, serving and accounting — never
@@ -1110,6 +1123,7 @@ about reading.
 | `the_limit_caps_the_response` | One request cannot ask for unbounded work. |
 | `heads_are_reported_per_device_and_scoped_to_one_owner` | Head reporting is per device and does not leak across owners. |
 | `stats_account_for_every_owner` | Quota accounting sums correctly. |
+| **`red_team_a_summary_kept_for_an_owner_is_never_one_from_before_a_write`** | The summary each machine of a hosted account asks for at every session is kept in memory, and compared with a fresh read after a chunk stored, removed, marked, stored again, evicted, lost by the disk or deleted with its account, at the second a mark lapses, and under a clock set back; asked again with nothing changed it reads nothing. Sabotaged (each write no longer counted; the mark's end or the clock ignored): red each. |
 | `a_chunk_round_trips_without_the_vault_ever_holding_a_key` | The basic path. |
 | `everything_survives_reopening` | Durable across a restart. |
 | **`red_team_the_held_total_is_the_walk_after_every_kind_of_write`** | The pledge reads `held_bytes`, a running total, instead of walking every blob under the storing lock (3.4 s per refused offer at 50,000 chunks on the laptop, about 1 µs now). The total must equal the walk after puts for two owners, re-puts of a held address at a larger and a *smaller* size (the file on disk is kept, so indexing the offered length would let a peer store 8 MiB and have 1 byte counted), deletes repeated and of nothing, a segment, and a clean reopen. Fails when a delete skips the total, a put indexes `sealed.len()`, or a re-put does not subtract the old row. |
@@ -1320,7 +1334,7 @@ and is catalogued with that crate.
 | **`red_team_a_peer_that_lies_about_a_log_holds_nothing`** | A peer that says a log is endless and has no more, serves one page for ever, its end again, or another device's log: a few requests, nothing stored that was not asked for, and nothing waited for. Sabotaged (`scripts/sabotage/whole-restore.json`): red. |
 | **`red_team_a_strangers_long_log_is_not_read_whole`** | One page a session of a chain signed by a key off the roster, and the sibling's log is applied without waiting for it. Sabotaged (`scripts/sabotage/whole-restore.json`): red. |
 
-# `itsanas-net` — two-node tests (109)
+# `itsanas-net` — two-node tests (111)
 
 Real stores, real chunking, real sealing, real signatures, real TCP.
 `tests/two_nodes/`.
@@ -1452,6 +1466,8 @@ Real stores, real chunking, real sealing, real signatures, real TCP.
 | **`red_team_a_silent_line_is_given_up_within_the_stated_time`** | A line that goes silent without closing is given up within `IO_TIMEOUT` (30 s), and a new session goes through once it is back. |
 | **`red_team_a_stop_ends_a_session_that_waits_or_sends_on_a_silent_line`** | `Limits::halt` ends a session within a second or two, blocked reading or blocked writing. A stop or a pause waited for the thirty seconds of a silent machine, or the five minutes of a slow one. On Windows neither a shutdown from another thread nor a write timeout does it, hence the write that never blocks. Sabotaged (`bad-network.json`): red. |
 | **`red_team_a_stopping_listener_does_not_wait_for_a_peer_that_says_nothing`** | A stopping listener gives the answers under way two seconds, then ends every session: a caller connected and silent held the stop for thirty. Sabotaged (`bad-network.json`): red. |
+| **`red_team_a_session_with_nothing_new_does_not_read_every_record_of_the_machine`** | 300 files and 300 segments on a host that holds them all: once a session has found every recorded chunk on this disk, the next reads under a quarter of its bytes and under 64 KB, counted at the storage backend with next to no cache. Before, each session read every record of the machine and looked for each chunk on the disk, and read this one's whole log. Sabotaged (the records, or the log, read again): red each. Plan: `scripts/sabotage/idle-session.json`. |
+| **`red_team_a_host_that_refuses_costs_one_chunk_an_hour_and_takes_all_once_it_can`** | A host refusing for lack of proof (`UNPROVEN_FULL`, `CONTRADICTED`) is offered one chunk, then none for `FULL_RETRY`, then one again; the first time it accepts, it gets all four. One that has only not confirmed the device (`UNCONFIRMED`) is tried with one chunk at each round. Either is offered the first segment of the log and not the three chained to it. Sabotaged (the hour dropped, or kept for ever; every chunk; every segment): red each. Plan: `scripts/sabotage/idle-session.json`. |
 
 ---
 
@@ -1621,7 +1637,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 
 ---
 
-# `itsanas-cli` — unit tests (585)
+# `itsanas-cli` — unit tests (607)
 
 ## `email` — the `itsanas email` command (1)
 
@@ -1771,7 +1787,7 @@ person and a fake service manager; no real window or service is ever opened.
 | **`red_team_a_refused_passphrase_is_asked_again_with_the_reason_and_three_refusals_stop_the_run`** | A new passphrase that breaks the rule is asked again, with the reason in an event that never holds what was typed, instead of ending a long setup; three refusals stop it with nothing written. Sabotaged (one attempt; the reason not said): red. |
 | **`red_team_forgetting_the_passphrase_replaces_the_keys_only_for_the_account_s_own_words`** | `forgot` leaves the node byte for byte as it was, and the service unstopped, for the words of another account, words that do not parse and a passphrase refused three times; the account's own words give the same account and a new device under the new passphrase, keep what was set up, store the passphrase for the service and start it. Sabotaged (owner comparison, store, stop, attempts): red. |
 
-## `update::tests` — the self-update: only a signed, newer, intact release replaces the program, and every node back on it, checked where the program cannot write, never in a container (21)
+## `update::tests` — the self-update: only a signed, newer, intact release replaces the program, and every node back on it, checked where the program cannot write, never in a container, cut at each step (23)
 
 `crates/itsanas-cli/src/update.rs` (tests in `update/tests.rs`). `itsanas
 update [--check]` and the daemon's daily look. The tests serve a fake release
@@ -1807,6 +1823,8 @@ with `scripts/sabotage.py`: every defence below turned its test red.
 | **`red_team_a_node_left_stopped_by_an_update_has_its_service_started`** | After `itsanas update`, a daemon that stopped for its restart and that nothing started again within a minute has its service started by `update` (`schtasks /Run`, `systemctl --user start`, launchd's bootstrap: `ServiceControl::start`, as `signin` does), which then watches it come back and says that it started it; a failed start, a node that does not come back, or no service installed each say so and name `signin`; any other outcome leaves the service alone. One of three laptop daemons stayed down after 0.1.10 to 0.1.11 (hand test, 2026-10-22). Against a stand-in service. Sabotaged (no `start()`): red. |
 | `the_release_size_is_the_signed_manifests_sum` | `copy-to-key` counts the room the programs need from the running version's signed manifest, its sizes added up; a manifest signed by another key gives no figure. |
 | `unit_tests_reach_no_release_server_whatever_is_published` | A unit build's release source is a closed local port: the latest manifest, which the real server always has, does not arrive, whatever version is published. Sabotaged (`releases()` on the real server): red. |
+| **`red_team_an_update_cut_at_each_step_says_so_and_the_next_press_ends_it`** | `update/tests/pressed.rs`: the connection cut before the list, after it and half way through the program, and a full disk: the program in place is whole, the page reads the right reason and offers "Try again", and the next press installs. A node that stayed down after the install is seen to by the next press, though nothing is newer. Sabotaged (every reason the same; nobody restarted when up to date): red. |
+| **`red_team_an_update_the_disk_has_no_room_for_downloads_nothing`** | A release larger than the free space is refused before its download, as a lack of room. Sabotaged (no look at the space): red. |
 
 ## `update/download` — a download through cuts (3)
 
@@ -1817,6 +1835,22 @@ A scripted `curl`; the real one is run by hand.
 | **`red_team_a_download_goes_on_after_a_cut_and_never_from_another_file`** | A release in pieces of 9 kB arrives with no byte sent twice, and what an older download left is removed first. Sabotaged (`bad-network-daemon.json`): red. |
 | **`red_team_a_line_that_stays_down_is_given_up_in_plain_words`** | Five cuts in a row with nothing received end it, in words before `curl`'s; with nobody there the next source is asked at once. Sabotaged (`bad-network-daemon.json`): red. |
 | **`red_team_an_answer_is_not_retried_and_a_server_that_cannot_resume_starts_over`** | A 404 is asked once and still reads as "not there"; a server without ranges is asked for the whole file again. |
+
+## `update/gesture` — one press: its notes, its words, one at a time (8)
+
+`crates/itsanas-cli/src/update/gesture.rs`. The defences are in
+`scripts/sabotage/one-press.json`.
+
+| Test | What it proves |
+| --- | --- |
+| `every_step_reads_back_and_a_damaged_note_says_nothing` | Each step and each reason of a failure reads back from `<home>/update-state` as written; a cut or foreign file is no note. |
+| **`red_team_an_update_ended_half_way_is_said_and_never_shown_as_going_on`** | A step nobody writes any more for a minute (the computer slept, the update was killed) reads as interrupted, and as done when the version it brought is the one reading; an ending is forgotten after a while, and a clock set back says nothing. Sabotaged (a note believed at any age): red. |
+| `every_failure_says_that_nothing_was_lost_in_plain_words` | Every reason says, in each of the three languages, that nothing was lost or changed, with no word of the trade; a download says how much is here. |
+| `a_reason_is_what_a_person_can_act_on` | What `curl`, the disk and the release check answer is told apart as the network, the room, a source build, or neither. |
+| `a_tray_is_told_what_is_ready_then_at_work_then_new` | `update --brief`: the version ready, the update at work with its percentage, "Try again" after a failure even when the daily look has not found the version, then the news, then nothing. |
+| `a_tray_speaks_the_language_chosen_in_the_page` | The language chosen in Settings wins over the system's; one not spoken here is English. |
+| `the_note_follows_the_download_in_every_home` | While a file arrives the note in every home says how much of it is here; the last word stays. |
+| **`red_team_two_updates_never_write_one_download`** | A second update, pressed or the daemon's own, is refused while one works, and let in after it. Sabotaged (let in): red. |
 
 ## `answers` — the unattended answers file (2)
 
@@ -1855,11 +1889,12 @@ tested: no window was opened by a test.
 | `an_update_gives_a_mac_with_a_menu_bar_item_its_app_and_no_other` | `update` writes the application only where the node's menu-bar item is installed (a server, `--no-service`, gets none), rewrites it when the program moved, leaves an up-to-date one alone, and removal takes it away. Sabotaged (the condition inverted): red. |
 | `the_stop_file_is_the_wrappers_and_a_start_lifts_it` | `Paths::stop_flag` names `%LOCALAPPDATA%\itsanas\stopped-NAME`, the path the wrapper reads. `hold_stopped(true)`, used by `stop()`, creates it with its folder. `hold_stopped(false)`, used by `start()` and uninstall, removes it, and a missing file is not an error. |
 
-## `refresh` — what surrounds the program, brought up to date (1)
+## `refresh` — what surrounds the program, brought up to date (2)
 
 | Test | What it proves |
 | --- | --- |
 | `an_update_brings_an_old_wrapper_up_to_date_and_creates_none` | `update` rewrites each node's `run-daemon*.ps1` that differs from this version's (`refresh_windows_wrapper`, called from `restart_every_node`): the laptop's log after 0.1.12 still showed `NativeCommandError` blocks, because only `setup` wrote the wrapper. An up-to-date wrapper is left alone, a missing one is not created. Takes effect at the next logon: the running loop keeps the text it started with. Sabotaged (never rewritten): red. |
+| **`red_team_an_update_brings_the_icon_of_a_mac_and_of_linux_too`** | The first start of a new version rewrites the menu-bar script of a Mac and the Linux tray's, beside the program or in the share directory, once, and makes none where there was none. Sabotaged (beside the program only): red. |
 
 ## `texts` — the Windows wrapper's log and restarts, the task, tray, unit and plist as text (8)
 
@@ -1893,6 +1928,7 @@ tested: no window was opened by a test.
 | `the_folder_check_leaves_a_welcome_file_and_never_a_second_one` | Against a fake daemon counting the folder, the folder check passes, leaves `welcome.txt` (the witness the person opens on another machine), and a second run leaves no second file. |
 
 ## `web` — the local setup and Settings page, its features, the name and space rules, the theme and the legal block, the pace slider (66)
+## `web` — the local setup and Settings page, its features, the name and space rules, the theme and the legal block, the pace slider, the update and what is new (67)
 
 `crates/itsanas-cli/src/setup/web/` (tests in `web/tests/`). `itsanas setup`
 on a desktop and `itsanas settings` serve a page on 127.0.0.1 with a random
@@ -1978,6 +2014,8 @@ and 375 px (no horizontal scroll), which CI does not run.
 | **`red_team_a_new_account_goes_on_only_after_the_network_says_the_name_is_free`** | The page asks again when Next is pressed, blocks a new account on anything but a free name, asks a person joining under a name no account has to tick "Continue with this name", and forgets the tick when the name changes. Sabotaged (each condition changed): red. |
 | `the_space_question_is_answered_by_the_one_rule_every_platform_shares` | `/api/suggest` and the first suggestion in `/api/state` are what `pledges::suggest` says for this disk, for no other machines, for a small pledge and for one too large to fit. |
 | **`red_team_a_computer_checks_for_updates_and_an_iphone_does_not`** | Settings' Check for updates is on a computer too: the page tells the computer's shell, which runs `itsanas update` apart; an iPhone, installed by whoever signs it, is refused. Sabotaged (gate back on `metered`; no event): red. |
+| **`red_team_the_page_follows_an_update_from_the_button_to_its_end`** | `/api/state` says the version ready, the step at work, how it failed in the three languages with "Try again", and its end; the button and the one that opens the new version's page each tell the computer. Sabotaged (the note left out; the second button telling nobody): red. |
+| `what_is_new_is_shown_by_itself_once` | `/api/news` is fresh until it is read, and still answers after. |
 | **`red_team_settings_turn_this_accounts_start_at_login_on_and_off`** | Settings' Start at login switches this account's own service (its task, unit or agent) and shows what the system then says; a malformed answer changes nothing, no service means nothing to switch (409), and a phone has no switch (403). Sabotaged (the switch always turns it on): red. |
 | **`red_team_the_page_brings_a_version_back_and_renames`** | Settings' file list shows a file's versions (`action=versions`), brings an earlier one back on every machine (`restore`, fetched first when this machine never held it) and renames (`rename`), refusing an empty name: the desktop page had neither (§8 15). Sabotaged (`restore` brings nothing back): red. |
 | **`red_team_the_page_trash_acts_only_on_what_is_in_it`** | Settings' Trash lists the account's trash, refuses to delete for good a file that is not in it, restores out of it, and deletes for good what is. Sabotaged (no refusal of a path outside the trash in `deleting::purge`): red. |
@@ -2319,6 +2357,23 @@ Plan: `scripts/sabotage/sort-and-send-once.json`.
 | `a_position_dated_in_the_future_is_called_wrong` | A position dated more than the clock slack ahead is said to have a wrong date rather than shown as fresh. Sabotaged: red. |
 | `a_machine_without_a_position_says_whether_it_waits_is_off_or_was_never_heard` | Each machine of the account is in one of four states: given (has a position), waiting, off (its row withholds a position, from `places_withheld`), or unheard. The CLI prints one phrase for each. Sabotaged (a withheld row not counted as off): red. |
 
+## `machines` — the account's machines in one look (2)
+
+| Test | What it proves |
+| --- | --- |
+| **`red_team_a_machine_not_met_since_the_update_is_not_called_old`** | A machine is marked when it said an older version, or was met more than an hour after this one began to say its own and said none; never before. Sabotaged (every silent machine marked): red. |
+| `the_overview_names_each_machine_with_its_version_and_when_it_was_heard` | `itsanas status` and `/api/machines` name each machine, when it was heard from, its version, and mark all of them when a newer release is known; an account with one machine gets no list. |
+
+## `news` — what a version brought, once (5)
+
+| Test | What it proves |
+| --- | --- |
+| **`red_team_the_news_is_told_once_with_every_version_missed_and_none_to_come`** | A home from before the news, an update over several versions, restarts, the page read, the next update, a step back: every version missed is told, the one read never again, one not installed yet never. Sabotaged (never noted; versions to come told): red. |
+| `many_versions_missed_stay_one_page` | Thirty-nine versions missed are told as the newest that fit twelve lines. |
+| **`red_team_a_machine_just_set_up_is_told_no_news`** | A node made now has its version noted as seen. Sabotaged (made without the note): red. |
+| `a_damaged_note_tells_the_news_again_and_nothing_worse` | A note that does not read shows the news once more. |
+| `the_bundled_text_reads_in_the_three_languages` | The text shipped has three to six lines per version, as many in each language. |
+
 ## `locating/ask` — asking another machine where it is, now (1)
 
 | Test | What it proves |
@@ -2368,6 +2423,15 @@ Plan: `scripts/sabotage/sort-and-send-once.json`.
 | **`red_team_a_metered_daemon_holds_a_choice_to_once_a_day`** | `itsanas daemon --metered` holds the slider's minute to once a day (`itsanas_policy::guard`); a free link holds it to nothing. Before, a chosen pace replaced the base and a metered daemon dialled every minute. Sabotaged (no floor on a metered link): red. |
 | **`red_team_a_file_written_while_hosting_goes_out_in_a_round_soon`** | A file a phone's folders write into the store while its loop hosts (`phone_folder::sent_in`) makes a round due a settle later, under a two-hour hosting pace; with nothing written, nothing is due. Before, the worker's nine-minute window ended with the files on the phone alone. Sabotaged (the flag dropped in `steer`): red. |
 | `a_portable_copy_says_so_in_its_banner` | The banner, on stdout, has a `portable  yes … hosts nobody` line for a portable copy and none otherwise. It used to be one stderr line before the banner, skipped when the vault's disk was away, and a hand test never saw it. Sabotaged: red. |
+
+## `idle_reads` — what a round with nothing to do reads (2)
+
+`crates/itsanas-cli/src/daemon/idle_reads.rs`. Plan: `scripts/sabotage/idle-reads.json`.
+
+| Test | What it proves |
+|---|---|
+| **`red_team_an_idle_round_does_not_read_the_index_again_for_each_machine`** | A daemon's round, over real sockets, against eight hosts: two that hold everything, two that keep what was deleted since, two that are full, two that lend no more on promises. With them, what the listener is asked and five snapshots. With a cache far smaller than the index, the third round reads under 3 MB (under half of it measured 2026-12-23), counted in bytes and never in time; then a new file reaches the hosts with room in the round that follows it. Before, each host had the index walked again: 1.5 TB in twelve hours on a real machine. Sabotaged (each walk made again; the new file not counted): red each. |
+| `measure_a_large_account` | `#[ignore]`d, for a person: the same round against 20 hosts with the shipped cache, in both placements, at `ITSANAS_READS_CHUNKS=40000`; `ITSANAS_READS_NAMED=1` names who reads. It asserts nothing; the release job runs it at 1 000. The table in DESIGN "What an idle daemon costs" is its output. |
 
 ## `pace` — how long the loop leaves alone what it found unchanged (3)
 
@@ -2797,7 +2861,7 @@ swapping the same two files back and forth.
 | `smallest_first_keeps_the_most_files_and_oldest_first_keeps_the_archive` | Same account, same budget, three orders, three different answers — which is the point. A device that ignored the setting would give the same answer to all three. |
 | `an_empty_choice_asks_for_nothing` | No work invented from an empty listing. |
 
-# `itsanas-node` — a node on disk (282)
+# `itsanas-node` — a node on disk (285)
 
 `src/`. Keystore, configuration, and the one sync round that honours what a
 device was told to keep. It lived inside the command-line binary until the
@@ -3219,7 +3283,7 @@ not read, the pledge kept whatever the free space.
 | --- | --- |
 | **`defaults_are_safe`** | Pledge defaults to zero and listen defaults to loopback. A node that has not said what it offers has not offered any. |
 
-## `places/tests` — where the account's machines are, and asking one where it is (25)
+## `places/tests` — where the account's machines are, asking one where it is, and which version each runs (28)
 
 `crates/itsanas-node/src/places.rs` (tests in `places/tests.rs`): two machines
 of one account and one of another, exchanging through `itsanas_net::Service`.
@@ -3251,6 +3315,15 @@ Names of machines (`places/names.rs`, tests in `places/tests/naming.rs`).
 | `two_names_given_apart_end_the_same_everywhere` | Two machines name a third before they meet: both end with the same name. |
 | **`red_team_a_name_from_a_stranger_or_unfit_to_show_is_refused`** | A name another account signed is dropped; one with control characters or too long is refused or cleaned before it is kept. |
 | **`red_team_a_withdrawn_machine_names_nothing_and_its_names_stay`** | A withdrawn machine's new names are not taken, and the names it gave before stay. |
+
+The version each machine runs (`places/versions.rs`, tests in
+`places/tests/running.rs`; defences in `scripts/sabotage/one-press.json`).
+
+| Test | What it proves |
+|---|---|
+| `a_machine_that_was_updated_is_seen_so_on_the_others` | A machine's version reaches the others in the exchange of the positions, the new one after its update, and is written once per version. |
+| **`red_team_only_a_machine_says_what_it_runs_and_only_as_a_version`** | A row about the phone signed by a stranger or by the laptop, and one that is not three numbers, change nothing. Sabotaged (shown as it came): red. |
+| **`red_team_a_machine_put_back_from_a_copy_says_the_version_it_runs_now`** | A home restored from a copy says its version over what the others kept. Sabotaged (numbered from one again): red. |
 
 Asking a machine where it is, now (`places/asks.rs`, tests in
 `places/tests/asking.rs`); the defences are in `scripts/sabotage/place-asks.json`.
@@ -4074,7 +4147,7 @@ The five remaining tests cover `Connection`, the generic `Read + Write` wrapper:
 
 ---
 
-# `itsanas-tls` — device authentication and listener limits (32)
+# `itsanas-tls` — device authentication and listener limits (33)
 
 Six unit tests in `auth.rs`, four in `session.rs`, six in `limits.rs`, eleven in
 `reach.rs`, five integration tests in `tests/handshake.rs`.
@@ -4100,6 +4173,7 @@ Six unit tests in `auth.rs`, four in `session.rs`, six in `limits.rs`, eleven in
 | `an_ipv4_caller_is_one_caller_however_it_arrives` | A dual-stack listener sees IPv4 callers as `::ffff:a.b.c.d`; they are counted as the IPv4 address, not as a second caller. |
 | `the_overall_cap_holds_across_addresses` | The global cap is a cap. |
 | **`a_closed_connection_gives_its_slot_back_even_after_a_panic`** | A slot that is never returned is a limit that shrinks, one crash at a time, until the listener serves nobody. |
+| `a_test_on_a_developers_windows_listens_to_this_machine_alone` | Windows' firewall asks a person about each program that listens to the network, by path, and every build of a test is a new one: 408 programs had rules on one laptop. `.cargo/config.toml` sets `ITSANAS_LOOPBACK_ONLY=1`, under which `every_interface` is `127.0.0.1` and `[::1]`; CI sets 0 and listens everywhere. |
 | **`a_second_listener_cannot_take_a_port_this_one_holds`** | `SO_REUSEADDR` on Windows does not mean what it means on Unix: set on the node's own socket, it lets a *second* process bind the port and take its traffic. `TcpListener::bind` does not set it there, and the dual-stack socket built by hand does. **This test failed the moment it was written**, on the first version of `bind_dual_stack`, which is why Windows takes two plain std sockets instead (`listen_on`). |
 | **`red_team_a_second_listener_cannot_take_the_ipv6_port_this_one_holds`** | The same for the IPv6 half Windows binds as a socket of its own: while a node holds `0.0.0.0:p`, neither a plain bind of `[::]:p`, nor one asking for `SO_REUSEADDR`, nor a second node can take it. The wildcard only: on Windows a bind to one specific address of the machine (the announced global IPv6 one, `[::1]`, `127.0.0.1`, the LAN address) still gets in beside the node with no option and takes that address's callers, measured 2026-10-30; only `SO_EXCLUSIVEADDRUSE` stops it, which needs `unsafe`. Red before the fix (Windows had no IPv6 half, so `[::]:p` was anybody's). Sabotaged on Windows: no IPv6 half, red; the IPv6 half built with `socket2` and `SO_REUSEADDR`, red (the `SO_REUSEADDR` bind gets in). |
 | **`a_node_asked_for_every_interface_is_reachable_over_ipv6_too`** | `listen = 0.0.0.0:9797` is the default and it is IPv4 only, so every IPv6 caller was refused by a node that believed it was accepting from everywhere. IPv6 is the one route between two houses that needs no port forward and costs nothing per machine, so an IPv4-only listener cannot use the cheapest path there is. A wildcard bind takes a dual-stack socket, or on Windows since 2026-10-30 `0.0.0.0` and `[::]` on one port, and both `[::1]` and `127.0.0.1` connect; on a machine with no IPv6 the test asserts the fallback instead, because refusing to start there would be a regression in exchange for a reachability that machine cannot have. Red on Windows before the fix (its `cfg!(windows)` exemption removed); sabotaged by keeping the IPv4-only listener there: red. |

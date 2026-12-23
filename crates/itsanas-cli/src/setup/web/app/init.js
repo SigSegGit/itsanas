@@ -161,11 +161,7 @@
         }
       } catch (e) { $('st-pledge-said').textContent = e.message; }
     });
-    $('st-check-update').addEventListener('click', function () {
-      api('POST', '/api/host', { name: 'update' })
-        .then(function () { $('st-update-said').textContent = t('Asked. If a new version is out, it is installed and ITSaNAS restarts by itself.'); })
-        .catch(function (e) { $('st-update-said').textContent = e.message; });
-    });
+    initUpdate(state);
     settingsTimer = setInterval(refreshSettings, 2000);
     if (state.run.phase === 'running') { $('st-run').hidden = false; settingsRun(); }
   }

@@ -52,6 +52,8 @@ jobs:
             exit 1
           fi
           echo "releasing $tag"
+      - name: It says what it brings
+        run: python3 scripts/check-news.py
 
   build:
     name: Build ${{ matrix.target }}

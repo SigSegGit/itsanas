@@ -20,7 +20,8 @@ A prototype: keep another copy of anything you put in it (below).
 Each one ends on the setup page, which asks the rest. Every file of a release
 is named `ITSaNAS-<version>-<platform>`; the others are for the installers and
 the automatic updates. A machine on 0.1.26 or older is installed once more the
-same way, over the old version.
+same way, over the old version: its account and files stay, and on a Mac or Linux
+the same line restarts it on the new version and shows what is new.
 
 **Android, the three steps.** (1) When the download ends, open it from the
 notification, or from the **Files** app, **Downloads**. If the phone offers a
@@ -28,8 +29,8 @@ list of apps to open it with, choose **Package installer**; if none fits, open
 it from Files. (2) The phone asks to allow installing from that app (your
 browser or Files): allow it. (3) A phone warns about any app that does not come
 from its store; some (Xiaomi) offer to block it or to scan it first: choose to
-**install anyway**. An app installed this way updates itself from Settings,
-Updates.
+**install anyway**. An app installed this way offers its own updates
+when it is opened: press **Install**, then **Update** when Android asks.
 
 You pledge some of your disk and bandwidth. Other members do the same. Your
 files live encrypted on their machines, theirs live encrypted on yours, and
@@ -65,7 +66,7 @@ reboots — and your data stays in sync.
 > Joining is by invitation from an existing member, also tested between two
 > machines through a real coordinator.
 >
-> 2255 tests, 1018 of them red-team — a red-team test **passes when the attack
+> 2289 tests, 1037 of them red-team — a red-team test **passes when the attack
 > fails**. See [docs/TESTING.md](docs/TESTING.md), which lists every one of them
 > with the property it establishes.
 >

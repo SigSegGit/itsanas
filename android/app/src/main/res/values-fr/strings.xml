@@ -111,13 +111,26 @@
     <string name="delete_everywhere">Mettre à la corbeille</string>
     <string name="delete_keep">Le garder</string>
 
-    <string name="update_title">ITSaNAS %1$s est disponible</string>
-    <string name="update_body">Ce téléphone utilise %1$s. Android demande confirmation avant l\'installation.</string>
+    <string name="update_title">ITSaNAS %1$s est prêt</string>
+    <string name="update_body">Cela prend une minute ou deux (%1$d Mo). Votre compte et vos fichiers restent comme ils sont. À la fin, Android vous demande de confirmer : appuyez sur « Mettre à jour ».</string>
+    <string name="update_allow_title">Android vous demande une autorisation</string>
+    <string name="update_allow_body">Sur l’écran suivant, activez « Autoriser cette source » pour ITSaNAS, puis revenez ici : la mise à jour continue toute seule. C’est à faire une seule fois.</string>
+    <string name="update_allow_go">Continuer</string>
+    <string name="update_coming_title">Téléchargement de la mise à jour</string>
+    <string name="update_coming_body">Android vous demandera ensuite de confirmer : appuyez sur « Mettre à jour ».</string>
+    <string name="update_stop">Arrêter</string>
+    <string name="update_stopped_title">La mise à jour n’est pas installée</string>
+    <string name="update_not_finished">Android n’a pas terminé l’installation. Rien n’est perdu, et ITSaNAS fonctionne comme avant.</string>
+    <string name="update_no_network">La connexion a été coupée avant la fin du téléchargement. Rien n’est perdu, et ITSaNAS fonctionne comme avant.</string>
+    <string name="update_no_room">Ce téléphone n’a pas assez de place libre pour la mise à jour. Libérez un peu de place, puis réessayez. Rien n’est perdu.</string>
+    <string name="update_refused">La mise à jour n’a pas pu être vérifiée : elle n’a pas été installée. Rien n’est perdu, et ITSaNAS fonctionne comme avant.</string>
+    <string name="news_title">Nouveautés</string>
+    <string name="news_ok">Compris</string>
+    <string name="retry">Réessayer</string>
     <string name="update_none">ITSaNAS %1$s est la dernière version.</string>
     <string name="update_install">Installer</string>
     <string name="update_later">Plus tard</string>
     <string name="unlock_use_passphrase">Utiliser la phrase secrète</string>
-    <string name="update_failed">La mise à jour n\'a pas été installée : %1$s</string>
 
     <string name="biometric_title">Déverrouiller par empreinte ou visage ?</string>
     <string name="biometric_body">ITSaNAS s\'ouvre alors après une empreinte ou un visage, au lieu de garder votre phrase secrète prête. Ajouter une empreinte à ce téléphone désactive cette option jusqu\'à ce que vous saisissiez de nouveau la phrase secrète.</string>

@@ -20,7 +20,7 @@ a bug. For picking the project up cold, read [HANDOVER.md](HANDOVER.md) first.
 | M7 Daemon, CLI, synced folder | `itsanas-cli`, `itsanas-folder` | ✅ **done** (2026-11-18): a folder that syncs, alerts that fire when copies run short or rounds reach nobody, and no command refused while the service runs |
 | M8 Three-device bring-up | — | 🟨 the fleet runs every night since 2026-10-24 (`FLEET-CI.md`): the laptop, the VM and a runner away from home; the Pi skipped on its host key, and no power cut of all three yet |
 | M11 A catalogue of known-but-absent files | `itsanas-store` | ✅ **done** |
-| M12 Android shell | `android/`, `crates/itsanas-android` | 🟨 **the app is on phones and signed**: what it does is in [PARITY.md](PARITY.md), what is left to see on real phones in HANDOVER §8 29 and 27 |
+| M12 Android shell | `android/`, `crates/itsanas-android` | 🟨 **the app is on phones and signed**: what it does is in [PARITY.md](PARITY.md), what is left to see on real phones in HANDOVER §8 29 and 28 |
 | M9 Measurement | `itsanas bench` | ✅ **done**, and it corrected its own conclusion |
 | M10 Pack files | `itsanas-store` | 🟨 a new store starts in packs since 2026-11-17 (`ITSANAS_PACKS=0` keeps one file per chunk); an existing store converts with `itsanas convert-packs`, run on the laptop's fleet node by the nightly run since 2026-11-18 (`FLEET-CI.md` row Q), and since 2026-11-24 on its own at the daemon's start when its disk has room for the copy (`red_team_an_old_store_converts_itself_but_never_fills_its_disk`) |
 | M13 One-click install | `install/` | 🟨 six scripts; run end to end on Windows, Linux x86-64, **Linux aarch64 (the Freebox VM)** and macOS in CI, and on a **Raspberry Pi 4B on an SSD** by hand — `linux.sh`, `coordinator.sh` and the new `provision.sh`, which takes a freshly imaged machine to a running node in one command. No phone |
@@ -32,7 +32,7 @@ row was short by 19, and the coordinator row by 17. The counts live in one place
 now, and `scripts/check-counts.py` reads that place back against the source on
 every push.
 
-**2255 test functions, 27 of them `#[ignore]`d into the slow job, and 1018 of
+**2289 test functions, 28 of them `#[ignore]`d into the slow job, and 1037 of
 them red-team tests that pass when an attack fails.**
 
 **Nothing here should hold data you care about yet**, but the reason has
@@ -2703,7 +2703,10 @@ with an SD card. ✅ **The first is built (2026-11-25):** the index keeps the la
 summary against a count bumped after every write to `CHUNK_REFS`, so a quiet
 round reads it from memory
 (`red_team_the_summary_is_read_once_while_quiet_and_again_after_every_write`).
-The second, giving `refresh_released` the ledger walk's schedule, is not: it is
+✅ **The second is built for a machine that released nothing (2026-12-23):** once a
+walk found every recorded chunk on this disk, it is not made again until one may
+have left it (`red_team_a_chunk_that_leaves_this_disk_is_asked_about_again`).
+Giving a machine that did release some the ledger walk's schedule is not: it is
 what notices, on the next round, that a host threw away a chunk this machine
 released (`a_release_rests_on_two_real_peers_and_notices_when_one_stops_holding`),
 and on the walk's schedule that would take up to `REFRESH_AFTER`, three and a
