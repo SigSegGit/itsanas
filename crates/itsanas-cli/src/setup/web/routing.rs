@@ -23,7 +23,9 @@ use super::{
     holdings::holdings_view,
     http::{self, Request, Response},
     json::{self, field, object, quote},
-    lock, ok_json,
+    lock,
+    news::{news_seen, news_view},
+    ok_json,
     places::{name_save, places, places_ask, places_save},
     preferences::{choose_language, choose_theme, index_html},
     rooms::{rooms_save, rooms_view},
@@ -157,6 +159,11 @@ pub(super) fn api(ctx: &Arc<Context>, request: &Request) -> Response {
         ("POST", "/api/places") if ctx.mode == Mode::Settings => places_save(ctx, request),
         ("POST", "/api/names") if ctx.mode == Mode::Settings => name_save(ctx, request),
         ("POST", "/api/places/ask") if ctx.mode == Mode::Settings => places_ask(ctx, request),
+        ("GET", "/api/news") if ctx.mode == Mode::Settings => news_view(ctx),
+        ("POST", "/api/news") if ctx.mode == Mode::Settings => news_seen(ctx),
+        ("GET", "/api/machines") if ctx.mode == Mode::Settings => {
+            asked(ctx, &crate::desk::Ask::new("machines", &[]))
+        }
         ("GET", "/api/holdings") if ctx.mode == Mode::Settings => holdings_view(ctx),
         ("GET", "/api/rooms") if ctx.mode == Mode::Settings => rooms_view(ctx),
         ("POST", "/api/rooms") if ctx.mode == Mode::Settings => rooms_save(ctx, request),

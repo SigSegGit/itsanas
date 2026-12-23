@@ -45,6 +45,7 @@ mod features;
 pub(crate) mod hosting;
 mod http;
 mod json;
+mod news;
 mod nodes;
 mod pace;
 
@@ -116,6 +117,7 @@ const APP_JS: &str = concat!(
     include_str!("app/rooms.js"),
     include_str!("app/usage.js"),
     include_str!("app/duplicates.js"),
+    include_str!("app/update.js"),
     include_str!("app/account.js"),
     include_str!("app/usb.js"),
     include_str!("app/init.js"),

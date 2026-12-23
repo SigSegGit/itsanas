@@ -364,7 +364,11 @@ fn machine_wide(cli: &Cli) -> Option<Result<()>> {
             brief,
             told,
             lang,
-        } => Some(update_command(cli, (*check, *brief, *told), lang.as_deref())),
+        } => Some(update_command(
+            cli,
+            (*check, *brief, *told),
+            lang.as_deref(),
+        )),
         // Programs and launchers on a drive, no account: it refused on a
         // laptop with named instances only (USB key, 2026-12-02).
         Command::Portable { dir, update } => {

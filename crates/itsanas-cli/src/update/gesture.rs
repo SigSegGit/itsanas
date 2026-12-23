@@ -200,9 +200,10 @@ impl State {
 
     /// What a person reads, in English, French and Chinese.
     pub(crate) fn said(&self) -> [String; 3] {
-        let name = self
-            .version
-            .map_or_else(|| "ITSaNAS".to_owned(), |version| format!("ITSaNAS {version}"));
+        let name = self.version.map_or_else(
+            || "ITSaNAS".to_owned(),
+            |version| format!("ITSaNAS {version}"),
+        );
         let texts = match self.step {
             Step::Looking => [
                 "Looking for a new version…",

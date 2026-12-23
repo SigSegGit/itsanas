@@ -79,7 +79,9 @@ pub(crate) fn command(check_only: bool, plain: Option<usize>) -> Result<()> {
         SAID_PLAINLY.store(true, Ordering::SeqCst);
         // A daemon that did not come back is a failure too, already told.
         if matches!(state.step, Step::Failed(_)) {
-            return Err(done.err().unwrap_or_else(|| CliError::Usage(state.said()[0].clone())));
+            return Err(done
+                .err()
+                .unwrap_or_else(|| CliError::Usage(state.said()[0].clone())));
         }
     }
     done
@@ -185,14 +187,9 @@ fn restart_every_node(version: &str, only_behind: bool, say: &dyn Fn(&str)) -> b
             continue;
         }
         let outcome = crate::lifecycle::restart_and_wait(&home);
-        let said = restart_line(
-            &name,
-            &home,
-            version,
-            outcome,
-            &service,
-            &mut || crate::lifecycle::wait_for_comeback(&home),
-        );
+        let said = restart_line(&name, &home, version, outcome, &service, &mut || {
+            crate::lifecycle::wait_for_comeback(&home)
+        });
         say(&said);
         all_back &= match outcome {
             crate::lifecycle::Restarted::WasNotRunning => true,
@@ -299,4 +296,3 @@ pub(crate) fn restart_line(
         ),
     }
 }
-

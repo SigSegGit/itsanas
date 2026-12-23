@@ -21,9 +21,11 @@ fn a_machine_that_was_updated_is_seen_so_on_the_others() {
     assert_eq!(said_by(&m.laptop, &m.phone), None, "a version never said");
     m.phone.versions_now("0.0.9").expect("the version before");
     m.laptop
-        .take_versions(&[m.phone.versions_now("0.0.9").expect("kept")[&m.phone.store.device_id()]
-            .1
-            .clone()])
+        .take_versions(&[
+            m.phone.versions_now("0.0.9").expect("kept")[&m.phone.store.device_id()]
+                .1
+                .clone(),
+        ])
         .expect("take");
     assert_eq!(said_by(&m.laptop, &m.phone).as_deref(), Some("0.0.9"));
 
