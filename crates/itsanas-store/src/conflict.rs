@@ -166,3 +166,45 @@ pub fn with_marker(path: &str, marker: &str) -> String {
         None => format!("{directory}{name}.{marker}"),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Two versions alike beside a third are two files whatever order they are
+    /// met in, and the one file of the two has seen both. Sabotage: a copy for
+    /// each version that is not at the path.
+    #[test]
+    fn red_team_versions_alike_are_one_file_in_whatever_order_they_come() {
+        let version = |author: u8, content: u8| FileEntry {
+            size: 1,
+            modified_unix: 0,
+            content_hash: [content; 32],
+            chunks: Vec::new(),
+            version: VersionVector::new().advanced(DeviceId::from_bytes([author; 32]), 1),
+            author: DeviceId::from_bytes([author; 32]),
+        };
+        let [one, two, three] = [version(1, 7), version(2, 7), version(3, 8)];
+        let mut both = two.clone();
+        both.version.merge(&one.version);
+        let expected = Standing {
+            at_path: three.clone(),
+            copies: vec![both.clone()],
+        };
+        for order in [
+            [0, 1, 2],
+            [0, 2, 1],
+            [1, 0, 2],
+            [1, 2, 0],
+            [2, 0, 1],
+            [2, 1, 0],
+        ] {
+            let met = order.map(|at| [&one, &two, &three][at].clone());
+            assert_eq!(standing(&met).as_ref(), Some(&expected), "{order:?}");
+        }
+        assert!(is_made_of(&both.version, &both, &[one.clone(), two, three]));
+        let edited = both.version.advanced(both.author, 2);
+        assert!(!is_made_of(&edited, &both, &[one]));
+        assert_eq!(standing(&[]), None);
+    }
+}

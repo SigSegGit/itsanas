@@ -352,3 +352,50 @@ fn red_team_the_name_is_contested_again_when_its_version_is_edited() {
         assert_eq!(held, [b"apart".to_vec(), b"edited".to_vec()]);
     }
 }
+
+/// The version that keeps the name is not fetched, as on a machine that opens
+/// one file, and the one it won over comes in as a copy. What that one had
+/// itself come after is over: it took the name, being all there was for it.
+/// Sabotage: apply a superseded version whatever is in place.
+#[test]
+fn red_team_an_edit_followed_by_another_does_not_take_a_name_left_empty() {
+    use itsanas_sync::{ChunkSource, Replay, apply_replaying};
+
+    struct Without<'a>(&'a dyn ChunkSource, Vec<itsanas_crypto::ChunkId>);
+    impl ChunkSource for Without<'_> {
+        fn fetch(
+            &self,
+            owner: itsanas_crypto::UserId,
+            address: &itsanas_crypto::ChunkId,
+        ) -> itsanas_sync::Result<Option<Vec<u8>>> {
+            if self.1.contains(address) {
+                return Ok(None);
+            }
+            self.0.fetch(owner, address)
+        }
+    }
+
+    let swarm = swarm();
+    let ids = [LAPTOP, PI].map(|at| swarm.device(at).store().device_id());
+    let (winner, loser) = if conflict::wins_original_path((ids[0], 1), (ids[1], 1)) {
+        (LAPTOP, PI)
+    } else {
+        (PI, LAPTOP)
+    };
+    swarm.device(winner).write("notes.txt", b"kept").unwrap();
+    swarm.device(loser).write("notes.txt", b"first").unwrap();
+    swarm.device(loser).write("notes.txt", b"edited").unwrap();
+    for device in [winner, loser] {
+        swarm.device(device).publish().unwrap();
+    }
+    let entry = |at: usize| swarm.device(at).store().stat("notes.txt").unwrap().unwrap();
+    let (author, sequence) = entry(loser).authorship();
+    let segments = swarm.cloud().with(|cloud| cloud.segments().to_vec());
+    let source = Without(swarm.cloud(), entry(winner).chunks);
+    let newcomer = swarm.device(VM);
+    apply_replaying(newcomer.store(), segments, &source, Replay::IncludingOwn).unwrap();
+    assert_eq!(
+        newcomer.list().unwrap(),
+        [conflict::sibling_path("notes.txt", author, sequence)]
+    );
+}

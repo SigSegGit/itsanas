@@ -93,8 +93,8 @@ fn differs(seed: u64) -> Option<String> {
 /// was never there is set up at the end: it lists what they hold from the logs
 /// alone, then holds it. Two edits alike beside a third gave another copy to
 /// each machine, by who met whom first; the first seeds drew that. More of them
-/// with `ITSANAS_DRAWN=<count>`. Sabotage: let each version of one content have
-/// a copy of its own.
+/// with `ITSANAS_DRAWN=<count>`. Sabotage: forget those alike once one of
+/// them has the name.
 #[test]
 fn red_team_whatever_was_edited_apart_a_restored_machine_has_the_same_files() {
     let more = std::env::var("ITSANAS_DRAWN").map_or(20, |count| count.parse().unwrap());

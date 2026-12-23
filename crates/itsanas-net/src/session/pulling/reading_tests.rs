@@ -209,10 +209,14 @@ fn red_team_a_peer_that_lies_about_a_log_holds_nothing() {
         &'a str,
         &'a dyn Fn(Option<ObjectId>) -> Vec<SegmentEnvelope>,
     );
-    let lies: [Lie<'_>; 3] = [
+    let lies: [Lie<'_>; 4] = [
         ("no more", &|after| page_of(&log, after)),
         ("the same page", &|after| {
             page_of(&log, after.filter(|_| false))
+        }),
+        ("its end again", &|after| match after {
+            None => page_of(&log, None),
+            Some(_) => vec![log[PAGE - 1].clone()],
         }),
         ("another log", &|after| match after {
             None => page_of(&log, None),

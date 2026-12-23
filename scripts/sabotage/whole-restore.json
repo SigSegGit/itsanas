@@ -23,7 +23,8 @@
     "rename_follows",
     "a_restored_machine_has",
     "says_how_far",
-    "a_backlog_goes_on"
+    "a_backlog_goes_on",
+    "versions_alike"
   ],
   "defences": {
     "one session reads as many pages as it takes": {
@@ -100,6 +101,11 @@
       "file": "crates/itsanas-cli/src/daemon/round.rs",
       "live": "pull.segments_unread > 0 && pull.segments_read > 0)\n    {",
       "dead": "pull.segments_unread > 0 && pull.segments_read > 1_000)\n    {"
+    },
+    "the versions one file is made of are remembered": {
+      "file": "crates/itsanas-store/src/store/set_aside.rs",
+      "live": "comes && one.version == standing.at_path.version;",
+      "dead": "comes && conflict::alike(one, &standing.at_path);"
     }
   }
 }
