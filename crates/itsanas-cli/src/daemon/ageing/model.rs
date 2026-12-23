@@ -62,6 +62,10 @@ pub(super) struct Model {
     /// another machine have edited one too, the version saved over is kept as
     /// well, or not, by who met whom first.
     late: BTreeSet<String>,
+    /// Old name to new, of the files renamed where they were only listed, with
+    /// the content they had: the next edit made at the old name by somebody who
+    /// does not know goes to the new one, should it come before everybody met.
+    followed: BTreeMap<String, (String, Content)>,
     written: u64,
 }
 
@@ -128,6 +132,13 @@ impl Model {
 
     /// `new` is written at `path` by somebody who saw `seen` there.
     pub(super) fn wrote(&mut self, path: &str, seen: Option<Content>, new: Content) {
+        if let Some((to, was)) = self.followed.remove(path) {
+            self.late.insert(path.to_owned());
+            if seen == Some(was) && self.live.get(&to) == Some(&was) {
+                self.live.insert(to, new);
+                return;
+            }
+        }
         // An edit of a file deleted meanwhile brings it back.
         self.trashed.remove(path);
         self.ended.remove(path);
@@ -161,6 +172,7 @@ impl Model {
     /// `path` is deleted for good by somebody who saw `seen`: an edit they did
     /// not see outlives it.
     pub(super) fn removed(&mut self, path: &str, seen: Content) {
+        self.left_alone(path);
         if let Some(contents) = self.apart.get_mut(path) {
             contents.retain(|content| *content != seen);
         }
@@ -180,8 +192,32 @@ impl Model {
         self.live.insert(to.to_owned(), seen);
     }
 
+    /// The same where the file is only listed: whatever it is by then goes with
+    /// the name, edited meanwhile or not.
+    pub(super) fn renamed_unheld(&mut self, from: &str, to: &str, seen: Content) {
+        self.left_alone(from);
+        let now = self.live.remove(from).expect("a file of the account");
+        self.ended.insert(from.to_owned());
+        self.live.insert(to.to_owned(), now);
+        self.late.insert(to.to_owned());
+        if now == seen {
+            self.followed.insert(from.to_owned(), (to.to_owned(), now));
+        } else {
+            self.late.insert(from.to_owned());
+        }
+    }
+
+    /// Something else is done at a name a file was renamed from: nobody edits
+    /// it before everybody met.
+    fn left_alone(&mut self, path: &str) {
+        if self.followed.remove(path).is_some() {
+            self.late.insert(path.to_owned());
+        }
+    }
+
     /// `path` goes in the trash, deleted by somebody who saw `seen`.
     pub(super) fn trash(&mut self, path: &str, seen: Content) {
+        self.left_alone(path);
         if self.live.get(path) == Some(&seen) {
             self.live.remove(path);
             self.trashed.insert(path.to_owned(), (seen, self.today));
@@ -198,6 +234,7 @@ impl Model {
     /// name, and where the other one is. Both must be there.
     pub(super) fn settled(&mut self, listed: &BTreeMap<String, Content>) {
         self.late.clear();
+        self.followed.clear();
         for (path, contents) in std::mem::take(&mut self.apart) {
             if contents.is_empty() {
                 self.ended.insert(path);

@@ -210,14 +210,12 @@ impl Fleet {
         }
     }
 
-    /// A new machine of the account: its key, and nothing else.
-    pub(super) fn restored(&self) -> Machine {
-        member(
-            self.dir.path(),
-            self.coordinator,
-            &ours("restored", 4),
-            self.seed,
-        )
+    /// The `nth` new machine of the account: its key, and nothing else.
+    pub(super) fn restored(&self, nth: u8) -> Machine {
+        let who = ours("restored", 20 + nth);
+        let dir = self.dir.path().join(format!("restored {nth}"));
+        std::fs::create_dir_all(&dir).expect("directory");
+        member(&dir, self.coordinator, &who, self.seed)
     }
 
     pub(super) fn look(&self, at: usize, deep: bool) {

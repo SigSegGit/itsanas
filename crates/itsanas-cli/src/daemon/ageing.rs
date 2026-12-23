@@ -60,6 +60,8 @@ struct Year {
     turns_on: u64,
     here: bool,
     done: u64,
+    /// How many machines were restored from nothing.
+    restored: u8,
 }
 
 impl Year {
@@ -72,6 +74,7 @@ impl Year {
             turns_on: 3,
             here: true,
             done: 0,
+            restored: 0,
         };
         for (at, edits) in life.before.into_iter().enumerate() {
             acts::edits(&year.fleet.machines[at], &mut year.model, edits);
@@ -169,6 +172,7 @@ impl Year {
             check::machine(machine, &self.model, when);
         }
         check::held_somewhere(&self.fleet.machines, &self.model, when);
+        self.start_again_from_nothing(when);
     }
 
     fn live(&mut self) {
@@ -181,7 +185,6 @@ impl Year {
         self.compare("the last day");
         self.forget_the_traces();
         self.compare("once the traces are gone");
-        self.start_again_from_nothing();
     }
 
     /// More than a year later the traces of every delete go, on every machine,
@@ -198,21 +201,20 @@ impl Year {
     }
 
     /// A machine restored from the words alone lists what the others do, then
-    /// holds it.
-    fn start_again_from_nothing(&mut self) {
-        let new = self.fleet.restored();
-        // A session brings 256 segments of a log at most.
-        let longest = self.fleet.segments().into_iter().max().unwrap_or(0);
-        for _ in 0..=longest / 256 {
-            self.fleet.hear_from(&new, 0);
-        }
-        // From the logs alone, before any content.
-        check::listing(&new, &self.model, "with nothing downloaded");
+    /// holds it: whenever it is, the account goes on afterwards.
+    fn start_again_from_nothing(&mut self, when: &str) {
+        self.restored += 1;
+        let new = self.fleet.restored(self.restored);
+        // From the logs alone, whole after one session, before any content.
+        self.fleet.hear_from(&new, 0);
+        let listed = format!("{when}, with nothing downloaded");
+        check::listing(&new, &self.model, &listed);
         for at in [0, 1, 2, fleet::HOST] {
             self.fleet.meet_with(&new, at);
         }
         let new = new.looked();
-        check::machine(&new, &self.model, "restored from nothing");
+        let restored = format!("{when}, restored from nothing");
+        check::machine(&new, &self.model, &restored);
         let shown = |machine: &Machine| machine.listed().into_keys().collect::<BTreeSet<_>>();
         assert_eq!(shown(&new), shown(&self.fleet.machines[0]));
     }
@@ -246,7 +248,8 @@ fn from_environment(name: &str) -> Option<u64> {
 }
 
 /// Weeks of an account whose logs are already past 256 segments, compared on
-/// every machine. Sabotage: read a log only up to its 256th segment again.
+/// every machine and on one restored in the middle, then at the end. Sabotage:
+/// read a log only up to its 256th segment again.
 #[test]
 fn red_team_an_account_that_aged_lists_and_holds_the_same_files_on_every_machine() {
     lived(
@@ -255,7 +258,7 @@ fn red_team_an_account_that_aged_lists_and_holds_the_same_files_on_every_machine
             days: 9,
             rests: 1,
             acts: 6,
-            compared_every: 9,
+            compared_every: 5,
             // A limit holds on the last day.
             season: 3,
             segments: [265, 10, 45],

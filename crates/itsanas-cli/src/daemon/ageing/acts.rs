@@ -180,9 +180,9 @@ fn rename(machine: &Machine, model: &mut Model, dice: &mut Dice, seen: &mut Seen
         return;
     };
     let held = machine.node().store.stat(&path).expect("stat").is_some();
-    // An old version only listed here may be on no machine any more: once
-    // collected where it was edited, its new name has no content to bring.
-    if !held && model.live.get(&path) != Some(&content) {
+    // Deleted for good elsewhere, a file only listed here may be on no machine
+    // any more; and of two edits apart, one goes with the name.
+    if !held && (!model.live.contains_key(&path) || model.apart.contains_key(&path)) {
         return;
     }
     let to = model.new_name();
@@ -198,7 +198,11 @@ fn rename(machine: &Machine, model: &mut Model, dice: &mut Dice, seen: &mut Seen
         crate::phone::rename(machine.node(), &path, &to)
             .unwrap_or_else(|failure| panic!("rename: {}", failure.message()));
     }
-    model.renamed(&path, &to, content);
+    if held {
+        model.renamed(&path, &to, content);
+    } else {
+        model.renamed_unheld(&path, &to, content);
+    }
 }
 
 fn copy(machine: &Machine, model: &mut Model, dice: &mut Dice, seen: &mut Seen) {
