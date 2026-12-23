@@ -816,7 +816,9 @@ pub extern "system" fn Java_fr_ngas_itsanas_Native_news(
 ) -> jstring {
     let home = text(&mut env, &home, "the node's home");
     let running = text(&mut env, &running, "the version running");
-    answer(&mut env, move || update::news(Path::new(&home?), &running?, read != 0))
+    answer(&mut env, move || {
+        update::news(Path::new(&home?), &running?, read != 0)
+    })
 }
 
 /// The battery's state from the last tick, so a reading wavering at an edge
