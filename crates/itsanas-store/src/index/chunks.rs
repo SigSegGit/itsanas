@@ -56,6 +56,16 @@ impl Index {
         Ok(out)
     }
 
+    /// How many [`Self::referenced_chunks`] there are, counted from the table.
+    pub(super) fn referenced_read(&self) -> Result<usize> {
+        let txn = self.db.begin_read()?;
+        let mut count = 0;
+        for row in txn.open_table(CHUNK_REFS)?.iter()? {
+            count += usize::from(row?.1.value() > 0);
+        }
+        Ok(count)
+    }
+
     /// A summary of the chunks this device holds, for reconciling with a peer.
     ///
     /// One sequential scan of the reference table, which is keyed by chunk id
@@ -69,18 +79,9 @@ impl Index {
         Ok(txn.open_table(CHUNK_REFS)?.len()?)
     }
 
-    /// The summary of what this node can actually serve of its own account:
-    /// the live chunks less the ones known to be missing from disk.
-    ///
-    /// What a peer of the same account is answered with. Since §8 4c an
-    /// agreeing summary re-stamps holder records without a `HaveChunks`, so a
-    /// summary that kept counting a chunk the disk lost would keep this node
-    /// counted as its copy. [`Self::chunk_summary`] stays the set this node
-    /// *wants* held, which is what it compares against others.
-    ///
-    /// A merge of two sorted tables, so the cost is the live set's plus the
-    /// losses', with no lookup per chunk.
-    pub fn held_summary(&self) -> Result<Vec<crate::summary::Digest>> {
+    /// [`Self::held_summary`] read from the tables: a merge of two sorted ones,
+    /// so the cost is the live set's plus the losses', with no lookup per chunk.
+    pub(super) fn held_summary_read(&self) -> Result<Vec<crate::summary::Digest>> {
         let txn = self.db.begin_read()?;
         let refs = txn.open_table(CHUNK_REFS)?;
         let losses = txn.open_table(LOSSES)?;
@@ -126,7 +127,7 @@ impl Index {
         // Read before the transaction: a write committed after this is either
         // in what is read (and the next call reads again for nothing) or
         // counted after it, never cached under a count it is not in.
-        let changed = self.refs_changed.load(Ordering::Acquire);
+        let changed = self.kept.refs.load(Ordering::Acquire);
         if let Ok(cached) = self.summary.lock()
             && let Some((at, digests)) = cached.as_ref()
             && *at == changed
@@ -323,7 +324,9 @@ impl Index {
         Self::purge_chunk_in(&txn, chunk)?;
         txn.commit()?;
         // Let go: out of the summary.
-        self.refs_changed.fetch_add(1, Ordering::Release);
+        self.kept.refs.fetch_add(1, Ordering::Release);
+        // Its records stay: those holders are asked about it.
+        self.kept.away.fetch_add(1, Ordering::Release);
         Ok(())
     }
 
@@ -370,7 +373,9 @@ impl Index {
         Self::purge_chunk_in(&txn, chunk)?;
         txn.commit()?;
         // Collected: out of the summary.
-        self.refs_changed.fetch_add(1, Ordering::Release);
+        self.kept.refs.fetch_add(1, Ordering::Release);
+        // And its records with it.
+        self.kept.ledger.fetch_add(1, Ordering::Release);
         Ok(())
     }
 

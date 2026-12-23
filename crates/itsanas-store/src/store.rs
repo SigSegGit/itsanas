@@ -354,7 +354,7 @@ impl Store {
     pub fn stats(&self) -> Result<StoreStats> {
         Ok(StoreStats {
             files: self.index.file_count()?,
-            live_chunks: self.index.referenced_chunks()?.len(),
+            live_chunks: self.index.referenced_count()?,
             pending_collection: self.index.unreferenced_chunks()?.len(),
             holder_records: self.index.holder_records()?,
             bytes_on_disk: self.blobs.total_bytes()?,

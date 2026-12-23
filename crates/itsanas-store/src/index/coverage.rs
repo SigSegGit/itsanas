@@ -85,26 +85,8 @@ impl Index {
         Ok(evidence)
     }
 
-    /// Live chunks held by fewer than `target` devices, worst first.
-    ///
-    /// **`target` counts this device.** A target of three asks for two remote
-    /// holders, because the copy on this disk is the third. This is the one
-    /// place the two are added up, and it is here rather than at every call
-    /// site so that no caller has to remember to do it.
-    ///
-    /// Ordered by how close each chunk is to being lost rather than by chunk
-    /// id, so a repair pass that is interrupted — a laptop closing, a Pi
-    /// rebooting — has spent its time on the chunks with the least margin.
-    /// How many complete copies of this node's data exist on other machines.
-    ///
-    /// The minimum holder count over every live chunk, not counting this
-    /// machine. See [`Coverage`] for why a minimum rather than an average, and
-    /// why this machine does not count.
-    ///
-    /// # Errors
-    ///
-    /// If the index cannot be read.
-    pub fn coverage(&self, now: u64) -> Result<Coverage> {
+    /// [`Index::coverage`] read from the tables, every record.
+    pub(super) fn coverage_read(&self, now: u64) -> Result<Coverage> {
         let txn = self.db.begin_read()?;
         let refs = txn.open_table(CHUNK_REFS)?;
         let holders_table = txn.open_table(HOLDERS)?;
@@ -202,8 +184,31 @@ impl Index {
         })
     }
 
+    /// Live chunks held by fewer than `target` devices, worst first.
+    ///
+    /// **`target` counts this device.** A target of three asks for two remote
+    /// holders, because the copy on this disk is the third. This is the one
+    /// place the two are added up, and it is here rather than at every call
+    /// site so that no caller has to remember to do it.
+    ///
+    /// Ordered by how close each chunk is to being lost rather than by chunk
+    /// id, so a repair pass that is interrupted — a laptop closing, a Pi
+    /// rebooting — has spent its time on the chunks with the least margin.
     /// Ordering by id would make the work random with respect to risk.
+    ///
+    /// Reads every record: what is asked again and again asks
+    /// [`Index::most_at_risk`].
     pub fn under_replicated(&self, target: usize, now: u64) -> Result<Vec<AtRisk>> {
+        Ok(self.risks_read(target, now)?.0)
+    }
+
+    /// [`Index::under_replicated`], with the oldest stamp of a record that
+    /// counted and the newest of one too old to: what the answer holds until.
+    pub(super) fn risks_read(
+        &self,
+        target: usize,
+        now: u64,
+    ) -> Result<(Vec<AtRisk>, u64, Option<u64>)> {
         // The window that decides whether a record stands in for a live copy.
         // Counting every record whatever its age -- which this did until
         // 2026-09-21 -- means a machine that died six months ago still counts
@@ -219,6 +224,7 @@ impl Index {
         let reliability = txn.open_table(RELIABILITY)?;
 
         let mut out = Vec::new();
+        let (mut counted, mut left_out) = (u64::MAX, None);
         for row in refs.iter()? {
             let (key, value) = row?;
             if value.value() == 0 {
@@ -241,8 +247,12 @@ impl Index {
                 // chunk, which is what `Index::holder_evidence` calls `fresh`:
                 // somebody answered about *this* chunk, not merely that the
                 // machine picked up the phone about something else.
-                if confirmed.value() >= live_since {
+                let stamp = confirmed.value();
+                if stamp >= live_since {
                     held_by += 1;
+                    counted = counted.min(stamp);
+                } else {
+                    left_out = left_out.max(Some(stamp));
                 }
             }
             // The copy on this disk. Referenced chunks are the ones this
@@ -260,7 +270,7 @@ impl Index {
         }
 
         out.sort_by_key(|risk| (risk.held_by, risk.chunk));
-        Ok(out)
+        Ok((out, counted, left_out))
     }
 }
 

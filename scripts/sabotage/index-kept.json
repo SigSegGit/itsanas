@@ -1,0 +1,150 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-store",
+    "--lib",
+    "--no-fail-fast",
+    "--",
+    "index::kept::",
+    "red_team_a_summary_kept"
+  ],
+  "defences": {
+    "a new record counts": {
+      "file": "crates/itsanas-store/src/index/ledger.rs",
+      "live": "        if more {\n            self.kept.ledger.fetch_add(1, Ordering::Release);",
+      "dead": "        if more && now == 0 {\n            self.kept.ledger.fetch_add(1, Ordering::Release);"
+    },
+    "a record a peer lacks counts": {
+      "file": "crates/itsanas-store/src/index/ledger.rs",
+      "live": "            // Records a peer said it lacks.\n            self.kept.ledger.fetch_add(1, Ordering::Release);",
+      "dead": "            // Records a peer said it lacks."
+    },
+    "a record a peer lacks has its bucket walked": {
+      "file": "crates/itsanas-store/src/index/ledger.rs",
+      "live": "            self.kept.to_ask(chunks);\n",
+      "dead": ""
+    },
+    "a record disproved counts": {
+      "file": "crates/itsanas-store/src/index/ledger.rs",
+      "live": "        // A record a challenge disproved.\n        self.kept.ledger.fetch_add(1, Ordering::Release);",
+      "dead": "        // A record a challenge disproved."
+    },
+    "a record disproved has its bucket walked": {
+      "file": "crates/itsanas-store/src/index/ledger.rs",
+      "live": "        self.kept.to_ask(std::slice::from_ref(chunk));\n",
+      "dead": ""
+    },
+    "a machine gone has its buckets walked": {
+      "file": "crates/itsanas-store/src/index/ledger.rs",
+      "live": "        self.kept.to_ask(&gone);\n",
+      "dead": ""
+    },
+    "a record of what is not here is asked about": {
+      "file": "crates/itsanas-store/src/index/ledger.rs",
+      "live": "        if away {",
+      "dead": "        if away && now == 0 {"
+    },
+    "a record counted again after a week counts": {
+      "file": "crates/itsanas-store/src/index/ledger.rs",
+      "live": "before.is_none_or(|stamp| stamp < now.saturating_sub(holders::LIVE_FOR))",
+      "dead": "before.is_none()"
+    },
+    "a chunk released is asked about": {
+      "file": "crates/itsanas-store/src/index/chunks.rs",
+      "live": "        // Its records stay: those holders are asked about it.\n        self.kept.away.fetch_add(1, Ordering::Release);",
+      "dead": "        // Its records stay: those holders are asked about it."
+    },
+    "a new file has its buckets walked": {
+      "file": "crates/itsanas-store/src/index/files.rs",
+      "live": "        self.kept.to_ask(&entry.chunks);",
+      "dead": "        let _ = &entry.chunks;"
+    },
+    "a loss noted counts": {
+      "file": "crates/itsanas-store/src/index/losses.rs",
+      "live": "        // One lost.\n        self.kept.losses.fetch_add(1, Ordering::Release);",
+      "dead": "        // One lost."
+    },
+    "losses settled count": {
+      "file": "crates/itsanas-store/src/index/losses.rs",
+      "live": "        // Some lost, or found again.\n        self.kept.losses.fetch_add(1, Ordering::Release);",
+      "dead": "        // Some lost, or found again."
+    },
+    "a loss cleared counts": {
+      "file": "crates/itsanas-store/src/index/losses.rs",
+      "live": "        // One back.\n        self.kept.losses.fetch_add(1, Ordering::Release);",
+      "dead": "        // One back."
+    },
+    "which machines count is part of the coverage": {
+      "file": "crates/itsanas-store/src/index/kept.rs",
+      "live": "            && (*at, stood) == (moved, &standing)",
+      "dead": "            && *at == moved\n            && stood.len() == standing.len()"
+    },
+    "an answer ages with the records it counted": {
+      "file": "crates/itsanas-store/src/index/kept.rs",
+      "live": "            && kept.counted >= live_since\n",
+      "dead": ""
+    },
+    "an answer looks at the records it left out": {
+      "file": "crates/itsanas-store/src/index/kept.rs",
+      "live": "            && kept.left_out.is_none_or(|stamp| stamp < live_since)\n",
+      "dead": ""
+    },
+    "a bucket is in order until something moves in it": {
+      "file": "crates/itsanas-store/src/index/kept.rs",
+      "live": "            last.at == self.bucket_moved(bucket)\n                && ",
+      "dead": "            last.at <= self.bucket_moved(bucket)\n                && "
+    },
+    "a record due again is asked about": {
+      "file": "crates/itsanas-store/src/index/kept.rs",
+      "live": "                && last.oldest >= due",
+      "dead": "                && (last.oldest >= due || due > 0)"
+    },
+    "a full machine's walk says nothing of what it lacks": {
+      "file": "crates/itsanas-store/src/index/kept.rs",
+      "live": "                && (recorded_only || !last.recorded_only)\n",
+      "dead": "                && (recorded_only || last.recorded_only || !last.recorded_only)\n"
+    },
+    "coverage is kept": {
+      "file": "crates/itsanas-store/src/index/kept.rs",
+      "live": "        *lock(&self.kept.coverage) = Some((moved, standing, coverage));",
+      "dead": "        let _ = (moved, standing);"
+    },
+    "a vault's chunk stored counts": {
+      "file": "crates/itsanas-store/src/vault/chunks.rs",
+      "live": "            // One more here, or one wanted again.\n            self.chunks_moved();",
+      "dead": "            // One more here, or one wanted again."
+    },
+    "a vault's chunk removed counts": {
+      "file": "crates/itsanas-store/src/vault/chunks.rs",
+      "live": "        // One fewer here.\n        self.chunks_moved();",
+      "dead": "        // One fewer here."
+    },
+    "a mark counts": {
+      "file": "crates/itsanas-store/src/vault/eviction.rs",
+      "live": "        // Marked: answered missing from now on.\n        self.chunks_moved();",
+      "dead": "        // Marked: answered missing from now on."
+    },
+    "a row the disk check drops counts": {
+      "file": "crates/itsanas-store/src/vault/disk_check.rs",
+      "live": "            self.chunks_moved();",
+      "dead": "            let _ = check;"
+    },
+    "a mark that lapses ends the summary": {
+      "file": "crates/itsanas-store/src/vault/chunks.rs",
+      "live": "            && (summary.from..summary.until).contains(&now)",
+      "dead": "            && summary.from <= now"
+    },
+    "a clock set back ends the summary": {
+      "file": "crates/itsanas-store/src/vault/chunks.rs",
+      "live": "            && (summary.from..summary.until).contains(&now)",
+      "dead": "            && now < summary.until"
+    },
+    "a vault's summary is kept": {
+      "file": "crates/itsanas-store/src/vault/chunks.rs",
+      "live": "            && summary.at == at\n",
+      "dead": "            && summary.at > at\n"
+    }
+  }
+}

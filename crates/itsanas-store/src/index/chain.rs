@@ -192,6 +192,15 @@ impl Index {
         crate::vault::segments_page(table.iter()?, after, limit, max_bytes)
     }
 
+    /// The first segment of the chain.
+    pub fn first_segment(&self) -> Result<Option<SegmentEnvelope>> {
+        let txn = self.db.begin_read()?;
+        txn.open_table(SEGMENTS)?
+            .first()?
+            .map(|(_, bytes)| SegmentEnvelope::decode(bytes.value()))
+            .transpose()
+    }
+
     /// The whole chain, oldest first.
     pub fn segments(&self) -> Result<Vec<SegmentEnvelope>> {
         let mut out = Vec::new();

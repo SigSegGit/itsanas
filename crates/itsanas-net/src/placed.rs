@@ -61,7 +61,7 @@ pub(crate) fn push(
         // million of this account's chunks would otherwise be asked about
         // all of them on every session (red team, MEDIUM 7).
         let page = holdings_from_random(store, &peer, MAX_HAVE_BATCH)?;
-        report.holders_recorded += refresh_released_page(store, client, &peer, page)?;
+        report.holders_recorded += refresh_released_page(store, client, &peer, page)?.1;
         if full.share_spent && wanting > 0 {
             release(store, client, report, placement, wanting)?;
         }
