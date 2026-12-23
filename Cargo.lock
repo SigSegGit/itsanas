@@ -765,6 +765,7 @@ dependencies = [
  "itsanas-release",
  "itsanas-store",
  "itsanas-sync",
+ "itsanas-testkit",
  "itsanas-touchid",
  "postcard",
  "rpassword",
