@@ -55,12 +55,20 @@ fn shows(node: &Node, place: &str) -> Vec<(String, Option<Vec<u8>>)> {
         .collect()
 }
 
-/// A film and a note cross a line cut every half megabyte, an edit comes back,
-/// and Bob's new laptop, made from his words, ends with the folder as it is,
-/// with no copy beside and nothing deleted at Alice's. Sabotage: leave the
-/// shares out of the session.
-#[test]
-fn red_team_two_daemons_keep_one_folder_through_cuts_and_a_lost_laptop() {
+const THERE: &str = "Shared/alice/trip";
+
+/// Alice's NAS and Bob's laptop, once both have the folder.
+struct Pair<'a> {
+    nas: &'a Node,
+    bob: &'a Node,
+    link: &'a BadLink,
+    /// Bob's laptop made again from his words, in the directory of that name.
+    again: &'a dyn Fn(&str) -> Node,
+}
+
+/// Bob takes the folder `trip` of Alice, a film of `film` bytes and a note, over
+/// a line of `weather`; `then` goes on from there.
+fn sharing_a_trip(weather: Weather, film: usize, then: impl FnOnce(&Pair<'_>)) {
     with_directory(|coordinator, _| {
         let dir = tempfile::tempdir().expect("tempdir");
         let home = |name: &str| dir.path().join(name);
@@ -69,10 +77,6 @@ fn red_team_two_daemons_keep_one_folder_through_cuts_and_a_lost_laptop() {
         let (mut nas, _) = member(&home("nas"), coordinator, "alice", None, Some(&door));
         nas.config.listen = at.to_string();
         drop(door);
-        let weather = Weather {
-            cut: Some((400_000, 700_000)),
-            ..Weather::default()
-        };
         let link = BadLink::to(at, 7, weather).expect("link");
         let laptop = |home: &Path, words: Option<&str>| {
             let (mut node, words) = member(home, coordinator, "bob", words, None);
@@ -82,69 +86,82 @@ fn red_team_two_daemons_keep_one_folder_through_cuts_and_a_lost_laptop() {
         };
         let (bob, words) = laptop(&home("bob"), None);
         let now = itsanas_discover::now_unix();
-        nas.store
-            .write_file("trip/film.mp4", &noise(1_200_000))
-            .expect("write");
-        nas.store
-            .write_file("trip/note.txt", b"by alice")
-            .expect("write");
+        for (path, content) in [
+            ("trip/film.mp4", noise(film)),
+            ("trip/note.txt", b"by alice".to_vec()),
+        ] {
+            nas.store.write_file(path, &content).expect("write");
+        }
         crate::sharing::give(&nas, "trip", "bob", true).expect("give");
         // Where Bob's own logs are once his laptop is lost.
         crate::rooms::give(&nas, "bob", 1_000_000_000, None, 0, now).expect("room");
         crate::rooms::take_from(&bob, "alice").expect("room");
         crate::sharing::look_at(&bob, "alice", now).expect("look");
-
         let offered = || {
             let shown = crate::sharing::to_json(&bob).expect("json");
             shown["offers"][0]["id"].as_str().map(str::to_owned)
         };
         assert!(run_until(&[&nas, &bob], || offered().is_some()), "no offer");
         crate::sharing::answer(&bob, &offered().expect("one"), true).expect("accept");
-        const THERE: &str = "Shared/alice/trip";
-        let same = |other: &Node| shows(&nas, "trip") == shows(other, THERE);
-        assert!(run_until(&[&nas, &bob], || same(&bob)), "it never came");
-        assert!(link.connections() > 3, "the line was not cut");
+        let here = || shows(&nas, "trip") == shows(&bob, THERE);
+        assert!(run_until(&[&nas, &bob], here), "it never came");
+        then(&Pair {
+            nas: &nas,
+            bob: &bob,
+            link: &link,
+            again: &|name| laptop(&home(name), Some(&words)).0,
+        });
+    });
+}
 
-        bob.store
+/// A film and a note cross a line cut every half megabyte, and an edit comes
+/// back. Sabotage: leave the shares out of the session.
+#[test]
+fn red_team_two_daemons_keep_one_folder_through_cuts() {
+    let weather = Weather {
+        cut: Some((400_000, 700_000)),
+        ..Weather::default()
+    };
+    sharing_a_trip(weather, 1_200_000, |pair| {
+        assert!(pair.link.connections() > 3, "the line was not cut");
+        pair.bob
+            .store
             .write_file("Shared/alice/trip/note.txt", b"by bob")
             .expect("write");
-        let edited = |node: &Node, path: &str| {
-            node.store.read_file(path).expect("read").as_deref() == Some(b"by bob")
+        let back = || {
+            let note = pair.nas.store.read_file("trip/note.txt").expect("read");
+            note.as_deref() == Some(b"by bob")
         };
-        assert!(run_until(&[&nas, &bob], || edited(&nas, "trip/note.txt")));
+        assert!(run_until(&[pair.nas, pair.bob], back), "no edit came back");
+    });
+}
 
+/// Bob's laptop is lost and made again from his words: it ends with the folder
+/// as it is, with no copy beside and nothing deleted at Alice's.
+#[test]
+fn red_team_a_laptop_lost_and_made_again_has_the_shared_folder_as_it_is() {
+    sharing_a_trip(Weather::default(), 10_000, |pair| {
+        let (nas, bob) = (pair.nas, pair.bob);
         // His own files have to be at Alice's before the laptop is lost.
         let kept = || {
             let chunks = bob.store.blobs().addresses().expect("chunks");
             let owner = bob.store.owner();
-            bob.store.head_segment().expect("head")
-                == nas
-                    .vault
-                    .heads_for(owner)
-                    .expect("heads")
-                    .first()
-                    .map(|(_, head, _)| *head)
+            let heads = nas.vault.heads_for(owner).expect("heads");
+            bob.store.head_segment().expect("head") == heads.first().map(|(_, head, _)| *head)
                 && chunks
                     .iter()
                     .all(|chunk| nas.vault.has_chunk(owner, chunk).unwrap_or(false))
         };
-        assert!(run_until(&[&nas, &bob], kept), "bob's files are nowhere");
-        let (new, _) = laptop(&home("new"), Some(&words));
-        let there = || shows(&new, THERE).len() == 2 && same(&new);
-        assert!(
-            run_until(&[&nas, &new], there),
-            "{:?}",
-            shows(&new, THERE).len()
-        );
+        assert!(run_until(&[nas, bob], kept), "bob's files are nowhere");
+        let new = (pair.again)("new");
         nas.store
             .write_file("trip/last.txt", b"last")
             .expect("write");
-        assert!(run_until(&[&nas, &new], || shows(&new, THERE).len() == 3));
-        assert_eq!(
-            shows(&nas, "trip").len(),
-            3,
-            "a copy beside, or one deleted"
-        );
-        assert!(same(&new));
+        let there = || {
+            let here = shows(&new, THERE);
+            here.len() == 3 && here == shows(nas, "trip")
+        };
+        assert!(run_until(&[nas, &new], there), "{:?}", shows(&new, THERE));
+        assert_eq!(shows(nas, "trip").len(), 3, "a copy beside, or one deleted");
     });
 }

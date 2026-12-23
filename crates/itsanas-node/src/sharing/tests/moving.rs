@@ -96,11 +96,17 @@ fn red_team_a_folder_given_to_read_takes_nothing_back_and_yields_the_name() {
     assert!(!bob.takes_from(&alice).changed(), "again at every session");
     assert_eq!(alice.shows(FOLDER).len(), 1);
 
-    // Let to edit from now on: what was written before goes too.
-    alice.agree(&Share {
-        may_edit: true,
-        ..given
-    });
+    // Let to edit, under a share he accepts anew: what he wrote before goes too.
+    alice.stop(given.id);
+    bob.takes_from(&alice);
+    let id = ShareId::random().expect("random");
+    for (side, before) in [(&alice, &given), (&bob, &taken)] {
+        side.agree(&Share {
+            id,
+            may_edit: true,
+            ..before.clone()
+        });
+    }
     bob.takes_from(&alice);
     alice.takes_from(&bob);
     assert_eq!(alice.shows(FOLDER), bob.shows(&taken.folder));

@@ -2345,13 +2345,14 @@ Plan: `scripts/sabotage/sort-and-send-once.json`.
 | **`red_team_a_share_with_an_older_machine_waits_and_says_so`** | A machine that does not know the requests is not asked them, and the share says what it waits for. Sabotaged (asked whatever the version): red. |
 | `a_share_is_made_changed_and_refused_by_what_a_person_types` | The commands of `itsanas share`, and what each refuses. |
 
-## `shared_folders` — two daemons of two accounts, a line that is cut (`daemon/`) (1)
+## `shared_folders` — two daemons of two accounts, a line that is cut (`daemon/`) (2)
 
 `src/daemon/shared_folders.rs`, over real sockets. Plan `scripts/sabotage/shared-folders.json`.
 
 | Test | What it proves |
 |---|---|
-| **`red_team_two_daemons_keep_one_folder_through_cuts_and_a_lost_laptop`** | A film and a note cross a line cut every half megabyte, an edit comes back, and a laptop made anew from its words ends with the folder as it is, no copy beside and nothing deleted at the other's. |
+| **`red_team_two_daemons_keep_one_folder_through_cuts`** | A film and a note cross a line cut every half megabyte, and an edit comes back. |
+| **`red_team_a_laptop_lost_and_made_again_has_the_shared_folder_as_it_is`** | Bob's files are kept at Alice's, in the room she gives; a laptop made from his words ends with the folder as it is, no copy beside and nothing deleted at hers. |
 
 ## `usage` — `itsanas space --brief`: the two space lines of the trays, and the Settings field (2)
 
