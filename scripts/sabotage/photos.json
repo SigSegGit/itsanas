@@ -1,0 +1,112 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-store",
+    "-p",
+    "itsanas-cli",
+    "--lib",
+    "--no-fail-fast",
+    "--",
+    "gallery::",
+    "search::",
+    "store::part::",
+    "phone::photos::",
+    "phone::thumbs::",
+    "a_search_lists_the_files",
+    "the_page_finds_files_by_words"
+  ],
+  "defences": {
+    "gallery: the day of the name": {
+      "file": "crates/itsanas-store/src/gallery.rs",
+      "live": "Some(named) if named.div_euclid(DAY) != carried.div_euclid(DAY) => named,",
+      "dead": "Some(_) if false => carried,"
+    },
+    "gallery: the same day keeps its hour": {
+      "file": "crates/itsanas-store/src/gallery.rs",
+      "live": "if named.div_euclid(DAY) != carried.div_euclid(DAY) => named",
+      "dead": "=> named"
+    },
+    "gallery: no 30th of February": {
+      "file": "crates/itsanas-store/src/gallery.rs",
+      "live": "(civil(days) == (year, month, day)).then_some(days)",
+      "dead": "Some(days)"
+    },
+    "gallery: a Pixel counts in UTC": {
+      "file": "crates/itsanas-store/src/gallery.rs",
+      "live": "clock.is_some() && name.starts_with(\"PXL_\")",
+      "dead": "false"
+    },
+    "gallery: the newest first": {
+      "file": "crates/itsanas-store/src/gallery.rs",
+      "live": "    shots.sort_by_key(|shot| Reverse((shot.taken, shot.file.path.as_str())));\n",
+      "dead": "    let _ = Reverse(0);\n"
+    },
+    "search: accents": {
+      "file": "crates/itsanas-store/src/search.rs",
+      "live": "        .filter(|letter| !is_combining_mark(*letter))\n        .flat_map(char::to_lowercase)",
+      "dead": "        .flat_map(char::to_lowercase)\n        .filter(|_| is_combining_mark('\\u{301}'))"
+    },
+    "search: every word": {
+      "file": "crates/itsanas-store/src/search.rs",
+      "live": "words.iter().all(|word| text.contains(word))",
+      "dead": "words.iter().any(|word| text.contains(word))"
+    },
+    "search: names before folders": {
+      "file": "crates/itsanas-store/src/search.rs",
+      "live": "(has_all(path.rsplit('/').next().unwrap_or(path)), file)",
+      "dead": "(path.is_empty(), file)"
+    },
+    "part: begin in the chunk of the offset": {
+      "file": "crates/itsanas-store/src/store/part.rs",
+      "live": "first.saturating_sub(1)",
+      "dead": "first.min(layout.chunks.len())"
+    },
+    "photos: the trash is not shown": {
+      "file": "crates/itsanas-cli/src/phone/account_files.rs",
+      "live": "        .retain(|file| !hidden.contains_key(&file.path));",
+      "dead": "        .retain(|file| !hidden.contains_key(&file.path) || true);"
+    },
+    "photos: the start is read anew": {
+      "file": "crates/itsanas-cli/src/phone/photos.rs",
+      "live": "offset > 0 && last.home",
+      "dead": "last.home"
+    },
+    "photos: a search is bounded": {
+      "file": "crates/itsanas-cli/src/phone/photos.rs",
+      "live": ".take(MOST_FOUND)",
+      "dead": ".take(usize::MAX)"
+    },
+    "thumbs: sealed under its own name": {
+      "file": "crates/itsanas-cli/src/phone/thumbs.rs",
+      "live": "inside.strip_prefix(key.as_bytes()).map(<[u8]>::to_vec)",
+      "dead": "inside.get(key.len()..).map(<[u8]>::to_vec)"
+    },
+    "thumbs: a name is no path": {
+      "file": "crates/itsanas-cli/src/phone/thumbs.rs",
+      "live": "key.len() == KEY_CHARS && key.bytes().all(|byte| byte.is_ascii_hexdigit())",
+      "dead": "key.len() < 1_000"
+    },
+    "thumbs: bounded": {
+      "file": "crates/itsanas-cli/src/phone/thumbs.rs",
+      "live": "let now = if now > most {",
+      "dead": "let now = if false {"
+    },
+    "ls --find reaches the daemon": {
+      "file": "crates/itsanas-cli/src/files.rs",
+      "live": "listing(node, job.name.as_deref().unwrap_or(\"\"))",
+      "dead": "listing(node, \"\")"
+    },
+    "the page: a change keeps the search": {
+      "file": "crates/itsanas-cli/src/desk/answers.rs",
+      "live": "parsed(&crate::freeing::files(\n            node,\n            self.field(\"find\").unwrap_or(\"\"),\n        )?)?",
+      "dead": "parsed(&crate::freeing::files(node, \"\")?)?"
+    },
+    "photos: a search lists the account again when told": {
+      "file": "crates/itsanas-cli/src/phone/photos.rs",
+      "live": "    if again || names",
+      "dead": "    if (again && false) || names"
+    }
+  }
+}

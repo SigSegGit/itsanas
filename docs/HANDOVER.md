@@ -627,7 +627,7 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
     removed in one click, into the account's trash (part B), and a photo sent no longer kept sealed on
     the phone once two machines proved they hold it (part A, first half). 2026-12-17:
     sixteen chunks on the way at once, whole files and the last photos first (part D), the phone's folders
-    offered with their size (part C). 2026-12-18: bursts listed with their gain, removed one at a time (part B), and a computer placing by measure sending whole files first (part D). **Left:** the measure on a real phone (part 0), near-duplicates, the rest of A
+    offered with their size (part C). 2026-12-18: bursts listed with their gain, removed one at a time (part B), and a computer placing by measure sending whole files first (part D). 2026-12-23: the Photos screen (Android) and one search by name (`itsanas_store::search`: `ls --find`, Settings, Android). **Left:** both on the iPhone, a try with a real library of thousands, the measure on a real phone (part 0), near-duplicates, the rest of A
     (nothing sealed ahead of the upload), of C (first run) and of D (regulation on mobile data), and F.
 24. 🟨 **Field fixes of 2026-12-06: open checks.** Real Windows: stop file plus the 5-minute
     repetition, and a disabled task kept disabled by `update`. Android: the node lock is held only to

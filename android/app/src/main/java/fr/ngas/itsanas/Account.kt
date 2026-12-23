@@ -63,6 +63,7 @@ object Account {
         }
         door.withLock {
             Native.close()
+            Native.findOver()
             open = false
         }
         context?.let {
@@ -103,8 +104,8 @@ object Account {
         Answers.level(Native.listAt(folder))
     }
 
-    suspend fun find(asked: String): Found = withContext(Dispatchers.IO) {
-        val answer = Native.find(asked)
+    suspend fun find(asked: String, again: Boolean): Found = withContext(Dispatchers.IO) {
+        val answer = Native.find(asked, again)
         Found(Answers.files(answer), org.json.JSONObject(answer).getInt("found"))
     }
 

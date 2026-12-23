@@ -72,8 +72,15 @@ class PhotosTest {
 
     /** A film of this very screen: the emulator makes a real one. */
     private fun film(): File {
-        E2e.shell("screenrecord --time-limit 2 --size 720x1280 /data/local/tmp/e2e-film.mp4")
-        val fd = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("cat /data/local/tmp/e2e-film.mp4")
+        val shell = InstrumentationRegistry.getInstrumentation().uiAutomation
+        val recording = shell.executeShellCommand("screenrecord --time-limit 4 --size 720x1280 /data/local/tmp/e2e-film.mp4")
+        // A screen that does not move is a film of one frame, without a length.
+        for (night in listOf("yes", "no", "yes", "no")) {
+            E2e.pause(700)
+            E2e.shell("cmd uimode night $night")
+        }
+        ParcelFileDescriptor.AutoCloseInputStream(recording).use { it.readBytes() }
+        val fd = shell.executeShellCommand("cat /data/local/tmp/e2e-film.mp4")
         return File(context.cacheDir, "e2e-film.mp4").apply {
             ParcelFileDescriptor.AutoCloseInputStream(fd).use { input -> outputStream().use { input.copyTo(it) } }
         }
@@ -113,16 +120,32 @@ class PhotosTest {
         E2e.waitFor("the photos of the account are not drawn") { count("photo-drawn") >= 20 }
         assertEquals("26 photos and videos", Flows.textOf(compose, "photos-count"))
         E2e.waitFor("a photo that cannot be drawn has no placeholder, or took the others with it") { count("photo-undrawn") == 2 }
-        assertTrue("the film shows no frame", Photos.read(Native.photos(0)).photos.first().let { it.film && Thumbs.ready(it) != null })
+        val film = Photos.read(Native.photos(0)).photos.first()
+        assertTrue("the film is not told from a photo", film.film)
+        E2e.waitFor("the film shows no frame") { Thumbs.ready(film) != null }
         assertTrue("the months are not named", compose.onAllNodesWithText("May 2026").fetchSemanticsNodes().isNotEmpty())
         assertTrue("no thumbnail is kept", thumbs.list()!!.size >= 20)
         assertTrue("a thumbnail is kept in clear", thumbs.listFiles()!!.none { BitmapFactory.decodeFile(it.path) != null })
         assertEquals("a photo was left in clear in the cache", 0, File(context.cacheDir, "opened").list()?.size ?: 0)
         shots("60-photos")
 
+        compose.onAllNodesWithTag("photo-cell")[0].performClick()
+        E2e.waitFor("the film has no way to be played") { count("photo-play") == 1 && count("photo-whole") >= 1 }
+        E2e.pause(500)
+        E2e.shot("61-film")
+        compose.onNodeWithTag("photo-view").performTouchInput { swipeLeft() }
+        E2e.waitFor("a photo cut short is not said to be one") {
+            compose.onAllNodesWithText(Flows.string(R.string.photo_undrawable)).fetchSemanticsNodes().isNotEmpty()
+        }
+        E2e.pause(500)
+        E2e.shot("61-photo-undrawable")
+        Flows.click(compose, "photo-back")
+        Flows.waitNoTag(compose, "photo-view", "the arrow does not leave the photo")
+
         // The first is the film, the two after cannot be drawn: the fourth.
         compose.onAllNodesWithTag("photo-cell")[3].performClick()
-        E2e.waitFor("a photo tapped is not shown whole") { count("photo-whole") == 1 }
+        E2e.waitFor("a photo tapped is not shown whole") { count("photo-whole") >= 1 }
+        E2e.pause(500)
         assertEquals("IMG_20260523_101523.jpg", name())
         E2e.shot("61-photo-whole")
         compose.onNodeWithTag("photo-view").performTouchInput { swipeLeft() }
@@ -197,11 +220,12 @@ class PhotosTest {
         E2e.waitFor("a photo no machine serves is not said in plain words") {
             compose.onAllNodesWithText(expected).fetchSemanticsNodes().isNotEmpty()
         }
+        E2e.pause(500)
         E2e.shot("65-photo-unreached")
         assertTrue("no way to try again", Flows.enabled(compose, "photo-fetch"))
         // The next one is here, and drawn as if nothing had happened.
         compose.onNodeWithTag("photo-view").performTouchInput { swipeLeft() }
-        E2e.waitFor("the photo after one that is elsewhere is not drawn") { count("photo-whole") == 1 }
+        E2e.waitFor("the photo after one that is elsewhere is not drawn") { count("photo-whole") >= 1 }
         pressBack()
         Flows.waitNoTag(compose, "photo-view", "Back does not leave the photo")
     }

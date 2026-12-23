@@ -39,29 +39,45 @@ pub fn fold(text: &str) -> String {
     folded
 }
 
-/// The files of `files` whose path holds every word of `asked`, in any order.
-/// Those whose own name holds them all come first, then those a folder's name
-/// helped; the newest first in each. Nothing asked finds nothing.
-#[must_use]
-pub fn find<'a>(files: &'a [Known], asked: &str) -> Vec<&'a Known> {
-    let asked = fold(asked);
-    let words: Vec<&str> = asked.split_whitespace().collect();
-    if words.is_empty() {
-        return Vec::new();
+/// Files ready to be searched again and again, at each letter typed: their
+/// names are folded once.
+#[derive(Debug)]
+pub struct Names {
+    files: Vec<Known>,
+    folded: Vec<String>,
+}
+
+impl Names {
+    /// The names of `files`.
+    #[must_use]
+    pub fn of(files: Vec<Known>) -> Self {
+        let folded = files.iter().map(|file| fold(&file.path)).collect();
+        Self { files, folded }
     }
-    let mut found: Vec<(bool, &Known)> = files
-        .iter()
-        .filter_map(|file| {
-            let path = fold(&file.path);
-            let name = path.rsplit('/').next().unwrap_or(&path);
-            words
-                .iter()
-                .all(|word| path.contains(word))
-                .then(|| (words.iter().all(|word| name.contains(word)), file))
-        })
-        .collect();
-    found.sort_by_key(|(named, file)| (Reverse((*named, file.modified_unix)), file.path.as_str()));
-    found.into_iter().map(|(_, file)| file).collect()
+
+    /// The files whose path holds every word of `asked`, in any order. Those
+    /// whose own name holds them all come first, then those a folder's name
+    /// helped; the newest first in each. Nothing asked finds nothing.
+    #[must_use]
+    pub fn find(&self, asked: &str) -> Vec<&Known> {
+        let asked = fold(asked);
+        let words: Vec<&str> = asked.split_whitespace().collect();
+        if words.is_empty() {
+            return Vec::new();
+        }
+        let has_all = |text: &str| words.iter().all(|word| text.contains(word));
+        let mut found: Vec<(bool, &Known)> = self
+            .files
+            .iter()
+            .zip(&self.folded)
+            .filter(|(_, path)| has_all(path))
+            .map(|(file, path)| (has_all(path.rsplit('/').next().unwrap_or(path)), file))
+            .collect();
+        found.sort_by_key(|(named, file)| {
+            (Reverse((*named, file.modified_unix)), file.path.as_str())
+        });
+        found.into_iter().map(|(_, file)| file).collect()
+    }
 }
 
 #[cfg(test)]
@@ -84,7 +100,8 @@ mod tests {
     }
 
     fn found(paths: &[&str], asked: &str) -> Vec<String> {
-        find(&account(paths), asked)
+        Names::of(account(paths))
+            .find(asked)
             .into_iter()
             .map(|file| file.path.clone())
             .collect()
@@ -130,19 +147,5 @@ mod tests {
         );
         assert!(found(&files, "").is_empty() && found(&files, " \t").is_empty());
         assert_eq!(found(&files, "trip paris"), [""; 0]);
-    }
-
-    /// Fifty thousand names while a person types. Not a clock on a loaded
-    /// machine: by hand, `--release -- --ignored --nocapture`.
-    #[test]
-    #[ignore = "a measure, by hand"]
-    fn fifty_thousand_names_are_searched_between_two_letters() {
-        let paths: Vec<String> = (0..50_000)
-            .map(|n| format!("Phone/Camera/Vacances d'été {}/IMG_{n:08}.jpg", n % 90))
-            .collect();
-        let files = account(&paths.iter().map(String::as_str).collect::<Vec<_>>());
-        let start = std::time::Instant::now();
-        let found = find(&files, "ete 49999").len();
-        println!("{found} of 50 000 in {:?}", start.elapsed());
     }
 }

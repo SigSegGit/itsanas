@@ -11,7 +11,7 @@
 
 use itsanas_node::Node;
 use itsanas_store::catalogue::{Known, Presence};
-use itsanas_store::{Release, freed, search};
+use itsanas_store::{Release, freed, search::Names};
 use serde_json::json;
 
 use crate::{failure::Failure, format_size};
@@ -160,10 +160,12 @@ pub fn delete_everywhere(node: &Node, path: &str) -> Result<String, Failure> {
 pub fn files(node: &Node, find: &str) -> Result<String, Failure> {
     let catalogue = itsanas_store::catalogue::catalogue(&node.store, &node.vault)?;
     let freed = freed::list(node.store.root());
+    let names;
     let shown: Vec<&Known> = if find.trim().is_empty() {
         catalogue.files.iter().collect()
     } else {
-        search::find(&catalogue.files, find)
+        names = Names::of(catalogue.files.clone());
+        names.find(find)
     };
     let rows: Vec<_> = shown
         .iter()

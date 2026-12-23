@@ -179,7 +179,14 @@ A restore streams each file to disk instead of reading it into memory, and is
 tested on the whole library onto an empty phone: a backup is proved by its
 restore.
 
-### F. Free the phone, keep the memories ⬜
+### F. Free the phone, keep the memories 🟨
+
+Built (2026-12-23), the gallery alone: the Photos screen of the Android application, every photo
+and film of the account by month (`itsanas_store::gallery`), small pictures made from what is on the
+phone, sealed and bounded (`phone::thumbs`), one that is elsewhere fetched when opened. No preview
+travels between machines: a photo this phone never held is a placeholder until it is opened. Nothing
+of what follows frees a file. Left: a preview made before a photo leaves the phone, the iPhone's
+screen, and the rest of this part.
 
 Last, behind its own red team. A file leaves the phone only when holders
 proved it **at that moment** (not a proof from days ago), when the original has

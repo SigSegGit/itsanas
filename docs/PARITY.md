@@ -59,7 +59,7 @@ the fingerprint); until the app does, `docs/HANDOVER.md` §8 says where it stand
 | Appearance · `/api/theme` | ✅ | ✅ | ✅ | ✅ |
 | Security · `/api/host` · `/api/forgot` · `/api/words` · `/api/passphrase` | ✅ | ✅ | ✅ | ✅ |
 | Devices of this account · `/api/devices` · `/api/withdraw` | ✅ | ✅ | ✅ | ✅ |
-| Files on this machine · `/api/files` | ✅ | ✅ | ✅ | ⬜ a phone frees a file from its Files screen, drawn by the app (Android and iPhone) |
+| Files on this machine, searched by the words of their name (accents, case and order ignored) · `/api/files` | ✅ | ✅ | ✅ | ⬜ a phone has its Files screen, drawn by the app: the same search on Android, none on the iPhone yet |
 | Start at login · `/api/autostart` | ✅ | ✅ | ✅ | ⬜ a phone's system starts the app; it has no service to switch |
 | Trash · `/api/trash` | ✅ | ✅ | ✅ | ⬜ a phone has its trash on its Files screen, drawn by the app |
 | What a delete does, per machine or for the account · `/api/deletion` | ✅ | ✅ | ✅ | ✅ |
@@ -95,6 +95,7 @@ the fingerprint); until the app does, `docs/HANDOVER.md` §8 says where it stand
 | `feature:update_check` | ✅ | ✅ | ✅ | ✅ |
 | `feature:metered` | ⬜ a computer has no mobile-data choice to make | ⬜ a computer has no mobile-data choice to make | ⬜ a computer has no mobile-data choice to make | ✅ |
 | Choose several files and share, free or delete them together: on a computer the file manager's own selection in the synced folder; on a phone a long press in the Files screen, then the bar | ✅ | ✅ | ✅ | ✅ |
+| Photos and videos of the whole account, whatever machine brought them, by month, each opened on the whole screen with the next a swipe away; thumbnails made on the phone, sealed, 256 MiB at most (the iPhone lists its photos as files, without this screen yet) | ⬜ the file manager's own gallery view of the synced folder; none in the app | ⬜ the file manager's own gallery view of the synced folder; none in the app | ⬜ the file manager's own gallery view of the synced folder; none in the app | ✅ |
 | At setup, a folder on another disk for other people's copies, the space offered measured on it | ✅ | ✅ | ✅ | ⬜ a phone has one app-private store |
 | An application to open from the system's list of programs, which starts the tray if it is not running and opens Settings | ⬜ the tray starts at logon; setup writes no Start-menu entry | ✅ | ⬜ the tray's autostart entry is hidden from the menu (`NoDisplay`) | ✅ |
 | Share a file out through the system's share sheet, one person or app at a time (no public link), and take in what another app shares: on a computer the synced folder, with the file manager's own Share and drop; on a phone the app's Share button and the system's share target | ✅ | ✅ | ✅ | ✅ |
@@ -125,7 +126,7 @@ app, or it is not done there.
 | `itsanas check-passphrase` | ✅ | ✅ | ✅ | ✅ |
 | `itsanas instances` | ✅ | ✅ | ✅ | ⬜ a phone keeps one account |
 | `itsanas migrate` | ✅ | ✅ | ✅ | ⬜ a phone has one app-private home |
-| `itsanas ls` | ✅ | ✅ | ✅ | ✅ |
+| `itsanas ls` (`--find WORDS`: the files whose name or folders hold them all) | ✅ | ✅ | ✅ | ✅ |
 | `itsanas put` | ✅ | ✅ | ✅ | ✅ |
 | `itsanas get` | ✅ | ✅ | ✅ | ✅ |
 | `itsanas rm` | ✅ | ✅ | ✅ | ✅ |

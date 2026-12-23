@@ -61,10 +61,12 @@ pub(crate) fn listing(node: &Node, find: &str) -> Result<String> {
         return Ok(out);
     }
 
+    let names;
     let listed: Vec<_> = if find.trim().is_empty() {
         known.files.iter().collect()
     } else {
-        itsanas_store::search::find(&known.files, find)
+        names = itsanas_store::search::Names::of(known.files);
+        names.find(find)
     };
     if listed.is_empty() {
         let _ = writeln!(out, "(no file has these words in its name or its folders)");

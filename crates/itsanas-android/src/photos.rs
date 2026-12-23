@@ -1,11 +1,11 @@
 //! The Photos screen and the search: the account's photos, the content of one
 //! that is on the phone, and the small pictures kept of them.
 
-use itsanas_cli::phone::{bring_here, find, photos, read_part, thumbs};
+use itsanas_cli::phone::{bring_here, find, find_over, photos, read_part, thumbs};
 use itsanas_cli::shell::Failure;
 use jni::JNIEnv;
 use jni::objects::{JByteArray, JClass, JString};
-use jni::sys::{jbyteArray, jint, jlong, jstring};
+use jni::sys::{jboolean, jbyteArray, jint, jlong, jstring};
 
 use crate::{answer, caught, text, throw, with_node};
 
@@ -40,12 +40,19 @@ pub extern "system" fn Java_fr_ngas_itsanas_Native_find(
     mut env: JNIEnv,
     _class: JClass,
     asked: JString,
+    again: jboolean,
 ) -> jstring {
     let asked = text(&mut env, &asked, "the words");
     answer(&mut env, move || {
         let asked = asked?;
-        with_node(|node| find(node, &asked))
+        with_node(|node| find(node, &asked, again != 0))
     })
+}
+
+/// The search is over ([`find_over`]).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_ngas_itsanas_Native_findOver(_env: JNIEnv, _class: JClass) {
+    find_over();
 }
 
 /// Have a file on this phone, fetched when it is not ([`bring_here`]).

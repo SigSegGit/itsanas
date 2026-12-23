@@ -107,8 +107,14 @@ object Native {
      */
     external fun photos(utcOffset: Long): String
 
-    /** The files whose name or folders hold every word of [asked]: `{"files":[...],"found":n}`. */
-    external fun find(asked: String): String
+    /**
+     * The files whose name or folders hold every word of [asked]: `{"files":[...],"found":n}`.
+     * The account is listed when [again] says so: at each letter it would be waited for.
+     */
+    external fun find(asked: String, again: Boolean): String
+
+    /** The search is over: what it kept in memory goes. */
+    external fun findOver()
 
     /** Have a file on this phone, fetched from another machine when it is not. */
     external fun bringHere(path: String): String

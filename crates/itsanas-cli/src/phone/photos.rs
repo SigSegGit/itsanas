@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use itsanas_node::Node;
 use itsanas_store::catalogue::{Known, Presence};
-use itsanas_store::{Layout, gallery, search};
+use itsanas_store::{Layout, gallery, search::Names};
 
 use super::account_files::shown;
 use super::thumbs;
@@ -57,17 +57,35 @@ pub fn photos(node: &Node, utc_offset: i64) -> Answer {
     .to_string())
 }
 
+/// The account's names as the search under way reads them: listing fifty
+/// thousand files at each letter is waited for, searching them is not.
+static NAMES: Mutex<Option<(PathBuf, Names)>> = Mutex::new(None);
+
 /// The files whose name or folders hold every word of `asked`
-/// ([`search::find`]), as a folder's files are listed.
-pub fn find(node: &Node, asked: &str) -> Answer {
-    let (files, _) = shown(node)?;
-    let found = search::find(&files, asked);
+/// ([`Names::find`]), as a folder's files are listed.
+///
+/// The account is listed when `again` says so, which is when a search begins
+/// and after anything changed, and once at least.
+pub fn find(node: &Node, asked: &str, again: bool) -> Answer {
+    let mut names = NAMES.lock().unwrap_or_else(PoisonError::into_inner);
+    if again || names.as_ref().is_none_or(|(home, _)| *home != node.home) {
+        *names = Some((node.home.clone(), Names::of(shown(node)?.0)));
+    }
+    let found = names
+        .as_ref()
+        .map(|(_, names)| names.find(asked))
+        .unwrap_or_default();
     let rows: Vec<_> = found
         .iter()
         .take(MOST_FOUND)
         .map(|file| row(file))
         .collect();
     Ok(serde_json::json!({ "files": rows, "found": found.len() }).to_string())
+}
+
+/// The search is over, or the account closed: its names leave the memory.
+pub fn find_over() {
+    *NAMES.lock().unwrap_or_else(PoisonError::into_inner) = None;
 }
 
 /// A file as every list of a phone has it.
@@ -181,7 +199,7 @@ mod tests {
         assert!(read_part(&node, "b.jpg", 0, 5).is_err());
     }
 
-    /// Sabotage: answer every file found, however many.
+    /// Sabotage: answer every file found, however many; or never list again.
     #[test]
     fn a_search_says_how_many_it_found_past_what_it_lists() {
         let (_dir, node) = account();
@@ -191,37 +209,15 @@ mod tests {
                 .expect("write");
         }
         node.store.write_file("hiver.txt", b"x").expect("write");
-        let found = json(find(&node, "ete txt"));
+        let found = json(find(&node, "ete txt", true));
         assert_eq!(found["found"], MOST_FOUND + 1);
         assert_eq!(found["files"].as_array().expect("rows").len(), MOST_FOUND);
         assert_eq!(found["files"][0]["here"], true);
-        assert_eq!(json(find(&node, " "))["found"], 0);
-    }
-
-    /// A whole library, as a phone asks for it. By hand:
-    /// `--release -- --ignored --nocapture`.
-    #[test]
-    #[ignore = "a measure, by hand"]
-    fn twenty_thousand_photos_listed_and_fifty_thousand_names_searched() {
-        let (_dir, node) = account();
-        for n in 0..50_000 {
-            let folder = if n < 20_000 {
-                "Camera"
-            } else {
-                "Papiers d'été"
-            };
-            let ending = if n < 20_000 { "jpg" } else { "pdf" };
-            let path = format!("Phone/{folder}/IMG_{n:08}.{ending}");
-            node.store.write_file(&path, b"x").expect("write");
-        }
-        node.store.flush_segment().expect("flush");
-        for _ in 0..2 {
-            let start = std::time::Instant::now();
-            let listed = photos(&node, 0).expect("photos");
-            println!("photos: {} bytes in {:?}", listed.len(), start.elapsed());
-            let start = std::time::Instant::now();
-            find(&node, "ete 49").expect("find");
-            println!("find: {:?}", start.elapsed());
-        }
+        assert_eq!(json(find(&node, " ", false))["found"], 0);
+        node.store.write_file("été.md", b"x").expect("write");
+        assert_eq!(json(find(&node, "ETE md", true))["found"], 1);
+        find_over();
+        node.store.write_file("printemps.md", b"x").expect("write");
+        assert_eq!(json(find(&node, "printemps", false))["found"], 1);
     }
 }

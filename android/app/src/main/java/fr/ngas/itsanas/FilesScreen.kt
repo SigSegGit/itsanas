@@ -99,7 +99,7 @@ internal fun Files(
 
     suspend fun refresh(folder: String = level.at) {
         level = Account.level(folder)
-        if (asked.isNotBlank()) found = Account.find(asked)
+        if (asked.isNotBlank()) found = Account.find(asked, again = true)
         val listed = if (asked.isNotBlank()) found?.files.orEmpty() else level.files
         chosen = chosen.filter { path -> listed.any { it.path == path } }.toSet()
         status = Account.status()
@@ -149,10 +149,12 @@ internal fun Files(
         chosen = emptySet()
         if (asked.isBlank()) {
             found = null
+            withContext(Dispatchers.IO) { Native.findOver() }
         } else {
             delay(TYPING_MS)
             try {
-                found = Account.find(asked)
+                // The account is listed at the first letter, and read again from memory after it.
+                found = Account.find(asked, again = found == null)
             } catch (left: CancellationException) {
                 throw left
             } catch (error: Exception) {
