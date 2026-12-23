@@ -27,8 +27,8 @@
     },
     "a write that waited too long is no farewell": {
       "file": "crates/itsanas-tls/src/session.rs",
-      "live": "matches!(error.kind(), BrokenPipe | ConnectionAborted | ConnectionReset)",
-      "dead": "matches!(error.kind(), BrokenPipe | ConnectionAborted | ConnectionReset | std::io::ErrorKind::WouldBlock)"
+      "live": "BrokenPipe | ConnectionAborted | ConnectionReset",
+      "dead": "BrokenPipe | ConnectionAborted | ConnectionReset | std::io::ErrorKind::WouldBlock"
     }
   }
 }
