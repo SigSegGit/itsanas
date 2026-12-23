@@ -96,8 +96,8 @@
     },
     "rooms: a giver added is looked for at once": {
       "file": "crates/itsanas-cli/src/daemon/pledge.rs",
-      "live": "if from != Some(&rooms.from) {",
-      "dead": "if from.is_some_and(Vec::is_empty) && rooms.from.len() > 99 {"
+      "live": "(from != Some(&rooms.from))",
+      "dead": "(from.is_some_and(Vec::is_empty) && rooms.from.len() > 99)"
     },
     "rooms: no private network dialled": {
       "file": "crates/itsanas-cli/src/rooms.rs",

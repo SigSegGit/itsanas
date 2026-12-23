@@ -58,8 +58,8 @@
     },
     "pace: a phone's new files go out in a round soon": {
       "file": "crates/itsanas-cli/src/daemon.rs",
-      "live": "    if local(node).written.swap(false, Ordering::SeqCst) {",
-      "dead": "    if false && local(node).written.swap(false, Ordering::SeqCst) {"
+      "live": "    if local(node).written.swap(false, Ordering::SeqCst) | took {",
+      "dead": "    if false && local(node).written.swap(false, Ordering::SeqCst) | took {"
     }
   }
 }
