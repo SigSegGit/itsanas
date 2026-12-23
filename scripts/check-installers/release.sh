@@ -243,9 +243,13 @@ STUB
     printf 'linux binary\n' > "$signbed/draft/itsanas-x86_64-unknown-linux-gnu"
     "$tool" manifest --version 0.2.0 --dir "$signbed/draft" >/dev/null
     sign_ok=1
+    # Without the terminal of whoever runs this check: the question is read
+    # from /dev/tty, and would wait for them for ever.
+    alone=
+    command -v setsid >/dev/null 2>&1 && alone='setsid -w'
     sign_run() {  # tag
         SIGNBED="$signbed" PATH="$signbed/stub:$PATH" ITSANAS_RELEASE_KEY="$signbed/key" \
-            sh scripts/sign-release.sh "$1" </dev/null >"$signbed/out" 2>&1
+            $alone sh scripts/sign-release.sh "$1" </dev/null >"$signbed/out" 2>&1
     }
     sign_run v0.2.0
     grep -q 'Sign it and publish it?' "$signbed/out" \
