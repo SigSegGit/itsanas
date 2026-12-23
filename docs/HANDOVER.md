@@ -895,8 +895,8 @@ on 2026-11-27".
   any machine of the account that introduces itself there (`Node::withdrawals`,
   `ClaimBook::withdrawn`,
   `red_team_a_host_of_another_account_learns_a_withdrawal_from_a_sibling`).
-- **No file-level sharing between users.** Not needed for mutual storage;
-  `UserKeys::agree` exists, is tested, and is deliberately unused until it is.
+- **Sharing between accounts is by folder** (0.1.32, `docs/SHARED-FOLDERS.md`): a single file, or
+  somebody without an account, is not covered.
 - **No post-quantum key exchange on the wire.** The TLS sessions use rustls's *ring* provider,
   deprecated in rustls 0.23.48 because *ring* has no hybrid ML-KEM exchange; the provider that
   has it, aws-lc-rs, needs cmake and a C toolchain on every cross target (Pi, Android, iOS).
