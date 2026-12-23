@@ -307,18 +307,19 @@ private fun OnePhoto(
         }
     }
 
-    Zoomed(reset = !looked, onTap = onTap) {
-        val picture = (stand as? Stand.Drawn)?.picture ?: small
-        if (picture != null) {
-            Image(
-                remember(picture) { picture.asImageBitmap() },
-                photo.name,
-                Modifier.fillMaxSize().testTag(if (stand is Stand.Drawn) "photo-whole" else "photo-small"),
-                contentScale = ContentScale.Fit,
-            )
-        }
-    }
+    // One box: the pager puts what a page draws side by side, and the second off the screen.
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Zoomed(reset = !looked, onTap = onTap) {
+            val picture = (stand as? Stand.Drawn)?.picture ?: small
+            if (picture != null) {
+                Image(
+                    remember(picture) { picture.asImageBitmap() },
+                    photo.name,
+                    Modifier.fillMaxSize().testTag(if (stand is Stand.Drawn) "photo-whole" else "photo-small"),
+                    contentScale = ContentScale.Fit,
+                )
+            }
+        }
         Said(photo, stand, onFetch = { tries += 1 })
         if (photo.film && photo.where != Photo.Where.ELSEWHERE) {
             IconButton(
@@ -436,7 +437,7 @@ private fun Details(photo: Photo, onClose: () -> Unit) {
     val locale = LocalConfiguration.current.locales[0]
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text(photo.name) },
+        title = { Text(photo.name, style = MaterialTheme.typography.titleMedium) },
         text = {
             Column(Modifier.testTag("photo-details-body"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(takenOn(photo.taken, locale))

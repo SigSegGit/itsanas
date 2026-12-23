@@ -10,7 +10,9 @@ import android.media.ExifInterface
 import android.os.ParcelFileDescriptor
 import androidx.activity.compose.setContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -88,6 +90,12 @@ class PhotosTest {
 
     private fun count(tag: String) = compose.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().size
 
+    /** Seen, not only there: the pager also holds the photo after this one, off the screen. */
+    private fun onScreen(text: String): Boolean {
+        val nodes = compose.onAllNodesWithText(text)
+        return nodes.fetchSemanticsNodes().indices.any { nodes[it].isDisplayed() }
+    }
+
     private fun name() = Flows.textOf(compose, "photo-name")
 
     /** Light, then dark: [E2e.shotBoth] reads a pixel at the margin, which is a photo here. */
@@ -132,12 +140,14 @@ class PhotosTest {
         compose.onAllNodesWithTag("photo-cell")[0].performClick()
         E2e.waitFor("the film has no way to be played") { count("photo-play") == 1 && count("photo-whole") >= 1 }
         E2e.pause(500)
+        compose.onNodeWithTag("photo-play").assertIsDisplayed()
         E2e.shot("61-film")
         compose.onNodeWithTag("photo-view").performTouchInput { swipeLeft() }
         E2e.waitFor("a photo cut short is not said to be one") {
             compose.onAllNodesWithText(Flows.string(R.string.photo_undrawable)).fetchSemanticsNodes().isNotEmpty()
         }
         E2e.pause(500)
+        assertTrue("a photo that cannot be shown is a black screen", onScreen(Flows.string(R.string.photo_undrawable)))
         E2e.shot("61-photo-undrawable")
         Flows.click(compose, "photo-back")
         Flows.waitNoTag(compose, "photo-view", "the arrow does not leave the photo")
@@ -221,6 +231,7 @@ class PhotosTest {
             compose.onAllNodesWithText(expected).fetchSemanticsNodes().isNotEmpty()
         }
         E2e.pause(500)
+        assertTrue("a photo no machine serves is a black screen", onScreen(expected))
         E2e.shot("65-photo-unreached")
         assertTrue("no way to try again", Flows.enabled(compose, "photo-fetch"))
         // The next one is here, and drawn as if nothing had happened.
@@ -256,6 +267,24 @@ class PhotosTest {
             compose.onAllNodesWithTag("photo-cell").fetchSemanticsNodes().any { node ->
                 node.config.any { it.value.toString().contains("IMG_80001.jpg") }
             }
+        }
+    }
+
+    /** A photo whose sealed copy went stays in the phone's own library: read there, nothing fetched. */
+    @Test
+    fun a_photo_the_account_let_go_of_is_drawn_from_the_phones_own_library() {
+        Flows.createAccount(compose, Flows.freshName())
+        val trip = File(context.cacheDir, "e2e-tree/Camera/trip").apply { deleteRecursively(); mkdirs() }
+        jpeg(5).copyTo(File(trip, "a.jpg"))
+        val tree = android.provider.DocumentsContract.buildTreeDocumentUri("${context.packageName}.e2edocs", "Camera")
+        kotlinx.coroutines.runBlocking {
+            PhoneFolder.choose(context, tree)
+            // Not in the account at all: whatever is drawn comes from the folder.
+            val photo = Photo("Phone/Camera/trip/a.jpg", 1, 0, Photo.Where.LIBRARY, false, "0".repeat(24), "Camera/trip/a.jpg")
+            assertEquals(256, Pictures.square(context, photo, 256).width)
+            assertEquals(1600, Pictures.whole(context, photo, 4096).width)
+            assertEquals(File(trip, "a.jpg").length(), Photos.openable(context, photo).length())
+            assertEquals("a folder this phone does not send was read", null, photo.copy(onPhone = "Other/a.jpg").original(context))
         }
     }
 
