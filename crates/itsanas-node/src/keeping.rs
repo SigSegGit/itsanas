@@ -193,11 +193,14 @@ fn choose_here(store: &Store, vault: &Vault, keeping: &Keeping) -> Result<Chosen
 ///
 /// If the vault or the store cannot be read or written.
 pub fn drain(store: &Store, vault: &Vault, keeping: &Keeping) -> Result<itsanas_sync::SyncReport> {
-    if keeping.is_everything() {
-        return Ok(session::drain_vault(store, vault)?);
-    }
-    let left = choose_here(store, vault, keeping)?.left;
-    Ok(session::drain_vault_without(store, vault, &left)?)
+    let left = if keeping.is_everything() {
+        itsanas_store::freed::list(store.root())
+    } else {
+        choose_here(store, vault, keeping)?.left
+    };
+    let report = session::drain_vault_without(store, vault, &left)?;
+    itsanas_store::follow_edits(store, vault)?;
+    Ok(report)
 }
 
 /// One round against `client`, honouring what this device was told to keep.
@@ -226,6 +229,20 @@ pub fn round(
 ///
 /// If the peer fails, or the store cannot be read or written.
 pub fn round_placed(
+    store: &Store,
+    vault: &Vault,
+    keeping: &Keeping,
+    client: &mut PeerClient,
+    scope: session::Scope,
+    placement: Option<&Placement>,
+) -> Result<(session::RoundReport, KeepingReport)> {
+    let done = push_and_pull(store, vault, keeping, client, scope, placement)?;
+    // On what this round read. What it writes goes out with the next one.
+    itsanas_store::follow_edits(store, vault)?;
+    Ok(done)
+}
+
+fn push_and_pull(
     store: &Store,
     vault: &Vault,
     keeping: &Keeping,

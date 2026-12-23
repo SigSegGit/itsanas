@@ -118,8 +118,8 @@ pub use blob::BlobStore;
 pub use bursts::{Burst, bursts};
 pub use catalogue::{
     Known, Presence, Renamed, Version, absent_count, bring_back_version, catalogue, chunks_for,
-    chunks_for_all, keep_from_here, remove_known, remove_known_many, rename_known, rename_over,
-    versions,
+    chunks_for_all, follow_edits, keep_from_here, remove_known, remove_known_many, rename_known,
+    rename_over, versions,
 };
 pub use chunker::split_stream;
 pub use chunker::{Chunk, ChunkerConfig, Chunks};

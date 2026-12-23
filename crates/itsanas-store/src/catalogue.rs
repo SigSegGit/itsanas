@@ -48,8 +48,10 @@ use crate::store::Store;
 use crate::vault::Vault;
 use crate::version::{CausalOrder, VersionVector};
 
+mod following;
 mod walk;
 
+pub use following::follow_edits;
 pub(crate) use walk::Kept;
 use walk::{Latest, Walk, each_body, walk_vault};
 
@@ -665,6 +667,7 @@ fn move_all(store: &Store, vault: &Vault, moves: &[(String, String)]) -> Result<
             && let Some(entry) = still_a_file(store, old, latest)?
         {
             after_what_lost(store, old, latest)?;
+            store.note_renamed(new, old, entry)?;
             store.place(new, entry, false, seen)?;
             store.remove_unheld(old, &latest.version)?;
         } else {

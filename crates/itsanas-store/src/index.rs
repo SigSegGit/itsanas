@@ -31,6 +31,7 @@ mod ledger;
 mod losses;
 mod peer_notes;
 mod placement;
+mod renamed;
 mod roster;
 mod set_aside;
 mod shares;
@@ -38,6 +39,7 @@ mod upgrade;
 
 pub use placement::{CensusRow, ShortPage, TRIGGER_LIMIT};
 use placement::{DEVICE_NETWORK, DEVICE_PASSED, DEVICE_UPTIME, RELEASED, SHORT_SINCE};
+pub(crate) use renamed::Renamed;
 pub(crate) use set_aside::SetAside;
 
 /// Path → postcard-encoded [`FileEntry`](crate::oplog::FileEntry).
@@ -489,6 +491,7 @@ impl Index {
             let _ = txn.open_table(DEVICE_NETWORK)?;
             let _ = txn.open_table(ROSTER)?;
             let _ = txn.open_table(set_aside::SET_ASIDE)?;
+            let _ = txn.open_table(renamed::RENAMED)?;
         }
         txn.commit()?;
 

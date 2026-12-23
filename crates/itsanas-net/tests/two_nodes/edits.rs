@@ -171,6 +171,57 @@ fn a_rename_does_not_lose_an_edit_it_did_not_see() {
     );
 }
 
+/// The phone then learns of the edit, and its rename follows it: the name it
+/// chose has the file as it is now. The version it renamed may be on no machine
+/// any more, and the name had no content for ever. A file written at the old
+/// name by somebody who saw the rename stays there. Sabotage: follow nothing;
+/// or follow whatever is at the old name.
+#[test]
+fn red_team_a_rename_follows_the_edit_it_did_not_see() {
+    let master = alice();
+    let (laptop, phone) = (node(&master, 1), node(&master, 2));
+    let write = |path: &str, bytes: &[u8]| {
+        laptop.store.write_file(path, bytes).expect("write");
+        laptop.store.flush_segment().expect("flush");
+    };
+    let follow = || itsanas_store::follow_edits(&phone.store, &phone.vault).expect("follow");
+    write("essay.txt", b"first");
+    write("other.txt", b"other");
+    pull_listing(&phone, &laptop);
+    write("essay.txt", b"second");
+    let old = laptop.store.collect_garbage(std::time::Duration::ZERO);
+    assert_eq!(
+        old.expect("gc").blobs_removed,
+        1,
+        "the fixture kept the old version"
+    );
+    for (from, to) in [("essay.txt", "final.txt"), ("other.txt", "kept.txt")] {
+        itsanas_store::rename_known(&phone.store, &phone.vault, from, to).expect("rename");
+    }
+    assert_eq!(follow(), 0, "nothing is known of the edit yet");
+
+    pull_listing(&phone, &laptop);
+    assert_eq!(follow(), 1);
+    phone.store.flush_segment().expect("flush");
+    pull_all(&laptop, &phone);
+    let read = |path: &str| laptop.store.read_file(path).expect("read");
+    assert_eq!(read("final.txt"), Some(b"second".to_vec()));
+    assert_eq!(
+        laptop.store.list().expect("list"),
+        ["final.txt", "kept.txt"]
+    );
+
+    write("other.txt", b"another file");
+    pull_listing(&phone, &laptop);
+    assert_eq!(
+        follow(),
+        0,
+        "a file written since the rename was taken away"
+    );
+    pull_all(&laptop, &phone);
+    assert_eq!(read("other.txt"), Some(b"another file".to_vec()));
+}
+
 /// A rename never replaces a file, never touches the account's own files, and
 /// keeps the file's date: it is the same file. Sabotage: drop the taken check
 /// (b.txt is replaced and its content lost); or write the date of the rename.

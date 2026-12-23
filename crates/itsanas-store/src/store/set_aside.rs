@@ -51,6 +51,24 @@ impl Store {
         self.keep_rows(path, &known)
     }
 
+    /// The files renamed here from the log alone ([`crate::follow_edits`]).
+    pub(crate) fn renamed(&self) -> Result<Vec<(String, crate::index::Renamed)>> {
+        self.index.renamed()
+    }
+
+    /// `known`, listed at `old` and not here, is about to be named `new`.
+    pub(crate) fn note_renamed(&self, new: &str, old: &str, known: &FileEntry) -> Result<()> {
+        self.index
+            .note_renamed(new, &(old.to_owned(), known.clone()))
+    }
+
+    pub(crate) fn forget_renamed(&self, new: &[String]) -> Result<()> {
+        if new.is_empty() {
+            return Ok(());
+        }
+        self.index.forget_renamed(new)
+    }
+
     /// The version what is written next at `path` comes after: the one here
     /// ([`Self::version_at`]) and those set aside from it. Their copies are put
     /// in the log first, unless an edit or a delete of the copy already is.
