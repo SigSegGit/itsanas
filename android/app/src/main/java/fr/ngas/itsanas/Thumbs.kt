@@ -21,6 +21,7 @@ object Thumbs {
     private const val SIDE = 256
 
     /** Three at a time: more would take the processor from the scrolling itself. */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     private val work = Dispatchers.IO.limitedParallelism(3)
 
     /** The ones on the screen and around it, drawn: about a hundred and twenty. */
