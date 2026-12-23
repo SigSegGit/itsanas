@@ -647,12 +647,12 @@ fn red_team_what_is_said_of_a_shared_folder_is_bounded_while_it_is_read() {
     assert!(!reads(&list(vec![shared_row(MAX_PAST + 1)])));
     assert!(!reads(&list(vec![shared_row(0); MAX_SHARED_ROWS + 1])));
     // A count nothing can come after would end the file's history here.
-    let mut last = shared_row(0);
-    assert!(last.is_acceptable());
-    if let Some(file) = &mut last.now {
+    let mut endless = shared_row(0);
+    assert!(endless.is_acceptable());
+    if let Some(file) = &mut endless.now {
         file.version.observe(device(), u64::MAX);
     }
-    assert!(!last.is_acceptable());
+    assert!(!endless.is_acceptable());
     let said = SharedSaid {
         share: [0; 16],
         state: SharedState::Given,

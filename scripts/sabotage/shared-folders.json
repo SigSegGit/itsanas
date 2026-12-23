@@ -32,8 +32,8 @@
     },
     "shared folders: rule: an edit stands before a delete": {
       "file": "crates/itsanas-store/src/sharing/rule.rs",
-      "live": "            (None, _) => Verdict::Take,\n            (Some(_), None) => Verdict::Nothing,",
-      "dead": "            (None, _) => Verdict::Nothing,\n            (Some(_), None) => Verdict::Take,"
+      "live": "            (None, _) => Verdict::Take,\n",
+      "dead": "            (None, _) => Verdict::Nothing,\n            (Some(_), None) => Verdict::Take,\n"
     },
     "shared folders: rule: the longer history is ahead": {
       "file": "crates/itsanas-store/src/sharing/rule.rs",

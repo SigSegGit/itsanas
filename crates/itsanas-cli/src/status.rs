@@ -148,6 +148,12 @@ pub(crate) fn render_status(node: &Node, listening: Option<&str>) -> Result<Stri
     render_status_and_copies(node, listening, None).map(|(text, _)| text)
 }
 
+/// What comes first: a machine of the account unheard for over 30 hours
+/// (`unseen.rs`), then a shared folder that waits for a person.
+fn asks_a_look(node: &Node) -> String {
+    crate::unseen::lines(node, itsanas_discover::now_unix()) + &crate::sharing::status_lines(node)
+}
+
 /// [`render_status`], and the copies its coverage counted, for the snapshot's
 /// first line (`safety.rs`): counted once a round, not twice.
 pub(crate) fn render_status_and_copies(
@@ -155,9 +161,7 @@ pub(crate) fn render_status_and_copies(
     listening: Option<&str>,
     unwritable: Option<&str>,
 ) -> Result<(String, Option<safety::Copies>)> {
-    // A machine of the account unheard for over 30 hours comes first (`unseen.rs`).
-    let mut out = crate::unseen::lines(node, itsanas_discover::now_unix());
-    out.push_str(&crate::sharing::status_lines(node));
+    let mut out = asks_a_look(node);
 
     // A local macro, so the body below reads the way it did when it printed.
     // Defined after `out` because a macro_rules body resolves names where it is

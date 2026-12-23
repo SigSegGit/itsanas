@@ -132,8 +132,7 @@ pub(super) fn api(ctx: &Arc<Context>, request: &Request) -> Response {
     if !http::origin_allowed(request, ctx.port) {
         return Response::refuse(403, "refused: this request came from another site");
     }
-    let method = request.method.as_str();
-    let path = request.path.as_str();
+    let (method, path) = (request.method.as_str(), request.path.as_str());
     // Polls are not actions: a forgotten tab polls too.
     if !matches!((method, path), ("GET", "/api/state" | "/api/copy-to-key")) {
         *lock(&ctx.last_action) = Instant::now();

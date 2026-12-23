@@ -235,7 +235,7 @@ pub(super) fn deletes_done(home: &Path, share: ShareId, done: u64, now: u64) {
 ///
 /// When the home cannot be written.
 pub fn keep_accounts(home: &Path, accounts: &[UserId]) -> crate::Result<bool> {
-    let text: String = accounts.iter().map(|id| format!("{id}\n")).collect();
+    let text = lines_of(accounts.iter().map(UserId::to_string));
     let path = home.join(ACCOUNTS);
     if std::fs::read_to_string(&path).unwrap_or_default() == text {
         return Ok(false);
@@ -267,10 +267,11 @@ pub fn ask(home: &Path, account: UserId, now: u64) -> crate::Result<()> {
     lines.retain(|(known, _)| *known != account);
     lines.push((account, now));
     let keep = lines.len().saturating_sub(MAX_OFFERS_EACH);
-    let text: String = lines[keep..]
-        .iter()
-        .map(|(account, at)| format!("{account} {at}\n"))
-        .collect();
+    let text = lines_of(
+        lines[keep..]
+            .iter()
+            .map(|(account, at)| format!("{account} {at}")),
+    );
     crate::files::replace_quick(&home.join(ASKED), text)
 }
 
@@ -287,6 +288,11 @@ pub fn asked(home: &Path, now: u64) -> Vec<(UserId, u64)> {
         .collect()
 }
 
+/// `lines`, each ended.
+fn lines_of(lines: impl Iterator<Item = String>) -> String {
+    lines.fold(String::new(), |text, line| text + &line + "\n")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -297,7 +303,7 @@ mod tests {
             account: UserId::from_bytes([account; 32]),
             name: "alice".to_owned(),
             folder: "été 2024".to_owned(),
-            may_edit: share % 2 == 0,
+            may_edit: share.is_multiple_of(2),
         }
     }
 

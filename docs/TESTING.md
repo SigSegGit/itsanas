@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-18 — 2321 test functions across 50 binaries, 28 of them
-`#[ignore]`d, plus 2 doctests. 1073 are red-team tests.**
+**Last updated: 2026-12-18 — 2322 test functions across 50 binaries, 28 of them
+`#[ignore]`d, plus 2 doctests. 1074 are red-team tests.**
 
-**2205 of the 2321 tests have an entry of their own on this page** — an *entry*,
+**2206 of the 2322 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -182,7 +182,7 @@ guarantee and is not one.
 | `itsanas-folder` integration (`tests/folder.rs`) | 32 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 8 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 602 (2 `#[ignore]`d) |
+| `itsanas-cli` unit | 603 (2 `#[ignore]`d) |
 | `itsanas-android` unit | 33 |
 | `itsanas-ios` unit | 26 |
 | `itsanas-drive` unit | 23 |
@@ -229,7 +229,7 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
 | `peers-sync` | two nodes over sockets, logs and convergence | 147 |
 | `local-store` | the index, packs, folders, the virtual drive, crash | 112 |
-| `local-control` | setup, secrets, the control socket, the daemon, updates | 377 |
+| `local-control` | setup, secrets, the control socket, the daemon, updates | 378 |
 
 Every automated test in ITSaNAS is listed here with the property it establishes.
 The rule this project holds itself to: **if you cannot state in one sentence
@@ -1651,7 +1651,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 
 ---
 
-# `itsanas-cli` — unit tests (602)
+# `itsanas-cli` — unit tests (603)
 
 ## `email` — the `itsanas email` command (1)
 

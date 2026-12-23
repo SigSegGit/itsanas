@@ -96,7 +96,7 @@ fn red_team_a_phone_and_a_nas_of_two_accounts_keep_one_folder() {
         meet(2);
         assert_eq!(shows(&phone, THERE).len(), 2);
         assert_eq!(word(&phone), "none", "still said to go on");
-        assert!(crate::rooms::machines_of(&phone, &[]).is_empty());
+        assert_eq!(crate::rooms::machines_of(&phone, &[]).len(), 0);
     });
 }
 

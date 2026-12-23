@@ -65,9 +65,8 @@ pub fn verdict(mine: Option<Word<'_>>, theirs: Option<Word<'_>>, yields: bool) -
         // Apart. An edit stands before a delete that did not see it.
         (false, false) => match (mine.now, theirs.now) {
             (None, _) => Verdict::Take,
-            (Some(_), None) => Verdict::Nothing,
             (Some(_), Some(_)) if yields || later => Verdict::TakeBeside,
-            (Some(_), Some(_)) => Verdict::Nothing,
+            (Some(_), _) => Verdict::Nothing,
         },
     }
 }
@@ -129,7 +128,15 @@ mod tests {
     #[test]
     fn red_team_each_case_of_two_sides_apart_ends_as_it_should() {
         use Verdict::{Nothing, Take, TakeBeside};
-        let cases: [(&str, &[u8], &[u8], u64, u64, Verdict); 14] = [
+        type Case = (
+            &'static str,
+            &'static [u8],
+            &'static [u8],
+            u64,
+            u64,
+            Verdict,
+        );
+        let cases: [Case; 14] = [
             ("never here", &[], &[1], 1, 1, Take),
             ("never here and gone there", &[], &[1, 0], 1, 1, Nothing),
             ("never there", &[1], &[], 1, 1, Nothing),
@@ -200,26 +207,26 @@ mod tests {
                         continue;
                     }
                     met += 1;
-                    let takes = |one: Verdict| one != Verdict::Nothing;
+                    let moves = |one: Verdict| one != Verdict::Nothing;
                     assert!(
-                        takes(here) != takes(there),
+                        moves(here) != moves(there),
                         "{mine:?} {theirs:?} {dates:?}: {here:?} and {there:?}"
                     );
                     // Whoever took has the other's content after its own.
-                    let (taker, giver, date) = if takes(here) {
+                    let (taker, giver, date) = if moves(here) {
                         (mine, theirs, dates.1)
                     } else {
                         (theirs, mine, dates.0)
                     };
                     let after = word(&[taker.as_slice(), &[shown(giver)]].concat(), date);
-                    let given = word(giver, date);
+                    let source = word(giver, date);
                     assert_eq!(
-                        verdict(of(&after), of(&given), false),
+                        verdict(of(&after), of(&source), false),
                         Verdict::Nothing,
                         "{taker:?} took from {giver:?} and takes again"
                     );
                     assert_eq!(
-                        verdict(of(&given), of(&after), false),
+                        verdict(of(&source), of(&after), false),
                         Verdict::Nothing,
                         "{giver:?} was taken from by {taker:?} and takes back"
                     );

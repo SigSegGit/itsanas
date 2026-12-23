@@ -133,7 +133,9 @@ pub struct Folders {
 
 /// The last one kept, with what it was asked for and what the logs were.
 #[derive(Debug, Default)]
-pub(crate) struct Kept(Mutex<Option<(Logs, Vec<String>, Arc<Folders>)>>);
+pub(crate) struct Kept(Mutex<Option<Asked>>);
+
+type Asked = (Logs, Vec<String>, Arc<Folders>);
 
 /// The folders at `places`, each with its history.
 ///

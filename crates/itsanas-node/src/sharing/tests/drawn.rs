@@ -226,9 +226,10 @@ impl World {
             .map(|(path, row)| {
                 let now = row.word().now;
                 let all: Vec<String> = std::iter::once(&now).chain(&row.past).map(told).collect();
-                format!("{at} has {path}: {}\n", all.join(", "))
+                format!("{at} has {path}: {}", all.join(", "))
             })
-            .collect()
+            .collect::<Vec<_>>()
+            .join("\n")
     }
 
     fn check(&self, seed: u64) {

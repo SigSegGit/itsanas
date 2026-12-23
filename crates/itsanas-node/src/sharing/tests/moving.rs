@@ -157,7 +157,7 @@ fn red_team_nothing_moves_before_a_yes_nor_after_a_stop() {
         ..given.clone()
     });
     bob.takes_from(&alice);
-    assert!(Notes::load(&bob.node.home).offers.is_empty());
+    assert_eq!(Notes::load(&bob.node.home).offers.len(), 0);
     alice.takes_from(&bob);
     assert!(state(&alice, given.id).met > 0);
 
@@ -187,8 +187,8 @@ fn red_team_an_offer_under_a_name_that_is_not_its_account_is_not_shown() {
         stands: true,
     };
     mallory.agree(&given);
-    assert!(bob.takes_from(&mallory).said.is_empty());
-    assert!(Notes::load(&bob.node.home).offers.is_empty());
+    assert_eq!(bob.takes_from(&mallory).said.len(), 0);
+    assert_eq!(Notes::load(&bob.node.home).offers.len(), 0);
     for (name, folder) in [("user1/..", "photos"), ("user1", "nul"), ("..", "x")] {
         let said = SharedSaid {
             share: [1; 16],

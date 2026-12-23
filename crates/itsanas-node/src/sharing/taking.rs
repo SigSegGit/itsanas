@@ -480,16 +480,14 @@ impl Taking<'_> {
             Verdict::Nothing => return,
             Verdict::Take => None,
             Verdict::TakeBeside => match mine.and_then(|row| row.now.as_ref()) {
-                Some(shown) => match self
-                    .share
-                    .path_here(&conflict::beside(&row.path, &shown.content_hash))
-                {
-                    Some(beside) => Some(beside),
-                    None => {
+                Some(shown) => {
+                    let name = conflict::beside(&row.path, &shown.content_hash);
+                    let Some(beside) = self.share.path_here(&name) else {
                         todo.unheld += 1;
                         return;
-                    }
-                },
+                    };
+                    Some(beside)
+                }
                 None => None,
             },
         };

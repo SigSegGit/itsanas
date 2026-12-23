@@ -193,24 +193,24 @@ fn absent(node: &Node) -> Vec<String> {
 }
 
 /// A gives its folder to B, which accepts: the two sides, as rows.
-pub(super) fn shared(giver: &Machine, taker: &Machine, may_edit: bool) -> (Share, Share) {
+pub(super) fn shared(from: &Machine, to: &Machine, may_edit: bool) -> (Share, Share) {
     let given = Share {
         id: ShareId::random().expect("random"),
         side: Side::Gives,
-        account: taker.id(),
-        name: name_of(taker.account),
+        account: to.id(),
+        name: name_of(to.account),
         folder: FOLDER.to_owned(),
         may_edit,
         stands: true,
     };
     let taken = Share {
         side: Side::Takes,
-        account: giver.id(),
-        name: name_of(giver.account),
-        folder: place_for(&name_of(giver.account), FOLDER),
+        account: from.id(),
+        name: name_of(from.account),
+        folder: place_for(&name_of(from.account), FOLDER),
         ..given.clone()
     };
-    giver.agree(&given);
-    taker.agree(&taken);
+    from.agree(&given);
+    to.agree(&taken);
     (given, taken)
 }
