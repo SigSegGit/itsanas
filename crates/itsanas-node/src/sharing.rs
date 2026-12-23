@@ -1,6 +1,6 @@
 //! Folders this account shares with others, on this node
 //! (`docs/SHARED-FOLDERS.md`): what a device of the other account is answered,
-//! and what this one takes from it ([`taking`]).
+//! and what this one takes from it (`taking.rs`).
 //!
 //! The agreements are the account's ([`itsanas_store::sharing`]). What this
 //! machine heard and could not do is its own note, in its home ([`notes`]).
