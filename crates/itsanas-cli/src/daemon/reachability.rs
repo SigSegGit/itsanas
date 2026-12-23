@@ -4,7 +4,7 @@
 
 use std::{
     sync::atomic::{AtomicBool, Ordering},
-    time::Instant,
+    time::{Duration, Instant},
 };
 
 use itsanas_discover::Lan;
@@ -55,18 +55,44 @@ pub(super) fn bind_lan(discover: bool) -> Option<Lan> {
 /// 2026-10-23): run beside the rounds' own publication, announcing the
 /// configured port of a daemon started with `--listen` elsewhere sent the
 /// account's machines to a port nobody was on until the next publication.
-pub(super) fn enrol_once(node: &Node, bound: std::net::SocketAddr) {
-    let enrolled = enrol_at_daemon_start(node, &bound.to_string(), |node, listen| {
-        crate::register_only(node)?;
-        // Best effort: the rounds publish this address too, and keep at it
-        // until the coordinator takes it.
-        if let Err(error) = coordinator::announce(node, listen, itsanas_discover::now_unix()) {
-            eprintln!("itsanas: enrolled, but could not announce {listen} yet: {error}");
+pub(super) fn enrol_once(node: &Node, bound: std::net::SocketAddr, shutdown: &AtomicBool) {
+    enrol_until(
+        node,
+        bound,
+        Duration::from_secs(60),
+        shutdown,
+        |node, listen| {
+            crate::register_only(node)?;
+            // Best effort: the rounds publish this address too, and keep at it
+            // until the coordinator takes it.
+            if let Err(error) = coordinator::announce(node, listen, itsanas_discover::now_unix()) {
+                eprintln!("itsanas: enrolled, but could not announce {listen} yet: {error}");
+            }
+            Ok(())
+        },
+    );
+}
+
+/// `enrol` until it works: `wait` after a first failure, then twice as long
+/// each time, an hour at most. A machine started during a cut stayed outside
+/// its account until its next start. Said once, then when it is in.
+fn enrol_until(
+    node: &Node,
+    bound: std::net::SocketAddr,
+    mut wait: Duration,
+    shutdown: &AtomicBool,
+    enrol: impl Fn(&Node, &str) -> Result<()>,
+) {
+    let mut said = false;
+    while let Some(line) = enrol_at_daemon_start(node, &bound.to_string(), &enrol) {
+        let done = crate::registered_with(&node.home).is_some();
+        if done || !std::mem::replace(&mut said, true) {
+            println!("{line}");
         }
-        Ok(())
-    });
-    if let Some(line) = enrolled {
-        println!("{line}");
+        if done || !super::pause(wait, shutdown) {
+            return;
+        }
+        wait = (wait * 2).min(Duration::from_secs(3600));
     }
 }
 
@@ -261,7 +287,9 @@ pub(super) fn publish(
             contact.asked(&due, Instant::now());
             match coordinator::contact(node, &listen, itsanas_discover::now_unix(), &due) {
                 Ok(contacted) => {
-                    outage.succeeded();
+                    if let Some(said) = outage.succeeded(Instant::now()) {
+                        println!("{said}");
+                    }
                     forget_deleted(node, shutdown);
                     if let Some(published) = contacted.published {
                         contact.published(here.as_deref(), Instant::now());
@@ -301,7 +329,11 @@ pub(super) fn publish(
                         );
                     }
                 }
-                Err(error) => outage.failed(&error.to_string()),
+                Err(error) => {
+                    if let Some(said) = outage.failed(&error.to_string(), Instant::now()) {
+                        println!("{said}");
+                    }
+                }
             }
         }
     }
@@ -503,5 +535,28 @@ mod tests {
             crate::registered_with(&node.home).as_deref(),
             Some("203.0.113.9:9797")
         );
+    }
+
+    /// Sabotage: try once, and wait for the next start.
+    #[test]
+    fn red_team_a_machine_started_during_a_cut_enrols_once_the_network_is_back() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let nobody = "127.0.0.1:1".parse().expect("address");
+        let (node, _) = crate::testing::phone(dir.path(), nobody, "camille", None);
+        let tries = std::cell::Cell::new(0);
+        let shutdown = AtomicBool::new(false);
+        let moment = Duration::from_millis(5);
+        enrol_until(&node, nobody, moment, &shutdown, |_, _| {
+            tries.set(tries.get() + 1);
+            if tries.get() < 3 {
+                return Err(CliError::Usage("the network was cut".to_owned()));
+            }
+            Ok(())
+        });
+        assert_eq!(tries.get(), 3);
+        assert!(crate::registered_with(&node.home).is_some());
+        enrol_until(&node, nobody, moment, &shutdown, |_, _| {
+            panic!("enrolled twice")
+        });
     }
 }

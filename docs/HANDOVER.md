@@ -29,6 +29,7 @@ history, not instructions.
 - **2026-12-22, next:** the ageing test (`daemon/ageing`) and what it and the old-release accounts
   found: eleven sync defects, a restored machine that got names without contents from a sibling that
   had only dialled the author, SIGTERM that cut the daemon, a burst of load that refused hosting an hour.
+- **2026-12-23, a poor network:** `daemon/retrying.rs`, `itsanas_testkit::badlink`; to try on a real one.
 - **Nobody new is looked for yet** (Nicolas, 2026-12-22): "The gate before opening" in §8 32.
 - **Last passes:** whole-repository audit and Rodin on the roadmap, 2026-12-22 (#526); before them the
   red team and the consultation of 2026-11-27. Next: the second full audit (§8 32 (a)), Rodin after ten
@@ -833,6 +834,8 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
 - **Left open by the whole restore of 2026-12-23:** a peer that says a log is longer than it is, then
   hangs up, holds what came of it for an hour at most each time it brings a new segment of it; a rename
   whose device never comes back keeps the version it knew.
+- **Left open on a poor network (2026-12-23):** rounds dial one machine after another, so one that takes
+  the connection and says nothing holds the folder and the others 15 s at the handshake, 30 s after it.
 - **Left open by the red teams of 2026-12-22:** the first replay after a change still reads every log
   whole in memory (168 MB for 20,000 segments, ROADMAP M11); an account whose listing is over 64 MB is
   walked at each look; the number of days of a computer's own trash is plain text in the home.
@@ -916,16 +919,13 @@ Resolved items keep their number and one line; their full text is in
    checks against the coordinator so the ledgers cannot drift unseen.
    Nothing built; what an "occasional check" compares, and how often, is the
    first design question of the session that builds ECONOMICS §3.
-4. ✅ **Merging**: the agent merges once CI is green (2026-09-17); the rule now lives in AGENTS.md.
 5. 🟨 **`install/macos.sh`** ran on a partner's Mac (2026-10-05); the fresh-Mac path is archived 2026-12-10.
 6.–9. ✅ `main` protected; device roster, re-stamping, keyed chunking built; archived.
-10. ✅ **Make the skip verifier a required check**: `main` requires it alone (AGENTS.md). Archived 2026-12-08.
 11. **Skip the push-to-`main` run when the merged tree was already tested**
    (§8 6c). Halves the cost of a merge; loses the second full run that catches
    environment breaks the same day rather than at the nightly. **Skip** or
    **keep**.
 
-12. ✅ **Who signs a self-updating release?** Archived 2026-12-08.
 
 13. **Run the expensive tests on Windows and macOS too** (2026-10-06, from
    #243's review). `slow-tests` is `runs-on: ubuntu-latest`, so the
@@ -947,9 +947,6 @@ Resolved items keep their number and one line; their full text is in
 
    Cost: the three release builds, about twice the job's minutes on macOS.
    **Add** or **keep Linux only**.
-14. ✅ **Generate the release key** (§8 0w (3); done 2026-10-07, pinned in `RELEASE_KEY`).
-15. ✅ **Clean removal: drain or refuse?** Archived 2026-12-08.
-16. ✅ **Two accounts on one network: one household.** Archived 2026-12-08.
 
 ## 11. Working style Nicolas expects
 

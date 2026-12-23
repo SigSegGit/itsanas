@@ -391,6 +391,9 @@
     N('not asked'),
   ];
   void FINDING_DETAILS;
+  // What failure.rs says before the detail of a network that was cut.
+  const NETWORK = N('The network was cut or nothing answered. Nothing is lost: try again in a moment. The detail:');
+  void NETWORK;
 
   function renderReport(list, report) {
     list.textContent = '';

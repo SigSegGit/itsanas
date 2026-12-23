@@ -16,7 +16,6 @@
 use std::{
     collections::HashMap,
     io::{ErrorKind, Read, Write},
-    net::TcpStream,
     sync::{
         Mutex, PoisonError,
         atomic::{AtomicUsize, Ordering},
@@ -82,7 +81,8 @@ pub enum Class {
 }
 
 /// The relay's end of a caller's connection, handed to the park it asked for.
-pub(crate) type Outer = itsanas_tls::session::ServerStream<itsanas_tls::Bounded<TcpStream>>;
+pub(crate) type Outer =
+    itsanas_tls::session::ServerStream<itsanas_tls::Bounded<crate::transport::Budgeted>>;
 
 /// A caller's connection, what was read past its request, and who it proved
 /// to be.
@@ -399,11 +399,15 @@ impl<S: Socket> Socket for Prefixed<S> {
     fn set_write_timeout(&self, timeout: Option<Duration>) -> std::io::Result<()> {
         self.stream.set_write_timeout(timeout)
     }
+    fn set_nonblocking(&self, on: bool) -> std::io::Result<()> {
+        self.stream.set_nonblocking(on)
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::net::TcpStream;
 
     fn device(seed: u8) -> DeviceId {
         DeviceId::from_bytes([seed; 32])

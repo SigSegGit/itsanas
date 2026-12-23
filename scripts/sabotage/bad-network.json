@@ -1,0 +1,38 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-net",
+    "--",
+    "transport::tests",
+    "bad_network::red_team_a_stop"
+  ],
+  "defences": {
+    "a session under way asks whether to stop: reading": {
+      "file": "crates/itsanas-net/src/transport.rs",
+      "live": "Err(error) if timed_out(&error) && Instant::now() < end => self.check_halt()?,",
+      "dead": "Err(error) if timed_out(&error) && Instant::now() < end => {}"
+    },
+    "a session under way asks whether to stop: writing": {
+      "file": "crates/itsanas-net/src/transport.rs",
+      "live": "                self.check_halt()?;\n                asked = Instant::now();",
+      "dead": "                asked = Instant::now();"
+    },
+    "a stopping listener ends its sessions": {
+      "file": "crates/itsanas-net/src/transport/server.rs",
+      "live": "            ending.store(true, Ordering::SeqCst);",
+      "dead": ""
+    },
+    "a large message is waited for": {
+      "file": "crates/itsanas-net/src/transport.rs",
+      "live": "(IO_TIMEOUT + Duration::from_secs(more)).min(LONGEST_SILENCE)",
+      "dead": "(IO_TIMEOUT + Duration::from_secs(more * 0)).min(LONGEST_SILENCE)"
+    },
+    "an answer ends the longer wait": {
+      "file": "crates/itsanas-net/src/transport.rs",
+      "live": "                    self.unanswered = 0;\n",
+      "dead": ""
+    }
+  }
+}

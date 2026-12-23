@@ -233,6 +233,12 @@ pub trait Socket: Read + Write + Send {
     ///
     /// The socket's.
     fn set_write_timeout(&self, timeout: Option<Duration>) -> std::io::Result<()>;
+    /// As [`TcpStream::set_nonblocking`].
+    ///
+    /// # Errors
+    ///
+    /// The socket's.
+    fn set_nonblocking(&self, on: bool) -> std::io::Result<()>;
 }
 
 impl Socket for TcpStream {
@@ -241,6 +247,9 @@ impl Socket for TcpStream {
     }
     fn set_write_timeout(&self, timeout: Option<Duration>) -> std::io::Result<()> {
         Self::set_write_timeout(self, timeout)
+    }
+    fn set_nonblocking(&self, on: bool) -> std::io::Result<()> {
+        Self::set_nonblocking(self, on)
     }
 }
 
@@ -251,6 +260,9 @@ impl<S: Socket + ?Sized> Socket for Box<S> {
     fn set_write_timeout(&self, timeout: Option<Duration>) -> std::io::Result<()> {
         (**self).set_write_timeout(timeout)
     }
+    fn set_nonblocking(&self, on: bool) -> std::io::Result<()> {
+        (**self).set_nonblocking(on)
+    }
 }
 
 impl<S: Socket> Socket for ClientStream<S> {
@@ -260,6 +272,9 @@ impl<S: Socket> Socket for ClientStream<S> {
     fn set_write_timeout(&self, timeout: Option<Duration>) -> std::io::Result<()> {
         self.sock.set_write_timeout(timeout)
     }
+    fn set_nonblocking(&self, on: bool) -> std::io::Result<()> {
+        self.sock.set_nonblocking(on)
+    }
 }
 
 impl<S: Socket> Socket for ServerStream<S> {
@@ -268,6 +283,9 @@ impl<S: Socket> Socket for ServerStream<S> {
     }
     fn set_write_timeout(&self, timeout: Option<Duration>) -> std::io::Result<()> {
         self.sock.set_write_timeout(timeout)
+    }
+    fn set_nonblocking(&self, on: bool) -> std::io::Result<()> {
+        self.sock.set_nonblocking(on)
     }
 }
 
@@ -308,7 +326,7 @@ impl<S: Socket> Bounded<S> {
         if left.is_zero() {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::TimedOut,
-                "the caller did not finish proving who it is in time",
+                "the other side did not prove who it is in time",
             ));
         }
         Ok(Some(left))
@@ -321,6 +339,9 @@ impl<S: Socket> Socket for Bounded<S> {
     }
     fn set_write_timeout(&self, timeout: Option<Duration>) -> std::io::Result<()> {
         self.stream.set_write_timeout(timeout)
+    }
+    fn set_nonblocking(&self, on: bool) -> std::io::Result<()> {
+        self.stream.set_nonblocking(on)
     }
 }
 
@@ -371,6 +392,35 @@ pub fn accept_within<S: Socket>(
 
     // The wrapper now belongs to rustls, so it cannot be reached to change;
     // lowering the flag tells it to put the idle timeout back itself.
+    armed.store(false, Ordering::Relaxed);
+    Ok(authenticated)
+}
+
+/// How long the opening exchange may take, on either side.
+///
+/// Generous for a phone on a bad link -- the handshake is a few kilobytes and
+/// two signatures -- and short enough that holding a slot costs an attacker a
+/// fresh connection every quarter of a minute, and that a machine that takes
+/// the connection and says nothing holds the dialler no longer.
+pub const HANDSHAKE_DEADLINE: Duration = Duration::from_secs(15);
+
+/// [`connect`], within [`HANDSHAKE_DEADLINE`]; the socket then goes back to
+/// `idle`, as [`accept_within`]'s does.
+pub fn connect_within<S: Socket>(
+    config: &Arc<ClientConfig>,
+    device: &DeviceKeys,
+    stream: S,
+    expected: Option<DeviceId>,
+    idle: Duration,
+) -> Result<Authenticated<ClientStream<Bounded<S>>>> {
+    let armed = Arc::new(AtomicBool::new(true));
+    let bounded = Bounded {
+        stream,
+        until: Instant::now() + HANDSHAKE_DEADLINE,
+        armed: Arc::clone(&armed),
+        idle: Some(idle),
+    };
+    let authenticated = connect(config, device, bounded, expected)?;
     armed.store(false, Ordering::Relaxed);
     Ok(authenticated)
 }

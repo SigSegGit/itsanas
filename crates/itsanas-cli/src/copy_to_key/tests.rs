@@ -411,7 +411,7 @@ fn red_team_a_key_inside_the_accounts_home_or_folder_is_refused() {
 
 /// THE KEY MADE OFFLINE: not enrolled when it was written, it enrols itself
 /// at its first daemon start, once, marks it, and a failure leaves it to
-/// try again at the next start.
+/// try again later.
 #[test]
 fn red_team_an_unregistered_key_enrols_itself_at_its_first_start() {
     let world = World::new();
@@ -420,7 +420,7 @@ fn red_team_an_unregistered_key_enrols_itself_at_its_first_start() {
     let marker = key.home.join(crate::REGISTERED);
 
     let said = enrol_at_start(&key, offline).expect("tried");
-    assert!(said.contains("next start"), "{said}");
+    assert!(said.contains("tried again"), "{said}");
     assert!(!marker.exists(), "marked enrolled when it was refused");
 
     let mut asked = 0;

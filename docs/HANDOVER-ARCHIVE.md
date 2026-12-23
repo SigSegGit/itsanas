@@ -11,6 +11,15 @@ both.
 
 ---
 
+## Moved from HANDOVER.md on 2026-12-23 (§10, settled)
+
+4. ✅ **Merging**: the agent merges once CI is green (2026-09-17); the rule now lives in AGENTS.md.
+10. ✅ **Make the skip verifier a required check**: `main` requires it alone (AGENTS.md). Archived 2026-12-08.
+12. ✅ **Who signs a self-updating release?** Archived 2026-12-08.
+14. ✅ **Generate the release key** (§8 0w (3); done 2026-10-07, pinned in `RELEASE_KEY`).
+15. ✅ **Clean removal: drain or refuse?** Archived 2026-12-08.
+16. ✅ **Two accounts on one network: one household.** Archived 2026-12-08.
+
 ## Moved from HANDOVER.md on 2026-12-22 (§8 0, finished items)
 
    a2. ✅ C, K and M automated in `acceptance-local.sh` (2026-09-16).

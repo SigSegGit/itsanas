@@ -19,6 +19,7 @@ window.I18N = {
     'no background service was asked for': 'aucun service en arrière-plan n’a été demandé',
     'no coordinator is set': 'aucun coordinateur n’est défini',
     'no coordinator is set to dial back': 'aucun coordinateur n’est défini pour rappeler',
+    'The network was cut or nothing answered. Nothing is lost: try again in a moment. The detail:': 'Le réseau a été coupé ou rien n’a répondu. Rien n’est perdu : réessayez dans un instant. Le détail :',
     'the coordinator was not reached': 'le coordinateur n’a pas été joint',
     'no folder is set': 'aucun dossier n’est défini',
     'not asked': 'non demandé',

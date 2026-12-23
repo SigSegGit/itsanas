@@ -44,6 +44,9 @@ pub struct Connection<S> {
     desynced: bool,
     /// Requests sent with [`Connection::ask`] whose answers are still to come.
     owed: usize,
+    /// Bytes written and read, and how many when the last answer came.
+    moved: u64,
+    carried: u64,
 }
 
 impl<S: Read + Write> Connection<S> {
@@ -54,6 +57,8 @@ impl<S: Read + Write> Connection<S> {
             reader: FrameReader::new(),
             desynced: false,
             owed: 0,
+            moved: 0,
+            carried: 0,
         }
     }
 
@@ -62,6 +67,7 @@ impl<S: Read + Write> Connection<S> {
         let frame = wire::encode(message)?;
         self.stream.write_all(&frame)?;
         self.stream.flush()?;
+        self.moved += frame.len() as u64;
         Ok(())
     }
 
@@ -86,9 +92,24 @@ impl<S: Read + Write> Connection<S> {
                         Err(StreamError::TruncatedClose)
                     };
                 }
-                read => self.reader.push(&buffer[..read]),
+                read => {
+                    self.moved += read as u64;
+                    self.reader.push(&buffer[..read]);
+                }
             }
         }
+    }
+
+    /// Bytes this side knows went through, both ways: up to the last answer.
+    #[must_use]
+    pub const fn carried(&self) -> u64 {
+        self.carried
+    }
+
+    /// Whether an exchange failed part-way: nothing more goes through.
+    #[must_use]
+    pub const fn is_broken(&self) -> bool {
+        self.desynced
     }
 
     /// The stream underneath, to set its timeouts.
@@ -161,6 +182,9 @@ impl<S: Read + Write> Connection<S> {
             .receive()
             .and_then(|answer| answer.ok_or(StreamError::TruncatedClose));
         self.desynced = answer.is_err();
+        if answer.is_ok() {
+            self.carried = self.moved;
+        }
         self.owed -= 1;
         answer
     }

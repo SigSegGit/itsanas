@@ -279,8 +279,7 @@ coordinator and only peer were both unreachable — this wording was checked
 because a pass condition nobody has seen the software meet is a day of waiting
 for a verdict that may not exist:
 
-    coordinator: unreachable (<address>: ...)
-      Peers already known keep syncing. New machines cannot be found.
+    coordinator: unreachable for now; the machines already known keep syncing, and new ones are found once it is back (<address>: ...)
     1 machine(s) known, none reachable this round.
     folder: 1 in, 0 out, 0 deleted locally, 0 deleted remotely, 0 conflicts
       in   <the file written during the outage>

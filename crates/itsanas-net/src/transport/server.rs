@@ -6,7 +6,7 @@ use std::{
     net::{IpAddr, SocketAddr, TcpStream, ToSocketAddrs},
     sync::{
         Arc,
-        atomic::{AtomicBool, AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
     },
     time::{Duration, Instant},
 };
@@ -28,7 +28,7 @@ use crate::{
 };
 
 use super::client::PeerClient;
-use super::{IO_TIMEOUT, PEER_SESSION_BUDGET};
+use super::{Budgeted, IO_TIMEOUT, Limits, PEER_SESSION_BUDGET, timed_out};
 
 /// What has actually reached this listener, and from where.
 ///
@@ -175,7 +175,8 @@ impl PeerServer {
         let Some(slot) = limits.admit(from.ip()) else {
             return Ok(());
         };
-        self.serve_connection(stream, service, device, slot, &AtomicBool::new(false))
+        let no = Arc::new(AtomicBool::new(false));
+        self.serve_connection(stream, service, device, slot, &no, &no)
     }
 
     /// Serve until `shutdown` is set.
@@ -206,6 +207,9 @@ impl PeerServer {
     ) -> Result<()> {
         self.listener.set_nonblocking(true)?;
         let limits = limits();
+        // Said to the sessions once their answers under way had time to end.
+        let ending = Arc::new(AtomicBool::new(false));
+        let (ending, open) = (&ending, &AtomicUsize::new(0));
 
         std::thread::scope(|scope| {
             while !shutdown.load(Ordering::Relaxed) {
@@ -229,11 +233,14 @@ impl PeerServer {
                         let Some(slot) = limits.admit(from.ip()) else {
                             continue;
                         };
+                        open.fetch_add(1, Ordering::SeqCst);
                         scope.spawn(move || {
                             // One peer misbehaving must not stop the server. A
                             // failed handshake is the most ordinary thing on a
                             // public port.
-                            let _ = self.serve_connection(stream, service, device, slot, shutdown);
+                            let _ = self
+                                .serve_connection(stream, service, device, slot, shutdown, ending);
+                            open.fetch_sub(1, Ordering::SeqCst);
                         });
                     }
                     Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
@@ -252,6 +259,13 @@ impl PeerServer {
                     Err(_) => std::thread::sleep(Duration::from_millis(200)),
                 }
             }
+            // An answer under way ends by itself; a peer that says nothing
+            // held the stop for `IO_TIMEOUT`.
+            let until = Instant::now() + STOP_GRACE;
+            while open.load(Ordering::SeqCst) > 0 && Instant::now() < until {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            ending.store(true, Ordering::SeqCst);
             Ok(())
         })
     }
@@ -263,8 +277,15 @@ impl PeerServer {
         device: &DeviceKeys,
         mut slot: Slot<'_>,
         shutdown: &AtomicBool,
+        ending: &Arc<AtomicBool>,
     ) -> Result<()> {
         let from = stream.peer_addr().ok().map(|address| address.ip());
+        let ending = Arc::clone(ending);
+        let limits = Limits {
+            budget: None,
+            halt: Some(Arc::new(move || ending.load(Ordering::SeqCst))),
+        };
+        let stream = Budgeted::new(Box::new(stream), limits);
         let Authenticated {
             peer,
             mut connection,
@@ -501,13 +522,8 @@ const PARK_LISTEN: Duration = Duration::from_secs(1);
 /// waits for it, inner handshake running.
 const RELAY_LISTEN: Duration = Duration::from_millis(50);
 
-/// A read that ran out of time, which on a park is the ordinary case.
-fn timed_out(error: &std::io::Error) -> bool {
-    matches!(
-        error.kind(),
-        std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
-    )
-}
+/// How long a stopping listener lets the answers under way end.
+const STOP_GRACE: Duration = Duration::from_secs(2);
 
 /// Answer one request; `false` when the connection is to close.
 fn answer<S: Read + Write>(
@@ -539,11 +555,7 @@ fn answer<S: Read + Write>(
 }
 
 /// How long a caller has, in total, to complete TLS and prove its device key.
-///
-/// Generous for a phone on a bad link -- the handshake is a few kilobytes and
-/// two signatures -- and short enough that holding a slot costs an attacker a
-/// fresh connection every quarter of a minute.
-pub const HANDSHAKE_DEADLINE: Duration = Duration::from_secs(15);
+pub const HANDSHAKE_DEADLINE: Duration = itsanas_tls::session::HANDSHAKE_DEADLINE;
 
 /// Connections served at once, from everybody.
 ///

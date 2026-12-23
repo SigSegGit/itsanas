@@ -23,7 +23,9 @@ pub(super) fn ask_app_mode(node: &Node, peer: &str, client: &mut PeerClient) -> 
         return None;
     }
     client.app_mode().unwrap_or_else(|error| {
-        println!("{peer}: could not ask whether it runs in application mode ({error})");
+        if !client.is_broken() {
+            println!("{peer}: could not ask whether it runs in application mode ({error})");
+        }
         None
     })
 }

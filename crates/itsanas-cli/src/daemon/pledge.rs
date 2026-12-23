@@ -146,6 +146,11 @@ pub(super) struct Local {
     pub(super) asked: AtomicBool,
     /// A round is wanted at once ([`super::note_round`]).
     pub(super) round_asked: AtomicBool,
+    /// The sessions that were cut, to take up again ([`super::retrying`]).
+    pub(super) retries: std::sync::Mutex<super::retrying::Retries>,
+    /// This run is stopping: what ends a session under way
+    /// ([`super::shutdown::mirror`]).
+    pub(super) stopping: AtomicBool,
 }
 
 impl Local {
@@ -182,6 +187,8 @@ pub(super) fn local(node: &Node) -> &'static Local {
             written: AtomicBool::new(false),
             asked: AtomicBool::new(false),
             round_asked: AtomicBool::new(false),
+            retries: std::sync::Mutex::default(),
+            stopping: AtomicBool::new(false),
         }))
     })
 }
@@ -391,6 +398,7 @@ pub(super) fn take_on_hosting(node: &Node, peer: &str, client: &mut PeerClient) 
         // the route is the owner's push. Said every round, the expected answer
         // buried the line that mattered (`tests/route.rs`, 2026-10-30).
         Err(itsanas_net::NetError::Refused(why)) if why == itsanas_net::NOT_YOUR_ACCOUNT => {}
+        Err(_) if client.is_broken() => {}
         Err(error) => println!("{peer}: could not take on hosting ({error})"),
     }
 }
