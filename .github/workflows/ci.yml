@@ -17,6 +17,9 @@ on:
 
 env:
   CARGO_TERM_COLOR: always
+  # Nobody to ask on a runner: Windows tests listen on every interface there
+  # (.cargo/config.toml says why they do not on a developer's machine).
+  ITSANAS_LOOPBACK_ONLY: "0"
   # Deliberately *not* `RUSTFLAGS: -D warnings`. RUSTFLAGS applies to every
   # crate compiled, dependencies included, so one upstream crate emitting a
   # deprecation warning would fail our build for a reason we cannot fix and did

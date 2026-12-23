@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-18 — 2247 test functions across 50 binaries, 28 of them
+**Last updated: 2026-12-18 — 2248 test functions across 50 binaries, 28 of them
 `#[ignore]`d, plus 2 doctests. 1023 are red-team tests.**
 
-**2131 of the 2247 tests have an entry of their own on this page** — an *entry*,
+**2132 of the 2248 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -156,7 +156,7 @@ guarantee and is not one.
 | `itsanas-crypto` unit | 68 (1 `#[ignore]`d) |
 | `itsanas-crypto` property (`tests/properties.rs`) | 15 |
 | `itsanas-wire` unit | 19 |
-| `itsanas-tls` unit | 27 |
+| `itsanas-tls` unit | 28 |
 | `itsanas-tls` handshake (`tests/handshake.rs`) | 5 |
 | `itsanas-store` unit | 278 |
 | `itsanas-store` keyed chunking (`tests/keyed_chunking.rs`) | 3 |
@@ -4080,6 +4080,7 @@ Six unit tests in `auth.rs`, four in `session.rs`, six in `limits.rs`, eleven in
 | `an_ipv4_caller_is_one_caller_however_it_arrives` | A dual-stack listener sees IPv4 callers as `::ffff:a.b.c.d`; they are counted as the IPv4 address, not as a second caller. |
 | `the_overall_cap_holds_across_addresses` | The global cap is a cap. |
 | **`a_closed_connection_gives_its_slot_back_even_after_a_panic`** | A slot that is never returned is a limit that shrinks, one crash at a time, until the listener serves nobody. |
+| `a_test_on_a_developers_windows_listens_to_this_machine_alone` | Windows' firewall asks a person about each program that listens to the network, by path, and every build of a test is a new one: 408 programs had rules on one laptop. `.cargo/config.toml` sets `ITSANAS_LOOPBACK_ONLY=1`, under which `every_interface` is `127.0.0.1` and `[::1]`; CI sets 0 and listens everywhere. |
 | **`a_second_listener_cannot_take_a_port_this_one_holds`** | `SO_REUSEADDR` on Windows does not mean what it means on Unix: set on the node's own socket, it lets a *second* process bind the port and take its traffic. `TcpListener::bind` does not set it there, and the dual-stack socket built by hand does. **This test failed the moment it was written**, on the first version of `bind_dual_stack`, which is why Windows takes two plain std sockets instead (`listen_on`). |
 | **`red_team_a_second_listener_cannot_take_the_ipv6_port_this_one_holds`** | The same for the IPv6 half Windows binds as a socket of its own: while a node holds `0.0.0.0:p`, neither a plain bind of `[::]:p`, nor one asking for `SO_REUSEADDR`, nor a second node can take it. The wildcard only: on Windows a bind to one specific address of the machine (the announced global IPv6 one, `[::1]`, `127.0.0.1`, the LAN address) still gets in beside the node with no option and takes that address's callers, measured 2026-10-30; only `SO_EXCLUSIVEADDRUSE` stops it, which needs `unsafe`. Red before the fix (Windows had no IPv6 half, so `[::]:p` was anybody's). Sabotaged on Windows: no IPv6 half, red; the IPv6 half built with `socket2` and `SO_REUSEADDR`, red (the `SO_REUSEADDR` bind gets in). |
 | **`a_node_asked_for_every_interface_is_reachable_over_ipv6_too`** | `listen = 0.0.0.0:9797` is the default and it is IPv4 only, so every IPv6 caller was refused by a node that believed it was accepting from everywhere. IPv6 is the one route between two houses that needs no port forward and costs nothing per machine, so an IPv4-only listener cannot use the cheapest path there is. A wildcard bind takes a dual-stack socket, or on Windows since 2026-10-30 `0.0.0.0` and `[::]` on one port, and both `[::1]` and `127.0.0.1` connect; on a machine with no IPv6 the test asserts the fallback instead, because refusing to start there would be a regression in exchange for a reachability that machine cannot have. Red on Windows before the fix (its `cfg!(windows)` exemption removed); sabotaged by keeping the IPv4-only listener there: red. |
