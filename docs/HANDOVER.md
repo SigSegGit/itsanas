@@ -29,7 +29,7 @@ history, not instructions.
 - **2026-12-22, next:** the ageing test (`daemon/ageing`) and what it and the old-release accounts
   found: eleven sync defects, a restored machine that got names without contents from a sibling that
   had only dialled the author, SIGTERM that cut the daemon, a burst of load that refused hosting an hour.
-- **2026-12-23, a poor network:** `daemon/retrying.rs`, `itsanas_testkit::badlink`; to try on a real one.
+- **2026-12-23:** a poor network (`daemon/retrying.rs`, `itsanas_testkit::badlink`; to try on a real one); a folder shared by two accounts ([SHARED-FOLDERS.md](SHARED-FOLDERS.md), protocol 16; to try with a partner).
 - **Nobody new is looked for yet** (Nicolas, 2026-12-22): "The gate before opening" in §8 32.
 - **Last passes:** whole-repository audit and Rodin on the roadmap, 2026-12-22 (#526); before them the
   red team and the consultation of 2026-11-27. Next: the second full audit (§8 32 (a)), Rodin after ten

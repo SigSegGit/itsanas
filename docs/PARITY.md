@@ -26,6 +26,7 @@ the fingerprint); until the app does, `docs/HANDOVER.md` §8 says where it stand
 | Where my machines are · `/api/places` (the choice of this machine, the list of the account's, a position by hand, a map on a tap) | ✅ | ✅ | ✅ | ✅ |
 | Who holds what · `/api/holdings` (what this machine holds for each account, other nodes promising on its disk, the machines holding this account and what they pledge) | ✅ | ✅ | ✅ | ✅ |
 | Room between accounts · `/api/rooms` (room given to an account by its name, on each machine that offers space, with what is used of it here; room taken from another account, and how much more this one may keep) | ✅ | ✅ | ✅ | ✅ |
+| Shared folders · `/api/shared` (a folder given to an account by its name, to edit or to read only; an offer accepted or refused; stopped by either, both keeping their files; what a share waits for, deletes that wait for a yes among it) | ✅ | ✅ | ✅ | ✅ |
 | Space used · `usage` of `/api/state` (what this machine holds for other accounts and for how many, against its pledge; what this account keeps, against what it may; two bars, read without the store; the iPhone draws the same page) | ✅ | ✅ | ✅ | ✅ |
 | Duplicates · `/api/duplicates` (the account's files whose content another holds, the oldest to keep first, and the space removing the copies frees; then forwarded media, screenshots and downloads with their size; then bursts, three shots or more of one folder a second apart, the largest to keep, each with its own button; Remove puts the copies of one file, of every photo, film and recording, or everything at once, in the account's trash, or lets them go here alone on a machine that deletes for itself) | ✅ | ✅ | ✅ | ✅ |
 | Where my machines are: ask another machine where it is now · `/api/places/ask` (the button beside each machine, the ask shown pending) | ✅ | ✅ | ✅ | ✅ |
@@ -139,6 +140,7 @@ app, or it is not done there.
 | `itsanas locate ask` | ✅ | ✅ | ✅ | ✅ |
 | `itsanas locate answer` | ✅ | ✅ | ✅ | ✅ |
 | `itsanas room` | ✅ | ✅ | ✅ | ✅ |
+| `itsanas share` | ✅ | ✅ | ✅ | ✅ |
 | `itsanas holdings` | ✅ | ✅ | ✅ | ✅ |
 | `itsanas duplicates` | ✅ | ✅ | ✅ | ✅ |
 | The way to a machine, and one route through those of the last 24 hours (Settings) | ✅ | ✅ | ✅ | ✅ |
