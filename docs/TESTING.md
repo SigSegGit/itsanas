@@ -1312,7 +1312,7 @@ After a large message, which the system takes at once and sends at the line's pa
 
 | Test | What it proves |
 |---|---|
-| **`red_team_a_line_that_breaks_while_asked_says_so_and_loses_no_answer_read`** | A request that cannot be sent ends it with the reason the line gave, after the answers the connection still reads to those sent before it; one unanswered ends it after those that came. Sabotaged (the reason not looked at first): red. |
+| **`red_team_a_line_that_breaks_while_asked_says_so_and_loses_no_answer_read`** | A request that cannot be sent ends it with the reason the line gave, after every answer that came to those sent before it, whether or not one of these is missing; one unanswered on a line that holds ends it after those that came. Sabotaged (the reason not looked at first): red. |
 
 ## `asking` — what a peer's answer to the owner's question may be (`transport/`) (3)
 

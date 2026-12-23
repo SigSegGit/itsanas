@@ -170,12 +170,12 @@ mod tests {
         }
     }
 
-    /// Three pieces asked for over a line that takes `left` requests, with two
+    /// Three pieces asked for over a line that takes `left` requests, with `came`
     /// answers on their way: those heard, and how it ended.
-    fn asked(left: usize) -> (usize, Result<()>) {
+    fn asked(came: usize, left: usize) -> (usize, Result<()>) {
         let piece = Response::SharedPiece { bytes: vec![7; 9] };
-        let came = [0, 1].map(|_| itsanas_wire::encode(&piece).expect("encode"));
-        let came = std::io::Cursor::new(came.concat());
+        let answer = itsanas_wire::encode(&piece).expect("encode");
+        let came = std::io::Cursor::new(answer.repeat(came));
         let mut connection = Connection::new(Breaking { came, left });
         let request = |chunk| Request::SharedRead {
             share: [1; 16],
@@ -191,17 +191,18 @@ mod tests {
         (heard, ended)
     }
 
-    /// A request that cannot go ends it with why, never with what that did to
-    /// the connection; one unanswered ends it after the answers that came. How
-    /// many are read after a request that did not go is the connection's to
-    /// say: none or all that came, and never one more.
+    /// Every answer that came is read after a request that cannot go, and it
+    /// ends with why that one could not, even when an answer is missing too;
+    /// one unanswered on a line that holds ends it after those that came.
     #[test]
     fn red_team_a_line_that_breaks_while_asked_says_so_and_loses_no_answer_read() {
-        let (heard, ended) = asked(2);
-        assert!(heard == 0 || heard == 2, "{heard}");
-        let why = format!("{:?}", ended.expect_err("the third never went"));
-        assert!(why.contains("BrokenPipe"), "{why}");
-        let (heard, ended) = asked(3);
+        for came in [2, 1, 0] {
+            let (heard, ended) = asked(came, 2);
+            assert_eq!(heard, came, "an answer that came was thrown away");
+            let why = format!("{:?}", ended.expect_err("the third never went"));
+            assert!(why.contains("BrokenPipe"), "{why}");
+        }
+        let (heard, ended) = asked(2, 3);
         assert_eq!(heard, 2);
         assert!(ended.is_err(), "the third was never answered");
     }
