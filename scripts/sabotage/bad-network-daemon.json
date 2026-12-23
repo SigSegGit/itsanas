@@ -1,0 +1,108 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-cli",
+    "--lib",
+    "--",
+    "daemon::retrying",
+    "update::download",
+    "failure::",
+    "out_of_reach",
+    "started_during_a_cut",
+    "refusal_that_passes"
+  ],
+  "defences": {
+    "a cut is retried": {
+      "file": "crates/itsanas-cli/src/daemon/retrying.rs",
+      "live": "due: (tried <= TRIES).then(|| now + after),",
+      "dead": "due: None.or_else(|| { let _ = after; None }),"
+    },
+    "a retry is not for ever": {
+      "file": "crates/itsanas-cli/src/daemon/retrying.rs",
+      "live": "due: (tried <= TRIES).then(|| now + after),",
+      "dead": "due: Some(now + after),"
+    },
+    "what moves starts the back-off again": {
+      "file": "crates/itsanas-cli/src/daemon/retrying.rs",
+      "live": "            wait.tried = 0;",
+      "dead": "            let _ = wait;"
+    },
+    "the network back makes the others due": {
+      "file": "crates/itsanas-cli/src/daemon/retrying.rs",
+      "live": "        if was_cut && all_down {\n            for",
+      "dead": "        if was_cut && all_down && false {\n            for"
+    },
+    "a machine that never answered is left to the rounds": {
+      "file": "crates/itsanas-cli/src/daemon/retrying.rs",
+      "live": "        if moved.is_none() && !self.0.contains_key(link) {",
+      "dead": "        if false {"
+    },
+    "a stranger is forgotten": {
+      "file": "crates/itsanas-cli/src/daemon/retrying.rs",
+      "live": "        self.0.retain(|link, _| link.address != address);",
+      "dead": "        let _ = address;"
+    },
+    "a stop ends the daemon's session": {
+      "file": "crates/itsanas-cli/src/daemon/dialling.rs",
+      "live": "        halt: Some(halt(node)),",
+      "dead": "        halt: Some(halt(node)).filter(|_| false),"
+    },
+    "the handshake is bounded": {
+      "file": "crates/itsanas-tls/src/session.rs",
+      "live": "        until: Instant::now() + HANDSHAKE_DEADLINE,",
+      "dead": "        until: Instant::now() + 3 * HANDSHAKE_DEADLINE,"
+    },
+    "hosts are asked for again": {
+      "file": "crates/itsanas-cli/src/daemon/dialling.rs",
+      "live": "            return list;\n        };",
+      "dead": "            *kept = Some((Instant::now(), list.clone()));\n            return list;\n        };"
+    },
+    "the coordinator is asked again": {
+      "file": "crates/itsanas-cli/src/daemon/snapshot.rs",
+      "live": "        self.again = Some(now + self.wait);",
+      "dead": "        self.again = None;"
+    },
+    "an outage is said once": {
+      "file": "crates/itsanas-cli/src/daemon/snapshot.rs",
+      "live": "        self.next_complaint = now + OUTAGE_QUIET;",
+      "dead": "        self.next_complaint = now;"
+    },
+    "an outage's end is said": {
+      "file": "crates/itsanas-cli/src/daemon/snapshot.rs",
+      "live": "        self.was_reachable = false;",
+      "dead": "        self.was_reachable = true;"
+    },
+    "a download goes on from the cut": {
+      "file": "crates/itsanas-cli/src/update/download.rs",
+      "live": "        if had > 0 && failed.cannot_resume() {",
+      "dead": "        if had > 0 {"
+    },
+    "another download's rest is removed": {
+      "file": "crates/itsanas-cli/src/update/download.rs",
+      "live": "    // Never the end of one release after the start of another.\n    let _ = std::fs::remove_file(to);",
+      "dead": ""
+    },
+    "a dead line is given up": {
+      "file": "crates/itsanas-cli/src/update/download.rs",
+      "live": "nobody || in_a_row >= TRIES || ",
+      "dead": "nobody || "
+    },
+    "a cut is said plainly": {
+      "file": "crates/itsanas-cli/src/failure.rs",
+      "live": "        return format!(\"{NETWORK}\\n{why}\");",
+      "dead": "        return why.to_owned();"
+    },
+    "an enrolment is tried again": {
+      "file": "crates/itsanas-cli/src/daemon/reachability.rs",
+      "live": "        if done || !super::pause(wait, shutdown) {",
+      "dead": "        if done || !super::pause(wait, shutdown) || said {"
+    },
+    "a passing refusal is tried again": {
+      "file": "crates/itsanas-cli/src/daemon/round.rs",
+      "live": "    if may_pass(&report.push) {",
+      "dead": "    if may_pass(&report.push) && false {"
+    }
+  }
+}

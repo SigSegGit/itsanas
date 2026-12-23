@@ -596,14 +596,8 @@ fn sync_loop(
         }
         if next == Next::Wait && !paused {
             let at = (folder.as_ref(), scope, bound);
-            take_up(
-                node,
-                shutdown,
-                at,
-                (&mut contact, &mut outage),
-                board,
-                &mut seen,
-            );
+            let heard = (&mut contact, &mut outage);
+            take_up(node, shutdown, at, heard, board, &mut seen);
         }
         if next == Next::Light {
             light_round(node, shutdown, folder.as_ref(), scope);
@@ -633,7 +627,7 @@ fn sync_loop(
             // What `isolated` ages (`steering.rs`'s
             // red_team_a_round_that_reaches_the_account_stamps_the_contact).
             seen.reached = last_contact(in_touch, seen.reached);
-            board.replace(contact.board());
+            keep_book(&mut contact, &book, board);
             // A pause asked for during the round: `halted` stopped the dialling,
             // and nothing after it may touch the folder or the store either.
             let paused_since_round = control::paused_on_disk(&node.home);
@@ -642,9 +636,6 @@ fn sync_loop(
             if !paused_since_round {
                 check_disks(node, interval, &mut own_check);
                 probe_vault(node, &mut seen.unwritable);
-            }
-            if let Err(error) = contact.save(&book) {
-                eprintln!("itsanas: could not keep the address book: {error}");
             }
 
             // Free evidence first, then the paid kind: if something from
