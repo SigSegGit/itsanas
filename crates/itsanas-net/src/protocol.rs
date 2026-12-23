@@ -28,11 +28,12 @@
 //! real; the challenge raises the cost of lying without eliminating it.
 
 mod messages;
+pub mod shared;
 
 pub use messages::{Head, Request, Response, bounded_rows};
 
 /// Protocol version, negotiated in the opening exchange.
-pub const PROTOCOL_VERSION: u16 = 15;
+pub const PROTOCOL_VERSION: u16 = 16;
 
 /// The oldest version this node will still talk to.
 ///
@@ -167,6 +168,12 @@ pub const PROTOCOL_WITH_PLACES: u16 = 14;
 /// A peer at 14 is not asked: it gives none.
 pub const PROTOCOL_WITH_ROOM: u16 = 15;
 
+/// The first version in which two accounts keep a folder together
+/// ([`Request::SharedOffers`] and those after it).
+///
+/// A peer at 15 is asked nothing of them: the share waits.
+pub const PROTOCOL_WITH_SHARED_FOLDERS: u16 = 16;
+
 /// Largest encoded claim a host reads. A `SignedClaim` is two ids, three
 /// integers, a flag and a signature: under 200 bytes.
 pub const MAX_CLAIM_BYTES: usize = 512;
@@ -279,7 +286,8 @@ mod tests {
         // The client gates `MayEvict` on this number; a version bump that
         // forgot it would send the verb to a peer that closes the connection
         // on it. Sabotage: leave `PROTOCOL_VERSION` at 11.
-        assert_eq!(PROTOCOL_WITH_ROOM, PROTOCOL_VERSION);
+        assert_eq!(PROTOCOL_WITH_SHARED_FOLDERS, PROTOCOL_VERSION);
+        const { assert!(PROTOCOL_WITH_SHARED_FOLDERS > PROTOCOL_WITH_ROOM) };
         const { assert!(PROTOCOL_WITH_ROOM > PROTOCOL_WITH_PLACES) };
         const { assert!(PROTOCOL_WITH_PLACES > PROTOCOL_WITH_APP_MODE) };
         const { assert!(PROTOCOL_WITH_APP_MODE > PROTOCOL_WITH_SUMMARY_ROOT) };

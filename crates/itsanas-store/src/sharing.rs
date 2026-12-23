@@ -12,7 +12,7 @@ use itsanas_crypto::UserId;
 
 use crate::{Result, catalogue, deletion, error::StoreError, path, store::Store, vault::Vault};
 
-pub use catalogue::past::{Folder, Folders, MAX_PAST, Row, Shown, folders};
+pub use catalogue::past::{Folder, Folders, GROUPS, MAX_PAST, Row, Shown, folders, group_of};
 
 /// Where the folders this account gives live:
 /// `<id>/<sign><rights>+<account>+<name>/<folder>`.

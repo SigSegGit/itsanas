@@ -546,8 +546,11 @@ fn answer<S: Read + Write>(
     // dropped on the line above with `let _ = peer;`. Answering
     // `Request::Hosted` needs it: recording that somebody holds a chunk
     // is worthless if you cannot say who.
-    let response = service.handle(request, peer)?;
-    connection.send(&response)?;
+    if matches!(request, Request::SharedTurn) {
+        super::shared::take_turn(connection, peer, service)?;
+    } else {
+        connection.send(&service.handle(request, peer)?)?;
+    }
 
     // Between requests, so a peer that keeps asking cannot keep a
     // stopping daemon alive.

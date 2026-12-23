@@ -464,6 +464,17 @@ pub fn restore_shared(store: &Store, vault: &Vault, path: &str) -> crate::Result
     Ok(removed)
 }
 
+/// Take `paths` out of the account's trash at once, nothing sealed: the caller
+/// flushes.
+///
+/// # Errors
+///
+/// When the store cannot be read or written.
+pub fn take_out(store: &Store, vault: &Vault, paths: &[String]) -> crate::Result<()> {
+    take_markers(store, vault, &paths.iter().map(String::as_str).collect())?;
+    Ok(())
+}
+
 /// The trash's markers whose file changed since it was deleted, given what
 /// each path's version is now: an edit made on another machine before the
 /// delay ran out. Purging them would delete that edit.

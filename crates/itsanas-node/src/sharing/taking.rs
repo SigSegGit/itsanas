@@ -1,0 +1,619 @@
+//! Taking from another account what it has in the folders shared with it: the
+//! rule ([`itsanas_store::sharing::rule`]) applied to each path, the files
+//! read piece by piece and written in this account as its own.
+
+use std::collections::BTreeMap;
+use std::time::Instant;
+
+use itsanas_crypto::UserId;
+use itsanas_net::protocol::shared::{MAX_PIECE, SharedRow, SharedSaid, SharedState};
+use itsanas_net::service::shared::Asking;
+use itsanas_net::{NetError, Request, Response};
+use itsanas_store::sharing::rule::{Verdict, Word, verdict};
+use itsanas_store::sharing::{
+    self, Folder, Folders, SHARED_WITH_ME, Share, ShareId, Shares, Shown, Side,
+};
+use itsanas_store::{Known, Presence, StoreError, conflict, deletion, path, trash};
+
+use super::notes::{Notes, Offer, State};
+use super::parts::{self, Parts, Pieces};
+use super::{Busy, NOT_HERE, TURN_BYTES, turn_ends};
+use crate::node::Node;
+use crate::{NodeError, Result};
+
+/// Most files taken, and most deletes, worked out at one session.
+const MOST: usize = 10_000;
+
+/// Deletes that wait for a yes: more than this many, and over half the folder.
+const DELETES_ASKED: u64 = 20;
+
+/// What is left free on the disk beside a file on its way.
+const DISK_MARGIN: u64 = 64 << 20;
+
+/// What bounds one session.
+pub struct Limits<'a> {
+    pub until: Instant,
+    /// Bytes of files.
+    pub bytes: u64,
+    /// Whose name that is, as the coordinator says: the name an account gives
+    /// itself is not taken.
+    pub named: &'a dyn Fn(&str) -> Option<UserId>,
+}
+
+impl std::fmt::Debug for Limits<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Limits")
+            .field("until", &self.until)
+            .field("bytes", &self.bytes)
+            .finish_non_exhaustive()
+    }
+}
+
+impl<'a> Limits<'a> {
+    /// Those of a session that begins now.
+    pub fn now(named: &'a dyn Fn(&str) -> Option<UserId>) -> Self {
+        Self {
+            until: turn_ends(),
+            bytes: TURN_BYTES,
+            named,
+        }
+    }
+}
+
+/// What one session brought.
+#[derive(Debug, Default)]
+pub struct Report {
+    /// Files written here.
+    pub files: u64,
+    pub bytes: u64,
+    /// Files put in this account's trash.
+    pub deleted: u64,
+    /// Whether some are left that a session soon would bring.
+    pub more: bool,
+    /// What a person is told, a line each.
+    pub said: Vec<String>,
+}
+
+impl Report {
+    /// Whether the account changed.
+    #[must_use]
+    pub const fn changed(&self) -> bool {
+        self.files > 0 || self.deleted > 0
+    }
+}
+
+/// Why a share is left where it is for this session.
+enum Stop {
+    /// The time or the bytes are spent, or the peer has no more to give now.
+    Later,
+    Failed(NodeError),
+}
+
+impl<E: Into<NodeError>> From<E> for Stop {
+    fn from(error: E) -> Self {
+        match error.into() {
+            NodeError::Net(NetError::Refused(_)) => Self::Later,
+            error => Self::Failed(error),
+        }
+    }
+}
+
+type Step<T> = std::result::Result<T, Stop>;
+
+/// One file to take.
+struct Take {
+    under: String,
+    here: String,
+    theirs: Shown,
+    /// Where the file here is kept first, when both edited it.
+    beside: Option<String>,
+}
+
+/// What one listing leaves to do.
+#[derive(Default)]
+struct Todo {
+    takes: Vec<Take>,
+    deletes: Vec<String>,
+    /// Paths this account cannot hold.
+    unheld: u64,
+    /// How many files the other side has.
+    live: u64,
+    /// Whether there was more than one session does.
+    cut: bool,
+}
+
+/// A share being taken from, and what the session has left.
+struct Taking<'a, 'b> {
+    node: &'a Node,
+    share: &'a Share,
+    folders: &'a Folders,
+    mine: &'a Folder,
+    ask: &'a mut Asking<'b>,
+    limits: &'a Limits<'a>,
+    report: &'a mut Report,
+}
+
+impl Node {
+    /// Take from a machine of `account`, asked by `ask`, what it changed in
+    /// the folders shared with it. Never fails: what could not be done is said
+    /// and done at another session.
+    pub fn take_shared(
+        &self,
+        account: UserId,
+        ask: &mut Asking<'_>,
+        limits: &Limits<'_>,
+    ) -> Report {
+        let mut report = Report::default();
+        // Another session takes: what is here now is not known to this one.
+        let Some(_busy) = Busy::take(self.store.device_id()) else {
+            return report;
+        };
+        if let Err(Stop::Failed(error)) = self.take_each(account, ask, limits, &mut report) {
+            report
+                .said
+                .push(format!("shared folders: not finished ({error})"));
+        }
+        if report.changed()
+            && let Err(error) = self.store.flush_segment()
+        {
+            report.said.push(format!("shared folders: {error}"));
+        }
+        report
+    }
+
+    fn take_each(
+        &self,
+        account: UserId,
+        ask: &mut Asking<'_>,
+        limits: &Limits<'_>,
+        report: &mut Report,
+    ) -> Step<()> {
+        let Response::SharedOffers(said) = ask(&Request::SharedOffers)? else {
+            return Err(Stop::Later);
+        };
+        let now = itsanas_store::now_unix();
+        // Its start says that files deleted since are there, agreements
+        // that ended among them.
+        if !self.store.still_reading(&self.vault, now)?.is_empty() {
+            return Ok(());
+        }
+        let mut notes = Notes::load(&self.home);
+        self.hear(account, &said, &mut notes, limits, report)?;
+        let shares = Shares::read(&self.store, &self.vault)?;
+        parts::forget_all_but(&self.home, |id| {
+            shares.get(id).is_some_and(|share| share.stands)
+        });
+        notes
+            .states
+            .retain(|id, _| shares.get(*id).is_some_and(|share| share.stands));
+        for share in shares.standing().filter(|share| share.account == account) {
+            let both = said.iter().any(|one| {
+                one.share == *share.id.as_bytes()
+                    && match share.side {
+                        Side::Takes => one.state == SharedState::Given,
+                        Side::Gives => one.state == SharedState::Accepted,
+                    }
+            });
+            if !both {
+                continue;
+            }
+            let state = notes.states.entry(share.id).or_default();
+            state.met = now;
+            if share.takes() {
+                let folders = sharing::folders(&self.store, &self.vault, &shares.places())?;
+                let Some(mine) = folders.at(&share.folder) else {
+                    continue;
+                };
+                let taking = Taking {
+                    node: self,
+                    share,
+                    folders: &folders,
+                    mine,
+                    ask: &mut *ask,
+                    limits,
+                    report: &mut *report,
+                };
+                match taking.all(state) {
+                    Ok(()) => {}
+                    Err(Stop::Later) => report.more = true,
+                    Err(failed) => {
+                        notes.save(&self.home)?;
+                        return Err(failed);
+                    }
+                }
+            } else {
+                state.whole = true;
+            }
+        }
+        notes.save(&self.home)?;
+        Ok(())
+    }
+
+    /// Hear what a machine of `account` says of the shares with it: new ones
+    /// are noted for a person to answer, one that ended there ends here.
+    fn hear(
+        &self,
+        account: UserId,
+        said: &[SharedSaid],
+        notes: &mut Notes,
+        limits: &Limits<'_>,
+        report: &mut Report,
+    ) -> Result<()> {
+        let shares = Shares::read(&self.store, &self.vault)?;
+        for one in said {
+            let id = ShareId::from_bytes(one.share);
+            let Some(mine) = shares.get(id) else {
+                let known = notes.offers.iter().any(|offer| offer.share == id);
+                if one.state != SharedState::Given {
+                    notes
+                        .offers
+                        .retain(|offer| offer.share != id || offer.account != account);
+                } else if nameable(one) && (known || (limits.named)(&one.name) == Some(account)) {
+                    let offer = Offer {
+                        share: id,
+                        account,
+                        name: one.name.clone(),
+                        folder: one.folder.clone(),
+                        may_edit: one.may_edit,
+                    };
+                    if notes.offered(offer) && !known {
+                        report.said.push(format!(
+                            "{} shares the folder {:?} with you: accept or refuse it in Settings, or `itsanas share accept {id}`",
+                            one.name, one.folder
+                        ));
+                    }
+                }
+                continue;
+            };
+            notes.offers.retain(|offer| offer.share != id);
+            if mine.account != account || !mine.stands {
+                continue;
+            }
+            if one.state == SharedState::Ended {
+                let ended = Share {
+                    stands: false,
+                    ..mine.clone()
+                };
+                sharing::agree(&self.store, &self.vault, &ended)?;
+                report.said.push(format!(
+                    "{} stopped sharing {:?}: both of you keep the files you have, and they no longer move",
+                    mine.name, mine.folder
+                ));
+            } else if mine.side == Side::Takes && one.may_edit != mine.may_edit {
+                let changed = Share {
+                    may_edit: one.may_edit,
+                    ..mine.clone()
+                };
+                sharing::agree(&self.store, &self.vault, &changed)?;
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Whether a folder of that name from an account of that name has a place
+/// here ([`place_for`]).
+fn nameable(said: &SharedSaid) -> bool {
+    !said.name.contains('/')
+        && !said.folder.contains('/')
+        && path::validate(&place_for(&said.name, &said.folder)).is_ok()
+}
+
+/// Where a folder another account shares goes in this one.
+#[must_use]
+pub fn place_for(name: &str, folder: &str) -> String {
+    format!("{SHARED_WITH_ME}/{name}/{folder}")
+}
+
+impl Taking<'_, '_> {
+    fn all(mut self, state: &mut State) -> Step<()> {
+        state.whole = false;
+        let todo = self.compare()?;
+        state.unheld = todo.unheld;
+        state.no_room = None;
+        state.deletes = 0;
+        let mut put_back = Vec::new();
+        // Before the deletes: a file renamed there is one deleted and one
+        // new, whose content is here under the old name.
+        let taken = self.files(&todo.takes, &mut put_back, state);
+        if !put_back.is_empty() {
+            let store = &self.node.store;
+            deletion::take_out(store, &self.node.vault, &put_back)?;
+            trash::take_out_many(store.root(), put_back.iter().map(String::as_str))
+                .map_err(|error| StoreError::Corrupt(error.to_string()))?;
+        }
+        taken?;
+        // A file renamed there would be gone from here, its new name left out.
+        if state.no_room.is_some() {
+            return Ok(());
+        }
+        self.deletes(&todo, state)?;
+        if todo.cut {
+            return Err(Stop::Later);
+        }
+        state.whole = state.no_room.is_none() && state.deletes == 0;
+        parts::forget(&self.node.home, self.share.id);
+        Ok(())
+    }
+
+    /// Read what the other side has where it differs from here.
+    fn compare(&mut self) -> Step<Todo> {
+        let mut todo = Todo::default();
+        let mut after: Option<String> = None;
+        loop {
+            let request = Request::SharedList {
+                share: *self.share.id.as_bytes(),
+                groups: self.mine.groups.clone(),
+                after: after.clone(),
+            };
+            let Response::SharedList { rows, more, live } = (self.ask)(&request)? else {
+                return Err(Stop::Later);
+            };
+            todo.live = live;
+            for row in &rows {
+                // In order, or a list could go round for ever.
+                if !row.is_acceptable() || after.as_ref().is_some_and(|last| *last >= row.path) {
+                    return Err(Stop::Later);
+                }
+                after = Some(row.path.clone());
+                self.weigh(row, &mut todo);
+            }
+            if !more || rows.is_empty() {
+                return Ok(todo);
+            }
+            if Instant::now() >= self.limits.until {
+                return Err(Stop::Later);
+            }
+            if todo.takes.len() >= MOST || todo.deletes.len() >= MOST {
+                todo.cut = true;
+                return Ok(todo);
+            }
+        }
+    }
+
+    fn weigh(&self, row: &SharedRow, todo: &mut Todo) {
+        let Some(here) = self.share.path_here(&row.path) else {
+            todo.unheld += u64::from(row.now.is_some());
+            return;
+        };
+        let mine = self.mine.rows.get(&row.path);
+        let theirs = Word {
+            now: row.now.as_ref().map(|file| file.content_hash),
+            at: row.at,
+            past: &row.past,
+        };
+        let yields = self.share.side == Side::Takes && !self.share.may_edit;
+        let beside = match verdict(mine.map(sharing::Row::word), Some(theirs), yields) {
+            Verdict::Nothing => return,
+            Verdict::Take => None,
+            Verdict::TakeBeside => match mine.and_then(|row| row.now.as_ref()) {
+                Some(shown) => match self.beside(&row.path, &shown.content_hash) {
+                    Some(beside) => Some(beside),
+                    None => {
+                        todo.unheld += 1;
+                        return;
+                    }
+                },
+                None => None,
+            },
+        };
+        match &row.now {
+            None => todo.deletes.push(row.path.clone()),
+            Some(file) => todo.takes.push(Take {
+                under: row.path.clone(),
+                here,
+                beside,
+                theirs: Shown {
+                    size: file.size,
+                    modified_unix: file.modified_unix,
+                    content_hash: file.content_hash,
+                    version: file.version.clone(),
+                    author: file.author,
+                },
+            }),
+        }
+    }
+
+    /// The name the file here goes to when both edited it: made from its
+    /// content, so every machine of the account gives it the same.
+    fn beside(&self, under: &str, content: &[u8; 32]) -> Option<String> {
+        let short = blake3::Hash::from_bytes(*content).to_hex();
+        let marker = format!("{}-{}", conflict::CONFLICT_MARKER, &short[..12]);
+        self.share.path_here(&conflict::with_marker(under, &marker))
+    }
+
+    /// Take the files; the paths whose place in the trash ends go to
+    /// `put_back`, whatever stopped the rest.
+    fn files(&mut self, takes: &[Take], put_back: &mut Vec<String>, state: &mut State) -> Step<()> {
+        let store = &self.node.store;
+        // What is here already under another name: a file renamed there.
+        let mut held: BTreeMap<[u8; 32], &str> = BTreeMap::new();
+        for (under, row) in &self.mine.rows {
+            if let Some(shown) = &row.now {
+                held.insert(shown.content_hash, under);
+            }
+        }
+        for take in takes {
+            if Instant::now() >= self.limits.until || self.report.bytes >= self.limits.bytes {
+                return Err(Stop::Later);
+            }
+            let trashed = self
+                .mine
+                .rows
+                .get(&take.under)
+                .is_some_and(|row| row.now.is_none());
+            if trashed
+                && self
+                    .folders
+                    .holds(store, &take.here, &take.theirs.content_hash)?
+            {
+                put_back.push(take.here.clone());
+                self.report.files += 1;
+                continue;
+            }
+            let from_here = held
+                .get(&take.theirs.content_hash)
+                .and_then(|under| self.share.path_here(under));
+            let done = match self.file(take, from_here.as_deref()) {
+                Err(Stop::Failed(NodeError::Store(
+                    StoreError::OverBudget { .. } | StoreError::DiskFull { .. },
+                ))) => {
+                    state.no_room = Some((take.under.clone(), take.theirs.size));
+                    return Ok(());
+                }
+                Err(Stop::Failed(NodeError::Store(StoreError::Corrupt(why)))) => {
+                    self.report.said.push(why);
+                    parts::forget(&self.node.home, self.share.id);
+                    self.report.more = true;
+                    continue;
+                }
+                done => done?,
+            };
+            if done {
+                self.report.files += 1;
+                put_back.extend(trashed.then(|| take.here.clone()));
+            } else {
+                // Changed here meanwhile, or not on the machine that answers.
+                self.report.more = true;
+            }
+        }
+        Ok(())
+    }
+
+    /// Bring one file; false when it is left for another session.
+    fn file(&mut self, take: &Take, from_here: Option<&str>) -> Step<bool> {
+        let (store, theirs) = (&self.node.store, &take.theirs);
+        self.room_for(take)?;
+        if theirs.size == 0 {
+            return self.write(take, std::io::empty());
+        }
+        if let Some(path) = from_here
+            && store
+                .read_piece(path, &theirs.content_hash, 0, 1)?
+                .is_some()
+        {
+            let reader = Pieces::new(|at| {
+                let piece = store
+                    .read_piece(path, &theirs.content_hash, at, MAX_PIECE)
+                    .map_err(std::io::Error::other)?;
+                Ok(piece.map(|(bytes, next, _)| (bytes, next)))
+            });
+            return self.write(take, reader);
+        }
+        let mut parts = Parts::open(store, &self.node.home, self.share.id, &theirs.content_hash)?;
+        while !parts.whole() {
+            if Instant::now() >= self.limits.until || self.report.bytes >= self.limits.bytes {
+                return Err(Stop::Later);
+            }
+            let request = Request::SharedRead {
+                share: *self.share.id.as_bytes(),
+                path: take.under.clone(),
+                content_hash: theirs.content_hash,
+                from: parts.next,
+            };
+            let (bytes, next, of) = match (self.ask)(&request) {
+                Ok(Response::SharedPiece { bytes, next, of }) => (bytes, next, of),
+                Err(NetError::Refused(why)) if why == NOT_HERE => return Ok(false),
+                Err(error) => return Err(error.into()),
+                Ok(_) => return Err(Stop::Later),
+            };
+            let so_far = parts.bytes + bytes.len() as u64;
+            let same = parts.of.is_none_or(|known| known == of);
+            if bytes.is_empty() || next <= parts.next || next > of || so_far > theirs.size || !same
+            {
+                return Err(corrupt(&take.under));
+            }
+            self.report.bytes += bytes.len() as u64;
+            parts.put(&bytes, next, of)?;
+        }
+        if parts.bytes != theirs.size {
+            return Err(corrupt(&take.under));
+        }
+        let taken = self.write(take, parts.reader())?;
+        parts.done();
+        Ok(taken)
+    }
+
+    /// Write the file, whole in `reader`, once what both edited is kept.
+    fn write(&self, take: &Take, reader: impl std::io::Read) -> Step<bool> {
+        let store = &self.node.store;
+        if let Some(beside) = &take.beside {
+            self.folders.keep_beside(store, &take.here, beside)?;
+        }
+        Ok(self.folders.take(store, &take.here, &take.theirs, reader)?)
+    }
+
+    /// Refuse, before a byte comes, a file the account, this machine's limit
+    /// or its disk has no room for: twice its size on the disk, as it is put
+    /// down in pieces and then written.
+    fn room_for(&self, take: &Take) -> Step<()> {
+        let (store, size) = (&self.node.store, take.theirs.size);
+        store.check_room(&take.here, size)?;
+        let full = |room| {
+            Err(Stop::Failed(NodeError::Store(StoreError::DiskFull {
+                path: take.here.clone(),
+                incoming: size,
+                room,
+            })))
+        };
+        if let Some(room) = store.pull_room(&take.here, size, take.beside.is_none())? {
+            return full(room);
+        }
+        if let Some(limit) = self.node.config.keeping().budget {
+            let held = store.local_bytes()?;
+            if held.saturating_add(size) > limit {
+                return full(limit.saturating_sub(held));
+            }
+        }
+        let needs = size.saturating_mul(2).saturating_add(DISK_MARGIN);
+        match fs4::available_space(&self.node.home) {
+            Ok(free) if free < needs => full(free.saturating_sub(DISK_MARGIN) / 2),
+            _ => Ok(()),
+        }
+    }
+
+    /// Put in this account's trash what was deleted there, unless it is so
+    /// much of the folder that a disk went away or a restore is under way.
+    fn deletes(&mut self, todo: &Todo, state: &mut State) -> Step<()> {
+        let now = itsanas_store::now_unix();
+        let count = todo.deletes.len() as u64;
+        let many = count > DELETES_ASKED && count.saturating_mul(2) > self.mine.live;
+        let emptied = todo.live == 0 && count > 1;
+        if (many || emptied) && now >= state.deletes_allowed_until {
+            state.deletes = count;
+            self.report.said.push(format!(
+                "{} deleted {count} files of {:?} at once: they wait for your yes in Settings, or `itsanas share delete {}`",
+                self.share.name, self.share.folder, self.share.id
+            ));
+            return Ok(());
+        }
+        let (store, vault) = (&self.node.store, &self.node.vault);
+        let days = deletion::rules_here(store, vault)?.days;
+        for under in &todo.deletes {
+            let shown = self
+                .mine
+                .rows
+                .get(under)
+                .and_then(|row| row.now.as_ref())
+                .zip(self.share.path_here(under));
+            let Some((shown, path)) = shown else { continue };
+            let known = Known {
+                path,
+                size: shown.size,
+                modified_unix: shown.modified_unix,
+                presence: Presence::Local,
+                content_hash: shown.content_hash,
+            };
+            // It names the version: an edit made here since shows again.
+            deletion::trash_shared_known(store, &known, now, days)?;
+            self.report.deleted += 1;
+        }
+        Ok(())
+    }
+}
+
+fn corrupt(under: &str) -> Stop {
+    Stop::Failed(NodeError::Store(StoreError::Corrupt(format!(
+        "{under}: what the other account sent is not the file it said"
+    ))))
+}

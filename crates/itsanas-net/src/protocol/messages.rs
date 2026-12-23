@@ -6,6 +6,7 @@ use itsanas_store::SegmentEnvelope;
 use serde::de::{Error as _, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 
+use super::shared::{MAX_SHARED_TEXT, SharedRow, SharedSaid, groups, rows as shared_rows, said};
 use super::{
     MAX_CLAIM_BYTES, MAX_HAVE_BATCH, MAX_RELAYED_ROW_BYTES, MAX_RELAYED_ROWS, MAX_SEGMENT_BYTES,
     MAX_SEGMENTS_PER_REQUEST, MIN_PROTOCOL_VERSION,
@@ -274,6 +275,41 @@ pub enum Request {
     ///
     /// Appended last: postcard numbers variants by position.
     RoomGiven,
+    /// The folders shared between this node's account and the caller's
+    /// ([`Response::SharedOffers`]). This and the requests after it are
+    /// answered to a device whose claim is confirmed, about the account that
+    /// claim names (`Owners::confirmed_account`).
+    ///
+    /// Appended last: postcard numbers variants by position.
+    SharedOffers,
+    /// A page of the shared folder `share`, by path, after `after`. `groups`
+    /// is what the caller holds, a figure for each group of paths, all
+    /// [`GROUPS`](super::shared::GROUPS) of them, or none: only the groups
+    /// that differ are listed.
+    ///
+    /// Appended last: postcard numbers variants by position.
+    SharedList {
+        share: [u8; 16],
+        #[serde(deserialize_with = "groups")]
+        groups: Vec<[u8; 8]>,
+        after: Option<String>,
+    },
+    /// A piece of the file at `path` of the folder, when it holds
+    /// `content_hash` still: from its `from`th chunk on.
+    ///
+    /// Appended last: postcard numbers variants by position.
+    SharedRead {
+        share: [u8; 16],
+        path: String,
+        content_hash: [u8; 32],
+        from: u32,
+    },
+    /// "Now ask me": the answering side asks the requests about shared folders
+    /// over this connection, and says this again when it is done. A phone, or
+    /// a machine nobody can dial, gives what it changed this way.
+    ///
+    /// Appended last: postcard numbers variants by position.
+    SharedTurn,
 }
 
 /// What a peer answers.
@@ -383,6 +419,33 @@ pub enum Response {
         price: u64,
         used: u64,
     },
+    /// The answer to [`Request::SharedOffers`].
+    ///
+    /// Appended last: postcard numbers variants by position.
+    SharedOffers(#[serde(deserialize_with = "said")] Vec<SharedSaid>),
+    /// The answer to [`Request::SharedList`]: `live` is how many files the
+    /// whole folder has.
+    ///
+    /// Appended last: postcard numbers variants by position.
+    SharedList {
+        #[serde(deserialize_with = "shared_rows")]
+        rows: Vec<SharedRow>,
+        more: bool,
+        live: u64,
+    },
+    /// The answer to [`Request::SharedRead`]: the bytes, the chunk to go on
+    /// from, and how many chunks there are.
+    ///
+    /// Appended last: postcard numbers variants by position.
+    SharedPiece {
+        bytes: Vec<u8>,
+        next: u32,
+        of: u32,
+    },
+    /// The answer to [`Request::SharedTurn`]: the questions follow.
+    ///
+    /// Appended last: postcard numbers variants by position.
+    SharedTurn,
 }
 
 /// A list of rows, given up at the first one too many: an empty row is one
@@ -457,6 +520,11 @@ impl Request {
                 !addresses.is_empty() && addresses.len() <= MAX_HAVE_BATCH
             }
             Self::Places { rows } => bounded_rows(rows),
+            Self::SharedList { groups, after, .. } => {
+                (groups.is_empty() || groups.len() == super::shared::GROUPS)
+                    && after.as_ref().is_none_or(|at| at.len() <= MAX_SHARED_TEXT)
+            }
+            Self::SharedRead { path, .. } => path.len() <= MAX_SHARED_TEXT,
             Self::StoreSegment { envelope } => envelope.sealed_body.len() <= MAX_SEGMENT_BYTES,
             _ => true,
         }

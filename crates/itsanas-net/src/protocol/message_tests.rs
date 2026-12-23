@@ -4,6 +4,7 @@
 use itsanas_crypto::{ChunkId, DeviceId, ObjectId, UserId};
 use itsanas_store::SegmentEnvelope;
 
+use super::shared::{SharedFile, SharedRow, SharedSaid, SharedState};
 use super::*;
 use crate::wire;
 
@@ -100,6 +101,19 @@ fn one_of_each() -> Vec<Request> {
             rows: vec![vec![1, 2], Vec::new()],
         },
         Request::RoomGiven,
+        Request::SharedOffers,
+        Request::SharedList {
+            share: [5; 16],
+            groups: vec![[6; 8]; 2],
+            after: Some("day 1/a.jpg".to_owned()),
+        },
+        Request::SharedRead {
+            share: [5; 16],
+            path: "day 1/a.jpg".to_owned(),
+            content_hash: [7; 32],
+            from: 300,
+        },
+        Request::SharedTurn,
     ]
 }
 
@@ -138,6 +152,10 @@ fn every_variant_is_in_the_round_trip_list(request: &Request) {
         Request::AppMode => {}
         Request::Places { .. } => {}
         Request::RoomGiven => {}
+        Request::SharedOffers => {}
+        Request::SharedList { .. } => {}
+        Request::SharedRead { .. } => {}
+        Request::SharedTurn => {}
     }
 }
 
@@ -224,7 +242,41 @@ fn one_of_each_response() -> Vec<Response> {
             price: 2000,
             used: 70_000,
         },
+        Response::SharedOffers(vec![SharedSaid {
+            share: [5; 16],
+            state: SharedState::Accepted,
+            name: "alice".to_owned(),
+            folder: "trip".to_owned(),
+            may_edit: true,
+        }]),
+        Response::SharedList {
+            rows: vec![shared_row(2)],
+            more: true,
+            live: 1000,
+        },
+        Response::SharedPiece {
+            bytes: vec![1, 2, 3],
+            next: 2,
+            of: 300,
+        },
+        Response::SharedTurn,
     ]
+}
+
+/// A path that held `past` contents before the one it holds.
+fn shared_row(past: usize) -> SharedRow {
+    SharedRow {
+        path: "a.jpg".to_owned(),
+        now: Some(SharedFile {
+            size: 9,
+            modified_unix: 300,
+            content_hash: [8; 32],
+            version: itsanas_store::VersionVector::new().advanced(device(), 4),
+            author: device(),
+        }),
+        at: 300,
+        past: vec![None; past],
+    }
 }
 
 /// The bytes of every peer message, folded (FNV-1a; postcard writes
@@ -236,6 +288,7 @@ const WIRE_BY_VERSION: &[(u16, u64)] = &[
     (13, 7_877_340_313_677_921_213),
     (14, 6_498_716_855_919_846_782),
     (15, 13_055_896_022_007_802_964),
+    (16, 9_720_521_202_361_090_320),
 ];
 
 #[test]
@@ -377,6 +430,10 @@ fn request_number(request: &Request) -> u8 {
         Request::AppMode => 21,
         Request::Places { .. } => 22,
         Request::RoomGiven => 23,
+        Request::SharedOffers => 24,
+        Request::SharedList { .. } => 25,
+        Request::SharedRead { .. } => 26,
+        Request::SharedTurn => 27,
     }
 }
 
@@ -405,6 +462,10 @@ fn response_number(response: &Response) -> u8 {
         Response::AppMode { .. } => 19,
         Response::Places(_) => 20,
         Response::RoomGiven { .. } => 21,
+        Response::SharedOffers(_) => 22,
+        Response::SharedList { .. } => 23,
+        Response::SharedPiece { .. } => 24,
+        Response::SharedTurn => 25,
     }
 }
 
@@ -463,6 +524,18 @@ fn red_team_every_variant_keeps_its_number_on_the_wire() {
             price: 0,
             used: 0,
         },
+        Response::SharedOffers(Vec::new()),
+        Response::SharedList {
+            rows: Vec::new(),
+            more: false,
+            live: 0,
+        },
+        Response::SharedPiece {
+            bytes: Vec::new(),
+            next: 0,
+            of: 0,
+        },
+        Response::SharedTurn,
     ];
     let numbered: std::collections::BTreeSet<u8> = responses.iter().map(response_number).collect();
     assert_eq!(
@@ -559,6 +632,45 @@ fn red_team_a_list_of_rows_is_given_up_while_it_is_read() {
         let frame = wire::encode(&answer(rows(MAX_RELAYED_ROWS + 1))).expect("encode");
         assert!(wire::decode::<Response>(&frame).is_err(), "read whole");
     }
+}
+
+/// THE ATTACK: the same with what is said of a shared folder, where a content
+/// that was nothing is one byte on the wire and thirty-three here. Sabotage:
+/// read any of the four lists whole.
+#[test]
+fn red_team_what_is_said_of_a_shared_folder_is_bounded_while_it_is_read() {
+    use super::shared::{GROUPS, MAX_PAST, MAX_SAID, MAX_SHARED_ROWS, MAX_SHARED_TEXT};
+    let reads = |answer: &Response| {
+        wire::decode::<Response>(&wire::encode(answer).expect("encode")).is_ok()
+    };
+    let list = |rows| Response::SharedList {
+        rows,
+        more: false,
+        live: 0,
+    };
+    assert!(reads(&list(vec![shared_row(MAX_PAST)])));
+    assert!(!reads(&list(vec![shared_row(MAX_PAST + 1)])));
+    assert!(!reads(&list(vec![shared_row(0); MAX_SHARED_ROWS + 1])));
+    let said = SharedSaid {
+        share: [0; 16],
+        state: SharedState::Given,
+        name: String::new(),
+        folder: String::new(),
+        may_edit: false,
+    };
+    assert!(!reads(&Response::SharedOffers(vec![said; MAX_SAID + 1])));
+
+    let asked = |groups: usize, path: usize| {
+        let request = Request::SharedList {
+            share: [0; 16],
+            groups: vec![[0; 8]; groups],
+            after: Some("a".repeat(path)),
+        };
+        let read = wire::decode::<Request>(&wire::encode(&request).expect("encode"));
+        read.is_ok_and(|request| request.is_acceptable())
+    };
+    assert!(asked(0, 1) && asked(GROUPS, MAX_SHARED_TEXT));
+    assert!(!asked(GROUPS + 1, 1) && !asked(1, 1) && !asked(0, MAX_SHARED_TEXT + 1));
 }
 
 #[test]
