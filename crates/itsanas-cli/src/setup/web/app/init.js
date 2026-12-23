@@ -49,6 +49,9 @@
     $('st-g-rooms').addEventListener('toggle', function () { if ($('st-g-rooms').open) { rooms(); } });
     $('st-rooms-give').addEventListener('click', giveRoom);
     $('st-rooms-take').addEventListener('click', takeRoom);
+    $('st-g-shared').addEventListener('toggle', function () { if ($('st-g-shared').open) { shared(); } });
+    $('st-shared-give').addEventListener('click', giveFolder);
+    $('st-shared-find').addEventListener('click', findShared);
     $('st-g-duplicates').addEventListener('toggle', function () { if ($('st-g-duplicates').open) { duplicates(); } });
     $('st-places-save').addEventListener('click', function () { places({ choice: $('st-places-choice').value }); });
     $('st-places-write').addEventListener('click', function () { places({ lat: $('st-places-lat').value, lon: $('st-places-lon').value }); });

@@ -6,7 +6,6 @@
 use std::collections::BTreeSet;
 
 use super::*;
-use crate::sharing::notes::{Notes, State};
 
 /// A sequence of draws, the same for the same seed.
 struct Dice(u64);
@@ -19,6 +18,12 @@ impl Dice {
         mixed = (mixed ^ (mixed >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
         usize::try_from((mixed ^ (mixed >> 31)) % count as u64).expect("small")
     }
+}
+
+/// Each of another size: the trash knows a version by its date, to the second,
+/// and its size.
+fn content(n: u32) -> String {
+    format!("edit {n}{}", ".".repeat(n as usize))
 }
 
 struct World {
@@ -35,13 +40,8 @@ struct World {
 }
 
 fn allow_deletes(machine: &Machine, share: ShareId) {
-    let mut notes = Notes::load(&machine.node.home);
-    let state = State {
-        deletes_allowed_until: u64::MAX,
-        ..State::default()
-    };
-    notes.states.insert(share, state);
-    notes.save(&machine.node.home).expect("save");
+    let now = itsanas_store::now_unix();
+    crate::sharing::notes::allow_deletes(&machine.node.home, share, now).expect("yes");
 }
 
 impl World {
@@ -50,7 +50,7 @@ impl World {
             .map(|(account, device)| machine(account, device))
             .into();
         let (given, taken) = shared(&machines[0], &machines[2], true);
-        let world = Self {
+        Self {
             places: BTreeMap::from([(1, given.folder), (2, taken.folder)]),
             machines,
             away: BTreeSet::new(),
@@ -58,11 +58,7 @@ impl World {
             standing: BTreeSet::new(),
             written: 0,
             told: Vec::new(),
-        };
-        for machine in &world.machines {
-            allow_deletes(machine, given.id);
         }
-        world
     }
 
     /// `to` hears `from`: a sibling's log, or the other account's folder.
@@ -75,6 +71,7 @@ impl World {
             to.syncs_from(from);
             return false;
         }
+        allow_deletes(to, self.share);
         let report = to.takes_from(from);
         // A machine that has not heard its account say yes is offered it again.
         let wrong = report.said.iter().find(|said| !said.contains("shares the"));
@@ -112,7 +109,7 @@ impl World {
                     .filter(|_| dice.below(3) > 0)
                     .map_or_else(|| names[dice.below(3)].to_owned(), |(path, _)| path.clone());
                 self.written += 1;
-                let content = format!("edit {}", self.written);
+                let content = content(self.written);
                 machine.write(&format!("{place}/{under}"), content.as_bytes());
                 if let Some(replaced) = shown.get(&under) {
                     self.standing.remove(replaced);
@@ -132,6 +129,9 @@ impl World {
                 let Some((under, _)) = any(dice) else { return };
                 let new = format!("{place}/moved {}", dice.below(3));
                 let old = format!("{place}/{under}");
+                if old == new {
+                    return;
+                }
                 let done = itsanas_store::rename_known(store, vault, &old, &new).expect("rename");
                 format!("{at} renames {under} to {new}: {done:?}")
             }
@@ -166,6 +166,8 @@ impl World {
     /// Everybody back, and heard by everybody until nothing moves.
     fn settle(&mut self) {
         self.away.clear();
+        // Twice: hearing a log writes nothing, and may be what the next needs.
+        let mut quiet = 0;
         for round in 0.. {
             let heads = |world: &Self| -> Vec<_> {
                 let machines = world.machines.iter();
@@ -183,11 +185,35 @@ impl World {
                     self.meet(to, from);
                 }
             }
-            if heads(self) == before {
+            quiet = if heads(self) == before { quiet + 1 } else { 0 };
+            if quiet == 2 {
                 return;
             }
             assert!(round < 10, "they never settle:\n{}", self.told.join("\n"));
         }
+    }
+
+    /// What each path held at machine `at`, now first, for a failure to show.
+    fn histories(&self, at: usize) -> String {
+        let machine = &self.machines[at];
+        let place = self.places[&machine.account].clone();
+        let (store, vault) = (&machine.node.store, &machine.node.vault);
+        let folders = sharing::folders(store, vault, std::slice::from_ref(&place)).expect("read");
+        let told = |hash: &Option<[u8; 32]>| match hash {
+            None => "deleted".to_owned(),
+            Some(hash) => (1..=self.written)
+                .map(content)
+                .find(|content| blake3::hash(content.as_bytes()).as_bytes() == hash)
+                .unwrap_or_default(),
+        };
+        let rows = &folders.at(&place).expect("asked for").rows;
+        rows.iter()
+            .map(|(path, row)| {
+                let now = row.word().now;
+                let all: Vec<String> = std::iter::once(&now).chain(&row.past).map(told).collect();
+                format!("{at} has {path}: {}\n", all.join(", "))
+            })
+            .collect()
     }
 
     fn check(&self, seed: u64) {
@@ -206,7 +232,13 @@ impl World {
             .iter()
             .filter(|content| !here.contains(content))
             .collect();
-        assert!(lost.is_empty(), "{lost:?} is lost: {}", told());
+        assert!(
+            lost.is_empty(),
+            "{lost:?} is lost: {}\n{}\n{}",
+            told(),
+            self.histories(0),
+            self.histories(3)
+        );
     }
 }
 
@@ -221,7 +253,6 @@ fn drawn(seed: u64, steps: usize) {
             // nothing but the account. What it alone had is lost with it.
             world.settle();
             world.machines[2] = machine(2, 24);
-            allow_deletes(&world.machines[2], world.share);
         }
     }
     world.settle();
@@ -233,9 +264,10 @@ fn drawn(seed: u64, steps: usize) {
 #[test]
 fn red_team_whatever_two_accounts_do_they_end_with_the_same_folder_and_no_edit_lost() {
     if let Ok(seeds) = std::env::var("ITSANAS_SHARED_SEEDS") {
+        let (seeds, steps) = seeds.split_once(' ').expect("how many, how long");
         for seed in 0..seeds.parse().expect("a number") {
             println!("seed {seed}");
-            drawn(seed, 80);
+            drawn(seed, steps.parse().expect("a number"));
         }
         return;
     }

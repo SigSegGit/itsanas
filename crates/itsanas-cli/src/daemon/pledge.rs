@@ -93,6 +93,7 @@ pub(super) fn peer_service<'a>(
     .with_disk_room(disk_room)
     // Whose each device is and what it offers, as its claim said (§8 1c).
     .with_owners(owners(node))
+    .with_shares(node)
     .hosting_away(hosts_nobody(node))
     // Empty in `everyone`, so `WantHosted` answers as it always did; in
     // `measured` each round swaps its placement in (`placing::begin_round`).
@@ -201,6 +202,20 @@ pub(super) fn owners(node: &Node) -> &'static itsanas_node::owners::ClaimBook {
     &local(node).owners
 }
 
+/// [`owners`], for a session outside the loop.
+pub(crate) fn claim_book(node: &Node) -> &'static itsanas_node::owners::ClaimBook {
+    owners(node)
+}
+
+/// Another account's machines are to be dialled: at the next round, not once
+/// the list last read has aged.
+pub(crate) fn note_new_machines(node: &Node) {
+    *local(node)
+        .introduced
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+}
+
 /// Read what the account gives and takes ([`crate::rooms`]) and hold to it from
 /// now: the listener what other accounts store here, the next dial the machines
 /// of an account just added. `asked` when the choice was just made here; else
@@ -215,11 +230,8 @@ pub(crate) fn refresh_rooms(node: &Node, asked: bool) -> crate::error::Result<()
     if asked || known.as_ref().is_none_or(|(read_at, _)| *read_at != heads) {
         let rooms = itsanas_store::rooms::Rooms::read(&node.store, &node.vault)?;
         let from = known.as_ref().map(|(_, rooms)| &rooms.from);
-        if from != Some(&rooms.from) {
-            *local
-                .introduced
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+        if (from != Some(&rooms.from)) | crate::sharing::refresh_accounts(node)? {
+            note_new_machines(node);
         }
         *known = Some((heads, rooms));
     }

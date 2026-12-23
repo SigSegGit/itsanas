@@ -135,6 +135,7 @@ pub(super) fn one_round(
         return (BTreeSet::new(), false, None);
     }
     begin(node);
+    itsanas_node::sharing::hold(node, scope != PolicyScope::Everything);
     // The coordinator first, and only with a reason: this machine has not
     // published since it started, has moved, owes its hourly publication, or
     // last round reached a machine of the account at none of its addresses
@@ -494,6 +495,9 @@ pub(super) fn sync_once(
 
     take_on_hosting(node, peer, &mut client);
     note_app_peer(node, answered, peer, through, app_answer, earned_trust);
+    if scope == PolicyScope::Everything {
+        crate::sharing::exchange(node, peer, &mut client);
+    }
 
     // One exchange on a connection already open. A failure costs this round
     // the answer and nothing else: the coordinator remains the other source.

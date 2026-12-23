@@ -129,6 +129,34 @@ pub(crate) enum RoomAction {
     Leave { name: String },
 }
 
+/// What `itsanas share` does; with none, it shows the folders shared.
+#[derive(Debug, Subcommand)]
+pub(crate) enum ShareAction {
+    /// Share FOLDER, a folder of the account, with another account. Every
+    /// file in it, now and later, is copied into theirs; it counts in both.
+    Give {
+        folder: String,
+        /// The other account's name.
+        #[arg(long)]
+        with: String,
+        /// They receive what changes, and what they change stays with them.
+        #[arg(long)]
+        read_only: bool,
+    },
+    /// Look for a folder the account NAME shares with you, when it does not
+    /// show by itself.
+    From { name: String },
+    /// Take a folder offered to you, by its id or the start of it.
+    Accept { id: String },
+    /// Refuse it: nothing is copied.
+    Refuse { id: String },
+    /// Share a folder no more. Both accounts keep the files they have.
+    Stop { id: String },
+    /// Let through the deletes that wait, because many came at once: the files
+    /// go to your trash.
+    Delete { id: String },
+}
+
 /// What `itsanas email` does; with none, it shows the address bound.
 #[derive(Debug, Subcommand)]
 pub(crate) enum EmailAction {
@@ -419,6 +447,18 @@ pub(crate) enum Command {
     Room {
         #[command(subcommand)]
         action: Option<RoomAction>,
+    },
+    /// Keep a folder together with another account.
+    ///
+    /// Each keeps its own copy, encrypted for itself alone; what one adds,
+    /// changes or deletes in it, the other has too. With nothing said, lists
+    /// the folders shared and offered.
+    Share {
+        #[command(subcommand)]
+        action: Option<ShareAction>,
+        /// Print JSON instead of text.
+        #[arg(long)]
+        json: bool,
     },
     /// List the files of this account whose content another holds.
     ///

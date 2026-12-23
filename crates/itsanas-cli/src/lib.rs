@@ -52,6 +52,7 @@ mod portable;
 pub mod rooms;
 pub mod rounds;
 mod safety;
+pub mod sharing;
 pub mod trash;
 pub use safety::{note_phone_contact, phone_silence};
 mod setup;
@@ -453,10 +454,10 @@ fn command(home: &Path, instance: Option<&str>, command: Command) -> Result<()> 
         }
         Command::Device { what } => device(&home, &what),
         Command::Locate { action } => locating::locate_command(&home, action.as_ref()),
-        command
-        @ (Command::Holdings { .. } | Command::Room { .. } | Command::Duplicates { .. }) => {
-            across_accounts(&home, command)
-        }
+        command @ (Command::Holdings { .. }
+        | Command::Room { .. }
+        | Command::Share { .. }
+        | Command::Duplicates { .. }) => across_accounts(&home, command),
         Command::Listen { address } => listen_on(&home, address.as_deref()),
         Command::Announce { address, forget } => announce_as(&home, address.as_deref(), forget),
         Command::Leave { drain_for } => leave(&home, drain_for),
@@ -509,8 +510,9 @@ fn across_accounts(home: &Path, command: Command) -> Result<()> {
     match command {
         Command::Holdings { path, json } => holdings::command(home, path.as_deref(), json),
         Command::Room { action } => rooms::command(home, action.as_ref()),
+        Command::Share { action, json } => sharing::command(home, action.as_ref(), json),
         Command::Duplicates { json, remove } => duplicates::command(home, json, remove),
-        _ => unreachable!("only holdings, room and duplicates are sent here"),
+        _ => unreachable!("only holdings, room, share and duplicates are sent here"),
     }
 }
 

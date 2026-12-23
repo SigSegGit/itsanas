@@ -15,6 +15,13 @@ const FILE: &str = "shared-folders";
 /// The accounts asked at the next rounds whether they share something here.
 const ASKED: &str = "shared-asked";
 
+/// The shares whose many deletes a person said yes to, and until when.
+const DELETES: &str = "shared-deletes";
+
+/// The accounts something is shared with, one id a line: what a round dials
+/// and a session reads.
+const ACCOUNTS: &str = "shared-accounts";
+
 /// Most offers kept, and from one account: a stranger's account costs little.
 const MAX_OFFERS: usize = 64;
 const MAX_OFFERS_EACH: usize = 8;
@@ -45,12 +52,12 @@ pub struct State {
     pub whole: bool,
     /// Deletes that wait for a person's yes.
     pub deletes: u64,
-    /// Until when they have it.
-    pub deletes_allowed_until: u64,
     /// A file there is no room for: its path in the folder, and its size.
     pub no_room: Option<(String, u64)>,
     /// Files whose name this account cannot hold.
     pub unheld: u64,
+    /// When a machine of the other account was met that is too old to share.
+    pub older: u64,
 }
 
 /// All of it.
@@ -103,7 +110,7 @@ impl Notes {
                 state.met,
                 u8::from(state.whole),
                 state.deletes,
-                state.deletes_allowed_until,
+                state.older,
                 state.unheld,
             );
         }
@@ -149,14 +156,14 @@ fn parse_offer(words: &[&str]) -> Option<Offer> {
 }
 
 fn parse_state(words: &[&str]) -> Option<(ShareId, State)> {
-    let [share, met, whole, deletes, allowed, unheld, size, path] = words else {
+    let [share, met, whole, deletes, older, unheld, size, path] = words else {
         return None;
     };
     let state = State {
         met: met.parse().ok()?,
         whole: *whole == "1",
         deletes: deletes.parse().ok()?,
-        deletes_allowed_until: allowed.parse().ok()?,
+        older: older.parse().ok()?,
         unheld: unheld.parse().ok()?,
         no_room: match size.parse().ok()? {
             0 => None,
@@ -164,6 +171,73 @@ fn parse_state(words: &[&str]) -> Option<(ShareId, State)> {
         },
     };
     Some((share.parse().ok()?, state))
+}
+
+/// Let the deletes of `share` that wait go through, for a day.
+///
+/// # Errors
+///
+/// When the home cannot be written.
+pub fn allow_deletes(home: &Path, share: ShareId, now: u64) -> crate::Result<()> {
+    let text = format!("{share} {}\n", now.saturating_add(DELETES_ALLOWED_FOR));
+    let mut all = allowed(home, now);
+    all.retain(|(known, _)| *known != share);
+    let kept: String = all.iter().map(|(id, at)| format!("{id} {at}\n")).collect();
+    crate::files::replace_quick(&home.join(DELETES), kept + &text)
+}
+
+fn allowed(home: &Path, now: u64) -> Vec<(ShareId, u64)> {
+    let text = std::fs::read_to_string(home.join(DELETES)).unwrap_or_default();
+    text.lines()
+        .filter_map(|line| {
+            let (share, until) = line.split_once(' ')?;
+            Some((share.parse().ok()?, until.parse().ok()?))
+        })
+        .filter(|(_, until): &(ShareId, u64)| *until > now)
+        .collect()
+}
+
+/// Whether [`allow_deletes`] was said of `share`, lately.
+#[must_use]
+pub fn deletes_allowed(home: &Path, share: ShareId, now: u64) -> bool {
+    allowed(home, now).iter().any(|(known, _)| *known == share)
+}
+
+/// The yes was for these deletes, not for the next ones.
+pub(super) fn deletes_done(home: &Path, share: ShareId, now: u64) {
+    if deletes_allowed(home, share, now) {
+        let mut all = allowed(home, now);
+        all.retain(|(known, _)| *known != share);
+        let kept: String = all.iter().map(|(id, at)| format!("{id} {at}\n")).collect();
+        let _ = crate::files::replace_quick(&home.join(DELETES), kept);
+    }
+}
+
+/// Keep which accounts something is shared with; whether they changed.
+///
+/// # Errors
+///
+/// When the home cannot be written.
+pub fn keep_accounts(home: &Path, accounts: &[UserId]) -> crate::Result<bool> {
+    let text: String = accounts.iter().map(|id| format!("{id}\n")).collect();
+    let path = home.join(ACCOUNTS);
+    if std::fs::read_to_string(&path).unwrap_or_default() == text {
+        return Ok(false);
+    }
+    crate::files::replace_quick(&path, text)?;
+    Ok(true)
+}
+
+/// The accounts a session about shared folders is for: those something is
+/// shared with, and those [`ask`] named.
+#[must_use]
+pub fn accounts(home: &Path, now: u64) -> Vec<UserId> {
+    let text = std::fs::read_to_string(home.join(ACCOUNTS)).unwrap_or_default();
+    let mut all: Vec<UserId> = text.lines().filter_map(|id| id.parse().ok()).collect();
+    all.extend(asked(home, now).into_iter().map(|(account, _)| account));
+    all.sort_unstable();
+    all.dedup();
+    all
 }
 
 /// Ask `account` at the next rounds whether it shares something here: how a
@@ -220,7 +294,7 @@ mod tests {
             met: 7,
             whole: true,
             deletes: 30,
-            deletes_allowed_until: 9,
+            older: 9,
             no_room: Some(("a b/c.mp4".to_owned(), 5)),
             unheld: 2,
         };
@@ -251,6 +325,24 @@ mod tests {
         assert_eq!(notes.offers.last().expect("one"), &offer(200, 2));
     }
 
+    /// A yes to many deletes is for one share, for these, for a day.
+    #[test]
+    fn red_team_a_yes_to_many_deletes_is_used_once_and_ages() {
+        let home = tempfile::tempdir().expect("tempdir");
+        let [one, two] = [1, 2].map(|id| ShareId::from_bytes([id; 16]));
+        allow_deletes(home.path(), one, 100).expect("allow");
+        allow_deletes(home.path(), two, 100).expect("allow");
+        assert!(deletes_allowed(home.path(), one, 200) && deletes_allowed(home.path(), two, 200));
+        deletes_done(home.path(), one, 200);
+        assert!(!deletes_allowed(home.path(), one, 200));
+        assert!(deletes_allowed(home.path(), two, 200));
+        assert!(!deletes_allowed(
+            home.path(),
+            two,
+            100 + DELETES_ALLOWED_FOR
+        ));
+    }
+
     #[test]
     fn an_account_is_asked_for_a_week_and_once() {
         let home = tempfile::tempdir().expect("tempdir");
@@ -259,6 +351,10 @@ mod tests {
             ask(home.path(), account, at).expect("ask");
         }
         assert_eq!(asked(home.path(), 300), [(account, 200)]);
+        let other = UserId::from_bytes([2; 32]);
+        assert!(keep_accounts(home.path(), &[other, account]).expect("keep"));
+        assert!(!keep_accounts(home.path(), &[other, account]).expect("keep"));
+        assert_eq!(accounts(home.path(), 300), [account, other]);
         assert_eq!(asked(home.path(), 200 + ASKED_FOR), []);
     }
 }

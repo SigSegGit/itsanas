@@ -232,6 +232,9 @@ pub fn run_round_within(
             }
             Err(_) => totals.unreachable.push(target.clone()),
         }
+        if scope.moves_content() {
+            crate::sharing::exchange(node, target, &mut client);
+        }
     }
     if let Some(limit) = limits.sending
         && !owed.is_empty()

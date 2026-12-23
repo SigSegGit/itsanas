@@ -62,6 +62,7 @@ mod rooms;
 mod routing;
 mod settings_actions;
 mod setup_run;
+mod sharing;
 mod state;
 mod usb;
 
@@ -114,6 +115,7 @@ const APP_JS: &str = concat!(
     include_str!("app/upkeep.js"),
     include_str!("app/holdings.js"),
     include_str!("app/rooms.js"),
+    include_str!("app/sharing.js"),
     include_str!("app/usage.js"),
     include_str!("app/duplicates.js"),
     include_str!("app/account.js"),

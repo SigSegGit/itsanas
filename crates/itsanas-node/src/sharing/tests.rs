@@ -92,7 +92,10 @@ impl Machine {
     }
 
     pub(super) fn write(&self, path: &str, content: &[u8]) {
-        self.node.store.write_file(path, content).expect("write");
+        let node = &self.node;
+        node.store.write_file(path, content).expect("write");
+        // As every way a file is written does: it leaves the trash.
+        itsanas_store::deletion::restore_shared(&node.store, &node.vault, path).expect("restore");
     }
 
     pub(super) fn delete(&self, path: &str) {
@@ -165,7 +168,26 @@ impl Machine {
             }
         }
         itsanas_net::drain_vault(&here.store, &here.vault).expect("drain");
+        // What only a round with a peer brings (`keeping::round`).
+        itsanas_store::follow_edits(&here.store, &here.vault).expect("follow");
+        for path in absent(here) {
+            let chunks = itsanas_store::chunks_for(&here.store, &here.vault, &path);
+            for address in chunks.expect("chunks").unwrap_or_default() {
+                if let Some(sealed) = there.store.blobs().get(&address).expect("read") {
+                    here.store.accept_chunk(&address, &sealed).expect("accept");
+                }
+            }
+            itsanas_store::keep_from_here(&here.store, &here.vault, &path).expect("keep");
+        }
     }
+}
+
+/// The files listed there and not held.
+fn absent(node: &Node) -> Vec<String> {
+    let listed = itsanas_store::catalogue(&node.store, &node.vault).expect("list");
+    let absent = |file: &itsanas_store::Known| file.presence == itsanas_store::Presence::Absent;
+    let files = listed.files.into_iter().filter(absent);
+    files.map(|file| file.path).collect()
 }
 
 /// A gives its folder to B, which accepts: the two sides, as rows.

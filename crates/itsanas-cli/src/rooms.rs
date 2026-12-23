@@ -241,7 +241,7 @@ pub(crate) fn machines_left(node: &Node) -> Vec<(DeviceId, String)> {
     machines_of(node, &heard::left(&node.home))
 }
 
-fn machines_of(node: &Node, accounts: &[UserId]) -> Vec<(DeviceId, String)> {
+pub(crate) fn machines_of(node: &Node, accounts: &[UserId]) -> Vec<(DeviceId, String)> {
     if accounts.is_empty() || node.config.coordinator.is_none() {
         return Vec::new();
     }
@@ -427,36 +427,12 @@ fn render(shown: &Value) -> String {
 
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
-
     use itsanas_net::PeerServer;
 
     use super::*;
-    use crate::testing::{coordinator_keys, hosting, noise, phone, with_directory};
+    use crate::testing::{hosting, member, noise, with_directory};
 
     const GB: u64 = 1_000_000_000;
-
-    /// A machine of `username`, enrolled, that pins its coordinator and says
-    /// it is at `at` when it hosts.
-    fn member(
-        home: &Path,
-        coordinator: std::net::SocketAddr,
-        username: &str,
-        phrase: Option<&str>,
-        at: Option<&PeerServer>,
-    ) -> (Node, String) {
-        let (mut node, phrase) = phone(home, coordinator, username, phrase);
-        node.config.coordinator_device = Some(coordinator_keys().device_id().to_hex());
-        let now = itsanas_discover::now_unix();
-        coordinator::ensure_enrolled(&node, now).expect("enrol");
-        if let Some(server) = at {
-            node.config.contribute = true;
-            node.config.pledge_bytes = GB;
-            let at = server.local_addr().expect("address").to_string();
-            coordinator::announce(&node, &at, now).expect("announce");
-        }
-        (node, phrase)
-    }
 
     fn round(node: &Node) -> Value {
         let now = itsanas_discover::now_unix();

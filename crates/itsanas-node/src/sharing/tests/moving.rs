@@ -223,10 +223,8 @@ fn red_team_many_deletes_at_once_wait_for_a_yes() {
     assert_eq!(bob.shows(&taken.folder).len(), 51);
     assert!(!alice.takes_from(&bob).changed(), "they are not given back");
 
-    let mut notes = Notes::load(&bob.node.home);
-    let allowed = notes.states.get_mut(&given.id).expect("noted");
-    allowed.deletes_allowed_until = u64::MAX;
-    notes.save(&bob.node.home).expect("save");
+    let now = itsanas_store::now_unix();
+    crate::sharing::notes::allow_deletes(&bob.node.home, given.id, now).expect("yes");
     assert_eq!(bob.takes_from(&alice).deleted, 30);
     assert_eq!(state(&bob, given.id).deletes, 0);
     assert_eq!(bob.shows(&taken.folder), alice.shows(FOLDER));

@@ -33,6 +33,7 @@ use super::{
         peers_list, steer,
     },
     setup_run::{start_forgot, start_passphrase, start_run, start_words},
+    sharing::{shared_save, shared_view},
     state::{check_name, free_space, plan_json, space_default, state_json, suggest},
     usb::{copy_state, key_check, keys, start_copy},
 };
@@ -160,6 +161,8 @@ pub(super) fn api(ctx: &Arc<Context>, request: &Request) -> Response {
         ("GET", "/api/holdings") if ctx.mode == Mode::Settings => holdings_view(ctx),
         ("GET", "/api/rooms") if ctx.mode == Mode::Settings => rooms_view(ctx),
         ("POST", "/api/rooms") if ctx.mode == Mode::Settings => rooms_save(ctx, request),
+        ("GET", "/api/shared") if ctx.mode == Mode::Settings => shared_view(ctx),
+        ("POST", "/api/shared") if ctx.mode == Mode::Settings => shared_save(ctx, request),
         ("GET", "/api/duplicates") if ctx.mode == Mode::Settings => duplicates_view(ctx),
         ("POST", "/api/duplicates") if ctx.mode == Mode::Settings => {
             duplicates_remove(ctx, request)

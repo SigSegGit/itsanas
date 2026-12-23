@@ -15,7 +15,7 @@ use itsanas_store::sharing::{
 };
 use itsanas_store::{Known, Presence, StoreError, conflict, deletion, path, trash};
 
-use super::notes::{Notes, Offer, State};
+use super::notes::{self, Notes, Offer, State};
 use super::parts::{self, Parts, Pieces};
 use super::{Busy, NOT_HERE, TURN_BYTES, turn_ends};
 use crate::node::Node;
@@ -161,6 +161,19 @@ impl Node {
         report
     }
 
+    /// Note that a machine of `account` is too old to share a folder with.
+    pub fn note_older(&self, account: UserId, now: u64) -> Result<()> {
+        let Some(_busy) = Busy::take(self.store.device_id()) else {
+            return Ok(());
+        };
+        let shares = Shares::read(&self.store, &self.vault)?;
+        let mut notes = Notes::load(&self.home);
+        for share in shares.standing().filter(|share| share.account == account) {
+            notes.states.entry(share.id).or_default().older = now;
+        }
+        notes.save(&self.home)
+    }
+
     fn take_each(
         &self,
         account: UserId,
@@ -198,7 +211,7 @@ impl Node {
                 continue;
             }
             let state = notes.states.entry(share.id).or_default();
-            state.met = now;
+            (state.met, state.older) = (now, 0);
             if share.takes() {
                 let folders = sharing::folders(&self.store, &self.vault, &shares.places())?;
                 let Some(mine) = folders.at(&share.folder) else {
@@ -275,10 +288,15 @@ impl Node {
                     ..mine.clone()
                 };
                 sharing::agree(&self.store, &self.vault, &ended)?;
-                report.said.push(format!(
-                    "{} stopped sharing {:?}: both of you keep the files you have, and they no longer move",
-                    mine.name, mine.folder
-                ));
+                let met = notes.states.get(&id).is_some_and(|state| state.met > 0);
+                report.said.push(if met || mine.side == Side::Takes {
+                    format!(
+                        "{} stopped sharing {:?}: both of you keep the files you have, and they no longer move",
+                        mine.name, mine.folder
+                    )
+                } else {
+                    format!("{} did not take the folder {:?}", mine.name, mine.folder)
+                });
             } else if mine.side == Side::Takes && one.may_edit != mine.may_edit {
                 let changed = Share {
                     may_edit: one.may_edit,
@@ -579,7 +597,8 @@ impl Taking<'_, '_> {
         let count = todo.deletes.len() as u64;
         let many = count > DELETES_ASKED && count.saturating_mul(2) > self.mine.live;
         let emptied = todo.live == 0 && count > 1;
-        if (many || emptied) && now >= state.deletes_allowed_until {
+        let home = &self.node.home;
+        if (many || emptied) && !notes::deletes_allowed(home, self.share.id, now) {
             state.deletes = count;
             self.report.said.push(format!(
                 "{} deleted {count} files of {:?} at once: they wait for your yes in Settings, or `itsanas share delete {}`",
@@ -608,6 +627,7 @@ impl Taking<'_, '_> {
             deletion::trash_shared_known(store, &known, now, days)?;
             self.report.deleted += 1;
         }
+        notes::deletes_done(home, self.share.id, now);
         Ok(())
     }
 }

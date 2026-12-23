@@ -157,6 +157,7 @@ pub(crate) fn render_status_and_copies(
 ) -> Result<(String, Option<safety::Copies>)> {
     // A machine of the account unheard for over 30 hours comes first (`unseen.rs`).
     let mut out = crate::unseen::lines(node, itsanas_discover::now_unix());
+    out.push_str(&crate::sharing::status_lines(node));
 
     // A local macro, so the body below reads the way it did when it printed.
     // Defined after `out` because a macro_rules body resolves names where it is
