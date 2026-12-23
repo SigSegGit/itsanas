@@ -299,10 +299,12 @@ mod tests {
         address
     }
 
+    /// Patient: on a busy Mac runner the first bytes of a slow link came after
+    /// more than 400 ms.
     fn dialled(link: &BadLink) -> TcpStream {
         let stream = TcpStream::connect(link.address()).unwrap();
         stream
-            .set_read_timeout(Some(Duration::from_millis(400)))
+            .set_read_timeout(Some(Duration::from_secs(10)))
             .unwrap();
         stream
     }
@@ -339,13 +341,7 @@ mod tests {
         let link = BadLink::to(echo(), 1, weather).unwrap();
         let began = Instant::now();
         let sent = crate::filler("slow", 50_000);
-        // A busy machine sleeps longer than asked: the first bytes came after
-        // 400 ms on a Mac runner.
-        let stream = dialled(&link);
-        stream
-            .set_read_timeout(Some(Duration::from_secs(10)))
-            .unwrap();
-        assert_eq!(back(&stream, &sent).0, sent);
+        assert_eq!(back(&dialled(&link), &sent).0, sent);
         assert!(began.elapsed() >= Duration::from_millis(600), "{began:?}");
     }
 
@@ -376,6 +372,9 @@ mod tests {
         let caught = dialled(&link);
         (&caught).write_all(b"x").unwrap();
         (&caught).read_exact(&mut [0]).unwrap();
+        caught
+            .set_read_timeout(Some(Duration::from_millis(400)))
+            .unwrap();
         link.change(|weather| weather.silent = true);
         std::thread::sleep(3 * LOOK);
         let ended = back(&caught, b"lost").1;
