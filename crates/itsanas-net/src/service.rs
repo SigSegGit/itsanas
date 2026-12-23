@@ -191,6 +191,12 @@ pub const fn read_owner(request: &Request) -> Option<UserId> {
         | Request::Park
         | Request::AppMode
         | Request::RoomGiven
+        // Answered about the caller's own confirmed account, which none names
+        // (`PeerService::sharing_with`).
+        | Request::SharedOffers
+        | Request::SharedList { .. }
+        | Request::SharedRead { .. }
+        | Request::SharedTurn
         | Request::Places { .. }
         | Request::Splice { .. } => None,
     }
@@ -299,6 +305,13 @@ pub trait Owners: Sync {
         None
     }
 
+    /// [`Self::confirmed_account`], for what is read and never taken back
+    /// (a shared folder): asked again when the answer is not of the last
+    /// minutes. The same by default.
+    fn confirmed_again(&self, caller: DeviceId) -> Option<UserId> {
+        self.confirmed_account(caller)
+    }
+
     /// Whether `caller` speaks for `owner` here: its claim for `owner` was
     /// presented and its standing confirmed, the test [`Self::admits`] puts a
     /// store to. What lets a device mark `owner`'s chunks evictable
@@ -374,6 +387,8 @@ pub struct PeerService<'a> {
     relay: Option<&'a dyn Relay>,
     places: Option<&'a dyn Places>,
     owners: Option<&'a dyn Owners>,
+    /// The folders this account shares ([`shared::Shares`]).
+    shares: Option<&'a dyn shared::Shares>,
     /// The round's placement, swapped in by the daemon; empty, or absent,
     /// and `WantHosted` answers as before placement.
     placement: Option<&'a crate::placement::PlacementSlot>,
@@ -424,6 +439,7 @@ impl<'a> PeerService<'a> {
             relay: None,
             places: None,
             owners: None,
+            shares: None,
             placement: None,
             away: false,
             own_claim: None,
@@ -754,6 +770,10 @@ impl<'a> PeerService<'a> {
 
             // The transport takes these first; here, a relayed session asks.
             Request::Park | Request::Splice { .. } => Ok(not_relayed()),
+            Request::SharedTurn => Ok(Response::Refused(shared::NOT_SHARED.to_owned())),
+            Request::SharedOffers | Request::SharedList { .. } | Request::SharedRead { .. } => {
+                Ok(self.shared(caller, request))
+            }
 
             Request::MayEvict { owner, chunks } => self.may_evict(caller, *owner, chunks),
             Request::Claims { owner } => self.claims(caller, *owner),
@@ -766,6 +786,7 @@ impl<'a> PeerService<'a> {
 mod claims;
 mod holders;
 mod serving;
+pub mod shared;
 mod storing;
 
 #[cfg(test)]

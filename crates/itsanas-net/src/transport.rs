@@ -285,12 +285,14 @@ mod asking;
 pub use asking::CHUNKS_ON_THE_WAY;
 mod client;
 mod server;
+mod shared;
 
 pub use client::{Offer, PeerClient, Refusal};
 pub use server::{
     HANDSHAKE_DEADLINE, MAX_CONNECTIONS, MAX_CONNECTIONS_PER_ADDRESS, MAX_CONNECTIONS_PER_DEVICE,
     PeerServer, TOO_MANY_FROM_DEVICE, Witness,
 };
+pub use shared::TURN_IS_OVER;
 
 #[cfg(test)]
 mod tests {

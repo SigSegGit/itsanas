@@ -27,6 +27,15 @@ pub const MAX_FILE_SIZE: u64 = 32 << 30;
 /// file whose content makes unusually small chunks.
 const MAX_FILE_CHUNKS: usize = 240_000;
 
+/// A stream, stored as chunks and no file yet.
+pub(super) struct Cut {
+    pub(super) size: u64,
+    pub(super) content_hash: [u8; 32],
+    pub(super) chunks: Vec<ChunkId>,
+    /// The blobs it brought into existence, and only those.
+    created: Vec<ChunkId>,
+}
+
 impl Store {
     /// Chunk, seal and store everything `reader` produces, under `path`.
     ///
@@ -69,6 +78,47 @@ impl Store {
         logical_path::validate(path)?;
         let _guard = self.turn()?;
 
+        let cut = self.cut(path, reader)?;
+
+        // Build on whatever this path's history already is: the live entry if
+        // there is one, otherwise the tombstone left by a delete, otherwise
+        // nothing. Skipping the tombstone would make re-creating a deleted file
+        // look concurrent with the delete rather than after it.
+        let base = self.base_of_next(path)?;
+        let sequence = self.index.next_sequence()?;
+        let now = now_unix();
+
+        let entry = FileEntry {
+            size: cut.size,
+            modified_unix: made.filter(|made| (1..=now).contains(made)).unwrap_or(now),
+            content_hash: cut.content_hash,
+            chunks: cut.chunks,
+            version: base.advanced(self.device.device_id(), sequence),
+            author: self.device.device_id(),
+        };
+
+        // Index first, log second. If the process dies between the two, the
+        // file is readable locally and simply has not been announced yet —
+        // which the next flush corrects. The reverse order would announce a
+        // file this device cannot serve.
+        self.index.put_file(path, &entry)?;
+        self.announce(
+            sequence,
+            now,
+            Operation::Upsert {
+                path: path.to_owned(),
+                entry: entry.clone(),
+            },
+        )?;
+        self.came_after(path)?;
+
+        Ok(entry)
+    }
+
+    /// Chunk, seal and store what `reader` produces for `path`, within the
+    /// budget: the blobs alone, which the caller, holding the store's turn,
+    /// makes a file of or gives up ([`Self::uncut`]).
+    pub(super) fn cut<R: std::io::Read>(&self, path: &str, reader: R) -> Result<Cut> {
         let mut chunks = Vec::new();
         let mut hasher = blake3::Hasher::new();
         let mut size: u64 = 0;
@@ -110,47 +160,28 @@ impl Store {
         });
 
         if let Err(error) = streamed {
-            for address in &created {
-                // The refusal is what the caller needs to hear; a blob that
-                // will not go is an orphan `verify` reports, as before.
-                let _ = self.blobs.remove(address);
-            }
+            self.remove_blobs(&created);
             return Err(error);
         }
-
-        // Build on whatever this path's history already is: the live entry if
-        // there is one, otherwise the tombstone left by a delete, otherwise
-        // nothing. Skipping the tombstone would make re-creating a deleted file
-        // look concurrent with the delete rather than after it.
-        let base = self.base_of_next(path)?;
-        let sequence = self.index.next_sequence()?;
-        let now = now_unix();
-
-        let entry = FileEntry {
+        Ok(Cut {
             size,
-            modified_unix: made.filter(|made| (1..=now).contains(made)).unwrap_or(now),
             content_hash: *hasher.finalize().as_bytes(),
             chunks,
-            version: base.advanced(self.device.device_id(), sequence),
-            author: self.device.device_id(),
-        };
+            created,
+        })
+    }
 
-        // Index first, log second. If the process dies between the two, the
-        // file is readable locally and simply has not been announced yet —
-        // which the next flush corrects. The reverse order would announce a
-        // file this device cannot serve.
-        self.index.put_file(path, &entry)?;
-        self.announce(
-            sequence,
-            now,
-            Operation::Upsert {
-                path: path.to_owned(),
-                entry: entry.clone(),
-            },
-        )?;
-        self.came_after(path)?;
+    /// Let go of what [`Self::cut`] stored: no file is made of it.
+    pub(super) fn uncut(&self, cut: &Cut) {
+        self.remove_blobs(&cut.created);
+    }
 
-        Ok(entry)
+    fn remove_blobs(&self, created: &[ChunkId]) {
+        for address in created {
+            // The refusal is what the caller needs to hear; a blob that
+            // will not go is an orphan `verify` reports, as before.
+            let _ = self.blobs.remove(address);
+        }
     }
 
     /// Store a whole buffer under `path`.
@@ -199,7 +230,11 @@ impl Store {
     pub fn remove_file(&self, path: &str) -> Result<bool> {
         logical_path::validate(path)?;
         let _guard = self.turn()?;
+        self.remove_here(path)
+    }
 
+    /// [`Self::remove_file`], in the turn of the caller.
+    pub(super) fn remove_here(&self, path: &str) -> Result<bool> {
         if self.index.get_file(path)?.is_none() {
             return Ok(false);
         }
@@ -279,6 +314,19 @@ impl Store {
         held: bool,
         seen: Option<&crate::VersionVector>,
     ) -> Result<FileEntry> {
+        self.place_as(path, kept, held, seen, None)
+    }
+
+    /// [`Self::place`], as `writer` when there is one: what several machines
+    /// write alike without having heard of each other is then one version.
+    pub(super) fn place_as(
+        &self,
+        path: &str,
+        kept: &FileEntry,
+        held: bool,
+        seen: Option<&crate::VersionVector>,
+        writer: Option<DeviceId>,
+    ) -> Result<FileEntry> {
         logical_path::validate(path)?;
         let _guard = self.turn()?;
         let mut base = self.base_of_next(path)?;
@@ -286,9 +334,13 @@ impl Store {
         if let Some(seen) = seen {
             base.merge(seen);
         }
+        let (author, at) = match writer {
+            Some(writer) => (writer, base.get(&writer).saturating_add(1)),
+            None => (self.device.device_id(), sequence),
+        };
         let entry = FileEntry {
-            version: base.advanced(self.device.device_id(), sequence),
-            author: self.device.device_id(),
+            version: base.advanced(author, at),
+            author,
             ..kept.clone()
         };
         if held {

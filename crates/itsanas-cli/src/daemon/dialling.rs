@@ -93,6 +93,7 @@ pub(crate) fn introduced(node: &Node) -> Vec<(DeviceId, String)> {
         .is_none_or(|(asked, _)| asked.elapsed() >= INTRODUCED_FOR);
     if due {
         let mut list = crate::rooms::machines(node);
+        list.extend(crate::sharing::machines(node));
         let Ok(named) = coordinator::hosts(node) else {
             for host in kept.iter().flat_map(|(_, last)| last) {
                 if !list.contains(host) {

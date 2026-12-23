@@ -94,6 +94,13 @@ impl VersionVector {
         }
     }
 
+    /// Whether a version can still come after this one on every device it
+    /// names: no honest one counts anywhere near the end.
+    #[must_use]
+    pub fn can_grow(&self) -> bool {
+        self.0.values().all(|sequence| *sequence < u64::MAX / 2)
+    }
+
     /// Whether this vector knows everything `other` knows.
     ///
     /// Reflexive: a vector always dominates itself.
@@ -115,6 +122,18 @@ impl VersionVector {
             (false, true) => CausalOrder::Before,
             (false, false) => CausalOrder::Concurrent,
         }
+    }
+
+    /// A number that is larger for a version that has seen another: what puts
+    /// the versions of one path in an order when their dates may lie.
+    pub(crate) fn weight(&self) -> u128 {
+        self.0.values().map(|sequence| u128::from(*sequence)).sum()
+    }
+
+    /// This vector without what `drops` says of a device and its sequence.
+    pub(crate) fn without(&self, drops: impl Fn(&DeviceId, u64) -> bool) -> Self {
+        let kept = self.0.iter().filter(|(id, at)| !drops(id, **at));
+        Self(kept.map(|(id, at)| (*id, *at)).collect())
     }
 
     /// How many devices this vector has heard from.

@@ -627,6 +627,31 @@
       </section>
       </details>
 
+      <details class="group" id="st-g-shared">
+        <summary><span class="group-title">Shared folders</span> <span class="group-help">Keep a folder together with somebody who has their own account: photos, a trip, papers.</span></summary>
+      <section class="card" id="st-shared-card" aria-labelledby="st-h-shared">
+        <h2 id="st-h-shared" tabindex="-1">Shared folders</h2>
+        <p class="help">Each of you keeps a copy, encrypted for yourself alone. What one adds, changes or deletes in the folder, the other has too. It counts in both accounts. Deleted files go to the trash.</p>
+        <div id="st-shared-offered" hidden>
+          <h3>Offered to you</h3>
+          <ul id="st-shared-offers" class="devices"></ul>
+        </div>
+        <ul id="st-shared-list" class="devices"><li>One moment&hellip;</li></ul>
+        <h3>Share a folder</h3>
+        <label for="st-shared-folder">The folder, as your files show it</label>
+        <input id="st-shared-folder" autocomplete="off" autocapitalize="none" spellcheck="false">
+        <label for="st-shared-name">Their account name</label>
+        <input id="st-shared-name" autocomplete="off" autocapitalize="none" spellcheck="false">
+        <label class="choice"><input type="checkbox" id="st-shared-read"> They may only read it</label>
+        <p class="help">Everything in this folder goes to them, and what is moved into it later. What they received stays theirs, even once you stop. To let them change a folder they only read, share it again: they are asked again first.</p>
+        <div class="controls"><button type="button" id="st-shared-give">Share this folder</button></div>
+        <h3>Somebody shares with you and it does not show?</h3>
+        <label for="st-shared-from">Their account name</label>
+        <div class="controls"><input id="st-shared-from" autocomplete="off" autocapitalize="none" spellcheck="false"><button type="button" id="st-shared-find">Look for it</button></div>
+        <p id="st-shared-said" class="said" role="status" aria-live="polite"></p>
+      </section>
+      </details>
+
       <details class="group" id="st-g-rooms">
         <summary><span class="group-title">Room between accounts</span> <span class="group-help">Keep the copies of somebody who has no space to offer, or have yours kept by somebody who does.</span></summary>
       <section class="card" id="st-rooms-card" aria-labelledby="st-h-rooms">

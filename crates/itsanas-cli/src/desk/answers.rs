@@ -50,6 +50,11 @@ impl Ask {
         Ok(done)
     }
 
+    #[cfg(test)]
+    pub(crate) fn answer_for_tests(&self, node: &Node, config: &mut Config) -> Answer {
+        self.answer(node, config)
+    }
+
     /// Answer what changes nothing a round looks at ([`Ask::changes`]) on a
     /// node others use too: the round goes on beside it.
     pub(crate) fn look(&self, node: &Node) -> Answer {
@@ -77,6 +82,8 @@ impl Ask {
             "machines" => return Ok(crate::machines::to_json(node, now)?.to_string()),
             "rooms" => return Ok(crate::rooms::to_json(node, now)?.to_string()),
             "rooms.save" => return self.save_rooms(node, now),
+            "shared" => return Ok(crate::sharing::to_json(node)?.to_string()),
+            "shared.save" => return self.save_shared(node, now),
             "duplicates" => {
                 return Ok(crate::duplicates::shown(node)?.to_string());
             }
@@ -237,6 +244,33 @@ impl Ask {
             _ => return Err(usage("the action is give, from or leave")),
         };
         let mut shown = crate::rooms::to_json(node, now)?;
+        shown["said"] = said.into();
+        Ok(shown.to_string())
+    }
+
+    /// Share a folder, answer an offer or end a share, then all of them.
+    fn save_shared(&self, node: &Node, now: u64) -> Answer {
+        let id = || self.need("id");
+        let said = match self.need("action")? {
+            "give" => {
+                let may_edit = match self.need("rights")? {
+                    "edit" => true,
+                    "read" => false,
+                    _ => return Err(usage("the rights are edit or read")),
+                };
+                crate::sharing::give(node, self.need("folder")?, self.need("name")?, may_edit)?
+            }
+            "from" => crate::sharing::look_at(node, self.need("name")?, now)?,
+            "accept" => crate::sharing::answer(node, id()?, true)?,
+            "refuse" => crate::sharing::answer(node, id()?, false)?,
+            "stop" => crate::sharing::stop(node, id()?)?,
+            "delete" => {
+                let count = self.need("count").ok().and_then(|n| n.parse().ok());
+                crate::sharing::delete(node, id()?, count, now)?
+            }
+            _ => return Err(usage("that is not something a share does")),
+        };
+        let mut shown = crate::sharing::to_json(node)?;
         shown["said"] = said.into();
         Ok(shown.to_string())
     }

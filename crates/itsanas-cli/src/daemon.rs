@@ -79,6 +79,8 @@ mod reachability;
 mod reconciling;
 mod retrying;
 mod round;
+#[cfg(test)]
+mod shared_folders;
 mod shutdown;
 mod snapshot;
 mod strain;
@@ -86,7 +88,7 @@ mod strain;
 #[cfg(test)]
 pub(crate) use self::dialling::introduced as introduced_for_tests;
 pub(crate) use self::disk_work::take_pending_move;
-pub(crate) use self::pledge::refresh_rooms;
+pub(crate) use self::pledge::{claim_book, note_new_machines, refresh_rooms};
 #[cfg(test)]
 pub(crate) use self::reachability::taken_port_message;
 pub(crate) use self::reconciling::reconcile_once;
@@ -692,7 +694,11 @@ fn steer(node: &Node, steering: &mut Steering) {
     for said in steering.refresh(Control::read(&node.home), itsanas_discover::now_unix()) {
         println!("{said}");
     }
-    if local(node).written.swap(false, Ordering::SeqCst) {
+    let (took, said) = itsanas_node::sharing::took(node);
+    for said in said {
+        println!("{said}");
+    }
+    if local(node).written.swap(false, Ordering::SeqCst) | took {
         steering.changed_here(Instant::now());
     }
     let round_asked = local(node).round_asked.swap(false, Ordering::SeqCst);

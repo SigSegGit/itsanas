@@ -11,8 +11,8 @@ contract.
 <!-- ITSANAS-STATE
 NEXT: 8.32
 TITLE: The gate before opening: aged accounts on the fleet, the ageing test, the second audit (§8 32)
-WRITTEN-AT: 2026-12-22
-BASE: acf38758
+WRITTEN-AT: 2026-12-23
+BASE: 157b7577
 -->
 
 Read this section, then §8. Nothing else is needed to continue. The block
@@ -20,7 +20,7 @@ above names the next step and `scripts/check-handover.py` keeps it honest;
 whether CI is green and whether a PR is open are facts for `git` and `gh`,
 never for this file.
 
-**State now (2026-12-22).** Older entries are in [HANDOVER-ARCHIVE.md](HANDOVER-ARCHIVE.md):
+**State now (2026-12-23).** Older entries are in [HANDOVER-ARCHIVE.md](HANDOVER-ARCHIVE.md):
 history, not instructions.
 
 - **2026-12-22, 0.1.31 (#526):** a whole-repository audit (53 findings, each confirmed by a skeptic)
@@ -29,9 +29,12 @@ history, not instructions.
 - **2026-12-22, next:** the ageing test (`daemon/ageing`) and what it and the old-release accounts
   found: eleven sync defects, a restored machine that got names without contents from a sibling that
   had only dialled the author, SIGTERM that cut the daemon, a burst of load that refused hosting an hour.
-- **2026-12-23, updates in one press** (tray, page, phone), what is new told once, the machines behind
-  named: `update/gesture.rs`, `news.txt` (its `[version]` must be the one released), `machines.rs`.
-- **2026-12-23, a poor network:** `daemon/retrying.rs`, `itsanas_testkit::badlink`; to try on a real one.
+- **2026-12-23:** a poor network (`daemon/retrying.rs`, `itsanas_testkit::badlink`; to try on a real one); a folder shared by two accounts ([SHARED-FOLDERS.md](SHARED-FOLDERS.md), protocol 16; to try with a partner).
+- **2026-12-23, 0.1.32:** updates in one press (`update/gesture.rs`; `news.txt`, whose `[version]` must be
+  the one released), a poor network (`daemon/retrying.rs`, `itsanas_testkit::badlink`), whole restore,
+  photos and search, a folder shared by two accounts (SHARED-FOLDERS.md, peer protocol 16), and less
+  work at rest: index kept between machines met, folder looked at three times cheaper on Windows.
+  To measure on the fleet against 0.1.31, and to try on a real poor network.
 - **Nobody new is looked for yet** (Nicolas, 2026-12-22): "The gate before opening" in §8 32.
 - **Last passes:** whole-repository audit and Rodin on the roadmap, 2026-12-22 (#526); before them the
   red team and the consultation of 2026-11-27. Next: the second full audit (§8 32 (a)), Rodin after ten
