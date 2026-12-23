@@ -11,15 +11,20 @@
     "daemon::snapshot::"
   ],
   "defences": {
+    "a watched folder is looked at less often": {
+      "file": "crates/itsanas-cli/src/daemon/pace.rs",
+      "live": "if self.watched { WATCHED_SHARE } else { SHARE }",
+      "dead": "if self.watched { SHARE } else { SHARE }"
+    },
     "an idle look waits in proportion to what it costs": {
       "file": "crates/itsanas-cli/src/daemon/pace.rs",
-      "live": "    cost.saturating_mul(SHARE).min(longest)",
-      "dead": "    cost.saturating_mul(0).min(longest)"
+      "live": "cost.saturating_mul(share).min(longest)",
+      "dead": "cost.saturating_mul(0 * share).min(longest)"
     },
     "never past a round": {
       "file": "crates/itsanas-cli/src/daemon/pace.rs",
-      "live": "    cost.saturating_mul(SHARE).min(longest)",
-      "dead": "    cost.saturating_mul(SHARE).max(longest.saturating_mul(0))"
+      "live": "cost.saturating_mul(share).min(longest)",
+      "dead": "cost.saturating_mul(share).max(longest.saturating_mul(0))"
     },
     "a look that found work is followed at once": {
       "file": "crates/itsanas-cli/src/daemon/pace.rs",

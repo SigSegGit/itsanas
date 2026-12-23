@@ -573,7 +573,7 @@ fn sync_loop(
     let mut own_check: Option<itsanas_crypto::ChunkId> = None;
     let mut snap = SnapshotPace::default();
     let mut seen = Seen::default();
-    let mut pace = PassPace::default();
+    let mut pace = PassPace::over(folder.as_ref().is_some_and(|(_, w)| w.is_some()));
 
     while goes_on(node, folder.as_ref(), shutdown, &mut last_full) {
         steer(node, &mut steering);

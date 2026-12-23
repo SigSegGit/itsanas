@@ -2440,7 +2440,7 @@ Plan: `scripts/sabotage/sort-and-send-once.json`.
 
 | Test | What it proves |
 |---|---|
-| **`red_team_a_large_account_with_nothing_to_do_leaves_the_machine_alone`** | Three idle daemons read their index of 175 MB every two seconds and held a machine of two cores at twenty times its load (2026-12-17). A day of two-second turns: what costs 0.3 s or 2 s to look at is looked at for one twentieth of the time at most. Sabotaged (a look every turn): red. |
+| **`red_team_a_large_account_with_nothing_to_do_leaves_the_machine_alone`** | Three idle daemons read their index of 175 MB every two seconds and held a machine of two cores at twenty times its load (2026-12-17). A day of two-second turns: what costs 0.3 s or 2 s to look at is looked at for one twentieth of the time at most, one hundredth when the folder has a watcher. Sabotaged (a look every turn; the watched folder at the pace of the other): red each. |
 | `a_small_account_is_looked_at_every_turn_and_any_once_a_round_or_after_a_change` | A look of 20 ms is made at every turn, one of a minute once a round, and one that found something is followed at once. Sabotaged (no cap; a wait after work): red both. |
 | **`red_team_a_change_from_outside_is_looked_at_next_turn_and_an_open_page_is_not`** | What the Settings page changes calls for a look at the next turn, once; what an open page reads every two seconds calls for none; the folder's watcher, and what another machine pushed into the vault, call for one. Sabotaged (no call; a call for every question; the watcher or the push not heard): red each. |
 

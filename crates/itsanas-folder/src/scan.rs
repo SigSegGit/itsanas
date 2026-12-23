@@ -235,9 +235,12 @@ fn walk(
         let entry = entry.map_err(|error| FolderError::io(directory.to_owned(), error))?;
         let path = entry.path();
 
-        // `symlink_metadata` does not follow the link, which is the whole
-        // point: `is_symlink` on followed metadata would always be false.
-        let metadata = match std::fs::symlink_metadata(&path) {
+        // The entry's own does not follow a link, which is the whole point:
+        // `is_symlink` on followed metadata would always be false. And
+        // Windows gave it with the listing, where asking by path opens every
+        // file and folder of the tree at every look. What decides whether a
+        // file changed is asked of the file itself (`Seen::at`).
+        let metadata = match entry.metadata() {
             Ok(metadata) => metadata,
             // Vanished between listing and stat. A folder people use is a
             // moving target; that is not an error.

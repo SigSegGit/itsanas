@@ -43,6 +43,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use disk::Seen;
 use itsanas_store::{LocalState, MAX_FILE_SIZE, Store, deletion, freed, trash};
 
 pub use decision::{Decision, decide};
@@ -271,11 +272,14 @@ impl Folder {
         let real = scan::to_filesystem(&self.root, path)?;
         // Said from its size: reading it all to be refused took minutes of
         // disk on every pass.
-        if std::fs::metadata(&real).is_ok_and(|at| at.is_file() && at.len() > MAX_FILE_SIZE) {
+        let seen = Seen::at(&real)?;
+        if seen.is_some_and(|seen| seen.len() > MAX_FILE_SIZE) {
             return Err(itsanas_store::StoreError::FileTooLarge(path.to_owned()).into());
         }
 
-        let disk = Self::hash_on_disk(&real, ledger.as_ref(), how.deep)?;
+        let disk = seen
+            .map(|seen| Self::hash_seen(&real, seen, ledger.as_ref(), how.deep))
+            .transpose()?;
         let (seen, disk_hash) = disk.unzip();
         let store_hash = entry.as_ref().map(|entry| entry.content_hash);
         let ledger_hash = ledger.as_ref().map(|state| state.content_hash);
