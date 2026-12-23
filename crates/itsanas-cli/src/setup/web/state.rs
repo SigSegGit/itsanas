@@ -219,7 +219,7 @@ pub(super) fn run_json(run: &Run) -> String {
             object(&[
                 ("step", quote(step_id(*step))),
                 ("title", quote(step.title())),
-                ("error", quote(error)),
+                ("error", quote(&crate::failure::plainly(error))),
                 ("remedy", quote(remedy)),
                 // The account is at its device limit: the page opens the
                 // devices to withdraw one ([`crate::coordinator::cap_named`]).

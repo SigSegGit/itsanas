@@ -185,7 +185,10 @@ impl Response {
         Self::new(
             status,
             "application/json",
-            format!("{{\"error\":{}}}", super::json::quote(why)),
+            format!(
+                "{{\"error\":{}}}",
+                super::json::quote(&crate::failure::plainly(why))
+            ),
         )
     }
 }

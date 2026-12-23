@@ -280,7 +280,7 @@ pub fn run() -> ExitCode {
         }
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("itsanas: {error}");
+            eprintln!("itsanas: {}", failure::plainly(&error.to_string()));
             ExitCode::FAILURE
         }
     }

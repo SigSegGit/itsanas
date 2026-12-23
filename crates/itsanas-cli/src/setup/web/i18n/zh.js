@@ -11,6 +11,7 @@
     'no background service was asked for': '未要求后台服务',
     'no coordinator is set': '未设置协调服务器',
     'no coordinator is set to dial back': '未设置用于回连的协调服务器',
+    'The network was cut or nothing answered. Nothing is lost: try again in a moment. The detail:': '网络中断或没有应答。没有丢失任何内容：请稍后重试。详细信息：',
     'the coordinator was not reached': '无法连接协调服务器',
     'no folder is set': '未设置文件夹',
     'not asked': '未要求',
