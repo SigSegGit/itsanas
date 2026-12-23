@@ -204,7 +204,7 @@ mod tests {
             "file",
             to,
             || {
-                let had = std::fs::metadata(to).map_or(0, |file| file.len()) as usize;
+                let had = std::fs::read(to).map_or(0, |file| file.len());
                 let end = (had + piece).min(file.len());
                 let mut out = std::fs::OpenOptions::new()
                     .create(true)

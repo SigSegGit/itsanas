@@ -594,12 +594,16 @@ fn sync_loop(
             // looks at the folder itself.
             changed_here = look_at(node, folder.as_ref(), false, &mut pace);
         }
-        if next == Next::Wait && !paused && dial_again(node, shutdown, folder.as_ref(), scope) {
-            seen.reached = last_contact(true, seen.reached);
-        }
-        if next == Next::Wait && !paused && outage.ask_again(Instant::now()) {
-            publish(node, shutdown, &mut contact, bound, &mut outage);
-            board.replace(contact.board());
+        if next == Next::Wait && !paused {
+            let at = (folder.as_ref(), scope, bound);
+            take_up(
+                node,
+                shutdown,
+                at,
+                (&mut contact, &mut outage),
+                board,
+                &mut seen,
+            );
         }
         if next == Next::Light {
             light_round(node, shutdown, folder.as_ref(), scope);
@@ -607,10 +611,7 @@ fn sync_loop(
         }
         if next == Next::Publish {
             paused_round(node, shutdown, &mut contact, bound, &mut outage);
-            board.replace(contact.board());
-            if let Err(error) = contact.save(&book) {
-                eprintln!("itsanas: could not keep the address book: {error}");
-            }
+            keep_book(&mut contact, &book, board);
             last_round = Some(Instant::now());
         }
         if next == Next::Round {
@@ -722,6 +723,37 @@ fn start_steering(node: &Node) -> Steering {
         );
     }
     steering
+}
+
+/// What a cut interrupted, taken up before the next round: the sessions, then
+/// the coordinator.
+fn take_up(
+    node: &Node,
+    shutdown: &AtomicBool,
+    (folder, scope, bound): (
+        Option<&(itsanas_folder::Folder, Option<itsanas_folder::Watcher>)>,
+        PolicyScope,
+        std::net::SocketAddr,
+    ),
+    (contact, outage): (&mut Contact, &mut Outage),
+    board: &SharedBoard,
+    seen: &mut Seen,
+) {
+    if dial_again(node, shutdown, folder, scope) {
+        seen.reached = last_contact(true, seen.reached);
+    }
+    if outage.ask_again(Instant::now()) {
+        publish(node, shutdown, contact, bound, outage);
+        board.replace(contact.board());
+    }
+}
+
+/// Leave the address book to the listener and on the disk.
+fn keep_book(contact: &mut Contact, book: &std::path::Path, board: &SharedBoard) {
+    board.replace(contact.board());
+    if let Err(error) = contact.save(book) {
+        eprintln!("itsanas: could not keep the address book: {error}");
+    }
 }
 
 /// A round while paused. The others still need to find this machine: it holds

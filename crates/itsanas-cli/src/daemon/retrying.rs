@@ -243,14 +243,14 @@ mod tests {
             retries.cut(&home, Some(false), start);
             assert_ne!(retries.cut(&attic, None, start), Say::Unreached);
         }
-        assert!(retries.due(start + Duration::from_secs(60)).is_empty());
+        assert_eq!(retries.due(start + Duration::from_secs(60)), []);
         // Every link was down: it was this machine's network.
         assert_eq!(retries.went_well(&home, start), (true, true));
         assert_eq!(retries.due(start), std::slice::from_ref(&attic));
         // One machine back while another works says nothing of the third.
         retries.went_well(&attic, start);
         retries.cut(&home, Some(false), start);
-        assert_eq!(retries.due(start + AFTER_CUT), [home.clone()]);
+        assert_eq!(retries.due(start + AFTER_CUT), std::slice::from_ref(&home));
         assert_eq!(retries.went_well(&home, start), (true, false));
         assert_eq!(retries.went_well(&home, start), (false, false));
     }
@@ -263,7 +263,7 @@ mod tests {
         assert_eq!(retries.cut(&link("off:1"), None, start), Say::Unreached);
         retries.cut(&link("stranger:1"), Some(false), start);
         retries.forget("stranger:1");
-        assert!(retries.due(start + LONGEST).is_empty());
+        assert_eq!(retries.due(start + LONGEST), []);
         for port in 0..2 * MOST {
             retries.cut(&link(&format!("many:{port}")), Some(false), start);
         }
@@ -426,7 +426,7 @@ mod tests {
             };
             let link = BadLink::to(coordinator, 24, away).expect("link");
             me.config.coordinator = Some(link.address().to_string());
-            assert!(super::super::dialling::introduced(&me).is_empty());
+            assert_eq!(super::super::dialling::introduced(&me), []);
             assert!(
                 local(&me).introduced.lock().expect("lock").is_none(),
                 "a question that met a cut counts as answered for an hour"

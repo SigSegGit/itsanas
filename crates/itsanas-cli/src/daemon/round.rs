@@ -260,17 +260,9 @@ pub(super) fn one_round(
         // A stranger that does not answer is not news — this network is
         // built out of machines that are usually off. One of your own
         // machines failing to answer is worth saying.
-        let outcome = sync_once(
-            node,
-            &candidate.address.to_string(),
-            None,
-            Some(candidate.device),
-            candidate.mine,
-            false,
-            scope,
-        );
-
-        if let Some(outcome) = outcome {
+        let at = candidate.address.to_string();
+        let (device, mine) = (Some(candidate.device), candidate.mine);
+        if let Some(outcome) = sync_once(node, &at, None, device, mine, false, scope) {
             reached.insert(outcome.device);
             in_touch |= counts_as_contact(candidate.mine, known, outcome.earned_trust);
             // Authenticating proves possession of a keypair that cost
@@ -279,14 +271,12 @@ pub(super) fn one_round(
             // earns a place a stranger cannot take.
             if outcome.earned_trust {
                 neighbourhood.confirm(outcome.device);
-                hosts.push((outcome.device, candidate.address.to_string()));
+                hosts.push((outcome.device, at));
             }
         } else {
             neighbourhood.unanswered(&candidate.device, candidate.address);
         }
-        if !candidate.mine && !neighbourhood.is_confirmed(&candidate.device) {
-            retries(node).forget(&candidate.address.to_string());
-        }
+        leave_strangers(node, neighbourhood, &candidate);
     }
     contact.hosts_reached(hosts, Instant::now());
     // A machine of the account that answered nowhere -- not at the book's
@@ -299,6 +289,14 @@ pub(super) fn one_round(
     }
 
     (reached, in_touch, announced)
+}
+
+/// A machine found on the LAN that is not this account's and proved nothing
+/// is left to the rounds ([`super::retrying::Retries::forget`]).
+fn leave_strangers(node: &Node, neighbourhood: &Neighbourhood, met: &itsanas_discover::Candidate) {
+    if !met.mine && !neighbourhood.is_confirmed(&met.device) {
+        retries(node).forget(&met.address.to_string());
+    }
 }
 
 /// What this turn of the loop does, and whether this machine says it runs in

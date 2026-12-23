@@ -350,7 +350,7 @@ mod tests {
             let link = BadLink::to(sink.local_addr().unwrap(), seed, weather).unwrap();
             let mut carried = Vec::new();
             for _ in 0..4 {
-                back(&dialled(&link), &[7; 200_000]);
+                back(&dialled(&link), &vec![7; 200_000]);
                 carried.push(link.carried().0);
             }
             carried
