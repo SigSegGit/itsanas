@@ -56,10 +56,10 @@ impl Machine {
     fn theirs(content: &str, version: VersionVector) -> Shown {
         Shown {
             size: content.len() as u64,
+            chunks: 1,
             modified_unix: 5,
             content_hash: *blake3::hash(content.as_bytes()).as_bytes(),
             version,
-            author: other(1),
         }
     }
 
@@ -107,29 +107,53 @@ fn red_team_the_past_of_a_path_is_all_that_was_there_in_order() {
     assert_eq!(sibling.folder().groups, here.folder().groups);
 }
 
-/// A conflict copy no log names has a past once it is gone, or the other
-/// account, which took it, gives it back for ever. Sabotage: only what the
-/// log says of the path.
+/// A conflict of this account's own is not told as it stands, since its copy's
+/// name ends a version of a machine the other has none of; settled, the copy
+/// has a name made of its content on every machine, and both files stay.
+/// Sabotages: tell the copy under its own name; settle nothing.
 #[test]
-fn red_team_a_conflict_copy_deleted_was_something_before() {
+fn red_team_a_conflict_of_ones_own_is_settled_before_it_is_told() {
     let (one, two) = (machine(1), machine(2));
-    one.write("photos/x", "a");
-    two.write("photos/x", "b");
-    for (from, to) in [(&one, &two), (&two, &one)] {
-        let segment = from.store.flush_segment().expect("flush").expect("one");
-        to.vault.put_segment(&segment).expect("put");
+    one.write("photos/x.txt", "a");
+    two.write("photos/x.txt", "b");
+    let hear = || {
+        for (from, to) in [(&one, &two), (&two, &one)] {
+            for segment in [from.store.flush_segment()].into_iter().flatten().flatten() {
+                to.vault.put_segment(&segment).expect("put");
+            }
+        }
+    };
+    hear();
+    assert_eq!(one.folder().rows.len(), 1, "the copy is told as it is");
+    for machine in [&one, &two] {
+        let places = ["photos".to_owned()];
+        let read = || folders(&machine.store, &machine.vault, &places).expect("read");
+        assert!(
+            read()
+                .settle(&machine.store, &machine.vault)
+                .expect("settle")
+        );
+        assert!(
+            !read()
+                .settle(&machine.store, &machine.vault)
+                .expect("settle")
+        );
     }
-    let folder = one.folder();
-    let copy = folder
-        .rows
-        .keys()
-        .find(|path| path.contains(conflict::CONFLICT_MARKER))
-        .expect("a copy")
-        .clone();
-    let held = one.told(&copy);
-    assert!(held == "a" || held == "b", "{held}");
-    crate::remove_known(&one.store, &one.vault, &format!("photos/{copy}")).expect("remove");
-    assert_eq!(one.told(&copy), format!("-{held}"));
+    hear();
+    let shown = |machine: &Machine| {
+        let folder = machine.folder();
+        let paths: Vec<String> = folder.rows.keys().cloned().collect();
+        let told: Vec<String> = paths.iter().map(|path| machine.told(path)).collect();
+        (paths, told)
+    };
+    let (paths, told) = shown(&one);
+    assert_eq!(shown(&two), (paths.clone(), told.clone()));
+    assert_eq!(paths.len(), 2, "{paths:?}");
+    let mut now: Vec<char> = told.iter().filter_map(|told| told.chars().next()).collect();
+    now.sort_unstable();
+    assert_eq!(now, ['a', 'b'], "{told:?}");
+    let listing = crate::catalogue(&one.store, &one.vault).expect("list");
+    assert_eq!(listing.files.len(), 2, "{:?}", listing.files);
 }
 
 /// Asked again with nothing changed, the logs are not read again; asked once

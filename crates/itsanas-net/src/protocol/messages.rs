@@ -294,15 +294,16 @@ pub enum Request {
         groups: Vec<[u8; 8]>,
         after: Option<String>,
     },
-    /// A piece of the file at `path` of the folder, when it holds
-    /// `content_hash` still: from its `from`th chunk on.
+    /// The `chunk`th chunk of the file at `path` of the folder, when it holds
+    /// `content_hash` still. One, so a line cut again and again brings one
+    /// each time; several are asked before the first comes.
     ///
     /// Appended last: postcard numbers variants by position.
     SharedRead {
         share: [u8; 16],
         path: String,
         content_hash: [u8; 32],
-        from: u32,
+        chunk: u32,
     },
     /// "Now ask me": the answering side asks the requests about shared folders
     /// over this connection, and says this again when it is done. A phone, or
@@ -433,14 +434,11 @@ pub enum Response {
         more: bool,
         live: u64,
     },
-    /// The answer to [`Request::SharedRead`]: the bytes, the chunk to go on
-    /// from, and how many chunks there are.
+    /// The answer to [`Request::SharedRead`].
     ///
     /// Appended last: postcard numbers variants by position.
     SharedPiece {
         bytes: Vec<u8>,
-        next: u32,
-        of: u32,
     },
     /// The answer to [`Request::SharedTurn`]: the questions follow.
     ///

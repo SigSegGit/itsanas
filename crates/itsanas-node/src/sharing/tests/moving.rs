@@ -193,7 +193,7 @@ fn red_team_an_offer_under_a_name_that_is_not_its_account_is_not_shown() {
         };
         let report = bob.node.take_shared(
             mallory.id(),
-            &mut |_| Ok(Response::SharedOffers(vec![said.clone()])),
+            &mut |_: &Request| Ok(Response::SharedOffers(vec![said.clone()])),
             &Limits::now(&|_| Some(mallory.id())),
         );
         assert!(report.said.is_empty(), "{name}/{folder} was offered");
@@ -286,7 +286,7 @@ fn red_team_a_file_cut_on_its_way_goes_on_from_there() {
         let mut here = 0;
         let report = bob.node.take_shared(
             alice.id(),
-            &mut |request| {
+            &mut |request: &Request| {
                 if matches!(request, Request::SharedRead { .. }) {
                     if here == after {
                         return Err(NetError::Io(std::io::ErrorKind::ConnectionReset.into()));
@@ -328,7 +328,7 @@ fn red_team_one_session_does_not_take_a_whole_library() {
     loop {
         let report = bob.node.take_shared(
             alice.id(),
-            &mut |request| asked(&alice.node, bob.id(), request),
+            &mut |request: &Request| asked(&alice.node, bob.id(), request),
             &Limits {
                 bytes: 3 << 19,
                 ..Limits::now(&honest)

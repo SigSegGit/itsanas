@@ -1,5 +1,7 @@
 use itsanas_net::{PROTOCOL_VERSION, PeerServer, PeerService, Pledge};
 
+use itsanas_net::service::shared::Asks as _;
+
 use super::*;
 use crate::testing::{hosting, member, serving_version, with_directory};
 
@@ -129,9 +131,8 @@ fn red_team_a_lost_phone_withdrawn_reads_no_shared_folder() {
                 let mut client =
                     PeerClient::connect(at, &node.device, owner, None).expect("connect");
                 let _ = client.present_claim(node.claim_bytes(now + 5));
-                client
-                    .ask_shared(&itsanas_net::Request::SharedOffers)
-                    .is_ok()
+                let mut line = client.about_shared().expect("new enough");
+                line.ask(&itsanas_net::Request::SharedOffers).is_ok()
             })
         };
         assert!(!asks(&lost), "a withdrawn device was told");
@@ -215,7 +216,7 @@ fn a_share_is_made_changed_and_refused_by_what_a_person_types() {
             for _ in 0..times {
                 bob.take_shared(
                     alice.store.owner(),
-                    &mut |request| {
+                    &mut |request: &itsanas_net::Request| {
                         let answer = itsanas_net::service::shared::Shares::answer(
                             &alice,
                             bob.store.owner(),

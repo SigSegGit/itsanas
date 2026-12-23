@@ -310,6 +310,19 @@ impl Store {
         held: bool,
         seen: Option<&crate::VersionVector>,
     ) -> Result<FileEntry> {
+        self.place_as(path, kept, held, seen, None)
+    }
+
+    /// [`Self::place`], as `writer` when there is one: what several machines
+    /// write alike without having heard of each other is then one version.
+    pub(super) fn place_as(
+        &self,
+        path: &str,
+        kept: &FileEntry,
+        held: bool,
+        seen: Option<&crate::VersionVector>,
+        writer: Option<DeviceId>,
+    ) -> Result<FileEntry> {
         logical_path::validate(path)?;
         let _guard = self.turn()?;
         let mut base = self.base_of_next(path)?;
@@ -317,9 +330,13 @@ impl Store {
         if let Some(seen) = seen {
             base.merge(seen);
         }
+        let (author, at) = match writer {
+            Some(writer) => (writer, base.get(&writer) + 1),
+            None => (self.device.device_id(), sequence),
+        };
         let entry = FileEntry {
-            version: base.advanced(self.device.device_id(), sequence),
-            author: self.device.device_id(),
+            version: base.advanced(author, at),
+            author,
             ..kept.clone()
         };
         if held {

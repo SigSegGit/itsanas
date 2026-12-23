@@ -111,7 +111,7 @@ fn one_of_each() -> Vec<Request> {
             share: [5; 16],
             path: "day 1/a.jpg".to_owned(),
             content_hash: [7; 32],
-            from: 300,
+            chunk: 300,
         },
         Request::SharedTurn,
     ]
@@ -256,8 +256,6 @@ fn one_of_each_response() -> Vec<Response> {
         },
         Response::SharedPiece {
             bytes: vec![1, 2, 3],
-            next: 2,
-            of: 300,
         },
         Response::SharedTurn,
     ]
@@ -269,10 +267,10 @@ fn shared_row(past: usize) -> SharedRow {
         path: "a.jpg".to_owned(),
         now: Some(SharedFile {
             size: 9,
+            chunks: 300,
             modified_unix: 300,
             content_hash: [8; 32],
             version: itsanas_store::VersionVector::new().advanced(device(), 4),
-            author: device(),
         }),
         at: 300,
         past: vec![None; past],
@@ -530,11 +528,7 @@ fn red_team_every_variant_keeps_its_number_on_the_wire() {
             more: false,
             live: 0,
         },
-        Response::SharedPiece {
-            bytes: Vec::new(),
-            next: 0,
-            of: 0,
-        },
+        Response::SharedPiece { bytes: Vec::new() },
         Response::SharedTurn,
     ];
     let numbered: std::collections::BTreeSet<u8> = responses.iter().map(response_number).collect();

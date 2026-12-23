@@ -13,7 +13,7 @@ fn read(id: ShareId, path: &str, content: &[u8]) -> Request {
         share: *id.as_bytes(),
         path: path.to_owned(),
         content_hash: *blake3::hash(content).as_bytes(),
-        from: 0,
+        chunk: 0,
     }
 }
 
@@ -96,7 +96,7 @@ fn red_team_a_device_unconfirmed_or_withdrawn_is_told_nothing() {
     assert_eq!(offers(), nothing, "withdrawn, and told all the same");
 }
 
-type Lie = Box<dyn FnMut(&mut Vec<u8>, &mut u32, &mut u32)>;
+type Lie = Box<dyn FnMut(&mut Vec<u8>)>;
 
 /// THE ATTACK: other bytes than the content said, more of them, pieces that
 /// never end, a list that goes round. Nothing is written of it, the session
@@ -109,36 +109,35 @@ fn red_team_a_peer_that_lies_about_a_file_gets_none_of_it_written() {
     alice.write("photos/film.mp4", &film);
     let (_, taken) = shared(&alice, &bob, true);
     let path = format!("{}/film.mp4", taken.folder);
-    let lies: [Lie; 5] = [
-        Box::new(|bytes, _, _| bytes[0] ^= 1),
-        Box::new(|bytes, _, _| bytes.push(0)),
-        Box::new(|bytes, _, _| bytes.clear()),
-        Box::new(|_, next, _| *next = 0),
-        Box::new(|_, _, of| *of += 1),
+    let lies: [Lie; 4] = [
+        Box::new(|bytes| bytes[0] ^= 1),
+        Box::new(|bytes| bytes.push(0)),
+        Box::new(Vec::clear),
+        Box::new(|bytes| bytes.extend(vec![7; 2 << 20])),
     ];
     for (at, mut change) in lies.into_iter().enumerate() {
         let mut asked_for = 0;
         let report = bob.node.take_shared(
             alice.id(),
-            &mut |request| {
+            &mut |request: &Request| {
                 let mut answer = asked(&alice.node, bob.id(), request)?;
-                if let Response::SharedPiece { bytes, next, of } = &mut answer {
+                if let Response::SharedPiece { bytes } = &mut answer {
                     asked_for += 1;
-                    change(bytes, next, of);
+                    change(bytes);
                 }
                 Ok(answer)
             },
             &Limits::now(&honest),
         );
         assert_eq!(report.files, 0, "lie {at}: {report:?}");
-        assert!(asked_for < 20, "lie {at} was asked on");
+        assert!(asked_for < 40, "lie {at} was asked on");
         assert!(bob.node.store.stat(&path).expect("stat").is_none());
     }
     let mut pages = 0;
     let mut first = None;
     let report = bob.node.take_shared(
         alice.id(),
-        &mut |request| {
+        &mut |request: &Request| {
             let answer = asked(&alice.node, bob.id(), request)?;
             let Response::SharedList { rows, live, .. } = answer else {
                 return Ok(answer);
@@ -173,7 +172,7 @@ fn red_team_a_row_whose_path_is_not_in_the_folder_writes_nothing() {
     ] {
         let report = bob.node.take_shared(
             alice.id(),
-            &mut |request| {
+            &mut |request: &Request| {
                 let mut answer = asked(&alice.node, bob.id(), request)?;
                 if let Response::SharedList { rows, .. } = &mut answer {
                     path.clone_into(&mut rows[0].path);

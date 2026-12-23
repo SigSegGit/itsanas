@@ -15,7 +15,7 @@ use crate::{
     protocol::{PROTOCOL_WITH_SHARED_FOLDERS, Request, Response},
     service::{
         PeerService,
-        shared::{NOT_SHARED, Shares, is_shared},
+        shared::{Asks, NOT_SHARED, Shares, is_shared},
     },
 };
 
@@ -24,10 +24,33 @@ use super::client::PeerClient;
 /// What the side that gave the turn answers once it waited long enough.
 pub const TURN_IS_OVER: &str = "the turn is over; the rest at the next session";
 
-/// Put `request` to the other end. A refusal is an error, as is the answer to
-/// something else.
-fn asked<S: Read + Write>(connection: &mut Connection<S>, request: &Request) -> Result<Response> {
-    let answer: Response = connection.exchange(request)?;
+/// The other end of a connection, asked about shared folders.
+#[derive(Debug)]
+pub struct Line<'a, S>(&'a mut Connection<S>);
+
+impl<S: Read + Write> Asks for Line<'_, S> {
+    fn ask(&mut self, request: &Request) -> Result<Response> {
+        checked(request, self.0.exchange(request)?)
+    }
+
+    fn ask_each(
+        &mut self,
+        requests: &[Request],
+        heard: &mut dyn FnMut(Result<Response>),
+    ) -> Result<()> {
+        for request in requests {
+            self.0.ask(request)?;
+        }
+        for request in requests {
+            heard(checked(request, self.0.answer()?));
+        }
+        Ok(())
+    }
+}
+
+/// `answer` when it is one to `request`. A refusal is an error, as is the
+/// answer to something else.
+fn checked(request: &Request, answer: Response) -> Result<Response> {
     let expected = match (request, &answer) {
         (_, Response::Refused(reason)) => return Err(NetError::Refused(reason.clone())),
         (Request::SharedOffers, Response::SharedOffers(_))
@@ -55,7 +78,7 @@ pub(super) fn take_turn<S: Read + Write>(
         return Ok(());
     };
     connection.send(&Response::SharedTurn)?;
-    shares.turn(account, &mut |request| asked(connection, request));
+    shares.turn(account, &mut Line(connection));
     connection.send(&Request::SharedTurn)?;
     Ok(())
 }
@@ -67,16 +90,16 @@ impl PeerClient {
         self.spoken >= PROTOCOL_WITH_SHARED_FOLDERS
     }
 
-    /// Ask one of the questions about shared folders.
+    /// This peer, to be asked about shared folders.
     ///
     /// # Errors
     ///
-    /// If the peer is too old to be asked, refuses, or the line is lost.
-    pub fn ask_shared(&mut self, request: &Request) -> Result<Response> {
+    /// If it is too old to be.
+    pub fn about_shared(&mut self) -> Result<impl Asks + '_> {
         if !self.knows_shared_folders() {
             return Err(NetError::Refused("an older ITSaNAS".to_owned()));
         }
-        asked(&mut self.connection, request)
+        Ok(Line(&mut self.connection))
     }
 
     /// Let the peer ask about what `shares` says is shared with `account`, its
@@ -84,14 +107,14 @@ impl PeerClient {
     ///
     /// # Errors
     ///
-    /// As [`Self::ask_shared`].
+    /// If the peer is too old, refuses the turn, or the line is lost.
     pub fn give_turn(
         &mut self,
         shares: &dyn Shares,
         account: UserId,
         until: Instant,
     ) -> Result<()> {
-        self.ask_shared(&Request::SharedTurn)?;
+        self.about_shared()?.ask(&Request::SharedTurn)?;
         loop {
             let answer = match self.connection.receive::<Request>()? {
                 Some(Request::SharedTurn) => return Ok(()),

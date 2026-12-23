@@ -1,6 +1,8 @@
 //! Writing what another account has in a folder shared with it
 //! ([`crate::sharing`]).
 
+use itsanas_crypto::{ChunkId, DeviceId, UserId};
+
 use super::Store;
 use crate::{
     error::{Result, StoreError},
@@ -10,6 +12,16 @@ use crate::{
     sharing::Shown,
     version::VersionVector,
 };
+
+/// Who wrote a version taken as it is from another account, for this one: no
+/// device, since none of its own did and the other's are not its business, and
+/// the same on every machine that takes it.
+fn writer(owner: UserId, content: &[u8; 32]) -> DeviceId {
+    let mut hasher = blake3::Hasher::new_derive_key("itsanas v1 shared folder writer");
+    hasher.update(owner.as_bytes());
+    hasher.update(content);
+    DeviceId::from_bytes(*hasher.finalize().as_bytes())
+}
 
 impl Store {
     pub(crate) const fn shared(&self) -> &crate::catalogue::past::Kept {
@@ -23,7 +35,8 @@ impl Store {
     /// have, and `whole` says none of it was left out: two machines of this
     /// account that take two versions of one file, one after the other, then
     /// agree on which came last, where versions of their own would read as two
-    /// edits made apart. Otherwise it is one more of this device.
+    /// edits made apart. Otherwise it comes after both, the same on every
+    /// machine that takes it over the same ones ([`writer`]).
     pub(crate) fn take_shared<R: std::io::Read>(
         &self,
         path: &str,
@@ -50,12 +63,10 @@ impl Store {
         let as_theirs = whole && theirs.version.dominates(&base) && theirs.version != base;
         let mut version = base;
         version.merge(&theirs.version);
-        let (version, author) = if as_theirs {
-            (version, theirs.author)
-        } else {
-            let me = self.device.device_id();
-            (version.advanced(me, sequence), me)
-        };
+        let author = writer(self.owner(), &cut.content_hash);
+        if !as_theirs {
+            version.observe(author, version.get(&author) + 1);
+        }
         let entry = FileEntry {
             size: cut.size,
             modified_unix: theirs.modified_unix,
@@ -77,13 +88,27 @@ impl Store {
         Ok(true)
     }
 
+    /// Name `kept`, a file of this account, `path` too, as any other machine of
+    /// the account that settles the same conflict does.
+    pub(crate) fn place_beside(
+        &self,
+        path: &str,
+        kept: &FileEntry,
+        held: bool,
+        seen: Option<&VersionVector>,
+    ) -> Result<()> {
+        let writer = writer(self.owner(), &kept.content_hash);
+        self.place_as(path, kept, held, seen, Some(writer))?;
+        Ok(())
+    }
+
     /// `bytes` sealed for this machine alone, to be put down in the home until
     /// the whole of a file is here.
     ///
     /// # Errors
     ///
     /// If they cannot be sealed.
-    pub fn seal_piece(&self, bytes: &[u8]) -> Result<(itsanas_crypto::ChunkId, Vec<u8>)> {
+    pub fn seal_piece(&self, bytes: &[u8]) -> Result<(ChunkId, Vec<u8>)> {
         Ok(self.user.seal_chunk(bytes)?)
     }
 
@@ -92,42 +117,26 @@ impl Store {
     /// # Errors
     ///
     /// If they are not those bytes.
-    pub fn open_piece(&self, address: &itsanas_crypto::ChunkId, sealed: &[u8]) -> Result<Vec<u8>> {
+    pub fn open_piece(&self, address: &ChunkId, sealed: &[u8]) -> Result<Vec<u8>> {
         Ok(self.user.open_chunk(address, sealed)?)
     }
 
-    /// The bytes of the chunks of the file at `path` from the `from`th on, up
-    /// to `most` and at least one, when the file here is `content`: the bytes,
-    /// the chunk to go on from and how many there are. `None` when it is not
-    /// that content, or not here.
+    /// The bytes of the `at`th chunk of the file at `path`, when the file here
+    /// is `content`. `None` when it is not, or that chunk is not here.
     ///
     /// # Errors
     ///
     /// If the store cannot be read.
-    pub fn read_piece(
-        &self,
-        path: &str,
-        content: &[u8; 32],
-        from: u32,
-        most: usize,
-    ) -> Result<Option<(Vec<u8>, u32, u32)>> {
+    pub fn read_piece(&self, path: &str, content: &[u8; 32], at: u32) -> Result<Option<Vec<u8>>> {
         let Some(entry) = self.stat(path)?.filter(|had| had.content_hash == *content) else {
             return Ok(None);
         };
-        let mut bytes = Vec::new();
-        let mut next = from;
-        for address in entry.chunks.iter().skip(from as usize) {
-            let Some(sealed) = self.blobs.get(address)? else {
-                return Ok(None);
-            };
-            let chunk = self.user.open_chunk(address, &sealed)?;
-            if !bytes.is_empty() && bytes.len() + chunk.len() > most {
-                break;
-            }
-            bytes.extend_from_slice(&chunk);
-            next += 1;
-        }
-        let of = u32::try_from(entry.chunks.len()).unwrap_or(u32::MAX);
-        Ok(Some((bytes, next, of)))
+        let Some(address) = entry.chunks.get(at as usize) else {
+            return Ok(None);
+        };
+        let Some(sealed) = self.blobs.get(address)? else {
+            return Ok(None);
+        };
+        Ok(Some(self.user.open_chunk(address, &sealed)?))
     }
 }

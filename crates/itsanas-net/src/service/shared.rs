@@ -9,8 +9,40 @@ use crate::{
     service::PeerService,
 };
 
-/// How a side of a session puts a question to the other ([`Shares::turn`]).
-pub type Asking<'a> = dyn FnMut(&Request) -> Result<Response> + 'a;
+/// How a side of a session puts questions to the other ([`Shares::turn`]). A
+/// refusal is an error.
+pub trait Asks {
+    /// Ask one.
+    ///
+    /// # Errors
+    ///
+    /// If the other side refuses, or the line is lost.
+    fn ask(&mut self, request: &Request) -> Result<Response>;
+
+    /// Ask all of `requests` before the first answer is read, and hand each to
+    /// `heard` as it comes: one question a round trip is a crawl on a phone's
+    /// line. A few dozen at most.
+    ///
+    /// # Errors
+    ///
+    /// If the line is lost; what was heard before stays heard.
+    fn ask_each(
+        &mut self,
+        requests: &[Request],
+        heard: &mut dyn FnMut(Result<Response>),
+    ) -> Result<()> {
+        for request in requests {
+            heard(self.ask(request));
+        }
+        Ok(())
+    }
+}
+
+impl<F: FnMut(&Request) -> Result<Response>> Asks for F {
+    fn ask(&mut self, request: &Request) -> Result<Response> {
+        self(request)
+    }
+}
 
 /// What this node's account shares with others: a trait for the reason
 /// [`crate::service::Owners`] is one.
@@ -21,7 +53,7 @@ pub trait Shares: Sync {
 
     /// The peer, a confirmed device of `account`, answers questions for a
     /// moment ([`Request::SharedTurn`]): take from it what it shares.
-    fn turn(&self, account: UserId, ask: &mut Asking<'_>);
+    fn turn(&self, account: UserId, ask: &mut dyn Asks);
 }
 
 /// Whether `request` is about shared folders.

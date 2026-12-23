@@ -34,23 +34,23 @@ pub const GROUPS: usize = 256;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Shown {
     pub size: u64,
+    /// How many chunks this account cut it in.
+    pub chunks: u32,
     /// The file's date.
     pub modified_unix: u64,
     pub content_hash: [u8; 32],
     /// What was known when this version was written.
     pub version: VersionVector,
-    /// Which device wrote it.
-    pub author: DeviceId,
 }
 
 impl Shown {
     fn of(entry: &FileEntry) -> Self {
         Self {
             size: entry.size,
+            chunks: u32::try_from(entry.chunks.len()).unwrap_or(u32::MAX),
             modified_unix: entry.modified_unix,
             content_hash: entry.content_hash,
             version: entry.version.clone(),
-            author: entry.author,
         }
     }
 }
@@ -179,9 +179,6 @@ struct Event {
 struct Reading<'a> {
     places: &'a [String],
     events: BTreeMap<String, Vec<Event>>,
-    /// The versions written in the folders, by the name each has when set
-    /// aside: no log says what a conflict copy held before it was touched.
-    copies: BTreeMap<String, Event>,
     known: BTreeMap<DeviceId, u64>,
 }
 
@@ -215,11 +212,8 @@ impl Reading<'_> {
                     (trashed.path, event(Did::Restored(path)))
                 }
                 (None, Operation::Upsert { path, entry }) if self.shared(&path) => {
-                    let (author, sequence) = entry.authorship();
-                    let event = event(Did::Wrote(entry.content_hash, entry.version));
-                    let copy = conflict::sibling_path(&path, author, sequence);
-                    self.copies.insert(copy, event.clone());
-                    (path, event)
+                    let did = Did::Wrote(entry.content_hash, entry.version);
+                    (path, event(did))
                 }
                 (None, Operation::Remove { path, version }) if self.shared(&path) => {
                     (path, event(Did::Deleted(version)))
@@ -256,7 +250,6 @@ impl Folders {
                 for (path, events) in chain.events {
                     reading.events.entry(path).or_default().extend(events);
                 }
-                reading.copies.append(&mut chain.copies);
                 reading.known.append(&mut chain.known);
             }
         }
@@ -286,6 +279,49 @@ impl Folders {
         self.by_place.get(place)
     }
 
+    /// Give each conflict copy of this account in the folders a name that means
+    /// the same in the other's ([`conflict::beside`]), and no more to this one:
+    /// the conflict is over, and both files are files like any other. Whether
+    /// there was one.
+    ///
+    /// # Errors
+    ///
+    /// If the store cannot be read or written.
+    pub fn settle(&self, store: &Store, vault: &Vault) -> Result<bool> {
+        let trash = deletion::shared(store, vault)?;
+        let shared = |path: &str| {
+            self.by_place
+                .keys()
+                .any(|place| under(path, place).is_some())
+        };
+        let mut copies: BTreeSet<String> = (self.walk.latest.keys())
+            .filter(|path| conflict::is_sibling(path) && shared(path))
+            .cloned()
+            .collect();
+        // One this machine alone kept, its original deleted since where the
+        // account heard of it: no log names it.
+        for place in self.by_place.keys() {
+            let here = store.paths_under(&format!("{place}/"))?;
+            copies.extend(here.into_iter().filter(|path| conflict::is_sibling(path)));
+        }
+        let mut settled = Vec::new();
+        for path in copies.iter().filter(|path| !trash.contains_key(*path)) {
+            let content = match store.stat(path)? {
+                Some(entry) => Some(entry.content_hash),
+                None => self.file(store, path)?.map(|entry| entry.content_hash),
+            };
+            let named = (content.zip(original(path)))
+                .map(|(content, first)| conflict::beside(&first, &content));
+            let Some(named) = named.filter(|named| crate::path::validate(named).is_ok()) else {
+                continue;
+            };
+            self.keep_beside(store, path, &named)?;
+            settled.push(path.as_str());
+        }
+        super::remove_known_many(store, vault, settled.iter().copied())?;
+        Ok(!settled.is_empty())
+    }
+
     /// Keep the file at `path` under the name `copy` too: what this account
     /// had, before the other's takes its place. Nothing when there is one.
     ///
@@ -299,9 +335,9 @@ impl Folders {
         }
         let seen = self.walk.latest.get(copy).map(|latest| &latest.version);
         if let Some(entry) = store.stat(path)? {
-            store.place(copy, &entry, true, seen)?;
+            store.place_beside(copy, &entry, true, seen)?;
         } else if let Some(entry) = self.file(store, path)? {
-            store.place(copy, entry, false, seen)?;
+            store.place_beside(copy, entry, false, seen)?;
         }
         Ok(())
     }
@@ -367,6 +403,16 @@ impl Folders {
     }
 }
 
+/// `path` without the markers [`conflict::sibling_path`] put in its name.
+fn original(path: &str) -> Option<String> {
+    let (folder, name) = path.rsplit_once('/')?;
+    let marker = format!(".{}-", conflict::CONFLICT_MARKER);
+    let (first, _) = name.split_once(&marker as &str)?;
+    let (_, last) = name.rsplit_once(&marker as &str)?;
+    let end = last.find('.').map_or("", |dot| &last[dot..]);
+    Some(format!("{folder}/{first}{end}"))
+}
+
 /// The folder at `place` of what `reading` found.
 fn folder_at(
     store: &Store,
@@ -389,15 +435,11 @@ fn folder_at(
             .take_while(|path| path.starts_with(&from))
             .map(String::as_str),
     );
-    let marker = format!(".{}-", conflict::CONFLICT_MARKER);
     let mut rows = BTreeMap::new();
-    for path in paths {
-        let mut events = reading.events.get(path).cloned().unwrap_or_default();
-        if path.contains(&marker)
-            && let Some(first) = reading.copies.get(path)
-        {
-            events.push(first.clone());
-        }
+    // Not this account's own conflict copies, until they are settled
+    // ([`Folders::settle`]): their name says which version of its own is over.
+    for path in paths.into_iter().filter(|path| !conflict::is_sibling(path)) {
+        let events = reading.events.get(path).cloned().unwrap_or_default();
         let now = shown(store, walk.latest.get(path), trash.get(path), path)?;
         let row = row_of(events, now);
         if row.now.is_some() || row.past.iter().any(Option::is_some) {

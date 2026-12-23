@@ -223,8 +223,35 @@ impl World {
             machine.shows(&self.places[&machine.account])
         };
         let folder = shows(0);
+        let names = folder
+            .keys()
+            .any(|path| itsanas_store::conflict::is_sibling(path));
+        assert!(!names, "{folder:?}");
+        for machine in &self.machines {
+            let node = &machine.node;
+            let listing = itsanas_store::catalogue(&node.store, &node.vault).expect("list");
+            let trash = itsanas_store::deletion::shared(&node.store, &node.vault).expect("trash");
+            let under = format!("{}/", self.places[&machine.account]);
+            for file in &listing.files {
+                let known = file.path.strip_prefix(&under);
+                assert!(
+                    known.is_some_and(|path| folder.contains_key(path))
+                        || trash.contains_key(&file.path),
+                    "{} is nowhere, {}",
+                    file.path,
+                    told()
+                );
+            }
+        }
         for at in 1..self.machines.len() {
-            assert_eq!(shows(at), folder, "machine {at} of {}", told());
+            assert_eq!(
+                shows(at),
+                folder,
+                "machine {at} of {}\n{}\n{}",
+                told(),
+                self.histories(0),
+                self.histories(at)
+            );
         }
         let here: BTreeSet<&String> = folder.values().collect();
         let lost: Vec<_> = self
@@ -265,7 +292,9 @@ fn drawn(seed: u64, steps: usize) {
 fn red_team_whatever_two_accounts_do_they_end_with_the_same_folder_and_no_edit_lost() {
     if let Ok(seeds) = std::env::var("ITSANAS_SHARED_SEEDS") {
         let (seeds, steps) = seeds.split_once(' ').expect("how many, how long");
-        for seed in 0..seeds.parse().expect("a number") {
+        let (from, seeds) = seeds.split_once("..").expect("from..to");
+        let number = |text: &str| text.parse::<u64>().expect("a number");
+        for seed in number(from)..number(seeds) {
             println!("seed {seed}");
             drawn(seed, steps.parse().expect("a number"));
         }

@@ -6,8 +6,8 @@ use std::collections::BTreeMap;
 use std::time::Instant;
 
 use itsanas_crypto::UserId;
-use itsanas_net::protocol::shared::{MAX_PIECE, SharedRow, SharedSaid, SharedState};
-use itsanas_net::service::shared::Asking;
+use itsanas_net::protocol::shared::{SharedRow, SharedSaid, SharedState};
+use itsanas_net::service::shared::Asks;
 use itsanas_net::{NetError, Request, Response};
 use itsanas_store::sharing::rule::{Verdict, Word, verdict};
 use itsanas_store::sharing::{
@@ -23,6 +23,9 @@ use crate::{NodeError, Result};
 
 /// Most files taken, and most deletes, worked out at one session.
 const MOST: usize = 10_000;
+
+/// Most pieces asked for before the first comes: a few megabytes.
+const MOST_AT_ONCE: usize = 16;
 
 /// Deletes that wait for a yes: more than this many, and over half the folder.
 const DELETES_ASKED: u64 = 20;
@@ -123,12 +126,12 @@ struct Todo {
 }
 
 /// A share being taken from, and what the session has left.
-struct Taking<'a, 'b> {
+struct Taking<'a> {
     node: &'a Node,
     share: &'a Share,
     folders: &'a Folders,
     mine: &'a Folder,
-    ask: &'a mut Asking<'b>,
+    ask: &'a mut dyn Asks,
     limits: &'a Limits<'a>,
     report: &'a mut Report,
 }
@@ -137,12 +140,7 @@ impl Node {
     /// Take from a machine of `account`, asked by `ask`, what it changed in
     /// the folders shared with it. Never fails: what could not be done is said
     /// and done at another session.
-    pub fn take_shared(
-        &self,
-        account: UserId,
-        ask: &mut Asking<'_>,
-        limits: &Limits<'_>,
-    ) -> Report {
+    pub fn take_shared(&self, account: UserId, ask: &mut dyn Asks, limits: &Limits<'_>) -> Report {
         let mut report = Report::default();
         // Another session takes: what is here now is not known to this one.
         let Some(_busy) = Busy::take(self.store.device_id()) else {
@@ -177,11 +175,11 @@ impl Node {
     fn take_each(
         &self,
         account: UserId,
-        ask: &mut Asking<'_>,
+        ask: &mut dyn Asks,
         limits: &Limits<'_>,
         report: &mut Report,
     ) -> Step<()> {
-        let Response::SharedOffers(said) = ask(&Request::SharedOffers)? else {
+        let Response::SharedOffers(said) = ask.ask(&Request::SharedOffers)? else {
             return Err(Stop::Later);
         };
         let now = itsanas_store::now_unix();
@@ -199,7 +197,14 @@ impl Node {
         notes
             .states
             .retain(|id, _| shares.get(*id).is_some_and(|share| share.stands));
-        for share in shares.standing().filter(|share| share.account == account) {
+        let ours = |share: &&Share| share.account == account;
+        if shares.standing().any(|share| ours(&share)) {
+            let folders = sharing::folders(&self.store, &self.vault, &shares.places())?;
+            if folders.settle(&self.store, &self.vault)? {
+                self.store.flush_segment()?;
+            }
+        }
+        for share in shares.standing().filter(ours) {
             let both = said.iter().any(|one| {
                 one.share == *share.id.as_bytes()
                     && match share.side {
@@ -323,7 +328,7 @@ pub fn place_for(name: &str, folder: &str) -> String {
     format!("{SHARED_WITH_ME}/{name}/{folder}")
 }
 
-impl Taking<'_, '_> {
+impl Taking<'_> {
     fn all(mut self, state: &mut State) -> Step<()> {
         state.whole = false;
         let todo = self.compare()?;
@@ -364,7 +369,7 @@ impl Taking<'_, '_> {
                 groups: self.mine.groups.clone(),
                 after: after.clone(),
             };
-            let Response::SharedList { rows, more, live } = (self.ask)(&request)? else {
+            let Response::SharedList { rows, more, live } = self.ask.ask(&request)? else {
                 return Err(Stop::Later);
             };
             todo.live = live;
@@ -394,6 +399,11 @@ impl Taking<'_, '_> {
             todo.unheld += u64::from(row.now.is_some());
             return;
         };
+        // What an honest machine never says: a name that ends a version of
+        // this account's own.
+        if conflict::is_sibling(&row.path) {
+            return;
+        }
         let mine = self.mine.rows.get(&row.path);
         let theirs = Word {
             now: row.now.as_ref().map(|file| file.content_hash),
@@ -405,7 +415,10 @@ impl Taking<'_, '_> {
             Verdict::Nothing => return,
             Verdict::Take => None,
             Verdict::TakeBeside => match mine.and_then(|row| row.now.as_ref()) {
-                Some(shown) => match self.beside(&row.path, &shown.content_hash) {
+                Some(shown) => match self
+                    .share
+                    .path_here(&conflict::beside(&row.path, &shown.content_hash))
+                {
                     Some(beside) => Some(beside),
                     None => {
                         todo.unheld += 1;
@@ -423,21 +436,13 @@ impl Taking<'_, '_> {
                 beside,
                 theirs: Shown {
                     size: file.size,
+                    chunks: file.chunks,
                     modified_unix: file.modified_unix,
                     content_hash: file.content_hash,
                     version: file.version.clone(),
-                    author: file.author,
                 },
             }),
         }
-    }
-
-    /// The name the file here goes to when both edited it: made from its
-    /// content, so every machine of the account gives it the same.
-    fn beside(&self, under: &str, content: &[u8; 32]) -> Option<String> {
-        let short = blake3::Hash::from_bytes(*content).to_hex();
-        let marker = format!("{}-{}", conflict::CONFLICT_MARKER, &short[..12]);
-        self.share.path_here(&conflict::with_marker(under, &marker))
     }
 
     /// Take the files; the paths whose place in the trash ends go to
@@ -445,10 +450,10 @@ impl Taking<'_, '_> {
     fn files(&mut self, takes: &[Take], put_back: &mut Vec<String>, state: &mut State) -> Step<()> {
         let store = &self.node.store;
         // What is here already under another name: a file renamed there.
-        let mut held: BTreeMap<[u8; 32], &str> = BTreeMap::new();
+        let mut held: BTreeMap<[u8; 32], (&str, u32)> = BTreeMap::new();
         for (under, row) in &self.mine.rows {
             if let Some(shown) = &row.now {
-                held.insert(shown.content_hash, under);
+                held.insert(shown.content_hash, (under, shown.chunks));
             }
         }
         for take in takes {
@@ -471,8 +476,9 @@ impl Taking<'_, '_> {
             }
             let from_here = held
                 .get(&take.theirs.content_hash)
-                .and_then(|under| self.share.path_here(under));
-            let done = match self.file(take, from_here.as_deref()) {
+                .and_then(|(under, chunks)| Some((self.share.path_here(under)?, *chunks)));
+            let from_here = from_here.as_ref().map(|(path, of)| (path.as_str(), *of));
+            let done = match self.file(take, from_here) {
                 Err(Stop::Failed(NodeError::Store(
                     StoreError::OverBudget { .. } | StoreError::DiskFull { .. },
                 ))) => {
@@ -499,50 +505,26 @@ impl Taking<'_, '_> {
     }
 
     /// Bring one file; false when it is left for another session.
-    fn file(&mut self, take: &Take, from_here: Option<&str>) -> Step<bool> {
+    fn file(&mut self, take: &Take, from_here: Option<(&str, u32)>) -> Step<bool> {
         let (store, theirs) = (&self.node.store, &take.theirs);
         self.room_for(take)?;
         if theirs.size == 0 {
             return self.write(take, std::io::empty());
         }
-        if let Some(path) = from_here
-            && store
-                .read_piece(path, &theirs.content_hash, 0, 1)?
-                .is_some()
+        if let Some((path, chunks)) = from_here
+            && store.read_piece(path, &theirs.content_hash, 0)?.is_some()
         {
-            let reader = Pieces::new(|at| {
-                let piece = store
-                    .read_piece(path, &theirs.content_hash, at, MAX_PIECE)
-                    .map_err(std::io::Error::other)?;
-                Ok(piece.map(|(bytes, next, _)| (bytes, next)))
+            let reader = Pieces::new(chunks, |at| {
+                let piece = store.read_piece(path, &theirs.content_hash, at);
+                let piece = piece.map_err(std::io::Error::other)?;
+                piece.ok_or_else(|| std::io::ErrorKind::UnexpectedEof.into())
             });
             return self.write(take, reader);
         }
-        let mut parts = Parts::open(store, &self.node.home, self.share.id, &theirs.content_hash)?;
-        while !parts.whole() {
-            if Instant::now() >= self.limits.until || self.report.bytes >= self.limits.bytes {
-                return Err(Stop::Later);
-            }
-            let request = Request::SharedRead {
-                share: *self.share.id.as_bytes(),
-                path: take.under.clone(),
-                content_hash: theirs.content_hash,
-                from: parts.next,
-            };
-            let (bytes, next, of) = match (self.ask)(&request) {
-                Ok(Response::SharedPiece { bytes, next, of }) => (bytes, next, of),
-                Err(NetError::Refused(why)) if why == NOT_HERE => return Ok(false),
-                Err(error) => return Err(error.into()),
-                Ok(_) => return Err(Stop::Later),
-            };
-            let so_far = parts.bytes + bytes.len() as u64;
-            let same = parts.of.is_none_or(|known| known == of);
-            if bytes.is_empty() || next <= parts.next || next > of || so_far > theirs.size || !same
-            {
-                return Err(corrupt(&take.under));
-            }
-            self.report.bytes += bytes.len() as u64;
-            parts.put(&bytes, next, of)?;
+        let (home, content) = (&self.node.home, &theirs.content_hash);
+        let mut parts = Parts::open(store, home, self.share.id, content, theirs.chunks)?;
+        if !self.pieces(take, &mut parts)? {
+            return Ok(false);
         }
         if parts.bytes != theirs.size {
             return Err(corrupt(&take.under));
@@ -550,6 +532,65 @@ impl Taking<'_, '_> {
         let taken = self.write(take, parts.reader())?;
         parts.done();
         Ok(taken)
+    }
+
+    /// Ask for the pieces of `take` that are not in `parts` yet, several at
+    /// once: more while they come fast, fewer on a slow line, where the time
+    /// of a session passes in one asking. False when the machine that answers
+    /// has not that content.
+    fn pieces(&mut self, take: &Take, parts: &mut Parts<'_>) -> Step<bool> {
+        let mut at_once = 2;
+        while !parts.whole() {
+            if Instant::now() >= self.limits.until || self.report.bytes >= self.limits.bytes {
+                return Err(Stop::Later);
+            }
+            let asked: Vec<Request> = (parts.next..parts.of)
+                .take(at_once)
+                .map(|chunk| Request::SharedRead {
+                    share: *self.share.id.as_bytes(),
+                    path: take.under.clone(),
+                    content_hash: take.theirs.content_hash,
+                    chunk,
+                })
+                .collect();
+            let began = Instant::now();
+            // The first that is not a piece ends it; what came before stays.
+            let mut ended: Option<Stop> = None;
+            let mut here = true;
+            let (before, size) = (parts.bytes, take.theirs.size);
+            let cut = self.ask.ask_each(&asked, &mut |answer| {
+                if ended.is_some() || !here {
+                    return;
+                }
+                match answer {
+                    Ok(Response::SharedPiece { bytes }) => {
+                        let fits = parts.bytes + bytes.len() as u64 <= size;
+                        ended = if bytes.is_empty() || !fits {
+                            Some(corrupt(&take.under))
+                        } else {
+                            parts.put(&bytes).err().map(Stop::Failed)
+                        };
+                    }
+                    Err(NetError::Refused(why)) if why == NOT_HERE => here = false,
+                    Err(error) => ended = Some(error.into()),
+                    Ok(_) => ended = Some(Stop::Later),
+                }
+            });
+            self.report.bytes += parts.bytes - before;
+            if let Some(ended) = ended {
+                return Err(ended);
+            }
+            cut?;
+            if !here {
+                return Ok(false);
+            }
+            at_once = match began.elapsed().as_secs() {
+                0 | 1 => (at_once * 2).min(MOST_AT_ONCE),
+                2..=5 => at_once,
+                _ => (at_once / 2).max(1),
+            };
+        }
+        Ok(true)
     }
 
     /// Write the file, whole in `reader`, once what both edited is kept.

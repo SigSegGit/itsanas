@@ -15,9 +15,9 @@ use std::time::{Duration, Instant};
 
 use itsanas_crypto::{DeviceId, UserId};
 use itsanas_net::protocol::shared::{
-    MAX_PIECE, MAX_SAID, MAX_SHARED_ROWS, SharedFile, SharedRow, SharedSaid, SharedState,
+    MAX_SAID, MAX_SHARED_ROWS, SharedFile, SharedRow, SharedSaid, SharedState,
 };
-use itsanas_net::service::shared::{Asking, NOT_SHARED, Shares as Answers};
+use itsanas_net::service::shared::{Asks, NOT_SHARED, Shares as Answers};
 use itsanas_net::{HOST_STORAGE_FAILING, Request, Response};
 use itsanas_store::sharing::{self, Folder, Share, ShareId, Shares, Side};
 
@@ -104,7 +104,7 @@ impl Answers for Node {
             .unwrap_or_else(|_| Response::Refused(HOST_STORAGE_FAILING.to_owned()))
     }
 
-    fn turn(&self, account: UserId, ask: &mut Asking<'_>) {
+    fn turn(&self, account: UserId, ask: &mut dyn Asks) {
         let device = self.store.device_id();
         if live(device, |live| live.held) {
             return;
@@ -142,11 +142,11 @@ impl Node {
                 share,
                 path,
                 content_hash,
-                from,
+                chunk,
             } => {
                 let named = read_by(&shares, account, *share).and_then(|one| one.path_here(path));
                 match named {
-                    Some(here) => self.piece(&here, content_hash, *from)?,
+                    Some(here) => self.piece(&here, content_hash, *chunk)?,
                     None => refused(NOT_SHARED),
                 }
             }
@@ -198,13 +198,11 @@ impl Node {
         })
     }
 
-    fn piece(&self, path: &str, content: &[u8; 32], from: u32) -> crate::Result<Response> {
-        Ok(
-            match self.store.read_piece(path, content, from, MAX_PIECE)? {
-                Some((bytes, next, of)) => Response::SharedPiece { bytes, next, of },
-                None => refused(NOT_HERE),
-            },
-        )
+    fn piece(&self, path: &str, content: &[u8; 32], chunk: u32) -> crate::Result<Response> {
+        Ok(match self.store.read_piece(path, content, chunk)? {
+            Some(bytes) => Response::SharedPiece { bytes },
+            None => refused(NOT_HERE),
+        })
     }
 }
 
@@ -239,10 +237,10 @@ fn rows_after(folder: &Folder, groups: &[[u8; 8]], after: Option<&str>) -> (Vec<
             path: path.clone(),
             now: row.now.as_ref().map(|shown| SharedFile {
                 size: shown.size,
+                chunks: shown.chunks,
                 modified_unix: shown.modified_unix,
                 content_hash: shown.content_hash,
                 version: shown.version.clone(),
-                author: shown.author,
             }),
             at: row.at,
             past: row.past.clone(),

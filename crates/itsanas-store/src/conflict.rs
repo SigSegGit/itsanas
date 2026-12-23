@@ -140,6 +140,32 @@ pub fn sibling_path(path: &str, device: DeviceId, sequence: u64) -> String {
     )
 }
 
+/// Whether `path` has a name [`sibling_path`] gives: what this account makes of
+/// a conflict of its own, which means nothing in another.
+#[must_use]
+pub fn is_sibling(path: &str) -> bool {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    let marker = format!(".{CONFLICT_MARKER}-");
+    name.split(&marker as &str).skip(1).any(|rest| {
+        let mut parts = rest.splitn(2, '-');
+        let hex = |id: &str| id.len() == 12 && id.bytes().all(|byte| byte.is_ascii_hexdigit());
+        let number = |rest: &str| {
+            let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
+            digits > 0 && matches!(rest.as_bytes().get(digits), None | Some(b'.'))
+        };
+        parts.next().is_some_and(hex) && parts.next().is_some_and(number)
+    })
+}
+
+/// The path what another content keeps `path` from is put at when two accounts
+/// share it, or one settles its conflict for both: named from the content
+/// itself, so everybody gives it the same.
+#[must_use]
+pub fn beside(path: &str, content: &[u8; 32]) -> String {
+    let short = blake3::Hash::from_bytes(*content).to_hex();
+    with_marker(path, &format!("{CONFLICT_MARKER}-{}", &short[..12]))
+}
+
 /// Insert `marker` before a path's extension.
 ///
 /// Exposed because more than one kind of conflict needs a sibling name — a
@@ -170,6 +196,23 @@ pub fn with_marker(path: &str, marker: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_copy_of_this_accounts_is_known_by_its_name_and_a_shared_one_is_not() {
+        let device = DeviceId::from_bytes([7; 32]);
+        for path in ["a.txt", "day 1/a", ".profile", "a.b.c", "x.conflict/a.txt"] {
+            assert!(!is_sibling(path), "{path}");
+            let copy = sibling_path(path, device, 12);
+            assert!(is_sibling(&copy), "{copy}");
+            assert!(is_sibling(&beside(&copy, &[1; 32])), "a copy of a copy");
+            assert!(!is_sibling(&beside(path, &[1; 32])));
+        }
+        assert!(!is_sibling("a.conflict-of-interest-2.txt"));
+        assert!(!is_sibling(&format!(
+            "{}/a.txt",
+            sibling_path("d", device, 1)
+        )));
+    }
 
     /// Two versions alike beside a third are two files whatever order they are
     /// met in, and the one file of the two has seen both. Sabotage: a copy for

@@ -2,7 +2,6 @@
 //! small, bounded pieces of [`Request`](super::Request) and
 //! [`Response`](super::Response).
 
-use itsanas_crypto::DeviceId;
 use itsanas_store::VersionVector;
 use serde::de::{Error as _, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
@@ -17,8 +16,6 @@ pub const MAX_SHARED_ROWS: usize = 512;
 pub const MAX_SHARED_TEXT: usize = itsanas_store::path::MAX_PATH_LEN;
 /// Most devices one version names.
 pub const MAX_SHARED_DEVICES: usize = 256;
-/// Most bytes of a file one answer carries, or one chunk when it is larger.
-pub const MAX_PIECE: usize = 1 << 20;
 
 /// Where a share stands, for the side that says it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -47,10 +44,11 @@ pub struct SharedSaid {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SharedFile {
     pub size: u64,
+    /// How many chunks it is cut in there, which is how it is read.
+    pub chunks: u32,
     pub modified_unix: u64,
     pub content_hash: [u8; 32],
     pub version: VersionVector,
-    pub author: DeviceId,
 }
 
 /// One path of the folder: what it holds and held

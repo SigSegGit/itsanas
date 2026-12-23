@@ -77,6 +77,8 @@ mod reachability;
 mod reconciling;
 mod retrying;
 mod round;
+#[cfg(test)]
+mod shared_folders;
 mod shutdown;
 mod snapshot;
 mod strain;

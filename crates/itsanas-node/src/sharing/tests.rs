@@ -86,7 +86,7 @@ impl Machine {
     pub(super) fn takes_from(&self, other: &Self) -> Report {
         self.node.take_shared(
             other.id(),
-            &mut |request| asked(&other.node, self.id(), request),
+            &mut |request: &Request| asked(&other.node, self.id(), request),
             &Limits::now(&honest),
         )
     }

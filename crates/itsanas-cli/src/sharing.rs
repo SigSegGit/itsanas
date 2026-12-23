@@ -391,11 +391,11 @@ pub(crate) fn exchange(node: &Node, peer: &str, client: &mut PeerClient) {
             .ok()
             .map(|found| found.0)
     };
-    let report = node.take_shared(
-        account,
-        &mut |request| client.ask_shared(request),
-        &Limits::now(&named),
-    );
+    let Ok(mut line) = client.about_shared() else {
+        return;
+    };
+    let report = node.take_shared(account, &mut line, &Limits::now(&named));
+    drop(line);
     for said in &report.said {
         println!("{peer}: {said}");
     }
