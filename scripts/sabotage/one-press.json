@@ -74,8 +74,8 @@
     },
     "versions: a home put back says its own": {
       "file": "crates/itsanas-node/src/places/versions.rs",
-      "live": "let (row, sealed) = if row.device == me {",
-      "dead": "let (row, sealed) = if false {"
+      "live": "seq: had.map_or(0, |runs| runs.seq).saturating_add(1),",
+      "dead": "seq: 1,"
     },
     "icon: found wherever it was installed": {
       "file": "crates/itsanas-cli/src/setup/service/refresh.rs",

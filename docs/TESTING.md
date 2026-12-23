@@ -3254,7 +3254,7 @@ The version each machine runs (`places/versions.rs`, tests in
 |---|---|
 | `a_machine_that_was_updated_is_seen_so_on_the_others` | A machine's version reaches the others in the exchange of the positions, the new one after its update, and is written once per version. |
 | **`red_team_only_a_machine_says_what_it_runs_and_only_as_a_version`** | A row about the phone signed by a stranger or by the laptop, and one that is not three numbers, change nothing. Sabotaged (shown as it came): red. |
-| **`red_team_a_machine_put_back_from_a_copy_says_the_version_it_runs_now`** | A home restored from a copy says its version over what the others kept. Sabotaged (the row that came kept): red. |
+| **`red_team_a_machine_put_back_from_a_copy_says_the_version_it_runs_now`** | A home restored from a copy says its version over what the others kept. Sabotaged (numbered from one again): red. |
 
 Asking a machine where it is, now (`places/asks.rs`, tests in
 `places/tests/asking.rs`); the defences are in `scripts/sabotage/place-asks.json`.

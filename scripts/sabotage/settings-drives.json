@@ -61,9 +61,9 @@
       "dead": "    if (settings.job) {\n"
     },
     "drives: the update check answers in the red line": {
-      "file": "crates/itsanas-cli/src/setup/web/app/init.js",
-      "live": "        .then(function () { $('st-update-said').textContent = t(",
-      "dead": "        .then(function () { say(t("
+      "file": "crates/itsanas-cli/src/setup/web/app/update.js",
+      "live": "      $('st-update-said').textContent = onPhone ? '' : t(",
+      "dead": "      say(onPhone ? '' : t("
     },
     "drives: the keys' replacement asks in English": {
       "file": "crates/itsanas-cli/src/setup/web/app/settings.js",

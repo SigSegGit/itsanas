@@ -88,7 +88,6 @@ impl Node {
     pub(super) fn take_versions(&self, rows: &[Vec<u8>]) -> Result<()> {
         let _one = WRITING.lock().unwrap_or_else(PoisonError::into_inner);
         let mut known = self.known_versions()?;
-        let me = self.store.device_id();
         let mut changed = false;
         for sealed in rows {
             let Some(row) = self.open_version(sealed) else {
@@ -101,19 +100,8 @@ impl Node {
                 continue;
             }
             // This machine's own, from before its home was put back from a
-            // copy: what it says now must be newer than that everywhere.
-            let (row, sealed) = if row.device == me {
-                let now = Runs {
-                    seq: row.seq.saturating_add(1),
-                    version: env!("CARGO_PKG_VERSION").to_owned(),
-                    ..row
-                };
-                let sealed = self.seal_said(&now)?;
-                (now, sealed)
-            } else {
-                (row, sealed.clone())
-            };
-            known.insert(row.device, (row, sealed));
+            // copy, too: `versions_now` numbers what runs now after it.
+            known.insert(row.device, (row, sealed.clone()));
             changed = true;
         }
         if changed {

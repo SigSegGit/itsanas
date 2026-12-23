@@ -167,7 +167,27 @@ restarts the service only if the binary changed
 A local commit or a rewritten `main` stops it rather than being merged.
 `install/clean.sh` removes the timer with the service.
 
+## What a version brings
+
+After an update people read, once, a few lines of what is new: on the Settings
+page, in a window of the phone's app, and behind an entry of the tray's menu.
+The text is `crates/itsanas-cli/src/news.txt`, one entry per version, three to
+six lines in English, French and Chinese, in everyday words, bundled in the
+program. The pull request that bumps the version writes it, or renames the
+entry of the coming one to the version released. `scripts/check-news.py`
+refuses a version without it: in CI, in `release.ps1` before the tag, and in
+the Release workflow before the builds.
+
 ## How a node updates itself
+
+A person presses one button: the tray's "ITSaNAS X is ready", or the same on
+the Settings page. Both run `itsanas update` apart and follow the note it keeps
+in `<home>/update-state` (`update/gesture.rs`). One update works at a time on a
+machine. The first start of the new version then brings what surrounds the
+program up to date: the Windows task and wrapper, the Mac's application, and
+the icon's script on the three systems. `install/get.sh` and `get.ps1`, run over
+an older version that has accounts, restart them on the new one
+(`itsanas update --installed`) instead of starting the setup.
 
 `itsanas update [--check]`, and the daemon once a day (jittered, a first look
 5 to 65 minutes after it starts) under the `updates` setting -- `notify` by
