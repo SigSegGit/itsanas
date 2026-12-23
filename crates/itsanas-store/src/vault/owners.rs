@@ -93,6 +93,7 @@ impl Vault {
             keys.len() as u64
         };
         txn.commit()?;
+        self.chunks_moved();
         Ok(removed)
     }
 

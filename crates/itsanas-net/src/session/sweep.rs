@@ -51,7 +51,8 @@ fn sweep(
     full: &mut Full,
 ) -> Result<()> {
     let Some(buckets) = only else {
-        return walk(store, client, report, None, None, since, full);
+        walk(store, client, report, None, None, since, full)?;
+        return Ok(());
     };
 
     // Each bucket is a contiguous range of the index, because its number is the
@@ -108,13 +109,13 @@ pub(crate) struct Full {
 
 impl Full {
     /// The state at the start of a push: full if the peer refused within
-    /// [`FULL_RETRY`].
+    /// [`FULL_RETRY`], or refused this account's chunks since as slowly.
     pub(crate) fn at(store: &Store, peer: &DeviceId, now: u64, placed: bool) -> Result<Self> {
+        let lately = |since: u64| since >= now.saturating_sub(FULL_RETRY);
         Ok(Self {
             now,
-            yes: store
-                .peer_full_since(peer)?
-                .is_some_and(|since| since >= now.saturating_sub(FULL_RETRY)),
+            yes: store.peer_full_since(peer)?.is_some_and(lately)
+                || store.refused_since(peer).is_some_and(lately),
             placed,
             share_spent: false,
             refused: BTreeSet::new(),
@@ -127,6 +128,9 @@ impl Full {
 /// With `bucket`, stops at the end of that bucket; without, walks everything.
 /// With `since`, asks only about the chunks this peer has no record for since
 /// then.
+///
+/// `Some` when it went to the end and found nothing to ask, with the oldest
+/// record that made it so.
 #[allow(clippy::too_many_arguments)]
 fn walk(
     store: &Store,
@@ -136,12 +140,13 @@ fn walk(
     after: Option<ChunkId>,
     since: Option<u64>,
     full: &mut Full,
-) -> Result<()> {
+) -> Result<Option<u64>> {
     let peer = client.peer_device();
     let mut cursor = after;
+    let (mut in_order, mut oldest) = (true, u64::MAX);
     loop {
         if out_of_time(client, report) {
-            return Ok(());
+            return Ok(None);
         }
         let (mut page, next) = store.live_chunks_page(cursor.as_ref(), MAX_HAVE_BATCH)?;
         let mut finished = next.is_none();
@@ -162,7 +167,9 @@ fn walk(
         // are about to be taken on the summary's word and this is the only
         // listing left (§8 4c).
         if let Some(since) = since {
-            page = store.without_record_since(&page, &peer, since)?;
+            let stamp;
+            (page, stamp) = store.record_ages(&page, &peer, since)?;
+            oldest = oldest.min(stamp);
         }
 
         // A full peer would refuse what it lacks, so asking about chunks it has
@@ -171,6 +178,7 @@ fn walk(
         if full.yes {
             page = store.with_record(&page, &peer)?;
         }
+        in_order &= page.is_empty();
         page.retain(|chunk| !full.refused.contains(chunk));
 
         if !page.is_empty() {
@@ -182,7 +190,7 @@ fn walk(
             _ => break,
         }
     }
-    Ok(())
+    Ok(in_order.then_some(oldest))
 }
 
 /// Whether the time for sending is over ([`PeerClient::send_for`]), which
@@ -314,6 +322,10 @@ fn taken(
     // name, refuses the next chunk the same way: about nine hundred
     // refused chunk bodies a round per peer before this.
     let lasting = matches!(offer, Offer::Refused(why) if why.is_lasting());
+    // Not noted as a full pledge: that is what its credit here is judged on.
+    if !full.yes && matches!(offer, Offer::Refused(why) if why.is_slow_to_change()) {
+        store.note_refused(peer, full.now);
+    }
     let took = report.record(offer);
     if took {
         report.chunks_accepted += 1;
@@ -601,6 +613,11 @@ pub(crate) fn refresh_released(
     client: &mut PeerClient,
     peer: &DeviceId,
 ) -> Result<usize> {
+    if store.all_recorded_are_here(peer) {
+        return Ok(0);
+    }
+    let at = store.away_moved();
+    let mut asked = false;
     let mut recorded = 0usize;
     let mut cursor: Option<Vec<u8>> = None;
 
@@ -610,38 +627,45 @@ pub(crate) fn refresh_released(
             break;
         }
 
-        recorded += refresh_released_page(store, client, peer, page)?;
+        let (away, held) = refresh_released_page(store, client, peer, page)?;
+        asked |= away > 0;
+        recorded += held;
 
         match next {
             Some(next) => cursor = Some(next),
             None => break,
         }
     }
+    if !asked {
+        store.note_all_recorded_here(peer, at);
+    }
 
     Ok(recorded)
 }
 
 /// One page of [`refresh_released`]: ask about the chunks of `page` this
-/// node no longer holds, and correct their records from the answer.
+/// node no longer holds, and correct their records from the answer. How many
+/// were asked about, and how many the peer still has.
 pub(crate) fn refresh_released_page(
     store: &Store,
     client: &mut PeerClient,
     peer: &DeviceId,
     page: Vec<ChunkId>,
-) -> Result<usize> {
+) -> Result<(usize, usize)> {
     let ask: Vec<ChunkId> = page
         .into_iter()
         .filter(|chunk| !store.has_chunk(chunk))
         .collect();
     if ask.is_empty() {
-        return Ok(0);
+        return Ok((0, 0));
     }
+    let away = ask.len();
     let missing = client.missing_chunks(store.owner(), ask.clone())?;
     let gone: BTreeSet<ChunkId> = missing.iter().copied().collect();
     store.forget_holders(&missing, peer)?;
     let still: Vec<ChunkId> = ask.into_iter().filter(|c| !gone.contains(c)).collect();
     store.record_holders(&still, peer)?;
-    Ok(still.len())
+    Ok((away, still.len()))
 }
 
 /// Everything the peer lacks: the `everyone` content push.
@@ -741,21 +765,51 @@ pub(super) fn sweep_everything(
         // Not due: only the differing buckets, and within them only what the
         // peer has not confirmed lately (§8 4a).
         Reconciled::Buckets(differing, _) => {
-            whole_files(store, client, report, Some(&differing), &mut full)?;
-            let fresh = now.saturating_sub(itsanas_store::holders::REFRESH_AFTER);
-            sweep(
-                store,
-                client,
-                report,
-                Some(&differing),
-                Some(fresh),
-                &mut full,
-            )?;
+            ask_what_is_new(store, client, report, &differing, &mut full)?;
         }
     }
 
     if !report.more {
         report.holders_recorded += refresh_released(store, client, &peer)?;
+    }
+    Ok(())
+}
+
+/// Ask about what the peer has no fresh record for in the buckets the two sides
+/// differ about, leaving out those the last walk found in order.
+///
+/// Two sides may differ for ever with nothing to say: a host keeps what was
+/// deleted here, a full one holds a part. Every row of those buckets was walked
+/// again each round for each of them. A new chunk, a record gone or one grown
+/// old has its bucket walked at the next round ([`Store::in_order`]).
+fn ask_what_is_new(
+    store: &Store,
+    client: &mut PeerClient,
+    report: &mut PushReport,
+    differing: &[u8],
+    full: &mut Full,
+) -> Result<()> {
+    let peer = client.peer_device();
+    let now = full.now;
+    let mut buckets = differing.to_vec();
+    buckets.retain(|bucket| !store.in_order(&peer, *bucket, full.yes, now));
+    if buckets.is_empty() {
+        return Ok(());
+    }
+    whole_files(store, client, report, Some(&buckets), full)?;
+    let since = now.saturating_sub(itsanas_store::holders::REFRESH_AFTER);
+    for bucket in buckets {
+        // It refused meanwhile: what is left to ask is what it is recorded as
+        // holding, which the last walk may have found in order.
+        if full.yes && store.in_order(&peer, bucket, true, now) {
+            continue;
+        }
+        let at = store.bucket_moved(bucket);
+        let (floor, since) = (bucket_floor(bucket), Some(since));
+        let found = walk(store, client, report, Some(bucket), floor, since, full)?;
+        if let Some(oldest) = found {
+            store.note_in_order(&peer, bucket, at, full.yes, oldest);
+        }
     }
     Ok(())
 }

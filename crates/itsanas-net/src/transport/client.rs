@@ -161,8 +161,25 @@ impl Refusal {
     pub const fn is_lasting(self) -> bool {
         matches!(
             self,
-            Self::Unproven | Self::UpdateRequired | Self::Away | Self::HostFailing | Self::Other
+            Self::Unproven
+                | Self::Unconfirmed
+                | Self::Withdrawn
+                | Self::Contradicted
+                | Self::UpdateRequired
+                | Self::Away
+                | Self::HostFailing
+                | Self::Other
         )
+    }
+
+    /// Whether the host's answer changes only as this account hosts more, or
+    /// is judged anew, never within minutes: it is offered nothing for
+    /// [`FULL_RETRY`](crate::session::FULL_RETRY), as a host with no room is.
+    /// One that has not confirmed this device yet, wants an update or has its
+    /// disk away may take chunks at the next round.
+    #[must_use]
+    pub const fn is_slow_to_change(self) -> bool {
+        matches!(self, Self::Unproven | Self::Withdrawn | Self::Contradicted)
     }
 }
 

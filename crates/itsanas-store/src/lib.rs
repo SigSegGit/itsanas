@@ -77,6 +77,8 @@ pub mod vault;
 pub mod version;
 pub mod whole;
 
+#[cfg(any(test, feature = "testing"))]
+pub use database::reads;
 #[cfg(test)]
 mod disk_bytes;
 

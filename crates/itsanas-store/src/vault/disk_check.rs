@@ -252,6 +252,10 @@ impl Vault {
         }
         // A pass over a small vault ends where it began, every round.
         commit_if(txn, changed)?;
+        if check.removed > 0 {
+            // Rows of chunks the disk lost.
+            self.chunks_moved();
+        }
         // A full pass done: give back the space of what was removed since,
         // for owners whose chunks are in packs (blob files gave it back at
         // removal). Once a pass, not per removal: a compaction moves up to a

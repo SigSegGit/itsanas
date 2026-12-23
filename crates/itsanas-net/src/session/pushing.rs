@@ -7,7 +7,7 @@ use itsanas_store::Store;
 use crate::{
     error::{NetError, Result},
     placement::Placement,
-    transport::PeerClient,
+    transport::{Offer, PeerClient, Refusal},
 };
 
 use super::pulling::forked_segment;
@@ -114,6 +114,24 @@ fn offer_segments(store: &Store, client: &mut PeerClient, report: &mut PushRepor
         .find(|head| head.device == store.device_id())
         .map(|head| head.head);
 
+    // The two ends agree, which is every round with nothing new.
+    if already.is_some() && already == store.head_segment()? {
+        return Ok(());
+    }
+    // A host that has none of this log is offered its first segment before the
+    // rest is read: refused, every one after it would be, chained to it.
+    let mut begun = 0;
+    let limit = crate::protocol::MAX_SEGMENT_BYTES;
+    if already.is_none()
+        && let Some(first) = store.first_segment()?
+        && first.sealed_body.len() <= limit
+    {
+        if !offer_segment(client, report, &first)? {
+            return Ok(());
+        }
+        begun = 1;
+    }
+
     let mut chain = store.segments()?;
     // A machine restored from a backup holds the end this one sealed again
     // since: no twin, though the two chains differ. It can take none of the
@@ -142,28 +160,44 @@ fn offer_segments(store: &Store, client: &mut PeerClient, report: &mut PushRepor
             .iter()
             .position(|envelope| envelope.segment_id == head)
             .map_or(0, |index| index + 1),
-        None => 0,
+        None => begun,
     };
 
     // Sealed before a flush was split, and too large for any machine to be
     // sent: everything after it waited behind it for ever.
-    let limit = crate::protocol::MAX_SEGMENT_BYTES;
     if let Some(at) = (after..chain.len()).find(|at| chain[*at].sealed_body.len() > limit) {
         store.reseal_from(at as u64, limit)?;
         chain = store.segments()?;
     }
 
     for envelope in &chain[after..] {
-        report.segments_offered += 1;
-        if report.record(client.store_segment(envelope)?) {
-            report.segments_accepted += 1;
-            report.bytes_sent = report
-                .bytes_sent
-                .saturating_add(envelope.sealed_body.len() as u64);
+        if !offer_segment(client, report, envelope)? {
+            break;
         }
     }
 
     Ok(())
+}
+
+/// Offer one segment; whether the next one is worth offering. A host with no
+/// room for this one, or that takes nothing from this device, has none for
+/// those chained to it. One that finds fault with it is still offered the
+/// rest: its own chain check decides.
+fn offer_segment(
+    client: &mut PeerClient,
+    report: &mut PushReport,
+    envelope: &itsanas_store::SegmentEnvelope,
+) -> Result<bool> {
+    report.segments_offered += 1;
+    let offer = client.store_segment(envelope)?;
+    let refused = matches!(offer, Offer::Refused(why) if why != Refusal::Rejected);
+    if report.record(offer) {
+        report.segments_accepted += 1;
+        report.bytes_sent = report
+            .bytes_sent
+            .saturating_add(envelope.sealed_body.len() as u64);
+    }
+    Ok(!refused)
 }
 
 /// The paused-peer probe; `true` when the peer is paused and the push of

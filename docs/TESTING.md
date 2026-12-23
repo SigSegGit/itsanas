@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-18 — 2199 test functions across 50 binaries, 27 of them
-`#[ignore]`d, plus 2 doctests. 983 are red-team tests.**
+**Last updated: 2026-12-23 — 2209 test functions across 50 binaries, 28 of them
+`#[ignore]`d, plus 2 doctests. 991 are red-team tests.**
 
-**2083 of the 2199 tests have an entry of their own on this page** — an *entry*,
+**2093 of the 2209 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -158,7 +158,7 @@ guarantee and is not one.
 | `itsanas-wire` unit | 19 |
 | `itsanas-tls` unit | 27 |
 | `itsanas-tls` handshake (`tests/handshake.rs`) | 5 |
-| `itsanas-store` unit | 270 |
+| `itsanas-store` unit | 276 |
 | `itsanas-store` keyed chunking (`tests/keyed_chunking.rs`) | 3 |
 | `itsanas-store` integration (`tests/store/main.rs`) | 64 (1 `#[ignore]`d) |
 | `itsanas-store` packs (`tests/packs.rs`) | 3 |
@@ -167,7 +167,7 @@ guarantee and is not one.
 | `itsanas-sync` deletion rules (`tests/deletion.rs`) | 11 |
 | `itsanas-sync` replay from nothing (`tests/replay.rs`) | 4 |
 | `itsanas-net` unit | 85 |
-| `itsanas-net` two-node (`tests/two_nodes/main.rs`) | 101 (1 `#[ignore]`d) |
+| `itsanas-net` two-node (`tests/two_nodes/main.rs`) | 103 (1 `#[ignore]`d) |
 | `itsanas-net` relay (`tests/relay.rs`) | 7 |
 | `itsanas-net` eviction (`tests/eviction.rs`) | 2 |
 | `itsanas-net` placement (`tests/placement/main.rs`) | 21 |
@@ -182,7 +182,7 @@ guarantee and is not one.
 | `itsanas-folder` integration (`tests/folder.rs`) | 32 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 8 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 559 (1 `#[ignore]`d) |
+| `itsanas-cli` unit | 561 (2 `#[ignore]`d) |
 | `itsanas-android` unit | 33 |
 | `itsanas-ios` unit | 26 |
 | `itsanas-drive` unit | 23 |
@@ -224,12 +224,12 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `tls` | handshakes, session limits | 6 |
 | `identity` | keys, accounts, devices, claims, invitations, where the account's machines are | 103 |
 | `coordinator` | directory, presences, accounting, the coordinator as an adversary | 112 |
-| `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 101 |
+| `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 102 |
 | `placement-audit` | where copies go, audits, reliability, release | 60 |
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
-| `peers-sync` | two nodes over sockets, logs and convergence | 96 |
-| `local-store` | the index, packs, folders, the virtual drive, crash | 108 |
-| `local-control` | setup, secrets, the control socket, the daemon, updates | 352 |
+| `peers-sync` | two nodes over sockets, logs and convergence | 98 |
+| `local-store` | the index, packs, folders, the virtual drive, crash | 112 |
+| `local-control` | setup, secrets, the control socket, the daemon, updates | 353 |
 
 Every automated test in ITSaNAS is listed here with the property it establishes.
 The rule this project holds itself to: **if you cannot state in one sentence
@@ -479,7 +479,7 @@ These protect the test data itself. See [TEST-USERS.md](TEST-USERS.md).
 
 ---
 
-# `itsanas-store` — unit tests (228, plus the 42 vault tests below)
+# `itsanas-store` — unit tests (233, plus the 43 vault tests below)
 
 | **`red_team_what_the_store_writes_to_disk_keeps_its_bytes`** | One sample of each type the store writes to its index, its segments and its protected list (`FileEntry`, `Tombstone`, `LogEntry`, `SegmentEnvelope`, `SegmentBody`, `LocalState`, `Reliability`, `Uptime`, the protected map), folded and pinned one row per type and format (`disk_bytes.rs`, §8 17): a format that moves without a reader for the old one is a node that cannot open what it wrote. Sabotaged (two fields of `Reliability` swapped): red. |
 | **`red_team_a_holder_silent_past_the_window_stops_counting_as_a_copy`** | The ledger was optimistic in the one direction that loses data. Repair drained `under_replicated`, which counted **every holder record whatever its age** — so a machine that died six months ago still counted as one of your three copies and repair never fired. The only thing that withdraws those records is a *failed audit*, which needs that machine to answer; a dead one never does. The account believed it had three copies, had one, and nothing said otherwise. |
@@ -654,6 +654,18 @@ something nobody looked at, and disagreeing for a reason that is not data.
 | `a_file_round_trips` | Entries store and load unchanged. |
 | **`removing_an_absent_file_still_records_the_tombstone`** | A device deleting a file it never downloaded must still record the deletion, or a machine that was away when a file arrived cannot take part in removing it — and the file comes back on the next sync. |
 | `forgetting_a_chunk_clears_both_tables` | Post-GC cleanup leaves no half-state. |
+
+## `kept` — what a walk of the index found, kept until something moves (`index/`) (5)
+
+`crates/itsanas-store/src/index/kept.rs`. Plan: `scripts/sabotage/index-kept.json`.
+
+| Test | What it proves |
+| --- | --- |
+| **`red_team_a_kept_answer_is_never_one_from_before_a_write`** | Coverage, the chunks closest to being lost, the summary of what is held here and the number of chunks in use, each kept in memory, are compared with a fresh read of the tables after each kind of write: a file, a record, a chunk stored, a record forgotten four ways, a drain, a pause, a loss noted, settled and cleared, a chunk collected, a chunk released. Sabotaged (each write no longer counted, but the two a second count also catches; which machines count left out): red each. |
+| **`red_team_a_kept_answer_ages_with_the_records_it_counted`** | With nothing written, records pass their week and machines their fortnight, and come back under a clock set back: the kept answers are the tables' at each step. Sabotaged (the age of the counted records, or of the ones left out, ignored): red. |
+| **`red_team_a_machine_is_asked_again_as_soon_as_there_is_something_to_ask`** | A bucket found in order for a machine is walked again after a new file, a record it lacks, one a challenge disproved, the machine forgotten, and once its oldest record is due; a new file leaves the other buckets alone, and a walk made while the machine was full says nothing of what it lacks. Sabotaged: red each. |
+| **`red_team_a_chunk_that_leaves_this_disk_is_asked_about_again`** | A machine whose recorded chunks were all on this disk has its records read again after a loss, a release, or a record of a chunk that is not here; a new file and an ordinary record do not cause it. Sabotaged: red. |
+| `a_question_asked_again_reads_next_to_nothing` | 2 000 chunks on three machines, with next to no cache: the six questions of a snapshot and a session, asked again with nothing moved, read under a tenth of the first time and under 256 KB. Counted in bytes at the storage backend (`itsanas_store::reads`), not in time. |
 
 ## `oplog` — the operation log (18)
 
@@ -1030,7 +1042,7 @@ failure reproduces exactly. `tests/convergence/`, one module per family of scena
 
 ---
 
-# `itsanas-store` — the vault (42 of the store's unit tests)
+# `itsanas-store` — the vault (43 of the store's unit tests)
 
 Storage for *other people's* data. The vault holds no keys and no constructor
 takes one, so these tests are about accepting, serving and accounting — never
@@ -1058,6 +1070,7 @@ about reading.
 | `the_limit_caps_the_response` | One request cannot ask for unbounded work. |
 | `heads_are_reported_per_device_and_scoped_to_one_owner` | Head reporting is per device and does not leak across owners. |
 | `stats_account_for_every_owner` | Quota accounting sums correctly. |
+| **`red_team_a_summary_kept_for_an_owner_is_never_one_from_before_a_write`** | The summary each machine of a hosted account asks for at every session is kept in memory, and compared with a fresh read after a chunk stored, removed, marked, stored again, evicted, lost by the disk or deleted with its account, at the second a mark lapses, and under a clock set back; asked again with nothing changed it reads nothing. Sabotaged (each write no longer counted; the mark's end or the clock ignored): red each. |
 | `a_chunk_round_trips_without_the_vault_ever_holding_a_key` | The basic path. |
 | `everything_survives_reopening` | Durable across a restart. |
 | **`red_team_the_held_total_is_the_walk_after_every_kind_of_write`** | The pledge reads `held_bytes`, a running total, instead of walking every blob under the storing lock (3.4 s per refused offer at 50,000 chunks on the laptop, about 1 µs now). The total must equal the walk after puts for two owners, re-puts of a held address at a larger and a *smaller* size (the file on disk is kept, so indexing the offered length would let a peer store 8 MiB and have 1 byte counted), deletes repeated and of nothing, a segment, and a clean reopen. Fails when a delete skips the total, a put indexes `sealed.len()`, or a re-put does not subtract the old row. |
@@ -1251,7 +1264,7 @@ and is catalogued with that crate.
 
 ---
 
-# `itsanas-net` — two-node tests (101)
+# `itsanas-net` — two-node tests (103)
 
 Real stores, real chunking, real sealing, real signatures, real TCP.
 `tests/two_nodes/`.
@@ -1375,6 +1388,8 @@ Real stores, real chunking, real sealing, real signatures, real TCP.
 | **`red_team_a_version_brought_back_after_a_newer_edit_arrived_is_the_one_shown`** | When the laptop makes a newer edit between the phone listing an essay's versions and bringing one back, the version that reaches the laptop is the one the phone was shown (brought back by its id, not its list position), and an id that names no version brings nothing back. |
 | **`red_team_one_version_alone_is_current_when_the_content_is_the_same`** | A file added twice with the same content is two versions with one current, so the earlier one can be brought back; written apart on two machines, it is one file and still one version is current. Found by `VersionsTest` on the emulator: both were called current and neither offered Bring back. Sabotaged (every version of that content called current): red. |
 | **`red_team_a_host_lending_no_more_is_offered_one_chunk`** | Over a real socket, a host whose claim book refuses every store with `UNPROVEN_FULL` is offered one chunk of the four waiting, stores nothing, and the push reports `Refusal::Unproven`. In the field, about nine hundred refused chunk bodies went to such a host per round, and the owner read "a segment that does not verify". Sabotaged (`lasting` dropped from `full.yes` in the sweep): red. |
+| **`red_team_a_session_with_nothing_new_does_not_read_every_record_of_the_machine`** | 300 files and 300 segments on a host that holds them all: once a session has found every recorded chunk on this disk, the next reads under a quarter of its bytes and under 64 KB, counted at the storage backend with next to no cache. Before, each session read every record of the machine and looked for each chunk on the disk, and read this one's whole log. Sabotaged (the records, or the log, read again): red each. Plan: `scripts/sabotage/idle-session.json`. |
+| **`red_team_a_host_that_refuses_costs_one_chunk_an_hour_and_takes_all_once_it_can`** | A host refusing for lack of proof (`UNPROVEN_FULL`, `CONTRADICTED`) is offered one chunk, then none for `FULL_RETRY`, then one again; the first time it accepts, it gets all four. One that has only not confirmed the device (`UNCONFIRMED`) is tried with one chunk at each round. Either is offered the first segment of the log and not the three chained to it. Sabotaged (the hour dropped, or kept for ever; every chunk; every segment): red each. Plan: `scripts/sabotage/idle-session.json`. |
 
 ---
 
@@ -1544,7 +1559,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 
 ---
 
-# `itsanas-cli` — unit tests (559)
+# `itsanas-cli` — unit tests (561)
 
 ## `email` — the `itsanas email` command (1)
 
@@ -2262,6 +2277,15 @@ Plan: `scripts/sabotage/sort-and-send-once.json`.
 | **`red_team_a_metered_daemon_holds_a_choice_to_once_a_day`** | `itsanas daemon --metered` holds the slider's minute to once a day (`itsanas_policy::guard`); a free link holds it to nothing. Before, a chosen pace replaced the base and a metered daemon dialled every minute. Sabotaged (no floor on a metered link): red. |
 | **`red_team_a_file_written_while_hosting_goes_out_in_a_round_soon`** | A file a phone's folders write into the store while its loop hosts (`phone_folder::sent_in`) makes a round due a settle later, under a two-hour hosting pace; with nothing written, nothing is due. Before, the worker's nine-minute window ended with the files on the phone alone. Sabotaged (the flag dropped in `steer`): red. |
 | `a_portable_copy_says_so_in_its_banner` | The banner, on stdout, has a `portable  yes … hosts nobody` line for a portable copy and none otherwise. It used to be one stderr line before the banner, skipped when the vault's disk was away, and a hand test never saw it. Sabotaged: red. |
+
+## `idle_reads` — what a round with nothing to do reads (2)
+
+`crates/itsanas-cli/src/daemon/idle_reads.rs`. Plan: `scripts/sabotage/idle-reads.json`.
+
+| Test | What it proves |
+|---|---|
+| **`red_team_an_idle_round_does_not_read_the_index_again_for_each_machine`** | A daemon's round, over real sockets, against eight hosts: two that hold everything, two that keep what was deleted since, two that are full, two that lend no more on promises. With them, what the listener is asked and five snapshots. With a cache far smaller than the index, the third round reads under 3 MB (under half of it measured 2026-12-23), counted in bytes and never in time; then a new file reaches the hosts with room in the round that follows it. Before, each host had the index walked again: 1.5 TB in twelve hours on a real machine. Sabotaged (each walk made again; the new file not counted): red each. |
+| `measure_a_large_account` | `#[ignore]`d, for a person: the same round against 20 hosts with the shipped cache, in both placements, at `ITSANAS_READS_CHUNKS=40000`; `ITSANAS_READS_NAMED=1` names who reads. It asserts nothing; the release job runs it at 1 000. The table in DESIGN "What an idle daemon costs" is its output. |
 
 ## `pace` — how long the loop leaves alone what it found unchanged (3)
 

@@ -832,6 +832,9 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
   came back, its version still in `versions`; a file renamed where it is only listed, at a version already
   collected elsewhere, is a name with no content while the edit stays under the old name; a machine
   redrawn while locked writes the words shared into it twice, the first copy gone at the next start.
+- **Left open by the work on idle reads of 2026-12-23** (DESIGN "What an idle daemon costs"): a start walks
+  the index for each machine that differs; a machine that released chunks reads each peer's records at each
+  session; a change to who holds what has all copies counted again (50 MB at 40 000 chunks): a long upload.
 - **Left open by the red teams of 2026-12-22:** the first replay after a change still reads every log
   whole in memory (168 MB for 20,000 segments, ROADMAP M11); an account whose listing is over 64 MB is
   walked at each look; the number of days of a computer's own trash is plain text in the home.

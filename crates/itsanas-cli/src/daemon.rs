@@ -70,6 +70,8 @@ mod ageing;
 mod app_peers;
 mod dialling;
 mod disk_work;
+#[cfg(test)]
+mod idle_reads;
 mod pace;
 mod parking;
 mod pledge;

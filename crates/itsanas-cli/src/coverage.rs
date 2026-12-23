@@ -131,14 +131,15 @@ pub(crate) fn concentration_report(
 
     let short = node
         .store
-        .under_replicated(REPLICATION_TARGET, itsanas_discover::now_unix())?;
-    if !short.is_empty() {
+        .most_at_risk(REPLICATION_TARGET, itsanas_discover::now_unix())?
+        .count;
+    if short > 0 {
         w!(
             concat!(
                 "  headroom       {} chunks are on fewer than {} machines, ",
                 "counting this one"
             ),
-            short.len(),
+            short,
             REPLICATION_TARGET
         );
     }

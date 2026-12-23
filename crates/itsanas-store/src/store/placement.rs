@@ -212,6 +212,16 @@ impl Store {
         self.index.under_replicated(target, now)
     }
 
+    /// [`Self::under_replicated`], the worst of them and their number, read
+    /// from the tables only once something moved.
+    ///
+    /// # Errors
+    ///
+    /// If the index cannot be read.
+    pub fn most_at_risk(&self, target: usize, now: u64) -> Result<crate::index::Risks> {
+        self.index.most_at_risk(target, now)
+    }
+
     /// How many complete copies exist on other machines.
     ///
     /// # Errors

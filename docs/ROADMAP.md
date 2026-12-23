@@ -32,7 +32,7 @@ row was short by 19, and the coordinator row by 17. The counts live in one place
 now, and `scripts/check-counts.py` reads that place back against the source on
 every push.
 
-**2199 test functions, 27 of them `#[ignore]`d into the slow job, and 983 of
+**2209 test functions, 28 of them `#[ignore]`d into the slow job, and 991 of
 them red-team tests that pass when an attack fails.**
 
 **Nothing here should hold data you care about yet**, but the reason has
@@ -2703,7 +2703,10 @@ with an SD card. ✅ **The first is built (2026-11-25):** the index keeps the la
 summary against a count bumped after every write to `CHUNK_REFS`, so a quiet
 round reads it from memory
 (`red_team_the_summary_is_read_once_while_quiet_and_again_after_every_write`).
-The second, giving `refresh_released` the ledger walk's schedule, is not: it is
+✅ **The second is built for a machine that released nothing (2026-12-23):** once a
+walk found every recorded chunk on this disk, it is not made again until one may
+have left it (`red_team_a_chunk_that_leaves_this_disk_is_asked_about_again`).
+Giving a machine that did release some the ledger walk's schedule is not: it is
 what notices, on the next round, that a host threw away a chunk this machine
 released (`a_release_rests_on_two_real_peers_and_notices_when_one_stops_holding`),
 and on the walk's schedule that would take up to `REFRESH_AFTER`, three and a

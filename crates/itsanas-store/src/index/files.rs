@@ -7,7 +7,7 @@ use std::{
 };
 
 use itsanas_crypto::ChunkId;
-use redb::ReadableTable;
+use redb::{ReadableTable, ReadableTableMetadata};
 
 use super::{APPLIED, CHUNK_REFS, FILES, Index, LOCAL, TOMBSTONES, UNREFERENCED, placement};
 use crate::{
@@ -70,7 +70,8 @@ impl Index {
 
         txn.commit()?;
         // The file's chunks are in the summary now.
-        self.refs_changed.fetch_add(1, Ordering::Release);
+        self.kept.refs.fetch_add(1, Ordering::Release);
+        self.kept.to_ask(&entry.chunks);
         if let Some(total) = local_bytes.as_mut() {
             *total = total
                 .saturating_sub(replaced_size)
@@ -135,7 +136,7 @@ impl Index {
         txn.commit()?;
         // A count only falls here and a row at zero stays, so the summary
         // moves only if the index disagreed with itself; counted all the same.
-        self.refs_changed.fetch_add(1, Ordering::Release);
+        self.kept.refs.fetch_add(1, Ordering::Release);
         if let Some(total) = local_bytes.as_mut() {
             *total = total.saturating_sub(dropped_size);
         }
@@ -188,7 +189,7 @@ impl Index {
         txn.commit()?;
         // A count only falls here and a row at zero stays, so the summary
         // moves only if the index disagreed with itself; counted all the same.
-        self.refs_changed.fetch_add(1, Ordering::Release);
+        self.kept.refs.fetch_add(1, Ordering::Release);
         if let Some(total) = local_bytes.as_mut() {
             *total = total.saturating_sub(dropped_size);
         }
@@ -385,13 +386,7 @@ impl Index {
     /// How many files the index holds.
     pub fn file_count(&self) -> Result<u64> {
         let txn = self.db.begin_read()?;
-        let files = txn.open_table(FILES)?;
-        let mut count = 0;
-        for row in files.iter()? {
-            row?;
-            count += 1;
-        }
-        Ok(count)
+        Ok(txn.open_table(FILES)?.len()?)
     }
 }
 

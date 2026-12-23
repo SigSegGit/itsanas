@@ -109,6 +109,8 @@ impl Vault {
             marked
         };
         txn.commit()?;
+        // Marked: answered missing from now on.
+        self.chunks_moved();
         Ok(marked)
     }
 
@@ -195,6 +197,8 @@ impl Vault {
                 }
             }
             txn.commit()?;
+            // Marks lapsed.
+            self.chunks_moved();
         }
         if chosen.is_empty() || room < bytes_needed {
             return Ok(0);
@@ -230,6 +234,8 @@ impl Vault {
             per_owner.insert(key, mine.saturating_sub(freed))?;
         }
         txn.commit()?;
+        // Evicted.
+        self.chunks_moved();
         unsure.defuse();
         Ok(freed)
     }

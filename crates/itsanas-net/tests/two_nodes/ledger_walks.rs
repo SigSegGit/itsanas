@@ -473,6 +473,43 @@ fn red_team_a_full_peer_is_not_sent_what_it_refused_round_after_round() {
     });
 }
 
+/// A session with a machine that holds the same, and nothing new: a few pages
+/// of the index, not every record of that machine and a look on the disk for
+/// each, nor this machine's own log read whole. With next to no cache, so a
+/// page asked for is a page counted.
+/// Sabotage: read the records, or the log, again at each session.
+#[test]
+fn red_team_a_session_with_nothing_new_does_not_read_every_record_of_the_machine() {
+    itsanas_store::reads::cache(1);
+    let host = node(&MasterSecret::from_bytes([0xBA; 32]), 38);
+    let author = node(&alice(), 39);
+    for index in 0..300 {
+        let text = format!("words of file {index}");
+        let path = format!("{index}.txt");
+        author.store.write_file(&path, text.as_bytes()).unwrap();
+        author.store.flush_segment().unwrap();
+    }
+    with_server(&host, Pledge::gigabytes(1), |address| {
+        let mut client =
+            PeerClient::connect(address, &author.device, author.store.owner(), None).unwrap();
+        let mut cost = || {
+            let before = itsanas_store::reads::under(author.store.root());
+            session::push(&author.store, &mut client).unwrap();
+            itsanas_store::reads::under(author.store.root()) - before
+        };
+        cost();
+        let again = cost();
+        // As if a chunk had left this disk since.
+        let peer = host.store.device_id();
+        author.store.note_all_recorded_here(&peer, u64::MAX);
+        let walked = cost();
+        assert!(
+            again * 4 < walked && again < 64 * 1024,
+            "a session with nothing new read {again} bytes, and {walked} when it read every record"
+        );
+    });
+}
+
 /// Six files pushed in full to `host`, the round that also stamps the walk.
 fn pushed_to(author: &Node, address: std::net::SocketAddr, tag: &str) -> Vec<ChunkId> {
     for index in 0..6 {
