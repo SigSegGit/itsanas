@@ -33,6 +33,7 @@ mod budget;
 mod housekeeping;
 mod ledger;
 mod log;
+mod part;
 mod peers;
 mod placement;
 mod read;
@@ -41,6 +42,7 @@ mod set_aside;
 mod write;
 
 pub use log::SEGMENT_FILL;
+pub use part::Layout;
 pub use peers::Unapplied;
 pub use set_aside::Place;
 pub use write::MAX_FILE_SIZE;

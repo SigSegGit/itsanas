@@ -59,6 +59,7 @@ pub mod deletion;
 pub mod duplicates;
 pub mod error;
 pub mod freed;
+pub mod gallery;
 pub mod holders;
 pub mod index;
 pub mod local;
@@ -68,6 +69,7 @@ pub mod pack;
 pub mod path;
 pub mod reliability;
 pub mod rooms;
+pub mod search;
 pub mod sending;
 pub mod store;
 pub mod summary;
@@ -134,7 +136,7 @@ pub use oplog::{
 pub use origins::{Origin, OriginTotal, not_taken};
 pub use reliability::{FAILURES_BEFORE_PAUSE, PROBATION_CEILING, Reliability};
 pub use store::{
-    FolderCopy, GcReport, IntegrityReport, MAX_FILE_SIZE, Place, Release, ReleaseReport,
+    FolderCopy, GcReport, IntegrityReport, Layout, MAX_FILE_SIZE, Place, Release, ReleaseReport,
     SEGMENT_FILL, Store, StoreStats, Unapplied, WriteBudget,
 };
 pub use vault::{DiskCheck, MAX_CHECK_BATCH, Vault, VaultStats};

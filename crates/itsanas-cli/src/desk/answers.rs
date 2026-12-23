@@ -80,7 +80,7 @@ impl Ask {
                 return Ok(crate::duplicates::shown(node)?.to_string());
             }
             "duplicates.remove" => return self.remove_duplicates(node),
-            "files" => return crate::freeing::files(node),
+            "files" => return crate::freeing::files(node, self.field("find").unwrap_or("")),
             "files.change" => return self.change_file(node),
             "copies" => return Ok(copies_json(node, config)),
             "copies.save" => return self.save_copies(node, config),
@@ -197,7 +197,10 @@ impl Ask {
             "free" => crate::freeing::free(node, path)?,
             _ => return Err(usage("no such action on a file")),
         };
-        let mut listed = parsed(&crate::freeing::files(node)?)?;
+        let mut listed = parsed(&crate::freeing::files(
+            node,
+            self.field("find").unwrap_or(""),
+        )?)?;
         listed["said"] = said.into();
         if let Some(versions) = versions {
             listed["versions"] = json!({ "path": path, "list": versions["versions"] });

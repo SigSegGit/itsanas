@@ -96,6 +96,31 @@ fn red_team_the_page_trash_acts_only_on_what_is_in_it() {
     );
 }
 
+/// The page finds files by the words of their names, and keeps to them after a
+/// change. Sabotage: answer every file; or forget the words in a change.
+#[test]
+fn the_page_finds_files_by_words_and_a_change_keeps_to_them() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let names = ["Été/essai.txt", "Été/plan.txt", "hiver.txt"];
+    let (page, _slot) = page_with_node(dir.path(), &names, |_| {});
+    let ask = |form: &str| -> Vec<String> {
+        let listed = page.api("POST", "/api/files", form);
+        assert_eq!(listed.status, 200, "{}", listed.body);
+        let reply: serde_json::Value = serde_json::from_str(&listed.body).expect("json");
+        let rows = reply["files"].as_array().expect("rows");
+        rows.iter()
+            .map(|row| row["path"].as_str().expect("path").to_owned())
+            .collect()
+    };
+    assert_eq!(ask("action=find&path=&find=ESSAI+ete"), ["Été/essai.txt"]);
+    assert_eq!(ask("action=find&path=&find=printemps"), [""; 0]);
+    assert_eq!(
+        ask("action=rename&path=hiver.txt&to=winter.txt&find=plan"),
+        ["Été/plan.txt"]
+    );
+    assert_eq!(ask("action=find&path=&find=+").len(), 3);
+}
+
 /// The page's file list shows a file's versions, brings an earlier one back on
 /// every machine, and renames it (§8 15: the desktop page had neither).
 /// Sabotage: make the `restore` action list instead of bringing back.

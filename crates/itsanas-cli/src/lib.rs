@@ -435,7 +435,7 @@ fn command(home: &Path, instance: Option<&str>, command: Command) -> Result<()> 
         | Command::Portable { .. } => unreachable!("answered before a home is resolved"),
         Command::Whoami => whoami(&home),
         Command::CheckPassphrase => check_passphrase(&home),
-        Command::Ls => list(&home),
+        Command::Ls { find } => list(&home, &find.join(" ")),
         Command::Put { path, source } => put(&home, &path, &source),
         Command::Get { path, destination } => get(&home, &path, destination.as_deref()),
         Command::Rm { path, now } => remove(&home, &path, now),

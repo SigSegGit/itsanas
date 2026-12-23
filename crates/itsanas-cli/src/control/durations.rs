@@ -176,29 +176,14 @@ pub fn describe_wait(seconds: u64) -> String {
 /// A Unix time as `2026-10-06 14:30 UTC`; `None` past the year 9999.
 ///
 /// UTC, and said so: the daemon of a headless machine has no reliable local
-/// zone, and a tray shows the person's own clock itself. Days to a civil date
-/// by Howard Hinnant's algorithm, in whole numbers only (no date crate for
-/// one line of output).
+/// zone, and a tray shows the person's own clock itself.
 #[must_use]
 pub fn describe_moment(unix: u64) -> Option<String> {
     if unix > LAST_DATED_SECOND {
         return None;
     }
     let (days, second) = (unix / 86_400, unix % 86_400);
-    let shifted = days + 719_468;
-    let era = shifted / 146_097;
-    let day_of_era = shifted - era * 146_097;
-    let year_of_era =
-        (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
-    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
-    let month_index = (5 * day_of_year + 2) / 153;
-    let day = day_of_year - (153 * month_index + 2) / 5 + 1;
-    let month = if month_index < 10 {
-        month_index + 3
-    } else {
-        month_index - 9
-    };
-    let year = year_of_era + era * 400 + u64::from(month <= 2);
+    let (year, month, day) = itsanas_store::gallery::civil(i64::try_from(days).ok()?);
     Some(format!(
         "{year:04}-{month:02}-{day:02} {:02}:{:02} UTC",
         second / 3600,

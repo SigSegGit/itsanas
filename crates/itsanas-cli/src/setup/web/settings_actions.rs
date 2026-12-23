@@ -104,6 +104,11 @@ pub(super) fn host_setting(ctx: &Context, request: &Request) -> Response {
 pub(super) fn files_change(ctx: &Context, request: &Request) -> Response {
     const ACTIONS: &str = "the action is free, keep, everywhere, versions, restore or rename";
     let form = json::parse_form(&request.body).unwrap_or_default();
+    // A search is a question, in the body all the same: a name is not left in
+    // an address.
+    if field(&form, "action") == Some("find") {
+        return asked(ctx, &Ask::of_form("files", form));
+    }
     let (Some(action), Some(_)) = (field(&form, "action"), field(&form, "path")) else {
         return Response::refuse(400, &format!("{ACTIONS}, with a path"));
     };

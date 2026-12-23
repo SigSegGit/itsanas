@@ -10,7 +10,8 @@
 //! [`Store::release`]: itsanas_store::Store::release
 
 use itsanas_node::Node;
-use itsanas_store::{Release, catalogue::Presence, freed};
+use itsanas_store::catalogue::{Known, Presence};
+use itsanas_store::{Release, freed, search};
 use serde_json::json;
 
 use crate::{failure::Failure, format_size};
@@ -151,15 +152,20 @@ pub fn delete_everywhere(node: &Node, path: &str) -> Result<String, Failure> {
 }
 
 /// The account's files for the page: whether each is here, and freed here.
+/// With words to `find`, those whose name or folders hold them all.
 ///
 /// # Errors
 ///
 /// When the store cannot be read.
-pub fn files(node: &Node) -> Result<String, Failure> {
+pub fn files(node: &Node, find: &str) -> Result<String, Failure> {
     let catalogue = itsanas_store::catalogue::catalogue(&node.store, &node.vault)?;
     let freed = freed::list(node.store.root());
-    let rows: Vec<_> = catalogue
-        .files
+    let shown: Vec<&Known> = if find.trim().is_empty() {
+        catalogue.files.iter().collect()
+    } else {
+        search::find(&catalogue.files, find)
+    };
+    let rows: Vec<_> = shown
         .iter()
         .take(MAX_LISTED)
         .map(|known| {
@@ -177,7 +183,7 @@ pub fn files(node: &Node) -> Result<String, Failure> {
         "known": coming.known,
         "here": coming.here,
         "unread": coming.unread,
-        "complete": catalogue.complete && catalogue.files.len() <= MAX_LISTED,
+        "complete": catalogue.complete && shown.len() <= MAX_LISTED,
         "folder": node.config.folder.is_some(),
     })
     .to_string())
@@ -211,7 +217,7 @@ mod tests {
             node.store.read_file("film.mov").expect("read").is_some(),
             "the only copy left this machine with nobody proved to hold another: {said}"
         );
-        let listed = files(&node).expect("files");
+        let listed = files(&node, "").expect("files");
         assert!(
             listed.contains("\"freed\":true"),
             "the page does not show it freed: {listed}"

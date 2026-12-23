@@ -107,7 +107,7 @@ mod tests {
         let said = status();
         assert!(said.contains("1 of its 2 files are here"), "{said}");
         assert!(said.contains("40 more part(s)"), "{said}");
-        let page = crate::freeing::files(&node).expect("page");
+        let page = crate::freeing::files(&node, "").expect("page");
         let page: serde_json::Value = serde_json::from_str(&page).expect("json");
         assert_eq!(
             (&page["here"], &page["known"], &page["unread"]),

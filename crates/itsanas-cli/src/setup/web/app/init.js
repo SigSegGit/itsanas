@@ -61,13 +61,10 @@
       box.addEventListener('change', function () { diskUse(box.value); });
     });
     $('st-files-show').addEventListener('click', function () { files(null, ''); });
-    // In the page only: the list is already here, so a long one is narrowed
-    // without pausing the machine again.
+    let typed = 0;
     $('st-files-filter').addEventListener('input', function () {
-      const wanted = $('st-files-filter').value.trim().toLowerCase();
-      $('st-files').querySelectorAll('li').forEach(function (item) {
-        item.hidden = wanted !== '' && (item.dataset.path || '').indexOf(wanted) < 0;
-      });
+      clearTimeout(typed);
+      typed = setTimeout(function () { files(null, ''); }, 250);
     });
     $('st-autostart').addEventListener('change', function () { autostart($('st-autostart').checked); });
     if (state.features.background_choice) { autostart(null); }

@@ -286,7 +286,12 @@ pub(crate) enum Command {
         name: Option<String>,
     },
     /// List the files this node knows about.
-    Ls,
+    Ls {
+        /// Only the files whose name or folders hold every one of these words,
+        /// in any order, accents and case ignored; the newest first.
+        #[arg(long, num_args = 1.., value_name = "WORDS")]
+        find: Vec<String>,
+    },
     /// Store a file.
     Put {
         /// Logical path inside the account, e.g. `notes/todo.txt`.

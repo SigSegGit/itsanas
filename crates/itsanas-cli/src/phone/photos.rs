@@ -1,0 +1,227 @@
+//! The account's photos and films for a phone's Photos screen, and a file
+//! found by its name.
+
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, PoisonError};
+
+use itsanas_node::Node;
+use itsanas_store::catalogue::{Known, Presence};
+use itsanas_store::{Layout, gallery, search};
+
+use super::account_files::shown;
+use super::thumbs;
+use crate::shell::{Answer, Failure, NO_MACHINE_YET};
+
+/// The most files a search answers with; past it, how many there are is said.
+pub const MOST_FOUND: usize = 200;
+
+/// The most one read hands to the application: a larger photo is not drawn.
+pub const MOST_READ: usize = 64 * 1024 * 1024;
+
+/// Every photo and film of the account, newest first, for a clock `utc_offset`
+/// seconds ahead of UTC.
+///
+/// One row a shot, without names for its fields: twenty thousand of them cross
+/// into the application at once. In order: the path, the size, when it was
+/// taken in seconds of the person's own clock, where it is (0 on other
+/// machines only, 1 in the account's store here, 2 in this phone's own library),
+/// 1 for a film, the name of its thumbnail, and where the original is in the
+/// phone's folders when it is there.
+pub fn photos(node: &Node, utc_offset: i64) -> Answer {
+    let (files, complete) = shown(node)?;
+    let shots = gallery::gallery(&files, utc_offset);
+    let originals = crate::phone_folder::originals(&node.home);
+    let rows: Vec<serde_json::Value> = shots
+        .iter()
+        .map(|shot| {
+            let file = shot.file;
+            let is_film = u8::from(shot.kind == gallery::Kind::Film);
+            let key = thumbs::key(node, &file.content_hash);
+            let (path, size, taken) = (&file.path, file.size, shot.taken);
+            if file.presence == Presence::Local {
+                return serde_json::json!([path, size, taken, 1, is_film, key]);
+            }
+            match originals.get(path) {
+                Some((original, held)) if *held == size => {
+                    serde_json::json!([path, size, taken, 2, is_film, key, original])
+                }
+                _ => serde_json::json!([path, size, taken, 0, is_film, key]),
+            }
+        })
+        .collect();
+    Ok(serde_json::json!({
+        "photos": rows,
+        "months": gallery::months(&shots),
+        "complete": complete,
+    })
+    .to_string())
+}
+
+/// The files whose name or folders hold every word of `asked`
+/// ([`search::find`]), as a folder's files are listed.
+pub fn find(node: &Node, asked: &str) -> Answer {
+    let (files, _) = shown(node)?;
+    let found = search::find(&files, asked);
+    let rows: Vec<_> = found
+        .iter()
+        .take(MOST_FOUND)
+        .map(|file| row(file))
+        .collect();
+    Ok(serde_json::json!({ "files": rows, "found": found.len() }).to_string())
+}
+
+/// A file as every list of a phone has it.
+pub(super) fn row(file: &Known) -> serde_json::Value {
+    serde_json::json!({
+        "path": file.path,
+        "size": file.size,
+        "modified": file.modified_unix,
+        "here": file.presence == Presence::Local,
+    })
+}
+
+/// Have `path` on this phone, fetched from another machine when it is not:
+/// what looking at a photo does. Nothing is written in clear.
+pub fn bring_here(node: &Node, path: &str) -> Answer {
+    let bytes = crate::fetching::here(node, path, NO_MACHINE_YET)?.size;
+    Ok(serde_json::json!({ "bytes": bytes }).to_string())
+}
+
+/// The file read last, so that the many small reads of one film look its
+/// chunks up once.
+static LAST: Mutex<Option<Last>> = Mutex::new(None);
+
+struct Last {
+    home: PathBuf,
+    path: String,
+    layout: Arc<Layout>,
+}
+
+/// At most `most` bytes of `path` from `offset` on, from what is here, never
+/// fetched; none past its end.
+///
+/// # Errors
+///
+/// When the file is not on this phone or the store cannot be read.
+pub fn read_part(node: &Node, path: &str, offset: u64, most: usize) -> Result<Vec<u8>, Failure> {
+    let last = || LAST.lock().unwrap_or_else(PoisonError::into_inner);
+    // The start of a file is asked for anew: it may be another version.
+    let kept = last()
+        .as_ref()
+        .filter(|last| offset > 0 && last.home == node.home && last.path == path)
+        .map(|last| Arc::clone(&last.layout));
+    let layout = if let Some(layout) = kept {
+        layout
+    } else {
+        let found = node.store.laid_out(path)?;
+        let layout =
+            Arc::new(found.ok_or_else(|| Failure::Usage(format!("{path} is not on this phone")))?);
+        *last() = Some(Last {
+            home: node.home.clone(),
+            path: path.to_owned(),
+            layout: Arc::clone(&layout),
+        });
+        layout
+    };
+    Ok(node.store.read_at(&layout, offset, most.min(MOST_READ))?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn account() -> (tempfile::TempDir, Node) {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let home = dir.path().join("me");
+        let (node, _) = Node::create(&home, "a passphrase", "camille").expect("node");
+        (dir, node)
+    }
+
+    fn json(answer: Answer) -> serde_json::Value {
+        serde_json::from_str(&answer.expect("answer")).expect("json")
+    }
+
+    /// Sabotage: list the trash; or say a photo let go of is here.
+    #[test]
+    fn the_photos_are_the_accounts_the_trash_and_the_documents_left_out() {
+        let (_dir, node) = account();
+        for path in [
+            "a/IMG_20240229_101500.jpg",
+            "a/IMG_20240301_101500.mp4",
+            "a/notes.txt",
+            "a/gone.jpg",
+        ] {
+            node.store.write_file(path, path.as_bytes()).expect("write");
+        }
+        node.store.flush_segment().expect("flush");
+        super::super::trash_put(&node, "a/gone.jpg", 30).expect("trash");
+        let listed = json(photos(&node, 0));
+        let rows = listed["photos"].as_array().expect("rows");
+        assert_eq!(rows.len(), 2, "{listed}");
+        assert_eq!(rows[0][0], "a/IMG_20240301_101500.mp4");
+        assert_eq!((&rows[0][3], &rows[0][4]), (&1.into(), &1.into()));
+        assert_eq!((&rows[1][3], &rows[1][4]), (&1.into(), &0.into()));
+        assert_eq!(rows[1][2], 1_709_201_700, "2024-02-29 10:15, its own clock");
+        assert_eq!(
+            listed["months"],
+            serde_json::json!([[202_403, 1], [202_402, 1]])
+        );
+        assert_eq!(rows[0].as_array().expect("row").len(), 6);
+    }
+
+    /// Sabotage: hand a part of the version read before; or fetch.
+    #[test]
+    fn a_photo_is_read_from_here_alone_and_as_it_is_now() {
+        let (_dir, node) = account();
+        node.store.write_file("a.jpg", b"first one").expect("write");
+        assert_eq!(read_part(&node, "a.jpg", 0, 5).expect("read"), b"first");
+        assert_eq!(read_part(&node, "a.jpg", 6, 50).expect("read"), b"one");
+        node.store.write_file("a.jpg", b"second").expect("write");
+        assert_eq!(read_part(&node, "a.jpg", 0, 50).expect("read"), b"second");
+        assert!(read_part(&node, "b.jpg", 0, 5).is_err());
+    }
+
+    /// Sabotage: answer every file found, however many.
+    #[test]
+    fn a_search_says_how_many_it_found_past_what_it_lists() {
+        let (_dir, node) = account();
+        for n in 0..=MOST_FOUND {
+            node.store
+                .write_file(&format!("Été/{n}.txt"), b"x")
+                .expect("write");
+        }
+        node.store.write_file("hiver.txt", b"x").expect("write");
+        let found = json(find(&node, "ete txt"));
+        assert_eq!(found["found"], MOST_FOUND + 1);
+        assert_eq!(found["files"].as_array().expect("rows").len(), MOST_FOUND);
+        assert_eq!(found["files"][0]["here"], true);
+        assert_eq!(json(find(&node, " "))["found"], 0);
+    }
+
+    /// A whole library, as a phone asks for it. By hand:
+    /// `--release -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "a measure, by hand"]
+    fn twenty_thousand_photos_listed_and_fifty_thousand_names_searched() {
+        let (_dir, node) = account();
+        for n in 0..50_000 {
+            let folder = if n < 20_000 {
+                "Camera"
+            } else {
+                "Papiers d'été"
+            };
+            let ending = if n < 20_000 { "jpg" } else { "pdf" };
+            let path = format!("Phone/{folder}/IMG_{n:08}.{ending}");
+            node.store.write_file(&path, b"x").expect("write");
+        }
+        node.store.flush_segment().expect("flush");
+        for _ in 0..2 {
+            let start = std::time::Instant::now();
+            let listed = photos(&node, 0).expect("photos");
+            println!("photos: {} bytes in {:?}", listed.len(), start.elapsed());
+            let start = std::time::Instant::now();
+            find(&node, "ete 49").expect("find");
+            println!("find: {:?}", start.elapsed());
+        }
+    }
+}
