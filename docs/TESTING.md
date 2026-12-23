@@ -2916,7 +2916,7 @@ passphrase handling is one too many.
 
 | Test | What it proves |
 |---|---|
-| **`red_team_a_giver_cannot_widen_what_was_accepted`** | A folder accepted to read only stays so whatever the giver says next, and what was put in it here is not read; less is followed. Sabotaged (the giver followed): red. |
+| **`red_team_a_giver_cannot_widen_what_was_accepted`** | A folder accepted to read only stays so whatever the giver says next, and what was put in it here is not read; a taker whose machine says that it may write writes nothing at the giver's; less is followed. Sabotaged (the giver followed; a folder given to read taken back from): red. |
 | **`red_team_an_offer_keeps_its_name_and_a_session_looks_up_one`** | A known offer keeps the name and the rights a person was shown; of two hundred names one is looked up, none after a no for a while, none past the time of the session. Sabotaged (each of the four): red. |
 | **`red_team_deletes_are_judged_by_how_many_they_all_are`** | Three times more deletes than a session takes files are counted whole before one goes, and a yes to thirty does not cover thirty-one. Sabotaged (those of one session counted; any yes enough): red. |
 | **`red_team_no_delete_before_the_whole_list_was_read`** | A list whose end did not come in time deletes nothing. Sabotaged (what was read done): red. |
@@ -2939,7 +2939,7 @@ passphrase handling is one too many.
 | **`red_team_only_the_other_side_of_a_share_that_stands_reads_and_only_the_folder`** | A third account with the share's id, a path outside the folder, the hash of a file outside it, a share stopped a moment ago, a folder only given to read: each gets the same refusal. Sabotaged (the account not looked at; a stopped share served): red. |
 | **`red_team_a_device_unconfirmed_or_withdrawn_is_told_nothing`** | A device with a claim nobody confirmed, and one its account withdrew, read nothing. Sabotaged (any account that calls): red. |
 | **`red_team_a_yes_about_a_device_is_asked_again_before_it_reads_on`** | Withdrawn while the host holds an answer about it, a device reads nothing once that answer is five minutes old; with the coordinator out of reach it is asked once, and the answer lasts its two hours. Sabotaged (the answer held to): red. |
-| **`red_team_a_peer_that_lies_about_a_file_gets_none_of_it_written`** | Other bytes, too many, pieces without end, a list that goes round: nothing is written, the session ends, and an honest one after it finishes. Sabotaged (more bytes than said taken; the order of a list not looked at): red. |
+| **`red_team_a_peer_that_lies_about_a_file_gets_none_of_it_written`** | Other bytes, too many, pieces without end, a list that goes round: nothing is written, no more is kept on the way than the size said, the session ends, and an honest one after it finishes. Sabotaged (more bytes than said taken; the order of a list not looked at): red. |
 | **`red_team_a_row_whose_path_is_not_in_the_folder_writes_nothing`** | Rows that name a way out of the folder or the account's own files write nothing. |
 | `what_is_told_of_an_often_edited_file_is_bounded` | The longest past told is one a peer reads. |
 

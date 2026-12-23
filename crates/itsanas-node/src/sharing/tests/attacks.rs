@@ -181,6 +181,8 @@ fn red_team_a_peer_that_lies_about_a_file_gets_none_of_it_written() {
         );
         assert_eq!(report.files, 0, "lie {at}: {report:?}");
         assert!(asked_for < 40, "lie {at} was asked on");
+        let kept = report.bytes;
+        assert!(kept <= film.len() as u64, "lie {at}: {kept} bytes kept");
         assert!(bob.node.store.stat(&path).expect("stat").is_none());
     }
     let mut pages = 0;

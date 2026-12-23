@@ -137,8 +137,8 @@
     },
     "shared folders: agreements: a giver widens nothing": {
       "file": "crates/itsanas-node/src/sharing/taking.rs",
-      "live": "} else if mine.side == Side::Takes && mine.may_edit && !one.may_edit {",
-      "dead": "} else if mine.side == Side::Takes && mine.may_edit != one.may_edit {"
+      "live": "} else if mine.side == Side::Takes && mine.may_edit && !one.may_edit {\n                // Less only: to let the giver read what is written here is\n                // for the person who accepted, asked again under a new id.\n                let changed = Share {\n                    may_edit: false,",
+      "dead": "} else if mine.side == Side::Takes && mine.may_edit != one.may_edit {\n                // Less only: to let the giver read what is written here is\n                // for the person who accepted, asked again under a new id.\n                let changed = Share {\n                    may_edit: one.may_edit,"
     },
     "shared folders: offers: a known one keeps what was shown": {
       "file": "crates/itsanas-node/src/sharing/notes.rs",

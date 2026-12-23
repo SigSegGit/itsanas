@@ -8,7 +8,8 @@ use crate::sharing::tests::moving::{list, state};
 
 /// THE ATTACK: Bob takes Alice's folder to read, and puts a file of his own in
 /// it. Alice's side then says he may edit, which would let her read it. His yes
-/// was to less: nothing is read. Sabotage: follow her.
+/// was to less: nothing is read. His machine saying that he may write writes
+/// nothing in hers either. Sabotages: follow her; take from whoever is read.
 #[test]
 fn red_team_a_giver_cannot_widen_what_was_accepted() {
     let (alice, bob) = (machine(1, 11), machine(2, 21));
@@ -24,6 +25,16 @@ fn red_team_a_giver_cannot_widen_what_was_accepted() {
     bob.takes_from(&alice);
     assert!(!bob.share(given.id).may_edit);
     assert!(asked(&bob.node, alice.id(), &list(given.id)).is_err());
+
+    // Nor does he write in hers by saying that he may.
+    bob.agree(&Share {
+        may_edit: true,
+        ..taken
+    });
+    assert!(asked(&bob.node, alice.id(), &list(given.id)).is_ok());
+    alice.agree(&given);
+    assert!(!alice.takes_from(&bob).changed(), "it was given to read");
+    assert_eq!(alice.shows(FOLDER).len(), 1);
 
     // Less is followed.
     let (alice, bob) = (machine(1, 11), machine(2, 21));
