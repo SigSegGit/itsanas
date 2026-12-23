@@ -812,9 +812,9 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
     published version under 2,100 green tests, so nobody new is looked for until it holds). (a) two full
     audits in a row with no data loss and no serious security flaw (the one of 2026-12-22 found some: the
     count starts at the next); (b) ✅ an ageing test (`daemon/ageing`, the year by hand before a release):
-    eleven defects fixed. **Left:** a restored machine reads 256 segments of a log a round, showing files
-    deleted later until then; (c) thirty days of the real fleet with that comparison every night, on accounts
-    kept for their age and never reset, made with old releases, on the permanent machines and one that comes
+    eleven defects fixed, and a machine restored in the middle of it since 2026-12-23
+    (`whole-restore.json`: one session reads whole logs, nothing applied before); (c) thirty days of
+    the real fleet with that comparison every night, on accounts kept for their age and never reset, made with old releases, on the permanent machines and one that comes
     and goes; (d) a whole restore from nothing by somebody else than the owner. New features wait behind.
 
 31. 🟨 **Room between accounts** (ECONOMICS §6b; `itsanas room`, Settings, `/api/rooms`). Built
@@ -828,10 +828,11 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
 
 - **Left open by the ageing work of 2026-12-22:** in a fleet that mixes 0.1.31 and later, a delete of a
   conflict's winner can leave the other version's copy on the 0.1.31 machines alone (nothing lost; it
-  goes with the upgrade of the last one); a restored machine has no copy of a conflict settled before it
-  came back, its version still in `versions`; a file renamed where it is only listed, at a version already
-  collected elsewhere, is a name with no content while the edit stays under the old name; a machine
-  redrawn while locked writes the words shared into it twice, the first copy gone at the next start.
+  goes with the upgrade of the last one), and two edits alike beside a third give other copies there; a
+  file only listed here, deleted for good elsewhere and collected, is renamed to a name with no content.
+- **Left open by the whole restore of 2026-12-23:** a peer that says a log is longer than it is, then
+  hangs up, holds what came of it for an hour at most each time it brings a new segment of it; a rename
+  whose device never comes back keeps the version it knew.
 - **Left open by the red teams of 2026-12-22:** the first replay after a change still reads every log
   whole in memory (168 MB for 20,000 segments, ROADMAP M11); an account whose listing is over 64 MB is
   walked at each look; the number of days of a computer's own trash is plain text in the home.

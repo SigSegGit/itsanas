@@ -115,6 +115,7 @@ app, or it is not done there.
 | `itsanas signin` | ✅ | ✅ | ✅ | ✅ |
 | `itsanas settings` | ✅ | ✅ | ✅ | ✅ |
 | `itsanas status` | ✅ | ✅ | ✅ | ✅ |
+| How many of the account's files are here, and how much of its history is still to come, on a machine just set up (`status`, and the files in Settings) | ✅ | ✅ | ✅ | ⬜ the files here and not here are shown, not what is left to read |
 | `itsanas pause` | ✅ | ✅ | ✅ | ⬜ a phone syncs on the policy's schedule |
 | `itsanas resume` | ✅ | ✅ | ✅ | ⬜ a phone syncs on the policy's schedule |
 | `itsanas sync-now` | ✅ | ✅ | ✅ | ✅ |
