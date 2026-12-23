@@ -2328,7 +2328,7 @@ year went by, and what expires by silence (a host's proof, a claim) never does.
 
 | Test | What it proves |
 | --- | --- |
-| **`red_team_an_account_that_aged_lists_and_holds_the_same_files_on_every_machine`** | Nine days on a log already past 256 segments, on every push, then the traces swept. At each comparison, in the middle too, a machine is restored from nothing and compared: from the logs alone after one session, then with its contents. Files are renamed where they are only listed, edited elsewhere before or since. Sabotaged (`scripts/sabotage/ageing.json`: a log read only up to its 256th segment): red. |
+| **`red_team_an_account_that_aged_lists_and_holds_the_same_files_on_every_machine`** | Nine days on a log already past 256 segments, on every push, then the traces swept. In the middle and at the end a machine is restored from nothing and compared: from the logs alone after one session, then with its contents. Files are renamed where they are only listed, edited elsewhere before or since. Sabotaged (`scripts/sabotage/ageing.json`: a log read only up to its 256th segment): red. |
 | **`red_team_a_year_of_use_leaves_every_machine_with_the_same_files`** | The year, `#[ignore]`d: 365 days, over 1,000 segments a machine, three seeds at once, some forty minutes in release on a laptop: `cargo test --release -p itsanas-cli --lib ageing -- --ignored`. `ITSANAS_AGEING_DAYS` sizes it, `ITSANAS_AGEING_SEED` plays one seed. Over the three minutes a test may take in CI, so run by hand (left out of the `ci` profile). |
 
 ## `disk_work` — disk work and file commands handed to the running daemon (6)

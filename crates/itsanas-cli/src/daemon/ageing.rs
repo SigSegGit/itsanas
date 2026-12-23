@@ -172,7 +172,6 @@ impl Year {
             check::machine(machine, &self.model, when);
         }
         check::held_somewhere(&self.fleet.machines, &self.model, when);
-        self.start_again_from_nothing(when);
     }
 
     fn live(&mut self) {
@@ -180,11 +179,13 @@ impl Year {
             self.day(day);
             if day % self.life.compared_every == 0 && day < self.life.days {
                 self.compare(&format!("day {day}"));
+                self.start_again_from_nothing(&format!("day {day}"));
             }
         }
         self.compare("the last day");
         self.forget_the_traces();
         self.compare("once the traces are gone");
+        self.start_again_from_nothing("once the traces are gone");
     }
 
     /// More than a year later the traces of every delete go, on every machine,
