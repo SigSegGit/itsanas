@@ -205,27 +205,27 @@ fn red_team_an_offer_under_a_name_that_is_not_its_account_is_not_shown() {
 #[test]
 fn red_team_many_deletes_at_once_wait_for_a_yes() {
     let (alice, bob) = both();
-    for n in 0..50 {
+    for n in 0..30 {
         alice.write(&format!("photos/{n}.jpg"), format!("{n}").as_bytes());
     }
     let (given, taken) = shared(&alice, &bob, true);
     bob.takes_from(&alice);
-    for n in 0..30 {
+    for n in 0..21 {
         alice.delete(&format!("photos/{n}.jpg"));
     }
     alice.write("photos/new.jpg", b"new");
     for _ in 0..2 {
         let report = bob.takes_from(&alice);
         assert_eq!(report.deleted, 0, "{report:?}");
-        assert!(report.said.iter().any(|said| said.contains("30 files")));
+        assert!(report.said.iter().any(|said| said.contains("21 files")));
     }
-    assert_eq!(state(&bob, given.id).deletes, 30);
-    assert_eq!(bob.shows(&taken.folder).len(), 51);
+    assert_eq!(state(&bob, given.id).deletes, 21);
+    assert_eq!(bob.shows(&taken.folder).len(), 31);
     assert!(!alice.takes_from(&bob).changed(), "they are not given back");
 
     let now = itsanas_store::now_unix();
     crate::sharing::notes::allow_deletes(&bob.node.home, given.id, now).expect("yes");
-    assert_eq!(bob.takes_from(&alice).deleted, 30);
+    assert_eq!(bob.takes_from(&alice).deleted, 21);
     assert_eq!(state(&bob, given.id).deletes, 0);
     assert_eq!(bob.shows(&taken.folder), alice.shows(FOLDER));
 }
