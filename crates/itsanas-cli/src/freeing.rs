@@ -171,8 +171,12 @@ pub fn files(node: &Node) -> Result<String, Failure> {
             })
         })
         .collect();
+    let coming = crate::coming::Coming::of(node, &catalogue)?;
     Ok(json!({
         "files": rows,
+        "known": coming.known,
+        "here": coming.here,
+        "unread": coming.unread,
         "complete": catalogue.complete && catalogue.files.len() <= MAX_LISTED,
         "folder": node.config.folder.is_some(),
     })

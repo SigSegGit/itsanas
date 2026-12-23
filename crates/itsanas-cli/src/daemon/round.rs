@@ -450,7 +450,7 @@ pub(super) fn sync_once(
     ) {
         Ok((report, keeping)) => {
             report_round(peer, &report);
-            go_on_sending(node, &report.push);
+            go_on(node, &report);
             note_for_the_window(node, answered, wire, Some(&report));
             report_keeping(peer, &keeping);
             // A quiet round is the common case. Saying so every five minutes
@@ -490,10 +490,13 @@ pub(super) fn sync_once(
 
 /// A backlog the session had no time for is sent in a round soon, as a file
 /// just written is: at the round's own pace, a first copy moved four minutes
-/// in every interval. Not when nothing was taken: that is a machine to leave
-/// alone, not a backlog.
-fn go_on_sending(node: &Node, push: &session::PushReport) {
-    if push.more && push.chunks_accepted > 0 {
+/// in every interval. So is the rest of a long history read. Not when nothing
+/// was taken, or nothing came: that is a machine to leave alone, not a backlog.
+fn go_on(node: &Node, report: &session::RoundReport) {
+    let (push, pull) = (&report.push, &report.pull);
+    if (push.more && push.chunks_accepted > 0)
+        || (pull.segments_unread > 0 && pull.segments_read > 0)
+    {
         super::note_written(node);
     }
 }
@@ -626,6 +629,10 @@ pub(super) fn report_round(peer: &str, report: &session::RoundReport) {
             }
         );
     }
+    if report.pull.segments_read > 0 && report.pull.segments_unread > 0 {
+        let rest = crate::coming::describe_unread(report.pull.segments_unread);
+        println!("{peer}: {rest}");
+    }
     if let Some(no_room) = crate::describe_no_room(&report.pull) {
         println!("{peer}: {no_room}");
     }
@@ -666,7 +673,11 @@ mod tests {
                 chunks_accepted,
                 ..session::PushReport::default()
             };
-            go_on_sending(&node, &push);
+            let report = session::RoundReport {
+                push,
+                ..session::RoundReport::default()
+            };
+            go_on(&node, &report);
             local(&node).written.swap(false, Ordering::SeqCst)
         };
         assert!(
@@ -678,6 +689,26 @@ mod tests {
             "a machine that takes nothing is dialled again"
         );
         assert!(!soon(false, 5), "a round that sent everything is run twice");
+
+        for (segments_read, segments_unread, goes_on) in
+            [(9, 9, true), (0, 9, false), (9, 0, false)]
+        {
+            let pull = itsanas_sync::SyncReport {
+                segments_read,
+                segments_unread,
+                ..itsanas_sync::SyncReport::default()
+            };
+            let push = session::PushReport::default();
+            let report = session::RoundReport { push, pull };
+            go_on(&node, &report);
+            let soon = local(&node).written.swap(false, Ordering::SeqCst);
+            assert_eq!(
+                soon, goes_on,
+                "read {segments_read}, left {segments_unread}"
+            );
+            let whole = crate::carried::whole(session::Scope::Everything, &report);
+            assert_eq!(whole, segments_unread == 0, "said to have it all");
+        }
     }
 
     /// The drain says a refused set once per half hour, and a new one at once.

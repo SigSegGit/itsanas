@@ -465,6 +465,8 @@ window.I18N = {
     'not here': 'pas ici',
     'Keep here': 'Garder ici',
     'Free up': 'Libérer',
+    'The account\'s history is still being read: files deleted since may be listed.': 'L\'historique du compte est encore en cours de lecture : des fichiers supprimés depuis peuvent être listés.',
+    'files are on this machine.': 'fichiers sont sur cette machine.',
     'Not every file is listed: `itsanas ls` shows them all.': 'Tous les fichiers ne sont pas listés : `itsanas ls` les montre tous.',
     'Start at login': 'Démarrer à l\u2019ouverture de session',
     'For this account only: each account on this machine has its own.': 'Pour ce compte seulement : chaque compte de cette machine a le sien.',

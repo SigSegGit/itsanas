@@ -325,6 +325,8 @@
     'not here': '不在此',
     'Keep here': '保留在此',
     'Free up': '释放空间',
+    'The account\'s history is still being read: files deleted since may be listed.': '仍在读取账户的历史记录：列表中可能有之后已删除的文件。',
+    'files are on this machine.': '个文件在本机上。',
     'Not every file is listed: `itsanas ls` shows them all.': '未列出所有文件：`itsanas ls` 会显示全部。',
     'Start at login': '登录时启动',
     'For this account only: each account on this machine has its own.': '仅针对此账户：此设备上的每个账户都有各自的设置。',

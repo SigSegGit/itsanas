@@ -24,6 +24,7 @@ mod app_mode;
 mod backup;
 mod bench;
 mod carried;
+mod coming;
 mod control;
 mod copy_to_key;
 mod daemon;

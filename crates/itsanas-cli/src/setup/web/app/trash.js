@@ -304,6 +304,10 @@
     });
     if (reply.said) {
       line.textContent = said(reply.said);
+    } else if (reply.unread) {
+      line.textContent = t('The account\'s history is still being read: files deleted since may be listed.');
+    } else if (reply.here < reply.known) {
+      line.textContent = reply.here + ' / ' + reply.known + ' ' + t('files are on this machine.');
     } else if (!reply.complete) {
       line.textContent = t('Not every file is listed: `itsanas ls` shows them all.');
     }

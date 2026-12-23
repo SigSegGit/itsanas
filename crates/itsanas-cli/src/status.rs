@@ -183,6 +183,7 @@ pub(crate) fn render_status_and_copies(
     w!();
     w!("your data");
     w!("  files           {}", store.files);
+    out.push_str(&crate::coming::status_lines(node)?);
     w!("  live chunks     {}", store.live_chunks);
     w!("  on disk         {}", format_size(store.bytes_on_disk));
     match node.config.keep_bytes {
