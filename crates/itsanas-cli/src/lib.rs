@@ -359,23 +359,7 @@ fn machine_wide(cli: &Cli) -> Option<Result<()>> {
         Command::Bench { size, quick } => {
             Some(parse_size(size).and_then(|size| bench::run(size, *quick)))
         }
-        Command::Update {
-            check,
-            brief,
-            installed,
-            told,
-            lang,
-        } => {
-            if *installed {
-                let language = update::gesture::language(None, lang.as_deref());
-                return Some(update::installed(language));
-            }
-            Some(update_command(
-                cli,
-                (*check, *brief, *told),
-                lang.as_deref(),
-            ))
-        }
+        Command::Update(args) => Some(update_command(cli, args)),
         // Programs and launchers on a drive, no account: it refused on a
         // laptop with named instances only (USB key, 2026-12-02).
         Command::Portable { dir, update } => {
@@ -399,23 +383,23 @@ fn machine_wide(cli: &Cli) -> Option<Result<()>> {
 
 /// `itsanas update`: the program's, except what a tray draws of it, which is
 /// its own node's.
-fn update_command(
-    cli: &Cli,
-    (check, brief, told): (bool, bool, bool),
-    lang: Option<&str>,
-) -> Result<()> {
+fn update_command(cli: &Cli, args: &cli::UpdateArgs) -> Result<()> {
+    let asked = args.lang.as_deref();
+    if args.installed {
+        return update::installed(update::gesture::language(None, asked));
+    }
     let home = resolve_home(cli.instance.as_deref(), cli.home.clone());
-    let language = update::gesture::language(home.as_deref().ok(), lang);
-    if told {
+    let language = update::gesture::language(home.as_deref().ok(), asked);
+    if args.told {
         news::note(&home?, itsanas_release::Version::running(), true);
         return Ok(());
     }
-    if brief {
+    if args.brief {
         let now = itsanas_discover::now_unix();
         print!("{}", update::gesture::brief(&home?, now, language));
         return Ok(());
     }
-    update::command(check, lang.map(|_| language))
+    update::command(args.check, asked.map(|_| language))
 }
 
 fn dispatch() -> Result<()> {
@@ -471,7 +455,7 @@ fn command(home: &Path, instance: Option<&str>, command: Command) -> Result<()> 
         | Command::App { .. }) => steer(&home, &command),
         Command::Instances
         | Command::Migrate { .. }
-        | Command::Update { .. }
+        | Command::Update(_)
         | Command::Bench { .. }
         | Command::Portable { .. } => unreachable!("answered before a home is resolved"),
         Command::Whoami => whoami(&home),

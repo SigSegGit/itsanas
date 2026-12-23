@@ -714,27 +714,7 @@ pub(crate) enum Command {
     /// whose download matches it byte for byte. `updates = auto` in the
     /// configuration (or the "Updates" choice in setup) has the daemon do this
     /// once a day; `notify`, the default, only says so in `status`.
-    Update {
-        /// Only say whether a newer release exists; change nothing.
-        #[arg(long)]
-        check: bool,
-        /// What a tray icon draws of the update: ready, at work, or its news
-        /// not read yet, then the texts to show. Looks at nothing outside.
-        #[arg(long, hide = true)]
-        brief: bool,
-        /// An installer just replaced this program: bring every account of
-        /// this machine onto it, looking at nothing outside. Fails without a
-        /// word where there is no account yet.
-        #[arg(long, hide = true)]
-        installed: bool,
-        /// The news of this version was notified: not again.
-        #[arg(long, hide = true)]
-        told: bool,
-        /// Say how it went in one sentence, in this language (en, fr, zh; the
-        /// one chosen in Settings wins).
-        #[arg(long, value_name = "LANGUAGE")]
-        lang: Option<String>,
-    },
+    Update(UpdateArgs),
     /// Show this account's 24 recovery words again, for a lost sheet.
     ///
     /// Asks this machine's passphrase and reads only the keystore, so it works
@@ -798,6 +778,31 @@ pub(crate) enum PeerAction {
         /// Their username, as registered with the coordinator.
         username: String,
     },
+}
+
+/// What `itsanas update` takes.
+#[derive(clap::Args, Debug)]
+#[allow(clippy::struct_excessive_bools)]
+pub(crate) struct UpdateArgs {
+    /// Only say whether a newer release exists; change nothing.
+    #[arg(long)]
+    pub(crate) check: bool,
+    /// What a tray icon draws of the update: ready, at work, or its news
+    /// not read yet, then the texts to show. Looks at nothing outside.
+    #[arg(long, hide = true)]
+    pub(crate) brief: bool,
+    /// An installer just replaced this program: bring every account of
+    /// this machine onto it, looking at nothing outside. Fails without a
+    /// word where there is no account yet.
+    #[arg(long, hide = true)]
+    pub(crate) installed: bool,
+    /// The news of this version was notified: not again.
+    #[arg(long, hide = true)]
+    pub(crate) told: bool,
+    /// Say how it went in one sentence, in this language (en, fr, zh; the
+    /// one chosen in Settings wins).
+    #[arg(long, value_name = "LANGUAGE")]
+    pub(crate) lang: Option<String>,
 }
 
 /// What `itsanas daemon` takes.
