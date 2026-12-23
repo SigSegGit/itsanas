@@ -265,21 +265,24 @@ pub(super) fn check_standing(node: &Node) {
 /// audit reads what is held and is not an offer, so it is still answered, with
 /// no refusal that could pass for one.
 /// No room either while the machine is overloaded: a new chunk to store is
-/// more of the disk it is short of.
+/// more of the disk it is short of. The last round said so, and the next may
+/// be an hour away: calm now, the room is there now.
 pub(super) fn disk_room(node: &Node) -> impl Fn() -> Option<u64> + Sync + use<> {
     unless_strained(
         &local(node).strained,
+        super::strain::calm_now,
         room_at(node.vault_dir(), &local(node).answers_only),
     )
 }
 
-/// `room`, or none while `strained` is up.
+/// `room`, or none while `strained` is up and the machine not `calm` since.
 fn unless_strained(
     strained: &'static AtomicBool,
+    calm: impl Fn() -> bool + Sync,
     room: impl Fn() -> Option<u64> + Sync,
 ) -> impl Fn() -> Option<u64> + Sync {
     move || {
-        if strained.load(Ordering::Relaxed) {
+        if strained.load(Ordering::Relaxed) && !calm() {
             return Some(0);
         }
         room()
@@ -563,10 +566,18 @@ mod tests {
     #[test]
     fn red_team_an_overloaded_machine_takes_no_new_chunk_to_host() {
         static STRAINED: AtomicBool = AtomicBool::new(false);
-        let room = unless_strained(&STRAINED, || Some(1 << 30));
+        static CALM: AtomicBool = AtomicBool::new(false);
+        let room = unless_strained(&STRAINED, || CALM.load(Ordering::Relaxed), || Some(1 << 30));
         assert_eq!(room(), Some(1 << 30));
         STRAINED.store(true, Ordering::Relaxed);
         assert_eq!(room(), Some(0), "an overloaded machine still offered room");
+        CALM.store(true, Ordering::Relaxed);
+        assert_eq!(
+            room(),
+            Some(1 << 30),
+            "a burst of ten seconds refused every chunk until the next round, an hour away"
+        );
+        CALM.store(false, Ordering::Relaxed);
         STRAINED.store(false, Ordering::Relaxed);
         assert_eq!(
             room(),

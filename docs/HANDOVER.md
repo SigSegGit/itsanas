@@ -26,6 +26,9 @@ history, not instructions.
 - **2026-12-22, 0.1.31 (#526):** a whole-repository audit (53 findings, each confirmed by a skeptic)
   and two red teams on the fixes (17 more), all fixed; room between accounts (§8 31); duplicates and
   bursts in one click. Peer protocol 15.
+- **2026-12-22, next:** the ageing test (`daemon/ageing`) and what it and the old-release accounts
+  found: eleven sync defects, a restored machine that got names without contents from a sibling that
+  had only dialled the author, SIGTERM that cut the daemon, a burst of load that refused hosting an hour.
 - **Nobody new is looked for yet** (Nicolas, 2026-12-22): "The gate before opening" in §8 32.
 - **Last passes:** whole-repository audit and Rodin on the roadmap, 2026-12-22 (#526); before them the
   red team and the consultation of 2026-11-27. Next: the second full audit (§8 32 (a)), Rodin after ten
@@ -437,15 +440,10 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
    it can do is make each of those a command that checks and prints a verdict, so a test costs
    Nicolas minutes and no judgement.
 
-   a2. ✅ C, K and M automated in `acceptance-local.sh` (2026-09-16).
-   a. ✅ An acceptance kit: `scripts/acceptance.sh <test> <phase> [args]` (2026-09-14).
-   b. ✅ Say why a peer refused what was pushed (2026-09-15).
    c. **Nicolas runs A–M and O with the kit.** Gated on (i) and (j) since
       2026-09-16. The next session pastes the receipts
       into MVP.md §6 and applies the verdict rule of §4 as written.
    d. **Whatever fails becomes the next item**, ahead of everything below.
-   e. ✅ Small, intermittent and portable devices, never a self-inflicted block, never an abusable
-      tolerance (asked 2026-11-10; steps 1 to 8 built, the last on 2026-11-24).
    x. 🟨 **The fleet tested by CI, so the hand test shrinks to what needs hands** (asked
       2026-10-23; [FLEET-CI.md](FLEET-CI.md)). Built: `scripts/fleet/agent.sh` behind a
       `restrict,command=` key on the Pi and the VM, `scripts/fleet/run.sh`, the runner as a member
@@ -463,7 +461,6 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
       L (2026-10-27), the phone (2026-11-02), `failing` and `lowdisk` (2026-11-03). **Left:** the
       desktop notifications (Windows balloon, `notify-send`, macOS notification) seen by Nicolas
       at the next hand test.
-   e. ✅ Measure H on the machine it is about (`scripts/acceptance.ps1 H`, 2026-09-15).
    i. 🟨 **Install and configure two accounts per machine, in one command each.** First pass done
       2026-09-16; the hermetic red-team test in `scripts/check-installers.sh` done 2026-09-30.
       **Left:** `provision.ps1 -Instance` / `provision.sh --instance` have not been run cold by a
@@ -471,7 +468,6 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
       daemon holds real data. Run it, keep a verbatim log of every place a person has to think,
       then fix those places. Wants a scratch machine or Nicolas at the keyboard.
       (`install/macos.sh` ran on a partner's Mac on 2026-10-05, §10 5.)
-   j. ✅ The node's state without the passphrase (2026-09-16).
    k. **v0.2.0, the marker release.** Asked for by Nicolas on 2026-09-16: a version that says
       "concrete enough to test, and nowhere near v1.0.0". **With Nicolas, not an agent step
       (2026-09-30):** re-pinning FIRST-STEPS before the tag exists breaks the documented install,
@@ -479,8 +475,6 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
       `FIRST-STEPS.md` re-pinned, a changelog saying plainly what is testable and what is not. Do
       not tag from an agent session without saying so: a tag is the one thing here that other
       people's machines will pin to.
-   l. ✅ A storage location that vanished never reads as a deletion (2026-09-18).
-   m. ✅ Count the live copies, and let a machine leave politely (2026-09-21 to 2026-09-30).
    n. ✅ Refuse a file that will not fit, before copying it (2026-09-28). Remaining, 🟨: native
       quotas per platform, research and presentation only.
    o. ✅ Reach the network from outside the LAN, with machines that move (phases 1 and 2,
@@ -489,7 +483,6 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
    p. 🟨 **Named instances only, each showing its account and storage.** Built 2026-09-30
       (#189-#192). **Left:** the service advice `migrate` prints is unexercised on systemd and the
       Task Scheduler (`ROADMAP.md`, "Named instances (0p)"), a job for 0i's human runs.
-   q. ✅ First-user friction, from a persona run of `FIRST-STEPS.md` (closed 2026-09-30, #195-#197).
    r. 🟨 **A test bed in one command per machine, and a visible answer.** Built 2026-10-06
       (`install/testbed.sh`, `install/testbed.ps1`; three hermetic tests in
       `check-installers.sh`). **Left:** the run on real machines. **Done when** Nicolas has run it
@@ -548,8 +541,6 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
       every since 2026-10-06 (0w (1)); disconnect and decommission built as 0w (5) and (7).
       **Left:** Nicolas sees the icon once and says what it gets wrong; "Remove this machine..."
       never seen on a real desktop.
-   g. ✅ Accounts and devices, red-teamed and repaired (2026-09-15).
-   h. ✅ Two accounts on one machine, then the full fleet protocol (2026-09-15).
 
 1. ✅ **Enforce the space split** — archived 2026-12-06.
 2. ✅ **Finish the red team, one surface per session** — archived 2026-12-06.
@@ -817,14 +808,14 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
 
 8. ✅ **Removable disks** (archived 2026-12-09). Open: a real disk pulled mid-write (8.0c, by hand).
 
-32. 🟨 **The gate before opening the network** (Nicolas, 2026-12-22: the audit found silent losses in
-    a published version under 2,100 green tests, so nobody new is looked for until it holds).
-    (a) two full audits in a row with no data loss and no serious security flaw (the one of
-    2026-12-22 found some: the count starts at the next); (b) an ageing test: a year of use,
-    accelerated, thousands of edits, cuts, machines away for weeks, then every file compared on every
-    machine; (c) thirty days of the real fleet with that comparison every night, on accounts kept for
-    their age and never reset, made with old releases, on the permanent machines and one that comes and
-    goes; (d) a whole restore from nothing by somebody else than the owner. New features wait behind.
+32. 🟨 **The gate before opening the network** (Nicolas, 2026-12-22: the audit found silent losses in a
+    published version under 2,100 green tests, so nobody new is looked for until it holds). (a) two full
+    audits in a row with no data loss and no serious security flaw (the one of 2026-12-22 found some: the
+    count starts at the next); (b) ✅ an ageing test (`daemon/ageing`, the year by hand before a release):
+    eleven defects fixed. **Left:** a restored machine reads 256 segments of a log a round, showing files
+    deleted later until then; (c) thirty days of the real fleet with that comparison every night, on accounts
+    kept for their age and never reset, made with old releases, on the permanent machines and one that comes
+    and goes; (d) a whole restore from nothing by somebody else than the owner. New features wait behind.
 
 31. 🟨 **Room between accounts** (ECONOMICS §6b; `itsanas room`, Settings, `/api/rooms`). Built
     2026-12-22: `itsanas_store::rooms`, `itsanas_node::rooms`, `ClaimBook::give`, `Request::RoomGiven`
@@ -835,6 +826,12 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
 
 ## 9. Known gaps, deliberately open
 
+- **Left open by the ageing work of 2026-12-22:** in a fleet that mixes 0.1.31 and later, a delete of a
+  conflict's winner can leave the other version's copy on the 0.1.31 machines alone (nothing lost; it
+  goes with the upgrade of the last one); a restored machine has no copy of a conflict settled before it
+  came back, its version still in `versions`; a file renamed where it is only listed, at a version already
+  collected elsewhere, is a name with no content while the edit stays under the old name; a machine
+  redrawn while locked writes the words shared into it twice, the first copy gone at the next start.
 - **Left open by the red teams of 2026-12-22:** the first replay after a change still reads every log
   whole in memory (168 MB for 20,000 segments, ROADMAP M11); an account whose listing is over 64 MB is
   walked at each look; the number of days of a computer's own trash is plain text in the home.

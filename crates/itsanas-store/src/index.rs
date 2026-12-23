@@ -32,10 +32,13 @@ mod losses;
 mod peer_notes;
 mod placement;
 mod roster;
+mod set_aside;
 mod shares;
 mod upgrade;
+
 pub use placement::{CensusRow, ShortPage, TRIGGER_LIMIT};
 use placement::{DEVICE_NETWORK, DEVICE_PASSED, DEVICE_UPTIME, RELEASED, SHORT_SINCE};
+pub(crate) use set_aside::SetAside;
 
 /// Path → postcard-encoded [`FileEntry`](crate::oplog::FileEntry).
 /// How fresh a contact stamp (`DEVICE_SEEN`) must be for a contact that
@@ -483,6 +486,7 @@ impl Index {
             let _ = txn.open_table(DEVICE_PASSED)?;
             let _ = txn.open_table(DEVICE_NETWORK)?;
             let _ = txn.open_table(ROSTER)?;
+            let _ = txn.open_table(set_aside::SET_ASIDE)?;
         }
         txn.commit()?;
 

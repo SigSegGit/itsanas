@@ -99,6 +99,53 @@ pub(super) struct Latest {
     /// The concurrent versions that lost the path to `file`, of another
     /// content: each is a conflict copy wherever both are applied.
     pub(super) aside: Vec<FileEntry>,
+    /// The latest deletes of the path, whatever was written there since: a
+    /// version one of them saw is gone, even next to a file written anew once
+    /// the delete's trace was let go, which does not say it comes after.
+    deletes: Vec<VersionVector>,
+    /// The name of a copy no log gives ([`name_the_copies`]).
+    pub(super) copy: bool,
+}
+
+impl Latest {
+    /// Note a delete that saw `version`.
+    fn deleted(&mut self, version: &VersionVector) {
+        if self.is_deleted(version) {
+            return;
+        }
+        self.deletes.retain(|earlier| !version.dominates(earlier));
+        self.deletes.push(version.clone());
+    }
+
+    /// Of the version at the path and those set aside from it, the one that
+    /// keeps the name: another may, once the one it had lost to was edited or
+    /// deleted.
+    fn contest(&mut self) {
+        let wins = |one: &FileEntry, other: &FileEntry| {
+            crate::conflict::wins_original_path(one.authorship(), other.authorship())
+        };
+        let best = (0..self.aside.len()).reduce(|best, at| {
+            if wins(&self.aside[at], &self.aside[best]) {
+                at
+            } else {
+                best
+            }
+        });
+        let Some(best) = best else { return };
+        if self
+            .file
+            .as_ref()
+            .is_none_or(|had| wins(&self.aside[best], had))
+        {
+            let next = self.aside.swap_remove(best);
+            self.version = next.version.clone();
+            self.aside.extend(self.file.replace(next));
+        }
+    }
+
+    fn is_deleted(&self, version: &VersionVector) -> bool {
+        self.deletes.iter().any(|gone| gone.dominates(version))
+    }
 }
 
 /// The last word each path gets across every log this device can read.
@@ -156,6 +203,7 @@ fn walk(store: &Store, vault: &Vault) -> Result<Walk> {
     // written and released before the next flush would otherwise be in no log
     // this walk reads, which is the same disappearance by a narrower door.
     fold(store.unsealed_entries()?, &mut latest);
+    name_the_copies(&mut latest);
 
     left_out.sort_unstable();
     Ok(Walk {
@@ -163,6 +211,30 @@ fn walk(store: &Store, vault: &Vault) -> Result<Walk> {
         complete,
         left_out,
     })
+}
+
+/// Give each version that lost its path the name of its copy, where the engine
+/// puts it ([`crate::conflict::sibling_path`]): no log names a copy before it
+/// is edited, deleted or left behind by an edit, and it is a file of the
+/// account like any other. A machine with a limit, or that only lists, did not
+/// show it; and before its limit counted it, made it again at every round.
+fn name_the_copies(latest: &mut BTreeMap<String, Latest>) {
+    let mut copies = Vec::new();
+    for (path, known) in &*latest {
+        for lost in &known.aside {
+            let (author, sequence) = lost.authorship();
+            let copy = crate::conflict::sibling_path(path, author, sequence);
+            if !latest.contains_key(&copy) {
+                copies.push((copy, lost.clone()));
+            }
+        }
+    }
+    for (copy, lost) in copies {
+        record(latest, copy.clone(), lost.version.clone(), Some(lost));
+        if let Some(copy) = latest.get_mut(&copy) {
+            copy.copy = true;
+        }
+    }
 }
 
 /// What one walk of the vault found.
@@ -211,6 +283,9 @@ fn fold(entries: Vec<LogEntry>, latest: &mut BTreeMap<String, Latest>) {
 /// Add what one whole chain said to the running answer.
 fn merge(chain: BTreeMap<String, Latest>, latest: &mut BTreeMap<String, Latest>) {
     for (path, said) in chain {
+        for version in &said.deletes {
+            record(latest, path.clone(), version.clone(), None);
+        }
         record(latest, path.clone(), said.version, said.file);
         for lost in said.aside {
             record(latest, path.clone(), lost.version.clone(), Some(lost));
@@ -227,20 +302,37 @@ fn record(
 ) {
     match latest.get_mut(&path) {
         None => {
+            let deletes = file.is_none().then(|| version.clone());
             latest.insert(
                 path,
                 Latest {
                     version,
                     file,
                     aside: Vec::new(),
+                    deletes: deletes.into_iter().collect(),
+                    copy: false,
                 },
             );
         }
         Some(held) => {
+            if file.is_none() {
+                held.deleted(&version);
+            } else if held.is_deleted(&version) {
+                return;
+            }
+            // Nor is one that a version set aside has seen.
+            if held
+                .aside
+                .iter()
+                .any(|lost| lost.version.dominates(&version))
+            {
+                return;
+            }
             // A version another has seen is no conflict any more.
             held.aside
                 .retain(|lost| version.compare(&lost.version) != CausalOrder::After);
             record_over(held, version, file);
+            held.contest();
         }
     }
 }
@@ -330,5 +422,82 @@ mod tests {
         let segment = sibling.flush_segment().expect("flush").expect("one");
         vault.put_segment(&segment).expect("put");
         moved(2, "a sibling's segment");
+    }
+
+    /// Whatever order the logs are read in, one version keeps the name and the
+    /// same ones are set aside: a delete, an edit that saw the version it lost
+    /// to, a file written anew once a delete's trace was gone. Sabotages: no
+    /// contest once the winner was edited; a version one set aside has seen
+    /// taken for another; a delete forgotten once something was written since.
+    #[test]
+    fn red_team_a_path_reads_the_same_in_whatever_order_the_logs_come() {
+        use itsanas_crypto::DeviceId;
+        let device = |byte: u8| DeviceId::from_bytes([byte; 32]);
+        let after = |seen: &VersionVector, byte: u8, at: u64| seen.advanced(device(byte), at);
+        let base = after(&VersionVector::new(), 5, 1);
+        for authors in [
+            [1, 2, 3],
+            [1, 3, 2],
+            [2, 1, 3],
+            [2, 3, 1],
+            [3, 1, 2],
+            [3, 2, 1],
+        ] {
+            let [one, two, three] = authors;
+            let apart = after(&base, one, 10);
+            let first = after(&base, two, 10);
+            let second = after(&first, three, 20);
+            let gone = after(&base, one, 30);
+            let anew = after(&VersionVector::new(), two, 40);
+            let histories: [&[(&VersionVector, u8)]; 3] = [
+                &[(&base, 5), (&apart, one), (&first, two), (&second, three)],
+                &[(&base, 5), (&gone, 0), (&anew, two)],
+                &[(&apart, one), (&first, two), (&gone, 0), (&second, three)],
+            ];
+            for history in histories {
+                let mut answers = std::collections::BTreeSet::new();
+                for order in orders(history.len()) {
+                    let mut latest = BTreeMap::new();
+                    for at in order {
+                        let (version, author) = history[at];
+                        let file = (author > 0).then(|| FileEntry {
+                            size: at as u64,
+                            modified_unix: 0,
+                            content_hash: *blake3::hash(format!("{author} {at}").as_bytes())
+                                .as_bytes(),
+                            chunks: Vec::new(),
+                            version: version.clone(),
+                            author: device(author),
+                        });
+                        record(&mut latest, "a".to_owned(), version.clone(), file);
+                    }
+                    let known = &latest["a"];
+                    let name = |file: &FileEntry| file.version.key();
+                    let mut aside: Vec<String> = known.aside.iter().map(name).collect();
+                    aside.sort();
+                    answers.insert((known.file.as_ref().map(name), aside));
+                }
+                assert_eq!(answers.len(), 1, "{authors:?}: {answers:#?}");
+            }
+        }
+    }
+
+    /// Every order of `count` things.
+    fn orders(count: usize) -> Vec<Vec<usize>> {
+        (0..count).fold(vec![Vec::new()], |orders, next| {
+            let put = |order: &Vec<usize>, at: usize| {
+                let mut order = order.clone();
+                order.insert(at, next);
+                order
+            };
+            orders
+                .iter()
+                .flat_map(|order| {
+                    (0..=order.len())
+                        .map(|at| put(order, at))
+                        .collect::<Vec<_>>()
+                })
+                .collect()
+        })
     }
 }

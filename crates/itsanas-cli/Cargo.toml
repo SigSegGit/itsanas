@@ -20,7 +20,8 @@ path = "src/main.rs"
 blake3 = "1.8.7"
 getrandom = "0.4.3"
 clap = { version = "4.5.51", features = ["derive", "env"] }
-ctrlc = "3.5.0"
+# termination: systemd and Docker stop with SIGTERM, not Ctrl-C.
+ctrlc = { version = "3.5.0", features = ["termination"] }
 itsanas-coord = { version = "0.1.0", path = "../itsanas-coord" }
 itsanas-crypto = { version = "0.1.0", path = "../itsanas-crypto" }
 itsanas-discover = { version = "0.1.0", path = "../itsanas-discover" }

@@ -304,10 +304,21 @@ pub fn remove_known_many<'a>(
             continue;
         };
         if still_a_file(store, path, latest)?.is_some() {
+            after_what_lost(store, path, latest)?;
             removed += usize::from(store.remove_unheld(path, &latest.version)?);
         }
     }
     Ok(removed)
+}
+
+/// Have what is written next at `path`, which this device only lists, come
+/// after the versions that lost the path too ([`Store::note_set_aside`]): it
+/// never applied the conflict, so nothing noted them.
+fn after_what_lost(store: &Store, path: &str, latest: &Latest) -> Result<()> {
+    for lost in &latest.aside {
+        store.note_set_aside(path, lost)?;
+    }
+    Ok(())
 }
 
 /// One version of a file, as some device's log wrote it.
@@ -356,8 +367,6 @@ impl Version {
 /// When the path is not valid, or the vault or the store cannot be read.
 pub fn versions(store: &Store, vault: &Vault, path: &str) -> Result<Vec<Version>> {
     crate::path::validate(path)?;
-    let owner = store.owner();
-    let mine = store.device_id();
     let current = walk_vault(store, vault)?
         .latest
         .get(path)
@@ -368,26 +377,16 @@ pub fn versions(store: &Store, vault: &Vault, path: &str) -> Result<Vec<Version>
     // Kept as read, segment by segment: only this path's writes stay in
     // memory, not the account's whole history.
     let mut found: Vec<Version> = Vec::new();
-    for (device, _, _) in vault.heads_for(owner)? {
-        if device == mine {
-            continue;
-        }
-        // A chain with a body that does not open under the account's key is
-        // left out whole, as the listing leaves it out: one of its segments was
-        // not written by the account, so none of its versions is believed.
-        let before = found.len();
-        if !each_body(store, vault, device, |entries| {
-            keep_versions(store, path, entries, &mut found);
-        })? {
-            found.truncate(before);
-        }
-    }
-    store.each_segment(|envelope| {
-        let entries = store.open_segment(&envelope)?.entries;
-        keep_versions(store, path, entries, &mut found);
-        Ok(())
-    })?;
-    keep_versions(store, path, store.unsealed_entries()?, &mut found);
+    each_chain(
+        store,
+        vault,
+        |entries| {
+            let mut here = Vec::new();
+            keep_versions(store, path, entries, &mut here);
+            here
+        },
+        &mut found,
+    )?;
     found.sort_by_key(|version| std::cmp::Reverse(version.recorded_unix));
     let is = |now: &VersionVector| found.iter().position(|one| one.entry.version == *now);
     let now = match &held {
@@ -464,14 +463,81 @@ pub fn bring_back_version(store: &Store, vault: &Vault, path: &str, id: &str) ->
     if !chosen.here {
         return Ok(false);
     }
-    let seen = walk_vault(store, vault)?
-        .latest
-        .get(path)
+    let walk = walk_vault(store, vault)?;
+    let latest = walk.latest.get(path);
+    if let Some(latest) = latest {
+        after_what_lost(store, path, latest)?;
+    }
+    let seen = latest
         .map(|latest| latest.version.clone())
         .unwrap_or_default();
     store.bring_back(path, &chosen.entry, &seen)?;
     store.flush_segment()?;
     Ok(true)
+}
+
+/// Read every log here, unsealed entries last, adding to `found` what `take`
+/// makes of each run of entries.
+///
+/// A chain with a body that does not open under the account's key is left out
+/// whole, as the listing leaves it out: one of its segments was not written by
+/// the account, so nothing it says is believed.
+fn each_chain<T>(
+    store: &Store,
+    vault: &Vault,
+    mut take: impl FnMut(Vec<LogEntry>) -> Vec<T>,
+    found: &mut Vec<T>,
+) -> Result<()> {
+    for (device, _, _) in vault.heads_for(store.owner())? {
+        if device == store.device_id() {
+            continue;
+        }
+        let before = found.len();
+        if !each_body(store, vault, device, |entries| found.extend(take(entries)))? {
+            found.truncate(before);
+        }
+    }
+    store.each_segment(|envelope| {
+        found.extend(take(store.open_segment(&envelope)?.entries));
+        Ok(())
+    })?;
+    found.extend(take(store.unsealed_entries()?));
+    Ok(())
+}
+
+/// Those of `sought`, a path with a date and a size, that some log here wrote
+/// at that path, or that lost another path to become its copy.
+pub(crate) fn written(
+    store: &Store,
+    vault: &Vault,
+    sought: &BTreeSet<(String, u64, u64)>,
+) -> Result<BTreeSet<(String, u64, u64)>> {
+    let mut found = Vec::new();
+    if sought.is_empty() {
+        return Ok(BTreeSet::new());
+    }
+    each_chain(
+        store,
+        vault,
+        |entries| {
+            let written = entries
+                .into_iter()
+                .filter_map(|entry| match entry.operation {
+                    Operation::Upsert { path, entry } => Some((path, entry)),
+                    Operation::Remove { .. } => None,
+                });
+            written
+                .flat_map(|(path, entry)| {
+                    let (author, sequence) = entry.authorship();
+                    let copy = crate::conflict::sibling_path(&path, author, sequence);
+                    [path, copy].map(|path| (path, entry.modified_unix, entry.size))
+                })
+                .filter(|version| sought.contains(version))
+                .collect()
+        },
+        &mut found,
+    )?;
+    Ok(found.into_iter().collect())
 }
 
 /// What [`rename_known`] did.
@@ -593,6 +659,7 @@ fn move_all(store: &Store, vault: &Vault, moves: &[(String, String)]) -> Result<
         } else if let Some(latest) = from_log.get(old)
             && let Some(entry) = still_a_file(store, old, latest)?
         {
+            after_what_lost(store, old, latest)?;
             store.place(new, entry, false, seen)?;
             store.remove_unheld(old, &latest.version)?;
         } else {
@@ -602,6 +669,19 @@ fn move_all(store: &Store, vault: &Vault, moves: &[(String, String)]) -> Result<
     }
     store.flush_segment()?;
     Ok(done)
+}
+
+/// The date and size of the newest version of each file, as the logs say:
+/// [`catalogue`] shows an older one while it is all this device has.
+pub(crate) fn newest(store: &Store, vault: &Vault) -> Result<BTreeMap<String, (u64, u64)>> {
+    Ok(walk_vault(store, vault)?
+        .latest
+        .iter()
+        .filter_map(|(path, latest)| {
+            let file = latest.file.as_ref()?;
+            Some((path.clone(), (file.modified_unix, file.size)))
+        })
+        .collect())
 }
 
 /// The chunks of many known-but-absent files, from a single walk.
@@ -660,6 +740,35 @@ pub fn chunks_not_held(store: &Store, vault: &Vault) -> Result<BTreeSet<ChunkId>
     Ok(needed)
 }
 
+/// Whether something no pull brings is not here, and not freed by hand either:
+/// a pull applies the other devices' logs alone. A file whose newest version
+/// this device wrote, let go of under a limit since lifted, or while keeping it
+/// again found nobody to fetch it from; or the copy of a conflict with one,
+/// which the edit that settled it may have named in this device's log alone.
+///
+/// # Errors
+///
+/// If the vault or the store cannot be read.
+pub fn lacks_what_no_pull_brings(store: &Store, vault: &Vault) -> Result<bool> {
+    let mine = store.device_id();
+    let mut freed = None;
+    for (path, latest) in &walk_vault(store, vault)?.latest {
+        let Some(file) = &latest.file else { continue };
+        if (file.author == mine || latest.copy || path.contains(crate::conflict::CONFLICT_MARKER))
+            && store.stat(path)?.is_none_or(|here| {
+                !here.version.dominates(&file.version) && here.content_hash != file.content_hash
+            })
+            && still_a_file(store, path, latest)?.is_some()
+            && !freed
+                .get_or_insert_with(|| crate::freed::list(store.root()))
+                .contains(path)
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 /// The log's last word on `path`, unless a local delete supersedes it.
 ///
 /// A delete recorded here that the remote edit did not see loses, exactly as it
@@ -687,48 +796,6 @@ fn still_a_file<'a>(
     }
 
     Ok(Some(entry))
-}
-
-/// A conflict copy the account's logs imply and this machine does not hold.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ConflictCopy {
-    /// Where the engine would put it ([`crate::conflict::sibling_path`]).
-    pub path: String,
-    /// The version that lost its path.
-    pub entry: FileEntry,
-}
-
-/// The conflict copies applying the logs here would make, that are neither
-/// here nor deleted or edited since.
-///
-/// No log names them, so no listing does: a machine with a limit that did not
-/// count them made them again after each time it let them go (2026-12-13, a
-/// phone set up again wrote every file a second time, and 830 files went
-/// round for ever).
-///
-/// # Errors
-///
-/// If the vault or the store cannot be read.
-pub fn conflict_copies(store: &Store, vault: &Vault) -> Result<Vec<ConflictCopy>> {
-    let latest = &walk_vault(store, vault)?.latest;
-    let mut copies = Vec::new();
-    for (path, known) in latest {
-        for entry in &known.aside {
-            let (author, sequence) = entry.authorship();
-            let copy = crate::conflict::sibling_path(path, author, sequence);
-            let settled = store
-                .tombstone(&copy)?
-                .is_some_and(|gone| gone.version.dominates(&entry.version));
-            if settled || latest.contains_key(&copy) || store.stat(&copy)?.is_some() {
-                continue;
-            }
-            copies.push(ConflictCopy {
-                path: copy,
-                entry: entry.clone(),
-            });
-        }
-    }
-    Ok(copies)
 }
 
 /// How many files are known but not downloaded.

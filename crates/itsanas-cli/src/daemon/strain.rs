@@ -217,6 +217,11 @@ pub(super) fn sample(round_took: Duration) -> Sample {
     }
 }
 
+/// Whether the kernel says the machine is calm at this instant.
+pub(super) fn calm_now() -> bool {
+    sample(Duration::ZERO).calm()
+}
+
 /// `some avg10=` of a `/proc/pressure/*` file.
 fn io_pressure(text: &str) -> Option<f32> {
     let some = text.lines().find(|line| line.starts_with("some "))?;

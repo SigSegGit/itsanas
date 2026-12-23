@@ -79,9 +79,34 @@ impl Node {
             }
             self.store
                 .admit_member(&signed.claim.device, signed.claim.revoked)?;
+            self.pass_on(&signed.claim, bytes)?;
             admitted += 1;
         }
         Ok(admitted)
+    }
+
+    /// Keep a sibling's claim for the machines that ask here
+    /// (`Request::Claims`). Only the claims presented here were kept: a
+    /// machine restored from the one that had dialled the author listed the
+    /// author's files and never got one, its chain signed by a device nobody
+    /// vouched for. Only what is new is written: a sibling not known yet, or
+    /// a withdrawal, which a live claim never replaces.
+    fn pass_on(&self, claim: &itsanas_coord::claim::NodeClaim, bytes: &[u8]) -> Result<()> {
+        if claim.device == self.store.device_id() {
+            return Ok(());
+        }
+        let is_new = match self.vault.kept_claim(claim.device)? {
+            Some((owner, kept)) if owner == claim.owner => {
+                claim.revoked
+                    && postcard::from_bytes::<itsanas_coord::claim::SignedClaim>(&kept)
+                        .is_ok_and(|kept| !kept.claim.revoked)
+            }
+            _ => claim.revoked || !self.store.is_revoked(&claim.device)?,
+        };
+        if is_new {
+            self.vault.keep_claim(claim.device, claim.owner, bytes)?;
+        }
+        Ok(())
     }
 
     /// The withdrawals of this account kept here, as signed: the revoked
@@ -188,6 +213,42 @@ mod tests {
         assert!(
             !node.store.may_apply_chain_of(&sibling).unwrap(),
             "a revocation did not stick"
+        );
+    }
+
+    /// The machine that dialled the author is the only one left: what it hands
+    /// a restored one must name the author, or the author's files are listed
+    /// and never fetched. Sabotage: do not keep what is admitted.
+    #[test]
+    fn red_team_a_sibling_only_ever_dialled_is_named_to_a_restored_machine() {
+        let dir = tempfile::tempdir().unwrap();
+        let (node, _phrase) =
+            Node::create(&dir.path().join("node"), PASSPHRASE, "nicolas").unwrap();
+        let owner = node.store.owner();
+        let author = DeviceKeys::from_seed(&SecretBytes::new([0x53; 32])).device_id();
+        let claim = |issued_unix, revoked| {
+            let claim = itsanas_coord::claim::NodeClaim {
+                owner,
+                device: author,
+                pledged_bytes: 0,
+                issued_unix,
+                revoked,
+            };
+            postcard::to_stdvec(&claim.sign(&node.user)).unwrap()
+        };
+        let (live, withdrawn) = (claim(1, false), claim(2, true));
+        node.admit_roster(std::slice::from_ref(&live)).unwrap();
+        assert_eq!(
+            node.vault.claims_for(owner).unwrap(),
+            vec![live.clone()],
+            "the author is not named to the account's other machines"
+        );
+        node.admit_roster(std::slice::from_ref(&withdrawn)).unwrap();
+        node.admit_roster(&[live]).unwrap();
+        assert_eq!(
+            node.vault.claims_for(owner).unwrap(),
+            vec![withdrawn],
+            "a withdrawal is not passed on, or an old live claim replaced it"
         );
     }
 }

@@ -12,8 +12,13 @@
   "defences": {
     "an overloaded machine offers no room to host": {
       "file": "crates/itsanas-cli/src/daemon/pledge.rs",
-      "live": "        if strained.load(Ordering::Relaxed) {\n            return Some(0);\n        }\n        room()",
-      "dead": "        if false && strained.load(Ordering::Relaxed) {\n            return Some(0);\n        }\n        room()"
+      "live": "        if strained.load(Ordering::Relaxed) && !calm() {\n            return Some(0);\n        }\n        room()",
+      "dead": "        if false && strained.load(Ordering::Relaxed) && !calm() {\n            return Some(0);\n        }\n        room()"
+    },
+    "a machine calm again takes chunks before its next round": {
+      "file": "crates/itsanas-cli/src/daemon/pledge.rs",
+      "live": "strained.load(Ordering::Relaxed) && !calm()",
+      "dead": "strained.load(Ordering::Relaxed) && (!calm() || true)"
     },
     "io pressure counts as overload": {
       "file": "crates/itsanas-cli/src/daemon/strain.rs",

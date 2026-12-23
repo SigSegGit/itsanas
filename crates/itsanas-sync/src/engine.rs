@@ -36,7 +36,12 @@ use itsanas_store::{
     CausalOrder, FileEntry, LogEntry, Operation, SegmentEnvelope, Store, Tombstone, VersionVector,
 };
 
-use crate::{conflict, error::Result, source::ChunkSource};
+use crate::{
+    conflict,
+    error::Result,
+    history::{Plan, entries_to_apply, leave_out_the_past, written_in},
+    source::ChunkSource,
+};
 
 /// What applying one operation did.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -249,22 +254,40 @@ pub fn apply_replaying(
     replay: Replay,
 ) -> Result<(SyncReport, Vec<Outcome>)> {
     let mut report = SyncReport::default();
-    let entries = entries_to_apply(store, segments, replay, &mut report)?;
+    let mut entries = entries_to_apply(store, segments, replay, &mut report)?;
+    leave_out_the_past(store, &mut entries, replay)?;
     let source = &crate::source::AskedOnce::new(source);
 
-    // Every entry a later one supersedes goes last: by then the later version,
-    // or its tombstone, is in place and the old one is passed over without a
-    // fetch. A replay from nothing (a restore, a new phone) thus downloads what
-    // the account holds now, not its whole history, and finishes in one round
-    // once the old chunks were collected, which would otherwise defer for ever.
-    let superseded = superseded_upserts(&entries);
-    let order = (0..entries.len())
-        .filter(|index| !superseded.contains(index))
-        .chain(superseded.iter().copied());
-
+    let named: BTreeSet<&str> = written_in(&entries).collect();
+    let Plan {
+        order,
+        superseded,
+        losers,
+    } = Plan::of(&entries, replay);
+    let passed: BTreeSet<&str> = superseded
+        .iter()
+        .map(|at| entries[*at].2.operation.path())
+        .collect();
+    let mut settled: std::collections::BTreeMap<&str, Vec<&VersionVector>> =
+        std::collections::BTreeMap::new();
     let mut outcomes = Vec::with_capacity(entries.len());
     for index in order {
         let (device, owner, entry) = &entries[index];
+        let (path, version) = (entry.operation.path(), entry.operation.version());
+        // The version that came after this one is in place, or beside a third
+        // made apart from both: met again there, this one would be a conflict
+        // nobody made.
+        if superseded.contains(&index)
+            && let Some(later) = settled.get(path)
+            && later.iter().any(|later| later.dominates(version))
+        {
+            report.record(&Applied::Superseded);
+            outcomes.push(Outcome {
+                path: path.to_owned(),
+                applied: Applied::Superseded,
+            });
+            continue;
+        }
         // A file another machine deletes outright is kept here first,
         // when this machine's rules protect (HANDOVER §8 13).
         itsanas_store::deletion::protect(
@@ -273,7 +296,26 @@ pub fn apply_replaying(
             &entry.operation,
             itsanas_store::now_unix(),
         )?;
-        let outcome = apply_entry(store, *device, entry, *owner, source)?;
+        let was_here = store.stat(path)?.is_some();
+        let outcome = match &entry.operation {
+            Operation::Upsert { entry, .. } if losers.contains(&index) && !was_here => Outcome {
+                path: path.to_owned(),
+                applied: apply_as_a_copy(store, path, entry, *owner, source)?,
+            },
+            _ => apply_entry(store, *device, entry, *owner, source)?,
+        };
+        if !matches!(
+            outcome.applied,
+            Applied::Deferred { .. } | Applied::NoRoom { .. }
+        ) {
+            if passed.contains(path) {
+                settled.entry(path).or_default().push(version);
+            }
+            // So is a copy made of a version when what came after it was not
+            // here yet, unless a log names it.
+            let deleted = was_here && store.stat(path)?.is_none();
+            store.settle_copies(path, version, deleted, |copy| named.contains(copy))?;
+        }
         report.record(&outcome.applied);
         outcomes.push(outcome);
     }
@@ -281,107 +323,37 @@ pub fn apply_replaying(
     Ok((report, outcomes))
 }
 
-/// How many concurrent versions of one path `superseded_upserts` follows.
-const MAX_CONCURRENT_TRACKED: usize = 64;
-
-/// One entry of a peer's log, with the device that wrote it and the account.
-type Replayed = (DeviceId, UserId, LogEntry);
-
-/// Every entry of `segments` this round may apply, chain by chain, each chain
-/// checked before any of its entries is read.
-fn entries_to_apply(
+/// Take in `remote`, which another version keeps `path` from, when that other
+/// one is not here: under the name of its copy. At the path, it was shown for
+/// the file, and the next edit replaced the version it had lost to.
+fn apply_as_a_copy(
     store: &Store,
-    segments: Vec<SegmentEnvelope>,
-    replay: Replay,
-    report: &mut SyncReport,
-) -> Result<Vec<Replayed>> {
-    // Chains are per device. A host serves segments from several devices
-    // interleaved, so they have to be separated before any chain can be
-    // checked — validating the interleaved sequence would report a break on
-    // every alternation.
-    let mut by_device: std::collections::BTreeMap<DeviceId, Vec<SegmentEnvelope>> =
-        std::collections::BTreeMap::new();
-    for envelope in segments {
-        by_device.entry(envelope.device).or_default().push(envelope);
+    path: &str,
+    remote: &FileEntry,
+    owner: UserId,
+    source: &dyn ChunkSource,
+) -> Result<Applied> {
+    let (author, sequence) = remote.authorship();
+    let copy = conflict::sibling_path(path, author, sequence);
+    if let Some(settled) = sibling_settled(store, &copy, &remote.version)? {
+        return Ok(settled);
     }
-
-    let mut entries = Vec::new();
-    // BTreeMap iterates in device-id order, so two devices given the same
-    // segments apply them in the same order. The merge rules are designed to
-    // be order-independent anyway, but determinism here means a divergence
-    // shows up as a reproducible test failure rather than a flaky one.
-    for (device, chain) in by_device {
-        // A device's own segments are normally already reflected in its state,
-        // so replaying them is pointless work. The exception is a device that
-        // has released content: the file is still in the account and still in
-        // this chain, and there is no index entry left. See [`Replay`].
-        if replay == Replay::OthersOnly && device == store.device_id() {
-            continue;
-        }
-        // A body lifted from this account and re-signed under a host's own
-        // key verifies and opens: only the roster says that key is not ours
-        // (HANDOVER §10 7). Deferred, not refused: a real sibling whose claim
-        // has not arrived yet is applied once it does.
-        if !store.may_apply_chain_of(&device)? {
-            report.unrostered_chains += 1;
-            continue;
-        }
-
-        itsanas_store::validate_chain(&chain)?;
-
-        for envelope in chain {
-            let body = store.open_segment(&envelope)?;
-            entries.extend(
-                body.entries
-                    .into_iter()
-                    .map(|entry| (device, envelope.owner, entry)),
-            );
-        }
+    if source.leaves_out(&copy) {
+        return Ok(Applied::LeftOut);
     }
-    Ok(entries)
-}
-
-/// The upserts of `entries` that another entry of the same path supersedes:
-/// its version comes strictly after. Removes keep their place: one applied
-/// after a later edit would read as a delete that lost to an edit.
-///
-/// Through the maximal versions of each path, which are few (concurrent
-/// edits), so a file saved ten thousand times costs ten thousand comparisons
-/// with one version, not with each other.
-fn superseded_upserts(entries: &[Replayed]) -> BTreeSet<usize> {
-    let mut latest: std::collections::BTreeMap<&str, Vec<&VersionVector>> =
-        std::collections::BTreeMap::new();
-    for (_, _, entry) in entries {
-        let version = entry.operation.version();
-        let maxima = latest.entry(entry.operation.path()).or_default();
-        if maxima.iter().any(|known| {
-            matches!(
-                known.compare(version),
-                CausalOrder::After | CausalOrder::Equal
-            )
-        }) {
-            continue;
-        }
-        maxima.retain(|known| known.compare(version) != CausalOrder::Before);
-        // Past the cap, a path's later versions are not tracked: an entry is
-        // still only marked superseded by a version truly after it, so the
-        // replay stays right and merely stops saving fetches on that path,
-        // where thousands of concurrent versions would cost their square.
-        if maxima.len() < MAX_CONCURRENT_TRACKED {
-            maxima.push(version);
-        }
+    if let Some(room) = store.pull_room(&copy, remote.size, false)? {
+        return Ok(Applied::NoRoom {
+            incoming: remote.size,
+            room,
+        });
     }
-    entries
-        .iter()
-        .enumerate()
-        .filter(|(_, (_, _, entry))| {
-            matches!(entry.operation, Operation::Upsert { .. })
-                && latest[entry.operation.path()]
-                    .iter()
-                    .any(|known| known.compare(entry.operation.version()) == CausalOrder::After)
-        })
-        .map(|(index, _)| index)
-        .collect()
+    let missing = fetch_missing(store, owner, &remote.chunks, source)?;
+    if missing > 0 {
+        return Ok(Applied::Deferred { missing });
+    }
+    store.note_set_aside(path, remote)?;
+    let seen = store.version_at(&copy)?;
+    adopt(store, &[(&copy, &seen, remote)], Applied::Adopted)
 }
 
 /// Apply one log entry.
@@ -500,6 +472,9 @@ fn apply_conflict(
         (remote, remote_device, remote_sequence)
     };
     let sibling = conflict::sibling_path(path, loser_device, loser_sequence);
+    // Before any way out: the next edit here comes after both versions, on
+    // this device too when its limit leaves the copy out.
+    store.note_set_aside(path, loser)?;
 
     // Idempotence. Hosts re-serve segments freely — there is no acknowledgement
     // protocol telling one it can stop — so applying the same conflicting

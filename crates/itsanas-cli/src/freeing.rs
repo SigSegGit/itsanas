@@ -130,17 +130,19 @@ pub fn release_here(node: &Node, path: &str) -> Result<String, Failure> {
 ///
 /// When the account has no such file, or the store cannot be written.
 pub fn delete_everywhere(node: &Node, path: &str) -> Result<String, Failure> {
-    let known = itsanas_store::catalogue::catalogue(&node.store, &node.vault)?
-        .files
-        .iter()
-        .any(|file| file.path == path);
-    if !known {
+    let listed = itsanas_store::catalogue::catalogue(&node.store, &node.vault)?.files;
+    let Some(known) = listed.iter().find(|file| file.path == path) else {
         return Err(Failure::Usage(format!(
             "{path} is not a file of the account"
         )));
-    }
+    };
     let days = itsanas_store::deletion::rules_here(&node.store, &node.vault)?.days;
-    itsanas_store::deletion::trash_shared(&node.store, path, itsanas_store::now_unix(), days)?;
+    itsanas_store::deletion::trash_shared_known(
+        &node.store,
+        known,
+        itsanas_store::now_unix(),
+        days,
+    )?;
     node.store.flush_segment()?;
     freed::take_out(node.store.root(), path).map_err(usage)?;
     Ok(format!(

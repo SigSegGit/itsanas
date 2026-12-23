@@ -89,9 +89,6 @@ struct Chosen {
     kept: BTreeSet<String>,
     /// Those of them whose content is not here yet.
     to_fetch: Vec<String>,
-    /// The chunks of the conflict copies that belong here: no log names a copy,
-    /// so `kept` alone does not lead to them.
-    copies: BTreeSet<ChunkId>,
     /// Files that do not belong here, the ones freed by hand included.
     left: BTreeSet<String>,
     /// Those of them whose content is still here.
@@ -158,18 +155,6 @@ fn choose_here(store: &Store, vault: &Vault, keeping: &Keeping) -> Result<Chosen
         .map(|known| known.path)
         .collect();
     let still_here = turn_of(still_here, itsanas_discover::now_unix());
-    // The conflict copies applying the logs would make take their room in the
-    // limit too. Uncounted, they were made and let go of again at every round.
-    let copies = itsanas_store::catalogue::conflict_copies(store, vault)?;
-    listing
-        .files
-        .extend(copies.iter().map(|copy| itsanas_store::Known {
-            path: copy.path.clone(),
-            size: copy.entry.size,
-            modified_unix: copy.entry.modified_unix,
-            presence: Presence::Absent,
-            content_hash: copy.entry.content_hash,
-        }));
     let candidates: Vec<Candidate<'_>> = listing
         .files
         .iter()
@@ -185,11 +170,6 @@ fn choose_here(store: &Store, vault: &Vault, keeping: &Keeping) -> Result<Chosen
     left.extend(choice.leave.iter().map(|(index, _)| path(*index)));
     let kept: BTreeSet<String> = choice.keep.iter().copied().map(path).collect();
     Ok(Chosen {
-        copies: copies
-            .into_iter()
-            .filter(|copy| kept.contains(&copy.path))
-            .flat_map(|copy| copy.entry.chunks)
-            .collect(),
         kept,
         to_fetch: choice.to_fetch(&candidates).into_iter().map(path).collect(),
         left,
@@ -254,8 +234,13 @@ pub fn round_placed(
     placement: Option<&Placement>,
 ) -> Result<(session::RoundReport, KeepingReport)> {
     // Files freed here whose content may go: only the round below proves what
-    // the peer holds and then lets them go, a limit or not.
-    let everything = keeping.is_everything() && !(scope.moves_content() && freed_may_go(store)?);
+    // the peer holds and then lets them go, a limit or not. So does only that
+    // round bring back what this device wrote and let go of under a limit
+    // since lifted: a machine with none said it had everything and did not.
+    let everything = keeping.is_everything()
+        && !(scope.moves_content()
+            && (freed_may_go(store)?
+                || itsanas_store::catalogue::lacks_what_no_pull_brings(store, vault)?));
     // A round that got this far spoke to the peer, which is what makes its past
     // acknowledgements count as copies.
     session::note_contact(store, client)?;
@@ -296,8 +281,7 @@ pub fn round_placed(
     // Every kept file and not only the absent ones: one that is here may have
     // been edited elsewhere, and its new chunks are wanted too. Those already
     // here are not asked for.
-    let mut wanted = itsanas_store::chunks_for_all(store, vault, &chosen.kept)?;
-    wanted.extend(&chosen.copies);
+    let wanted = itsanas_store::chunks_for_all(store, vault, &chosen.kept)?;
     // Nothing to fetch and every log applied, as the drain of the vault marks
     // it: a replay would read the whole history to change nothing, at every
     // round with every peer.

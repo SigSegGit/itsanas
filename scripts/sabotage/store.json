@@ -13,8 +13,8 @@
   "defences": {
     "a mass delete seals one segment for all its files": {
       "file": "crates/itsanas-store/src/trash.rs",
-      "live": "        crate::deletion::trash_shared(store, path, now, rules.days)?;\n    }\n    store.flush_segment()?;",
-      "dead": "        crate::deletion::trash_shared(store, path, now, rules.days)?;\n        store.flush_segment()?;\n    }\n    store.flush_segment()?;"
+      "live": "        crate::deletion::trash_shared_known(store, known, now, rules.days)?;\n    }\n    store.flush_segment()?;",
+      "dead": "        crate::deletion::trash_shared_known(store, known, now, rules.days)?;\n        store.flush_segment()?;\n    }\n    store.flush_segment()?;"
     },
     "an unreadable protected record stops a delete for good": {
       "file": "crates/itsanas-cli/src/phone/deletes.rs",

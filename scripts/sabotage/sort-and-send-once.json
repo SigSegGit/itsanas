@@ -39,8 +39,8 @@
     },
     "a freed file leaves a device with no limit": {
       "file": "crates/itsanas-node/src/keeping.rs",
-      "live": "keeping.is_everything() && !(scope.moves_content() && freed_may_go(store)?);",
-      "dead": "keeping.is_everything();"
+      "live": "(freed_may_go(store)?\n                || ",
+      "dead": "(false\n                || "
     },
     "gc keeps what a listed file needs": {
       "file": "crates/itsanas-store/src/store/housekeeping.rs",
