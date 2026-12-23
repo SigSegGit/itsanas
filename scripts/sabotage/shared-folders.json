@@ -122,8 +122,8 @@
     },
     "shared folders: offers: the name is looked up": {
       "file": "crates/itsanas-node/src/sharing/taking.rs",
-      "live": "(known || (limits.named)(&one.name) == Some(account))",
-      "dead": "(known || (limits.named)(&one.name) != Some(account) || !known)"
+      "live": "let yes = (limits.named)(name) == Some(account);",
+      "dead": "let yes = (limits.named)(name).is_some();"
     },
     "shared folders: offers: a few at most": {
       "file": "crates/itsanas-node/src/sharing/notes.rs",

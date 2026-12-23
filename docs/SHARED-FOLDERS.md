@@ -22,7 +22,7 @@ What it costs is said where the share is made: the folder counts in both account
    written in an account that did not accept. `itsanas share accept|refuse`. The offer comes with a
    connection between machines of the two accounts; when there is none yet, `itsanas share from NAME`
    goes to ask. The name shown is the one the directory gives for that account, never what the offer
-   says of itself.
+   says of itself; it is looked up once a session at most, and what a person was shown does not change.
 3. The folder is in both accounts, for the one who accepted under `Shared/<name>/<folder>/`, and
    every machine and phone of each sees it as any folder.
 4. *Stop*, by either: both keep what they have, and it no longer moves.
@@ -33,14 +33,18 @@ Agreements are files of the account, read by all its machines, as `itsanas_store
 `.itsanas/shared-given/…` and `.itsanas/shared-with/…`. One row a share: an id drawn at random, the
 other account (id and name), the folder's path here, the rights, and whether it stands. Both sides
 must stand for anything to move. Two machines that say different things at once: the end wins, then
-"only read". An id that ended never stands again; sharing the folder anew is a new share, which goes
+"only read". The rights may be made less under the same id; to let change what was given to read is a
+new share, which the other accepts again, because the giver would then read what they put there. An id that ended never stands again; sharing the folder anew is a new share, which goes
 on in the same place. Paths under `.itsanas/` are never shared, nor is a folder inside another shared
 one, nor the root, nor a folder received: only who gave it says who has it. At most 32 at once.
 
 ## How it moves
 
 Four requests at protocol 16, appended, answered only to a device confirmed as one of the account
-named in the share (a claim alone is not enough, and a withdrawn device is refused at once):
+named in the share. A claim alone is not enough. The answer about a device is asked for again after
+five minutes: a device its account withdrew reads for five minutes more at most, no longer once a
+machine of the account passed the withdrawal on, and up to two hours if the coordinator cannot be
+asked (no answer, or its questions of the minute are spent):
 
 - `SharedOffers`: the shares with the caller's account (id, folder's name, rights, whether each side
   stands).
@@ -101,7 +105,10 @@ do the same at once: they write alike versions, which are one file already.
 - A device withdrawn, an account that has not accepted, or a third account reading a page or a byte.
 - An emptied folder on one side (a disk that dropped, a restore under way) deleting the other's: many
   deletes at once (over half the folder and over 20 files), or all of a folder of several files, wait
-  and ask. The yes is for a day and is used once.
+  and ask. All are counted before one goes: when the list was not read to its end, none goes. The yes
+  is for a day and for the number shown; one more, and it is asked again.
+- Two names that differ by case only: the account has both, and a disk that cannot keep both shows one.
+- A file edited in the synced folder and not read yet when a newer one comes: both are kept.
 - A share making a file of the account reach the other because it was moved into the folder by a
   rename of another machine: that is what the folder is for, and it is said when giving.
 - An older version of ITSaNAS: it does not know the requests and is not asked; the share waits, and
@@ -112,11 +119,12 @@ do the same at once: they write alike versions, which are one file already.
 All done, 2026-12-23, with their tests:
 
 1. Agreements (`itsanas_store::sharing`). 2. The rule as a pure function (`sharing/rule.rs`), every
-pair of short histories, and drawn ones of two accounts with five machines
+pair of short histories, and drawn ones of two accounts with five machines, and of three on the one folder
 (`itsanas-node/src/sharing/tests/drawn.rs`; `ITSANAS_SHARED_SEEDS="0..100 60"` runs more of them).
 3. Requests and serving (`itsanas-net/src/protocol/shared.rs`, `itsanas-node/src/sharing.rs`).
 4. The round (`sharing/taking.rs`). 5. `itsanas share`, Settings, the phone's page.
 6. Two real daemons of two accounts, a cut network, a laptop lost and restored from its words
 (`itsanas-cli/src/daemon/shared_folders.rs`).
 
-Left: the drawn histories do not cover three accounts on one folder, which nothing forbids.
+Left: twenty deletes a session are under the guard, so a peer that spreads them out empties a folder
+slowly; they go to this account's trash, by its own days.

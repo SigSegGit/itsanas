@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-18 — 2313 test functions across 50 binaries, 28 of them
-`#[ignore]`d, plus 2 doctests. 1065 are red-team tests.**
+**Last updated: 2026-12-18 — 2321 test functions across 50 binaries, 28 of them
+`#[ignore]`d, plus 2 doctests. 1073 are red-team tests.**
 
-**2197 of the 2313 tests have an entry of their own on this page** — an *entry*,
+**2205 of the 2321 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -158,7 +158,7 @@ guarantee and is not one.
 | `itsanas-wire` unit | 19 |
 | `itsanas-tls` unit | 28 |
 | `itsanas-tls` handshake (`tests/handshake.rs`) | 5 |
-| `itsanas-store` unit | 293 |
+| `itsanas-store` unit | 294 |
 | `itsanas-store` keyed chunking (`tests/keyed_chunking.rs`) | 3 |
 | `itsanas-store` integration (`tests/store/main.rs`) | 64 (1 `#[ignore]`d) |
 | `itsanas-store` packs (`tests/packs.rs`) | 3 |
@@ -186,7 +186,7 @@ guarantee and is not one.
 | `itsanas-android` unit | 33 |
 | `itsanas-ios` unit | 26 |
 | `itsanas-drive` unit | 23 |
-| `itsanas-node` unit | 281 |
+| `itsanas-node` unit | 288 |
 | `itsanas-node` away-from-home (`tests/away_from_home.rs`) | 5 |
 | `itsanas-node` says-what-is-wrong (`tests/says_what_is_wrong.rs`) | 4 |
 | `itsanas-node` five devices (`tests/five_devices.rs`) | 4 |
@@ -227,7 +227,7 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 103 |
 | `placement-audit` | where copies go, audits, reliability, release | 64 |
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
-| `peers-sync` | two nodes over sockets, logs and convergence | 139 |
+| `peers-sync` | two nodes over sockets, logs and convergence | 147 |
 | `local-store` | the index, packs, folders, the virtual drive, crash | 112 |
 | `local-control` | setup, secrets, the control socket, the daemon, updates | 377 |
 
@@ -492,7 +492,7 @@ The proxy the tests of a poor network put between two real nodes.
 
 ---
 
-# `itsanas-store` — unit tests (250, plus the 42 vault tests below)
+# `itsanas-store` — unit tests (251, plus the 42 vault tests below)
 
 | Test | What it proves |
 | --- | --- |
@@ -844,6 +844,7 @@ with `scripts/sabotage.py`: each defence below turned its test red.
 |---|---|
 | **`red_team_the_past_of_a_path_is_all_that_was_there_in_order`** | Edits, a delete, the trash and what came out of it, on two machines whose clocks differ: told in the order they were made. Sabotaged (the trash left out): red. |
 | **`red_team_a_conflict_of_ones_own_is_settled_before_it_is_told`** | Two machines of one account edited apart: the conflict copy is not told under its own name, takes the one its content gives, and the same on both machines. Sabotaged (nothing settled): red. |
+| **`red_team_what_is_kept_beside_is_the_newest_version_not_the_one_here`** | This machine has an old version and heard of the newer one another machine wrote: the copy kept beside is the newer. Sabotaged (the one here kept): red. |
 | `the_folders_are_read_again_when_a_log_moved_and_only_then` | The same reading serves until a log moves. |
 | **`red_team_two_machines_that_take_one_after_the_other_make_no_conflict`** | Two machines of an account take two versions of the other's file: the later is the file on both, with no copy beside. Sabotaged (each stamps its own version): red. |
 | **`red_team_a_version_that_claims_what_this_account_never_wrote_hides_no_edit`** | An account that says it has seen what this machine will only write later does not make its next edit old. Sabotaged (believed): red. |
@@ -2872,7 +2873,7 @@ swapping the same two files back and forth.
 | `smallest_first_keeps_the_most_files_and_oldest_first_keeps_the_archive` | Same account, same budget, three orders, three different answers — which is the point. A device that ignored the setting would give the same answer to all three. |
 | `an_empty_choice_asks_for_nothing` | No work invented from an empty listing. |
 
-# `itsanas-node` — a node on disk (306)
+# `itsanas-node` — a node on disk (313)
 
 `src/`. Keystore, configuration, and the one sync round that honours what a
 device was told to keep. It lived inside the command-line binary until the
@@ -2908,6 +2909,26 @@ passphrase handling is one too many.
 | **`red_team_one_session_does_not_take_a_whole_library`** | The bytes of a session are bounded, it says there are more, and the next ones bring them. |
 | **`red_team_a_file_with_no_room_for_it_is_not_fetched`** | Not a byte of it comes, the machine says which file, and it comes once there is room. Sabotaged (found out at the write): red. |
 
+## `sharing::bounds` — what the other account cannot widen, and what a session does at most (`sharing/tests/`) (4)
+
+`src/sharing/tests/bounds.rs`. Plan `scripts/sabotage/shared-folders.json`.
+
+| Test | What it proves |
+|---|---|
+| **`red_team_a_giver_cannot_widen_what_was_accepted`** | A folder accepted to read only stays so whatever the giver says next, and what was put in it here is not read; less is followed. Sabotaged (the giver followed): red. |
+| **`red_team_an_offer_keeps_its_name_and_a_session_looks_up_one`** | A known offer keeps the name and the rights a person was shown; of two hundred names one is looked up, none after a no for a while, none past the time of the session. Sabotaged (each of the four): red. |
+| **`red_team_deletes_are_judged_by_how_many_they_all_are`** | Three times more deletes than a session takes files are counted whole before one goes, and a yes to thirty does not cover thirty-one. Sabotaged (those of one session counted; any yes enough): red. |
+| **`red_team_no_delete_before_the_whole_list_was_read`** | A list whose end did not come in time deletes nothing. Sabotaged (what was read done): red. |
+
+## `sharing::disk` — what comes meets a synced folder (`sharing/tests/`) (2)
+
+`src/sharing/tests/disk.rs`, with the folder engine on a real disk.
+
+| Test | What it proves |
+|---|---|
+| **`red_team_two_names_that_differ_by_case_both_stay`** | `IMG.JPG` and `img.jpg` of the other account, on a disk that may keep one of them: both stay in both accounts through three exchanges. |
+| **`red_team_an_edit_on_the_disk_not_read_yet_survives_what_comes`** | A file edited on the disk, not read yet when a newer one comes: both contents are in both accounts after. |
+
 ## `sharing::attacks` — what another account tries (`sharing/tests/`) (5)
 
 `src/sharing/tests/attacks.rs`. Plan `scripts/sabotage/shared-folders.json`.
@@ -2916,6 +2937,7 @@ passphrase handling is one too many.
 |---|---|
 | **`red_team_only_the_other_side_of_a_share_that_stands_reads_and_only_the_folder`** | A third account with the share's id, a path outside the folder, the hash of a file outside it, a share stopped a moment ago, a folder only given to read: each gets the same refusal. Sabotaged (the account not looked at; a stopped share served): red. |
 | **`red_team_a_device_unconfirmed_or_withdrawn_is_told_nothing`** | A device with a claim nobody confirmed, and one its account withdrew, read nothing. Sabotaged (any account that calls): red. |
+| **`red_team_a_yes_about_a_device_is_asked_again_before_it_reads_on`** | Withdrawn while the host holds an answer about it, a device reads nothing once that answer is five minutes old; with the coordinator out of reach it is asked once, and the answer lasts its two hours. Sabotaged (the answer held to): red. |
 | **`red_team_a_peer_that_lies_about_a_file_gets_none_of_it_written`** | Other bytes, too many, pieces without end, a list that goes round: nothing is written, the session ends, and an honest one after it finishes. Sabotaged (more bytes than said taken; the order of a list not looked at): red. |
 | **`red_team_a_row_whose_path_is_not_in_the_folder_writes_nothing`** | Rows that name a way out of the folder or the account's own files write nothing. |
 | `what_is_told_of_an_often_edited_file_is_bounded` | The longest past told is one a peer reads. |
@@ -2926,7 +2948,7 @@ passphrase handling is one too many.
 
 | Test | What it proves |
 |---|---|
-| **`red_team_whatever_two_accounts_do_they_end_with_the_same_folder_and_no_edit_lost`** | Edits, deletes, renames, files put back, machines away and one lost and replaced, met in any order: every machine of both ends with the same folder, no edit nobody replaced is missing, and further meetings write nothing. Sabotaged (own versions stamped; conflicts of one account not settled): red. |
+| **`red_team_whatever_two_accounts_do_they_end_with_the_same_folder_and_no_edit_lost`** | Edits, deletes, renames, files put back, machines away and one lost and replaced, met in any order, two accounts or three on the one folder: every machine ends with the same folder, no edit nobody replaced is missing, and further meetings write nothing. Sabotaged (own versions stamped; conflicts of one account not settled): red. |
 
 ## `listed` — the account's machines as the coordinator last listed them (1)
 
