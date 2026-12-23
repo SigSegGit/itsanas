@@ -1,7 +1,7 @@
 //! Histories drawn from a seed: whatever three machines did of a few files,
 //! apart or not, one that was never there ends with the same files.
 
-use super::{LAPTOP, PI, VM};
+use super::LAPTOP;
 use itsanas_sync::sim::Swarm;
 
 /// The machine that has nothing until the end.
@@ -34,11 +34,8 @@ fn lived(seed: u64) -> (Swarm, Vec<String>) {
         match dice.below(8) {
             0..=2 => {
                 let path = ["a.txt", "b.txt"][dice.below(2)];
-                let what = if dice.below(5) == 0 && std::env::var("SAME").is_ok() {
-                    0
-                } else {
-                    step
-                };
+                // One time in five, what others wrote as well.
+                let what = if dice.below(5) == 0 { 0 } else { step };
                 device.write(path, format!("{what}").as_bytes()).unwrap();
                 done.push(format!("{at} writes {path} {what}"));
             }
@@ -66,35 +63,52 @@ fn lived(seed: u64) -> (Swarm, Vec<String>) {
     (swarm, done)
 }
 
-#[test]
-fn fuzz() {
-    let n: u64 = std::env::var("N").map_or(3000, |n| n.parse().unwrap());
-    let bad: usize = std::thread::scope(|s| {
-        (0..4)
-            .map(|t| s.spawn(move || run(t * n..(t + 1) * n)))
-            .collect::<Vec<_>>()
-            .into_iter()
-            .map(|h| h.join().unwrap())
-            .sum()
+/// The account as `swarm`'s logs alone tell it to a machine that has nothing.
+fn listed(swarm: &Swarm) -> Vec<String> {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = itsanas_store::Vault::open(dir.path()).unwrap();
+    swarm.cloud().with(|cloud| {
+        for segment in cloud.segments() {
+            vault.put_segment(segment).unwrap();
+        }
     });
-    assert_eq!(bad, 0);
+    let listing = itsanas_store::catalogue(swarm.device(RESTORED).store(), &vault).unwrap();
+    listing.files.into_iter().map(|file| file.path).collect()
 }
-fn run(seeds: std::ops::Range<u64>) -> usize {
-    let mut bad = 0;
-    for seed in seeds {
-        let (mut swarm, done) = lived(seed);
-        let three = swarm.settle_and_check();
-        for at in [LAPTOP, PI, VM] {
-            let _ = at;
-        }
-        swarm.set_online(RESTORED, true);
-        let four = swarm.settle_and_check();
-        if three.is_err() || four.is_err() {
-            bad += 1;
-            if done.len() < 10 || bad < 2 {
-                println!("SEED {seed} three {three:?}\n four {four:?}\n {done:#?}");
-            }
-        }
-    }
-    bad
+
+/// What `seed` draws, if it ends in anything but the same files everywhere.
+fn differs(seed: u64) -> Option<String> {
+    let (mut swarm, done) = lived(seed);
+    let three = swarm.settle_and_check().err();
+    let listed = listed(&swarm);
+    swarm.set_online(RESTORED, true);
+    let four = swarm.settle_and_check().err();
+    let files = swarm.device(LAPTOP).list().unwrap();
+    (three.is_some() || four.is_some() || listed != files).then(|| {
+        format!("seed {seed}: {three:?}\nrestored: {four:?}\nlisted {listed:?}, held {files:?}\n{done:#?}")
+    })
+}
+
+/// Three machines write, edit and delete two names, apart or not, and one that
+/// was never there is set up at the end: it lists what they hold from the logs
+/// alone, then holds it. Two edits alike beside a third gave another copy to
+/// each machine, by who met whom first; the first seeds drew that. More of them
+/// with `ITSANAS_DRAWN=<count>`. Sabotage: let each version of one content have
+/// a copy of its own.
+#[test]
+fn red_team_whatever_was_edited_apart_a_restored_machine_has_the_same_files() {
+    let more = std::env::var("ITSANAS_DRAWN").map_or(20, |count| count.parse().unwrap());
+    let seeds: Vec<u64> = [2104, 3690, 2395, 1290, 5876, 503, 520]
+        .into_iter()
+        .chain(0..more)
+        .collect();
+    let found: Vec<String> = std::thread::scope(|scope| {
+        let parts = seeds.chunks(seeds.len().div_ceil(4));
+        let threads: Vec<_> = parts
+            .map(|part| scope.spawn(|| part.iter().find_map(|seed| differs(*seed))))
+            .collect();
+        let found = threads.into_iter();
+        found.filter_map(|thread| thread.join().unwrap()).collect()
+    });
+    assert!(found.is_empty(), "{}", found.join("\n"));
 }
