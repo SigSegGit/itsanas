@@ -3,7 +3,7 @@
 //! read piece by piece and written in this account as its own.
 
 use std::collections::BTreeMap;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use itsanas_crypto::UserId;
 use itsanas_net::protocol::shared::{SharedRow, SharedSaid, SharedState};
@@ -17,11 +17,13 @@ use itsanas_store::{Known, Presence, StoreError, conflict, deletion, path, trash
 
 use super::notes::{self, Notes, Offer, State};
 use super::parts::{self, Parts, Pieces};
-use super::{Busy, NOT_HERE, TURN_BYTES, turn_ends};
+use super::{Busy, NOT_HERE, TURN_BYTES, live, turn_ends};
 use crate::node::Node;
 use crate::{NodeError, Result};
 
-/// Most files taken, and most deletes, worked out at one session.
+/// Most files taken, worked out at one session. The deletes are all counted:
+/// how many there are decides whether they wait, and there are no more of them
+/// than files here.
 const MOST: usize = 10_000;
 
 /// Most pieces asked for before the first comes: a few megabytes.
@@ -33,11 +35,20 @@ const DELETES_ASKED: u64 = 20;
 /// What is left free on the disk beside a file on its way.
 const DISK_MARGIN: u64 = 64 << 20;
 
+/// How long an account whose name was not the one it gave, or could not be
+/// looked up, is not looked up again.
+const UNNAMED_FOR: Duration = Duration::from_secs(10 * 60);
+
+/// Most accounts remembered so; past it, nobody new is looked up for a while.
+const MOST_UNNAMED: usize = 256;
+
 /// What bounds one session.
 pub struct Limits<'a> {
     pub until: Instant,
     /// Bytes of files.
     pub bytes: u64,
+    /// How many files.
+    pub files: usize,
     /// Whose name that is, as the coordinator says: the name an account gives
     /// itself is not taken.
     pub named: &'a dyn Fn(&str) -> Option<UserId>,
@@ -48,6 +59,7 @@ impl std::fmt::Debug for Limits<'_> {
         f.debug_struct("Limits")
             .field("until", &self.until)
             .field("bytes", &self.bytes)
+            .field("files", &self.files)
             .finish_non_exhaustive()
     }
 }
@@ -58,6 +70,7 @@ impl<'a> Limits<'a> {
         Self {
             until: turn_ends(),
             bytes: TURN_BYTES,
+            files: MOST,
             named,
         }
     }
@@ -123,6 +136,8 @@ struct Todo {
     live: u64,
     /// Whether there was more than one session does.
     cut: bool,
+    /// Whether the end of the list was not reached: the deletes may be more.
+    unread: bool,
 }
 
 /// A share being taken from, and what the session has left.
@@ -258,29 +273,11 @@ impl Node {
         report: &mut Report,
     ) -> Result<()> {
         let shares = Shares::read(&self.store, &self.vault)?;
+        let mut named = None;
         for one in said {
             let id = ShareId::from_bytes(one.share);
             let Some(mine) = shares.get(id) else {
-                let known = notes.offers.iter().any(|offer| offer.share == id);
-                if one.state != SharedState::Given {
-                    notes
-                        .offers
-                        .retain(|offer| offer.share != id || offer.account != account);
-                } else if nameable(one) && (known || (limits.named)(&one.name) == Some(account)) {
-                    let offer = Offer {
-                        share: id,
-                        account,
-                        name: one.name.clone(),
-                        folder: one.folder.clone(),
-                        may_edit: one.may_edit,
-                    };
-                    if notes.offered(offer) && !known {
-                        report.said.push(format!(
-                            "{} shares the folder {:?} with you: accept or refuse it in Settings, or `itsanas share accept {id}`",
-                            one.name, one.folder
-                        ));
-                    }
-                }
+                self.hear_offer(account, one, &mut named, notes, limits, report);
                 continue;
             };
             notes.offers.retain(|offer| offer.share != id);
@@ -302,15 +299,80 @@ impl Node {
                 } else {
                     format!("{} did not take the folder {:?}", mine.name, mine.folder)
                 });
-            } else if mine.side == Side::Takes && one.may_edit != mine.may_edit {
+            } else if mine.side == Side::Takes && mine.may_edit && !one.may_edit {
+                // Less only: to let the giver read what is written here is
+                // for the person who accepted, asked again under a new id.
                 let changed = Share {
-                    may_edit: one.may_edit,
+                    may_edit: false,
                     ..mine.clone()
                 };
                 sharing::agree(&self.store, &self.vault, &changed)?;
             }
         }
         Ok(())
+    }
+
+    /// Hear of a share this account has no side of: note it, if new, under the
+    /// name the coordinator knows `account` by.
+    fn hear_offer(
+        &self,
+        account: UserId,
+        one: &SharedSaid,
+        named: &mut Option<(String, bool)>,
+        notes: &mut Notes,
+        limits: &Limits<'_>,
+        report: &mut Report,
+    ) {
+        let id = ShareId::from_bytes(one.share);
+        let known = notes.offers.iter().any(|offer| offer.share == id);
+        if one.state != SharedState::Given {
+            notes
+                .offers
+                .retain(|offer| offer.share != id || offer.account != account);
+        } else if nameable(one) && (known || self.is_named(account, &one.name, named, limits)) {
+            let offer = Offer {
+                share: id,
+                account,
+                name: one.name.clone(),
+                folder: one.folder.clone(),
+                may_edit: one.may_edit,
+            };
+            if notes.offered(offer) && !known {
+                report.said.push(format!(
+                    "{} shares the folder {:?} with you: accept or refuse it in Settings, or `itsanas share accept {id}`",
+                    one.name, one.folder
+                ));
+            }
+        }
+    }
+
+    /// Whether `name` is the one of `account`, asked of the coordinator once a
+    /// session at most: an account has one name. After a no, not for a while.
+    fn is_named(
+        &self,
+        account: UserId,
+        name: &str,
+        asked: &mut Option<(String, bool)>,
+        limits: &Limits<'_>,
+    ) -> bool {
+        if let Some((first, yes)) = asked {
+            return *yes && first == name;
+        }
+        let lately = live(&self.home, |live| {
+            live.unnamed.retain(|_, at| at.elapsed() < UNNAMED_FOR);
+            live.unnamed.contains_key(&account) || live.unnamed.len() >= MOST_UNNAMED
+        });
+        if lately || Instant::now() >= limits.until {
+            return false;
+        }
+        let yes = (limits.named)(name) == Some(account);
+        if !yes {
+            live(&self.home, |live| {
+                live.unnamed.insert(account, Instant::now())
+            });
+        }
+        *asked = Some((name.to_owned(), yes));
+        yes
     }
 }
 
@@ -350,7 +412,10 @@ impl Taking<'_> {
         if state.no_room.is_some() {
             return Ok(());
         }
-        self.deletes(&todo, state)?;
+        // Judged by how many they are, so not before all are known.
+        if !todo.unread {
+            self.deletes(&todo, state)?;
+        }
         if todo.cut {
             return Err(Stop::Later);
         }
@@ -363,6 +428,9 @@ impl Taking<'_> {
     fn compare(&mut self) -> Step<Todo> {
         let mut todo = Todo::default();
         let mut after: Option<String> = None;
+        // The other half is for the files.
+        let now = Instant::now();
+        let until = now + self.limits.until.saturating_duration_since(now) / 2;
         loop {
             let request = Request::SharedList {
                 share: *self.share.id.as_bytes(),
@@ -384,11 +452,8 @@ impl Taking<'_> {
             if !more || rows.is_empty() {
                 return Ok(todo);
             }
-            if Instant::now() >= self.limits.until {
-                return Err(Stop::Later);
-            }
-            if todo.takes.len() >= MOST || todo.deletes.len() >= MOST {
-                todo.cut = true;
+            if Instant::now() >= until {
+                (todo.cut, todo.unread) = (true, true);
                 return Ok(todo);
             }
         }
@@ -430,6 +495,7 @@ impl Taking<'_> {
         };
         match &row.now {
             None => todo.deletes.push(row.path.clone()),
+            Some(_) if todo.takes.len() >= self.limits.files => todo.cut = true,
             Some(file) => todo.takes.push(Take {
                 under: row.path.clone(),
                 here,
@@ -640,7 +706,7 @@ impl Taking<'_> {
         let many = count > DELETES_ASKED && count.saturating_mul(2) > self.mine.live;
         let emptied = todo.live == 0 && count > 1;
         let home = &self.node.home;
-        if (many || emptied) && !notes::deletes_allowed(home, self.share.id, now) {
+        if (many || emptied) && notes::deletes_allowed(home, self.share.id, now) < count {
             state.deletes = count;
             self.report.said.push(format!(
                 "{} deleted {count} files of {:?} at once: they wait for your yes in Settings, or `itsanas share delete {}`",
@@ -650,7 +716,13 @@ impl Taking<'_> {
         }
         let (store, vault) = (&self.node.store, &self.node.vault);
         let days = deletion::rules_here(store, vault)?.days;
+        let before = self.report.deleted;
         for under in &todo.deletes {
+            if Instant::now() >= self.limits.until {
+                let done = self.report.deleted - before;
+                notes::deletes_done(home, self.share.id, done, now);
+                return Err(Stop::Later);
+            }
             let shown = self
                 .mine
                 .rows
@@ -669,7 +741,7 @@ impl Taking<'_> {
             deletion::trash_shared_known(store, &known, now, days)?;
             self.report.deleted += 1;
         }
-        notes::deletes_done(home, self.share.id, now);
+        notes::deletes_done(home, self.share.id, u64::MAX, now);
         Ok(())
     }
 }

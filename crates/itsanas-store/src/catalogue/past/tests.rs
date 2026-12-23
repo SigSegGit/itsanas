@@ -157,6 +157,36 @@ fn red_team_a_conflict_of_ones_own_is_settled_before_it_is_told() {
     assert_eq!(listing.files.len(), 2, "{:?}", listing.files);
 }
 
+/// This machine has an old version, and heard of the newer one another machine
+/// of the account wrote: what is kept beside is the newer, which nothing else
+/// would show again. Sabotage: keep what is here.
+#[test]
+fn red_team_what_is_kept_beside_is_the_newest_version_not_the_one_here() {
+    let (one, two) = (machine(1), machine(2));
+    one.write("photos/x", "a");
+    let hears = |to: &Machine, from: &Machine| {
+        let segment = from.store.flush_segment().expect("flush").expect("one");
+        to.vault.put_segment(&segment).expect("put");
+    };
+    hears(&two, &one);
+    let read = |machine: &Machine| {
+        folders(&machine.store, &machine.vault, &["photos".to_owned()]).expect("read")
+    };
+    let version = two.folder().rows["x"].now.clone().expect("x").version;
+    let newer = Machine::theirs("b", version.advanced(other(1), 3));
+    assert!(two.take(&read(&two), &newer, "b").expect("take"));
+    hears(&one, &two);
+    assert_eq!(one.told("x"), "ba");
+    let here = one.store.read_file("photos/x").expect("read");
+    assert_eq!(here.as_deref(), Some(b"a".as_slice()), "the case is gone");
+    let folders = read(&one);
+    folders
+        .keep_beside(&one.store, "photos/x", "photos/x copy")
+        .expect("keep");
+    assert_eq!(one.told("x copy"), "b");
+    assert!(one.store.stat("photos/x copy").expect("stat").is_none());
+}
+
 /// Asked again with nothing changed, the logs are not read again; asked once
 /// something was written, they are.
 #[test]

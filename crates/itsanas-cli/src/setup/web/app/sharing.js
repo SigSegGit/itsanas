@@ -39,7 +39,7 @@
       if (share.unheld) { words.push(t('{count} files there have a name this account cannot hold').replace('{count}', share.unheld)); }
       const item = holdingLine(words);
       if (share.state === 'deletes') {
-        sharedButton(item, t('Put them in my trash'), { action: 'delete', id: share.id }, t('They go to your trash at the next round.'));
+        sharedButton(item, t('Put them in my trash'), { action: 'delete', id: share.id, count: share.deletes }, t('They go to your trash at the next round.'));
       }
       sharedButton(item, t('Stop sharing'), { action: 'stop', id: share.id }, t('Stopped. You both keep the files you have; they no longer move.'));
       list.appendChild(item);

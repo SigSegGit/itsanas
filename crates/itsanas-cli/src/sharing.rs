@@ -28,7 +28,8 @@ fn usage(what: impl Into<String>) -> Failure {
 
 /// Give the folder at `folder` to the account called `name`, to change or, at
 /// `may_edit` false, to read only; said again of a folder given already, it
-/// changes that.
+/// changes that. To let change what was given to read is a new share, for the
+/// other to accept: this account would then read what they write there.
 ///
 /// # Errors
 ///
@@ -51,8 +52,17 @@ pub fn give(node: &Node, folder: &str, name: &str, may_edit: bool) -> Result<Str
             "{MAX_SHARES} folders are shared at most: stop one first"
         )));
     }
+    let widened = known.filter(|share| may_edit && !share.may_edit);
+    if let Some(before) = widened {
+        let ended = Share {
+            stands: false,
+            ..before.clone()
+        };
+        sharing::agree(&node.store, &node.vault, &ended)?;
+    }
+    let same = known.filter(|_| widened.is_none());
     let share = Share {
-        id: known.map_or_else(ShareId::random, |share| Ok(share.id))?,
+        id: same.map_or_else(ShareId::random, |share| Ok(share.id))?,
         side: Side::Gives,
         account,
         name: name.to_owned(),
@@ -62,6 +72,11 @@ pub fn give(node: &Node, folder: &str, name: &str, may_edit: bool) -> Result<Str
     };
     sharing::agree(&node.store, &node.vault, &share)?;
     chosen(node)?;
+    if widened.is_some() {
+        return Ok(format!(
+            "{name} had {folder:?} to read only. To change it too, they have to accept it again: until then it does not move, and both of you keep your files."
+        ));
+    }
     let may = if may_edit {
         "and may change it"
     } else {
@@ -230,20 +245,22 @@ pub fn stop(node: &Node, id: &str) -> Result<String, Failure> {
     ))
 }
 
-/// Say yes to the many deletes that wait in the share `id`.
+/// Say yes to the many deletes that wait in the share `id`: the `count` a
+/// person was shown, or those noted.
 ///
 /// # Errors
 ///
 /// If it is not shared.
-pub fn delete(node: &Node, id: &str, now: u64) -> Result<String, Failure> {
+pub fn delete(node: &Node, id: &str, count: Option<u64>, now: u64) -> Result<String, Failure> {
     let shares = Shares::read(&node.store, &node.vault)?;
     let id = meant(id, shares.standing().map(|share| share.id))?;
-    notes::allow_deletes(&node.home, id, now)?;
+    let noted = || Notes::load(&node.home).states.get(&id).map(|s| s.deletes);
+    let count = count.or_else(noted).unwrap_or(0);
+    notes::allow_deletes(&node.home, id, count, now)?;
     chosen(node)?;
-    Ok(
-        "The files deleted on their side go to your trash at the next round, where they wait as any file you delete."
-            .to_owned(),
-    )
+    Ok(format!(
+        "The {count} files deleted on their side go to your trash at the next round, where they wait as any file you delete. If more are deleted by then, you are asked again."
+    ))
 }
 
 /// Every share and offer, for the page and `--json`.
@@ -361,7 +378,7 @@ fn account_of(node: &Node, client: &mut PeerClient) -> Option<UserId> {
     }
     let book = crate::daemon::claim_book(node);
     book.take(device, &bytes, &node.vault).ok()?;
-    let confirmed = || itsanas_net::Owners::confirmed_account(book, device) == Some(account);
+    let confirmed = || itsanas_net::Owners::confirmed_again(book, device) == Some(account);
     if !confirmed() {
         let verdict: Verdict = coordinator::asker(node)(&signed);
         book.note(device, verdict);

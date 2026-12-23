@@ -775,7 +775,7 @@ window.I18N = {
     'Share a folder': 'Partager un dossier',
     'The folder, as your files show it': 'Le dossier, comme vos fichiers le montrent',
     'They may only read it': 'Lecture seule pour l’autre personne',
-    'Everything in this folder goes to them, and what is moved into it later. What they received stays theirs, even once you stop.': 'Tout ce que contient ce dossier leur est envoyé, et ce qui y sera déplacé plus tard. Ce qui a été reçu reste acquis, même après l’arrêt.',
+    'Everything in this folder goes to them, and what is moved into it later. What they received stays theirs, even once you stop. To let them change a folder they only read, share it again: they are asked again first.': 'Tout ce que contient ce dossier leur est envoyé, et ce qui y sera déplacé plus tard. Ce qui a été reçu reste acquis, même après l’arrêt. Pour qu’ils puissent modifier un dossier qu’ils ne font que lire, partagez-le de nouveau : leur accord est redemandé.',
     'Share this folder': 'Partager ce dossier',
     'Somebody shares with you and it does not show?': 'Quelqu’un partage avec vous et rien n’apparaît ?',
     'Look for it': 'Chercher',

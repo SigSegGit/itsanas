@@ -144,6 +144,10 @@ pub use itsanas_net::service::UNPROVEN_FULL;
 /// hour at the default interval).
 pub const STANDING_FOR: Duration = Duration::from_secs(2 * 60 * 60);
 
+/// How long an answer lets a device read a shared folder before it is asked
+/// for again. Without an answer, the one before holds [`STANDING_FOR`].
+pub const SHARED_STANDING_FOR: Duration = Duration::from_secs(5 * 60);
+
 /// How far a device's claim may be re-dated before the copy a host keeps
 /// for its siblings is written again (`Owners::adds_nothing`), in seconds.
 ///

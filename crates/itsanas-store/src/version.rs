@@ -94,6 +94,13 @@ impl VersionVector {
         }
     }
 
+    /// Whether a version can still come after this one on every device it
+    /// names: no honest one counts anywhere near the end.
+    #[must_use]
+    pub fn can_grow(&self) -> bool {
+        self.0.values().all(|sequence| *sequence < u64::MAX / 2)
+    }
+
     /// Whether this vector knows everything `other` knows.
     ///
     /// Reflexive: a vector always dominates itself.

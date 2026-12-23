@@ -81,7 +81,7 @@ impl<'a> PeerService<'a> {
     /// `caller` presented names, confirmed lately and not withdrawn.
     pub(crate) fn sharing_with(&self, caller: DeviceId) -> Option<(&'a dyn Shares, UserId)> {
         let shares = self.shares?;
-        let account = self.owners?.confirmed_account(caller)?;
+        let account = self.owners?.confirmed_again(caller)?;
         (account != self.store.owner()).then_some((shares, account))
     }
 

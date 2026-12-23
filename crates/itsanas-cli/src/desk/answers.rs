@@ -261,7 +261,10 @@ impl Ask {
             "accept" => crate::sharing::answer(node, id()?, true)?,
             "refuse" => crate::sharing::answer(node, id()?, false)?,
             "stop" => crate::sharing::stop(node, id()?)?,
-            "delete" => crate::sharing::delete(node, id()?, now)?,
+            "delete" => {
+                let count = self.need("count").ok().and_then(|n| n.parse().ok());
+                crate::sharing::delete(node, id()?, count, now)?
+            }
             _ => return Err(usage("that is not something a share does")),
         };
         let mut shown = crate::sharing::to_json(node)?;

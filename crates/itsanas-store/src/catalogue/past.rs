@@ -308,10 +308,9 @@ impl Folders {
         }
         let mut settled = Vec::new();
         for path in copies.iter().filter(|path| !trash.contains_key(*path)) {
-            let content = match store.stat(path)? {
-                Some(entry) => Some(entry.content_hash),
-                None => self.file(store, path)?.map(|entry| entry.content_hash),
-            };
+            let content = self
+                .now_at(store, path)?
+                .map(|(entry, _)| entry.content_hash);
             let named = (content.zip(original(path)))
                 .map(|(content, first)| conflict::beside(&first, &content));
             let Some(named) = named.filter(|named| crate::path::validate(named).is_ok()) else {
@@ -336,12 +335,24 @@ impl Folders {
             return Ok(());
         }
         let seen = self.walk.latest.get(copy).map(|latest| &latest.version);
-        if let Some(entry) = store.stat(path)? {
-            store.place_beside(copy, &entry, true, seen)?;
-        } else if let Some(entry) = self.file(store, path)? {
-            store.place_beside(copy, entry, false, seen)?;
+        if let Some((entry, held)) = self.now_at(store, path)? {
+            store.place_beside(copy, &entry, held, seen)?;
         }
         Ok(())
+    }
+
+    /// The file at `path`, and whether this machine holds it: the one the logs
+    /// say, whose newest version may be another machine's, or the one only the
+    /// index here still has.
+    fn now_at(&self, store: &Store, path: &str) -> Result<Option<(FileEntry, bool)>> {
+        let here = store.stat(path)?;
+        Ok(match self.file(store, path)? {
+            Some(entry) => {
+                let held = here.is_some_and(|here| here.content_hash == entry.content_hash);
+                Some((entry.clone(), held))
+            }
+            None => here.map(|entry| (entry, true)),
+        })
     }
 
     fn file(&self, store: &Store, path: &str) -> Result<Option<&FileEntry>> {

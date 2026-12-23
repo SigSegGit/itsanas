@@ -3,7 +3,7 @@
 use super::*;
 use crate::sharing::notes::{Notes, State};
 
-fn state(machine: &Machine, id: ShareId) -> State {
+pub(super) fn state(machine: &Machine, id: ShareId) -> State {
     let notes = Notes::load(&machine.node.home);
     notes.states.get(&id).cloned().unwrap_or_default()
 }
@@ -224,7 +224,7 @@ fn red_team_many_deletes_at_once_wait_for_a_yes() {
     assert!(!alice.takes_from(&bob).changed(), "they are not given back");
 
     let now = itsanas_store::now_unix();
-    crate::sharing::notes::allow_deletes(&bob.node.home, given.id, now).expect("yes");
+    crate::sharing::notes::allow_deletes(&bob.node.home, given.id, 21, now).expect("yes");
     assert_eq!(bob.takes_from(&alice).deleted, 21);
     assert_eq!(state(&bob, given.id).deletes, 0);
     assert_eq!(bob.shows(&taken.folder), alice.shows(FOLDER));

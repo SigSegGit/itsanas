@@ -1,4 +1,5 @@
-//! Drawn histories: two accounts of two and three machines edit, delete,
+//! Drawn histories: two accounts of two and three machines, and at times a
+//! third given the same folder, edit, delete,
 //! rename and put back at random, some away, one restored from nothing. At the
 //! end every machine shows the same folder, no edit is lost, and one more
 //! exchange writes nothing.
@@ -32,7 +33,8 @@ struct World {
     away: BTreeSet<usize>,
     /// Where the folder is, by account.
     places: BTreeMap<u8, String>,
-    share: ShareId,
+    /// The share with each account the first gives to.
+    shares: BTreeMap<u8, ShareId>,
     /// Contents written and not replaced since by somebody who saw them.
     standing: BTreeSet<String>,
     written: u32,
@@ -41,20 +43,29 @@ struct World {
 
 fn allow_deletes(machine: &Machine, share: ShareId) {
     let now = itsanas_store::now_unix();
-    crate::sharing::notes::allow_deletes(&machine.node.home, share, now).expect("yes");
+    crate::sharing::notes::allow_deletes(&machine.node.home, share, 1000, now).expect("yes");
 }
 
 impl World {
-    fn new() -> Self {
-        let machines: Vec<Machine> = [(1, 11), (1, 12), (2, 21), (2, 22), (2, 23)]
+    /// Two accounts, or three on the one folder.
+    fn new(third: bool) -> Self {
+        let mut machines: Vec<Machine> = [(1, 11), (1, 12), (2, 21), (2, 22), (2, 23)]
             .map(|(account, device)| machine(account, device))
             .into();
         let (given, taken) = shared(&machines[0], &machines[2], true);
+        let mut places = BTreeMap::from([(1, given.folder), (2, taken.folder)]);
+        let mut shares = BTreeMap::from([(2, given.id)]);
+        if third {
+            machines.push(machine(3, 31));
+            let (given, taken) = shared(&machines[0], &machines[5], true);
+            places.insert(3, taken.folder);
+            shares.insert(3, given.id);
+        }
         Self {
-            places: BTreeMap::from([(1, given.folder), (2, taken.folder)]),
+            places,
+            shares,
             machines,
             away: BTreeSet::new(),
-            share: given.id,
             standing: BTreeSet::new(),
             written: 0,
             told: Vec::new(),
@@ -71,7 +82,11 @@ impl World {
             to.syncs_from(from);
             return false;
         }
-        allow_deletes(to, self.share);
+        // Between two that were given it, nothing is shared.
+        if to.account.min(from.account) != 1 {
+            return false;
+        }
+        allow_deletes(to, self.shares[&to.account.max(from.account)]);
         let report = to.takes_from(from);
         // A machine that has not heard its account say yes is offered it again.
         let wrong = report.said.iter().find(|said| !said.contains("shares the"));
@@ -269,9 +284,9 @@ impl World {
     }
 }
 
-fn drawn(seed: u64, steps: usize) {
+fn drawn(seed: u64, steps: usize, third: bool) {
     let mut dice = Dice(seed);
-    let mut world = World::new();
+    let mut world = World::new(third);
     world.settle();
     for step in 0..steps {
         world.step(&mut dice);
@@ -296,11 +311,11 @@ fn red_team_whatever_two_accounts_do_they_end_with_the_same_folder_and_no_edit_l
         let number = |text: &str| text.parse::<u64>().expect("a number");
         for seed in number(from)..number(seeds) {
             println!("seed {seed}");
-            drawn(seed, steps.parse().expect("a number"));
+            drawn(seed, steps.parse().expect("a number"), seed % 2 == 1);
         }
         return;
     }
     for seed in 1..=2 {
-        drawn(seed, 30);
+        drawn(seed, 30, seed == 2);
     }
 }

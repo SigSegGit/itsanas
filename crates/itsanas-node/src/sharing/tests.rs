@@ -2,6 +2,8 @@
 //! what each asks the other is answered as the listener would.
 
 mod attacks;
+mod bounds;
+mod disk;
 mod drawn;
 mod moving;
 

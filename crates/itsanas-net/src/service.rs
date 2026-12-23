@@ -305,6 +305,13 @@ pub trait Owners: Sync {
         None
     }
 
+    /// [`Self::confirmed_account`], for what is read and never taken back
+    /// (a shared folder): asked again when the answer is not of the last
+    /// minutes. The same by default.
+    fn confirmed_again(&self, caller: DeviceId) -> Option<UserId> {
+        self.confirmed_account(caller)
+    }
+
     /// Whether `caller` speaks for `owner` here: its claim for `owner` was
     /// presented and its standing confirmed, the test [`Self::admits`] puts a
     /// store to. What lets a device mark `owner`'s chunks evictable

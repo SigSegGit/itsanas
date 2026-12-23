@@ -6,10 +6,13 @@
     "itsanas-node",
     "-p",
     "itsanas-store",
+    "-p",
+    "itsanas-net",
     "--lib",
     "--",
     "sharing",
-    "past::tests"
+    "past::tests",
+    "red_team_what_is_said_of_a_shared"
   ],
   "defences": {
     "shared folders: agreements: the end wins": {
@@ -131,6 +134,61 @@
       "file": "crates/itsanas-node/src/sharing/taking.rs",
       "live": "if folders.settle(&self.store, &self.vault)? {",
       "dead": "if shares.places().is_empty() && folders.settle(&self.store, &self.vault)? {"
+    },
+    "shared folders: agreements: a giver widens nothing": {
+      "file": "crates/itsanas-node/src/sharing/taking.rs",
+      "live": "} else if mine.side == Side::Takes && mine.may_edit && !one.may_edit {",
+      "dead": "} else if mine.side == Side::Takes && mine.may_edit != one.may_edit {"
+    },
+    "shared folders: offers: a known one keeps what was shown": {
+      "file": "crates/itsanas-node/src/sharing/notes.rs",
+      "live": "                known.may_edit &= offer.may_edit;\n",
+      "dead": "                *known = offer;\n"
+    },
+    "shared folders: offers: one name is looked up a session": {
+      "file": "crates/itsanas-node/src/sharing/taking.rs",
+      "live": "        if let Some((first, yes)) = asked {\n",
+      "dead": "        if let Some((first, yes)) = asked\n            && limits.files == 0\n        {\n"
+    },
+    "shared folders: offers: a no is remembered": {
+      "file": "crates/itsanas-node/src/sharing/taking.rs",
+      "live": "live.unnamed.insert(account, Instant::now())",
+      "dead": "live.unnamed.remove(&account)"
+    },
+    "shared folders: offers: none is looked up past the time": {
+      "file": "crates/itsanas-node/src/sharing/taking.rs",
+      "live": "if lately || Instant::now() >= limits.until {",
+      "dead": "if lately {"
+    },
+    "shared folders: past: the newest version is kept beside": {
+      "file": "crates/itsanas-store/src/catalogue/past.rs",
+      "live": "        Ok(match self.file(store, path)? {\n",
+      "dead": "        Ok(match self.file(store, path)?.filter(|_| here.is_none()) {\n"
+    },
+    "shared folders: taking: every delete is counted": {
+      "file": "crates/itsanas-node/src/sharing/taking.rs",
+      "live": "            None => todo.deletes.push(row.path.clone()),\n",
+      "dead": "            None if todo.deletes.len() >= self.limits.files => todo.cut = true,\n            None => todo.deletes.push(row.path.clone()),\n"
+    },
+    "shared folders: taking: a yes is for the number shown": {
+      "file": "crates/itsanas-node/src/sharing/taking.rs",
+      "live": "notes::deletes_allowed(home, self.share.id, now) < count",
+      "dead": "notes::deletes_allowed(home, self.share.id, now) == 0"
+    },
+    "shared folders: taking: no delete before the list is read": {
+      "file": "crates/itsanas-node/src/sharing/taking.rs",
+      "live": "        if !todo.unread {\n",
+      "dead": "        if !todo.unread || !todo.deletes.is_empty() {\n"
+    },
+    "shared folders: serving: a yes about a device is asked again": {
+      "file": "crates/itsanas-net/src/service/shared.rs",
+      "live": "self.owners?.confirmed_again(caller)?",
+      "dead": "self.owners?.confirmed_account(caller)?"
+    },
+    "shared folders: files: a version that nothing can follow": {
+      "file": "crates/itsanas-net/src/protocol/shared.rs",
+      "live": " && file.version.can_grow()",
+      "dead": ""
     }
   }
 }

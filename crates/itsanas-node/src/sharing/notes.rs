@@ -121,7 +121,8 @@ impl Notes {
         crate::files::replace_quick(&path, text)
     }
 
-    /// Note `offer`, or what it says now; false when there are too many.
+    /// Note `offer`; false when there are too many. One known already keeps
+    /// what a person was shown, less the right to edit if it goes.
     pub fn offered(&mut self, offer: Offer) -> bool {
         if let Some(known) = self
             .offers
@@ -129,7 +130,7 @@ impl Notes {
             .find(|known| known.share == offer.share)
         {
             if known.account == offer.account {
-                *known = offer;
+                known.may_edit &= offer.may_edit;
             }
             return true;
         }
@@ -173,44 +174,59 @@ fn parse_state(words: &[&str]) -> Option<(ShareId, State)> {
     Some((share.parse().ok()?, state))
 }
 
-/// Let the deletes of `share` that wait go through, for a day.
+/// Let the deletes of `share` that wait go through, for a day: the `count` a
+/// person was shown, and no more.
 ///
 /// # Errors
 ///
 /// When the home cannot be written.
-pub fn allow_deletes(home: &Path, share: ShareId, now: u64) -> crate::Result<()> {
-    let text = format!("{share} {}\n", now.saturating_add(DELETES_ALLOWED_FOR));
+pub fn allow_deletes(home: &Path, share: ShareId, count: u64, now: u64) -> crate::Result<()> {
     let mut all = allowed(home, now);
-    all.retain(|(known, _)| *known != share);
-    let kept: String = all.iter().map(|(id, at)| format!("{id} {at}\n")).collect();
-    crate::files::replace_quick(&home.join(DELETES), kept + &text)
+    all.retain(|(known, ..)| *known != share);
+    all.push((share, now.saturating_add(DELETES_ALLOWED_FOR), count));
+    keep_allowed(home, &all)
 }
 
-fn allowed(home: &Path, now: u64) -> Vec<(ShareId, u64)> {
+/// A share, until when, and how many.
+type Allowed = (ShareId, u64, u64);
+
+fn keep_allowed(home: &Path, all: &[Allowed]) -> crate::Result<()> {
+    let line = |(share, until, count): &Allowed| format!("{share} {until} {count}\n");
+    let text: String = all.iter().map(line).collect();
+    crate::files::replace_quick(&home.join(DELETES), text)
+}
+
+fn allowed(home: &Path, now: u64) -> Vec<Allowed> {
     let text = std::fs::read_to_string(home.join(DELETES)).unwrap_or_default();
     text.lines()
         .filter_map(|line| {
-            let (share, until) = line.split_once(' ')?;
-            Some((share.parse().ok()?, until.parse().ok()?))
+            let mut words = line.split(' ');
+            let (share, until) = (words.next()?, words.next()?);
+            let count = words.next()?.parse().ok()?;
+            Some((share.parse().ok()?, until.parse().ok()?, count))
         })
-        .filter(|(_, until): &(ShareId, u64)| *until > now)
+        .filter(|(_, until, _): &Allowed| *until > now)
         .collect()
 }
 
-/// Whether [`allow_deletes`] was said of `share`, lately.
+/// How many deletes [`allow_deletes`] let through in `share`, lately.
 #[must_use]
-pub fn deletes_allowed(home: &Path, share: ShareId, now: u64) -> bool {
-    allowed(home, now).iter().any(|(known, _)| *known == share)
+pub fn deletes_allowed(home: &Path, share: ShareId, now: u64) -> u64 {
+    let all = allowed(home, now);
+    all.iter()
+        .find(|(known, ..)| *known == share)
+        .map_or(0, |(_, _, count)| *count)
 }
 
-/// The yes was for these deletes, not for the next ones.
-pub(super) fn deletes_done(home: &Path, share: ShareId, now: u64) {
-    if deletes_allowed(home, share, now) {
-        let mut all = allowed(home, now);
-        all.retain(|(known, _)| *known != share);
-        let kept: String = all.iter().map(|(id, at)| format!("{id} {at}\n")).collect();
-        let _ = crate::files::replace_quick(&home.join(DELETES), kept);
-    }
+/// `done` of them went through: the yes was for these, not for the next ones.
+pub(super) fn deletes_done(home: &Path, share: ShareId, done: u64, now: u64) {
+    let mut all = allowed(home, now);
+    let Some(ours) = all.iter_mut().find(|(known, ..)| *known == share) else {
+        return;
+    };
+    ours.2 = ours.2.saturating_sub(done);
+    all.retain(|(_, _, count)| *count > 0);
+    let _ = keep_allowed(home, &all);
 }
 
 /// Keep which accounts something is shared with; whether they changed.
@@ -330,17 +346,19 @@ mod tests {
     fn red_team_a_yes_to_many_deletes_is_used_once_and_ages() {
         let home = tempfile::tempdir().expect("tempdir");
         let [one, two] = [1, 2].map(|id| ShareId::from_bytes([id; 16]));
-        allow_deletes(home.path(), one, 100).expect("allow");
-        allow_deletes(home.path(), two, 100).expect("allow");
-        assert!(deletes_allowed(home.path(), one, 200) && deletes_allowed(home.path(), two, 200));
-        deletes_done(home.path(), one, 200);
-        assert!(!deletes_allowed(home.path(), one, 200));
-        assert!(deletes_allowed(home.path(), two, 200));
-        assert!(!deletes_allowed(
-            home.path(),
-            two,
-            100 + DELETES_ALLOWED_FOR
-        ));
+        allow_deletes(home.path(), one, 30, 100).expect("allow");
+        allow_deletes(home.path(), two, 40, 100).expect("allow");
+        let left = |share, now| deletes_allowed(home.path(), share, now);
+        assert_eq!((left(one, 200), left(two, 200)), (30, 40));
+        deletes_done(home.path(), one, 12, 200);
+        assert_eq!(
+            left(one, 200),
+            18,
+            "cut in the middle, the rest is still theirs"
+        );
+        deletes_done(home.path(), one, u64::MAX, 200);
+        assert_eq!((left(one, 200), left(two, 200)), (0, 40));
+        assert_eq!(left(two, 100 + DELETES_ALLOWED_FOR), 0);
     }
 
     #[test]

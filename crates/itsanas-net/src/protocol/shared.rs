@@ -71,10 +71,9 @@ impl SharedRow {
     #[must_use]
     pub fn is_acceptable(&self) -> bool {
         self.path.len() <= MAX_SHARED_TEXT
-            && self
-                .now
-                .as_ref()
-                .is_none_or(|file| file.version.len() <= MAX_SHARED_DEVICES)
+            && self.now.as_ref().is_none_or(|file| {
+                file.version.len() <= MAX_SHARED_DEVICES && file.version.can_grow()
+            })
     }
 }
 

@@ -331,7 +331,7 @@ impl Store {
             base.merge(seen);
         }
         let (author, at) = match writer {
-            Some(writer) => (writer, base.get(&writer) + 1),
+            Some(writer) => (writer, base.get(&writer).saturating_add(1)),
             None => (self.device.device_id(), sequence),
         };
         let entry = FileEntry {

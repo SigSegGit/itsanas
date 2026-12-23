@@ -69,7 +69,7 @@ impl Store {
         let mut author = theirs.author;
         if !as_theirs {
             author = writer(self.owner(), &cut.content_hash);
-            version.observe(author, version.get(&author) + 1);
+            version.observe(author, version.get(&author).saturating_add(1));
         }
         let entry = FileEntry {
             size: cut.size,

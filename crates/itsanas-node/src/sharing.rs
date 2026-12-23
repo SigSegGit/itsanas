@@ -51,6 +51,8 @@ struct Live {
     /// What sessions the listener served took, to be said and sent on.
     said: Vec<String>,
     took: bool,
+    /// Accounts that go by a name the coordinator does not give them.
+    unnamed: BTreeMap<UserId, Instant>,
 }
 
 fn live<T>(home: &Path, change: impl FnOnce(&mut Live) -> T) -> T {

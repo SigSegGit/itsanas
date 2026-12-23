@@ -616,7 +616,7 @@
     'Share a folder': '共享文件夹给他人',
     'The folder, as your files show it': '文件夹，按您文件中显示的名称',
     'They may only read it': '对方只能读取',
-    'Everything in this folder goes to them, and what is moved into it later. What they received stays theirs, even once you stop.': '此文件夹中的所有内容，以及以后移入的内容，都会发送给对方。对方收到的内容归其所有，即使您停止共享。',
+    'Everything in this folder goes to them, and what is moved into it later. What they received stays theirs, even once you stop. To let them change a folder they only read, share it again: they are asked again first.': '此文件夹中的所有内容，以及以后移入的内容，都会发送给对方。对方收到的内容归其所有，即使您停止共享。若要让对方修改原本只读的文件夹，请重新共享：系统会先再次征求对方同意。',
     'Share this folder': '共享此文件夹',
     'Somebody shares with you and it does not show?': '有人与您共享但没有显示？',
     'Look for it': '查找',

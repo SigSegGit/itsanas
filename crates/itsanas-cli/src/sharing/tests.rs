@@ -241,6 +241,19 @@ fn a_share_is_made_changed_and_refused_by_what_a_person_types() {
         let taken = to_json(&bob).expect("json");
         assert_eq!(taken["shares"][0]["folder"], "Shared/alice/trip (2)");
         assert!(taken["offers"].as_array().is_some_and(Vec::is_empty));
+
+        // More than he accepted is another question, for the same place.
+        let widened = gives("photos/trip", "edit").expect("give");
+        assert_eq!(widened["shares"].as_array().map(Vec::len), Some(1));
+        let asked = offered(1);
+        assert!(asked["shares"].as_array().is_some_and(Vec::is_empty));
+        assert_eq!(asked["offers"][0]["id"], widened["shares"][0]["id"]);
+        assert_ne!(asked["offers"][0]["id"], id);
+        let id = asked["offers"][0]["id"].as_str().expect("id").to_owned();
+        answer(&bob, &id, true).expect("accept");
+        let taken = to_json(&bob).expect("json");
+        assert_eq!(taken["shares"][0]["folder"], "Shared/alice/trip (2)");
+        assert_eq!(taken["shares"][0]["may_edit"], true);
         stop(&bob, &id).expect("stop");
         assert!(offered(2)["offers"].as_array().is_some_and(Vec::is_empty));
         assert!(stop(&bob, &id).is_err());

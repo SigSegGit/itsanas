@@ -4,7 +4,7 @@ use itsanas_coord::claim::SignedClaim;
 use itsanas_crypto::{DeviceId, UserId};
 use itsanas_store::{Store, Vault};
 
-use super::{ClaimBook, KEEP_CLAIM_STEP, STANDING_FOR, Standing};
+use super::{ClaimBook, KEEP_CLAIM_STEP, SHARED_STANDING_FOR, STANDING_FOR, Standing};
 
 impl itsanas_net::Owners for ClaimBook {
     fn present(&self, caller: DeviceId, claim: &[u8], vault: &Vault) -> Result<(), String> {
@@ -56,6 +56,11 @@ impl itsanas_net::Owners for ClaimBook {
                 Standing::Live(at) if at.elapsed() < STANDING_FOR => Some(held.owner),
                 _ => None,
             })
+    }
+
+    fn confirmed_again(&self, caller: DeviceId) -> Option<UserId> {
+        self.ask_again(caller, SHARED_STANDING_FOR);
+        self.confirmed_account(caller)
     }
 
     /// The test `admits` puts a store to, before any question of room: a

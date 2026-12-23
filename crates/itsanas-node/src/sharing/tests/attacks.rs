@@ -96,6 +96,56 @@ fn red_team_a_device_unconfirmed_or_withdrawn_is_told_nothing() {
     assert_eq!(offers(), nothing, "withdrawn, and told all the same");
 }
 
+/// Bob withdraws his phone while Alice's machine holds a yes about it: it reads
+/// on for minutes at most, for as long as the coordinator can be asked. Out of
+/// reach, it is asked once in those minutes and the yes lasts its time.
+/// Sabotage: hold to the yes.
+#[test]
+fn red_team_a_yes_about_a_device_is_asked_again_before_it_reads_on() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let (alice, bob) = (machine(1, 11), machine(2, 21));
+    alice.write("photos/a.jpg", b"a");
+    let (given, _) = shared(&alice, &bob, true);
+    let caller = bob.node.store.device_id();
+    let claim = NodeClaim {
+        owner: bob.id(),
+        device: caller,
+        pledged_bytes: 0,
+        issued_unix: 5,
+        revoked: false,
+    };
+    let bytes = postcard::to_stdvec(&claim.sign(&keys(2))).expect("encode");
+    let after = |says: Verdict| {
+        let times = std::sync::Arc::new(AtomicUsize::new(0));
+        let counted = std::sync::Arc::clone(&times);
+        let book = ClaimBook::new().asking(
+            alice.id(),
+            Box::new(move |_| match counted.fetch_add(1, Ordering::SeqCst) {
+                0 => Verdict::Live,
+                _ => says,
+            }),
+        );
+        book.take(caller, &bytes, &alice.node.vault).expect("take");
+        let service = PeerService::new(&alice.node.store, &alice.node.vault, Pledge::gigabytes(1))
+            .with_owners(&book)
+            .with_shares(&alice.node);
+        let reads = || {
+            let answer = service
+                .handle(&super::moving::list(given.id), caller)
+                .expect("ok");
+            matches!(answer, Response::SharedList { .. })
+        };
+        assert!(reads() && times.load(Ordering::SeqCst) == 1, "a fresh yes");
+        let old = std::time::Instant::now()
+            .checked_sub(crate::owners::SHARED_STANDING_FOR)
+            .expect("a clock older than minutes");
+        book.note_at(caller, Verdict::Live, old);
+        (reads(), reads(), times.load(Ordering::SeqCst))
+    };
+    assert_eq!(after(Verdict::Withdrawn), (false, false, 2));
+    assert_eq!(after(Verdict::NoAnswer), (true, true, 2));
+}
+
 type Lie = Box<dyn FnMut(&mut Vec<u8>)>;
 
 /// THE ATTACK: other bytes than the content said, more of them, pieces that
