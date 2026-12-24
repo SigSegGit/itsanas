@@ -59,6 +59,7 @@ pub mod deletion;
 pub mod duplicates;
 pub mod error;
 pub mod freed;
+pub mod gallery;
 pub mod holders;
 pub mod index;
 pub mod local;
@@ -68,7 +69,9 @@ pub mod pack;
 pub mod path;
 pub mod reliability;
 pub mod rooms;
+pub mod search;
 pub mod sending;
+pub mod sharing;
 pub mod store;
 pub mod summary;
 pub mod traces;
@@ -77,6 +80,8 @@ pub mod vault;
 pub mod version;
 pub mod whole;
 
+#[cfg(any(test, feature = "testing"))]
+pub use database::reads;
 #[cfg(test)]
 mod disk_bytes;
 
@@ -118,8 +123,8 @@ pub use blob::BlobStore;
 pub use bursts::{Burst, bursts};
 pub use catalogue::{
     Known, Presence, Renamed, Version, absent_count, bring_back_version, catalogue, chunks_for,
-    chunks_for_all, keep_from_here, remove_known, remove_known_many, rename_known, rename_over,
-    versions,
+    chunks_for_all, follow_edits, keep_from_here, remove_known, remove_known_many, rename_known,
+    rename_over, versions,
 };
 pub use chunker::split_stream;
 pub use chunker::{Chunk, ChunkerConfig, Chunks};
@@ -134,8 +139,8 @@ pub use oplog::{
 pub use origins::{Origin, OriginTotal, not_taken};
 pub use reliability::{FAILURES_BEFORE_PAUSE, PROBATION_CEILING, Reliability};
 pub use store::{
-    FolderCopy, GcReport, IntegrityReport, MAX_FILE_SIZE, Release, ReleaseReport, SEGMENT_FILL,
-    Store, StoreStats, Unapplied, WriteBudget,
+    FolderCopy, GcReport, IntegrityReport, Layout, MAX_FILE_SIZE, Place, Release, ReleaseReport,
+    SEGMENT_FILL, Store, StoreStats, Unapplied, WriteBudget,
 };
 pub use vault::{DiskCheck, MAX_CHECK_BATCH, Vault, VaultStats};
 pub use version::{CausalOrder, VersionVector};

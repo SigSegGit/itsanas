@@ -16,8 +16,8 @@
   "defences": {
     "the drain of the vault follows the limit": {
       "file": "crates/itsanas-node/src/keeping.rs",
-      "live": "if keeping.is_everything() {\n        return Ok(session::drain_vault(store, vault)?);",
-      "dead": "if true {\n        return Ok(session::drain_vault(store, vault)?);"
+      "live": "    let left = if keeping.is_everything() {",
+      "dead": "    let left = if true {"
     },
     "a round takes in no empty file the limit leaves out": {
       "file": "crates/itsanas-net/src/session/fetching.rs",

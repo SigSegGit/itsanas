@@ -219,7 +219,7 @@ pub(super) fn run_json(run: &Run) -> String {
             object(&[
                 ("step", quote(step_id(*step))),
                 ("title", quote(step.title())),
-                ("error", quote(error)),
+                ("error", quote(&crate::failure::plainly(error))),
                 ("remedy", quote(remedy)),
                 // The account is at its device limit: the page opens the
                 // devices to withdraw one ([`crate::coordinator::cap_named`]).
@@ -343,8 +343,8 @@ pub(super) fn settings_json(home: &Path) -> String {
         ("updates", quote(chosen.updates.name())),
         ("locate", quote(chosen.locate.name())),
         (
-            "update_notice",
-            optional(crate::update::notice(home).as_deref()),
+            "update",
+            crate::update::gesture::to_json(home, itsanas_discover::now_unix()).to_string(),
         ),
         (
             "vault",

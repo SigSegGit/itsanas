@@ -33,14 +33,19 @@ mod budget;
 mod housekeeping;
 mod ledger;
 mod log;
+mod part;
 mod peers;
 mod placement;
 mod read;
+mod reading;
 mod set_aside;
+mod sharing;
 mod write;
 
 pub use log::SEGMENT_FILL;
+pub use part::Layout;
 pub use peers::Unapplied;
+pub use set_aside::Place;
 pub use write::MAX_FILE_SIZE;
 
 /// Seal purpose for file chunks.
@@ -77,6 +82,8 @@ pub struct Store {
     releases: AtomicU64,
     /// The last walk of the account's logs ([`catalogue`](mod@crate::catalogue)).
     walked: crate::catalogue::Kept,
+    /// The last history of the shared folders ([`crate::sharing`]).
+    shared: crate::catalogue::past::Kept,
 }
 
 /// How much an account may hold, as far as a write on this device can tell.
@@ -303,6 +310,7 @@ impl Store {
             budget: Mutex::new(None),
             releases: AtomicU64::new(0),
             walked: crate::catalogue::Kept::default(),
+            shared: crate::catalogue::past::Kept::default(),
         })
     }
 
@@ -348,7 +356,7 @@ impl Store {
     pub fn stats(&self) -> Result<StoreStats> {
         Ok(StoreStats {
             files: self.index.file_count()?,
-            live_chunks: self.index.referenced_chunks()?.len(),
+            live_chunks: self.index.referenced_count()?,
             pending_collection: self.index.unreferenced_chunks()?.len(),
             holder_records: self.index.holder_records()?,
             bytes_on_disk: self.blobs.total_bytes()?,

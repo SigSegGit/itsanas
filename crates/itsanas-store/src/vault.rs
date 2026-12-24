@@ -56,6 +56,7 @@ mod rebuild;
 mod segments;
 use disk_check::CursorMemo;
 pub use disk_check::{CHECK_CURSOR_STEP, DiskCheck, MAX_CHECK_BATCH};
+pub(crate) use segments::page as segments_page;
 
 /// `owner ‖ device ‖ position` → postcard-encoded [`SegmentEnvelope`].
 ///
@@ -275,6 +276,10 @@ pub struct Vault {
     /// paid one (14 ms a put on the laptop against 3 in blob files). At most
     /// [`OWNERS_KEPT_OPEN`].
     stores: std::sync::Mutex<std::collections::BTreeMap<UserId, BlobStore>>,
+    /// Bumped after every committed write to [`CHUNKS`] or [`EVICTABLE`].
+    chunks_changed: std::sync::atomic::AtomicU64,
+    /// Each owner's last summary ([`Self::chunk_summary_at`]).
+    summaries: std::sync::Mutex<std::collections::BTreeMap<UserId, chunks::KeptSummary>>,
 }
 
 /// How many owners' chunk stores a vault keeps open: a host holds a few
@@ -428,6 +433,8 @@ impl Vault {
             suspect: std::sync::atomic::AtomicBool::new(true),
             check_cursor: std::sync::Mutex::new(None),
             stores: std::sync::Mutex::new(std::collections::BTreeMap::new()),
+            chunks_changed: std::sync::atomic::AtomicU64::new(0),
+            summaries: std::sync::Mutex::new(std::collections::BTreeMap::new()),
         };
         vault.reconcile_chunks_if_needed()?;
         vault.backfill_segment_bytes()?;

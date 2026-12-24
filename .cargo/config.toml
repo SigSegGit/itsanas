@@ -1,0 +1,6 @@
+# What cargo runs on a developer's Windows listens to this machine alone: the
+# firewall asks a person about each new program that listens to the network, and
+# every build of a test is one (`LOOPBACK_ONLY`, crates/itsanas-tls/src/reach.rs).
+# A value already in the environment wins; CI sets 0 and listens everywhere.
+[env]
+ITSANAS_LOOPBACK_ONLY = "1"

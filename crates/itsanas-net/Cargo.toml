@@ -26,5 +26,7 @@ thiserror = "2.0.20"
 workspace = true
 
 [dev-dependencies]
+# What a session reads of the index, counted.
+itsanas-store = { version = "0.1.0", path = "../itsanas-store", features = ["testing"] }
 itsanas-testkit = { version = "0.1.0", path = "../itsanas-testkit" }
 tempfile = "3.23.0"

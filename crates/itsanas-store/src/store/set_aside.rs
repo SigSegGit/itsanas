@@ -11,13 +11,32 @@
 //! writes at the path comes after them too, and its log first names their
 //! copies, which are files like any other from then on.
 
+use std::collections::BTreeSet;
+
+use itsanas_crypto::ChunkId;
+
 use super::Store;
 use crate::{
+    conflict::{self, Standing},
     error::Result,
     index::{SetAside, now_unix},
     oplog::{FileEntry, Operation},
     version::{CausalOrder, VersionVector},
 };
+
+/// What a version that arrives at a path, made apart from the one there, needs
+/// of its content.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Place {
+    /// Nothing: another has seen it, or its copy was edited or deleted since.
+    Over,
+    /// Nothing: what another version made here holds the same.
+    Alike,
+    /// Its content, for the path itself.
+    Path,
+    /// Its content, for the copy of this name.
+    Copy(String),
+}
 
 impl Store {
     /// Note that `entry` lost `path` to another version made apart from it.
@@ -27,12 +46,27 @@ impl Store {
     /// When the index cannot be read or written.
     pub fn note_set_aside(&self, path: &str, entry: &FileEntry) -> Result<()> {
         let _guard = self.writing()?;
-        let mut rows = self.index.set_aside(path)?;
-        if rows.iter().any(|row| row.entry.version == entry.version) {
+        let rows = self.index.set_aside(path)?.into_iter();
+        let known = joined(rows.map(|row| row.entry).collect(), entry);
+        self.keep_rows(path, &known)
+    }
+
+    /// The files renamed here from the log alone ([`crate::follow_edits`]).
+    pub(crate) fn renamed(&self) -> Result<Vec<(String, crate::index::Renamed)>> {
+        self.index.renamed()
+    }
+
+    /// `known`, listed at `old` and not here, is about to be named `new`.
+    pub(crate) fn note_renamed(&self, new: &str, old: &str, known: &FileEntry) -> Result<()> {
+        self.index
+            .note_renamed(new, &(old.to_owned(), known.clone()))
+    }
+
+    pub(crate) fn forget_renamed(&self, new: &[String]) -> Result<()> {
+        if new.is_empty() {
             return Ok(());
         }
-        rows.push(SetAside::of(path, entry));
-        self.index.keep_set_aside(path, &rows)
+        self.index.forget_renamed(new)
     }
 
     /// The version what is written next at `path` comes after: the one here
@@ -45,18 +79,29 @@ impl Store {
     pub(super) fn base_of_next(&self, path: &str) -> Result<VersionVector> {
         let mut seen = self.version_at(path)?;
         let rows = self.index.set_aside(path)?;
-        for SetAside { copy, entry } in &rows {
-            if seen.dominates(&entry.version) {
+        if rows.is_empty() {
+            return Ok(seen);
+        }
+        let before: Vec<_> = rows.into_iter().map(|row| row.entry).collect();
+        let mut latest = unseen(&before);
+        latest.retain(|one| !seen.dominates(&one.version));
+        self.drop_settled(path, &mut latest, &before)?;
+        let here = self.index.get_file(path)?;
+        for entry in conflict::standing(&latest).map_or_else(Vec::new, Standing::into_files) {
+            if here
+                .as_ref()
+                .is_some_and(|had| conflict::alike(had, &entry))
+            {
                 continue;
             }
-            seen.merge(&entry.version);
-            if self.version_at(copy)?.compare(&entry.version) != CausalOrder::After {
-                let operation = Operation::Upsert {
-                    path: copy.clone(),
-                    entry: entry.clone(),
-                };
-                self.announce(self.index.next_sequence()?, now_unix(), operation)?;
-            }
+            let operation = Operation::Upsert {
+                path: sibling(path, &entry),
+                entry,
+            };
+            self.announce(self.index.next_sequence()?, now_unix(), operation)?;
+        }
+        for one in &before {
+            seen.merge(&one.version);
         }
         Ok(seen)
     }
@@ -94,60 +139,290 @@ impl Store {
         }
         let _guard = self.writing()?;
         let here = self.index.get_file(path)?;
-        let is_over = |row: &SetAside| {
-            version.compare(&row.entry.version) == CausalOrder::After
-                || here
-                    .as_ref()
-                    .is_some_and(|here| here.version == row.entry.version)
-        };
-        let before = self.index.set_aside(path)?;
-        let (over, mut open): (Vec<_>, Vec<_>) = before.iter().cloned().partition(is_over);
-        let untouched = |row: &SetAside| -> Result<bool> {
-            let copy = self.index.get_file(&row.copy)?;
-            Ok(!named(&row.copy) && copy.is_some_and(|copy| copy.version == row.entry.version))
-        };
-        for row in &over {
-            if untouched(row)? {
-                self.index.release_file(&row.copy)?;
+        let before = self.known_at(path, here.as_ref())?;
+        let mut latest = unseen(&before);
+        latest.retain(|one| version.compare(&one.version) != CausalOrder::After);
+        self.drop_settled(path, &mut latest, &before)?;
+        let mut kept = BTreeSet::new();
+        if here.is_some() || deleted {
+            if let Some(standing) = conflict::standing(&latest) {
+                kept.extend(standing.copies.iter().map(|copy| sibling(path, copy)));
+                self.put_standing(path, &latest, &standing, &|_| false)?;
+            } else {
+                self.index.keep_set_aside(path, &[])?;
+            }
+        } else {
+            kept.extend(latest.iter().map(|one| sibling(path, one)));
+            self.keep_rows(path, &latest)?;
+        }
+        for one in &before {
+            let copy = sibling(path, one);
+            if !kept.contains(&copy)
+                && !named(&copy)
+                && self
+                    .index
+                    .get_file(&copy)?
+                    .is_some_and(|held| conflict::is_made_of(&held.version, one, &before))
+            {
+                self.index.release_file(&copy)?;
             }
         }
-        if let Some(at) = first_in_line(&open)
-            && (here.is_some() || deleted)
-            && here.as_ref().is_none_or(|here| wins(&open[at].entry, here))
-            && untouched(&open[at])?
+        Ok(())
+    }
+
+    /// The file at `copy` was edited or deleted, at `version`: when it is the
+    /// copy of a version that still has its first name here, or may have it
+    /// back, that version is over there. It got the name once the one that had
+    /// won it was deleted, before this was heard; nothing else would ever take
+    /// it away. `version` is told and not looked up: a machine with a limit
+    /// leaves the copy out, and has nothing of it.
+    ///
+    /// # Errors
+    ///
+    /// When the index cannot be read or written.
+    pub fn end_first_name(&self, copy: &str, version: &VersionVector) -> Result<()> {
+        for path in conflict::originals(copy) {
+            let _guard = self.writing()?;
+            let here = self.index.get_file(&path)?;
+            let known = self.known_at(&path, here.as_ref())?;
+            let mut latest = unseen(&known);
+            let before = latest.len();
+            let settled =
+                |one: &FileEntry| sibling(&path, one) == copy && is_past(version, one, &known);
+            let over: Vec<_> = latest.iter().filter(|one| settled(one)).cloned().collect();
+            latest.retain(|one| !over.iter().any(|gone| conflict::alike(gone, one)));
+            if latest.len() == before {
+                continue;
+            }
+            let Some(here) = here else {
+                self.keep_rows(&path, &latest)?;
+                continue;
+            };
+            if let Some(standing) = conflict::standing(&latest) {
+                self.put_standing(&path, &latest, &standing, &|_| false)?;
+            } else {
+                self.keep_rows(&path, &[])?;
+            }
+            // Gone too when what takes the name is not on this disk yet.
+            let stays = latest.iter().any(|one| conflict::alike(one, &here));
+            if !stays && self.index.get_file(&path)?.as_ref() == Some(&here) {
+                self.index.release_file(&path)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Where `remote` goes, which was made apart from the version at `path`.
+    ///
+    /// # Errors
+    ///
+    /// When the index cannot be read.
+    pub fn place_of(&self, path: &str, remote: &FileEntry) -> Result<Place> {
+        let here = self.index.get_file(path)?;
+        let before = self.known_at(path, here.as_ref())?;
+        let mut latest = unseen(&joined(before.clone(), remote));
+        self.drop_settled(path, &mut latest, &before)?;
+        if !latest.iter().any(|one| one.version == remote.version) {
+            return Ok(Place::Over);
+        }
+        let Some(standing) = conflict::standing(&latest) else {
+            return Ok(Place::Over);
+        };
+        let is_remote = |file: &FileEntry| file.authorship() == remote.authorship();
+        let place = if is_remote(&standing.at_path) {
+            Place::Path
+        } else if standing.copies.iter().any(is_remote) {
+            let copy = sibling(path, remote);
+            if self.version_at(&copy)?.dominates(&remote.version) {
+                return Ok(Place::Alike);
+            }
+            Place::Copy(copy)
+        } else {
+            return Ok(Place::Alike);
+        };
+        let held = self.chunks_alike(path, here.as_ref(), &before, remote)?;
+        Ok(if held.is_some() && place == Place::Path {
+            Place::Alike
+        } else {
+            place
+        })
+    }
+
+    /// Take `remote` in at `path`, beside the version that was there at `seen`
+    /// and those set aside: each where [`conflict::standing`] puts it, but for
+    /// the copies `leaves_out` names. Answers whether a file changed, or `None`
+    /// when what is at the path is no longer `seen`.
+    ///
+    /// # Errors
+    ///
+    /// When the index cannot be read or written.
+    pub fn take_beside(
+        &self,
+        path: &str,
+        seen: &VersionVector,
+        remote: &FileEntry,
+        leaves_out: &dyn Fn(&str) -> bool,
+    ) -> Result<Option<bool>> {
+        crate::path::validate(path)?;
+        let _guard = self.writing()?;
+        if self.version_at(path)? != *seen {
+            return Ok(None);
+        }
+        let here = self.index.get_file(path)?;
+        let before = self.known_at(path, here.as_ref())?;
+        let mut remote = remote.clone();
+        if let Some(chunks) = self.chunks_alike(path, here.as_ref(), &before, &remote)? {
+            remote.chunks = chunks;
+        }
+        let known = joined(before, &remote);
+        let mut latest = unseen(&known);
+        self.drop_settled(path, &mut latest, &known)?;
+        let Some(standing) = conflict::standing(&latest) else {
+            return Ok(Some(false));
+        };
+        self.put_standing(path, &known, &standing, leaves_out)
+            .map(Some)
+    }
+
+    /// The versions of `path` this device knows: those set aside, whether one
+    /// that came since has seen them or not, and the one `here` unless it is
+    /// made of some of them.
+    fn known_at(&self, path: &str, here: Option<&FileEntry>) -> Result<Vec<FileEntry>> {
+        let rows = self.index.set_aside(path)?.into_iter();
+        let mut known: Vec<_> = rows.map(|row| row.entry).collect();
+        if let Some(here) = here
+            && !conflict::is_made_of(&here.version, here, &known)
         {
-            let next = open.swap_remove(at);
-            if let Some(here) = here {
-                let row = SetAside::of(path, &here);
-                // Before the name changes hands: stopped in between, both are
-                // here, and the next replay finds the conflict again.
-                self.index.put_file(&row.copy, &here)?;
-                open.push(row);
-            }
-            self.index.put_file(path, &next.entry)?;
-            self.index.release_file(&next.copy)?;
+            known.push(here.clone());
         }
-        if open == before {
+        Ok(known)
+    }
+
+    /// Leave out of `latest` each version whose copy was edited or deleted
+    /// since, and those of the same content with it: whoever did it had that
+    /// content before them, and settled it. A copy as it was made of `before`
+    /// was not.
+    fn drop_settled(
+        &self,
+        path: &str,
+        latest: &mut Vec<FileEntry>,
+        before: &[FileEntry],
+    ) -> Result<()> {
+        let mut over = Vec::new();
+        for one in &*latest {
+            let copy = self.version_at(&sibling(path, one))?;
+            if is_past(&copy, one, before) {
+                over.push(one.clone());
+            }
+        }
+        latest.retain(|one| !over.iter().any(|gone| conflict::alike(gone, one)));
+        Ok(())
+    }
+
+    /// The chunks of a file here of the same content as `remote`, all of them
+    /// on this disk: cut otherwise, a content is still the same.
+    fn chunks_alike(
+        &self,
+        path: &str,
+        here: Option<&FileEntry>,
+        latest: &[FileEntry],
+        remote: &FileEntry,
+    ) -> Result<Option<Vec<ChunkId>>> {
+        let mut held: Vec<FileEntry> = here.cloned().into_iter().collect();
+        for one in latest {
+            held.extend(self.index.get_file(&sibling(path, one))?);
+        }
+        Ok(held
+            .into_iter()
+            .find(|file| conflict::alike(file, remote) && self.has_all_of(file))
+            .map(|file| file.chunks))
+    }
+
+    fn has_all_of(&self, file: &FileEntry) -> bool {
+        file.chunks.iter().all(|chunk| self.has_chunk(chunk))
+    }
+
+    /// Note `known` for `path`.
+    fn keep_rows(&self, path: &str, known: &[FileEntry]) -> Result<()> {
+        let rows: Vec<_> = known.iter().map(|one| SetAside::of(path, one)).collect();
+        if self.index.set_aside(path)? == rows {
             return Ok(());
         }
-        self.index.keep_set_aside(path, &open)
+        self.index.keep_set_aside(path, &rows)
+    }
+
+    /// Put each file of `standing`, worked out of `known`, where it goes, when
+    /// its content is here. Answers whether a file appeared or changed.
+    ///
+    /// The versions are noted first, then the copies made, then the name
+    /// changes hands: stopped in between, each is still somewhere, and the next
+    /// replay finds the rest to do.
+    fn put_standing(
+        &self,
+        path: &str,
+        known: &[FileEntry],
+        standing: &Standing,
+        leaves_out: &dyn Fn(&str) -> bool,
+    ) -> Result<bool> {
+        let comes = self.has_all_of(&standing.at_path);
+        let alone = |one: &FileEntry| comes && one.version == standing.at_path.version;
+        let rows: Vec<_> = known.iter().filter(|one| !alone(one)).cloned().collect();
+        self.keep_rows(path, &rows)?;
+        let mut changed = false;
+        for file in &standing.copies {
+            let copy = sibling(path, file);
+            if self.version_at(&copy)? != file.version && !leaves_out(&copy) {
+                changed |= self.put_held(&copy, file)?;
+            }
+        }
+        if self.index.get_file(path)?.as_ref() != Some(&standing.at_path) {
+            changed |= self.put_held(path, &standing.at_path)?;
+        }
+        Ok(changed)
+    }
+
+    /// Put `file` at `path` when its content is here; whether what one reads
+    /// there changed.
+    fn put_held(&self, path: &str, file: &FileEntry) -> Result<bool> {
+        if !self.has_all_of(file) {
+            return Ok(false);
+        }
+        let had = self.index.get_file(path)?;
+        self.index.put_file(path, file)?;
+        Ok(had.is_none_or(|had| !conflict::alike(&had, file)))
     }
 }
 
-/// Whether `one` keeps the name over `other`, made apart from it.
-fn wins(one: &FileEntry, other: &FileEntry) -> bool {
-    crate::conflict::wins_original_path(one.authorship(), other.authorship())
+/// Whether the copy of `one`, at `copy`, was edited or deleted since it was
+/// made of `known`.
+fn is_past(copy: &VersionVector, one: &FileEntry, known: &[FileEntry]) -> bool {
+    copy.compare(&one.version) == CausalOrder::After && !conflict::is_made_of(copy, one, known)
 }
 
-/// Which of `rows` keeps the name when nothing else does.
-fn first_in_line(rows: &[SetAside]) -> Option<usize> {
-    (0..rows.len()).reduce(|best, at| {
-        if wins(&rows[at].entry, &rows[best].entry) {
-            at
-        } else {
-            best
-        }
-    })
+/// The name of the copy of `file`, should `path` go to another.
+fn sibling(path: &str, file: &FileEntry) -> String {
+    let (author, sequence) = file.authorship();
+    conflict::sibling_path(path, author, sequence)
+}
+
+/// `known` and `remote`, unless one of them has seen it.
+fn joined(mut known: Vec<FileEntry>, remote: &FileEntry) -> Vec<FileEntry> {
+    if !known
+        .iter()
+        .any(|one| one.version.dominates(&remote.version))
+    {
+        known.push(remote.clone());
+    }
+    known
+}
+
+/// Those of `known` no other of them has seen.
+fn unseen(known: &[FileEntry]) -> Vec<FileEntry> {
+    let seen = |one: &&FileEntry| {
+        let after = |other: &FileEntry| other.version.compare(&one.version) == CausalOrder::After;
+        !known.iter().any(after)
+    };
+    known.iter().filter(seen).cloned().collect()
 }
 
 #[cfg(test)]

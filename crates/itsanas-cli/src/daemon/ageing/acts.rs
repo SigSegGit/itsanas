@@ -180,9 +180,9 @@ fn rename(machine: &Machine, model: &mut Model, dice: &mut Dice, seen: &mut Seen
         return;
     };
     let held = machine.node().store.stat(&path).expect("stat").is_some();
-    // An old version only listed here may be on no machine any more: once
-    // collected where it was edited, its new name has no content to bring.
-    if !held && model.live.get(&path) != Some(&content) {
+    // Deleted for good elsewhere, a file only listed here may be on no machine
+    // any more; and of two edits apart, one goes with the name.
+    if !held && (!model.live.contains_key(&path) || model.apart.contains_key(&path)) {
         return;
     }
     let to = model.new_name();
@@ -198,7 +198,11 @@ fn rename(machine: &Machine, model: &mut Model, dice: &mut Dice, seen: &mut Seen
         crate::phone::rename(machine.node(), &path, &to)
             .unwrap_or_else(|failure| panic!("rename: {}", failure.message()));
     }
-    model.renamed(&path, &to, content);
+    if held {
+        model.renamed(&path, &to, content);
+    } else {
+        model.renamed_unheld(&path, &to, content);
+    }
 }
 
 fn copy(machine: &Machine, model: &mut Model, dice: &mut Dice, seen: &mut Seen) {
@@ -259,8 +263,13 @@ fn delete(machine: &Machine, model: &mut Model, dice: &mut Dice, seen: &mut Seen
     }
 }
 
+/// Out of the trash, by a person who heard of its last delete: a file somebody
+/// deleted again meanwhile stays there, and one machine shows it so already.
 fn restore(machine: &Machine, model: &mut Model, dice: &mut Dice, seen: &Seen) {
-    let there = in_both_trashes(model, seen);
+    let mut there = in_both_trashes(model, seen);
+    let node = machine.node();
+    let shared = itsanas_store::deletion::shared(&node.store, &node.vault).expect("trash");
+    there.retain(|path| shared[path].due >= model.last_trashed[path] + 30 * DAY);
     if let Some(path) = dice.pick(&there) {
         say(machine, model, "restores", path);
         crate::phone::trash_restore_in(machine.node(), path)

@@ -450,7 +450,16 @@ fn red_team_a_batch_stops_in_the_middle_and_the_next_session_goes_on_from_there(
             client.send_for(time);
             session::push(&author.store, &mut client).unwrap()
         };
-        let cut = push(std::time::Duration::from_millis(50));
+        // Longer until something is sent: on a busy machine the first times
+        // ended before a chunk had left, and then there is nothing not to ask.
+        let mut time = std::time::Duration::from_millis(50);
+        let cut = loop {
+            let cut = push(time);
+            if cut.chunks_accepted > 0 {
+                break cut;
+            }
+            time = time * 3 / 2;
+        };
         assert!(cut.more && cut.chunks_accepted < all, "it ended its batch");
         // A walk tells what it heard by the second.
         std::thread::sleep(std::time::Duration::from_millis(1100));

@@ -33,6 +33,7 @@ pub mod owners;
 pub mod places;
 pub mod pledges;
 pub mod rooms;
+pub mod sharing;
 
 pub use config::Config;
 pub use error::{NodeError, Result};

@@ -11,8 +11,8 @@ contract.
 <!-- ITSANAS-STATE
 NEXT: 8.32
 TITLE: The gate before opening: aged accounts on the fleet, the ageing test, the second audit (§8 32)
-WRITTEN-AT: 2026-12-22
-BASE: acf38758
+WRITTEN-AT: 2026-12-23
+BASE: 157b7577
 -->
 
 Read this section, then §8. Nothing else is needed to continue. The block
@@ -20,7 +20,7 @@ above names the next step and `scripts/check-handover.py` keeps it honest;
 whether CI is green and whether a PR is open are facts for `git` and `gh`,
 never for this file.
 
-**State now (2026-12-22).** Older entries are in [HANDOVER-ARCHIVE.md](HANDOVER-ARCHIVE.md):
+**State now (2026-12-23).** Older entries are in [HANDOVER-ARCHIVE.md](HANDOVER-ARCHIVE.md):
 history, not instructions.
 
 - **2026-12-22, 0.1.31 (#526):** a whole-repository audit (53 findings, each confirmed by a skeptic)
@@ -29,6 +29,12 @@ history, not instructions.
 - **2026-12-22, next:** the ageing test (`daemon/ageing`) and what it and the old-release accounts
   found: eleven sync defects, a restored machine that got names without contents from a sibling that
   had only dialled the author, SIGTERM that cut the daemon, a burst of load that refused hosting an hour.
+- **2026-12-23:** a poor network (`daemon/retrying.rs`, `itsanas_testkit::badlink`; to try on a real one); a folder shared by two accounts ([SHARED-FOLDERS.md](SHARED-FOLDERS.md), protocol 16; to try with a partner).
+- **2026-12-23, 0.1.32:** updates in one press (`update/gesture.rs`; `news.txt`, whose `[version]` must be
+  the one released), a poor network (`daemon/retrying.rs`, `itsanas_testkit::badlink`), whole restore,
+  photos and search, a folder shared by two accounts (SHARED-FOLDERS.md, peer protocol 16), and less
+  work at rest: index kept between machines met, folder looked at three times cheaper on Windows.
+  To measure on the fleet against 0.1.31, and to try on a real poor network.
 - **Nobody new is looked for yet** (Nicolas, 2026-12-22): "The gate before opening" in §8 32.
 - **Last passes:** whole-repository audit and Rodin on the roadmap, 2026-12-22 (#526); before them the
   red team and the consultation of 2026-11-27. Next: the second full audit (§8 32 (a)), Rodin after ten
@@ -475,11 +481,8 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
       `FIRST-STEPS.md` re-pinned, a changelog saying plainly what is testable and what is not. Do
       not tag from an agent session without saying so: a tag is the one thing here that other
       people's machines will pin to.
-   n. ✅ Refuse a file that will not fit, before copying it (2026-09-28). Remaining, 🟨: native
-      quotas per platform, research and presentation only.
-   o. ✅ Reach the network from outside the LAN, with machines that move (phases 1 and 2,
-      2026-09-29). **Left:** that the `Dialling` adapter hands the relay and `ask_presences` on is
-      still read, not run; phase 3 only if the fleet shows 1 and 2 fall short.
+   n. ✅ Refuse a file that will not fit (archived 2026-12-23). Left: native quotas per platform, research only.
+   o. ✅ Reach the network from outside the LAN (archived 2026-12-23). Phase 3 only if the fleet shows 1 and 2 fall short.
    p. 🟨 **Named instances only, each showing its account and storage.** Built 2026-09-30
       (#189-#192). **Left:** the service advice `migrate` prints is unexercised on systemd and the
       Task Scheduler (`ROADMAP.md`, "Named instances (0p)"), a job for 0i's human runs.
@@ -490,7 +493,6 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
    w. 🟨 **A setup wizard and a tray, friendly enough for testers who are not us** (asked
       2026-10-06). Decided: the wizard is a local web page served by the `itsanas` binary itself.
       What each part still lacks:
-      1. ✅ The control channel (`itsanas pause|resume|sync-now|interval`, `control.rs`).
       2. 🟨 The setup engine (`crates/itsanas-cli/src/setup/`). Not verified: the macOS/Linux
          windows and services never ran; verify against a real coordinator; the terminal fallback
          never driven by hand.
@@ -511,10 +513,7 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
       7. 🟨 Clean removal: the drain (`leave --drain-for`) and the trays' "Remove this
          machine..." built 2026-10-12; never run from a real tray, and the window does not offer
          `clean -PurgeAccount` afterwards.
-      8. ✅ Account deletion (`itsanas delete-account --confirm NAME`, 2026-10-12).
-   t. **A release that updates itself, signed with Nicolas's key.** Split on 2026-10-06 into 0w (3)
-      (parts 1-3, the release) and 0w (6) (part 4, the self-update); its text stays their
-      specification, in HANDOVER-ARCHIVE.md. The signing key is Nicolas's, on his PC (§10 12).
+   t. **A release that updates itself**: 0w (3) and 0w (6); archived 2026-12-23.
    u. 🟨 **Reachable without port forwards: UPnP/NAT-PMP/PCP and IPv6.** Built 2026-10-13 to
       2026-10-30: the global IPv6 announced over a private IPv4 (`coordinator::prefer_global_ipv6`),
       NAT-PMP (`natpmp.rs`) after UPnP, several addresses per device
@@ -533,27 +532,19 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
       **Not tested:** `peer add`'s refusal, and a `get` over real sockets through a relay. Open: a
       vanished parker is seen at the next keepalive (20 s). Coordinator relay: not built, only if
       measured.
-   s. ✅ The vault on another disk (a NAS), the default unchanged (2026-10-13). Not done: moving the
-      VM's vault (Nicolas, later); the index on local disk with blobs on the share; `clean`
-      removing an external vault.
+   s. ✅ The vault on another disk (archived 2026-12-23). Left: moving the VM's vault (Nicolas); `clean` removing an external vault.
    f. 🟨 **A tray icon for the Windows daemon.** Built 2026-09-30 (`status --brief`,
       `scripts/itsanas-tray.ps1`, started at logon per node); Pause / resume, Sync now and Sync
       every since 2026-10-06 (0w (1)); disconnect and decommission built as 0w (5) and (7).
       **Left:** Nicolas sees the icon once and says what it gets wrong; "Remove this machine..."
       never seen on a real desktop.
 
-1. ✅ **Enforce the space split** — archived 2026-12-06.
-2. ✅ **Finish the red team, one surface per session** — archived 2026-12-06.
-3. ✅ **The open findings** listed in ROADMAP.md, (a) to (f) — archived 2026-12-08.
-
-4. ✅ **Verification at a terabyte** (2026-10-04; archived 2026-12-06).
+1.–4. ✅ The space split, the red team by surface, the open findings, a terabyte; archived.
 
 5. **A real phone**, and a release signing key for the APK that Nicolas holds
    (v0.1.0 ships with the development key).
 
 6. **CI that costs what the change costs.** Asked for by Nicolas on 2026-10-06.
-   a. ✅ Selective CI, by crate (2026-10-06, #228).
-   b. ✅ Red-team tests by attack surface (2026-10-19, `scripts/redteam_surfaces.py`).
    c. **Not decided -- needs Nicolas.** The push to `main` re-runs the full
       suite on a tree a PR run usually already tested, which roughly doubles
       the cost of a merge. Skipping it when the merged tree equals the tested
@@ -626,7 +617,7 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
     removed in one click, into the account's trash (part B), and a photo sent no longer kept sealed on
     the phone once two machines proved they hold it (part A, first half). 2026-12-17:
     sixteen chunks on the way at once, whole files and the last photos first (part D), the phone's folders
-    offered with their size (part C). 2026-12-18: bursts listed with their gain, removed one at a time (part B), and a computer placing by measure sending whole files first (part D). **Left:** the measure on a real phone (part 0), near-duplicates, the rest of A
+    offered with their size (part C). 2026-12-18: bursts listed with their gain, removed one at a time (part B), and a computer placing by measure sending whole files first (part D). 2026-12-23: the Photos screen (Android) and one search by name (`itsanas_store::search`: `ls --find`, Settings, Android). **Left:** both on the iPhone, a try with a real library of thousands, the measure on a real phone (part 0), near-duplicates, the rest of A
     (nothing sealed ahead of the upload), of C (first run) and of D (regulation on mobile data), and F.
 24. 🟨 **Field fixes of 2026-12-06: open checks.** Real Windows: stop file plus the 5-minute
     repetition, and a disabled task kept disabled by `update`. Android: the node lock is held only to
@@ -766,7 +757,7 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
     the bench's phase T. **Left:** the iPhone's trash screen changes (identity, Empty) have only
     been compiled by CI.
 
-12. ✅ **Start at login, per account, from Settings** (asked by Nicolas, 2026-11-10).
+12. ✅ **Start at login, per account, from Settings** — archived 2026-12-23.
 
 11. 🟨 **Files that need not stay here** (asked by Nicolas, 2026-11-10). `itsanas free PATH`,
     Settings' *Files on this machine*, the phones' Files screens (`FreeTest`), the bench's phase H
@@ -779,7 +770,6 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
 
     a. 🟨 **A phone hosts.** `host_until`, `host_run`, `hosting`, built; hosts between accounts
        (`Request::Hosts`) built. **Left:** not run across two real networks.
-    c. ✅ **Android 15's six hours.** No service any more; its hours with the app closed are item 29.
     d. 🟨 **Windows Hello and Touch ID**, optional, off by default (`setup/unlock.rs`;
        `red_team_three_accounts_at_sign_in_ask_the_system_once`). The logic is tested with
        stand-in gates; neither system's own prompt has run.
@@ -812,9 +802,9 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
     published version under 2,100 green tests, so nobody new is looked for until it holds). (a) two full
     audits in a row with no data loss and no serious security flaw (the one of 2026-12-22 found some: the
     count starts at the next); (b) ✅ an ageing test (`daemon/ageing`, the year by hand before a release):
-    eleven defects fixed. **Left:** a restored machine reads 256 segments of a log a round, showing files
-    deleted later until then; (c) thirty days of the real fleet with that comparison every night, on accounts
-    kept for their age and never reset, made with old releases, on the permanent machines and one that comes
+    eleven defects fixed, and a machine restored in the middle of it since 2026-12-23
+    (`whole-restore.json`: one session reads whole logs, nothing applied before); (c) thirty days of
+    the real fleet with that comparison every night, on accounts kept for their age and never reset, made with old releases, on the permanent machines and one that comes
     and goes; (d) a whole restore from nothing by somebody else than the owner. New features wait behind.
 
 31. 🟨 **Room between accounts** (ECONOMICS §6b; `itsanas room`, Settings, `/api/rooms`). Built
@@ -826,12 +816,26 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
 
 ## 9. Known gaps, deliberately open
 
+- **One history in some 2,600 drawn still ends in two ways** (`convergence/drawn.rs`, logs heard one
+  at a time, seed 350): two machines wrote the same content apart, a third another one, and the copy
+  was edited. One machine then has the two names the other way round; every content is there. To fix:
+  `Store::place_of` answers `Over` for a version settled by its copy and keeps no note of it, so one
+  alike that comes later is not known to be settled with it, as `walk::stand` has it.
 - **Left open by the ageing work of 2026-12-22:** in a fleet that mixes 0.1.31 and later, a delete of a
   conflict's winner can leave the other version's copy on the 0.1.31 machines alone (nothing lost; it
-  goes with the upgrade of the last one); a restored machine has no copy of a conflict settled before it
-  came back, its version still in `versions`; a file renamed where it is only listed, at a version already
-  collected elsewhere, is a name with no content while the edit stays under the old name; a machine
-  redrawn while locked writes the words shared into it twice, the first copy gone at the next start.
+  goes with the upgrade of the last one), and two edits alike beside a third give other copies there; a
+  file only listed here, deleted for good elsewhere and collected, is renamed to a name with no content.
+- **Left open by the whole restore of 2026-12-23:** a peer that says a log is longer than it is, then
+  hangs up, holds what came of it for an hour at most each time it brings a new segment of it; a rename
+  whose device never comes back keeps the version it knew.
+- **Left open on a poor network (2026-12-23):** rounds dial one machine after another, so one that takes
+  the connection and says nothing holds the folder and the others 15 s at the handshake, 30 s after it.
+- **Left open by the work on idle reads of 2026-12-23** (DESIGN "What an idle daemon costs"): a start walks
+  the index for each machine that differs; a machine that released chunks reads each peer's records at each
+  session; a change to who holds what has all copies counted again (50 MB at 40 000 chunks): a long upload.
+- **Left open by the update work of 2026-12-23:** a machine on 0.1.26 or older cannot read a release's
+  file names (0.1.27) and reinstalls once by hand; a phone hears of a version only when its app is
+  opened; a Windows or Linux icon older than 0.1.32 shows the new menu from the next login.
 - **Left open by the red teams of 2026-12-22:** the first replay after a change still reads every log
   whole in memory (168 MB for 20,000 segments, ROADMAP M11); an account whose listing is over 64 MB is
   walked at each look; the number of days of a computer's own trash is plain text in the home.
@@ -891,8 +895,8 @@ on 2026-11-27".
   any machine of the account that introduces itself there (`Node::withdrawals`,
   `ClaimBook::withdrawn`,
   `red_team_a_host_of_another_account_learns_a_withdrawal_from_a_sibling`).
-- **No file-level sharing between users.** Not needed for mutual storage;
-  `UserKeys::agree` exists, is tested, and is deliberately unused until it is.
+- **Sharing between accounts is by folder** (0.1.32, `docs/SHARED-FOLDERS.md`): a single file, or
+  somebody without an account, is not covered.
 - **No post-quantum key exchange on the wire.** The TLS sessions use rustls's *ring* provider,
   deprecated in rustls 0.23.48 because *ring* has no hybrid ML-KEM exchange; the provider that
   has it, aws-lc-rs, needs cmake and a C toolchain on every cross target (Pi, Android, iOS).
@@ -915,16 +919,12 @@ Resolved items keep their number and one line; their full text is in
    checks against the coordinator so the ledgers cannot drift unseen.
    Nothing built; what an "occasional check" compares, and how often, is the
    first design question of the session that builds ECONOMICS §3.
-4. ✅ **Merging**: the agent merges once CI is green (2026-09-17); the rule now lives in AGENTS.md.
 5. 🟨 **`install/macos.sh`** ran on a partner's Mac (2026-10-05); the fresh-Mac path is archived 2026-12-10.
 6.–9. ✅ `main` protected; device roster, re-stamping, keyed chunking built; archived.
-10. ✅ **Make the skip verifier a required check**: `main` requires it alone (AGENTS.md). Archived 2026-12-08.
 11. **Skip the push-to-`main` run when the merged tree was already tested**
    (§8 6c). Halves the cost of a merge; loses the second full run that catches
    environment breaks the same day rather than at the nightly. **Skip** or
    **keep**.
-
-12. ✅ **Who signs a self-updating release?** Archived 2026-12-08.
 
 13. **Run the expensive tests on Windows and macOS too** (2026-10-06, from
    #243's review). `slow-tests` is `runs-on: ubuntu-latest`, so the
@@ -946,9 +946,6 @@ Resolved items keep their number and one line; their full text is in
 
    Cost: the three release builds, about twice the job's minutes on macOS.
    **Add** or **keep Linux only**.
-14. ✅ **Generate the release key** (§8 0w (3); done 2026-10-07, pinned in `RELEASE_KEY`).
-15. ✅ **Clean removal: drain or refuse?** Archived 2026-12-08.
-16. ✅ **Two accounts on one network: one household.** Archived 2026-12-08.
 
 ## 11. Working style Nicolas expects
 

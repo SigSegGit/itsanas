@@ -49,6 +49,9 @@
     $('st-g-rooms').addEventListener('toggle', function () { if ($('st-g-rooms').open) { rooms(); } });
     $('st-rooms-give').addEventListener('click', giveRoom);
     $('st-rooms-take').addEventListener('click', takeRoom);
+    $('st-g-shared').addEventListener('toggle', function () { if ($('st-g-shared').open) { shared(); } });
+    $('st-shared-give').addEventListener('click', giveFolder);
+    $('st-shared-find').addEventListener('click', findShared);
     $('st-g-duplicates').addEventListener('toggle', function () { if ($('st-g-duplicates').open) { duplicates(); } });
     $('st-places-save').addEventListener('click', function () { places({ choice: $('st-places-choice').value }); });
     $('st-places-write').addEventListener('click', function () { places({ lat: $('st-places-lat').value, lon: $('st-places-lon').value }); });
@@ -61,13 +64,10 @@
       box.addEventListener('change', function () { diskUse(box.value); });
     });
     $('st-files-show').addEventListener('click', function () { files(null, ''); });
-    // In the page only: the list is already here, so a long one is narrowed
-    // without pausing the machine again.
+    let typed = 0;
     $('st-files-filter').addEventListener('input', function () {
-      const wanted = $('st-files-filter').value.trim().toLowerCase();
-      $('st-files').querySelectorAll('li').forEach(function (item) {
-        item.hidden = wanted !== '' && (item.dataset.path || '').indexOf(wanted) < 0;
-      });
+      clearTimeout(typed);
+      typed = setTimeout(function () { files(null, ''); }, 250);
     });
     $('st-autostart').addEventListener('change', function () { autostart($('st-autostart').checked); });
     if (state.features.background_choice) { autostart(null); }
@@ -164,11 +164,7 @@
         }
       } catch (e) { $('st-pledge-said').textContent = e.message; }
     });
-    $('st-check-update').addEventListener('click', function () {
-      api('POST', '/api/host', { name: 'update' })
-        .then(function () { $('st-update-said').textContent = t('Asked. If a new version is out, it is installed and ITSaNAS restarts by itself.'); })
-        .catch(function (e) { $('st-update-said').textContent = e.message; });
-    });
+    initUpdate(state);
     settingsTimer = setInterval(refreshSettings, 2000);
     if (state.run.phase === 'running') { $('st-run').hidden = false; settingsRun(); }
   }

@@ -1,14 +1,17 @@
 //! The client that talks to a coordinator, and the socket deadline it runs
 //! under.
 
+use std::cell::Cell;
+use std::collections::BTreeMap;
 use std::io;
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use itsanas_crypto::{DeviceId, DeviceKeys};
-use itsanas_tls::{Authenticated, Identity, connect};
+use itsanas_tls::session::connect_within;
+use itsanas_tls::{Authenticated, Bounded, Identity};
 use itsanas_wire::Connection;
 use rustls::ClientConfig;
 
@@ -24,7 +27,30 @@ use crate::protocol::{COORD_VERSION, Request, Response};
 pub struct Deadline {
     stream: TcpStream,
     until: Instant,
+    /// The timeout last set: less than [`IO_TIMEOUT`] during the handshake.
+    wait: Cell<Duration>,
+    /// Whose request this is ([`stopping`]).
+    device: DeviceId,
 }
+
+/// The devices of this process whose daemon is stopping, and how long their
+/// coordinator has said nothing since.
+static STOPPING: Mutex<BTreeMap<DeviceId, Duration>> = Mutex::new(BTreeMap::new());
+
+/// Whether the daemon of `device` is stopping: from then on, a coordinator
+/// that says nothing for two seconds, all requests together, is no longer
+/// waited for. One that answers still is. Per device, because a process may run several.
+pub fn stopping(device: DeviceId, yes: bool) {
+    let mut devices = STOPPING.lock().unwrap_or_else(PoisonError::into_inner);
+    if yes {
+        devices.insert(device, Duration::ZERO);
+    } else {
+        devices.remove(&device);
+    }
+}
+
+/// How long a silent coordinator is waited for once stopping.
+const LAST_WAIT: Duration = Duration::from_secs(2);
 
 impl Deadline {
     fn left(&self) -> io::Result<Duration> {
@@ -35,23 +61,48 @@ impl Deadline {
                 "the coordinator took longer than this client gives it; the path to it may be throttled",
             ));
         }
-        Ok(left.min(IO_TIMEOUT))
+        Ok(left.min(self.wait.get()))
     }
 }
 
 impl itsanas_tls::Socket for Deadline {
     fn set_read_timeout(&self, timeout: Option<Duration>) -> io::Result<()> {
-        self.stream.set_read_timeout(timeout)
+        self.wait.set(timeout.unwrap_or(IO_TIMEOUT));
+        Ok(())
     }
     fn set_write_timeout(&self, timeout: Option<Duration>) -> io::Result<()> {
-        self.stream.set_write_timeout(timeout)
+        itsanas_tls::Socket::set_read_timeout(self, timeout)
+    }
+    fn set_nonblocking(&self, on: bool) -> io::Result<()> {
+        self.stream.set_nonblocking(on)
     }
 }
 
 impl Read for Deadline {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        self.stream.set_read_timeout(Some(self.left()?))?;
-        self.stream.read(buf)
+        let end = Instant::now() + self.left()?;
+        loop {
+            let left = end.saturating_duration_since(Instant::now());
+            let look = left.clamp(Duration::from_millis(1), LAST_WAIT / 4);
+            self.stream.set_read_timeout(Some(look))?;
+            match self.stream.read(buf) {
+                Err(error)
+                    if matches!(
+                        error.kind(),
+                        io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+                    ) && Instant::now() < end =>
+                {
+                    let mut stopping = STOPPING.lock().unwrap_or_else(PoisonError::into_inner);
+                    if let Some(silent) = stopping.get_mut(&self.device) {
+                        *silent += look;
+                        if *silent >= LAST_WAIT {
+                            return Err(error);
+                        }
+                    }
+                }
+                ended => return ended,
+            }
+        }
     }
 }
 
@@ -68,7 +119,7 @@ impl Write for Deadline {
 /// A client for one coordinator.
 #[derive(Debug)]
 pub struct CoordClient {
-    connection: Connection<itsanas_tls::session::ClientStream<Deadline>>,
+    connection: Connection<itsanas_tls::session::ClientStream<Bounded<Deadline>>>,
     /// The local end of the socket, kept because the TLS wrapper consumes the
     /// `TcpStream` and a caller cannot ask it afterwards.
     ///
@@ -120,7 +171,12 @@ impl CoordClient {
 
         let stream = itsanas_tls::reach::connect_to_one_of(&targets).map_err(CoordError::from)?;
         let local = stream.local_addr().map_err(CoordError::from)?;
-        let stream = Deadline { stream, until };
+        let stream = Deadline {
+            stream,
+            until,
+            wait: Cell::new(IO_TIMEOUT),
+            device: device.device_id(),
+        };
 
         // A fresh identity per client process, same as a peer connection: the
         // certificate is a key transport for the handshake and nothing else, so
@@ -131,8 +187,9 @@ impl CoordClient {
             .client_config()
             .map_err(|error| CoordError::Transport(format!("no TLS config: {error}")))?;
 
-        let Authenticated { peer, connection } = connect(&config, device, stream, expect)
-            .map_err(|error| CoordError::Transport(format!("handshake failed: {error}")))?;
+        let Authenticated { peer, connection } =
+            connect_within(&config, device, stream, expect, IO_TIMEOUT)
+                .map_err(|error| CoordError::Transport(format!("handshake failed: {error}")))?;
         let _ = peer;
 
         let mut client = Self {

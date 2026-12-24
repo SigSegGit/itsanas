@@ -1,15 +1,21 @@
 package fr.ngas.itsanas
 
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import androidx.core.content.FileProvider
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FileOutputStream
 import java.io.InputStream
 import java.io.OutputStream
 import java.net.HttpURLConnection
@@ -33,10 +39,24 @@ import java.net.URL
  * order (update.rs, `the_phone_asks_github_then_the_same_mirror_as_the_desktop`).
  */
 object Updater {
-    private val SOURCES = listOf(
+    internal val SOURCES = listOf(
         "https://github.com/SigSegGit/itsanas/releases/latest/download",
         "https://itsanas.ngas.fr/releases/latest/download",
     )
+
+    /** Where a test's own server stands, and what stands for the core that checks. */
+    internal var sources = SOURCES
+    internal var checkUpdate: (String, String) -> String = { manifest, signature -> Native.checkUpdate(manifest, signature) }
+    internal var checkApk: (String, String, String) -> String =
+        { manifest, signature, path -> Native.checkApk(manifest, signature, path) }
+
+    /** Cuts in a row with nothing more received before a source is given up. */
+    private const val TRIES = 4
+
+    private const val DAY_MS = 24 * 60 * 60 * 1000L
+
+    /** The phone has no room for the update. */
+    class NoRoom : java.io.IOException("no room for the update")
 
     /** The longest manifest read, the desktop's own bound (update.rs, `MANIFEST_MAX`). */
     private const val MANIFEST_MAX = 64L * 1024
@@ -63,7 +83,7 @@ object Updater {
      */
     suspend fun check(): Offer? = withContext(Dispatchers.IO) {
         var failure: java.io.IOException? = null
-        for (source in SOURCES) {
+        for (source in sources) {
             val manifest: String
             val signature: String
             try {
@@ -73,7 +93,7 @@ object Updater {
                 failure = e
                 continue
             }
-            val answer = JSONObject(Native.checkUpdate(manifest, signature))
+            val answer = JSONObject(checkUpdate(manifest, signature))
             return@withContext if (!answer.getBoolean("update")) {
                 null
             } else {
@@ -84,82 +104,175 @@ object Updater {
     }
 
     /**
-     * The offer to show when the application opens, at most once a day: null
-     * when it already asked today, when this is the latest release, or when
-     * the check failed (offline, no source answering). A bad signature is
-     * a failure too here; Settings -> Updates shows it in words.
+     * The offer to show when the application comes to the front, asked for at
+     * most once a day once it was answered: null when it was put off or found
+     * nothing within the day, when this is the latest release, or when the
+     * check failed (offline, no source answering), which is not news worth a
+     * dialog and is tried again at the next opening. An update handed to
+     * Android's installer that this is not is offered again at once.
      */
     suspend fun dueOffer(context: Context): Offer? {
         // A store updates what it installed, and forbids anything else to.
         if (BuildConfig.STORE) return null
-        val prefs = context.getSharedPreferences("updates", Context.MODE_PRIVATE)
-        val now = System.currentTimeMillis()
-        if (now - prefs.getLong("asked", 0L) < 24 * 60 * 60 * 1000L) return null
-        prefs.edit().putLong("asked", now).apply()
-        return try { check() } catch (e: Exception) { null }
+        val prefs = prefs(context)
+        val handed = prefs.getString("handed", null)
+        if (handed == BuildConfig.VERSION_NAME) {
+            // It is in place: what brought it takes no more room.
+            withContext(Dispatchers.IO) { folder(context).deleteRecursively() }
+            prefs.edit().remove("handed").apply()
+        }
+        val unfinished = handed != null && handed != BuildConfig.VERSION_NAME
+        val since = System.currentTimeMillis() - prefs.getLong("asked", 0L)
+        // A clock set back is not a day still running.
+        if (!unfinished && since in 0 until DAY_MS) return null
+        return try {
+            check().also { if (it == null) putOff(context) }
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            null
+        }
+    }
+
+    /** Not offered again before a day: the person said later, or there is none. */
+    fun putOff(context: Context) {
+        prefs(context).edit().putLong("asked", System.currentTimeMillis()).remove("handed").apply()
+    }
+
+    private fun prefs(context: Context) = context.getSharedPreferences("updates", Context.MODE_PRIVATE)
+
+    private fun folder(context: Context) = File(context.cacheDir, "update")
+
+    /** Whether Android lets this application hand it an update. */
+    fun allowed(context: Context): Boolean = context.packageManager.canRequestPackageInstalls()
+
+    /** Android's own screen for that, at this application. */
+    fun askPermission(context: Context) {
+        val here = Uri.parse("package:${context.packageName}")
+        try {
+            context.startActivity(
+                Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, here).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        } catch (none: ActivityNotFoundException) {
+            // Some makers' phones have the list only.
+            context.startActivity(
+                Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }
+    }
+
+    /** The sentence for what stopped an update. */
+    fun reason(error: Exception): Int = when (error) {
+        is NoRoom -> R.string.update_no_room
+        is Refused -> R.string.update_refused
+        is java.io.IOException -> R.string.update_no_network
+        else -> R.string.update_refused
     }
 
     /**
-     * Download the offered APK, check it, and hand it to Android's installer.
-     * Returns false when the person must first allow ITSaNAS to install apps:
-     * the settings page for that has then been opened.
+     * Download the offered APK, check it, and hand it to Android's installer,
+     * saying how much is here as it comes. What a cut left is gone on from,
+     * and a file already whole is not downloaded again.
      */
-    suspend fun install(context: Context, offer: Offer): Boolean {
-        if (!context.packageManager.canRequestPackageInstalls()) {
-            context.startActivity(
-                Intent(
-                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                    Uri.parse("package:${context.packageName}"),
-                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            )
-            return false
-        }
+    suspend fun install(context: Context, offer: Offer, progress: (Int) -> Unit) {
         val apk = withContext(Dispatchers.IO) {
-            val dir = File(context.cacheDir, "update").apply { mkdirs() }
-            dir.listFiles()?.forEach { it.delete() }
+            val dir = folder(context).apply { mkdirs() }
             val file = File(dir, "ITSaNAS-${offer.version}.apk")
-            var failure: Exception? = null
-            val order = listOf(offer.source) + SOURCES.filter { it != offer.source }
-            val checked = order.any { source ->
-                try {
-                    file.outputStream().use { fetch("$source/${offer.name}", offer.size, it) }
-                    // Throws unless this is byte for byte the APK the signature names.
-                    Native.checkApk(offer.manifest, offer.signature, file.path)
-                    true
-                } catch (e: Exception) {
-                    failure = e
-                    file.delete()
-                    false
-                }
-            }
-            if (!checked) throw failure ?: java.io.IOException("no release source")
+            dir.listFiles()?.filter { it != file }?.forEach { it.delete() }
+            if (!genuine(offer, file)) download(offer, dir, file, progress)
             file
         }
+        prefs(context).edit().putString("handed", offer.version).apply()
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", apk)
         context.startActivity(
             Intent(Intent.ACTION_VIEW)
                 .setDataAndType(uri, "application/vnd.android.package-archive")
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK),
         )
-        return true
     }
 
-    /** A manifest or its signature. */
-    private fun text(url: String): String =
-        ByteArrayOutputStream().also { fetch(url, MANIFEST_MAX, it) }.toByteArray().decodeToString()
+    private fun genuine(offer: Offer, file: File): Boolean = file.length() == offer.size && try {
+        checkApk(offer.manifest, offer.signature, file.path)
+        true
+    } catch (e: Exception) {
+        false
+    }
 
-    /** What [url] answers, written to [out] as it comes: never past [most] bytes. */
-    private fun fetch(url: String, most: Long, out: OutputStream) {
+    /** [file], whole and checked, from the first source that gives it. */
+    private suspend fun download(offer: Offer, dir: File, file: File, progress: (Int) -> Unit) {
+        // Android keeps a second copy while it installs.
+        if (dir.usableSpace + file.length() < 2 * offer.size + ROOM) throw NoRoom()
+        var failure: Exception? = null
+        for (source in listOf(offer.source) + sources.filter { it != offer.source }) {
+            try {
+                resume("$source/${offer.name}", offer.size, file) { here -> progress((here * 100 / offer.size).toInt()) }
+                // Throws unless this is byte for byte the APK the signature names.
+                checkApk(offer.manifest, offer.signature, file.path)
+                return
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // A whole file refused is not gone on from; a part of one is.
+                if (file.length() >= offer.size) file.delete()
+                failure = e
+            }
+        }
+        throw failure ?: java.io.IOException("no release source")
+    }
+
+    /** [url] into [file] to [size] bytes, each try going on from what the last left. */
+    private suspend fun resume(url: String, size: Long, file: File, progress: (Long) -> Unit) {
+        if (file.length() >= size) file.delete()
+        var tries = 0
+        while (true) {
+            val had = file.length()
+            try {
+                fetch(url, size, had, { again -> FileOutputStream(file, again) }, progress)
+                if (file.length() >= size) return
+                throw java.io.IOException("$url ended at ${file.length()} of $size bytes")
+            } catch (e: Refused) {
+                throw e
+            } catch (e: java.io.IOException) {
+                tries = if (file.length() > had) 1 else tries + 1
+                if (tries >= TRIES) throw e
+                delay(1000L shl tries)
+            }
+        }
+    }
+
+    private const val ROOM = 20_000_000L
+
+    /** The server answered, and not with the file: no other try will do. */
+    private class Refused(said: String) : java.io.IOException(said)
+
+    /** A manifest or its signature. */
+    private suspend fun text(url: String): String =
+        ByteArrayOutputStream().also { out -> fetch(url, MANIFEST_MAX, 0, { out }) {} }.toByteArray().decodeToString()
+
+    /**
+     * What [url] answers after the first [from] bytes, written as it comes to
+     * what [to] opens (true: after what is there): never past [most] bytes in
+     * all. A server that does not go on from there gives it from the start.
+     */
+    private suspend fun fetch(url: String, most: Long, from: Long, to: (Boolean) -> OutputStream, progress: (Long) -> Unit) {
         val connection = URL(url).openConnection() as HttpURLConnection
         connection.instanceFollowRedirects = true
         connection.connectTimeout = 15_000
         connection.readTimeout = 60_000
+        if (from > 0) connection.setRequestProperty("Range", "bytes=$from-")
         try {
             val code = connection.responseCode
-            if (code !in 200..299) {
-                throw java.io.IOException("$url answered $code")
+            if (code !in 200..299) throw Refused("$url answered $code")
+            val again = code == HttpURLConnection.HTTP_PARTIAL
+            val had = if (again) from else 0
+            val job = currentCoroutineContext()
+            to(again).use { out ->
+                connection.inputStream.use {
+                    copyAtMost(it, out, most - had) { copied ->
+                        job.ensureActive()
+                        progress(had + copied)
+                    }
+                }
             }
-            connection.inputStream.use { copyAtMost(it, out, most) }
         } finally {
             connection.disconnect()
         }
@@ -169,7 +282,7 @@ object Updater {
      * Neither source is trusted, and nothing is checked before it is read: an
      * answer with no end filled the memory and took the application down.
      */
-    internal fun copyAtMost(input: InputStream, out: OutputStream, most: Long) {
+    internal fun copyAtMost(input: InputStream, out: OutputStream, most: Long, copied: (Long) -> Unit = {}) {
         val buffer = ByteArray(64 * 1024)
         var left = most
         while (true) {
@@ -178,6 +291,7 @@ object Updater {
             left -= read
             if (left < 0) throw java.io.IOException("the answer is longer than a release's $most bytes")
             out.write(buffer, 0, read)
+            copied(most - left)
         }
     }
 }

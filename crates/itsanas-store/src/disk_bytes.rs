@@ -62,6 +62,8 @@ const PINNED: &[(&str, u64)] = &[
     ("Uptime", 10_789_397_639_158_953_223),
     ("protected", 6_536_339_770_227_908_172),
     ("SetAside", 1_669_310_687_346_242_335),
+    ("Renamed", 15_486_425_208_411_877_005),
+    ("Reading", 10_105_226_137_822_429_525),
 ];
 
 #[test]
@@ -142,6 +144,11 @@ fn red_team_what_the_store_writes_to_disk_keeps_its_bytes() {
                 "a/b.txt".to_owned(),
                 (1_700_100_000_u64, entry()),
             )])),
+        ),
+        ("Renamed", folded(&("a/b.txt".to_owned(), entry()))),
+        (
+            "Reading",
+            folded(&(1_700_000_005_u64, vec![(device, 9_u64)])),
         ),
         (
             "SetAside",

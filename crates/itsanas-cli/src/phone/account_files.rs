@@ -2,7 +2,9 @@
 //! and listed, the trash hidden.
 
 use itsanas_node::Node;
+use itsanas_store::catalogue::Known;
 
+use super::photos::row;
 use super::purged_trash;
 use crate::shell::{Answer, Failure, NO_MACHINE_YET};
 use crate::trash;
@@ -147,44 +149,34 @@ pub fn bring_back(node: &Node, path: &str, id: &str) -> Answer {
     }
 }
 
+/// The account's files as a phone lists them, the trash hidden, and whether
+/// they are all known.
+pub(super) fn shown(node: &Node) -> Result<(Vec<Known>, bool), Failure> {
+    let hidden = purged_trash(node)?;
+    let mut listing = itsanas_store::catalogue(&node.store, &node.vault)?;
+    listing
+        .files
+        .retain(|file| !hidden.contains_key(&file.path));
+    Ok((listing.files, listing.complete))
+}
+
 /// Every file of the account, the trash hidden: what a phone's `list` answers.
 pub fn list_all(node: &Node) -> Answer {
-    let hidden = purged_trash(node)?;
-    let listing = itsanas_store::catalogue(&node.store, &node.vault)?;
-    let files: Vec<_> = listing
-        .files
-        .iter()
-        .filter(|file| !hidden.contains_key(&file.path))
-        .map(|file| {
-            serde_json::json!({
-                "path": file.path,
-                "size": file.size,
-                "modified": file.modified_unix,
-                "here": file.presence == itsanas_store::Presence::Local,
-            })
-        })
-        .collect();
-
-    Ok(serde_json::json!({
-        "files": files,
-        "complete": listing.complete,
-    })
-    .to_string())
+    let (files, complete) = shown(node)?;
+    let files: Vec<_> = files.iter().map(row).collect();
+    Ok(serde_json::json!({ "files": files, "complete": complete }).to_string())
 }
 
 /// One folder of the account, the trash hidden: what a phone's `listAt` answers.
 pub fn list_at(node: &Node, folder: &str) -> Answer {
-    let hidden = purged_trash(node)?;
-    let listing = itsanas_store::catalogue(&node.store, &node.vault)?;
-    let entries: Vec<_> = listing
-        .files
-        .iter()
-        .filter(|file| !hidden.contains_key(&file.path))
+    let entries: Vec<_> = shown(node)?
+        .0
+        .into_iter()
         .map(|file| crate::file_tree::Entry {
-            path: file.path.clone(),
+            here: file.presence == itsanas_store::Presence::Local,
+            path: file.path,
             size: file.size,
             modified_unix: file.modified_unix,
-            here: file.presence == itsanas_store::Presence::Local,
         })
         .collect();
     let level = crate::file_tree::level(&entries, folder);

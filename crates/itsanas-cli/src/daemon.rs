@@ -70,12 +70,17 @@ mod ageing;
 mod app_peers;
 mod dialling;
 mod disk_work;
+#[cfg(test)]
+mod idle_reads;
 mod pace;
 mod parking;
 mod pledge;
 mod reachability;
 mod reconciling;
+mod retrying;
 mod round;
+#[cfg(test)]
+mod shared_folders;
 mod shutdown;
 mod snapshot;
 mod strain;
@@ -83,7 +88,7 @@ mod strain;
 #[cfg(test)]
 pub(crate) use self::dialling::introduced as introduced_for_tests;
 pub(crate) use self::disk_work::take_pending_move;
-pub(crate) use self::pledge::refresh_rooms;
+pub(crate) use self::pledge::{claim_book, note_new_machines, refresh_rooms};
 #[cfg(test)]
 pub(crate) use self::reachability::taken_port_message;
 pub(crate) use self::reconciling::reconcile_once;
@@ -91,7 +96,7 @@ pub(crate) use self::round::present_claim;
 #[cfg(test)]
 pub(crate) use self::round::refusal_due;
 pub(crate) use self::shutdown::resume_after_vault_pause;
-pub(crate) use self::shutdown::{ask_restart, pause, restart_asked};
+pub(crate) use self::shutdown::{ask_restart, pause, restart_asked, stopping};
 #[cfg(test)]
 pub(crate) use self::snapshot::OUTAGE_QUIET_FOR_TESTS;
 
@@ -115,6 +120,7 @@ use self::{
         Reach, bind_lan, bind_listener, check_reachable, enrol_once, note_inbound, publish,
     },
     reconciling::{goes_on, left_out, look_at, open_folder, wait_for_work},
+    retrying::dial_again,
     round::{decide, one_round, say_if_alone},
     shutdown::{SHUTDOWN, StopEverythingOnDrop, install_signal_handler, stops_for_vault},
     snapshot::{Outage, Seen, SnapshotPace, last_contact},
@@ -443,6 +449,7 @@ fn serve_and_round(node: &Node, server: &PeerServer, lan: Option<&Lan>, beat: Be
     // Derived from the account's master secret, which only its own machines
     // hold; see `itsanas_discover::beacon`. Never sent.
     let household = HouseholdKey::of(&node.user);
+    let over = AtomicBool::new(false);
 
     std::thread::scope(|scope| {
         // If the sync loop panics, the scope joins the listener thread, the
@@ -455,6 +462,8 @@ fn serve_and_round(node: &Node, server: &PeerServer, lan: Option<&Lan>, beat: Be
         // `itsanas-coord`'s tests, applied nowhere else, and its absence in
         // `itsanas-net` turned every caught attack into a sixty-second timeout.
         let _stop = StopEverythingOnDrop(shutdown);
+        let _over = StopEverythingOnDrop(&over);
+        scope.spawn(|| self::shutdown::mirror(node, shutdown, &over));
 
         scope.spawn(|| {
             if let Err(error) = server.serve_until(&service, &node.device, shutdown) {
@@ -482,7 +491,7 @@ fn serve_and_round(node: &Node, server: &PeerServer, lan: Option<&Lan>, beat: Be
         // A key copied while its coordinator could not be reached, or was
         // full, enrols here, once (`copy_to_key.rs`). Beside the rounds,
         // which need no coordinator to start.
-        scope.spawn(move || enrol_once(node, bound));
+        scope.spawn(move || enrol_once(node, bound, shutdown));
 
         open_the_router_port(
             scope,
@@ -515,6 +524,7 @@ fn serve_and_round(node: &Node, server: &PeerServer, lan: Option<&Lan>, beat: Be
             &board,
         );
     });
+    self::shutdown::stopped(node);
 }
 
 /// Reconcile the folder, sync with peers, and wait for whichever comes first.
@@ -565,7 +575,7 @@ fn sync_loop(
     let mut own_check: Option<itsanas_crypto::ChunkId> = None;
     let mut snap = SnapshotPace::default();
     let mut seen = Seen::default();
-    let mut pace = PassPace::default();
+    let mut pace = PassPace::over(folder.as_ref().is_some_and(|(_, w)| w.is_some()));
 
     while goes_on(node, folder.as_ref(), shutdown, &mut last_full) {
         steer(node, &mut steering);
@@ -589,16 +599,18 @@ fn sync_loop(
             // looks at the folder itself.
             changed_here = look_at(node, folder.as_ref(), false, &mut pace);
         }
+        if next == Next::Wait && !paused {
+            let at = (folder.as_ref(), scope, bound);
+            let heard = (&mut contact, &mut outage);
+            take_up(node, shutdown, at, heard, board, &mut seen);
+        }
         if next == Next::Light {
             light_round(node, shutdown, folder.as_ref(), scope);
             last_round = Some(Instant::now());
         }
         if next == Next::Publish {
             paused_round(node, shutdown, &mut contact, bound, &mut outage);
-            board.replace(contact.board());
-            if let Err(error) = contact.save(&book) {
-                eprintln!("itsanas: could not keep the address book: {error}");
-            }
+            keep_book(&mut contact, &book, board);
             last_round = Some(Instant::now());
         }
         if next == Next::Round {
@@ -620,7 +632,7 @@ fn sync_loop(
             // What `isolated` ages (`steering.rs`'s
             // red_team_a_round_that_reaches_the_account_stamps_the_contact).
             seen.reached = last_contact(in_touch, seen.reached);
-            board.replace(contact.board());
+            keep_book(&mut contact, &book, board);
             // A pause asked for during the round: `halted` stopped the dialling,
             // and nothing after it may touch the folder or the store either.
             let paused_since_round = control::paused_on_disk(&node.home);
@@ -629,9 +641,6 @@ fn sync_loop(
             if !paused_since_round {
                 check_disks(node, interval, &mut own_check);
                 probe_vault(node, &mut seen.unwritable);
-            }
-            if let Err(error) = contact.save(&book) {
-                eprintln!("itsanas: could not keep the address book: {error}");
             }
 
             // Free evidence first, then the paid kind: if something from
@@ -685,7 +694,11 @@ fn steer(node: &Node, steering: &mut Steering) {
     for said in steering.refresh(Control::read(&node.home), itsanas_discover::now_unix()) {
         println!("{said}");
     }
-    if local(node).written.swap(false, Ordering::SeqCst) {
+    let (took, said) = itsanas_node::sharing::took(node);
+    for said in said {
+        println!("{said}");
+    }
+    if local(node).written.swap(false, Ordering::SeqCst) | took {
         steering.changed_here(Instant::now());
     }
     let round_asked = local(node).round_asked.swap(false, Ordering::SeqCst);
@@ -710,6 +723,37 @@ fn start_steering(node: &Node) -> Steering {
         );
     }
     steering
+}
+
+/// What a cut interrupted, taken up before the next round: the sessions, then
+/// the coordinator.
+fn take_up(
+    node: &Node,
+    shutdown: &AtomicBool,
+    (folder, scope, bound): (
+        Option<&(itsanas_folder::Folder, Option<itsanas_folder::Watcher>)>,
+        PolicyScope,
+        std::net::SocketAddr,
+    ),
+    (contact, outage): (&mut Contact, &mut Outage),
+    board: &SharedBoard,
+    seen: &mut Seen,
+) {
+    if dial_again(node, shutdown, folder, scope) {
+        seen.reached = last_contact(true, seen.reached);
+    }
+    if outage.ask_again(Instant::now()) {
+        publish(node, shutdown, contact, bound, outage);
+        board.replace(contact.board());
+    }
+}
+
+/// Leave the address book to the listener and on the disk.
+fn keep_book(contact: &mut Contact, book: &std::path::Path, board: &SharedBoard) {
+    board.replace(contact.board());
+    if let Err(error) = contact.save(book) {
+        eprintln!("itsanas: could not keep the address book: {error}");
+    }
 }
 
 /// A round while paused. The others still need to find this machine: it holds

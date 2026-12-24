@@ -15,7 +15,9 @@ use crate::shell::{Answer, Failure, Network, describe};
 mod account_files;
 mod alerts;
 mod deletes;
+mod photos;
 mod round;
+pub mod thumbs;
 
 pub use account_files::{
     PLEDGES_FRESH_FOR, bring_back, get_file, list_all, list_at, put_file, refresh_old_pledges,
@@ -26,6 +28,7 @@ pub use deletes::{
     became_word, purged_trash, trash_delete, trash_delete_many, trash_failed, trash_keep,
     trash_list, trash_put, trash_put_many, trash_record, trash_restore_in, trash_rows, unix_now,
 };
+pub use photos::{MOST_FOUND, MOST_READ, bring_here, find, find_over, photos, read_part};
 pub use round::{Versions, changes, sync_node, sync_node_within};
 
 /// The round pace chosen for this machine on the Settings slider, from the

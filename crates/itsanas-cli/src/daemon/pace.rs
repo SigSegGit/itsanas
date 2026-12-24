@@ -19,6 +19,10 @@ use crate::node::Node;
 
 /// Work done for no news may take one part in this many of the loop's time.
 const SHARE: u32 = 20;
+/// And in this many while the folder is watched: the look then only finds
+/// what the watcher missed. On Windows, on battery, one look at 2,300 files
+/// took ten seconds, and the share above was 5 % of a core for ever.
+const WATCHED_SHARE: u32 = 100;
 
 /// How long to leave alone what cost `cost` to find unchanged: never longer
 /// than `longest`, a round, which looks at everything in any case.
@@ -33,12 +37,21 @@ pub(super) struct PassPace {
     idle: Option<(Instant, Duration)>,
     /// The folder's watcher saw something since.
     pub(super) touched: bool,
+    watched: bool,
     /// The ends of this account's logs in the vault, at the last turn: one
     /// moves when another machine pushed something here.
     heads: Vec<(DeviceId, ObjectId, u64)>,
 }
 
 impl PassPace {
+    /// The pace over a folder that has a watcher, or not.
+    pub(super) fn over(watched: bool) -> Self {
+        Self {
+            watched,
+            ..Self::default()
+        }
+    }
+
     /// Whether this turn looks: the watcher, another machine's push, the
     /// hourly look at every byte or someone outside the loop
     /// ([`super::note_asked`]) calls for it, or it is time.
@@ -53,8 +66,10 @@ impl PassPace {
 
     /// Whether to look again now, with nothing calling for it.
     pub(super) fn due(&self, now: Instant, longest: Duration) -> bool {
-        self.idle
-            .is_none_or(|(at, cost)| now.saturating_duration_since(at) >= rest(cost, longest))
+        let share = if self.watched { WATCHED_SHARE } else { SHARE };
+        self.idle.is_none_or(|(at, cost)| {
+            now.saturating_duration_since(at) >= cost.saturating_mul(share).min(longest)
+        })
     }
 
     /// A look from `began` to `ended`. One that found something to do is
@@ -73,11 +88,11 @@ mod tests {
     const ROUND: Duration = Duration::from_secs(300);
 
     /// The passes an idle day of two-second turns runs, at `cost` each.
-    fn spent_in_a_day(cost: Duration) -> Duration {
+    fn spent_in_a_day(cost: Duration, watched: bool) -> Duration {
         let turn = Duration::from_secs(2);
         let start = Instant::now();
         let (mut now, mut spent) = (start, Duration::ZERO);
-        let mut pace = PassPace::default();
+        let mut pace = PassPace::over(watched);
         while now < start + Duration::from_secs(24 * 3600) {
             if pace.due(now, ROUND) {
                 pace.looked(now, now + cost, false);
@@ -94,11 +109,13 @@ mod tests {
     fn red_team_a_large_account_with_nothing_to_do_leaves_the_machine_alone() {
         let day = Duration::from_secs(24 * 3600);
         for cost in [Duration::from_millis(300), Duration::from_secs(2)] {
-            let spent = spent_in_a_day(cost);
-            assert!(
-                spent <= day / SHARE,
-                "{spent:?} a day of looking at a folder nobody touched, at {cost:?} a look"
-            );
+            for (watched, share) in [(false, SHARE), (true, WATCHED_SHARE)] {
+                let spent = spent_in_a_day(cost, watched);
+                assert!(
+                    spent <= day / share,
+                    "{spent:?} a day of looking at a folder nobody touched, at {cost:?} a look"
+                );
+            }
         }
     }
 

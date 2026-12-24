@@ -15,7 +15,7 @@ use crate::{
     protocol::{MIN_PROTOCOL_VERSION, PROTOCOL_VERSION, Request, Response},
 };
 
-use super::{Budgeted, IO_TIMEOUT};
+use super::{Budgeted, Limits};
 
 /// What a peer did with something offered for storage.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -161,14 +161,32 @@ impl Refusal {
     pub const fn is_lasting(self) -> bool {
         matches!(
             self,
-            Self::Unproven | Self::UpdateRequired | Self::Away | Self::HostFailing | Self::Other
+            Self::Unproven
+                | Self::Unconfirmed
+                | Self::Withdrawn
+                | Self::Contradicted
+                | Self::UpdateRequired
+                | Self::Away
+                | Self::HostFailing
+                | Self::Other
         )
+    }
+
+    /// Whether the host's answer changes only as this account hosts more, or
+    /// is judged anew, never within minutes: it is offered nothing for
+    /// [`FULL_RETRY`](crate::session::FULL_RETRY), as a host with no room is.
+    /// One that has not confirmed this device yet, wants an update or has its
+    /// disk away may take chunks at the next round.
+    #[must_use]
+    pub const fn is_slow_to_change(self) -> bool {
+        matches!(self, Self::Unproven | Self::Withdrawn | Self::Contradicted)
     }
 }
 
 /// A connection to a peer, from the asking side.
 pub struct PeerClient {
-    pub(super) connection: Connection<itsanas_tls::session::ClientStream<Budgeted>>,
+    pub(super) connection:
+        Connection<itsanas_tls::session::ClientStream<itsanas_tls::Bounded<Budgeted>>>,
     peer_device: DeviceId,
     /// The version both sides agreed to speak.
     ///
@@ -208,8 +226,8 @@ impl PeerClient {
         Self::connect_within(address, device, owner, expect, None)
     }
 
-    /// [`Self::connect`], with the whole conversation bounded by `budget`,
-    /// handshake included: once it is spent every read and write fails, so a
+    /// [`Self::connect`], with the whole conversation bounded by `limits`,
+    /// handshake included: once its budget is spent every read and write fails, so a
     /// peer that stalls cannot hold the caller past it. The daemon passes
     /// [`PEER_SESSION_BUDGET`](super::PEER_SESSION_BUDGET).
     pub fn connect_within(
@@ -217,9 +235,16 @@ impl PeerClient {
         device: &DeviceKeys,
         owner: UserId,
         expect: Option<DeviceId>,
-        budget: Option<Duration>,
+        limits: impl Into<Limits>,
     ) -> Result<Self> {
-        Self::dial(address, device, owner, expect, budget, PROTOCOL_VERSION)
+        Self::dial(
+            address,
+            device,
+            owner,
+            expect,
+            limits.into(),
+            PROTOCOL_VERSION,
+        )
     }
 
     /// [`Self::connect`] as a node of an older release would: offering
@@ -234,7 +259,7 @@ impl PeerClient {
         expect: Option<DeviceId>,
         offering: u16,
     ) -> Result<Self> {
-        Self::dial(address, device, owner, expect, None, offering)
+        Self::dial(address, device, owner, expect, None.into(), offering)
     }
 
     fn dial(
@@ -242,22 +267,16 @@ impl PeerClient {
         device: &DeviceKeys,
         owner: UserId,
         expect: Option<DeviceId>,
-        budget: Option<Duration>,
+        limits: Limits,
         offering: u16,
     ) -> Result<Self> {
         let addresses: Vec<SocketAddr> = address.to_socket_addrs()?.collect();
 
         let stream = connect_to_one_of(&addresses)?;
-        stream.set_read_timeout(Some(IO_TIMEOUT))?;
-        stream.set_write_timeout(Some(IO_TIMEOUT))?;
         stream.set_nodelay(true)?;
         let direct = stream.peer_addr().ok().map(|address| address.ip());
-        let until = budget.map(|budget| Instant::now() + budget);
         Self::establish(
-            Budgeted {
-                stream: Box::new(stream),
-                until,
-            },
+            Budgeted::new(Box::new(stream), limits),
             device,
             owner,
             expect,
@@ -283,9 +302,11 @@ impl PeerClient {
         target: DeviceId,
         device: &DeviceKeys,
         owner: UserId,
-        budget: Option<Duration>,
+        limits: impl Into<Limits>,
     ) -> Result<Self> {
-        let mut outer = Self::connect_within(relay, device, owner, Some(relay_device), budget)?;
+        let limits = limits.into();
+        let budget = limits.budget;
+        let mut outer = Self::connect_within(relay, device, owner, Some(relay_device), limits)?;
         if outer.spoken < crate::protocol::PROTOCOL_WITH_RELAY {
             return Err(NetError::Refused(crate::relay::RELAY_TOO_OLD.to_owned()));
         }
@@ -300,12 +321,10 @@ impl PeerClient {
         }
         let via = outer.direct;
         let (stream, rest) = outer.connection.into_parts();
-        let until = budget.map(|budget| Instant::now() + budget);
+        // What halts the outer session is inside `stream` and halts this one.
+        let spliced = Box::new(crate::relay::Prefixed::new(rest, stream));
         let mut spliced = Self::establish(
-            Budgeted {
-                stream: Box::new(crate::relay::Prefixed::new(rest, stream)),
-                until,
-            },
+            Budgeted::new(spliced, budget.into()),
             device,
             owner,
             Some(target),
@@ -329,7 +348,12 @@ impl PeerClient {
 
     /// The stream back, and what was read past the last message: a park
     /// becomes a splice (§8 0v).
-    pub(crate) fn into_parts(self) -> (itsanas_tls::session::ClientStream<Budgeted>, Vec<u8>) {
+    pub(crate) fn into_parts(
+        self,
+    ) -> (
+        itsanas_tls::session::ClientStream<itsanas_tls::Bounded<Budgeted>>,
+        Vec<u8>,
+    ) {
         self.connection.into_parts()
     }
 
@@ -342,8 +366,13 @@ impl PeerClient {
         offering: u16,
     ) -> Result<Self> {
         let identity = Identity::generate()?;
-        let Authenticated { peer, connection } =
-            itsanas_tls::connect(&identity.client_config()?, device, stream, expect)?;
+        let Authenticated { peer, connection } = itsanas_tls::session::connect_within(
+            &identity.client_config()?,
+            device,
+            stream,
+            expect,
+            super::IO_TIMEOUT,
+        )?;
 
         let mut client = Self {
             connection,
@@ -406,6 +435,18 @@ impl PeerClient {
             Some(address) => Some(address),
             None => self.via,
         }
+    }
+
+    /// Bytes that went through, both ways, up to the last answer.
+    #[must_use]
+    pub const fn carried(&self) -> u64 {
+        self.connection.carried()
+    }
+
+    /// Whether the line was lost: every further request fails at once.
+    #[must_use]
+    pub const fn is_broken(&self) -> bool {
+        self.connection.is_broken()
     }
 
     /// The protocol version both sides settled on.

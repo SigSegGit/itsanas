@@ -172,16 +172,15 @@ impl Features {
     };
 }
 
-/// Start `itsanas update` on its own, its words in `<home>/update.log`.
-fn start_update(home: &std::path::Path) -> std::io::Result<()> {
+/// The program installed now, started with nothing to read and no window.
+fn this_program() -> std::io::Result<std::process::Command> {
     use std::process::{Command, Stdio};
-    let log = std::fs::File::create(home.join("update.log"))?;
-    let mut command = Command::new(std::env::current_exe()?);
-    command
-        .arg("update")
-        .stdin(Stdio::null())
-        .stdout(log.try_clone()?)
-        .stderr(log);
+    let exe = std::env::current_exe()?;
+    // Linux says so of a program replaced since it started, which is what an
+    // update does: the new one is at the same place.
+    let named = exe.to_string_lossy();
+    let mut command = Command::new(named.strip_suffix(" (deleted)").unwrap_or(&named));
+    command.stdin(Stdio::null());
     #[cfg(windows)]
     {
         // No console window flashing over the page.
@@ -189,6 +188,14 @@ fn start_update(home: &std::path::Path) -> std::io::Result<()> {
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         command.creation_flags(CREATE_NO_WINDOW);
     }
+    Ok(command)
+}
+
+/// Start `itsanas update` on its own, its words in `<home>/update.log`.
+fn start_update(home: &std::path::Path) -> std::io::Result<()> {
+    let log = std::fs::File::create(home.join("update.log"))?;
+    let mut command = this_program()?;
+    command.arg("update").stdout(log.try_clone()?).stderr(log);
     command.spawn().map(drop)
 }
 
@@ -197,6 +204,22 @@ fn start_update(home: &std::path::Path) -> std::io::Result<()> {
 pub struct ComputerUnlock {
     pub home: std::path::PathBuf,
     pub instance: Option<String>,
+}
+
+impl ComputerUnlock {
+    /// Settings again, at what is new, from the program just installed.
+    fn open_the_new_page(&self) -> std::io::Result<()> {
+        let mut command = this_program()?;
+        match &self.instance {
+            Some(name) => command.args(["--instance", name]),
+            None => command.arg("--home").arg(&self.home),
+        };
+        command
+            .args(["settings", "--section", "news"])
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null());
+        command.spawn().map(drop)
+    }
 }
 
 impl Host for ComputerUnlock {
@@ -209,6 +232,12 @@ impl Host for ComputerUnlock {
             // `<home>/update.log`.
             if let Err(why) = start_update(&self.home) {
                 eprintln!("itsanas: the update check did not start: {why}");
+            }
+            return;
+        }
+        if name == "update-open" {
+            if let Err(why) = self.open_the_new_page() {
+                eprintln!("itsanas: the new version's page did not open: {why}");
             }
             return;
         }

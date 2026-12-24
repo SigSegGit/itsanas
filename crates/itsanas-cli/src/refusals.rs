@@ -24,6 +24,10 @@ pub(crate) fn deferred_note(pull: &itsanas_sync::SyncReport) -> String {
         (deferred, None) => format!(", {deferred} deferred"),
         (deferred, Some(no_room)) => format!(", {deferred} deferred\n  {no_room}"),
     };
+    if pull.segments_unread > 0 {
+        note.push_str("\n  ");
+        note.push_str(&crate::coming::describe_unread(pull.segments_unread));
+    }
     if let Some(refused) = describe_refused_chains(pull, ChainSource::Peer) {
         note.push_str("\n  ");
         note.push_str(&refused);

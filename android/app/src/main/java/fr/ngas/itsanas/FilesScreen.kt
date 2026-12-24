@@ -6,17 +6,23 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -25,6 +31,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
@@ -44,8 +51,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
@@ -62,6 +71,7 @@ internal fun Files(
     shared: List<Uri>,
     onTaken: () -> Unit,
     onSettings: () -> Unit,
+    bottomBar: @Composable () -> Unit,
     complain: (String) -> Unit,
 ) {
     val context = LocalContext.current
@@ -79,12 +89,22 @@ internal fun Files(
     var renaming by remember { mutableStateOf<Known?>(null) }
     var versionsOf by remember { mutableStateOf<Known?>(null) }
     var trashOpen by remember { mutableStateOf(false) }
-    // Files chosen by a long press, to share together. Only files of the folder on screen.
+    // The words searched, and what they found: shown in the place of the folder.
+    var asked by remember { mutableStateOf("") }
+    var found by remember { mutableStateOf<Found?>(null) }
+    val searching = asked.isNotBlank()
+    val files = if (searching) found?.files.orEmpty() else level.files
+    // Files chosen by a long press, to share together. Only files on the screen.
     var chosen by remember { mutableStateOf(emptySet<String>()) }
 
-    suspend fun refresh(folder: String = level.at) {
-        level = Account.level(folder)
-        chosen = chosen.filter { path -> level.files.any { it.path == path } }.toSet()
+    // The folder on screen again, or the [folder] the person opens.
+    suspend fun refresh(folder: String? = null) {
+        val here = level.at
+        val read = Account.level(folder ?: here)
+        level = if (folder == null) level.readAgain(here, read) else read
+        if (asked.isNotBlank()) found = Account.find(asked, again = true)
+        val listed = if (asked.isNotBlank()) found?.files.orEmpty() else level.files
+        chosen = chosen.filter { path -> listed.any { it.path == path } }.toSet()
         status = Account.status()
         // What a delete does here, before the person deletes anything.
         runCatching { Trash.readRules() }
@@ -101,11 +121,7 @@ internal fun Files(
             scope.launch { snackbar.showSnackbar(line) }
         }
         try {
-            val plan = Vault.plan(context, foreground = true)
-            val round = Account.syncNow(metadataOnly = !plan.movesContent, sendSeconds = Front.ROUND_SECONDS / 2)
-            // The rest goes on by itself, not under the button.
-            if (Front.cut(round)) Front.wake()
-            val answer = org.json.JSONObject(round)
+            val (answer, plan) = round(context)
             refresh()
             tell(changesLine(context, answer) ?: plan.because)
         } catch (left: CancellationException) {
@@ -128,7 +144,27 @@ internal fun Files(
     }
 
     // Back climbs the folders before it leaves the application.
-    BackHandler(level.at.isNotEmpty()) { open(level.at.substringBeforeLast('/', "")) }
+    BackHandler(level.at.isNotEmpty() && !searching) { open(level.at.substringBeforeLast('/', "")) }
+    BackHandler(searching) { asked = "" }
+
+    // As the person types: the last letters only, once they pause.
+    LaunchedEffect(asked) {
+        chosen = emptySet()
+        if (asked.isBlank()) {
+            found = null
+            withContext(Dispatchers.IO) { Native.findOver() }
+        } else {
+            delay(TYPING_MS)
+            try {
+                // The account is listed at the first letter, and read again from memory after it.
+                found = Account.find(asked, again = found == null)
+            } catch (left: CancellationException) {
+                throw left
+            } catch (error: Exception) {
+                complain(error.message ?: "could not read the account")
+            }
+        }
+    }
 
     LaunchedEffect(Unit) {
         try {
@@ -224,6 +260,7 @@ internal fun Files(
     }
 
     Scaffold(
+        bottomBar = bottomBar,
         snackbarHost = { SnackbarHost(snackbar) { Snackbar(it, Modifier.testTag("files-told")) } },
         topBar = {
             TopAppBar(
@@ -276,96 +313,12 @@ internal fun Files(
             }
         },
     ) { padding ->
-        Column(Modifier.padding(padding).fillMaxSize()) {
-            status?.takeIf { !it.safe }?.let {
-                Surface(color = MaterialTheme.colorScheme.tertiaryContainer) {
-                    Text(
-                        stringResource(R.string.not_safe_yet, it.copiesElsewhere, it.copiesWanted),
-                        Modifier.fillMaxWidth().padding(16.dp).testTag("not-safe"),
-                    )
-                }
+        Column(Modifier.padding(padding).consumeWindowInsets(padding).imePadding().fillMaxSize()) {
+            if (searching || level.folders.isNotEmpty() || level.files.isNotEmpty()) {
+                SearchField(asked) { asked = it }
             }
-            status?.takeIf { it.leftBytes > 0 }?.let {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        leftLine(context, it.leftBytes, it.leftSeconds),
-                        Modifier.weight(1f).padding(vertical = 4.dp).testTag("left-to-send"),
-                        style = MaterialTheme.typography.labelSmall,
-                    )
-                    // All of it, and on once the app is left, without waiting for the passes.
-                    TextButton({ Passes.outliving.launch { runCatching { SendNow.start(context) } } }, Modifier.testTag("send-now")) {
-                        Text(stringResource(R.string.send_now))
-                    }
-                }
-            }
-            folderLine?.let {
-                Text(
-                    stringResource(R.string.phone_folder_line, it),
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("phone-folder-line"),
-                    style = MaterialTheme.typography.labelSmall,
-                )
-            }
-            if (importing.running) {
-                Text(
-                    if (importing.total > 0) {
-                        stringResource(R.string.phone_folder_adding, importing.done, importing.total)
-                    } else {
-                        stringResource(R.string.phone_folder_reading)
-                    },
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("phone-folder-adding"),
-                    style = MaterialTheme.typography.labelSmall,
-                )
-                if (importing.total > 0) {
-                    LinearProgressIndicator(
-                        progress = { importing.done.toFloat() / importing.total },
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                    )
-                }
-            }
-            status?.silentFor?.let {
-                Surface(color = MaterialTheme.colorScheme.tertiaryContainer) {
-                    Text(
-                        if (it < 48 * 3600) {
-                            stringResource(R.string.not_synced_hours, it / 3600)
-                        } else {
-                            stringResource(R.string.not_synced_days, it / 86400)
-                        },
-                        Modifier.fillMaxWidth().padding(16.dp).testTag("not-synced"),
-                    )
-                }
-            }
-            status?.takeIf { it.failing > 0 }?.let {
-                Surface(color = MaterialTheme.colorScheme.tertiaryContainer) {
-                    Text(
-                        stringResource(R.string.machines_failing, it.failing),
-                        Modifier.fillMaxWidth().padding(16.dp).testTag("machines-failing"),
-                    )
-                }
-            }
-            status?.takeIf { it.pledgeShort && !it.vaultRefuses }?.let {
-                Surface(color = MaterialTheme.colorScheme.tertiaryContainer) {
-                    Text(
-                        stringResource(R.string.pledge_short),
-                        Modifier.fillMaxWidth().padding(16.dp).testTag("pledge-short"),
-                    )
-                }
-            }
-            status?.takeIf { it.vaultRefuses }?.let {
-                Surface(color = MaterialTheme.colorScheme.tertiaryContainer) {
-                    Text(
-                        stringResource(R.string.vault_refuses),
-                        Modifier.fillMaxWidth().padding(16.dp).testTag("vault-refuses"),
-                    )
-                }
-            }
-            status?.lowDisk?.let {
-                Surface(color = MaterialTheme.colorScheme.tertiaryContainer) {
-                    Text(
-                        stringResource(R.string.low_disk, humanSize(it)),
-                        Modifier.fillMaxWidth().padding(16.dp).testTag("low-disk"),
-                    )
-                }
-            }
+            // The keyboard is open: what was found has the room.
+            if (!searching) status?.let { Notices(it, folderLine, importing) }
             if (busy) {
                 LinearProgressIndicator(Modifier.fillMaxWidth().padding(8.dp))
             }
@@ -376,7 +329,19 @@ internal fun Files(
                 )
             }
 
-            if (level.at.isNotEmpty()) {
+            found?.takeIf { searching }?.let {
+                Text(
+                    when {
+                        it.count == 0 -> stringResource(R.string.search_none)
+                        it.count > it.files.size -> stringResource(R.string.search_first, it.files.size, it.count)
+                        else -> stringResource(R.string.search_found, it.count)
+                    },
+                    Modifier.padding(horizontal = 16.dp, vertical = 4.dp).testTag("search-said"),
+                    style = MaterialTheme.typography.labelSmall,
+                )
+            }
+
+            if (level.at.isNotEmpty() && !searching) {
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -397,7 +362,7 @@ internal fun Files(
                 }
             }
 
-            if (level.at.isEmpty() && level.folders.isEmpty() && level.files.isEmpty()) {
+            if (!searching && level.at.isEmpty() && level.folders.isEmpty() && level.files.isEmpty()) {
                 Centred {
                     Text(
                         stringResource(R.string.files_empty),
@@ -412,7 +377,7 @@ internal fun Files(
                     chosen.size,
                     onNone = { chosen = emptySet() },
                     onFree = {
-                        val picked = level.files.filter { it.path in chosen && it.here }
+                        val picked = files.filter { it.path in chosen && it.here }
                         scope.launch {
                             try {
                                 // One at a time, as the row's button: each kept while no other machine holds it.
@@ -427,11 +392,11 @@ internal fun Files(
                             }
                         }
                     },
-                    onDelete = { confirmDelete = level.files.filter { it.path in chosen } },
-                    onRename = level.files.singleOrNull { it.path in chosen }?.let { one -> { renaming = one } },
-                    onVersions = level.files.singleOrNull { it.path in chosen }?.let { one -> { versionsOf = one } },
+                    onDelete = { confirmDelete = files.filter { it.path in chosen } },
+                    onRename = files.singleOrNull { it.path in chosen }?.let { one -> { renaming = one } },
+                    onVersions = files.singleOrNull { it.path in chosen }?.let { one -> { versionsOf = one } },
                 ) {
-                    val picked = level.files.filter { it.path in chosen }
+                    val picked = files.filter { it.path in chosen }
                     scope.launch {
                         busy = true
                         try {
@@ -448,10 +413,10 @@ internal fun Files(
             }
 
             LazyColumn(Modifier.fillMaxSize()) {
-                items(level.folders, key = { "folder:${it.path}" }) { folder ->
+                items(if (searching) emptyList() else level.folders, key = { "folder:${it.path}" }) { folder ->
                     FolderRow(folder) { open(folder.path) }
                 }
-                items(level.files, key = { "file:${it.path}" }) { file ->
+                items(files, key = { "file:${it.path}" }) { file ->
                     FileRow(
                         file = file,
                         chosen = file.path in chosen,
@@ -496,6 +461,7 @@ internal fun Files(
                                 }
                             }
                         },
+                        folder = if (searching) file.path.substringBeforeLast('/', "") else "",
                     )
                 }
             }
@@ -531,7 +497,7 @@ internal fun Files(
             onDismissRequest = { renaming = null },
             title = { Text(stringResource(R.string.rename_title, file.name)) },
             text = {
-                androidx.compose.material3.OutlinedTextField(
+                OutlinedTextField(
                     name,
                     { name = it },
                     Modifier.fillMaxWidth().testTag("rename-name"),
@@ -562,55 +528,63 @@ internal fun Files(
         )
     }
 
-    confirmDelete.takeIf { it.isNotEmpty() }?.let { files ->
-        val trashContext = androidx.compose.ui.platform.LocalContext.current
-        AlertDialog(
-            onDismissRequest = { confirmDelete = emptyList() },
-            title = {
-                Text(
-                    if (files.size == 1) {
-                        stringResource(R.string.delete_title, files[0].name)
-                    } else {
-                        stringResource(R.string.delete_title_many, files.size)
-                    },
-                )
-            },
-            text = {
-                val rules = Trash.rules
-                Text(
-                    when (rules.mode) {
-                        "direct" -> stringResource(R.string.delete_body_direct)
-                        "local" -> stringResource(R.string.delete_body_local)
-                        else -> stringResource(R.string.delete_body, rules.days)
-                    },
-                )
-            },
-            confirmButton = {
-                TextButton(modifier = Modifier.testTag("delete-confirm"), onClick = {
-                    val doomed = files
-                    confirmDelete = emptyList()
-                    scope.launch {
-                        try {
-                            // Every file goes in one call, then one word if any waits.
-                            deleting = doomed.size
-                            val became = try {
-                                Trash.putMany(doomed.map { it.path })
-                            } finally {
-                                deleting = 0
-                            }
-                            chosen = chosen - doomed.map { it.path }.toSet()
-                            if ("waiting" in became) complain(trashContext.getString(R.string.delete_waiting))
-                            refresh()
-                        } catch (error: Throwable) {
-                            complain(error.message ?: "could not delete it")
-                        }
+    confirmDelete.takeIf { it.isNotEmpty() }?.let { doomed ->
+        DeleteDialog(doomed, { confirmDelete = emptyList() }) {
+            confirmDelete = emptyList()
+            scope.launch {
+                try {
+                    // Every file goes in one call, then one word if any waits.
+                    deleting = doomed.size
+                    val became = try {
+                        Trash.putMany(doomed.map { it.path })
+                    } finally {
+                        deleting = 0
                     }
-                }) { Text(stringResource(R.string.delete_everywhere)) }
-            },
-            dismissButton = { TextButton({ confirmDelete = emptyList() }) { Text(stringResource(R.string.delete_keep)) } },
-        )
+                    chosen = chosen - doomed.map { it.path }.toSet()
+                    if ("waiting" in became) complain(context.getString(R.string.delete_waiting))
+                    refresh()
+                } catch (error: Throwable) {
+                    complain(error.message ?: "could not delete it")
+                }
+            }
+        }
     }
+}
 
+/** A round now: what it brought, and what the policy said of it. */
+internal suspend fun round(context: android.content.Context): Pair<org.json.JSONObject, Plan> {
+    val plan = Vault.plan(context, foreground = true)
+    val round = Account.syncNow(metadataOnly = !plan.movesContent, sendSeconds = Front.ROUND_SECONDS / 2)
+    // The rest goes on by itself, not under the button.
+    if (Front.cut(round)) Front.wake()
+    return Pair(org.json.JSONObject(round), plan)
+}
+
+/** Between two letters, a person still typing. */
+private const val TYPING_MS = 150L
+
+/** One field for the whole account: names, and the folders they are in. */
+@Composable
+private fun SearchField(asked: String, onAsked: (String) -> Unit) {
+    val keyboard = LocalSoftwareKeyboardController.current
+    OutlinedTextField(
+        asked,
+        onAsked,
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).testTag("files-search"),
+        placeholder = { Text(stringResource(R.string.search_hint)) },
+        leadingIcon = { Icon(Icons.Default.Search, null) },
+        trailingIcon = {
+            if (asked.isNotEmpty()) {
+                IconButton({ onAsked("") }, Modifier.testTag("search-clear")) {
+                    Icon(Icons.Default.Close, stringResource(R.string.search_clear))
+                }
+            }
+        },
+        singleLine = true,
+        shape = MaterialTheme.shapes.extraLarge,
+        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
+    )
 }
 
 /** A look at what is left reads the whole ledger: not each second. */
@@ -642,4 +616,99 @@ private fun changesLine(context: android.content.Context, answer: org.json.JSONO
         context.getString(label, count) + ": " + listed + if (count > names.length()) ", …" else ""
     }
     return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")
+}
+
+/** What the person should know of the account before its files: only what is so now. */
+@Composable
+private fun Notices(status: Status, folderLine: String?, importing: PhoneFolder.Importing) {
+    val context = LocalContext.current
+    status.takeIf { !it.safe }?.let {
+        Surface(color = MaterialTheme.colorScheme.tertiaryContainer) {
+            Text(
+                stringResource(R.string.not_safe_yet, it.copiesElsewhere, it.copiesWanted),
+                Modifier.fillMaxWidth().padding(16.dp).testTag("not-safe"),
+            )
+        }
+    }
+    status.takeIf { it.leftBytes > 0 }?.let {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                leftLine(context, it.leftBytes, it.leftSeconds),
+                Modifier.weight(1f).padding(vertical = 4.dp).testTag("left-to-send"),
+                style = MaterialTheme.typography.labelSmall,
+            )
+            // All of it, and on once the app is left, without waiting for the passes.
+            TextButton({ Passes.outliving.launch { runCatching { SendNow.start(context) } } }, Modifier.testTag("send-now")) {
+                Text(stringResource(R.string.send_now))
+            }
+        }
+    }
+    folderLine?.let {
+        Text(
+            stringResource(R.string.phone_folder_line, it),
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("phone-folder-line"),
+            style = MaterialTheme.typography.labelSmall,
+        )
+    }
+    if (importing.running) {
+        Text(
+            if (importing.total > 0) {
+                stringResource(R.string.phone_folder_adding, importing.done, importing.total)
+            } else {
+                stringResource(R.string.phone_folder_reading)
+            },
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("phone-folder-adding"),
+            style = MaterialTheme.typography.labelSmall,
+        )
+        if (importing.total > 0) {
+            LinearProgressIndicator(
+                progress = { importing.done.toFloat() / importing.total },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            )
+        }
+    }
+    status.silentFor?.let {
+        Surface(color = MaterialTheme.colorScheme.tertiaryContainer) {
+            Text(
+                if (it < 48 * 3600) {
+                    stringResource(R.string.not_synced_hours, it / 3600)
+                } else {
+                    stringResource(R.string.not_synced_days, it / 86400)
+                },
+                Modifier.fillMaxWidth().padding(16.dp).testTag("not-synced"),
+            )
+        }
+    }
+    status.takeIf { it.failing > 0 }?.let {
+        Surface(color = MaterialTheme.colorScheme.tertiaryContainer) {
+            Text(
+                stringResource(R.string.machines_failing, it.failing),
+                Modifier.fillMaxWidth().padding(16.dp).testTag("machines-failing"),
+            )
+        }
+    }
+    status.takeIf { it.pledgeShort && !it.vaultRefuses }?.let {
+        Surface(color = MaterialTheme.colorScheme.tertiaryContainer) {
+            Text(
+                stringResource(R.string.pledge_short),
+                Modifier.fillMaxWidth().padding(16.dp).testTag("pledge-short"),
+            )
+        }
+    }
+    status.takeIf { it.vaultRefuses }?.let {
+        Surface(color = MaterialTheme.colorScheme.tertiaryContainer) {
+            Text(
+                stringResource(R.string.vault_refuses),
+                Modifier.fillMaxWidth().padding(16.dp).testTag("vault-refuses"),
+            )
+        }
+    }
+    status.lowDisk?.let {
+        Surface(color = MaterialTheme.colorScheme.tertiaryContainer) {
+            Text(
+                stringResource(R.string.low_disk, humanSize(it)),
+                Modifier.fillMaxWidth().padding(16.dp).testTag("low-disk"),
+            )
+        }
+    }
 }

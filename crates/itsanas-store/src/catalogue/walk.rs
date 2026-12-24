@@ -32,14 +32,24 @@ const PATH_BYTES: usize = 1_300;
 
 /// What the logs were when a walk was made. Any segment taken in, sealed or
 /// sealed again, and any entry written here, makes another.
-#[derive(Debug, PartialEq, Eq)]
-struct Logs {
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Logs {
     /// The end of each chain the vault holds for the account.
     heads: Vec<(DeviceId, ObjectId, u64)>,
     /// The end of this device's own.
     mine: Option<ObjectId>,
     /// Past the last entry written here, sealed or not.
     next: u64,
+}
+
+impl Logs {
+    pub(super) fn now(store: &Store, vault: &Vault) -> Result<Self> {
+        Ok(Self {
+            heads: vault.heads_for(store.owner())?,
+            mine: store.head_segment()?,
+            next: store.next_sequence()?,
+        })
+    }
 }
 
 /// The last walk of a store's logs. One, whatever is asked.
@@ -60,11 +70,7 @@ pub(super) fn walk_vault(store: &Store, vault: &Vault) -> Result<Arc<Walk>> {
         .unwrap_or_else(PoisonError::into_inner);
     // Read before the logs are. One that moves meanwhile leaves a walk kept
     // under what they no longer are, which the next call makes again.
-    let logs = Logs {
-        heads: vault.heads_for(store.owner())?,
-        mine: store.head_segment()?,
-        next: store.next_sequence()?,
-    };
+    let logs = Logs::now(store, vault)?;
     if let Some((of, walk)) = kept.as_ref()
         && *of == logs
     {
@@ -99,53 +105,103 @@ pub(super) struct Latest {
     /// The concurrent versions that lost the path to `file`, of another
     /// content: each is a conflict copy wherever both are applied.
     pub(super) aside: Vec<FileEntry>,
-    /// The latest deletes of the path, whatever was written there since: a
-    /// version one of them saw is gone, even next to a file written anew once
-    /// the delete's trace was let go, which does not say it comes after.
-    deletes: Vec<VersionVector>,
     /// The name of a copy no log gives ([`name_the_copies`]).
     pub(super) copy: bool,
 }
 
-impl Latest {
-    /// Note a delete that saw `version`.
-    fn deleted(&mut self, version: &VersionVector) {
-        if self.is_deleted(version) {
+/// What the logs read so far say of one path, whatever order they come in.
+#[derive(Debug, Default)]
+struct Said {
+    /// The versions no other has seen the end of.
+    latest: Vec<FileEntry>,
+    /// The latest deletes of the path, whatever was written there since: a
+    /// version one of them saw is gone, even next to a file written anew once
+    /// the delete's trace was let go, which does not say it comes after.
+    deletes: Vec<VersionVector>,
+}
+
+impl Said {
+    fn delete(&mut self, version: VersionVector) {
+        if self.deletes.iter().any(|gone| gone.dominates(&version)) {
             return;
         }
         self.deletes.retain(|earlier| !version.dominates(earlier));
-        self.deletes.push(version.clone());
+        self.latest.retain(|one| !version.dominates(&one.version));
+        self.deletes.push(version);
     }
 
-    /// Of the version at the path and those set aside from it, the one that
-    /// keeps the name: another may, once the one it had lost to was edited or
-    /// deleted.
-    fn contest(&mut self) {
-        let wins = |one: &FileEntry, other: &FileEntry| {
-            crate::conflict::wins_original_path(one.authorship(), other.authorship())
-        };
-        let best = (0..self.aside.len()).reduce(|best, at| {
-            if wins(&self.aside[at], &self.aside[best]) {
-                at
-            } else {
-                best
-            }
-        });
-        let Some(best) = best else { return };
-        if self
-            .file
-            .as_ref()
-            .is_none_or(|had| wins(&self.aside[best], had))
-        {
-            let next = self.aside.swap_remove(best);
-            self.version = next.version.clone();
-            self.aside.extend(self.file.replace(next));
+    fn write(&mut self, entry: FileEntry) {
+        let seen = |by: &VersionVector| by.dominates(&entry.version);
+        if self.deletes.iter().any(seen) || self.latest.iter().any(|one| seen(&one.version)) {
+            return;
+        }
+        self.latest
+            .retain(|one| !entry.version.dominates(&one.version));
+        self.latest.push(entry);
+    }
+
+    /// Whether something came after `version`: an edit, or a delete.
+    fn is_after(&self, version: &VersionVector) -> bool {
+        let edits = self.latest.iter().map(|one| &one.version);
+        edits
+            .chain(&self.deletes)
+            .any(|later| later.compare(version) == CausalOrder::After)
+    }
+
+    /// Where each version stands ([`crate::conflict::standing`]).
+    fn stands(self) -> Latest {
+        match crate::conflict::standing(&self.latest) {
+            Some(standing) => Latest {
+                version: standing.at_path.version.clone(),
+                file: Some(standing.at_path),
+                aside: standing.copies,
+                copy: false,
+            },
+            None => Latest {
+                version: self
+                    .deletes
+                    .iter()
+                    .fold(VersionVector::new(), |mut all, gone| {
+                        all.merge(gone);
+                        all
+                    }),
+                file: None,
+                aside: Vec::new(),
+                copy: false,
+            },
         }
     }
+}
 
-    fn is_deleted(&self, version: &VersionVector) -> bool {
-        self.deletes.iter().any(|gone| gone.dominates(version))
+/// Every path of `said`, as every machine shows it. A version whose copy was
+/// edited or deleted since is over, and what holds the same with it, as the
+/// engine has it.
+fn stand(mut said: BTreeMap<String, Said>) -> BTreeMap<String, Latest> {
+    let marker = format!(".{}-", crate::conflict::CONFLICT_MARKER);
+    let mut over: Vec<(String, FileEntry)> = Vec::new();
+    if said.keys().any(|path| path.contains(&marker)) {
+        for (path, known) in &said {
+            for one in &known.latest {
+                let (author, sequence) = one.authorship();
+                let copy = crate::conflict::sibling_path(path, author, sequence);
+                if said
+                    .get(&copy)
+                    .is_some_and(|copy| copy.is_after(&one.version))
+                {
+                    over.push((path.clone(), one.clone()));
+                }
+            }
+        }
     }
+    for (path, gone) in &over {
+        if let Some(known) = said.get_mut(path) {
+            known
+                .latest
+                .retain(|one| !crate::conflict::alike(one, gone));
+        }
+    }
+    let stood = said.into_iter();
+    stood.map(|(path, said)| (path, said.stands())).collect()
 }
 
 /// The last word each path gets across every log this device can read.
@@ -163,7 +219,7 @@ impl Latest {
 /// with a 300 KiB limit, pushed to two hosts, released as designed, and then
 /// absent from `itsanas ls` on the machine that had made it.
 fn walk(store: &Store, vault: &Vault) -> Result<Walk> {
-    let mut latest: BTreeMap<String, Latest> = BTreeMap::new();
+    let mut said: BTreeMap<String, Said> = BTreeMap::new();
     let mut complete = true;
     let mut left_out = Vec::new();
 
@@ -189,20 +245,21 @@ fn walk(store: &Store, vault: &Vault) -> Result<Walk> {
             left_out.push(device);
             continue;
         }
-        merge(chain, &mut latest);
+        merge(chain, &mut said);
     }
 
     // And this device's own chain. Strict here: it failing to open is its own
     // disk or key gone wrong, not a stranger's word, and a listing should say so.
     store.each_segment(|envelope| {
-        fold(store.open_segment(&envelope)?.entries, &mut latest);
+        fold(store.open_segment(&envelope)?.entries, &mut said);
         Ok(())
     })?;
 
     // Including what this device has written and not yet announced. A file
     // written and released before the next flush would otherwise be in no log
     // this walk reads, which is the same disappearance by a narrower door.
-    fold(store.unsealed_entries()?, &mut latest);
+    fold(store.unsealed_entries()?, &mut said);
+    let mut latest = stand(said);
     name_the_copies(&mut latest);
 
     left_out.sort_unstable();
@@ -230,10 +287,13 @@ fn name_the_copies(latest: &mut BTreeMap<String, Latest>) {
         }
     }
     for (copy, lost) in copies {
-        record(latest, copy.clone(), lost.version.clone(), Some(lost));
-        if let Some(copy) = latest.get_mut(&copy) {
-            copy.copy = true;
-        }
+        let named = Latest {
+            version: lost.version.clone(),
+            file: Some(lost),
+            aside: Vec::new(),
+            copy: true,
+        };
+        latest.insert(copy, named);
     }
 }
 
@@ -269,112 +329,24 @@ pub(super) fn each_body(
 }
 
 /// Apply a run of log entries to the running answer.
-fn fold(entries: Vec<LogEntry>, latest: &mut BTreeMap<String, Latest>) {
+fn fold(entries: Vec<LogEntry>, said: &mut BTreeMap<String, Said>) {
     for entry in entries {
-        let version = entry.operation.version().clone();
-        let (path, file) = match entry.operation {
-            Operation::Upsert { path, entry } => (path, Some(entry)),
-            Operation::Remove { path, .. } => (path, None),
-        };
-        record(latest, path, version, file);
+        match entry.operation {
+            Operation::Upsert { path, entry } => said.entry(path).or_default().write(entry),
+            Operation::Remove { path, version } => said.entry(path).or_default().delete(version),
+        }
     }
 }
 
 /// Add what one whole chain said to the running answer.
-fn merge(chain: BTreeMap<String, Latest>, latest: &mut BTreeMap<String, Latest>) {
-    for (path, said) in chain {
-        for version in &said.deletes {
-            record(latest, path.clone(), version.clone(), None);
+fn merge(chain: BTreeMap<String, Said>, said: &mut BTreeMap<String, Said>) {
+    for (path, one) in chain {
+        let known = said.entry(path).or_default();
+        for version in one.deletes {
+            known.delete(version);
         }
-        record(latest, path.clone(), said.version, said.file);
-        for lost in said.aside {
-            record(latest, path.clone(), lost.version.clone(), Some(lost));
-        }
-    }
-}
-
-/// Keep the operation that should decide what a listing shows.
-fn record(
-    latest: &mut BTreeMap<String, Latest>,
-    path: String,
-    version: VersionVector,
-    file: Option<FileEntry>,
-) {
-    match latest.get_mut(&path) {
-        None => {
-            let deletes = file.is_none().then(|| version.clone());
-            latest.insert(
-                path,
-                Latest {
-                    version,
-                    file,
-                    aside: Vec::new(),
-                    deletes: deletes.into_iter().collect(),
-                    copy: false,
-                },
-            );
-        }
-        Some(held) => {
-            if file.is_none() {
-                held.deleted(&version);
-            } else if held.is_deleted(&version) {
-                return;
-            }
-            // Nor is one that a version set aside has seen.
-            if held
-                .aside
-                .iter()
-                .any(|lost| lost.version.dominates(&version))
-            {
-                return;
-            }
-            // A version another has seen is no conflict any more.
-            held.aside
-                .retain(|lost| version.compare(&lost.version) != CausalOrder::After);
-            record_over(held, version, file);
-            held.contest();
-        }
-    }
-}
-
-/// [`record`], where the path is already known.
-fn record_over(held: &mut Latest, version: VersionVector, file: Option<FileEntry>) {
-    match version.compare(&held.version) {
-        CausalOrder::After => {
-            held.version = version;
-            held.file = file;
-        }
-        CausalOrder::Before | CausalOrder::Equal => {}
-        // Concurrent. A delete racing an edit loses, because an unexpected
-        // file costs a second and a lost edit is unrecoverable — the same
-        // asymmetry the merge engine applies. So if either side is a file,
-        // the listing shows a file.
-        CausalOrder::Concurrent => {
-            let Some(incoming) = file else {
-                return;
-            };
-            let Some(had) = held.file.as_ref() else {
-                held.version = version;
-                held.file = Some(incoming);
-                return;
-            };
-            // Two edits: the one the engine puts at the path, or the
-            // listing would name a version no machine shows there.
-            let same = had.content_hash == incoming.content_hash;
-            let wins = crate::conflict::wins_original_path(incoming.authorship(), had.authorship());
-            let lost = if wins {
-                held.file.replace(incoming)
-            } else {
-                Some(incoming)
-            };
-            if same {
-                held.version.merge(&version);
-            } else {
-                if wins {
-                    held.version = version;
-                }
-                held.aside.extend(lost);
-            }
+        for entry in one.latest {
+            known.write(entry);
         }
     }
 }
@@ -457,10 +429,14 @@ mod tests {
             for history in histories {
                 let mut answers = std::collections::BTreeSet::new();
                 for order in orders(history.len()) {
-                    let mut latest = BTreeMap::new();
+                    let mut said = Said::default();
                     for at in order {
                         let (version, author) = history[at];
-                        let file = (author > 0).then(|| FileEntry {
+                        if author == 0 {
+                            said.delete(version.clone());
+                            continue;
+                        }
+                        said.write(FileEntry {
                             size: at as u64,
                             modified_unix: 0,
                             content_hash: *blake3::hash(format!("{author} {at}").as_bytes())
@@ -469,9 +445,8 @@ mod tests {
                             version: version.clone(),
                             author: device(author),
                         });
-                        record(&mut latest, "a".to_owned(), version.clone(), file);
                     }
-                    let known = &latest["a"];
+                    let known = said.stands();
                     let name = |file: &FileEntry| file.version.key();
                     let mut aside: Vec<String> = known.aside.iter().map(name).collect();
                     aside.sort();

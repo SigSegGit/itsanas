@@ -41,7 +41,7 @@ const RESERVED_UNDER: &str = ".itsanas/";
 
 const ACCOUNT: &str = ".itsanas/account/";
 const MACHINES: &str = ".itsanas/machines/";
-const SHARED: &str = ".itsanas/trash/";
+pub(crate) const SHARED: &str = ".itsanas/trash/";
 
 /// This machine's record of what it protects: `path` -> (due, entry).
 const PROTECTED: &str = "protected";
@@ -336,11 +336,11 @@ pub struct Trashed {
 /// A version as a marker keeps it: its date and size, which the log carries
 /// for every file, on a machine that downloads nothing too. An edit changes
 /// one or the other.
-fn version_tag(modified_unix: u64, size: u64) -> String {
+pub(crate) fn version_tag(modified_unix: u64, size: u64) -> String {
     format!("{modified_unix}.{size}")
 }
 
-fn parse_marker(marker: &str) -> Option<Trashed> {
+pub(crate) fn parse_marker(marker: &str) -> Option<Trashed> {
     let rest = marker.strip_prefix(SHARED)?;
     let (due, rest) = rest.split_once('/')?;
     let (by, path) = rest.split_once('/')?;
@@ -462,6 +462,17 @@ pub fn restore_shared(store: &Store, vault: &Vault, path: &str) -> crate::Result
         store.flush_segment()?;
     }
     Ok(removed)
+}
+
+/// Take `paths` out of the account's trash at once, nothing sealed: the caller
+/// flushes.
+///
+/// # Errors
+///
+/// When the store cannot be read or written.
+pub fn take_out(store: &Store, vault: &Vault, paths: &[String]) -> crate::Result<()> {
+    take_markers(store, vault, &paths.iter().map(String::as_str).collect())?;
+    Ok(())
 }
 
 /// The trash's markers whose file changed since it was deleted, given what

@@ -12,7 +12,9 @@ use itsanas_net::PeerClient;
 use itsanas_node::contact::Contact;
 use itsanas_policy::Scope as PolicyScope;
 
-use super::{pledge::local, reachability::this_listener, round::sync_once, shutdown::halted};
+use super::{
+    pledge::local, reachability::this_listener, round::sync_once, shutdown::halt, shutdown::halted,
+};
 use crate::{coordinator, discovery::Neighbourhood, node::Node};
 
 /// Dial the hosts of other accounts the coordinator names, for a machine with
@@ -75,7 +77,9 @@ pub(super) const INTRODUCED_FOR: Duration = Duration::from_secs(3600);
 
 /// The machines of the accounts room is taken from, then the hosts the
 /// coordinator names, asked at most once per [`INTRODUCED_FOR`]. A
-/// coordinator that cannot be reached leaves the last list in use.
+/// coordinator that cannot be reached leaves the last list in use, and is
+/// asked again at the next round: a new machine whose first question met a
+/// cut had no host for an hour. The outage is said where it publishes.
 pub(crate) fn introduced(node: &Node) -> Vec<(DeviceId, String)> {
     if node.config.coordinator.is_none() {
         return Vec::new();
@@ -89,10 +93,15 @@ pub(crate) fn introduced(node: &Node) -> Vec<(DeviceId, String)> {
         .is_none_or(|(asked, _)| asked.elapsed() >= INTRODUCED_FOR);
     if due {
         let mut list = crate::rooms::machines(node);
-        let named = coordinator::hosts(node).unwrap_or_else(|error| {
-            println!("coordinator: could not ask for hosts ({error})");
-            kept.take().map(|(_, list)| list).unwrap_or_default()
-        });
+        list.extend(crate::sharing::machines(node));
+        let Ok(named) = coordinator::hosts(node) else {
+            for host in kept.iter().flat_map(|(_, last)| last) {
+                if !list.contains(host) {
+                    list.push(host.clone());
+                }
+            }
+            return list;
+        };
         for host in named {
             if !list.contains(&host) {
                 list.push(host);
@@ -334,7 +343,10 @@ pub(super) fn dial(
     through: Option<&(DeviceId, String)>,
     expect: Option<DeviceId>,
 ) -> itsanas_net::Result<PeerClient> {
-    let budget = Some(itsanas_net::transport::PEER_SESSION_BUDGET);
+    let limits = itsanas_net::transport::Limits {
+        budget: Some(itsanas_net::transport::PEER_SESSION_BUDGET),
+        halt: Some(halt(node)),
+    };
     match (through, expect) {
         (Some((relay, address)), Some(target)) => PeerClient::connect_relayed(
             itsanas_net::AddressList(address),
@@ -342,7 +354,7 @@ pub(super) fn dial(
             target,
             &node.device,
             node.store.owner(),
-            budget,
+            limits,
         ),
         _ if peer.starts_with(itsanas_node::contact::RELAY_PREFIX) => Err(
             itsanas_net::NetError::Refused("no known relay for this address".to_owned()),
@@ -352,7 +364,7 @@ pub(super) fn dial(
             &node.device,
             node.store.owner(),
             expect,
-            budget,
+            limits,
         ),
     }
 }

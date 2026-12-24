@@ -48,8 +48,11 @@ use crate::store::Store;
 use crate::vault::Vault;
 use crate::version::{CausalOrder, VersionVector};
 
+mod following;
+pub(crate) mod past;
 mod walk;
 
+pub use following::follow_edits;
 pub(crate) use walk::Kept;
 use walk::{Latest, Walk, each_body, walk_vault};
 
@@ -139,14 +142,25 @@ pub fn reserved(store: &Store, vault: &Vault) -> Result<Vec<String>> {
         .collect())
 }
 
+/// Those of [`reserved`] that start with `prefix`, without listing the whole
+/// account: asked at every request about a shared folder.
+pub(crate) fn reserved_under(store: &Store, vault: &Vault, prefix: &str) -> Result<Vec<String>> {
+    let mut found: BTreeSet<String> = store.paths_under(prefix)?.into_iter().collect();
+    let walk = walk_vault(store, vault)?;
+    let named = walk.latest.range(prefix.to_owned()..);
+    for (path, latest) in named.take_while(|(path, _)| path.starts_with(prefix)) {
+        if !found.contains(path) && still_a_file(store, path, latest)?.is_some() {
+            found.insert(path.clone());
+        }
+    }
+    Ok(found.into_iter().collect())
+}
+
 /// Make `word` the account's only choice under `prefix`: an empty file whose
 /// path says it, and none of the others.
 pub(crate) fn choose(store: &Store, vault: &Vault, prefix: &str, word: &str) -> Result<()> {
-    for path in reserved(store, vault)?
-        .iter()
-        .filter(|path| path.starts_with(prefix))
-    {
-        remove_known(store, vault, path)?;
+    for path in reserved_under(store, vault, prefix)? {
+        remove_known(store, vault, &path)?;
     }
     store.write_file(&format!("{prefix}{word}"), b"")?;
     store.flush_segment()?;
@@ -653,6 +667,11 @@ fn move_all(store: &Store, vault: &Vault, moves: &[(String, String)]) -> Result<
     let mut done = 0;
     for (old, new) in moves.iter().filter(|(old, new)| old != new) {
         let seen = from_log.get(new).map(|latest| &latest.version);
+        if let Some(latest) = from_log.get(new)
+            && store.stat(new)?.is_none()
+        {
+            after_what_lost(store, new, latest)?;
+        }
         if let Some(entry) = store.stat(old)? {
             store.place(new, &entry, true, seen)?;
             store.remove_file(old)?;
@@ -660,6 +679,7 @@ fn move_all(store: &Store, vault: &Vault, moves: &[(String, String)]) -> Result<
             && let Some(entry) = still_a_file(store, old, latest)?
         {
             after_what_lost(store, old, latest)?;
+            store.note_renamed(new, old, entry)?;
             store.place(new, entry, false, seen)?;
             store.remove_unheld(old, &latest.version)?;
         } else {

@@ -189,7 +189,8 @@ mod tests {
             });
             let outcome = (|| -> crate::Result<()> {
                 crate::put(&home, "notes/note.txt", &source)?;
-                crate::list(&home)?;
+                crate::list(&home, "")?;
+                crate::list(&home, "NOTE txt")?;
                 crate::get(&home, "notes/note.txt", Some(&back))?;
                 crate::remove(&home, "notes/note.txt", false)?;
                 crate::trash_command(&home, Some(crate::deleting::TrashAction::List))?;

@@ -93,6 +93,7 @@ pub(super) fn peer_service<'a>(
     .with_disk_room(disk_room)
     // Whose each device is and what it offers, as its claim said (§8 1c).
     .with_owners(owners(node))
+    .with_shares(node)
     .hosting_away(hosts_nobody(node))
     // Empty in `everyone`, so `WantHosted` answers as it always did; in
     // `measured` each round swaps its placement in (`placing::begin_round`).
@@ -146,6 +147,11 @@ pub(super) struct Local {
     pub(super) asked: AtomicBool,
     /// A round is wanted at once ([`super::note_round`]).
     pub(super) round_asked: AtomicBool,
+    /// The sessions that were cut, to take up again ([`super::retrying`]).
+    pub(super) retries: std::sync::Mutex<super::retrying::Retries>,
+    /// This run is stopping: what ends a session under way
+    /// ([`super::shutdown::mirror`]).
+    pub(super) stopping: AtomicBool,
 }
 
 impl Local {
@@ -182,6 +188,8 @@ pub(super) fn local(node: &Node) -> &'static Local {
             written: AtomicBool::new(false),
             asked: AtomicBool::new(false),
             round_asked: AtomicBool::new(false),
+            retries: std::sync::Mutex::default(),
+            stopping: AtomicBool::new(false),
         }))
     })
 }
@@ -192,6 +200,20 @@ pub(super) fn local(node: &Node) -> &'static Local {
 /// presents (§8 1c (ii)).
 pub(super) fn owners(node: &Node) -> &'static itsanas_node::owners::ClaimBook {
     &local(node).owners
+}
+
+/// [`owners`], for a session outside the loop.
+pub(crate) fn claim_book(node: &Node) -> &'static itsanas_node::owners::ClaimBook {
+    owners(node)
+}
+
+/// Another account's machines are to be dialled: at the next round, not once
+/// the list last read has aged.
+pub(crate) fn note_new_machines(node: &Node) {
+    *local(node)
+        .introduced
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
 }
 
 /// Read what the account gives and takes ([`crate::rooms`]) and hold to it from
@@ -208,11 +230,8 @@ pub(crate) fn refresh_rooms(node: &Node, asked: bool) -> crate::error::Result<()
     if asked || known.as_ref().is_none_or(|(read_at, _)| *read_at != heads) {
         let rooms = itsanas_store::rooms::Rooms::read(&node.store, &node.vault)?;
         let from = known.as_ref().map(|(_, rooms)| &rooms.from);
-        if from != Some(&rooms.from) {
-            *local
-                .introduced
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+        if (from != Some(&rooms.from)) | crate::sharing::refresh_accounts(node)? {
+            note_new_machines(node);
         }
         *known = Some((heads, rooms));
     }
@@ -391,6 +410,7 @@ pub(super) fn take_on_hosting(node: &Node, peer: &str, client: &mut PeerClient) 
         // the route is the owner's push. Said every round, the expected answer
         // buried the line that mattered (`tests/route.rs`, 2026-10-30).
         Err(itsanas_net::NetError::Refused(why)) if why == itsanas_net::NOT_YOUR_ACCOUNT => {}
+        Err(_) if client.is_broken() => {}
         Err(error) => println!("{peer}: could not take on hosting ({error})"),
     }
 }

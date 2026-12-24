@@ -69,6 +69,7 @@ class FilesTest {
         E2e.shotBoth("22-files-folder")
 
         // Down: the account's folders are the folder's own, one tap each.
+        Flows.waitQuiet(compose)
         Flows.click(compose, "folder-row")
         Flows.waitTag(compose, "tree-at", "tapping a folder did not open it")
         compose.waitUntil(30_000) { rows("folder-row") == 1 }
@@ -88,9 +89,14 @@ class FilesTest {
             Native.list().contains("Phone/Camera/$note"),
         )
 
-        // Up, as far as there is to go, and no further.
+        // Up, as far as there is to go, and no further. The round after an added
+        // file says how it went, over the arrow.
+        Flows.waitTag(compose, "files-told", "no round ran after adding a file in a folder", 90)
+        Flows.waitQuiet(compose)
         Flows.click(compose, "tree-up")
-        compose.waitUntil(30_000) { rows("file-row") == 0 && rows("tree-at") == 1 }
+        E2e.waitFor("one step up from the folder a file was just added to does not hold") {
+            rows("file-row") == 0 && rows("tree-at") == 1
+        }
         Flows.click(compose, "tree-up")
         Flows.waitNoTag(compose, "tree-at", "two steps up from two folders down is not the top of the account")
         assertTrue("the Files screen names the folders before anybody asked", !Flows.has(compose, "phone-folder-line"))

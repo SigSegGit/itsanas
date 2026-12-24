@@ -12,7 +12,7 @@ use std::cmp::Reverse;
 pub const LARGE: u64 = 64 * 1024 * 1024;
 
 /// Names that end a film.
-const FILMS: [&str; 8] = ["mp4", "mov", "m4v", "3gp", "mkv", "avi", "webm", "mts"];
+pub(crate) const FILMS: [&str; 8] = ["mp4", "mov", "m4v", "3gp", "mkv", "avi", "webm", "mts"];
 
 /// Where a file stands in the line, to sort by: films and large files after the
 /// others, the newest first in each.

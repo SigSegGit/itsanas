@@ -96,9 +96,42 @@ object Native {
     /** "ok" when the file at [path] is the APK the signed release names. */
     external fun checkApk(manifest: String, signature: String, path: String): String
 
+    /**
+     * `{"fresh", "versions": [{"version", "en", "fr", "zh"}]}`: what the version
+     * [running] brought the node at [home]; [read] keeps that it was read.
+     */
+    external fun news(home: String, running: String, read: Boolean): String
+
     external fun list(): String
 
     external fun listAt(folder: String): String
+
+    /**
+     * Every photo and film of the account, the newest first, on a clock [utcOffset] seconds
+     * ahead of UTC: `{"photos":[[path,size,taken,where,film,key,onPhone?],...],"months":[[202612,n],...],"complete":true}`.
+     * [Photos] reads it.
+     */
+    external fun photos(utcOffset: Long): String
+
+    /**
+     * The files whose name or folders hold every word of [asked]: `{"files":[...],"found":n}`.
+     * The account is listed when [again] says so: at each letter it would be waited for.
+     */
+    external fun find(asked: String, again: Boolean): String
+
+    /** The search is over: what it kept in memory goes. */
+    external fun findOver()
+
+    /** Have a file on this phone, fetched from another machine when it is not. */
+    external fun bringHere(path: String): String
+
+    /** At most [most] bytes of a file from [offset] on, from this phone only; empty past its end. */
+    external fun readPart(path: String, offset: Long, most: Int): ByteArray
+
+    /** The small picture kept under [key], or null when it is to be made ([Thumbs]). */
+    external fun thumb(key: String): ByteArray?
+
+    external fun keepThumb(key: String, picture: ByteArray): String
 
     external fun get(path: String, destination: String): String
 
@@ -181,8 +214,17 @@ data class Known(
 /** A folder inside the one on screen, with everything below it counted. */
 data class KnownFolder(val name: String, val path: String, val files: Long, val size: Long, val notHere: Long)
 
+/** What a search found: the first files, and how many there are. */
+data class Found(val files: List<Known>, val count: Int)
+
 /** One folder of the account. */
-data class Level(val at: String, val folders: List<KnownFolder>, val files: List<Known>)
+data class Level(val at: String, val folders: List<KnownFolder>, val files: List<Known>) {
+    /**
+     * What to show once [read], the folder [asked] read again, is there: the person may
+     * have opened another one meanwhile, and is not taken back to the one they left.
+     */
+    fun readAgain(asked: String, read: Level): Level = if (at == asked) read else this
+}
 
 /** What the node is and what it holds. */
 data class Status(

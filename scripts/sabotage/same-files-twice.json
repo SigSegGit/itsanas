@@ -10,9 +10,9 @@
   ],
   "defences": {
     "the same content written twice is one file": {
-      "file": "crates/itsanas-sync/src/engine.rs",
-      "live": "if remote.content_hash == local.content_hash && remote.size == local.size {",
-      "dead": "if false && remote.content_hash == local.content_hash {"
+      "file": "crates/itsanas-store/src/conflict.rs",
+      "live": "    one.content_hash == other.content_hash && one.size == other.size",
+      "dead": "    false && one.content_hash == other.content_hash && one.size == other.size"
     },
     "a conflict copy counts in the limit": {
       "file": "crates/itsanas-store/src/catalogue/walk.rs",
@@ -21,8 +21,8 @@
     },
     "a copy over the limit is not made": {
       "file": "crates/itsanas-sync/src/engine.rs",
-      "live": "if !remote_wins && source.leaves_out(&sibling) {",
-      "dead": "if false && source.leaves_out(&sibling) {"
+      "live": "            if source.leaves_out(copy) {",
+      "dead": "            if false && source.leaves_out(copy) {"
     }
   }
 }

@@ -277,6 +277,33 @@ function menuModel(brief, intervalLine, label, usage) {
     return items;
 }
 
+// `itsanas update --brief`: the kind (ready, busy, fresh, updated) its first
+// line begins with, and its lines, whose texts are drawn as they come.
+function updateLines(update) { return (update || '').split('\n').filter(function (line) { return line.length > 0; }); }
+function updateKind(update) { return (updateLines(update)[0] || '').split(' ')[0]; }
+
+// What an update adds at the top of the menu: one press installs it.
+function updateEntries(update, lang) {
+    var lines = updateLines(update);
+    var kind = updateKind(update);
+    if (lines.length < 2) { return []; }
+    if (kind === 'ready') { return [entry('item', lines[1], ['update', '--lang', lang]), entry('sep', '')]; }
+    if (kind === 'busy') { return [entry('status', lines[1]), entry('sep', '')]; }
+    if (kind === 'fresh' || kind === 'updated') {
+        return [entry('item', lines[1], ['settings', '--section', 'news']), entry('sep', '')];
+    }
+    return [];
+}
+
+// The notification of an update: once per version ready, and once for what is
+// new (`fresh`, until the menu bar says it told).
+function updateNotice(previous, update) {
+    var lines = updateLines(update);
+    var kind = updateKind(update);
+    if ((kind !== 'ready' && kind !== 'fresh') || lines.length < 3) { return null; }
+    return updateLines(previous)[0] === lines[0] ? null : lines[2];
+}
+
 function cliArgs(instance, argv) {
     return (instance ? ['--instance', instance] : []).concat(argv);
 }
@@ -309,7 +336,7 @@ function labelFor(instance) {
 }
 
 function parseArguments(argv) {
-    var parsed = { instance: '', brief: null, interval: '', describing: false, previous: '', saidAgo: 0, usage: '' };
+    var parsed = { instance: '', brief: null, interval: '', describing: false, previous: '', saidAgo: 0, usage: '', update: '', previousUpdate: '' };
     for (var i = 0; i < argv.length; i++) {
         if (argv[i] === '--describe' && i + 1 < argv.length) {
             parsed.brief = argv[++i];
@@ -322,6 +349,10 @@ function parseArguments(argv) {
             parsed.saidAgo = parseInt(argv[++i], 10) || 0;
         } else if (argv[i] === '--usage' && i + 1 < argv.length) {
             parsed.usage = argv[++i];
+        } else if (argv[i] === '--update' && i + 1 < argv.length) {
+            parsed.update = argv[++i];
+        } else if (argv[i] === '--previous-update' && i + 1 < argv.length) {
+            parsed.previousUpdate = argv[++i];
         } else {
             parsed.instance = argv[i];
         }
@@ -333,8 +364,11 @@ function describeMain(argv) {
     var parsed = parseArguments(argv);
     var label = labelFor(parsed.instance);
     var said = notice(parsed.previous, parsed.brief, label, parsed.saidAgo);
+    var updated = updateNotice(parsed.previousUpdate, parsed.update);
     var lines = ['icon ' + colour(splitBrief(parsed.brief)[0], parsed.brief)]
         .concat(said ? ['notice ' + said] : [])
+        .concat(updated ? ['notice ' + updated] : [])
+        .concat(describe(updateEntries(parsed.update, 'en'), parsed.instance))
         .concat(describe(menuModel(parsed.brief, parsed.interval, labelFor(parsed.instance), parsed.usage), parsed.instance));
     return lines.join('\n');
 }
@@ -442,12 +476,25 @@ function run(argv) {
     var lastSaidAt = 0;
     var usage = '';
     var polls = 0;
+    var updateSaid = '';
+    var lastUpdate = '';
+    var lang = ObjC.unwrap($.NSLocale.preferredLanguages.objectAtIndex(0)).slice(0, 2);
+
+    function readUpdate() {
+        updateSaid = itsanas(['update', '--brief', '--lang', lang]) || '';
+        var kind = updateKind(updateSaid);
+        var told = updateNotice(lastUpdate, updateSaid);
+        if (kind && kind !== 'busy') { lastUpdate = updateSaid; }
+        if (told) { shell.displayNotification(told, { withTitle: 'ITSaNAS' }); }
+        if (told && kind === 'fresh') { itsanas(['update', '--told']); }
+    }
 
     function update() {
         var brief = (itsanas(['status', '--brief']) || '').trim();
         var interval = (itsanas(['interval']) || '').trim();
         // The space figures change once a round: read every tenth update.
         if (polls % 10 === 0) { usage = itsanas(['space', '--brief']) || ''; }
+        if (polls % 10 === 0 || updateKind(updateSaid) === 'busy') { readUpdate(); }
         polls += 1;
         var split = splitBrief(brief);
         statusItem.button.attributedTitle = dot(colour(split[0], brief));
@@ -460,7 +507,7 @@ function run(argv) {
         if (said) { shell.displayNotification(said, { withTitle: 'ITSaNAS' }); lastSaidAt = now; }
         actions = [];
         var menu = $.NSMenu.alloc.initWithTitle(label);
-        addEntries(menu, menuModel(brief, interval, label, usage), target);
+        addEntries(menu, updateEntries(updateSaid, lang).concat(menuModel(brief, interval, label, usage)), target);
         statusItem.menu = menu;
     }
 
@@ -498,7 +545,9 @@ function run(argv) {
         var code = (sh('cat ' + quote(job.stem + '.done')).out || '').trim();
         var said = (sh('cat ' + quote(job.stem + '.out')).out || '').trim();
         sh('rm -f ' + quote(job.stem + '.out') + ' ' + quote(job.stem + '.done'));
-        alert(job.what + (code === '0' ? ' done.' : ' did not work.') + '\n\n' + said, false);
+        // An update (no `what`) says it all itself.
+        alert(job.what ? job.what + (code === '0' ? ' done.' : ' did not work.') + '\n\n' + said : said, false);
+        polls = 0;
         update();
     }
 
@@ -530,6 +579,11 @@ function run(argv) {
             inTerminal(cli(argv));
         } else if (argv[0] === 'signout') {
             startWatched(argv, 'Sign out');
+        } else if (argv[0] === 'update') {
+            if (pending) { return; }
+            var started = updateLines(updateSaid)[3];
+            if (started) { shell.displayNotification(started, { withTitle: 'ITSaNAS' }); }
+            startWatched(argv, '');
         } else if (argv[0] === 'leave') {
             // The daemon holds the store open: it stops before the drain can.
             sh('launchctl bootout "gui/$(id -u)/' + agent + '"');

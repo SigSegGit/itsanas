@@ -380,7 +380,7 @@ pub(crate) fn offered(home: &Path) -> bool {
     }
     // Gone first: a release withdrawn since would be offered at every start.
     let _ = std::fs::remove_file(home.join(crate::update::NOTICE_FILE));
-    match crate::update::command(false) {
+    match crate::update::command(false, None) {
         Ok(()) => true,
         Err(error) => {
             eprintln!("itsanas: {error}");

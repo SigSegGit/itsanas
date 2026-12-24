@@ -39,6 +39,10 @@ impl Seen {
         }
     }
 
+    pub(crate) const fn len(&self) -> u64 {
+        self.len
+    }
+
     fn modified_unix(&self) -> u64 {
         self.modified
             .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
@@ -58,15 +62,24 @@ impl Folder {
         ledger: Option<&LocalState>,
         deep: bool,
     ) -> Result<Option<(Seen, [u8; 32])>> {
-        let Some(seen) = Seen::at(real)? else {
-            return Ok(None);
-        };
+        match Seen::at(real)? {
+            Some(seen) => Self::hash_seen(real, seen, ledger, deep).map(Some),
+            None => Ok(None),
+        }
+    }
 
+    /// [`Self::hash_on_disk`] of a file found as `seen` just before.
+    pub(crate) fn hash_seen(
+        real: &Path,
+        seen: Seen,
+        ledger: Option<&LocalState>,
+        deep: bool,
+    ) -> Result<(Seen, [u8; 32])> {
         if !deep
             && let Some(ledger) = ledger
             && ledger.probably_matches(seen.len, seen.modified_unix())
         {
-            return Ok(Some((seen, ledger.content_hash)));
+            return Ok((seen, ledger.content_hash));
         }
 
         // Streamed, not slurped: a deep scan over a folder of videos would
@@ -79,7 +92,7 @@ impl Folder {
             .update_reader(file)
             .map_err(|error| FolderError::io(real.to_owned(), error))?;
 
-        Ok(Some((seen, *hasher.finalize().as_bytes())))
+        Ok((seen, *hasher.finalize().as_bytes()))
     }
 
     /// Take `real` into the store as `path`. False, with nothing taken, when

@@ -70,10 +70,51 @@ impl Failure {
                 format_size(*total),
                 format_size(*allowed),
             ),
-            Self::Node(error) => error.to_string(),
+            Self::Node(error) => plainly(&error.to_string()),
             Self::Usage(what) => what.clone(),
         }
     }
+}
+
+/// What a person reads first when the network failed: the page translates this
+/// line, and the technical one follows it.
+pub const NETWORK: &str = concat!(
+    "The network was cut or nothing answered. Nothing is lost: try again in a moment. ",
+    "The detail:"
+);
+
+/// `why`, under [`NETWORK`] when it is the network's failure: the words of an
+/// operating system or of TLS alarmed over a cut of a minute.
+#[must_use]
+pub fn plainly(why: &str) -> String {
+    // The system's own sentence is in its own language; its number is not.
+    // Network or host down or unreachable, connection aborted, reset, timed
+    // out or refused, no such name. Per system: 112 is a host down on Linux
+    // and a full disk on Windows.
+    #[cfg(windows)]
+    const CODES: &[u32] = &[
+        10050, 10051, 10053, 10054, 10060, 10061, 10064, 10065, 11001, 11002,
+    ];
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    const CODES: &[u32] = &[100, 101, 103, 104, 110, 111, 112, 113];
+    #[cfg(not(any(windows, target_os = "linux", target_os = "android")))]
+    const CODES: &[u32] = &[50, 51, 53, 54, 60, 61, 64, 65];
+    const WORDS: [&str; 7] = [
+        "handshake failed: i/o",
+        "handshake failed: framing",
+        "handshake failed: the peer closed",
+        "failed to lookup address",
+        "the network was cut",
+        "the connection closed before",
+        "took longer than this client gives it",
+    ];
+    let coded = CODES
+        .iter()
+        .any(|code| why.contains(&format!("(os error {code})")));
+    if (coded || WORDS.iter().any(|words| why.contains(words))) && !why.starts_with(NETWORK) {
+        return format!("{NETWORK}\n{why}");
+    }
+    why.to_owned()
 }
 
 pub type Answer = Result<String, Failure>;
@@ -83,6 +124,38 @@ mod tests {
     use super::*;
 
     const GIB: u64 = 1 << 30;
+
+    /// Sabotage: give the system's words alone, or call every failure the
+    /// network's.
+    #[test]
+    fn red_team_a_cut_is_said_in_plain_words_before_its_code() {
+        let cut = "coordinator: 203.0.113.7:9898: handshake failed: i/o: Une connexion existante a \
+                   dû être fermée par l’hôte distant. (os error 10054)";
+        // In this system's words and with its number.
+        let refused = std::net::TcpStream::connect("127.0.0.1:1").expect_err("nobody there");
+        for why in [
+            cut,
+            &format!("192.0.2.1:9797: i/o: {refused}"),
+            "the network was cut during the download; nothing was changed (x: curl: (28))",
+        ] {
+            let said = plainly(why);
+            assert_eq!(said, format!("{NETWORK}\n{why}"));
+            assert_eq!(plainly(&said), said, "said twice");
+        }
+        #[cfg(windows)]
+        assert_eq!(
+            plainly("Not enough space (os error 112)"),
+            "Not enough space (os error 112)"
+        );
+        // A full disk, a wrong peer and a refusal are not a cut.
+        for why in [
+            "index database: No space left on device (os error 28)",
+            "handshake failed: expected to reach device 14dd but 36f6 answered",
+            "refused: this account is suspended",
+        ] {
+            assert_eq!(plainly(why), why);
+        }
+    }
 
     /// A refusal from the store on a phone names the Settings section, in sizes a
     /// person reads, never a command it has not got. Sabotage: fall through to the

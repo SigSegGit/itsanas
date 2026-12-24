@@ -129,6 +129,34 @@ pub(crate) enum RoomAction {
     Leave { name: String },
 }
 
+/// What `itsanas share` does; with none, it shows the folders shared.
+#[derive(Debug, Subcommand)]
+pub(crate) enum ShareAction {
+    /// Share FOLDER, a folder of the account, with another account. Every
+    /// file in it, now and later, is copied into theirs; it counts in both.
+    Give {
+        folder: String,
+        /// The other account's name.
+        #[arg(long)]
+        with: String,
+        /// They receive what changes, and what they change stays with them.
+        #[arg(long)]
+        read_only: bool,
+    },
+    /// Look for a folder the account NAME shares with you, when it does not
+    /// show by itself.
+    From { name: String },
+    /// Take a folder offered to you, by its id or the start of it.
+    Accept { id: String },
+    /// Refuse it: nothing is copied.
+    Refuse { id: String },
+    /// Share a folder no more. Both accounts keep the files they have.
+    Stop { id: String },
+    /// Let through the deletes that wait, because many came at once: the files
+    /// go to your trash.
+    Delete { id: String },
+}
+
 /// What `itsanas email` does; with none, it shows the address bound.
 #[derive(Debug, Subcommand)]
 pub(crate) enum EmailAction {
@@ -225,8 +253,9 @@ pub(crate) enum Command {
     /// interval, space offered, folder, coordinator, sign out.
     Settings {
         /// Open the page at this section: `key` is "Copy this account to a
-        /// USB key", what the tray icon's item opens.
-        #[arg(long, value_parser = ["key"])]
+        /// USB key", what the tray icon's item opens; `news` is what this
+        /// version brings, what an update opens.
+        #[arg(long, value_parser = ["key", "news"])]
         section: Option<String>,
     },
     /// Show this node's identity, contents and hosting.
@@ -286,7 +315,12 @@ pub(crate) enum Command {
         name: Option<String>,
     },
     /// List the files this node knows about.
-    Ls,
+    Ls {
+        /// Only the files whose name or folders hold every one of these words,
+        /// in any order, accents and case ignored; the newest first.
+        #[arg(long, num_args = 1.., value_name = "WORDS")]
+        find: Vec<String>,
+    },
     /// Store a file.
     Put {
         /// Logical path inside the account, e.g. `notes/todo.txt`.
@@ -419,6 +453,18 @@ pub(crate) enum Command {
     Room {
         #[command(subcommand)]
         action: Option<RoomAction>,
+    },
+    /// Keep a folder together with another account.
+    ///
+    /// Each keeps its own copy, encrypted for itself alone; what one adds,
+    /// changes or deletes in it, the other has too. With nothing said, lists
+    /// the folders shared and offered.
+    Share {
+        #[command(subcommand)]
+        action: Option<ShareAction>,
+        /// Print JSON instead of text.
+        #[arg(long)]
+        json: bool,
     },
     /// List the files of this account whose content another holds.
     ///
@@ -714,11 +760,7 @@ pub(crate) enum Command {
     /// whose download matches it byte for byte. `updates = auto` in the
     /// configuration (or the "Updates" choice in setup) has the daemon do this
     /// once a day; `notify`, the default, only says so in `status`.
-    Update {
-        /// Only say whether a newer release exists; change nothing.
-        #[arg(long)]
-        check: bool,
-    },
+    Update(UpdateArgs),
     /// Show this account's 24 recovery words again, for a lost sheet.
     ///
     /// Asks this machine's passphrase and reads only the keystore, so it works
@@ -782,6 +824,31 @@ pub(crate) enum PeerAction {
         /// Their username, as registered with the coordinator.
         username: String,
     },
+}
+
+/// What `itsanas update` takes.
+#[derive(clap::Args, Debug)]
+#[allow(clippy::struct_excessive_bools)]
+pub(crate) struct UpdateArgs {
+    /// Only say whether a newer release exists; change nothing.
+    #[arg(long)]
+    pub(crate) check: bool,
+    /// What a tray icon draws of the update: ready, at work, or its news
+    /// not read yet, then the texts to show. Looks at nothing outside.
+    #[arg(long, hide = true)]
+    pub(crate) brief: bool,
+    /// An installer just replaced this program: bring every account of
+    /// this machine onto it, looking at nothing outside. Fails without a
+    /// word where there is no account yet.
+    #[arg(long, hide = true)]
+    pub(crate) installed: bool,
+    /// The news of this version was notified: not again.
+    #[arg(long, hide = true)]
+    pub(crate) told: bool,
+    /// Say how it went in one sentence, in this language (en, fr, zh; the
+    /// one chosen in Settings wins).
+    #[arg(long, value_name = "LANGUAGE")]
+    pub(crate) lang: Option<String>,
 }
 
 /// What `itsanas daemon` takes.

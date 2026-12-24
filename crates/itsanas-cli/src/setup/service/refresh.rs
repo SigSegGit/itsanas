@@ -2,10 +2,12 @@
 //! wrapper, its scheduled task and the tray icon are files of the version that
 //! wrote them, and replacing the program replaces none of them.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use super::{
-    Platform, TRAY_ICO, TRAY_PS1, run_powershell, windows_task_refresh_script, windows_wrapper,
+    MENUBAR_JS, Platform, TRAY_ICO, TRAY_PS1, TRAY_PY, run_powershell, tool,
+    windows_task_refresh_script, windows_wrapper,
 };
 
 /// Rewrite `path` with `text` when it exists and says something else;
@@ -19,6 +21,9 @@ fn refresh_file(path: &Path, text: &[u8]) -> std::io::Result<bool> {
         Err(error) => Err(error),
     }
 }
+
+/// What `pgrep` looks for: a page or an update the menu bar may have started.
+const MENU_BAR_WORK: &str = "itsanas( .*)? (settings|update)( |$)";
 
 impl Platform {
     /// At a daemon's start, what surrounds it: the wrapper, the task and the
@@ -36,8 +41,65 @@ impl Platform {
             .ok()
             .zip(bin_dir.canonicalize().ok())
             .is_some_and(|(exe, bin)| exe.parent() == Some(bin.as_path()));
-        if installed && let Some(said) = service.refresh_windows_wrapper() {
+        if !installed {
+            return;
+        }
+        if let Some(said) = service.refresh_windows_wrapper() {
             println!("itsanas: {said}");
+        }
+        if let Some(said) = std::env::current_exe()
+            .ok()
+            .and_then(|exe| service.refresh_mac_app(&exe))
+        {
+            println!("itsanas: {said}");
+        }
+        if service.refresh_icon_script() {
+            println!("itsanas: the icon by the clock is brought up to date");
+            service.restart_menu_bar();
+        }
+    }
+
+    /// Where the menu-bar item's or the Linux tray's script may be: beside the
+    /// program (`setup`), or in the share directory (`tray-autostart.sh`).
+    fn icon_scripts(&self) -> Option<([PathBuf; 2], &'static str)> {
+        let (name, text) = match self.os {
+            "macos" => ("itsanas-menubar.js", MENUBAR_JS),
+            "linux" => ("itsanas-tray.py", TRAY_PY),
+            _ => return None,
+        };
+        let share = self.paths.user_home.join(".local/share/itsanas");
+        let places = [self.paths.bin_dir(self.os), share].map(|dir| dir.join(name));
+        Some((places, text))
+    }
+
+    /// The icon of a Mac or a Linux desktop, of the version running: an
+    /// update replaced the program alone, and the menu stayed as the version
+    /// first installed had it. Whether a file changed; none is created.
+    fn refresh_icon_script(&self) -> bool {
+        self.icon_scripts().is_some_and(|(places, text)| {
+            let changed =
+                places.map(|place| refresh_file(&place, text.as_bytes()).unwrap_or(false));
+            changed.contains(&true)
+        })
+    }
+
+    /// Start the menu-bar item again on its new script. launchd ends what an
+    /// item started along with it, so not while an update or a Settings page
+    /// opened from it is at work; at the next login otherwise. The Linux and
+    /// Windows icons see to it themselves.
+    fn restart_menu_bar(&self) {
+        if self.os != "macos" {
+            return;
+        }
+        for _ in 0..24 * 60 {
+            std::thread::sleep(Duration::from_secs(60));
+            if tool("pgrep", &["-f", MENU_BAR_WORK]).is_err() {
+                break;
+            }
+        }
+        if let Ok(domain) = Self::gui_domain() {
+            let item = format!("{domain}/{}", self.names.menubar_label);
+            let _ = tool("launchctl", &["kickstart", "-k", &item]);
         }
     }
 
@@ -95,8 +157,41 @@ impl Platform {
 
 #[cfg(test)]
 mod tests {
-    use super::super::Names;
+    use super::super::{Names, Paths};
     use super::*;
+
+    /// The daemon of a new version brings the icon's script with it, wherever
+    /// the installer had put it, and gives none to a machine without an icon.
+    /// Sabotage: look beside the program only.
+    #[test]
+    fn red_team_an_update_brings_the_icon_of_a_mac_and_of_linux_too() {
+        for (os, name) in [
+            ("macos", "itsanas-menubar.js"),
+            ("linux", "itsanas-tray.py"),
+        ] {
+            let dir = tempfile::tempdir().expect("temp dir");
+            let service = Platform {
+                os,
+                names: Names::of(None),
+                paths: Paths {
+                    user_home: dir.path().to_owned(),
+                    local_app_data: None,
+                    prefix: None,
+                },
+                home: dir.path().join(".itsanas"),
+            };
+            assert!(!service.refresh_icon_script(), "{os}: an icon was made");
+            for place in [".local/bin", ".local/share/itsanas"] {
+                let script = dir.path().join(place).join(name);
+                std::fs::create_dir_all(script.parent().expect("dir")).expect("dir");
+                std::fs::write(&script, "the icon of 0.1.24").expect("old");
+                assert!(service.refresh_icon_script(), "{os}: {place} left behind");
+                let now = std::fs::read_to_string(&script).expect("script");
+                assert!(now.contains("update"), "{os}: {place}");
+                assert!(!service.refresh_icon_script(), "written at every start");
+            }
+        }
+    }
 
     #[test]
     fn an_update_brings_an_old_wrapper_up_to_date_and_creates_none() {

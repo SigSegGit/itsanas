@@ -24,6 +24,7 @@ mod app_mode;
 mod backup;
 mod bench;
 mod carried;
+mod coming;
 mod control;
 mod copy_to_key;
 mod daemon;
@@ -42,7 +43,9 @@ mod jobs;
 mod left_to_send;
 mod lifecycle;
 pub mod locating;
+pub mod machines;
 mod natpmp;
+pub mod news;
 pub mod phone;
 pub mod phone_folder;
 pub mod phone_media;
@@ -51,6 +54,7 @@ mod portable;
 pub mod rooms;
 pub mod rounds;
 mod safety;
+pub mod sharing;
 pub mod trash;
 pub use safety::{note_phone_contact, phone_silence};
 mod setup;
@@ -269,6 +273,7 @@ fn leave_quietly_when_the_pipe_closes() {
 }
 
 /// The whole program: what `itsanas` does when it is started, as an exit code.
+#[must_use = "it says whether the command did what was asked"]
 pub fn run() -> ExitCode {
     leave_quietly_when_the_pipe_closes();
 
@@ -279,8 +284,10 @@ pub fn run() -> ExitCode {
             ExitCode::from(u8::try_from(lifecycle::RESTART_EXIT).expect("a small exit code"))
         }
         Ok(()) => ExitCode::SUCCESS,
+        // Its sentence is on the screen already.
+        Err(_) if update::said_plainly() => ExitCode::FAILURE,
         Err(error) => {
-            eprintln!("itsanas: {error}");
+            eprintln!("itsanas: {}", failure::plainly(&error.to_string()));
             ExitCode::FAILURE
         }
     }
@@ -354,7 +361,7 @@ fn machine_wide(cli: &Cli) -> Option<Result<()>> {
         Command::Bench { size, quick } => {
             Some(parse_size(size).and_then(|size| bench::run(size, *quick)))
         }
-        Command::Update { check } => Some(update::command(*check)),
+        Command::Update(args) => Some(update_command(cli, args)),
         // Programs and launchers on a drive, no account: it refused on a
         // laptop with named instances only (USB key, 2026-12-02).
         Command::Portable { dir, update } => {
@@ -376,16 +383,52 @@ fn machine_wide(cli: &Cli) -> Option<Result<()>> {
     }
 }
 
+/// `itsanas update`: the program's, except what a tray draws of it, which is
+/// its own node's.
+fn update_command(cli: &Cli, args: &cli::UpdateArgs) -> Result<()> {
+    let asked = args.lang.as_deref();
+    if args.installed {
+        return update::installed(update::gesture::language(None, asked));
+    }
+    let home = resolve_home(cli.instance.as_deref(), cli.home.clone());
+    let language = update::gesture::language(home.as_deref().ok(), asked);
+    if args.told {
+        news::note(&home?, itsanas_release::Version::running(), true);
+        return Ok(());
+    }
+    if args.brief {
+        let now = itsanas_discover::now_unix();
+        print!("{}", update::gesture::brief(&home?, now, language));
+        return Ok(());
+    }
+    update::command(args.check, asked.map(|_| language))
+}
+
 fn dispatch() -> Result<()> {
     let cli = Cli::parse();
     if let Some(done) = machine_wide(&cli) {
         return done;
     }
-    let home = resolve_home(cli.instance.as_deref(), cli.home)?;
+    let instance = shown_news(&cli, &config::user_home()).or(cli.instance);
+    let home = resolve_home(instance.as_deref(), cli.home)?;
     set_prompt_context(&home, &cli.command);
-    let done = command(&home, cli.instance.as_deref(), cli.command);
+    let done = command(&home, instance.as_deref(), cli.command);
     resume_paused_daemon(&home);
     done
+}
+
+/// The instance an installer's `settings --section news` opens on a machine
+/// with named instances only: what is new is the same for each, so the first,
+/// where every other command asks which.
+fn shown_news(cli: &Cli, base: &Path) -> Option<String> {
+    let Command::Settings { section } = &cli.command else {
+        return None;
+    };
+    if section.as_deref() != Some("news") || cli.instance.is_some() || cli.home.is_some() {
+        return None;
+    }
+    let (name, _) = config::node_homes(base).into_iter().next()?;
+    (name != "(unnamed)").then_some(name)
 }
 
 /// The command, on the node at `home`.
@@ -429,12 +472,12 @@ fn command(home: &Path, instance: Option<&str>, command: Command) -> Result<()> 
         | Command::App { .. }) => steer(&home, &command),
         Command::Instances
         | Command::Migrate { .. }
-        | Command::Update { .. }
+        | Command::Update(_)
         | Command::Bench { .. }
         | Command::Portable { .. } => unreachable!("answered before a home is resolved"),
         Command::Whoami => whoami(&home),
         Command::CheckPassphrase => check_passphrase(&home),
-        Command::Ls => list(&home),
+        Command::Ls { find } => list(&home, &find.join(" ")),
         Command::Put { path, source } => put(&home, &path, &source),
         Command::Get { path, destination } => get(&home, &path, destination.as_deref()),
         Command::Rm { path, now } => remove(&home, &path, now),
@@ -452,10 +495,10 @@ fn command(home: &Path, instance: Option<&str>, command: Command) -> Result<()> 
         }
         Command::Device { what } => device(&home, &what),
         Command::Locate { action } => locating::locate_command(&home, action.as_ref()),
-        command
-        @ (Command::Holdings { .. } | Command::Room { .. } | Command::Duplicates { .. }) => {
-            across_accounts(&home, command)
-        }
+        command @ (Command::Holdings { .. }
+        | Command::Room { .. }
+        | Command::Share { .. }
+        | Command::Duplicates { .. }) => across_accounts(&home, command),
         Command::Listen { address } => listen_on(&home, address.as_deref()),
         Command::Announce { address, forget } => announce_as(&home, address.as_deref(), forget),
         Command::Leave { drain_for } => leave(&home, drain_for),
@@ -508,8 +551,9 @@ fn across_accounts(home: &Path, command: Command) -> Result<()> {
     match command {
         Command::Holdings { path, json } => holdings::command(home, path.as_deref(), json),
         Command::Room { action } => rooms::command(home, action.as_ref()),
+        Command::Share { action, json } => sharing::command(home, action.as_ref(), json),
         Command::Duplicates { json, remove } => duplicates::command(home, json, remove),
-        _ => unreachable!("only holdings, room and duplicates are sent here"),
+        _ => unreachable!("only holdings, room, share and duplicates are sent here"),
     }
 }
 
@@ -575,6 +619,59 @@ mod tests {
         let done = super::machine_wide(&cli).expect("portable resolved a home first");
         let said = done.expect_err("a drive under a file").to_string();
         assert!(!said.contains("instance"), "{said}");
+    }
+
+    /// What the installers and the page run after an update is a command this
+    /// program takes: `news` was refused, unseen, and no page opened (the
+    /// installer's line tried whole, 2026-12-23). On named instances only too.
+    /// Sabotage: take `news` out of the sections, or ask which instance.
+    #[test]
+    fn what_an_installer_opens_after_an_update_is_a_command_there_is() {
+        use clap::Parser as _;
+        for (from, line) in [
+            (
+                include_str!("../../../install/get.sh"),
+                "settings --section news",
+            ),
+            (
+                include_str!("../../../install/get.ps1"),
+                "'settings', '--section', 'news'",
+            ),
+            (
+                include_str!("setup/web/features.rs"),
+                r#"["settings", "--section", "news"]"#,
+            ),
+        ] {
+            assert!(from.contains(line), "it opens something else now: {line}");
+        }
+        let asked = |more: &[&str]| {
+            let line = ["itsanas", "settings", "--section", "news"];
+            super::Cli::try_parse_from(line.iter().chain(more)).expect("the command parses")
+        };
+        let base = tempfile::tempdir().expect("temp dir");
+        let node = |name: &str| {
+            let home = base.path().join(name);
+            std::fs::create_dir_all(&home).expect("home");
+            std::fs::write(home.join("keystore.bin"), b"").expect("keystore");
+        };
+        let mut plain = asked(&[]);
+        plain.home = None;
+        plain.instance = None;
+        assert_eq!(super::shown_news(&plain, base.path()), None, "no node yet");
+        node(".itsanas-second");
+        node(".itsanas-first");
+        assert_eq!(
+            super::shown_news(&plain, base.path()).as_deref(),
+            Some("first")
+        );
+        let named = asked(&["--instance", "second"]);
+        assert_eq!(super::shown_news(&named, base.path()), None, "it was said");
+        node(".itsanas");
+        assert_eq!(
+            super::shown_news(&plain, base.path()),
+            None,
+            "the usual one"
+        );
     }
 
     #[test]

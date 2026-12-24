@@ -248,19 +248,24 @@
     return list;
   }
 
+  // The list asked for last: an answer that comes after it is an older one.
+  let filesAsked = 0;
+
   async function files(action, path, more) {
+    const mine = ++filesAsked;
+    const find = $('st-files-filter').value.trim();
     const line = $('st-files-said');
     const list = $('st-files');
     const done = busy(line);
     let reply;
     try {
-      reply = action ? await api('POST', '/api/files', Object.assign({ action: action, path: path }, more || {})) : await api('GET', '/api/files');
-    } catch (e) { done(); line.textContent = e.message; return; }
+      reply = action || find ? await api('POST', '/api/files', Object.assign({ action: action || 'find', path: path, find: find }, more || {})) : await api('GET', '/api/files');
+    } catch (e) { done(); if (mine === filesAsked) { line.textContent = e.message; } return; }
     done();
+    if (mine !== filesAsked) { return; }
     list.textContent = '';
     reply.files.forEach(function (row) {
       const item = document.createElement('li');
-      item.dataset.path = row.path.toLowerCase();
       const label = document.createElement('span');
       label.textContent = row.path + ' \u00b7 ' + row.size + ' \u00b7 ' + (row.freed ? t('freed here') : row.here ? t('here') : t('not here'));
       item.appendChild(label);
@@ -304,6 +309,12 @@
     });
     if (reply.said) {
       line.textContent = said(reply.said);
+    } else if (find && !reply.files.length) {
+      line.textContent = t('No file has these words in its name or its folders.');
+    } else if (reply.unread) {
+      line.textContent = t('The account\'s history is still being read: files deleted since may be listed.');
+    } else if (reply.here < reply.known) {
+      line.textContent = reply.here + ' / ' + reply.known + ' ' + t('files are on this machine.');
     } else if (!reply.complete) {
       line.textContent = t('Not every file is listed: `itsanas ls` shows them all.');
     }

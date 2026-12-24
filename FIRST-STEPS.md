@@ -160,18 +160,27 @@ or coordinator restarts ITSaNAS, a few seconds).
 
 ### Updates
 
+When a new version is ready, the icon near the clock (the menu bar on a Mac)
+and the top of `itsanas settings` say "ITSaNAS X is ready", with one button. It
+downloads, checks, installs and restarts ITSaNAS, says how far it is and when it
+is done, then shows what is new. If something stops it, it says what, that
+nothing was lost, and offers **Try again**. On an Android phone the app offers it
+when you open it: press **Install**, then **Update** when Android asks; the first
+time, Android also asks you to allow ITSaNAS to install its updates.
+
+**My machines**, in Settings and in `itsanas status`, names each machine of the
+account with its version, when it was last heard from, and which ones wait for
+an update.
+
 Setup asks what to do when a new version is out: **install it by itself**
-(once a day; ITSaNAS restarts in a few seconds), **tell me** (the default:
-`itsanas status` says "update available: X"), or **never look**. Change it in
-`itsanas settings`, or with `updates = auto|notify|off` in an answers file.
-`itsanas update --check` says whether there is one; `itsanas update` installs
-it and restarts every account's background service on the machine (no
-`--instance` needed): it asks each daemon itself to restart, and prints per
-account what it found: restarted, not running, or still on the old version.
-A daemon that stopped for the restart and that nothing started again within a
-minute has its background service started by `update` itself, which says so
-("it stopped and its service did not start it again"); when that fails too it
-names `itsanas signin`. `itsanas bench` is machine-wide in the same way.
+(once a day; ITSaNAS restarts in a few seconds), **tell me** (the default), or
+**never look**. Change it in `itsanas settings`, or with
+`updates = auto|notify|off` in an answers file. In a terminal,
+`itsanas update --check` says whether there is one and `itsanas update` installs
+it and restarts every account of the machine (no `--instance` needed), with a
+line for each: restarted, not running, or still on the old version. An update
+cut half way is finished by running it again: it restarts what was left on the
+version before. `itsanas bench` is machine-wide in the same way.
 
 A new version is installed only if it is newer than yours and carries the
 signature of the ITSaNAS release key compiled into your copy, and its download

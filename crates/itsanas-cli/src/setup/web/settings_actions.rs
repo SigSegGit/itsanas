@@ -29,12 +29,12 @@ pub(super) fn host_setting(ctx: &Context, request: &Request) -> Response {
     };
     let features = ctx.backends.features;
     // Not a setting: a phone's shell asks GitHub, a computer runs `itsanas update`.
-    if field(&form, "name") == Some("update") {
+    if let Some(name @ ("update" | "update-open")) = field(&form, "name") {
         if let Some(refusal) = Features::refuse(features.update_check, "update check") {
             return refusal;
         }
-        ctx.backends.host.event("update", "check");
-        return ok_json(object(&[("name", quote("update"))]));
+        ctx.backends.host.event(name, "check");
+        return ok_json(object(&[("name", quote(name))]));
     }
     // Folders: the shell opens the system's picker, at the folder named if one
     // is, stops one it named, or asks for the library's permission.
@@ -104,6 +104,11 @@ pub(super) fn host_setting(ctx: &Context, request: &Request) -> Response {
 pub(super) fn files_change(ctx: &Context, request: &Request) -> Response {
     const ACTIONS: &str = "the action is free, keep, everywhere, versions, restore or rename";
     let form = json::parse_form(&request.body).unwrap_or_default();
+    // A search is a question, in the body all the same: a name is not left in
+    // an address.
+    if field(&form, "action") == Some("find") {
+        return asked(ctx, &Ask::of_form("files", form));
+    }
     let (Some(action), Some(_)) = (field(&form, "action"), field(&form, "path")) else {
         return Response::refuse(400, &format!("{ACTIONS}, with a path"));
     };

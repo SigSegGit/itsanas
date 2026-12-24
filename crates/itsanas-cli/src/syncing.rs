@@ -68,7 +68,7 @@ fn run_until_stopped(
     passphrase: &str,
 ) -> Result<()> {
     // Beside the start, which does not wait for PowerShell.
-    if cfg!(windows) {
+    if cfg!(any(windows, target_os = "macos", target_os = "linux")) {
         let home = home.to_owned();
         std::thread::spawn(move || setup::service::Platform::refresh_around(&home));
     }
@@ -290,6 +290,9 @@ pub(crate) fn sync(home: &Path, address: Option<&str>, scope: session::Scope) ->
             }
             Err(error) => println!("failed ({error})"),
         }
+        if scope.moves_content() {
+            crate::sharing::exchange(&node, target, &mut client);
+        }
     }
 
     if !any_succeeded {
@@ -457,7 +460,9 @@ pub(crate) fn account_targets(
     );
     // After its own, the machines of the accounts that give it room: for a
     // phone that is the account's only machine, the only copies there are.
-    let given = crate::rooms::machines(node).into_iter();
+    let given = crate::rooms::machines(node)
+        .into_iter()
+        .chain(crate::sharing::machines(node));
     targets.extend(given.map(|(device, address)| (address, Some(device))));
     targets
 }

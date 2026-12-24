@@ -75,7 +75,9 @@ impl PeerClient {
     ///
     /// The requests are a few bytes each, so they are all sent before either
     /// side waits. A refusal, or a failure of `taken`, ends it once what was
-    /// asked for has come, and the connection stays in step.
+    /// asked for has come, and the connection stays in step. A line that breaks
+    /// while more is asked for has often brought chunks not read yet: they are
+    /// taken first.
     ///
     /// # Errors
     ///
@@ -89,17 +91,21 @@ impl PeerClient {
         let mut to_ask = addresses.iter();
         let mut on_the_way = std::collections::VecDeque::new();
         let mut ended = Ok(());
+        let mut broken = Ok(());
         loop {
-            while ended.is_ok() && on_the_way.len() < CHUNKS_ON_THE_WAY {
+            while ended.is_ok() && broken.is_ok() && on_the_way.len() < CHUNKS_ON_THE_WAY {
                 let Some(address) = to_ask.next() else { break };
-                self.connection.ask(&Request::Chunk {
+                broken = self.connection.ask(&Request::Chunk {
                     owner,
                     address: *address,
-                })?;
-                on_the_way.push_back(address);
+                });
+                if broken.is_ok() {
+                    on_the_way.push_back(address);
+                }
             }
             let Some(address) = on_the_way.pop_front() else {
-                return ended;
+                ended?;
+                return Ok(broken?);
             };
             let answer = match self.connection.answer()? {
                 Response::Chunk(chunk) => Ok(chunk),

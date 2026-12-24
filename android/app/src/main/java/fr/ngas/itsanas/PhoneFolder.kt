@@ -329,6 +329,18 @@ object PhoneFolder {
             ?: error("$name could not be made in the folder")
     }
 
+    /**
+     * A file this phone sent, where it is in its folder: `<folder>/...`, as the library knows
+     * it. Null when no folder has that name, or its provider does not name a file by its
+     * path, as the phone's own storage and its cards do.
+     */
+    fun original(context: Context, onPhone: String): Uri? {
+        val tree = folders(context).firstOrNull { it.name == onPhone.substringBefore('/') }?.tree ?: return null
+        val top = runCatching { DocumentsContract.getTreeDocumentId(tree) }.getOrNull() ?: return null
+        val within = onPhone.substringAfter('/')
+        return DocumentsContract.buildDocumentUriUsingTree(tree, if (top.endsWith(':')) "$top$within" else "$top/$within")
+    }
+
     /** The child of `parent` called `name`, if there is one. */
     private fun child(context: Context, tree: Uri, parent: Uri, name: String): Uri? {
         val children = DocumentsContract.buildChildDocumentsUriUsingTree(

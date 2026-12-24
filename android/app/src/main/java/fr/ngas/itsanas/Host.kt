@@ -132,7 +132,10 @@ object Host {
                 "folder-stop" -> PhoneFolder.stop(c, value)
                 "pace" -> Front.wake()
                 // Here, not on a screen: it must be done whatever is drawn.
+                "signedOut" -> Thumbs.forget(c)
                 "removed", "account_removed" -> {
+                    Thumbs.forget(c)
+                    HomeView.forget(c)
                     Background.disarm(c)
                     PhoneFolder.forget(c)
                     PhoneMedia.forget(c)

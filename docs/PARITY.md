@@ -26,6 +26,7 @@ the fingerprint); until the app does, `docs/HANDOVER.md` §8 says where it stand
 | Where my machines are · `/api/places` (the choice of this machine, the list of the account's, a position by hand, a map on a tap) | ✅ | ✅ | ✅ | ✅ |
 | Who holds what · `/api/holdings` (what this machine holds for each account, other nodes promising on its disk, the machines holding this account and what they pledge) | ✅ | ✅ | ✅ | ✅ |
 | Room between accounts · `/api/rooms` (room given to an account by its name, on each machine that offers space, with what is used of it here; room taken from another account, and how much more this one may keep) | ✅ | ✅ | ✅ | ✅ |
+| Shared folders · `/api/shared` (a folder given to an account by its name, to edit or to read only; an offer accepted or refused; stopped by either, both keeping their files; what a share waits for, deletes that wait for a yes among it) | ✅ | ✅ | ✅ | ✅ |
 | Space used · `usage` of `/api/state` (what this machine holds for other accounts and for how many, against its pledge; what this account keeps, against what it may; two bars, read without the store; the iPhone draws the same page) | ✅ | ✅ | ✅ | ✅ |
 | Duplicates · `/api/duplicates` (the account's files whose content another holds, the oldest to keep first, and the space removing the copies frees; then forwarded media, screenshots and downloads with their size; then bursts, three shots or more of one folder a second apart, the largest to keep, each with its own button; Remove puts the copies of one file, of every photo, film and recording, or everything at once, in the account's trash, or lets them go here alone on a machine that deletes for itself) | ✅ | ✅ | ✅ | ✅ |
 | Where my machines are: ask another machine where it is now · `/api/places/ask` (the button beside each machine, the ask shown pending) | ✅ | ✅ | ✅ | ✅ |
@@ -38,6 +39,9 @@ the fingerprint); until the app does, `docs/HANDOVER.md` §8 says where it stand
 | Contribute to the network · `/api/hosting` (the switch and its settings; the battery and mobile-data ones draw on a phone only) | ✅ | ✅ | ✅ | ✅ |
 | How much of the account this machine keeps · `/api/keep` | ✅ | ✅ | ✅ | ✅ |
 | The synced folder, and what a new version does · `/api/machine` | ✅ | ✅ | ✅ | ⬜ a phone syncs the folders its app names, and its system installs updates |
+| Update (the version that is ready, one button that installs it and restarts, how far it is, why it stopped and "Try again"; in the tray's menu too, `itsanas update --brief`) | ✅ | ✅ | ✅ | ✅ |
+| What is new · `/api/news` (a few lines once after an update, every version missed; again from About; on the phone a window of the app) | ✅ | ✅ | ✅ | ✅ |
+| My machines · `/api/machines` (each by its name, when it was last heard from, its version and whether it waits for an update, and whether the files are safe; `itsanas status` says the same) | ✅ | ✅ | ✅ | ✅ |
 | Welcome · `/api/state` · `/api/plan` · `/api/run` · `/api/quit` | ✅ | ✅ | ✅ | ✅ |
 | A promise to others broken, at the top of Settings with what to do (lower the pledge to what fits), and notified when it starts and every 12 hours (the tray icon; on a phone, a notification of its own) | ✅ | ✅ | ✅ | ✅ |
 | A machine of the account unheard for over 30 hours (`SILENT_AFTER`): named in `itsanas status`, "its files since then are not backed up here", and the tray orange (`unseen`); past a week, resting: one calm line, not orange | ✅ | ✅ | ✅ | ⬜ the phone draws no tray and says nothing of it yet; it is to read the same `SILENT_AFTER` |
@@ -59,7 +63,7 @@ the fingerprint); until the app does, `docs/HANDOVER.md` §8 says where it stand
 | Appearance · `/api/theme` | ✅ | ✅ | ✅ | ✅ |
 | Security · `/api/host` · `/api/forgot` · `/api/words` · `/api/passphrase` | ✅ | ✅ | ✅ | ✅ |
 | Devices of this account · `/api/devices` · `/api/withdraw` | ✅ | ✅ | ✅ | ✅ |
-| Files on this machine · `/api/files` | ✅ | ✅ | ✅ | ⬜ a phone frees a file from its Files screen, drawn by the app (Android and iPhone) |
+| Files on this machine, searched by the words of their name (accents, case and order ignored) · `/api/files` | ✅ | ✅ | ✅ | ⬜ a phone has its Files screen, drawn by the app: the same search on Android, none on the iPhone yet |
 | Start at login · `/api/autostart` | ✅ | ✅ | ✅ | ⬜ a phone's system starts the app; it has no service to switch |
 | Trash · `/api/trash` | ✅ | ✅ | ✅ | ⬜ a phone has its trash on its Files screen, drawn by the app |
 | What a delete does, per machine or for the account · `/api/deletion` | ✅ | ✅ | ✅ | ✅ |
@@ -95,6 +99,7 @@ the fingerprint); until the app does, `docs/HANDOVER.md` §8 says where it stand
 | `feature:update_check` | ✅ | ✅ | ✅ | ✅ |
 | `feature:metered` | ⬜ a computer has no mobile-data choice to make | ⬜ a computer has no mobile-data choice to make | ⬜ a computer has no mobile-data choice to make | ✅ |
 | Choose several files and share, free or delete them together: on a computer the file manager's own selection in the synced folder; on a phone a long press in the Files screen, then the bar | ✅ | ✅ | ✅ | ✅ |
+| Photos and videos of the whole account, whatever machine brought them, by month, each opened on the whole screen with the next a swipe away; thumbnails made on the phone, sealed, 256 MiB at most (the iPhone lists its photos as files, without this screen yet) | ⬜ the file manager's own gallery view of the synced folder; none in the app | ⬜ the file manager's own gallery view of the synced folder; none in the app | ⬜ the file manager's own gallery view of the synced folder; none in the app | ✅ |
 | At setup, a folder on another disk for other people's copies, the space offered measured on it | ✅ | ✅ | ✅ | ⬜ a phone has one app-private store |
 | An application to open from the system's list of programs, which starts the tray if it is not running and opens Settings | ⬜ the tray starts at logon; setup writes no Start-menu entry | ✅ | ⬜ the tray's autostart entry is hidden from the menu (`NoDisplay`) | ✅ |
 | Share a file out through the system's share sheet, one person or app at a time (no public link), and take in what another app shares: on a computer the synced folder, with the file manager's own Share and drop; on a phone the app's Share button and the system's share target | ✅ | ✅ | ✅ | ✅ |
@@ -115,6 +120,7 @@ app, or it is not done there.
 | `itsanas signin` | ✅ | ✅ | ✅ | ✅ |
 | `itsanas settings` | ✅ | ✅ | ✅ | ✅ |
 | `itsanas status` | ✅ | ✅ | ✅ | ✅ |
+| How many of the account's files are here, and how much of its history is still to come, on a machine just set up (`status`, and the files in Settings) | ✅ | ✅ | ✅ | ⬜ the files here and not here are shown, not what is left to read |
 | `itsanas pause` | ✅ | ✅ | ✅ | ⬜ a phone syncs on the policy's schedule |
 | `itsanas resume` | ✅ | ✅ | ✅ | ⬜ a phone syncs on the policy's schedule |
 | `itsanas sync-now` | ✅ | ✅ | ✅ | ✅ |
@@ -124,7 +130,7 @@ app, or it is not done there.
 | `itsanas check-passphrase` | ✅ | ✅ | ✅ | ✅ |
 | `itsanas instances` | ✅ | ✅ | ✅ | ⬜ a phone keeps one account |
 | `itsanas migrate` | ✅ | ✅ | ✅ | ⬜ a phone has one app-private home |
-| `itsanas ls` | ✅ | ✅ | ✅ | ✅ |
+| `itsanas ls` (`--find WORDS`: the files whose name or folders hold them all) | ✅ | ✅ | ✅ | ✅ |
 | `itsanas put` | ✅ | ✅ | ✅ | ✅ |
 | `itsanas get` | ✅ | ✅ | ✅ | ✅ |
 | `itsanas rm` | ✅ | ✅ | ✅ | ✅ |
@@ -138,6 +144,7 @@ app, or it is not done there.
 | `itsanas locate ask` | ✅ | ✅ | ✅ | ✅ |
 | `itsanas locate answer` | ✅ | ✅ | ✅ | ✅ |
 | `itsanas room` | ✅ | ✅ | ✅ | ✅ |
+| `itsanas share` | ✅ | ✅ | ✅ | ✅ |
 | `itsanas holdings` | ✅ | ✅ | ✅ | ✅ |
 | `itsanas duplicates` | ✅ | ✅ | ✅ | ✅ |
 | The way to a machine, and one route through those of the last 24 hours (Settings) | ✅ | ✅ | ✅ | ✅ |

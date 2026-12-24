@@ -26,7 +26,7 @@ pub const BURST_MOST: usize = 30;
 pub const BURST_SPREAD: u64 = 2;
 
 /// Names that end a still photo.
-const STILLS: [&str; 13] = [
+pub(crate) const STILLS: [&str; 13] = [
     "jpg", "jpeg", "heic", "heif", "avif", "dng", "cr2", "cr3", "nef", "arw", "orf", "rw2", "raf",
 ];
 

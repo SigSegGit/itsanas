@@ -24,7 +24,7 @@
     "a failure leaves no answer behind": {
       "file": "crates/itsanas-net/src/transport/asking.rs",
       "live": "                ended = answer.and_then(|chunk| taken(address, chunk));",
-      "dead": "                answer.and_then(|chunk| taken(address, chunk))?;"
+      "dead": "                ended = answer.and_then(|chunk| taken(address, chunk));\n                if ended.is_err() {\n                    return ended;\n                }"
     },
     "whole files go before the walk": {
       "file": "crates/itsanas-net/src/session/sweep.rs",

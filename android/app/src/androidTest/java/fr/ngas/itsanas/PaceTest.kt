@@ -104,4 +104,13 @@ class PaceTest {
         val later = start + 60_000L + Whereabouts.BETWEEN_MS
         assertTrue(Whereabouts.mayAsk(later, start + 60_000L, start + 60_000L, pressed = true))
     }
+
+    @Test
+    fun a_folder_read_again_never_takes_the_person_back_to_the_one_they_left() {
+        fun folder(at: String, vararg inside: String) = Level(at, inside.map { KnownFolder(it, "$at/$it", 1, 1, 0) }, emptyList())
+        val (before, after) = folder("Phone/Camera", "trip") to folder("Phone/Camera", "trip", "walk")
+        assertEquals("a folder still on screen does not show what came in", after, before.readAgain("Phone/Camera", after))
+        val left = folder("Phone", "Camera")
+        assertEquals("the person went up, and was taken back down", left, left.readAgain("Phone/Camera", after))
+    }
 }

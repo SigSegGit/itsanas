@@ -81,11 +81,13 @@ impl Machine {
         listed
     }
 
-    /// Every file of the account the machine knows of, in the trash or not.
+    /// Every file of the account the machine knows of, in the trash or not. A
+    /// log cut short on its way here is only behind, as before that session.
     pub(super) fn known(&self) -> BTreeMap<String, Content> {
         let node = self.node();
         let listing = itsanas_store::catalogue(&node.store, &node.vault).expect("listing");
-        assert!(listing.complete, "{}: a chain is left out", self.name());
+        let (name, left_out) = (self.name(), &listing.left_out);
+        assert!(left_out.is_empty(), "{name}: left out {left_out:?}");
         let files = listing.files.into_iter();
         files.map(|file| (file.path, file.content_hash)).collect()
     }
@@ -210,14 +212,12 @@ impl Fleet {
         }
     }
 
-    /// A new machine of the account: its key, and nothing else.
-    pub(super) fn restored(&self) -> Machine {
-        member(
-            self.dir.path(),
-            self.coordinator,
-            &ours("restored", 4),
-            self.seed,
-        )
+    /// The `nth` new machine of the account: its key, and nothing else.
+    pub(super) fn restored(&self, nth: u8) -> Machine {
+        let who = ours("restored", 20 + nth);
+        let dir = self.dir.path().join(format!("restored {nth}"));
+        std::fs::create_dir_all(&dir).expect("directory");
+        member(&dir, self.coordinator, &who, self.seed)
     }
 
     pub(super) fn look(&self, at: usize, deep: bool) {

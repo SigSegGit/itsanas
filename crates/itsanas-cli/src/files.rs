@@ -16,17 +16,19 @@ use crate::{
 };
 use crate::{deleting, fetching, freeing, jobs, trash};
 
-pub(crate) fn list(home: &Path) -> Result<()> {
+pub(crate) fn list(home: &Path, find: &str) -> Result<()> {
     let output = home.join(jobs::JOB_OUTPUT);
-    match open_or_hand(home, jobs::Kind::List, &output, None)? {
-        Ok(node) => print!("{}", listing(&node)?),
+    let asked = (!find.trim().is_empty()).then_some(find);
+    match open_or_hand(home, jobs::Kind::List, &output, asked)? {
+        Ok(node) => print!("{}", listing(&node, find)?),
         Err(_) => print!("{}", String::from_utf8_lossy(&taken_output(&output)?)),
     }
     Ok(())
 }
 
-/// What `itsanas ls` prints, here or in the daemon (`jobs.rs`).
-pub(crate) fn listing(node: &Node) -> Result<String> {
+/// What `itsanas ls` prints, here or in the daemon (`jobs.rs`); of the files
+/// that words to `find` name, when there are some.
+pub(crate) fn listing(node: &Node, find: &str) -> Result<String> {
     use std::fmt::Write as _;
     let home = &node.home;
     let mut out = String::new();
@@ -59,11 +61,23 @@ pub(crate) fn listing(node: &Node) -> Result<String> {
         return Ok(out);
     }
 
+    let names;
+    let listed: Vec<_> = if find.trim().is_empty() {
+        known.files.iter().collect()
+    } else {
+        names = itsanas_store::search::Names::of(known.files);
+        names.find(find)
+    };
+    if listed.is_empty() {
+        let _ = writeln!(out, "(no file has these words in its name or its folders)");
+        return Ok(out);
+    }
+
     let trashed = trash::list(home);
     // Freed by the person, not missing: `itsanas free --keep` brings it back.
     let freed = itsanas_store::freed::list(&trash::record_dir(home));
     let mut absent = 0usize;
-    for entry in &known.files {
+    for entry in listed {
         let mark = if trashed.contains_key(&entry.path) {
             "in trash"
         } else if freed.contains(&entry.path) {
@@ -498,7 +512,7 @@ pub(crate) fn file_job(node: &Node, job: &jobs::Job) -> std::result::Result<Stri
             .ok_or_else(|| "a file command came with no file name".to_owned())
     };
     let done = match job.kind {
-        jobs::Kind::List => listing(node).and_then(|text| {
+        jobs::Kind::List => listing(node, job.name.as_deref().unwrap_or("")).and_then(|text| {
             std::fs::write(&job.path, text).map_err(|source| CliError::Io {
                 path: job.path.clone(),
                 source,
@@ -688,6 +702,36 @@ mod tests {
             "the daemon's rename did not move the file: {said}"
         );
         assert_eq!(node.store.stat("my notes.txt").expect("stat"), None);
+    }
+
+    /// `itsanas ls --find`, here or by the daemon: the words travel with the
+    /// job. Sabotage: the daemon lists everything.
+    #[test]
+    fn a_search_lists_the_files_whose_names_have_every_word_the_daemon_asked_or_not() {
+        let base = tempfile::tempdir().expect("temp dir");
+        let (node, _) =
+            itsanas_node::Node::create(&base.path().join("desk"), "a passphrase", "camille")
+                .expect("create");
+        for path in ["Été/plage.jpg", "Été/plan.pdf", "hiver.jpg"] {
+            node.store.write_file(path, b"x").expect("write");
+        }
+        let output = base.path().join("said");
+        let job = crate::jobs::Job {
+            id: 1,
+            kind: crate::jobs::Kind::List,
+            path: output.clone(),
+            name: Some("PLAGE ete".to_owned()),
+        };
+        super::file_job(&node, &job).expect("the daemon's list");
+        let said = std::fs::read_to_string(&output).expect("list");
+        assert!(said.contains("Été/plage.jpg"), "{said}");
+        assert!(
+            !said.contains("plan.pdf") && !said.contains("hiver"),
+            "{said}"
+        );
+        let nothing = super::listing(&node, "été neige").expect("list");
+        assert!(nothing.starts_with("(no file has these words"), "{nothing}");
+        assert_eq!(super::listing(&node, " ").expect("list").lines().count(), 3);
     }
 
     /// A file waiting for its definitive delete, then put again, is a file like

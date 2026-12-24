@@ -53,7 +53,7 @@ impl PeerService<'_> {
     /// peer that asks for everything gets a page, because the alternative is
     /// letting a caller decide how much work this node does in one answer.
     pub(super) fn want_hosted(&self, limit: u32, caller: DeviceId) -> Result<Response> {
-        const CEILING: usize = 64;
+        const CEILING: usize = itsanas_store::index::AT_RISK_KEPT;
 
         let wanted = (limit as usize).min(CEILING);
         // Cloned out of the lock at once: evaluating holds no lock the
@@ -74,7 +74,8 @@ impl PeerService<'_> {
             Some(_) => Vec::new(),
             None => self
                 .store
-                .under_replicated(itsanas_store::REPLICATION_TARGET, itsanas_store::now_unix())?
+                .most_at_risk(itsanas_store::REPLICATION_TARGET, itsanas_store::now_unix())?
+                .worst
                 .into_iter()
                 .take(wanted)
                 .map(|risk| risk.chunk)

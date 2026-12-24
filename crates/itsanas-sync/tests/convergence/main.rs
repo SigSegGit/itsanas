@@ -13,6 +13,7 @@ mod chunks;
 mod conflicts;
 mod deletes;
 mod disk_bound;
+mod drawn;
 mod hosts;
 mod ordering;
 
@@ -72,4 +73,16 @@ fn a_full_corpus_converges_across_three_devices_with_partitions() {
         alice.files.len(),
         "the converged tree has the wrong number of files"
     );
+}
+
+/// `at` reads the log of `of` and no other: a peer that has not met the third
+/// machine yet, or a session cut between two logs.
+fn hears_only(swarm: &Swarm, at: usize, of: usize) {
+    use itsanas_sync::{Replay, apply_replaying};
+
+    let from = swarm.device(of).store().device_id();
+    let segments = swarm.cloud().with(|cloud| cloud.segments().to_vec());
+    let segments = segments.into_iter().filter(|one| one.device == from);
+    let store = swarm.device(at).store();
+    apply_replaying(store, segments.collect(), swarm.cloud(), Replay::OthersOnly).unwrap();
 }

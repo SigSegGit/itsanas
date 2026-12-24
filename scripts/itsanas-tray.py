@@ -351,6 +351,39 @@ def menu(brief, interval_line, label, usage=""):
     return items
 
 
+def update_kind(update):
+    """`itsanas update --brief`: the kind (ready, busy, fresh, updated) its first
+    line begins with, and its lines, whose texts are drawn as they come."""
+    lines = (update or "").splitlines()
+    return (lines[0].split() or [""])[0] if lines else "", lines
+
+
+def update_entries(update, lang):
+    """What an update adds at the top of the menu: one press installs it."""
+    kind, lines = update_kind(update)
+    if len(lines) < 2:
+        return []
+    if kind == "ready":
+        found = entry("item", lines[1], ["update", "--lang", lang])
+    elif kind == "busy":
+        found = entry("status", lines[1])
+    elif kind in ("fresh", "updated"):
+        found = entry("item", lines[1], ["settings", "--section", "news"])
+    else:
+        return []
+    return [found, entry("sep", "")]
+
+
+def update_notice(previous, update):
+    """The notification of an update: once per version ready, and once for
+    what is new (`fresh`, until the tray says it told)."""
+    kind, lines = update_kind(update)
+    if kind not in ("ready", "fresh") or len(lines) < 3:
+        return None
+    before = (previous or "").splitlines()
+    return None if before[:1] == lines[:1] else lines[2]
+
+
 def cli_args(instance, argv):
     return (["--instance", instance] if instance else []) + list(argv)
 
@@ -416,6 +449,10 @@ class Tray:
         self.last_brief = ""
         self.last_said_at = 0
         self.usage = ""
+        self.update_said = ""
+        self.last_update = ""
+        self.lang = system_language()
+        self.started_as = own_age()
         self.polls = 0
         # Whether the commands are being read, and whether to read them again after.
         self.reading = self.again = False
@@ -460,6 +497,9 @@ class Tray:
         return done.stdout if done.returncode == 0 else None
 
     def tick(self):
+        if self.watched is None and own_age() not in (None, self.started_as):
+            # An update brought another version of this icon: it takes over.
+            os.execv(sys.executable, [sys.executable, os.path.abspath(__file__)] + ([self.instance] if self.instance else []))
         if not self.reading:
             self.update()
         return True
@@ -474,32 +514,50 @@ class Tray:
         self.reading = True
         # The space figures change once a round: read every tenth poll, and
         # when the menu opens, rather than a second process every 30 s.
-        usage = opening or self.polls % 10 == 0
+        usage = opening or self.polls % 10 == 0 or update_kind(self.update_said)[0] == "busy"
         self.polls += 1
         threading.Thread(target=self.read, args=(usage,), daemon=True).start()
 
     def read(self, usage):
         """On a thread of its own: it touches nothing of the toolkit."""
         brief = interval = ""
-        space = None
+        space = update = None
         try:
             brief = (self.run(["status", "--brief"]) or "").strip()
             interval = (self.run(["interval"]) or "").strip()
             if usage:
                 space = self.run(["space", "--brief"]) or ""
+                update = self.run(["update", "--brief", "--lang", self.lang])
         finally:
-            self.glib.idle_add(self.done, brief, interval, space)
+            self.glib.idle_add(self.done, brief, interval, space, update)
 
-    def done(self, brief, interval, space):
+    def done(self, brief, interval, space, update=None):
         """Back on the interface's thread."""
         self.reading = False
         if space is not None:
             self.usage = space
+        if update is not None:
+            self.update_said = update
+            self.tell_update()
         self.draw(brief, interval)
         if self.again:
             self.again = False
             self.update()
         return False
+
+    def tell_update(self):
+        kind, _ = update_kind(self.update_said)
+        said = update_notice(self.last_update, self.update_said)
+        if kind not in ("", "busy"):
+            self.last_update = self.update_said
+        if said:
+            self.notify(said, "normal")
+        if said and kind == "fresh":
+            detach([self.exe] + cli_args(self.instance, ["update", "--told"]))
+
+    def notify(self, text, urgency):
+        if shutil.which("notify-send"):
+            detach(["notify-send", "--app-name=ITSaNAS", "--urgency=" + urgency, self.label, text])
 
     def fill(self, gtk_menu, items):
         for item in items:
@@ -527,7 +585,7 @@ class Tray:
     def draw(self, brief, interval):
         state, age = split_brief(brief)
         gtk_menu = self.gtk.Menu()
-        self.fill(gtk_menu, menu(brief, interval, self.label, self.usage))
+        self.fill(gtk_menu, update_entries(self.update_said, self.lang) + menu(brief, interval, self.label, self.usage))
         gtk_menu.show_all()
         self.menu = gtk_menu
         icon = self.icons[colour(state, brief)]
@@ -540,8 +598,8 @@ class Tray:
             self.last_brief = brief
         if said:
             self.last_said_at = now
-        if said and shutil.which("notify-send"):
-            detach(["notify-send", "--app-name=ITSaNAS", "--urgency=critical", self.label, said])
+        if said:
+            self.notify(said, "critical")
         if self.indicator is not None:
             self.indicator.set_icon_full(icon, tip)
             self.indicator.set_menu(gtk_menu)
@@ -616,6 +674,11 @@ class Tray:
                 self.tell("Open a terminal and run:\n\n  " + " ".join(full))
         elif argv == ["signout"]:
             self.watch(full, "Sign out")
+        elif argv[0] == "update":
+            _, lines = update_kind(self.update_said)
+            if self.watched is None and len(lines) > 3:
+                self.notify(lines[3], "normal")
+            self.watch(full, "")
         elif argv == ["leave"]:
             # The daemon holds the store open: it stops before the drain can.
             subprocess.call(["systemctl", "--user", "stop", self.unit()],
@@ -631,7 +694,10 @@ class Tray:
             self.run(argv)
 
     def watch(self, full, what):
-        """Run without waiting, and say what it printed when it ends."""
+        """Run without waiting, and say what it printed when it ends. An update
+        (no `what`) says it all itself."""
+        if self.watched is not None:
+            return
         try:
             process = subprocess.Popen(
                 full,
@@ -641,16 +707,18 @@ class Tray:
                 text=True,
             )
         except OSError as error:
-            self.tell("%s did not start: %s" % (what, error))
+            self.tell("%s did not start: %s" % (what or "The update", error))
             return
+        self.watched = process
 
         def check():
             if process.poll() is None:
                 return True
             said = (process.stdout.read() or "").strip()
             ending = "done" if process.returncode == 0 else "did not work"
-            self.tell("%s %s.\n\n%s" % (what, ending, said))
-            self.update()
+            self.watched = None
+            self.tell("%s %s.\n\n%s" % (what, ending, said) if what else said)
+            self.update(opening=True)
             return False
 
         self.glib.timeout_add(1000, check)
@@ -683,6 +751,22 @@ class Tray:
     def restart(self):
         if detach(["systemctl", "--user", "restart", self.unit()]) is None:
             self.tell("No systemd here to restart %s; start it with: itsanas daemon" % self.unit())
+
+
+def system_language():
+    """The two letters of the session's language."""
+    for name in ("LC_ALL", "LC_MESSAGES", "LANG"):
+        if os.environ.get(name):
+            return os.environ[name][:2].lower()
+    return "en"
+
+
+def own_age():
+    """When this file was last written, None when it cannot be read."""
+    try:
+        return os.stat(os.path.abspath(__file__)).st_mtime
+    except OSError:
+        return None
 
 
 def detach(argv):
@@ -738,6 +822,7 @@ def load_appindicator():
 
 def main(argv):
     instance, brief, interval, describing, previous, said_ago, usage = "", None, "", False, "", 0, ""
+    update = previous_update = ""
     rest = list(argv)
     while rest:
         word = rest.pop(0)
@@ -751,6 +836,10 @@ def main(argv):
             said_ago = int(rest.pop(0))
         elif word == "--usage" and rest:
             usage = rest.pop(0)
+        elif word == "--update" and rest:
+            update = rest.pop(0)
+        elif word == "--previous-update" and rest:
+            previous_update = rest.pop(0)
         elif word in ("-h", "--help"):
             print(__doc__.strip().splitlines()[0])
             print("usage: itsanas-tray.py [NAME] [--describe BRIEF [--interval LINE] [--previous BRIEF] [--usage LINES]]")
@@ -763,7 +852,10 @@ def main(argv):
         said = notice(previous, brief, label, said_ago)
         if said:
             print("notice " + said)
-        print("\n".join(describe(menu(brief, interval, label, usage), instance)))
+        said = update_notice(previous_update, update)
+        if said:
+            print("notice " + said)
+        print("\n".join(describe(update_entries(update, "en") + menu(brief, interval, label, usage), instance)))
         return 0
     try:
         import gi  # pylint: disable=import-outside-toplevel

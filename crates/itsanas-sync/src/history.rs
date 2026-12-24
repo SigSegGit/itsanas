@@ -26,6 +26,8 @@ pub(crate) struct Plan {
     /// The upserts another one, made apart, keeps the path from; none in a
     /// replay of the others' logs alone, where that other one comes too.
     pub(crate) losers: BTreeSet<usize>,
+    /// Those of them whose content another one's copy holds.
+    pub(crate) alike: BTreeSet<usize>,
 }
 
 impl Plan {
@@ -42,14 +44,15 @@ impl Plan {
             .chain(superseded.iter().copied())
             .collect();
         // Only what was asked for comes in such a replay, and a copy may be.
-        let losers = match replay {
+        let (losers, alike) = match replay {
             Replay::IncludingOwn => set_aside_by_another(entries, &superseded),
-            Replay::OthersOnly => BTreeSet::new(),
+            Replay::OthersOnly => <_>::default(),
         };
         Self {
             order,
             superseded,
             losers,
+            alike,
         }
     }
 }
@@ -209,18 +212,8 @@ pub(crate) fn leave_out_the_past(
     // A version set aside whose copy was deleted or edited since is over too,
     // and with it every one it came after.
     if later.keys().any(|path| path.contains(&copies)) {
-        for (_, _, entry) in entries.iter() {
-            if let Operation::Upsert { path, entry } = &entry.operation {
-                let (author, sequence) = entry.authorship();
-                let copy = later.get(&conflict::sibling_path(path, author, sequence));
-                // A copy the log names at this very version is that copy.
-                let over =
-                    |later: &VersionVector| later.compare(&entry.version) == CausalOrder::After;
-                if copy.is_some_and(|later| later.iter().any(over)) {
-                    let version = entry.version.clone();
-                    later.entry(path.clone()).or_default().push(version);
-                }
-            }
+        for (path, version) in settled_by_their_copy(entries, &later) {
+            later.entry(path).or_default().push(version);
         }
     }
     entries.retain(|(_, _, entry)| match &entry.operation {
@@ -232,34 +225,92 @@ pub(crate) fn leave_out_the_past(
     Ok(())
 }
 
-/// The upserts of `entries` that another, made apart, keeps the path from,
-/// `superseded` ones left out.
-fn set_aside_by_another(entries: &[Replayed], superseded: &BTreeSet<usize>) -> BTreeSet<usize> {
-    let mut best: BTreeMap<&str, &FileEntry> = BTreeMap::new();
-    let last = || {
+/// The versions in `entries` whose copy something of `later` came after, and
+/// those made apart from one of them that hold the same: whoever edited or
+/// deleted that copy had their content before them.
+fn settled_by_their_copy(
+    entries: &[Replayed],
+    later: &BTreeMap<String, Vec<VersionVector>>,
+) -> Vec<(String, VersionVector)> {
+    let written = || {
         entries
             .iter()
-            .enumerate()
-            .filter(|(at, _)| !superseded.contains(at))
-            .filter_map(|(at, (_, _, entry))| match &entry.operation {
-                Operation::Upsert { path, entry } => Some((at, path.as_str(), entry)),
+            .filter_map(|(_, _, entry)| match &entry.operation {
+                Operation::Upsert { path, entry } => Some((path.as_str(), entry)),
                 Operation::Remove { .. } => None,
             })
     };
-    let wins = |one: &FileEntry, other: &FileEntry| {
-        conflict::wins_original_path(one.authorship(), other.authorship())
-    };
-    for (_, path, entry) in last() {
-        let known = best.entry(path).or_insert(entry);
-        if wins(entry, known) {
-            *known = entry;
+    let mut over: BTreeMap<&str, Vec<&FileEntry>> = BTreeMap::new();
+    for (path, entry) in written() {
+        let (author, sequence) = entry.authorship();
+        // A copy the log names at this very version is that copy.
+        let after = |later: &VersionVector| later.compare(&entry.version) == CausalOrder::After;
+        if later
+            .get(&conflict::sibling_path(path, author, sequence))
+            .is_some_and(|later| later.iter().any(after))
+        {
+            over.entry(path).or_default().push(entry);
         }
     }
-    last()
-        .filter(|(_, path, entry)| {
-            let kept = best[path];
-            kept.content_hash != entry.content_hash && wins(kept, entry)
+    // One another edit came after is no conflict any more, and says nothing of
+    // the others.
+    let superseded = |path: &str, one: &FileEntry| {
+        written().any(|(other, entry)| {
+            other == path && entry.version.compare(&one.version) == CausalOrder::After
         })
-        .map(|(at, _, _)| at)
-        .collect()
+    };
+    let mut settled = Vec::new();
+    for (path, gone) in &over {
+        settled.extend(
+            gone.iter()
+                .map(|one| ((*path).to_owned(), one.version.clone())),
+        );
+        let last: Vec<_> = gone.iter().filter(|one| !superseded(path, one)).collect();
+        for (_, entry) in written().filter(|(other, _)| other == path) {
+            let same = |one: &&&FileEntry| {
+                conflict::alike(one, entry)
+                    && one.version.compare(&entry.version) == CausalOrder::Concurrent
+            };
+            if last.iter().any(same) {
+                settled.push(((*path).to_owned(), entry.version.clone()));
+            }
+        }
+    }
+    settled
+}
+
+/// The upserts of `entries` that another, made apart, keeps the path from,
+/// `superseded` ones left out; and those of them whose content is in the copy
+/// of another ([`conflict::standing`]).
+fn set_aside_by_another(
+    entries: &[Replayed],
+    superseded: &BTreeSet<usize>,
+) -> (BTreeSet<usize>, BTreeSet<usize>) {
+    let mut latest: BTreeMap<&str, Vec<(usize, &FileEntry)>> = BTreeMap::new();
+    for (at, (_, _, entry)) in entries.iter().enumerate() {
+        if let Operation::Upsert { path, entry } = &entry.operation
+            && !superseded.contains(&at)
+        {
+            latest.entry(path).or_default().push((at, entry));
+        }
+    }
+    let (mut losers, mut alike) = (BTreeSet::new(), BTreeSet::new());
+    for all in latest.into_values().filter(|all| all.len() > 1) {
+        let files: Vec<FileEntry> = all.iter().map(|(_, entry)| (*entry).clone()).collect();
+        let Some(standing) = conflict::standing(&files) else {
+            continue;
+        };
+        for (at, entry) in all {
+            if conflict::alike(entry, &standing.at_path) {
+                continue;
+            }
+            let has_copy = |copy: &FileEntry| copy.authorship() == entry.authorship();
+            if standing.copies.iter().any(has_copy) {
+                losers.insert(at);
+            } else {
+                alike.insert(at);
+            }
+        }
+    }
+    (losers, alike)
 }

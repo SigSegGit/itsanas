@@ -1,0 +1,27 @@
+# What each version brought, for the people who use it: read by src/news.rs,
+# checked by scripts/check-news.py. Newest version first.
+#
+# [VERSION], then the same three to six lines in each language, in the same
+# order: "en", "fr", "zh", a space, one sentence. What a person sees or gains,
+# in everyday words; no command, no version number, no name of a technique.
+# A version without its text is not released.
+
+[0.1.32]
+en Your photos show as pictures, and you can search among your files.
+en A phone or computer set up again gets everything back in one go, and says how far it is.
+en On a poor connection, a transfer goes on from where it stopped instead of starting over.
+en Updating takes a single press, and your other devices that wait for an update are named.
+en Small computers rest more: their disk has much less to do.
+en Two people can share a folder: each keeps the files on their own devices, up to date for both.
+fr Vos photos s’affichent en images, et vous pouvez chercher parmi vos fichiers.
+fr Un téléphone ou un ordinateur réinstallé retrouve tout en une seule fois, et dit où il en est.
+fr Avec une mauvaise connexion, un envoi reprend là où il s’est arrêté au lieu de tout recommencer.
+fr Une mise à jour se fait en un seul geste, et vos autres appareils à mettre à jour sont signalés.
+fr Les petits ordinateurs se reposent davantage : leur disque travaille beaucoup moins.
+fr Deux personnes peuvent partager un dossier : chacun garde les fichiers sur ses appareils, à jour des deux côtés.
+zh 照片以图片形式显示，还可以搜索您的文件。
+zh 重新设置的手机或电脑会一次取回所有内容，并显示进度。
+zh 网络不好时，传输会从中断处继续，不必重新开始。
+zh 更新只需点一下，还会指出您的哪些设备需要更新。
+zh 小型电脑更省力：硬盘的工作少了很多。
+zh 两个人可以共享一个文件夹：双方都在自己的设备上保存文件，并保持最新。

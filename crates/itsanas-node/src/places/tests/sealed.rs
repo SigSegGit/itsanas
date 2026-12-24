@@ -5,11 +5,14 @@
 use super::*;
 use crate::places::asks::Ask;
 use crate::places::names::Named;
+use crate::places::versions::Runs;
 
 const PLACE: &str = "014da4874c120fcfff46f28722ede3d736e1c01b56ccd0416398c63a7a445261900a5689afca60103893be82d4483220d997f7c39775120a25913fcd062e9fb45088d40d47cb51a9c8e2f4cd4fc17a017dfcfe73acbd1990bae847b7da0447dc7004c9ff361cce25e5f133a7a2e5487ee366c9977c6fbbc45f4b20334d1411e9499be7707e8708f702debfc0087fa819c8d6826876c30b628dfccf149d";
 const ASK: &str = "012cf3ce58ffb7080e471ed940c557a6c40c9ef834e16e99675a51d5fbe307e809137a6b00fa931feadc4a7525f8d03fd4c11fff5f49e964bc1c403e8d1fbfd20b0731b3964036e7df82242ab5be25b702d9a6ff8d2113a38e9614c16ecac644bc3bb56041ad6028a04fc1ca4583ecc576bb4aac662d70bc6d8198b6406a57565f6ad22137721f08da78b42f63c1cde959cd8432e7cadb1715cc0ee5501acc654ce481b5bcb5fe9fc3be2eade7ac50ef6860";
 const NAME: &str = "01c7f3d545706cae24124e3759f33da5e9955d8d004ab4e5769c0ea5ef5b27df938f4ef401201c123aff39adcdaf1fe1b2c4fa01b114017da8c03418a461e563957e6b61a4a75b391ab19570425a3dc26ce69f6abe6ac97f11618a2e8a05ee2966bd30adc3fc3ee508af84581526ca36b8420cc8acba77f96e82e7ce2d6cdebe1367e40119283290961336c9f2805e5b7f653f42cc2cd72f83bbe69f8f18bdb5ee4415792a02e1248b038b808582b38daf";
-/// The machine that sealed them.
+const VERSION: &str = "01b041b1616cf7936ad5361913f8db57397a8088172b241760f0d26a9ff6b9053840bf9f3cc655c21e356dd2fcf2ad2e6eb886f0739dff27c21f9d2d9cee5a640faf0c0cafa1e65be30221dcabdf762c94de19d4b1db3e7498e2285b297f0386bd8336e6f539af313e38b862670b5cf0baa32c3fca798dac3ba8b56abb288303d9666b45dda2106c17df09a7631be266f4c31c910ebae771";
+/// The machine that sealed the first three, and the one that sealed the last.
+const VERSION_BY: &str = "eb99ea1ccee7999cb8ad68ee96cda3be530e4ddcff96dabc0e8be0385335297c";
 const BY: &str = "741d43bbafb21e24d6706c6834ea59357dd6ce217e2493f2d224944f9d5cdb15";
 
 fn bytes(hex: &str) -> Vec<u8> {
@@ -60,7 +63,18 @@ fn red_team_a_row_sealed_by_an_earlier_release_still_opens_as_its_own_kind() {
             name: "NAS".to_owned(),
         })
     );
+    let version = bytes(VERSION);
+    assert_eq!(
+        node.open_said(&version),
+        Some(Runs {
+            device: VERSION_BY.parse().expect("an id"),
+            seq: 2,
+            version: "0.1.32".to_owned(),
+            since_unix: at,
+        })
+    );
     // None passes for another kind.
+    assert!(node.open_said::<Row>(&version).is_none() && node.open_said::<Runs>(&place).is_none());
     assert!(node.open_said::<Row>(&ask).is_none() && node.open_said::<Row>(&name).is_none());
     assert!(node.open_said::<Ask>(&place).is_none() && node.open_said::<Named>(&place).is_none());
 }

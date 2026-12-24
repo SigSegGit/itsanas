@@ -17,6 +17,9 @@ on:
 
 env:
   CARGO_TERM_COLOR: always
+  # Nobody to ask on a runner: Windows tests listen on every interface there
+  # (.cargo/config.toml says why they do not on a developer's machine).
+  ITSANAS_LOOPBACK_ONLY: "0"
   # Deliberately *not* `RUSTFLAGS: -D warnings`. RUSTFLAGS applies to every
   # crate compiled, dependencies included, so one upstream crate emitting a
   # deprecation warning would fail our build for a reason we cannot fix and did
@@ -173,6 +176,10 @@ jobs:
       # and the shell collapsed them so nothing ever complained.
       - name: Messages say what they mean
         run: python scripts/check-messages.py
+      # After an update people read a few lines of what is new, bundled per
+      # version. A version without them would tell nobody anything.
+      - name: The version says what it brings
+        run: python scripts/check-news.py
       # Four times in one session a mechanism was designed, implemented, tested,
       # documented, and wired to nothing — `itsanas-policy`, `unreliable_devices`,
       # `Reliability::complaint`, `PushReport::push_bytes`. Each was found by a

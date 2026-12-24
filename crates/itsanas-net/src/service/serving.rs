@@ -53,26 +53,7 @@ impl PeerService<'_> {
     ) -> Result<Vec<itsanas_store::SegmentEnvelope>> {
         // This node's own chain, if that is what was asked for.
         if owner == self.store.owner() && device == self.store.device_id() {
-            let mine = self.store.segments()?;
-            let start = match after {
-                None => 0,
-                Some(id) => match mine.iter().position(|s| s.segment_id == id) {
-                    Some(index) => index + 1,
-                    // A resume point we do not recognise. Returning everything
-                    // would re-send history the caller already has.
-                    None => return Ok(Vec::new()),
-                },
-            };
-            // The same byte budget as the vault's page, on an upper bound of
-            // each envelope's encoding: the body and its fixed header.
-            let mut bytes = 0usize;
-            let page = mine.into_iter().skip(start).take(limit);
-            let page = page.take_while(|envelope| {
-                let first = bytes == 0;
-                bytes = bytes.saturating_add(envelope.sealed_body.len() + 256);
-                first || bytes <= MAX_SEGMENT_BYTES
-            });
-            return Ok(page.collect());
+            return Ok(self.store.segments_page(after, limit, MAX_SEGMENT_BYTES)?);
         }
 
         // Bounded in bytes as well as in number: 256 segments of 8 MiB each

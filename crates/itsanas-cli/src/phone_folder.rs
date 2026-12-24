@@ -141,6 +141,17 @@ pub fn sent(node: &itsanas_node::Node, listed: &[FolderFile]) -> std::io::Result
     itsanas_store::freed::add_many(node.store.root(), paths.iter().map(String::as_str))
 }
 
+/// The files this phone sent that were in its folders at the last walk, by
+/// their path in the account: where each is there, and the size it had.
+pub(crate) fn originals(home: &Path) -> HashMap<String, (String, u64)> {
+    let listed = crate::trash::listed(home);
+    recorded(home)
+        .into_iter()
+        .filter(|(path, _)| listed.contains(path))
+        .map(|(path, (size, _))| (account_path(&path), (path, size)))
+        .collect()
+}
+
 /// How many files of the account the store does not hold: those the phone's own
 /// library does (sent, let go of, in the folders at the last walk and of the
 /// size sent), then the others.
@@ -149,16 +160,14 @@ pub fn sent(node: &itsanas_node::Node, listed: &[FolderFile]) -> std::io::Result
 ///
 /// When the store or the vault cannot be read.
 pub fn not_in_store(node: &itsanas_node::Node) -> Result<(u64, u64), Failure> {
-    let listed = crate::trash::listed(&node.home);
-    let originals: HashMap<String, u64> = recorded(&node.home)
-        .into_iter()
-        .filter(|(path, _)| listed.contains(path))
-        .map(|(path, (size, _))| (account_path(&path), size))
-        .collect();
+    let originals = originals(&node.home);
     let (mut library, mut absent) = (0, 0);
     for known in itsanas_store::catalogue(&node.store, &node.vault)?.files {
         if known.presence == itsanas_store::Presence::Absent {
-            if originals.get(&known.path) == Some(&known.size) {
+            if originals
+                .get(&known.path)
+                .is_some_and(|(_, size)| *size == known.size)
+            {
                 library += 1;
             } else {
                 absent += 1;
@@ -387,6 +396,28 @@ mod tests {
             not_in_store(&node).expect("count"),
             (1, 3),
             "only a.jpg is on the phone as the account has it"
+        );
+        let listed = crate::phone::photos(&node, 0).expect("photos");
+        let listed: serde_json::Value = serde_json::from_str(&listed).expect("json");
+        let mut held: Vec<_> = listed["photos"]
+            .as_array()
+            .expect("rows")
+            .iter()
+            .map(|row| (row[0].as_str(), row[3].as_u64(), row[6].as_str()))
+            .collect();
+        held.sort_unstable();
+        assert_eq!(
+            held,
+            [
+                (Some("Phone/Camera/a.jpg"), Some(2), Some("Camera/a.jpg")),
+                (Some("Phone/Camera/b.jpg"), Some(0), None),
+                (Some("Phone/Camera/c.jpg"), Some(0), None),
+            ],
+            "a photo is shown from the library as another than the account's"
+        );
+        assert!(
+            crate::phone::bring_here(&node, "Phone/Camera/c.jpg").is_err(),
+            "a photo no machine served reads as fetched"
         );
     }
 

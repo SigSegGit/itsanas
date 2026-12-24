@@ -193,11 +193,14 @@ fn choose_here(store: &Store, vault: &Vault, keeping: &Keeping) -> Result<Chosen
 ///
 /// If the vault or the store cannot be read or written.
 pub fn drain(store: &Store, vault: &Vault, keeping: &Keeping) -> Result<itsanas_sync::SyncReport> {
-    if keeping.is_everything() {
-        return Ok(session::drain_vault(store, vault)?);
-    }
-    let left = choose_here(store, vault, keeping)?.left;
-    Ok(session::drain_vault_without(store, vault, &left)?)
+    let left = if keeping.is_everything() {
+        itsanas_store::freed::list(store.root())
+    } else {
+        choose_here(store, vault, keeping)?.left
+    };
+    let report = session::drain_vault_without(store, vault, &left)?;
+    itsanas_store::follow_edits(store, vault)?;
+    Ok(report)
 }
 
 /// One round against `client`, honouring what this device was told to keep.
@@ -233,6 +236,20 @@ pub fn round_placed(
     scope: session::Scope,
     placement: Option<&Placement>,
 ) -> Result<(session::RoundReport, KeepingReport)> {
+    let done = push_and_pull(store, vault, keeping, client, scope, placement)?;
+    // On what this round read. What it writes goes out with the next one.
+    itsanas_store::follow_edits(store, vault)?;
+    Ok(done)
+}
+
+fn push_and_pull(
+    store: &Store,
+    vault: &Vault,
+    keeping: &Keeping,
+    client: &mut PeerClient,
+    scope: session::Scope,
+    placement: Option<&Placement>,
+) -> Result<(session::RoundReport, KeepingReport)> {
     // Files freed here whose content may go: only the round below proves what
     // the peer holds and then lets them go, a limit or not. So does only that
     // round bring back what this device wrote and let go of under a limit
@@ -259,19 +276,19 @@ pub fn round_placed(
 
     // Tolerant, as `pull_scoped` is: a host serving one device's chain
     // tampered must not stop this device learning every other chain.
-    let (fetched, mut refused) = session::refresh_tolerant(store, vault, client)?;
+    let (mut heard, mut refused) = session::refresh_tolerant(store, vault, client)?;
 
     let mut report = KeepingReport::default();
 
-    if !scope.moves_content() {
+    // Nor is anything chosen from the start of a log: what was deleted later
+    // would be fetched.
+    if !scope.moves_content() || heard.segments_unread > 0 {
         // The list is current and nothing was downloaded, which is the whole
         // point of a metadata round. Choosing now would be choosing what to
         // fetch on a connection this device has decided not to fetch over.
-        let mut pull = itsanas_sync::SyncReport::default();
-        pull.note_refused(&refused);
-        return Ok((session::RoundReport { push, pull }, report));
+        heard.note_refused(&refused);
+        return Ok((session::RoundReport { push, pull: heard }, report));
     }
-    drop(fetched);
 
     let chosen = choose_here(store, vault, keeping)?;
     report.too_large = chosen.too_large;

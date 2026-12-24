@@ -141,9 +141,34 @@ impl Store {
         self.index.sealed_again(segment)
     }
 
+    /// The first segment of this device's chain, if it has one.
+    ///
+    /// # Errors
+    ///
+    /// If the index cannot be read.
+    pub fn first_segment(&self) -> Result<Option<SegmentEnvelope>> {
+        self.index.first_segment()
+    }
+
     /// This device's whole segment chain, oldest first.
     pub fn segments(&self) -> Result<Vec<SegmentEnvelope>> {
         self.index.segments()
+    }
+
+    /// A page of this device's chain, as [`crate::Vault::segments_page`]: read
+    /// whole for each page, a log of 20,000 segments cost its reader eighty
+    /// times 168 MB here.
+    ///
+    /// # Errors
+    ///
+    /// If the index cannot be read.
+    pub fn segments_page(
+        &self,
+        after: Option<ObjectId>,
+        limit: usize,
+        max_bytes: usize,
+    ) -> Result<Vec<SegmentEnvelope>> {
+        self.index.segments_page(after, limit, max_bytes)
     }
 
     /// [`Self::segments`], one in memory at a time.
@@ -335,7 +360,8 @@ impl Store {
     }
 
     /// The account's devices whose chain this vault holds less of than they
-    /// signed, with what is held and what they said: a host served only the
+    /// signed, with what is held and what they said, and those whose long log is
+    /// still on its way ([`Self::still_reading`]): a host served only the
     /// start of the chain, or the rest has not reached any host this machine
     /// met yet. Never this device.
     ///
@@ -343,13 +369,9 @@ impl Store {
     ///
     /// If the index or the vault cannot be read.
     pub fn behind(&self, vault: &crate::Vault) -> Result<Vec<(DeviceId, u64, u64)>> {
-        let held: std::collections::BTreeMap<DeviceId, u64> = vault
-            .heads_for(self.owner())?
-            .into_iter()
-            .map(|(device, _, length)| (device, length))
-            .collect();
+        let held = self.held_lengths(vault)?;
         let mine = self.device_id();
-        Ok(self
+        let mut behind: Vec<_> = self
             .index
             .known_heads()?
             .into_iter()
@@ -358,6 +380,12 @@ impl Store {
                 let have = held.get(&device).copied().unwrap_or(0);
                 (have < said).then_some((device, have, said))
             })
-            .collect())
+            .collect();
+        for row in self.still_reading(vault, now_unix())? {
+            if !behind.iter().any(|(device, _, _)| *device == row.0) {
+                behind.push(row);
+            }
+        }
+        Ok(behind)
     }
 }

@@ -39,7 +39,6 @@ use std::{
     cell::Cell,
     io,
     path::{Path, PathBuf},
-    process::Command,
     sync::atomic::{AtomicBool, Ordering},
     time::Duration,
 };
@@ -51,6 +50,17 @@ use crate::{
     error::{CliError, Result, io_at},
     node::Node,
 };
+
+mod command;
+mod download;
+pub(crate) mod gesture;
+pub(crate) use command::{command, installed, said_plainly};
+pub(crate) use download::Curl;
+#[cfg(test)]
+pub(crate) use {command::restart_line, download::curl_command};
+
+/// After a look that failed: an hour, and up to one more.
+const AGAIN_AFTER: Duration = Duration::from_secs(3600);
 
 /// Where published releases are. `latest/` is GitHub's newest published,
 /// non-draft release: a draft nobody signed is never offered.
@@ -73,6 +83,12 @@ const SIGNATURE: &str = "manifest.txt.sig";
 const MANIFEST_MAX: u64 = 64 * 1024;
 /// In a node's home: the newer version the daemon found, for `status`.
 pub(crate) const NOTICE_FILE: &str = "update-available";
+/// What a refusal for lack of room, or of the right to write, says: read back
+/// by [`gesture::Trouble::of`].
+const NO_ROOM: &str = "there is not enough room for the update";
+const NOT_WRITABLE: &str = "which this account cannot write";
+/// Left free beside a download.
+const MARGIN: u64 = 16 << 20;
 /// Where downloads go, beside the program so the final rename is on one disk.
 const SCRATCH: &str = ".itsanas-update";
 
@@ -82,65 +98,6 @@ pub(crate) trait Fetch {
     /// Fetch `path` (relative to the releases URL) into `to`, refusing more
     /// than `max_bytes`.
     fn get(&self, path: &str, to: &Path, max_bytes: u64) -> std::result::Result<(), String>;
-}
-
-/// The real fetch from one source: `curl`, HTTPS only, redirects (GitHub's
-/// `latest` is one) HTTPS only too.
-pub(crate) struct Curl {
-    base: String,
-}
-
-impl Curl {
-    /// Files under `base`, a URL ending in `/`.
-    pub(crate) fn at(base: impl Into<String>) -> Self {
-        Self { base: base.into() }
-    }
-}
-
-impl Fetch for Curl {
-    fn get(&self, path: &str, to: &Path, max_bytes: u64) -> std::result::Result<(), String> {
-        let output = curl_command(&self.base, path, to, max_bytes)
-            .output()
-            .map_err(|error| format!("could not run curl ({error}); is it installed?"))?;
-        if output.status.success() {
-            Ok(())
-        } else {
-            Err(format!(
-                "could not download {path}: {}",
-                String::from_utf8_lossy(&output.stderr).trim()
-            ))
-        }
-    }
-}
-
-/// The `curl` call a download makes, apart so a test can read it: HTTPS
-/// only, redirects included (GitHub sends `latest/download` to its CDN, and a
-/// redirect to plain HTTP would hand the file to anyone on the path); a cap
-/// on the size; the URL always under this project's releases, with the path
-/// passed as one argument and never through a shell.
-pub(crate) fn curl_command(base: &str, path: &str, to: &Path, max_bytes: u64) -> Command {
-    let mut command = Command::new("curl");
-    command
-        .args([
-            "--fail",
-            "--silent",
-            "--show-error",
-            "--location",
-            "--proto",
-            "=https",
-            "--proto-redir",
-            "=https",
-            "--connect-timeout",
-            "30",
-            "--max-time",
-            "900",
-            "--max-filesize",
-            &max_bytes.to_string(),
-            "--output",
-        ])
-        .arg(to)
-        .arg(format!("{base}{}", path.trim_start_matches('/')));
-    command
 }
 
 /// Several sources tried in turn, starting from the one that answered last,
@@ -294,6 +251,11 @@ impl<'a> Updater<'a> {
         self.exe
             .parent()
             .map_or_else(|| PathBuf::from(SCRATCH), |dir| dir.join(SCRATCH))
+    }
+
+    /// The file a new program arrives in.
+    pub(crate) fn download(&self) -> PathBuf {
+        self.scratch().join("itsanas.new")
     }
 
     /// Whether this account can put a new program beside this one: the swap
@@ -544,13 +506,23 @@ impl<'a> Updater<'a> {
         let scratch = self.scratch();
         std::fs::create_dir_all(&scratch).map_err(|error| {
             CliError::Usage(format!(
-                "this program is in {}, which this account cannot write ({error}): update it as \
+                "this program is in {}, {NOT_WRITABLE} ({error}): update it as \
                  the account that installed it (`sudo itsanas update` on Linux and macOS, an \
                  administrator's terminal on Windows), or install it where this account can",
                 self.exe.parent().unwrap_or(&self.exe).display()
             ))
         })?;
-        let download = scratch.join("itsanas.new");
+        // Said before a download that would fill the disk, not after it.
+        let free = fs4::available_space(&scratch).unwrap_or(u64::MAX);
+        if free < entry.size.saturating_add(MARGIN) {
+            let _ = std::fs::remove_dir(&scratch);
+            return Err(CliError::Usage(format!(
+                "{NO_ROOM}: it takes {} and this disk has {} free; nothing was changed",
+                crate::config::format_size(entry.size),
+                crate::config::format_size(free)
+            )));
+        }
+        let download = self.download();
         let _ = std::fs::remove_file(&download);
         let checked = self
             .fetch
@@ -687,6 +659,9 @@ pub(crate) fn daily(home: &Path, updater: &Updater<'_>, setting: Updates) -> Res
             Ok(Daily::Nothing(format!("{version} is the newest release")))
         }
         Found::Available(manifest) if setting == Updates::Auto && updater.can_replace_itself() => {
+            let Ok(_alone) = gesture::alone(&gesture::homes()) else {
+                return Ok(Daily::Nothing("another update is at work".to_owned()));
+            };
             let version = updater.install(&manifest)?;
             let _ = std::fs::remove_file(&notice_file);
             Ok(Daily::Installed(version))
@@ -727,6 +702,8 @@ pub(crate) fn watch(home: &Path, shutdown: &AtomicBool, updated: &AtomicBool) {
     } else {
         jittered(Duration::from_secs(5 * 60), Duration::from_secs(60 * 60))
     };
+    // Said once, however long the network is away.
+    let mut failing = false;
     while crate::daemon::pause(wait, shutdown) {
         wait = jittered(
             Duration::from_secs(23 * 3600),
@@ -760,8 +737,18 @@ pub(crate) fn watch(home: &Path, shutdown: &AtomicBool, updated: &AtomicBool) {
                 shutdown.store(true, Ordering::SeqCst);
                 return;
             }
-            Err(error) => eprintln!("itsanas: the daily update check failed: {error}"),
+            Err(error) => {
+                wait = jittered(AGAIN_AFTER, AGAIN_AFTER);
+                if !std::mem::replace(&mut failing, true) {
+                    eprintln!(
+                        "itsanas: could not look for an update; it is tried again within two \
+                         hours ({error})"
+                    );
+                }
+                continue;
+            }
         }
+        failing = false;
     }
 }
 
@@ -800,151 +787,6 @@ fn setting_of(
     {
         Updates::Auto if portable => Updates::Notify,
         setting => setting,
-    }
-}
-
-/// `itsanas update [--check]`.
-pub(crate) fn command(check_only: bool) -> Result<()> {
-    let curl = releases();
-    let updater = Updater::of_this_build(&curl)?;
-    forget_the_old_program(&updater.exe);
-    let drive = crate::portable::refresh::copy_of(&updater.exe).filter(|_| !check_only);
-    if let Some(root) = &drive {
-        crate::portable::refresh::not_in_use(root)?;
-    }
-    let manifest = match updater.check()? {
-        Found::NoKey => {
-            println!("{}", ReleaseError::NoKeyPinned);
-            return Ok(());
-        }
-        Found::NotFromRelease(why) => {
-            println!("{why}");
-            return Ok(());
-        }
-        Found::UpToDate(version) => {
-            println!("{version} is up to date");
-            // What surrounds the program may not be: a daemon that updated
-            // itself replaced the program alone.
-            if drive.is_none() && !check_only {
-                for (name, home) in crate::config::node_homes(&crate::config::user_home()) {
-                    let service = crate::setup::service::Platform::of_home(&home);
-                    if let Some(said) = service.and_then(|at| at.refresh_windows_wrapper()) {
-                        println!("{name}: {said}");
-                    }
-                }
-            }
-            // A drive's programs for the other systems may not be.
-            return drive.map_or(Ok(()), |root| {
-                crate::portable::refresh::finish(&root, &updater.exe)
-            });
-        }
-        Found::Available(manifest) => manifest,
-    };
-    if check_only {
-        println!(
-            "update available: {} (this is {}); `itsanas update` installs it",
-            manifest.version, updater.running
-        );
-        return Ok(());
-    }
-    let version = updater.install(&manifest)?;
-    println!("installed {version} in place of {}", updater.running);
-    if let Some(root) = drive {
-        return crate::portable::refresh::finish(&root, &updater.exe);
-    }
-    restart_every_node(&version.to_string());
-    Ok(())
-}
-
-/// Restart every node of this machine that runs, on the program just
-/// installed, and say for each what happened.
-///
-/// One program serves every instance, so every daemon must restart: asking
-/// one service manager to restart one service left two of three laptop
-/// daemons on the old version (hand test, 2026-10-22), and it said they
-/// had restarted. Each daemon is now asked directly (`lifecycle.rs`), and
-/// the line printed is what its store's lock showed.
-fn restart_every_node(version: &str) {
-    for (name, home) in crate::config::node_homes(&crate::config::user_home()) {
-        let _ = std::fs::remove_file(home.join(NOTICE_FILE));
-        // `node_homes` names the default node "(unnamed)": its service has no
-        // instance suffix.
-        let instance = (name != "(unnamed)").then_some(name.as_str());
-        let service = crate::setup::service::Platform::of_this_machine(&home, instance);
-        if let Some(said) = service.refresh_windows_wrapper() {
-            println!("{name}: {said}");
-        }
-        if let Some(said) = std::env::current_exe()
-            .ok()
-            .and_then(|exe| service.refresh_mac_app(&exe))
-        {
-            println!("{name}: {said}");
-        }
-        let said = restart_line(
-            &name,
-            &home,
-            version,
-            crate::lifecycle::restart_and_wait(&home),
-            &service,
-            &mut || crate::lifecycle::wait_for_comeback(&home),
-        );
-        println!("{said}");
-    }
-}
-
-/// What `update` says of one node after asking it to restart, and the one
-/// thing it does about it: a daemon that stopped and that nothing started
-/// again has its service started here.
-///
-/// Hand test, 2026-10-22: of three daemons on the laptop, `test` stopped
-/// for the update and stayed down. Its Windows wrapper had treated exit 75
-/// as a failure and waited its failure pause, which doubles at every
-/// failure and was never reset, so a daemon whose wrapper had been through
-/// a few failures (a start racing a daemon still holding the store, after
-/// that node was stopped by hand and started again) waited longer than the
-/// minute `restart_and_wait` watches. The wrapper now restarts on 75 at
-/// once; a wrapper written by an older `setup` is rewritten by the update
-/// (`refresh_windows_wrapper`) but runs only from the next logon, so this is
-/// still needed, as it is for any service manager that gave up. `came_back` waits for the store to be held again.
-pub(crate) fn restart_line(
-    label: &str,
-    home: &Path,
-    version: &str,
-    outcome: crate::lifecycle::Restarted,
-    service: &dyn crate::setup::ServiceControl,
-    came_back: &mut dyn FnMut() -> bool,
-) -> String {
-    use crate::lifecycle::Restarted;
-    let signin = format!("`itsanas --home {} signin`", home.display());
-    match outcome {
-        Restarted::Yes => format!("{label}: restarted on {version}"),
-        Restarted::WasNotRunning => {
-            format!("{label}: not running; it starts on {version} next time")
-        }
-        Restarted::StoppedOnly if !service.installed() => format!(
-            "{label}: stopped, and nothing started it again (no background service is \
-             installed for it): start it with {signin}"
-        ),
-        Restarted::StoppedOnly => match service.start() {
-            Ok(()) if came_back() => format!(
-                "{label}: restarted on {version} (it stopped and its service did not start \
-                 it again, so `itsanas update` started the service)"
-            ),
-            Ok(()) => format!(
-                "{label}: stopped; `itsanas update` started its service, but the node has \
-                 not come back within a minute: look at {}, or start it with {signin}",
-                service.log_hint()
-            ),
-            Err(error) => format!(
-                "{label}: stopped, and its service could not be started ({error}): start it \
-                 with {signin}"
-            ),
-        },
-        Restarted::No => format!(
-            "{label}: still running the old version (it did not answer the restart \
-             request in two minutes; an older daemon does not know it): log out and \
-             back in, or restart the machine"
-        ),
     }
 }
 

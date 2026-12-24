@@ -27,17 +27,21 @@ mod chain;
 mod chunks;
 mod coverage;
 mod files;
+mod kept;
 mod ledger;
 mod losses;
 mod peer_notes;
 mod placement;
+mod renamed;
 mod roster;
 mod set_aside;
 mod shares;
 mod upgrade;
 
+pub use kept::{AT_RISK_KEPT, Risks};
 pub use placement::{CensusRow, ShortPage, TRIGGER_LIMIT};
 use placement::{DEVICE_NETWORK, DEVICE_PASSED, DEVICE_UPTIME, RELEASED, SHORT_SINCE};
+pub(crate) use renamed::Renamed;
 pub(crate) use set_aside::SetAside;
 
 /// Path → postcard-encoded [`FileEntry`](crate::oplog::FileEntry).
@@ -314,6 +318,8 @@ const META_SEALED_AGAIN: &str = "sealed_again";
 
 /// What names the files the replay behind `APPLIED` left out.
 const META_APPLIED_WITHOUT: &str = "applied_without";
+/// The long logs on their way here ([`crate::Store::note_reading`]).
+const META_READING: &str = "reading";
 
 /// Seconds since the Unix epoch, by this machine's clock.
 ///
@@ -352,9 +358,9 @@ pub struct Index {
     /// after committing, so a count taken on another thread cannot be replaced
     /// by one read before the commit it missed.
     local_bytes: Mutex<Option<u64>>,
-    /// Bumped after every committed write to `CHUNK_REFS`.
-    refs_changed: AtomicU64,
-    /// The last [`Index::chunk_summary`], with the [`Self::refs_changed`] it
+    /// What walks found, and what they are kept under ([`kept`]).
+    kept: kept::Kept,
+    /// The last [`Index::chunk_summary`], with the [`kept::Kept::refs`] it
     /// was read at. A quiet round asks for it once per peer, and computing it
     /// reads every chunk id: sixteen million rows at a terabyte, every five
     /// minutes, on an SD card (ROADMAP, "What a round still costs locally").
@@ -487,6 +493,7 @@ impl Index {
             let _ = txn.open_table(DEVICE_NETWORK)?;
             let _ = txn.open_table(ROSTER)?;
             let _ = txn.open_table(set_aside::SET_ASIDE)?;
+            let _ = txn.open_table(renamed::RENAMED)?;
         }
         txn.commit()?;
 
@@ -494,7 +501,7 @@ impl Index {
             db,
             audit_key,
             local_bytes: Mutex::new(None),
-            refs_changed: AtomicU64::new(0),
+            kept: kept::Kept::default(),
             summary: Mutex::new(None),
             summary_reads: AtomicU64::new(0),
         };

@@ -16,6 +16,9 @@
     "--no-fail-fast",
     "--",
     "a_conflict_everybody_saw",
+    "heard_one_at_a_time",
+    "left_out_by_a_limit",
+    "settled_as_a_copy",
     "an_edit_followed",
     "the_name_is_contested",
     "stays_deleted_once",
@@ -31,8 +34,8 @@
   "defences": {
     "an edit comes after what was set aside too": {
       "file": "crates/itsanas-store/src/store/set_aside.rs",
-      "live": "            seen.merge(&entry.version);\n",
-      "dead": ""
+      "live": "            seen.merge(&one.version);\n",
+      "dead": "            let _ = one;\n"
     },
     "a write cut short is tried again after the same versions": {
       "file": "crates/itsanas-store/src/store/set_aside.rs",
@@ -46,18 +49,18 @@
     },
     "the copy set aside is put in the log": {
       "file": "crates/itsanas-store/src/store/set_aside.rs",
-      "live": "            if self.version_at(copy)?.compare(&entry.version) != CausalOrder::After {",
-      "dead": "            if false && self.version_at(copy)?.compare(&entry.version) != CausalOrder::After {"
+      "live": "            self.announce(self.index.next_sequence()?, now_unix(), operation)?;\n",
+      "dead": "            let _ = (operation, now_unix());\n"
     },
     "the copy of a version another saw goes": {
       "file": "crates/itsanas-store/src/store/set_aside.rs",
-      "live": "            if untouched(row)? {\n                self.index.release_file",
-      "dead": "            if false && untouched(row)? {\n                self.index.release_file"
+      "live": "            if !kept.contains(&copy)\n",
+      "dead": "            if false\n                && !kept.contains(&copy)\n"
     },
     "the name is contested again": {
       "file": "crates/itsanas-store/src/store/set_aside.rs",
-      "live": "            && here.as_ref().is_none_or(|here| wins(&open[at].entry, here))",
-      "dead": "            && here.is_none()"
+      "live": "        if here.is_some() || deleted {",
+      "dead": "        if here.is_none() && deleted {"
     },
     "a superseded version is not a conflict of its own": {
       "file": "crates/itsanas-sync/src/engine.rs",
@@ -82,22 +85,22 @@
     "a version that lost its path comes in as a copy": {
       "file": "crates/itsanas-sync/src/history.rs",
       "live": "            Replay::IncludingOwn => set_aside_by_another(entries, &superseded),",
-      "dead": "            Replay::IncludingOwn => BTreeSet::new(),"
+      "dead": "            Replay::IncludingOwn => <_>::default(),"
     },
     "a listing contests the name": {
       "file": "crates/itsanas-store/src/catalogue/walk.rs",
-      "live": "            held.contest();",
-      "dead": "            let _ = Latest::contest;"
+      "live": "        match crate::conflict::standing(&self.latest) {",
+      "dead": "        match crate::conflict::standing(&self.latest[..self.latest.len().min(1)]) {"
     },
     "a listing passes over what a version set aside saw": {
       "file": "crates/itsanas-store/src/catalogue/walk.rs",
-      "live": "                .any(|lost| lost.version.dominates(&version))",
-      "dead": "                .any(|_| false)"
+      "live": " || self.latest.iter().any(|one| seen(&one.version)) {",
+      "dead": " {"
     },
     "a listing remembers deletes": {
       "file": "crates/itsanas-store/src/catalogue/walk.rs",
-      "live": "            } else if held.is_deleted(&version) {",
-      "dead": "            } else if false && held.is_deleted(&version) {"
+      "live": "        if self.deletes.iter().any(seen) || ",
+      "dead": "        if "
     },
     "a listing names the copies": {
       "file": "crates/itsanas-store/src/catalogue/walk.rs",
@@ -123,6 +126,26 @@
       "file": "crates/itsanas-store/src/deletion.rs",
       "live": "            .is_none_or(|version| !read.contains(version))",
       "dead": "            .is_none_or(|version| false && !read.contains(version))"
+    },
+    "the first name ends once the copy moves on": {
+      "file": "crates/itsanas-sync/src/engine.rs",
+      "live": "        store.end_first_name(entry.operation.path(), entry.operation.version())?;\n",
+      "dead": ""
+    },
+    "a version settled as a copy takes no name": {
+      "file": "crates/itsanas-sync/src/engine.rs",
+      "live": "    if local.is_none() && store.place_of(path, remote)? == Place::Over {",
+      "dead": "    if false {"
+    },
+    "the version that keeps the name stays": {
+      "file": "crates/itsanas-store/src/store/set_aside.rs",
+      "live": "            if !stays && self.index",
+      "dead": "            if self.index"
+    },
+    "a copy left out is settled by the log": {
+      "file": "crates/itsanas-store/src/store/set_aside.rs",
+      "live": "is_past(version, one, &known)",
+      "dead": "is_past(&self.version_at(copy).unwrap_or_default(), one, &known)"
     }
   }
 }

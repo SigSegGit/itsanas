@@ -1,0 +1,19 @@
+{
+  "command": [
+    "bash",
+    "scripts/android-e2e.sh",
+    "fr.ngas.itsanas.PhotosTest"
+  ],
+  "defences": {
+    "signing out takes the thumbnails": {
+      "file": "android/app/src/main/java/fr/ngas/itsanas/Thumbs.kt",
+      "live": "File(Vault.home(context), \"thumbs\").deleteRecursively()",
+      "dead": "File(Vault.home(context), \"thumbs\").exists()"
+    },
+    "a file that is no picture has a placeholder": {
+      "file": "android/app/src/main/java/fr/ngas/itsanas/PhotosScreen.kt",
+      "live": "            fails -> Icon(",
+      "dead": "            false -> Icon("
+    }
+  }
+}

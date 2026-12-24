@@ -84,6 +84,11 @@ pub(crate) fn ask_restart() {
     RESTART_ASKED.store(true, Ordering::SeqCst);
 }
 
+/// Whether this process is stopping: what cuts short a wait of its own.
+pub(crate) fn stopping() -> bool {
+    SHUTDOWN.load(Ordering::Relaxed)
+}
+
 /// Sleep `length`, a second at a time; `false` once stopping.
 pub(crate) fn pause(length: Duration, shutdown: &AtomicBool) -> bool {
     let until = Instant::now() + length;
@@ -129,6 +134,42 @@ pub(super) fn stops_for_vault(node: &Node, shutdown: &AtomicBool) -> bool {
 /// once the session under way ends rather than when the whole round does.
 pub(super) fn halted(node: &Node, shutdown: &AtomicBool) -> bool {
     shutdown.load(Ordering::Relaxed) || control::paused_on_disk(&node.home)
+}
+
+/// Whether a session under way ends now ([`itsanas_net::transport::Limits`]):
+/// [`halted`], for a thread that outlives nobody's borrow. Nothing is lost by
+/// it, every chunk is acknowledged on its own.
+pub(super) fn halt(node: &Node) -> itsanas_net::transport::Halt {
+    let (own, home) = (super::pledge::local(node), node.home.clone());
+    std::sync::Arc::new(move || {
+        own.stopping.load(Ordering::Relaxed) || control::paused_on_disk(&home)
+    })
+}
+
+/// Keep `Local::stopping` as `shutdown` is, until `over`; [`stopped`] ends it.
+pub(super) fn mirror(node: &Node, shutdown: &AtomicBool, over: &AtomicBool) {
+    let stopping = &super::pledge::local(node).stopping;
+    loop {
+        // Looked at first: the loop may end between two looks, stop included.
+        let last = over.load(Ordering::SeqCst);
+        let stop = shutdown.load(Ordering::SeqCst);
+        if stopping.swap(stop, Ordering::Relaxed) != stop {
+            itsanas_coord::server::stopping(node.store.device_id(), stop);
+        }
+        if last {
+            return;
+        }
+        std::thread::sleep(super::SHUTDOWN_POLL);
+    }
+}
+
+/// Forget that this run was stopping, once its last thread has ended: one
+/// that enrols still waits when the loop has returned.
+pub(super) fn stopped(node: &Node) {
+    super::pledge::local(node)
+        .stopping
+        .store(false, Ordering::Relaxed);
+    itsanas_coord::server::stopping(node.store.device_id(), false);
 }
 
 pub(super) fn install_signal_handler() -> Result<()> {

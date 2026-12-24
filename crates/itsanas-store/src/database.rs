@@ -13,6 +13,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use redb::{Builder, Database, DatabaseError};
 
+#[cfg(any(test, feature = "testing"))]
+pub mod reads;
+
 /// The cache each database may use, read and write together.
 pub(crate) const CACHE_BYTES: usize = 32 * 1024 * 1024;
 
@@ -23,7 +26,12 @@ pub(crate) const CACHE_BYTES: usize = 32 * 1024 * 1024;
 ///
 /// What redb answers: held by another process, unreadable, or not a database.
 pub(crate) fn open_db(path: &Path) -> Result<Database, DatabaseError> {
-    builder(path, |line| eprintln!("{line}")).create(path)
+    let builder = builder(path, |line| eprintln!("{line}"));
+    #[cfg(any(test, feature = "testing"))]
+    let opened = builder.create_with_backend(reads::Counted::open(path)?);
+    #[cfg(not(any(test, feature = "testing")))]
+    let opened = builder.create(path);
+    opened
 }
 
 /// The settings [`open_db`] opens with; `say` hears the line about a repair,
@@ -36,7 +44,11 @@ pub(crate) fn builder(path: &Path, say: impl Fn(&str) + 'static) -> Builder {
     // redb calls back at each step of one repair; the person needs one line.
     let said = AtomicBool::new(false);
     let mut builder = Builder::new();
-    builder.set_cache_size(CACHE_BYTES);
+    #[cfg(any(test, feature = "testing"))]
+    let cache = reads::cache_bytes(CACHE_BYTES);
+    #[cfg(not(any(test, feature = "testing")))]
+    let cache = CACHE_BYTES;
+    builder.set_cache_size(cache);
     builder.set_repair_callback(move |_| {
         if !said.swap(true, Ordering::Relaxed) {
             say(&line);

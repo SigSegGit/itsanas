@@ -79,6 +79,41 @@ else
     bad "get.sh did not install a matching release:"
     printf '%s\n' "$out" | tail -3 | sed 's/^/       /'
 fi
+# Run once more over a version whose accounts are here (a machine too old to
+# update itself): its service is brought onto the new program and what is new
+# opened, never the setup; and a machine with no account still gets the setup.
+cat > "$getbed/good" <<'STUB'
+#!/bin/sh
+echo "$@" >> "$GETREL/ran"
+[ "$1" = update ] || exit 0
+[ -e "$GETREL/account" ] && echo "installed and running" && exit 0
+exit 1
+STUB
+good_size=$(wc -c < "$getbed/good" | tr -d ' ')
+if command -v sha256sum >/dev/null 2>&1; then
+    good_sha=$(sha256sum "$getbed/good" | cut -d' ' -f1)
+else
+    good_sha=$(shasum -a 256 "$getbed/good" | cut -d' ' -f1)
+fi
+printf 'itsanas-release 1\nversion 9.9.9\nfile x86_64-unknown-linux-gnu %s %s %s %s\n' \
+    "$bin_name" "$good_size" "$zero" "$good_sha" > "$getbed/rel/manifest.txt"
+cp "$getbed/good" "$getbed/rel/$bin_name"
+for account in yes no; do
+    rm -f "$getbed/rel/ran" "$getbed/rel/account"
+    [ "$account" = no ] || : > "$getbed/rel/account"
+    out=$(PATH="$getbed/stub:$getbed/prefix/bin:$PATH" HOME="$getbed/home" GETREL="$getbed/rel" LC_ALL=fr_FR.UTF-8 \
+        sh install/get.sh --prefix "$getbed/prefix" </dev/null 2>&1)
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+        [ "$account" = no ] || grep -q settings "$getbed/rel/ran" 2>/dev/null && break
+        sleep 0.2
+    done
+    ran=$(tr '\n' ';' < "$getbed/rel/ran" 2>/dev/null)
+    case "$account:$ran" in
+        "yes:update --installed --lang fr_FR.UTF-8;settings --section news;"|"no:update --installed --lang fr_FR.UTF-8;"|"no:update --installed --lang fr_FR.UTF-8;setup;")
+            say "get.sh over a machine with an account ($account) does what it needs, and no more" ;;
+        *) bad "get.sh, an account here: $account, ran: $ran"; printf '%s\n' "$out" | tail -3 | sed 's/^/       /' ;;
+    esac
+done
 if [ -n "$(ls -A "$getbed/home")" ]; then
     bad "get.sh wrote into HOME, which it has no reason to touch here: $(ls -A "$getbed/home")"
 fi
@@ -208,9 +243,13 @@ STUB
     printf 'linux binary\n' > "$signbed/draft/itsanas-x86_64-unknown-linux-gnu"
     "$tool" manifest --version 0.2.0 --dir "$signbed/draft" >/dev/null
     sign_ok=1
+    # Without the terminal of whoever runs this check: the question is read
+    # from /dev/tty, and would wait for them for ever.
+    alone=
+    command -v setsid >/dev/null 2>&1 && alone='setsid -w'
     sign_run() {  # tag
         SIGNBED="$signbed" PATH="$signbed/stub:$PATH" ITSANAS_RELEASE_KEY="$signbed/key" \
-            sh scripts/sign-release.sh "$1" </dev/null >"$signbed/out" 2>&1
+            $alone sh scripts/sign-release.sh "$1" </dev/null >"$signbed/out" 2>&1
     }
     sign_run v0.2.0
     grep -q 'Sign it and publish it?' "$signbed/out" \

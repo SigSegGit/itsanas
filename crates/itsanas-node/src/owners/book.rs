@@ -210,6 +210,25 @@ impl ClaimBook {
         Ok(())
     }
 
+    /// Ask about `device` again when the last question about it, answered or
+    /// not, is older than `after`.
+    pub(super) fn ask_again(&self, device: DeviceId, after: Duration) {
+        let Some((own, asker)) = &self.asking else {
+            return;
+        };
+        let claim = self.lock().get(&device).and_then(|held| {
+            let old = held.asked.is_none_or(|(at, _)| at.elapsed() >= after);
+            let live = matches!(held.standing, Standing::Live(_));
+            (old && live && held.owner != *own).then(|| held.claim.clone())
+        });
+        let signed = claim.and_then(|bytes| postcard::from_bytes::<SignedClaim>(&bytes).ok());
+        if let Some(signed) = signed
+            && self.may_ask()
+        {
+            self.note(device, asker(&signed));
+        }
+    }
+
     /// Up to `at_most` devices of other accounts than `own` to ask the
     /// coordinator about, with the claim each presented, most pressing first.
     ///
@@ -253,7 +272,7 @@ impl ClaimBook {
         self.note_at(device, verdict, Instant::now());
     }
 
-    fn note_at(&self, device: DeviceId, verdict: Verdict, at: Instant) {
+    pub(crate) fn note_at(&self, device: DeviceId, verdict: Verdict, at: Instant) {
         let mut book = self.lock();
         let Some(held) = book.get_mut(&device) else {
             return;

@@ -88,6 +88,29 @@ pub fn phone(
     (node, phrase)
 }
 
+/// A machine of `username`, enrolled, that pins its coordinator and says it is
+/// at `at` when it hosts.
+#[must_use]
+pub fn member(
+    home: &Path,
+    coordinator: SocketAddr,
+    username: &str,
+    phrase: Option<&str>,
+    at: Option<&PeerServer>,
+) -> (Node, String) {
+    let (mut node, phrase) = phone(home, coordinator, username, phrase);
+    node.config.coordinator_device = Some(coordinator_keys().device_id().to_hex());
+    let now = itsanas_discover::now_unix();
+    itsanas_node::coordinator::ensure_enrolled(&node, now).expect("enrol");
+    if let Some(server) = at {
+        node.config.contribute = true;
+        node.config.pledge_bytes = 1_000_000_000;
+        let at = server.local_addr().expect("address").to_string();
+        itsanas_node::coordinator::announce(&node, &at, now).expect("announce");
+    }
+    (node, phrase)
+}
+
 /// Two machines of one account: the first holds `files`, the second knows of
 /// them from the first's log and holds none.
 #[must_use]
@@ -196,6 +219,7 @@ fn serving_with<T>(
 ) -> T {
     let service = PeerService::new(&host.store, &host.vault, pledge)
         .with_owners(book)
+        .with_shares(host)
         .with_places(host)
         .speaking_at_most(version)
         .claiming(host.claim_bytes(itsanas_discover::now_unix()));

@@ -283,4 +283,71 @@ impl Store {
     pub fn forget_holder(&self, chunk: &ChunkId, device: &DeviceId) -> Result<()> {
         self.index.forget_holder(chunk, device)
     }
+
+    /// [`Index::record_ages`](crate::index::Index::record_ages).
+    ///
+    /// # Errors
+    ///
+    /// If the index cannot be read.
+    pub fn record_ages(
+        &self,
+        chunks: &[ChunkId],
+        device: &DeviceId,
+        since: u64,
+    ) -> Result<(Vec<ChunkId>, u64)> {
+        self.index.record_ages(chunks, device, since)
+    }
+
+    /// [`Index::bucket_moved`](crate::index::Index::bucket_moved).
+    #[must_use]
+    pub fn bucket_moved(&self, bucket: u8) -> u64 {
+        self.index.bucket_moved(bucket)
+    }
+
+    /// [`Index::in_order`](crate::index::Index::in_order).
+    #[must_use]
+    pub fn in_order(&self, device: &DeviceId, bucket: u8, recorded_only: bool, now: u64) -> bool {
+        self.index.in_order(device, bucket, recorded_only, now)
+    }
+
+    /// [`Index::note_in_order`](crate::index::Index::note_in_order).
+    pub fn note_in_order(
+        &self,
+        device: &DeviceId,
+        bucket: u8,
+        at: u64,
+        recorded_only: bool,
+        oldest: u64,
+    ) {
+        self.index
+            .note_in_order(device, bucket, at, recorded_only, oldest);
+    }
+
+    /// [`Index::away_moved`](crate::index::Index::away_moved).
+    #[must_use]
+    pub fn away_moved(&self) -> u64 {
+        self.index.away_moved()
+    }
+
+    /// [`Index::all_recorded_are_here`](crate::index::Index::all_recorded_are_here).
+    #[must_use]
+    pub fn all_recorded_are_here(&self, device: &DeviceId) -> bool {
+        self.index.all_recorded_are_here(device)
+    }
+
+    /// [`Index::note_all_recorded_here`](crate::index::Index::note_all_recorded_here).
+    pub fn note_all_recorded_here(&self, device: &DeviceId, at: u64) {
+        self.index.note_all_recorded_here(device, at);
+    }
+
+    /// [`Index::note_refused`](crate::index::Index::note_refused).
+    pub fn note_refused(&self, device: &DeviceId, now: u64) {
+        self.index.note_refused(device, now);
+    }
+
+    /// [`Index::refused_since`](crate::index::Index::refused_since).
+    #[must_use]
+    pub fn refused_since(&self, device: &DeviceId) -> Option<u64> {
+        self.index.refused_since(device)
+    }
 }

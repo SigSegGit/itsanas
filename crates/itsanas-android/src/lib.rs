@@ -54,6 +54,7 @@ mod folder;
 mod host;
 mod pace;
 mod page;
+mod photos;
 #[cfg(test)]
 mod tests;
 mod update;
@@ -102,6 +103,19 @@ static NODE: Mutex<Option<Arc<Node>>> = Mutex::new(None);
 /// would otherwise take the whole application down with a stack trace nobody
 /// can read.
 fn answer(env: &mut JNIEnv, body: impl FnOnce() -> Answer) -> jstring {
+    let Some(text) = caught(env, body) else {
+        return std::ptr::null_mut();
+    };
+    if let Ok(string) = env.new_string(text) {
+        string.into_raw()
+    } else {
+        throw(env, "could not allocate the answer");
+        std::ptr::null_mut()
+    }
+}
+
+/// What `body` gives, or `None` once its failure or its panic is thrown.
+fn caught<T>(env: &mut JNIEnv, body: impl FnOnce() -> Result<T, Failure>) -> Option<T> {
     // `AssertUnwindSafe` because the only state shared across the boundary is
     // the node, and it is behind a `Mutex` whose poisoning is detected: a panic
     // holding that lock makes every later call answer "the node lock was
@@ -109,25 +123,16 @@ fn answer(env: &mut JNIEnv, body: impl FnOnce() -> Answer) -> jstring {
     // That is the property `UnwindSafe` exists to ask about, and it is provided
     // by the lock rather than by the types inside it -- which is why the
     // compiler cannot see it.
-    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(body));
-
-    let text = match outcome {
-        Ok(Ok(text)) => text,
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(body)) {
+        Ok(Ok(given)) => Some(given),
         Ok(Err(failure)) => {
             throw(env, &failure.message());
-            return std::ptr::null_mut();
+            None
         }
         Err(_) => {
             throw(env, "the core panicked; see logcat for the message");
-            return std::ptr::null_mut();
+            None
         }
-    };
-
-    if let Ok(string) = env.new_string(text) {
-        string.into_raw()
-    } else {
-        throw(env, "could not allocate the answer");
-        std::ptr::null_mut()
     }
 }
 
@@ -801,6 +806,23 @@ pub extern "system" fn Java_fr_ngas_itsanas_Native_checkApk(
             itsanas_release::Version::running(),
             Path::new(&path?),
         )
+    })
+}
+
+/// What the version `running` brought, for the node at `home`
+/// ([`itsanas_cli::news`]); `read` keeps that the person has read it.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_ngas_itsanas_Native_news(
+    mut env: JNIEnv,
+    _class: JClass,
+    home: JString,
+    running: JString,
+    read: jboolean,
+) -> jstring {
+    let home = text(&mut env, &home, "the node's home");
+    let running = text(&mut env, &running, "the version running");
+    answer(&mut env, move || {
+        update::news(Path::new(&home?), &running?, read != 0)
     })
 }
 

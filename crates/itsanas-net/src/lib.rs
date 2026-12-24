@@ -32,7 +32,7 @@ pub mod session;
 pub mod transport;
 pub use itsanas_tls::TlsError;
 /// Framing, re-exported so callers of this crate need not name a second one.
-pub use itsanas_tls::reach::{AddressList, listen_on};
+pub use itsanas_tls::reach::{AddressList, every_interface, listen_on};
 pub use itsanas_wire as wire;
 
 pub use error::{NetError, Result};
