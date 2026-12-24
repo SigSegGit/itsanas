@@ -3,7 +3,7 @@
 
 use std::io::Read;
 
-use itsanas_cli::phone::{offload_candidates, offload_done, offload_prove, offload_read};
+use itsanas_cli::phone::{self, offload_candidates, offload_done, offload_read};
 use itsanas_cli::shell::Failure;
 use jni::JNIEnv;
 use jni::objects::{JByteArray, JClass, JObject, JString, JValue};
@@ -92,13 +92,13 @@ pub extern "system" fn Java_fr_ngas_itsanas_Native_offloadRead<'env>(
     answer(&mut env, move || read)
 }
 
-/// What the other machines prove of the originals read ([`offload_prove`]).
+/// What the other machines prove of the originals read ([`phone::offload_prove`]).
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_fr_ngas_itsanas_Native_offloadProve(
     mut env: JNIEnv,
     _class: JClass,
 ) -> jstring {
-    answer(&mut env, || with_node(offload_prove))
+    answer(&mut env, || with_node(phone::offload_prove))
 }
 
 /// These left the phone's folders, a JSON list of account paths

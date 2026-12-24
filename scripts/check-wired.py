@@ -147,6 +147,10 @@ DEF = re.compile(r'\n[ \t]*pub (?:const )?(?:async )?fn (\w+)')
 # every method defined after it. `index.rs` has such a helper a quarter of the
 # way down, so the first version of this check silently skipped three quarters
 # of the file — including the method whose deletion it was supposed to catch.
+# What counts as a call: `name(`, a path used as a function value
+# (`Cloud::method`, the form clippy insists on), or a method reference.
+CALL = re.compile(r'\b(\w+)\s*\(|::\s*(\w+)|\.\s*(\w+)')
+
 TEST_MODULE = re.compile('\\n#\\[cfg\\(test\\)\\]')
 
 
@@ -185,6 +189,11 @@ def without_own_body(text, name):
         if closing:
             inside = False
     return '\n'.join(lines)
+
+
+def called_in(text):
+    """Every name `text` calls."""
+    return {name for match in CALL.finditer(text) for name in match.groups() if name}
 
 
 def rust_files(root):
@@ -226,21 +235,17 @@ def main():
         print('matching rather than the code having shrunk.')
         return 1
 
+    # Each file is read once, not once per function: that took two minutes,
+    # and kept this gate out of the ones run before a push.
+    called = {rel: called_in(text) for rel, text in code.items()}
     unwired = []
     for name, homes in sorted(definitions.items()):
         if name in ALLOWED:
             continue
-        # A call, a path used as a function value (`Cloud::method`, the form
-        # clippy insists on), or a method reference.
-        pattern = re.compile(
-            r'\b' + re.escape(name) + r'\s*\(|::\s*' + re.escape(name)
-            + r'\b|\.\s*' + re.escape(name) + r'\b'
-        )
-        calls = 0
-        for rel, text in code.items():
-            searchable = without_own_body(text, name) if rel in homes else text
-            calls += len(pattern.findall(searchable))
-        if calls == 0:
+        elsewhere = any(name in names for rel, names in called.items() if rel not in homes)
+        if not elsewhere and not any(
+            name in called_in(without_own_body(code[rel], name)) for rel in homes
+        ):
             unwired.append((name, ', '.join(sorted(homes))))
 
     if unwired:
