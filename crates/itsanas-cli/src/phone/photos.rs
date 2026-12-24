@@ -10,6 +10,7 @@ use itsanas_store::{Layout, gallery, search::Names};
 
 use super::account_files::shown;
 use super::thumbs;
+use crate::phone_folder::Originals;
 use crate::shell::{Answer, Failure, NO_MACHINE_YET};
 
 /// The most files a search answers with; past it, how many there are is said.
@@ -30,7 +31,7 @@ pub const MOST_READ: usize = 64 * 1024 * 1024;
 pub fn photos(node: &Node, utc_offset: i64) -> Answer {
     let (files, complete) = shown(node)?;
     let shots = gallery::gallery(&files, utc_offset);
-    let originals = crate::phone_folder::originals(&node.home);
+    let originals = Originals::of(&node.home);
     let rows: Vec<serde_json::Value> = shots
         .iter()
         .map(|shot| {
@@ -41,11 +42,11 @@ pub fn photos(node: &Node, utc_offset: i64) -> Answer {
             if file.presence == Presence::Local {
                 return serde_json::json!([path, size, taken, 1, is_film, key]);
             }
-            match originals.get(path) {
-                Some((original, held)) if *held == size => {
+            match originals.holding(file) {
+                Some(original) => {
                     serde_json::json!([path, size, taken, 2, is_film, key, original])
                 }
-                _ => serde_json::json!([path, size, taken, 0, is_film, key]),
+                None => serde_json::json!([path, size, taken, 0, is_film, key]),
             }
         })
         .collect();
@@ -57,9 +58,10 @@ pub fn photos(node: &Node, utc_offset: i64) -> Answer {
     .to_string())
 }
 
-/// The account's names as the search under way reads them: listing fifty
+/// The account's names as the search under way reads them, and which files the
+/// phone's own folders hold: listing fifty
 /// thousand files at each letter is waited for, searching them is not.
-static NAMES: Mutex<Option<(PathBuf, Names)>> = Mutex::new(None);
+static NAMES: Mutex<Option<(PathBuf, Names, Originals)>> = Mutex::new(None);
 
 /// The files whose name or folders hold every word of `asked`
 /// ([`Names::find`]), as a folder's files are listed.
@@ -68,17 +70,18 @@ static NAMES: Mutex<Option<(PathBuf, Names)>> = Mutex::new(None);
 /// and after anything changed, and once at least.
 pub fn find(node: &Node, asked: &str, again: bool) -> Answer {
     let mut names = NAMES.lock().unwrap_or_else(PoisonError::into_inner);
-    if again || names.as_ref().is_none_or(|(home, _)| *home != node.home) {
-        *names = Some((node.home.clone(), Names::of(shown(node)?.0)));
+    if again || names.as_ref().is_none_or(|(home, ..)| *home != node.home) {
+        let listed = Names::of(shown(node)?.0);
+        *names = Some((node.home.clone(), listed, Originals::of(&node.home)));
     }
-    let found = names
-        .as_ref()
-        .map(|(_, names)| names.find(asked))
-        .unwrap_or_default();
+    let Some((_, names, originals)) = names.as_ref() else {
+        return Ok(serde_json::json!({ "files": [], "found": 0 }).to_string());
+    };
+    let found = names.find(asked);
     let rows: Vec<_> = found
         .iter()
         .take(MOST_FOUND)
-        .map(|file| row(file))
+        .map(|file| row(file, originals))
         .collect();
     Ok(serde_json::json!({ "files": rows, "found": found.len() }).to_string())
 }
@@ -88,13 +91,15 @@ pub fn find_over() {
     *NAMES.lock().unwrap_or_else(PoisonError::into_inner) = None;
 }
 
-/// A file as every list of a phone has it.
-pub(super) fn row(file: &Known) -> serde_json::Value {
+/// A file as every list of a phone has it: `here` when the account's store
+/// holds it, `onPhone` where the phone's own folders do.
+pub(super) fn row(file: &Known, originals: &Originals) -> serde_json::Value {
     serde_json::json!({
         "path": file.path,
         "size": file.size,
         "modified": file.modified_unix,
         "here": file.presence == Presence::Local,
+        "onPhone": originals.holding(file),
     })
 }
 

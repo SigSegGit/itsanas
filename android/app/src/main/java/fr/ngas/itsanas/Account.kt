@@ -132,6 +132,16 @@ object Account {
         clearOpened(context, olderThanMillis = 24 * 60 * 60 * 1000L)
         val out = File(context.cacheDir, "opened").also { it.mkdirs() }
         val destination = File(out, file.name)
+        // The phone's own original first: nothing to fetch, and it opens with no machine up.
+        file.onPhone?.let { PhoneFolder.original(context, it) }?.let { original ->
+            val copied = runCatching {
+                context.contentResolver.openInputStream(original)!!.use { input ->
+                    destination.outputStream().use { input.copyTo(it) }
+                }
+            }
+            if (copied.isSuccess) return@withContext destination
+            destination.delete()
+        }
         Native.get(file.path, destination.absolutePath)
         destination
     }

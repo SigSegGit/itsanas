@@ -16,8 +16,10 @@ pub struct Entry {
     pub size: u64,
     /// When it last changed, in Unix seconds.
     pub modified_unix: u64,
-    /// Whether this device holds its content.
+    /// Whether this device's store holds its content.
     pub here: bool,
+    /// Where the phone's own folders have it, when its store does not.
+    pub on_phone: Option<String>,
 }
 
 /// A folder inside the one being read, with everything below it counted.
@@ -91,7 +93,7 @@ pub fn level(entries: &[Entry], wanted: &str) -> Level {
         });
         folder.files += 1;
         folder.size = folder.size.saturating_add(entry.size);
-        folder.not_here += u64::from(!entry.here);
+        folder.not_here += u64::from(!entry.here && entry.on_phone.is_none());
     }
     let mut folders: Vec<Folder> = folders.into_values().collect();
     folders.sort_by_cached_key(|folder| folder.name.to_lowercase());
@@ -113,6 +115,7 @@ mod tests {
             size,
             modified_unix: 0,
             here,
+            on_phone: None,
         }
     }
 

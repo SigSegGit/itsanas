@@ -1,10 +1,28 @@
 //! Files absent on purpose: freed on this machine, or waiting in a trash.
 
-use std::path::Path;
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::Path,
+};
 
 use itsanas_store::{LocalState, Store, deletion, freed, trash};
 
 use crate::{Folder, FolderError, Result, disk::Seen, scan};
+
+/// The files whose marker, written in this folder, left the trash's directory:
+/// somebody moved it out by hand. A marker carries the file's name and nothing
+/// in it, so what they hold is an empty file.
+pub(crate) fn taken_out(
+    on_disk: &BTreeMap<String, scan::DiskFile>,
+    ledger: &[(String, LocalState)],
+) -> BTreeSet<String> {
+    ledger
+        .iter()
+        .filter(|(marker, _)| !on_disk.contains_key(marker))
+        .filter_map(|(marker, _)| deletion::parse_marker(marker))
+        .map(|trashed| trashed.path)
+        .collect()
+}
 
 impl Folder {
     /// Free `path` on this machine: its plain copy leaves this folder, the account
@@ -101,7 +119,15 @@ impl Folder {
     /// saw it, the trash was emptied of it elsewhere: the plain copy goes, and
     /// the ledger with it, so its absence is never read as a delete. On disk
     /// changed, a person put it back by hand: out of the trash, and it syncs.
-    pub(crate) fn trashed_in_account(&self, store: &Store, path: &str, deep: bool) -> Result<bool> {
+    /// Empty and among `taken_out`, it is the marker they put back: the empty
+    /// file goes, and the account's own version is written in its place.
+    pub(crate) fn trashed_in_account(
+        &self,
+        store: &Store,
+        path: &str,
+        deep: bool,
+        taken_out: &BTreeSet<String>,
+    ) -> Result<bool> {
         let real = scan::to_filesystem(&self.root, path)?;
         let ledger = store.local_state(path)?;
         let Some((seen, disk)) = Self::hash_on_disk(&real, ledger.as_ref(), deep)? else {
@@ -112,6 +138,14 @@ impl Folder {
                 store.clear_local_state(path)?;
             }
             return Ok(true);
+        }
+        if seen.len() == 0 && taken_out.contains(path) {
+            if !self.delete_from_disk(&real, Some(seen))? {
+                return Ok(true);
+            }
+            store.clear_local_state(path)?;
+            deletion::restore_shared_known(store, path)?;
+            return Ok(false);
         }
         deletion::restore_shared_known(store, path)?;
         Self::put_back(store, path)?;

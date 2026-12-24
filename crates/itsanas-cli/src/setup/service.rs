@@ -23,6 +23,7 @@
 //! the macOS application bundle in [`mac_app`]; this module names things and
 //! runs the platform's tools.
 
+mod launchd;
 mod mac_app;
 mod passphrase_file;
 mod refresh;
@@ -646,22 +647,13 @@ impl ServiceControl for Platform {
             }
             "macos" => {
                 let domain = Self::gui_domain()?;
-                let _ = tool(
-                    "launchctl",
-                    &["bootout", &format!("{domain}/{}", self.names.launchd_label)],
-                );
-                tool(
-                    "launchctl",
-                    &[
-                        "bootstrap",
-                        &domain,
-                        &self
-                            .plist_path(&self.names.launchd_label)
-                            .display()
-                            .to_string(),
-                    ],
+                let label = &self.names.launchd_label;
+                let plist = self.plist_path(label).display().to_string();
+                launchd::start(
+                    (&domain, label, &plist),
+                    &mut |args| tool("launchctl", args),
+                    &mut std::thread::sleep,
                 )
-                .map(|_| ())
             }
             _ => Self::systemctl(&["start", &self.names.systemd_service]).map(|_| ()),
         }

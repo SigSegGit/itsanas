@@ -293,7 +293,7 @@ class PhotosTest {
             val photo = Photo("Phone/Camera/trip/a.jpg", 1, 0, Photo.Where.LIBRARY, false, "0".repeat(24), "Camera/trip/a.jpg")
             assertEquals(256, Pictures.square(context, photo, 256).width)
             assertEquals(1600, Pictures.whole(context, photo, 4096).width)
-            assertEquals(File(trip, "a.jpg").length(), Photos.openable(context, photo).length())
+            assertEquals(File(trip, "a.jpg").length(), Account.openable(context, photo.known).length())
             assertEquals("a folder this phone does not send was read", null, photo.copy(onPhone = "Other/a.jpg").original(context))
         }
     }

@@ -106,6 +106,8 @@ pub(crate) struct State {
     at: u64,
     /// How much of the download is here.
     percent: Option<u64>,
+    /// The line is down, and the step goes on when it is back.
+    waiting: bool,
 }
 
 impl State {
@@ -115,6 +117,7 @@ impl State {
             version,
             at,
             percent: None,
+            waiting: false,
         }
     }
 
@@ -151,6 +154,7 @@ impl State {
             "version": self.version.map(|version| version.to_string()),
             "at": self.at,
             "percent": self.percent,
+            "waiting": self.waiting,
         })
     }
 
@@ -176,6 +180,7 @@ impl State {
                 .and_then(|text| Version::parse(text).ok()),
             at: value["at"].as_u64()?,
             percent: value["percent"].as_u64().map(|percent| percent.min(100)),
+            waiting: value["waiting"] == true,
         })
     }
 
@@ -205,6 +210,11 @@ impl State {
             |version| format!("ITSaNAS {version}"),
         );
         let texts = match self.step {
+            _ if self.waiting && self.working() => [
+                "No connection right now. The update goes on by itself when it is back.",
+                "Pas de connexion pour l’instant. La mise à jour continuera d’elle-même à son retour.",
+                "目前没有网络连接。网络恢复后，更新会自动继续。",
+            ],
             Step::Looking => [
                 "Looking for a new version…",
                 "Recherche d’une nouvelle version…",
@@ -339,6 +349,15 @@ impl Progress {
     /// `file` is coming, `size` bytes of it.
     pub(crate) fn downloading(&self, version: Version, file: PathBuf, size: u64) {
         self.set(Step::Downloading, Some(version), Some((file, size)));
+    }
+
+    /// The line is down, or back.
+    pub(crate) fn waiting(&self, down: bool) {
+        let mut held = self.now.lock().unwrap_or_else(PoisonError::into_inner);
+        if held.0.waiting != down {
+            held.0.waiting = down;
+            write(&self.homes, held.0);
+        }
     }
 
     /// `version` is in place of the program.

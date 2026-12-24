@@ -178,9 +178,9 @@ const SHUTDOWN_POLL: Duration = Duration::from_millis(200);
 ///
 /// The fast path misses a file rewritten within the same second at exactly the
 /// same length. Rare, but silent, and the only thing that finds it is reading
-/// the bytes. Hourly is cheap enough for a folder of any sane size and short
-/// enough that such an edit is not lost for a working day.
-const DEEP_SCAN_EVERY: Duration = Duration::from_secs(3600);
+/// the bytes: once a day, since a folder of 6 GB is ten minutes of a small
+/// machine's disk each time.
+const DEEP_SCAN_EVERY: Duration = Duration::from_secs(24 * 3600);
 
 /// Longest a continuous stream of file events may postpone a reconcile.
 ///

@@ -171,6 +171,75 @@ fn red_team_a_file_put_back_by_hand_leaves_the_trash() {
     );
 }
 
+/// The trash in the folder holds an empty marker under the file's own name.
+/// Moved back by hand, it became the file: empty, on every machine. Sabotage:
+/// take the marker for a file put back.
+#[test]
+fn red_team_a_marker_moved_out_of_the_trash_brings_the_file_back_whole() {
+    let node = node(5);
+    let root = node.folder.root();
+    write_disk(root, "+first.txt", b"sorts before the trash");
+    write_disk(root, "photos/a.jpg", b"the only copy");
+    node.folder.reconcile(&node.store, false).unwrap();
+    for name in ["+first.txt", "photos/a.jpg"] {
+        std::fs::remove_file(root.join(name)).unwrap();
+    }
+    // The delete, then the markers written out.
+    node.folder.reconcile(&node.store, false).unwrap();
+    node.folder.reconcile(&node.store, false).unwrap();
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        let shown = std::fs::metadata(root.join(".itsanas")).unwrap();
+        assert_eq!(shown.file_attributes() & 0x2, 0x2, "the markers are shown");
+    }
+
+    let markers: Vec<String> = node
+        .store
+        .entries()
+        .unwrap()
+        .into_iter()
+        .map(|(path, _)| path)
+        .filter(|path| itsanas_store::deletion::parse_marker(path).is_some())
+        .collect();
+    assert_eq!(markers.len(), 2);
+    for marker in markers {
+        let path = itsanas_store::deletion::parse_marker(&marker).unwrap().path;
+        std::fs::rename(root.join(&marker), root.join(&path)).unwrap();
+    }
+    node.folder.reconcile(&node.store, false).unwrap();
+
+    for (name, content) in [
+        ("+first.txt", &b"sorts before the trash"[..]),
+        ("photos/a.jpg", b"the only copy"),
+    ] {
+        assert_eq!(
+            node.store.read_file(name).unwrap().as_deref(),
+            Some(content),
+            "{name} is empty for the whole account"
+        );
+        assert_eq!(read_disk(root, name).as_deref(), Some(content), "{name}");
+    }
+    assert!(
+        itsanas_store::deletion::shared_known_here(&node.store)
+            .unwrap()
+            .is_empty(),
+        "the files brought back are still in the trash"
+    );
+
+    // An empty file somebody wrote there is theirs.
+    std::fs::remove_file(root.join("photos/a.jpg")).unwrap();
+    node.folder.reconcile(&node.store, false).unwrap();
+    node.folder.reconcile(&node.store, false).unwrap();
+    write_disk(root, "photos/a.jpg", b"");
+    node.folder.reconcile(&node.store, false).unwrap();
+    assert_eq!(
+        node.store.read_file("photos/a.jpg").unwrap().as_deref(),
+        Some(&b""[..]),
+        "a new empty file was replaced by the deleted one"
+    );
+}
+
 /// A file freed here leaves the disk and nothing else: no trash, no delete,
 /// edits elsewhere wait, and keeping it brings the account's version back.
 /// Sabotage: keep the ledger entry when freeing (the next pass reads a delete).

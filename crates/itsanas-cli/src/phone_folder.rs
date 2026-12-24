@@ -143,13 +143,29 @@ pub fn sent(node: &itsanas_node::Node, listed: &[FolderFile]) -> std::io::Result
 
 /// The files this phone sent that were in its folders at the last walk, by
 /// their path in the account: where each is there, and the size it had.
-pub(crate) fn originals(home: &Path) -> HashMap<String, (String, u64)> {
-    let listed = crate::trash::listed(home);
-    recorded(home)
-        .into_iter()
-        .filter(|(path, _)| listed.contains(path))
-        .map(|(path, (size, _))| (account_path(&path), (path, size)))
-        .collect()
+pub(crate) struct Originals(HashMap<String, (String, u64)>);
+
+impl Originals {
+    pub(crate) fn of(home: &Path) -> Self {
+        let listed = crate::trash::listed(home);
+        Self(
+            recorded(home)
+                .into_iter()
+                .filter(|(path, _)| listed.contains(path))
+                .map(|(path, (size, _))| (account_path(&path), (path, size)))
+                .collect(),
+        )
+    }
+
+    /// Where the phone's folders have `file` as the account does, when its
+    /// store does not hold it: every screen says it is here from this alone.
+    pub(crate) fn holding(&self, file: &itsanas_store::catalogue::Known) -> Option<&str> {
+        if file.presence == itsanas_store::Presence::Local {
+            return None;
+        }
+        let (original, held) = self.0.get(&file.path)?;
+        (*held == file.size).then_some(original.as_str())
+    }
 }
 
 /// How many files of the account the store does not hold: those the phone's own
@@ -160,14 +176,11 @@ pub(crate) fn originals(home: &Path) -> HashMap<String, (String, u64)> {
 ///
 /// When the store or the vault cannot be read.
 pub fn not_in_store(node: &itsanas_node::Node) -> Result<(u64, u64), Failure> {
-    let originals = originals(&node.home);
+    let originals = Originals::of(&node.home);
     let (mut library, mut absent) = (0, 0);
     for known in itsanas_store::catalogue(&node.store, &node.vault)?.files {
         if known.presence == itsanas_store::Presence::Absent {
-            if originals
-                .get(&known.path)
-                .is_some_and(|(_, size)| *size == known.size)
-            {
+            if originals.holding(&known).is_some() {
                 library += 1;
             } else {
                 absent += 1;
@@ -419,6 +432,56 @@ mod tests {
             crate::phone::bring_here(&node, "Phone/Camera/c.jpg").is_err(),
             "a photo no machine served reads as fetched"
         );
+    }
+
+    /// The Files screen says of a file what the count above it says: one the
+    /// store let go of and the phone's folders hold opens from there, and only
+    /// what neither has is absent. Its folder said it was, on a real phone, for
+    /// every file its other applications wrote. Sabotage: count what the store
+    /// alone lacks.
+    #[test]
+    fn red_team_a_file_the_phone_s_folders_hold_is_not_said_absent() {
+        let (_dir, _pc, node) = crate::testing::one_that_knows_of(&[
+            ("Phone/Backups/a.crypt", "one"),
+            ("Phone/Backups/b.crypt", "edited on the computer"),
+        ]);
+        let listed = [file("Backups/a.crypt", 3, 1), file("Backups/b.crypt", 3, 1)];
+        for sent in &listed {
+            imported(&node.home, sent).expect("record");
+        }
+        crate::trash::note_listing(&node.home, &listed).expect("listing");
+
+        let read = |answer: crate::shell::Answer| -> serde_json::Value {
+            serde_json::from_str(&answer.expect("listed")).expect("json")
+        };
+        let (_, absent) = not_in_store(&node).expect("count");
+        let root = read(crate::phone::list_at(&node, ""));
+        assert_eq!(
+            (root["folders"][0]["notHere"].as_u64(), absent),
+            (Some(1), 1),
+            "the folder and the screen's own count disagree on what is absent"
+        );
+        let inside = read(crate::phone::list_at(&node, "Phone/Backups"));
+        let all = read(crate::phone::list_all(&node));
+        let found = read(crate::phone::find(&node, "crypt", true));
+        crate::phone::find_over();
+        for (list, answer) in [("folder", inside), ("account", all), ("search", found)] {
+            let mut rows: Vec<_> = answer["files"]
+                .as_array()
+                .expect("rows")
+                .iter()
+                .map(|row| (row["path"].as_str(), row["onPhone"].as_str()))
+                .collect();
+            rows.sort_unstable();
+            assert_eq!(
+                rows,
+                [
+                    (Some("Phone/Backups/a.crypt"), Some("Backups/a.crypt")),
+                    (Some("Phone/Backups/b.crypt"), None),
+                ],
+                "the {list} list does not say where the phone has the file"
+            );
+        }
     }
 
     fn file(path: &str, size: u64, modified: u64) -> FolderFile {

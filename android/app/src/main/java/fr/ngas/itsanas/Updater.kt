@@ -126,11 +126,39 @@ object Updater {
         // A clock set back is not a day still running.
         if (!unfinished && since in 0 until DAY_MS) return null
         return try {
-            check().also { if (it == null) putOff(context) }
+            check().also { if (it == null) putOff(context) else told(context, it.version) }
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             null
         }
+    }
+
+    /**
+     * Say once, with the application closed, that a version is ready: an
+     * application rarely opened stayed behind the account's other machines.
+     * Asked for once a day; a version already offered or said is not said again.
+     */
+    suspend fun tell(context: Context) {
+        if (BuildConfig.STORE) return
+        val prefs = prefs(context)
+        if (System.currentTimeMillis() - prefs.getLong("looked", 0L) in 0 until DAY_MS) return
+        val offer = try {
+            check()
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            return
+        }
+        prefs.edit().putLong("looked", System.currentTimeMillis()).apply()
+        if (offer == null || offer.version == prefs.getString("told", null)) return
+        if (Notices.update(context, offer.version)) {
+            told(context, offer.version)
+            // Opened from there, the application offers it, whatever it was answered today.
+            prefs.edit().remove("asked").apply()
+        }
+    }
+
+    private fun told(context: Context, version: String) {
+        prefs(context).edit().putString("told", version).apply()
     }
 
     /** Not offered again before a day: the person said later, or there is none. */

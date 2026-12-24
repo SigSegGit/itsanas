@@ -41,6 +41,7 @@ the fingerprint); until the app does, `docs/HANDOVER.md` §8 says where it stand
 | The synced folder, and what a new version does · `/api/machine` | ✅ | ✅ | ✅ | ⬜ a phone syncs the folders its app names, and its system installs updates |
 | Update (the version that is ready, one button that installs it and restarts, how far it is, why it stopped and "Try again"; in the tray's menu too, `itsanas update --brief`) | ✅ | ✅ | ✅ | ✅ |
 | What is new · `/api/news` (a few lines once after an update, every version missed; again from About; on the phone a window of the app) | ✅ | ✅ | ✅ | ✅ |
+| A version ready, said with the app closed: a quiet notification, once a version, asked for once a day | ⬜ the tray's menu says it | ⬜ the tray's menu says it | ⬜ the tray's menu says it | ✅ |
 | My machines · `/api/machines` (each by its name, when it was last heard from, its version and whether it waits for an update, and whether the files are safe; `itsanas status` says the same) | ✅ | ✅ | ✅ | ✅ |
 | Welcome · `/api/state` · `/api/plan` · `/api/run` · `/api/quit` | ✅ | ✅ | ✅ | ✅ |
 | A promise to others broken, at the top of Settings with what to do (lower the pledge to what fits), and notified when it starts and every 12 hours (the tray icon; on a phone, a notification of its own) | ✅ | ✅ | ✅ | ✅ |

@@ -6,6 +6,26 @@
 # in everyday words; no command, no version number, no name of a technique.
 # A version without its text is not released.
 
+[0.1.33]
+en Your phone tells you once when a new version is ready.
+en On your phone, files already in your folders are no longer shown as missing.
+en The warning about copies comes only when it lasts, not at every file you add.
+en On a Mac, an update starts everything again by itself.
+en A file you take out of the trash by hand comes back whole.
+en Small computers read their disk far less.
+fr Votre téléphone vous prévient, une seule fois, quand une nouvelle version est prête.
+fr Sur votre téléphone, les fichiers déjà dans vos dossiers ne sont plus dits absents.
+fr L’alerte sur les copies n’apparaît que si elle dure, et non à chaque fichier ajouté.
+fr Sur un Mac, une mise à jour relance tout d’elle-même.
+fr Un fichier sorti de la corbeille à la main revient entier.
+fr Les petits ordinateurs lisent beaucoup moins leur disque.
+zh 有新版本时，手机会提醒您一次。
+zh 在手机上，已在您文件夹中的文件不再显示为缺失。
+zh 只有副本不足持续一段时间才会提醒，不会每次添加文件都提醒。
+zh 在 Mac 上，更新后一切会自动重新启动。
+zh 手动从回收站取出的文件会完整恢复。
+zh 小型电脑读取硬盘的次数大大减少。
+
 [0.1.32]
 en Your photos show as pictures, and you can search among your files.
 en A phone or computer set up again gets everything back in one go, and says how far it is.

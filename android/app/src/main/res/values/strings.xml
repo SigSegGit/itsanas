@@ -114,6 +114,8 @@
     <string name="delete_everywhere">Move to trash</string>
     <string name="delete_keep">Keep it</string>
 
+    <string name="update_channel">New versions</string>
+    <string name="update_notice">Press to install it. Your account and your files stay as they are.</string>
     <string name="update_title">ITSaNAS %1$s is ready</string>
     <string name="update_body">It takes a minute or two (%1$d MB). Your account and your files stay as they are. At the end, Android asks you to confirm: press \"Update\".</string>
     <string name="update_allow_title">Android asks for your permission</string>

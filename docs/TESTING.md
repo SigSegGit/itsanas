@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-18 — 2350 test functions across 50 binaries, 28 of them
-`#[ignore]`d, plus 2 doctests. 1085 are red-team tests.**
+**Last updated: 2026-12-18 — 2360 test functions across 50 binaries, 28 of them
+`#[ignore]`d, plus 2 doctests. 1093 are red-team tests.**
 
-**2234 of the 2350 tests have an entry of their own on this page** — an *entry*,
+**2244 of the 2360 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -179,10 +179,10 @@ guarantee and is not one.
 | `itsanas-discover` unit | 52 |
 | `itsanas-policy` unit | 33 |
 | `itsanas-folder` unit | 41 |
-| `itsanas-folder` integration (`tests/folder.rs`) | 32 |
+| `itsanas-folder` integration (`tests/folder.rs`) | 33 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 8 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 615 (2 `#[ignore]`d) |
+| `itsanas-cli` unit | 624 (2 `#[ignore]`d) |
 | `itsanas-android` unit | 33 |
 | `itsanas-ios` unit | 26 |
 | `itsanas-drive` unit | 23 |
@@ -228,8 +228,8 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `placement-audit` | where copies go, audits, reliability, release | 64 |
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
 | `peers-sync` | two nodes over sockets, logs and convergence | 152 |
-| `local-store` | the index, packs, folders, the virtual drive, crash | 112 |
-| `local-control` | setup, secrets, the control socket, the daemon, updates | 381 |
+| `local-store` | the index, packs, folders, the virtual drive, crash | 113 |
+| `local-control` | setup, secrets, the control socket, the daemon, updates | 388 |
 
 Every automated test in ITSaNAS is listed here with the property it establishes.
 The rule this project holds itself to: **if you cannot state in one sentence
@@ -1686,7 +1686,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 
 ---
 
-# `itsanas-cli` — unit tests (615)
+# `itsanas-cli` — unit tests (624)
 
 ## `email` — the `itsanas email` command (1)
 
@@ -1873,6 +1873,9 @@ with `scripts/sabotage.py`: every defence below turned its test red.
 | `the_release_size_is_the_signed_manifests_sum` | `copy-to-key` counts the room the programs need from the running version's signed manifest, its sizes added up; a manifest signed by another key gives no figure. |
 | `unit_tests_reach_no_release_server_whatever_is_published` | A unit build's release source is a closed local port: the latest manifest, which the real server always has, does not arrive, whatever version is published. Sabotaged (`releases()` on the real server): red. |
 | **`red_team_an_update_cut_at_each_step_says_so_and_the_next_press_ends_it`** | `update/tests/pressed.rs`: the connection cut before the list, after it and half way through the program, and a full disk: the program in place is whole, the page reads the right reason and offers "Try again", and the next press installs. A node that stayed down after the install is seen to by the next press, though nothing is newer. Sabotaged (every reason the same; nobody restarted when up to date): red. |
+| **`red_team_the_next_press_starts_a_stopped_node_without_a_network`** | The new version in place, its node down and no network: the next press starts the node, and says it is down when it stays so. Sabotaged (`one-press.json`): red. |
+| **`red_team_one_press_waits_for_the_line_and_ends_the_update`** | The line down at every second request, as on a train: one press ends the update, and the page says meanwhile that it goes on by itself. A line that never comes back ends the press as a network failure. Sabotaged (`one-press.json`): red. |
+| **`red_team_a_version_s_file_goes_on_from_the_try_before`** | A file whose address names its version is gone on from by the next try, instead of starting over; any other starts afresh. Sabotaged (`one-press.json`): red. |
 | **`red_team_an_update_the_disk_has_no_room_for_downloads_nothing`** | A release larger than the free space is refused before its download, as a lack of room. Sabotaged (no look at the space): red. |
 
 ## `update/download` — a download through cuts (3)
@@ -1937,6 +1940,14 @@ tested: no window was opened by a test.
 | **`red_team_a_program_of_the_persons_named_itsanas_is_never_replaced_or_removed`** | A bundle at `~/Applications/ITSaNAS.app` whose `Info.plist` does not name `net.itsanas.app` is left as it was by setup, by update and by removal. Sabotaged (every bundle taken for ours): red. |
 | `an_update_gives_a_mac_with_a_menu_bar_item_its_app_and_no_other` | `update` writes the application only where the node's menu-bar item is installed (a server, `--no-service`, gets none), rewrites it when the program moved, leaves an up-to-date one alone, and removal takes it away. Sabotaged (the condition inverted): red. |
 | `the_stop_file_is_the_wrappers_and_a_start_lifts_it` | `Paths::stop_flag` names `%LOCALAPPDATA%\itsanas\stopped-NAME`, the path the wrapper reads. `hold_stopped(true)`, used by `stop()`, creates it with its folder. `hold_stopped(false)`, used by `start()` and uninstall, removes it, and a missing file is not an error. |
+
+## `launchd` — a Mac's service started again (3)
+
+| Test | What it proves |
+|---|---|
+| **`red_team_a_mac_s_service_is_started_once_the_one_before_is_gone`** | `bootout` returns before launchd has let the job go, and a `bootstrap` meanwhile is refused ("5: Input/output error"), which left a Mac stopped after an update (2026-12-24). The start waits for the job to be gone, asks a refusal again a few times, and says one that lasts. Sabotaged (`one-press.json`): red. |
+| **`a_service_turned_off_at_login_starts_when_asked_and_stays_off_at_login`** | launchd refuses a disabled job the same way: it is enabled for the start and disabled again after. Sabotaged (`one-press.json`): red. |
+| `a_real_job_slow_to_end_is_started_again` | (macOS) The real launchd and a job that takes three seconds to end: started again while it runs, both starts succeed and it runs. |
 
 ## `refresh` — what surrounds the program, brought up to date (2)
 
@@ -2269,7 +2280,7 @@ MVP.md test L: the snapshot's first line carries `copies HAVE of WANT [since T]`
 | `a_deep_folder_names_its_whole_path` | A folder two levels down carries the path that opens it. |
 | `a_size_no_real_account_has_does_not_panic` | Sizes that overflow a sum saturate. |
 
-## `phone_folder` — which files of a phone's chosen folder enter the account (9)
+## `phone_folder` — which files of a phone's chosen folder enter the account (10)
 
 | Test | What it proves |
 |---|---|
@@ -2280,6 +2291,7 @@ MVP.md test L: the snapshot's first line carries `copies HAVE of WANT [since T]`
 | **`red_team_the_same_folder_sent_again_keeps_its_name`** | The application set up again on one phone: its folder's files are told by name and size, and it goes on under its name, with photos edited, deleted and added since. Sabotaged (every name in use refused): red. |
 | **`red_team_only_what_the_account_has_as_it_is_now_is_let_go_of`** | Of the files listed, only the one recorded with the size and date it has now is noted as freed here; one changed since and one never sent are not. Sabotaged: red. |
 | **`red_team_a_photo_is_here_only_while_the_library_has_it_as_sent`** | The screen's count of files here: a photo let go of by the store counts while the last walk saw it at the size the account has; one changed elsewhere, one gone from the phone and one never on it do not. Sabotaged (every file sent counted): red. |
+| **`red_team_a_file_the_phone_s_folders_hold_is_not_said_absent`** | A file the store let go of and the phone's folders hold, and one edited elsewhere since: the folder's count, the list of the account and the search agree with the count at the top of the screen, one absent and not two, and each row says where the phone has the file. Sabotaged (`phone-lists.json`): red. |
 | `a_torn_line_in_the_record_is_not_a_file_seen` | A record cut mid-line reads as not seen, so the file is copied again and nothing is lost. |
 | **`red_team_the_last_photos_are_asked_for_first_and_the_films_last`** | A first run takes days: the phone copies the newest photos first, then the older ones, then the films. Sabotaged (the folder's own order): red. |
 
@@ -2293,13 +2305,14 @@ MVP.md test L: the snapshot's first line carries `copies HAVE of WANT [since T]`
 | `more_photos_than_the_account_can_take_is_said_before_they_are_added` | Settings compares the owner's own folders, not what was received, with the room the account had when its writes were last bounded, and says nothing when they fit or nobody knows. Sabotaged both ways (`backlog.json`): red. |
 | `an_answer_that_is_not_one_offers_nothing` | What the application says and is not a list of folders is nothing to offer, not a page that does not open. |
 
-## `left_to_send` — what no other machine holds yet (1)
+## `left_to_send` — what no other machine holds yet (2)
 
 `crates/itsanas-cli/src/left_to_send.rs`. Plan: `scripts/sabotage/backlog.json`.
 
 | Test | What it proves |
 |---|---|
 | `what_is_left_is_said_with_a_time_only_from_a_recent_pace` | The bytes no other machine holds, and the time they take at the pace of the last sending; no time from a pace two hours old, from the future or of zero. Sabotaged (`backlog.json`): red. |
+| **`red_team_not_safe_is_said_when_it_lasts_and_never_hidden_on_a_new_account`** | A file added to an account that had its copies reads as on its way for ten minutes, then as not safe; on an account that never had them, or whose clock went back, not safe is said at once. Sabotaged (`phone-lists.json`, three ways): red. |
 
 ## `photos` — the Photos screen's list, and a file read or found from a phone (`phone/`) (3)
 
@@ -2513,7 +2526,7 @@ Plan: `scripts/sabotage/sort-and-send-once.json`.
 | `a_small_account_is_looked_at_every_turn_and_any_once_a_round_or_after_a_change` | A look of 20 ms is made at every turn, one of a minute once a round, and one that found something is followed at once. Sabotaged (no cap; a wait after work): red both. |
 | **`red_team_a_change_from_outside_is_looked_at_next_turn_and_an_open_page_is_not`** | What the Settings page changes calls for a look at the next turn, once; what an open page reads every two seconds calls for none; the folder's watcher, and what another machine pushed into the vault, call for one. Sabotaged (no call; a call for every question; the watcher or the push not heard): red each. |
 
-## `strain` — a machine that cannot keep up (9)
+## `strain` — a machine that cannot keep up (10)
 
 | Test | What it proves |
 | --- | --- |
@@ -2526,6 +2539,7 @@ Plan: `scripts/sabotage/sort-and-send-once.json`.
 | `a_machine_that_stays_overloaded_stops_cleanly_and_restarts_backed_off` | After six rounds at the cap the machine gives up. The level kept in the home makes the restart begin at the longest wait with a fresh count, and a missing or unreadable file starts at full pace. |
 | `the_kernel_s_files_are_read_as_they_are_written` | `/proc/pressure/io` some avg10, the first `/proc/loadavg` field and the `cpuN` lines of `/proc/stat` are parsed. Garbage gives none. |
 | `four_machines_started_together_re_hash_at_different_times` | Four device ids give four different first deep re-hash points within the hour, and one id always gives the same point. |
+| **`red_team_the_folder_is_read_whole_once_a_day_whatever_the_restarts`** | The deep re-hash waits what is left of a day since the last one, kept in the home; never done, a week late or dated in the future, it comes at the machine's own point of the next hour. Sabotaged (`phone-lists.json`): red. |
 
 ## `daemon/ageing` — an account that aged, compared on every machine (2)
 
@@ -3913,7 +3927,7 @@ destructive if wrong.
 
 ---
 
-# `itsanas-folder` — integration tests (32)
+# `itsanas-folder` — integration tests (33)
 
 | Test | What it proves |
 | --- | --- |
@@ -3922,6 +3936,7 @@ destructive if wrong.
 | **`a_file_the_user_deletes_is_deleted_everywhere`** | The counterpart — with the trash off, a genuine delete propagates at once, with a tombstone so an offline device does not resurrect it. |
 | **`red_team_a_file_deleted_from_the_folder_waits_in_the_trash_and_comes_back`** | A file deleted from the synced folder goes to the trash with no tombstone, is not written back by the next pass, and is written back once restored. Sabotaged (written at once): red. |
 | **`red_team_a_file_put_back_by_hand_leaves_the_trash`** | A trashed file put back on disk by hand leaves the trash and its new bytes reach the account as an edit, not a conflict. Sabotaged (no `take_out`): red. |
+| **`red_team_a_marker_moved_out_of_the_trash_brings_the_file_back_whole`** | The trash in the folder holds an empty marker under each file's own name. Moved back to where the file was, the account's version is written there and the marker goes; it used to become an empty file on every machine. A new empty file somebody wrote stays theirs. On Windows the directory is hidden. Sabotaged (`trash-folder.json`): red. |
 | **`red_team_a_freed_file_is_never_trashed_nor_deleted_and_comes_back`** | `itsanas free` takes a file's copy off this folder and nothing else: later passes neither trash nor delete it, an edit made elsewhere leaves it freed, and `--keep` brings back the account's latest version. Sabotaged (the ledger entry kept, so the next pass reads a delete): red. |
 | **`red_team_a_file_let_go_for_the_limit_is_not_reported_as_deleted`** | A file that left for the limit was logged as "deleted elsewhere", as if the account had lost it. It is now said to be let go, with the account keeping it, and counts as no delete. Sabotage: report every file gone from the store as a delete. |
 | **`red_team_an_edit_not_yet_synced_is_not_freed`** | A file whose copy here differs from the account's is not freed, and stays on disk as edited. Sabotaged (no comparison): red. |

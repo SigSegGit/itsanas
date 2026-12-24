@@ -173,12 +173,13 @@ impl Folder {
             rules: deletion::rules_known_here(store)?,
         };
         let mut contents = Contents::default();
+        let taken_out = absent::taken_out(&on_disk, &ledger);
         for path in paths {
             // In the account's trash, from this machine or another: no plain
             // copy anywhere until it is restored, and no delete read from its
             // absence. A copy edited by hand meanwhile takes it out instead.
             if shared.contains_key(&path) {
-                match self.trashed_in_account(store, &path, deep) {
+                match self.trashed_in_account(store, &path, deep, &taken_out) {
                     Ok(true) => continue,
                     Ok(false) => {}
                     Err(error) => {
@@ -253,6 +254,8 @@ impl Folder {
         // One segment per pass, rather than one per file: a folder of ten
         // thousand files should announce itself once, not ten thousand times.
         store.flush_segment()?;
+        #[cfg(windows)]
+        scan::hide(&self.root);
 
         Ok(report)
     }

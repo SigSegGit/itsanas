@@ -134,7 +134,7 @@ internal fun PhotoView(
                 asked = photo.path == opened,
                 onTap = { bars = !bars },
                 onFetched = { fetched[it.path] = it },
-                onPlay = { act("could not open it") { share(context, Photos.openable(context, photo)) } },
+                onPlay = { act("could not open it") { share(context, Account.openable(context, photo.known)) } },
             )
         }
         val current = photos.getOrNull(pager.currentPage)?.let { fetched[it.path] ?: it }
@@ -150,7 +150,7 @@ internal fun PhotoView(
                 horizontalArrangement = Arrangement.SpaceEvenly,
             ) {
                 Act(Icons.Default.Share, R.string.file_share, "photo-share", !busy) {
-                    act("could not share it") { send(context, Photos.openable(context, current)) }
+                    act("could not share it") { send(context, Account.openable(context, current.known)) }
                 }
                 if (current.where == Photo.Where.STORE) {
                     Act(Icons.Default.CloudUpload, R.string.file_free, "photo-free", !busy) {

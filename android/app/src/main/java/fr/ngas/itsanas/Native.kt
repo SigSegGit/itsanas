@@ -206,9 +206,15 @@ data class Known(
     val path: String,
     val size: Long,
     val modifiedUnix: Long,
+    /** Whether the account's store on this phone holds it. */
     val here: Boolean,
+    /** Where it is in the folders this phone sends, when only they have it. */
+    val onPhone: String? = null,
 ) {
     val name: String get() = path.substringAfterLast('/')
+
+    /** Whether it opens without another machine. */
+    val within: Boolean get() = here || onPhone != null
 }
 
 /** A folder inside the one on screen, with everything below it counted. */
@@ -245,6 +251,8 @@ data class Status(
     val leftBytes: Long,
     val leftSeconds: Long?,
     val safe: Boolean,
+    /** Not safe for a moment only: a file just added is on its way. */
+    val settling: Boolean,
     val failing: Int,
     val vaultRefuses: Boolean,
     val pledgeShort: Boolean,
@@ -263,6 +271,7 @@ object Answers {
                 size = file.getLong("size"),
                 modifiedUnix = file.getLong("modified"),
                 here = file.getBoolean("here"),
+                onPhone = if (file.isNull("onPhone")) null else file.getString("onPhone"),
             )
         }
     }
@@ -305,6 +314,7 @@ object Answers {
             leftBytes = o.optLong("leftBytes"),
             leftSeconds = if (o.isNull("leftSeconds")) null else o.getLong("leftSeconds"),
             safe = o.getBoolean("safe"),
+            settling = o.optBoolean("settling"),
             failing = o.getInt("failing"),
             vaultRefuses = o.getBoolean("vaultRefuses"),
             pledgeShort = o.optBoolean("pledgeShort"),

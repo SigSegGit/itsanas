@@ -190,6 +190,7 @@ pub fn status_of(node: &Node) -> Answer {
         "leftBytes": left.bytes,
         "leftSeconds": left.seconds,
         "safe": crate::account_is_safe(&coverage),
+        "settling": crate::left_to_send::settling(&node.home, &coverage, itsanas_discover::now_unix()),
         "failing": crate::machines_failing(node, itsanas_discover::now_unix())?,
         "vaultRefuses": crate::vault_refuses(node).is_some(),
         "pledgeShort": itsanas_node::pledges::short_of_pledge(&node.home),

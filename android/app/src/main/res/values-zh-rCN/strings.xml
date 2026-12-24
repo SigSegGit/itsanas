@@ -113,6 +113,8 @@
     <string name="delete_everywhere">移到回收站</string>
     <string name="delete_keep">保留</string>
 
+    <string name="update_channel">新版本</string>
+    <string name="update_notice">点按即可安装。您的账户和文件保持不变。</string>
     <string name="update_title">ITSaNAS %1$s 已就绪</string>
     <string name="update_body">需要一两分钟（%1$d MB）。您的账户和文件保持不变。最后 Android 会请您确认：请点“更新”。</string>
     <string name="update_allow_title">Android 需要您的许可</string>

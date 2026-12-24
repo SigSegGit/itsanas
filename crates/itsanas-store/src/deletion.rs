@@ -340,7 +340,10 @@ pub(crate) fn version_tag(modified_unix: u64, size: u64) -> String {
     format!("{modified_unix}.{size}")
 }
 
-pub(crate) fn parse_marker(marker: &str) -> Option<Trashed> {
+/// What a marker of the shared trash says, from its path; `None` for any other
+/// path.
+#[must_use]
+pub fn parse_marker(marker: &str) -> Option<Trashed> {
     let rest = marker.strip_prefix(SHARED)?;
     let (due, rest) = rest.split_once('/')?;
     let (by, path) = rest.split_once('/')?;

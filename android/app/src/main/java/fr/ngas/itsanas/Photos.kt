@@ -30,7 +30,7 @@ data class Photo(
 
     val name: String get() = path.substringAfterLast('/')
 
-    val known: Known get() = Known(path, size, taken, where == Where.STORE)
+    val known: Known get() = Known(path, size, taken, where == Where.STORE, onPhone)
 
     /** The original in the phone's own library, when it is there and its folder still answers. */
     fun original(context: Context): Uri? = onPhone?.let { PhoneFolder.original(context, it) }
@@ -107,20 +107,4 @@ object Photos {
 
     /** A person swiping through what is elsewhere asks for one after another. */
     private val fetching = Dispatchers.IO.limitedParallelism(2)
-
-    /** [photo] as a file another application can open: the original's copy, or the account's. */
-    suspend fun openable(context: Context, photo: Photo): File = withContext(Dispatchers.IO) {
-        photo.original(context)?.let { original ->
-            Account.clearOpened(context, olderThanMillis = 24 * 60 * 60 * 1000L)
-            val copy = File(File(context.cacheDir, "opened").also { it.mkdirs() }, photo.name)
-            val copied = runCatching {
-                context.contentResolver.openInputStream(original)!!.use { input ->
-                    copy.outputStream().use { input.copyTo(it) }
-                }
-            }
-            if (copied.isSuccess) return@withContext copy
-            copy.delete()
-        }
-        Account.openable(context, photo.known)
-    }
 }

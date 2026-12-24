@@ -22,6 +22,16 @@
       "file": "crates/itsanas-folder/src/lib.rs",
       "live": "                deletion::restore_shared_known(store, from)?;\n                freed::take_out(store.root(), from)",
       "dead": "                freed::take_out(store.root(), from)"
+    },
+    "folder: a marker moved out becomes an empty file": {
+      "file": "crates/itsanas-folder/src/absent.rs",
+      "live": "if seen.len() == 0 && taken_out.contains(path) {",
+      "dead": "if false && taken_out.contains(path) {"
+    },
+    "folder: an empty file somebody wrote is taken for a marker": {
+      "file": "crates/itsanas-folder/src/absent.rs",
+      "live": "if seen.len() == 0 && taken_out.contains(path) {",
+      "dead": "if seen.len() == 0 || taken_out.contains(path) {"
     }
   }
 }

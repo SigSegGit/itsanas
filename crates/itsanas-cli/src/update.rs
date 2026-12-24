@@ -247,6 +247,17 @@ impl<'a> Updater<'a> {
         })
     }
 
+    /// This one, its files coming by `fetch`.
+    fn fetching<'b>(&self, fetch: &'b dyn Fetch) -> Updater<'b> {
+        Updater {
+            fetch,
+            trust: self.trust.clone(),
+            running: self.running,
+            target: self.target,
+            exe: self.exe.clone(),
+        }
+    }
+
     fn scratch(&self) -> PathBuf {
         self.exe
             .parent()
@@ -316,6 +327,10 @@ impl<'a> Updater<'a> {
         };
         let manifest_path = scratch.join(MANIFEST);
         let signature_path = scratch.join(SIGNATURE);
+        // Another version's, left by a program that was killed.
+        for old in [&manifest_path, &signature_path] {
+            let _ = std::fs::remove_file(old);
+        }
         let fetched = self
             .fetch
             .get(&format!("{dir}/{MANIFEST}"), &manifest_path, MANIFEST_MAX)
@@ -448,6 +463,7 @@ impl<'a> Updater<'a> {
             // it: a portable key's launchers pick `itsanas-<target>`.
             let local = itsanas_release::program_name(&entry.target);
             let partial = dir.join(format!("{local}.part"));
+            let _ = std::fs::remove_file(&partial);
             let checked = self
                 .fetch
                 .get(

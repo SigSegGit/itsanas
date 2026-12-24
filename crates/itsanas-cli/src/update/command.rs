@@ -4,12 +4,15 @@
 use std::{
     path::Path,
     sync::atomic::{AtomicBool, Ordering},
+    time::Duration,
 };
 
 use itsanas_release::{ReleaseError, Version};
 
 use super::{
-    Found, NOTICE_FILE, Updater, forget_the_old_program,
+    Found, NOTICE_FILE, Updater,
+    download::{Patient, is_cut, wait},
+    forget_the_old_program,
     gesture::{self, Progress, State, Step, Trouble},
     releases,
 };
@@ -64,12 +67,13 @@ pub(crate) fn command(check_only: bool, plain: Option<usize>) -> Result<()> {
         return Ok(());
     };
     let progress = Progress::start(homes);
-    let (state, done) = press(&updater, progress, &say, &mut |version, only_behind| {
+    let mut restart = |version: Version, only_behind| {
         if let Some(root) = &drive {
             return crate::portable::refresh::finish(root, &updater.exe).map(|()| true);
         }
         Ok(restart_every_node(&version.to_string(), only_behind, &say))
-    });
+    };
+    let (state, done) = press(&updater, progress, &say, &mut restart, &wait);
     if let Some(lang) = plain {
         // What a terminal would have read, for whoever is asked for help.
         if let (Err(error), Some(home)) = (&done, gesture::homes().first()) {
@@ -111,14 +115,24 @@ pub(crate) fn installed(lang: usize) -> Result<()> {
 }
 
 /// One press: look for a release, install it, then have `restart` bring every
-/// node onto it (its second argument: only those left on an older one).
+/// node onto it (its second argument: only those left on an older one). A line
+/// that is down is waited for, `pause` by `pause`: on a train, a person pressed
+/// again after each tunnel, and each time from the start (2026-12-24).
 /// Returns how it ended, noted, and the technical reason of a failure.
 pub(super) fn press(
     updater: &Updater<'_>,
     progress: Progress,
     say: &dyn Fn(&str),
     restart: &mut dyn FnMut(Version, bool) -> Result<bool>,
+    pause: &dyn Fn(Duration) -> bool,
 ) -> (State, Result<()>) {
+    let down = |down| progress.waiting(down);
+    let fetch = Patient {
+        fetch: updater.fetch,
+        down: &down,
+        pause,
+    };
+    let patient = updater.fetching(&fetch);
     let ended = |asleep: bool, well: Step| {
         if asleep {
             Step::Failed(Trouble::Asleep)
@@ -127,7 +141,19 @@ pub(super) fn press(
         }
     };
     let went = (|| -> Result<Step> {
-        let manifest = match updater.check()? {
+        let found = match updater.check() {
+            // The version in place may be the one a press before installed, its
+            // node still stopped: starting that needs no network.
+            Err(error) if is_cut(&error.to_string()) => {
+                let back = !matches!(restart(updater.running, true), Ok(false));
+                match patient.check() {
+                    Err(_) if !back => return Ok(Step::Failed(Trouble::Asleep)),
+                    found => found?,
+                }
+            }
+            found => found?,
+        };
+        let manifest = match found {
             Found::NoKey => {
                 say(&ReleaseError::NoKeyPinned.to_string());
                 return Ok(Step::Failed(Trouble::Source));
@@ -149,7 +175,7 @@ pub(super) fn press(
             .file_for(updater.target.unwrap_or_default())
             .map_or(0, |entry| entry.size);
         progress.downloading(manifest.version, updater.download(), size);
-        let version = updater.install(&manifest)?;
+        let version = patient.install(&manifest)?;
         say(&format!(
             "installed {version} in place of {}",
             updater.running

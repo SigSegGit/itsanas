@@ -283,6 +283,27 @@ fn walk(
     Ok(())
 }
 
+/// Mark this folder's own directories hidden, as the dot does on every other
+/// system: seen in the Explorer, the trash's empty markers read as the files
+/// themselves. Best effort, and only when it is not done yet.
+#[cfg(windows)]
+pub(crate) fn hide(root: &Path) {
+    use std::os::windows::{fs::MetadataExt, process::CommandExt};
+    const HIDDEN: u32 = 0x2;
+    const NO_WINDOW: u32 = 0x0800_0000;
+    for name in [itsanas_store::deletion::RESERVED, STAGING_DIR] {
+        let dir = root.join(name);
+        if std::fs::metadata(&dir).is_ok_and(|meta| meta.file_attributes() & HIDDEN == 0) {
+            let _ = std::process::Command::new("attrib")
+                .arg("+h")
+                .arg(&dir)
+                .creation_flags(NO_WINDOW)
+                .stdout(std::process::Stdio::null())
+                .status();
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

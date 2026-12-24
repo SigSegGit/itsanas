@@ -84,6 +84,9 @@ pub(super) fn look_at(
     let found = take_in(node, folder, deep);
     // A deep one reads every file: its cost is no ordinary look's.
     pace.looked(began, Instant::now(), found.worked || deep);
+    if deep {
+        super::strain::deep_done(&node.home, itsanas_discover::now_unix());
+    }
     found.here
 }
 

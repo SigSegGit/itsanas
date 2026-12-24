@@ -248,6 +248,30 @@ fn processors(stat: &str) -> usize {
         .count()
 }
 
+/// Where a home keeps when its folder was last read whole.
+const LAST_DEEP: &str = "last-deep";
+
+/// The folder was read whole. Noted after, not before: one a stop cut short is
+/// done again.
+pub(super) fn deep_done(home: &std::path::Path, now: u64) {
+    let _ = crate::home_files::replace_quick(home, LAST_DEEP, format!("{now}\n"));
+}
+
+/// The hour a due re-hash is spread over ([`first_deep`]).
+const SPREAD: Duration = Duration::from_secs(3600);
+
+/// How long after a start the re-hash waits, for one last done at `last`: what
+/// is left of [`DEEP_SCAN_EVERY`], and this machine's own point of the hour at
+/// least. Counted from the start alone, each restart read the folder again.
+fn deep_after(last: Option<u64>, now: u64, offset: Duration) -> Duration {
+    last.and_then(|at| now.checked_sub(at))
+        .map_or(offset, |ago| {
+            DEEP_SCAN_EVERY
+                .saturating_sub(Duration::from_secs(ago))
+                .max(offset)
+        })
+}
+
 /// When this machine's first deep re-hash falls after a start: a fixed point
 /// of the hour, from its device id. Four containers started together used to
 /// re-hash all at once at boot, and then every hour in step.
@@ -311,14 +335,16 @@ impl Watch {
             .strained
             .store(strain.holding(), Ordering::Relaxed);
         let started = Instant::now();
-        let deep_offset = first_deep(&node.store.device_id(), DEEP_SCAN_EVERY);
+        let deep_offset = first_deep(&node.store.device_id(), SPREAD);
+        let last_deep = std::fs::read_to_string(node.home.join(LAST_DEEP))
+            .ok()
+            .and_then(|text| text.trim().parse().ok());
         Self {
             strain,
             on,
             started,
-            // Not at once: machines started together would re-hash together,
-            // at boot and then every hour.
-            next_deep: started + deep_offset,
+            // Not at once: machines started together would re-hash together.
+            next_deep: started + deep_after(last_deep, itsanas_discover::now_unix(), deep_offset),
             deep_offset,
             own_change: false,
         }
@@ -542,7 +568,7 @@ mod tests {
 
     #[test]
     fn red_team_a_deep_re_hash_left_out_while_overloaded_does_not_run_in_step() {
-        let hour = DEEP_SCAN_EVERY;
+        let hour = SPREAD;
         let due_at = Instant::now();
         let eased = due_at + Duration::from_secs(1);
         let offsets = [17u8, 200].map(|byte| first_deep(&super::super::tests::id(byte), hour));
@@ -561,12 +587,36 @@ mod tests {
             assert_eq!(due, eased >= at);
             let (due, then) = deep_plan(at, at.max(eased), (false, false), *offset);
             assert!(due);
-            assert_eq!(then, at.max(eased) + hour);
+            assert_eq!(then, at.max(eased) + DEEP_SCAN_EVERY);
         }
         // Paused, nothing moves.
         assert_eq!(
             deep_plan(due_at, eased, (true, false), offsets[0]),
             (false, due_at)
+        );
+    }
+
+    /// The folder read whole every hour was 5.7 GB an hour on a small machine's
+    /// disk, for a change of same size and same date nobody made. Sabotage:
+    /// count from the start alone.
+    #[test]
+    fn red_team_the_folder_is_read_whole_once_a_day_whatever_the_restarts() {
+        let day = 24 * 3600;
+        let now = 100 * day;
+        let offset = Duration::from_secs(600);
+        let after = |last| deep_after(last, now, offset).as_secs();
+        assert_eq!(after(None), 600, "never read whole");
+        assert_eq!(
+            after(Some(now - 2 * 3600)),
+            22 * 3600,
+            "a restart reads the whole folder again"
+        );
+        assert_eq!(after(Some(now - day + 60)), 600, "due within the hour");
+        assert_eq!(after(Some(now - 9 * day)), 600, "off for a week");
+        assert_eq!(
+            after(Some(now + day)),
+            600,
+            "a clock set back waits for ever"
         );
     }
 

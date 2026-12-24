@@ -111,6 +111,8 @@
     <string name="delete_everywhere">Mettre à la corbeille</string>
     <string name="delete_keep">Le garder</string>
 
+    <string name="update_channel">Nouvelles versions</string>
+    <string name="update_notice">Appuyez pour l’installer. Votre compte et vos fichiers restent comme ils sont.</string>
     <string name="update_title">ITSaNAS %1$s est prêt</string>
     <string name="update_body">Cela prend une minute ou deux (%1$d Mo). Votre compte et vos fichiers restent comme ils sont. À la fin, Android vous demande de confirmer : appuyez sur « Mettre à jour ».</string>
     <string name="update_allow_title">Android vous demande une autorisation</string>
