@@ -174,7 +174,9 @@
     <!-- Photos (PhotosScreen, PhotoView) and the search of the Files screen. -->
     <string name="photos_title">照片</string>
     <string name="files_title">文件</string>
-    <string name="photos_count">%1$d 张照片和视频</string>
+    <plurals name="photos_count">
+        <item quantity="other">%1$d 张照片和视频</item>
+    </plurals>
     <string name="photos_empty">此账户中还没有照片或视频。在“文件”中，用文件夹按钮选择此手机上要发送的文件夹，例如相机文件夹。</string>
     <string name="photos_unread">账户的部分历史尚未到达此手机：这里可能缺少一些照片。</string>
     <string name="photo_details">详细信息</string>
@@ -197,12 +199,16 @@
     <string name="offload_age_month">一个月以前</string>
     <string name="offload_age_any">全部</string>
     <string name="offload_none">没有可释放的内容：此手机上没有这个时间段内且已保存在另外两台设备上的照片。</string>
-    <string name="offload_found">%1$d 张照片和视频，可释放 %2$s</string>
+    <plurals name="offload_found">
+        <item quantity="other">%1$d 张照片和视频，可释放 %2$s</item>
+    </plurals>
     <string name="offload_waiting">另外两台设备保存后，还有 %1$d 张可以释放。</string>
     <string name="offload_locked">ITSaNAS 可以读取此文件夹，但不能从中删除：%1$s。请重新选择它以授权。</string>
     <string name="offload_choose">选择文件夹</string>
     <string name="offload_start">释放 %1$s</string>
-    <string name="offload_ask">将 %1$d 张照片和视频移出此手机？</string>
+    <plurals name="offload_ask">
+        <item quantity="other">将 %1$d 张照片和视频移出此手机？</item>
+    </plurals>
     <string name="offload_ask_body">它们仍在您的账户中，保存在您的其他设备上。之后打开时需要网络连接，并且其中一台设备已开机。</string>
     <string name="offload_confirm">释放</string>
     <string name="offload_stop">停止</string>

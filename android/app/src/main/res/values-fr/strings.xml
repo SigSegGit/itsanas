@@ -172,7 +172,10 @@
     <!-- Photos (PhotosScreen, PhotoView) and the search of the Files screen. -->
     <string name="photos_title">Photos</string>
     <string name="files_title">Fichiers</string>
-    <string name="photos_count">%1$d photos et vidéos</string>
+    <plurals name="photos_count">
+        <item quantity="one">%1$d photo ou vidéo</item>
+        <item quantity="other">%1$d photos et vidéos</item>
+    </plurals>
     <string name="photos_empty">Pas encore de photo ni de vidéo dans ce compte. Dans Fichiers, le bouton dossier choisit un dossier de ce téléphone à envoyer, comme celui de l\'appareil photo.</string>
     <string name="photos_unread">Une partie de l\'historique du compte n\'est pas encore arrivée sur ce téléphone : des photos peuvent manquer ici.</string>
     <string name="photo_details">Détails</string>
@@ -195,12 +198,18 @@
     <string name="offload_age_month">Plus d\'un mois</string>
     <string name="offload_age_any">Toutes</string>
     <string name="offload_none">Rien à libérer : aucune photo de cet âge n\'est à la fois sur ce téléphone et déjà sur deux autres machines.</string>
-    <string name="offload_found">%1$d photos et vidéos, %2$s à libérer</string>
+    <plurals name="offload_found">
+        <item quantity="one">%1$d photo ou vidéo, %2$s à libérer</item>
+        <item quantity="other">%1$d photos et vidéos, %2$s à libérer</item>
+    </plurals>
     <string name="offload_waiting">%1$d autres pourront partir quand deux autres machines les auront.</string>
     <string name="offload_locked">ITSaNAS peut lire ce dossier, pas y supprimer : %1$s. Choisissez-le de nouveau pour l\'autoriser.</string>
     <string name="offload_choose">Choisir le dossier</string>
     <string name="offload_start">Libérer %1$s</string>
-    <string name="offload_ask">Retirer %1$d photos et vidéos de ce téléphone ?</string>
+    <plurals name="offload_ask">
+        <item quantity="one">Retirer %1$d photo ou vidéo de ce téléphone ?</item>
+        <item quantity="other">Retirer %1$d photos et vidéos de ce téléphone ?</item>
+    </plurals>
     <string name="offload_ask_body">Elles restent dans votre compte, sur vos autres machines. En ouvrir une demandera alors une connexion et l\'une de ces machines allumée.</string>
     <string name="offload_confirm">Libérer</string>
     <string name="offload_stop">Arrêter</string>

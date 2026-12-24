@@ -71,6 +71,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -356,7 +357,7 @@ private fun PhotosBar(library: Library?, onSync: () -> Unit, onSettings: () -> U
                 Text(stringResource(R.string.photos_title), maxLines = 1)
                 library?.takeIf { it.photos.isNotEmpty() }?.let {
                     Text(
-                        stringResource(R.string.photos_count, it.photos.size),
+                        pluralStringResource(R.plurals.photos_count, it.photos.size, it.photos.size),
                         Modifier.testTag("photos-count"),
                         style = MaterialTheme.typography.labelSmall,
                     )

@@ -42,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
@@ -132,7 +133,7 @@ internal fun OffloadScreen(onClose: () -> Unit, complain: (String) -> Unit) {
                 Text(stringResource(R.string.offload_none), Modifier.testTag("offload-none"))
             } else {
                 Text(
-                    stringResource(R.string.offload_found, candidates.photos.size, size),
+                    pluralStringResource(R.plurals.offload_found, candidates.photos.size, candidates.photos.size, size),
                     Modifier.testTag("offload-found"),
                     style = MaterialTheme.typography.titleMedium,
                 )
@@ -162,7 +163,7 @@ internal fun OffloadScreen(onClose: () -> Unit, complain: (String) -> Unit) {
     if (asks && candidates != null) {
         AlertDialog(
             onDismissRequest = { asks = false },
-            title = { Text(stringResource(R.string.offload_ask, candidates.photos.size)) },
+            title = { Text(pluralStringResource(R.plurals.offload_ask, candidates.photos.size, candidates.photos.size)) },
             text = { Text(stringResource(R.string.offload_ask_body)) },
             confirmButton = {
                 TextButton(

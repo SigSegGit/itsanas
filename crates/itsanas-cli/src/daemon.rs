@@ -91,16 +91,15 @@ mod shutdown;
 mod snapshot;
 mod strain;
 
-#[cfg(test)]
-pub(crate) use self::dialling::introduced as introduced_for_tests;
+pub(crate) use self::dialling::introduced;
 pub(crate) use self::disk_work::take_pending_move;
 pub(crate) use self::pledge::{claim_book, note_new_machines, refresh_rooms};
 #[cfg(test)]
 pub(crate) use self::reachability::taken_port_message;
 pub(crate) use self::reconciling::reconcile_once;
-pub(crate) use self::round::present_claim;
 #[cfg(test)]
 pub(crate) use self::round::refusal_due;
+pub(crate) use self::round::{hold_to_account, present_claim};
 pub(crate) use self::shutdown::resume_after_vault_pause;
 pub(crate) use self::shutdown::{ask_restart, pause, restart_asked, stopping};
 #[cfg(test)]

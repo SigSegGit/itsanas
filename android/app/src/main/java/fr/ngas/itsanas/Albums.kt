@@ -110,7 +110,7 @@ internal fun Shelves(library: Library, onOpen: (Shelf) -> Unit) {
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    stringResource(R.string.photos_count, shelf.photos.size),
+                    pluralStringResource(R.plurals.photos_count, shelf.photos.size, shelf.photos.size),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,

@@ -5,28 +5,21 @@
     "-p",
     "itsanas-cli",
     "--lib",
-    "host_run"
+    "--all-features",
+    "--no-fail-fast",
+    "--",
+    "gets_its_second_copy_from_a_host"
   ],
   "defences": {
-    "hosts: nothing private": {
-      "file": "crates/itsanas-node/src/coordinator/lookup.rs",
-      "live": "                && dialable_from_anywhere(&row.presence.presence.address)\n",
-      "dead": ""
+    "a phone goes on to the hosts": {
+      "file": "crates/itsanas-cli/src/rounds.rs",
+      "live": "    let until = limits.meeting.unwrap_or(MEETING_HOSTS).min(MEETING_HOSTS);\n",
+      "dead": "    let until = limits.meeting.unwrap_or(MEETING_HOSTS).min(Duration::ZERO);\n"
     },
-    "hosting: the loop starts": {
-      "file": "crates/itsanas-cli/src/host_run.rs",
-      "live": "if let Some(every) = plan.every.filter(|_| plan.work != HostWork::Nothing) {",
-      "dead": "if let Some(every) = plan.every.filter(|_| false) {"
-    },
-    "hosting: on battery it takes in nothing": {
-      "file": "crates/itsanas-cli/src/daemon/pledge.rs",
-      "live": "if answers_only.load(Ordering::Relaxed) || !vault_present(&vault) {",
-      "dead": "if !vault_present(&vault) {"
-    },
-    "hosting: signing out ends the loop": {
-      "file": "crates/itsanas-cli/src/account.rs",
-      "live": "    // an account that has left this phone.\n    let mut guard = lock_alone(slot, ALONE_PATIENCE, crate::host_run::stop_current)?;",
-      "dead": "    // an account that has left this phone.\n    let mut guard = lock_alone(slot, ALONE_PATIENCE, || {})?;"
+    "no copy nobody asked for": {
+      "file": "crates/itsanas-cli/src/rounds.rs",
+      "live": "if (safe && totals.reached > 0) || began",
+      "dead": "if (safe && totals.reached > 9) || began"
     }
   }
 }

@@ -474,8 +474,9 @@ member is the next lever and is not built.
 ## 6b. Room given ✅ **built**
 
 Somebody who can lend nothing earns nothing past the joining allowance, and the
-hosts of a network bound them by what they pledge: a phone alone had no copy
-anywhere. So an account may **give room** to another, by its name: `itsanas room
+hosts of a network bound them by what they pledge: a phone that offers nothing had
+no copy anywhere. (One that offers space goes on to the hosts the coordinator names
+until its files have two copies, `rounds::meet_hosts`.) So an account may **give room** to another, by its name: `itsanas room
 give NAME SIZE [--days N]`, or Settings, "Room between accounts". The other
 account says from whom it takes some (`itsanas room from NAME`), and its machines,
 phones included, then dial the giver's.

@@ -647,11 +647,11 @@ mod tests {
             let (nas, _) = member(nas, coordinator, "alice", None, Some(&door));
             let (bob, _) = member(&dir.path().join("bob"), coordinator, "bob", None, None);
             crate::daemon::refresh_rooms(&bob, false).expect("rooms");
-            assert_eq!(crate::daemon::introduced_for_tests(&bob), []);
+            assert_eq!(crate::daemon::introduced(&bob), []);
             take_from(&bob, "alice").expect("take");
             crate::daemon::refresh_rooms(&bob, false).expect("rooms");
             assert_eq!(
-                crate::daemon::introduced_for_tests(&bob)
+                crate::daemon::introduced(&bob)
                     .first()
                     .map(|(device, _)| *device),
                 Some(nas.store.device_id()),

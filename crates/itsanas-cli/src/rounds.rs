@@ -252,6 +252,73 @@ pub fn run_round_within(
     totals
 }
 
+/// The hosts of other accounts a phone's round goes on to, as a computer's
+/// does ([`crate::daemon::introduced`]): those that hold some of this account
+/// first. Not one of `own`, met already.
+pub(crate) fn hosts(
+    node: &Node,
+    own: &[(String, Option<DeviceId>)],
+) -> Vec<(String, Option<DeviceId>)> {
+    let now = itsanas_discover::now_unix();
+    let holding = node.store.held_by_each(now).unwrap_or_default();
+    let mut hosts = crate::daemon::introduced(node);
+    hosts.retain(|(device, _)| !own.iter().any(|(_, met)| *met == Some(*device)));
+    hosts.sort_by_key(|(device, _)| !holding.iter().any(|held| held.device == *device));
+    hosts
+        .into_iter()
+        .map(|(device, address)| (address, Some(device)))
+        .collect()
+}
+
+/// How long hosts are met for in a round without a shorter limit: one that is
+/// off costs a connect timeout, and the coordinator names it for a week.
+const MEETING_HOSTS: Duration = Duration::from_secs(45);
+
+/// Go on from `totals`, the round against the account's own machines, to
+/// `hosts`, until the account has its copies: beside one computer a phone had
+/// one copy of its photos for ever, and alone it had none. Each is audited
+/// first, like a computer does. Nobody is met when nothing is missing and a
+/// machine was reached.
+pub(crate) fn meet_hosts(
+    node: &Node,
+    hosts: &[(String, Option<DeviceId>)],
+    limits: Limits,
+    totals: &mut RoundTotals,
+) {
+    let began = Instant::now();
+    let until = limits.meeting.unwrap_or(MEETING_HOSTS).min(MEETING_HOSTS);
+    for host in hosts {
+        let safe = node
+            .store
+            .coverage(itsanas_discover::now_unix())
+            .is_ok_and(|coverage| crate::account_is_safe(&coverage));
+        if (safe && totals.reached > 0) || began.elapsed() >= until {
+            return;
+        }
+        if let Ok(mut client) = connect(node, &host.0, host.1) {
+            let _ = node.introduce(&mut client, itsanas_discover::now_unix());
+            crate::daemon::hold_to_account(node, &host.0, &mut client);
+        } else {
+            continue;
+        }
+        let limits = Limits {
+            meeting: None,
+            sending: limits
+                .sending
+                .map(|limit| limit.saturating_sub(began.elapsed())),
+        };
+        let everything = itsanas_net::session::Scope::Everything;
+        let one = run_round_within(node, std::slice::from_ref(host), everything, limits);
+        totals.reached += one.reached;
+        totals.adopted += one.adopted;
+        totals.sent = totals.sent.saturating_add(one.sent);
+        totals.released += one.released;
+        totals.freed = totals.freed.saturating_add(one.freed);
+        totals.cut |= one.cut;
+        totals.rate = totals.rate.or(one.rate);
+    }
+}
+
 /// Bytes a second each of `machines` was sent; `None` for too little to tell,
 /// since a round with nothing to send is all questions.
 fn rate(sent: u64, machines: usize, took: Duration) -> Option<u64> {
@@ -407,6 +474,61 @@ mod tests {
                 let has = |chunk| node.vault.has_chunk(phone.store.owner(), chunk);
                 assert!(chunks.iter().all(|chunk| has(chunk).expect("read")));
             }
+        });
+    }
+
+    /// A phone beside one computer had one copy of its photos for ever, and
+    /// could free none: only computers met the hosts the coordinator names.
+    /// Sabotage: meet no host, or go on once the copies are there.
+    #[test]
+    fn red_team_a_phone_beside_one_computer_gets_its_second_copy_from_a_host() {
+        use crate::testing::{hosting, member, with_directory};
+        with_directory(|coordinator, _| {
+            let dir = tempfile::tempdir().expect("tempdir");
+            let home = |name: &str| dir.path().join(name);
+            let door = || itsanas_net::PeerServer::bind("127.0.0.1:0").expect("bind");
+            let (first, second) = (door(), door());
+            let (alice, _) = member(&home("alice"), coordinator, "alice", None, Some(&first));
+            let (carol, _) = member(&home("carol"), coordinator, "carol", None, Some(&second));
+            let (mut phone, words) = member(&home("phone"), coordinator, "bob", None, None);
+            let (desk, _) = member(&home("desk"), coordinator, "bob", Some(&words), None);
+            phone.config.pledge_bytes = 1 << 30;
+            phone.save_config().expect("save");
+            let now = itsanas_discover::now_unix();
+            itsanas_node::coordinator::register_with(&phone, None, now).expect("pledge");
+            let photo = crate::testing::noise(300_000);
+            phone.store.write_file("photo.jpg", &photo).expect("write");
+            phone.store.flush_segment().expect("flush");
+            let copies = || {
+                let coverage = phone.store.coverage(now).expect("coverage");
+                (1..=4).take_while(|copies| coverage.meets(*copies)).count()
+            };
+            let at = |door: &itsanas_net::PeerServer, node: &Node| {
+                let at = door.local_addr().expect("address").to_string();
+                (at, Some(node.store.device_id()))
+            };
+            let hosts = [at(&first, &alice), at(&second, &carol)];
+
+            let everything = itsanas_net::session::Scope::Everything;
+            let (mut totals, one) = crate::testing::serving(&desk, |own| {
+                let own = [(own.to_string(), Some(desk.store.device_id()))];
+                (run_round(&phone, &own, everything), copies())
+            });
+            assert_eq!(one, 1, "the computer took no copy");
+            hosting(&first, &alice, |_| {
+                hosting(&second, &carol, |_| {
+                    meet_hosts(&phone, &hosts, Limits::default(), &mut totals);
+                });
+            });
+            assert_eq!(copies(), 2, "{totals:?}");
+            let held = |host: &Node| {
+                host.vault
+                    .held_bytes_for(phone.store.owner())
+                    .expect("held")
+            };
+            assert!(held(&alice) >= 300_000, "the host named took nothing");
+            assert_eq!(held(&carol), 0, "a third copy nobody asked for");
+            assert_eq!(totals.reached, 2);
         });
     }
 

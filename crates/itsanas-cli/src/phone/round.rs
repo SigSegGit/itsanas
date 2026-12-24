@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use itsanas_node::Node;
 
+use crate::rounds::{hosts, meet_hosts};
 use crate::shell::{Answer, Failure, Limits, NO_MACHINE_YET, run_round_within, targets};
 
 /// Each file's size and date as the listing knows them: two of these, taken
@@ -87,7 +88,14 @@ pub fn sync_node_within(node: &Node, metadata_only: bool, now: u64, limits: Limi
         near.append(&mut targets);
         targets = near;
     }
-    if targets.is_empty() {
+    // Only where files may travel. The account's own come first, and the hosts
+    // only fill what they leave short.
+    let hosts = if metadata_only {
+        Vec::new()
+    } else {
+        hosts(node, &targets)
+    };
+    if targets.is_empty() && hosts.is_empty() {
         // The wait starts here: a phone with no machine yet is reaching nobody.
         crate::note_phone_contact(&node.home, false, now);
         return Err(Failure::Usage(NO_MACHINE_YET.to_owned()));
@@ -98,7 +106,8 @@ pub fn sync_node_within(node: &Node, metadata_only: bool, now: u64, limits: Limi
     node.bound_writes()?;
 
     let before = versions(node);
-    let totals = run_round_within(node, &targets, scope, limits);
+    let mut totals = run_round_within(node, &targets, scope, limits);
+    meet_hosts(node, &hosts, limits, &mut totals);
     crate::note_phone_contact(&node.home, totals.reached > 0, now);
     if let Some(rate) = totals.rate {
         crate::left_to_send::note_rate(&node.home, rate, now);

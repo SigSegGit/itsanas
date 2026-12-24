@@ -174,7 +174,10 @@
     <!-- Photos (PhotosScreen, PhotoView) and the search of the Files screen. -->
     <string name="photos_title">Photos</string>
     <string name="files_title">Files</string>
-    <string name="photos_count">%1$d photos and videos</string>
+    <plurals name="photos_count">
+        <item quantity="one">%1$d photo or video</item>
+        <item quantity="other">%1$d photos and videos</item>
+    </plurals>
     <string name="photos_empty">No photo or video in this account yet. In Files, the folder button chooses a folder of this phone to send, such as the camera\'s.</string>
     <string name="photos_unread">Part of the account\'s history has not reached this phone yet: some photos may be missing here.</string>
     <string name="photo_details">Details</string>
@@ -197,12 +200,18 @@
     <string name="offload_age_month">Older than a month</string>
     <string name="offload_age_any">All of them</string>
     <string name="offload_none">Nothing to free: no photo of that age is on this phone and already on two other machines.</string>
-    <string name="offload_found">%1$d photos and videos, %2$s to free</string>
+    <plurals name="offload_found">
+        <item quantity="one">%1$d photo or video, %2$s to free</item>
+        <item quantity="other">%1$d photos and videos, %2$s to free</item>
+    </plurals>
     <string name="offload_waiting">%1$d more could go once two other machines hold them.</string>
     <string name="offload_locked">ITSaNAS may read this folder, not delete from it: %1$s. Choose it again to allow it.</string>
     <string name="offload_choose">Choose the folder</string>
     <string name="offload_start">Free %1$s</string>
-    <string name="offload_ask">Take %1$d photos and videos off this phone?</string>
+    <plurals name="offload_ask">
+        <item quantity="one">Take %1$d photo or video off this phone?</item>
+        <item quantity="other">Take %1$d photos and videos off this phone?</item>
+    </plurals>
     <string name="offload_ask_body">They stay in your account, on your other machines. Opening one then needs a connection and one of those machines turned on.</string>
     <string name="offload_confirm">Free</string>
     <string name="offload_stop">Stop</string>

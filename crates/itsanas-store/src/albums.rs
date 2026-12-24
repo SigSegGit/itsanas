@@ -299,6 +299,11 @@ mod tests {
             let name = tidy(typed).expect(typed);
             let path = format!("{PREFIX}0123456789abcdef/={}=", holdable(&name));
             crate::path::validate(&path).expect(typed);
+            let part = &path[PREFIX.len() + 17..];
+            assert!(
+                !part.contains(['/', '\\', ':', '*', '?', '"', '<', '>', '|']),
+                "{part}"
+            );
             let read = among(&[path]);
             assert_eq!(read[0].name, name);
             assert!(typed.starts_with(&name), "{typed} became {name}");
