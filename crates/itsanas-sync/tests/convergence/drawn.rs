@@ -163,9 +163,9 @@ fn red_team_a_copy_found_alike_since_still_follows_its_edit_and_its_delete() {
         copied.publish().unwrap();
         copied.sync().unwrap();
         wins.sync().unwrap();
-        let copies = |files: Vec<String>| files.into_iter().find(|path| path != "a.txt");
-        let copy = copies(copied.list().unwrap()).unwrap();
-        assert_eq!(copies(wins.list().unwrap()).as_ref(), Some(&copy));
+        let beside = |files: Vec<String>| files.into_iter().find(|path| path != "a.txt");
+        let copy = beside(copied.list().unwrap()).unwrap();
+        assert_eq!(beside(wins.list().unwrap()).as_ref(), Some(&copy));
 
         if !met {
             alike.write("a.txt", b"same").unwrap();
@@ -179,7 +179,7 @@ fn red_team_a_copy_found_alike_since_still_follows_its_edit_and_its_delete() {
         }
         copied.publish().unwrap();
         swarm.settle_and_check().unwrap();
-        let held = copies(wins.list().unwrap());
+        let held = beside(wins.list().unwrap());
         assert_eq!(held.is_some(), edited, "{held:?}");
         if edited {
             assert_eq!(wins.read(&copy).unwrap().unwrap(), b"edited");
