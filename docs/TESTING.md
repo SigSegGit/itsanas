@@ -492,7 +492,7 @@ The proxy the tests of a poor network put between two real nodes.
 
 ---
 
-# `itsanas-store` — unit tests (261, plus the 42 vault tests below)
+# `itsanas-store` — unit tests (263, plus the 42 vault tests below)
 
 | Test | What it proves |
 | --- | --- |
