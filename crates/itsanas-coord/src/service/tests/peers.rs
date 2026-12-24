@@ -147,6 +147,15 @@ fn red_team_hosts_lists_only_another_accounts_live_offering_machines() {
     let banned_owner = user(35);
     let banned = device(35);
     enrol(&directory, &banned_owner, &banned);
+    // Nobody of another account reaches these two: a relay joins machines of
+    // one account, and a home address is dialled at home.
+    let parked_owner = user(36);
+    let parked = device(36);
+    enrol(&directory, &parked_owner, &parked);
+    let home_owner = user(37);
+    let home = device(37);
+    enrol(&directory, &home_owner, &home);
+    let relayed = format!("relay:{}@203.0.113.3:9797", host.device_id().to_hex());
 
     for (owner, machine, address) in [
         (&me, &my_phone, "203.0.113.1:9797"),
@@ -155,6 +164,8 @@ fn red_team_hosts_lists_only_another_accounts_live_offering_machines() {
         (&gone_owner, &gone, "203.0.113.4:9797"),
         (&idle_owner, &idle, "203.0.113.5:9797"),
         (&banned_owner, &banned, "203.0.113.6:9797"),
+        (&parked_owner, &parked, relayed.as_str()),
+        (&home_owner, &home, "192.168.1.20:9797"),
     ] {
         announce_address(&directory, owner, machine, address);
     }

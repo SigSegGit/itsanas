@@ -86,6 +86,11 @@ impl CoordService<'_> {
         };
         let mut out = Vec::new();
         for presence in self.directory.presences_after(caller, HOSTS_SCANNED)? {
+            // Named all the same, five of the seven hosts of the live network
+            // were ones no stranger can dial, in the place of others.
+            if itsanas_tls::reach::is_private_address(&presence.presence.address) {
+                continue;
+            }
             let Some(claim) = self
                 .offers_space(presence.presence.device, now)?
                 .filter(|claim| claim.claim.owner != mine.claim.owner)
