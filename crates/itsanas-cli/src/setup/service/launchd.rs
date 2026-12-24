@@ -177,9 +177,20 @@ mod tests {
         // Long enough for the shell to have set its trap.
         pause(Duration::from_secs(1));
         let again = start((&domain, &label, &plist), &mut launchctl, &mut pause);
-        let there = launchctl(&["print", &format!("{domain}/{label}")]);
+        // Loaded is not running yet: launchd starts the program a moment later.
+        let mut there = launchctl(&["print", &format!("{domain}/{label}")]);
+        for _look in 0..30 {
+            if matches!(&there, Ok(said) if said.contains("state = running")) {
+                break;
+            }
+            pause(Duration::from_secs(1));
+            there = launchctl(&["print", &format!("{domain}/{label}")]);
+        }
         let _ = launchctl(&["bootout", &format!("{domain}/{label}")]);
         assert_eq!((first, again), (Ok(()), Ok(())));
-        assert!(there.is_ok_and(|said| said.contains("state = running")));
+        assert!(
+            matches!(&there, Ok(said) if said.contains("state = running")),
+            "{there:?}"
+        );
     }
 }

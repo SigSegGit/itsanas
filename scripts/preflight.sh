@@ -8,8 +8,8 @@
 # before every push: this is the fast part of it, and it collects every failure
 # rather than stopping at the first, so one push fixes them all.
 #
-# Not here, because they are slow and rarely the cause: check-wired.py and the
-# shell gates other than the catalogue. Tests stay with CI.
+# Not here, because they are slow and rarely the cause: the shell gates other
+# than the catalogue. Tests stay with CI.
 #
 # Usage: bash scripts/preflight.sh [base]   (default origin/main)
 # Run it by hand before a push, or from a local .git/hooks/pre-push.
@@ -47,9 +47,6 @@ fi
 
 run 'check-catalogue.sh' bash scripts/check-catalogue.sh
 for gate in scripts/check-*.py; do
-    case "$gate" in
-        scripts/check-wired.py) continue ;;
-    esac
     run "$(basename "$gate")" "$python" "$gate"
 done
 
