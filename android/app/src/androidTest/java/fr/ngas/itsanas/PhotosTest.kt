@@ -195,12 +195,15 @@ class PhotosTest {
     fun the_application_opens_on_the_photos_until_told_otherwise() {
         Flows.createAccount(compose, Flows.freshName())
         put("IMG_20260504_101500.jpg", jpeg(3))
-        HomeView.now = null
+        // Where the screen draws: written from the test's thread, the frame came
+        // on it too, and the screen's back button refused it (2026-12-24, once).
+        val forget = { E2e.instrumentation.runOnMainSync { HomeView.now = null } }
+        forget()
         E2e.reopen()
         Flows.waitTag(compose, "photos-grid", "an account with photos opens on a list of names", 60)
         Flows.click(compose, "view-files")
         Flows.waitTag(compose, "files-add", "Files did not open")
-        HomeView.now = null
+        forget()
         E2e.reopen()
         Flows.waitTag(compose, "files-add", "the view the person chose was forgotten", 60)
     }
