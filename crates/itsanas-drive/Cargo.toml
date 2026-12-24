@@ -9,6 +9,7 @@ authors.workspace = true
 description = "The account as a folder: everything listed, downloaded when opened"
 
 [dependencies]
+blake3 = "1.8.7"
 itsanas-folder = { version = "0.1.0", path = "../itsanas-folder" }
 itsanas-store = { version = "0.1.0", path = "../itsanas-store" }
 
@@ -24,6 +25,9 @@ itsanas-node = { version = "0.1.0", path = "../itsanas-node" }
 itsanas-net = { version = "0.1.0", path = "../itsanas-net" }
 projfs-sys = "0.1.2"
 getrandom = "0.4.3"
+
+[dev-dependencies]
+tempfile = "3.23.0"
 
 
 # The workspace forbids unsafe. One module in this crate binds five Win32

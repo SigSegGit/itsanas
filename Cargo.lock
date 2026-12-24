@@ -841,12 +841,14 @@ dependencies = [
 name = "itsanas-drive"
 version = "0.1.33"
 dependencies = [
+ "blake3",
  "getrandom 0.4.4",
  "itsanas-folder",
  "itsanas-net",
  "itsanas-node",
  "itsanas-store",
  "projfs-sys",
+ "tempfile",
 ]
 
 [[package]]

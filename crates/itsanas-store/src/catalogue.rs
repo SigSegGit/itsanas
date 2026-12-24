@@ -651,6 +651,33 @@ pub fn rename_over(store: &Store, vault: &Vault, moves: &[(String, String)]) -> 
     move_all(store, vault, moves)
 }
 
+/// Name `copy` too the file at `path`, whatever is written there next; false
+/// when there is none, or `copy` is taken. As [`rename_known`], a file this
+/// machine does not hold is one elsewhere under its new name.
+///
+/// # Errors
+///
+/// As [`rename_known`].
+pub fn keep_beside(store: &Store, vault: &Vault, path: &str, copy: &str) -> Result<bool> {
+    movable(copy)?;
+    let latest = &walk_vault(store, vault)?.latest;
+    let taken = latest.get(copy);
+    if store.stat(copy)?.is_some() || taken.is_some_and(|taken| taken.file.is_some()) {
+        return Ok(false);
+    }
+    let seen = taken.map(|taken| &taken.version);
+    if let Some(entry) = store.stat(path)? {
+        store.place(copy, &entry, true, seen)?;
+    } else if let Some(latest) = latest.get(path)
+        && let Some(entry) = still_a_file(store, path, latest)?
+    {
+        store.place(copy, entry, false, seen)?;
+    } else {
+        return Ok(false);
+    }
+    Ok(true)
+}
+
 fn movable(path: &str) -> Result<()> {
     crate::path::validate(path)?;
     if crate::deletion::is_reserved(path) {

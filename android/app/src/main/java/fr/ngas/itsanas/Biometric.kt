@@ -102,26 +102,38 @@ object Biometric {
 
     /**
      * Ask for a fingerprint or face and hand back the passphrase; [fallback]
-     * when the person cancels, the check fails, or the key was invalidated by
-     * a new enrolment (then it is turned off, and offered again later).
+     * when the person cancels, the check fails, or nothing opens what is kept
+     * ([opening]).
      */
     fun unlock(activity: FragmentActivity, passphrase: (String) -> Unit, fallback: () -> Unit) {
-        val stored = prefs(activity)
-        val sealed = stored.getString(CIPHERTEXT, null)
-        val iv = stored.getString(IV, null)
-        if (sealed == null || iv == null) return fallback()
-        val cipher = try {
-            Cipher.getInstance(TRANSFORMATION).apply {
-                init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, Base64.decode(iv, Base64.NO_WRAP)))
-            }
-        } catch (e: KeyPermanentlyInvalidatedException) {
-            disable(activity)
-            stored.edit().remove(ASKED).apply()
-            return fallback()
-        }
+        val cipher = opening(activity) ?: return fallback()
+        val sealed = prefs(activity).getString(CIPHERTEXT, null) ?: return fallback()
         prompt(activity, cipher, activity.getString(R.string.biometric_prompt_unlock), { unlocked ->
             passphrase(String(unlocked.doFinal(Base64.decode(sealed, Base64.NO_WRAP)), Charsets.UTF_8))
         }, fallback)
+    }
+
+    /**
+     * The cipher that opens the passphrase kept, once the person is checked. Null
+     * when the key is gone or refuses, for a new enrolment or for any other
+     * reason (a restored phone, a keystore that was cleared): it is turned off
+     * then, and offered again. Anything but the first closed the app at each
+     * opening, with no way to the passphrase screen.
+     */
+    internal fun opening(context: Context): Cipher? {
+        val stored = prefs(context)
+        val iv = stored.getString(IV, null)
+        if (iv == null || !stored.contains(CIPHERTEXT)) return null
+        return try {
+            val key = keyStore().getKey(KEY, null) as SecretKey
+            Cipher.getInstance(TRANSFORMATION).apply {
+                init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, Base64.decode(iv, Base64.NO_WRAP)))
+            }
+        } catch (e: Exception) {
+            disable(context)
+            stored.edit().remove(ASKED).apply()
+            null
+        }
     }
 
     private fun prompt(
