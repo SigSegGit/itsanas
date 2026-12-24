@@ -54,6 +54,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -104,6 +105,8 @@ internal fun PhotoView(
     val fetched = remember { mutableStateMapOf<String, Photo>() }
     val opened = remember { photos.getOrNull(first)?.path }
     var bars by remember { mutableStateOf(true) }
+    // How many were put back in the phone's folders: where each is has changed.
+    var placed by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }
     var details by remember { mutableStateOf<Photo?>(null) }
     var doomed by remember { mutableStateOf<Photo?>(null) }
@@ -168,12 +171,16 @@ internal fun PhotoView(
                         }
                     }
                 }
-                val home = remember(current.path, current.where) { Offload.home(context, current) }
-                if (home != null) {
+                val back by produceState<String?>(null, current.path, current.where, placed) {
+                    value = null
+                    value = withContext(Dispatchers.IO) { Offload.home(context, current) }
+                }
+                back?.let { home ->
                     Act(Icons.Default.SaveAlt, R.string.photo_back, "photo-put-back", !busy) {
                         act("could not write it") {
                             try {
                                 PhoneFolder.alone { PhoneFolder.restore(context, current.path, home) }
+                                placed++
                                 onChanged()
                             } catch (refused: SecurityException) {
                                 val folder = home.substringBefore('/')

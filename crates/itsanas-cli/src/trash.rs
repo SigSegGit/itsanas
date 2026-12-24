@@ -78,7 +78,25 @@ pub fn note_listing(home: &Path, listed: &[FolderFile]) -> std::io::Result<()> {
         text.push('\n');
     }
     // Whole or not at all: a torn listing would show the wrong files as gone.
-    crate::home_files::replace(home, LISTED, &text)
+    crate::home_files::replace(home, LISTED, &text)?;
+    back_again(home, listed)
+}
+
+/// A file kept away from the phone that is in its folder again is one like any
+/// other: were it to go once more, that is news.
+fn back_again(home: &Path, listed: &[FolderFile]) -> std::io::Result<()> {
+    let Ok(kept) = std::fs::read_to_string(home.join(KEPT)) else {
+        return Ok(());
+    };
+    let here: BTreeSet<String> = listed.iter().map(FolderFile::in_account).collect();
+    let away: String = kept
+        .split_inclusive('\n')
+        .filter(|line| !here.contains(line.trim_end_matches('\n')))
+        .collect();
+    if away.len() == kept.len() {
+        return Ok(());
+    }
+    crate::home_files::replace(home, KEPT, &away)
 }
 
 /// What the folders held at the last walk, as [`note_listing`] was told.

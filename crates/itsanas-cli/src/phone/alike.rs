@@ -93,15 +93,21 @@ fn groups<'a, 'f>(mut seen: Vec<Seen<'a, 'f>>) -> Vec<Vec<Seen<'a, 'f>>> {
             .then_with(|| a.shot.file.path.cmp(&b.shot.file.path))
     });
     let mut groups = Vec::new();
-    let mut left = seen;
-    while !left.is_empty() {
-        let mut rest = left.split_off(1);
-        let (alike, others) = rest.drain(..).partition(|photo| left[0].like(photo));
-        let group: Vec<_> = left.into_iter().chain::<Vec<_>>(alike).collect();
+    // Each is taken out where it stands: tens of thousands are compared.
+    let mut left: Vec<Option<Seen<'a, 'f>>> = seen.into_iter().map(Some).collect();
+    for at in 0..left.len() {
+        let Some(largest) = left[at].take() else {
+            continue;
+        };
+        let mut group = vec![largest];
+        for other in &mut left[at + 1..] {
+            if other.as_ref().is_some_and(|photo| group[0].like(photo)) {
+                group.extend(other.take());
+            }
+        }
         if group.len() > 1 {
             groups.push(group);
         }
-        left = others;
     }
     let won = |group: &Vec<Seen<'_, '_>>| -> u64 {
         group.iter().skip(1).map(|photo| photo.shot.file.size).sum()

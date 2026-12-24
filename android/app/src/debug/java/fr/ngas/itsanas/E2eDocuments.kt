@@ -26,7 +26,11 @@ class E2eDocuments : DocumentsProvider() {
         MatrixCursor(projection ?: arrayOf(Root.COLUMN_ROOT_ID))
 
     override fun queryDocument(documentId: String, projection: Array<out String>?): Cursor =
-        cursor(projection).also { row(it, documentId, File(base, documentId)) }
+        cursor(projection).also {
+            val file = File(base, documentId)
+            if (!file.exists()) throw FileNotFoundException(documentId)
+            row(it, documentId, file)
+        }
 
     override fun queryChildDocuments(
         parentDocumentId: String,
@@ -53,7 +57,21 @@ class E2eDocuments : DocumentsProvider() {
         val file = File(base, documentId)
         // `.unread-a.jpg` beside `a.jpg`: one its provider lists and cannot open.
         if (File(file.parentFile, ".unread-${file.name}").exists()) throw FileNotFoundException(documentId)
-        return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+        // `.full` in a folder: nothing more can be written there.
+        val full = File(file.parentFile, ".full").exists()
+        val access = if (full) ParcelFileDescriptor.MODE_READ_ONLY else ParcelFileDescriptor.parseMode(mode)
+        return ParcelFileDescriptor.open(file, access)
+    }
+
+    override fun createDocument(parentDocumentId: String, mimeType: String, displayName: String): String {
+        File(base, "$parentDocumentId/$displayName").createNewFile()
+        return "$parentDocumentId/$displayName"
+    }
+
+    override fun renameDocument(documentId: String, displayName: String): String {
+        val named = "${documentId.substringBeforeLast('/')}/$displayName"
+        if (!File(base, documentId).renameTo(File(base, named))) throw FileNotFoundException(documentId)
+        return named
     }
 
     override fun deleteDocument(documentId: String) {

@@ -26,7 +26,8 @@
     "a_month_that_ended_stays",
     "the_ledger_is_asked_and",
     "both_sides_count_the_same_month",
-    "red_team_a_host_that_forgets"
+    "red_team_a_host_that_forgets",
+    "red_team_last_months_figure"
   ],
   "defences": {
     "rooms: room given is no credit on a promise": {
@@ -143,6 +144,16 @@
       "file": "crates/itsanas-node/src/rooms/meter.rs",
       "live": "said: said.max(had.and_then(|had| had.said)),",
       "dead": "said,"
+    },
+    "a figure of the last month caps nothing": {
+      "file": "crates/itsanas-node/src/rooms/meter.rs",
+      "live": "(now % PERIOD >= MOST)",
+      "dead": "(now >= MOST)"
+    },
+    "a machine of an account left lets no photo go": {
+      "file": "crates/itsanas-cli/src/phone/offload.rs",
+      "live": "crate::files::checked_hosts(node)",
+      "dead": "crate::files::host_targets(node)"
     }
   }
 }

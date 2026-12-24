@@ -67,6 +67,39 @@ class OffloadTest {
     }
 
     @Test
+    fun a_photo_put_back_is_whole_under_its_name_or_not_there() {
+        folder.deleteRecursively()
+        folder.mkdirs()
+        val tree = DocumentsContract.buildTreeDocumentUri("${context.packageName}.e2edocs", "Camera")
+        val top = DocumentsContract.buildDocumentUriUsingTree(tree, "Camera")
+        val source = File(context.cacheDir, "e2e-back").apply { writeBytes(ByteArray(300_000) { it.toByte() }) }
+        val place = { runCatching { PhoneFolder.place(context, tree, top, "a.jpg", source) } }
+
+        File(folder, ".full").createNewFile()
+        assertTrue("a phone that is full took a photo", place().isFailure)
+        assertEquals("a cut photo is left for the next walk", listOf(".full"), folder.list()!!.toList())
+        File(folder, ".full").delete()
+        // The application was killed while it wrote.
+        File(folder, ".a.jpg.part").writeText("cut")
+        place().getOrThrow()
+        assertEquals("what a killed run left is still there", listOf("a.jpg"), folder.list()!!.toList())
+        assertTrue("the photo put back is not the one sent", File(folder, "a.jpg").readBytes().contentEquals(source.readBytes()))
+    }
+
+    @Test
+    fun two_photos_of_one_name_are_shared_as_two() {
+        Flows.createAccount(compose, Flows.freshName())
+        val files = listOf("Camera", "Camera (2)").map { from ->
+            val file = File(context.cacheDir, "e2e-one").apply { writeText(from) }
+            Native.put("Phone/$from/IMG_0001.jpg", file.absolutePath)
+            Known("Phone/$from/IMG_0001.jpg", file.length(), 0, true, null)
+        }
+        val shared = runBlocking { files.map { Account.openable(context, it) } }
+        assertEquals("one photo is sent twice, and the other never", listOf("Camera", "Camera (2)"), shared.map { it.readText() })
+        assertEquals(listOf("IMG_0001.jpg", "IMG_0001.jpg"), shared.map { it.name })
+    }
+
+    @Test
     fun a_photo_changed_since_it_was_read_is_not_deleted_and_the_previews_go_with_the_account() {
         val photo = onePhoto()
         val asked = listed().copy(onPhone = "Camera/${photo.name}")

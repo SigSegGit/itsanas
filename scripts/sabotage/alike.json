@@ -13,8 +13,8 @@
   "defences": {
     "like the one kept, not like its neighbour": {
       "file": "crates/itsanas-cli/src/phone/alike.rs",
-      "live": "partition(|photo| left[0].like(photo))",
-      "dead": "partition(|photo| left[0].like(photo) || (photo.look ^ left[0].look).count_ones() <= 28)"
+      "live": "is_some_and(|photo| group[0].like(photo))",
+      "dead": "is_some_and(|photo| group[0].like(photo) || (photo.look ^ group[0].look).count_ones() <= 28)"
     },
     "a second shot is of the same moment": {
       "file": "crates/itsanas-cli/src/phone/alike.rs",

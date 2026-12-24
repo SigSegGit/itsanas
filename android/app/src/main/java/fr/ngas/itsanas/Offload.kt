@@ -73,10 +73,17 @@ object Offload {
         return PhoneFolder.folders(context).filter { it.name in named && !PhoneFolder.writable(context, it.tree) }.map { it.name }
     }
 
-    /** Where [photo] goes back in the folder of this phone it came from; null when it came from none. */
-    fun home(context: Context, photo: Photo): String? = photo.path.removePrefix("Phone/")
-        .takeIf { photo.where == Photo.Where.ELSEWHERE && it != photo.path }
-        ?.takeIf { path -> PhoneFolder.folders(context).any { it.name == path.substringBefore('/') } }
+    /**
+     * Where [photo] goes back in the folder of this phone it came from; null when it came from
+     * none, or is there. The account's own copy says nothing of that: one looked at is fetched.
+     */
+    fun home(context: Context, photo: Photo): String? {
+        val path = photo.path.removePrefix("Phone/")
+        if (path == photo.path || photo.where == Photo.Where.LIBRARY) return null
+        if (PhoneFolder.folders(context).none { it.name == path.substringBefore('/') }) return null
+        val there = runCatching { PhoneFolder.original(context, path)?.let { PhoneFolder.stamp(context, it) } }.getOrNull()
+        return path.takeIf { there == null }
+    }
 
     /** Outlives the screen that asked; [freeing] says how far it is and how it ended. */
     fun start(context: Context, photos: List<Photo>) {
@@ -118,6 +125,8 @@ object Offload {
             runCatching { Thumbs.of(context, photo) }
             readWhole(context, photo)?.let { read[photo.path] = photo to it }
         }
+        // What was read is dropped: the next run reads it again.
+        if (stopped) return null
         val answer = JSONObject(Native.offloadProve())
         val proved = answer.getJSONArray("proved")
         val machines = if (answer.isNull("machines")) null else answer.getInt("machines")
@@ -125,6 +134,7 @@ object Offload {
         var bytes = 0L
         try {
             for (index in 0 until proved.length()) {
+                if (stopped) break
                 val (photo, stamp) = read[proved.getString(index)] ?: continue
                 if (remove(context, photo, stamp)) {
                     gone.put(photo.path)
@@ -139,7 +149,8 @@ object Offload {
                 done = it.done + batch.size,
                 freed = it.freed + gone.length(),
                 bytes = it.bytes + bytes,
-                kept = it.kept + batch.size - gone.length(),
+                // Stopped, nothing kept the others here but the person.
+                kept = it.kept + if (stopped) 0 else batch.size - gone.length(),
                 unreached = it.unreached || (machines != null && machines < 2),
             )
         }

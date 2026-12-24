@@ -628,6 +628,10 @@ mod tests {
                     .any(|(_, at)| *at == Some(device)),
                 "a file only the giver keeps can no longer be fetched"
             );
+            assert!(
+                crate::phone::provers(&bob).all(|(_, at)| at != Some(device)),
+                "a photo would leave the phone on the word of a machine nobody checks any more"
+            );
         });
     }
 

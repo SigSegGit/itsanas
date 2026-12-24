@@ -126,7 +126,10 @@ pub fn taken(
     proved: impl FnOnce() -> (u64, u16),
 ) {
     let who = (account, Some(device));
-    let _ = add(home, who, price, Some(said), now, |before, since| {
+    // It counts at its rounds: what it says as a period begins is the last
+    // one's whole figure.
+    let said = (now % PERIOD >= MOST).then_some(said);
+    let _ = add(home, who, price, said, now, |before, since| {
         let (held, answered) = proved();
         // Of two proofs the smaller: what came since the last one was not
         // there all along.
@@ -293,6 +296,20 @@ mod tests {
         assert!(hour(11, 0) >= owed, "the month became free");
     }
 
+    /// Sabotage: believe what is said in the first minutes of a period.
+    #[test]
+    fn red_team_last_months_figure_is_not_what_the_new_month_may_cost() {
+        let dir = tempfile::tempdir().unwrap();
+        let price = 2_000_000;
+        let hour = (TERA >> 20) * STEP;
+        for (now, said) in [(START + 5, 720 * hour), (START + 10 * STEP, hour)] {
+            let who = (alice(), nas());
+            taken(dir.path(), who, (price, said), now, || (TERA, 1000));
+        }
+        let owed = at(dir.path(), START).1;
+        assert!(owed > 0 && owed <= whole(TERA, price) / 720 + 1, "{owed}");
+    }
+
     /// Sabotage: price the whole period at the last price said.
     #[test]
     fn red_team_a_price_raised_later_is_not_paid_for_the_hours_before() {
@@ -333,7 +350,7 @@ mod tests {
         let mut asked = 0;
         for second in [0, 10, 20, STEP, STEP + 10] {
             let who = (alice(), nas());
-            taken(dir.path(), who, (1000, second), START + second, || {
+            taken(dir.path(), who, (1000, second), START + MOST + second, || {
                 asked += 1;
                 (TERA, 1000)
             });

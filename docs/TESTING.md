@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-18 — 2388 test functions across 50 binaries, 28 of them
-`#[ignore]`d, plus 2 doctests. 1109 are red-team tests.**
+**Last updated: 2026-12-18 — 2389 test functions across 50 binaries, 28 of them
+`#[ignore]`d, plus 2 doctests. 1110 are red-team tests.**
 
-**2272 of the 2388 tests have an entry of their own on this page** — an *entry*,
+**2273 of the 2389 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -186,7 +186,7 @@ guarantee and is not one.
 | `itsanas-android` unit | 33 |
 | `itsanas-ios` unit | 26 |
 | `itsanas-drive` unit | 23 |
-| `itsanas-node` unit | 296 |
+| `itsanas-node` unit | 297 |
 | `itsanas-node` away-from-home (`tests/away_from_home.rs`) | 5 |
 | `itsanas-node` says-what-is-wrong (`tests/says_what_is_wrong.rs`) | 4 |
 | `itsanas-node` five devices (`tests/five_devices.rs`) | 4 |
@@ -224,7 +224,7 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `tls` | handshakes, session limits | 7 |
 | `identity` | keys, accounts, devices, claims, invitations, where the account's machines are | 109 |
 | `coordinator` | directory, presences, accounting, the coordinator as an adversary | 112 |
-| `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 106 |
+| `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 107 |
 | `placement-audit` | where copies go, audits, reliability, release | 64 |
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
 | `peers-sync` | two nodes over sockets, logs and convergence | 152 |
@@ -2368,7 +2368,7 @@ MVP.md test L: the snapshot's first line carries `copies HAVE of WANT [since T]`
 | **`red_team_one_machine_at_two_addresses_proves_a_photo_once`** | A machine reached twice counts as one. Sabotaged (`scripts/sabotage/offload.json`): red. |
 | **`red_team_a_photo_edited_since_a_run_that_was_cut_stays_on_the_phone`** | A photo read by a run that was cut, then edited, is proved by nobody at the next run, and no machine is said to have been silent. Sabotaged (`scripts/sabotage/offload.json`: both readings kept; nobody asked said as nobody answering): red. |
 | **`red_team_an_original_edited_or_deleted_from_the_account_stays_on_the_phone`** | An original that is not the account's file as it is now, that the account has in its trash or never had is not proved, whatever its bytes. Sabotaged (`scripts/sabotage/offload.json`): red. |
-| **`red_team_a_photo_freed_is_neither_on_this_phone_nor_among_what_left_it`** | A photo freed is not listed as lost from the phone nor as still there, and its small picture outlives the others. Sabotaged (`scripts/sabotage/offload.json`): red. |
+| **`red_team_a_photo_freed_is_neither_on_this_phone_nor_among_what_left_it`** | A photo freed is not listed as lost from the phone nor as still there, and its small picture outlives the others; put back and gone again, it is listed as lost. Sabotaged (`scripts/sabotage/offload.json`): red. |
 | `the_photos_offered_are_old_enough_and_already_let_go_of_by_the_store` | What is offered is old enough, no messaging application's, and already held elsewhere; the others are counted as waiting. Sabotaged (`scripts/sabotage/offload.json`): red. |
 
 ## `phone` — a sibling learnt through a third, a withdrawal learnt the same way, a chain served short, a delete for good reaching the computer, even one that pledges nothing (6)
@@ -2439,7 +2439,7 @@ Plan: `scripts/sabotage/sort-and-send-once.json`.
 |---|---|
 | `both_sides_count_the_same_month_and_can_read_it_afterwards` | Room at a price, three hours: the account owes no more than the host counted and nearly two hours of it (the first is not owed), and once the month has ended both read it with the other's name. |
 | **`red_team_a_phone_alone_keeps_its_files_in_the_room_it_is_given`** | A phone that is its account's only machine and offers nothing: the host refuses it until its account gives room, then holds the photo, the room counts in what the account may keep, and a new phone made from the words gets the photo back from there. Sabotaged (givers left out of a phone's round; the room never asked): red. |
-| **`red_team_leaving_a_giver_does_not_strand_the_files_it_alone_keeps`** | A giver left is not dialled by a round any more, and is still among the machines asked for a file no machine of the account has. Sabotaged (forgotten when left): red. |
+| **`red_team_leaving_a_giver_does_not_strand_the_files_it_alone_keeps`** | A giver left is not dialled by a round any more, and is still among the machines asked for a file no machine of the account has; it is not among those whose proof lets a photo leave the phone. Sabotaged (forgotten when left): red. |
 | **`red_team_a_giver_just_added_is_looked_for_at_once`** | Added on a machine whose daemon has its hourly list already, the giver is dialled in the next round. Sabotaged (the list kept): red. |
 | **`red_team_a_giver_cannot_send_a_machine_to_a_private_network`** | Of the addresses another account publishes, straight or behind a relay, only public ones and those of a network this machine is on are dialled, never its own. Sabotaged (every address): red. |
 | **`red_team_room_given_no_more_takes_nothing_new_and_deletes_nothing`** | Once ended, the next file is refused, what was held stays, and nothing more is counted for the account. |
@@ -2988,7 +2988,7 @@ swapping the same two files back and forth.
 | `smallest_first_keeps_the_most_files_and_oldest_first_keeps_the_archive` | Same account, same budget, three orders, three different answers — which is the point. A device that ignored the setting would give the same answer to all three. |
 | `an_empty_choice_asks_for_nothing` | No work invented from an empty listing. |
 
-# `itsanas-node` — a node on disk (321)
+# `itsanas-node` — a node on disk (322)
 
 `src/`. Keystore, configuration, and the one sync round that honours what a
 device was told to keep. It lived inside the command-line binary until the
@@ -3354,7 +3354,7 @@ contradicted; and what goes beyond what proof earns comes out of one share,
 | **`red_team_room_that_ended_or_whose_machine_went_silent_earns_nothing`** | Room counts for half (two copies elsewhere), stops at its end, after thirty days without hearing the machine, and when the account takes no more from that giver. Sabotaged (`rooms.json`, each): red. |
 | **`red_team_a_machine_that_offers_little_does_not_promise_much`** | A machine that offers no space says it gives none, and one that offers a gigabyte says a gigabyte, whatever its account typed. Sabotaged (the figure typed): red. |
 
-## `meter` — what room at a price would cost, in test credits (`rooms/`) (6)
+## `meter` — what room at a price would cost, in test credits (`rooms/`) (7)
 
 | Test | What it proves |
 |---|---|
@@ -3362,6 +3362,7 @@ contradicted; and what goes beyond what proof earns comes out of one share,
 | **`red_team_a_host_is_owed_no_more_than_it_proves_and_answers_for`** | The account owes on its own count: what its ledger proves the machine held at both ends of each hour, for the part of the time it answered, and never more than the host asks for. Sabotaged (the host believed; the hours ignored; what just came counted as there all along): red. |
 | **`red_team_a_price_raised_later_is_not_paid_for_the_hours_before`** | Each hour counts at the price of that hour. Sabotaged (the whole month at the last price): red. |
 | **`red_team_a_host_that_forgets_its_count_leaves_the_month_as_it_was`** | A host that takes its room back or loses its count, and then says 0 for the month, does not turn into a free month what it kept until then. Sabotaged (`scripts/sabotage/rooms.json`: the last figure alone): red. |
+| **`red_team_last_months_figure_is_not_what_the_new_month_may_cost`** | As a month begins a host still says the last one's whole figure: it does not become what the new month may cost at most. Sabotaged (`scripts/sabotage/rooms.json`: believed from the first minute): red. |
 | `a_month_that_ended_stays_as_a_statement_for_a_year` | The counts of the last twelve periods are kept, older ones go, and a file of another release reads as nothing. |
 | `the_ledger_is_asked_and_the_count_written_once_an_hour` | Rounds within an hour neither read the ledger nor write the file. |
 

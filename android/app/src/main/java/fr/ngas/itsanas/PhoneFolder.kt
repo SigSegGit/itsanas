@@ -301,17 +301,44 @@ object PhoneFolder {
         val staged = File.createTempFile("restore", null, context.cacheDir)
         try {
             Native.get(accountPath, staged.absolutePath)
-            val target = make(context, parent, name)
-            context.contentResolver.openOutputStream(target).use { output ->
-                requireNotNull(output) { "$name could not be written" }
-                staged.inputStream().use { it.copyTo(output) }
-            }
+            val target = place(context, tree, parent, name, staged)
             // The same bytes under a new date: read in again, they would be a new version.
             stamp(context, target)?.takeIf { it.first == staged.length() }?.let { (size, modified) ->
                 Native.folderHas(Listed(target, size, modified).json(onPhone).toString())
             }
         } finally {
             staged.delete()
+        }
+    }
+
+    /**
+     * [source] in [parent] as [name], whole or not at all: under its own name, one cut by a
+     * phone that is full, or stopped there, would go to the account as the photo's next version.
+     * Until it is whole it has a name no walk takes ([make] keeps it as it is).
+     */
+    internal fun place(context: Context, tree: Uri, parent: Uri, name: String, source: File): Uri {
+        val resolver = context.contentResolver
+        val part = ".$name.part"
+        child(context, tree, parent, part)?.let { left -> runCatching { DocumentsContract.deleteDocument(resolver, left) } }
+        val written = write(context, make(context, parent, part), name, source)
+        val named = runCatching { DocumentsContract.renameDocument(resolver, written, name) }.getOrNull()
+        if (named != null) return named
+        // A provider that renames nothing.
+        runCatching { DocumentsContract.deleteDocument(resolver, written) }
+        return write(context, make(context, parent, name), name, source)
+    }
+
+    /** [source] into [target], which goes if it cannot all be written. */
+    private fun write(context: Context, target: Uri, name: String, source: File): Uri {
+        try {
+            context.contentResolver.openOutputStream(target).use { output ->
+                requireNotNull(output) { "$name could not be written" }
+                source.inputStream().use { it.copyTo(output) }
+            }
+            return target
+        } catch (error: Exception) {
+            runCatching { DocumentsContract.deleteDocument(context.contentResolver, target) }
+            throw error
         }
     }
 

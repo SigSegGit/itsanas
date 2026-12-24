@@ -290,14 +290,21 @@ internal fun PhotosScreen(
             }
         }
         val path = opened
-        if (path != null && shown != null) {
+        if (path != null && library != null && shown != null) {
+            // Those on the screen when it opened, as they are now: a photo that is no favourite
+            // any more stays under the finger that took its star away.
+            val seen = remember { shown.photos.map { it.path } }
             PhotoView(
-                photos = shown.photos,
-                first = remember { shown.photos.indexOfFirst { it.path == path }.coerceAtLeast(0) },
+                photos = remember(library) {
+                    val now = library.photos.associateBy { it.path }
+                    seen.mapNotNull { now[it] }
+                },
+                first = remember { seen.indexOf(path).coerceAtLeast(0) },
                 favourites = library?.favourites.orEmpty(),
                 onChanged = { load() },
                 onClose = { changed ->
                     opened = null
+                    if (shelf == null) within = null
                     if (changed) scope.launch { load() }
                 },
                 complain = complain,

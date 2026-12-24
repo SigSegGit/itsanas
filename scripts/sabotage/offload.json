@@ -70,6 +70,11 @@
       "file": "crates/itsanas-cli/src/phone/offload.rs",
       "live": "        return Ok((Vec::new(), None));",
       "dead": "        return Ok((Vec::new(), Some(0)));"
+    },
+    "what came back and went again is lost": {
+      "file": "crates/itsanas-cli/src/trash.rs",
+      "live": "    if away.len() == kept.len() {",
+      "dead": "    if away.len() <= kept.len() {"
     }
   }
 }

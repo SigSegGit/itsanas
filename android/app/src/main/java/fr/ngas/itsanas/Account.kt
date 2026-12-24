@@ -7,6 +7,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.security.MessageDigest
 
 /**
  * The account, as the screens see it.
@@ -96,7 +97,7 @@ object Account {
     fun clearOpened(context: Context, olderThanMillis: Long) {
         val cutoff = System.currentTimeMillis() - olderThanMillis
         File(context.cacheDir, "opened").listFiles()?.forEach {
-            if (it.lastModified() <= cutoff) it.delete()
+            if (it.lastModified() <= cutoff) it.deleteRecursively()
         }
     }
 
@@ -130,7 +131,11 @@ object Account {
      */
     suspend fun openable(context: Context, file: Known): File = withContext(Dispatchers.IO) {
         clearOpened(context, olderThanMillis = 24 * 60 * 60 * 1000L)
-        val out = File(context.cacheDir, "opened").also { it.mkdirs() }
+        // A folder for each path: two photos shared together may have one name.
+        val apart = MessageDigest.getInstance("SHA-256").digest(file.path.toByteArray()).take(8)
+        val out = File(context.cacheDir, "opened/" + apart.joinToString("") { "%02x".format(it) })
+        out.mkdirs()
+        out.setLastModified(System.currentTimeMillis())
         val destination = File(out, file.name)
         // The phone's own original first: nothing to fetch, and it opens with no machine up.
         file.onPhone?.let { PhoneFolder.original(context, it) }?.let { original ->

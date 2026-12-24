@@ -146,11 +146,18 @@ pub fn offload_prove(node: &Node) -> Answer {
         .filter(|(home, _)| *home == node.home)
         .map(|(_, originals)| originals)
         .unwrap_or_default();
-    let targets = crate::rounds::targets(node)
-        .into_iter()
-        .chain(std::iter::once_with(|| crate::files::host_targets(node)).flatten());
-    let (proved, machines) = prove(node, held, targets)?;
+    let (proved, machines) = prove(node, held, provers(node))?;
     Ok(serde_json::json!({ "proved": proved, "machines": machines }).to_string())
+}
+
+/// The machines whose word lets a photo go: those the rounds go on checking.
+/// One of an account left may hold it whole today, and nobody would learn
+/// that it no longer does.
+pub(crate) fn provers(node: &Node) -> impl Iterator<Item = (String, Option<DeviceId>)> + '_ {
+    let hosts = std::iter::once_with(|| crate::files::checked_hosts(node));
+    crate::rounds::targets(node)
+        .into_iter()
+        .chain(hosts.flatten())
 }
 
 /// The paths of `originals` that are the account's files as they are now and
@@ -427,8 +434,9 @@ mod tests {
         assert_eq!(account.proved(&asked).0, [kept]);
     }
 
-    /// What was freed is not what a person lost. Sabotage: leave it in the
-    /// listing; or do not note it as kept.
+    /// What was freed is not what a person lost, until it is back on the phone
+    /// and lost again. Sabotage: leave it in the listing; do not note it as
+    /// kept; or keep that note for ever.
     #[test]
     fn red_team_a_photo_freed_is_neither_on_this_phone_nor_among_what_left_it() {
         let account = Account::of(0);
@@ -453,6 +461,13 @@ mod tests {
         assert!(
             thumbs::get(node, &key).expect("get").is_some(),
             "the small picture of a freed photo went with the others"
+        );
+        account.listed(&["freed.jpg", "still.jpg"]);
+        account.listed(&["still.jpg"]);
+        assert_eq!(
+            crate::trash::left_the_folder(&node.home, &all),
+            ["Phone/Camera/freed.jpg", "Phone/Camera/lost.jpg"],
+            "a photo put back and then lost is not said to be gone"
         );
         drop(account.dir);
     }
