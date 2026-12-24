@@ -41,6 +41,11 @@
       "file": "crates/itsanas-cli/src/rounds.rs",
       "live": "            self.missed.host_missed(device, Instant::now());\n",
       "dead": "            let _ = device;\n"
+    },
+    "no host past the time given to sending": {
+      "file": "crates/itsanas-cli/src/rounds.rs",
+      "live": " || sending.is_some_and(|left| left < WORTH_DIALLING) {",
+      "dead": " {"
     }
   }
 }

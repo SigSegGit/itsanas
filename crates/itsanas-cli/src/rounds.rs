@@ -593,8 +593,13 @@ mod tests {
             assert_eq!(one, 1, "the computer took no copy");
             // The computer took all the time there was: nobody else is begun.
             let spent = Limits::all(Duration::from_secs(60)).after(Duration::from_secs(61));
-            assert_eq!(meet_hosts(&phone, &hosts, spent, &mut totals), 0);
-            assert!(totals.cut && copies() == 1, "{totals:?}");
+            let (meeting, sending) = (spent.meeting, spent.sending);
+            for (meeting, sending) in [(meeting, None), (None, sending)] {
+                totals.cut = false;
+                let spent = Limits { meeting, sending };
+                assert_eq!(meet_hosts(&phone, &hosts, spent, &mut totals), 0);
+                assert!(totals.cut && copies() == 1, "{spent:?}: {totals:?}");
+            }
             let kept = hosting(&first, &alice, |_| {
                 hosting(&second, &carol, |_| {
                     meet_hosts(&phone, &hosts, Limits::default(), &mut totals)
