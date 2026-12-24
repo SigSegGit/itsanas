@@ -48,6 +48,7 @@
 //! # }
 //! ```
 
+pub mod albums;
 pub mod blob;
 pub mod bursts;
 pub mod catalogue;

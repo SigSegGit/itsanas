@@ -147,6 +147,12 @@ object Native {
     external fun folderHas(file: String): String
 
     /**
+     * What the person does to an album, as JSON (`phone/albums.rs`); answers
+     * `{"id":"...","changed":2}`.
+     */
+    external fun album(asked: String): String
+
+    /**
      * The photos that look alike: `{"groups":[[row,...],...],"unseen":[row,...]}`, rows as
      * [photos] gives them, `unseen` those whose look [alikeLooked] has not said.
      */

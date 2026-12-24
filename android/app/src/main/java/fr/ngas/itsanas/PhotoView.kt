@@ -33,6 +33,8 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SaveAlt
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -90,6 +92,7 @@ private const val CLOSEST = 6f
 internal fun PhotoView(
     photos: List<Photo>,
     first: Int,
+    favourites: Set<String>,
     onChanged: suspend () -> Unit,
     onClose: (changed: Boolean) -> Unit,
     complain: (String) -> Unit,
@@ -167,7 +170,7 @@ internal fun PhotoView(
                 }
                 val home = remember(current.path, current.where) { Offload.home(context, current) }
                 if (home != null) {
-                    Act(Icons.Default.SaveAlt, R.string.photo_back, "photo-back", !busy) {
+                    Act(Icons.Default.SaveAlt, R.string.photo_back, "photo-put-back", !busy) {
                         act("could not write it") {
                             try {
                                 PhoneFolder.alone { PhoneFolder.restore(context, current.path, home) }
@@ -177,6 +180,19 @@ internal fun PhotoView(
                                 scope.launch { snackbar.showSnackbar(context.getString(R.string.offload_locked, folder)) }
                             }
                         }
+                    }
+                }
+                val starred = current.path in favourites
+                Act(
+                    if (starred) Icons.Default.Star else Icons.Default.StarBorder,
+                    if (starred) R.string.photo_unstar else R.string.photo_star,
+                    if (starred) "photo-unstar" else "photo-star",
+                    !busy,
+                ) {
+                    act("could not keep it") {
+                        val one = listOf(current.path)
+                        if (starred) Albums.remove(Albums.FAVOURITES, one) else Albums.add(Albums.FAVOURITES, one)
+                        onChanged()
                     }
                 }
                 Act(Icons.Default.Info, R.string.photo_details, "photo-details", true) { details = current }

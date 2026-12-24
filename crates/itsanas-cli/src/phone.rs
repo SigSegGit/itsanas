@@ -13,6 +13,7 @@ use itsanas_node::Node;
 use crate::shell::{Answer, Failure, Network, describe};
 
 mod account_files;
+mod albums;
 mod alerts;
 mod alike;
 mod deletes;
@@ -25,6 +26,7 @@ pub use account_files::{
     PLEDGES_FRESH_FOR, bring_back, get_file, list_all, list_at, put_file, refresh_old_pledges,
     rename, versions_of, write_file,
 };
+pub use albums::album;
 pub use alerts::alert_due;
 pub use alike::{LOOKS, alike, alike_keep, alike_looked};
 pub use deletes::{

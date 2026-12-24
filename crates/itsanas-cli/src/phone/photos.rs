@@ -28,6 +28,9 @@ pub const MOST_READ: usize = 64 * 1024 * 1024;
 /// machines only, 1 in the account's store here, 2 in this phone's own library),
 /// 1 for a film, the name of its thumbnail, and where the original is in the
 /// phone's folders when it is there.
+///
+/// Beside them, by their place in that list: the photos of these days some
+/// years ago ([`gallery::memories`]) and the albums.
 pub fn photos(node: &Node, utc_offset: i64) -> Answer {
     let (files, complete) = shown(node)?;
     let shots = gallery::gallery(&files, utc_offset);
@@ -36,9 +39,12 @@ pub fn photos(node: &Node, utc_offset: i64) -> Answer {
         .iter()
         .map(|shot| shot_row(node, shot, &originals))
         .collect();
+    let now = i64::try_from(super::unix_now()).unwrap_or(0) + utc_offset;
     Ok(serde_json::json!({
         "photos": rows,
         "months": gallery::months(&shots),
+        "memories": gallery::memories(&shots, now),
+        "albums": super::albums::rows(node, &shots)?,
         "complete": complete,
     })
     .to_string())

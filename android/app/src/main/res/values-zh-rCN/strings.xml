@@ -225,4 +225,20 @@
     <string name="search_none">没有文件的名称或文件夹包含这些词。</string>
     <string name="search_found">找到 %1$d 个</string>
     <string name="search_first">显示 %2$d 个中的前 %1$d 个：再加一个词以缩小范围。</string>
+    <plurals name="photos_years_ago">
+        <item quantity="other">%1$d 年前</item>
+    </plurals>
+    <string name="photos_favourites">收藏</string>
+    <string name="album_add">添加到相册</string>
+    <string name="album_new">新相册</string>
+    <string name="album_create">创建</string>
+    <string name="album_name">名称</string>
+    <string name="album_rename">重命名</string>
+    <string name="album_delete">删除相册，保留照片</string>
+    <string name="album_menu">相册</string>
+    <string name="album_take_out">从相册中移除</string>
+    <string name="album_empty">此相册中没有照片。</string>
+    <string name="photo_star">加入收藏</string>
+    <string name="photo_unstar">取消收藏</string>
+    <string name="photo_pick">选择</string>
 </resources>

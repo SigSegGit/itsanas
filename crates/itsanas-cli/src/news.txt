@@ -8,19 +8,19 @@
 
 [0.1.33]
 en Free your phone: old photos leave its gallery once two of your other machines prove they hold them.
-en Photos that look alike are shown together: keep the best, the others go to the trash.
+en Albums, favourites and photos of the same days last year, on all your devices; photos that look alike are grouped.
 en See your whole account from any device: what each machine keeps, lends and has free.
 en Room lent to somebody can carry a price, as a rehearsal: test credits, no money.
 en Your phone tells you once when a new version is ready, and warns about copies only when it lasts.
 en An update starts a Mac again by itself, and small computers read their disk far less.
 fr Libérez votre téléphone : les vieilles photos le quittent quand deux autres machines prouvent les avoir.
-fr Les photos qui se ressemblent sont montrées ensemble : gardez la meilleure, le reste va à la corbeille.
+fr Albums, favoris, photos des mêmes jours l’an dernier, et photos qui se ressemblent montrées ensemble.
 fr Voyez tout votre compte depuis chaque appareil : ce que chaque machine garde, prête et a de libre.
 fr La place prêtée peut avoir un prix, pour répéter : des crédits de test, sans argent.
 fr Le téléphone annonce une fois chaque nouvelle version, et n’alerte sur les copies que si cela dure.
 fr Un Mac repart de lui-même après une mise à jour, et les petits ordinateurs lisent bien moins leur disque.
 zh 释放手机空间：当另外两台设备证明已保存旧照片后，旧照片才会离开手机图库。
-zh 相似的照片会放在一起显示：保留最好的一张，其余进入回收站。
+zh 相册、收藏、往年今日的照片，以及相似照片归组显示。
 zh 在任何设备上都能查看整个账户：每台设备保存、出借和剩余的空间。
 zh 借出的空间可以标价，仅作演练：使用测试积分，不涉及金钱。
 zh 有新版本时手机只提醒一次；副本不足持续一段时间才会警告。

@@ -88,6 +88,34 @@ pub fn months(shots: &[Shot<'_>]) -> Vec<(i64, usize)> {
     months
 }
 
+/// How far from the very day a photo is still of "this day": a week in all.
+const NEAR: f64 = 3.0;
+
+/// The photos and films of these days, some years ago: how many, and which of
+/// `shots`, the latest year first. `now` is on the person's own clock, as
+/// [`Shot::taken`]. Screenshots are left out: nobody means to remember them.
+#[must_use]
+#[allow(
+    clippy::cast_precision_loss,
+    clippy::cast_possible_truncation,
+    reason = "days, of which there are tens of thousands"
+)]
+pub fn memories(shots: &[Shot<'_>], now: i64) -> Vec<(i64, Vec<usize>)> {
+    let today = now.div_euclid(DAY);
+    let mut found: std::collections::BTreeMap<i64, Vec<usize>> = std::collections::BTreeMap::new();
+    for (at, shot) in shots.iter().enumerate() {
+        let ago = (today - shot.taken.div_euclid(DAY)) as f64;
+        let years = (ago / 365.2425).round();
+        if years >= 1.0
+            && years.mul_add(-365.2425, ago).abs() < NEAR + 0.5
+            && !shot.file.path.to_lowercase().contains("screenshot")
+        {
+            found.entry(years as i64).or_default().push(at);
+        }
+    }
+    found.into_iter().collect()
+}
+
 /// When the file at `path` was taken ([`Shot::taken`]).
 #[must_use]
 pub fn taken(path: &str, modified_unix: u64, utc_offset: i64) -> i64 {
@@ -299,5 +327,53 @@ mod tests {
             [(202_606, 1), (202_605, 3)],
             "the month is the person's, not UTC's"
         );
+    }
+
+    /// Sabotage: no limit to how near the day is; or the screenshots with the
+    /// photos.
+    #[test]
+    fn the_memories_are_of_these_days_of_other_years() {
+        let day = |year, month, day| days(year, month, day) * DAY + 43_200;
+        let known = |path: &str| Known {
+            path: path.to_owned(),
+            size: 1,
+            modified_unix: 1,
+            presence: Presence::Local,
+            content_hash: [0; 32],
+        };
+        let files = [
+            known("a/IMG_20261224_120000.jpg"),
+            known("a/IMG_20261002_120000.jpg"),
+            known("a/IMG_20251228_120000.jpg"),
+            known("a/IMG_20251227_120000.jpg"),
+            known("Screenshots/Screenshot_20251224-120000.png"),
+            known("a/IMG_20251221_120000.jpg"),
+            known("a/IMG_20251220_120000.jpg"),
+            known("a/IMG_20240101_120000.jpg"),
+            known("a/VID_20231224_120000.mp4"),
+        ];
+        let shots = gallery(&files, 0);
+        let names = |now| -> Vec<(i64, Vec<&str>)> {
+            memories(&shots, now)
+                .into_iter()
+                .map(|(years, at)| {
+                    let name = |at: usize| shots[at].file.path.split('/').nth(1).unwrap_or("");
+                    (years, at.into_iter().map(name).collect())
+                })
+                .collect()
+        };
+        assert_eq!(
+            names(day(2026, 12, 24)),
+            [
+                (
+                    1,
+                    vec!["IMG_20251227_120000.jpg", "IMG_20251221_120000.jpg"]
+                ),
+                (3, vec!["VID_20231224_120000.mp4"]),
+            ]
+        );
+        // Over the new year, and on a 29th of February.
+        assert_eq!(names(day(2026, 12, 30))[1].1, ["IMG_20240101_120000.jpg"]);
+        assert_eq!(names(day(2028, 2, 29)), []);
     }
 }

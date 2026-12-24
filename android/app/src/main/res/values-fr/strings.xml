@@ -223,4 +223,21 @@
     <string name="search_none">Aucun fichier n\'a ces mots dans son nom ou ses dossiers.</string>
     <string name="search_found">%1$d trouvé(s)</string>
     <string name="search_first">Les %1$d premiers sur %2$d : ajoutez un mot pour préciser.</string>
+    <plurals name="photos_years_ago">
+        <item quantity="one">Il y a %1$d an</item>
+        <item quantity="other">Il y a %1$d ans</item>
+    </plurals>
+    <string name="photos_favourites">Favoris</string>
+    <string name="album_add">Ajouter à un album</string>
+    <string name="album_new">Nouvel album</string>
+    <string name="album_create">Créer</string>
+    <string name="album_name">Nom</string>
+    <string name="album_rename">Renommer</string>
+    <string name="album_delete">Supprimer l’album, garder ses photos</string>
+    <string name="album_menu">Album</string>
+    <string name="album_take_out">Retirer de l’album</string>
+    <string name="album_empty">Aucune photo dans cet album.</string>
+    <string name="photo_star">Ajouter aux favoris</string>
+    <string name="photo_unstar">Retirer des favoris</string>
+    <string name="photo_pick">Choisir</string>
 </resources>

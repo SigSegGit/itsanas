@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-18 — 2379 test functions across 50 binaries, 28 of them
-`#[ignore]`d, plus 2 doctests. 1104 are red-team tests.**
+**Last updated: 2026-12-18 — 2384 test functions across 50 binaries, 28 of them
+`#[ignore]`d, plus 2 doctests. 1105 are red-team tests.**
 
-**2263 of the 2379 tests have an entry of their own on this page** — an *entry*,
+**2268 of the 2384 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -158,7 +158,7 @@ guarantee and is not one.
 | `itsanas-wire` unit | 20 |
 | `itsanas-tls` unit | 29 |
 | `itsanas-tls` handshake (`tests/handshake.rs`) | 5 |
-| `itsanas-store` unit | 304 |
+| `itsanas-store` unit | 306 |
 | `itsanas-store` keyed chunking (`tests/keyed_chunking.rs`) | 3 |
 | `itsanas-store` integration (`tests/store/main.rs`) | 64 (1 `#[ignore]`d) |
 | `itsanas-store` packs (`tests/packs.rs`) | 3 |
@@ -182,7 +182,7 @@ guarantee and is not one.
 | `itsanas-folder` integration (`tests/folder.rs`) | 33 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 8 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 636 (2 `#[ignore]`d) |
+| `itsanas-cli` unit | 639 (2 `#[ignore]`d) |
 | `itsanas-android` unit | 33 |
 | `itsanas-ios` unit | 26 |
 | `itsanas-drive` unit | 23 |
@@ -229,7 +229,7 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
 | `peers-sync` | two nodes over sockets, logs and convergence | 152 |
 | `local-store` | the index, packs, folders, the virtual drive, crash | 113 |
-| `local-control` | setup, secrets, the control socket, the daemon, updates | 395 |
+| `local-control` | setup, secrets, the control socket, the daemon, updates | 396 |
 
 Every automated test in ITSaNAS is listed here with the property it establishes.
 The rule this project holds itself to: **if you cannot state in one sentence
@@ -807,7 +807,15 @@ with `scripts/sabotage.py`: each defence below turned its test red.
 | **`red_team_shots_a_second_apart_are_one_burst_the_largest_kept`** | Four shots of one folder within two seconds are one burst, the largest first; a photo five seconds later, the same second in another folder and a film are not in it. Sabotaged (`batch-2.json`): red. |
 | **`red_team_two_shots_and_a_copied_folder_are_not_bursts`** | Two photos are a photo taken again, and a hundred sharing one second are a folder copied at once: neither is offered. Sabotaged (`batch-2.json`): red. |
 
-## `gallery` — the photos and films, newest first and by month (5)
+## `albums` — albums of photos, and the favourites (1)
+
+Two machines filling and deleting them apart: `albums` in `phone/`. Plan `scripts/sabotage/albums.json`.
+
+| Test | What it proves |
+| --- | --- |
+| `a_name_is_kept_as_typed_whatever_a_path_may_hold` | An album is called what the person typed, `con`, `AC/DC 100%` and 200 emoji included (60 letters kept), in a path every system holds; a path nobody wrote so is no photo. Sabotaged (the name written as it is): red. |
+
+## `gallery` — the photos and films, newest first and by month (6)
 
 | Test | What it proves |
 | --- | --- |
@@ -816,6 +824,7 @@ with `scripts/sabotage.py`: each defence below turned its test red.
 | `digits_that_are_no_day_change_nothing` | The 30th of February, a thirteenth month, nine digits, a folder named like a day or a date past any clock leave the date the file carries. Sabotaged (`scripts/sabotage/photos.json`): red. |
 | `a_pixel_names_its_photos_in_utc` | A Pixel's name is in UTC and any other's in the person's hour: late in the evening the two are not the same day. Sabotaged (`scripts/sabotage/photos.json`): red. |
 | `the_gallery_is_newest_first_and_counted_by_month` | Photos and films only, the newest first, the camera's numbers deciding within one second, and the months counted on the person's clock. Sabotaged (`scripts/sabotage/photos.json`): red. |
+| `the_memories_are_of_these_days_of_other_years` | The photos of the week around this day, one year ago or more, over the new year too and never a screenshot. Sabotaged (`scripts/sabotage/albums.json`: a week and a half; the screenshots): red. |
 
 ## `search` — a file found by the words of its name (2)
 
@@ -1686,7 +1695,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 
 ---
 
-# `itsanas-cli` — unit tests (636)
+# `itsanas-cli` — unit tests (639)
 
 ## `email` — the `itsanas email` command (1)
 
@@ -2331,6 +2340,14 @@ MVP.md test L: the snapshot's first line carries `copies HAVE of WANT [since T]`
 | **`red_team_a_name_that_is_a_path_is_refused`** | A name that is a path, too long a picture or none is refused, and nothing is written. Sabotaged (`scripts/sabotage/photos.json`): red. |
 | `the_thumbnails_stay_within_their_room_the_first_made_going` | Past their room the ones made first go, and the last made stays. Sabotaged (`scripts/sabotage/photos.json`): red. |
 | `a_thumbnail_does_not_bring_an_erased_home_back` | A thumbnail finished after the account was removed does not make its directory again. |
+
+## `albums` — albums as a phone makes and shows them (`phone/`) (3)
+
+| Test | What it proves |
+|---|---|
+| `an_album_follows_its_photos_when_they_move_or_come_back_from_the_trash` | A photo moved to another folder stays in its album, one in the trash leaves it and is in it again once restored, a text never goes in, and an album deleted takes no photo with it. Sabotaged (a photo known by its path): red. |
+| **`red_team_albums_made_apart_are_one_and_a_deleted_one_stays_deleted`** | Two devices of one account make the same album apart: one album, with the photos of both. Deleted on one while the other adds to it, it stays deleted on both, and made again it has only what it is then given. Sabotaged (`scripts/sabotage/albums.json`, each): red. |
+| `an_album_renamed_keeps_its_photos_and_its_old_name_is_free` | Renamed, an album keeps its photos; its old name makes another album, and a name taken is refused whatever its capitals. Sabotaged: red. |
 
 ## `alike` — the photos that look alike (`phone/`) (5)
 
