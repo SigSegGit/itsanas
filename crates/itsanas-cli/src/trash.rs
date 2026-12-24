@@ -168,7 +168,7 @@ pub fn left_the_folder(home: &Path, account: &BTreeSet<String>) -> Vec<String> {
     let kept = std::fs::read(home.join(KEPT)).unwrap_or_default();
     let kept = String::from_utf8_lossy(&kept);
     let kept: BTreeSet<&str> = kept.lines().collect();
-    phone_folder::recorded(home)
+    let mut left: Vec<String> = phone_folder::recorded(home)
         .into_keys()
         .filter(|path| {
             !listed.contains(path)
@@ -188,7 +188,10 @@ pub fn left_the_folder(home: &Path, account: &BTreeSet<String>) -> Vec<String> {
         .filter(|path| {
             account.contains(path) && !trashed.contains_key(path) && !kept.contains(path.as_str())
         })
-        .collect()
+        .collect();
+    // The same order at each reading: a person is looking at them.
+    left.sort_unstable();
+    left
 }
 
 #[cfg(test)]
