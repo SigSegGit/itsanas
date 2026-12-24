@@ -91,7 +91,7 @@ mod shutdown;
 mod snapshot;
 mod strain;
 
-pub(crate) use self::dialling::introduced;
+pub(crate) use self::dialling::{hosts_met, introduced};
 pub(crate) use self::disk_work::take_pending_move;
 pub(crate) use self::pledge::{claim_book, note_new_machines, refresh_rooms};
 #[cfg(test)]

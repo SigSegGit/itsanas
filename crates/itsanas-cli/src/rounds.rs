@@ -2,11 +2,11 @@
 //!
 //! One list for every path that dials, whichever shell asks.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::{Duration, Instant};
 
 use itsanas_crypto::DeviceId;
-use itsanas_node::Node;
+use itsanas_node::{Node, contact::Contact};
 
 /// The machines to talk to: any address typed in, the account's own from the
 /// coordinator, pinned, then the address book's, a parked one through its
@@ -111,6 +111,9 @@ pub const NO_MACHINE_YET: &str = "no other machine of this account is known yet:
 #[derive(Debug, Default)]
 pub struct RoundTotals {
     pub reached: usize,
+    /// Of those, the ones that did what only a real host does
+    /// ([`itsanas_net::session::RoundReport::peer_earned_trust`]).
+    pub earned: usize,
     pub adopted: usize,
     pub sent: u64,
     pub released: usize,
@@ -172,6 +175,15 @@ impl Limits {
             sending: Some(limit),
         }
     }
+
+    /// What is left of them once `spent` has gone by.
+    #[must_use]
+    pub fn after(self, spent: Duration) -> Self {
+        Self {
+            meeting: self.meeting.map(|limit| limit.saturating_sub(spent)),
+            sending: self.sending.map(|limit| limit.saturating_sub(spent)),
+        }
+    }
 }
 
 /// [`run_round`] within `limits`. A machine is sent files for
@@ -219,6 +231,7 @@ pub fn run_round_within(
         ) {
             Ok((report, keeping)) => {
                 totals.reached += 1;
+                totals.earned += usize::from(report.peer_earned_trust());
                 totals.adopted += report.pull.adopted;
                 totals.sent = totals.sent.saturating_add(report.push.bytes_sent);
                 totals.released += keeping.released;
@@ -261,7 +274,8 @@ pub(crate) fn hosts(
 ) -> Vec<(String, Option<DeviceId>)> {
     let now = itsanas_discover::now_unix();
     let holding = node.store.held_by_each(now).unwrap_or_default();
-    let mut hosts = crate::daemon::introduced(node);
+    let named = crate::daemon::introduced(node);
+    let mut hosts = crate::daemon::hosts_met(node).due(named);
     hosts.retain(|(device, _)| !own.iter().any(|(_, met)| *met == Some(*device)));
     hosts.sort_by_key(|(device, _)| !holding.iter().any(|held| held.device == *device));
     hosts
@@ -274,48 +288,110 @@ pub(crate) fn hosts(
 /// off costs a connect timeout, and the coordinator names it for a week.
 const MEETING_HOSTS: Duration = Duration::from_secs(45);
 
+/// A host that holds some of the account proves it this often, copies missing
+/// or not: its word alone is no proof, and [`itsanas_store::holders::LIVE_FOR`]
+/// lets a proof lapse.
+const PROVED_EVERY: Duration = Duration::from_secs(24 * 3600);
+
+/// What this machine remembers of the hosts its rounds met, while it runs.
+#[derive(Debug, Default)]
+pub(crate) struct HostsMet {
+    /// Those that were off, or took nothing, and wait ([`Contact::host_missed`]).
+    missed: Contact,
+    proved: BTreeMap<DeviceId, Instant>,
+}
+
 /// Go on from `totals`, the round against the account's own machines, to
 /// `hosts`, until the account has its copies: beside one computer a phone had
-/// one copy of its photos for ever, and alone it had none. Each is audited
-/// first, like a computer does. Nobody is met when nothing is missing and a
-/// machine was reached.
+/// one copy of its photos for ever, and alone it had none. With nothing
+/// missing, only a host whose proof is a day old is met, or one when no other
+/// machine answered. `limits` is what the round has left. How many hold some
+/// of the account now.
 pub(crate) fn meet_hosts(
     node: &Node,
     hosts: &[(String, Option<DeviceId>)],
     limits: Limits,
     totals: &mut RoundTotals,
-) {
+) -> usize {
     let began = Instant::now();
     let until = limits.meeting.unwrap_or(MEETING_HOSTS).min(MEETING_HOSTS);
+    let now = itsanas_discover::now_unix;
+    let mut heard = totals.reached > 0;
+    let mut keeping = 0;
     for host in hosts {
-        let safe = node
-            .store
-            .coverage(itsanas_discover::now_unix())
-            .is_ok_and(|coverage| crate::account_is_safe(&coverage));
-        if (safe && totals.reached > 0) || began.elapsed() >= until {
-            return;
-        }
-        if let Ok(mut client) = connect(node, &host.0, host.1) {
-            let _ = node.introduce(&mut client, itsanas_discover::now_unix());
-            crate::daemon::hold_to_account(node, &host.0, &mut client);
-        } else {
+        let Some(device) = host.1 else { continue };
+        let holds = || {
+            node.store
+                .held_by_each(now())
+                .is_ok_and(|held| held.iter().any(|held| held.device == device))
+        };
+        let coverage = node.store.coverage(now());
+        let short = !coverage.is_ok_and(|coverage| crate::account_is_safe(&coverage));
+        if !short && heard && !(holds() && crate::daemon::hosts_met(node).owes_proof(device)) {
             continue;
         }
-        let limits = Limits {
+        let sending = limits
+            .sending
+            .map(|limit| limit.saturating_sub(began.elapsed()));
+        if began.elapsed() >= until || sending.is_some_and(|left| left < WORTH_DIALLING) {
+            totals.cut |= short;
+            break;
+        }
+        let left = Limits {
             meeting: None,
-            sending: limits
-                .sending
-                .map(|limit| limit.saturating_sub(began.elapsed())),
+            sending,
         };
         let everything = itsanas_net::session::Scope::Everything;
-        let one = run_round_within(node, std::slice::from_ref(host), everything, limits);
-        totals.reached += one.reached;
+        let one = run_round_within(node, std::slice::from_ref(host), everything, left);
+        heard |= one.reached > 0;
+        let holds = one.reached > 0 && holds();
+        if holds {
+            keeping += 1;
+            prove(node, host, device);
+        }
+        crate::daemon::hosts_met(node).answered(device, holds || one.earned > 0);
         totals.adopted += one.adopted;
         totals.sent = totals.sent.saturating_add(one.sent);
         totals.released += one.released;
         totals.freed = totals.freed.saturating_add(one.freed);
         totals.cut |= one.cut;
         totals.rate = totals.rate.or(one.rate);
+    }
+    keeping
+}
+
+/// Have a host prove what it holds, as a computer does at each round: one that
+/// took a file and threw it away counted as a copy for two weeks.
+fn prove(node: &Node, host: &(String, Option<DeviceId>), device: DeviceId) {
+    if let Ok(mut client) = connect(node, &host.0, host.1) {
+        let _ = node.introduce(&mut client, itsanas_discover::now_unix());
+        crate::daemon::hold_to_account(node, &host.0, &mut client);
+        crate::daemon::hosts_met(node)
+            .proved
+            .insert(device, Instant::now());
+    }
+}
+
+impl HostsMet {
+    /// Those of `hosts` whose wait is over: the first few, off, took the time
+    /// of a round every time, before one that answers.
+    fn due(&self, hosts: Vec<(DeviceId, String)>) -> Vec<(DeviceId, String)> {
+        self.missed.introduced_due(hosts, Instant::now())
+    }
+
+    fn answered(&mut self, device: DeviceId, useful: bool) {
+        if useful {
+            self.missed
+                .round_reached(&BTreeSet::from([device]), Instant::now());
+        } else {
+            self.missed.host_missed(device, Instant::now());
+        }
+    }
+
+    fn owes_proof(&self, device: DeviceId) -> bool {
+        self.proved
+            .get(&device)
+            .is_none_or(|at| at.elapsed() >= PROVED_EVERY)
     }
 }
 
@@ -515,12 +591,21 @@ mod tests {
                 (run_round(&phone, &own, everything), copies())
             });
             assert_eq!(one, 1, "the computer took no copy");
-            hosting(&first, &alice, |_| {
+            // The computer took all the time there was: nobody else is begun.
+            let spent = Limits::all(Duration::from_secs(60)).after(Duration::from_secs(61));
+            assert_eq!(meet_hosts(&phone, &hosts, spent, &mut totals), 0);
+            assert!(totals.cut && copies() == 1, "{totals:?}");
+            let kept = hosting(&first, &alice, |_| {
                 hosting(&second, &carol, |_| {
-                    meet_hosts(&phone, &hosts, Limits::default(), &mut totals);
-                });
+                    meet_hosts(&phone, &hosts, Limits::default(), &mut totals)
+                })
             });
-            assert_eq!(copies(), 2, "{totals:?}");
+            assert_eq!((copies(), kept), (2, 1), "{totals:?}");
+            let record = phone.store.reliability(&alice.store.device_id());
+            assert!(
+                record.expect("record").vouches(),
+                "a host counted as a copy and never proved it"
+            );
             let held = |host: &Node| {
                 host.vault
                     .held_bytes_for(phone.store.owner())
@@ -528,7 +613,36 @@ mod tests {
             };
             assert!(held(&alice) >= 300_000, "the host named took nothing");
             assert_eq!(held(&carol), 0, "a third copy nobody asked for");
-            assert_eq!(totals.reached, 2);
+            assert_eq!(totals.reached, 1, "a stranger is not one of the machines");
+        });
+    }
+
+    /// THE ACCIDENT: the coordinator names a host for a week after it went
+    /// off, in the same order. The first few took the time of every round,
+    /// and one that answers, further down, was never met.
+    /// Sabotage: note no miss.
+    #[test]
+    fn red_team_a_host_that_is_off_waits_and_leaves_its_turn() {
+        crate::testing::with_directory(|coordinator, _| {
+            let dir = tempfile::tempdir().expect("tempdir");
+            let (phone, _) =
+                crate::testing::member(&dir.path().join("phone"), coordinator, "bob", None, None);
+            let photo = crate::testing::noise(300_000);
+            phone.store.write_file("photo.jpg", &photo).expect("write");
+            phone.store.flush_segment().expect("flush");
+            let (off, other) = (DeviceId::from_bytes([7; 32]), DeviceId::from_bytes([8; 32]));
+            let gone = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+            let at = gone.local_addr().expect("address").to_string();
+            drop(gone);
+            let mut totals = RoundTotals::default();
+            let host = [(at.clone(), Some(off))];
+            meet_hosts(&phone, &host, Limits::default(), &mut totals);
+            let named = vec![(off, at.clone()), (other, at.clone())];
+            assert_eq!(
+                crate::daemon::hosts_met(&phone).due(named),
+                [(other, at)],
+                "a host that is off is dialled again at once"
+            );
         });
     }
 

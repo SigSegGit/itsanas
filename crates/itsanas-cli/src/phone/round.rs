@@ -106,8 +106,18 @@ pub fn sync_node_within(node: &Node, metadata_only: bool, now: u64, limits: Limi
     node.bound_writes()?;
 
     let before = versions(node);
+    let began = std::time::Instant::now();
     let mut totals = run_round_within(node, &targets, scope, limits);
-    meet_hosts(node, &hosts, limits, &mut totals);
+    let kept = meet_hosts(node, &hosts, limits.after(began.elapsed()), &mut totals);
+    // A host is no machine of the account: counted as one, it hid that none
+    // of them was reached. With no other machine, what it keeps is the news.
+    if targets.is_empty() {
+        totals.reached = kept;
+        if kept == 0 {
+            crate::note_phone_contact(&node.home, false, now);
+            return Err(Failure::Usage(NO_MACHINE_YET.to_owned()));
+        }
+    }
     crate::note_phone_contact(&node.home, totals.reached > 0, now);
     if let Some(rate) = totals.rate {
         crate::left_to_send::note_rate(&node.home, rate, now);

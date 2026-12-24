@@ -8,18 +8,39 @@
     "--all-features",
     "--no-fail-fast",
     "--",
-    "gets_its_second_copy_from_a_host"
+    "gets_its_second_copy_from_a_host",
+    "waits_and_leaves_its_turn"
   ],
   "defences": {
     "a phone goes on to the hosts": {
       "file": "crates/itsanas-cli/src/rounds.rs",
-      "live": "    let until = limits.meeting.unwrap_or(MEETING_HOSTS).min(MEETING_HOSTS);\n",
-      "dead": "    let until = limits.meeting.unwrap_or(MEETING_HOSTS).min(Duration::ZERO);\n"
+      "live": "        let short = !coverage.is_ok_and(|coverage| crate::account_is_safe(&coverage));\n",
+      "dead": "        let short = coverage.is_err();\n"
     },
     "no copy nobody asked for": {
       "file": "crates/itsanas-cli/src/rounds.rs",
-      "live": "if (safe && totals.reached > 0) || began",
-      "dead": "if (safe && totals.reached > 9) || began"
+      "live": "        if !short && heard && !(holds()",
+      "dead": "        if !short && !heard && !(holds()"
+    },
+    "no host past the time of the round": {
+      "file": "crates/itsanas-cli/src/rounds.rs",
+      "live": "        if began.elapsed() >= until || sending",
+      "dead": "        if began.elapsed() > MEETING_HOSTS || sending"
+    },
+    "a host proves what it took": {
+      "file": "crates/itsanas-cli/src/rounds.rs",
+      "live": "            prove(node, host, device);\n",
+      "dead": "            let _ = prove;\n"
+    },
+    "a host is no machine of the account": {
+      "file": "crates/itsanas-cli/src/rounds.rs",
+      "live": "        heard |= one.reached > 0;\n",
+      "dead": "        heard |= one.reached > 0;\n        totals.reached += one.reached;\n"
+    },
+    "a host that is off waits": {
+      "file": "crates/itsanas-cli/src/rounds.rs",
+      "live": "            self.missed.host_missed(device, Instant::now());\n",
+      "dead": "            let _ = device;\n"
     }
   }
 }

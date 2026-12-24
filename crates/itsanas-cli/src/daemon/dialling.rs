@@ -114,6 +114,14 @@ pub(crate) fn introduced(node: &Node) -> Vec<(DeviceId, String)> {
         .unwrap_or_default()
 }
 
+/// What this machine remembers of the hosts a phone's rounds met.
+pub(crate) fn hosts_met(node: &Node) -> std::sync::MutexGuard<'static, crate::rounds::HostsMet> {
+    local(node)
+        .hosts_met
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 /// Whether a machine found on the LAN that answered counts as a contact for
 /// `isolated` (`safety::reached_words`): one of the account's (its beacon
 /// carries a tag only the account's key makes), one confirmed before, or one

@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-18 — 2392 test functions across 50 binaries, 28 of them
-`#[ignore]`d, plus 2 doctests. 1113 are red-team tests.**
+**Last updated: 2026-12-18 — 2393 test functions across 50 binaries, 28 of them
+`#[ignore]`d, plus 2 doctests. 1114 are red-team tests.**
 
-**2276 of the 2392 tests have an entry of their own on this page** — an *entry*,
+**2277 of the 2393 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -182,7 +182,7 @@ guarantee and is not one.
 | `itsanas-folder` integration (`tests/folder.rs`) | 33 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 8 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 644 (2 `#[ignore]`d) |
+| `itsanas-cli` unit | 645 (2 `#[ignore]`d) |
 | `itsanas-android` unit | 33 |
 | `itsanas-ios` unit | 26 |
 | `itsanas-drive` unit | 23 |
@@ -229,7 +229,7 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
 | `peers-sync` | two nodes over sockets, logs and convergence | 152 |
 | `local-store` | the index, packs, folders, the virtual drive, crash | 113 |
-| `local-control` | setup, secrets, the control socket, the daemon, updates | 401 |
+| `local-control` | setup, secrets, the control socket, the daemon, updates | 402 |
 
 Every automated test in ITSaNAS is listed here with the property it establishes.
 The rule this project holds itself to: **if you cannot state in one sentence
@@ -1695,7 +1695,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 
 ---
 
-# `itsanas-cli` — unit tests (644)
+# `itsanas-cli` — unit tests (645)
 
 ## `email` — the `itsanas email` command (1)
 
@@ -2391,13 +2391,14 @@ MVP.md test L: the snapshot's first line carries `copies HAVE of WANT [since T]`
 |---|---|
 | **`red_team_a_round_names_the_files_it_brought_changed_and_removed`** | A phone's round names up to five files that arrived, changed or left and counts the rest, so a file arriving or edited on a computer is seen on the phone. Sabotaged (paths compared, not versions): red. |
 
-## `rounds` — one round per machine, a parked machine through its relay, the machines on this network, where the machines are (7)
+## `rounds` — one round per machine, a parked machine through its relay, the machines on this network, where the machines are (8)
 
 | Test | What it proves |
 |---|---|
 | **`red_team_a_phone_hears_its_accounts_machine_on_the_local_network`** | ROADMAP M12: a phone asks on its network (a beacon from its own port) and a daemon of its account answers it at once, so it hears the machine in a second rather than through a 30 s beacon interval; a phone of another account hears nothing. Sabotaged (the daemon answering nobody): red. |
 | **`red_team_a_machine_listed_at_two_addresses_gets_one_round`** | A machine listed at two addresses that both answer gets one round from a phone, not one at each: the phone pushed and pulled twice for one machine. Sabotaged (every address dialled): red. A round given no time (`run_round_within`, what a phone’s background job has) dials nobody and says `cut` (`scripts/sabotage/phone-background.json`). |
-| **`red_team_a_phone_beside_one_computer_gets_its_second_copy_from_a_host`** | A phone whose account has one computer goes on to the hosts the coordinator names, and stops at the copies the account is for: the first host takes the photo, the second is not asked. Sabotaged (`scripts/sabotage/phone-hosts.json`): red. |
+| **`red_team_a_phone_beside_one_computer_gets_its_second_copy_from_a_host`** | A phone whose account has one computer goes on to the hosts the coordinator names, and stops at the copies the account is for: the first host takes the photo and proves it at once, the second is not asked, none is begun once the round's time is spent, and a host is not counted as a machine of the account. Sabotaged (`scripts/sabotage/phone-hosts.json`): red. |
+| **`red_team_a_host_that_is_off_waits_and_leaves_its_turn`** | A named host that does not answer waits before its next dial, so the first few, off, no longer take the time of every round. Sabotaged (`scripts/sabotage/phone-hosts.json`): red. |
 | **`red_team_a_backlog_reaches_both_machines_in_one_round`** | Two machines owed a film both hold all of it after one `send_the_rest`, and with no time left neither is dialled. Sabotaged (`backlog.json`): red. |
 | `a_rate_is_what_one_machine_was_sent_and_only_from_a_real_sending` | The pace divides what was sent by the machines that took it, and a round that sent next to nothing gives none. Sabotaged (`backlog.json`): red. |
 | **`red_team_a_phone_dials_a_parked_machine_through_its_relay`** | A machine of the account the coordinator lists at `relay:<relay>@<address>` is among a phone's targets, pinned, in the form the relayed dial takes; the phone's own list dropped it, so away from home a phone reached no parked machine. Sabotaged (`relay:` dropped): red. |
