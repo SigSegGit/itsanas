@@ -392,6 +392,19 @@ mod tests {
         );
     }
 
+    /// A window whose program has died stays on the desktop, over everything,
+    /// and asks for a passphrase nobody will read. Sabotage: do not watch it.
+    #[test]
+    fn red_team_a_passphrase_window_goes_with_the_program_that_asked() {
+        let opened = WINFORMS_SCRIPT
+            .split_once("function New-Window")
+            .and_then(|(_, rest)| rest.split_once("\n}"))
+            .expect("the script opens no window")
+            .0;
+        assert!(opened.contains("Close-WithAsker $form"), "{opened}");
+        assert!(WINFORMS_SCRIPT.contains("if ($from.HasExited)"));
+    }
+
     /// The Windows window refuses a new passphrase with itself still open, so its
     /// numbers have to be the core's: said to differ, it would either pass what the
     /// engine refuses, losing the words just shown, or refuse what the rule allows.

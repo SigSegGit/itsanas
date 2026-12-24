@@ -34,6 +34,30 @@ function Write-Answer([string]$Value) {
     [Console]::Out.WriteLine($hex)
 }
 
+# The program that asks. Gone, nobody reads the answer: the window goes too, or
+# it stays over the desktop and takes a passphrase for nothing.
+$asker = $null
+try {
+    $asking = (Get-CimInstance Win32_Process -Filter "ProcessId=$PID").ParentProcessId
+} catch { $asking = $null }
+if ($asking) {
+    try { $asker = [Diagnostics.Process]::GetProcessById($asking) } catch { exit 2 }
+}
+
+function Close-WithAsker($Form) {
+    $from = $asker
+    if (-not $from) { return }
+    $timer = New-Object System.Windows.Forms.Timer
+    $timer.Interval = 1000
+    $timer.Add_Tick({
+        if ($from.HasExited) {
+            $timer.Stop()
+            $Form.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
+        }
+    }.GetNewClosure())
+    $timer.Start()
+}
+
 # On top, centred, in the taskbar, and given the focus: a window that opens
 # behind the terminal that started it looks like a setup that hung.
 function New-Window([string]$Title, [int]$Width, [int]$Height) {
@@ -48,6 +72,7 @@ function New-Window([string]$Title, [int]$Width, [int]$Height) {
     $form.MinimizeBox = $false
     $form.Font = $font
     $form.Add_Shown({ $this.Activate(); $this.BringToFront() })
+    Close-WithAsker $form
     return $form
 }
 
@@ -169,18 +194,23 @@ function Ask-Secret([string]$Title, [string]$Prompt, [bool]$Twice) {
     # others: at the script's level these would read as nothing in the click.
     $min = $MinPassphraseChars
     $max = $MaxPassphraseChars
-    $form = New-Window $Title 600 $(if ($Twice) { 300 } else { 260 })
-    [void](Add-Label $form $Prompt 20 16 560 56 $null)
-    $first = Add-Box $form 20 80 560
+    # As tall as what it says: a name in it may take one more line.
+    $room = New-Object System.Drawing.Size(550, 2000)
+    $tall = [System.Windows.Forms.TextRenderer]::MeasureText($Prompt, $font, $room,
+        [System.Windows.Forms.TextFormatFlags]::WordBreak).Height
+    $more = [Math]::Max(0, $tall + 4 - 56)
+    $form = New-Window $Title 600 ($more + $(if ($Twice) { 300 } else { 260 }))
+    [void](Add-Label $form $Prompt 20 16 560 (56 + $more) $null)
+    $first = Add-Box $form 20 (80 + $more) 560
     $second = $null
     if ($Twice) {
-        [void](Add-Label $form 'The same again:' 20 122 300 26 $null)
-        $second = Add-Box $form 20 150 560
+        [void](Add-Label $form 'The same again:' 20 (122 + $more) 300 26 $null)
+        $second = Add-Box $form 20 (150 + $more) 560
         # A passphrase nobody can check as it is typed is the one written down
         # wrong; hidden stays the default, for whoever is looking over a shoulder.
         $show = New-Object System.Windows.Forms.CheckBox
         $show.Text = 'Show'
-        $show.Location = New-Object System.Drawing.Point(20, 184)
+        $show.Location = New-Object System.Drawing.Point(20, (184 + $more))
         $show.Size = New-Object System.Drawing.Size(120, 26)
         $show.Add_CheckedChanged({
             $first.UseSystemPasswordChar = -not $show.Checked
@@ -188,9 +218,9 @@ function Ask-Secret([string]$Title, [string]$Prompt, [bool]$Twice) {
         }.GetNewClosure())
         $form.Controls.Add($show)
     }
-    $problem = Add-Label $form '' 20 $(if ($Twice) { 212 } else { 186 }) 560 26 $null
+    $problem = Add-Label $form '' 20 ($more + $(if ($Twice) { 212 } else { 186 })) 560 26 $null
     $problem.ForeColor = [System.Drawing.Color]::Firebrick
-    $ok = Add-Buttons $form 'OK' $(if ($Twice) { 250 } else { 210 })
+    $ok = Add-Buttons $form 'OK' ($more + $(if ($Twice) { 250 } else { 210 }))
     # Checked here, with the window still open, so a mistyped second copy
     # costs a retype rather than a whole new run of setup.
     $ok.Add_Click({

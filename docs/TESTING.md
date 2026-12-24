@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-18 — 2389 test functions across 50 binaries, 28 of them
-`#[ignore]`d, plus 2 doctests. 1110 are red-team tests.**
+**Last updated: 2026-12-18 — 2390 test functions across 50 binaries, 28 of them
+`#[ignore]`d, plus 2 doctests. 1111 are red-team tests.**
 
-**2273 of the 2389 tests have an entry of their own on this page** — an *entry*,
+**2274 of the 2390 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -182,7 +182,7 @@ guarantee and is not one.
 | `itsanas-folder` integration (`tests/folder.rs`) | 33 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 8 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 642 (2 `#[ignore]`d) |
+| `itsanas-cli` unit | 643 (2 `#[ignore]`d) |
 | `itsanas-android` unit | 33 |
 | `itsanas-ios` unit | 26 |
 | `itsanas-drive` unit | 23 |
@@ -229,7 +229,7 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
 | `peers-sync` | two nodes over sockets, logs and convergence | 152 |
 | `local-store` | the index, packs, folders, the virtual drive, crash | 113 |
-| `local-control` | setup, secrets, the control socket, the daemon, updates | 399 |
+| `local-control` | setup, secrets, the control socket, the daemon, updates | 400 |
 
 Every automated test in ITSaNAS is listed here with the property it establishes.
 The rule this project holds itself to: **if you cannot state in one sentence
@@ -1920,7 +1920,7 @@ A scripted `curl`; the real one is run by hand.
 | `an_answers_file_says_everything_but_the_secrets` | Every non-secret key of an answers file is parsed into Answers, and none of them is a secret. |
 | `a_mistyped_answer_is_refused_not_ignored` | An unknown or mistyped key in the answers file is refused, never silently ignored (a typo must not leave a machine offering nothing). |
 
-## `secrets` — the 24 words and the passphrase, never in argv, env or a web page, copied and saved on a Mac and under zenity (10)
+## `secrets` — the 24 words and the passphrase, never in argv, env or a web page, copied and saved on a Mac and under zenity (11)
 
 The native window per platform (WinForms through PowerShell on stdin, osascript,
 zenity, kdialog) or the terminal. Only the built command and the parsing are
@@ -1932,6 +1932,7 @@ tested: no window was opened by a test.
 | `the_mac_words_window_offers_copy_and_save_and_empties_the_clipboard_it_filled` | The Mac's words window has Copy, Save to a file... and I have written them down, as the Windows one; the words reach the clipboard and the file from AppleScript itself, never a shell; the clipboard is emptied when the check ends if it still holds them. |
 | `the_linux_words_window_offers_copy_and_save_on_the_desktops_clipboard` | zenity's words window has Copy and Save to a file... as extra buttons, shown again after each; the clipboard is the desktop's own tool (`wl-copy` under Wayland, else `xclip` or `xsel`), the words on its standard input, emptied when the check ends if it still holds them. |
 | **`red_team_typed_back_words_are_checked_not_waved_through`** | Words_match accepts the right words at the asked positions (case and spaces tolerated) and refuses wrong, missing or swapped ones; Sabotaged (any non-empty word accepted): red. |
+| **`red_team_a_passphrase_window_goes_with_the_program_that_asked`** | Every window of `secret-window.ps1` watches the program that opened it, and closes when that one is gone. Reads the script; driven for real by hand on 2026-12-24: the asking program killed, the window closed. Sabotaged (`scripts/sabotage/secret-window.json`: not watched): red. |
 | **`red_team_the_passphrase_window_states_the_rule_the_core_enforces`** | `secret-window.ps1` refuses a new passphrase with itself still open, so its numbers must be `MIN_PASSPHRASE_CHARS` and `MAX_PASSPHRASE_CHARS`; it counts characters as the core does, not .NET's UTF-16 units; the rule reaches only a passphrase being chosen, never one being asked for; and a Show box exists. Reads the script: no window is opened by a test (the closures were driven for real once, by hand, with a timer clicking OK: 5 characters, three emoji, 129 characters and a mismatch each kept the window open with the right sentence, and a 3-character existing passphrase passed). Sabotaged five ways (either number; the `$Twice` guard; `.Length`; Show on the first box): red. |
 | `the_installers_state_the_rule_the_core_enforces` | `provision.sh` and `provision.ps1` say the rule before their build, in the core's numbers, and only for an account about to be made: a machine provisioned again keeps the passphrase it has. |
 | `positions_are_three_distinct_words_of_the_twenty_four` | The confirm step asks 3 distinct positions within 1..=24, in order. |
