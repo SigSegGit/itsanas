@@ -123,7 +123,11 @@ def verify(name, defence, command, root):
         with io.open(path, 'w', encoding='utf-8', newline='') as out:
             out.write(pristine.replace(live, dead))
 
-        run = subprocess.run(command, cwd=root, capture_output=True, text=True)
+        # Windows starts System32's `bash`, WSL's, before the one on the PATH,
+        # where the Android tools are.
+        program = shutil.which(command[0]) or command[0]
+        run = subprocess.run([program, *command[1:]], cwd=root,
+                             capture_output=True, text=True)
         output = run.stdout + run.stderr
         red = red_tests(output)
         if red:
