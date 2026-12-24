@@ -401,7 +401,7 @@ mod tests {
             .and_then(|(_, rest)| rest.split_once("\n}"))
             .expect("the script opens no window")
             .0;
-        assert!(opened.contains("Close-WithAsker $form"), "{opened}");
+        assert!(opened.contains("    Close-WithAsker\n"), "{opened}");
         assert!(WINFORMS_SCRIPT.contains("if ($from.HasExited)"));
     }
 

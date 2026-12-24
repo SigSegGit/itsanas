@@ -79,7 +79,7 @@ object Offload {
      */
     fun home(context: Context, photo: Photo): String? {
         val path = photo.path.removePrefix("Phone/")
-        if (path == photo.path || photo.where == Photo.Where.LIBRARY) return null
+        if (path == photo.path || photo.onPhone != null) return null
         if (PhoneFolder.folders(context).none { it.name == path.substringBefore('/') }) return null
         val there = runCatching { PhoneFolder.original(context, path)?.let { PhoneFolder.stamp(context, it) } }.getOrNull()
         return path.takeIf { there == null }
@@ -109,7 +109,7 @@ object Offload {
             // Not beside a copy of the folders: it would list what goes.
             val machines = PhoneFolder.alone { freeBatch(context, batch) }
             // Nobody to ask: the next ones would each wait for the same machines.
-            if (machines == 0) {
+            if (machines == 0 && !stopped) {
                 state.value = state.value.let { it.copy(kept = it.kept + left.size, done = it.total) }
                 break
             }

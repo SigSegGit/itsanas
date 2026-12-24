@@ -32,6 +32,7 @@ impl ClaimBook {
             sent: Mutex::new((0, BTreeMap::new())),
             app: std::sync::atomic::AtomicBool::new(false),
             rooms: Mutex::new(BTreeMap::new()),
+            counted: std::sync::atomic::AtomicU64::new(0),
             capacity,
             asking: None,
             asked: Mutex::new(std::collections::VecDeque::new()),

@@ -44,15 +44,15 @@ if ($asking) {
     try { $asker = [Diagnostics.Process]::GetProcessById($asking) } catch { exit 2 }
 }
 
-function Close-WithAsker($Form) {
+function Close-WithAsker {
     $from = $asker
     if (-not $from) { return }
     $timer = New-Object System.Windows.Forms.Timer
     $timer.Interval = 1000
     $timer.Add_Tick({
         if ($from.HasExited) {
-            $timer.Stop()
-            $Form.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
+            # Not a Cancel: a window opened from this one would keep both.
+            [Environment]::Exit(2)
         }
     }.GetNewClosure())
     $timer.Start()
@@ -72,7 +72,7 @@ function New-Window([string]$Title, [int]$Width, [int]$Height) {
     $form.MinimizeBox = $false
     $form.Font = $font
     $form.Add_Shown({ $this.Activate(); $this.BringToFront() })
-    Close-WithAsker $form
+    Close-WithAsker
     return $form
 }
 
@@ -195,10 +195,11 @@ function Ask-Secret([string]$Title, [string]$Prompt, [bool]$Twice) {
     $min = $MinPassphraseChars
     $max = $MaxPassphraseChars
     # As tall as what it says: a name in it may take one more line.
-    $room = New-Object System.Drawing.Size(550, 2000)
-    $tall = [System.Windows.Forms.TextRenderer]::MeasureText($Prompt, $font, $room,
-        [System.Windows.Forms.TextFormatFlags]::WordBreak).Height
-    $more = [Math]::Max(0, $tall + 4 - 56)
+    # Asked of a label, which wraps as the one shown does.
+    $probe = New-Object System.Windows.Forms.Label
+    $probe.Font = $font
+    $probe.Text = $Prompt
+    $more = [Math]::Max(0, $probe.GetPreferredSize((New-Object System.Drawing.Size(560, 0))).Height - 56)
     $form = New-Window $Title 600 ($more + $(if ($Twice) { 300 } else { 260 }))
     [void](Add-Label $form $Prompt 20 16 560 (56 + $more) $null)
     $first = Add-Box $form 20 (80 + $more) 560

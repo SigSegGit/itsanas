@@ -69,7 +69,8 @@ class E2eDocuments : DocumentsProvider() {
     }
 
     override fun renameDocument(documentId: String, displayName: String): String {
-        val named = "${documentId.substringBeforeLast('/')}/$displayName"
+        // As the system's storage does: no last dot survives a rename.
+        val named = "${documentId.substringBeforeLast('/')}/${displayName.trimEnd('.')}"
         if (!File(base, documentId).renameTo(File(base, named))) throw FileNotFoundException(documentId)
         return named
     }

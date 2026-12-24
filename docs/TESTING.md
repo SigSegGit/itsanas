@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-18 — 2390 test functions across 50 binaries, 28 of them
-`#[ignore]`d, plus 2 doctests. 1111 are red-team tests.**
+**Last updated: 2026-12-18 — 2391 test functions across 50 binaries, 28 of them
+`#[ignore]`d, plus 2 doctests. 1112 are red-team tests.**
 
-**2274 of the 2390 tests have an entry of their own on this page** — an *entry*,
+**2275 of the 2391 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -186,7 +186,7 @@ guarantee and is not one.
 | `itsanas-android` unit | 33 |
 | `itsanas-ios` unit | 26 |
 | `itsanas-drive` unit | 23 |
-| `itsanas-node` unit | 297 |
+| `itsanas-node` unit | 298 |
 | `itsanas-node` away-from-home (`tests/away_from_home.rs`) | 5 |
 | `itsanas-node` says-what-is-wrong (`tests/says_what_is_wrong.rs`) | 4 |
 | `itsanas-node` five devices (`tests/five_devices.rs`) | 4 |
@@ -224,7 +224,7 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `tls` | handshakes, session limits | 7 |
 | `identity` | keys, accounts, devices, claims, invitations, where the account's machines are | 109 |
 | `coordinator` | directory, presences, accounting, the coordinator as an adversary | 112 |
-| `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 107 |
+| `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 108 |
 | `placement-audit` | where copies go, audits, reliability, release | 64 |
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
 | `peers-sync` | two nodes over sockets, logs and convergence | 152 |
@@ -2989,7 +2989,7 @@ swapping the same two files back and forth.
 | `smallest_first_keeps_the_most_files_and_oldest_first_keeps_the_archive` | Same account, same budget, three orders, three different answers — which is the point. A device that ignored the setting would give the same answer to all three. |
 | `an_empty_choice_asks_for_nothing` | No work invented from an empty listing. |
 
-# `itsanas-node` — a node on disk (322)
+# `itsanas-node` — a node on disk (323)
 
 `src/`. Keystore, configuration, and the one sync round that honours what a
 device was told to keep. It lived inside the command-line binary until the
@@ -3367,12 +3367,13 @@ contradicted; and what goes beyond what proof earns comes out of one share,
 | `a_month_that_ended_stays_as_a_statement_for_a_year` | The counts of the last twelve periods are kept, older ones go, and a file of another release reads as nothing. |
 | `the_ledger_is_asked_and_the_count_written_once_an_hour` | Rounds within an hour neither read the ledger nor write the file. |
 
-## `admission` — whether an account may store more here (18)
+## `admission` — whether an account may store more here (19)
 
 `src/owners/admission.rs`.
 
 | Test | What it proves |
 | --- | --- |
+| **`red_team_a_figure_of_a_period_that_is_over_is_not_said`** | A machine paused since last month, or making one round a day, does not give the account last month's whole figure as this month's. Sabotaged (`scripts/sabotage/rooms.json`: said as it is): red. |
 | **`red_team_an_account_given_room_stores_that_much_and_no_more`** | Room given adds to what a pledge earns, for that account alone, up to its size and until its end, takes nothing of the share lent on promises, and only a confirmed machine of that account is told of it. Once ended, what it left on the host takes nothing of the share lent to the others. Sabotaged (`rooms.json`): red. |
 | **`red_team_a_device_that_presents_no_claim_stores_nothing`** | A rebuilt client leaves the claim out and says it is old; it is told to update. Sabotaged by admitting a caller the book does not know. |
 | **`red_team_an_account_that_rewrites_in_a_loop_spends_its_day_not_the_hosts_bandwidth`** | One account's sends in a UTC day stop at `DAILY_SENDS` (2) times its room here, never under `DAILY_FLOOR` (1 GiB); another account's day and the next day are their own. Write, delete and rewrite inside one's room no longer makes a host receive without end. Sabotaged by no daily bound. |

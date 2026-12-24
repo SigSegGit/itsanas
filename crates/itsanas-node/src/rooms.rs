@@ -245,7 +245,7 @@ impl Node {
             };
             given.insert(room.to, (here, room.most));
         }
-        book.give(given);
+        book.give(given, now);
         let mut from = String::new();
         for source in &rooms.from {
             let sign = if source.left { "-" } else { "" };

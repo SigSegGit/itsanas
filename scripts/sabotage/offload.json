@@ -75,6 +75,11 @@
       "file": "crates/itsanas-cli/src/trash.rs",
       "live": "    if away.len() == kept.len() {",
       "dead": "    if away.len() <= kept.len() {"
+    },
+    "a photo in both is said to be on the phone": {
+      "file": "crates/itsanas-cli/src/phone/photos.rs",
+      "live": "    row.extend(original.map(Into::into));",
+      "dead": "    row.extend(original.filter(|_| held == 2).map(Into::into));"
     }
   }
 }

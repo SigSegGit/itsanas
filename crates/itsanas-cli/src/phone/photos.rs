@@ -59,13 +59,24 @@ pub(super) fn shot_row(
     let is_film = u8::from(shot.kind == gallery::Kind::Film);
     let key = thumbs::key(node, &file.content_hash);
     let (path, size, taken) = (&file.path, file.size, shot.taken);
-    if file.presence == Presence::Local {
-        return serde_json::json!([path, size, taken, 1, is_film, key]);
-    }
-    match originals.holding(file) {
-        Some(original) => serde_json::json!([path, size, taken, 2, is_film, key, original]),
-        None => serde_json::json!([path, size, taken, 0, is_film, key]),
-    }
+    // The store's own first; where the phone's folders have it is said all the
+    // same: one that is there is not to be put back.
+    let original = originals.at(file);
+    let held = match (file.presence, original) {
+        (Presence::Local, _) => 1,
+        (_, Some(_)) => 2,
+        (_, None) => 0,
+    };
+    let mut row = vec![
+        serde_json::json!(path),
+        size.into(),
+        taken.into(),
+        held.into(),
+        is_film.into(),
+        key.into(),
+    ];
+    row.extend(original.map(Into::into));
+    row.into()
 }
 
 /// The account's names as the search under way reads them, and which files the

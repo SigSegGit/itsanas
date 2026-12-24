@@ -27,7 +27,8 @@
     "the_ledger_is_asked_and",
     "both_sides_count_the_same_month",
     "red_team_a_host_that_forgets",
-    "red_team_last_months_figure"
+    "red_team_last_months_figure",
+    "red_team_a_figure_of_a_period"
   ],
   "defences": {
     "rooms: room given is no credit on a promise": {
@@ -154,6 +155,11 @@
       "file": "crates/itsanas-cli/src/phone/offload.rs",
       "live": "crate::files::checked_hosts(node)",
       "dead": "crate::files::host_targets(node)"
+    },
+    "a paused machine does not say the last figure": {
+      "file": "crates/itsanas-node/src/owners/admission.rs",
+      "live": "            room.used = 0;\n",
+      "dead": "            let _ = &mut room.used;\n"
     }
   }
 }

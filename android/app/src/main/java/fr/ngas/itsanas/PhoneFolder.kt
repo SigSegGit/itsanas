@@ -298,6 +298,8 @@ object PhoneFolder {
                 ?: error("$name could not be made in the folder")
         }
         val name = parts.last()
+        // One made there since, which no walk has read yet: it is not this file.
+        check(child(context, tree, parent, name) == null) { "$name is in that folder already" }
         val staged = File.createTempFile("restore", null, context.cacheDir)
         try {
             Native.get(accountPath, staged.absolutePath)
@@ -321,9 +323,14 @@ object PhoneFolder {
         val part = ".$name.part"
         child(context, tree, parent, part)?.let { left -> runCatching { DocumentsContract.deleteDocument(resolver, left) } }
         val written = write(context, make(context, parent, part), name, source)
-        val named = runCatching { DocumentsContract.renameDocument(resolver, written, name) }.getOrNull()
+        // Renamed, a last dot is lost, and nothing can say to keep it as [make] does.
+        val named = if (name.endsWith('.')) {
+            null
+        } else {
+            runCatching { DocumentsContract.renameDocument(resolver, written, name) }.getOrNull()
+        }
         if (named != null) return named
-        // A provider that renames nothing.
+        // That, or a provider that renames nothing.
         runCatching { DocumentsContract.deleteDocument(resolver, written) }
         return write(context, make(context, parent, name), name, source)
     }

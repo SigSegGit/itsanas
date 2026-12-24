@@ -84,6 +84,8 @@ class OffloadTest {
         place().getOrThrow()
         assertEquals("what a killed run left is still there", listOf("a.jpg"), folder.list()!!.toList())
         assertTrue("the photo put back is not the one sent", File(folder, "a.jpg").readBytes().contentEquals(source.readBytes()))
+        runBlocking { PhoneFolder.place(context, tree, top, "notes.", source) }
+        assertEquals("a last dot is lost", setOf("a.jpg", "notes."), folder.list()!!.toSet())
     }
 
     @Test
