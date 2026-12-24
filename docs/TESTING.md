@@ -1695,7 +1695,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 
 ---
 
-# `itsanas-cli` — unit tests (642)
+# `itsanas-cli` — unit tests (643)
 
 ## `email` — the `itsanas email` command (1)
 
