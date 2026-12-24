@@ -500,8 +500,8 @@ mod tests {
         // Held by the store, it is on the phone too: nobody is to put it back.
         let shown = crate::phone::photos(node, 0).expect("photos");
         let shown: serde_json::Value = serde_json::from_str(&shown).expect("json");
-        assert_eq!(shown["photos"][0][3], 1, "{shown}");
-        assert_eq!(shown["photos"][0][6], "Camera/IMG_20200101_101500.jpg");
+        assert_eq!(shown["photos"][1][3], 1, "{shown}");
+        assert_eq!(shown["photos"][1][6], "Camera/IMG_20200101_101500.jpg");
         assert_eq!((offered()["waiting"]).as_u64(), Some(1));
         for machine in [0, 1] {
             account.sync(machine);
