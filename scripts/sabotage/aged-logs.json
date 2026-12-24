@@ -63,11 +63,6 @@
       "live": "        if here.is_some() || deleted {",
       "dead": "        if here.is_none() && deleted {"
     },
-    "a superseded version is not a conflict of its own": {
-      "file": "crates/itsanas-sync/src/engine.rs",
-      "live": "            && later.iter().any(|later| later.dominates(version))",
-      "dead": "            && later.iter().any(|_| false)"
-    },
     "this device's own log is looked up in a pull": {
       "file": "crates/itsanas-sync/src/history.rs",
       "live": "    if replay == Replay::OthersOnly && !written.is_empty() {",

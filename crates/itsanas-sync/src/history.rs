@@ -22,7 +22,6 @@ use crate::{
 pub(crate) struct Plan {
     pub(crate) order: Vec<usize>,
     /// The upserts a later version of the same path supersedes.
-    pub(crate) superseded: BTreeSet<usize>,
     /// The upserts another one, made apart, keeps the path from; none in a
     /// replay of the others' logs alone, where that other one comes too.
     pub(crate) losers: BTreeSet<usize>,
@@ -50,7 +49,6 @@ impl Plan {
         };
         Self {
             order,
-            superseded,
             losers,
             alike,
         }

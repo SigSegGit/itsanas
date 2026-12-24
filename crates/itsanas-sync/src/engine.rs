@@ -271,34 +271,13 @@ pub fn apply_replaying(
     let named: BTreeSet<&str> = written_in(&entries).collect();
     let Plan {
         order,
-        superseded,
         losers,
         alike,
     } = Plan::of(&entries, replay);
-    let passed: BTreeSet<&str> = superseded
-        .iter()
-        .map(|at| entries[*at].2.operation.path())
-        .collect();
-    let mut settled: std::collections::BTreeMap<&str, Vec<&VersionVector>> =
-        std::collections::BTreeMap::new();
     let mut outcomes = Vec::with_capacity(entries.len());
     for index in order {
         let (device, owner, entry) = &entries[index];
         let (path, version) = (entry.operation.path(), entry.operation.version());
-        // The version that came after this one is in place, or beside a third
-        // made apart from both: met again there, this one would be a conflict
-        // nobody made.
-        if superseded.contains(&index)
-            && let Some(later) = settled.get(path)
-            && later.iter().any(|later| later.dominates(version))
-        {
-            report.record(&Applied::Superseded);
-            outcomes.push(Outcome {
-                path: path.to_owned(),
-                applied: Applied::Superseded,
-            });
-            continue;
-        }
         // A file another machine deletes outright is kept here first,
         // when this machine's rules protect (HANDOVER §8 13).
         itsanas_store::deletion::protect(
@@ -327,9 +306,6 @@ pub fn apply_replaying(
             outcome.applied,
             Applied::Deferred { .. } | Applied::NoRoom { .. }
         ) {
-            if passed.contains(path) {
-                settled.entry(path).or_default().push(version);
-            }
             // So is a copy made of a version when what came after it was not
             // here yet, unless a log names it.
             let deleted = was_here && store.stat(path)?.is_none();
@@ -360,9 +336,6 @@ fn apply_as_a_copy(
     let (author, sequence) = remote.authorship();
     let copy = conflict::sibling_path(path, author, sequence);
     if let Some(settled) = sibling_settled(store, &copy, &remote.version)? {
-        if !store.version_at(path)?.dominates(&remote.version) {
-            store.note_set_aside(path, remote)?;
-        }
         return Ok(settled);
     }
     if source.leaves_out(&copy) {
@@ -443,7 +416,6 @@ fn apply_upsert(
 
     // Its copy was edited or deleted since: settled there, it is over here.
     if local.is_none() && store.place_of(path, remote)? == Place::Over {
-        store.note_set_aside(path, remote)?;
         return Ok(Applied::Superseded);
     }
 

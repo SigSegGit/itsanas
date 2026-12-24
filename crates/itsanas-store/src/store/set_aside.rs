@@ -71,6 +71,17 @@ impl Store {
         Ok(())
     }
 
+    /// The index as a version before 0.1.34 left it at `path`: nothing says
+    /// which versions are settled.
+    ///
+    /// # Errors
+    ///
+    /// When the index cannot be written.
+    #[doc(hidden)]
+    pub fn forget_set_aside_for_testing(&self, path: &str) -> Result<()> {
+        self.index.keep_set_aside(path, &[])
+    }
+
     /// The files renamed here from the log alone ([`crate::follow_edits`]).
     pub(crate) fn renamed(&self) -> Result<Vec<(String, crate::index::Renamed)>> {
         self.index.renamed()

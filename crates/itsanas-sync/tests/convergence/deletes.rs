@@ -201,6 +201,7 @@ fn red_team_a_deleted_file_stays_deleted_once_its_trace_is_gone() {
 
 /// The copy a conflict left, once deleted, is not made again from the logs of
 /// the conflict when the trace of its delete is gone. Found by the ageing test.
+/// Nor on a machine whose index is of a version that did not note it as over.
 /// Sabotage: look up no delete of a copy in the replay.
 #[test]
 fn red_team_a_deleted_conflict_copy_is_not_made_again_once_its_trace_is_gone() {
@@ -228,6 +229,14 @@ fn red_team_a_deleted_conflict_copy_is_not_made_again_once_its_trace_is_gone() {
         for machine in [LAPTOP, PI, VM] {
             let store = swarm.device(machine).store();
             store.forget_traces_before(later).unwrap();
+        }
+        swarm.settle_and_check().unwrap();
+        assert_eq!(swarm.agreed_listing().unwrap(), ["a.txt"], "by {deleter}");
+
+        for machine in [LAPTOP, PI, VM] {
+            let store = swarm.device(machine).store();
+            store.forget_traces_before(later).unwrap();
+            store.forget_set_aside_for_testing("a.txt").unwrap();
         }
         swarm.settle_and_check().unwrap();
         assert_eq!(swarm.agreed_listing().unwrap(), ["a.txt"], "by {deleter}");
