@@ -12,7 +12,9 @@ use itsanas_crypto::UserId;
 
 use crate::{Result, catalogue, deletion, error::StoreError, path, store::Store, vault::Vault};
 
-pub use catalogue::past::{Folder, Folders, GROUPS, MAX_PAST, Row, Shown, folders, group_of};
+pub use catalogue::past::{
+    Folder, Folders, GROUPS, MAX_PAST, Place, Row, Shown, folders, group_of,
+};
 
 /// Where the folders this account gives live:
 /// `<id>/<sign><rights>+<account>+<name>/<folder>`.
@@ -54,6 +56,14 @@ impl ShareId {
             .map_err(|error| StoreError::Corrupt(format!("no random bytes: {error}")))?;
         Ok(Self(bytes))
     }
+}
+
+/// The share `path` is an agreement on, if it is one.
+pub(crate) fn id_of(path: &str) -> Option<ShareId> {
+    let rest = path
+        .strip_prefix(GIVEN)
+        .or_else(|| path.strip_prefix(WITH))?;
+    rest.split_once('/')?.0.parse().ok()
 }
 
 impl std::fmt::Display for ShareId {
@@ -236,8 +246,10 @@ impl Shares {
 
     /// Where those that go on are here: what [`folders`] is asked for.
     #[must_use]
-    pub fn places(&self) -> Vec<String> {
-        self.standing().map(|share| share.folder.clone()).collect()
+    pub fn places(&self) -> Vec<Place> {
+        self.standing()
+            .map(|share| (share.id, share.folder.clone()))
+            .collect()
     }
 
     /// The share named `id`, if this account has a side of it.

@@ -132,7 +132,12 @@ impl ClaimBook {
         let mut standing = Standing::Unconfirmed;
         let mut presented = Instant::now();
         let mut asked = None;
-        match book.get(&caller) {
+        // A withdrawal by an account this device has left says nothing of the
+        // one it is in now.
+        let held = book
+            .get(&caller)
+            .filter(|held| held.owner == claim.owner || held.standing != Standing::Withdrawn);
+        match held {
             Some(held) if held.owner != claim.owner => {
                 return Err("this device is already claimed by another account".to_owned());
             }
@@ -323,9 +328,12 @@ impl ClaimBook {
         claim: &itsanas_coord::claim::NodeClaim,
         bytes: &[u8],
     ) -> String {
-        let known = book
-            .get(&claim.device)
-            .is_some_and(|held| held.owner == claim.owner);
+        let held = book.get(&claim.device);
+        // Another account's device: anybody can sign that they withdraw it.
+        if held.is_some_and(|held| held.owner != claim.owner) {
+            return "this device is claimed by another account".to_owned();
+        }
+        let known = held.is_some();
         let withdrawn = book
             .values()
             .filter(|held| held.owner == claim.owner && held.standing == Standing::Withdrawn)
@@ -702,6 +710,25 @@ mod tests {
                 .is_err(),
             "one device too many added its pledge to the account's"
         );
+    }
+
+    #[test]
+    fn red_team_an_account_cannot_withdraw_the_device_of_another() {
+        // A withdrawal is taken from whoever hands it over, and an account
+        // signs what it likes: naming a device of another's, it had it refused
+        // here for good, before that device was ever met too.
+        let host = host();
+        let (alice, mallory) = (account(0xA1), account(0xEE));
+        present(&host, &alice, 0x11, 7_000);
+        for seed in [0x11, 0x12] {
+            let forged = claim(&mallory, seed, 0, true);
+            assert!(host.book.take(device(0x66), &forged, &host.vault).is_err());
+        }
+        assert_eq!(admits(&host, device(0x11), alice.user_id(), 1), Ok(()));
+        for seed in [0x11, 0x12] {
+            present(&host, &alice, seed, 7_000);
+            assert_eq!(admits(&host, device(seed), alice.user_id(), 1), Ok(()));
+        }
     }
 
     #[test]

@@ -377,3 +377,40 @@ fn red_team_a_file_with_no_room_for_it_is_not_fetched() {
     assert_eq!(state(&bob, given.id).no_room, None);
     assert_eq!(bob.shows(&taken.folder).len(), 1);
 }
+
+/// Each keeps what they have at a stop, so what one deleted while apart is no
+/// word to the other when the folder is shared again: every file comes back to
+/// who deleted it, and a delete made from then on is one.
+#[test]
+fn red_team_a_folder_shared_again_does_not_replay_the_deletes_made_apart() {
+    let (alice, bob) = both();
+    for n in 0..10 {
+        alice.write(&format!("photos/{n}"), format!("{n}").as_bytes());
+    }
+    let (given, taken) = shared(&alice, &bob, true);
+    bob.takes_from(&alice);
+    assert_eq!(bob.shows(&taken.folder).len(), 10);
+
+    alice.stop(given.id);
+    bob.takes_from(&alice);
+    let there = |n: u32| format!("{}/{n}", taken.folder);
+    (0..3).for_each(|n| bob.delete(&there(n)));
+    alice.delete("photos/9");
+    shared(&alice, &bob, true);
+    for _ in 0..3 {
+        alice.takes_from(&bob);
+        bob.takes_from(&alice);
+    }
+    assert_eq!(alice.shows(FOLDER).len(), 10, "{:?}", alice.shows(FOLDER));
+    assert_eq!(alice.shows(FOLDER), bob.shows(&taken.folder));
+
+    // Of one that came back, and by each side.
+    alice.delete("photos/0");
+    bob.delete(&there(9));
+    for _ in 0..3 {
+        bob.takes_from(&alice);
+        alice.takes_from(&bob);
+    }
+    assert_eq!(alice.shows(FOLDER).len(), 8, "{:?}", alice.shows(FOLDER));
+    assert_eq!(alice.shows(FOLDER), bob.shows(&taken.folder));
+}

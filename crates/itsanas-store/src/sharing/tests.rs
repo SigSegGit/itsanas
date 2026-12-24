@@ -42,7 +42,13 @@ fn an_agreement_reads_as_it_was_written_and_its_last_word_stands() {
     let read = || Shares::read(&store, &vault).expect("read");
     assert_eq!(read().get(given.id), Some(&given));
     assert_eq!(read().get(taken.id), Some(&taken));
-    assert_eq!(read().places(), ["photos/2024 été", "Shared/bob/trip"]);
+    assert_eq!(
+        read().places(),
+        [
+            (given.id, given.folder.clone()),
+            (taken.id, taken.folder.clone())
+        ]
+    );
 
     given.stands = false;
     agree(&store, &vault, &given).expect("stop");
@@ -51,7 +57,7 @@ fn an_agreement_reads_as_it_was_written_and_its_last_word_stands() {
         2,
         "the word it replaces is still said"
     );
-    assert_eq!(read().places(), ["Shared/bob/trip"]);
+    assert_eq!(read().places(), [(taken.id, taken.folder.clone())]);
     let too_long = share(3, Side::Gives, &format!("a/{}", "x".repeat(300)));
     assert!(agree(&store, &vault, &too_long).is_err());
 }
