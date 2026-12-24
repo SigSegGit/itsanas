@@ -350,10 +350,16 @@ mod tests {
         let mut asked = 0;
         for second in [0, 10, 20, STEP, STEP + 10] {
             let who = (alice(), nas());
-            taken(dir.path(), who, (1000, second), START + MOST + second, || {
-                asked += 1;
-                (TERA, 1000)
-            });
+            taken(
+                dir.path(),
+                who,
+                (1000, second),
+                START + MOST + second,
+                || {
+                    asked += 1;
+                    (TERA, 1000)
+                },
+            );
         }
         assert_eq!(asked, 2);
         assert_eq!(counts(dir.path())[0].said, Some(STEP));

@@ -97,8 +97,8 @@
     },
     "rooms: a giver left is still asked": {
       "file": "crates/itsanas-cli/src/files.rs",
-      "live": "let mut hosts = crate::rooms::machines_left(node);",
-      "dead": "let mut hosts = Vec::new();"
+      "live": "crate::rooms::machines_left(node).into_iter();",
+      "dead": "Vec::<(DeviceId, String)>::new().into_iter();"
     },
     "rooms: a giver added is looked for at once": {
       "file": "crates/itsanas-cli/src/daemon/pledge.rs",
