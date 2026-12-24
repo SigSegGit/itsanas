@@ -165,6 +165,37 @@ class UpdaterTest {
         assertNotNull("left in Android's installer, it waits a day", Updater.dueOffer(context))
     }
 
+    /**
+     * With the application closed, a version ready is said once, then offered
+     * at the opening even when that day's look had found nothing; one already
+     * put off is not said. Sabotage: say it at every look.
+     */
+    @Test(timeout = 90_000)
+    fun red_team_a_version_ready_is_said_once_with_the_application_closed() = runBlocking {
+        E2e.shell("pm grant ${context.packageName} android.permission.POST_NOTIFICATIONS")
+        val prefs = context.getSharedPreferences("updates", Context.MODE_PRIVATE)
+        val manager = context.getSystemService(android.app.NotificationManager::class.java)
+        fun said() = manager.activeNotifications.any { it.id == Notices.UPDATE }
+        fun nextDay() = prefs.edit().remove("looked").commit()
+        manager.cancel(Notices.UPDATE)
+
+        Updater.putOff(context)
+        Updater.tell(context)
+        E2e.waitFor("a version ready is not said") { said() }
+        assertNotNull("opened from the notification, nothing is offered", Updater.dueOffer(context))
+        manager.cancel(Notices.UPDATE)
+        E2e.waitFor("the notification stays") { !said() }
+        nextDay()
+        Updater.tell(context)
+        assertTrue("the same version is said again", !said())
+
+        prefs.edit().clear().commit()
+        assertNotNull(Updater.dueOffer(context))
+        Updater.putOff(context)
+        Updater.tell(context)
+        assertTrue("a version the person put off is said again", !said())
+    }
+
     /** One button to the installer, a cut said in a sentence with "Try again", and
      *  the installer closed half way. Sabotage: leave the step as it was on a resume. */
     @Test(timeout = 120_000)

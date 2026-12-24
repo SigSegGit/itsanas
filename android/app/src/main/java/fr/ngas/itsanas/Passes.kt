@@ -138,6 +138,7 @@ object Passes {
         }
         note(context, "ran")
         Notices.alert(context)
+        Updater.tell(context)
         val metered = Vault.metered(context)
         val window = if (kind == Kind.PHOTO) 0L else window(
             charging = Vault.charging(context),

@@ -196,7 +196,27 @@ impl Node {
         let mut room = client.room_given()?;
         room.bytes = room.bytes.min(claim.pledged_bytes);
         self.hear_room(claim.device, claim.owner, room, now);
+        let whose = (claim.owner, claim.device);
+        meter::taken(&self.home, whose, (room.price, room.used), now, || {
+            let proved = self.store.bytes_held_by(&claim.device).unwrap_or(0);
+            (proved, self.answered(&claim.device, now))
+        });
         Ok(())
+    }
+
+    /// The part of the time `device` answered, in thousandths. Too little seen
+    /// of it to tell: every hour counts as answered.
+    fn answered(&self, device: &DeviceId, now: u64) -> u16 {
+        self.store
+            .uptimes()
+            .unwrap_or_default()
+            .iter()
+            .find(|(of, _)| of == device)
+            .and_then(|(_, uptime)| {
+                let lost = itsanas_placement::lost_after(Some(uptime));
+                uptime.availability(now / 3600, lost / 3600)
+            })
+            .unwrap_or(1000)
     }
 
     /// Hand `book` what the account gives, as `rooms` says it, keep whom it
@@ -210,9 +230,9 @@ impl Node {
         let now = itsanas_store::now_unix();
         let mut given = BTreeMap::new();
         for room in &rooms.given {
-            let used = if room.price > 0 && room.stands() {
+            let used = if room.stands() {
                 let held = self.vault.held_bytes_for(room.to)?;
-                meter::count(&self.home, room.to, held, now)
+                meter::given(&self.home, room.to, held, room.price, now)
             } else {
                 0
             };
@@ -225,7 +245,7 @@ impl Node {
             };
             given.insert(room.to, (here, room.most));
         }
-        book.give(given);
+        book.give(given, now);
         let mut from = String::new();
         for source in &rooms.from {
             let sign = if source.left { "-" } else { "" };

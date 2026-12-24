@@ -572,6 +572,83 @@ impl PeerClient {
             }),
         }
     }
+
+    /// Whether the peer proves it holds every chunk `tests` ask about, several
+    /// asked for before the first answer comes. No test is no proof.
+    ///
+    /// # Errors
+    ///
+    /// If the connection fails, or the peer hosts nobody for now.
+    pub fn holds_all(&mut self, owner: UserId, tests: &[PossessionTest]) -> Result<bool> {
+        let mut whole = !tests.is_empty();
+        for tests in tests.chunks(CHUNKS_ON_THE_WAY) {
+            for test in tests {
+                self.connection.ask(&Request::Challenge {
+                    owner,
+                    address: test.chunk,
+                    nonce: test.nonce,
+                })?;
+            }
+            let mut away = None;
+            for test in tests {
+                match self.connection.answer()? {
+                    Response::ChallengeProof(proof) => whole &= proof == test.proof,
+                    Response::Refused(why) => {
+                        whole = false;
+                        if why == crate::service::HOSTING_AWAY {
+                            away = Some(why);
+                        }
+                    }
+                    _ => {
+                        return Err(NetError::UnexpectedResponse {
+                            expected: "challenge proof",
+                        });
+                    }
+                }
+            }
+            if let Some(why) = away {
+                return Err(NetError::Refused(why));
+            }
+            if !whole {
+                return Ok(false);
+            }
+        }
+        Ok(whole)
+    }
+}
+
+/// A question about one chunk that only a machine holding it answers, and the
+/// answer: made while its sealed bytes are at hand, asked once they are not.
+#[derive(Clone, Copy, Debug)]
+pub struct PossessionTest {
+    chunk: ChunkId,
+    nonce: [u8; 32],
+    proof: [u8; 32],
+}
+
+impl PossessionTest {
+    /// A test about `chunk`, whose sealed bytes are `sealed`, never made before.
+    ///
+    /// # Errors
+    ///
+    /// When the system gives no random bytes.
+    pub fn about(chunk: ChunkId, sealed: &[u8]) -> Result<Self> {
+        let mut nonce = [0; 32];
+        getrandom::fill(&mut nonce).map_err(|error| {
+            NetError::Refused(format!("could not draw a challenge nonce: {error}"))
+        })?;
+        Ok(Self {
+            chunk,
+            nonce,
+            proof: crate::protocol::challenge_proof(&nonce, sealed),
+        })
+    }
+
+    /// The chunk it is about.
+    #[must_use]
+    pub const fn chunk(&self) -> &ChunkId {
+        &self.chunk
+    }
 }
 
 #[cfg(test)]

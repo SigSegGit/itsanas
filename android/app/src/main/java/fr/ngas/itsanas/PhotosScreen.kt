@@ -1,8 +1,10 @@
 package fr.ngas.itsanas
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,16 +18,30 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.BrokenImage
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudQueue
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PhonelinkErase
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -40,6 +56,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -54,14 +71,20 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import java.util.Locale
+
+/** What the menu of the photos opens. */
+private enum class Tool { OFFLOAD, ALIKE }
 
 /** The two ways to look at the account. */
 enum class HomeView {
@@ -142,7 +165,6 @@ private fun androidx.compose.foundation.layout.RowScope.Tab(view: HomeView, icon
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PhotosScreen(
     library: Library?,
@@ -158,6 +180,17 @@ internal fun PhotosScreen(
     // The path of the photo on the whole screen.
     var opened by rememberSaveable { mutableStateOf<String?>(null) }
 
+    // What the menu opened over the photos.
+    var tool by rememberSaveable { mutableStateOf<Tool?>(null) }
+    // The album or the days looked at, by its id; null for every photo.
+    var within by rememberSaveable { mutableStateOf<String?>(null) }
+    val picked = remember { mutableStateListOf<String>() }
+    var adding by remember { mutableStateOf(false) }
+    var doomed by remember { mutableStateOf(emptyList<Photo>()) }
+
+    val shelf = library?.shelf?.firstOrNull { it.id == within }
+    val shown = remember(library, within) { if (library != null && shelf != null) library.of(shelf) else library }
+
     suspend fun load() = try {
         onLibrary(Photos.library())
     } catch (left: CancellationException) {
@@ -166,84 +199,293 @@ internal fun PhotosScreen(
         complain(error.message ?: "could not read the account")
     }
 
+    fun act(what: suspend () -> Unit) {
+        scope.launch {
+            busy = true
+            try {
+                what()
+                load()
+            } catch (left: CancellationException) {
+                throw left
+            } catch (error: Exception) {
+                complain(error.message ?: "could not do it")
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    /** To the photos chosen, which are then chosen no more. */
+    fun withPicked(what: suspend (List<String>) -> Unit) {
+        val paths = picked.toList()
+        picked.clear()
+        act { what(paths) }
+    }
+
     val importing by PhoneFolder.importing.collectAsState()
     // Read again on the way in, and when the phone's own folders were copied.
     LaunchedEffect(importing.running) { load() }
+    BackHandler(within != null) { within = null }
+    BackHandler(picked.isNotEmpty()) { picked.clear() }
 
     Box(Modifier.fillMaxSize()) {
         Scaffold(
-            bottomBar = bottomBar,
+            bottomBar = { if (shelf == null && picked.isEmpty()) bottomBar() },
             topBar = {
-                TopAppBar(
-                    title = {
-                        Column {
-                            Text(stringResource(R.string.photos_title), maxLines = 1)
-                            library?.takeIf { it.photos.isNotEmpty() }?.let {
-                                Text(
-                                    stringResource(R.string.photos_count, it.photos.size),
-                                    Modifier.testTag("photos-count"),
-                                    style = MaterialTheme.typography.labelSmall,
-                                )
-                            }
-                        }
-                    },
-                    actions = {
-                        IconButton({
+                when {
+                    picked.isNotEmpty() -> PickedBar(
+                        picked.size,
+                        shelf,
+                        onClose = { picked.clear() },
+                        onStar = { withPicked { Albums.add(Albums.FAVOURITES, it) } },
+                        onAlbum = { adding = true },
+                        onShare = {
+                            val photos = library?.photos.orEmpty().filter { it.path in picked }
+                            withPicked { sendAll(context, photos.map { Account.openable(context, it.known) }) }
+                        },
+                        onTakeOut = { withPicked { paths -> Albums.remove(shelf!!.id, paths) } },
+                        onDelete = {
                             scope.launch {
-                                busy = true
-                                try {
-                                    round(context)
-                                    load()
-                                } catch (left: CancellationException) {
-                                    throw left
-                                } catch (error: Exception) {
-                                    complain(error.message ?: "the round failed")
-                                } finally {
-                                    busy = false
-                                }
+                                runCatching { Trash.readRules() }
+                                doomed = library?.photos.orEmpty().filter { it.path in picked }
                             }
-                        }) { Icon(Icons.Default.Refresh, stringResource(R.string.files_sync)) }
-                        IconButton(onSettings, Modifier.testTag("photos-settings")) {
-                            Icon(Icons.Default.Settings, stringResource(R.string.files_settings))
-                        }
-                    },
-                )
+                        },
+                    )
+                    shelf != null -> ShelfBar(
+                        shelf,
+                        onBack = { within = null },
+                        onRename = { name -> act { Albums.rename(shelf.id, name) } },
+                        onDelete = {
+                            within = null
+                            act { Albums.delete(shelf.id) }
+                        },
+                    )
+                    else -> PhotosBar(
+                        library,
+                        onSync = { act { round(context) } },
+                        onSettings = onSettings,
+                        onTool = { tool = it },
+                    )
+                }
             },
         ) { padding ->
             Column(Modifier.padding(padding).fillMaxSize()) {
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(8.dp))
                 when {
-                    library == null -> Centred { CircularProgressIndicator() }
-                    library.photos.isEmpty() -> Centred {
+                    shown == null -> Centred { CircularProgressIndicator() }
+                    shown.photos.isEmpty() -> Centred {
                         Text(
-                            stringResource(R.string.photos_empty),
+                            stringResource(if (shelf == null) R.string.photos_empty else R.string.album_empty),
                             Modifier.padding(32.dp).testTag("photos-empty"),
                             style = MaterialTheme.typography.bodyMedium,
                         )
                     }
-                    else -> Grid(library, grid) { opened = it.path }
+                    else -> Grid(
+                        shown,
+                        if (shelf == null) grid else rememberLazyGridState(),
+                        picked,
+                        onShelf = { within = it.id },
+                        onOpen = { opened = it.path },
+                    )
                 }
             }
         }
         val path = opened
-        if (path != null && library != null) {
+        if (path != null && library != null && shown != null) {
+            // Those on the screen when it opened, as they are now: a photo that is no favourite
+            // any more stays under the finger that took its star away.
+            val seen = remember { shown.photos.map { it.path } }
             PhotoView(
-                photos = library.photos,
-                first = remember { library.photos.indexOfFirst { it.path == path }.coerceAtLeast(0) },
+                photos = remember(library) {
+                    val now = library.photos.associateBy { it.path }
+                    seen.mapNotNull { now[it] }
+                },
+                first = remember { seen.indexOf(path).coerceAtLeast(0) },
+                favourites = library?.favourites.orEmpty(),
                 onChanged = { load() },
                 onClose = { changed ->
                     opened = null
+                    if (shelf == null) within = null
                     if (changed) scope.launch { load() }
                 },
                 complain = complain,
             )
         }
+        val leave = {
+            tool = null
+            scope.launch { load() }
+            Unit
+        }
+        when (tool) {
+            Tool.OFFLOAD -> OffloadScreen(leave, complain)
+            Tool.ALIKE -> AlikeScreen(leave, complain)
+            null -> Unit
+        }
     }
+
+    if (adding) {
+        AlbumDialog(
+            library?.shelf.orEmpty().filter { it.album },
+            onAlbum = { id ->
+                adding = false
+                withPicked { Albums.add(id, it) }
+            },
+            onNew = { name ->
+                adding = false
+                withPicked { Albums.create(name, it) }
+            },
+            onClose = { adding = false },
+        )
+    }
+    if (doomed.isNotEmpty()) {
+        DeleteDialog(doomed.map { it.known }, { doomed = emptyList() }) {
+            doomed = emptyList()
+            withPicked {
+                if ("waiting" in Trash.putMany(it)) complain(context.getString(R.string.delete_waiting))
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PhotosBar(library: Library?, onSync: () -> Unit, onSettings: () -> Unit, onTool: (Tool) -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    TopAppBar(
+        title = {
+            Column {
+                Text(stringResource(R.string.photos_title), maxLines = 1)
+                library?.takeIf { it.photos.isNotEmpty() }?.let {
+                    Text(
+                        pluralStringResource(R.plurals.photos_count, it.photos.size, it.photos.size),
+                        Modifier.testTag("photos-count"),
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                }
+            }
+        },
+        actions = {
+            IconButton(onSync) { Icon(Icons.Default.Refresh, stringResource(R.string.files_sync)) }
+            IconButton(onSettings, Modifier.testTag("photos-settings")) {
+                Icon(Icons.Default.Settings, stringResource(R.string.files_settings))
+            }
+            IconButton({ menu = true }, Modifier.testTag("photos-menu")) {
+                Icon(Icons.Default.MoreVert, stringResource(R.string.photos_sort))
+                DropdownMenu(menu, { menu = false }) {
+                    DropdownMenuItem(
+                        { Text(stringResource(R.string.offload_title)) },
+                        {
+                            menu = false
+                            onTool(Tool.OFFLOAD)
+                        },
+                        Modifier.testTag("photos-offload"),
+                        { Icon(Icons.Default.PhonelinkErase, null) },
+                    )
+                    DropdownMenuItem(
+                        { Text(stringResource(R.string.alike_title)) },
+                        {
+                            menu = false
+                            onTool(Tool.ALIKE)
+                        },
+                        Modifier.testTag("photos-alike"),
+                        { Icon(Icons.Default.PhotoLibrary, null) },
+                    )
+                }
+            }
+        },
+    )
+}
+
+/** Over an album, the favourites or the days of another year. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ShelfBar(shelf: Shelf, onBack: () -> Unit, onRename: (String) -> Unit, onDelete: () -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf(false) }
+    TopAppBar(
+        title = { Text(shelfName(shelf), Modifier.testTag("shelf-name"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        navigationIcon = {
+            IconButton(onBack, Modifier.testTag("shelf-back")) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back))
+            }
+        },
+        actions = {
+            if (shelf.album) {
+                IconButton({ menu = true }, Modifier.testTag("album-menu")) {
+                    Icon(Icons.Default.MoreVert, stringResource(R.string.album_menu))
+                    DropdownMenu(menu, { menu = false }) {
+                        DropdownMenuItem(
+                            { Text(stringResource(R.string.album_rename)) },
+                            {
+                                menu = false
+                                renaming = true
+                            },
+                            Modifier.testTag("album-rename"),
+                        )
+                        DropdownMenuItem(
+                            { Text(stringResource(R.string.album_delete)) },
+                            {
+                                menu = false
+                                onDelete()
+                            },
+                            Modifier.testTag("album-delete"),
+                        )
+                    }
+                }
+            }
+        },
+    )
+    if (renaming) {
+        RenameAlbum(
+            shelf,
+            onName = {
+                renaming = false
+                onRename(it)
+            },
+            onClose = { renaming = false },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PickedBar(
+    count: Int,
+    shelf: Shelf?,
+    onClose: () -> Unit,
+    onStar: () -> Unit,
+    onAlbum: () -> Unit,
+    onShare: () -> Unit,
+    onTakeOut: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    @Composable
+    fun Do(icon: ImageVector, name: Int, tag: String, what: () -> Unit) =
+        IconButton(what, Modifier.testTag(tag)) { Icon(icon, stringResource(name)) }
+    TopAppBar(
+        title = { Text("$count", Modifier.testTag("picked-count")) },
+        navigationIcon = { Do(Icons.Default.Close, R.string.close, "picked-close", onClose) },
+        actions = {
+            if (shelf?.id != Albums.FAVOURITES) Do(Icons.Default.Star, R.string.photo_star, "picked-star", onStar)
+            Do(Icons.Default.AddPhotoAlternate, R.string.album_add, "picked-album", onAlbum)
+            if (shelf != null && shelf.years == 0) {
+                Do(Icons.Default.RemoveCircleOutline, R.string.album_take_out, "picked-out", onTakeOut)
+            }
+            Do(Icons.Default.Share, R.string.file_share, "picked-share", onShare)
+            Do(Icons.Default.Delete, R.string.file_delete, "picked-delete", onDelete)
+        },
+    )
 }
 
 /** A month and its photos, then the one before. Only what is on the screen is drawn. */
 @Composable
-private fun Grid(library: Library, state: LazyGridState, onOpen: (Photo) -> Unit) {
+private fun Grid(
+    library: Library,
+    state: LazyGridState,
+    picked: MutableList<String>,
+    onShelf: (Shelf) -> Unit,
+    onOpen: (Photo) -> Unit,
+) {
     val locale = LocalConfiguration.current.locales[0]
     LazyVerticalGrid(
         GridCells.Adaptive(88.dp),
@@ -262,6 +504,9 @@ private fun Grid(library: Library, state: LazyGridState, onOpen: (Photo) -> Unit
                 )
             }
         }
+        if (library.shelf.isNotEmpty() && picked.isEmpty()) {
+            item("shelves", { GridItemSpan(maxLineSpan) }, "shelves") { Shelves(library, onShelf) }
+        }
         library.months.forEach { month ->
             item("month:${month.id}", { GridItemSpan(maxLineSpan) }, "month") {
                 Text(
@@ -279,14 +524,22 @@ private fun Grid(library: Library, state: LazyGridState, onOpen: (Photo) -> Unit
                 contentType = { "photo" },
             ) { index ->
                 val photo = library.photos[month.first + index]
-                Cell(photo, locale) { onOpen(photo) }
+                val pick = { if (!picked.remove(photo.path)) picked.add(photo.path) }
+                Cell(
+                    photo,
+                    locale,
+                    if (picked.isEmpty()) null else photo.path in picked,
+                    onOpen = { if (picked.isEmpty()) onOpen(photo) else pick() },
+                    onPick = { pick() },
+                )
             }
         }
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Cell(photo: Photo, locale: Locale, onOpen: () -> Unit) {
+private fun Cell(photo: Photo, locale: Locale, picked: Boolean?, onOpen: () -> Unit, onPick: () -> Unit) {
     val context = LocalContext.current
     var picture by remember(photo.key, photo.where) { mutableStateOf(Thumbs.ready(photo)) }
     var fails by remember(photo.key, photo.where) { mutableStateOf(Thumbs.fails(photo)) }
@@ -307,8 +560,11 @@ private fun Cell(photo: Photo, locale: Locale, onOpen: () -> Unit) {
         Modifier
             .aspectRatio(1f)
             .background(MaterialTheme.colorScheme.surfaceVariant)
-            .clickable(onClick = onOpen)
-            .semantics { contentDescription = said }
+            .combinedClickable(onLongClickLabel = stringResource(R.string.photo_pick), onLongClick = onPick, onClick = onOpen)
+            .semantics {
+                contentDescription = said
+                if (picked != null) selected = picked
+            }
             .testTag("photo-cell"),
         contentAlignment = Alignment.Center,
     ) {
@@ -329,6 +585,10 @@ private fun Cell(photo: Photo, locale: Locale, onOpen: () -> Unit) {
         }
         if (elsewhere && drawn != null) {
             Badge(Icons.Default.CloudQueue, Modifier.align(Alignment.TopEnd))
+        }
+        if (picked == true) {
+            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)))
+            Badge(Icons.Default.Check, Modifier.align(Alignment.TopStart))
         }
     }
 }

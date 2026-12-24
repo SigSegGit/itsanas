@@ -1,0 +1,85 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-cli",
+    "--lib",
+    "--all-features",
+    "--no-fail-fast",
+    "--",
+    "phone::offload::"
+  ],
+  "defences": {
+    "two machines prove it, not one": {
+      "file": "crates/itsanas-cli/src/phone/offload.rs",
+      "live": ".filter(|(_, proofs)| *proofs >= PROOFS)",
+      "dead": ".filter(|(_, proofs)| *proofs > 0)"
+    },
+    "a machine counts once": {
+      "file": "crates/itsanas-cli/src/phone/offload.rs",
+      "live": "if !met.insert(peer) || ",
+      "dead": "if !(met.insert(peer) || true) || "
+    },
+    "what was read is the account's file": {
+      "file": "crates/itsanas-cli/src/phone/offload.rs",
+      "live": "entry.content_hash == original.content_hash\n                    && entry\n                        .chunks\n                        .iter()\n                        .eq(original.tests[0].iter().map(PossessionTest::chunk))",
+      "dead": "!entry.chunks.is_empty() || !original.tests.is_empty()"
+    },
+    "a photo in the trash is not proved": {
+      "file": "crates/itsanas-cli/src/phone/offload.rs",
+      "live": "live.contains(&original.path)\n            && ",
+      "dead": "(live.contains(&original.path) || true)\n            && "
+    },
+    "every chunk is proved": {
+      "file": "crates/itsanas-net/src/transport/asking.rs",
+      "live": "Response::ChallengeProof(proof) => whole &= proof == test.proof,\n                    Response::Refused(why) => {\n                        whole = false;",
+      "dead": "Response::ChallengeProof(proof) => whole &= proof == test.proof,\n                    Response::Refused(why) => {"
+    },
+    "what was freed is out of the listing": {
+      "file": "crates/itsanas-cli/src/trash.rs",
+      "live": "if !gone.contains(file.in_account().as_str())",
+      "dead": "if !gone.contains(\"\")"
+    },
+    "what was freed is not lost": {
+      "file": "crates/itsanas-cli/src/trash.rs",
+      "live": "    for path in gone {\n        keep(home, path)?;\n    }\n",
+      "dead": ""
+    },
+    "the small picture is kept for good": {
+      "file": "crates/itsanas-cli/src/phone/thumbs.rs",
+      "live": "for dir in [THUMBS, PREVIEWS]",
+      "dead": "for dir in [THUMBS]"
+    },
+    "a messaging application's photos are not offered": {
+      "file": "crates/itsanas-cli/src/phone/offload.rs",
+      "live": "|| origins::origin(&file.path) == Some(origins::Origin::Forwarded)",
+      "dead": ""
+    },
+    "a photo only here waits": {
+      "file": "crates/itsanas-cli/src/phone/offload.rs",
+      "live": "if file.presence == Presence::Local {\n            waiting",
+      "dead": "if false {\n            waiting"
+    },
+    "a photo read again replaces what was read before": {
+      "file": "crates/itsanas-cli/src/phone/offload.rs",
+      "live": "originals.retain(|original| original.path != read.path);",
+      "dead": "originals.retain(|original| !original.path.is_empty());"
+    },
+    "nobody asked is not nobody answering": {
+      "file": "crates/itsanas-cli/src/phone/offload.rs",
+      "live": "        return Ok((Vec::new(), None));",
+      "dead": "        return Ok((Vec::new(), Some(0)));"
+    },
+    "what came back and went again is lost": {
+      "file": "crates/itsanas-cli/src/trash.rs",
+      "live": "    if away.len() == kept.len() {",
+      "dead": "    if away.len() <= kept.len() {"
+    },
+    "a photo in both is said to be on the phone": {
+      "file": "crates/itsanas-cli/src/phone/photos.rs",
+      "live": "    row.extend(original.map(Into::into));",
+      "dead": "    row.extend(original.filter(|_| held == 2).map(Into::into));"
+    }
+  }
+}

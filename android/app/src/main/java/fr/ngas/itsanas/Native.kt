@@ -128,6 +128,42 @@ object Native {
     /** At most [most] bytes of a file from [offset] on, from this phone only; empty past its end. */
     external fun readPart(path: String, offset: Long, most: Int): ByteArray
 
+    /**
+     * The photos this phone could free, taken before [before] on the person's clock: as
+     * [photos] answers, and `waiting`, how many no two other machines hold yet.
+     */
+    external fun offloadCandidates(utcOffset: Long, before: Long): String
+
+    /** Read one original of the account's file [path], for the next [offloadProve]. */
+    external fun offloadRead(path: String, original: java.io.InputStream): String
+
+    /** Those read that two machines prove they hold now: `{"proved":[path,...],"machines":n}`. */
+    external fun offloadProve(): String
+
+    /** These, a JSON list of paths, just left the phone's folders. */
+    external fun offloadDone(paths: String): String
+
+    /** One row of a listing, just written back into its folder: not a new file. */
+    external fun folderHas(file: String): String
+
+    /**
+     * What the person does to an album, as JSON (`phone/albums.rs`); answers
+     * `{"id":"...","changed":2}`.
+     */
+    external fun album(asked: String): String
+
+    /**
+     * The photos that look alike: `{"groups":[[row,...],...],"unseen":[row,...]}`, rows as
+     * [photos] gives them, `unseen` those whose look [alikeLooked] has not said.
+     */
+    external fun alike(utcOffset: Long): String
+
+    /** The looks just taken, a JSON object by [Photo.key]. */
+    external fun alikeLooked(looks: String): String
+
+    /** Every photo of this group stays, a JSON list of [Photo.key]. */
+    external fun alikeKeep(keys: String): String
+
     /** The small picture kept under [key], or null when it is to be made ([Thumbs]). */
     external fun thumb(key: String): ByteArray?
 
@@ -206,9 +242,15 @@ data class Known(
     val path: String,
     val size: Long,
     val modifiedUnix: Long,
+    /** Whether the account's store on this phone holds it. */
     val here: Boolean,
+    /** Where it is in the folders this phone sends, when only they have it. */
+    val onPhone: String? = null,
 ) {
     val name: String get() = path.substringAfterLast('/')
+
+    /** Whether it opens without another machine. */
+    val within: Boolean get() = here || onPhone != null
 }
 
 /** A folder inside the one on screen, with everything below it counted. */
@@ -245,6 +287,8 @@ data class Status(
     val leftBytes: Long,
     val leftSeconds: Long?,
     val safe: Boolean,
+    /** Not safe for a moment only: a file just added is on its way. */
+    val settling: Boolean,
     val failing: Int,
     val vaultRefuses: Boolean,
     val pledgeShort: Boolean,
@@ -263,6 +307,7 @@ object Answers {
                 size = file.getLong("size"),
                 modifiedUnix = file.getLong("modified"),
                 here = file.getBoolean("here"),
+                onPhone = if (file.isNull("onPhone")) null else file.getString("onPhone"),
             )
         }
     }
@@ -305,6 +350,7 @@ object Answers {
             leftBytes = o.optLong("leftBytes"),
             leftSeconds = if (o.isNull("leftSeconds")) null else o.getLong("leftSeconds"),
             safe = o.getBoolean("safe"),
+            settling = o.optBoolean("settling"),
             failing = o.getInt("failing"),
             vaultRefuses = o.getBoolean("vaultRefuses"),
             pledgeShort = o.optBoolean("pledgeShort"),

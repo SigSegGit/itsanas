@@ -21,6 +21,9 @@ object Notices {
     /** A sending the person asked for, while it runs: quiet, and never the old "sync". */
     private const val TRANSFER = "transfer"
 
+    /** A version is ready: quiet too. */
+    private const val UPDATES = "updates"
+
     /** Up to 0.1.28: the notification shown while syncing, and its channel. */
     private const val SYNC = "sync"
     private const val SYNCING = 1
@@ -28,6 +31,7 @@ object Notices {
     private const val ALERT = 3
     private const val GAP = 4
     const val TRANSFER_ID = 5
+    internal const val UPDATE = 6
 
     fun prepare(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
@@ -38,6 +42,9 @@ object Notices {
         )
         manager.createNotificationChannel(
             NotificationChannel(TRANSFER, context.getString(R.string.transfer_channel), NotificationManager.IMPORTANCE_LOW),
+        )
+        manager.createNotificationChannel(
+            NotificationChannel(UPDATES, context.getString(R.string.update_channel), NotificationManager.IMPORTANCE_LOW),
         )
     }
 
@@ -61,13 +68,13 @@ object Notices {
             .build()
 
     /** Whether it was shown: what counts as said must have been. */
-    private fun say(context: Context, id: Int, title: String, text: String): Boolean {
+    private fun say(context: Context, id: Int, title: String, text: String, channel: String = ALERTS): Boolean {
         if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return false
         val manager = context.getSystemService(NotificationManager::class.java) ?: return false
         val open = openApp(context)
         manager.notify(
             id,
-            NotificationCompat.Builder(context, ALERTS)
+            NotificationCompat.Builder(context, channel)
                 .setContentTitle(title)
                 .setContentText(text)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(text))
@@ -109,6 +116,10 @@ object Notices {
         val title = context.getString(R.string.sync_locked)
         if (say(context, LOCKED, title, context.getString(R.string.sync_locked_text))) Vault.noteLockedSaid(context)
     }
+
+    /** [version] is ready; opening the application offers it. */
+    fun update(context: Context, version: String): Boolean =
+        say(context, UPDATE, context.getString(R.string.update_title, version), context.getString(R.string.update_notice), UPDATES)
 
     /** The phone let nothing run for [hours]. */
     fun gap(context: Context, hours: Long): Boolean =

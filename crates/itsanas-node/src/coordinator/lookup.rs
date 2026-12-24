@@ -292,8 +292,8 @@ pub fn verified_claimed(
 ///
 /// Each row is checked against the account its own claim names, and is dialled
 /// with its device pinned, as a stranger found on a LAN is. Nothing private is
-/// kept, also inside a `relay:` address: a list from outside must not send this
-/// machine to its own network. A coordinator older than this hangs up, which is
+/// kept: a list from outside must not send this machine to its own network.
+/// Nothing parked either: a relay joins machines of one account. A coordinator older than this hangs up, which is
 /// an empty list.
 ///
 /// # Errors
@@ -312,21 +312,10 @@ pub fn hosts(node: &Node) -> Result<Vec<(DeviceId, String)>> {
             owner != node.store.owner()
                 && row.claim.claim.pledged_bytes > 0
                 && row.verify_for(owner).is_ok()
-                && dialable_from_anywhere(&row.presence.presence.address)
+                && !is_private_address(&row.presence.presence.address)
         })
         .map(|row| (row.presence.presence.device, row.presence.presence.address))
         .collect())
-}
-
-/// Whether an address could work from another network, looking through a
-/// `relay:` to the address it carries. A relay with none is not.
-fn dialable_from_anywhere(address: &str) -> bool {
-    match address.strip_prefix(crate::contact::RELAY_PREFIX) {
-        Some(relayed) => relayed
-            .split_once('@')
-            .is_some_and(|(_, at)| !at.is_empty() && !is_private_address(at)),
-        None => !is_private_address(address),
-    }
 }
 
 /// Every device enrolled under this account, reachable or not.

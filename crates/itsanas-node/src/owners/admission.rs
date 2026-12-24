@@ -9,6 +9,8 @@ use itsanas_crypto::{DeviceId, UserId};
 use itsanas_net::{DAILY_SHARE, Room};
 use itsanas_store::{Store, Vault, now_unix};
 
+use crate::rooms::meter::PERIOD;
+
 use super::{
     ACCOUNT_FULL, APP_DAILY_SENDS, Account, CONTRADICTED, ClaimBook, DAILY_FLOOR, DAILY_SENDS,
     HOST_DAILY_SENDS, Held, MAX_SENT_ACCOUNTS, RECOUNT_EVERY, RECOUNT_ON_REFUSAL, STANDING_FOR,
@@ -186,12 +188,25 @@ impl ClaimBook {
     }
 
     /// Give each account of `rooms` its room here, and nobody else any (the
-    /// daemon says it at every round).
-    pub fn give(&self, rooms: BTreeMap<UserId, (Room, u64)>) {
+    /// daemon says it at every round), counted at `now`.
+    pub fn give(&self, rooms: BTreeMap<UserId, (Room, u64)>, now: u64) {
+        self.counted
+            .store(now / PERIOD, std::sync::atomic::Ordering::Relaxed);
         *self
             .rooms
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = rooms;
+    }
+
+    /// The room `owner` is told it is given here. A machine that is paused, or
+    /// makes one round a day, still has the figure of a period that is over:
+    /// nothing is counted in this one yet.
+    pub(crate) fn told(&self, owner: UserId, now: u64) -> Room {
+        let mut room = self.room_of(owner);
+        if self.counted.load(std::sync::atomic::Ordering::Relaxed) != now / PERIOD {
+            room.used = 0;
+        }
+        room
     }
 
     /// The room `owner` is given here, whatever is left of its time.
@@ -336,6 +351,24 @@ mod tests {
     /// Room given adds to what a pledge earns and stops there, for that
     /// account only, until it ends; and it takes nothing of the share lent on
     /// promises. Sabotage: count the room as credit, or give it to everybody.
+    /// Last month's whole figure, said by a machine that was paused since, would
+    /// be the most the new month may cost. Sabotage: say it as it is.
+    #[test]
+    fn red_team_a_figure_of_a_period_that_is_over_is_not_said() {
+        let (host, alice) = (host(), account(0xA1));
+        let end = 700 * PERIOD - 1;
+        let room = Room {
+            bytes: 500,
+            used: 720,
+            ..Room::default()
+        };
+        let rooms = std::collections::BTreeMap::from([(alice.user_id(), (room, 500))]);
+        host.book.give(rooms, end);
+        assert_eq!(host.book.told(alice.user_id(), end).used, 720);
+        let later = host.book.told(alice.user_id(), end + 3 * 3600);
+        assert_eq!((later.used, later.bytes), (0, 500));
+    }
+
     #[test]
     fn red_team_an_account_given_room_stores_that_much_and_no_more() {
         let host = host();
@@ -352,7 +385,7 @@ mod tests {
         };
         assert!(admits(&host, device(0x21), alice.user_id(), 1).is_err());
 
-        host.book.give(room(500, 0));
+        host.book.give(room(500, 0), now_unix());
         // 500 is past the 300 lent on promises: given room is no credit.
         assert_eq!(admits(&host, device(0x21), alice.user_id(), 500), Ok(()));
         holds(&host, alice.user_id(), 1, 500);
@@ -374,14 +407,14 @@ mod tests {
             "a machine was told of room given to another account"
         );
 
-        host.book.give(room(500, 1));
+        host.book.give(room(500, 1), now_unix());
         assert!(
             admits(&host, device(0x21), alice.user_id(), 0).is_err(),
             "room that ended still admits"
         );
         // What it left here is not credit on a promise: the others keep the
         // whole of that share.
-        host.book.give(room(0, 0));
+        host.book.give(room(0, 0), now_unix());
         present(&host, &bob, 0x22, 700);
         assert_eq!(
             admits(&host, device(0x22), bob.user_id(), 300),

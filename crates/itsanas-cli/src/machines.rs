@@ -3,12 +3,14 @@
 //! whether the files are safe. The Settings page (`/api/machines`) and
 //! `itsanas status` say the same.
 //!
-//! Read from what this machine already holds, dialling nobody: the names and
-//! the versions travel with the positions (`itsanas_node::places`), and the
-//! copies are those `status` counts.
+//! Read from what this machine already holds, dialling nobody: the names, the
+//! versions and each machine's figures travel with the positions
+//! (`itsanas_node::places`), and the copies are those `status` counts.
 
 use std::fmt::Write as _;
 
+use itsanas_node::config::format_size;
+use itsanas_node::places::totals::Totals;
 use itsanas_release::Version;
 use serde_json::{Value, json};
 
@@ -23,6 +25,12 @@ use crate::status::describe_age;
 /// would call the others old until it has met them.
 const MET_SINCE: u64 = 3600;
 
+/// A machine silent this long is worth switching on: its copies age.
+const SILENT_AFTER: u64 = 7 * 24 * 3600;
+
+/// A disk with less than this left soon takes nothing more.
+const NEARLY_FULL: u64 = 2_000_000_000;
+
 /// One machine of the account.
 #[derive(Debug, PartialEq, Eq)]
 struct Machine {
@@ -34,6 +42,50 @@ struct Machine {
     /// It runs an older version than another machine, or than the newest
     /// release this one has heard of.
     behind: bool,
+    /// What it last said it gives and keeps.
+    totals: Option<Totals>,
+}
+
+impl Machine {
+    fn silent(&self, now: u64) -> bool {
+        !self.here
+            && self
+                .seen
+                .is_some_and(|seen| now.saturating_sub(seen) >= SILENT_AFTER)
+    }
+
+    fn nearly_full(&self) -> bool {
+        self.totals
+            .and_then(|totals| totals.free)
+            .is_some_and(|free| free < NEARLY_FULL)
+    }
+}
+
+/// The figures of every machine that said some, together.
+fn together(machines: &[Machine]) -> Option<Totals> {
+    machines
+        .iter()
+        .filter_map(|machine| machine.totals)
+        .reduce(|sum, one| Totals {
+            given: sum.given.saturating_add(one.given),
+            held: sum.held.saturating_add(one.held),
+            own: sum.own.saturating_add(one.own),
+            alone: sum.alone.saturating_add(one.alone),
+            free: match (sum.free, one.free) {
+                (Some(a), Some(b)) => Some(a.saturating_add(b)),
+                (a, b) => a.or(b),
+            },
+        })
+}
+
+fn figures(totals: Totals) -> Value {
+    json!({
+        "given": totals.given,
+        "held": totals.held,
+        "own": totals.own,
+        "alone": totals.alone,
+        "free": totals.free,
+    })
 }
 
 /// Whether a machine waits for its update: `said` is the version it gave,
@@ -60,6 +112,7 @@ fn machines(node: &Node) -> crate::error::Result<Vec<Machine>> {
         .unwrap_or_else(Version::running);
     let since = said.get(&me).map_or(0, |(_, since)| *since);
     let names = node.machine_names()?;
+    let totals = node.machine_totals()?;
     let mut devices = node.store.members()?;
     devices.retain(|device| *device != me);
     devices.push(me);
@@ -79,6 +132,7 @@ fn machines(node: &Node) -> crate::error::Result<Vec<Machine>> {
             seen,
             behind: behind(parsed, newest, seen, since),
             version,
+            totals: totals.get(&device).map(|(totals, _)| *totals),
         });
     }
     found.sort_by(|a, b| b.here.cmp(&a.here).then(a.name.cmp(&b.name)));
@@ -93,7 +147,9 @@ fn machines(node: &Node) -> crate::error::Result<Vec<Machine>> {
 /// If the versions, the roster or the index cannot be read.
 pub fn to_json(node: &Node, now: u64) -> Result<Value, Failure> {
     let coverage = node.store.coverage(now)?;
-    let machines: Vec<Value> = machines(node)?
+    let machines = machines(node)?;
+    let together = together(&machines).map(figures);
+    let machines: Vec<Value> = machines
         .into_iter()
         .map(|machine| {
             json!({
@@ -103,11 +159,15 @@ pub fn to_json(node: &Node, now: u64) -> Result<Value, Failure> {
                 "seen": machine.seen,
                 "version": machine.version,
                 "behind": machine.behind,
+                "silent": machine.silent(now),
+                "nearlyFull": machine.nearly_full(),
+                "totals": machine.totals.map(figures),
             })
         })
         .collect();
     Ok(json!({
         "machines": machines,
+        "together": together,
         "copies": (coverage.live_chunks > 0).then(|| json!({
             "have": coverage.complete_elsewhere,
             "want": SAFE_COPIES,
@@ -123,10 +183,42 @@ pub(crate) fn status_lines(node: &Node, now: u64) -> crate::error::Result<String
         return Ok(String::new());
     }
     let mut out = "\nyour machines\n".to_owned();
-    for machine in machines {
-        let _ = writeln!(out, "  {}", line(&machine, now));
+    for machine in &machines {
+        let _ = writeln!(out, "  {}", line(machine, now));
+        if let Some(totals) = machine.totals {
+            let full = if machine.nearly_full() {
+                ": its disk is nearly full"
+            } else {
+                ""
+            };
+            let _ = writeln!(out, "    {}{full}", space(totals));
+        }
+    }
+    if let Some(totals) = together(&machines) {
+        let _ = writeln!(out, "  together: {}", space(totals));
     }
     Ok(out)
+}
+
+fn space(totals: Totals) -> String {
+    let mut words = vec![format!("{} of your files", format_size(totals.own))];
+    if totals.given > 0 || totals.held > 0 {
+        words.push(format!(
+            "{} held for others of {} offered",
+            format_size(totals.held),
+            format_size(totals.given)
+        ));
+    }
+    if let Some(free) = totals.free {
+        words.push(format!("{} free", format_size(free)));
+    }
+    if totals.alone > 0 {
+        words.push(format!(
+            "{} on no other machine yet",
+            format_size(totals.alone)
+        ));
+    }
+    words.join(", ")
 }
 
 fn line(machine: &Machine, now: u64) -> String {
@@ -135,7 +227,17 @@ fn line(machine: &Machine, now: u64) -> String {
     } else {
         machine.seen.map_or_else(
             || "not heard from yet".to_owned(),
-            |at| format!("last heard from {}", describe_age(now.saturating_sub(at))),
+            |at| {
+                let on = if machine.silent(now) {
+                    " (switch it on: its copies age)"
+                } else {
+                    ""
+                };
+                format!(
+                    "last heard from {}{on}",
+                    describe_age(now.saturating_sub(at))
+                )
+            },
         )
     };
     let runs = match (&machine.version, machine.behind) {
@@ -184,6 +286,27 @@ mod tests {
         node
     }
 
+    /// A machine heard from a week ago is worth switching on; this one, or
+    /// one never heard from, is not said silent. Sabotage: say it at a day.
+    #[test]
+    fn a_machine_silent_for_a_week_is_said_so() {
+        let of = |here: bool, seen: Option<u64>| Machine {
+            id: String::new(),
+            name: "Pi".to_owned(),
+            here,
+            seen,
+            version: None,
+            behind: false,
+            totals: None,
+        };
+        let now = 100 * SILENT_AFTER;
+        assert!(of(false, Some(now - SILENT_AFTER)).silent(now));
+        assert!(!of(false, Some(now - SILENT_AFTER / 2)).silent(now));
+        assert!(!of(true, Some(1)).silent(now));
+        assert!(!of(false, None).silent(now));
+        assert!(line(&of(false, Some(1)), now).contains("switch it on"));
+    }
+
     /// Two machines, one never met: what the page and `status` say of each,
     /// and that nothing is said to an account with one machine. Sabotage:
     /// leave out the machine not heard from.
@@ -219,6 +342,33 @@ mod tests {
         assert_eq!(shown["machines"][1]["version"], running, "{shown}");
         assert_eq!(shown["machines"][1]["behind"], false, "{shown}");
         assert_eq!(shown["copies"], Value::Null, "nothing stored yet");
+
+        // What each gives and keeps, and the account's sum.
+        assert_eq!(shown["together"], Value::Null, "{shown}");
+        let has = |given: u64, own: u64, free: u64| Totals {
+            given,
+            held: 1_000_000_000,
+            own,
+            alone: 0,
+            free: Some(free),
+        };
+        let gb = 1_000_000_000;
+        phone.say_totals(has(0, 3 * gb, gb), now).expect("say");
+        laptop
+            .say_totals(has(50 * gb, 4 * gb, 90 * gb), now)
+            .expect("say");
+        laptop
+            .take_places(&phone.place_rows().expect("rows"))
+            .expect("take");
+        let shown = to_json(&laptop, now).expect("view");
+        assert_eq!(shown["machines"][1]["totals"]["own"], 3 * gb, "{shown}");
+        assert_eq!(shown["machines"][1]["nearlyFull"], true, "{shown}");
+        assert_eq!(shown["machines"][0]["nearlyFull"], false, "{shown}");
+        assert_eq!(shown["together"]["own"], 7 * gb, "{shown}");
+        assert_eq!(shown["together"]["free"], 91 * gb, "{shown}");
+        let said = status_lines(&laptop, now).expect("lines");
+        assert!(said.contains(": its disk is nearly full\n"), "{said}");
+        assert!(said.contains("  together: "), "{said}");
 
         // A newer release this machine has heard of: both wait for it.
         std::fs::write(laptop.home.join(crate::update::NOTICE_FILE), "99.0.0\n").expect("notice");

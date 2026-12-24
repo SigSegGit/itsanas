@@ -4,12 +4,15 @@
 //! ([`itsanas_node::owners`]); what is taken only says how much this account
 //! may keep ([`itsanas_node::rooms`]).
 
+use std::cmp::Reverse;
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::path::Path;
 
 use itsanas_crypto::{DeviceId, UserId};
 use itsanas_discover::LocalNets;
 use itsanas_node::config::{format_size, parse_size};
+use itsanas_node::rooms::meter::{self, Count, PERIOD};
 use itsanas_node::{coordinator, rooms as heard};
 use itsanas_store::rooms::{self, Given, MAX_FROM, MAX_GIVEN, Rooms, Source};
 use serde_json::{Value, json};
@@ -144,6 +147,15 @@ pub fn leave(node: &Node, name: &str) -> Result<String, Failure> {
 /// If the store or the vault cannot be read.
 pub fn to_json(node: &Node, now: u64) -> Result<Value, Failure> {
     let rooms = Rooms::read(&node.store, &node.vault)?;
+    let counts = meter::counts(&node.home);
+    // This period's, in thousandths of a test credit.
+    let so_far = |taken: bool, account: UserId| {
+        counts
+            .iter()
+            .filter(|count| count.period == now / PERIOD)
+            .filter(|count| count.device.is_some() == taken && count.account == account)
+            .fold(0u64, |sum, count| sum.saturating_add(count.cost()))
+    };
     let mut given = Vec::new();
     for room in rooms.giving() {
         given.push(json!({
@@ -153,28 +165,28 @@ pub fn to_json(node: &Node, now: u64) -> Result<Value, Failure> {
             "ended": room.until.is_some_and(|until| until <= now),
             "held": node.vault.held_bytes_for(room.to)?,
             "price": room.price,
+            "owed": so_far(false, room.to),
+            "full": meter::whole(room.bytes, room.price),
         }));
     }
     let said = heard::heard(&node.home);
-    let uptimes = node.store.uptimes()?;
     let mut from = Vec::new();
     for source in rooms.taking() {
-        let (mut machines, mut bytes, mut owed) = (0u64, 0u64, 0u64);
+        let (mut machines, mut bytes, mut price) = (0u64, 0u64, 0u64);
         for heard in said
             .iter()
             .filter(|heard| heard.account == source.account && heard.at(now) > 0)
         {
             machines += 1;
             bytes = bytes.saturating_add(heard.at(now));
-            if heard.room.price > 0 {
-                owed = owed.saturating_add(owed_to(node, heard, &uptimes, now)?);
-            }
+            price = price.max(heard.room.price);
         }
         from.push(json!({
             "name": source.name,
             "machines": machines,
             "bytes": bytes,
-            "owed": owed,
+            "price": price,
+            "owed": so_far(true, source.account),
         }));
     }
     Ok(json!({
@@ -182,31 +194,49 @@ pub fn to_json(node: &Node, now: u64) -> Result<Value, Failure> {
         "given": given,
         "from": from,
         "earned": heard::earned(&node.home, now),
+        "months": months(&rooms, &counts, now),
     }))
 }
 
-/// What this account would owe `heard`'s machine for the period so far, in
-/// thousandths of a test credit ([`heard::meter`]).
-fn owed_to(
-    node: &Node,
-    heard: &heard::Heard,
-    uptimes: &[(DeviceId, itsanas_placement::Uptime)],
-    now: u64,
-) -> Result<u64, Failure> {
-    // Too little seen of it to tell: every hour counts as answered.
-    let answered = uptimes
-        .iter()
-        .find(|(device, _)| *device == heard.device)
-        .and_then(|(_, uptime)| {
-            let lost = itsanas_placement::lost_after(Some(uptime));
-            uptime.availability(now / 3600, lost / 3600)
+/// The counts of the periods that ended, the latest first: one line for each
+/// account and side, its machines together.
+fn months(rooms: &Rooms, counts: &[Count], now: u64) -> Vec<Value> {
+    let mut sums: BTreeMap<(Reverse<u64>, bool, UserId), (u64, u64)> = BTreeMap::new();
+    for count in counts.iter().filter(|count| count.period < now / PERIOD) {
+        let key = (Reverse(count.period), count.device.is_some(), count.account);
+        let sum = sums.entry(key).or_default();
+        sum.0 = sum.0.saturating_add(count.cost());
+        sum.1 = sum.1.saturating_add(count.average());
+    }
+    sums.into_iter()
+        .filter(|(_, (credits, _))| *credits > 0)
+        .map(|((Reverse(period), taken, account), (credits, average))| {
+            json!({
+                "from": period * PERIOD,
+                "taken": taken,
+                "name": name_of(rooms, account),
+                "credits": credits,
+                "average": average,
+            })
         })
-        .unwrap_or(1000);
-    let proved = node.store.bytes_held_by(&heard.device)?;
-    let room = heard.room;
-    Ok(heard::meter::owed(
-        room.used, room.price, proved, answered, now,
-    ))
+        .collect()
+}
+
+/// The name an account was given room, or room was taken, under.
+fn name_of(rooms: &Rooms, account: UserId) -> String {
+    let given = rooms.given.iter().find(|given| given.to == account);
+    let from = rooms.from.iter().find(|from| from.account == account);
+    given
+        .map(|given| given.name.clone())
+        .or_else(|| from.map(|from| from.name.clone()))
+        .unwrap_or_else(|| account.short())
+}
+
+/// `2026-12-24`.
+fn day(unix: u64) -> String {
+    let days = i64::try_from(unix / DAY).unwrap_or(0);
+    let (year, month, day) = itsanas_store::gallery::civil(days);
+    format!("{year}-{month:02}-{day:02}")
 }
 
 /// Thousandths of a test credit, as written.
@@ -215,7 +245,7 @@ fn credits(thousandths: u64) -> String {
 }
 
 /// `2.5` test credits as thousandths.
-fn parse_credits(text: &str) -> Option<u64> {
+pub(crate) fn parse_credits(text: &str) -> Option<u64> {
     let (whole, part) = text.trim().split_once('.').unwrap_or((text.trim(), ""));
     if part.len() > 3 || !part.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;
@@ -373,7 +403,12 @@ fn render(shown: &Value) -> String {
         };
         let price = match row["price"].as_u64() {
             Some(price) if price > 0 => {
-                format!(", at {} test credits a TB a month", credits(price))
+                let so_far = row["owed"].as_u64().unwrap_or(0);
+                format!(
+                    ", at {} test credits a TB a month ({} so far here, no money)",
+                    credits(price),
+                    credits(so_far)
+                )
             }
             _ => String::new(),
         };
@@ -420,6 +455,24 @@ fn render(shown: &Value) -> String {
             out,
             "  this account may keep {} more: each file takes its place on two machines",
             size(&shown["earned"])
+        );
+    }
+    for (at, row) in rows("months").iter().enumerate() {
+        if at == 0 {
+            let _ = writeln!(out, "months that ended, in test credits (no money)");
+        }
+        let whose = if row["taken"] == true {
+            "owed to"
+        } else {
+            "earned from"
+        };
+        let _ = writeln!(
+            out,
+            "  {}  {} {whose} {}, {} kept on average",
+            day(row["from"].as_u64().unwrap_or(0)),
+            credits(row["credits"].as_u64().unwrap_or(0)),
+            name(row),
+            size(&row["average"])
         );
     }
     out
@@ -494,6 +547,64 @@ mod tests {
         });
     }
 
+    fn an_hour_passes(home: &Path) {
+        let path = home.join("room-meter");
+        let mut later = String::new();
+        for line in std::fs::read_to_string(&path).expect("counted").lines() {
+            let (rest, at) = line.rsplit_once(' ').expect("words");
+            let at = at.parse::<u64>().expect("time") - 3600;
+            let _ = writeln!(later, "{rest} {at}");
+        }
+        std::fs::write(&path, later).expect("write");
+    }
+
+    /// Two accounts, a price, three hours, and a month: each side reads the same
+    /// sum, from its own count, and still reads it once the month has ended.
+    /// Sabotage: count nothing on the side that takes.
+    #[test]
+    fn both_sides_count_the_same_month_and_can_read_it_afterwards() {
+        with_directory(|coordinator, _| {
+            let dir = tempfile::tempdir().expect("tempdir");
+            let door = PeerServer::bind("127.0.0.1:0").expect("bind");
+            let nas = &dir.path().join("nas");
+            let (nas, _) = member(nas, coordinator, "alice", None, Some(&door));
+            let (bob, _) = member(&dir.path().join("bob"), coordinator, "bob", None, None);
+            bob.store.write_file("a", &noise(7 << 19)).expect("write");
+            bob.store.flush_segment().expect("flush");
+            let now = itsanas_discover::now_unix();
+            // A price nobody asks, for a sum to read out of three megabytes.
+            let price = 40_000_000_000;
+            take_from(&bob, "alice").expect("take");
+            give(&nas, "bob", GB, None, price, now).expect("give");
+            hosting(&door, &nas, |_| {
+                round(&bob);
+                round(&bob)
+            });
+            // Hour after hour on both: their counts are put an hour back. The
+            // first one, when the files came, is not owed.
+            for _ in 0..3 {
+                an_hour_passes(&nas.home);
+                an_hour_passes(&bob.home);
+                crate::daemon::refresh_rooms(&nas, true).expect("rooms");
+                hosting(&door, &nas, |_| round(&bob));
+            }
+            let shown = |node: &Node, now| to_json(node, now).expect("json");
+            let earned = shown(&nas, now)["given"][0]["owed"].as_u64().expect("sum");
+            let owed = shown(&bob, now)["from"][0]["owed"].as_u64().expect("sum");
+            assert!(owed > 0 && owed <= earned, "{owed} owed, {earned} earned");
+            assert!(owed >= earned / 5 * 3, "{owed} owed, {earned} earned");
+            assert_eq!(shown(&bob, now)["from"][0]["price"], price);
+
+            let later = now + PERIOD;
+            let ended = shown(&bob, later);
+            assert_eq!(ended["from"][0]["owed"], 0, "{ended}");
+            assert_eq!(ended["months"][0]["credits"], owed, "{ended}");
+            assert_eq!(ended["months"][0]["name"], "alice", "{ended}");
+            let said = render(&shown(&nas, later));
+            assert!(said.contains("earned from bob"), "{said}");
+        });
+    }
+
     /// A file only the giver keeps is still asked of it once no more room is
     /// taken, and nothing else is: a round does not dial it. Sabotage: forget
     /// an account when it is left.
@@ -517,6 +628,10 @@ mod tests {
                     .any(|(_, at)| *at == Some(device)),
                 "a file only the giver keeps can no longer be fetched"
             );
+            assert!(
+                crate::phone::provers(&bob).all(|(_, at)| at != Some(device)),
+                "a photo would leave the phone on the word of a machine nobody checks any more"
+            );
         });
     }
 
@@ -532,11 +647,11 @@ mod tests {
             let (nas, _) = member(nas, coordinator, "alice", None, Some(&door));
             let (bob, _) = member(&dir.path().join("bob"), coordinator, "bob", None, None);
             crate::daemon::refresh_rooms(&bob, false).expect("rooms");
-            assert_eq!(crate::daemon::introduced_for_tests(&bob), []);
+            assert_eq!(crate::daemon::introduced(&bob), []);
             take_from(&bob, "alice").expect("take");
             crate::daemon::refresh_rooms(&bob, false).expect("rooms");
             assert_eq!(
-                crate::daemon::introduced_for_tests(&bob)
+                crate::daemon::introduced(&bob)
                     .first()
                     .map(|(device, _)| *device),
                 Some(nas.store.device_id()),

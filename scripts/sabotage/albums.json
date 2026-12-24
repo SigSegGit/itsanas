@@ -1,0 +1,63 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-store",
+    "-p",
+    "itsanas-cli",
+    "--lib",
+    "--all-features",
+    "--no-fail-fast",
+    "--",
+    "albums::",
+    "the_memories_are_of_these_days"
+  ],
+  "defences": {
+    "two phones that make one name make one album": {
+      "file": "crates/itsanas-store/src/albums.rs",
+      "live": "let seed = format!(\"itsanas album {turn} {}\", name.to_lowercase());",
+      "dead": "let seed = format!(\"itsanas album {turn} {}\", store.device_id());"
+    },
+    "an album without its name is deleted": {
+      "file": "crates/itsanas-store/src/albums.rs",
+      "live": "    let mut albums: Vec<Album> = names\n",
+      "dead": "    for id in photos.keys() {\n        names.entry(id).or_default();\n    }\n    let mut albums: Vec<Album> = names\n"
+    },
+    "an album made again starts empty": {
+      "file": "crates/itsanas-store/src/albums.rs",
+      "live": "    clear(store, vault, &id)?;\n    call(",
+      "dead": "    call("
+    },
+    "a name goes in a path any system holds": {
+      "file": "crates/itsanas-store/src/albums.rs",
+      "live": "if \"%/\\\\:*?\\\"<>|\".contains(letter) {",
+      "dead": "if \"%\".contains(letter) {"
+    },
+    "two albums do not share a name": {
+      "file": "crates/itsanas-store/src/albums.rs",
+      "live": ".any(|album| album.id != id && same(&album.name, &name))",
+      "dead": ".any(|album| album.id != id && album.name == name)"
+    },
+    "a photo is known by its content": {
+      "file": "crates/itsanas-cli/src/phone/albums.rs",
+      "live": ".map(|shot| albums::print(&shot.file.content_hash))",
+      "dead": ".map(|shot| albums::print(&shot.file.content_hash) ^ u128::from(!shot.file.path.starts_with(\"Phone/\")))"
+    },
+    "only photos go into an album": {
+      "file": "crates/itsanas-cli/src/phone/albums.rs",
+      "live": " && gallery::kind(&file.path).is_some())",
+      "dead": ")"
+    },
+    "a memory is of these days": {
+      "file": "crates/itsanas-store/src/gallery.rs",
+      "live": "< NEAR + 0.5",
+      "dead": "< NEAR + 9.5"
+    },
+    "a screenshot is no memory": {
+      "file": "crates/itsanas-store/src/gallery.rs",
+      "live": "            && !shot.file.path.to_lowercase().contains(\"screenshot\")\n",
+      "dead": ""
+    }
+  }
+}

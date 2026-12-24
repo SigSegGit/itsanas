@@ -6,6 +6,7 @@ use itsanas_store::catalogue::Known;
 
 use super::photos::row;
 use super::purged_trash;
+use crate::phone_folder::Originals;
 use crate::shell::{Answer, Failure, NO_MACHINE_YET};
 use crate::trash;
 
@@ -163,17 +164,20 @@ pub(super) fn shown(node: &Node) -> Result<(Vec<Known>, bool), Failure> {
 /// Every file of the account, the trash hidden: what a phone's `list` answers.
 pub fn list_all(node: &Node) -> Answer {
     let (files, complete) = shown(node)?;
-    let files: Vec<_> = files.iter().map(row).collect();
+    let originals = Originals::of(&node.home);
+    let files: Vec<_> = files.iter().map(|file| row(file, &originals)).collect();
     Ok(serde_json::json!({ "files": files, "complete": complete }).to_string())
 }
 
 /// One folder of the account, the trash hidden: what a phone's `listAt` answers.
 pub fn list_at(node: &Node, folder: &str) -> Answer {
+    let originals = Originals::of(&node.home);
     let entries: Vec<_> = shown(node)?
         .0
         .into_iter()
         .map(|file| crate::file_tree::Entry {
             here: file.presence == itsanas_store::Presence::Local,
+            on_phone: originals.holding(&file).map(ToOwned::to_owned),
             path: file.path,
             size: file.size,
             modified_unix: file.modified_unix,
@@ -194,6 +198,7 @@ pub fn list_at(node: &Node, folder: &str) -> Answer {
             "size": file.size,
             "modified": file.modified_unix,
             "here": file.here,
+            "onPhone": file.on_phone,
         })).collect::<Vec<_>>(),
     })
     .to_string())

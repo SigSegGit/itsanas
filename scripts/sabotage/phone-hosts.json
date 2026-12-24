@@ -5,28 +5,47 @@
     "-p",
     "itsanas-cli",
     "--lib",
-    "host_run"
+    "--all-features",
+    "--no-fail-fast",
+    "--",
+    "gets_its_second_copy_from_a_host",
+    "waits_and_leaves_its_turn"
   ],
   "defences": {
-    "hosts: nothing private": {
-      "file": "crates/itsanas-node/src/coordinator/lookup.rs",
-      "live": "                && dialable_from_anywhere(&row.presence.presence.address)\n",
-      "dead": ""
+    "a phone goes on to the hosts": {
+      "file": "crates/itsanas-cli/src/rounds.rs",
+      "live": "        let short = !coverage.is_ok_and(|coverage| crate::account_is_safe(&coverage));\n",
+      "dead": "        let short = coverage.is_err();\n"
     },
-    "hosting: the loop starts": {
-      "file": "crates/itsanas-cli/src/host_run.rs",
-      "live": "if let Some(every) = plan.every.filter(|_| plan.work != HostWork::Nothing) {",
-      "dead": "if let Some(every) = plan.every.filter(|_| false) {"
+    "no copy nobody asked for": {
+      "file": "crates/itsanas-cli/src/rounds.rs",
+      "live": "        if !short && heard && !(holds()",
+      "dead": "        if !short && !heard && !(holds()"
     },
-    "hosting: on battery it takes in nothing": {
-      "file": "crates/itsanas-cli/src/daemon/pledge.rs",
-      "live": "if answers_only.load(Ordering::Relaxed) || !vault_present(&vault) {",
-      "dead": "if !vault_present(&vault) {"
+    "no host past the time of the round": {
+      "file": "crates/itsanas-cli/src/rounds.rs",
+      "live": "        if began.elapsed() >= until || sending",
+      "dead": "        if began.elapsed() > MEETING_HOSTS || sending"
     },
-    "hosting: signing out ends the loop": {
-      "file": "crates/itsanas-cli/src/account.rs",
-      "live": "    // an account that has left this phone.\n    let mut guard = lock_alone(slot, ALONE_PATIENCE, crate::host_run::stop_current)?;",
-      "dead": "    // an account that has left this phone.\n    let mut guard = lock_alone(slot, ALONE_PATIENCE, || {})?;"
+    "a host proves what it took": {
+      "file": "crates/itsanas-cli/src/rounds.rs",
+      "live": "            prove(node, host, device);\n",
+      "dead": "            let _ = prove;\n"
+    },
+    "a host is no machine of the account": {
+      "file": "crates/itsanas-cli/src/rounds.rs",
+      "live": "        heard |= one.reached > 0;\n",
+      "dead": "        heard |= one.reached > 0;\n        totals.reached += one.reached;\n"
+    },
+    "a host that is off waits": {
+      "file": "crates/itsanas-cli/src/rounds.rs",
+      "live": "            self.missed.host_missed(device, Instant::now());\n",
+      "dead": "            let _ = device;\n"
+    },
+    "no host past the time given to sending": {
+      "file": "crates/itsanas-cli/src/rounds.rs",
+      "live": " || sending.is_some_and(|left| left < WORTH_DIALLING) {",
+      "dead": " {"
     }
   }
 }

@@ -233,10 +233,14 @@ impl Ask {
                             .map_err(|_| usage("Type a whole number of days."))?,
                     ),
                 };
-                let price = self
-                    .field("price")
-                    .and_then(|price| price.parse().ok())
-                    .unwrap_or(0);
+                let price = match self.field("credits").map(str::trim) {
+                    None | Some("") => self
+                        .field("price")
+                        .and_then(|price| price.parse().ok())
+                        .unwrap_or(0),
+                    Some(typed) => crate::rooms::parse_credits(&typed.replace(',', "."))
+                        .ok_or_else(|| usage("Type a price as a number, 2 or 2.5."))?,
+                };
                 crate::rooms::give(node, name, bytes, days, price, now)?
             }
             "from" => crate::rooms::take_from(node, name)?,

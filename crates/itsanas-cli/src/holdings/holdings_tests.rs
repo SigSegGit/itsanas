@@ -148,3 +148,68 @@ fn red_team_the_pledge_used_counts_other_accounts_only() {
     let text = render(&view, NOW);
     assert!(text.contains("for 1 other account,"), "{text}");
 }
+
+/// How much of the time each machine that keeps copies was on, so that a level
+/// asked of them can be compared with what they do; nothing is said of one
+/// watched too little, and a machine of the account goes by its name.
+/// Sabotage: count from the hours it answered alone.
+#[test]
+fn red_team_a_holder_shows_how_much_of_the_time_it_was_on() {
+    let (_dir, node) = node();
+    node.store
+        .write_file("one.txt", b"kept elsewhere")
+        .expect("write");
+    let chunks = node
+        .store
+        .stat("one.txt")
+        .expect("stat")
+        .expect("here")
+        .chunks;
+    let steady = DeviceKeys::generate().expect("key").device_id();
+    let new = DeviceKeys::generate().expect("key").device_id();
+    let start = NOW - 20 * 24 * 3600;
+    node.store
+        .record_holders_at(&chunks, &steady, start)
+        .expect("record");
+    for hour in 0..20 * 24 {
+        let at = start + hour * 3600;
+        if hour % 10 == 9 {
+            node.store.note_unreached_at(&steady, at).expect("missed");
+        } else {
+            node.store.note_seen_at(&steady, at).expect("seen");
+        }
+    }
+    node.store.note_seen_at(&steady, NOW).expect("seen");
+    node.store
+        .record_holders_at(&chunks, &new, NOW)
+        .expect("record");
+    let me = node.store.device_id();
+    assert!(node.name_machine(&me, "the attic").expect("named"));
+
+    let view = holdings(&node, NOW).expect("view").to_json();
+    let row = |device: &str| {
+        view["machines"]
+            .as_array()
+            .and_then(|all| all.iter().find(|row| row["device"] == device))
+            .cloned()
+            .expect("listed")
+    };
+    let on = row(&steady.short())["onPerMille"]
+        .as_u64()
+        .expect("measured");
+    assert!(
+        (880..=910).contains(&on),
+        "one hour in ten was missed: {on}"
+    );
+    assert_eq!(row(&steady.short())["onDays"], 20);
+    assert!(
+        row(&new.short())["onPerMille"].is_null(),
+        "one hour is no measure"
+    );
+    assert_eq!(row(&me.short())["name"], "the attic");
+    let text = render(&holdings(&node, NOW).expect("view"), NOW);
+    assert!(
+        text.contains("% of 20 days") && text.contains(", the attic"),
+        "{text}"
+    );
+}

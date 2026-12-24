@@ -65,6 +65,12 @@
 //! flag, so `--metered` is asked for. Guessing it from the interface type is
 //! how a sync tool ends up costing somebody fifty euros, and is refused.
 
+/// One whole session of `node` with the machine of its account at `address`.
+#[cfg(test)]
+pub(crate) fn sync_for_test(node: &Node, address: &str, scope: itsanas_policy::Scope) {
+    round::sync_once(node, address, None, None, true, false, scope).expect("a session");
+}
+
 #[cfg(test)]
 mod ageing;
 mod app_peers;
@@ -85,16 +91,15 @@ mod shutdown;
 mod snapshot;
 mod strain;
 
-#[cfg(test)]
-pub(crate) use self::dialling::introduced as introduced_for_tests;
+pub(crate) use self::dialling::{hosts_met, introduced};
 pub(crate) use self::disk_work::take_pending_move;
 pub(crate) use self::pledge::{claim_book, note_new_machines, refresh_rooms};
 #[cfg(test)]
 pub(crate) use self::reachability::taken_port_message;
 pub(crate) use self::reconciling::reconcile_once;
-pub(crate) use self::round::present_claim;
 #[cfg(test)]
 pub(crate) use self::round::refusal_due;
+pub(crate) use self::round::{hold_to_account, present_claim};
 pub(crate) use self::shutdown::resume_after_vault_pause;
 pub(crate) use self::shutdown::{ask_restart, pause, restart_asked, stopping};
 #[cfg(test)]
@@ -178,9 +183,9 @@ const SHUTDOWN_POLL: Duration = Duration::from_millis(200);
 ///
 /// The fast path misses a file rewritten within the same second at exactly the
 /// same length. Rare, but silent, and the only thing that finds it is reading
-/// the bytes. Hourly is cheap enough for a folder of any sane size and short
-/// enough that such an edit is not lost for a working day.
-const DEEP_SCAN_EVERY: Duration = Duration::from_secs(3600);
+/// the bytes: once a day, since a folder of 6 GB is ten minutes of a small
+/// machine's disk each time.
+const DEEP_SCAN_EVERY: Duration = Duration::from_secs(24 * 3600);
 
 /// Longest a continuous stream of file events may postpone a reconcile.
 ///

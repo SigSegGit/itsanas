@@ -7,8 +7,8 @@
   "defences": {
     "signing out takes the thumbnails": {
       "file": "android/app/src/main/java/fr/ngas/itsanas/Thumbs.kt",
-      "live": "File(Vault.home(context), \"thumbs\").deleteRecursively()",
-      "dead": "File(Vault.home(context), \"thumbs\").exists()"
+      "live": "File(Vault.home(context), kept).deleteRecursively()",
+      "dead": "File(Vault.home(context), kept).exists()"
     },
     "a file that is no picture has a placeholder": {
       "file": "android/app/src/main/java/fr/ngas/itsanas/PhotosScreen.kt",

@@ -113,6 +113,8 @@
     <string name="delete_everywhere">移到回收站</string>
     <string name="delete_keep">保留</string>
 
+    <string name="update_channel">新版本</string>
+    <string name="update_notice">点按即可安装。您的账户和文件保持不变。</string>
     <string name="update_title">ITSaNAS %1$s 已就绪</string>
     <string name="update_body">需要一两分钟（%1$d MB）。您的账户和文件保持不变。最后 Android 会请您确认：请点“更新”。</string>
     <string name="update_allow_title">Android 需要您的许可</string>
@@ -172,7 +174,9 @@
     <!-- Photos (PhotosScreen, PhotoView) and the search of the Files screen. -->
     <string name="photos_title">照片</string>
     <string name="files_title">文件</string>
-    <string name="photos_count">%1$d 张照片和视频</string>
+    <plurals name="photos_count">
+        <item quantity="other">%1$d 张照片和视频</item>
+    </plurals>
     <string name="photos_empty">此账户中还没有照片或视频。在“文件”中，用文件夹按钮选择此手机上要发送的文件夹，例如相机文件夹。</string>
     <string name="photos_unread">账户的部分历史尚未到达此手机：这里可能缺少一些照片。</string>
     <string name="photo_details">详细信息</string>
@@ -182,13 +186,65 @@
     <string name="photo_fetch">获取（%1$s）</string>
     <string name="photo_unreached">它不在此手机上，目前也没有存有它的设备应答。请在有设备开机时重试。</string>
     <string name="photo_undrawable">此文件无法显示为图片。可以分享它，用其他应用打开。</string>
+    <string name="photo_back">放回此手机</string>
     <string name="photo_folder">文件夹：%1$s</string>
     <string name="photo_in_store">在此手机上</string>
     <string name="photo_in_library">在此手机自己的图库中</string>
     <string name="photo_elsewhere">不在此手机上：在其他设备上</string>
+    <!-- Freeing the phone (OffloadScreen). -->
+    <string name="offload_title">释放此手机的空间</string>
+    <string name="offload_about">照片和视频离开此手机自己的图库，但仍在您的账户中。只有当另外两台设备当场证明自己完整保存着某张照片时，它才会离开。它的缩略图留在这里，打开时会取回完整照片。</string>
+    <string name="offload_age_year">一年以前</string>
+    <string name="offload_age_months">%1$d 个月以前</string>
+    <string name="offload_age_month">一个月以前</string>
+    <string name="offload_age_any">全部</string>
+    <string name="offload_none">没有可释放的内容：此手机上没有这个时间段内且已保存在另外两台设备上的照片。</string>
+    <plurals name="offload_found">
+        <item quantity="other">%1$d 张照片和视频，可释放 %2$s</item>
+    </plurals>
+    <string name="offload_waiting">另外两台设备保存后，还有 %1$d 张可以释放。</string>
+    <string name="offload_locked">ITSaNAS 可以读取此文件夹，但不能从中删除：%1$s。请重新选择它以授权。</string>
+    <string name="offload_choose">选择文件夹</string>
+    <string name="offload_start">释放 %1$s</string>
+    <plurals name="offload_ask">
+        <item quantity="other">将 %1$d 张照片和视频移出此手机？</item>
+    </plurals>
+    <string name="offload_ask_body">它们仍在您的账户中，保存在您的其他设备上。之后打开时需要网络连接，并且其中一台设备已开机。</string>
+    <string name="offload_confirm">释放</string>
+    <string name="offload_stop">停止</string>
+    <string name="offload_working">已检查 %1$d / %2$d，已释放 %3$s</string>
+    <string name="offload_ended">已释放 %1$d 张，腾出 %2$s</string>
+    <string name="offload_kept">%1$d 张留在此手机上：发送后有改动，或未被两台设备证明完整。</string>
+    <string name="offload_unreached">%1$d 张留在此手机上：应答的设备少于两台。请在设备开机时重试。</string>
+    <!-- Photos that look alike (AlikeScreen). -->
+    <string name="photos_sort">释放与整理</string>
+    <string name="alike_title">相似的照片</string>
+    <string name="alike_about">每组保留最大的一张。点按照片可选择保留或移除；移除的照片会进入您账户的回收站。</string>
+    <string name="alike_looking">正在查看照片：%1$d / %2$d</string>
+    <string name="alike_none">没有相似的照片。</string>
+    <string name="alike_delete">删除 %1$d 张（%2$s）</string>
+    <string name="alike_keep">全部保留</string>
+    <string name="alike_kept">保留</string>
+    <string name="alike_goes">移除</string>
     <string name="search_hint">查找文件</string>
     <string name="search_clear">清除搜索</string>
     <string name="search_none">没有文件的名称或文件夹包含这些词。</string>
     <string name="search_found">找到 %1$d 个</string>
     <string name="search_first">显示 %2$d 个中的前 %1$d 个：再加一个词以缩小范围。</string>
+    <plurals name="photos_years_ago">
+        <item quantity="other">%1$d 年前</item>
+    </plurals>
+    <string name="photos_favourites">收藏</string>
+    <string name="album_add">添加到相册</string>
+    <string name="album_new">新相册</string>
+    <string name="album_create">创建</string>
+    <string name="album_name">名称</string>
+    <string name="album_rename">重命名</string>
+    <string name="album_delete">删除相册，保留照片</string>
+    <string name="album_menu">相册</string>
+    <string name="album_take_out">从相册中移除</string>
+    <string name="album_empty">此相册中没有照片。</string>
+    <string name="photo_star">加入收藏</string>
+    <string name="photo_unstar">取消收藏</string>
+    <string name="photo_pick">选择</string>
 </resources>

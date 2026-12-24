@@ -352,4 +352,15 @@ object E2e {
         shell("cmd uimode night no")
         waitFor("$name stayed dark when the phone went back to day") { !dark() }
     }
+
+    /** Light, then dark, of a screen of photos: [shotBoth] reads a pixel at the margin, which is a photo there. */
+    fun shotPhotos(name: String) {
+        pause(800)
+        shot("$name-light")
+        shell("cmd uimode night yes")
+        pause(1500)
+        shot("$name-dark")
+        shell("cmd uimode night no")
+        pause(1000)
+    }
 }

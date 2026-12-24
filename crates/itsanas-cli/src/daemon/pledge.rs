@@ -123,6 +123,8 @@ pub(super) struct Local {
     pub(super) answers_only: AtomicBool,
     /// The hosts the coordinator last named, and when ([`introduced`](super::dialling::introduced)).
     pub(super) introduced: std::sync::Mutex<Option<Introduced>>,
+    /// The hosts a phone's rounds met ([`crate::rounds::meet_hosts`]).
+    pub(super) hosts_met: std::sync::Mutex<crate::rounds::HostsMet>,
     /// The room the account gives and takes, and the ends of its logs in the
     /// vault when that was read ([`refresh_rooms`]).
     pub(super) rooms: std::sync::Mutex<Option<RoomsRead>>,
@@ -179,6 +181,7 @@ pub(super) fn local(node: &Node) -> &'static Local {
                 .asking(node.store.owner(), coordinator::asker(node)),
             answers_only: AtomicBool::new(false),
             introduced: std::sync::Mutex::new(None),
+            hosts_met: std::sync::Mutex::default(),
             rooms: std::sync::Mutex::new(None),
             app: AtomicBool::new(false),
             app_peers: std::sync::Mutex::new(crate::app_mode::AppPeers::default()),

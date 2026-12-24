@@ -111,6 +111,8 @@
     <string name="delete_everywhere">Mettre à la corbeille</string>
     <string name="delete_keep">Le garder</string>
 
+    <string name="update_channel">Nouvelles versions</string>
+    <string name="update_notice">Appuyez pour l’installer. Votre compte et vos fichiers restent comme ils sont.</string>
     <string name="update_title">ITSaNAS %1$s est prêt</string>
     <string name="update_body">Cela prend une minute ou deux (%1$d Mo). Votre compte et vos fichiers restent comme ils sont. À la fin, Android vous demande de confirmer : appuyez sur « Mettre à jour ».</string>
     <string name="update_allow_title">Android vous demande une autorisation</string>
@@ -170,7 +172,10 @@
     <!-- Photos (PhotosScreen, PhotoView) and the search of the Files screen. -->
     <string name="photos_title">Photos</string>
     <string name="files_title">Fichiers</string>
-    <string name="photos_count">%1$d photos et vidéos</string>
+    <plurals name="photos_count">
+        <item quantity="one">%1$d photo ou vidéo</item>
+        <item quantity="other">%1$d photos et vidéos</item>
+    </plurals>
     <string name="photos_empty">Pas encore de photo ni de vidéo dans ce compte. Dans Fichiers, le bouton dossier choisit un dossier de ce téléphone à envoyer, comme celui de l\'appareil photo.</string>
     <string name="photos_unread">Une partie de l\'historique du compte n\'est pas encore arrivée sur ce téléphone : des photos peuvent manquer ici.</string>
     <string name="photo_details">Détails</string>
@@ -180,13 +185,68 @@
     <string name="photo_fetch">La récupérer (%1$s)</string>
     <string name="photo_unreached">Elle n\'est pas sur ce téléphone, et aucune machine qui l\'a ne répond pour l\'instant. Réessayez quand l\'une est allumée.</string>
     <string name="photo_undrawable">Ce fichier ne peut pas être affiché comme une image. Partagez-le pour l\'ouvrir avec une autre application.</string>
+    <string name="photo_back">La remettre sur ce téléphone</string>
     <string name="photo_folder">Dossier : %1$s</string>
     <string name="photo_in_store">Sur ce téléphone</string>
     <string name="photo_in_library">Sur ce téléphone, dans sa propre galerie</string>
     <string name="photo_elsewhere">Pas sur ce téléphone : sur d\'autres machines</string>
+    <!-- Freeing the phone (OffloadScreen). -->
+    <string name="offload_title">Libérer ce téléphone</string>
+    <string name="offload_about">Des photos et vidéos quittent la galerie de ce téléphone et restent dans votre compte. Chacune ne part que si deux autres machines prouvent, à cet instant, qu\'elles l\'ont en entier. Sa miniature reste ici, et la photo entière revient quand vous l\'ouvrez.</string>
+    <string name="offload_age_year">Plus d\'un an</string>
+    <string name="offload_age_months">Plus de %1$d mois</string>
+    <string name="offload_age_month">Plus d\'un mois</string>
+    <string name="offload_age_any">Toutes</string>
+    <string name="offload_none">Rien à libérer : aucune photo de cet âge n\'est à la fois sur ce téléphone et déjà sur deux autres machines.</string>
+    <plurals name="offload_found">
+        <item quantity="one">%1$d photo ou vidéo, %2$s à libérer</item>
+        <item quantity="other">%1$d photos et vidéos, %2$s à libérer</item>
+    </plurals>
+    <string name="offload_waiting">%1$d autres pourront partir quand deux autres machines les auront.</string>
+    <string name="offload_locked">ITSaNAS peut lire ce dossier, pas y supprimer : %1$s. Choisissez-le de nouveau pour l\'autoriser.</string>
+    <string name="offload_choose">Choisir le dossier</string>
+    <string name="offload_start">Libérer %1$s</string>
+    <plurals name="offload_ask">
+        <item quantity="one">Retirer %1$d photo ou vidéo de ce téléphone ?</item>
+        <item quantity="other">Retirer %1$d photos et vidéos de ce téléphone ?</item>
+    </plurals>
+    <string name="offload_ask_body">Elles restent dans votre compte, sur vos autres machines. En ouvrir une demandera alors une connexion et l\'une de ces machines allumée.</string>
+    <string name="offload_confirm">Libérer</string>
+    <string name="offload_stop">Arrêter</string>
+    <string name="offload_working">%1$d sur %2$d vérifiées, %3$s libérés</string>
+    <string name="offload_ended">%1$d libérées, %2$s de place retrouvés</string>
+    <string name="offload_kept">%1$d restent sur ce téléphone : modifiées depuis leur envoi, ou pas prouvées entières par deux machines.</string>
+    <string name="offload_unreached">%1$d restent sur ce téléphone : moins de deux machines ont répondu. Réessayez quand elles sont allumées.</string>
+    <!-- Photos that look alike (AlikeScreen). -->
+    <string name="photos_sort">Libérer et trier</string>
+    <string name="alike_title">Photos qui se ressemblent</string>
+    <string name="alike_about">La plus grande de chaque groupe est gardée. Touchez une photo pour la garder ou la laisser partir ; celles qui partent vont dans la corbeille de votre compte.</string>
+    <string name="alike_looking">Examen de vos photos : %1$d sur %2$d</string>
+    <string name="alike_none">Aucune photo ne ressemble à une autre.</string>
+    <string name="alike_delete">Supprimer %1$d (%2$s)</string>
+    <string name="alike_keep">Tout garder</string>
+    <string name="alike_kept">gardée</string>
+    <string name="alike_goes">part</string>
     <string name="search_hint">Trouver un fichier</string>
     <string name="search_clear">Effacer la recherche</string>
     <string name="search_none">Aucun fichier n\'a ces mots dans son nom ou ses dossiers.</string>
     <string name="search_found">%1$d trouvé(s)</string>
     <string name="search_first">Les %1$d premiers sur %2$d : ajoutez un mot pour préciser.</string>
+    <plurals name="photos_years_ago">
+        <item quantity="one">Il y a %1$d an</item>
+        <item quantity="other">Il y a %1$d ans</item>
+    </plurals>
+    <string name="photos_favourites">Favoris</string>
+    <string name="album_add">Ajouter à un album</string>
+    <string name="album_new">Nouvel album</string>
+    <string name="album_create">Créer</string>
+    <string name="album_name">Nom</string>
+    <string name="album_rename">Renommer</string>
+    <string name="album_delete">Supprimer l’album, garder ses photos</string>
+    <string name="album_menu">Album</string>
+    <string name="album_take_out">Retirer de l’album</string>
+    <string name="album_empty">Aucune photo dans cet album.</string>
+    <string name="photo_star">Ajouter aux favoris</string>
+    <string name="photo_unstar">Retirer des favoris</string>
+    <string name="photo_pick">Choisir</string>
 </resources>

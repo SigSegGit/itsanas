@@ -265,8 +265,16 @@ pub(crate) fn over_budget(node: &Node, error: itsanas_store::StoreError) -> CliE
 /// The hosts of other accounts the coordinator names, which keep this
 /// account's chunks too (HANDOVER §8 15).
 pub(crate) fn host_targets(node: &Node) -> Vec<(String, Option<DeviceId>)> {
-    let mut hosts = crate::rooms::machines_left(node);
-    hosts.extend(itsanas_node::coordinator::hosts(node).unwrap_or_default());
+    let left = crate::rooms::machines_left(node).into_iter();
+    left.map(|(device, address)| (address, Some(device)))
+        .chain(checked_hosts(node))
+        .collect()
+}
+
+/// Those of [`host_targets`] the rounds still send to and ask for proofs, so
+/// without the machines of an account left.
+pub(crate) fn checked_hosts(node: &Node) -> Vec<(String, Option<DeviceId>)> {
+    let hosts = itsanas_node::coordinator::hosts(node).unwrap_or_default();
     hosts
         .into_iter()
         .map(|(device, address)| (address, Some(device)))

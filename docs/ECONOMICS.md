@@ -474,8 +474,9 @@ member is the next lever and is not built.
 ## 6b. Room given ✅ **built**
 
 Somebody who can lend nothing earns nothing past the joining allowance, and the
-hosts of a network bound them by what they pledge: a phone alone had no copy
-anywhere. So an account may **give room** to another, by its name: `itsanas room
+hosts of a network bound them by what they pledge: a phone that offers nothing had
+no copy anywhere. (One that offers space goes on to the hosts the coordinator names
+until its files have two copies, `rounds::meet_hosts`.) So an account may **give room** to another, by its name: `itsanas room
 give NAME SIZE [--days N]`, or Settings, "Room between accounts". The other
 account says from whom it takes some (`itsanas room from NAME`), and its machines,
 phones included, then dial the giver's.
@@ -509,12 +510,18 @@ terabyte a month. They are worth nothing: no money moves, nothing is refused for
 debt, and the price is there to see what a host's months would add up to.
 
 ```
-cost  =  what the host kept, over the time it was on       (counted by the host)
-         but no more than the account's ledger says it proved it holds
-         x price  x  the part of the time the account found it answering
+cost  =  each hour: what the account's ledger proves the host held
+                    x the part of the time it found the host answering
+                    x the price of that hour
+         and no more than the host's own count asks for
 ```
 
-The host counts and is not believed past what its audits prove
+Each side counts for itself, hour by hour (`rooms/meter.rs`): the host what it
+keeps, the account what it can prove. A price raised counts from that hour
+(`red_team_a_price_raised_later_is_not_paid_for_the_hours_before`), and a month that
+ended stays readable on both sides for a year
+(`both_sides_count_the_same_month_and_can_read_it_afterwards`). The host is not
+believed past what its audits prove
 (`red_team_a_host_is_owed_no_more_than_it_proves_and_answers_for`); a machine that
 was off is not counted for the gap
 (`red_team_a_machine_that_was_off_is_not_paid_for_the_gap`). So a host's

@@ -1,0 +1,60 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-cli",
+    "--lib",
+    "--all-features",
+    "--no-fail-fast",
+    "--",
+    "phone::alike::"
+  ],
+  "defences": {
+    "like the one kept, not like its neighbour": {
+      "file": "crates/itsanas-cli/src/phone/alike.rs",
+      "live": "is_some_and(|photo| group[0].like(photo))",
+      "dead": "is_some_and(|photo| group[0].like(photo) || (photo.look ^ group[0].look).count_ones() <= 28)"
+    },
+    "a second shot is of the same moment": {
+      "file": "crates/itsanas-cli/src/phone/alike.rs",
+      "live": "(apart <= SAME_MOMENT && self.shot.taken.abs_diff(other.shot.taken) <= MOMENT)",
+      "dead": "apart <= SAME_MOMENT"
+    },
+    "a black picture is like nothing": {
+      "file": "crates/itsanas-cli/src/phone/alike.rs",
+      "live": "seen.retain(|photo| photo.look.count_ones() >= FEWEST_BITS);",
+      "dead": "seen.retain(|photo| photo.look.count_ones() <= 128);"
+    },
+    "films are not compared": {
+      "file": "crates/itsanas-cli/src/phone/alike.rs",
+      "live": "    shot.kind == Kind::Photo\n",
+      "dead": "    (shot.kind == Kind::Photo || true)\n"
+    },
+    "a group kept is not shown again": {
+      "file": "crates/itsanas-cli/src/phone/alike.rs",
+      "live": "!looks.kept.contains(&name)",
+      "dead": "!looks.kept.contains(\"\") || name.is_empty()"
+    },
+    "the looks are sealed": {
+      "file": "crates/itsanas-cli/src/phone/alike.rs",
+      "live": "let sealed = thumbs::closed(node, clear.as_bytes())?;",
+      "dead": "let sealed = clear.into_bytes();"
+    },
+    "the look of a photo gone goes": {
+      "file": "crates/itsanas-cli/src/phone/alike.rs",
+      "live": "            looks.looks.remove(&key);",
+      "dead": "            let _ = &key;"
+    },
+    "what cannot be drawn is not asked for": {
+      "file": "crates/itsanas-cli/src/phone/alike.rs",
+      "live": "            None => {}",
+      "dead": "            None => unseen.push(shot_row(node, shot, &originals)),"
+    },
+    "a picture of a screen is no photo to compare": {
+      "file": "crates/itsanas-cli/src/phone/alike.rs",
+      "live": "Some(Origin::Screenshot | Origin::Download)\n",
+      "dead": "Some(Origin::Screenshot | Origin::Download) if shot.taken == 1\n"
+    }
+  }
+}

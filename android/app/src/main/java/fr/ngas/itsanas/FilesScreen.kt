@@ -622,7 +622,7 @@ private fun changesLine(context: android.content.Context, answer: org.json.JSONO
 @Composable
 private fun Notices(status: Status, folderLine: String?, importing: PhoneFolder.Importing) {
     val context = LocalContext.current
-    status.takeIf { !it.safe }?.let {
+    status.takeIf { !it.safe && !it.settling }?.let {
         Surface(color = MaterialTheme.colorScheme.tertiaryContainer) {
             Text(
                 stringResource(R.string.not_safe_yet, it.copiesElsewhere, it.copiesWanted),

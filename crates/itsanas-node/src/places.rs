@@ -46,6 +46,7 @@ use crate::node::Node;
 
 pub mod asks;
 pub mod names;
+pub mod totals;
 pub mod versions;
 
 pub use asks::{ASK_LIFE, ASKS_FILE, Pending};
@@ -394,6 +395,8 @@ impl Node {
         rows.extend(self.name_rows(room)?);
         let room = MAX_RELAYED_ROWS.saturating_sub(rows.len());
         rows.extend(self.version_rows(room)?);
+        let room = MAX_RELAYED_ROWS.saturating_sub(rows.len());
+        rows.extend(self.total_rows(room)?);
         Ok(rows)
     }
 
@@ -414,6 +417,7 @@ impl Node {
         self.take_asks(rows, now)?;
         self.take_names(rows)?;
         self.take_versions(rows)?;
+        self.take_totals(rows)?;
         self.answer_typed(now)
     }
 

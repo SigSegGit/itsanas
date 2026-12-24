@@ -10,6 +10,7 @@ use itsanas_store::{Layout, gallery, search::Names};
 
 use super::account_files::shown;
 use super::thumbs;
+use crate::phone_folder::Originals;
 use crate::shell::{Answer, Failure, NO_MACHINE_YET};
 
 /// The most files a search answers with; past it, how many there are is said.
@@ -27,39 +28,61 @@ pub const MOST_READ: usize = 64 * 1024 * 1024;
 /// machines only, 1 in the account's store here, 2 in this phone's own library),
 /// 1 for a film, the name of its thumbnail, and where the original is in the
 /// phone's folders when it is there.
+///
+/// Beside them, by their place in that list: the photos of these days some
+/// years ago ([`gallery::memories`]) and the albums.
 pub fn photos(node: &Node, utc_offset: i64) -> Answer {
     let (files, complete) = shown(node)?;
     let shots = gallery::gallery(&files, utc_offset);
-    let originals = crate::phone_folder::originals(&node.home);
+    let originals = Originals::of(&node.home);
     let rows: Vec<serde_json::Value> = shots
         .iter()
-        .map(|shot| {
-            let file = shot.file;
-            let is_film = u8::from(shot.kind == gallery::Kind::Film);
-            let key = thumbs::key(node, &file.content_hash);
-            let (path, size, taken) = (&file.path, file.size, shot.taken);
-            if file.presence == Presence::Local {
-                return serde_json::json!([path, size, taken, 1, is_film, key]);
-            }
-            match originals.get(path) {
-                Some((original, held)) if *held == size => {
-                    serde_json::json!([path, size, taken, 2, is_film, key, original])
-                }
-                _ => serde_json::json!([path, size, taken, 0, is_film, key]),
-            }
-        })
+        .map(|shot| shot_row(node, shot, &originals))
         .collect();
+    let now = i64::try_from(super::unix_now()).unwrap_or(0) + utc_offset;
     Ok(serde_json::json!({
         "photos": rows,
         "months": gallery::months(&shots),
+        "memories": gallery::memories(&shots, now),
+        "albums": super::albums::rows(node, &shots)?,
         "complete": complete,
     })
     .to_string())
 }
 
-/// The account's names as the search under way reads them: listing fifty
+pub(super) fn shot_row(
+    node: &Node,
+    shot: &gallery::Shot<'_>,
+    originals: &Originals,
+) -> serde_json::Value {
+    let file = shot.file;
+    let is_film = u8::from(shot.kind == gallery::Kind::Film);
+    let key = thumbs::key(node, &file.content_hash);
+    let (path, size, taken) = (&file.path, file.size, shot.taken);
+    // The store's own first; where the phone's folders have it is said all the
+    // same: one that is there is not to be put back.
+    let original = originals.at(file);
+    let held = match (file.presence, original) {
+        (Presence::Local, _) => 1,
+        (_, Some(_)) => 2,
+        (_, None) => 0,
+    };
+    let mut row = vec![
+        serde_json::json!(path),
+        size.into(),
+        taken.into(),
+        held.into(),
+        is_film.into(),
+        key.into(),
+    ];
+    row.extend(original.map(Into::into));
+    row.into()
+}
+
+/// The account's names as the search under way reads them, and which files the
+/// phone's own folders hold: listing fifty
 /// thousand files at each letter is waited for, searching them is not.
-static NAMES: Mutex<Option<(PathBuf, Names)>> = Mutex::new(None);
+static NAMES: Mutex<Option<(PathBuf, Names, Originals)>> = Mutex::new(None);
 
 /// The files whose name or folders hold every word of `asked`
 /// ([`Names::find`]), as a folder's files are listed.
@@ -68,17 +91,18 @@ static NAMES: Mutex<Option<(PathBuf, Names)>> = Mutex::new(None);
 /// and after anything changed, and once at least.
 pub fn find(node: &Node, asked: &str, again: bool) -> Answer {
     let mut names = NAMES.lock().unwrap_or_else(PoisonError::into_inner);
-    if again || names.as_ref().is_none_or(|(home, _)| *home != node.home) {
-        *names = Some((node.home.clone(), Names::of(shown(node)?.0)));
+    if again || names.as_ref().is_none_or(|(home, ..)| *home != node.home) {
+        let listed = Names::of(shown(node)?.0);
+        *names = Some((node.home.clone(), listed, Originals::of(&node.home)));
     }
-    let found = names
-        .as_ref()
-        .map(|(_, names)| names.find(asked))
-        .unwrap_or_default();
+    let Some((_, names, originals)) = names.as_ref() else {
+        return Ok(serde_json::json!({ "files": [], "found": 0 }).to_string());
+    };
+    let found = names.find(asked);
     let rows: Vec<_> = found
         .iter()
         .take(MOST_FOUND)
-        .map(|file| row(file))
+        .map(|file| row(file, originals))
         .collect();
     Ok(serde_json::json!({ "files": rows, "found": found.len() }).to_string())
 }
@@ -88,13 +112,15 @@ pub fn find_over() {
     *NAMES.lock().unwrap_or_else(PoisonError::into_inner) = None;
 }
 
-/// A file as every list of a phone has it.
-pub(super) fn row(file: &Known) -> serde_json::Value {
+/// A file as every list of a phone has it: `here` when the account's store
+/// holds it, `onPhone` where the phone's own folders do.
+pub(super) fn row(file: &Known, originals: &Originals) -> serde_json::Value {
     serde_json::json!({
         "path": file.path,
         "size": file.size,
         "modified": file.modified_unix,
         "here": file.presence == Presence::Local,
+        "onPhone": originals.holding(file),
     })
 }
 

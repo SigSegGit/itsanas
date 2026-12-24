@@ -23,18 +23,18 @@
 //! * **Reading again** is the one connection of its own a read costs: a
 //!   device of the account that answered at none of the addresses held for
 //!   it may have moved or restarted on another port, so the next round asks,
-//!   at first [`REREAD_AFTER_MISS`](crate::contact::REREAD_AFTER_MISS) after
+//!   at first `REREAD_AFTER_MISS` after
 //!   the last read. Without it, a machine that started on a new port was
 //!   dialled at the old one until this node's next hourly publication (hand
 //!   test, 2026-10-22). Each re-read that brings no new address for a machine
-//!   still missing doubles the wait, up to [`PUBLISH_EVERY`](crate::contact::PUBLISH_EVERY), so a machine
+//!   still missing doubles the wait, up to `PUBLISH_EVERY`, so a machine
 //!   that stays off costs a handful of reads before it settles to the hourly
 //!   one this node makes anyway.
 //!
 //! A node that never moves therefore makes one connection an hour instead of
 //! twelve.
 //!
-//! Every time here is this machine's own: an [`Instant`](std::time::Instant)
+//! Every time here is this machine's own: an `Instant`
 //! for what lives only in this process, unix seconds of *this machine's* clock
 //! for which address last worked, because that outlives a restart in the
 //! address book (`<home>/address-book`). Those seconds are compared only with

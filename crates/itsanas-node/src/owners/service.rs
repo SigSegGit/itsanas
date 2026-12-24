@@ -73,7 +73,9 @@ impl itsanas_net::Owners for ClaimBook {
 
     fn room_given(&self, caller: DeviceId) -> itsanas_net::Room {
         self.confirmed_account(caller)
-            .map_or_else(itsanas_net::Room::default, |owner| self.room_of(owner))
+            .map_or_else(itsanas_net::Room::default, |owner| {
+                self.told(owner, itsanas_store::now_unix())
+            })
     }
 }
 

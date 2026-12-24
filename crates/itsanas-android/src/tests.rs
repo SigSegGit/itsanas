@@ -137,6 +137,9 @@ fn every_kotlin_native_call_has_its_rust_entry_point_and_back() {
     let kotlin = include_str!("../../../android/app/src/main/java/fr/ngas/itsanas/Native.kt");
     let rust = concat!(
         include_str!("lib.rs"),
+        include_str!("albums.rs"),
+        include_str!("alike.rs"),
+        include_str!("offload.rs"),
         include_str!("pace.rs"),
         include_str!("photos.rs"),
         include_str!("whereabouts.rs")
@@ -152,7 +155,7 @@ fn every_kotlin_native_call_has_its_rust_entry_point_and_back() {
             line.trim()
                 .strip_prefix("pub extern \"system\" fn Java_fr_ngas_itsanas_Native_")
         })
-        .filter_map(|rest| rest.split('(').next())
+        .filter_map(|rest| rest.split(['(', '<']).next())
         .collect();
     declared.sort_unstable();
     exported.sort_unstable();

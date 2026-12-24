@@ -11,8 +11,8 @@ contract.
 <!-- ITSANAS-STATE
 NEXT: 8.32
 TITLE: The gate before opening: aged accounts on the fleet, the ageing test, the second audit (§8 32)
-WRITTEN-AT: 2026-12-23
-BASE: 157b7577
+WRITTEN-AT: 2026-12-24
+BASE: 0c72fae4
 -->
 
 Read this section, then §8. Nothing else is needed to continue. The block
@@ -20,24 +20,28 @@ above names the next step and `scripts/check-handover.py` keeps it honest;
 whether CI is green and whether a PR is open are facts for `git` and `gh`,
 never for this file.
 
-**State now (2026-12-23).** Older entries are in [HANDOVER-ARCHIVE.md](HANDOVER-ARCHIVE.md):
+**State now (2026-12-24).** Older entries are in [HANDOVER-ARCHIVE.md](HANDOVER-ARCHIVE.md):
 history, not instructions.
 
-- **2026-12-22, 0.1.31 (#526):** a whole-repository audit (53 findings, each confirmed by a skeptic)
-  and two red teams on the fixes (17 more), all fixed; room between accounts (§8 31); duplicates and
-  bursts in one click. Peer protocol 15.
-- **2026-12-22, next:** the ageing test (`daemon/ageing`) and what it and the old-release accounts
-  found: eleven sync defects, a restored machine that got names without contents from a sibling that
-  had only dialled the author, SIGTERM that cut the daemon, a burst of load that refused hosting an hour.
-- **2026-12-23:** a poor network (`daemon/retrying.rs`, `itsanas_testkit::badlink`; to try on a real one); a folder shared by two accounts ([SHARED-FOLDERS.md](SHARED-FOLDERS.md), protocol 16; to try with a partner).
+- **2026-12-22, 0.1.31 (#526):** a whole-repository audit (53 findings) and two red teams, all fixed;
+  room between accounts (§8 31); duplicates and bursts in one click. Peer protocol 15.
+- **2026-12-22, next:** the ageing test (`daemon/ageing`) and old-release accounts: eleven sync defects.
 - **2026-12-23, 0.1.32:** updates in one press (`update/gesture.rs`; `news.txt`, whose `[version]` must be
   the one released), a poor network (`daemon/retrying.rs`, `itsanas_testkit::badlink`), whole restore,
   photos and search, a folder shared by two accounts (SHARED-FOLDERS.md, peer protocol 16), and less
   work at rest: index kept between machines met, folder looked at three times cheaper on Windows.
-  To measure on the fleet against 0.1.31, and to try on a real poor network.
+- **2026-12-24, 0.1.33, what is new:** the phone freed once two machines prove (`phone/offload.rs`),
+  photos alike (`phone/alike.rs`), albums, favourites and these days in other years
+  (`itsanas_store::albums`), the whole account on "My machines" (`places/totals.rs`), a statement month
+  by month for room at a price in test credits (`rooms/meter.rs`). A phone short of copies now meets the hosts the
+  coordinator names, like a computer (`rounds::meet_hosts`); the coordinator names only hosts a stranger can dial
+  (five of seven were parked on a relay). Then what 0.1.32 showed on real devices: a phone's own folders count as here
+  (`phone_folder::Originals`), a calm copies warning, a note when an update is ready, the folder read whole once a day
+  and not every hour (`strain.rs`; small hosts read 4 to 8 GB an hour), a trash marker moved out by hand brings the
+  file back, a Mac started again after an update (`service/launchd.rs`).
 - **Nobody new is looked for yet** (Nicolas, 2026-12-22): "The gate before opening" in §8 32.
-- **Last passes:** whole-repository audit and Rodin on the roadmap, 2026-12-22 (#526); before them the
-  red team and the consultation of 2026-11-27. Next: the second full audit (§8 32 (a)), Rodin after ten
+- **Last passes:** two red teams on the 0.1.33 diff, 2026-12-24 (three readings, 19 findings, fixed in it); whole-repository
+  audit and Rodin on the roadmap, 2026-12-22 (#526). Next: the second full audit (§8 32 (a)), Rodin after ten
   merged pull requests.
 - **Waits for people:** Nicolas's hand test with a partner's Mac (8.0c). `scripts/kit-day.sh`,
   started on every machine of the day at once (`--away` on the one away from home), runs B, O and
@@ -558,8 +562,8 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
 
 30. 🟨 **Pledge used beside own space used, on every platform** (Nicolas, 2026-12-18). Built per
     machine (`usage.state`, `itsanas space --brief`, the three trays, Settings "Space used").
-    **Left:** account-wide totals (one sealed row per device in `places/names.rs`, red team
-    first, exchanged while location is off); real phones and the iPhone have not seen the card.
+    Account-wide since 2026-12-24 (`places/totals.rs`, "My machines"). **Left:** real phones and the
+    iPhone have not seen the card.
 
 29. 🟨 **The phone runs in the background, with no notification** (Nicolas, 2026-12-10). Built
     2026-12-14 on `feat/phone-background`: DESIGN, "A phone with its app closed"; `WorkerTest` and
@@ -617,7 +621,7 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
     removed in one click, into the account's trash (part B), and a photo sent no longer kept sealed on
     the phone once two machines proved they hold it (part A, first half). 2026-12-17:
     sixteen chunks on the way at once, whole files and the last photos first (part D), the phone's folders
-    offered with their size (part C). 2026-12-18: bursts listed with their gain, removed one at a time (part B), and a computer placing by measure sending whole files first (part D). 2026-12-23: the Photos screen (Android) and one search by name (`itsanas_store::search`: `ls --find`, Settings, Android). **Left:** both on the iPhone, a try with a real library of thousands, the measure on a real phone (part 0), near-duplicates, the rest of A
+    offered with their size (part C). 2026-12-18: bursts listed with their gain, removed one at a time (part B), and a computer placing by measure sending whole files first (part D). 2026-12-23: the Photos screen (Android) and one search by name (`itsanas_store::search`: `ls --find`, Settings, Android). 2026-12-24 (Android): originals leave the phone on proof (`phone/offload.rs`), near-duplicates (`phone/alike.rs`), albums (`itsanas_store::albums`). **Left:** all of it on the iPhone, a try with a real library of thousands, the measure on a real phone (part 0), the rest of A
     (nothing sealed ahead of the upload), of C (first run) and of D (regulation on mobile data), and F.
 24. 🟨 **Field fixes of 2026-12-06: open checks.** Real Windows: stop file plus the 5-minute
     repetition, and a disabled task kept disabled by `update`. Android: the node lock is held only to
@@ -662,13 +666,13 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
     `red_team_one_operators_machines_are_one_place_whatever_bands_they_say`, plan
     `scripts/sabotage/zones.json`.
     **Left:** (c) the balance: what a stricter choice asks against
-    what this account gives, and offering more space when it is short; (d) saying in Settings
-    how much of the account meets the level; (e) a long record per host (a year, probed every
+    what this account gives, and offering more space when it is short; (d) saying
+    how much of the account, not only how many of its hosts, meets the level (`st-copies-met`); (e) a long record per host (a year, probed every
     quarter-hour by the coordinator and a few machines, not only when the owner dials) for
     "99.99 %: never missed in a year, at least N probes", and a three-month level for a
     newcomer: a change to what is written to disk, so a migration (§8 17); (g) checking a
     band against latency and the hours a host is on, as evidence only, never a penalty.
-    (f) showing a host's measured bound in Settings. ✅ The level and the place are the account's
+    (f) ✅ each host's measured share of the time, beside what it holds (`holdings`). ✅ The level and the place are the account's
     (`itsanas_store::copies`, an empty file `.itsanas/copies/99+2`), chosen on any machine: a phone
     sends only to the account's own machines, which place the copies, so a choice of its own would
     have changed nothing. `a_choice_made_on_a_phone_is_the_one_a_computer_places_by`.
@@ -810,7 +814,8 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
 31. 🟨 **Room between accounts** (ECONOMICS §6b; `itsanas room`, Settings, `/api/rooms`). Built
     2026-12-22: `itsanas_store::rooms`, `itsanas_node::rooms`, `ClaimBook::give`, `Request::RoomGiven`
     (protocol 15), plan `scripts/sabotage/rooms.json`. A price in test credits is counted and shown
-    (`rooms/meter.rs`), nothing more. It is the first brick of §8 20, after Rodin: no order book, no
+    (`rooms/meter.rs`), nothing more: each side counts for itself since 2026-12-24, the account no more
+    than the host proves, and twelve months stay readable. It is the first brick of §8 20, after Rodin: no order book, no
     payout per month (a payout costs more than a host earns), one seller first. **Left:** two real
     accounts; a reserve for the room given; a choice in the setup page of a phone with no other machine.
 

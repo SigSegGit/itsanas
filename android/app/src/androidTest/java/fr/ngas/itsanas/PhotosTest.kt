@@ -99,17 +99,6 @@ class PhotosTest {
 
     private fun name() = Flows.textOf(compose, "photo-name")
 
-    /** Light, then dark: [E2e.shotBoth] reads a pixel at the margin, which is a photo here. */
-    private fun shots(name: String) {
-        E2e.pause(800)
-        E2e.shot("$name-light")
-        E2e.shell("cmd uimode night yes")
-        E2e.pause(1500)
-        E2e.shot("$name-dark")
-        E2e.shell("cmd uimode night no")
-        E2e.pause(1000)
-    }
-
     /** A library a person knows: the account's photos by month, one tap from the whole screen. */
     @Test
     fun the_photos_are_shown_by_month_opened_and_their_thumbnails_go_with_the_account() {
@@ -135,8 +124,9 @@ class PhotosTest {
         assertTrue("the film is not told from a photo", film.film)
         E2e.waitFor("the film shows no frame") { Thumbs.ready(film) != null }
         assertTrue("the months are not named", compose.onAllNodesWithText("May 2026").fetchSemanticsNodes().isNotEmpty())
-        // Three months and 26 photos: the last is the 29th.
-        compose.onNodeWithTag("photos-grid").performScrollToIndex(28)
+        // Three months and 26 photos: the last is the 29th, after the days of other years when there are any.
+        val shelves = if (Photos.read(Native.photos(0)).shelf.isEmpty()) 0 else 1
+        compose.onNodeWithTag("photos-grid").performScrollToIndex(28 + shelves)
         E2e.waitFor("the oldest photos are not drawn") { allDrawn() }
         assertTrue("the oldest month is not named", compose.onAllNodesWithText("December 2025").fetchSemanticsNodes().isNotEmpty())
         compose.onNodeWithTag("photos-grid").performScrollToIndex(0)
@@ -144,7 +134,7 @@ class PhotosTest {
         assertTrue("no thumbnail is kept", thumbs.list()!!.size >= 15)
         assertTrue("a thumbnail is kept in clear", thumbs.listFiles()!!.none { BitmapFactory.decodeFile(it.path) != null })
         assertEquals("a photo was left in clear in the cache", 0, File(context.cacheDir, "opened").list()?.size ?: 0)
-        shots("60-photos")
+        E2e.shotPhotos("60-photos")
 
         compose.onAllNodesWithTag("photo-cell")[0].performClick()
         E2e.waitFor("the film has no way to be played") { count("photo-play") == 1 && count("photo-whole") >= 1 }
@@ -184,7 +174,7 @@ class PhotosTest {
 
         Flows.click(compose, "photo-details")
         Flows.waitTag(compose, "photo-details-body", "Details says nothing")
-        shots("63-photo-details")
+        E2e.shotPhotos("63-photo-details")
         compose.onAllNodesWithText(Flows.string(R.string.close)).onFirst().performClick()
         Flows.click(compose, "photo-delete")
         Flows.waitTag(compose, "delete-confirm", "Delete asked nothing")
@@ -234,7 +224,7 @@ class PhotosTest {
         E2e.waitFor("the photos that are elsewhere are not told from the others") {
             count("photo-elsewhere") == 3 && count("photo-drawn") == 6
         }
-        shots("64-photos-elsewhere")
+        E2e.shotPhotos("64-photos-elsewhere")
         compose.onAllNodesWithTag("photo-cell")[1].performClick()
         val expected = Flows.string(R.string.photo_unreached)
         E2e.waitFor("a photo no machine serves is not said in plain words") {
@@ -293,7 +283,7 @@ class PhotosTest {
             val photo = Photo("Phone/Camera/trip/a.jpg", 1, 0, Photo.Where.LIBRARY, false, "0".repeat(24), "Camera/trip/a.jpg")
             assertEquals(256, Pictures.square(context, photo, 256).width)
             assertEquals(1600, Pictures.whole(context, photo, 4096).width)
-            assertEquals(File(trip, "a.jpg").length(), Photos.openable(context, photo).length())
+            assertEquals(File(trip, "a.jpg").length(), Account.openable(context, photo.known).length())
             assertEquals("a folder this phone does not send was read", null, photo.copy(onPhone = "Other/a.jpg").original(context))
         }
     }
@@ -325,16 +315,16 @@ class PhotosTest {
         for (path in listOf("Vacances/Été à la mer.txt", "Vacances/hiver.txt", "rapport d'activité.pdf")) put(path, text(path))
         Flows.click(compose, "view-photos")
         Flows.waitTag(compose, "photos-empty", "an account with no photo says nothing")
-        shots("66-photos-empty")
+        E2e.shotPhotos("66-photos-empty")
         Flows.click(compose, "view-files")
         Flows.waitTag(compose, "files-search", "there is no search")
-        shots("67-files-with-search")
+        E2e.shotPhotos("67-files-with-search")
         compose.onNodeWithTag("files-search").performTextInput("MER ete")
         E2e.waitFor("a name with accents is not found without them") {
             compose.onAllNodesWithText("Été à la mer.txt").fetchSemanticsNodes().size == 1 && count("file-row") == 1
         }
         assertEquals("1 found", Flows.textOf(compose, "search-said"))
-        shots("68-search")
+        E2e.shotPhotos("68-search")
         compose.onNodeWithTag("files-search").performTextClearance()
         compose.onNodeWithTag("files-search").performTextInput("neige")
         E2e.waitFor("a search that finds nothing says nothing") {

@@ -30,7 +30,7 @@ data class Photo(
 
     val name: String get() = path.substringAfterLast('/')
 
-    val known: Known get() = Known(path, size, taken, where == Where.STORE)
+    val known: Known get() = Known(path, size, taken, where == Where.STORE, onPhone)
 
     /** The original in the phone's own library, when it is there and its folder still answers. */
     fun original(context: Context): Uri? = onPhone?.let { PhoneFolder.original(context, it) }
@@ -39,8 +39,29 @@ data class Photo(
 /** The photos of one month, `202612`, from [first] on in [Library.photos]. */
 data class Month(val id: Int, val first: Int, val count: Int)
 
-/** Every photo of the account, the newest first. */
-class Library(val photos: List<Photo>, val months: List<Month>, val complete: Boolean)
+/** Every photo of the account, the newest first, and what the person looks at them by. */
+class Library(
+    val photos: List<Photo>,
+    val months: List<Month>,
+    val complete: Boolean,
+    val shelf: List<Shelf> = emptyList(),
+) {
+    val favourites: Set<String> =
+        shelf.firstOrNull { it.id == Albums.FAVOURITES }?.photos?.mapTo(HashSet()) { photos[it].path } ?: emptySet()
+
+    /** The photos of [shelf] alone, by month too. */
+    fun of(shelf: Shelf): Library {
+        val chosen = shelf.photos.map { photos[it] }
+        val utc = java.util.GregorianCalendar(TimeZone.getTimeZone("UTC"))
+        val months = chosen.groupingBy {
+            utc.timeInMillis = it.taken * 1000
+            utc.get(java.util.Calendar.YEAR) * 100 + utc.get(java.util.Calendar.MONTH) + 1
+        }.eachCount()
+        var first = 0
+        val named = months.map { (id, count) -> Month(id, first, count).also { first += count } }
+        return Library(chosen, named, complete)
+    }
+}
 
 object Photos {
     /** The whole library, read from the answer as it goes: it is a few megabytes for a large one. */
@@ -49,9 +70,14 @@ object Photos {
         read(Native.photos(offset))
     }
 
+    /** Photos given without their library. */
+    internal fun rows(rows: org.json.JSONArray): List<Photo> = read("{\"photos\":$rows}").photos
+
     internal fun read(answer: String): Library {
         val photos = ArrayList<Photo>()
         val months = ArrayList<Month>()
+        val memories = ArrayList<Shelf>()
+        val albums = ArrayList<Shelf>()
         var complete = true
         JsonReader(StringReader(answer)).use { json ->
             json.beginObject()
@@ -65,19 +91,36 @@ object Photos {
                         months.add(Month(id, first, json.nextInt()))
                         json.endArray()
                     }
+                    "memories" -> each(json) {
+                        json.beginArray()
+                        val years = json.nextInt()
+                        memories.add(Shelf(Shelf.YEARS + years, "", years, places(json)))
+                        json.endArray()
+                    }
+                    "albums" -> each(json) {
+                        json.beginArray()
+                        albums.add(Shelf(json.nextString(), json.nextString(), 0, places(json)))
+                        json.endArray()
+                    }
                     "complete" -> complete = json.nextBoolean()
                     else -> json.skipValue()
                 }
             }
             json.endObject()
         }
-        return Library(photos, months, complete)
+        return Library(photos, months, complete, memories + albums)
     }
 
     private fun each(json: JsonReader, row: () -> Unit) {
         json.beginArray()
         while (json.hasNext()) row()
         json.endArray()
+    }
+
+    private fun places(json: JsonReader): List<Int> {
+        val places = ArrayList<Int>()
+        each(json) { places.add(json.nextInt()) }
+        return places
     }
 
     private fun photo(json: JsonReader): Photo {
@@ -107,20 +150,4 @@ object Photos {
 
     /** A person swiping through what is elsewhere asks for one after another. */
     private val fetching = Dispatchers.IO.limitedParallelism(2)
-
-    /** [photo] as a file another application can open: the original's copy, or the account's. */
-    suspend fun openable(context: Context, photo: Photo): File = withContext(Dispatchers.IO) {
-        photo.original(context)?.let { original ->
-            Account.clearOpened(context, olderThanMillis = 24 * 60 * 60 * 1000L)
-            val copy = File(File(context.cacheDir, "opened").also { it.mkdirs() }, photo.name)
-            val copied = runCatching {
-                context.contentResolver.openInputStream(original)!!.use { input ->
-                    copy.outputStream().use { input.copyTo(it) }
-                }
-            }
-            if (copied.isSuccess) return@withContext copy
-            copy.delete()
-        }
-        Account.openable(context, photo.known)
-    }
 }

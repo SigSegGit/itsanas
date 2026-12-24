@@ -469,9 +469,15 @@ jobs:
         run: CHECK=1 REQUIRE_NET=1 BIN=target/debug/itsanas COORDB=target/debug/itsanas-coordinator INT=2 R=40 bash scripts/idle-writes.sh
 
   cross-build:
-    name: Builds and runs on ARM
+    name: Builds and runs on ARM (${{ matrix.half }} of 2)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    # Emulated, the suite had come to 23 minutes: one run of 2350 tests ended
+    # green one second after its time was up (2026-12-24).
+    strategy:
+      fail-fast: false
+      matrix:
+        half: [1, 2]
     needs: changes
     if: needs.changes.outputs.arm == 'true'
     # Every step here builds or runs aarch64, so these belong to the job rather
@@ -546,8 +552,9 @@ jobs:
       # six-hour ceiling. nextest picks up the runner from the cargo
       # environment variable set at the job level, the same one plain
       # `cargo test` used.
-      - name: The whole test suite, on ARM
-        run: cargo nextest run --profile ci-emulated ${{ needs.changes.outputs.test_args }} --all-features --target aarch64-unknown-linux-gnu
+      # A small change may leave one half with nothing to run.
+      - name: Half of the whole test suite, on ARM
+        run: cargo nextest run --profile ci-emulated --partition hash:${{ matrix.half }}/2 --no-tests=pass ${{ needs.changes.outputs.test_args }} --all-features --target aarch64-unknown-linux-gnu
       # The doctests, which nextest does not run, and which `cargo test` does
       # not cross-run under a target runner either -- so they stay on the
       # native job above and are named here so their absence is a decision
@@ -557,7 +564,7 @@ jobs:
       # Only when the plan built `itsanas`, which is whenever itsanas-cli is
       # affected -- and a store or crypto change always reaches it.
       - name: Store a file and read it back, on ARM
-        if: needs.changes.outputs.smoke == 'true'
+        if: matrix.half == 1 && needs.changes.outputs.smoke == 'true'
         env:
           ITSANAS_RUNNER: qemu-aarch64-static
         run: sh scripts/smoke.sh target/aarch64-unknown-linux-gnu/release/itsanas

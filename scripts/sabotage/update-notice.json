@@ -1,0 +1,19 @@
+{
+  "command": [
+    "bash",
+    "scripts/android-e2e.sh",
+    "fr.ngas.itsanas.UpdaterTest"
+  ],
+  "defences": {
+    "a version is said once": {
+      "file": "android/app/src/main/java/fr/ngas/itsanas/Updater.kt",
+      "live": "if (offer == null || offer.version == prefs.getString(\"told\", null)) return",
+      "dead": "if (offer == null) return"
+    },
+    "the application opened from the notification offers it": {
+      "file": "android/app/src/main/java/fr/ngas/itsanas/Updater.kt",
+      "live": "            prefs.edit().remove(\"asked\").apply()\n",
+      "dead": ""
+    }
+  }
+}

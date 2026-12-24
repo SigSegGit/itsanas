@@ -1,0 +1,47 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-cli",
+    "--lib",
+    "--all-features",
+    "--no-fail-fast",
+    "--",
+    "phone_folder::",
+    "left_to_send::",
+    "strain::"
+  ],
+  "defences": {
+    "a file in the phone's folders is not counted absent": {
+      "file": "crates/itsanas-cli/src/file_tree.rs",
+      "live": "!entry.here && entry.on_phone.is_none()",
+      "dead": "!entry.here"
+    },
+    "an original is the account's file only at its size": {
+      "file": "crates/itsanas-cli/src/phone_folder.rs",
+      "live": "(*held == file.size).then_some(original.as_str())",
+      "dead": "(*held > 0).then_some(original.as_str())"
+    },
+    "an empty account never had its copies": {
+      "file": "crates/itsanas-cli/src/left_to_send.rs",
+      "live": "    if coverage.live_chunks == 0 || !coverage.meets(crate::SAFE_COPIES) {",
+      "dead": "    if !crate::account_is_safe(coverage) {"
+    },
+    "missing copies that last are said": {
+      "file": "crates/itsanas-cli/src/left_to_send.rs",
+      "live": "last.is_some_and(|at| now - at < SETTLES_IN)",
+      "dead": "last.is_some_and(|at| now - at < u64::MAX)"
+    },
+    "a clock set back hides nothing": {
+      "file": "crates/itsanas-cli/src/left_to_send.rs",
+      "live": ".filter(|at| *at <= now);",
+      "dead": ".map(|at| at.min(now));"
+    },
+    "what is left of the day is waited": {
+      "file": "crates/itsanas-cli/src/daemon/strain.rs",
+      "live": "                .saturating_sub(Duration::from_secs(ago))\n",
+      "dead": "                .saturating_sub(DEEP_SCAN_EVERY.max(Duration::from_secs(ago)))\n"
+    }
+  }
+}

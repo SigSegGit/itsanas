@@ -14,7 +14,9 @@
     "machines::",
     "places::tests::running",
     "service::refresh",
-    "web::tests::update"
+    "web::tests::update",
+    "service::launchd",
+    "update::download"
   ],
   "defences": {
     "press: a step nobody writes any more has ended": {
@@ -91,6 +93,41 @@
       "file": "crates/itsanas-cli/src/setup/web/settings_actions.rs",
       "live": "        ctx.backends.host.event(name, \"check\");\n        return ok_json(object(&[(\"name\", quote(name))]));",
       "dead": "        ctx.backends.host.event(\"update\", \"check\");\n        return ok_json(object(&[(\"name\", quote(name))]));"
+    },
+    "press: a stopped node is started without a network": {
+      "file": "crates/itsanas-cli/src/update/command.rs",
+      "live": "let back = !matches!(restart(updater.running, true), Ok(false));",
+      "dead": "let back = true;"
+    },
+    "mac: the job before is waited for": {
+      "file": "crates/itsanas-cli/src/setup/service/launchd.rs",
+      "live": "    for _ in 0..UNLOADS_IN {",
+      "dead": "    for _ in 0..UNLOADS_IN.min(0) {"
+    },
+    "mac: a refusal is asked again": {
+      "file": "crates/itsanas-cli/src/setup/service/launchd.rs",
+      "live": "    for _ in 1..TRIES {",
+      "dead": "    for _ in TRIES..TRIES {"
+    },
+    "mac: off at login is turned on for the start": {
+      "file": "crates/itsanas-cli/src/setup/service/launchd.rs",
+      "live": "        launchctl(&[\"enable\", &job])?;",
+      "dead": "        let _ = &job;"
+    },
+    "press: a line that is down is waited for": {
+      "file": "crates/itsanas-cli/src/update/download.rs",
+      "live": "for _ in 0..MOST_WAITS {",
+      "dead": "for _ in 0..MOST_WAITS.min(0) {"
+    },
+    "press: the wait is said": {
+      "file": "crates/itsanas-cli/src/update/command.rs",
+      "live": "progress.waiting(down)",
+      "dead": "progress.waiting(down && false)"
+    },
+    "press: a version's file goes on from the try before": {
+      "file": "crates/itsanas-cli/src/update/download.rs",
+      "live": "if !path.starts_with(\"download/v\") {",
+      "dead": "if !path.starts_with(\"download/v\") || true {"
     }
   }
 }

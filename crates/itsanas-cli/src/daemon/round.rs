@@ -325,7 +325,7 @@ pub(super) fn decide(
 /// Repair from the peer, then audit it. Neither while this machine is
 /// overloaded ([`super::strain`]): both read the disk it is short of, and a
 /// round that leaves them out loses a few challenges, not a copy.
-fn hold_to_account(node: &Node, peer: &str, client: &mut PeerClient) {
+pub(crate) fn hold_to_account(node: &Node, peer: &str, client: &mut PeerClient) {
     if local(node).strained.load(Ordering::Relaxed) {
         return;
     }

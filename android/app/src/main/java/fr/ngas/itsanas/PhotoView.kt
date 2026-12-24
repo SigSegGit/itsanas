@@ -31,7 +31,10 @@ import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.SaveAlt
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -51,6 +54,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -89,6 +93,7 @@ private const val CLOSEST = 6f
 internal fun PhotoView(
     photos: List<Photo>,
     first: Int,
+    favourites: Set<String>,
     onChanged: suspend () -> Unit,
     onClose: (changed: Boolean) -> Unit,
     complain: (String) -> Unit,
@@ -100,6 +105,8 @@ internal fun PhotoView(
     val fetched = remember { mutableStateMapOf<String, Photo>() }
     val opened = remember { photos.getOrNull(first)?.path }
     var bars by remember { mutableStateOf(true) }
+    // How many were put back in the phone's folders: where each is has changed.
+    var placed by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }
     var details by remember { mutableStateOf<Photo?>(null) }
     var doomed by remember { mutableStateOf<Photo?>(null) }
@@ -134,7 +141,7 @@ internal fun PhotoView(
                 asked = photo.path == opened,
                 onTap = { bars = !bars },
                 onFetched = { fetched[it.path] = it },
-                onPlay = { act("could not open it") { share(context, Photos.openable(context, photo)) } },
+                onPlay = { act("could not open it") { share(context, Account.openable(context, photo.known)) } },
             )
         }
         val current = photos.getOrNull(pager.currentPage)?.let { fetched[it.path] ?: it }
@@ -150,7 +157,7 @@ internal fun PhotoView(
                 horizontalArrangement = Arrangement.SpaceEvenly,
             ) {
                 Act(Icons.Default.Share, R.string.file_share, "photo-share", !busy) {
-                    act("could not share it") { send(context, Photos.openable(context, current)) }
+                    act("could not share it") { send(context, Account.openable(context, current.known)) }
                 }
                 if (current.where == Photo.Where.STORE) {
                     Act(Icons.Default.CloudUpload, R.string.file_free, "photo-free", !busy) {
@@ -162,6 +169,37 @@ internal fun PhotoView(
                             }
                             scope.launch { snackbar.showSnackbar(answer.getString("said")) }
                         }
+                    }
+                }
+                val back by produceState<String?>(null, current.path, current.where, placed) {
+                    value = null
+                    value = withContext(Dispatchers.IO) { Offload.home(context, current) }
+                }
+                back?.let { home ->
+                    Act(Icons.Default.SaveAlt, R.string.photo_back, "photo-put-back", !busy) {
+                        act("could not write it") {
+                            try {
+                                PhoneFolder.alone { PhoneFolder.restore(context, current.path, home) }
+                                placed++
+                                onChanged()
+                            } catch (refused: SecurityException) {
+                                val folder = home.substringBefore('/')
+                                scope.launch { snackbar.showSnackbar(context.getString(R.string.offload_locked, folder)) }
+                            }
+                        }
+                    }
+                }
+                val starred = current.path in favourites
+                Act(
+                    if (starred) Icons.Default.Star else Icons.Default.StarBorder,
+                    if (starred) R.string.photo_unstar else R.string.photo_star,
+                    if (starred) "photo-unstar" else "photo-star",
+                    !busy,
+                ) {
+                    act("could not keep it") {
+                        val one = listOf(current.path)
+                        if (starred) Albums.remove(Albums.FAVOURITES, one) else Albums.add(Albums.FAVOURITES, one)
+                        onChanged()
                     }
                 }
                 Act(Icons.Default.Info, R.string.photo_details, "photo-details", true) { details = current }

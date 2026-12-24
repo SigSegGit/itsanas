@@ -19,6 +19,10 @@ use crate::shell::Failure;
 /// Where they are, in the node's home.
 pub const THUMBS: &str = "thumbs";
 
+/// Where those of the photos this phone freed are, in the node's home: never
+/// swept, as nothing here could make them again.
+pub const PREVIEWS: &str = "previews";
+
 /// What they may take together: about twenty thousand of them. Past it the ones
 /// made first go.
 pub const THUMBS_MOST: u64 = 256 * 1024 * 1024;
@@ -43,7 +47,7 @@ pub fn key(node: &Node, content_hash: &[u8; 32]) -> String {
 }
 
 /// The application's word, before it becomes a file's name.
-fn checked(key: &str) -> Result<&str, Failure> {
+pub(super) fn checked(key: &str) -> Result<&str, Failure> {
     if key.len() == KEY_CHARS && key.bytes().all(|byte| byte.is_ascii_hexdigit()) {
         Ok(key)
     } else {
@@ -71,9 +75,7 @@ fn put_within(node: &Node, key: &str, picture: &[u8], most: u64) -> Result<(), F
     // Its name sealed with it: a file put under another's name is not shown.
     let mut inside = key.as_bytes().to_vec();
     inside.extend_from_slice(picture);
-    let (address, sealed) = node.user.seal_chunk(&inside).map_err(|e| failed(&e))?;
-    let mut kept = address.as_bytes().to_vec();
-    kept.extend_from_slice(&sealed);
+    let kept = closed(node, &inside)?;
 
     let dir = node.home.join(THUMBS);
     // Held for the write: a home is counted and swept by one at a time.
@@ -104,19 +106,63 @@ fn put_within(node: &Node, key: &str, picture: &[u8], most: u64) -> Result<(), F
 /// When the name is none.
 pub fn get(node: &Node, key: &str) -> Result<Option<Vec<u8>>, Failure> {
     let key = checked(key)?;
-    let path = node.home.join(THUMBS).join(key);
-    let Ok(kept) = fs::read(&path) else {
-        return Ok(None);
-    };
+    for dir in [THUMBS, PREVIEWS] {
+        let picture = read(node, &node.home.join(dir).join(key), key);
+        if picture.is_some() {
+            return Ok(picture);
+        }
+    }
+    Ok(None)
+}
+
+fn read(node: &Node, path: &Path, key: &str) -> Option<Vec<u8>> {
+    let kept = fs::read(path).ok()?;
     let opened = opened(node, &kept)
         .and_then(|inside| inside.strip_prefix(key.as_bytes()).map(<[u8]>::to_vec));
     if opened.is_none() {
-        let _ = fs::remove_file(&path);
+        let _ = fs::remove_file(path);
     }
-    Ok(opened)
+    opened
 }
 
-fn opened(node: &Node, kept: &[u8]) -> Option<Vec<u8>> {
+/// `clear` sealed with the account's key, as [`opened`] reads it.
+pub(super) fn closed(node: &Node, clear: &[u8]) -> Result<Vec<u8>, Failure> {
+    let (address, sealed) = node
+        .user
+        .seal_chunk(clear)
+        .map_err(|error| Failure::Usage(format!("could not seal it: {error}")))?;
+    let mut kept = address.as_bytes().to_vec();
+    kept.extend_from_slice(&sealed);
+    Ok(kept)
+}
+
+/// Whether the thumbnail `key` is on this phone.
+pub(super) fn made(node: &Node, key: &str) -> bool {
+    let kept = |dir: &str| node.home.join(dir).join(key).is_file();
+    kept(THUMBS) || kept(PREVIEWS)
+}
+
+/// Keep the thumbnail `key` for as long as the account has its photo: the
+/// photo leaves this phone. One never made is not, and the photo is a
+/// placeholder until it is opened.
+pub(super) fn keep_for_good(node: &Node, key: &str) {
+    let previews = node.home.join(PREVIEWS);
+    let _ = fs::create_dir(&previews);
+    let _ = fs::copy(node.home.join(THUMBS).join(key), previews.join(key));
+}
+
+/// The account has no photo but those `keys` name: the pictures kept for good
+/// of others go.
+pub(super) fn forget_all_but(node: &Node, keys: &std::collections::BTreeSet<String>) {
+    for (_, _, path) in listed(&node.home.join(PREVIEWS)) {
+        let named = path.file_name().and_then(|name| name.to_str());
+        if named.is_none_or(|name| !keys.contains(name)) {
+            let _ = fs::remove_file(path);
+        }
+    }
+}
+
+pub(super) fn opened(node: &Node, kept: &[u8]) -> Option<Vec<u8>> {
     let (address, sealed) = kept.split_at_checked(ID_LEN)?;
     let address = ChunkId::from_slice(address).ok()?;
     node.user.open_chunk(&address, sealed).ok()

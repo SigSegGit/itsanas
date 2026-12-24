@@ -71,8 +71,11 @@ pub(super) fn resuming(
     mut wait: impl FnMut(Duration) -> bool,
 ) -> std::result::Result<(), String> {
     let size = || std::fs::metadata(to).map_or(0, |file| file.len());
-    // Never the end of one release after the start of another.
-    let _ = std::fs::remove_file(to);
+    // Never the end of one release after the start of another. A path that
+    // names its version is one file for good: gone on from, whoever asked.
+    if !path.starts_with("download/v") {
+        let _ = std::fs::remove_file(to);
+    }
     let (mut in_a_row, mut restarts) = (0, 0);
     for _ in 0..MOST_TRIES {
         let had = size();
@@ -98,8 +101,45 @@ pub(super) fn resuming(
     Err(format!("the network was cut too often to download {path}"))
 }
 
+/// How often a press tries again a line that is down, and for how long in
+/// all: a train between two stations, not a night.
+const AGAIN: Duration = Duration::from_secs(15);
+const MOST_WAITS: u32 = 120;
+
+/// The error [`resuming`] gives up with when the line, and nothing else, failed.
+pub(super) fn is_cut(said: &str) -> bool {
+    said.contains("the network was cut")
+}
+
+/// A press's way to fetch: a line that is down is waited for, saying so
+/// through `down`, and each file goes on from what is here.
+pub(super) struct Patient<'a> {
+    pub(super) fetch: &'a dyn Fetch,
+    pub(super) down: &'a dyn Fn(bool),
+    /// Whether to go on after a pause.
+    pub(super) pause: &'a dyn Fn(Duration) -> bool,
+}
+
+impl Fetch for Patient<'_> {
+    fn get(&self, path: &str, to: &Path, max_bytes: u64) -> std::result::Result<(), String> {
+        let mut went = self.fetch.get(path, to, max_bytes);
+        for _ in 0..MOST_WAITS {
+            if !went.as_ref().is_err_and(|said| is_cut(said)) {
+                break;
+            }
+            (self.down)(true);
+            if !(self.pause)(AGAIN) {
+                break;
+            }
+            went = self.fetch.get(path, to, max_bytes);
+        }
+        (self.down)(false);
+        went
+    }
+}
+
 /// Wait `length`; whether to go on after it.
-fn wait(length: Duration) -> bool {
+pub(super) fn wait(length: Duration) -> bool {
     for _ in 0..length.as_millis() / LOOK.as_millis() {
         if crate::daemon::stopping() {
             return false;
@@ -240,6 +280,30 @@ mod tests {
         assert_eq!(std::fs::read(&to).unwrap(), file);
         assert_eq!(sent, file.len(), "something was downloaded twice");
         assert!(waits.iter().all(|wait| *wait <= Duration::from_secs(2)));
+    }
+
+    /// Sabotage: start over at the next try.
+    #[test]
+    fn red_team_a_version_s_file_goes_on_from_the_try_before() {
+        let dir = tempfile::tempdir().unwrap();
+        let to = dir.path().join("itsanas.new");
+        std::fs::write(&to, b"half ").unwrap();
+        resuming(
+            "download/v0.2.0/itsanas",
+            &to,
+            || {
+                let mut out = std::fs::OpenOptions::new()
+                    .create(true)
+                    .append(true)
+                    .open(&to)
+                    .unwrap();
+                out.write_all(b"and half").unwrap();
+                Ok(())
+            },
+            |_| true,
+        )
+        .unwrap();
+        assert_eq!(std::fs::read(&to).unwrap(), b"half and half");
     }
 
     /// Sabotage: try for ever, or say `curl`'s words first.

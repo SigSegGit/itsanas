@@ -132,7 +132,7 @@ internal fun FileRow(
                 Text(
                     buildString {
                         append(humanSize(file.size))
-                        if (!file.here) append(" · ${stringResource(R.string.file_not_here)}")
+                        if (!file.within) append(" · ${stringResource(R.string.file_not_here)}")
                         if (folder.isNotEmpty()) append(" · $folder")
                     },
                     style = MaterialTheme.typography.labelSmall,
@@ -142,8 +142,8 @@ internal fun FileRow(
             }
             IconButton(onOpen) {
                 Icon(
-                    if (file.here) Icons.Default.OpenInNew else Icons.Default.CloudDownload,
-                    stringResource(if (file.here) R.string.file_open else R.string.file_fetch),
+                    if (file.within) Icons.Default.OpenInNew else Icons.Default.CloudDownload,
+                    stringResource(if (file.within) R.string.file_open else R.string.file_fetch),
                 )
             }
             IconButton(onShare, Modifier.testTag("file-share")) {

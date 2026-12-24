@@ -102,9 +102,11 @@ recording, one per file for the rest (a licence is in every project on purpose),
 `itsanas duplicates --remove media|all`; the copies go to the account's trash,
 the photo in the phone's own library stays. Bursts (2026-12-18): three shots or more of
 one folder a second apart, the largest to keep, listed with their gain and removed one burst at a time
-on its own button (`itsanas_store::bursts`); by dates and sizes, not by the pictures. Left: the removal
-from that library through Android's confirmation, near-duplicates by a perceptual hash, and the gain
-against the space offered.
+on its own button (`itsanas_store::bursts`); by dates and sizes, not by the pictures. Near-duplicates
+(2026-12-24, `phone::alike`, *Photos that look alike* in the Photos screen): a 128-bit look of each photo,
+taken on the phone and sealed there; the same picture saved again on any day, or another shot of the same
+two minutes, grouped with the largest, the rest to the trash on her word. Left: the removal from that
+library through Android's confirmation, and the gain against the space offered.
 
 - **Exact duplicates**: the same `content_hash` at two paths (a photo saved by
   WhatsApp and by the camera, an export, a copy). Listed with the space they
@@ -184,19 +186,25 @@ restore.
 Built (2026-12-23), the gallery alone: the Photos screen of the Android application, every photo
 and film of the account by month (`itsanas_store::gallery`), small pictures made from what is on the
 phone, sealed and bounded (`phone::thumbs`), one that is elsewhere fetched when opened. No preview
-travels between machines: a photo this phone never held is a placeholder until it is opened. Nothing
-of what follows frees a file. Left: a preview made before a photo leaves the phone, the iPhone's
-screen, and the rest of this part.
+travels between machines: a photo this phone never held is a placeholder until it is opened.
 
-Last, behind its own red team. A file leaves the phone only when holders
-proved it **at that moment** (not a proof from days ago), when the original has
-not changed since its chunks were sent, and with the files that make one
-memory together (a motion photo's image and video, a burst). The app keeps a
-small sealed preview of each, shown in its own Gallery, the full file fetched
-on a tap; a reduced copy left in the system gallery is a choice she makes, at
-its cost in space. Data released this way costs the network three copies: the
-bargain for it is the stricter split, and the screen says so before she
-confirms.
+Built (2026-12-24), freeing the phone (`phone::offload`, *Free this phone* in the Photos screen):
+photos older than a year, six months, a month, or all, leave the phone's own folders. The
+application reads each original again; it goes only when its bytes are the account's file as it is
+now and two other machines each prove, at that moment, every one of its chunks, with questions no
+other machine was asked. A photo changed between the reading and the delete stays. What messaging
+applications show is not offered. The small picture of each is kept for good, sealed, outside the
+bounded ones; the whole photo is fetched on a tap, and *Put it back on this phone* writes it where
+it was. The screen says, before she confirms, that opening one then needs a connection and one of
+those machines on.
+
+Built (2026-12-24), looking back: albums and favourites (`itsanas_store::albums`), empty files of the
+account whose paths say them, so that albums filled apart on two devices join; a photo is known in them
+by its content, moved or restored. The photos of these days in other years are above the months
+(`gallery::memories`). A photo edited is another photo, and leaves its albums.
+
+Left: the iPhone's screen; a reduced copy in the system gallery, a choice at its cost in space; a
+motion photo in two files or a burst freed as one.
 
 ## What can go wrong
 

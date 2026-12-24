@@ -78,7 +78,25 @@ pub fn note_listing(home: &Path, listed: &[FolderFile]) -> std::io::Result<()> {
         text.push('\n');
     }
     // Whole or not at all: a torn listing would show the wrong files as gone.
-    crate::home_files::replace(home, LISTED, &text)
+    crate::home_files::replace(home, LISTED, &text)?;
+    back_again(home, listed)
+}
+
+/// A file kept away from the phone that is in its folder again is one like any
+/// other: were it to go once more, that is news.
+fn back_again(home: &Path, listed: &[FolderFile]) -> std::io::Result<()> {
+    let Ok(kept) = std::fs::read_to_string(home.join(KEPT)) else {
+        return Ok(());
+    };
+    let here: BTreeSet<String> = listed.iter().map(FolderFile::in_account).collect();
+    let away: String = kept
+        .split_inclusive('\n')
+        .filter(|line| !here.contains(line.trim_end_matches('\n')))
+        .collect();
+    if away.len() == kept.len() {
+        return Ok(());
+    }
+    crate::home_files::replace(home, KEPT, &away)
 }
 
 /// What the folders held at the last walk, as [`note_listing`] was told.
@@ -111,6 +129,31 @@ pub fn keep(home: &Path, path: &str) -> std::io::Result<()> {
     writeln!(record, "{path}")
 }
 
+/// The files of the account at `gone` were taken out of the folder by
+/// ITSaNAS, at the person's word: none is listed there or as gone from it.
+///
+/// # Errors
+///
+/// When a record cannot be written; the files are then listed as gone.
+pub(crate) fn left_on_purpose(home: &Path, gone: &BTreeSet<&str>) -> std::io::Result<()> {
+    for path in gone {
+        keep(home, path)?;
+    }
+    let mut still = String::new();
+    for path in listed(home) {
+        let file = FolderFile {
+            path,
+            size: 0,
+            modified: 0,
+        };
+        if !gone.contains(file.in_account().as_str()) {
+            still.push_str(&file.path);
+            still.push('\n');
+        }
+    }
+    crate::home_files::replace(home, LISTED, &still)
+}
+
 /// Files this folder sent to the account that it no longer holds, as account
 /// paths: only those still in `account`, not trashed, not kept, under a folder
 /// it listed.
@@ -125,7 +168,7 @@ pub fn left_the_folder(home: &Path, account: &BTreeSet<String>) -> Vec<String> {
     let kept = std::fs::read(home.join(KEPT)).unwrap_or_default();
     let kept = String::from_utf8_lossy(&kept);
     let kept: BTreeSet<&str> = kept.lines().collect();
-    phone_folder::recorded(home)
+    let mut left: Vec<String> = phone_folder::recorded(home)
         .into_keys()
         .filter(|path| {
             !listed.contains(path)
@@ -145,7 +188,10 @@ pub fn left_the_folder(home: &Path, account: &BTreeSet<String>) -> Vec<String> {
         .filter(|path| {
             account.contains(path) && !trashed.contains_key(path) && !kept.contains(path.as_str())
         })
-        .collect()
+        .collect();
+    // The same order at each reading: a person is looking at them.
+    left.sort_unstable();
+    left
 }
 
 #[cfg(test)]

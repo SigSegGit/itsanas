@@ -1,0 +1,17 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-coord",
+    "--lib",
+    "hosts_lists_only"
+  ],
+  "defences": {
+    "hosts named: only those a stranger can dial": {
+      "file": "crates/itsanas-coord/src/service/peers.rs",
+      "live": "            if itsanas_tls::reach::is_private_address(&presence.presence.address) {\n",
+      "dead": "            if presence.presence.address.is_empty() {\n"
+    }
+  }
+}

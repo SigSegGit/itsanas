@@ -21,7 +21,14 @@
     "red_team_a_giver_just_added",
     "red_team_a_giver_cannot",
     "red_team_a_machine_that_offers_little",
-    "red_team_room_ended_is_not"
+    "red_team_room_ended_is_not",
+    "red_team_a_price_raised_later",
+    "a_month_that_ended_stays",
+    "the_ledger_is_asked_and",
+    "both_sides_count_the_same_month",
+    "red_team_a_host_that_forgets",
+    "red_team_last_months_figure",
+    "red_team_a_figure_of_a_period"
   ],
   "defences": {
     "rooms: room given is no credit on a promise": {
@@ -66,18 +73,18 @@
     },
     "rooms: a gap is not counted whole": {
       "file": "crates/itsanas-node/src/rooms/meter.rs",
-      "live": "since.unwrap_or(0).min(MOST)",
-      "dead": "since.unwrap_or(0)"
+      "live": "since.min(MOST)",
+      "dead": "since"
     },
     "rooms: a host is not believed past its proofs": {
       "file": "crates/itsanas-node/src/rooms/meter.rs",
-      "live": "cost(used.min(most), price)",
-      "dead": "cost(used.max(most.min(0)), price)"
+      "live": "Some(said) if said < self.used => {",
+      "dead": "Some(said) if said != self.used => {"
     },
     "rooms: hours off are not owed": {
       "file": "crates/itsanas-node/src/rooms/meter.rs",
-      "live": "u128::from(per_mille.min(1000))",
-      "dead": "u128::from(per_mille.max(1000))"
+      "live": "u128::from(answered.min(1000))",
+      "dead": "u128::from(answered.max(1000))"
     },
     "rooms: room ended is no debt of the others": {
       "file": "crates/itsanas-node/src/owners/admission.rs",
@@ -91,8 +98,8 @@
     },
     "rooms: a giver left is still asked": {
       "file": "crates/itsanas-cli/src/files.rs",
-      "live": "let mut hosts = crate::rooms::machines_left(node);",
-      "dead": "let mut hosts = Vec::new();"
+      "live": "crate::rooms::machines_left(node).into_iter();",
+      "dead": "Vec::<(DeviceId, String)>::new().into_iter();"
     },
     "rooms: a giver added is looked for at once": {
       "file": "crates/itsanas-cli/src/daemon/pledge.rs",
@@ -108,6 +115,51 @@
       "file": "crates/itsanas-store/src/rooms.rs",
       "live": "kept.bytes = kept.bytes.min(given.bytes);",
       "dead": "kept.bytes = kept.bytes.max(given.bytes);"
+    },
+    "rooms: what just came was not there all along": {
+      "file": "crates/itsanas-node/src/rooms/meter.rs",
+      "live": "held.min(before)",
+      "dead": "held.max(before)"
+    },
+    "rooms: a price raised is not paid backwards": {
+      "file": "crates/itsanas-node/src/rooms/meter.rs",
+      "live": "        due: had\n            .map_or(0, |had| had.due)\n            .saturating_add(u128::from(more) * u128::from(price)),",
+      "dead": "        due: u128::from(had.map_or(0, |had| had.used).saturating_add(more))\n            * u128::from(price),"
+    },
+    "rooms: a month that ended is kept a year": {
+      "file": "crates/itsanas-node/src/rooms/meter.rs",
+      "live": "rows.retain(|row| row.period.saturating_add(KEPT) >= period);",
+      "dead": "rows.retain(|row| row.period >= period);"
+    },
+    "rooms: the ledger is asked once an hour": {
+      "file": "crates/itsanas-node/src/rooms/meter.rs",
+      "live": "since.is_some_and(|since| since < STEP)",
+      "dead": "since.is_some_and(|since| since < 1)"
+    },
+    "rooms: the side that takes counts too": {
+      "file": "crates/itsanas-node/src/rooms.rs",
+      "live": "        meter::taken(&self.home, whose, (room.price, room.used), now, || {",
+      "dead": "        meter::taken(&self.home, whose, (0, room.used), now, || {"
+    },
+    "a host that says less later is owed what it kept": {
+      "file": "crates/itsanas-node/src/rooms/meter.rs",
+      "live": "said: said.max(had.and_then(|had| had.said)),",
+      "dead": "said,"
+    },
+    "a figure of the last month caps nothing": {
+      "file": "crates/itsanas-node/src/rooms/meter.rs",
+      "live": "(now % PERIOD >= MOST)",
+      "dead": "(now >= MOST)"
+    },
+    "a machine of an account left lets no photo go": {
+      "file": "crates/itsanas-cli/src/phone/offload.rs",
+      "live": "crate::files::checked_hosts(node)",
+      "dead": "crate::files::host_targets(node)"
+    },
+    "a paused machine does not say the last figure": {
+      "file": "crates/itsanas-node/src/owners/admission.rs",
+      "live": "            room.used = 0;\n",
+      "dead": "            let _ = &mut room.used;\n"
     }
   }
 }

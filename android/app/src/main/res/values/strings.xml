@@ -114,6 +114,8 @@
     <string name="delete_everywhere">Move to trash</string>
     <string name="delete_keep">Keep it</string>
 
+    <string name="update_channel">New versions</string>
+    <string name="update_notice">Press to install it. Your account and your files stay as they are.</string>
     <string name="update_title">ITSaNAS %1$s is ready</string>
     <string name="update_body">It takes a minute or two (%1$d MB). Your account and your files stay as they are. At the end, Android asks you to confirm: press \"Update\".</string>
     <string name="update_allow_title">Android asks for your permission</string>
@@ -172,7 +174,10 @@
     <!-- Photos (PhotosScreen, PhotoView) and the search of the Files screen. -->
     <string name="photos_title">Photos</string>
     <string name="files_title">Files</string>
-    <string name="photos_count">%1$d photos and videos</string>
+    <plurals name="photos_count">
+        <item quantity="one">%1$d photo or video</item>
+        <item quantity="other">%1$d photos and videos</item>
+    </plurals>
     <string name="photos_empty">No photo or video in this account yet. In Files, the folder button chooses a folder of this phone to send, such as the camera\'s.</string>
     <string name="photos_unread">Part of the account\'s history has not reached this phone yet: some photos may be missing here.</string>
     <string name="photo_details">Details</string>
@@ -182,13 +187,68 @@
     <string name="photo_fetch">Fetch it (%1$s)</string>
     <string name="photo_unreached">It is not on this phone, and no machine that has it answers right now. Try again when one is on.</string>
     <string name="photo_undrawable">This file cannot be shown as a picture. Share it to open it with another app.</string>
+    <string name="photo_back">Put it back on this phone</string>
     <string name="photo_folder">Folder: %1$s</string>
     <string name="photo_in_store">On this phone</string>
     <string name="photo_in_library">On this phone, in its own library</string>
     <string name="photo_elsewhere">Not on this phone: on other machines</string>
+    <!-- Freeing the phone (OffloadScreen). -->
+    <string name="offload_title">Free this phone</string>
+    <string name="offload_about">Photos and videos leave this phone\'s own gallery and stay in your account. Each one goes only when two other machines prove, at that moment, that they hold all of it. Its small picture stays here, and the whole photo comes back when you open it.</string>
+    <string name="offload_age_year">Older than a year</string>
+    <string name="offload_age_months">Older than %1$d months</string>
+    <string name="offload_age_month">Older than a month</string>
+    <string name="offload_age_any">All of them</string>
+    <string name="offload_none">Nothing to free: no photo of that age is on this phone and already on two other machines.</string>
+    <plurals name="offload_found">
+        <item quantity="one">%1$d photo or video, %2$s to free</item>
+        <item quantity="other">%1$d photos and videos, %2$s to free</item>
+    </plurals>
+    <string name="offload_waiting">%1$d more could go once two other machines hold them.</string>
+    <string name="offload_locked">ITSaNAS may read this folder, not delete from it: %1$s. Choose it again to allow it.</string>
+    <string name="offload_choose">Choose the folder</string>
+    <string name="offload_start">Free %1$s</string>
+    <plurals name="offload_ask">
+        <item quantity="one">Take %1$d photo or video off this phone?</item>
+        <item quantity="other">Take %1$d photos and videos off this phone?</item>
+    </plurals>
+    <string name="offload_ask_body">They stay in your account, on your other machines. Opening one then needs a connection and one of those machines turned on.</string>
+    <string name="offload_confirm">Free</string>
+    <string name="offload_stop">Stop</string>
+    <string name="offload_working">%1$d of %2$d checked, %3$s freed</string>
+    <string name="offload_ended">%1$d freed, %2$s of room back</string>
+    <string name="offload_kept">%1$d stay on this phone: changed since they were sent, or not proved whole by two machines.</string>
+    <string name="offload_unreached">%1$d stay on this phone: fewer than two machines answered. Try again when they are on.</string>
+    <!-- Photos that look alike (AlikeScreen). -->
+    <string name="photos_sort">Free and sort</string>
+    <string name="alike_title">Photos that look alike</string>
+    <string name="alike_about">The largest of each group is kept. Tap a photo to keep it or let it go; those let go move to the trash of your account.</string>
+    <string name="alike_looking">Looking at your photos: %1$d of %2$d</string>
+    <string name="alike_none">No photos that look alike.</string>
+    <string name="alike_delete">Delete %1$d (%2$s)</string>
+    <string name="alike_keep">Keep them all</string>
+    <string name="alike_kept">kept</string>
+    <string name="alike_goes">goes</string>
     <string name="search_hint">Find a file</string>
     <string name="search_clear">Clear the search</string>
     <string name="search_none">No file has these words in its name or its folders.</string>
     <string name="search_found">%1$d found</string>
     <string name="search_first">The first %1$d of %2$d: add a word to narrow it.</string>
+    <plurals name="photos_years_ago">
+        <item quantity="one">%1$d year ago</item>
+        <item quantity="other">%1$d years ago</item>
+    </plurals>
+    <string name="photos_favourites">Favourites</string>
+    <string name="album_add">Add to an album</string>
+    <string name="album_new">New album</string>
+    <string name="album_create">Create</string>
+    <string name="album_name">Name</string>
+    <string name="album_rename">Rename</string>
+    <string name="album_delete">Delete the album, keep its photos</string>
+    <string name="album_menu">Album</string>
+    <string name="album_take_out">Take out of the album</string>
+    <string name="album_empty">No photos in this album.</string>
+    <string name="photo_star">Add to favourites</string>
+    <string name="photo_unstar">Take out of favourites</string>
+    <string name="photo_pick">Choose</string>
 </resources>

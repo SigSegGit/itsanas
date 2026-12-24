@@ -50,8 +50,11 @@
 //! calling the same code the command line calls.
 #![allow(unsafe_code)]
 
+mod albums;
+mod alike;
 mod folder;
 mod host;
+mod offload;
 mod pace;
 mod page;
 mod photos;

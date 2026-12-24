@@ -48,6 +48,13 @@ pub(super) fn folder_wanted(node: &Node, listing: &str) -> Answer {
     Ok(serde_json::json!({ "wanted": wanted }).to_string())
 }
 
+/// [`Java_fr_ngas_itsanas_Native_folderHas`](super::offload) without the JNI.
+pub(super) fn folder_has(node: &Node, file: &str) -> Answer {
+    let file = folder_file(&folder_json(file)?)?;
+    phone_folder::imported(&node.home, &file).map_err(|error| trash_failed(&error))?;
+    Ok("{}".to_owned())
+}
+
 /// [`Java_fr_ngas_itsanas_Native_folderName`] without the JNI: `asked` is
 /// `{"called": "...", "taken": [...], "files": [...]}`, the files' paths within
 /// the folder.

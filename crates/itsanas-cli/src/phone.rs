@@ -13,8 +13,11 @@ use itsanas_node::Node;
 use crate::shell::{Answer, Failure, Network, describe};
 
 mod account_files;
+mod albums;
 mod alerts;
+mod alike;
 mod deletes;
+mod offload;
 mod photos;
 mod round;
 pub mod thumbs;
@@ -23,11 +26,16 @@ pub use account_files::{
     PLEDGES_FRESH_FOR, bring_back, get_file, list_all, list_at, put_file, refresh_old_pledges,
     rename, versions_of, write_file,
 };
+pub use albums::album;
 pub use alerts::alert_due;
+pub use alike::{LOOKS, alike, alike_keep, alike_looked};
 pub use deletes::{
     became_word, purged_trash, trash_delete, trash_delete_many, trash_failed, trash_keep,
     trash_list, trash_put, trash_put_many, trash_record, trash_restore_in, trash_rows, unix_now,
 };
+#[cfg(test)]
+pub(crate) use offload::provers;
+pub use offload::{PROOFS, offload_candidates, offload_done, offload_prove, offload_read};
 pub use photos::{MOST_FOUND, MOST_READ, bring_here, find, find_over, photos, read_part};
 pub use round::{Versions, changes, sync_node, sync_node_within};
 
@@ -190,6 +198,7 @@ pub fn status_of(node: &Node) -> Answer {
         "leftBytes": left.bytes,
         "leftSeconds": left.seconds,
         "safe": crate::account_is_safe(&coverage),
+        "settling": crate::left_to_send::settling(&node.home, &coverage, itsanas_discover::now_unix()),
         "failing": crate::machines_failing(node, itsanas_discover::now_unix())?,
         "vaultRefuses": crate::vault_refuses(node).is_some(),
         "pledgeShort": itsanas_node::pledges::short_of_pledge(&node.home),

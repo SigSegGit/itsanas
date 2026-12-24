@@ -6,6 +6,26 @@
 # in everyday words; no command, no version number, no name of a technique.
 # A version without its text is not released.
 
+[0.1.33]
+en Free your phone: old photos leave its gallery once two of your other machines prove they hold them.
+en Albums, favourites and photos of the same days last year, on all your devices; photos that look alike are grouped.
+en See your whole account from any device: what each machine keeps, lends and has free.
+en Room lent to somebody can carry a price, as a rehearsal: test credits, no money.
+en Your phone finds a home for its second copy by itself, and tells you once when a new version is ready.
+en An update starts a Mac again by itself, and small computers read their disk far less.
+fr Libérez votre téléphone : les vieilles photos le quittent quand deux autres machines prouvent les avoir.
+fr Albums, favoris, photos des mêmes jours l’an dernier, et photos qui se ressemblent montrées ensemble.
+fr Voyez tout votre compte depuis chaque appareil : ce que chaque machine garde, prête et a de libre.
+fr La place prêtée peut avoir un prix, pour répéter : des crédits de test, sans argent.
+fr Le téléphone trouve seul où mettre sa deuxième copie, et annonce une fois chaque nouvelle version.
+fr Un Mac repart de lui-même après une mise à jour, et les petits ordinateurs lisent bien moins leur disque.
+zh 释放手机空间：当另外两台设备证明已保存旧照片后，旧照片才会离开手机图库。
+zh 相册、收藏、往年今日的照片，以及相似照片归组显示。
+zh 在任何设备上都能查看整个账户：每台设备保存、出借和剩余的空间。
+zh 借出的空间可以标价，仅作演练：使用测试积分，不涉及金钱。
+zh 手机会自动为第二份副本找到存放处；有新版本时只提醒一次。
+zh Mac 更新后会自动重新启动程序，小型电脑读取硬盘的次数大大减少。
+
 [0.1.32]
 en Your photos show as pictures, and you can search among your files.
 en A phone or computer set up again gets everything back in one go, and says how far it is.
