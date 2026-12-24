@@ -81,7 +81,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** What the menu of the photos opens. */
 private enum class Tool { OFFLOAD, ALIKE }
@@ -545,8 +547,12 @@ private fun Cell(photo: Photo, locale: Locale, picked: Boolean?, onOpen: () -> U
     var fails by remember(photo.key, photo.where) { mutableStateOf(Thumbs.fails(photo)) }
     LaunchedEffect(photo.key, photo.where) {
         if (picture == null) {
-            picture = Thumbs.of(context, photo)
-            fails = Thumbs.fails(photo)
+            // Where a phone runs this already. The clock of the scenarios does not: a picture
+            // handed over from the thread that made it was lost there about once in fifteen screens.
+            withContext(Dispatchers.Main.immediate) {
+                picture = Thumbs.of(context, photo)
+                fails = Thumbs.fails(photo)
+            }
         }
     }
     val elsewhere = photo.where == Photo.Where.ELSEWHERE
