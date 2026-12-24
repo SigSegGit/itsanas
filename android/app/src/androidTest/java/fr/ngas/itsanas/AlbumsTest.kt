@@ -66,7 +66,7 @@ class AlbumsTest {
         Flows.waitTag(compose, "picked-count", "a long press chooses nothing")
         compose.onAllNodesWithTag("photo-cell")[1].performClick()
         E2e.waitFor("a second photo is not chosen") { Flows.textOf(compose, "picked-count") == "2" }
-        E2e.shotBoth("53-photos-picked")
+        E2e.shotPhotos("53-photos-picked")
         Flows.click(compose, "picked-album")
         compose.onNodeWithTag("album-name").performTextInput("Lisbon")
         closeSoftKeyboard()
@@ -80,12 +80,12 @@ class AlbumsTest {
         Flows.waitTag(compose, "photo-unstar", "the photo is not a favourite")
         pressBack()
         E2e.waitFor("the favourites are not on the shelf") { count("photos-shelf") == 3 }
-        E2e.shotBoth("54-albums")
+        E2e.shotPhotos("54-albums")
 
         compose.onAllNodesWithTag("photos-shelf")[2].performClick()
         E2e.waitFor("the album does not show its two photos alone") { count("photo-cell") == 2 }
         assertEquals("Lisbon", Flows.textOf(compose, "shelf-name"))
-        E2e.shotBoth("55-album")
+        E2e.shotPhotos("55-album")
         compose.onAllNodesWithTag("photo-cell")[1].performTouchInput { longClick() }
         Flows.click(compose, "picked-out")
         E2e.waitFor("the photo is still in the album") { count("photo-cell") == 1 }

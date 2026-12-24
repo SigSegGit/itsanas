@@ -39,8 +39,8 @@ history, not instructions.
   whole once a day and not every hour (`strain.rs`; small hosts read 4 to 8 GB an hour), a trash
   marker moved out by hand brings the file back, a Mac started again after an update (`service/launchd.rs`).
 - **Nobody new is looked for yet** (Nicolas, 2026-12-22): "The gate before opening" in §8 32.
-- **Last passes:** whole-repository audit and Rodin on the roadmap, 2026-12-22 (#526); before them the
-  red team and the consultation of 2026-11-27. Next: the second full audit (§8 32 (a)), Rodin after ten
+- **Last passes:** red team on the 0.1.33 diff, 2026-12-24 (four findings, fixed in it); whole-repository
+  audit and Rodin on the roadmap, 2026-12-22 (#526). Next: the second full audit (§8 32 (a)), Rodin after ten
   merged pull requests.
 - **Waits for people:** Nicolas's hand test with a partner's Mac (8.0c). `scripts/kit-day.sh`,
   started on every machine of the day at once (`--away` on the one away from home), runs B, O and
