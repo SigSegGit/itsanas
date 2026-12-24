@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-18 — 2394 test functions across 50 binaries, 28 of them
-`#[ignore]`d, plus 2 doctests. 1115 are red-team tests.**
+**Last updated: 2026-12-18 — 2395 test functions across 50 binaries, 28 of them
+`#[ignore]`d, plus 2 doctests. 1116 are red-team tests.**
 
-**2278 of the 2394 tests have an entry of their own on this page** — an *entry*,
+**2279 of the 2395 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -187,7 +187,7 @@ guarantee and is not one.
 | `itsanas-ios` unit | 26 |
 | `itsanas-drive` unit | 23 |
 | `itsanas-node` unit | 298 |
-| `itsanas-node` away-from-home (`tests/away_from_home.rs`) | 5 |
+| `itsanas-node` away-from-home (`tests/away_from_home.rs`) | 6 |
 | `itsanas-node` says-what-is-wrong (`tests/says_what_is_wrong.rs`) | 4 |
 | `itsanas-node` five devices (`tests/five_devices.rs`) | 4 |
 | `itsanas-node` withdrawals (`tests/withdrawals.rs`) | 4 |
@@ -223,7 +223,7 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `wire` | peer and coordinator framing, versions, verb numbering | 14 |
 | `tls` | handshakes, session limits | 7 |
 | `identity` | keys, accounts, devices, claims, invitations, where the account's machines are | 109 |
-| `coordinator` | directory, presences, accounting, the coordinator as an adversary | 112 |
+| `coordinator` | directory, presences, accounting, the coordinator as an adversary | 113 |
 | `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 108 |
 | `placement-audit` | where copies go, audits, reliability, release | 64 |
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
@@ -4116,7 +4116,7 @@ address on a network card stays the card's (red team, 2026-10-23).
 
 ---
 
-# `itsanas-node` away from home (`tests/away_from_home.rs`) — the lookup a member elsewhere makes (5)
+# `itsanas-node` away from home (`tests/away_from_home.rs`) — the lookup a member elsewhere makes (6)
 
 A real coordinator on a real socket and three real nodes of one account. The
 only thing simulated is which machine each node runs on, which is the thing the
@@ -4127,6 +4127,7 @@ test is about.
 | **`red_team_a_coordinator_cannot_pass_off_an_address_its_machine_never_signed`** | The unit test proves `verified` drops a forgery; this proves `contact` calls it, and that the fallback to unsigned `Peers` is not what answers. A real coordinator whose directory holds an address for the VM that the VM never signed (`Directory::plant_presence`, behind the dev-only `hostile` feature): the laptop's read drops it, keeps the Pi's genuine presence, and counts one lie for the daemon to report. Sabotaged by reading `SignedPeers` without checking. Since 2b.3 it also checks that the Pi's row comes back with the account's claim (`Contacted::claimed`); sabotaged by dropping the claims the read kept. Planted at the server's own time: planted at the test's fixed date, the presence had expired, was left out for that reason, and the first version of this test passed without checking a signature -- the count caught it. |
 | **`red_team_a_coordinator_that_pretends_to_be_old_cannot_talk_a_node_down_to_an_unsigned_list`** | The downgrade, on a real coordinator told to hang up on `ClaimedPeers` and `SignedPeers` as an older one does (`Directory::play_old`, `hostile` feature); the unsigned read carries no claims, so nothing from it could be relayed. A node with no history still reads it -- the VM is upgraded after the machines -- and the result says `signed: false`, so the daemon logs it; a node that has seen it sign gets a failed read instead. Sabotaged twice: the client falling back regardless, and an unsigned list reported as signed. The daemon's own call to `Contact::signed` is not under test: it lives in `one_round`, which only `acceptance-local.sh` runs. |
 | **`a_contact_publishes_and_reads_on_one_connection_and_the_probe_agrees`** | `Contact` compares the address the UDP probe finds with the one it found last time; if the probe and the TCP connection named different addresses on an ordinary network, a machine that never moved would look moved every round and publish every round. On a real coordinator: the probe of `0.0.0.0:9797` is `127.0.0.1:9797`, or this machine's global IPv6 address on 9797 where it has one (not any IPv6: `[::]`, link-local and unique-local are refused; sabotaged, the probe naming `[::]:9797`: red), the publication sends exactly that, the read on the same connection lists the Pi, and an `announce` is what the probe returns. |
+| **`red_team_room_given_or_taken_back_after_enrolling_reaches_the_coordinator`** | A machine that enrolled offering nothing and is given room later is named to a stranger's phone at its next publication, and one whose room is taken back is named no more. The coordinator learnt a pledge at enrolment only, so the live network's own hosts were listed at zero. Sabotaged twice (`scripts/sabotage/pledge-restated.json`): not sent at a publication; not sent at a reading. |
 | **`red_team_the_account_s_pledge_is_the_other_machines_as_the_coordinator_lists_them`** | The laptop learns what the account lends from the coordinator, through `Request::Devices`. The Pi claims 700 GB, the laptop 50 GB: the laptop must remember 700 GB for the others and reach 750 GB for the account. Counting its own entry as well would let it write past what the account earns; leaving the Pi out would hold it to the joining allowance. Sabotaged on the filter that leaves this machine out. |
 | **`a_member_elsewhere_is_given_the_address_that_can_answer_first`** | The unit tests prove the ordering function orders; this proves the lookup *applies* it, and that what a member is handed is the announced address with its announced port. Deleting the call in `coordinator::peers` leaves every unit test green — the shape of a defence that is tested and not wired — and this fails, naming the order it got. |
 

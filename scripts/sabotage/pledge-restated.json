@@ -1,0 +1,23 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-node",
+    "--test",
+    "away_from_home",
+    "room_given_or_taken_back"
+  ],
+  "defences": {
+    "pledge restated: at a publication": {
+      "file": "crates/itsanas-node/src/coordinator/round.rs",
+      "live": "        restate_pledge(Some(&mut client), node, &list, now);\n",
+      "dead": "        let _ = (&mut client, restate_pledge);\n"
+    },
+    "pledge restated: at a reading": {
+      "file": "crates/itsanas-node/src/coordinator/lookup.rs",
+      "live": "    restate_pledge(None, node, &devices, itsanas_store::now_unix());\n",
+      "dead": "    let _ = restate_pledge;\n"
+    }
+  }
+}

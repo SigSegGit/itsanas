@@ -184,6 +184,47 @@ fn red_team_the_account_s_pledge_is_the_other_machines_as_the_coordinator_lists_
     });
 }
 
+/// THE SCENARIO: a machine enrols offering nothing, and its owner gives it
+/// room afterwards, or takes the room back. The coordinator learnt a pledge at
+/// enrolment only: the hosts of the live network were listed at zero, and a
+/// phone alone was introduced to none of them. Sabotage: drop
+/// `restate_pledge` from `contact`; from `other_pledges`.
+#[test]
+fn red_team_room_given_or_taken_back_after_enrolling_reaches_the_coordinator() {
+    with_coordinator(|address| {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let at = Some("nas.example.org:9801");
+        let (mut nas, _) = member(&dir.path().join("nas"), address, at, None);
+        let (mut phone, _) =
+            Node::create(&dir.path().join("phone"), PASSPHRASE, "visitor").expect("create");
+        phone.config.coordinator = Some(address.to_string());
+        coordinator::register_with(&phone, None, NOW).expect("register");
+        let named = || {
+            coordinator::hosts(&phone)
+                .expect("the coordinator answers")
+                .len()
+        };
+
+        nas.config.pledge_bytes = 0;
+        coordinator::register_with(&nas, None, NOW + 1).expect("register");
+        coordinator::announce(&nas, "0.0.0.0:9797", NOW + 1).expect("announce");
+        assert_eq!(named(), 0, "a machine offering nothing is no host");
+
+        nas.config.pledge_bytes = 10 << 30;
+        let due = Due {
+            publish: true,
+            read: false,
+            accept_unsigned: false,
+        };
+        coordinator::contact(&nas, "0.0.0.0:9797", NOW + 2, &due).expect("contact");
+        assert_eq!(named(), 1, "room given after enrolling was told to nobody");
+
+        nas.config.pledge_bytes = 0;
+        coordinator::refresh_others_pledged(&nas).expect("the coordinator answers");
+        assert_eq!(named(), 0, "room taken back is still offered to strangers");
+    });
+}
+
 /// One connection publishes and reads, and the probe that decides whether a
 /// round needs that connection names the address the connection publishes.
 /// If the two disagreed on an ordinary network, `Contact` would see a machine

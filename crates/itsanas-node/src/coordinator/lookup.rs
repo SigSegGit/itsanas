@@ -7,6 +7,7 @@ use itsanas_coord::protocol::{EnrolledDevice, Request, Response};
 use itsanas_coord::server::CoordClient;
 use itsanas_crypto::{DeviceId, DeviceKeys, UserId};
 
+use super::claims::restate_pledge;
 use super::{dial, dial_as, is_private_address};
 use crate::node::Node;
 use crate::{NodeError as CliError, Result};
@@ -397,6 +398,7 @@ pub fn other_pledges(node: &Node) -> Result<Option<OtherPledges>> {
         return Ok(None);
     };
     let total = remember_pledges(node, &devices)?;
+    restate_pledge(None, node, &devices, itsanas_store::now_unix());
     let mine = node.device.device_id();
     let largest = devices
         .iter()

@@ -5,6 +5,7 @@ use itsanas_coord::claim::{ClaimedPresence, SignedPresence};
 use itsanas_coord::protocol::{Request, Response};
 use itsanas_crypto::{DeviceId, DeviceKeys, UserId};
 
+use super::claims::restate_pledge;
 use super::lookup::{located, remember_pledges};
 use super::publishing::announce_on;
 use super::{devices_as, dial, dial_as, note_heads, reachable_first};
@@ -133,6 +134,7 @@ pub fn contact(node: &Node, listen: &str, now: u64, due: &Due) -> Result<Contact
         })
     {
         contacted.pledges_not_kept = remember_pledges(node, &list).err();
+        restate_pledge(Some(&mut client), node, &list, now);
     }
 
     Ok(contacted)
