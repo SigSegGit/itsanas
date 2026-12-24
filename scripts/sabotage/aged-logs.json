@@ -29,7 +29,8 @@
     "edited_here_and_let_go",
     "the_copy_a_conflict_left",
     "copy_named_here_alone",
-    "write_cut_short"
+    "write_cut_short",
+    "found_alike_since"
   ],
   "defences": {
     "an edit comes after what was set aside too": {
@@ -155,6 +156,21 @@
     "a settled version stays settled once the trace is gone": {
       "file": "crates/itsanas-store/src/store/set_aside.rs",
       "live": "                row.copy.clear();\n",
+      "dead": ""
+    },
+    "an edit of a copy found alike since replaces it": {
+      "file": "crates/itsanas-sync/src/engine.rs",
+      "live": "            CausalOrder::Concurrent if store.copy_is_over(path, local, &remote.version)? => {}\n",
+      "dead": ""
+    },
+    "a delete of a copy found alike since takes it away": {
+      "file": "crates/itsanas-sync/src/engine.rs",
+      "live": "            CausalOrder::Concurrent if store.copy_is_over(path, &local, version)? => {}\n",
+      "dead": ""
+    },
+    "a machine hears that what it wrote alike is settled": {
+      "file": "crates/itsanas-sync/src/history.rs",
+      "live": "            store.note_over(&path, &entry)?;\n",
       "dead": ""
     }
   }

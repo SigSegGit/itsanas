@@ -52,6 +52,25 @@ impl Store {
         self.keep_rows(path, &known, &settled)
     }
 
+    /// `entry`, a version of `path` whose copy was edited or deleted, is about
+    /// to be left out of a replay: note it when a version known here, made
+    /// apart from it, holds the same. That one is over with it, and nothing
+    /// else would ever say so to this machine.
+    ///
+    /// # Errors
+    ///
+    /// When the index cannot be read or written.
+    pub fn note_over(&self, path: &str, entry: &FileEntry) -> Result<()> {
+        let known = self.known_at(path, self.index.get_file(path)?.as_ref())?;
+        let apart = |one: &FileEntry| one.version.compare(&entry.version);
+        let same =
+            |one: &FileEntry| conflict::alike(one, entry) && apart(one) == CausalOrder::Concurrent;
+        if known.iter().any(same) {
+            self.note_set_aside(path, entry)?;
+        }
+        Ok(())
+    }
+
     /// The files renamed here from the log alone ([`crate::follow_edits`]).
     pub(crate) fn renamed(&self) -> Result<Vec<(String, crate::index::Renamed)>> {
         self.index.renamed()
@@ -213,6 +232,34 @@ impl Store {
             }
         }
         Ok(())
+    }
+
+    /// Whether `file`, at `copy`, is a conflict copy as it was made, and
+    /// `version` comes after the one it is named from: an edit or a delete of
+    /// that copy. It is over then, though the content of others was found alike
+    /// since and their versions merged into it, which `version` never heard of.
+    ///
+    /// # Errors
+    ///
+    /// When the index cannot be read.
+    pub fn copy_is_over(
+        &self,
+        copy: &str,
+        file: &FileEntry,
+        version: &VersionVector,
+    ) -> Result<bool> {
+        for path in conflict::originals(copy) {
+            let known = self.known_at(&path, self.index.get_file(&path)?.as_ref())?;
+            let named_from =
+                |one: &&FileEntry| conflict::alike(one, file) && sibling(&path, one) == copy;
+            let mut from = known.iter().filter(named_from);
+            if conflict::is_made_of(&file.version, file, &known)
+                && from.any(|from| is_past(version, from, &known))
+            {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     /// Where `remote` goes, which was made apart from the version at `path`.

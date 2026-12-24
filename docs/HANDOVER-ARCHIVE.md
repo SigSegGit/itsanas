@@ -26,6 +26,12 @@ was only refused before. The note does not ask the copy again: the trace of a de
 a time, and the version came back with it. The format on disk is the same: the name of the copy, which
 nothing read, is empty in a settled row.
 
+Drawing 5,000 more found the next one (seed 626, older than this fix): a copy edited or deleted on one
+machine while another merged into it the same content written by a third. The two were taken for made
+apart, and a copy of the copy stayed on one machine for ever. `Store::copy_is_over` compares with the
+version the copy is named from; `Store::note_over` tells the third machine, whose replay left the
+settled version out and never heard of it.
+
 ## Moved from HANDOVER.md on 2026-12-23 (§8, finished items)
 
       1. ✅ The control channel (`itsanas pause|resume|sync-now|interval`, `control.rs`).

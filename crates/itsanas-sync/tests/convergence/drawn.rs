@@ -122,7 +122,7 @@ fn red_team_whatever_was_edited_apart_a_restored_machine_has_the_same_files() {
 /// was edited. Sabotage: let go of it whoever has the name.
 #[test]
 fn red_team_logs_heard_one_at_a_time_end_in_the_same_files() {
-    all_end_the_same(&[267, 1305, 2079, 350], true);
+    all_end_the_same(&[267, 1305, 2079, 350, 626], true);
 }
 
 fn all_end_the_same(first: &[u64], apart: bool) {
@@ -137,4 +137,53 @@ fn all_end_the_same(first: &[u64], apart: bool) {
         found.filter_map(|thread| thread.join().unwrap()).collect()
     });
     assert!(found.is_empty(), "{}", found.join("\n"));
+}
+
+/// A copy edited or deleted on one machine, while another finds the same
+/// content written by a third and merges it into that copy: the edit or the
+/// delete never heard of the third, and is still of that copy. Taken for made
+/// apart, a copy of the copy stayed on one machine for ever, or the deleted copy
+/// did. Sabotage: a copy found alike since is made apart from its edits.
+#[test]
+fn red_team_a_copy_found_alike_since_still_follows_its_edit_and_its_delete() {
+    for (edited, met) in [(true, false), (false, false), (true, true), (false, true)] {
+        let swarm = Swarm::new(3).unwrap();
+        let mut order = [0, 1, 2];
+        order
+            .sort_by_key(|at| std::cmp::Reverse(*swarm.device(*at).store().device_id().as_bytes()));
+        let [wins, copied, alike] = order.map(|at| swarm.device(at));
+        wins.write("a.txt", b"other").unwrap();
+        copied.write("a.txt", b"same").unwrap();
+        wins.publish().unwrap();
+        if met {
+            // The third knows the winner, and has a copy of its own beside it.
+            alike.write("a.txt", b"same").unwrap();
+            alike.sync().unwrap();
+        }
+        copied.publish().unwrap();
+        copied.sync().unwrap();
+        wins.sync().unwrap();
+        let copies = |files: Vec<String>| files.into_iter().find(|path| path != "a.txt");
+        let copy = copies(copied.list().unwrap()).unwrap();
+        assert_eq!(copies(wins.list().unwrap()).as_ref(), Some(&copy));
+
+        if !met {
+            alike.write("a.txt", b"same").unwrap();
+        }
+        alike.publish().unwrap();
+        wins.sync().unwrap();
+        if edited {
+            copied.write(&copy, b"edited").unwrap();
+        } else {
+            copied.remove(&copy).unwrap();
+        }
+        copied.publish().unwrap();
+        swarm.settle_and_check().unwrap();
+        let held = copies(wins.list().unwrap());
+        assert_eq!(held.is_some(), edited, "{held:?}");
+        if edited {
+            assert_eq!(wins.read(&copy).unwrap().unwrap(), b"edited");
+        }
+        assert!(wins.list().unwrap().len() <= 2);
+    }
 }

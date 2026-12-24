@@ -422,6 +422,10 @@ fn apply_upsert(
             CausalOrder::Equal => return Ok(Applied::AlreadyKnown),
             CausalOrder::After => return Ok(Applied::Superseded),
             CausalOrder::Before => {}
+            CausalOrder::Concurrent if store.copy_is_over(path, local, &remote.version)? => {}
+            CausalOrder::Concurrent if store.copy_is_over(path, remote, &local.version)? => {
+                return Ok(Applied::Superseded);
+            }
             CausalOrder::Concurrent => {
                 return apply_conflict(store, path, remote, local, owner, source);
             }
@@ -573,6 +577,7 @@ fn apply_remove(
     let mut seen = VersionVector::new();
     if let Some(local) = store.stat(path)? {
         match local.version.compare(version) {
+            CausalOrder::Concurrent if store.copy_is_over(path, &local, version)? => {}
             // We hold a version the delete never saw. The edit wins.
             CausalOrder::Concurrent | CausalOrder::After => {
                 return Ok(Applied::DeleteLostToEdit);

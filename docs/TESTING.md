@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-18 — 2393 test functions across 50 binaries, 28 of them
-`#[ignore]`d, plus 2 doctests. 1114 are red-team tests.**
+**Last updated: 2026-12-18 — 2394 test functions across 50 binaries, 28 of them
+`#[ignore]`d, plus 2 doctests. 1115 are red-team tests.**
 
-**2277 of the 2393 tests have an entry of their own on this page** — an *entry*,
+**2278 of the 2394 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -163,7 +163,7 @@ guarantee and is not one.
 | `itsanas-store` integration (`tests/store/main.rs`) | 64 (1 `#[ignore]`d) |
 | `itsanas-store` packs (`tests/packs.rs`) | 3 |
 | `itsanas-sync` unit | 13 |
-| `itsanas-sync` convergence (`tests/convergence/main.rs`) | 40 |
+| `itsanas-sync` convergence (`tests/convergence/main.rs`) | 41 |
 | `itsanas-sync` deletion rules (`tests/deletion.rs`) | 11 |
 | `itsanas-sync` replay from nothing (`tests/replay.rs`) | 4 |
 | `itsanas-net` unit | 92 |
@@ -227,7 +227,7 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 108 |
 | `placement-audit` | where copies go, audits, reliability, release | 64 |
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
-| `peers-sync` | two nodes over sockets, logs and convergence | 152 |
+| `peers-sync` | two nodes over sockets, logs and convergence | 153 |
 | `local-store` | the index, packs, folders, the virtual drive, crash | 113 |
 | `local-control` | setup, secrets, the control socket, the daemon, updates | 402 |
 
@@ -1082,7 +1082,7 @@ new phone, a replacement disk. `tests/replay.rs`.
 
 ---
 
-# `itsanas-sync` — convergence tests (40)
+# `itsanas-sync` — convergence tests (41)
 
 The M3 exit criteria. Real stores, real chunking, real sealing, real signatures;
 only the network is simulated. Nothing uses randomness or wall-clock time, so a
@@ -1140,7 +1140,8 @@ failure reproduces exactly. `tests/convergence/`, one module per family of scena
 | **`red_team_a_version_settled_as_a_copy_does_not_keep_or_take_its_first_name`** | Two machines edit a file apart, the copy of the one that lost is edited on a third, and the winner is deleted by a machine that had not heard of the other: whoever hears of the edit last lets go of the first name, and one that hears of it first does not take it. It showed for good a file no other machine had. Sabotaged (`scripts/sabotage/aged-logs.json`), each half: red. |
 | **`red_team_a_copy_left_out_by_a_limit_is_settled_all_the_same`** | The same on a machine whose limit leaves the copy out: it has the edit from the log alone, and the losing version does not come back once the winner is deleted, nor when every log is read again. Sabotaged (`scripts/sabotage/aged-logs.json`): red. |
 | **`red_team_whatever_was_edited_apart_a_restored_machine_has_the_same_files`** | Histories of two names on three machines, drawn from a seed, one write in five of a content others wrote too: the three agree, and a fourth set up at the end lists the same from the logs alone, then holds it. Of 6,000 drawn before the fix, 78 did not: two edits alike beside a third gave each machine another copy, by who met whom first. `ITSANAS_DRAWN=<count>` draws more. Sabotaged (`scripts/sabotage/whole-restore.json`): red. |
-| **`red_team_logs_heard_one_at_a_time_end_in_the_same_files`** | The same histories, each machine hearing at times the log of one other alone, as from a peer that has not met the third: they end in the same files, and so does one set up at the end. `ITSANAS_DRAWN=<count>` draws more. The last seed drew a content settled through its copy, and written alike by a machine heard later. Sabotaged (`scripts/sabotage/aged-logs.json`): red. |
+| **`red_team_logs_heard_one_at_a_time_end_in_the_same_files`** | The same histories, each machine hearing at times the log of one other alone, as from a peer that has not met the third: they end in the same files, and so does one set up at the end. `ITSANAS_DRAWN=<count>` draws more. The last two seeds drew a content settled through its copy and written alike by a machine heard later, and a copy edited while others were merged into it. Sabotaged (`scripts/sabotage/aged-logs.json`): red. |
+| **`red_team_a_copy_found_alike_since_still_follows_its_edit_and_its_delete`** | A conflict copy is edited or deleted on one machine while another merges into it the same content written by a third, met before or after: the edit or the delete still counts, on all three, and no copy of the copy is made. Sabotaged (`scripts/sabotage/aged-logs.json`): red. |
 | **`red_team_a_deleted_file_stays_deleted_once_its_trace_is_gone`** | A year on, the traces of deletes go and the logs stay. The machine that had deleted a file replayed the others' logs and not its own delete, and had the file again; a file written anew at a deleted name had the deleted content beside it. Neither happens, on a machine that slept meanwhile either. Sabotaged twice: red. |
 | **`red_team_a_deleted_conflict_copy_is_not_made_again_once_its_trace_is_gone`** | The copy a conflict left, deleted, is not worked out again from the logs of the conflict. Sabotaged: red. |
 

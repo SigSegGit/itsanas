@@ -212,8 +212,9 @@ pub(crate) fn leave_out_the_past(
     // A version set aside whose copy was deleted or edited since is over too,
     // and with it every one it came after.
     if later.keys().any(|path| path.contains(&copies)) {
-        for (path, version) in settled_by_their_copy(entries, &later) {
-            later.entry(path).or_default().push(version);
+        for (path, entry) in settled_by_their_copy(entries, &later) {
+            store.note_over(&path, &entry)?;
+            later.entry(path).or_default().push(entry.version);
         }
     }
     entries.retain(|(_, _, entry)| match &entry.operation {
@@ -231,7 +232,7 @@ pub(crate) fn leave_out_the_past(
 fn settled_by_their_copy(
     entries: &[Replayed],
     later: &BTreeMap<String, Vec<VersionVector>>,
-) -> Vec<(String, VersionVector)> {
+) -> Vec<(String, FileEntry)> {
     let written = || {
         entries
             .iter()
@@ -261,10 +262,7 @@ fn settled_by_their_copy(
     };
     let mut settled = Vec::new();
     for (path, gone) in &over {
-        settled.extend(
-            gone.iter()
-                .map(|one| ((*path).to_owned(), one.version.clone())),
-        );
+        settled.extend(gone.iter().map(|one| ((*path).to_owned(), (*one).clone())));
         let last: Vec<_> = gone.iter().filter(|one| !superseded(path, one)).collect();
         for (_, entry) in written().filter(|(other, _)| other == path) {
             let same = |one: &&&FileEntry| {
@@ -272,7 +270,7 @@ fn settled_by_their_copy(
                     && one.version.compare(&entry.version) == CausalOrder::Concurrent
             };
             if last.iter().any(same) {
-                settled.push(((*path).to_owned(), entry.version.clone()));
+                settled.push(((*path).to_owned(), entry.clone()));
             }
         }
     }
