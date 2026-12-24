@@ -30,7 +30,6 @@ history, not instructions.
   the one released), a poor network (`daemon/retrying.rs`, `itsanas_testkit::badlink`), whole restore,
   photos and search, a folder shared by two accounts (SHARED-FOLDERS.md, peer protocol 16), and less
   work at rest: index kept between machines met, folder looked at three times cheaper on Windows.
-  To try on a real poor network and with a partner.
 - **2026-12-24, 0.1.33, what is new:** the phone freed once two machines prove (`phone/offload.rs`),
   photos alike (`phone/alike.rs`), albums, favourites and these days in other years
   (`itsanas_store::albums`), the whole account on "My machines" (`places/totals.rs`), a statement month
