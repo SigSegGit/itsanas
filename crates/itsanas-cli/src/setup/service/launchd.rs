@@ -179,7 +179,7 @@ mod tests {
         let again = start((&domain, &label, &plist), &mut launchctl, &mut pause);
         // Loaded is not running yet: launchd starts the program a moment later.
         let mut there = launchctl(&["print", &format!("{domain}/{label}")]);
-        for _ in 0..UNLOADS_IN {
+        for _look in 0..30 {
             if matches!(&there, Ok(said) if said.contains("state = running")) {
                 break;
             }
