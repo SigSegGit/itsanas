@@ -157,7 +157,14 @@ done
 # The emulator reaches this machine at 10.0.2.2; a real phone through a tunnel
 # adb opens, which needs no network between the two and opens nothing on it.
 coordinator_address="10.0.2.2:$port"
-if [ -n "$real" ]; then
+if [ -z "$real" ]; then
+    # Android runs no job on a network from which it cannot reach Google. The
+    # coordinator is this machine: a runner whose DNS failed for ten minutes
+    # took every transfer job with it (2026-12-24). Read when a network joins.
+    "$adb" shell settings put global captive_portal_mode 0 || true
+    "$adb" shell svc wifi disable || true
+    "$adb" shell svc wifi enable || true
+else
     "$adb" reverse "tcp:$port" "tcp:$port"
     # A name, not 127.0.0.1: a member's coordinator is never a loopback
     # address (every member would dial itself), and the check is on the
