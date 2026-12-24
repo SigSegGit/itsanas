@@ -175,11 +175,7 @@ impl Features {
 /// The program installed now, started with nothing to read and no window.
 fn this_program() -> std::io::Result<std::process::Command> {
     use std::process::{Command, Stdio};
-    let exe = std::env::current_exe()?;
-    // Linux says so of a program replaced since it started, which is what an
-    // update does: the new one is at the same place.
-    let named = exe.to_string_lossy();
-    let mut command = Command::new(named.strip_suffix(" (deleted)").unwrap_or(&named));
+    let mut command = Command::new(crate::opening::this_program()?);
     command.stdin(Stdio::null());
     #[cfg(windows)]
     {

@@ -15,6 +15,7 @@
     // ARCHITECTURE §7: rounds that reach no other machine for hours, and a
     // vault that refuses the daemon's write probe.
     isolated: [N('Running, but it has not reached any of your other machines for hours: check that this machine is online'), 'bad'],
+    held: [N('Many files changed at once: waiting for your answer'), 'bad'],
     unwritable: [N('Running, but this disk refuses every write: what it promised to others fails'), 'bad'],
     failing: [N('Running, but a machine failed a storage check: what it holds no longer counts as a copy'), 'bad'],
     lowdisk: [N('Running, but this disk is nearly full: free some room before writes start to fail'), 'bad'],
@@ -53,6 +54,34 @@
     if (fits) {
       $('st-alert-fit').dataset.gb = settings.pledge_fits_gb;
       $('st-alert-fit').textContent = t(N('Lower the pledge to {n} GB')).replace('{n}', settings.pledge_fits_gb);
+    }
+  }
+
+  // Many files of the folder changed at once: held until a person answers.
+  function renderHeld(held) {
+    $('st-held').hidden = !held;
+    if (!held) { return; }
+    $('st-held-text').textContent = t(N('Many files of the synced folder changed at once: {n} rewritten, {m} gone. This is what a program that encrypts files looks like, so nothing more is sent to your other machines until you answer.'))
+      .replace('{n}', held.rewritten).replace('{m}', held.gone);
+    $('st-held-some').textContent = '';
+    held.some.forEach(function (path) {
+      const item = document.createElement('li');
+      item.textContent = path;
+      $('st-held-some').appendChild(item);
+    });
+  }
+
+  async function answerHeld(answer) {
+    const asked = answer === 'undo'
+      ? N('Put these files back as they were, on every machine? What they are now stays a version of each.')
+      : N('Send these changes to your other machines?');
+    if (!window.confirm(t(asked))) { return; }
+    try {
+      await api('POST', '/api/held', { answer: answer });
+      $('st-said').textContent = t(answer === 'undo' ? N('The files are being put back.') : N('The changes go on.'));
+      refreshSettings();
+    } catch (e) {
+      $('st-said').textContent = e.message;
     }
   }
 
@@ -140,6 +169,7 @@
     $('st-status').textContent = statusWords(settings, word[0]);
     $('st-dot').className = 'dot ' + word[1];
     renderAlert(settings, status);
+    renderHeld(settings.held);
     showUsage(settings.usage);
     $('pause').hidden = settings.paused;
     $('pause-for').hidden = settings.paused;

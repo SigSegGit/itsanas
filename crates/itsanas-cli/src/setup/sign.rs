@@ -60,6 +60,9 @@ pub(crate) fn sign_out(home: &Path, service: &dyn ServiceControl) -> Result<Stri
         ));
     }
     done.push(service.forget_passphrase()?);
+    if super::unlock::forget(home)? {
+        done.push("its sealed copy is deleted too");
+    }
     Ok(done.join("; "))
 }
 
@@ -70,6 +73,16 @@ pub(crate) fn sign_in(
     service: &dyn ServiceControl,
     prompt: &mut dyn SecretPrompt,
 ) -> Result<String> {
+    sign_in_with(home, service, prompt, super::unlock::platform_gate)
+}
+
+/// [`sign_in`], `gate` asking the person when the passphrase is sealed here.
+pub(crate) fn sign_in_with(
+    home: &Path,
+    service: &dyn ServiceControl,
+    prompt: &mut dyn SecretPrompt,
+    gate: super::unlock::Gate,
+) -> Result<String> {
     if !Node::exists(home) {
         return Err(CliError::NoNode(home.to_path_buf()));
     }
@@ -77,7 +90,17 @@ pub(crate) fn sign_in(
     // Checked before anything is written: a mistyped passphrase saved for
     // the service is a daemon that fails at every logon, silently.
     Identity::open(home, &passphrase)?;
-    let kept = service.store_passphrase(&passphrase)?;
+    let kept = if super::unlock::is_on(home) {
+        // In clear beside its seal, the seal would protect nothing.
+        super::unlock::seal_again(home, &passphrase, gate).map_err(|why| {
+            CliError::Usage(format!(
+                "nothing was changed: the passphrase is sealed here and could not be sealed again ({why}); `itsanas signout` removes the seal"
+            ))
+        })?;
+        "the passphrase is sealed as before".to_owned()
+    } else {
+        service.store_passphrase(&passphrase)?
+    };
     if !service.installed() {
         return Ok(format!(
             "signed in: {kept}. No background service is installed; `itsanas setup` installs \
@@ -87,6 +110,24 @@ pub(crate) fn sign_in(
     service.set_autostart(true)?;
     service.start()?;
     Ok("signed in: the background service runs again and starts at logon".to_owned())
+}
+
+/// `itsanas signout --everywhere`: each account this machine runs, what an
+/// uninstall asks before the program goes. One that refuses stops no other.
+pub(crate) fn signout_everywhere(homes: &[(String, std::path::PathBuf)]) -> Result<()> {
+    let mut refused = None;
+    for (name, home) in homes {
+        let instance = (name != "(unnamed)").then_some(name.as_str());
+        let platform = service::Platform::of_this_machine(home, instance);
+        match sign_out(home, &platform) {
+            Ok(done) => println!("{name}: {done}."),
+            Err(error) => {
+                eprintln!("{name}: {error}");
+                refused = Some(error);
+            }
+        }
+    }
+    refused.map_or(Ok(()), Err)
 }
 
 /// `itsanas signout`.

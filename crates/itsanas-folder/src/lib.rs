@@ -34,6 +34,7 @@ pub mod error;
 mod guard;
 mod renames;
 mod report;
+mod rush;
 pub mod scan;
 mod steady;
 pub mod watch;
@@ -48,8 +49,8 @@ use itsanas_store::{LocalState, MAX_FILE_SIZE, Store, deletion, freed, trash};
 
 pub use decision::{Decision, decide};
 pub use error::{FolderError, Result};
-pub use guard::DELETIONS_ALWAYS_ALLOWED;
 pub use report::{LINES_IN_A_LOG, ReconcileReport};
+pub use rush::{Answer, CHANGES_ALWAYS_ALLOWED, DELETIONS_ALWAYS_ALLOWED, Held, made_from};
 pub use scan::{DiskFile, STAGING_DIR};
 pub use watch::{Change, Watcher};
 
@@ -78,6 +79,7 @@ struct Pass {
 #[derive(Debug)]
 pub struct Folder {
     root: PathBuf,
+    rush: std::sync::Mutex<rush::Rush>,
 }
 
 impl Folder {
@@ -88,7 +90,10 @@ impl Folder {
         let staging = root.join(STAGING_DIR);
         std::fs::create_dir_all(&staging).map_err(|error| FolderError::io(root.clone(), error))?;
         Self::sweep_staging(&staging);
-        Ok(Self { root })
+        Ok(Self {
+            root,
+            rush: std::sync::Mutex::default(),
+        })
     }
 
     #[must_use]
@@ -133,6 +138,7 @@ impl Folder {
         deletions: Deletions,
     ) -> Result<ReconcileReport> {
         let mut report = ReconcileReport::default();
+        let now = itsanas_store::now_unix();
 
         let (on_disk, refused) = scan::scan_with_refused(&self.root)?;
         report.refused = refused;
@@ -156,12 +162,23 @@ impl Folder {
         // Decided once for the whole pass, before anything is written: a
         // guard applied file by file would let the first half of an accident
         // through before noticing the shape of it.
-        let hold = match deletions {
-            Deletions::ApplyWhateverTheCount => None,
-            Deletions::Apply => Self::deletions_are_too_many(store, &on_disk)?,
+        let answer = Held::read(store.root()).and_then(|held| held.answer);
+        let hold = match (deletions, answer) {
+            (Deletions::ApplyWhateverTheCount, _) | (_, Some(Answer::Apply)) => {
+                self.let_through(store, now);
+                None
+            }
+            // In too, so that nothing of it is lost; whoever asked puts back
+            // what was there before, then says [`Held::done`].
+            (_, Some(Answer::Undo)) => {
+                self.forget_rush();
+                None
+            }
+            (Deletions::Apply, None) => self.hold(store, &on_disk, &ledger, now)?,
         };
-        if let Some(count) = hold {
-            report.held_deletions = count;
+        if let Some(held) = &hold {
+            report.held_deletions = held.gone.len();
+            report.held_changes = held.rewritten.len();
         }
 
         let trashed = trash::list(store.root());
@@ -175,6 +192,9 @@ impl Folder {
         let mut contents = Contents::default();
         let taken_out = absent::taken_out(&on_disk, &ledger);
         for path in paths {
+            if hold.as_ref().is_some_and(|held| held.holds(&path)) {
+                continue;
+            }
             // In the account's trash, from this machine or another: no plain
             // copy anywhere until it is restored, and no delete read from its
             // absence. A copy edited by hand meanwhile takes it out instead.
@@ -193,8 +213,13 @@ impl Folder {
             // takes it out and lets the next pass write it back. Put back on
             // disk by hand, it leaves the trash and syncs like any file.
             if trashed.contains_key(&path) {
-                if !on_disk.contains_key(&path) {
-                    continue;
+                match self.still_to_go(store, &path, deep) {
+                    Ok(true) => continue,
+                    Ok(false) => {}
+                    Err(error) => {
+                        report.failed.push((path, error.to_string()));
+                        continue;
+                    }
                 }
                 if let Err(error) = Self::put_back(store, &path) {
                     report.failed.push((path, error.to_string()));
@@ -219,36 +244,11 @@ impl Folder {
                 report.failed.push((path, error.to_string()));
             }
         }
-        if contents.could_pair() {
-            // How many live paths carry each content after the pass. Read
-            // only when there is a pair to judge, so an ordinary pass pays
-            // nothing for it.
-            // A trashed path is not a live copy: counting it would make every
-            // move look like a copy, and leave the old name in the trash.
-            let trashed = trash::list(store.root());
-            let mut live: BTreeMap<[u8; 32], usize> = BTreeMap::new();
-            let shared = deletion::shared_known_here(store)?;
-            for (path, entry) in store.entries()? {
-                if !trashed.contains_key(&path)
-                    && !shared.contains_key(&path)
-                    && !deletion::is_reserved(&path)
-                {
-                    *live.entry(entry.content_hash).or_default() += 1;
-                }
-            }
-            report.renamed_here = pair_renames(&contents.gone_here, &contents.came_here, &live);
-            report.renamed_elsewhere =
-                pair_renames(&contents.gone_elsewhere, &contents.came_elsewhere, &live);
-            // A move is no delete to wait on: the bytes are still here under the
-            // new name, and the old one would fill the trash with every rename.
-            for (from, _) in &report.renamed_here {
-                store.remove_file(from)?;
-                trash::take_out(store.root(), from)
-                    .map_err(|error| FolderError::io(self.root.clone(), error))?;
-                deletion::restore_shared_known(store, from)?;
-                freed::take_out(store.root(), from)
-                    .map_err(|error| FolderError::io(self.root.clone(), error))?;
-            }
+        self.pair_moves(store, &contents, &mut report)?;
+        if answer.is_none() {
+            let had: BTreeSet<&String> = ledger.iter().map(|(path, _)| path).collect();
+            let again = report.imported.iter().filter(|path| had.contains(path));
+            self.remember(again.cloned(), now);
         }
 
         // One segment per pass, rather than one per file: a folder of ten
@@ -258,6 +258,49 @@ impl Folder {
         scan::hide(&self.root);
 
         Ok(report)
+    }
+
+    /// Say as one move what went under one name and came under another, and
+    /// take the old name of those made here out of the trash.
+    fn pair_moves(
+        &self,
+        store: &Store,
+        contents: &Contents,
+        report: &mut ReconcileReport,
+    ) -> Result<()> {
+        if !contents.could_pair() {
+            return Ok(());
+        }
+        // How many live paths carry each content after the pass. Read
+        // only when there is a pair to judge, so an ordinary pass pays
+        // nothing for it.
+        // A trashed path is not a live copy: counting it would make every
+        // move look like a copy, and leave the old name in the trash.
+        let trashed = trash::list(store.root());
+        let mut live: BTreeMap<[u8; 32], usize> = BTreeMap::new();
+        let shared = deletion::shared_known_here(store)?;
+        for (path, entry) in store.entries()? {
+            if !trashed.contains_key(&path)
+                && !shared.contains_key(&path)
+                && !deletion::is_reserved(&path)
+            {
+                *live.entry(entry.content_hash).or_default() += 1;
+            }
+        }
+        report.renamed_here = pair_renames(&contents.gone_here, &contents.came_here, &live);
+        report.renamed_elsewhere =
+            pair_renames(&contents.gone_elsewhere, &contents.came_elsewhere, &live);
+        // A move is no delete to wait on: the bytes are still here under the
+        // new name, and the old one would fill the trash with every rename.
+        for (from, _) in &report.renamed_here {
+            store.remove_file(from)?;
+            trash::take_out(store.root(), from)
+                .map_err(|error| FolderError::io(self.root.clone(), error))?;
+            deletion::restore_shared_known(store, from)?;
+            freed::take_out(store.root(), from)
+                .map_err(|error| FolderError::io(self.root.clone(), error))?;
+        }
+        Ok(())
     }
 
     fn reconcile_one(

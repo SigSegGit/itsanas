@@ -315,7 +315,7 @@ fn read_counts(home: &Path) -> Option<(u64, u64)> {
 }
 
 /// Ask the running daemon for a round now (`itsanas sync-now`'s request).
-fn ask_for_a_round(home: &Path) {
+pub(crate) fn ask_for_a_round(home: &Path) {
     if let Ok(mut control) = crate::control::Control::read(home) {
         control.sync_asked = Some(itsanas_discover::now_unix());
         let _ = control.write(home);

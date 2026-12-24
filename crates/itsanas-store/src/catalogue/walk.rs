@@ -78,7 +78,7 @@ pub(super) fn walk_vault(store: &Store, vault: &Vault) -> Result<Arc<Walk>> {
     }
     // Let go of before the next is made, or both are in memory at once.
     *kept = None;
-    let walk = Arc::new(walk(store, vault)?);
+    let walk = Arc::new(walk_until(store, vault, u64::MAX)?);
     let chunks: usize = walk
         .latest
         .values()
@@ -204,7 +204,8 @@ fn stand(mut said: BTreeMap<String, Said>) -> BTreeMap<String, Latest> {
     stood.map(|(path, said)| (path, said.stands())).collect()
 }
 
-/// The last word each path gets across every log this device can read.
+/// The last word each path gets across every log this device can read, of what
+/// was written by `until` as each writer's clock had it.
 ///
 /// # Including this device's own
 ///
@@ -218,7 +219,7 @@ fn stand(mut said: BTreeMap<String, Said>) -> BTreeMap<String, Latest> {
 /// Found by running it, not by reading it: a 200 KiB file put on a Raspberry Pi
 /// with a 300 KiB limit, pushed to two hosts, released as designed, and then
 /// absent from `itsanas ls` on the machine that had made it.
-fn walk(store: &Store, vault: &Vault) -> Result<Walk> {
+pub(super) fn walk_until(store: &Store, vault: &Vault, until: u64) -> Result<Walk> {
     let mut said: BTreeMap<String, Said> = BTreeMap::new();
     let mut complete = true;
     let mut left_out = Vec::new();
@@ -240,7 +241,9 @@ fn walk(store: &Store, vault: &Vault) -> Result<Walk> {
         // Folded apart for that, and whole: cut at its first 256 segments, a
         // sibling's newer files, deletes and rules were never listed.
         let mut chain = BTreeMap::new();
-        if !each_body(store, vault, device, |entries| fold(entries, &mut chain))? {
+        if !each_body(store, vault, device, |entries| {
+            fold(entries, until, &mut chain);
+        })? {
             complete = false;
             left_out.push(device);
             continue;
@@ -251,14 +254,14 @@ fn walk(store: &Store, vault: &Vault) -> Result<Walk> {
     // And this device's own chain. Strict here: it failing to open is its own
     // disk or key gone wrong, not a stranger's word, and a listing should say so.
     store.each_segment(|envelope| {
-        fold(store.open_segment(&envelope)?.entries, &mut said);
+        fold(store.open_segment(&envelope)?.entries, until, &mut said);
         Ok(())
     })?;
 
     // Including what this device has written and not yet announced. A file
     // written and released before the next flush would otherwise be in no log
     // this walk reads, which is the same disappearance by a narrower door.
-    fold(store.unsealed_entries()?, &mut said);
+    fold(store.unsealed_entries()?, until, &mut said);
     let mut latest = stand(said);
     name_the_copies(&mut latest);
 
@@ -328,9 +331,12 @@ pub(super) fn each_body(
     Ok(opens)
 }
 
-/// Apply a run of log entries to the running answer.
-fn fold(entries: Vec<LogEntry>, said: &mut BTreeMap<String, Said>) {
+/// Apply those of a run of log entries written by `until` to the running answer.
+fn fold(entries: Vec<LogEntry>, until: u64, said: &mut BTreeMap<String, Said>) {
     for entry in entries {
+        if entry.recorded_unix > until {
+            continue;
+        }
         match entry.operation {
             Operation::Upsert { path, entry } => said.entry(path).or_default().write(entry),
             Operation::Remove { path, version } => said.entry(path).or_default().delete(version),

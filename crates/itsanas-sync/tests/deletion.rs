@@ -137,6 +137,37 @@ fn red_team_a_direct_delete_elsewhere_is_kept_by_a_machine_that_protects() {
     );
 }
 
+/// Audit, 2026-12-23: a delete read again (a log replayed from its start) after
+/// the file was written anew listed the live file as deleted, and put it in the
+/// place of the copy kept. Sabotage: `deletion::protect` without the version.
+#[test]
+fn red_team_a_delete_read_again_leaves_the_copy_kept_as_it_was() {
+    let swarm = swarm();
+    let pc = swarm.device(PC).store();
+    swarm.device(PHONE).write("letter.txt", b"first").unwrap();
+    swarm.settle_and_check().unwrap();
+    let first = pc.stat("letter.txt").unwrap().expect("here");
+    swarm.device(PHONE).remove("letter.txt").unwrap();
+    swarm.settle_and_check().unwrap();
+    swarm.device(PHONE).write("letter.txt", b"second").unwrap();
+    swarm.settle_and_check().unwrap();
+
+    let phone = swarm.device(PHONE).store().device_id();
+    let mut version = first.version.clone();
+    version.observe(phone, first.version.get(&phone) + 1);
+    let again = itsanas_store::Operation::Remove {
+        path: "letter.txt".to_owned(),
+        version,
+    };
+    let before = deletion::protected(pc.root()).get("letter.txt").cloned();
+    deletion::protect(pc, &phone, &again, itsanas_store::now_unix()).unwrap();
+    assert_eq!(
+        deletion::protected(pc.root()).get("letter.txt").cloned(),
+        before,
+        "a live file took the place of the copy kept"
+    );
+}
+
 /// A protected record that exists but cannot be read stops garbage collection
 /// and is not replaced by the next protect: the files it keeps stay
 /// recoverable. Sabotage: `deletion::read_protected` answers an empty record

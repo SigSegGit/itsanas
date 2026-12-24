@@ -734,8 +734,12 @@ impl Taking<'_> {
                 content_hash: shown.content_hash,
             };
             // It names the version: an edit made here since shows again.
-            deletion::trash_shared_known(store, &known, now, days)?;
-            self.report.deleted += 1;
+            match deletion::trash_shared_known(store, &known, now, days) {
+                Ok(_) => self.report.deleted += 1,
+                // A name too long for the trash: it stays, and the others go.
+                Err(StoreError::InvalidPath(..)) => {}
+                Err(error) => return Err(error.into()),
+            }
         }
         notes::deletes_done(home, self.share.id, u64::MAX, now);
         Ok(())

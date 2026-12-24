@@ -104,7 +104,7 @@ class BackupJob : JobService() {
     private suspend fun turn(context: Context, params: JobParameters, first: Long): Boolean {
         val plan = Vault.plan(context, foreground = false)
         if (!Vault.connected(context) || !plan.connects) return false
-        val took = if (plan.movesContent) quietly { PhoneFolder.sync(context) } ?: 0 else 0
+        val took = if (plan.movesContent) PhoneFolder.taken(context) else 0
         Whereabouts.takeOwed() // this round carries it
         val answer = quietly { Account.syncNow(metadataOnly = !plan.movesContent, sendSeconds = Front.ROUND_SECONDS) }
         answer?.let { Vault.noteRound(context, Vault.reached(it)) }

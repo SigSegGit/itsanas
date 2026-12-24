@@ -88,6 +88,7 @@ impl Ask {
                 return Ok(crate::duplicates::shown(node)?.to_string());
             }
             "duplicates.remove" => return self.remove_duplicates(node),
+            "rewind" | "rewind.go" => return self.rewind(node, now),
             "files" => return crate::freeing::files(node, self.field("find").unwrap_or("")),
             "files.change" => return self.change_file(node),
             "copies" => return Ok(copies_json(node, config)),
@@ -152,6 +153,18 @@ impl Ask {
     /// (`burst`), all of both (`everything`), or the copies of every photo,
     /// film and recording into the account's trash, the list being the one shown; then
     /// the list as it now stands.
+    /// What changed since `at` in `folder`, or (`rewind.go`) the next stretch of
+    /// putting it back: the page asks again until nothing is left to do.
+    fn rewind(&self, node: &Node, now: u64) -> Answer {
+        let folder = self.field("folder").unwrap_or("");
+        let at = self.need("at")?.parse().ok().filter(|at| *at < now);
+        let at = at.ok_or_else(|| usage("Choose a moment in the past."))?;
+        if self.what == "rewind" {
+            return Ok(crate::rewind::to_json(node, folder, at)?.to_string());
+        }
+        Ok(crate::rewind::go(node, folder, at, self.is("added"))?.to_string())
+    }
+
     fn remove_duplicates(&self, node: &Node) -> Answer {
         use crate::duplicates::{Which, remove, remove_burst, remove_everything, shown};
         let stamp = self.need("stamp")?;

@@ -43,11 +43,6 @@ object Trash {
     var rules = Rules("trash", 30, askAuth = true, confirm = true)
         private set
 
-    /** Delete as this phone's rules say; the word for what it became. */
-    suspend fun put(path: String): String = withContext(Dispatchers.IO) {
-        JSONObject(Native.trashPut(path, "0")).optString("became")
-    }
-
     /** Delete many in one call, as this phone's rules say; what each became, in order. */
     suspend fun putMany(paths: List<String>): List<String> = withContext(Dispatchers.IO) {
         val became = JSONObject(Native.trashPutMany(org.json.JSONArray(paths).toString()))
@@ -124,6 +119,8 @@ fun TrashDialog(onClose: () -> Unit, onChanged: suspend () -> Unit, complain: (S
             try {
                 what()
                 reload()
+            } catch (left: kotlinx.coroutines.CancellationException) {
+                throw left
             } catch (error: Exception) {
                 complain(error.message ?: "the trash did not answer")
             }

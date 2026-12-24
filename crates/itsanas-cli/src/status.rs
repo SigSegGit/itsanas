@@ -420,6 +420,12 @@ pub(crate) fn brief_status(home: &Path, running: bool, now: u64) -> String {
         let header = text.lines().next().unwrap_or("");
         let copies = safety::Copies::parse(header);
         let isolated = safety::isolated_for(header, now, every);
+        // Said even while paused: it waits for an answer, not for a round.
+        if let Some(held) = itsanas_folder::Held::read(&Node::store_path(home))
+            && held.answer.is_none()
+        {
+            return format!("held {age} {}", held.count());
+        }
         match control::Control::read(home) {
             Err(_) => format!("unknown {age}"),
             Ok(asked) if asked.pause_holds(now) => format!("paused {age}"),

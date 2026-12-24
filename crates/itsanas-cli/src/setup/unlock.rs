@@ -116,6 +116,24 @@ pub(crate) fn disable(
     std::fs::remove_file(sealed_file(home)).map_err(|e| e.to_string())
 }
 
+/// Seal `passphrase` in place of what the seal holds, whether or not this
+/// system still opens that.
+pub(crate) fn seal_again(home: &Path, passphrase: &str, gate: Gate) -> Result<(), String> {
+    let key = SymmetricKey::new(gate()?);
+    let sealed = seal_random(&key, &context(), passphrase.as_bytes()).map_err(|e| e.to_string())?;
+    crate::home_files::replace(home, SEALED, sealed).map_err(|e| e.to_string())
+}
+
+/// Delete the seal; false when there was none.
+pub(crate) fn forget(home: &Path) -> crate::error::Result<bool> {
+    let path = sealed_file(home);
+    match std::fs::remove_file(&path) {
+        Ok(()) => Ok(true),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(source) => Err(crate::error::CliError::Io { path, source }),
+    }
+}
+
 /// The passphrase behind the seal: the system asks the person.
 pub(crate) fn opened(home: &Path, gate: Gate) -> Result<Secret, String> {
     let sealed = std::fs::read(sealed_file(home)).map_err(|e| e.to_string())?;

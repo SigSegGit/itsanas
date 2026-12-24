@@ -82,7 +82,7 @@ mod pace;
 mod parking;
 mod pledge;
 mod reachability;
-mod reconciling;
+pub(crate) mod reconciling;
 mod retrying;
 mod round;
 #[cfg(test)]

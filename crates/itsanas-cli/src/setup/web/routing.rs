@@ -18,7 +18,7 @@ use super::{
     },
     asked, deletion,
     desktop::{open_folder, pick},
-    duplicates::{duplicates_remove, duplicates_view},
+    duplicates::{duplicates_remove, duplicates_view, rewind},
     features::Features,
     holdings::holdings_view,
     http::{self, Request, Response},
@@ -30,7 +30,7 @@ use super::{
     preferences::{choose_language, choose_theme, index_html},
     rooms::{rooms_save, rooms_view},
     settings_actions::{
-        autostart_change, autostart_json, copies_save, copies_values, disk_job, files_change,
+        autostart_change, autostart_json, copies_save, copies_values, disk_job, files_change, held,
         host_setting, hosting_save, hosting_values, keep_save, machine_save, peers_change,
         peers_list, steer,
     },
@@ -167,6 +167,8 @@ pub(super) fn api(ctx: &Arc<Context>, request: &Request) -> Response {
         ("POST", "/api/rooms") if ctx.mode == Mode::Settings => rooms_save(ctx, request),
         ("GET", "/api/shared") if ctx.mode == Mode::Settings => shared_view(ctx),
         ("POST", "/api/shared") if ctx.mode == Mode::Settings => shared_save(ctx, request),
+        ("POST", "/api/held") if ctx.mode == Mode::Settings => held(ctx, request),
+        ("POST", "/api/rewind") if ctx.mode == Mode::Settings => rewind(ctx, request),
         ("GET", "/api/duplicates") if ctx.mode == Mode::Settings => duplicates_view(ctx),
         ("POST", "/api/duplicates") if ctx.mode == Mode::Settings => {
             duplicates_remove(ctx, request)

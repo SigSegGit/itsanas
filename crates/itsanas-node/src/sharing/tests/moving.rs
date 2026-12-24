@@ -414,3 +414,31 @@ fn red_team_a_folder_shared_again_does_not_replay_the_deletes_made_apart() {
     assert_eq!(alice.shows(FOLDER).len(), 8, "{:?}", alice.shows(FOLDER));
     assert_eq!(alice.shows(FOLDER), bob.shows(&taken.folder));
 }
+
+/// Audit, 2026-12-23: a delete of a file whose name leaves no place for the
+/// trash's own ended the session, at every session: the deletes after it were
+/// never made, nor the next folder looked at. Sabotage: `?` on it.
+#[test]
+fn red_team_a_delete_the_trash_cannot_name_stops_no_other() {
+    let (alice, bob) = both();
+    let long = format!("a/{}", vec!["x".repeat(200); 4].join("/"));
+    let deep = format!("{long}/{}", "y".repeat(120));
+    for path in [deep.as_str(), "b"] {
+        alice.write(&format!("photos/{path}"), path.as_bytes());
+    }
+    // Enough beside them that two deletes are not many.
+    (0..10).for_each(|n| alice.write(&format!("photos/c{n}"), b"stays"));
+    let (_, taken) = shared(&alice, &bob, true);
+    bob.takes_from(&alice);
+    assert_eq!(bob.shows(&taken.folder).len(), 12);
+    for path in [deep.as_str(), "b"] {
+        itsanas_store::remove_known_many(
+            &alice.node.store,
+            &alice.node.vault,
+            [format!("photos/{path}").as_str()],
+        )
+        .expect("deleted for good");
+    }
+    let report = bob.takes_from(&alice);
+    assert_eq!(bob.shows(&taken.folder).len(), 11, "{report:?}");
+}

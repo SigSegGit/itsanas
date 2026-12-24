@@ -190,6 +190,12 @@
           <p id="st-alert-text"></p>
           <div class="controls"><button type="button" id="st-alert-fit" hidden></button></div>
         </div>
+        <div id="st-held" class="warn" role="alert" hidden>
+          <p id="st-held-text"></p>
+          <ul id="st-held-some"></ul>
+          <p class="help">If you did not do this, first stop the program that does.</p>
+          <div class="controls"><button type="button" id="st-held-undo">Put them back as they were</button> <button type="button" id="st-held-apply" class="secondary">I changed them: go on</button></div>
+        </div>
       </div>
 
       <section class="card" id="st-update-card" data-feature="update_check" aria-labelledby="st-h-update" hidden>
@@ -683,6 +689,33 @@
         <ul id="st-rooms-months" class="devices"></ul>
         </div>
         <p id="st-rooms-said" class="said" role="status" aria-live="polite"></p>
+      </section>
+      </details>
+
+      <details class="group" id="st-g-rewind">
+        <summary><span class="group-title">Go back to a date</span> <span class="group-help">A folder or the whole account as it was: files edited, deleted or moved by mistake, all at once.</span></summary>
+      <section class="card" aria-labelledby="st-h-rewind">
+        <h2 id="st-h-rewind" tabindex="-1">Go back to a date</h2>
+        <p class="help">First you see what changed since. Nothing is lost: what is replaced stays a version of its file, and what is taken away waits in the trash. To undo it, go back again, to just before.</p>
+        <label for="st-rewind-when">As it was</label>
+        <select id="st-rewind-when">
+          <option value="3600">an hour ago</option>
+          <option value="86400" selected>a day ago</option>
+          <option value="604800">a week ago</option>
+          <option value="2592000">a month ago</option>
+          <option value="">at a date you choose</option>
+        </select>
+        <div id="st-rewind-date-field" hidden>
+          <label for="st-rewind-date">Date and time</label>
+          <input type="datetime-local" id="st-rewind-date">
+        </div>
+        <label for="st-rewind-folder">Folder (empty: the whole account)</label>
+        <input id="st-rewind-folder" autocomplete="off" autocapitalize="none" spellcheck="false">
+        <div class="controls"><button type="button" id="st-rewind-look">Show what changed since</button></div>
+        <ul id="st-rewind-list" class="devices"></ul>
+        <label class="choice" id="st-rewind-added-field" hidden><input type="checkbox" id="st-rewind-added"> <span>Also put in the trash the files added since</span></label>
+        <div class="controls"><button type="button" id="st-rewind-go" hidden>Put it back as it was</button></div>
+        <p id="st-rewind-said" class="said" role="status" aria-live="polite"></p>
       </section>
       </details>
 

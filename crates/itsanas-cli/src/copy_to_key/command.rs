@@ -124,7 +124,7 @@ fn in_background(home: &Path, dir: &Path, passes: &Passphrases) -> Result<String
                 .to_owned(),
         ));
     }
-    let exe = std::env::current_exe().map_err(|source| CliError::Io {
+    let exe = crate::opening::this_program().map_err(|source| CliError::Io {
         path: PathBuf::from("<this program>"),
         source,
     })?;
@@ -197,7 +197,7 @@ fn in_background(home: &Path, dir: &Path, passes: &Passphrases) -> Result<String
 ///
 /// When this program cannot be started again.
 pub(crate) fn start_detached(home: &Path, dir: &Path) -> Result<std::process::Child> {
-    let exe = std::env::current_exe().map_err(|source| CliError::Io {
+    let exe = crate::opening::this_program().map_err(|source| CliError::Io {
         path: PathBuf::from("<this program>"),
         source,
     })?;

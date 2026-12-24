@@ -192,4 +192,27 @@ class ShareTest {
         E2e.pause(5_000)
         assertTrue("the shared words, deleted, went in again: ${Native.list()}", !Native.list().contains("Note "))
     }
+
+    /**
+     * Two files another app shares may have one name, and the second took the place of the
+     * first on every machine; words refused were deleted, the only copy. Sabotage: `freeName`
+     * gives the name back as it is, `addShared` deletes whatever became of them.
+     */
+    @Test
+    fun red_team_nothing_shared_replaces_a_file_or_is_lost_when_refused() {
+        Flows.createAccount(compose, Flows.freshName())
+        val dir = java.io.File(E2e.context.cacheDir, "e2e-shared")
+        fun add(folder: String, name: String, text: String): Pair<java.io.File, Boolean> {
+            val file = java.io.File(dir, "$folder/$name").apply { parentFile!!.mkdirs(); writeText(text) }
+            return file to kotlinx.coroutines.runBlocking { addShared(E2e.context, Uri.fromFile(file)) {} }
+        }
+        assertTrue(add("one", "image.jpg", "the first").second)
+        assertTrue(add("two", "Image.jpg", "the second").second)
+        val listed = Native.list()
+        assertTrue("one of two shared files is gone: $listed", listed.contains("\"image.jpg\"") && listed.contains("Image (2).jpg"))
+
+        kotlinx.coroutines.runBlocking { Account.close() }
+        val (words, went) = add("three", "note.txt", "only here")
+        assertTrue("words that did not go in are deleted", !went && words.readText() == "only here")
+    }
 }

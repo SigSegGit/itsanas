@@ -17,6 +17,8 @@
     $('st-keep-save').addEventListener('click', saveKeep);
     $('st-contribute-save').addEventListener('click', saveContribute);
     $('st-contribute').addEventListener('change', function () { $('st-contribute-fields').disabled = !$('st-contribute').checked; });
+    $('st-held-undo').addEventListener('click', function () { answerHeld('undo'); });
+    $('st-held-apply').addEventListener('click', function () { answerHeld('apply'); });
     $('st-alert-fit').addEventListener('click', lowerToFit);
     $('signout').addEventListener('click', signOut);
     $('st-forgot').addEventListener('click', forgot);
@@ -54,6 +56,9 @@
     $('st-shared-give').addEventListener('click', giveFolder);
     $('st-shared-find').addEventListener('click', findShared);
     $('st-g-duplicates').addEventListener('toggle', function () { if ($('st-g-duplicates').open) { duplicates(); } });
+    $('st-rewind-when').addEventListener('change', rewindDate);
+    $('st-rewind-look').addEventListener('click', function () { rewind(false); });
+    $('st-rewind-go').addEventListener('click', function () { rewind(true); });
     $('st-places-save').addEventListener('click', function () { places({ choice: $('st-places-choice').value }); });
     $('st-places-write').addEventListener('click', function () { places({ lat: $('st-places-lat').value, lon: $('st-places-lon').value }); });
     ['place', 'notify', 'install'].forEach(function (name) {

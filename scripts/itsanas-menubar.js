@@ -41,6 +41,7 @@ var REMOVE_WORDS = 'This hands what this machine keeps for other people to other
 var EXPOSED_ADVICE = 'Add a machine to this account, or keep its other machines on, so copies exist elsewhere.';
 // What a node that has reached no other machine for hours is told
 // (ARCHITECTURE §7), in the menu and in its one notification.
+var HELD_ADVICE = 'Open Settings to let them go or put them back as they were.';
 var FAILING_ADVICE = 'itsanas status says which.';
 var LOW_DISK_ADVICE = 'Free some room: writes fail when the disk is full.';
 // A promise to others broken: said at once, and again every 12 hours while it
@@ -107,6 +108,15 @@ function silentOf(brief) {
     return null;
 }
 
+// `held AGE COUNT`: files of the folder that changed at once, held for an answer.
+function heldOf(brief) {
+    var parts = String(brief || '').trim().split(/\s+/);
+    if (parts.length >= 3 && parts[0] === 'held' && /^\d+$/.test(parts[2])) {
+        return parseInt(parts[2], 10);
+    }
+    return null;
+}
+
 // `failing AGE COUNT`: machines that failed their last storage challenge.
 function failingOf(brief) {
     var parts = String(brief || '').trim().split(/\s+/);
@@ -144,6 +154,8 @@ function formatSilence(seconds) {
 function stateWords(brief) {
     if (splitBrief(brief)[0] === 'twin') { return "another disk holds this machine's identity: it writes nothing (itsanas status says what to do)"; }
     if (splitBrief(brief)[0] === 'catching-up') { return "back after a long silence, catching up with the account's other machines"; }
+    var held = heldOf(brief);
+    if (held !== null) { return held + ' files changed at once: Settings asks what to do'; }
     var silent = silentOf(brief);
     if (silent !== null) { return 'not synced with any machine for ' + formatSilence(silent); }
     if (splitBrief(brief)[0] === 'unwritable') { return 'its vault cannot be written (itsanas status says why)'; }
@@ -167,6 +179,11 @@ function stateWords(brief) {
 function notice(previous, brief, label, saidAgo) {
     // Still wrong 12 hours after it was said: said again.
     if ((saidAgo || 0) >= REMIND_AFTER) { previous = ''; }
+    var held = heldOf(brief);
+    if (held !== null) {
+        if (heldOf(previous) !== null) { return null; }
+        return label + ': ' + held + ' files changed at once, and wait before going to your other machines. ' + HELD_ADVICE;
+    }
     var silent = silentOf(brief);
     if (silent !== null) {
         if (silentOf(previous) !== null) { return null; }

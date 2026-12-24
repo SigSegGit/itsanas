@@ -177,8 +177,10 @@ internal fun Files(
                 // this screen drawn again goes on with the next one.
                 ensureActive()
                 withContext(NonCancellable) {
-                    onTaken()
-                    addShared(context, uri, complain)
+                    // Words are offered again until they are in: this app has the only copy.
+                    val words = uri.scheme == "file"
+                    if (!words) onTaken()
+                    addShared(context, uri, complain).also { went -> if (words && went) onTaken() }
                 }
             }
             if (added > 0) {
@@ -211,6 +213,8 @@ internal fun Files(
                 Account.add(context, uri, nameOf(context, uri), folder = level.at)
                 refresh()
                 syncOnce()
+            } catch (left: CancellationException) {
+                throw left
             } catch (error: Throwable) {
                 complain(error.message ?: "could not add that file")
             } finally {

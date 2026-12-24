@@ -272,6 +272,23 @@ fn several_homes(home: &Path) -> bool {
         .is_some_and(|base| itsanas_node::config::node_homes(base).len() > 1)
 }
 
+/// The files of the folder waiting for an answer, a few of them named.
+fn held_json(home: &Path) -> String {
+    let held = itsanas_folder::Held::read(&Node::store_path(home));
+    let Some(held) = held.filter(|held| held.answer.is_none()) else {
+        return "null".to_owned();
+    };
+    let some = held.rewritten.iter().chain(&held.gone).take(5);
+    object(&[
+        (
+            "rewritten",
+            (held.rewritten.len() + held.sent.len()).to_string(),
+        ),
+        ("gone", held.gone.len().to_string()),
+        ("some", super::json::array(some.map(|path| quote(path)))),
+    ])
+}
+
 /// What Settings shows: the tray's one word, and what can be changed.
 pub(super) fn settings_json(home: &Path) -> String {
     let running = Node::exists(home) && itsanas_store::Store::is_locked(Node::store_path(home));
@@ -289,6 +306,7 @@ pub(super) fn settings_json(home: &Path) -> String {
             quote(brief.split_whitespace().next().unwrap_or("unknown")),
         ),
         ("status_age", status_age(&brief)),
+        ("held", held_json(home)),
         ("several_homes", several_homes(home).to_string()),
         // What a pledge the disk can no longer hold can be lowered to, in GB.
         (

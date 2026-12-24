@@ -35,7 +35,11 @@ pub(super) fn folder_wanted(node: &Node, listing: &str) -> Answer {
         .collect::<Result<Vec<_>, _>>()?;
     trash::note_listing(&node.home, &listed).map_err(|error| trash_failed(&error))?;
     phone_folder::sent(node, &listed).map_err(|error| trash_failed(&error))?;
-    let wanted: Vec<_> = phone_folder::wanted(&node.home, listed)
+    let wanted = phone_folder::wanted(&node.home, listed);
+    let asked = wanted.len();
+    let (wanted, refused) = with_room(node, wanted)?;
+    let refused = refused.map(|first: String| not_all(asked - wanted.len(), asked, &first));
+    let wanted: Vec<_> = wanted
         .into_iter()
         .map(|file| {
             serde_json::json!({
@@ -45,7 +49,48 @@ pub(super) fn folder_wanted(node: &Node, listing: &str) -> Answer {
             })
         })
         .collect();
-    Ok(serde_json::json!({ "wanted": wanted }).to_string())
+    Ok(serde_json::json!({ "wanted": wanted, "refused": refused }).to_string())
+}
+
+/// What fits, and why the first of the others does not.
+type Fits = (Vec<FolderFile>, Option<String>);
+
+/// Those of `files` the account has room for, in their order, and why the first
+/// of the others was left out. Known from their sizes: copied first, a folder
+/// larger than the room was written to the phone's memory and thrown away again
+/// at every pass, every quarter of an hour.
+fn with_room(node: &Node, files: Vec<FolderFile>) -> Result<Fits, Failure> {
+    if files.is_empty() {
+        return Ok((files, None));
+    }
+    itsanas_cli::phone::refresh_old_pledges(node, std::time::SystemTime::now());
+    node.bound_writes()?;
+    let mut coming = 0_u64;
+    let mut refused = None;
+    let mut fits = Vec::with_capacity(files.len());
+    for file in files {
+        let with = coming.saturating_add(file.size);
+        match node.store.check_room(&file.in_account(), with) {
+            Ok(()) => {
+                coming = with;
+                fits.push(file);
+            }
+            Err(
+                error @ (itsanas_store::StoreError::OverBudget { .. }
+                | itsanas_store::StoreError::DiskFull { .. }),
+            ) => {
+                refused.get_or_insert_with(|| {
+                    format!("{}: {}", file.path, Failure::from(error).message())
+                });
+            }
+            Err(error) => return Err(error.into()),
+        }
+    }
+    Ok((fits, refused))
+}
+
+fn not_all(left: usize, of: usize, first: &str) -> String {
+    format!("{left} of {of} files did not reach the account; the first: {first}")
 }
 
 /// [`Java_fr_ngas_itsanas_Native_folderHas`](super::offload) without the JNI.
@@ -322,5 +367,32 @@ mod tests {
                  and nothing would say so"
             );
         }
+    }
+
+    /// Audit, 2026-12-23: a folder larger than the room was copied to the
+    /// phone's memory and thrown away again every quarter of an hour. Sabotage:
+    /// `with_room` lets everything through.
+    #[test]
+    fn red_team_what_has_no_room_is_not_asked_for_and_is_said() {
+        let dir = tempfile::tempdir().unwrap();
+        let (node, _) = Node::create(&dir.path().join("me"), "a passphrase", "camille").unwrap();
+        let said = folder_wanted(
+            &node,
+            &serde_json::json!([
+                {"path": "Camera/film.mp4", "size": 1_u64 << 60, "modified": 100},
+                {"path": "Camera/a.jpg", "size": 5, "modified": 100},
+            ])
+            .to_string(),
+        )
+        .unwrap();
+        let said: serde_json::Value = serde_json::from_str(&said).unwrap();
+        let wanted = said["wanted"].as_array().unwrap();
+        assert_eq!(wanted.len(), 1, "{said}");
+        assert_eq!(wanted[0]["path"], "Camera/a.jpg");
+        let why = said["refused"].as_str().unwrap();
+        assert!(
+            why.starts_with("1 of 2") && why.contains("film.mp4"),
+            "{why}"
+        );
     }
 }

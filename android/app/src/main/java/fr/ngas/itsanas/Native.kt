@@ -176,8 +176,6 @@ object Native {
 
     external fun put(path: String, source: String): String
 
-    external fun trashPut(path: String, days: String): String
-
     /** A new name for a file, or a new place for a folder, on every machine: {"moved": n}. */
     external fun rename(from: String, to: String): String
 

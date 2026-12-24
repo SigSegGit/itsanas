@@ -346,3 +346,25 @@ pub(super) fn disk_job(ctx: &Context, request: &Request) -> Response {
         Err(why) => Response::refuse(409, &why),
     }
 }
+
+/// `POST /api/held`: what a person says about the many files a folder pass
+/// held, `apply` or `undo`; the daemon is asked for a pass now.
+pub(super) fn held(ctx: &Context, request: &Request) -> Response {
+    let form = match json::parse_form(&request.body) {
+        Ok(form) => form,
+        Err(why) => return Response::refuse(400, &why),
+    };
+    let answer = match field(&form, "answer") {
+        Some("apply") => itsanas_folder::Answer::Apply,
+        Some("undo") => itsanas_folder::Answer::Undo,
+        _ => return Response::refuse(400, "Say apply or undo."),
+    };
+    match itsanas_folder::Held::answer(&crate::node::Node::store_path(&ctx.home), answer) {
+        Ok(true) => {
+            crate::setup::verify::ask_for_a_round(&ctx.home);
+            ok_json("{}".to_owned())
+        }
+        Ok(false) => Response::refuse(409, "Nothing waits for an answer any more."),
+        Err(error) => Response::refuse(500, &error.to_string()),
+    }
+}

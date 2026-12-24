@@ -16,7 +16,16 @@ use super::{
 fn refresh_file(path: &Path, text: &[u8]) -> std::io::Result<bool> {
     match std::fs::read(path) {
         Ok(old) if old == text => Ok(false),
-        Ok(_) => std::fs::write(path, text).map(|()| true),
+        Ok(_) => {
+            // Whole or not at all: half a wrapper starts nothing at any logon.
+            let (Some(dir), Some(name)) = (path.parent(), path.file_name()) else {
+                return Err(std::io::ErrorKind::InvalidInput.into());
+            };
+            let as_it_was = std::fs::metadata(path)?.permissions();
+            itsanas_store::whole::replace(dir, &name.to_string_lossy(), text)?;
+            std::fs::set_permissions(path, as_it_was)?;
+            Ok(true)
+        }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
         Err(error) => Err(error),
     }

@@ -57,9 +57,10 @@ Root: HKCU; Subkey: "Environment"; ValueType: expandsz; ValueName: "Path"; Value
 Filename: "{app}\itsanas.exe"; Parameters: "setup"; Description: "Set up ITSaNAS now"; Flags: postinstall nowait skipifsilent
 
 [UninstallRun]
-; Stops the daemon and forgets the passphrase; the account, the files and
+; Stops the daemon of every account of this machine and forgets their
+; passphrases; the accounts, the files and
 ; the data hosted for others stay (clean removal is 0w (7)).
-Filename: "{app}\itsanas.exe"; Parameters: "signout"; Flags: runhidden; RunOnceId: "signout"
+Filename: "{app}\itsanas.exe"; Parameters: "signout --everywhere"; Flags: runhidden; RunOnceId: "signout"
 Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM itsanas.exe"; Flags: runhidden; RunOnceId: "kill"
 
 [Code]

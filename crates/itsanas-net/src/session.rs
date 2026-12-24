@@ -363,7 +363,7 @@ mod repair;
 mod sweep;
 
 pub use audit::{AuditReport, CHALLENGES_PER_ROUND, audit};
-pub use fetching::{fetch_only, fetch_only_noting, fetch_version};
+pub use fetching::{fetch_lacking, fetch_only, fetch_only_noting, fetch_version};
 pub use host_for::{HostReport, host_for, host_for_bounded};
 pub use pulling::{drain_vault, drain_vault_without, pull, pull_scoped, refresh, refresh_tolerant};
 pub use pushing::{push, push_placed, push_scoped};

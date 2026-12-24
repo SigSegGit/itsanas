@@ -27,7 +27,10 @@ class ItsanasApp : Application(), Application.ActivityLifecycleCallbacks, Config
         Notices.prepare(this)
         registerActivityLifecycleCallbacks(this)
         // Off the main thread: it reads the disk and asks the engine.
-        Thread { runCatching { Background.arm(this) } }.start()
+        Thread {
+            Account.clearOpened(this, Account.OPENED_KEPT_MS)
+            runCatching { Background.arm(this) }
+        }.start()
     }
 
     override fun onActivityStarted(activity: Activity) {

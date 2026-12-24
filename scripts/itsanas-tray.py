@@ -57,6 +57,7 @@ EXPOSED_ADVICE = (
 )
 # What a node that has reached no other machine for hours is told
 # (ARCHITECTURE §7), in the menu and in its one notification.
+HELD_ADVICE = "Open Settings to let them go or put them back as they were."
 FAILING_ADVICE = "itsanas status says which."
 LOW_DISK_ADVICE = "Free some room: writes fail when the disk is full."
 # A promise to others broken: said at once, and again every 12 hours while it
@@ -131,6 +132,14 @@ def silent_of(brief):
     return None
 
 
+def held_of(brief):
+    """`held AGE COUNT`: files of the folder that changed at once, held for an answer."""
+    parts = (brief or "").split()
+    if len(parts) >= 3 and parts[0] == "held" and parts[2].isdigit():
+        return int(parts[2])
+    return None
+
+
 def failing_of(brief):
     """`failing AGE COUNT`: machines that failed their last storage challenge."""
     parts = (brief or "").split()
@@ -169,6 +178,9 @@ def state_words(brief):
         return "another disk holds this machine's identity: it writes nothing (itsanas status says what to do)"
     if state == "catching-up":
         return "back after a long silence, catching up with the account's other machines"
+    held = held_of(brief)
+    if held is not None:
+        return "%d files changed at once: Settings asks what to do" % held
     silent = silent_of(brief)
     if silent is not None:
         return "not synced with any machine for %s" % format_silence(silent)
@@ -207,6 +219,15 @@ def notice(previous, brief, label, said_ago=0):
     wrong 12 hours after it was said: said again."""
     if said_ago >= REMIND_AFTER:
         previous = ""
+    held = held_of(brief)
+    if held is not None:
+        if held_of(previous) is not None:
+            return None
+        return "%s: %d files changed at once, and wait before going to your other machines. %s" % (
+            label,
+            held,
+            HELD_ADVICE,
+        )
     silent = silent_of(brief)
     if silent is not None:
         if silent_of(previous) is not None:

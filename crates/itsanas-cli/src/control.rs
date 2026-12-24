@@ -50,6 +50,7 @@ use std::{
 mod durations;
 mod schedule;
 
+pub(crate) use durations::seconds_in;
 pub use durations::{
     Every, STEPS, describe_every, describe_moment, describe_wait, parse_every, parse_pause,
 };

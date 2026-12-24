@@ -32,6 +32,9 @@ pub struct ReconcileReport {
     /// will find them missing again. `itsanas folder --confirm` is what says
     /// they really are meant to go.
     pub held_deletions: usize,
+    /// Files rewritten on disk that this pass did **not** take in, because so
+    /// many changed within the hour that somebody should look first ([`crate::Held`]).
+    pub held_changes: usize,
     /// Files moved or renamed in this folder, as `(from, to)`.
     ///
     /// Recognised, not performed: the store still saw a deletion of `from`
@@ -232,10 +235,10 @@ impl ReconcileReport {
         failed.chain(refused).collect()
     }
 
-    /// Whether this pass refused to write deletions it found.
+    /// Whether this pass left deletions or changes for a person to look at.
     #[must_use]
     pub const fn held_anything(&self) -> bool {
-        self.held_deletions > 0
+        self.held_deletions + self.held_changes > 0
     }
 }
 

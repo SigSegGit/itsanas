@@ -50,6 +50,7 @@ use crate::version::{CausalOrder, VersionVector};
 
 mod following;
 pub(crate) mod past;
+pub mod rewind;
 mod walk;
 
 pub use following::follow_edits;
@@ -485,7 +486,7 @@ pub fn bring_back_version(store: &Store, vault: &Vault, path: &str, id: &str) ->
     let seen = latest
         .map(|latest| latest.version.clone())
         .unwrap_or_default();
-    store.bring_back(path, &chosen.entry, &seen)?;
+    store.bring_back(path, &chosen.entry, &seen, crate::now_unix())?;
     store.flush_segment()?;
     Ok(true)
 }

@@ -63,6 +63,7 @@ $signoutWords = "This stops ITSaNAS on this machine and forgets the passphrase h
 $exposedAdvice = 'Add a machine to this account, or keep its other machines on, so copies exist elsewhere.'
 # What a node that has reached no other machine for hours is told
 # (ARCHITECTURE §7), in the menu and in its one notification.
+$heldAdvice = "Open Settings to let them go or put them back as they were."
 $failingAdvice = "itsanas status says which."
 $lowDiskAdvice = "Free some room: writes fail when the disk is full."
 # A promise to others broken: said at once, and again every 12 hours while it
@@ -108,6 +109,15 @@ function Get-Silent([string]$Brief) {
     return $null
 }
 
+# `held AGE COUNT`: files of the folder that changed at once, held for an answer.
+function Get-Held([string]$Brief) {
+    $parts = "$Brief".Trim() -split '\s+'
+    if ($parts.Count -ge 3 -and $parts[0] -eq 'held' -and $parts[2] -match '^\d+$') {
+        return [int64]$parts[2]
+    }
+    return $null
+}
+
 # `failing AGE COUNT`: machines that failed their last storage challenge.
 function Get-Failing([string]$Brief) {
     $parts = "$Brief".Trim() -split '\s+'
@@ -145,6 +155,8 @@ function Format-Silence([int64]$Seconds) {
 function Get-StateWords([string]$Brief) {
     if ((Split-Brief $Brief)[0] -eq 'twin') { return "another disk holds this machine's identity: it writes nothing (itsanas status says what to do)" }
     if ((Split-Brief $Brief)[0] -eq 'catching-up') { return "back after a long silence, catching up with the account's other machines" }
+    $held = Get-Held $Brief
+    if ($null -ne $held) { return "$held files changed at once: Settings asks what to do" }
     $silent = Get-Silent $Brief
     if ($null -ne $silent) { return "not synced with any machine for $(Format-Silence $silent)" }
     if ((Split-Brief $Brief)[0] -eq 'unwritable') { return 'its vault cannot be written (itsanas status says why)' }
@@ -168,6 +180,11 @@ function Get-StateWords([string]$Brief) {
 function Get-Notice([string]$Before, [string]$Brief, [string]$Label, [int64]$SaidAgo = 0) {
     # Still wrong 12 hours after it was said: said again.
     if ($SaidAgo -ge $remindAfter) { $Before = '' }
+    $held = Get-Held $Brief
+    if ($null -ne $held) {
+        if ($null -ne (Get-Held $Before)) { return $null }
+        return "${Label}: $held files changed at once, and wait before going to your other machines. $heldAdvice"
+    }
     $silent = Get-Silent $Brief
     if ($null -ne $silent) {
         if ($null -ne (Get-Silent $Before)) { return $null }
@@ -631,7 +648,18 @@ function Invoke-Entry($entry) {
         'open-log' { if (Test-Path -LiteralPath $log) { Start-Process notepad.exe $log } else { Show-Message "No log yet at $log" } }
         'restart' {
             try {
-                Stop-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
+                # Signing in on a machine signed in is a restart, but asks: the
+                # daemon is told instead, since ending its task leaves it and
+                # its wrapper running (lifecycle.rs), beside the ones started.
+                if ($nodeLine -match ', home (.+?), (no folder|folder )') {
+                    $node = $Matches[1]
+                    $before = @(Invoke-Itsanas @('instances')) | Where-Object { $_ -like "${nodeName}:*" } | Select-Object -First 1
+                    if ($before -like '*daemon running') {
+                        [System.IO.File]::WriteAllText((Join-Path $node 'lifecycle'), 'restart')
+                    }
+                }
+                # A node stopped on purpose starts again when asked to.
+                Remove-Item -LiteralPath (Join-Path $env:LOCALAPPDATA "itsanas\stopped$suffix") -Force -ErrorAction SilentlyContinue
                 Start-ScheduledTask -TaskName $taskName
             } catch { Show-Message "No scheduled task $taskName to restart." }
             Start-Reading -Everything

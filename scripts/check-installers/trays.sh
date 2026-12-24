@@ -256,7 +256,7 @@ if [ -n "$PY" ]; then
     command -v node >/dev/null 2>&1 && others="$others js"
     command -v pwsh >/dev/null 2>&1 && others="$others ps1"
     briefs=('healthy 30' 'paused 4000' 'stale 900' 'stopped' 'departed' 'signed-out' '')
-    briefs+=('exposed 30 0 2' 'exposed 30 1 2' 'isolated 30 25200' 'isolated 30 400000' 'unwritable 30' 'failing 30 2' 'lowdisk 30 104857600' 'short 30')
+    briefs+=('held 30 40' 'exposed 30 0 2' 'exposed 30 1 2' 'isolated 30 25200' 'isolated 30 400000' 'unwritable 30' 'failing 30 2' 'lowdisk 30 104857600' 'short 30')
     briefs+=('unseen 30 110000 0a0a0a0a0a0a')
     briefs+=('catching-up 30 600' 'twin 30')
     for brief in "${briefs[@]}"; do
@@ -369,6 +369,15 @@ ROWS
         for line in 'icon orange' 'status ITSaNAS: its vault cannot be written (itsanas status says why) (30 s ago)'; do
             printf '%s\n' "$unwritable" | grep -qxF -- "$line" || { bad "the $tray tray of a node whose vault takes no write lacks: $line"; menus_ok=0; }
         done
+        # Many files changed at once and held: said once, until answered.
+        held=$(tray_menu "$tray" '' 'held 30 40' 'auto: x' 'healthy 30')
+        wanted=('icon orange' 'status ITSaNAS: 40 files changed at once: Settings asks what to do (30 s ago)' 'notice ITSaNAS: 40 files changed at once, and wait before going to your other machines. Open Settings to let them go or put them back as they were.')
+        for line in "${wanted[@]}"; do
+            printf '%s\n' "$held" | grep -qxF -- "$line" || { bad "the $tray tray of a node whose folder changed at once lacks: $line"; menus_ok=0; }
+        done
+        if tray_menu "$tray" '' 'held 30 41' 'auto: x' 'held 30 40' | grep -q '^notice '; then
+            bad "the $tray tray notifies again while the same changes wait: an alarm every poll"; menus_ok=0
+        fi
         # A machine that failed a storage check, and a disk below the reserve:
         # orange, said, and told once; a further machine failing is news.
         failing=$(tray_menu "$tray" '' 'failing 30 2' 'auto: x' 'healthy 30')
