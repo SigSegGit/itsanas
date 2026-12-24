@@ -8,7 +8,7 @@
     return item;
   }
   function machineWords(machine) {
-    const words = [machine.device, machine.thisMachine ? t('this machine')
+    const words = [machine.name || machine.device, machine.thisMachine ? t('this machine')
       : machine.sameAccount ? t('your machine') : t('a machine of another account')];
     words.push(t('{count} chunks of this account').replace('{count}', machine.chunks));
     if (!machine.thisMachine) {
@@ -16,6 +16,9 @@
       else if (machine.lastSeen) {
         words.push(t('not counted, last heard {when}').replace('{when}', new Date(machine.lastSeen * 1000).toLocaleString()));
       } else { words.push(t('not counted')); }
+    }
+    if (typeof machine.onPerMille === 'number') {
+      words.push(t('on {percent} % of the last {days} days').replace('{percent}', (machine.onPerMille / 10).toFixed(1)).replace('{days}', machine.onDays));
     }
     if (machine.pledged !== null && machine.pledged !== undefined) {
       words.push(t('pledges {size}').replace('{size}', gigabytes(machine.pledged)));
@@ -60,4 +63,27 @@
     try { reply = await api('GET', '/api/holdings'); } catch (e) { done(); line.textContent = e.message; return; }
     done();
     showHoldings(reply);
+  }
+
+  // Under the level asked of the hosts (Copies of your files): how many of the
+  // machines that keep copies do it, for the level on screen before it is saved.
+  let keepers = [];
+  function showLevelMet() {
+    const asked = parseFloat($('st-copies-hosts').value) * 10;
+    const known = keepers.filter(function (machine) { return typeof machine.onPerMille === 'number'; });
+    const met = known.filter(function (machine) { return !(machine.onPerMille < asked); }).length;
+    const line = $('st-copies-met');
+    if (!keepers.length) { line.textContent = t('No other machine keeps copies yet.'); return; }
+    const words = [t('Machines that keep your copies: {count}.').replace('{count}', keepers.length)];
+    if (known.length < keepers.length) {
+      words.push(t('Not watched long enough to say: {count}.').replace('{count}', keepers.length - known.length));
+    }
+    if (known.length && !isNaN(asked)) { words.push(t('At this level or above: {count}.').replace('{count}', met)); }
+    line.textContent = words.join(' ');
+  }
+  async function levelMet() {
+    try {
+      keepers = (await api('GET', '/api/holdings')).machines.filter(function (machine) { return !machine.thisMachine; });
+    } catch (e) { return; }
+    showLevelMet();
   }

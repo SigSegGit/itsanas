@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-18 — 2384 test functions across 50 binaries, 28 of them
-`#[ignore]`d, plus 2 doctests. 1105 are red-team tests.**
+**Last updated: 2026-12-18 — 2385 test functions across 50 binaries, 28 of them
+`#[ignore]`d, plus 2 doctests. 1106 are red-team tests.**
 
-**2268 of the 2384 tests have an entry of their own on this page** — an *entry*,
+**2269 of the 2385 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -182,7 +182,7 @@ guarantee and is not one.
 | `itsanas-folder` integration (`tests/folder.rs`) | 33 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 8 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 639 (2 `#[ignore]`d) |
+| `itsanas-cli` unit | 640 (2 `#[ignore]`d) |
 | `itsanas-android` unit | 33 |
 | `itsanas-ios` unit | 26 |
 | `itsanas-drive` unit | 23 |
@@ -229,7 +229,7 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
 | `peers-sync` | two nodes over sockets, logs and convergence | 152 |
 | `local-store` | the index, packs, folders, the virtual drive, crash | 113 |
-| `local-control` | setup, secrets, the control socket, the daemon, updates | 396 |
+| `local-control` | setup, secrets, the control socket, the daemon, updates | 397 |
 
 Every automated test in ITSaNAS is listed here with the property it establishes.
 The rule this project holds itself to: **if you cannot state in one sentence
@@ -1695,7 +1695,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 
 ---
 
-# `itsanas-cli` — unit tests (639)
+# `itsanas-cli` — unit tests (640)
 
 ## `email` — the `itsanas email` command (1)
 
@@ -2417,7 +2417,7 @@ Plan: `scripts/sabotage/sort-and-send-once.json`.
 | **`red_team_the_file_kept_holds_its_content_before_its_copy_goes`** | A phone that holds a photo under the copy's name alone keeps it under the name that stays before the copy goes to the trash. Sabotaged (the check skipped): red. |
 | **`red_team_gc_keeps_what_a_file_of_the_account_not_held_here_needs`** | A machine holds a photo under its copy's name alone and the copy is deleted: `gc` keeps the content the listed file still needs, and collects what nothing needs. Sabotaged (everything collected): red. |
 
-## `holdings` — `itsanas holdings`: who holds what, for whom, against what it promised (3)
+## `holdings` — `itsanas holdings`: who holds what, for whom, against what it promised (4)
 
 `src/holdings.rs`. Read from what this node keeps, never from the network.
 
@@ -2427,6 +2427,7 @@ Plan: `scripts/sabotage/sort-and-send-once.json`.
 | **`red_team_each_holder_is_listed_with_its_share_and_its_pledge`** | This machine comes first; each other machine holding the account's chunks is listed with its count, whether it counts, whether it is of this account, and the pledge the coordinator last listed for it. Sabotaged (the listed pledge dropped; every holder called the account's own): red. |
 | `hosting_off_is_said` | A machine that hosts nobody says "hosting is off" and what it still holds, rather than a figure held of 0 pledged. |
 | **`red_team_the_pledge_used_counts_other_accounts_only`** | The figure "held of pledged" is what the vault holds for other accounts: 1000 bytes of this account's own relayed chunks are not pledge used, and the text and the JSON say for how many other accounts (`accountsHosted`). Sabotage: `held` back to the whole vault (`scripts/sabotage/usage.json`). |
+| **`red_team_a_holder_shows_how_much_of_the_time_it_was_on`** | A machine that keeps copies and missed one hour in ten over 20 days is shown on some 90 % of them, one watched for an hour shows no figure, and a machine of the account goes by its name; Settings then counts how many meet the level asked. Sabotaged (`scripts/sabotage/holdings.json`: always on): red. |
 
 ## `rooms` — `itsanas room`: a phone alone, kept in the room it is given (6)
 

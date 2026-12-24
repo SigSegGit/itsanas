@@ -30,7 +30,7 @@ use std::{
 use itsanas_crypto::{DeviceId, UserId};
 use itsanas_net::{CensusReport, Placement, PlacementSlot};
 use itsanas_node::config::PlacementMode;
-use itsanas_placement::{CopiesWhere, HostTier, Uptime, WINDOW_HOURS, lost_after};
+use itsanas_placement::{CopiesWhere, HostTier, PerMille, Uptime, WINDOW_HOURS, lost_after};
 use itsanas_store::{Store, copies::Copies, holders::rows_per_round};
 
 /// The slot the listener reads and each round replaces. One per process, like
@@ -249,6 +249,19 @@ fn describe_hours(hours: u64) -> String {
     }
 }
 
+/// How much of the time a machine answered, per mille, and over how many days
+/// it was watched; `None` for one watched too little to say.
+#[must_use]
+pub fn kept_on(uptime: &Uptime, now: u64) -> Option<(PerMille, u64)> {
+    let hour = now / 3600;
+    let per_mille = uptime.availability(hour, lost_after(Some(uptime)) / 3600)?;
+    let observed = hour
+        .saturating_sub(uptime.first_hour())
+        .saturating_add(1)
+        .min(WINDOW_HOURS);
+    Some((per_mille, observed / 24))
+}
+
 /// One device's availability as this node measured it, at `now` (unix secs).
 ///
 /// "up 83 % (19 days observed), longest absence 31 h, presumed lost after
@@ -256,19 +269,14 @@ fn describe_hours(hours: u64) -> String {
 /// host never reads as more available than it was.
 #[must_use]
 pub fn describe_uptime(uptime: &Uptime, now: u64) -> String {
-    let hour = now / 3600;
     let lost = lost_after(Some(uptime));
-    let Some(per_mille) = uptime.availability(hour, lost / 3600) else {
+    let Some((per_mille, days)) = kept_on(uptime, now) else {
         return "not enough history yet".to_owned();
     };
-    let observed = hour
-        .saturating_sub(uptime.first_hour())
-        .saturating_add(1)
-        .min(WINDOW_HOURS);
     format!(
         "up {} % ({} days observed), longest absence {}, presumed lost after {}",
         per_mille / 10,
-        observed / 24,
+        days,
         // In hours, as the spec's line reads: an absence is felt by the
         // hour, a window is planned by the day.
         format_args!("{} h", uptime.longest_gap_hours()),

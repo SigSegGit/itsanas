@@ -17,7 +17,8 @@
     "red_team_the_listed_machines_read_back",
     "red_team_another_account_is_named",
     "red_team_each_holder_is_listed",
-    "red_team_the_page_shows_who_holds_what"
+    "red_team_the_page_shows_who_holds_what",
+    "red_team_a_holder_shows"
   ],
   "defences": {
     "holdings: liveness by the coverage rule": {
@@ -54,6 +55,11 @@
       "file": "crates/itsanas-cli/src/setup/web/routing.rs",
       "live": "        (\"GET\", \"/api/holdings\") if ctx.mode == Mode::Settings => holdings_view(ctx),\n",
       "dead": ""
+    },
+    "a holder shows how much of the time it was on": {
+      "file": "crates/itsanas-cli/src/placing.rs",
+      "live": "let per_mille = uptime.availability(hour, lost_after(Some(uptime)) / 3600)?;",
+      "dead": "let per_mille = uptime.availability(hour, lost_after(Some(uptime)) / 3600)?.max(1000);"
     }
   }
 }

@@ -13,11 +13,13 @@
 //! Ids are short in everything this writes: the text and the JSON are pasted
 //! into messages, and a full account id beside this machine says who it hosts.
 
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::path::Path;
 
 use itsanas_crypto::DeviceId;
 use itsanas_node::config::format_size;
+use itsanas_placement::{PerMille, Uptime};
 use serde_json::{Value, json};
 
 use crate::failure::Failure;
@@ -76,6 +78,8 @@ pub struct Neighbour {
 pub struct Machine {
     /// Its short id.
     pub device: String,
+    /// What the person calls it, a machine of the account alone.
+    pub name: Option<String>,
     /// Whether it is this machine.
     pub this_machine: bool,
     /// Whether it belongs to this account (else it hosts it for another).
@@ -90,6 +94,9 @@ pub struct Machine {
     pub pledged: Option<u64>,
     /// How long the coordinator had not heard from it, then.
     pub silent_for: Option<u64>,
+    /// How much of the time it answered this machine, per mille, and over how
+    /// many days; `None` for this machine, or one watched too little to say.
+    pub kept_on: Option<(PerMille, u64)>,
 }
 
 impl Holdings {
@@ -122,6 +129,9 @@ impl Holdings {
                 "lastSeen": machine.last_seen,
                 "pledged": machine.pledged,
                 "silentFor": machine.silent_for,
+                "name": machine.name,
+                "onPerMille": machine.kept_on.map(|(on, _)| on),
+                "onDays": machine.kept_on.map(|(_, days)| days),
             })).collect::<Vec<_>>(),
             "listedAt": self.listed_at,
         })
@@ -180,6 +190,8 @@ pub fn holdings(node: &Node, now: u64) -> Result<Holdings, Failure> {
         })
     };
     let members = node.store.members()?;
+    let mut names = node.machine_names()?;
+    let watched: BTreeMap<DeviceId, Uptime> = node.store.uptimes()?.into_iter().collect();
     let mut machines = vec![Machine {
         device: me.short(),
         this_machine: true,
@@ -189,6 +201,8 @@ pub fn holdings(node: &Node, now: u64) -> Result<Holdings, Failure> {
         last_seen: Some(now),
         pledged: Some(node.config.offered_bytes()),
         silent_for: Some(0),
+        name: names.remove(&me),
+        kept_on: None,
     }];
     for held in node.store.held_by_each(now)? {
         let promise = pledge_of(held.device);
@@ -201,6 +215,10 @@ pub fn holdings(node: &Node, now: u64) -> Result<Holdings, Failure> {
             last_seen: held.last_seen,
             pledged: promise.map(|(pledged, _)| pledged),
             silent_for: promise.and_then(|(_, silent)| silent),
+            name: names.remove(&held.device),
+            kept_on: watched
+                .get(&held.device)
+                .and_then(|uptime| crate::placing::kept_on(uptime, now)),
         });
     }
 
@@ -301,8 +319,14 @@ fn machine_line(machine: &Machine, now: u64) -> String {
             (false, None) => line.push_str(", not counted"),
         }
     }
+    if let Some((on, days)) = machine.kept_on {
+        let _ = write!(line, ", on {}.{} % of {days} days", on / 10, on % 10);
+    }
     if let Some(pledged) = machine.pledged {
         let _ = write!(line, ", pledges {}", format_size(pledged));
+    }
+    if let Some(name) = &machine.name {
+        let _ = write!(line, ", {name}");
     }
     line
 }

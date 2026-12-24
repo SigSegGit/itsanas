@@ -665,13 +665,13 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
     `red_team_one_operators_machines_are_one_place_whatever_bands_they_say`, plan
     `scripts/sabotage/zones.json`.
     **Left:** (c) the balance: what a stricter choice asks against
-    what this account gives, and offering more space when it is short; (d) saying in Settings
-    how much of the account meets the level; (e) a long record per host (a year, probed every
+    what this account gives, and offering more space when it is short; (d) saying
+    how much of the account, not only how many of its hosts, meets the level (`st-copies-met`); (e) a long record per host (a year, probed every
     quarter-hour by the coordinator and a few machines, not only when the owner dials) for
     "99.99 %: never missed in a year, at least N probes", and a three-month level for a
     newcomer: a change to what is written to disk, so a migration (§8 17); (g) checking a
     band against latency and the hours a host is on, as evidence only, never a penalty.
-    (f) showing a host's measured bound in Settings. ✅ The level and the place are the account's
+    (f) ✅ each host's measured share of the time, beside what it holds (`holdings`). ✅ The level and the place are the account's
     (`itsanas_store::copies`, an empty file `.itsanas/copies/99+2`), chosen on any machine: a phone
     sends only to the account's own machines, which place the copies, so a choice of its own would
     have changed nothing. `a_choice_made_on_a_phone_is_the_one_a_computer_places_by`.
