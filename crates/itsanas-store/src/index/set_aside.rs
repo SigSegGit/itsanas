@@ -13,7 +13,10 @@ pub(super) const SET_ASIDE: TableDefinition<'_, &str, &[u8]> = TableDefinition::
 /// A version that lost its path to another made apart from it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct SetAside {
-    /// The name of its copy ([`crate::conflict::sibling_path`]).
+    /// The name of its copy ([`crate::conflict::sibling_path`]); empty once
+    /// that was edited or deleted, which settled it: it stays noted, or one of
+    /// the same content that comes later would take the path. The trace of the
+    /// delete does not stay, so the copy is not asked again.
     pub(crate) copy: String,
     pub(crate) entry: FileEntry,
 }
@@ -25,6 +28,10 @@ impl SetAside {
             copy: crate::conflict::sibling_path(path, author, sequence),
             entry: entry.clone(),
         }
+    }
+
+    pub(crate) fn is_settled(&self) -> bool {
+        self.copy.is_empty()
     }
 }
 

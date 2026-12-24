@@ -11,6 +11,21 @@ both.
 
 ---
 
+## 2026-12-24 — a conflict settled through its copy stays settled
+
+Closed, from §9:
+
+- **One history in some 2,600 drawn still ends in two ways** (`convergence/drawn.rs`, logs heard one
+  at a time, seed 350): two machines wrote the same content apart, a third another one, and the copy
+  was edited. One machine then has the two names the other way round; every content is there. To fix:
+  `Store::place_of` answers `Over` for a version settled by its copy and keeps no note of it, so one
+  alike that comes later is not known to be settled with it, as `walk::stand` has it.
+
+A version whose copy was edited or deleted is now noted as settled (`SetAside::is_settled`) wherever it
+was only refused before. The note does not ask the copy again: the trace of a delete is collected after
+a time, and the version came back with it. The format on disk is the same: the name of the copy, which
+nothing read, is empty in a settled row.
+
 ## Moved from HANDOVER.md on 2026-12-23 (§8, finished items)
 
       1. ✅ The control channel (`itsanas pause|resume|sync-now|interval`, `control.rs`).

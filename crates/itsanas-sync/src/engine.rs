@@ -360,6 +360,9 @@ fn apply_as_a_copy(
     let (author, sequence) = remote.authorship();
     let copy = conflict::sibling_path(path, author, sequence);
     if let Some(settled) = sibling_settled(store, &copy, &remote.version)? {
+        if !store.version_at(path)?.dominates(&remote.version) {
+            store.note_set_aside(path, remote)?;
+        }
         return Ok(settled);
     }
     if source.leaves_out(&copy) {
@@ -436,6 +439,7 @@ fn apply_upsert(
 
     // Its copy was edited or deleted since: settled there, it is over here.
     if local.is_none() && store.place_of(path, remote)? == Place::Over {
+        store.note_set_aside(path, remote)?;
         return Ok(Applied::Superseded);
     }
 
@@ -484,7 +488,11 @@ fn apply_conflict(
     // The incoming one is charged whole: nothing is replaced. Not when it needs
     // nothing: a conflict resolved earlier must not read as a disk with no room.
     let goes_to = match &place {
-        Place::Over => return Ok(Applied::Superseded),
+        // Noted: one of the same content that comes later is over with it.
+        Place::Over => {
+            store.note_set_aside(path, remote)?;
+            return Ok(Applied::Superseded);
+        }
         Place::Alike => None,
         Place::Path => Some(path),
         Place::Copy(copy) => {

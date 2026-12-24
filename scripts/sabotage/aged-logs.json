@@ -146,6 +146,16 @@
       "file": "crates/itsanas-store/src/store/set_aside.rs",
       "live": "is_past(version, one, &known)",
       "dead": "is_past(&self.version_at(copy).unwrap_or_default(), one, &known)"
+    },
+    "a version settled by its copy is noted": {
+      "file": "crates/itsanas-sync/src/engine.rs",
+      "live": "        Place::Over => {\n            store.note_set_aside(path, remote)?;\n",
+      "dead": "        Place::Over => {\n"
+    },
+    "a settled version stays settled once the trace is gone": {
+      "file": "crates/itsanas-store/src/store/set_aside.rs",
+      "live": "                row.copy.clear();\n",
+      "dead": ""
     }
   }
 }

@@ -87,20 +87,31 @@ fn differs(seed: u64, apart: bool) -> Option<String> {
     let (mut swarm, done) = lived(seed, apart);
     let three = swarm.settle_and_check().err();
     let listed = listed(&swarm);
+    let kept = swarm.device(LAPTOP).list().unwrap();
+    // The traces of the deletes are let go of after a time, on each machine.
+    let later = itsanas_store::now_unix() + 400 * itsanas_store::trash::DAY;
+    for machine in 0..RESTORED {
+        let store = swarm.device(machine).store();
+        store.forget_traces_before(later).unwrap();
+    }
     swarm.set_online(RESTORED, true);
     let four = swarm.settle_and_check().err();
     let files = swarm.device(LAPTOP).list().unwrap();
-    (three.is_some() || four.is_some() || listed != files).then(|| {
-        format!("seed {seed}: {three:?}\nrestored: {four:?}\nlisted {listed:?}, held {files:?}\n{done:#?}")
+    let same = three.is_none() && four.is_none() && listed == files && kept == files;
+    (!same).then(|| {
+        format!(
+            "seed {seed}: {three:?}\nrestored: {four:?}\nlisted {listed:?}, held {kept:?} \
+             then {files:?}\n{done:#?}"
+        )
     })
 }
 
 /// Three machines write, edit and delete two names, apart or not, and one that
 /// was never there is set up at the end: it lists what they hold from the logs
-/// alone, then holds it. Two edits alike beside a third gave another copy to
-/// each machine, by who met whom first; the first seeds drew that. More of them
-/// with `ITSANAS_DRAWN=<count>`. Sabotage: forget those alike once one of
-/// them has the name.
+/// alone, then holds it, the traces of the deletes gone. Two edits alike beside
+/// a third gave another copy to each machine, by who met whom first; the first
+/// seeds drew that. More of them with `ITSANAS_DRAWN=<count>`. Sabotage: forget
+/// those alike once one of them has the name.
 #[test]
 fn red_team_whatever_was_edited_apart_a_restored_machine_has_the_same_files() {
     all_end_the_same(&[2104, 3690, 2395, 1290, 5876, 503, 520], false);
@@ -111,7 +122,7 @@ fn red_team_whatever_was_edited_apart_a_restored_machine_has_the_same_files() {
 /// was edited. Sabotage: let go of it whoever has the name.
 #[test]
 fn red_team_logs_heard_one_at_a_time_end_in_the_same_files() {
-    all_end_the_same(&[267, 1305, 2079], true);
+    all_end_the_same(&[267, 1305, 2079, 350], true);
 }
 
 fn all_end_the_same(first: &[u64], apart: bool) {

@@ -821,11 +821,6 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
 
 ## 9. Known gaps, deliberately open
 
-- **One history in some 2,600 drawn still ends in two ways** (`convergence/drawn.rs`, logs heard one
-  at a time, seed 350): two machines wrote the same content apart, a third another one, and the copy
-  was edited. One machine then has the two names the other way round; every content is there. To fix:
-  `Store::place_of` answers `Over` for a version settled by its copy and keeps no note of it, so one
-  alike that comes later is not known to be settled with it, as `walk::stand` has it.
 - **Left open by the ageing work of 2026-12-22:** in a fleet that mixes 0.1.31 and later, a delete of a
   conflict's winner can leave the other version's copy on the 0.1.31 machines alone (nothing lost; it
   goes with the upgrade of the last one), and two edits alike beside a third give other copies there; a
