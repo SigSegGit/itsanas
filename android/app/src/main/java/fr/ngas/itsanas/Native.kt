@@ -128,6 +128,36 @@ object Native {
     /** At most [most] bytes of a file from [offset] on, from this phone only; empty past its end. */
     external fun readPart(path: String, offset: Long, most: Int): ByteArray
 
+    /**
+     * The photos this phone could free, taken before [before] on the person's clock: as
+     * [photos] answers, and `waiting`, how many no two other machines hold yet.
+     */
+    external fun offloadCandidates(utcOffset: Long, before: Long): String
+
+    /** Read one original of the account's file [path], for the next [offloadProve]. */
+    external fun offloadRead(path: String, original: java.io.InputStream): String
+
+    /** Those read that two machines prove they hold now: `{"proved":[path,...],"machines":n}`. */
+    external fun offloadProve(): String
+
+    /** These, a JSON list of paths, just left the phone's folders. */
+    external fun offloadDone(paths: String): String
+
+    /** One row of a listing, just written back into its folder: not a new file. */
+    external fun folderHas(file: String): String
+
+    /**
+     * The photos that look alike: `{"groups":[[row,...],...],"unseen":[row,...]}`, rows as
+     * [photos] gives them, `unseen` those whose look [alikeLooked] has not said.
+     */
+    external fun alike(utcOffset: Long): String
+
+    /** The looks just taken, a JSON object by [Photo.key]. */
+    external fun alikeLooked(looks: String): String
+
+    /** Every photo of this group stays, a JSON list of [Photo.key]. */
+    external fun alikeKeep(keys: String): String
+
     /** The small picture kept under [key], or null when it is to be made ([Thumbs]). */
     external fun thumb(key: String): ByteArray?
 

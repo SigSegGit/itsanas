@@ -65,6 +65,12 @@
 //! flag, so `--metered` is asked for. Guessing it from the interface type is
 //! how a sync tool ends up costing somebody fifty euros, and is refused.
 
+/// One whole session of `node` with the machine of its account at `address`.
+#[cfg(test)]
+pub(crate) fn sync_for_test(node: &Node, address: &str, scope: itsanas_policy::Scope) {
+    round::sync_once(node, address, None, None, true, false, scope).expect("a session");
+}
+
 #[cfg(test)]
 mod ageing;
 mod app_peers;

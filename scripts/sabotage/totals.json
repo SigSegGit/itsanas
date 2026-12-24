@@ -1,0 +1,55 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-node",
+    "--lib",
+    "--all-features",
+    "--no-fail-fast",
+    "--",
+    "places::"
+  ],
+  "defences": {
+    "a figure no disk holds is dropped": {
+      "file": "crates/itsanas-node/src/places/totals.rs",
+      "live": ".filter(|row: &Counted| row.totals.credible())",
+      "dead": ".filter(|_: &Counted| true)"
+    },
+    "a withdrawn machine counts no more": {
+      "file": "crates/itsanas-node/src/places/totals.rs",
+      "live": "            if let Some(row) = self.open_totals(&sealed)\n                && self.places_of(&row.device)?\n",
+      "dead": "            if let Some(row) = self.open_totals(&sealed)\n"
+    },
+    "older figures change nothing": {
+      "file": "crates/itsanas-node/src/places/totals.rs",
+      "live": ".is_none_or(|(had, _)| had.seq < row.seq);",
+      "dead": ".is_none_or(|(had, _)| had.seq != row.seq);"
+    },
+    "a home put back says its own": {
+      "file": "crates/itsanas-node/src/places/totals.rs",
+      "live": "seq: had.map_or(0, |row| row.seq).saturating_add(1),",
+      "dead": "seq: 1,"
+    },
+    "a clock that was ahead silences nothing": {
+      "file": "crates/itsanas-node/src/places/totals.rs",
+      "live": "let since = had.and_then(|row| now.checked_sub(row.at_unix));",
+      "dead": "let since = had.map(|row| now.saturating_sub(row.at_unix));"
+    },
+    "not said at every round": {
+      "file": "crates/itsanas-node/src/places/totals.rs",
+      "live": "if !chosen && since < MOVED_AFTER {",
+      "dead": "if !chosen && since < MOVED_AFTER && had.seq == 0 {"
+    },
+    "space given is said at once": {
+      "file": "crates/itsanas-node/src/places/totals.rs",
+      "live": "let chosen = had.totals.given != totals.given;",
+      "dead": "let chosen = false;"
+    },
+    "given to the others": {
+      "file": "crates/itsanas-node/src/places.rs",
+      "live": "        rows.extend(self.total_rows(room)?);",
+      "dead": "        let _ = room;"
+    }
+  }
+}

@@ -84,13 +84,27 @@
     const line = document.createElement('div');
     line.append(title, ' \u00b7 ' + when + (runs ? ' \u00b7 ' + runs : ''));
     item.appendChild(line);
-    if (machine.behind) {
+    const note = function (words, warns) {
       const mark = document.createElement('p');
-      mark.className = 'help behind';
-      mark.textContent = t('Update it when you can.');
+      mark.className = warns ? 'help behind' : 'help';
+      mark.textContent = words;
       item.appendChild(mark);
-    }
+    };
+    if (machine.totals) { note(spaceWords(machine.totals)); }
+    if (machine.behind) { note(t('Update it when you can.'), true); }
+    if (machine.silent) { note(t('Silent for a week or more: switch it on, its copies age.'), true); }
+    if (machine.nearlyFull) { note(t('Its disk is nearly full.'), true); }
     return item;
+  }
+  // What a machine, or all of them together, gives and keeps.
+  function spaceWords(totals) {
+    const words = [t('{size} of your files').replace('{size}', gigabytes(totals.own))];
+    if (totals.given || totals.held) {
+      words.push(t('{held} held for others of {given} offered').replace('{held}', gigabytes(totals.held)).replace('{given}', gigabytes(totals.given)));
+    }
+    if (totals.free !== null) { words.push(t('{size} free').replace('{size}', gigabytes(totals.free))); }
+    if (totals.alone >= 1e8) { words.push(t('{size} on no other machine yet').replace('{size}', gigabytes(totals.alone))); }
+    return words.join(' \u00b7 ');
   }
   function safeWords(copies) {
     if (!copies) { return t('No file of this account is here yet.'); }
@@ -106,6 +120,8 @@
     let reply;
     try { reply = await api('GET', '/api/machines'); } catch (e) { $('st-machines-safe').textContent = e.message; return; }
     $('st-machines-safe').textContent = safeWords(reply.copies);
+    $('st-machines-together').textContent = reply.together && reply.machines.length > 1
+      ? t('Together: {figures}').replace('{figures}', spaceWords(reply.together)) : '';
     const list = $('st-machines');
     list.textContent = '';
     reply.machines.forEach(function (machine) { list.appendChild(machineLine(machine)); });

@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.SaveAlt
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -161,6 +162,20 @@ internal fun PhotoView(
                                 onChanged()
                             }
                             scope.launch { snackbar.showSnackbar(answer.getString("said")) }
+                        }
+                    }
+                }
+                val home = remember(current.path, current.where) { Offload.home(context, current) }
+                if (home != null) {
+                    Act(Icons.Default.SaveAlt, R.string.photo_back, "photo-back", !busy) {
+                        act("could not write it") {
+                            try {
+                                PhoneFolder.alone { PhoneFolder.restore(context, current.path, home) }
+                                onChanged()
+                            } catch (refused: SecurityException) {
+                                val folder = home.substringBefore('/')
+                                scope.launch { snackbar.showSnackbar(context.getString(R.string.offload_locked, folder)) }
+                            }
                         }
                     }
                 }

@@ -219,6 +219,17 @@ impl Node {
             own_allowed: allowed,
             account_pledged,
         });
+        // The same for the account's other machines: a display, too.
+        let _ = self.say_totals(
+            crate::places::totals::Totals {
+                given: self.config.offered_bytes(),
+                held,
+                own: local,
+                alone: 0,
+                free: fs4::available_space(self.vault_dir()).ok(),
+            },
+            itsanas_store::now_unix(),
+        );
         self.store.set_write_budget(Some(WriteBudget {
             allowed,
             elsewhere,

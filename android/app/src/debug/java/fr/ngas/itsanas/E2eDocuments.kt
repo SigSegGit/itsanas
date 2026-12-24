@@ -56,6 +56,10 @@ class E2eDocuments : DocumentsProvider() {
         return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
     }
 
+    override fun deleteDocument(documentId: String) {
+        if (!File(base, documentId).delete()) throw FileNotFoundException(documentId)
+    }
+
     private fun cursor(projection: Array<out String>?) = MatrixCursor(
         projection ?: arrayOf(
             Document.COLUMN_DOCUMENT_ID,

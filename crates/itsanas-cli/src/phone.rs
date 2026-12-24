@@ -14,7 +14,9 @@ use crate::shell::{Answer, Failure, Network, describe};
 
 mod account_files;
 mod alerts;
+mod alike;
 mod deletes;
+mod offload;
 mod photos;
 mod round;
 pub mod thumbs;
@@ -24,10 +26,12 @@ pub use account_files::{
     rename, versions_of, write_file,
 };
 pub use alerts::alert_due;
+pub use alike::{LOOKS, alike, alike_keep, alike_looked};
 pub use deletes::{
     became_word, purged_trash, trash_delete, trash_delete_many, trash_failed, trash_keep,
     trash_list, trash_put, trash_put_many, trash_record, trash_restore_in, trash_rows, unix_now,
 };
+pub use offload::{PROOFS, offload_candidates, offload_done, offload_prove, offload_read};
 pub use photos::{MOST_FOUND, MOST_READ, bring_here, find, find_over, photos, read_part};
 pub use round::{Versions, changes, sync_node, sync_node_within};
 

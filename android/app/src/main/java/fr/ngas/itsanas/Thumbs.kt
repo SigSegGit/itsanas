@@ -82,7 +82,9 @@ object Thumbs {
 
     /** The account is left, signed out or removed: none stays, on the disk or in memory. */
     fun forget(context: Context) {
-        synchronized(keeping) { File(Vault.home(context), "thumbs").deleteRecursively() }
+        synchronized(keeping) {
+            for (kept in listOf("thumbs", "previews", "looks")) File(Vault.home(context), kept).deleteRecursively()
+        }
         drawn.evictAll()
         undrawable.evictAll()
     }

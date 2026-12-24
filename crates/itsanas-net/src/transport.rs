@@ -282,7 +282,7 @@ impl Write for Budgeted {
 }
 
 mod asking;
-pub use asking::CHUNKS_ON_THE_WAY;
+pub use asking::{CHUNKS_ON_THE_WAY, PossessionTest};
 mod client;
 mod server;
 mod shared;

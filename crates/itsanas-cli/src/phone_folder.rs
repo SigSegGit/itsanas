@@ -163,6 +163,12 @@ impl Originals {
         if file.presence == itsanas_store::Presence::Local {
             return None;
         }
+        self.at(file)
+    }
+
+    /// Where the phone's folders have `file` as the account does, whether or
+    /// not its store holds it too.
+    pub(crate) fn at(&self, file: &itsanas_store::catalogue::Known) -> Option<&str> {
         let (original, held) = self.0.get(&file.path)?;
         (*held == file.size).then_some(original.as_str())
     }

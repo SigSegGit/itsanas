@@ -264,22 +264,21 @@ object PhoneFolder {
      * and after a copy, the same question each time. The listing may round a
      * date the file's own answer does not.
      */
-    private fun stamp(context: Context, file: Listed): Pair<Long, Long>? {
+    internal fun stamp(context: Context, file: Uri): Pair<Long, Long>? {
         val columns = arrayOf(DocumentsContract.Document.COLUMN_SIZE, DocumentsContract.Document.COLUMN_LAST_MODIFIED)
-        return context.contentResolver.query(file.uri, columns, null, null, null)?.use {
+        return context.contentResolver.query(file, columns, null, null, null)?.use {
             if (it.moveToFirst()) Pair(it.getLong(0), it.getLong(1)) else null
         }
     }
 
     /** Whether a folder may be written to: a choice made before 0.1.20 may not. */
-    private fun writable(context: Context, tree: Uri): Boolean =
+    internal fun writable(context: Context, tree: Uri): Boolean =
         context.contentResolver.persistedUriPermissions.any { it.uri == tree && it.isWritePermission }
 
     /**
      * Write a file of the account back where it was in the chosen folder: Restore,
      * for a file that left it. `onPhone` is `<folder>/...`, where it was: the account may
-     * hold it under another name. Its next listing finds it, and nothing is lost if it is read
-     * in again: the same bytes are already in the account.
+     * hold it under another name.
      */
     suspend fun restore(context: Context, accountPath: String, onPhone: String) = withContext(Dispatchers.IO) {
         val parts = onPhone.split('/')
@@ -306,6 +305,10 @@ object PhoneFolder {
             context.contentResolver.openOutputStream(target).use { output ->
                 requireNotNull(output) { "$name could not be written" }
                 staged.inputStream().use { it.copyTo(output) }
+            }
+            // The same bytes under a new date: read in again, they would be a new version.
+            stamp(context, target)?.takeIf { it.first == staged.length() }?.let { (size, modified) ->
+                Native.folderHas(Listed(target, size, modified).json(onPhone).toString())
             }
         } finally {
             staged.delete()
@@ -360,6 +363,9 @@ object PhoneFolder {
         }
         return null
     }
+
+    /** Run [work] with no walk of the folders beside it. */
+    internal suspend fun <T> alone(work: suspend () -> T): T = turn.withLock { work() }
 
     /** Files already in the account stay there: stopping is not deleting. */
     @Synchronized
@@ -511,14 +517,14 @@ object PhoneFolder {
                 val copy = File.createTempFile("folder", null, staged)
                 copies.add(copy)
                 try {
-                    val before = stamp(context, file)
+                    val before = stamp(context, file.uri)
                     context.contentResolver.openInputStream(file.uri).use { input ->
                         requireNotNull(input) { "$path could not be read" }
                         copy.outputStream().use { input.copyTo(it) }
                     }
                     unread = 0
                     // Still being written by the app that makes it: next time, whole.
-                    if (stamp(context, file) != before) {
+                    if (stamp(context, file.uri) != before) {
                         copy.delete()
                         owe(context)
                         continue

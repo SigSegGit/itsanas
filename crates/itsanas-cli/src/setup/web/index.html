@@ -221,6 +221,7 @@
       <section class="card" aria-labelledby="st-h-machines">
         <h2 id="st-h-machines">My machines</h2>
         <p id="st-machines-safe" role="status" aria-live="polite">One moment&hellip;</p>
+        <p id="st-machines-together" class="help"></p>
         <ul id="st-machines" class="devices"></ul>
       </section>
       </details>
@@ -666,6 +667,9 @@
         <input id="st-rooms-gb" inputmode="numeric" autocomplete="off">
         <label for="st-rooms-days">For how many days (empty: no end)</label>
         <input id="st-rooms-days" inputmode="numeric" autocomplete="off">
+        <label for="st-rooms-price">Price of 1 TB for a month, in test credits (empty: free)</label>
+        <input id="st-rooms-price" inputmode="decimal" autocomplete="off" aria-describedby="st-rooms-price-help">
+        <p id="st-rooms-price-help" class="help">A rehearsal: test credits are worth nothing and no money moves. You see what the space would bring, and they see what it would cost, only for what your machines prove they hold.</p>
         <div class="controls"><button type="button" id="st-rooms-give">Give this room</button></div>
         <h3>Room you take</h3>
         <p class="help">Type the account name of somebody who gives you room. Your machines, a phone too, then keep copies at theirs. On a new phone or computer with no other machine of yours, do this first: your files come back from there.</p>
@@ -673,6 +677,10 @@
         <p id="st-rooms-earned" class="help"></p>
         <label for="st-rooms-from-name">Their account name</label>
         <div class="controls"><input id="st-rooms-from-name" autocomplete="off" autocapitalize="none" spellcheck="false"><button type="button" id="st-rooms-take">Take room from them</button></div>
+        <div id="st-rooms-past" hidden>
+        <h3>Months that ended</h3>
+        <ul id="st-rooms-months" class="devices"></ul>
+        </div>
         <p id="st-rooms-said" class="said" role="status" aria-live="polite"></p>
       </section>
       </details>

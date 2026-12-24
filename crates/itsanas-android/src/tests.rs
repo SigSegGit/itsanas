@@ -137,6 +137,8 @@ fn every_kotlin_native_call_has_its_rust_entry_point_and_back() {
     let kotlin = include_str!("../../../android/app/src/main/java/fr/ngas/itsanas/Native.kt");
     let rust = concat!(
         include_str!("lib.rs"),
+        include_str!("alike.rs"),
+        include_str!("offload.rs"),
         include_str!("pace.rs"),
         include_str!("photos.rs"),
         include_str!("whereabouts.rs")

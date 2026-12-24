@@ -81,8 +81,8 @@
     },
     "another download's rest is removed": {
       "file": "crates/itsanas-cli/src/update/download.rs",
-      "live": "    // Never the end of one release after the start of another.\n    let _ = std::fs::remove_file(to);",
-      "dead": ""
+      "live": "if !path.starts_with(\"download/v\") {",
+      "dead": "if path.is_empty() {"
     },
     "a dead line is given up": {
       "file": "crates/itsanas-cli/src/update/download.rs",

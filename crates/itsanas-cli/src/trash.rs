@@ -111,6 +111,31 @@ pub fn keep(home: &Path, path: &str) -> std::io::Result<()> {
     writeln!(record, "{path}")
 }
 
+/// The files of the account at `gone` were taken out of the folder by
+/// ITSaNAS, at the person's word: none is listed there or as gone from it.
+///
+/// # Errors
+///
+/// When a record cannot be written; the files are then listed as gone.
+pub(crate) fn left_on_purpose(home: &Path, gone: &BTreeSet<&str>) -> std::io::Result<()> {
+    for path in gone {
+        keep(home, path)?;
+    }
+    let mut still = String::new();
+    for path in listed(home) {
+        let file = FolderFile {
+            path,
+            size: 0,
+            modified: 0,
+        };
+        if !gone.contains(file.in_account().as_str()) {
+            still.push_str(&file.path);
+            still.push('\n');
+        }
+    }
+    crate::home_files::replace(home, LISTED, &still)
+}
+
 /// Files this folder sent to the account that it no longer holds, as account
 /// paths: only those still in `account`, not trashed, not kept, under a folder
 /// it listed.

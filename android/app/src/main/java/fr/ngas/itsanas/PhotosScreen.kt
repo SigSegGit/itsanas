@@ -23,9 +23,14 @@ import androidx.compose.material.icons.filled.CloudQueue
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PhonelinkErase
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -62,6 +67,9 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.Locale
+
+/** What the menu of the photos opens. */
+private enum class Tool { OFFLOAD, ALIKE }
 
 /** The two ways to look at the account. */
 enum class HomeView {
@@ -158,6 +166,10 @@ internal fun PhotosScreen(
     // The path of the photo on the whole screen.
     var opened by rememberSaveable { mutableStateOf<String?>(null) }
 
+    // What the menu opened over the photos.
+    var tool by rememberSaveable { mutableStateOf<Tool?>(null) }
+    var menu by remember { mutableStateOf(false) }
+
     suspend fun load() = try {
         onLibrary(Photos.library())
     } catch (left: CancellationException) {
@@ -206,6 +218,29 @@ internal fun PhotosScreen(
                         IconButton(onSettings, Modifier.testTag("photos-settings")) {
                             Icon(Icons.Default.Settings, stringResource(R.string.files_settings))
                         }
+                        IconButton({ menu = true }, Modifier.testTag("photos-menu")) {
+                            Icon(Icons.Default.MoreVert, stringResource(R.string.photos_sort))
+                            DropdownMenu(menu, { menu = false }) {
+                                DropdownMenuItem(
+                                    { Text(stringResource(R.string.offload_title)) },
+                                    {
+                                        menu = false
+                                        tool = Tool.OFFLOAD
+                                    },
+                                    Modifier.testTag("photos-offload"),
+                                    { Icon(Icons.Default.PhonelinkErase, null) },
+                                )
+                                DropdownMenuItem(
+                                    { Text(stringResource(R.string.alike_title)) },
+                                    {
+                                        menu = false
+                                        tool = Tool.ALIKE
+                                    },
+                                    Modifier.testTag("photos-alike"),
+                                    { Icon(Icons.Default.PhotoLibrary, null) },
+                                )
+                            }
+                        }
                     },
                 )
             },
@@ -237,6 +272,16 @@ internal fun PhotosScreen(
                 },
                 complain = complain,
             )
+        }
+        val leave = {
+            tool = null
+            scope.launch { load() }
+            Unit
+        }
+        when (tool) {
+            Tool.OFFLOAD -> OffloadScreen(leave, complain)
+            Tool.ALIKE -> AlikeScreen(leave, complain)
+            null -> Unit
         }
     }
 }

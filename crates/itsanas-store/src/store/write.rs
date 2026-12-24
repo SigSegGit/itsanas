@@ -171,6 +171,28 @@ impl Store {
         })
     }
 
+    /// Read a file as [`Self::write_stream`] would and store nothing: `each`
+    /// is told every chunk in order with its sealed bytes, and the hash of the
+    /// whole content is the answer.
+    ///
+    /// # Errors
+    ///
+    /// When `reader` fails or a chunk cannot be sealed.
+    pub fn sealed_as_written<R: std::io::Read>(
+        &self,
+        reader: R,
+        mut each: impl FnMut(ChunkId, &[u8]),
+    ) -> Result<[u8; 32]> {
+        let mut hasher = blake3::Hasher::new();
+        crate::chunker::split_stream(&self.chunker, reader, |chunk| {
+            hasher.update(chunk);
+            let (address, sealed) = self.user.seal_chunk(chunk)?;
+            each(address, &sealed);
+            Ok(())
+        })?;
+        Ok(*hasher.finalize().as_bytes())
+    }
+
     /// Let go of what [`Self::cut`] stored: no file is made of it.
     pub(super) fn uncut(&self, cut: &Cut) {
         self.remove_blobs(&cut.created);

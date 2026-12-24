@@ -49,6 +49,9 @@ object Photos {
         read(Native.photos(offset))
     }
 
+    /** Photos given without their library. */
+    internal fun rows(rows: org.json.JSONArray): List<Photo> = read("{\"photos\":$rows}").photos
+
     internal fun read(answer: String): Library {
         val photos = ArrayList<Photo>()
         val months = ArrayList<Month>()

@@ -34,21 +34,7 @@ pub fn photos(node: &Node, utc_offset: i64) -> Answer {
     let originals = Originals::of(&node.home);
     let rows: Vec<serde_json::Value> = shots
         .iter()
-        .map(|shot| {
-            let file = shot.file;
-            let is_film = u8::from(shot.kind == gallery::Kind::Film);
-            let key = thumbs::key(node, &file.content_hash);
-            let (path, size, taken) = (&file.path, file.size, shot.taken);
-            if file.presence == Presence::Local {
-                return serde_json::json!([path, size, taken, 1, is_film, key]);
-            }
-            match originals.holding(file) {
-                Some(original) => {
-                    serde_json::json!([path, size, taken, 2, is_film, key, original])
-                }
-                None => serde_json::json!([path, size, taken, 0, is_film, key]),
-            }
-        })
+        .map(|shot| shot_row(node, shot, &originals))
         .collect();
     Ok(serde_json::json!({
         "photos": rows,
@@ -56,6 +42,24 @@ pub fn photos(node: &Node, utc_offset: i64) -> Answer {
         "complete": complete,
     })
     .to_string())
+}
+
+pub(super) fn shot_row(
+    node: &Node,
+    shot: &gallery::Shot<'_>,
+    originals: &Originals,
+) -> serde_json::Value {
+    let file = shot.file;
+    let is_film = u8::from(shot.kind == gallery::Kind::Film);
+    let key = thumbs::key(node, &file.content_hash);
+    let (path, size, taken) = (&file.path, file.size, shot.taken);
+    if file.presence == Presence::Local {
+        return serde_json::json!([path, size, taken, 1, is_film, key]);
+    }
+    match originals.holding(file) {
+        Some(original) => serde_json::json!([path, size, taken, 2, is_film, key, original]),
+        None => serde_json::json!([path, size, taken, 0, is_film, key]),
+    }
 }
 
 /// The account's names as the search under way reads them, and which files the

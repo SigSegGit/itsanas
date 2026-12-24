@@ -561,8 +561,8 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
 
 30. 🟨 **Pledge used beside own space used, on every platform** (Nicolas, 2026-12-18). Built per
     machine (`usage.state`, `itsanas space --brief`, the three trays, Settings "Space used").
-    **Left:** account-wide totals (one sealed row per device in `places/names.rs`, red team
-    first, exchanged while location is off); real phones and the iPhone have not seen the card.
+    Account-wide since 2026-12-24 (`places/totals.rs`, "My machines"). **Left:** real phones and the
+    iPhone have not seen the card.
 
 29. 🟨 **The phone runs in the background, with no notification** (Nicolas, 2026-12-10). Built
     2026-12-14 on `feat/phone-background`: DESIGN, "A phone with its app closed"; `WorkerTest` and

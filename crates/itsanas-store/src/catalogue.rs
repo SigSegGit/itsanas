@@ -725,22 +725,37 @@ pub fn chunks_for_all(
     vault: &Vault,
     paths: &BTreeSet<String>,
 ) -> Result<BTreeSet<ChunkId>> {
+    Ok(entries_for(store, vault, paths)?
+        .into_values()
+        .flat_map(|entry| entry.chunks)
+        .collect())
+}
+
+/// Each of `paths` as the account has it now, here or elsewhere: one that is
+/// no live file is left out.
+///
+/// # Errors
+///
+/// When the store or the vault cannot be read.
+pub fn entries_for(
+    store: &Store,
+    vault: &Vault,
+    paths: &BTreeSet<String>,
+) -> Result<BTreeMap<String, FileEntry>> {
+    let mut entries = BTreeMap::new();
     if paths.is_empty() {
-        return Ok(BTreeSet::new());
+        return Ok(entries);
     }
-
     let from_log = &walk_vault(store, vault)?.latest;
-
-    let mut wanted = BTreeSet::new();
     for path in paths {
         let Some(latest) = from_log.get(path) else {
             continue;
         };
         if let Some(entry) = still_a_file(store, path, latest)? {
-            wanted.extend(entry.chunks.iter().copied());
+            entries.insert(path.clone(), entry.clone());
         }
     }
-    Ok(wanted)
+    Ok(entries)
 }
 
 /// The chunks of every live file of the account that this device does not hold.

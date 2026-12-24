@@ -36,6 +36,14 @@ fn meet(one: &Node, other: &Node) {
     other.admit_roster(&[one.claim_bytes(*NOW)]).expect("admit");
 }
 
+/// The phone leaves the account, as the laptop hears it.
+fn withdraw(m: &Machines) {
+    let mut claim: SignedClaim = postcard::from_bytes(&m.phone.claim_bytes(*NOW)).expect("claim");
+    claim.claim.revoked = true;
+    let gone = postcard::to_stdvec(&claim.claim.sign(&m.laptop.user)).expect("encode");
+    m.laptop.admit_roster(&[gone]).expect("withdraw");
+}
+
 fn lyon(at: u64) -> Place {
     Place::at(45.764_043, 4.835_659, 12.3, at).expect("a place")
 }
@@ -234,10 +242,7 @@ fn red_team_a_withdrawn_machine_is_told_nothing_and_shown_no_more() {
     m.phone.choose_locate(Locate::Exact).expect("choose");
     m.phone.place_read(lyon(*NOW), *NOW).expect("read");
     exchange(&m.laptop, &m.phone);
-    let mut claim: SignedClaim = postcard::from_bytes(&m.phone.claim_bytes(*NOW)).expect("claim");
-    claim.claim.revoked = true;
-    let gone = postcard::to_stdvec(&claim.claim.sign(&m.laptop.user)).expect("encode");
-    m.laptop.admit_roster(&[gone]).expect("withdraw");
+    withdraw(&m);
     assert_eq!(
         seen(&m.laptop, &m.phone),
         None,
@@ -375,6 +380,7 @@ fn positions_given(node: &Node) -> usize {
 }
 
 mod asking;
+mod counting;
 mod naming;
 mod running;
 mod sealed;
