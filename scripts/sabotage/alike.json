@@ -28,8 +28,8 @@
     },
     "films are not compared": {
       "file": "crates/itsanas-cli/src/phone/alike.rs",
-      "live": "shots.iter().filter(|shot| shot.kind == Kind::Photo)",
-      "dead": "shots.iter().filter(|shot| shot.kind == Kind::Photo || true)"
+      "live": "    shot.kind == Kind::Photo\n",
+      "dead": "    (shot.kind == Kind::Photo || true)\n"
     },
     "a group kept is not shown again": {
       "file": "crates/itsanas-cli/src/phone/alike.rs",
@@ -50,6 +50,11 @@
       "file": "crates/itsanas-cli/src/phone/alike.rs",
       "live": "            None => {}",
       "dead": "            None => unseen.push(shot_row(node, shot, &originals)),"
+    },
+    "a picture of a screen is no photo to compare": {
+      "file": "crates/itsanas-cli/src/phone/alike.rs",
+      "live": "Some(Origin::Screenshot | Origin::Download)\n",
+      "dead": "Some(Origin::Screenshot | Origin::Download) if shot.taken == 1\n"
     }
   }
 }

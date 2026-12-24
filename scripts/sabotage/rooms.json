@@ -25,7 +25,8 @@
     "red_team_a_price_raised_later",
     "a_month_that_ended_stays",
     "the_ledger_is_asked_and",
-    "both_sides_count_the_same_month"
+    "both_sides_count_the_same_month",
+    "red_team_a_host_that_forgets"
   ],
   "defences": {
     "rooms: room given is no credit on a promise": {
@@ -137,6 +138,11 @@
       "file": "crates/itsanas-node/src/rooms.rs",
       "live": "        meter::taken(&self.home, whose, (room.price, room.used), now, || {",
       "dead": "        meter::taken(&self.home, whose, (0, room.used), now, || {"
+    },
+    "a host that says less later is owed what it kept": {
+      "file": "crates/itsanas-node/src/rooms/meter.rs",
+      "live": "said: said.max(had.and_then(|had| had.said)),",
+      "dead": "said,"
     }
   }
 }

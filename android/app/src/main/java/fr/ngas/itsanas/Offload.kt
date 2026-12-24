@@ -109,8 +109,8 @@ object Offload {
         }
     }
 
-    /** Free what can be of [batch]; how many machines answered. */
-    private suspend fun freeBatch(context: Context, batch: List<Photo>): Int {
+    /** Free what can be of [batch]; how many machines answered, null when none had to be asked. */
+    private suspend fun freeBatch(context: Context, batch: List<Photo>): Int? {
         val read = HashMap<String, Pair<Photo, Pair<Long, Long>>>()
         for (photo in batch) {
             if (stopped) break
@@ -120,7 +120,7 @@ object Offload {
         }
         val answer = JSONObject(Native.offloadProve())
         val proved = answer.getJSONArray("proved")
-        val machines = answer.getInt("machines")
+        val machines = if (answer.isNull("machines")) null else answer.getInt("machines")
         val gone = JSONArray()
         var bytes = 0L
         try {
@@ -140,7 +140,7 @@ object Offload {
                 freed = it.freed + gone.length(),
                 bytes = it.bytes + bytes,
                 kept = it.kept + batch.size - gone.length(),
-                unreached = it.unreached || machines < 2,
+                unreached = it.unreached || (machines != null && machines < 2),
             )
         }
         return machines

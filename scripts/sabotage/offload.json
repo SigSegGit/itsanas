@@ -60,6 +60,16 @@
       "file": "crates/itsanas-cli/src/phone/offload.rs",
       "live": "if file.presence == Presence::Local {\n            waiting",
       "dead": "if false {\n            waiting"
+    },
+    "a photo read again replaces what was read before": {
+      "file": "crates/itsanas-cli/src/phone/offload.rs",
+      "live": "originals.retain(|original| original.path != read.path);",
+      "dead": "originals.retain(|original| !original.path.is_empty());"
+    },
+    "nobody asked is not nobody answering": {
+      "file": "crates/itsanas-cli/src/phone/offload.rs",
+      "live": "        return Ok((Vec::new(), None));",
+      "dead": "        return Ok((Vec::new(), Some(0)));"
     }
   }
 }

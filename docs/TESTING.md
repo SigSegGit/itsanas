@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-18 — 2385 test functions across 50 binaries, 28 of them
-`#[ignore]`d, plus 2 doctests. 1106 are red-team tests.**
+**Last updated: 2026-12-18 — 2388 test functions across 50 binaries, 28 of them
+`#[ignore]`d, plus 2 doctests. 1109 are red-team tests.**
 
-**2269 of the 2385 tests have an entry of their own on this page** — an *entry*,
+**2272 of the 2388 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -182,11 +182,11 @@ guarantee and is not one.
 | `itsanas-folder` integration (`tests/folder.rs`) | 33 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 8 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 640 (2 `#[ignore]`d) |
+| `itsanas-cli` unit | 642 (2 `#[ignore]`d) |
 | `itsanas-android` unit | 33 |
 | `itsanas-ios` unit | 26 |
 | `itsanas-drive` unit | 23 |
-| `itsanas-node` unit | 295 |
+| `itsanas-node` unit | 296 |
 | `itsanas-node` away-from-home (`tests/away_from_home.rs`) | 5 |
 | `itsanas-node` says-what-is-wrong (`tests/says_what_is_wrong.rs`) | 4 |
 | `itsanas-node` five devices (`tests/five_devices.rs`) | 4 |
@@ -224,12 +224,12 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `tls` | handshakes, session limits | 7 |
 | `identity` | keys, accounts, devices, claims, invitations, where the account's machines are | 109 |
 | `coordinator` | directory, presences, accounting, the coordinator as an adversary | 112 |
-| `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 105 |
+| `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 106 |
 | `placement-audit` | where copies go, audits, reliability, release | 64 |
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
 | `peers-sync` | two nodes over sockets, logs and convergence | 152 |
 | `local-store` | the index, packs, folders, the virtual drive, crash | 113 |
-| `local-control` | setup, secrets, the control socket, the daemon, updates | 397 |
+| `local-control` | setup, secrets, the control socket, the daemon, updates | 399 |
 
 Every automated test in ITSaNAS is listed here with the property it establishes.
 The rule this project holds itself to: **if you cannot state in one sentence
@@ -1695,7 +1695,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 
 ---
 
-# `itsanas-cli` — unit tests (640)
+# `itsanas-cli` — unit tests (642)
 
 ## `email` — the `itsanas email` command (1)
 
@@ -2349,22 +2349,24 @@ MVP.md test L: the snapshot's first line carries `copies HAVE of WANT [since T]`
 | **`red_team_albums_made_apart_are_one_and_a_deleted_one_stays_deleted`** | Two devices of one account make the same album apart: one album, with the photos of both. Deleted on one while the other adds to it, it stays deleted on both, and made again it has only what it is then given. Sabotaged (`scripts/sabotage/albums.json`, each): red. |
 | `an_album_renamed_keeps_its_photos_and_its_old_name_is_free` | Renamed, an album keeps its photos; its old name makes another album, and a name taken is refused whatever its capitals. Sabotaged: red. |
 
-## `alike` — the photos that look alike (`phone/`) (5)
+## `alike` — the photos that look alike (`phone/`) (6)
 
 | Test | What it proves |
 | --- | --- |
 | **`red_team_only_what_is_like_the_photo_kept_is_offered_with_it`** | A photo is offered with the largest of its group only when it is like that one: a second shot of the same two minutes, or the same picture saved again; not the like of its like, nor the same place months later. Sabotaged (`scripts/sabotage/alike.json`): red. |
 | **`red_team_black_pictures_and_those_nobody_could_draw_are_like_nothing`** | A black picture, one the phone could not draw and a film are in no group. Sabotaged (`scripts/sabotage/alike.json`): red. |
+| **`red_team_pictures_of_a_screen_or_a_browser_are_never_said_to_be_alike`** | Two screenshots, or two downloads, that differ by a few bits of their look (two tickets, two pages of a bank) are in no group. Sabotaged: red. |
 | `a_group_the_person_keeps_comes_back_only_with_one_more_photo` | A group kept whole is not shown again, until a photo joins it. Sabotaged (`scripts/sabotage/alike.json`): red. |
 | **`red_team_the_looks_are_sealed_and_go_with_their_photos`** | Neither a look nor its photo's name is on the disk in clear, and the look of a photo deleted goes with it. Sabotaged (`scripts/sabotage/alike.json`): red. |
 | `a_photo_is_looked_at_once_and_only_where_it_can_be_drawn` | The application is asked once for each photo, never for one with no picture here, and what it sends is checked. Sabotaged (`scripts/sabotage/alike.json`): red. |
 
-## `offload` — photos leave the phone once two other machines prove them (`phone/`) (5)
+## `offload` — photos leave the phone once two other machines prove them (`phone/`) (6)
 
 | Test | What it proves |
 | --- | --- |
 | **`red_team_a_photo_leaves_the_phone_only_when_two_machines_prove_all_of_it_now`** | One machine, or a second that lost one chunk of the photo since it said it held it, is not enough: the photo stays. Sabotaged (`scripts/sabotage/offload.json`): red. |
 | **`red_team_one_machine_at_two_addresses_proves_a_photo_once`** | A machine reached twice counts as one. Sabotaged (`scripts/sabotage/offload.json`): red. |
+| **`red_team_a_photo_edited_since_a_run_that_was_cut_stays_on_the_phone`** | A photo read by a run that was cut, then edited, is proved by nobody at the next run, and no machine is said to have been silent. Sabotaged (`scripts/sabotage/offload.json`: both readings kept; nobody asked said as nobody answering): red. |
 | **`red_team_an_original_edited_or_deleted_from_the_account_stays_on_the_phone`** | An original that is not the account's file as it is now, that the account has in its trash or never had is not proved, whatever its bytes. Sabotaged (`scripts/sabotage/offload.json`): red. |
 | **`red_team_a_photo_freed_is_neither_on_this_phone_nor_among_what_left_it`** | A photo freed is not listed as lost from the phone nor as still there, and its small picture outlives the others. Sabotaged (`scripts/sabotage/offload.json`): red. |
 | `the_photos_offered_are_old_enough_and_already_let_go_of_by_the_store` | What is offered is old enough, no messaging application's, and already held elsewhere; the others are counted as waiting. Sabotaged (`scripts/sabotage/offload.json`): red. |
@@ -2986,7 +2988,7 @@ swapping the same two files back and forth.
 | `smallest_first_keeps_the_most_files_and_oldest_first_keeps_the_archive` | Same account, same budget, three orders, three different answers — which is the point. A device that ignored the setting would give the same answer to all three. |
 | `an_empty_choice_asks_for_nothing` | No work invented from an empty listing. |
 
-# `itsanas-node` — a node on disk (320)
+# `itsanas-node` — a node on disk (321)
 
 `src/`. Keystore, configuration, and the one sync round that honours what a
 device was told to keep. It lived inside the command-line binary until the
@@ -3352,13 +3354,14 @@ contradicted; and what goes beyond what proof earns comes out of one share,
 | **`red_team_room_that_ended_or_whose_machine_went_silent_earns_nothing`** | Room counts for half (two copies elsewhere), stops at its end, after thirty days without hearing the machine, and when the account takes no more from that giver. Sabotaged (`rooms.json`, each): red. |
 | **`red_team_a_machine_that_offers_little_does_not_promise_much`** | A machine that offers no space says it gives none, and one that offers a gigabyte says a gigabyte, whatever its account typed. Sabotaged (the figure typed): red. |
 
-## `meter` — what room at a price would cost, in test credits (`rooms/`) (5)
+## `meter` — what room at a price would cost, in test credits (`rooms/`) (6)
 
 | Test | What it proves |
 |---|---|
 | **`red_team_a_machine_that_was_off_is_not_paid_for_the_gap`** | A host's count grows hour by hour, counts two hours at most of a gap, and starts from nothing at each period of thirty days. Sabotaged (the gap counted whole): red. |
 | **`red_team_a_host_is_owed_no_more_than_it_proves_and_answers_for`** | The account owes on its own count: what its ledger proves the machine held at both ends of each hour, for the part of the time it answered, and never more than the host asks for. Sabotaged (the host believed; the hours ignored; what just came counted as there all along): red. |
 | **`red_team_a_price_raised_later_is_not_paid_for_the_hours_before`** | Each hour counts at the price of that hour. Sabotaged (the whole month at the last price): red. |
+| **`red_team_a_host_that_forgets_its_count_leaves_the_month_as_it_was`** | A host that takes its room back or loses its count, and then says 0 for the month, does not turn into a free month what it kept until then. Sabotaged (`scripts/sabotage/rooms.json`: the last figure alone): red. |
 | `a_month_that_ended_stays_as_a_statement_for_a_year` | The counts of the last twelve periods are kept, older ones go, and a file of another release reads as nothing. |
 | `the_ledger_is_asked_and_the_count_written_once_an_hour` | Rounds within an hour neither read the ledger nor write the file. |
 

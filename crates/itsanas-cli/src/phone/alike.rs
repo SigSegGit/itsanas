@@ -121,6 +121,18 @@ fn group_name(keys: impl Iterator<Item = String>) -> String {
     hasher.finalize().to_hex()[..24].to_owned()
 }
 
+/// Whether a picture is a photo to compare. Two tickets or two pages of a bank
+/// saved from a screen or a browser differ by their small print alone, which
+/// no look sees.
+fn compared(shot: &Shot<'_>) -> bool {
+    use itsanas_store::origins::{Origin, origin};
+    shot.kind == Kind::Photo
+        && !matches!(
+            origin(&shot.file.path),
+            Some(Origin::Screenshot | Origin::Download)
+        )
+}
+
 /// The account's photos that look alike: `groups`, each a list of the rows of
 /// [`super::photos`], the one to keep first; and `unseen`, the rows of those
 /// whose small picture the application has yet to look at.
@@ -135,7 +147,7 @@ pub fn alike(node: &Node, utc_offset: i64) -> Answer {
     let originals = Originals::of(&node.home);
     let mut seen = Vec::new();
     let mut unseen = Vec::new();
-    for shot in shots.iter().filter(|shot| shot.kind == Kind::Photo) {
+    for shot in shots.iter().filter(|shot| compared(shot)) {
         let key = thumbs::key(node, &shot.file.content_hash);
         match looks.looks.get(&key) {
             Some(look) => {
@@ -249,9 +261,12 @@ mod tests {
 
         /// A photo of `size` bytes with that look; its key.
         fn photo(&self, name: &str, size: usize, look: u128) -> String {
+            self.picture(&format!("Phone/Camera/{name}"), size, look)
+        }
+
+        fn picture(&self, path: &str, size: usize, look: u128) -> String {
             let content = noise(size);
-            let path = format!("Phone/Camera/{name}");
-            self.node.store.write_file(&path, &content).expect("write");
+            self.node.store.write_file(path, &content).expect("write");
             let key = thumbs::key(&self.node, blake3::hash(&content).as_bytes());
             let looked = json!({ key.clone(): format!("{look:032x}") });
             alike_looked(&self.node, &looked.to_string()).expect("looked");
@@ -310,6 +325,19 @@ mod tests {
         alike_looked(&account.node, &none).expect("looked");
         account.photo("IMG_20260101_120004.jpg", 500, SCENE);
         assert_eq!(account.names(), Vec::<Vec<String>>::new());
+    }
+
+    /// Two boarding passes are one picture but for the name on them.
+    /// Sabotage: compare them as photos.
+    #[test]
+    fn red_team_pictures_of_a_screen_or_a_browser_are_never_said_to_be_alike() {
+        let account = Account::new();
+        for folder in ["Phone/Pictures/Screenshots", "Phone/Download"] {
+            account.picture(&format!("{folder}/one.png"), 900, SCENE);
+            account.picture(&format!("{folder}/two.png"), 800, turned(4));
+        }
+        assert_eq!(account.names(), Vec::<Vec<String>>::new());
+        assert_eq!(account.alike()["unseen"], json!([]));
     }
 
     /// Sabotage: do not read the groups kept; or name one by its first photo.

@@ -101,7 +101,11 @@ pub fn offload_read(node: &Node, path: &str, original: impl Read) -> Answer {
     let read = read(node, path, original)?;
     let mut held = READ.lock().unwrap_or_else(PoisonError::into_inner);
     match held.as_mut().filter(|(home, _)| *home == node.home) {
-        Some((_, originals)) => originals.push(read),
+        Some((_, originals)) => {
+            // What a run that was cut had read of it may no longer be so.
+            originals.retain(|original| original.path != read.path);
+            originals.push(read);
+        }
         None => *held = Some((node.home.clone(), vec![read])),
     }
     Ok("{}".to_owned())
@@ -127,7 +131,8 @@ fn read(node: &Node, path: &str, original: impl Read) -> Result<Original, Failur
 }
 
 /// Which of the originals read since the last call may leave the phone now:
-/// `{"proved": [paths], "machines": n}`, `n` the machines that answered.
+/// `{"proved": [paths], "machines": n}`, `n` the machines that answered, or
+/// null when none of them is the account's file and no machine was asked.
 ///
 /// # Errors
 ///
@@ -155,7 +160,7 @@ fn prove(
     node: &Node,
     mut originals: Vec<Original>,
     targets: impl Iterator<Item = (String, Option<DeviceId>)>,
-) -> Result<(Vec<String>, usize), Failure> {
+) -> Result<(Vec<String>, Option<usize>), Failure> {
     let live: BTreeSet<String> = shown(node)?.0.into_iter().map(|file| file.path).collect();
     let paths = originals.iter().map(|original| original.path.clone());
     let entries = itsanas_store::entries_for(&node.store, &node.vault, &paths.collect())?;
@@ -169,6 +174,9 @@ fn prove(
                         .eq(original.tests[0].iter().map(PossessionTest::chunk))
             })
     });
+    if originals.is_empty() {
+        return Ok((Vec::new(), None));
+    }
     let mut proofs = vec![0_usize; originals.len()];
     let mut met = BTreeSet::from([node.store.device_id()]);
     let mut asked = 0;
@@ -205,7 +213,7 @@ fn prove(
         .filter(|(_, proofs)| *proofs >= PROOFS)
         .map(|(original, _)| original.path)
         .collect();
-    Ok((proved, asked))
+    Ok((proved, Some(asked)))
 }
 
 /// The application just deleted these photos of the account from the phone's
@@ -298,7 +306,7 @@ mod tests {
         }
 
         /// What `originals` may leave the phone, every machine serving.
-        fn proved(&self, originals: &[(&str, &[u8])]) -> (Vec<String>, usize) {
+        fn proved(&self, originals: &[(&str, &[u8])]) -> (Vec<String>, Option<usize>) {
             let read = originals
                 .iter()
                 .map(|(path, content)| read(&self.phone, path, *content).expect("read"))
@@ -332,7 +340,7 @@ mod tests {
         account.sync(0);
         let asked: [(&str, &[u8]); 2] = [(&one, &first), (&two, &second)];
         let (proved, machines) = account.proved(&asked);
-        assert_eq!(machines, 2);
+        assert_eq!(machines, Some(2));
         assert_eq!(
             proved,
             std::slice::from_ref(&one),
@@ -371,7 +379,28 @@ mod tests {
             let twice = [(at.to_string(), None), (at.to_string(), None)];
             prove(&account.phone, read(), twice.into_iter()).expect("prove")
         });
-        assert_eq!((proved.len(), machines), (0, 1));
+        assert_eq!((proved.len(), machines), (0, Some(1)));
+    }
+
+    /// A run cut before its proof leaves what it read. Sabotage: keep both
+    /// readings of one path.
+    #[test]
+    fn red_team_a_photo_edited_since_a_run_that_was_cut_stays_on_the_phone() {
+        let account = Account::of(2);
+        let content = noise(60_000);
+        let path = account.sent("one.jpg", &content);
+        account.sync(0);
+        account.sync(1);
+        let node = &account.phone;
+        offload_read(node, &path, &content[..]).expect("read");
+        offload_read(node, &path, &noise(59_000)[..]).expect("read again");
+        let read = READ.lock().expect("read").take().expect("some").1;
+        let (proved, machines) = account.with_all(Vec::new(), |at| {
+            prove(node, read, at.into_iter().map(|at| (at, None))).expect("prove")
+        });
+        assert_eq!(proved, Vec::<String>::new());
+        // Nobody was asked, which is not nobody answering: the next go on.
+        assert_eq!(machines, None);
     }
 
     /// Sabotage: prove what was read without asking whether it is the

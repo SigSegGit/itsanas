@@ -166,7 +166,9 @@ fn add(
         due: had
             .map_or(0, |had| had.due)
             .saturating_add(u128::from(more) * u128::from(price)),
-        said,
+        // A machine that lost its count, or gives no room any more, says less
+        // than it did: what it kept until then is owed all the same.
+        said: said.max(had.and_then(|had| had.said)),
         held,
         at: now,
     };
@@ -267,6 +269,28 @@ mod tests {
         );
         let modest = owed(true_count / 4, 1000, [TERA, TERA]);
         assert!((499..=500).contains(&modest), "more than asked: {modest}");
+    }
+
+    /// The room is taken back, or the host reinstalled, in the last days.
+    /// Sabotage: believe the last figure said alone.
+    #[test]
+    fn red_team_a_host_that_forgets_its_count_leaves_the_month_as_it_was() {
+        let dir = tempfile::tempdir().unwrap();
+        let hour = |hour: u64, said| {
+            let who = (alice(), nas());
+            taken(
+                dir.path(),
+                who,
+                (2_000_000, said),
+                START + hour * STEP,
+                || (TERA, 1000),
+            );
+            at(dir.path(), START).1
+        };
+        hour(0, 0);
+        let owed = hour(10, u64::MAX);
+        assert!(owed > 0);
+        assert!(hour(11, 0) >= owed, "the month became free");
     }
 
     /// Sabotage: price the whole period at the last price said.
