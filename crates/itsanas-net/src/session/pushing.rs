@@ -2,7 +2,7 @@
 //! holds them.
 
 use itsanas_crypto::ChunkId;
-use itsanas_store::Store;
+use itsanas_store::{Store, countries::Fence};
 
 use crate::{
     error::{NetError, Result},
@@ -54,7 +54,8 @@ pub fn push_scoped(store: &Store, client: &mut PeerClient, scope: Scope) -> Resu
 /// 4. **§E**, when it refused for a full account share while chunks still
 ///    wanted it: it is told which of this account's copies it may drop.
 ///
-/// A host the account fences off ([`itsanas_store::countries`]) gets nothing.
+/// A host the account fences off ([`itsanas_store::countries`]) gets nothing,
+/// and an account that wants no two copies in one country is always placed.
 ///
 /// A peer outside the roster that is not an own device gets the log, and the
 /// chunks that have no proven copy anywhere.
@@ -87,7 +88,15 @@ pub fn push_placed(
     }
 
     let peer = client.peer_device();
-    match placement.filter(|placement| !placement.is_own(&peer)) {
+    let apart =
+        placement.is_none() && Fence::read(store.root()).rule.apart && !store.is_member(&peer)?;
+    let made = apart
+        .then(|| Placement::of_the_moment(store, itsanas_store::now_unix()))
+        .transpose()?;
+    match placement
+        .or(made.as_ref())
+        .filter(|placement| !placement.is_own(&peer))
+    {
         None => sweep_everything(store, client, &mut report)?,
         Some(placement) => crate::placed::push(store, client, &mut report, placement)?,
     }

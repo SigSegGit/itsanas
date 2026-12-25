@@ -16,11 +16,14 @@ use itsanas_coord::accounting::Split;
 use itsanas_policy::keeping::{Keeping, Order};
 
 mod copies;
+mod country;
 mod file;
 mod homes;
 mod values;
 
 pub use copies::{LOCATE, Locate, ZoneChoice};
+pub(crate) use country::note_seen_in;
+pub use country::{CountryChoice, clock_country, seen_in};
 pub(crate) use file::learned_beside;
 pub use file::{PORTABLE_MARKER, parse_order};
 pub use homes::{
@@ -249,9 +252,10 @@ pub struct Config {
     /// it is, now (`answer_locate = on`): off until chosen here, and only
     /// while `locate` is not off ([`crate::places::asks`]).
     pub answer_locate: bool,
-    /// The country this machine is in (`country = PT`), said to members who
-    /// chose the countries of their copies; only one that offers space says it.
-    pub country: Option<itsanas_placement::Country>,
+    /// The country this machine is in (`country = auto`, `off` or `PT`), said
+    /// to members who chose the countries of their copies; only one that
+    /// offers space says it.
+    pub country: CountryChoice,
     /// Where the other coordinators are kept once learned
     /// ([`crate::coordinator`]): beside the file this was read from, and no
     /// line of it.
@@ -294,7 +298,7 @@ impl Default for Config {
             zone: ZoneChoice::Auto,
             locate: Locate::Off,
             answer_locate: false,
-            country: None,
+            country: CountryChoice::Auto,
             coordinators: None,
             reserve: true,
         }

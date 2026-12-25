@@ -3,7 +3,6 @@
 //! by what hosts signed there.
 
 use std::cell::Cell;
-use std::collections::BTreeSet;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::{Scope, ScopedJoinHandle};
@@ -13,11 +12,12 @@ use itsanas_coord::directory::Founding;
 use itsanas_coord::protocol::Request;
 use itsanas_coord::server::CoordServer;
 use itsanas_crypto::{DeviceKeys, SecretBytes};
-use itsanas_ledger::{Seat, Seats, Terms, Trust, book::EURO};
+use itsanas_ledger::{Seat, Seats, Terms, Trust};
+use itsanas_node::config::CountryChoice;
 use itsanas_node::contact::Due;
 use itsanas_node::{coordinator, node::Node};
 use itsanas_placement::country::parse_list;
-use itsanas_store::countries::Fence;
+use itsanas_store::countries::{Fence, Rule};
 
 const PASSPHRASE: &str = "a passphrase for a test and nowhere else";
 
@@ -86,12 +86,7 @@ fn with_two<T>(enrol: impl FnOnce(&Seated) -> T, body: impl FnOnce(&T, &dyn Fn()
     let founding = Founding {
         seats: Seats::new(seats.iter().map(Seated::seat).collect(), Trust::OneOperator)
             .expect("seats"),
-        terms: Terms {
-            cashier: me,
-            commission_per_mille: 100,
-            least_payout: 25 * EURO,
-            rehearsal: true,
-        },
+        terms: Terms::rehearsed(me),
         at_unix: itsanas_store::now_unix(),
         salt: [7; 16],
     };
@@ -169,10 +164,11 @@ fn red_team_copies_are_held_to_the_countries_that_hosts_signed_for() {
         let hosts = hosts.map(|(name, country)| {
             let mut node = machine(&dir.path().join(name), name, seat);
             node.config.pledge_bytes = 4_000_000_000;
-            node.config.country = country.map(|code| code.parse().expect("a country"));
+            node.config.country =
+                CountryChoice::parse(country.unwrap_or("off")).expect("a country");
             let mut client = coordinator::dial(&node).expect("dial");
             let now = itsanas_store::now_unix();
-            coordinator::say_country(&mut client, &node.config, &node.device, now).expect("said");
+            coordinator::say_country(&mut client, &node, now).expect("said");
             node
         });
         (hosts, machine(&dir.path().join("me"), "alice", seat))
@@ -190,11 +186,14 @@ fn red_team_copies_are_held_to_the_countries_that_hosts_signed_for() {
                 .each_ref()
                 .map(|host| fence.admits(&host.device.device_id()))
         };
-        let only = |list: &str| -> Option<BTreeSet<_>> { Some(parse_list(list).expect("a list")) };
+        let only = |list: &str| Rule {
+            allowed: Some(parse_list(list).expect("a list")),
+            ..Rule::default()
+        };
 
         coordinator::hold_to_countries(me, only("PT"), now).expect("held");
         assert_eq!(let_in(), [true, false, false]);
-        coordinator::hold_to_countries(me, None, now).expect("anywhere");
+        coordinator::hold_to_countries(me, Rule::default(), now).expect("anywhere");
         assert_eq!(let_in(), [true; 3]);
 
         stop_the_first();

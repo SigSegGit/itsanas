@@ -4,6 +4,7 @@ pub mod claim;
 pub mod directory;
 pub mod error;
 pub mod invitation;
+pub mod lands;
 pub mod mail;
 pub mod many;
 pub mod place;

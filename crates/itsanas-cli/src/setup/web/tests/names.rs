@@ -303,3 +303,22 @@ fn the_space_question_is_answered_by_the_one_rule_every_platform_shares() {
         "the first suggestion is not the rule's: {state}"
     );
 }
+
+/// The files of the script are one function: of two functions of one name the
+/// browser keeps the last, in silence, and what called the other draws nothing.
+/// Sabotage: name one of `countries.js` as one of `places.js` is.
+#[test]
+fn no_two_functions_of_the_script_have_one_name() {
+    let mut names = std::collections::BTreeSet::new();
+    for line in super::APP_JS.lines() {
+        let line = line.strip_prefix("  ").unwrap_or(line);
+        let line = line.strip_prefix("async ").unwrap_or(line);
+        if let Some((name, _)) = line
+            .strip_prefix("function ")
+            .and_then(|rest| rest.split_once('('))
+        {
+            assert!(names.insert(name), "{name} is there twice");
+        }
+    }
+    assert!(names.len() > 200, "only {} read", names.len());
+}

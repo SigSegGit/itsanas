@@ -7,7 +7,7 @@ use redb::{ReadableTable, ReadableTableMetadata, TableDefinition, WriteTransacti
 use serde::{Deserialize, Serialize};
 
 use super::chain::{BOOK, Chain, FACTS, NO_CHAIN, restart};
-use super::places::PLACES;
+use super::places::{PLACES, SEEN_IN};
 use super::{
     ACCOUNTS, AVAILABILITY, BY_ID, CLAIMS, CLAIMS_BY_OWNER, DECOY_KEY, DELETED, DELETED_DEVICES,
     DEPARTURES, Directory, ESCROW, INVITATIONS, INVITED, PRESENCE, RETIRED, SECRETS, SUSPENDED,
@@ -159,6 +159,7 @@ fn forget_the_gone(txn: &WriteTransaction) -> Result<()> {
         DEPARTURES,
         measure::DECLARED,
         measure::PROBED,
+        SEEN_IN,
     ];
     for table in machines {
         for key in keys(table)? {

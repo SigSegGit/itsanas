@@ -8,10 +8,8 @@
 //! in place ([`Ask::on`]).
 
 use itsanas_node::config::{Config, Locate};
-use itsanas_placement::country::parse_list;
 use itsanas_placement::{CopiesWhere, HostTier};
 use itsanas_store::copies::{self, Copies};
-use itsanas_store::countries;
 use serde_json::{Value, json};
 
 use super::Ask;
@@ -257,6 +255,9 @@ impl Ask {
             bytes,
             amount: word("amount"),
             time: number("time")?,
+            hours: number("hours")?,
+            renews: matches!(word("renews"), "true" | "on" | "yes"),
+            currency: word("currency"),
         };
         Ok(crate::market::change(node, &wish, now)?.to_string())
     }
@@ -336,24 +337,7 @@ impl Ask {
         if let Some(word) = self.field("declared") {
             config.declared_availability = HostTier::parse_declared(word).ok_or_else(wrong)?;
         }
-        if let Some(typed) = self.field("country").map(str::trim) {
-            config.country = match typed {
-                "" => None,
-                typed => Some(typed.parse().map_err(usage)?),
-            };
-        }
-        if let Some(typed) = self.field("countries") {
-            let list = parse_list(typed).map_err(usage)?;
-            let before = countries::account(&node.store, &node.vault)?.unwrap_or_default();
-            if list != before {
-                countries::set(&node.store, &node.vault, &list)?;
-                let now = itsanas_discover::now_unix();
-                let allowed = (!list.is_empty()).then_some(list);
-                // The choice holds from here even if nobody answers: a host
-                // whose country is not known is left out until it is.
-                let _ = itsanas_node::coordinator::hold_to_countries(node, allowed, now);
-            }
-        }
+        crate::countries::save(node, config, |key| self.field(key))?;
         if next != now {
             copies::set(&node.store, &node.vault, next)?;
         }
@@ -566,8 +550,6 @@ fn copies_json(node: &Node, config: &Config) -> String {
     let declared = config
         .declared_availability
         .map_or("off", |level| HostTier::AtLeast(level).name());
-    let chosen = countries::account(&node.store, &node.vault).unwrap_or_default();
-    let fence = countries::Fence::read(node.store.root());
     let choices: Vec<&str> = itsanas_placement::TIERS
         .iter()
         .map(|(_, word)| *word)
@@ -576,10 +558,7 @@ fn copies_json(node: &Node, config: &Config) -> String {
         "hosts": hosts.name(),
         "where": place.name(),
         "declared": declared,
-        "country": config.country.map(|country| country.to_string()).unwrap_or_default(),
-        "countries": countries::written(&chosen.unwrap_or_default(), ", "),
-        "hostsKnown": fence.said.len(),
-        "hostsAllowed": fence.said.keys().filter(|host| fence.admits(host)).count(),
+        "places": crate::countries::to_json(node, config),
         "choices": choices,
         "reached": levels_reached(node).unwrap_or_default(),
     })

@@ -42,47 +42,47 @@
       "dead": "                    && !self.said(vote.round, vote.stage, *by)\n                    && *signature == *signature"
     },
     "book: the greater count is paid": {
-      "file": "crates/itsanas-ledger/src/book.rs",
-      "live": "(Some(host), Some(buyer)) => host.min(buyer),",
-      "dead": "(Some(host), Some(buyer)) => host.max(buyer),"
+      "file": "crates/itsanas-ledger/src/book/leases.rs",
+      "live": "Some(host.min(buyer))",
+      "dead": "Some(host.max(buyer))"
     },
     "book: any device is the cashier": {
       "file": "crates/itsanas-ledger/src/book.rs",
-      "live": "if device != self.terms.cashier {",
-      "dead": "if device == DeviceId::from_bytes([0; 32]) {"
+      "live": "By::Cashier(device) if device != self.terms.cashier => {",
+      "dead": "By::Cashier(device) if device.as_bytes() == &[0; 32] => {"
     },
     "book: one payment in, twice": {
-      "file": "crates/itsanas-ledger/src/book.rs",
-      "live": "            .is_some()\n        {\n            return no(\"that payment is already in the accounts\");",
-      "dead": "            .is_some_and(|row| row.len() > 9)\n        {\n            return no(\"that payment is already in the accounts\");"
+      "file": "crates/itsanas-ledger/src/book/till.rs",
+      "live": "if known.is_some() {",
+      "dead": "if known.is_some_and(|row| row.len() > 9) {"
     },
     "book: room taken without the money": {
-      "file": "crates/itsanas-ledger/src/book.rs",
-      "live": "let Some(free) = wallet.free.checked_sub(held) else {",
-      "dead": "let Some(free) = Some(wallet.free.saturating_sub(held)) else {"
+      "file": "crates/itsanas-ledger/src/book/leases.rs",
+      "live": "let Some(free) = buyer.free.checked_sub(held) else {",
+      "dead": "let Some(free) = Some(buyer.free.saturating_sub(held)) else {"
     },
     "book: a period counted before its end": {
-      "file": "crates/itsanas-ledger/src/book.rs",
-      "live": "if now < ends {\n            return no(\"that period is not over\");",
-      "dead": "if ends == 0 {\n            return no(\"that period is not over\");"
+      "file": "crates/itsanas-ledger/src/book/leases.rs",
+      "live": "if now < lease.span(period).0 {",
+      "dead": "if lease.span(period).0 == 0 {"
     },
     "book: a period counted above the room": {
-      "file": "crates/itsanas-ledger/src/book.rs",
+      "file": "crates/itsanas-ledger/src/book/leases.rs",
       "live": "if used > most {",
-      "dead": "if used == u64::MAX {"
+      "dead": "if used > most && most == 0 {"
     },
     "book: a lease ended closes at once, owing": {
-      "file": "crates/itsanas-ledger/src/book.rs",
-      "live": "if !lease.periods().all(settled) {",
-      "dead": "if !lease.periods().all(settled) && lease.until_unix > lease.from_unix + PERIOD {"
+      "file": "crates/itsanas-ledger/src/book/leases.rs",
+      "live": "if now < lease.until_unix || !lease.periods().all(settled) {",
+      "dead": "let _ = settled;\n        if now < lease.until_unix {"
     },
     "book: a payment out done twice": {
-      "file": "crates/itsanas-ledger/src/book.rs",
+      "file": "crates/itsanas-ledger/src/book/till.rs",
       "live": ".filter(|cash| cash.done.is_none()) else {",
       "dead": ".filter(|cash| cash.amount > 0) else {"
     },
     "book: a cent lost at each settlement": {
-      "file": "crates/itsanas-ledger/src/book.rs",
+      "file": "crates/itsanas-ledger/src/book/leases.rs",
       "live": "        lease.held -= paid;",
       "dead": "        lease.held -= paid.saturating_sub(1);"
     },
@@ -112,14 +112,69 @@
       "dead": "if self.begun.1 == u16::MAX {"
     },
     "book: offers listed by name": {
-      "file": "crates/itsanas-ledger/src/book.rs",
+      "file": "crates/itsanas-ledger/src/book/offers.rs",
       "live": "price.to_be_bytes().as_slice()",
       "dead": "price.min(1).to_be_bytes().as_slice()"
     },
     "book: an offer with no room is listed": {
-      "file": "crates/itsanas-ledger/src/book.rs",
+      "file": "crates/itsanas-ledger/src/book/offers.rs",
       "live": "if offered.open && offered.left >= LEAST_BYTES {",
       "dead": "if offered.open {"
+    },
+    "till: the money of a payment out stays in the reserve": {
+      "file": "crates/itsanas-ledger/src/book/till.rs",
+      "live": "        money.reserve = reserve;\n",
+      "dead": ""
+    },
+    "till: a rate the money does not cover": {
+      "file": "crates/itsanas-ledger/src/book/till.rs",
+      "live": "if !self.totals()?.covers(&posted.rates) {",
+      "dead": "if !self.totals()?.covers(&posted.rates) && currency.code().is_empty() {"
+    },
+    "till: a rate moves at will": {
+      "file": "crates/itsanas-ledger/src/book/till.rs",
+      "live": "if !was.is_near(rate) {",
+      "dead": "if !was.is_near(rate) && now == 0 {"
+    },
+    "till: tokens given out of nothing": {
+      "file": "crates/itsanas-ledger/src/book/till.rs",
+      "live": "let Some(pot) = totals.pot.checked_sub(amount).filter(|_| amount > 0) else {",
+      "dead": "let Some(pot) = Some(totals.pot.saturating_sub(amount)) else {"
+    },
+    "house: anybody offers at the tariff": {
+      "file": "crates/itsanas-ledger/src/book/offers.rs",
+      "live": "Price::House if self.tariff()?.is_none_or(|tariff| tariff.host != host) => {",
+      "dead": "Price::House if self.tariff()?.is_none_or(|tariff| tariff.host != host && now == 0) => {"
+    },
+    "house: more is paid than was agreed to": {
+      "file": "crates/itsanas-ledger/src/book/offers.rs",
+      "live": "if rent.ahead(*bytes, *periods) > *most {",
+      "dead": "if rent.ahead(*bytes, *periods) > *most && now == 0 {"
+    },
+    "house: a year left early keeps its discount": {
+      "file": "crates/itsanas-ledger/src/book/leases.rs",
+      "live": "            lease.owes = over(off, now.saturating_sub(began));\n",
+      "dead": "            lease.owes = over(off, now.saturating_sub(began)).min(0);\n"
+    },
+    "bids: a dearer one wins": {
+      "file": "crates/itsanas-ledger/src/book/offers.rs",
+      "live": "if want.under().is_none_or(|under| best.price > under) {",
+      "dead": "if want.under().is_none_or(|under| best.price > under && now == 0) {"
+    },
+    "bids: closed while others may bid": {
+      "file": "crates/itsanas-ledger/src/book/offers.rs",
+      "live": "if now < want.closes_unix {",
+      "dead": "if now < want.closes_unix && now == 0 {"
+    },
+    "bids: one in the last second": {
+      "file": "crates/itsanas-ledger/src/book/offers.rs",
+      "live": "            .max(now.saturating_add(ANSWER))\n",
+      "dead": ""
+    },
+    "renewal: one side alone decides": {
+      "file": "crates/itsanas-ledger/src/book/leases.rs",
+      "live": "            && !self.declined\n",
+      "dead": ""
     }
   }
 }

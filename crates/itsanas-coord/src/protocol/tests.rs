@@ -215,12 +215,106 @@ fn probes_numbered() -> Numbered {
     )
 }
 
+/// One of each thing a member is shown of the ledger.
+fn a_ledger(
+    owner: &itsanas_crypto::UserKeys,
+    device: itsanas_crypto::DeviceId,
+) -> (crate::protocol::LedgerView, itsanas_ledger::book::Offered) {
+    use itsanas_ledger::book::{
+        Band, Best, Lease, Move, Moved, Offered, Price, Rate, Rates, Rent, Said, Tariff, Totals,
+        Wallet, Wanted,
+    };
+
+    let user = owner.user_id();
+    let offer = Offered {
+        host: user,
+        device,
+        bytes: 10,
+        left: 5,
+        price: Price::ByUse(3),
+        until_unix: 7,
+        open: true,
+    };
+    let par = Rate { sell: 2, buy: 1 };
+    let rates = Rates { eur: par, usd: par };
+    let lease = Lease {
+        offer: Some([8; 32]),
+        host: user,
+        device,
+        buyer: user,
+        bytes: 5,
+        rent: Rent::Flat { price: 4, off: 1 },
+        from_unix: 1,
+        until_unix: 2,
+        held: 3,
+        caution: 4,
+        paid: 5,
+        first: 6,
+        said: vec![Said {
+            period: 7,
+            host: Some(8),
+            buyer: None,
+            paid: Some(9),
+        }],
+        ahead: 12,
+        renews: true,
+        declined: false,
+        ended_by: Some(user),
+        owes: 10,
+        closed: false,
+    };
+    let want = Wanted {
+        buyer: user,
+        bytes: 1,
+        periods: 2,
+        ceiling: 3,
+        countries: ["PT".parse().unwrap()].into(),
+        renews: true,
+        closes_unix: 4,
+        latest_unix: 5,
+        held: 6,
+        best: Some(Best {
+            host: user,
+            device,
+            price: 7,
+        }),
+    };
+    let view = crate::protocol::LedgerView {
+        chain: [9; 32],
+        terms: itsanas_ledger::Terms {
+            cashier: device,
+            commission_per_mille: 100,
+            caution_per_mille: 100,
+            rates,
+            least_payout: 1,
+            rehearsal: true,
+        },
+        rates,
+        tariff: Some(Tariff {
+            host: user,
+            bands: vec![Band { from: 0, price: 1 }],
+            year_off_per_mille: 2,
+        }),
+        totals: Totals::default(),
+        wallet: Wallet::default(),
+        offers: vec![([8; 32], offer.clone())],
+        leases: vec![([7; 32], lease)],
+        wants: vec![([6; 32], want)],
+        moves: vec![Move {
+            at_unix: 1,
+            what: Moved::Rent,
+            amount: 2,
+        }],
+    };
+    (view, offer)
+}
+
 fn many_numbered() -> Numbered {
     use crate::many::Say;
     use crate::place::Place;
-    use crate::protocol::{LedgerView, OfferRow};
+    use crate::protocol::{OfferRow, PlaceRow};
     use itsanas_crypto::{DeviceKeys, MasterSecret, SecretBytes, UserKeys};
-    use itsanas_ledger::{Entry, Seat, SignedEntry, Terms};
+    use itsanas_ledger::{Entry, Seat, SignedEntry};
 
     let keys = DeviceKeys::from_seed(&SecretBytes::new([2; 32]));
     let owner = UserKeys::derive(&MasterSecret::from_bytes([1; 32]));
@@ -231,36 +325,21 @@ fn many_numbered() -> Numbered {
         at_unix: 5,
     }
     .sign(&keys);
+    let row = PlaceRow {
+        device,
+        said: Some(place),
+        seen: Some("FR".parse().unwrap()),
+    };
     let entry = SignedEntry::member(
         &[9; 32],
         &owner,
         Entry::Cash {
             amount: 1,
+            currency: itsanas_ledger::book::Currency::Eur,
             nonce: 2,
         },
     );
-    let offer = itsanas_ledger::book::Offered {
-        host: owner.user_id(),
-        device,
-        bytes: 10,
-        left: 5,
-        price: 3,
-        until_unix: 7,
-        country: None,
-        open: true,
-    };
-    let view = LedgerView {
-        chain: [9; 32],
-        terms: Terms {
-            cashier: device,
-            commission_per_mille: 100,
-            least_payout: 1,
-            rehearsal: true,
-        },
-        wallet: itsanas_ledger::book::Wallet::default(),
-        offers: vec![([8; 32], offer.clone())],
-        leases: Vec::new(),
-    };
+    let (view, offer) = a_ledger(&owner, device);
     (
         vec![
             (27, Request::Seat(Box::new(Say::sample()))),
@@ -276,7 +355,13 @@ fn many_numbered() -> Numbered {
             (32, Request::Book(Box::new(entry))),
             (33, Request::Ledger),
             (34, Request::Offers),
-            (35, Request::PayIn { amount: 1 }),
+            (
+                35,
+                Request::PayIn {
+                    currency: itsanas_ledger::book::Currency::Usd,
+                    cents: 1,
+                },
+            ),
         ],
         vec![
             (17, Response::Seat(Box::new(Say::sample()))),
@@ -294,16 +379,19 @@ fn many_numbered() -> Numbered {
                     address: "a:1".to_owned(),
                 }]),
             ),
-            (20, Response::Places(vec![place])),
-            (21, Response::Ledger(Some(Box::new(view)))),
+            (20, Response::Places(vec![row])),
             (
                 22,
-                Response::Offers(vec![OfferRow {
-                    id: [8; 32],
-                    offer,
-                    place: Some(place),
-                }]),
+                Response::Offers {
+                    offers: vec![OfferRow {
+                        id: [8; 32],
+                        offer,
+                        place: row,
+                    }],
+                    wants: view.wants.clone(),
+                },
             ),
+            (21, Response::Ledger(Some(Box::new(view)))),
             (23, Response::PayIn(Some("a".to_owned()))),
         ],
     )
@@ -423,7 +511,7 @@ const WIRE_BY_VERSION: &[(u16, u64)] = &[
     (1, 3_629_543_649_988_875_695),
     (2, 16_060_752_457_061_024_134),
     (3, 14_136_529_597_289_200_563),
-    (4, 5_760_351_805_169_035_002),
+    (4, 819_189_553_997_757_671),
 ];
 
 #[test]
@@ -571,7 +659,7 @@ fn red_team_coordinator_messages_keep_their_wire_numbers() {
             | Response::Seats(_)
             | Response::Places(_)
             | Response::Ledger(_)
-            | Response::Offers(_)
+            | Response::Offers { .. }
             | Response::PayIn(_) => {}
         }
         assert_eq!(

@@ -53,8 +53,8 @@
     },
     "take: a machine outside the countries": {
       "file": "crates/itsanas-cli/src/market.rs",
-      "live": "        && !country.is_some_and(|country| allowed.contains(&country))\n    {\n        return Err",
-      "dead": "        && country.is_some_and(|country| allowed.is_empty() && allowed.contains(&country))\n    {\n        return Err"
+      "live": "if !rule.admits(country_of(row), row.place.seen) {",
+      "dead": "if !rule.admits(country_of(row), row.place.seen) && wish.id.is_empty() {"
     },
     "phone: its round is not held to the countries": {
       "file": "crates/itsanas-cli/src/phone/round.rs",

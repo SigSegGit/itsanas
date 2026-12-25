@@ -42,6 +42,8 @@ pub enum What {
     /// The coordinators that vote, from the next block on.
     Seats(Vec<Seat>),
     InviteOnly(bool),
+    /// Which of the coordinators that vote takes the payments.
+    Cashier(DeviceId),
 }
 
 /// A decision, numbered: the same one cannot be filed twice, nor an old one

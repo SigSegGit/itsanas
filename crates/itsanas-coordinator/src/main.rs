@@ -44,6 +44,7 @@ use itsanas_crypto::{DeviceKeys, SecretBytes, SymmetricKey};
 
 mod chain;
 mod mailjet;
+mod till;
 
 /// Filename of the coordinator's own device key, beside its directory.
 const DEVICE_KEY: &str = "device.key";
@@ -118,6 +119,13 @@ struct Cli {
         default_value_t = itsanas_coord::server::NAME_QUESTIONS
     )]
     name_questions: u32,
+
+    /// Files that say which country each address is in, as the registries
+    /// publish them (`delegated-ripencc-extended-latest` and the like). The
+    /// country a machine says it is in is then compared with that of its
+    /// address. Without one, nothing is said of where an address is.
+    #[arg(long, value_name = "FILE", num_args = 1..)]
+    address_countries: Vec<PathBuf>,
 
     /// Forget the account registered under this username, then exit.
     ///
@@ -244,11 +252,31 @@ fn print_mail(mailjet: Option<&mailjet::Mailjet>) {
     }
 }
 
+/// Where addresses are, by those files. One that holds no range is a mistake
+/// in the command, not an empty table.
+fn lands(files: &[PathBuf]) -> Result<itsanas_coord::lands::Lands, String> {
+    let mut lands = itsanas_coord::lands::Lands::default();
+    for file in files {
+        let before = lands.len();
+        let text = fs::read_to_string(file)
+            .map_err(|error| format!("could not read {}: {error}", file.display()))?;
+        lands.add(&text);
+        if lands.len() == before {
+            return Err(format!("{} says where no address is", file.display()));
+        }
+    }
+    if !lands.is_empty() {
+        println!("  countries of {} ranges of addresses", lands.len());
+    }
+    Ok(lands)
+}
+
 /// The server this run listens with, and the address it got.
 fn listen(cli: &Cli) -> Result<(CoordServer, std::net::SocketAddr), String> {
     let server = CoordServer::bind(&cli.listen)
         .map_err(|error| format!("could not listen on {}: {error}", cli.listen))?
-        .with_name_questions(cli.name_questions);
+        .with_name_questions(cli.name_questions)
+        .with_lands(lands(&cli.address_countries)?);
     let bound = server
         .local_addr()
         .map_err(|error| format!("bound to nothing: {error}"))?;

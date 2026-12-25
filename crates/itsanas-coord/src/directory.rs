@@ -23,6 +23,7 @@
 //! | `book` | the accounts of rented room | for good; closed leases, the last `KEPT_CLOSED` of each |
 //! | `feed`, `feed_order`, `feed_meta` | which rows changed when, for the other coordinators | replaced by the row's next change |
 //! | `places` | the country a machine signed that it is in | said anew, the device withdrawn, or the account goes |
+//! | `seen_in` | the country an address was seen in, and since when | seen elsewhere, the device withdrawn, or the account goes |
 //! | `probe_days` | per day, how many of this coordinator's probes of a device it answered | out of `PROBE_DAYS`, the device withdrawn, or the account goes |
 //!
 //! [`crate::service::CoordService::expire`] is what ends the ones with a date,
@@ -75,6 +76,7 @@ pub use email::{CODE_LIFETIME_SECS, CODE_TRIES, CodeCheck};
 pub use feed::{Cursor, Page};
 pub use measure::{Measure, PROBE_DAYS};
 pub(crate) use pass::Pass;
+pub use places::SETTLED_AFTER;
 
 /// Signature domain for claiming a username.
 pub const REGISTRATION_DOMAIN: &str = "itsanas v1 account registration";
@@ -449,6 +451,7 @@ impl Directory {
             let _ = txn.open_table(measure::DECLARED)?;
             let _ = txn.open_table(measure::PROBED)?;
             let _ = txn.open_table(places::PLACES)?;
+            let _ = txn.open_table(places::SEEN_IN)?;
             chain::open_tables(&txn)?;
             feed::open_tables(&txn)?;
             let mut secrets = txn.open_table(SECRETS)?;

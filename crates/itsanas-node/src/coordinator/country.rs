@@ -4,14 +4,12 @@
 use std::collections::BTreeSet;
 
 use itsanas_coord::place::Place;
-use itsanas_coord::protocol::{MANY_VERSION, MAX_MEASURED_ASKED, Request, Response};
+use itsanas_coord::protocol::{MANY_VERSION, MAX_MEASURED_ASKED, PlaceRow, Request, Response};
 use itsanas_coord::server::CoordClient;
-use itsanas_crypto::{DeviceId, DeviceKeys};
-use itsanas_placement::Country;
-use itsanas_store::countries::Fence;
+use itsanas_crypto::DeviceId;
+use itsanas_store::countries::{Fence, Rule, Whereabouts};
 
 use super::dial;
-use crate::config::Config;
 use crate::node::Node;
 use crate::{NodeError as CliError, Result};
 
@@ -19,42 +17,35 @@ use crate::{NodeError as CliError, Result};
 /// [`MAX_MEASURED_ASKED`].
 const QUESTIONS: usize = 4;
 
-fn asked(client: &mut CoordClient, devices: &[DeviceId]) -> Result<Vec<Place>> {
-    let now = itsanas_store::now_unix();
+fn asked(client: &mut CoordClient, devices: &[DeviceId]) -> Result<Vec<PlaceRow>> {
     match client.ask(&Request::Places {
         devices: devices.to_vec(),
     })? {
-        // The device's own word or nothing: the coordinator only carries it.
-        Response::Places(places) => Ok(places
-            .into_iter()
-            .filter(|signed| devices.contains(&signed.place.device))
-            .filter(|signed| signed.verify(now).is_ok())
-            .map(|signed| signed.place)
-            .collect()),
+        Response::Places(places) => Ok(places),
         Response::Refused(why) => Err(CliError::Usage(why)),
         other => Err(CliError::Usage(format!("unexpected answer: {other:?}"))),
     }
 }
 
-/// Say which country this machine is in, when that changed. Only one that
-/// offers space says it.
+/// Learn where the coordinator sees this machine, and say which country it is
+/// in when that changed. Only one that offers space says it.
 ///
 /// # Errors
 ///
 /// If the coordinator refuses: a country is held for a day and a half.
-pub fn say_country(
-    client: &mut CoordClient,
-    config: &Config,
-    keys: &DeviceKeys,
-    now: u64,
-) -> Result<()> {
+pub fn say_country(client: &mut CoordClient, node: &Node, now: u64) -> Result<()> {
     if client.version() < MANY_VERSION {
         return Ok(());
     }
-    let device = keys.device_id();
-    let country = config.country.filter(|_| config.offered_bytes() > 0);
-    let said = asked(client, &[device])?;
-    if said.first().and_then(|place| place.country) == country {
+    let device = node.device.device_id();
+    let row = asked(client, &[device])?
+        .into_iter()
+        .find(|row| row.device == device);
+    let seen = row.and_then(|row| row.seen);
+    crate::config::note_seen_in(&node.home, seen);
+    let offers = node.config.offered_bytes() > 0;
+    let country = node.config.country.said(seen).filter(|_| offers);
+    if row.and_then(|row| row.country(now)) == country {
         return Ok(());
     }
     let place = Place {
@@ -62,7 +53,7 @@ pub fn say_country(
         country,
         at_unix: now,
     };
-    match client.ask(&Request::Place(Box::new(place.sign(keys))))? {
+    match client.ask(&Request::Place(Box::new(place.sign(&node.device))))? {
         Response::Done => Ok(()),
         Response::Refused(why) => Err(CliError::Usage(why)),
         other => Err(CliError::Usage(format!("unexpected answer: {other:?}"))),
@@ -75,12 +66,12 @@ pub fn say_country(
 ///
 /// If the choice cannot be read, or as [`hold_to_countries`].
 pub fn hold_to_the_choice(node: &Node, now: u64) -> Result<()> {
-    let allowed = itsanas_store::countries::account(&node.store, &node.vault)?;
-    hold_to_countries(node, allowed, now)
+    let rule = itsanas_store::countries::account(&node.store, &node.vault)?;
+    hold_to_countries(node, rule, now)
 }
 
-/// Hold this machine to `allowed`, the account's choice, before anything is
-/// sent: which hosts it knows are in one of those countries.
+/// Hold this machine to `rule`, the account's choice, before anything is
+/// sent: which hosts it knows are where they may be.
 ///
 /// The fence is written before the coordinator is asked, so that a silent one
 /// leaves out the hosts it was to be asked about.
@@ -88,10 +79,10 @@ pub fn hold_to_the_choice(node: &Node, now: u64) -> Result<()> {
 /// # Errors
 ///
 /// If the fence cannot be written, or the coordinator does not say.
-pub fn hold_to_countries(node: &Node, allowed: Option<BTreeSet<Country>>, now: u64) -> Result<()> {
+pub fn hold_to_countries(node: &Node, rule: Rule, now: u64) -> Result<()> {
     let root = node.store.root();
     let before = Fence::read(root);
-    if before.allowed.is_none() && allowed.is_none() {
+    if before.rule.is_open() && rule.is_open() {
         return Ok(());
     }
     let own: BTreeSet<DeviceId> = node.store.members()?.into_iter().collect();
@@ -103,10 +94,10 @@ pub fn hold_to_countries(node: &Node, allowed: Option<BTreeSet<Country>>, now: u
         .filter(|device| !own.contains(device) && *device != node.store.device_id())
         .collect();
     let mut fence = Fence {
-        allowed,
-        said: before.said.clone(),
+        rule,
+        hosts: before.hosts.clone(),
     };
-    fence.said.retain(|device, _| hosts.contains(device));
+    fence.hosts.retain(|device, _| hosts.contains(device));
     let keep = |fence: &Fence| {
         fence.write(root).map_err(|source| CliError::Io {
             path: root.to_owned(),
@@ -117,7 +108,7 @@ pub fn hold_to_countries(node: &Node, allowed: Option<BTreeSet<Country>>, now: u
         keep(&fence)?;
     }
     let ask = fence.to_ask(hosts, now);
-    if fence.allowed.is_none() || ask.is_empty() {
+    if fence.rule.is_open() || ask.is_empty() {
         return Ok(());
     }
     let mut client = dial(node)?;
@@ -127,11 +118,13 @@ pub fn hold_to_countries(node: &Node, allowed: Option<BTreeSet<Country>>, now: u
     for batch in ask.chunks(MAX_MEASURED_ASKED).take(QUESTIONS) {
         let places = asked(&mut client, batch)?;
         for device in batch {
-            let country = places
-                .iter()
-                .find(|place| place.device == *device)
-                .and_then(|place| place.country);
-            fence.said.insert(*device, (country, now));
+            let row = places.iter().find(|row| row.device == *device);
+            let whereabouts = Whereabouts {
+                said: row.and_then(|row| row.country(now)),
+                seen: row.and_then(|row| row.seen),
+                asked: now,
+            };
+            fence.hosts.insert(*device, whereabouts);
         }
     }
     keep(&fence)

@@ -66,7 +66,7 @@ reboots — and your data stays in sync.
 > Joining is by invitation from an existing member, also tested between two
 > machines through a real coordinator.
 >
-> 2505 tests, 1196 of them red-team — a red-team test **passes when the attack
+> 2534 tests, 1214 of them red-team — a red-team test **passes when the attack
 > fails**. See [docs/TESTING.md](docs/TESTING.md), which lists every one of them
 > with the property it establishes.
 >
@@ -168,7 +168,7 @@ nothing is lost.
 | `itsanas-tls` | TLS 1.3 with device authentication bound to the channel, no certificate authority | **implemented** |
 | `itsanas-net` | Peer protocol, encrypted transport, sync sessions, proof-of-storage challenges | **implemented** |
 | `itsanas-placement` | Rendezvous hashing, replication targets, repair planning | **implemented**: rendezvous order, repair planning, and availability-aware targets behind `placement = measured` (default `everyone`) |
-| `itsanas-ledger` | The blocks several coordinators agree on, and the accounts of rented room | **implemented**, in rehearsal: its euros are worth nothing |
+| `itsanas-ledger` | The blocks several coordinators agree on | **implemented** |
 | `itsanas-coord` | Device claims and revocation, measured availability, accounting, directory, coordinator protocol and server | **implemented** |
 | `itsanas-coordinator` | The coordinator binary: address book and escrow locker | **implemented** |
 | `itsanas-policy` | When and how much to sync: metered connections, battery, attention | **implemented** |
@@ -179,7 +179,7 @@ nothing is lost.
 
 | Document | What is in it |
 | --- | --- |
-| [docs/LEDGER.md](docs/LEDGER.md) | Several coordinators, the blocks they agree on, copies kept in chosen countries, and room for rent in rehearsal |
+| [docs/LEDGER.md](docs/LEDGER.md) | Several coordinators, the blocks they agree on, and copies kept in chosen countries |
 | [docs/HANDOVER.md](docs/HANDOVER.md) | **Start here to pick the project up cold** — state, decisions that must not be reversed, what is next |
 | [docs/MVP.md](docs/MVP.md) | **What has to be true before this is worth using**, as tests you run on your own machines |
 | [docs/ECONOMICS.md](docs/ECONOMICS.md) | **The bargain**: what a member gives, what they get, and what happens when they stop |

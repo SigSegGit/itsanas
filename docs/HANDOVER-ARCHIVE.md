@@ -11,17 +11,6 @@ both.
 
 ---
 
-## 2026-12-25 — §8 20 as it stood before the first draft
-
-20. ⬜ **Paying for a better ratio, a market and not a bank** (Nicolas, 2026-11-24: an idea for a
-    business, not to build yet). A member may pay others to provide their share of storage, and
-    the project takes a small commission. Conditions, each to hold before anything is built: (a)
-    no unwanted centralisation, proved; (b) a bidding system whose price follows offer and
-    demand; (c) the network keeps far more capacity than data, the margin stated as a number with
-    its arithmetic; (d) the Apple developer membership waits for this. First step when it is
-    opened: a design with Rodin, the attacks first, and nothing public says it exists before it
-    does (AGENTS.md). 2026-12-07: a door in for phone owners, once sorting (§8 26 B) is offered.
-
 ## 2026-12-24 — 0.1.33, from §0
 
 - **2026-12-24, 0.1.33, what is new:** the phone freed once two machines prove (`phone/offload.rs`),

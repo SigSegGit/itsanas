@@ -11,8 +11,8 @@ use std::collections::BTreeMap;
 
 use itsanas_crypto::{DeviceId, message_digest};
 use itsanas_ledger::{
-    Block, Book, BookError, Hash, Header, Rows, Seal, Seat, Seats, SignedEntry, Terms, Trust, Vow,
-    fact_id,
+    Block, Book, BookError, Entry, Hash, Header, Rows, Seal, Seat, Seats, SignedEntry, Terms,
+    Trust, Vow, fact_id,
 };
 use redb::{ReadableTable, TableDefinition, WriteTransaction};
 use serde::{Deserialize, Serialize};
@@ -31,6 +31,7 @@ pub(super) const BOOK: TableDefinition<'_, &[u8], &[u8]> = TableDefinition::new(
 const HERE: &str = "here";
 const VOW: &str = "vow";
 const ORDERS: &str = "orders";
+const ENTRIES: &str = "entries";
 const FOUNDING_DOMAIN: &str = "itsanas v1 coordinators' founding";
 
 /// How long a block says who registered, enrolled or left. After it only the
@@ -80,6 +81,8 @@ pub struct Chain {
     /// Coordinators that follow the chain and do not vote yet.
     pub awaited: Vec<Seat>,
     pub invite_only: bool,
+    /// Those of the founding, but for who the cashier is now.
+    pub terms: Terms,
     /// The first block not looked at yet for [`FACTS_KEPT_FOR`].
     kept_from: u64,
 }
@@ -218,6 +221,7 @@ impl Directory {
             awaited: Vec::new(),
             invite_only,
             kept_from: 1,
+            terms: founding.terms.clone(),
             founding,
         };
         let txn = self.db.begin_write()?;
@@ -361,7 +365,7 @@ impl Directory {
             Ok(()) => {
                 let mut book = Book {
                     chain: chain.id,
-                    terms: &chain.founding.terms,
+                    terms: &chain.terms,
                     rows: InTable(txn.open_table(BOOK)?),
                 };
                 book.apply(entry, at).map_err(CoordError::from)
@@ -389,12 +393,12 @@ impl Directory {
         // It may settle, end and be paid what it has; it begins nothing new.
         let begins = matches!(
             entry.entry,
-            itsanas_ledger::Entry::Offer { .. } | itsanas_ledger::Entry::Take { .. }
+            Entry::Offer { .. } | Entry::Take { .. } | Entry::Want { .. } | Entry::Bid { .. }
         );
         if begins && self.is_suspended(user)? {
             return Err(CoordError::Suspended);
         }
-        if let itsanas_ledger::Entry::Offer { device, .. } = &entry.entry {
+        if let Entry::Offer { device, .. } | Entry::Bid { device, .. } = &entry.entry {
             let own = self
                 .claim_for(*device)?
                 .is_some_and(|claim| claim.claim.owner == user && !claim.claim.revoked);
@@ -405,14 +409,35 @@ impl Directory {
         Ok(())
     }
 
+    /// Whether a machine that bids is where the room is wanted. Asked where the
+    /// bid is made and not again in a block: where a machine is travels beside
+    /// the ledger, so coordinators may not know the same at the same block.
+    fn is_where_wanted(&self, chain: &Chain, entry: &SignedEntry) -> Result<()> {
+        if let Entry::Bid { want, device, .. } = &entry.entry
+            && let Some(want) = self.book(chain)?.want(want)?
+            && !want.countries.is_empty()
+        {
+            let there = self
+                .place_of(*device)?
+                .and_then(|signed| signed.place.country);
+            if !there.is_some_and(|country| want.countries.contains(&country)) {
+                return Err(CoordError::Rejected(
+                    "that machine is in none of the countries wanted",
+                ));
+            }
+        }
+        Ok(())
+    }
+
     /// Whether the book would take `entry` now; nothing is kept.
     pub(crate) fn would_book(&self, chain: &Chain, entry: &SignedEntry, now: u64) -> Result<()> {
         entry.verify(&chain.id)?;
         self.may_book(entry)?;
+        self.is_where_wanted(chain, entry)?;
         let txn = Pass::Try.open(&self.db)?;
         let done = Book {
             chain: chain.id,
-            terms: &chain.founding.terms,
+            terms: &chain.terms,
             rows: InTable(txn.open_table(BOOK)?),
         }
         .apply(entry, now);
@@ -448,13 +473,26 @@ impl Directory {
                 Ok(Did::Changed)
             }
             What::Seats(list) => {
-                chain.seats = Seats::new(list.clone(), chain.seats.trust())?;
+                let seats = Seats::new(list.clone(), chain.seats.trust())?;
+                if !seats.holds(chain.terms.cashier) {
+                    return Err(CoordError::Rejected(
+                        "the cashier stays: move the till first",
+                    ));
+                }
+                chain.seats = seats;
                 let seats = &chain.seats;
                 chain.awaited.retain(|held| !seats.holds(held.device));
                 Ok(Did::Changed)
             }
             What::InviteOnly(only) => {
                 chain.invite_only = *only;
+                Ok(Did::Changed)
+            }
+            What::Cashier(device) => {
+                if !chain.seats.holds(*device) {
+                    return Err(CoordError::Rejected("the cashier is one that votes"));
+                }
+                chain.terms.cashier = *device;
                 Ok(Did::Changed)
             }
         }
@@ -470,19 +508,45 @@ impl Directory {
         self.keep_orders(&orders)
     }
 
+    /// Have the cashier say something at the next start: a rate, a tariff.
+    pub fn file_entry(&self, entry: Entry) -> Result<()> {
+        if self.chain()?.is_none() {
+            return Err(NO_CHAIN);
+        }
+        let mut entries = self.filed_entries()?;
+        entries.push(entry);
+        self.keep_entries(&entries)
+    }
+
+    pub(crate) fn filed_entries(&self) -> Result<Vec<Entry>> {
+        self.filed(ENTRIES)
+    }
+
+    pub(crate) fn keep_entries(&self, entries: &[Entry]) -> Result<()> {
+        self.keep(ENTRIES, entries)
+    }
+
     pub(crate) fn filed_orders(&self) -> Result<Vec<What>> {
+        self.filed(ORDERS)
+    }
+
+    pub(crate) fn keep_orders(&self, orders: &[What]) -> Result<()> {
+        self.keep(ORDERS, orders)
+    }
+
+    fn filed<T: serde::de::DeserializeOwned>(&self, under: &str) -> Result<Vec<T>> {
         let txn = self.db.begin_read()?;
         let table = txn.open_table(CHAIN)?;
-        Ok(match table.get(ORDERS)? {
+        Ok(match table.get(under)? {
             Some(row) => postcard::from_bytes(row.value())?,
             None => Vec::new(),
         })
     }
 
-    pub(crate) fn keep_orders(&self, orders: &[What]) -> Result<()> {
+    fn keep<T: Serialize>(&self, under: &str, what: &[T]) -> Result<()> {
         let txn = self.db.begin_write()?;
         txn.open_table(CHAIN)?
-            .insert(ORDERS, postcard::to_stdvec(orders)?.as_slice())?;
+            .insert(under, postcard::to_stdvec(what)?.as_slice())?;
         txn.commit()?;
         Ok(())
     }
@@ -521,7 +585,7 @@ impl Directory {
         let txn = self.db.begin_read()?;
         Ok(Book {
             chain: chain.id,
-            terms: &chain.founding.terms,
+            terms: &chain.terms,
             rows: Reading(txn.open_table(BOOK)?),
         })
     }

@@ -159,7 +159,10 @@ pub fn begin_round(
     // in `everyone`, where nothing would ever work the queue off.
     // A level or a place for the hosts means choosing them: only measured
     // placement does, so any choice but the default places by measure.
-    let mode = if hosts.chosen() {
+    let apart = itsanas_store::countries::Fence::read(store.root())
+        .rule
+        .apart;
+    let mode = if hosts.chosen() || apart {
         PlacementMode::Measured
     } else {
         mode

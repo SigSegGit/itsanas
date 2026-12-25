@@ -44,8 +44,8 @@ use std::{
 
 use itsanas_crypto::{ChunkId, DeviceId, UserId};
 use itsanas_placement::{
-    Account, Band, CopiesWhere, GOAL, Goal, Holding, Host, Reported, Roster, Uptime, Verdict, Want,
-    assess, lost_after, release_holder, want,
+    Account, Band, CopiesWhere, Country, GOAL, Goal, Holding, Host, Reported, Roster, Uptime,
+    Verdict, Want, assess, lost_after, release_holder, want,
 };
 use itsanas_store::{
     Store,
@@ -72,6 +72,10 @@ pub const SAFETY_GRACE: u64 = 24 * 60 * 60;
 /// rounds: the daemon swaps a new one in each round, and an empty slot means
 /// the service answers as it did before placement (`everyone`).
 pub type PlacementSlot = std::sync::RwLock<Option<std::sync::Arc<Placement>>>;
+
+/// Most chunks a session given no placement looks at before it sends
+/// ([`Placement::of_the_moment`]); the next one goes on from there.
+const CENSUS_AT_ONCE: usize = 20_000;
 
 /// Most chunks whose roster ranking one round remembers.
 ///
@@ -108,6 +112,9 @@ pub struct Placement {
     /// What the coordinator says of the roster's hosts: its probes stand in
     /// for this node's own measure where that is too short.
     reported: Reported,
+    /// The country of each host, for an account that wants no two copies in
+    /// one ([`Fence::apart`]).
+    apart: Option<BTreeMap<DeviceId, Country>>,
     /// Hosts that answer in application mode, for an account in it: tried
     /// first among those the level ranks alike (§8 00 (ii)).
     preferred: BTreeSet<DeviceId>,
@@ -243,12 +250,70 @@ impl Placement {
             copies_where: CopiesWhere::Anywhere,
             band: None,
             reported: Reported::default(),
+            apart: fence.apart(),
             preferred: BTreeSet::new(),
             now,
             ranking: Mutex::new(HashMap::new()),
             pulled: Mutex::new(BTreeSet::new()),
             evaluations: AtomicU64::new(0),
         })
+    }
+
+    /// The placement of a session that was given none, for an account that
+    /// wants its copies in as many countries: every chunk is looked at, since
+    /// nothing has kept the queue of those short of a copy.
+    ///
+    /// # Errors
+    ///
+    /// If the store cannot be read or written.
+    pub(crate) fn of_the_moment(store: &Store, now: u64) -> Result<Self> {
+        store.set_placement_measured(true)?;
+        let own = store.members()?.into_iter().collect();
+        let placement = Self::build(store, own, &BTreeMap::new(), now)?;
+        let live = usize::try_from(store.live_chunk_count()?).unwrap_or(usize::MAX);
+        placement.census(store, live.min(CENSUS_AT_ONCE))?;
+        Ok(placement)
+    }
+
+    /// Whether a copy on `peer` would be a second one in its country, for an
+    /// account that wants none.
+    fn doubles(&self, peer: &DeviceId, holders: &[DeviceId]) -> bool {
+        self.apart.as_ref().is_some_and(|countries| {
+            countries.get(peer).is_none_or(|country| {
+                holders
+                    .iter()
+                    .any(|held| held != peer && countries.get(held) == Some(country))
+            })
+        })
+    }
+
+    /// Of `ranked`, one host for each country no copy is in, the first of it;
+    /// one of another account than those of `holdings`, when there is one.
+    fn keep_apart(&self, holdings: &[Holding<'_>], ranked: &mut Vec<Holding<'_>>) {
+        let Some(countries) = &self.apart else {
+            return;
+        };
+        let held: Vec<DeviceId> = holdings.iter().map(|held| held.device).collect();
+        let mut taken: BTreeSet<Country> = BTreeSet::new();
+        let mut kept: Vec<Holding<'_>> = Vec::new();
+        for new_account in [true, false] {
+            for host in ranked.iter() {
+                let Some(country) = countries.get(&host.device) else {
+                    continue;
+                };
+                let known = holdings
+                    .iter()
+                    .chain(&kept)
+                    .any(|other| !other.own && other.account == host.account);
+                if (new_account && known) || self.doubles(&host.device, &held) {
+                    continue;
+                }
+                if taken.insert(*country) {
+                    kept.push(*host);
+                }
+            }
+        }
+        *ranked = kept;
     }
 
     /// The same placement, trying hosts in `tier`'s order.
@@ -348,6 +413,9 @@ impl Placement {
             return false;
         }
         if self.is_placed(peer) && !self.is_eligible(peer) {
+            return false;
+        }
+        if self.doubles(peer, &evaluation.holders) {
             return false;
         }
         let wants = evaluation.want.hosts.contains(peer);
@@ -493,6 +561,7 @@ impl Placement {
             .order(&mut ranked, now_hour, &self.reported.observed);
         // Stable: the level's order holds within each side.
         ranked.sort_by_key(|host| !self.preferred.contains(&host.device));
+        self.keep_apart(&holdings, &mut ranked);
         let new_bands =
             self.copies_where
                 .order(&holdings, &mut ranked, &self.reported.bands, self.band);

@@ -18,11 +18,11 @@ use std::path::Path;
 use itsanas_coord::protocol::{LedgerView, MANY_VERSION, OfferRow, Request, Response};
 use itsanas_coord::server::CoordClient;
 use itsanas_crypto::{DeviceId, UserId};
-use itsanas_ledger::book::{GRACE, Lease};
+use itsanas_ledger::book::{GRACE, Lease, Wanted};
 use itsanas_ledger::{Entry, Hash, SignedEntry};
 
 pub use itsanas_ledger::Country;
-pub use itsanas_ledger::book::{EURO, Micro, PERIOD, cost};
+pub use itsanas_ledger::book::{Amount, Currency, PERIOD};
 
 use crate::coordinator::dial;
 use crate::node::Node;
@@ -123,14 +123,17 @@ pub fn ledger(node: &Node, client: &mut CoordClient) -> Result<Option<LedgerView
     Ok(view)
 }
 
-/// The cheapest offers of machines that are on.
+/// Room offered, and room wanted.
+pub type Listed = (Vec<OfferRow>, Vec<(Hash, Wanted)>);
+
+/// The cheapest offers of machines that are on, and the room others want.
 ///
 /// # Errors
 ///
 /// If the coordinator does not say.
-pub fn offers(client: &mut CoordClient) -> Result<Vec<OfferRow>> {
+pub fn offers(client: &mut CoordClient) -> Result<Listed> {
     match client.ask(&Request::Offers)? {
-        Response::Offers(offers) => Ok(offers),
+        Response::Offers { offers, wants } => Ok((offers, wants)),
         Response::Refused(why) => Err(NodeError::Usage(why)),
         other => Err(NodeError::Usage(format!("unexpected answer: {other:?}"))),
     }
@@ -150,7 +153,7 @@ pub fn say(node: &Node, client: &mut CoordClient, chain: &Hash, entry: Entry) ->
     }
 }
 
-/// Put `amount` on the account, at the coordinator that takes payments: where
+/// Buy tokens for `cents`, at the coordinator that takes payments: where
 /// to pay it, if anywhere, and that coordinator.
 ///
 /// # Errors
@@ -159,7 +162,7 @@ pub fn say(node: &Node, client: &mut CoordClient, chain: &Hash, entry: Entry) ->
 pub fn pay_in(
     node: &Node,
     cashier: DeviceId,
-    amount: Micro,
+    (currency, cents): (Currency, u64),
 ) -> Result<(Option<String>, CoordClient)> {
     let Response::Seats(seats) = dial(node)?.ask(&Request::Seats)? else {
         return Err(NodeError::Usage("the coordinators are not known".into()));
@@ -169,7 +172,7 @@ pub fn pay_in(
         .find(|seat| seat.device == cashier)
         .ok_or_else(|| NodeError::Usage("nobody takes payments at present".into()))?;
     let mut till = CoordClient::connect(seat.address.as_str(), &node.device, Some(cashier))?;
-    match till.ask(&Request::PayIn { amount })? {
+    match till.ask(&Request::PayIn { currency, cents })? {
         Response::PayIn(at) => Ok((at, till)),
         Response::Refused(why) => Err(NodeError::Usage(why)),
         other => Err(NodeError::Usage(format!("unexpected answer: {other:?}"))),
@@ -188,12 +191,33 @@ pub fn refresh(node: &Node, client: &mut CoordClient, now: u64) -> Result<()> {
         return Ok(());
     };
     let me = (node.store.owner(), node.store.device_id());
-    for entry in to_say(&view.leases, &meter::counts(&node.home), me, now) {
+    let counted = to_say(&view.leases, &meter::counts(&node.home), me, now);
+    let due = to_carry_on(&view, me, now);
+    if counted.is_empty() && due.is_empty() {
+        return Ok(());
+    }
+    for entry in counted.into_iter().chain(due) {
         if let Err(error) = say(node, client, &view.chain, entry) {
-            println!("rented room: a period was not counted ({error})");
+            println!("rented room: {error}");
         }
     }
+    ledger(node, client)?;
     Ok(())
+}
+
+/// What nobody has to press a button for: a lease that goes on is paid again,
+/// and room whose time to bid is over is taken.
+fn to_carry_on(view: &LedgerView, me: (UserId, DeviceId), now: u64) -> Vec<Entry> {
+    let leases = view.leases.iter();
+    let go_on = leases
+        .filter(|(_, lease)| lease.buyer == me.0 && lease.may_extend(now))
+        .map(|(id, _)| Entry::Extend { lease: *id });
+    let wants = view.wants.iter();
+    let over = wants
+        .filter(|(_, want)| now >= want.closes_unix)
+        .filter(|(_, want)| want.buyer == me.0 || want.best.is_some_and(|best| best.device == me.1))
+        .map(|(id, _)| Entry::Close { want: *id });
+    go_on.chain(over).collect()
 }
 
 /// What `me`, a machine of an account, has to say of `leases` at `now`, from
@@ -309,7 +333,7 @@ pub(crate) fn add_rented(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use itsanas_ledger::book::Said;
+    use itsanas_ledger::book::{Best, EXTENDS_WITHIN, Rent, Said, TOKEN};
 
     const GB: u64 = 1_000_000_000;
     const START: u64 = 700 * PERIOD;
@@ -325,16 +349,24 @@ mod tests {
     /// Account 2 rents `gigabytes` on machine 1 of account 1.
     fn lease(gigabytes: u64, from: u64) -> Lease {
         Lease {
-            offer: [9; 32],
+            offer: Some([9; 32]),
             host: user(1),
             device: device(1),
             buyer: user(2),
             bytes: gigabytes * GB,
-            price: 5 * EURO,
+            rent: Rent::ByUse(5_000 * TOKEN),
             from_unix: from,
             until_unix: from + 2 * PERIOD,
-            held: EURO,
+            held: TOKEN,
+            caution: 0,
+            paid: 0,
+            first: 0,
             said: Vec::new(),
+            ahead: 2,
+            renews: false,
+            declined: false,
+            ended_by: None,
+            owes: 0,
             closed: false,
         }
     }
@@ -385,6 +417,63 @@ mod tests {
         assert_eq!(late, [settle]);
         leases[0].1.said[0].paid = Some(1);
         assert_eq!(to_say(&leases, &counts, me, ends + GRACE), []);
+    }
+
+    /// Sabotages: pay again a lease nobody asked to go on; take the room
+    /// before the time to bid is over.
+    #[test]
+    fn red_team_a_machine_goes_on_with_what_the_account_asked_and_nothing_else() {
+        let mut once = lease(8, START);
+        let ends = once.until_unix;
+        let mut view = LedgerView {
+            chain: [0; 32],
+            terms: itsanas_ledger::Terms::rehearsed(device(3)),
+            rates: itsanas_ledger::book::Rates::rehearsed(),
+            tariff: None,
+            totals: itsanas_ledger::book::Totals::default(),
+            wallet: itsanas_ledger::book::Wallet::default(),
+            offers: Vec::new(),
+            leases: vec![([1; 32], once.clone())],
+            wants: Vec::new(),
+            moves: Vec::new(),
+        };
+        let buyer = (user(2), device(5));
+        let last = ends - EXTENDS_WITHIN;
+        assert_eq!(to_carry_on(&view, buyer, last), [], "nobody asked");
+        once.renews = true;
+        view.leases = vec![([1; 32], once)];
+        assert_eq!(to_carry_on(&view, buyer, last - 1), []);
+        let extend = Entry::Extend { lease: [1; 32] };
+        assert_eq!(to_carry_on(&view, buyer, last), [extend]);
+        assert_eq!(to_carry_on(&view, (user(1), device(1)), last), []);
+
+        let wanted = Wanted {
+            buyer: user(2),
+            bytes: GB,
+            periods: 1,
+            ceiling: TOKEN,
+            countries: Vec::new(),
+            renews: false,
+            closes_unix: START,
+            latest_unix: START,
+            held: 0,
+            best: Some(Best {
+                host: user(1),
+                device: device(1),
+                price: 1,
+            }),
+        };
+        (view.leases, view.wants) = (Vec::new(), vec![([4; 32], wanted)]);
+        let close = [Entry::Close { want: [4; 32] }];
+        for (me, closes) in [
+            (buyer, true),
+            ((user(1), device(1)), true),
+            ((user(1), device(7)), false),
+            ((user(6), device(6)), false),
+        ] {
+            assert_eq!(to_carry_on(&view, me, START - 1), []);
+            assert_eq!(to_carry_on(&view, me, START) == close, closes, "{me:?}");
+        }
     }
 
     /// A phone that saw little of what the account keeps would settle the

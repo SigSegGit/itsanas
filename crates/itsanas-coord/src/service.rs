@@ -140,6 +140,8 @@ pub struct CoordService<'a> {
     outbox: Option<&'a crate::mail::Outbox>,
     /// The other coordinators, when there are any ([`crate::many`]).
     many: Option<&'a crate::many::Many<'a>>,
+    /// Where addresses are, when this coordinator was told.
+    lands: Option<&'a crate::lands::Lands>,
 }
 
 impl<'a> CoordService<'a> {
@@ -155,6 +157,7 @@ impl<'a> CoordService<'a> {
             admission: Admission::Open,
             outbox: None,
             many: None,
+            lands: None,
         }
     }
 
@@ -172,6 +175,7 @@ impl<'a> CoordService<'a> {
             admission,
             outbox: None,
             many: None,
+            lands: None,
         }
     }
 
@@ -179,6 +183,13 @@ impl<'a> CoordService<'a> {
     #[must_use]
     pub const fn among(mut self, many: &'a crate::many::Many<'a>) -> Self {
         self.many = Some(many);
+        self
+    }
+
+    /// The same service, knowing where addresses are.
+    #[must_use]
+    pub const fn knowing(mut self, lands: &'a crate::lands::Lands) -> Self {
+        self.lands = Some(lands);
         self
     }
 

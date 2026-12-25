@@ -27,6 +27,7 @@ mod carried;
 mod coming;
 mod control;
 mod copy_to_key;
+mod countries;
 mod daemon;
 pub mod deleting;
 mod desk;
@@ -566,9 +567,7 @@ fn across_accounts(home: &Path, command: Command) -> Result<()> {
         Command::Holdings { path, json } => holdings::command(home, path.as_deref(), json),
         Command::Room { action } => rooms::command(home, action.as_ref()),
         Command::Market { action } => market::command(home, action.as_ref()),
-        Command::Country { country, copies_in } => {
-            market::country_command(home, country.as_deref(), copies_in.as_deref())
-        }
+        Command::Country(args) => countries::command(home, &args),
         Command::Share { action, json } => sharing::command(home, action.as_ref(), json),
         Command::Prove => proof::command(home),
         Command::Duplicates { json, remove } => duplicates::command(home, json, remove),

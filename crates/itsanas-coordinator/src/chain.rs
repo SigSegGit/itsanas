@@ -18,15 +18,13 @@
 
 use std::path::Path;
 
+use crate::till::TillArgs;
+
 use itsanas_coord::Directory;
 use itsanas_coord::directory::{Chain, Founding};
 use itsanas_coord::many::{self, fact::What};
 use itsanas_crypto::{DeviceId, DeviceKeys, UserId};
-use itsanas_ledger::{Seat, Seats, Terms, Trust, book::EURO};
-
-/// The least that is paid out at once: a payment provider's fixed fee would
-/// eat a smaller one.
-const LEAST_PAYOUT: u64 = 25 * EURO;
+use itsanas_ledger::{Seat, Seats, Terms, Trust};
 
 #[derive(clap::Args, Debug)]
 pub(crate) struct ChainArgs {
@@ -42,6 +40,12 @@ pub(crate) struct ChainArgs {
     #[arg(long, value_name = "N", requires = "found_chain", default_value_t = 100,
           value_parser = clap::value_parser!(u16).range(0..=500))]
     commission_per_mille: u16,
+
+    /// What of each rent its host waits for until the lease ends, in
+    /// thousandths, for good.
+    #[arg(long, value_name = "N", requires = "found_chain", default_value_t = 100,
+          value_parser = clap::value_parser!(u16).range(0..=500))]
+    caution_per_mille: u16,
 
     /// The coordinators will be run by different people: more than two thirds
     /// of them must agree, instead of more than half, and none of them keeps
@@ -62,6 +66,9 @@ pub(crate) struct ChainArgs {
     /// running. This one's own directory must be empty.
     #[arg(long, value_name = "DEVICE@ADDRESS")]
     join: Option<String>,
+
+    #[command(flatten)]
+    till: TillArgs,
 
     /// Say where this coordinator is on the ledger, then exit.
     #[arg(long)]
@@ -91,6 +98,8 @@ impl ChainArgs {
                 .map_err(|error| format!("could not join {}: {error}", seat.address))?;
             println!("joined, at block {}", chain.height);
             show(&chain);
+        } else if self.till.run(directory)? {
+            println!("  once the coordinator that keeps the till runs again");
         } else if self.chain {
             match chain_of(directory)? {
                 Some(chain) => show(&chain),
@@ -125,10 +134,9 @@ impl ChainArgs {
         let founding = Founding {
             seats: Seats::new(vec![seat], trust).map_err(|error| error.to_string())?,
             terms: Terms {
-                cashier: me,
                 commission_per_mille: self.commission_per_mille,
-                least_payout: LEAST_PAYOUT,
-                rehearsal: true,
+                caution_per_mille: self.caution_per_mille,
+                ..Terms::rehearsed(me)
             },
             at_unix: itsanas_coord::server::now_unix(),
             salt: std::array::from_fn(|i| salt.as_bytes()[i]),
@@ -172,7 +180,7 @@ fn chain_of(directory: &Directory) -> Result<Option<Chain>, String> {
         .map_err(|error| format!("could not read the ledger: {error}"))
 }
 
-fn file(directory: &Directory, what: What) -> Result<(), String> {
+pub(crate) fn file(directory: &Directory, what: What) -> Result<(), String> {
     directory
         .file_order(what)
         .map_err(|error| format!("could not file that: {error}"))
@@ -188,8 +196,8 @@ fn remove(directory: &Directory, gone: &str) -> Result<(), String> {
     if left.len() == chain.seats.all().len() {
         return Err(format!("{gone} is not one of the coordinators that vote"));
     }
-    if chain.founding.terms.cashier == gone {
-        return Err("that one keeps the till: it cannot be removed".to_owned());
+    if chain.terms.cashier == gone {
+        return Err("that one keeps the till: move it first, with --cashier".to_owned());
     }
     Seats::new(left.clone(), chain.seats.trust()).map_err(|error| error.to_string())?;
     file(directory, What::Seats(left))?;
@@ -245,14 +253,19 @@ pub(crate) fn print(directory: &Directory, state: &Path) {
 
 fn show(chain: &Chain) {
     let name = DeviceId::from_bytes(chain.id).short();
-    let terms = &chain.founding.terms;
+    let terms = &chain.terms;
     println!(
         "  ledger    {name}, block {}{}",
         chain.height,
         if terms.rehearsal { ", a rehearsal" } else { "" }
     );
     for seat in chain.seats.all() {
-        println!("  votes     {} at {}", seat.device, seat.address);
+        let till = if seat.device == terms.cashier {
+            ", keeps the till"
+        } else {
+            ""
+        };
+        println!("  votes     {} at {}{till}", seat.device, seat.address);
     }
     for seat in &chain.awaited {
         println!("  follows   {} at {}", seat.device, seat.address);
@@ -296,9 +309,9 @@ mod tests {
         let found = asked(&["--found-chain", "one.example.org:9898"]);
         assert!(found.run(&directory, &me, true).unwrap());
         let chain = directory.chain().unwrap().unwrap();
-        assert!(chain.founding.terms.rehearsal);
+        assert!(chain.terms.rehearsal);
         assert!(chain.invite_only);
-        assert_eq!(chain.founding.terms.cashier, me.device_id());
+        assert_eq!(chain.terms.cashier, me.device_id());
         assert!(found.run(&directory, &me, true).is_err(), "begun twice");
         assert_eq!(directory.chain().unwrap().unwrap().id, chain.id);
 

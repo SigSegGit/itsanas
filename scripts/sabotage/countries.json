@@ -3,22 +3,27 @@
     "cargo",
     "test",
     "-p",
-    "itsanas-node",
+    "itsanas-placement",
+    "-p",
+    "itsanas-store",
     "-p",
     "itsanas-net",
     "-p",
-    "itsanas-store",
+    "itsanas-coord",
+    "-p",
+    "itsanas-node",
     "--all-features",
     "--",
     "countr",
     "fence",
-    "coordinator"
+    "coordinator",
+    "address"
   ],
   "defences": {
     "fence: a host nobody asked about is let in": {
       "file": "crates/itsanas-store/src/countries.rs",
-      "live": "said.is_some_and(|country| allowed.contains(&country))",
-      "dead": "said.is_none_or(|country| allowed.contains(&country))"
+      "live": "Proof::Any => !self.apart || said.is_some(),\n        };\n        sure && said.or(seen).is_none_or(within)",
+      "dead": "Proof::Any => true,\n        };\n        sure && said.or(seen).is_none_or(within)"
     },
     "fence: a damaged record is no fence": {
       "file": "crates/itsanas-store/src/countries.rs",
@@ -27,8 +32,8 @@
     },
     "choice: two choices allow what either does": {
       "file": "crates/itsanas-store/src/countries.rs",
-      "live": ".reduce(|one, other| one.intersection(&other).copied().collect())",
-      "dead": ".reduce(|one, other| one.union(&other).copied().collect())"
+      "live": "Some(one.intersection(two).copied().collect())",
+      "dead": "Some(one.union(two).copied().collect())"
     },
     "push: a host outside is sent the files": {
       "file": "crates/itsanas-net/src/session/pushing.rs",
@@ -59,6 +64,41 @@
       "file": "crates/itsanas-node/src/coordinator.rs",
       "live": "Err(error) => last = Some(format!(\"no coordinator answers; {address}: {error}\")),",
       "dead": "Err(error) => {\n                last = Some(format!(\"no coordinator answers; {address}: {error}\"));\n                break;\n            }"
+    },
+    "fence: likely takes what nobody said": {
+      "file": "crates/itsanas-store/src/countries.rs",
+      "live": "            Proof::Likely => {\n                said.is_some()\n                    && seen",
+      "dead": "            Proof::Likely => {\n                seen"
+    },
+    "fence: confirmed takes a word alone": {
+      "file": "crates/itsanas-store/src/countries.rs",
+      "live": "said.is_some() && seen == said,",
+      "dead": "said.is_some() && (seen.is_none() || seen == said),"
+    },
+    "apart: a second copy in a country": {
+      "file": "crates/itsanas-net/src/placement.rs",
+      "live": "if self.doubles(peer, &evaluation.holders) {",
+      "dead": "if self.doubles(peer, &[]) {"
+    },
+    "country: any two letters": {
+      "file": "crates/itsanas-placement/src/country.rs",
+      "live": "if all().any(|country| country.0 == letters) {",
+      "dead": "if letters.iter().all(u8::is_ascii_uppercase) {"
+    },
+    "address: a range of no country": {
+      "file": "crates/itsanas-coord/src/lands.rs",
+      "live": "            let Ok(country) = country.parse::<Country>() else {\n                continue;\n            };",
+      "dead": "            let country = country\n                .parse::<Country>()\n                .unwrap_or_else(|_| \"FR\".parse().expect(\"one\"));"
+    },
+    "address: a VPN is believed at once": {
+      "file": "crates/itsanas-coord/src/directory/places.rs",
+      "live": "                _ => Seen {\n                    next: Some((country, now)),\n                    ..held\n                },",
+      "dead": "                _ => Seen {\n                    country: Some(country),\n                    next: None,\n                },"
+    },
+    "clock: said whatever the address": {
+      "file": "crates/itsanas-node/src/config/country.rs",
+      "live": "clock().filter(|clock| seen.is_none_or(|seen| seen == *clock))",
+      "dead": "clock().or(seen)"
     }
   }
 }

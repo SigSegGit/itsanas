@@ -97,7 +97,7 @@ pub fn contact(node: &Node, listen: &str, now: u64, due: &Due) -> Result<Contact
         // What this machine says of itself, on the same connection: a
         // coordinator that refuses it costs this round nothing else.
         let _ = super::declare(&mut client, &node.config);
-        if let Err(error) = super::say_country(&mut client, &node.config, &node.device, now) {
+        if let Err(error) = super::say_country(&mut client, node, now) {
             println!("coordinator: this machine's country was not taken ({error})");
         }
         super::many::learn(&node.config, &node.device, now);

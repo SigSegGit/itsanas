@@ -10,24 +10,24 @@
 //! here, and changes nothing of the ledger, the protocol or the members.
 
 use itsanas_crypto::{DeviceId, UserId, message_digest};
-use itsanas_ledger::book::{CASHES, EURO, Micro, named};
-use itsanas_ledger::{Entry, SignedEntry};
+use itsanas_ledger::book::{Amount, CASHES, Currency, TOKEN, named};
+use itsanas_ledger::{BookError, Entry, SignedEntry};
 
 use super::{Chain, Did, Fact, Many};
 use crate::error::{CoordError, Result};
 
-/// What one rehearsed payment brings at most.
-pub const MOST_AT_ONCE: Micro = 100 * EURO;
+/// What one rehearsed payment brings at most, in cents.
+pub const MOST_AT_ONCE: u64 = 100 * 100;
 
 /// What an account of a rehearsal may have at most, set aside included.
-pub const MOST_IN_ALL: Micro = 1_000 * EURO;
+pub const MOST_IN_ALL: Amount = 1_000_000 * TOKEN;
 
 const NO_PROVIDER: CoordError =
     CoordError::Rejected("this ledger is no rehearsal, and nobody takes payments for it yet");
 
 impl Many<'_> {
     fn rehearses(&self, chain: &Chain) -> Result<()> {
-        let terms = &chain.founding.terms;
+        let terms = &chain.terms;
         if terms.cashier != self.me() {
             return Err(CoordError::Rejected(
                 "another coordinator takes the payments",
@@ -39,36 +39,63 @@ impl Many<'_> {
         Ok(())
     }
 
-    /// `to` pays `amount` in. The address to pay at, or `None` when there is
+    /// `to` pays `cents` in. The address to pay at, or `None` when there is
     /// nothing more to do.
-    pub fn pay_in(&self, to: UserId, amount: Micro) -> Result<Option<String>> {
+    pub fn pay_in(&self, to: UserId, currency: Currency, cents: u64) -> Result<Option<String>> {
         let chain = self.chain();
         self.rehearses(&chain)?;
-        if amount == 0 || amount > MOST_AT_ONCE {
+        if cents == 0 || cents > MOST_AT_ONCE {
             return Err(CoordError::Rejected(
-                "a rehearsed payment is of a hundred euros at most",
+                "a rehearsed payment is of a hundred euros or dollars at most",
             ));
         }
-        let wallet = self.directory.book(&chain)?.wallet(to)?;
-        if wallet.free + wallet.held + wallet.leaving + amount > MOST_IN_ALL {
+        let book = self.directory.book(&chain)?;
+        let wallet = book.wallet(to)?;
+        let brings = book.posted()?.rates.of(currency).sold(cents);
+        let has = wallet.free + wallet.held + wallet.caution + wallet.leaving;
+        if has.saturating_add(brings) > MOST_IN_ALL {
             return Err(CoordError::Rejected(
-                "a rehearsal account holds a thousand euros at most",
+                "a rehearsal account holds a million tokens at most",
             ));
         }
         // The same payment asked again before it is in the accounts is one.
         let hour = super::now_unix() / 3_600;
-        let asked = postcard::to_stdvec(&(to, amount, &wallet, hour))?;
+        let asked = postcard::to_stdvec(&(to, currency, cents, &wallet, hour))?;
         let asked = DeviceId::from_bytes(message_digest("itsanas v1 rehearsed payment", &asked));
         let reference = format!("rehearsal in {}", asked.to_hex());
         self.book(
             &chain,
             Entry::Deposit {
                 to,
-                amount,
+                currency,
+                cents,
                 reference,
             },
         )?;
         Ok(None)
+    }
+
+    /// Say what the operator filed for the cashier while it was down.
+    pub(super) fn as_filed(&self, say: &(dyn Fn(String) + Sync)) -> Result<()> {
+        let chain = self.chain();
+        let mut filed = self.directory.filed_entries()?;
+        while let Some(entry) = filed.first().cloned() {
+            if chain.terms.cashier == self.me() {
+                match self.book(&chain, entry.clone()) {
+                    Ok(_) => say(format!("said: {entry:?}")),
+                    // The rules say no: it would be no again.
+                    Err(CoordError::Ledger(BookError::Refused(why))) => {
+                        say(format!("not said, {why}: {entry:?}"));
+                    }
+                    Err(error) => return Err(error),
+                }
+            } else {
+                say("not said, another coordinator is the cashier".to_owned());
+            }
+            filed.remove(0);
+            self.directory.keep_entries(&filed)?;
+        }
+        Ok(())
     }
 
     /// Pay out what members asked for.

@@ -2,8 +2,12 @@
 
 use itsanas_coord::claim::Deletion;
 use itsanas_coord::directory::Founding;
+use itsanas_coord::lands::Lands;
 use itsanas_coord::many::fact::What;
 use itsanas_coord::many::join;
+use itsanas_coord::place::Place;
+use itsanas_coord::protocol::PlaceRow;
+use itsanas_ledger::book::{Currency, Price, TOKEN};
 use itsanas_ledger::{Entry, Seat, Seats, SignedEntry, Terms, Trust};
 
 use super::*;
@@ -23,6 +27,12 @@ fn eventually(what: &str, mut holds: impl FnMut() -> bool) {
         assert!(Instant::now() < until, "not in time: {what}");
         std::thread::sleep(Duration::from_millis(50));
     }
+}
+
+fn loopback_in_portugal() -> Lands {
+    let mut lands = Lands::default();
+    lands.add("test|PT|ipv4|127.0.0.0|16777216|20200101|allocated");
+    lands
 }
 
 struct Site {
@@ -62,6 +72,7 @@ impl Site {
         self.running.store(true, Ordering::Relaxed);
         let server = CoordServer::bind(self.address)
             .expect("bind")
+            .with_lands(loopback_in_portugal())
             .with_unasked_probes(None);
         scope.spawn(move || {
             let ended = server.serve_until(&self.directory, &self.keys, &self.stop, |line| {
@@ -148,12 +159,7 @@ fn with_three(body: impl for<'s> FnOnce(&'s [Site], &'s std::thread::Scope<'s, '
         .unwrap();
     let founding = Founding {
         seats: Seats::new(vec![first.seat()], Trust::OneOperator).unwrap(),
-        terms: Terms {
-            cashier: first.keys.device_id(),
-            commission_per_mille: 100,
-            least_payout: 25_000_000,
-            rehearsal: true,
-        },
+        terms: Terms::rehearsed(first.keys.device_id()),
         at_unix: clock(),
         salt: [7; 16],
     };
@@ -348,6 +354,59 @@ fn red_team_a_stranger_is_no_coordinator() {
     });
 }
 
+/// What a machine says, and where its address is, wherever it is asked; and a
+/// machine that says another country every hour is refused. Sabotages: forget
+/// the last country once it is taken back; do not note the address.
+#[test]
+fn red_team_a_machine_says_one_country_and_its_address_is_seen_beside_it() {
+    with_three(|sites, _| {
+        let (host, asker) = (device(11), device(12));
+        for (who, machine, name) in [(user(1), &host, "ana"), (user(2), &asker, "bo")] {
+            sites[0].ask(machine, &registration(&who, name));
+            let enrolled = sites[0].ask(machine, &enrolment(&who, machine));
+            assert_eq!(enrolled, Response::Done);
+        }
+        let row = |site: &Site| {
+            let devices = vec![host.device_id()];
+            match site.ask(&asker, &Request::Places { devices }) {
+                Response::Places(rows) => rows.first().copied(),
+                other => panic!("unexpected: {other:?}"),
+            }
+        };
+        assert_eq!(row(&sites[0]), None, "nothing is known yet");
+        let presence = Presence {
+            device: host.device_id(),
+            address: "192.0.2.7:9".to_owned(),
+            at_unix: clock(),
+            head: 0,
+        }
+        .sign(&host);
+        sites[0].ask(&host, &Request::Announce(Box::new(presence)));
+
+        let began = clock();
+        let say = |country: Option<&str>, after: u64| {
+            let place = Place {
+                device: host.device_id(),
+                country: country.map(|code| code.parse().unwrap()),
+                at_unix: began + after,
+            };
+            sites[0].ask(&host, &Request::Place(Box::new(place.sign(&host))))
+        };
+        assert_eq!(say(Some("FR"), 0), Response::Done);
+        assert_eq!(say(None, 1), Response::Done);
+        assert!(matches!(say(Some("ES"), 2), Response::Refused(_)), "moved");
+        assert_eq!(say(Some("FR"), 3), Response::Done, "its own again");
+        let country = |row: PlaceRow| {
+            let said = row.country(clock() + 3).map(|at| at.to_string());
+            (said, row.seen.map(|at| at.to_string()))
+        };
+        eventually("every coordinator knows both", || {
+            let known = row(&sites[2]).map(country);
+            known == Some((Some("FR".to_owned()), Some("PT".to_owned())))
+        });
+    });
+}
+
 #[test]
 fn room_offered_at_one_is_rented_at_another() {
     with_three(|sites, _| {
@@ -366,7 +425,8 @@ fn room_offered_at_one_is_rented_at_another() {
             &sites[0].keys,
             Entry::Deposit {
                 to: buyer.user_id(),
-                amount: 20_000_000,
+                currency: Currency::Eur,
+                cents: 2_000,
                 reference: "test-1".to_owned(),
             },
         );
@@ -376,9 +436,8 @@ fn room_offered_at_one_is_rented_at_another() {
             Entry::Offer {
                 device: device(11).device_id(),
                 bytes: 10_000_000_000,
-                price: 5_000_000,
+                price: Price::ByUse(5_000 * TOKEN),
                 until_unix: clock() + 40 * 86_400,
-                country: None,
                 nonce: 1,
             },
         );
@@ -399,13 +458,14 @@ fn room_offered_at_one_is_rented_at_another() {
         }
         eventually("the offer is listed", || {
             let answer = sites[2].ask(&device(12), &Request::Offers);
-            matches!(answer, Response::Offers(rows) if rows.len() == 1 && rows[0].id == id)
+            matches!(answer, Response::Offers { offers, .. } if offers.len() == 1 && offers[0].id == id)
         });
         let take = Entry::Take {
             offer: id,
             bytes: 2_000_000_000,
             periods: 1,
-            price: 5_000_000,
+            most: 10_000 * TOKEN,
+            renews: false,
             nonce: 1,
         };
         let take = SignedEntry::member(&chain, &buyer, take);
@@ -435,7 +495,8 @@ fn red_team_rehearsed_money_comes_in_and_goes_out_at_the_cashier_alone() {
             Response::Done
         );
         let euros = |count: u64| Request::PayIn {
-            amount: count * itsanas_ledger::book::EURO,
+            currency: Currency::Eur,
+            cents: count * 100,
         };
         let refusals = std::cell::RefCell::new(Vec::new());
         let paid = |site: &Site, count| match site.ask(&machine, &euros(count)) {
@@ -457,13 +518,14 @@ fn red_team_rehearsed_money_comes_in_and_goes_out_at_the_cashier_alone() {
             other => panic!("{other:?}"),
         };
         eventually("another says what she has", || {
-            wallet(&sites[2]).1.free == 60 * itsanas_ledger::book::EURO
+            wallet(&sites[2]).1.free == 60_000 * TOKEN
         });
         let cash = SignedEntry::member(
             &wallet(&sites[2]).0,
             &ana,
             Entry::Cash {
-                amount: 40 * itsanas_ledger::book::EURO,
+                amount: 40_000 * TOKEN,
+                currency: Currency::Eur,
                 nonce: 1,
             },
         );
@@ -471,7 +533,108 @@ fn red_team_rehearsed_money_comes_in_and_goes_out_at_the_cashier_alone() {
         assert_eq!(sites[2].ask(&machine, &asked), Response::Done);
         eventually("it is paid out", || {
             let wallet = wallet(&sites[1]).1;
-            wallet.leaving == 0 && wallet.free == 20 * itsanas_ledger::book::EURO
+            wallet.leaving == 0 && wallet.free == 20_000 * TOKEN
+        });
+    });
+}
+
+/// The operator moves the till to another coordinator; from then on that one
+/// alone takes payments. Room asked for in one country is bid for by a machine
+/// that says it is there, and by no other. Sabotages: leave the cashier the
+/// founding named; take a bid from anywhere.
+#[test]
+fn red_team_the_till_moves_and_a_bid_comes_from_the_country_wanted() {
+    with_three(|sites, scope| {
+        let people = [
+            (user(1), 11, "ana"),
+            (user(2), 12, "bo"),
+            (user(3), 13, "cy"),
+        ];
+        for (who, machine, name) in &people {
+            let machine = device(*machine);
+            sites[0].ask(&machine, &registration(who, name));
+            assert_eq!(
+                sites[0].ask(&machine, &enrolment(who, &machine)),
+                Response::Done
+            );
+        }
+        let cashier = |site: &Site| {
+            let chain = site.directory.chain().unwrap().unwrap();
+            chain.terms.cashier
+        };
+        let (first, second) = (&sites[0], &sites[1]);
+        first.stop();
+        first
+            .directory
+            .file_order(What::Cashier(second.keys.device_id()))
+            .unwrap();
+        first.start(scope);
+        eventually("every one knows the new cashier", || {
+            sites
+                .iter()
+                .all(|site| cashier(site) == second.keys.device_id())
+        });
+        let pay = |site: &Site| {
+            let request = Request::PayIn {
+                currency: Currency::Usd,
+                cents: 11_600,
+            };
+            let small = Request::PayIn {
+                currency: Currency::Usd,
+                cents: 5_800,
+            };
+            let most = site.ask(&device(12), &request);
+            assert!(matches!(most, Response::Refused(_)), "over the most");
+            site.ask(&device(12), &small)
+        };
+        let old = pay(first);
+        assert!(matches!(old, Response::Refused(_)), "{old:?}");
+        eventually("the new one knows bo", || {
+            pay(second) == Response::PayIn(None)
+        });
+
+        let chain = first.directory.chain().unwrap().unwrap().id;
+        let place = Place {
+            device: device(11).device_id(),
+            country: Some("PT".parse().unwrap()),
+            at_unix: clock(),
+        };
+        let said = Request::Place(Box::new(place.sign(&device(11))));
+        assert_eq!(second.ask(&device(11), &said), Response::Done);
+        let want = SignedEntry::member(
+            &chain,
+            &people[1].0,
+            Entry::Want {
+                bytes: 2_000_000_000,
+                periods: 1,
+                ceiling: 5_000 * TOKEN,
+                countries: ["PT".parse().unwrap()].into(),
+                closes_unix: clock() + 7_200,
+                renews: false,
+                nonce: 1,
+            },
+        );
+        let id = want.id(&chain);
+        let asked = Request::Book(Box::new(want));
+        assert_eq!(second.ask(&device(12), &asked), Response::Done);
+        let bid = |(who, machine, _): &(UserKeys, u8, &str)| {
+            let entry = Entry::Bid {
+                want: id,
+                device: device(*machine).device_id(),
+                price: 4_000 * TOKEN,
+            };
+            let entry = SignedEntry::member(&chain, who, entry);
+            second.ask(&device(*machine), &Request::Book(Box::new(entry)))
+        };
+        let from_nowhere = bid(&people[2]);
+        assert!(matches!(from_nowhere, Response::Refused(_)));
+        assert_eq!(bid(&people[0]), Response::Done);
+        eventually("another lists it with the best bid", || {
+            let answer = sites[2].ask(&device(13), &Request::Offers);
+            matches!(answer, Response::Offers { wants, .. }
+                if wants.len() == 1
+                    && wants[0].0 == id
+                    && wants[0].1.best.is_some_and(|best| best.price == 4_000 * TOKEN))
         });
     });
 }

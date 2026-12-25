@@ -25,12 +25,7 @@ fn as_the_first_of(count: u8, trust: Trust, body: impl FnOnce(&Many<'_>, &Direct
     };
     let founding = Founding {
         seats: Seats::new((1..=count).map(seat).collect(), trust).unwrap(),
-        terms: Terms {
-            cashier: device(1).device_id(),
-            commission_per_mille: 100,
-            least_payout: 25_000_000,
-            rehearsal: true,
-        },
+        terms: Terms::rehearsed(device(1).device_id()),
         at_unix: now_unix() - 60,
         salt: [0; 16],
     };

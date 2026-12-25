@@ -17,6 +17,7 @@ use redb::{ReadableTable, TableDefinition, WriteTransaction};
 use serde::{Deserialize, Serialize};
 
 use super::email::{self, Bound};
+use super::places::SEEN_IN;
 use super::{
     AVAILABILITY, AvailabilityRecord, BY_ID, CLAIMS, DEPARTURES, DepartureRecord, Directory,
     ESCROW, PRESENCE, SUSPENDED, measure,
@@ -53,10 +54,11 @@ pub(crate) enum Kind {
     Recovery,
     Declared,
     Probes,
+    Seen,
 }
 
 impl Kind {
-    const ALL: [Self; 7] = [
+    const ALL: [Self; 8] = [
         Self::Presence,
         Self::Departure,
         Self::Escrow,
@@ -64,6 +66,7 @@ impl Kind {
         Self::Recovery,
         Self::Declared,
         Self::Probes,
+        Self::Seen,
     ];
 
     const fn code(self) -> u8 {
@@ -216,6 +219,7 @@ pub(super) fn mark_all(txn: &WriteTransaction) -> Result<()> {
         (Kind::Email, email::EMAILS),
         (Kind::Declared, measure::DECLARED),
         (Kind::Probes, measure::PROBED),
+        (Kind::Seen, SEEN_IN),
     ] {
         for row in txn.open_table(table)?.iter()? {
             if let Ok(key) = row?.0.value().try_into() {
@@ -312,6 +316,7 @@ impl Directory {
             Kind::Recovery => plain(email::RECOVERY_CODES)?,
             Kind::Declared => plain(measure::DECLARED)?,
             Kind::Probes => plain(measure::PROBED)?,
+            Kind::Seen => plain(SEEN_IN)?,
         })
     }
 
@@ -347,7 +352,7 @@ impl Directory {
 /// Whether the row was about somebody here, and is written.
 fn take_row(txn: &WriteTransaction, row: &Row, trust: Trust) -> Result<bool> {
     let known = match row.kind {
-        Kind::Presence | Kind::Departure | Kind::Declared | Kind::Probes => {
+        Kind::Presence | Kind::Departure | Kind::Declared | Kind::Probes | Kind::Seen => {
             live_owner(txn, &row.key)?.is_some()
         }
         Kind::Escrow | Kind::Email | Kind::Recovery => {
@@ -401,6 +406,7 @@ fn take_row(txn: &WriteTransaction, row: &Row, trust: Trust) -> Result<bool> {
         Kind::Recovery => plain(email::RECOVERY_CODES)?,
         Kind::Declared => plain(measure::DECLARED)?,
         Kind::Probes => plain(measure::PROBED)?,
+        Kind::Seen => plain(SEEN_IN)?,
     }
     Ok(true)
 }

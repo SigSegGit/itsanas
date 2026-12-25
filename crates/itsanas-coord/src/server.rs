@@ -158,6 +158,7 @@ pub struct CoordServer {
     expire_every: Duration,
     name_questions: u32,
     outbox: Option<crate::mail::Outbox>,
+    lands: crate::lands::Lands,
     /// The mean gap between unasked probes ([`rounds`]); `None` for none.
     unasked_every: Option<Duration>,
 }
@@ -193,6 +194,7 @@ impl CoordServer {
             expire_every: EXPIRE_EVERY,
             name_questions: NAME_QUESTIONS,
             outbox: None,
+            lands: crate::lands::Lands::default(),
             unasked_every: Some(PROBE_MEAN_GAP),
         })
     }
@@ -229,6 +231,13 @@ impl CoordServer {
     #[must_use]
     pub fn with_outbox(mut self, outbox: crate::mail::Outbox) -> Self {
         self.outbox = Some(outbox);
+        self
+    }
+
+    /// Tell which country the address of each machine is in, by `lands`.
+    #[must_use]
+    pub fn with_lands(mut self, lands: crate::lands::Lands) -> Self {
+        self.lands = lands;
         self
     }
 
@@ -288,7 +297,7 @@ impl CoordServer {
         // request batch, and the per-address cap already bounds a flood.
         let limits =
             ConnectionLimits::new(MAX_CONNECTIONS, MAX_CONNECTIONS_PER_ADDRESS, usize::MAX);
-        let service = CoordService::admitting(directory, admission);
+        let service = CoordService::admitting(directory, admission).knowing(&self.lands);
         let service = match &self.outbox {
             Some(outbox) => service.with_outbox(outbox),
             None => service,
@@ -507,6 +516,13 @@ fn serve_one(
                 .handle(&request, caller, now_unix(), limiter, Instant::now())
                 .unwrap_or_else(|error| Response::Refused(error.to_string()))
         };
+
+        if matches!(
+            (&request, &response),
+            (Request::Announce(_), Response::Done)
+        ) {
+            service.note_address(caller, from, now_unix());
+        }
 
         // A registration is counted only when refused: the refusal is what
         // tells a name is taken or retired, and a household's machines

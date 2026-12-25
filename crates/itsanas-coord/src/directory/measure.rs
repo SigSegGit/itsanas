@@ -104,6 +104,7 @@ fn read<T: for<'de> Deserialize<'de>>(bytes: &[u8], format: impl Fn(&T) -> u8) -
 pub(super) fn forget(txn: &WriteTransaction, key: &[u8]) -> Result<()> {
     txn.open_table(DECLARED)?.remove(key)?;
     txn.open_table(super::places::PLACES)?.remove(key)?;
+    txn.open_table(super::places::SEEN_IN)?.remove(key)?;
     txn.open_table(PROBED)?.remove(key)?;
     Ok(())
 }

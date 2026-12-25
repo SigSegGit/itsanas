@@ -69,11 +69,10 @@
   // How available the hosts of the account's copies must be and where they
   // are, for every machine of it, and what this one says it keeps, which a
   // phone is not asked (/api/copies).
-  const copies = ['hosts', 'where', 'declared', 'countries', 'country'];
+  const copies = ['hosts', 'where', 'declared'];
   function showCopies(reply) {
     copies.forEach(function (name) { $('st-copies-' + name).value = reply[name]; });
-    $('st-copies-countries-met').textContent = reply.countries && reply.hostsKnown
-      ? t('{count} of the {all} machines known are there.').replace('{count}', reply.hostsAllowed).replace('{all}', reply.hostsKnown) : '';
+    showCountries(reply.places);
     filesReached = reply.reached || [];
     showLevelMet();
     showBalance();
@@ -88,6 +87,7 @@
     copies.forEach(function (name) {
       if (name !== 'declared' || !onPhone) { form[name] = $('st-copies-' + name).value; }
     });
+    placesForm(form);
     try { showCopies(await api('POST', '/api/copies', form)); } catch (e) { line.textContent = e.message; return; }
     line.textContent = t('Saved.');
   }

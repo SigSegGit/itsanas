@@ -2,6 +2,7 @@
 //! machine draining, and what this node would like a caller to hold for it.
 
 use itsanas_crypto::{ChunkId, DeviceId};
+use itsanas_store::countries::Fence;
 
 use crate::{error::Result, protocol::Response};
 
@@ -78,6 +79,12 @@ impl PeerService<'_> {
                 self.share_of(&placement, caller, wanted)?
             }
             Some(_) => Vec::new(),
+            // Nothing says what is where: the next push will.
+            None if Fence::read(self.store.root()).rule.apart
+                && !self.store.is_member(&caller)? =>
+            {
+                Vec::new()
+            }
             None => self
                 .store
                 .most_at_risk(itsanas_store::REPLICATION_TARGET, itsanas_store::now_unix())?

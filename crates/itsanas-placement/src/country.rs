@@ -1,6 +1,14 @@
-//! Which country a host is in, by its own word.
+//! Which country a host is in: the codes there are, and that of a clock.
 
 use serde::{Deserialize, Serialize};
+
+/// Every code of ISO 3166-1, in order. What is not in it is no country, so an
+/// address registered under an invented one is one nobody knows.
+const ISO: &str = include_str!("country/iso3166.txt");
+
+/// The country of each time zone that is in one alone, from the tables of the
+/// time zone database, which are in the public domain.
+const ZONES: &str = include_str!("country/zones.txt");
 
 /// A country, as its two ISO 3166 letters.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -11,12 +19,32 @@ impl TryFrom<[u8; 2]> for Country {
     type Error = &'static str;
 
     fn try_from(letters: [u8; 2]) -> std::result::Result<Self, Self::Error> {
-        if letters.iter().all(u8::is_ascii_uppercase) {
+        if all().any(|country| country.0 == letters) {
             Ok(Self(letters))
         } else {
-            Err("a country is two capital letters, as in FR")
+            Err("there is no such country: it is two letters, as in FR")
         }
     }
+}
+
+/// Every country, by its letters.
+pub fn all() -> impl Iterator<Item = Country> {
+    ISO.split_whitespace()
+        .filter_map(|word| word.as_bytes().try_into().ok().map(Country))
+}
+
+/// The country of the time zone `name`, as in `Europe/Paris`.
+#[must_use]
+pub fn of_zone(name: &str) -> Option<Country> {
+    zones().find(|(zone, _)| *zone == name).map(|(_, at)| at)
+}
+
+/// Every time zone of one country, with it.
+pub fn zones() -> impl Iterator<Item = (&'static str, Country)> {
+    ZONES.lines().filter_map(|line| {
+        let (zone, country) = line.split_once(' ')?;
+        Some((zone, country.parse().ok()?))
+    })
 }
 
 impl From<Country> for [u8; 2] {
@@ -69,5 +97,29 @@ mod tests {
         for wrong in ["PRT", "F", "1A", "é", "FR, Portugal"] {
             assert!(parse_list(wrong).is_err(), "{wrong:?}");
         }
+    }
+
+    /// Sabotage: take any two capitals.
+    #[test]
+    fn red_team_a_country_that_does_not_exist_is_none() {
+        for invented in ["ZZ", "XX", "AA", "EU", "UK", "QQ"] {
+            assert!(invented.parse::<Country>().is_err(), "{invented}");
+        }
+        // What a signed place or an offer is read through.
+        assert!(Country::try_from(*b"ZZ").is_err());
+        assert_eq!(all().count(), 249);
+        assert!(all().is_sorted());
+    }
+
+    #[test]
+    fn a_time_zone_names_its_country_and_a_neutral_one_none() {
+        let of = |zone| of_zone(zone).map(|country| country.to_string());
+        assert_eq!(of("Europe/Paris").as_deref(), Some("FR"));
+        assert_eq!(of("Atlantic/Madeira").as_deref(), Some("PT"));
+        assert_eq!(of("Asia/Calcutta").as_deref(), Some("IN"));
+        for neutral in ["UTC", "Etc/GMT-1", "CET", "Mars/Olympus"] {
+            assert_eq!(of(neutral), None, "{neutral}");
+        }
+        assert_eq!(zones().count(), ZONES.lines().count());
     }
 }

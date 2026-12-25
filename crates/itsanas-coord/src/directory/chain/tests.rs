@@ -33,12 +33,7 @@ impl Alone {
         });
         let founding = Founding {
             seats: Seats::new(list.collect(), trust).unwrap(),
-            terms: Terms {
-                cashier: seats[0].device_id(),
-                commission_per_mille: 100,
-                least_payout: 25_000_000,
-                rehearsal: true,
-            },
+            terms: Terms::rehearsed(seats[0].device_id()),
             at_unix: NOW,
             salt: [0; 16],
         };

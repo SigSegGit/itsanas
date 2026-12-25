@@ -1,9 +1,11 @@
 //! What is asked of a coordinator that is one of several: by the others, by
 //! members looking for them, and about rented room.
 
+use std::net::IpAddr;
+
 use itsanas_crypto::{DeviceId, UserId};
-use itsanas_ledger::Trust;
-use itsanas_ledger::book::{OFFERS, named};
+use itsanas_ledger::book::{OFFERS, WANTS, Wanted, named};
+use itsanas_ledger::{BookError, Hash, Trust};
 
 use super::{CoordService, PRESENCE_TTL};
 use crate::directory::{NO_CHAIN, Pass, SignedRegistration};
@@ -11,7 +13,7 @@ use crate::error::Result;
 use crate::invitation::Secret;
 use crate::many::fact::Fact;
 use crate::protocol::{
-    LedgerView, MAX_MEASURED_ASKED, MAX_OFFERS_RETURNED, OfferRow, Request, Response,
+    LedgerView, MAX_MEASURED_ASKED, MAX_OFFERS_RETURNED, OfferRow, PlaceRow, Request, Response,
 };
 
 pub(crate) const NOT_BETWEEN_OPERATORS: &str =
@@ -114,9 +116,12 @@ impl CoordService<'_> {
                 if self.active_claim(caller, now)?.is_none() {
                     return Ok(refused("only an enrolled device may ask this"));
                 }
-                Ok(Response::Offers(self.offers(now)?))
+                Ok(Response::Offers {
+                    offers: self.offers(now)?,
+                    wants: self.wants(now)?,
+                })
             }
-            Request::PayIn { amount } => {
+            Request::PayIn { currency, cents } => {
                 let Some(mine) = self.active_claim(caller, now)? else {
                     return Ok(refused("only an enrolled device may ask this"));
                 };
@@ -124,7 +129,7 @@ impl CoordService<'_> {
                     return Ok(refused("this coordinator keeps no ledger"));
                 };
                 Ok(many
-                    .pay_in(mine.claim.owner, *amount)
+                    .pay_in(mine.claim.owner, *currency, *cents)
                     .map_or_else(|error| refused(&error.to_string()), Response::PayIn))
             }
             _ => Ok(refused("not a question for several coordinators")),
@@ -154,9 +159,28 @@ impl CoordService<'_> {
         }
         let mut out = Vec::new();
         for device in devices {
-            out.extend(self.directory.place_of(*device)?);
+            let row = self.place_row(*device)?;
+            if row.said.is_some() || row.seen.is_some() {
+                out.push(row);
+            }
         }
         Ok(Response::Places(out))
+    }
+
+    fn place_row(&self, device: DeviceId) -> Result<PlaceRow> {
+        Ok(PlaceRow {
+            device,
+            said: self.directory.place_of(device)?,
+            seen: self.directory.seen_in(device)?,
+        })
+    }
+
+    /// Note where the address `from` of a machine that announced itself is.
+    pub(crate) fn note_address(&self, device: DeviceId, from: IpAddr, now: u64) {
+        if let Some(country) = self.lands.and_then(|lands| lands.of(from)) {
+            // It is written again with the next announcement.
+            let _ = self.directory.note_seen_in(device, country, now);
+        }
     }
 
     fn ledger_of(&self, user: UserId) -> Result<Option<Box<LedgerView>>> {
@@ -173,13 +197,41 @@ impl CoordService<'_> {
         for id in wallet.leases.iter().chain(&wallet.closed) {
             leases.extend(book.lease(id)?.map(|lease| (*id, lease)));
         }
+        let mut wants = Vec::new();
+        for id in wallet.wants.iter().chain(&wallet.bids) {
+            wants.extend(book.want(id)?.map(|want| (*id, want)));
+        }
         Ok(Some(Box::new(LedgerView {
             chain: chain.id,
-            terms: chain.founding.terms.clone(),
+            terms: chain.terms.clone(),
+            rates: book.posted()?.rates,
+            tariff: book.tariff()?,
+            totals: book.totals()?,
+            moves: book.moves(user)?,
             wallet,
             offers,
             leases,
+            wants,
         })))
+    }
+
+    fn wants(&self, now: u64) -> Result<Vec<(Hash, Wanted)>> {
+        let chain = self.directory.chain()?.ok_or(NO_CHAIN)?;
+        let book = self.directory.book(&chain)?;
+        let mut out = Vec::new();
+        for (key, _) in self.directory.book_rows(WANTS, OFFERS_SCANNED)? {
+            let want = named(&key).map(|id| Ok::<_, BookError>((id, book.want(&id)?)));
+            if let Some((id, Some(want))) = want.transpose()?
+                && now < want.closes_unix
+                && !self.directory.is_suspended(want.buyer)?
+            {
+                out.push((id, want));
+            }
+            if out.len() == MAX_OFFERS_RETURNED {
+                break;
+            }
+        }
+        Ok(out)
     }
 
     fn offers(&self, now: u64) -> Result<Vec<OfferRow>> {
@@ -202,7 +254,7 @@ impl CoordService<'_> {
             {
                 continue;
             }
-            let place = self.directory.place_of(offer.device)?;
+            let place = self.place_row(offer.device)?;
             out.push(OfferRow { id, offer, place });
             if out.len() == MAX_OFFERS_RETURNED {
                 break;

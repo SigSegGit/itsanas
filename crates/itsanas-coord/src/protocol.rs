@@ -20,8 +20,8 @@
 //! and the escrow blob is sealed under a passphrase it never sees.
 
 use itsanas_crypto::{DeviceId, UserId};
-use itsanas_ledger::book::{Lease, Offered, Wallet};
-use itsanas_ledger::{Hash, Seat, SignedEntry, Terms};
+use itsanas_ledger::book::{Currency, Lease, Move, Offered, Rates, Tariff, Totals, Wallet, Wanted};
+use itsanas_ledger::{Country, Hash, Seat, SignedEntry, Terms};
 use serde::{Deserialize, Serialize};
 
 use crate::claim::{ClaimedPresence, Presence, SignedClaim, SignedDeparture, SignedPresence};
@@ -444,14 +444,16 @@ pub enum Request {
     /// What the caller's account has in them.
     Ledger,
 
-    /// Room offered now.
+    /// Room offered and wanted now.
     Offers,
 
     /// The caller's account pays in. Only at the coordinator that keeps the
     /// till ([`Terms::cashier`]).
     PayIn {
-        /// In millionths of a euro.
-        amount: u64,
+        /// In which currency.
+        currency: Currency,
+        /// How much of it.
+        cents: u64,
     },
 }
 
@@ -460,14 +462,45 @@ pub enum Request {
 pub struct LedgerView {
     /// What a [`SignedEntry`] is signed for.
     pub chain: Hash,
-    /// What the ledger was founded on.
+    /// The rules of the ledger, and who its cashier is.
     pub terms: Terms,
+    /// What a token is sold for and bought back at.
+    pub rates: Rates,
+    /// What the house asks for its own room.
+    pub tariff: Option<Tariff>,
+    /// Every token there is, and the money behind them.
+    pub totals: Totals,
     /// What the account has.
     pub wallet: Wallet,
     /// Its own offers.
     pub offers: Vec<(Hash, Offered)>,
     /// Its leases, as host or as buyer.
     pub leases: Vec<(Hash, Lease)>,
+    /// The room it wants, and that others want where it asks least.
+    pub wants: Vec<(Hash, Wanted)>,
+    /// What its account went through, the newest last.
+    pub moves: Vec<Move>,
+}
+
+/// Where a device is, as [`Response::Places`] lists it.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct PlaceRow {
+    /// The device.
+    pub device: DeviceId,
+    /// Its own word.
+    pub said: Option<SignedPlace>,
+    /// Where this coordinator sees its address, when it can tell.
+    pub seen: Option<Country>,
+}
+
+impl PlaceRow {
+    /// The country it says it is in, if it signed that.
+    #[must_use]
+    pub fn country(&self, now: u64) -> Option<Country> {
+        self.said
+            .filter(|said| said.place.device == self.device && said.verify(now).is_ok())
+            .and_then(|said| said.place.country)
+    }
 }
 
 /// Room somebody offers, as [`Response::Offers`] lists it.
@@ -477,8 +510,8 @@ pub struct OfferRow {
     pub id: Hash,
     /// What it says.
     pub offer: Offered,
-    /// Where the machine says it is.
-    pub place: Option<SignedPlace>,
+    /// Where its machine is.
+    pub place: PlaceRow,
 }
 
 /// One device, as [`Response::Measured`] reports it.
@@ -634,14 +667,20 @@ pub enum Response {
     /// alone.
     Seats(Vec<Seat>),
 
-    /// What the devices of a [`Request::Places`] say, for those that do.
-    Places(Vec<SignedPlace>),
+    /// What is known of where the devices of a [`Request::Places`] are, for
+    /// those of which something is.
+    Places(Vec<PlaceRow>),
 
     /// The answer to [`Request::Ledger`]; `None` where there is no ledger.
     Ledger(Option<Box<LedgerView>>),
 
-    /// At most [`MAX_OFFERS_RETURNED`], the cheapest first.
-    Offers(Vec<OfferRow>),
+    /// At most [`MAX_OFFERS_RETURNED`] of each, the cheapest offers first.
+    Offers {
+        /// Room offered at a price.
+        offers: Vec<OfferRow>,
+        /// Room wanted, still to bid for, what closes first before.
+        wants: Vec<(Hash, Wanted)>,
+    },
 
     /// Where to pay what [`Request::PayIn`] asked for; `None` when it is paid.
     PayIn(Option<String>),

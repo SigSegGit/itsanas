@@ -528,14 +528,6 @@ was off is not counted for the gap
 availability is in what it earns, measured by the account that would pay, and no
 third party states it. Both sides show the figure: `itsanas room`, Settings.
 
-### Room for rent, on the coordinators' ledger 🟨 **a rehearsal: no money in it is real**
-
-Between people who do not know each other, one of the two counts could simply be denied. So where the
-coordinators keep a ledger ([LEDGER.md](LEDGER.md)), the price of a lease is set aside when it is taken, both sides
-say their count there after each thirty days, and the lesser is paid less the commission
-(`a_lease_is_paid_the_lesser_count_less_the_commission_and_gives_back_the_rest`). Its euros come from nowhere and buy
-nothing outside: it is there to run the whole path with real files and real machines.
-
 ## 7. What the coordinator is, and is not ✅ **built**
 
 It is a **notice board**. It holds:

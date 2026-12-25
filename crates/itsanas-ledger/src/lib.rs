@@ -26,7 +26,7 @@ pub mod seats;
 pub use block::{Block, Hash, Header, Proof, Seal, fact_id};
 pub use itsanas_placement::Country;
 
-pub use book::{Book, BookError, By, Entry, Micro, Rows, SignedEntry, Terms};
+pub use book::{Book, BookError, By, Entry, Rows, SignedEntry, Terms};
 pub use engine::{Engine, Judge, Message, Out, Vow};
 pub use seats::{Seat, Seats, Trust};
 

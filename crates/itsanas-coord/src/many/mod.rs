@@ -469,7 +469,7 @@ impl<'a> Many<'a> {
             }
             let height = self.state().chain.height;
             if paid_at != Some(height) {
-                match self.pay_out() {
+                match self.as_filed(say).and_then(|()| self.pay_out()) {
                     Ok(_) => paid_at = Some(height),
                     Err(error) => say(format!("not paid out: {error}")),
                 }

@@ -270,12 +270,8 @@ fn place_copies(node: &Node, shutdown: &AtomicBool, contact: &Contact, interval:
     let copies = crate::placing::copies_among(node, chosen.as_deref().unwrap_or_default());
     if !shutdown.load(Ordering::Relaxed) {
         let held = chosen.map_err(Into::into).and_then(|chosen| {
-            let allowed = itsanas_store::countries::among(&chosen);
-            itsanas_node::coordinator::hold_to_countries(
-                node,
-                allowed,
-                itsanas_discover::now_unix(),
-            )
+            let rule = itsanas_store::countries::among(&chosen);
+            itsanas_node::coordinator::hold_to_countries(node, rule, itsanas_discover::now_unix())
         });
         if let Err(error) = held {
             println!("the countries of the hosts could not be read ({error})");

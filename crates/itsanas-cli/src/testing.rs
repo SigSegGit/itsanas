@@ -12,7 +12,7 @@ use itsanas_coord::Directory;
 use itsanas_coord::directory::{Admission, Founding};
 use itsanas_coord::server::CoordServer;
 use itsanas_crypto::{DeviceId, DeviceKeys, SecretBytes};
-use itsanas_ledger::{Seat, Seats, Terms, Trust, book::EURO};
+use itsanas_ledger::{Seat, Seats, Terms, Trust};
 use itsanas_net::{PeerServer, PeerService, Pledge};
 use itsanas_node::Node;
 use itsanas_node::owners::ClaimBook;
@@ -62,12 +62,7 @@ pub fn with_ledger<T>(body: impl FnOnce(SocketAddr, &Directory) -> T) -> T {
     };
     let founding = Founding {
         seats: Seats::new(vec![seat], Trust::OneOperator).expect("seats"),
-        terms: Terms {
-            cashier: me,
-            commission_per_mille: 100,
-            least_payout: 25 * EURO,
-            rehearsal: true,
-        },
+        terms: Terms::rehearsed(me),
         at_unix: itsanas_discover::now_unix(),
         salt: [7; 16],
     };
