@@ -70,7 +70,12 @@
   // are, for every machine of it, and what this one says it keeps, which a
   // phone is not asked (/api/copies).
   const copies = ['hosts', 'where', 'declared'];
-  function showCopies(reply) { copies.forEach(function (name) { $('st-copies-' + name).value = reply[name]; }); }
+  function showCopies(reply) {
+    copies.forEach(function (name) { $('st-copies-' + name).value = reply[name]; });
+    filesReached = reply.reached || [];
+    showLevelMet();
+    showBalance();
+  }
   async function loadCopies() {
     try { showCopies(await api('GET', '/api/copies')); } catch (e) { $('st-copies-said').textContent = e.message; }
   }

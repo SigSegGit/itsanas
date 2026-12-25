@@ -30,8 +30,8 @@
     },
     "sign in: through the service": {
       "file": "crates/itsanas-cli/src/setup/sign.rs",
-      "live": "    let kept = service.store_passphrase(&passphrase)?;",
-      "dead": "    service::write_passphrase_file(&service.passphrase_file(), &passphrase)?;\n    let kept = String::new();"
+      "live": "        service.store_passphrase(&passphrase)?\n    };",
+      "dead": "        service::write_passphrase_file(&service.passphrase_file(), &passphrase)?;\n        String::new()\n    };"
     },
     "page: a feature unnamed": {
       "file": "crates/itsanas-cli/src/setup/web/index.html",

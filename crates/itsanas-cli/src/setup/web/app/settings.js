@@ -58,9 +58,15 @@
   }
 
   // Many files of the folder changed at once: held until a person answers.
-  function renderHeld(held) {
-    $('st-held').hidden = !held;
-    if (!held) { return; }
+  function renderHeld(held, undoing) {
+    $('st-held').hidden = !held && !undoing;
+    $('st-held-asks').hidden = !held;
+    if (!held) {
+      $('st-held-some').textContent = '';
+      $('st-held-text').textContent = t(N('Files still to be put back as they were: {n}. No machine that answers holds what they were; this is tried again by itself.'))
+        .replace('{n}', undoing);
+      return;
+    }
     $('st-held-text').textContent = t(N('Many files of the synced folder changed at once: {n} rewritten, {m} gone. This is what a program that encrypts files looks like, so nothing more is sent to your other machines until you answer.'))
       .replace('{n}', held.rewritten).replace('{m}', held.gone);
     $('st-held-some').textContent = '';
@@ -169,7 +175,7 @@
     $('st-status').textContent = statusWords(settings, word[0]);
     $('st-dot').className = 'dot ' + word[1];
     renderAlert(settings, status);
-    renderHeld(settings.held);
+    renderHeld(settings.held, settings.undoing);
     showUsage(settings.usage);
     $('pause').hidden = settings.paused;
     $('pause-for').hidden = settings.paused;

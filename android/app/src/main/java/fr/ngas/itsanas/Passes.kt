@@ -137,6 +137,12 @@ object Passes {
             if (kind != Kind.NOW) turn.unlock()
         }
         note(context, "ran")
+        if (kind != Kind.PHOTO && plan.movesContent) {
+            withContext(Dispatchers.IO) {
+                runCatching { Offload.byItself(context) { SystemClock.elapsedRealtime() - started > WORK_MS } }
+                    .onFailure { if (it is CancellationException) throw it }
+            }
+        }
         Notices.alert(context)
         Updater.tell(context)
         val metered = Vault.metered(context)

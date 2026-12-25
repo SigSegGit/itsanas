@@ -17,7 +17,7 @@ exception stops meaning anything:
   and C hands its strings over as raw pointers. Reading one, and taking back
   one the app was given, are two unsafe blocks, both in `src/c.rs`.
 
-* **`itsanas-drive/src/projfs.rs`** binds five Win32 functions. Windows calls
+* **`itsanas-drive/src/projfs.rs`** binds six Win32 functions. Windows calls
   back into this process with raw pointers; there is no version of that which
   is safe code. It is one file, and the allowance stops at its edge.
 

@@ -141,7 +141,7 @@
     $('st-news-ok').addEventListener('click', newsSeen);
     $('st-news-show').addEventListener('click', function () { news(true); });
     $('lang').addEventListener('change', function () { if (newsRead) { drawNews(); } });
-    $('st-g-machines').addEventListener('toggle', function () { if ($('st-g-machines').open) { machines(); } });
+    $('st-g-machines').addEventListener('toggle', function () { if ($('st-g-machines').open) { machines(); proof(false); } });
     news(section === 'news');
     // Only from a daemon already at work: a stopped machine is not opened for it.
     if (state.settings.running) { machines(); }

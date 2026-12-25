@@ -67,6 +67,37 @@ class OffloadTest {
     }
 
     @Test
+    fun red_team_a_phone_that_frees_itself_takes_the_oldest_alone_and_only_as_asked() {
+        fun photo(name: String) = Photo("Phone/Camera/$name", 200_000_000, 0, Photo.Where.LIBRARY, false, name, "Camera/$name")
+        val oldestFirst = listOf("a", "b", "c").map(::photo)
+        assertEquals("a phone with room enough is freed", 0L, Offload.lacking(5_000_000_000, 5))
+        assertEquals("never is not never", 0L, Offload.lacking(0, 0))
+        assertEquals(1_000_000_000L, Offload.lacking(4_500_000_000, 5))
+        fun batch(lacking: Long) = Offload.batch(oldestFirst, lacking).map { it.name }
+        assertEquals("more goes than makes the room", listOf("a"), batch(200_000_000))
+        assertEquals("too much is read for one question", listOf("a", "b"), batch(Long.MAX_VALUE))
+        // Those nobody proves would be tried first for ever, and the others never.
+        assertEquals(listOf("b", "c", "a"), Offload.turn(oldestFirst, "Phone/Camera/a").map { it.name })
+        assertEquals(oldestFirst, Offload.turn(oldestFirst, null))
+        assertEquals(oldestFirst, Offload.turn(oldestFirst, "Phone/Camera/c"))
+
+        val photo = onePhoto()
+        Flows.click(compose, "view-photos")
+        Flows.click(compose, "photos-menu")
+        Flows.click(compose, "photos-offload")
+        assertEquals("a phone frees itself before anybody asked", 0, Offload.room(context))
+        Flows.click(compose, "offload-room-5")
+        assertEquals("one touch is enough to turn it on", 0, Offload.room(context))
+        Flows.click(compose, "offload-auto-confirm")
+        E2e.waitFor("the room asked for is not kept") { Offload.room(context) == 5 }
+        E2e.shotBoth("52-offload-by-itself")
+        assertEquals("a photo no other machine holds went", 0, runBlocking { Offload.byItself(context, free = 0) { false } })
+        assertTrue(photo.exists())
+        Flows.click(compose, "offload-room-0")
+        E2e.waitFor("it is not turned off at one touch") { Offload.room(context) == 0 }
+    }
+
+    @Test
     fun a_photo_put_back_is_whole_under_its_name_or_not_there() {
         folder.deleteRecursively()
         folder.mkdirs()

@@ -51,6 +51,7 @@ pub mod phone_folder;
 pub mod phone_media;
 mod placing;
 mod portable;
+mod proof;
 mod rewind;
 pub mod rooms;
 pub mod rounds;
@@ -507,6 +508,7 @@ fn command(home: &Path, instance: Option<&str>, command: Command) -> Result<()> 
         | Command::Room { .. }
         | Command::Share { .. }
         | Command::Duplicates { .. }
+        | Command::Prove
         | Command::Rewind { .. }) => across_accounts(&home, command),
         Command::Listen { address } => listen_on(&home, address.as_deref()),
         Command::Announce { address, forget } => announce_as(&home, address.as_deref(), forget),
@@ -561,6 +563,7 @@ fn across_accounts(home: &Path, command: Command) -> Result<()> {
         Command::Holdings { path, json } => holdings::command(home, path.as_deref(), json),
         Command::Room { action } => rooms::command(home, action.as_ref()),
         Command::Share { action, json } => sharing::command(home, action.as_ref(), json),
+        Command::Prove => proof::command(home),
         Command::Duplicates { json, remove } => duplicates::command(home, json, remove),
         Command::Rewind {
             when,

@@ -270,6 +270,7 @@ mod tests {
             "places",
             "holdings",
             "duplicates",
+            "proof",
             "copies",
             "peers",
             "trash",
@@ -284,6 +285,7 @@ mod tests {
         assert!(matches!(long_ago, Some(Err(Failure::Usage(_)))));
         for change in [
             "rewind.go",
+            "proof.go",
             "keep",
             "withdraw",
             "places.save",

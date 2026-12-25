@@ -20,8 +20,8 @@
     },
     "folder: a renamed file's old name stays in the trash": {
       "file": "crates/itsanas-folder/src/lib.rs",
-      "live": "                deletion::restore_shared_known(store, from)?;\n                freed::take_out(store.root(), from)",
-      "dead": "                freed::take_out(store.root(), from)"
+      "live": "            deletion::restore_shared_known(store, from)?;\n            freed::take_out(store.root(), from)",
+      "dead": "            freed::take_out(store.root(), from)"
     },
     "folder: a marker moved out becomes an empty file": {
       "file": "crates/itsanas-folder/src/absent.rs",

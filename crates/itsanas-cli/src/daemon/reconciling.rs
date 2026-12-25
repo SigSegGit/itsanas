@@ -6,7 +6,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use itsanas_folder::{Answer, Folder, Held, Watcher, watch};
+use itsanas_folder::{Folder, Held, Undoing, Watcher, watch};
 
 use super::{
     SETTLE_LIMIT, SHUTDOWN_POLL,
@@ -227,16 +227,32 @@ pub(super) fn changed_here(report: &itsanas_folder::ReconcileReport) -> bool {
 
 /// [`reconcile_once`], saying what it found.
 fn reconcile(node: &Node, folder: &Folder, deep: bool) -> Pass {
-    let undoing = Held::read(node.store.root()).filter(|held| held.answer == Some(Answer::Undo));
-    let began = itsanas_store::now_unix();
+    // A program's data is all rewritten every night, with nobody to ask.
+    let asked = crate::control::Control::read(&node.home);
+    folder.hold_changes(!asked.is_ok_and(|asked| asked.app.is_some()));
+    let root = node.store.root();
+    let now = itsanas_store::now_unix();
+    let undoing = match Undoing::begin(root, now) {
+        Ok(asked) => asked.or_else(|| Undoing::again(root, now)),
+        Err(error) => {
+            eprintln!("itsanas: could not note what is to be put back: {error}");
+            None
+        }
+    };
     let pass = one_pass(node, folder, deep);
-    let Some(held) = undoing.filter(|_| pass.took) else {
+    let Some(mut undoing) = undoing.filter(|_| pass.took) else {
         return pass;
     };
-    // Kept until it worked: the next pass tries again what this one could not.
-    match crate::rewind::undo(node, &held, began) {
+    // What this pass could not is tried again: the machine that holds what they
+    // were may be off.
+    let done = crate::rewind::undo(node, &mut undoing);
+    if let Err(error) = undoing.keep(root) {
+        eprintln!("itsanas: could not note what is left to put back: {error}");
+        return pass;
+    }
+    match done {
         Ok(done) => {
-            Held::done(node.store.root());
+            Held::done(root);
             println!(
                 "folder: put back as they were: {} files; in the trash: {}; not done: {}",
                 done.back, done.trashed, done.left
@@ -305,6 +321,7 @@ fn one_pass(node: &Node, folder: &Folder, deep: bool) -> Pass {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use itsanas_folder::Answer;
 
     /// A problem is said when it starts, not every pass, and again when it
     /// comes back after a pass without it. Sabotage: `news` answers every
@@ -377,6 +394,8 @@ mod tests {
         for n in 15..40 {
             std::fs::write(disk(n), format!("scrambled {n}")).expect("write");
         }
+        // Sent scrambled already, then again: what it was is before both.
+        std::fs::write(disk(3), "scrambled twice").expect("write");
         std::fs::remove_file(disk(40)).expect("remove");
         std::fs::write(folder.root().join("40.jpg.locked"), "scrambled 40").expect("write");
         node.store
@@ -399,5 +418,66 @@ mod tests {
         let versions =
             itsanas_store::versions(&node.store, &node.vault, "20.jpg").expect("versions");
         assert!(versions.len() >= 3, "{}", versions.len());
+    }
+
+    /// What was asked for stays to be done while no machine that answers holds
+    /// what the files were, and is done once one does. Sabotages: what is left
+    /// is not written down; a file the person wrote since is put back too.
+    #[test]
+    fn red_team_files_not_put_back_yet_are_not_forgotten() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (node, _) =
+            Node::create(&dir.path().join("home"), "a passphrase", "camille").expect("create");
+        let folder = Folder::open(dir.path().join("folder")).expect("folder");
+        let disk = |n: usize| folder.root().join(format!("{n}.jpg"));
+        for n in 0..40 {
+            std::fs::write(disk(n), format!("photo {n}")).expect("write");
+        }
+        reconcile_once(&node, &folder, false);
+        let at = itsanas_store::now_unix();
+        while itsanas_store::now_unix() <= at + 1 {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let mut away = Vec::new();
+        for n in [5, 6] {
+            let entry = node.store.stat(&format!("{n}.jpg")).expect("stat");
+            let chunk = entry.expect("there").chunks[0];
+            let sealed = node.store.blobs().get(&chunk).expect("read");
+            away.push((chunk, sealed.expect("here")));
+        }
+        for n in 0..25 {
+            std::fs::write(disk(n), format!("scrambled {n}")).expect("write");
+        }
+        reconcile_once(&node, &folder, false);
+        for (chunk, _) in &away {
+            node.store.blobs().remove(chunk).expect("remove");
+        }
+        let root = node.store.root();
+        assert!(Held::answer(root, Answer::Undo).expect("answer"));
+        reconcile_once(&node, &folder, false);
+        let read = |n: usize| std::fs::read_to_string(disk(n)).expect("read");
+        assert_eq!((read(4), read(5)), ("photo 4".into(), "scrambled 5".into()));
+        assert_eq!(Held::read(root), None);
+        assert_eq!(Undoing::waiting(root), 2);
+
+        for (chunk, sealed) in &away {
+            node.store.blobs().put(chunk, sealed).expect("put");
+        }
+        let mut undoing = Undoing::begin(root, 0).expect("read");
+        assert!(undoing.is_none(), "nothing is asked for twice");
+        while itsanas_store::now_unix() <= Undoing::left(root).asked {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        node.store
+            .write_file("6.jpg", b"written since")
+            .expect("write");
+        undoing = Undoing::again(root, itsanas_store::now_unix());
+        assert!(undoing.is_none(), "tried again at every pass");
+        let undoing = &mut Undoing::left(root);
+        crate::rewind::undo(&node, undoing).expect("undo");
+        assert!(undoing.paths.is_empty(), "{undoing:?}");
+        let now = |path: &str| node.store.read_file(path).expect("read").expect("there");
+        assert_eq!(now("5.jpg"), b"photo 5");
+        assert_eq!(now("6.jpg"), b"written since");
     }
 }

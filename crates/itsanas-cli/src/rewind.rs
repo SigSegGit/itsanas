@@ -3,11 +3,11 @@
 //! changed is read from the account's log ([`itsanas_store::rewind`]); what is
 //! no longer on this machine is fetched from the others as it is put back.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use itsanas_folder::Held;
+use itsanas_folder::Undoing;
 use itsanas_node::config::format_size;
 use itsanas_store::rewind::{Returned, Since};
 use itsanas_store::sharing::Shares;
@@ -24,7 +24,7 @@ const TRASH_DAYS: u64 = 30;
 /// waits no longer for an answer than for any other.
 const STRETCH: Duration = Duration::from_secs(if cfg!(test) { 2 } else { 30 });
 /// The most files written at a time, and fetched before they are.
-const AT_ONCE: usize = 64;
+const AT_ONCE: usize = 256;
 /// The most of them fetched before they are written.
 const BYTES_AT_ONCE: u64 = 256 << 20;
 /// The most files listed one by one: a page draws no more in a glance.
@@ -111,7 +111,7 @@ pub(crate) fn go(node: &Node, folder: &str, at: u64, added: bool) -> Result<Valu
     // goes to the trash last.
     chosen.sort_by_cached_key(|one| {
         let absent = one.lacking(&node.store).next().is_some();
-        (takes_away(one), one.since, absent)
+        (takes_away(one), absent, one.since)
     });
     let done = write_back(node, &chosen, Instant::now() + STRETCH)?;
     Ok(json!({
@@ -121,32 +121,44 @@ pub(crate) fn go(node: &Node, folder: &str, at: u64, added: bool) -> Result<Valu
     }))
 }
 
-/// Undo what `held` says one folder pass took in or sent, `began` being when
-/// that pass did: only these files, whatever else changed since. `left` could
-/// not be put back.
-pub(crate) fn undo(node: &Node, held: &Held, began: u64) -> Result<Returned, Failure> {
+/// Put back the files of `undoing`, each as it was at its time, whatever else
+/// changed since. Those it could not stay in it.
+pub(crate) fn undo(node: &Node, undoing: &mut Undoing) -> Result<Returned, Failure> {
     let mut all = Returned::default();
-    let now: BTreeSet<&String> = held.rewritten.iter().chain(&held.gone).collect();
-    let sent: BTreeSet<&String> = held.sent.iter().collect();
-    for (paths, at) in [(now, began - 1), (sent, held.since)] {
-        let ours = |path: &str| {
-            let known = |path: &str| paths.contains(&path.to_owned());
-            known(path) || itsanas_folder::made_from(path, known).is_some()
+    // One the person wrote after asking is theirs, not what they undid.
+    let asked = undoing.asked;
+    let mut times: BTreeMap<u64, BTreeSet<String>> = BTreeMap::new();
+    for (path, at) in &undoing.paths {
+        let since = node.store.stat(path)?.map_or(0, |now| now.modified_unix);
+        if since <= asked {
+            times.entry(*at).or_default().insert(path.clone());
+        }
+    }
+    let mut left = BTreeMap::new();
+    for (at, paths) in times {
+        let look = || {
+            let ours = |path: &str| paths.contains(path);
+            itsanas_store::changed_since(&node.store, &node.vault, at, ours)
         };
-        let found = itsanas_store::changed_since(&node.store, &node.vault, at, ours)?;
+        let found = look()?;
         let chosen: Vec<&Changed> = found.changed.iter().collect();
         let hour = Instant::now() + Duration::from_secs(3600);
         let some = write_back(node, &chosen, hour)?;
         all.back += some.back;
         all.trashed += some.trashed;
-        all.left += some.left;
+        if some.back + some.trashed < chosen.len() {
+            left.extend(look()?.changed.into_iter().map(|one| (one.path, at)));
+        }
     }
+    all.left = left.len();
+    undoing.paths = left;
     Ok(all)
 }
 
 /// Make `chosen` what they were, until `until`.
 fn write_back(node: &Node, chosen: &[&Changed], until: Instant) -> Result<Returned, Failure> {
     let mut done = Returned::default();
+    let mut silent = BTreeSet::new();
     let mut at = 0;
     while at < chosen.len() && Instant::now() < until {
         // A moved file leaves its new name once it is back under the old one,
@@ -166,7 +178,7 @@ fn write_back(node: &Node, chosen: &[&Changed], until: Instant) -> Result<Return
             end += 1;
         }
         let batch = &chosen[at..end];
-        bring_here(node, batch);
+        bring_here(node, batch, &mut silent);
         let some = itsanas_store::go_back(&node.store, &node.vault, batch, TRASH_DAYS)?;
         done.back += some.back;
         done.trashed += some.trashed;
@@ -182,8 +194,8 @@ fn takes_away(one: &Changed) -> bool {
 
 /// Fetch what `batch` was from the machines of the account, then from the hosts,
 /// until nothing lacks. One that does not answer is not an error: what still
-/// lacks is left as it is.
-fn bring_here(node: &Node, batch: &[&Changed]) {
+/// lacks is left as it is, and it joins the `silent`, not dialled again.
+fn bring_here(node: &Node, batch: &[&Changed], silent: &mut BTreeSet<String>) {
     let lacking = || {
         let chunks = batch.iter().flat_map(|one| one.lacking(&node.store));
         chunks.collect::<BTreeSet<_>>()
@@ -201,19 +213,17 @@ fn bring_here(node: &Node, batch: &[&Changed]) {
             if chunks.is_empty() {
                 return;
             }
-            if !asked.insert(target.clone()) {
+            if silent.contains(&target) || !asked.insert(target.clone()) {
                 continue;
             }
-            let _ = crate::syncing::connect_peer(
-                target.as_str(),
-                &node.device,
-                node.store.owner(),
-                pinned,
-            )
-            .map(|mut client| {
+            let owner = node.store.owner();
+            let met = crate::syncing::connect_peer(target.as_str(), &node.device, owner, pinned);
+            if let Ok(mut client) = met {
                 let _ = node.introduce(&mut client, itsanas_discover::now_unix());
-                itsanas_net::session::fetch_lacking(&node.store, &mut client, &chunks)
-            });
+                let _ = itsanas_net::session::fetch_lacking(&node.store, &mut client, &chunks);
+            } else {
+                silent.insert(target);
+            }
         }
     }
 }

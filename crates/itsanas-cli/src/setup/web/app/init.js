@@ -46,6 +46,9 @@
     $('st-traces-save').addEventListener('click', saveTraces);
     $('st-g-copies').addEventListener('toggle', function () { if ($('st-g-copies').open) { loadCopies().then(levelMet); } });
     $('st-copies-hosts').addEventListener('change', showLevelMet);
+    $('st-copies-where').addEventListener('change', showBalance);
+    $('st-copies-offer').addEventListener('click', offerMore);
+    $('st-proof-go').addEventListener('click', function () { proof(true); });
     $('st-copies-save').addEventListener('click', saveCopies);
     $('st-g-places').addEventListener('toggle', function () { if ($('st-g-places').open) { places(null); } });
     $('st-g-holdings').addEventListener('toggle', function () { if ($('st-g-holdings').open) { holdings(); } });

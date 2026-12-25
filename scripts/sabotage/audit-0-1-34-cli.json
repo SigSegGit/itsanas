@@ -1,0 +1,49 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-cli",
+    "-p",
+    "itsanas-android",
+    "--lib",
+    "--",
+    "red_team_signing_out_and_in",
+    "red_team_a_daemon_that_starts",
+    "red_team_a_program_set_aside",
+    "red_team_the_seal_comes_back",
+    "red_team_what_has_no_room"
+  ],
+  "defences": {
+    "signout: the seal goes": {
+      "file": "crates/itsanas-cli/src/setup/sign.rs",
+      "live": "        super::unlock::forget(home)?;",
+      "dead": "        let _ = super::unlock::forget;"
+    },
+    "signin: never in clear beside a seal": {
+      "file": "crates/itsanas-cli/src/setup/sign.rs",
+      "live": "let kept = if super::unlock::is_on(home) || super::unlock::was_on(home) {",
+      "dead": "let kept = if false {"
+    },
+    "update: another name when the first still runs": {
+      "file": "crates/itsanas-cli/src/update.rs",
+      "live": ".find(|old| !old.exists())",
+      "dead": ".find(|_| true)"
+    },
+    "update: a daemon that starts ends the note": {
+      "file": "crates/itsanas-cli/src/update/gesture.rs",
+      "live": "    if asleep {\n",
+      "dead": "    if asleep && false {\n"
+    },
+    "phone: what has no room is not asked for": {
+      "file": "crates/itsanas-android/src/folder.rs",
+      "live": "    if files.is_empty() {\n        return Ok((files, None));",
+      "dead": "    if files.is_empty() || !files.is_empty() {\n        return Ok((files, None));"
+    },
+    "signin: sealed again after a sign-out": {
+      "file": "crates/itsanas-cli/src/setup/sign.rs",
+      "live": "        super::unlock::note_was_on(home, true)?;",
+      "dead": "        super::unlock::note_was_on(home, false)?;"
+    }
+  }
+}

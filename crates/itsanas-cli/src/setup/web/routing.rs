@@ -18,7 +18,7 @@ use super::{
     },
     asked, deletion,
     desktop::{open_folder, pick},
-    duplicates::{duplicates_remove, duplicates_view, rewind},
+    duplicates::{duplicates_remove, duplicates_view, proof, rewind},
     features::Features,
     holdings::holdings_view,
     http::{self, Request, Response},
@@ -168,6 +168,9 @@ pub(super) fn api(ctx: &Arc<Context>, request: &Request) -> Response {
         ("GET", "/api/shared") if ctx.mode == Mode::Settings => shared_view(ctx),
         ("POST", "/api/shared") if ctx.mode == Mode::Settings => shared_save(ctx, request),
         ("POST", "/api/held") if ctx.mode == Mode::Settings => held(ctx, request),
+        ("GET" | "POST", "/api/proof") if ctx.mode == Mode::Settings => {
+            proof(ctx, request.method == "POST")
+        }
         ("POST", "/api/rewind") if ctx.mode == Mode::Settings => rewind(ctx, request),
         ("GET", "/api/duplicates") if ctx.mode == Mode::Settings => duplicates_view(ctx),
         ("POST", "/api/duplicates") if ctx.mode == Mode::Settings => {
@@ -190,17 +193,8 @@ pub(super) fn api(ctx: &Arc<Context>, request: &Request) -> Response {
         ("GET", "/api/remove") if ctx.mode == Mode::Settings => remove_check(ctx),
         ("POST", "/api/remove") if ctx.mode == Mode::Settings => remove_account(ctx, request),
         ("POST", "/api/delete") if ctx.mode == Mode::Settings => delete_account(ctx, request),
-        ("GET", "/api/trash") if ctx.mode == Mode::Settings => deletion::trash_list(ctx),
-        ("POST", "/api/trash") if ctx.mode == Mode::Settings => {
-            deletion::trash_change(ctx, request)
-        }
-        ("GET", "/api/deletion") if ctx.mode == Mode::Settings => deletion::rules(ctx),
-        ("POST", "/api/deletion") if ctx.mode == Mode::Settings => {
-            deletion::rules_change(ctx, request)
-        }
-        ("GET", "/api/traces") if ctx.mode == Mode::Settings => deletion::traces(ctx),
-        ("POST", "/api/traces") if ctx.mode == Mode::Settings => {
-            deletion::traces_change(ctx, request)
+        (_, "/api/trash" | "/api/deletion" | "/api/traces") if ctx.mode == Mode::Settings => {
+            deletion::api(ctx, request)
         }
         ("GET", "/api/files") if ctx.mode == Mode::Settings => {
             asked(ctx, &crate::desk::Ask::new("files", &[]))

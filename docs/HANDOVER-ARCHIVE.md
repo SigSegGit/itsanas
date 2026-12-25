@@ -11,6 +11,18 @@ both.
 
 ---
 
+## 2026-12-24 — 0.1.33, from §0
+
+- **2026-12-24, 0.1.33, what is new:** the phone freed once two machines prove (`phone/offload.rs`),
+  photos alike (`phone/alike.rs`), albums, favourites and these days in other years
+  (`itsanas_store::albums`), the whole account on "My machines" (`places/totals.rs`), a statement month
+  by month for room at a price in test credits (`rooms/meter.rs`). A phone short of copies now meets the hosts the
+  coordinator names, like a computer (`rounds::meet_hosts`); the coordinator names only hosts a stranger can dial
+  (five of seven were parked on a relay). Then what 0.1.32 showed on real devices: a phone's own folders count as here
+  (`phone_folder::Originals`), a calm copies warning, a note when an update is ready, the folder read whole once a day
+  and not every hour (`strain.rs`; small hosts read 4 to 8 GB an hour), a trash marker moved out by hand brings the
+  file back, a Mac started again after an update (`service/launchd.rs`).
+
 ## 2026-12-24 — a conflict settled through its copy stays settled
 
 Closed, from §9:

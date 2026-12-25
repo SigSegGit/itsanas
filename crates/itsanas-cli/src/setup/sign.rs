@@ -60,8 +60,13 @@ pub(crate) fn sign_out(home: &Path, service: &dyn ServiceControl) -> Result<Stri
         ));
     }
     done.push(service.forget_passphrase()?);
-    if super::unlock::forget(home)? {
-        done.push("its sealed copy is deleted too");
+    if super::unlock::is_on(home) {
+        // Before the seal goes: signing in again seals it again.
+        super::unlock::note_was_on(home, true)?;
+        super::unlock::forget(home)?;
+        done.push("its sealed copy is deleted too; signing in again seals it as before");
+    } else {
+        super::unlock::note_was_on(home, false)?;
     }
     Ok(done.join("; "))
 }
@@ -90,13 +95,14 @@ pub(crate) fn sign_in_with(
     // Checked before anything is written: a mistyped passphrase saved for
     // the service is a daemon that fails at every logon, silently.
     Identity::open(home, &passphrase)?;
-    let kept = if super::unlock::is_on(home) {
+    let kept = if super::unlock::is_on(home) || super::unlock::was_on(home) {
         // In clear beside its seal, the seal would protect nothing.
         super::unlock::seal_again(home, &passphrase, gate).map_err(|why| {
             CliError::Usage(format!(
-                "nothing was changed: the passphrase is sealed here and could not be sealed again ({why}); `itsanas signout` removes the seal"
+                "nothing was changed: the passphrase is sealed here and could not be sealed again ({why}); `itsanas signout`, twice if it speaks of the seal, goes without it"
             ))
         })?;
+        super::unlock::note_was_on(home, false)?;
         "the passphrase is sealed as before".to_owned()
     } else {
         service.store_passphrase(&passphrase)?

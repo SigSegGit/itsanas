@@ -506,6 +506,12 @@ pub(crate) enum Command {
         #[arg(long)]
         added_too: bool,
     },
+    /// Read a few files back from the other machines, open them and compare.
+    ///
+    /// Drawn at random, fetched as a machine that lost everything would, and
+    /// not kept. The daemon does it once a week; `itsanas status` and the
+    /// Settings page show the last one.
+    Prove,
     /// Write a copy of ITSaNAS onto a drive, that runs where it is plugged in.
     ///
     /// The copy is every system's program, with launchers that keep its home

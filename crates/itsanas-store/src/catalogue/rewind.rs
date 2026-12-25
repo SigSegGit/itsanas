@@ -18,6 +18,7 @@ use crate::error::{Result, StoreError};
 use crate::oplog::FileEntry;
 use crate::store::Store;
 use crate::vault::Vault;
+use crate::version::CausalOrder;
 
 /// What became of a file since the time gone back to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -127,11 +128,34 @@ pub fn changed_since(
     then.retain(|path, entry| !hidden(trashed_then.get(*path), entry.modified_unix, entry.size));
 
     let trashed = deletion::shared(store, vault)?;
-    let (waiting, now): (BTreeMap<_, _>, BTreeMap<_, _>) = catalogue(store, vault)?
+    let walk = walk_vault(store, vault)?;
+    let mut listed: BTreeMap<String, Known> = catalogue(store, vault)?
         .files
         .into_iter()
         .filter(|known| covers(&known.path))
         .map(|known| (known.path.clone(), known))
+        .collect();
+    // A version written elsewhere and not yet applied here is what the file is
+    // now: this machine's own is as it was, and nothing seemed to have changed.
+    for (path, latest) in &walk.latest {
+        let Some(known) = listed.get_mut(path) else {
+            continue;
+        };
+        let behind = store.stat(path)?.is_some_and(|mine| {
+            matches!(latest.version.compare(&mine.version), CausalOrder::After)
+        });
+        match &latest.file {
+            Some(entry) if behind => {
+                known.size = entry.size;
+                known.modified_unix = entry.modified_unix;
+                known.content_hash = entry.content_hash;
+            }
+            None if behind => drop(listed.remove(path)),
+            _ => {}
+        }
+    }
+    let (waiting, now): (BTreeMap<_, _>, BTreeMap<_, _>) = listed
+        .into_iter()
         .partition(|(path, known)| hidden(trashed.get(path), known.modified_unix, known.size));
 
     let mut changed = Vec::new();
@@ -139,6 +163,12 @@ pub fn changed_since(
     for (path, entry) in &then {
         let known = now.get(*path);
         if known.is_some_and(|known| known.content_hash == entry.content_hash) {
+            // Back already, by a call before this one that had no time for the
+            // name it had moved to.
+            let again = walk.latest.get(*path);
+            if again.is_some_and(|latest| latest.version != entry.version) {
+                *gone.entry(entry.content_hash).or_default() += 1;
+            }
             continue;
         }
         let since = if known.is_some() {
@@ -248,6 +278,23 @@ mod tests {
     use super::*;
     use itsanas_crypto::{DeviceKeys, MasterSecret, SecretBytes, UserKeys};
 
+    fn opened() -> (tempfile::TempDir, Store, Vault) {
+        opened_as(1)
+    }
+
+    fn opened_as(device: u8) -> (tempfile::TempDir, Store, Vault) {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let store = Store::open_for_testing(
+            dir.path().join("store"),
+            UserKeys::derive(&MasterSecret::from_bytes([0xE4; 32])),
+            DeviceKeys::from_seed(&SecretBytes::new([device; 32])),
+            crate::ChunkerConfig::default(),
+        )
+        .expect("store");
+        let vault = Vault::open(dir.path().join("vault")).expect("vault");
+        (dir, store, vault)
+    }
+
     /// The second after this one: what is written from now on is after `at`.
     fn next_second() -> u64 {
         let at = crate::now_unix();
@@ -278,15 +325,7 @@ mod tests {
     /// stays; a file moved since is left under both names.
     #[test]
     fn red_team_a_folder_goes_back_whole_and_forward_again() {
-        let dir = tempfile::tempdir().expect("temp dir");
-        let store = Store::open_for_testing(
-            dir.path().join("store"),
-            UserKeys::derive(&MasterSecret::from_bytes([0xE4; 32])),
-            DeviceKeys::from_seed(&SecretBytes::new([1; 32])),
-            crate::ChunkerConfig::default(),
-        )
-        .expect("store");
-        let vault = Vault::open(dir.path().join("vault")).expect("vault");
+        let (_dir, store, vault) = opened();
         let put = |path: &str, text: &[u8]| {
             store.write_file(path, text).expect("write");
         };
@@ -353,19 +392,70 @@ mod tests {
         assert_eq!(seen(&store, &vault), after, "going back is not undone");
     }
 
+    /// Cut after the old names are back, going on takes the new ones away all the
+    /// same. Sabotage: a file written again since is not counted as gone.
+    #[test]
+    fn red_team_a_move_half_undone_is_undone_by_the_next_call() {
+        let (_dir, store, vault) = opened();
+        for n in 0..5 {
+            let text = format!("photo {n}");
+            store
+                .write_file(&format!("a/{n}"), text.as_bytes())
+                .expect("write");
+        }
+        let at = next_second();
+        for n in 0..5 {
+            crate::rename_known(&store, &vault, &format!("a/{n}"), &format!("b/{n}"))
+                .expect("move");
+        }
+        let found = changed_since(&store, &vault, at, |_| true).expect("look");
+        let old = found
+            .changed
+            .iter()
+            .filter(|one| one.since == Since::Deleted);
+        let done = go_back(&store, &vault, &old.collect::<Vec<_>>(), 30).expect("back");
+        assert_eq!(done.back, 5);
+        let left = changed_since(&store, &vault, at, |_| true).expect("look");
+        assert_eq!(left.changed.len(), 5);
+        assert!(left.changed.iter().all(|one| one.since == Since::Moved));
+    }
+
+    /// An edit made on another machine, here in its log and not applied yet, is
+    /// a change. Sabotage: the newer version of the log is not looked at.
+    #[test]
+    fn red_team_an_edit_not_applied_here_yet_is_seen_to_have_changed() {
+        let (_dir, store, vault) = opened();
+        let (_there, other, theirs) = opened_as(2);
+        store.write_file("letter", b"first").expect("write");
+        let pass = |from: &Store, to: &Store, kept: &Vault| {
+            from.flush_segment().expect("flush");
+            for envelope in from.segments().expect("segments") {
+                kept.put_segment(&envelope).expect("put");
+            }
+            for (_, entry) in from.entries().expect("entries") {
+                for chunk in &entry.chunks {
+                    let sealed = from.blobs().get(chunk).expect("read").expect("here");
+                    to.blobs().put(chunk, &sealed).expect("put");
+                }
+            }
+        };
+        pass(&store, &other, &theirs);
+        let listed = catalogue(&other, &theirs).expect("list");
+        assert_eq!(listed.files.len(), 1);
+        crate::keep_from_here(&other, &theirs, "letter").expect("keep");
+        let at = next_second();
+        other.write_file("letter", b"second").expect("write");
+        pass(&other, &store, &vault);
+        let found = changed_since(&store, &vault, at, |_| true).expect("look");
+        assert_eq!(found.changed.len(), 1, "nothing seems to have changed");
+        assert_eq!(found.changed[0].since, Since::Edited);
+    }
+
     /// What a file was and nobody here holds is left as it is, and said, never
     /// written as a file that opens nowhere. Sabotage: `lacking` says nothing.
     #[test]
     fn red_team_a_version_whose_content_is_gone_is_not_written_back() {
-        let dir = tempfile::tempdir().expect("temp dir");
-        let store = Store::open_for_testing(
-            dir.path().join("store"),
-            UserKeys::derive(&MasterSecret::from_bytes([0xE4; 32])),
-            DeviceKeys::from_seed(&SecretBytes::new([1; 32])),
-            crate::ChunkerConfig::default(),
-        )
-        .expect("store");
-        let vault = Vault::open(dir.path().join("vault")).expect("vault");
+        let (_dir, store, vault) = opened();
         store.write_file("letter", b"first").expect("write");
         let at = next_second();
         store.write_file("letter", b"second").expect("write");

@@ -217,6 +217,13 @@
     <string name="offload_ended">%1$d libérées, %2$s de place retrouvés</string>
     <string name="offload_kept">%1$d restent sur ce téléphone : modifiées depuis leur envoi, ou pas prouvées entières par deux machines.</string>
     <string name="offload_unreached">%1$d restent sur ce téléphone : moins de deux machines ont répondu. Réessayez quand elles sont allumées.</string>
+    <string name="offload_auto">Tout seul</string>
+    <string name="offload_auto_about">Quand ce téléphone manque de place, ses photos et vidéos les plus anciennes le quittent, juste assez et aucune du dernier mois, chacune prouvée d’abord par deux autres machines. Une notification dit combien sont parties.</string>
+    <string name="offload_auto_off">Jamais</string>
+    <string name="offload_auto_under">Sous %1$s libres</string>
+    <string name="offload_auto_ask">Libérer ce téléphone tout seul sous %1$s libres ?</string>
+    <string name="freed_channel">Place faite sur ce téléphone</string>
+    <string name="freed_text">Elles restent dans votre compte et reviennent quand vous les ouvrez.</string>
     <!-- Photos that look alike (AlikeScreen). -->
     <string name="photos_sort">Libérer et trier</string>
     <string name="alike_title">Photos qui se ressemblent</string>

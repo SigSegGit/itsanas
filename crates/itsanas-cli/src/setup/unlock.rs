@@ -58,6 +58,34 @@ fn context() -> SealContext<'static> {
 /// The seal's file, in the home.
 const SEALED: &str = "passphrase.sealed";
 
+/// Beside it once signed out: whoever signs in again gets the seal back rather
+/// than a passphrase in clear.
+const WAS_SEALED: &str = "passphrase.was-sealed";
+
+/// Whether the passphrase was sealed when this machine was signed out.
+pub(crate) fn was_on(home: &Path) -> bool {
+    home.join(WAS_SEALED).is_file()
+}
+
+/// Note it, or forget it.
+pub(crate) fn note_was_on(home: &Path, was: bool) -> crate::error::Result<()> {
+    let path = home.join(WAS_SEALED);
+    let done = if was {
+        std::fs::write(&path, b"")
+    } else {
+        std::fs::remove_file(&path)
+    };
+    match done {
+        Err(error) if was || error.kind() != std::io::ErrorKind::NotFound => {
+            Err(crate::error::CliError::Io {
+                path,
+                source: error,
+            })
+        }
+        _ => Ok(()),
+    }
+}
+
 fn sealed_file(home: &Path) -> PathBuf {
     home.join(SEALED)
 }

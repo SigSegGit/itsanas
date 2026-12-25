@@ -79,7 +79,8 @@
       words.push(t('Not watched long enough to say: {count}.').replace('{count}', keepers.length - known.length));
     }
     if (known.length && !isNaN(asked)) { words.push(t('At this level or above: {count}.').replace('{count}', met)); }
-    line.textContent = words.join(' ');
+    words.push(filesMet(asked));
+    line.textContent = words.join(' ').trim();
   }
   async function levelMet() {
     try {

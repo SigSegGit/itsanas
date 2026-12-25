@@ -280,10 +280,7 @@ fn held_json(home: &Path) -> String {
     };
     let some = held.rewritten.iter().chain(&held.gone).take(5);
     object(&[
-        (
-            "rewritten",
-            (held.rewritten.len() + held.sent.len()).to_string(),
-        ),
+        ("rewritten", held.changed().to_string()),
         ("gone", held.gone.len().to_string()),
         ("some", super::json::array(some.map(|path| quote(path)))),
     ])
@@ -307,6 +304,10 @@ pub(super) fn settings_json(home: &Path) -> String {
         ),
         ("status_age", status_age(&brief)),
         ("held", held_json(home)),
+        (
+            "undoing",
+            itsanas_folder::Undoing::waiting(&Node::store_path(home)).to_string(),
+        ),
         ("several_homes", several_homes(home).to_string()),
         // What a pledge the disk can no longer hold can be lowered to, in GB.
         (
@@ -316,7 +317,7 @@ pub(super) fn settings_json(home: &Path) -> String {
         ),
         ("running", running.to_string()),
         // Pledge used and own space used, from the last round: no store.
-        ("usage", crate::usage::json(Node::usage(home))),
+        ("usage", crate::usage::json(home)),
         (
             "paused",
             control

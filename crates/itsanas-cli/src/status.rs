@@ -154,6 +154,34 @@ fn asks_a_look(node: &Node) -> String {
     crate::unseen::lines(node, itsanas_discover::now_unix()) + &crate::sharing::status_lines(node)
 }
 
+/// What this node takes on the disk, part by part.
+fn disk_lines(node: &Node) -> Result<String> {
+    let disk = disk_use(node)?;
+    let mut out = String::from("disk used by this node\n");
+    for (what, bytes) in [
+        ("your content    ", disk.mine),
+        ("vault           ", disk.vault),
+        ("indexes         ", disk.indexes),
+        ("total           ", disk.total()),
+    ] {
+        let _ = writeln!(out, "  {what}{}", format_size(bytes));
+    }
+    if node.config.keep_bytes.is_some() {
+        out.push_str("  `keep` bounds the first line only; the rest is index and vault.\n");
+    }
+    Ok(out)
+}
+
+/// When files were last read back from the other machines, and what came of it.
+fn read_back_line(node: &Node) -> String {
+    let proof = crate::proof::Proof::last(&node.home);
+    if proof.at == 0 {
+        return String::new();
+    }
+    let age = describe_age(itsanas_discover::now_unix().saturating_sub(proof.at));
+    format!("  read back {age}: {}\n", proof.describe())
+}
+
 /// [`render_status`], and the copies its coverage counted, for the snapshot's
 /// first line (`safety.rs`): counted once a round, not twice.
 pub(crate) fn render_status_and_copies(
@@ -228,6 +256,7 @@ pub(crate) fn render_status_and_copies(
     // In every mode: the figures are read before anyone acts on them.
     w!();
     out.push_str(&placing::report(node.config.placement, &node.store)?);
+    out.push_str(&read_back_line(node));
     // The vault holds two different things. Reporting them as one number
     // tells the operator they are hosting for a stranger when they are only
     // relaying their own account between their own machines.
@@ -239,15 +268,7 @@ pub(crate) fn render_status_and_copies(
     let hosted_chunks = vault.chunks.saturating_sub(own_in_vault.chunks);
 
     w!();
-    let disk = disk_use(node)?;
-    w!("disk used by this node");
-    w!("  your content    {}", format_size(disk.mine));
-    w!("  vault           {}", format_size(disk.vault));
-    w!("  indexes         {}", format_size(disk.indexes));
-    w!("  total           {}", format_size(disk.total()));
-    if node.config.keep_bytes.is_some() {
-        w!("  `keep` bounds the first line only; the rest is index and vault.");
-    }
+    out.push_str(&disk_lines(node)?);
 
     w!();
     w!("hosting for other people");

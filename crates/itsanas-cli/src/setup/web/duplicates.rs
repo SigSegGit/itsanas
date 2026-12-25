@@ -23,6 +23,12 @@ pub(super) fn duplicates_remove(ctx: &Context, request: &Request) -> Response {
     asked(ctx, &Ask::of_form("duplicates.remove", form))
 }
 
+/// `/api/proof`: the last files read back from the other machines; posted, a
+/// few more now.
+pub(super) fn proof(ctx: &Context, go: bool) -> Response {
+    asked(ctx, &Ask::new(if go { "proof.go" } else { "proof" }, &[]))
+}
+
 /// `POST /api/rewind`: what changed in `folder` since `at`; with `go`, the next
 /// stretch of putting it back, `added` for the files added since too.
 pub(super) fn rewind(ctx: &Context, request: &Request) -> Response {

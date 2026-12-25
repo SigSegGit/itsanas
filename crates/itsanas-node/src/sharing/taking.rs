@@ -735,7 +735,7 @@ impl Taking<'_> {
             };
             // It names the version: an edit made here since shows again.
             match deletion::trash_shared_known(store, &known, now, days) {
-                Ok(_) => self.report.deleted += 1,
+                Ok(()) => self.report.deleted += 1,
                 // A name too long for the trash: it stays, and the others go.
                 Err(StoreError::InvalidPath(..)) => {}
                 Err(error) => return Err(error.into()),

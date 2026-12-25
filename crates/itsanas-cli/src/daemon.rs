@@ -546,14 +546,11 @@ fn sync_loop(
     witness: Option<&itsanas_net::transport::Witness>,
     board: &SharedBoard,
 ) {
-    let folder = match open_folder(node) {
-        Ok(folder) => folder,
-        Err(error) => {
-            eprintln!("itsanas: {error}");
-            eprintln!("itsanas: continuing without a synced folder");
-            None
-        }
-    };
+    let folder = open_folder(node).unwrap_or_else(|error| {
+        eprintln!("itsanas: {error}");
+        eprintln!("itsanas: continuing without a synced folder");
+        None
+    });
 
     let mut steering = start_steering(node);
     steering.hold_at(floor);
@@ -646,6 +643,9 @@ fn sync_loop(
             if !paused_since_round {
                 check_disks(node, interval, &mut own_check);
                 probe_vault(node, &mut seen.unwritable);
+                if scope.moves_content() && !reached.is_empty() {
+                    crate::proof::once_a_week(node, &|| shutdown::halted(node, shutdown));
+                }
             }
 
             // Free evidence first, then the paid kind: if something from

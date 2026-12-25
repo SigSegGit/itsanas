@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use itsanas_crypto::{DeviceKeys, MasterSecret, SecretBytes, UserKeys};
-use itsanas_folder::{Answer, CHANGES_ALWAYS_ALLOWED, Folder, Held};
+use itsanas_folder::{Answer, CHANGES_ALWAYS_ALLOWED, Folder, Held, Undoing};
 use itsanas_store::{ChunkerConfig, Store};
 
 struct Node {
@@ -120,6 +120,142 @@ fn red_team_files_replaced_under_a_longer_name_are_held() {
     assert!(pass.imported.is_empty() && pass.removed_from_store.is_empty());
 }
 
+fn scramble(node: &Node, from: usize, to: usize) {
+    for n in from..to {
+        let content = format!("scrambled {n}");
+        write_disk(
+            node.folder.root(),
+            &format!("photos/{n}.jpg"),
+            content.as_bytes(),
+        );
+    }
+}
+
+fn replace(node: &Node, from: usize, to: usize, name: impl Fn(usize) -> String) {
+    for n in from..to {
+        std::fs::remove_file(node.folder.root().join(format!("photos/{n}.jpg"))).expect("remove");
+        let content = format!("scrambled {n}");
+        write_disk(
+            node.folder.root(),
+            &format!("photos/{}", name(n)),
+            content.as_bytes(),
+        );
+    }
+}
+
+/// Files replaced a few at a time under another name, whatever it is, are
+/// counted from one pass to the next, a restart between two included.
+/// Sabotages: `replaced` pairs only names made from the old one; what was
+/// counted is not read back from the disk.
+#[test]
+fn red_team_files_replaced_a_few_at_a_time_are_held() {
+    let names: [fn(usize) -> String; 3] = [
+        |n| format!("{n}.jpg.locked"),
+        |n| format!("{n}.locked"),
+        |n| format!("x{}", n * 7919),
+    ];
+    for name in names {
+        let node = full_folder(60);
+        let mut held = 0;
+        for pass in 0..4 {
+            replace(&node, pass * 8, pass * 8 + 8, name);
+            let again = Folder::open(node.folder.root()).expect("open");
+            let pass = again.reconcile(&node.store, false).expect("pass");
+            held = pass.held_changes;
+        }
+        assert!(held >= 8, "{}: {held} held", name(1));
+        let said = Held::read(node.store.root()).expect("said");
+        assert_eq!((said.changed(), said.made.len()), (32, 32));
+        assert!(node.store.stat("photos/30.jpg").expect("stat").is_some());
+    }
+}
+
+/// What is held stays held whatever else comes: a folder that grows makes the
+/// share of it smaller, and nobody answered. Sabotage: the share is looked at
+/// again once something is held.
+#[test]
+fn red_team_files_added_do_not_let_go_of_what_is_held() {
+    let node = full_folder(60);
+    scramble(&node, 0, 25);
+    let pass = node.folder.reconcile(&node.store, false).expect("pass");
+    assert_eq!(pass.held_changes, 25);
+    for n in 0..90 {
+        write_disk(node.folder.root(), &format!("new/{n}"), b"new");
+    }
+    for _ in 0..2 {
+        let pass = node.folder.reconcile(&node.store, false).expect("pass");
+        assert_eq!(pass.held_changes, 25);
+    }
+}
+
+/// A rewrite that keeps size and date is found by a deep pass alone, and held
+/// there as any other. Sabotage: `differing` finds nothing.
+#[test]
+fn red_team_a_deep_pass_holds_a_rewrite_that_kept_its_dates() {
+    let node = full_folder(60);
+    for n in 0..30 {
+        let path = node.folder.root().join(format!("photos/{n}.jpg"));
+        let dated = std::fs::metadata(&path).expect("there").modified();
+        std::fs::write(&path, format!("PHOTO {n}")).expect("write");
+        let file = std::fs::File::options().write(true).open(&path);
+        let file = file.expect("open");
+        file.set_modified(dated.expect("date")).expect("date");
+    }
+    let pass = node.folder.reconcile(&node.store, true).expect("pass");
+    assert_eq!((pass.held_changes, pass.imported.len()), (30, 0));
+    let kept = node.store.read_file("photos/3.jpg").expect("read");
+    assert_eq!(kept.as_deref(), Some(&b"photo 3"[..]));
+}
+
+/// Asked to put files back, a pass that did not write down when to go back to
+/// takes nothing in, and the answer stays; one that did does, and what went is
+/// on the disk again even where a delete frees the machine alone. Sabotages:
+/// `covers` always says yes; `before_undo` leaves the files that went.
+#[test]
+fn red_team_an_undo_takes_nothing_in_before_its_time_is_written_down() {
+    let node = full_folder(60);
+    let rules = itsanas_store::deletion::Rules {
+        mode: itsanas_store::deletion::Mode::Local,
+        ..itsanas_store::deletion::Rules::default()
+    };
+    itsanas_store::deletion::set_rules_known(&node.store, Some(&rules)).expect("rules");
+    scramble(&node, 0, 25);
+    for n in 30..34 {
+        std::fs::remove_file(node.folder.root().join(format!("photos/{n}.jpg"))).expect("remove");
+    }
+    let root = node.store.root();
+    node.folder.reconcile(&node.store, false).expect("pass");
+    assert!(Held::answer(root, Answer::Undo).expect("answer"));
+    let pass = node.folder.reconcile(&node.store, false).expect("pass");
+    assert_eq!((pass.held_changes, pass.imported.len()), (25, 0));
+    let held = Held::read(root).expect("held");
+    assert_eq!(held.answer, Some(Answer::Undo), "the answer was lost");
+
+    let now = itsanas_store::now_unix();
+    let undoing = Undoing::begin(root, now).expect("begin").expect("asked");
+    assert_eq!(undoing.paths.len(), 29);
+    // Asked again after a pass that did not end, the time stays the first.
+    let later = Undoing::begin(root, now + 90)
+        .expect("begin")
+        .expect("asked");
+    assert_eq!(later.paths, undoing.paths);
+    let pass = node.folder.reconcile(&node.store, false).expect("pass");
+    assert_eq!((pass.held_changes, pass.imported.len()), (0, 25));
+    let back = read_disk(node.folder.root(), "photos/31.jpg");
+    assert_eq!(back.as_deref(), Some(&b"photo 31"[..]));
+}
+
+/// A machine that backs up a program's data has all of it rewritten every
+/// night, and nobody to ask. Sabotage: `hold_changes` is not looked at.
+#[test]
+fn a_program_s_folder_rewritten_whole_is_not_held() {
+    let node = full_folder(60);
+    node.folder.hold_changes(false);
+    scramble(&node, 0, 60);
+    let pass = node.folder.reconcile(&node.store, false).expect("pass");
+    assert_eq!((pass.held_changes, pass.imported.len()), (0, 60));
+}
+
 /// Dates that changed alone, a few files edited, and many files moved are no
 /// such thing. Sabotage: the files are not read before anybody is asked.
 #[test]
@@ -154,6 +290,10 @@ fn red_team_ordinary_work_on_many_files_is_not_held() {
     assert_eq!((pass.held_anything(), pass.renamed_here.len()), (false, 25));
 }
 
+/// Files the account has under a name a scan leaves out are not on the list
+/// of what is on disk, and they are there: counted as gone, they held every
+/// delete of the folder until somebody confirmed it. Sabotage: drop the
+/// `is_ignored` filter in `hold`.
 #[test]
 fn names_a_scan_leaves_out_do_not_read_as_files_gone() {
     let node = node(0x62);
@@ -170,10 +310,6 @@ fn names_a_scan_leaves_out_do_not_read_as_files_gone() {
     assert_eq!(report.removed_from_store, vec!["gone.txt"]);
 }
 
-/// Files the account has under a name a scan leaves out are not on the list
-/// of what is on disk, and they are there: counted as gone, they held every
-/// delete of the folder until somebody confirmed it. Sabotage: drop the
-/// `is_ignored` filter in `deletions_are_too_many`.
 /// Audit, 2026-12-23: a delete from the page or a command, on a machine that
 /// deletes everywhere and asks first, waits for a yes; the pass that follows
 /// found the plain copy still there, took it for one put back by hand, and the

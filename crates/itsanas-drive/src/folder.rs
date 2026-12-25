@@ -100,10 +100,18 @@ impl Folder {
     ///
     /// If the account cannot be read.
     pub fn now_at(&self, path: &str) -> io::Result<Option<Content>> {
-        let mut files = files(&self.node)?.into_iter();
-        Ok(files
-            .find(|file| file.path == path)
-            .map(|file| file.content))
+        // Not through the listing: Windows asks at each piece it reads.
+        let store = &self.node.store;
+        if itsanas_store::trash::list(store.root()).contains_key(path)
+            || itsanas_store::deletion::shared_known_here(store)
+                .is_ok_and(|shared| shared.contains_key(path))
+        {
+            return Ok(None);
+        }
+        let known = itsanas_store::known_at(store, &self.node.vault, path);
+        Ok(known
+            .map_err(io::Error::other)?
+            .map(|known| known.content_hash))
     }
 
     /// Whether the file at `path` is no longer the one Windows was given. One
@@ -384,6 +392,11 @@ mod tests {
             home.elsewhere(path, "two");
         }
         home.node.store.remove_file("gone").expect("remove");
+        for file in files(&home.node).expect("files") {
+            let now = home.folder.now_at(&file.path).expect("read");
+            assert_eq!(now, Some(file.content), "{}", file.path);
+        }
+        assert_eq!(home.folder.now_at("gone").expect("read"), None);
         let root = home.dir.path().join("folder");
         std::fs::write(root.join("edited"), "not kept yet").expect("edit");
 

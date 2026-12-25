@@ -1,0 +1,38 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-cli",
+    "--lib",
+    "--",
+    "proof::"
+  ],
+  "defences": {
+    "read from the others alone": {
+      "file": "crates/itsanas-cli/src/proof.rs",
+      "live": "            if let Some(plain) = plain {",
+      "dead": "            if let Some(plain) = plain.filter(|_| node.store.has_chunk(chunk)) {"
+    },
+    "a copy not given back is no longer counted": {
+      "file": "crates/itsanas-cli/src/proof.rs",
+      "live": "    node.store.forget_holders(&refuted, &peer)?;",
+      "dead": "    node.store.forget_holders(&refuted[..0], &peer)?;"
+    },
+    "a machine that is off loses nothing": {
+      "file": "crates/itsanas-cli/src/proof.rs",
+      "live": "opened.contains_key(chunk) || !wanted[chunk].is_empty())",
+      "dead": "opened.contains_key(chunk) || wanted[chunk].is_empty())"
+    },
+    "the last proof that says something is kept": {
+      "file": "crates/itsanas-cli/src/proof.rs",
+      "live": "let kept = if self.says_something() {",
+      "dead": "let kept = if self.says_something() || true {"
+    },
+    "a copy given up does not come back on its word": {
+      "file": "crates/itsanas-cli/src/proof.rs",
+      "live": "    node.store.note_released(&refuted, &peer, now)?;",
+      "dead": "    node.store.note_released(&refuted[..0], &peer, now)?;"
+    }
+  }
+}

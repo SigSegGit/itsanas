@@ -23,12 +23,16 @@ the fingerprint); until the app does, `docs/HANDOVER.md` §8 says where it stand
 | Capability | Windows | macOS | Linux | Android |
 |---|---|---|---|---|
 | Copies of your files · `/api/copies` (how available their hosts must be, where they go: one choice for the account) | ✅ | ✅ | ✅ | ✅ |
+| Copies of your files: what the choice takes on other machines against what the account's machines offer and others give, how much more to offer when it is less, and how much of the account has a copy at the level chosen | ✅ | ✅ | ✅ | ✅ |
 | Where my machines are · `/api/places` (the choice of this machine, the list of the account's, a position by hand, a map on a tap) | ✅ | ✅ | ✅ | ✅ |
 | Who holds what · `/api/holdings` (what this machine holds for each account, other nodes promising on its disk, the machines holding this account and what they pledge) | ✅ | ✅ | ✅ | ✅ |
 | Room between accounts · `/api/rooms` (room given to an account by its name, on each machine that offers space, with what is used of it here; room taken from another account, and how much more this one may keep; a price in test credits, what the month comes to on each side, and the months that ended) | ✅ | ✅ | ✅ | ✅ |
 | Shared folders · `/api/shared` (a folder given to an account by its name, to edit or to read only; an offer accepted or refused; stopped by either, both keeping their files; what a share waits for, deletes that wait for a yes among it) | ✅ | ✅ | ✅ | ✅ |
 | Space used · `usage` of `/api/state` (what this machine holds for other accounts and for how many, against its pledge; what this account keeps, against what it may; two bars, read without the store; the iPhone draws the same page) | ✅ | ✅ | ✅ | ✅ |
 | Duplicates · `/api/duplicates` (the account's files whose content another holds, the oldest to keep first, and the space removing the copies frees; then forwarded media, screenshots and downloads with their size; then bursts, three shots or more of one folder a second apart, the largest to keep, each with its own button; Remove puts the copies of one file, of every photo, film and recording, or everything at once, in the account's trash, or lets them go here alone on a machine that deletes for itself) | ✅ | ✅ | ✅ | ✅ |
+| Go back to a date · `/api/rewind` (a folder or the whole account as it was: what was edited, deleted, moved and added since, then put back on one press, what was added left alone unless asked, folders shared with another account left alone unless named) | ✅ | ✅ | ✅ | ✅ |
+| Read back from other machines · `/api/proof` (in My machines: how many files the last weekly proof fetched from the others, opened and compared, and a button to do it now) | ✅ | ✅ | ✅ | ✅ |
+| Many files rewritten or gone at once in the synced folder: held, said by the icon and the page, and kept or put back as they were on one answer · `/api/held` | ✅ | ✅ | ✅ | ⬜ a phone sends its folders one way: nothing of the account is written over by them |
 | Where my machines are: ask another machine where it is now · `/api/places/ask` (the button beside each machine, the ask shown pending) | ✅ | ✅ | ✅ | ✅ |
 | Where my machines are: give a machine a name, the same on every machine of the account · `/api/names` | ✅ | ✅ | ✅ | ✅ |
 | Where my machines are: disconnect a machine · `/api/withdraw` | ✅ | ✅ | ✅ | ✅ |
@@ -102,6 +106,7 @@ the fingerprint); until the app does, `docs/HANDOVER.md` §8 says where it stand
 | Choose several files and share, free or delete them together: on a computer the file manager's own selection in the synced folder; on a phone a long press in the Files screen, then the bar | ✅ | ✅ | ✅ | ✅ |
 | Photos and videos of the whole account, whatever machine brought them, by month, each opened on the whole screen with the next a swipe away; thumbnails made on the phone, sealed, 256 MiB at most (the iPhone lists its photos as files, without this screen yet) | ⬜ the file manager's own gallery view of the synced folder; none in the app | ⬜ the file manager's own gallery view of the synced folder; none in the app | ⬜ the file manager's own gallery view of the synced folder; none in the app | ✅ |
 | Free the phone: old photos and videos leave its own gallery once two other machines prove they hold them, small pictures kept, and one goes back where it was (the iPhone has no Photos screen yet) | ⬜ a computer's folder frees its files by itself (*Free this computer*, or its virtual folder) | ⬜ as on Windows | ⬜ as on Windows | ✅ |
+| Free the phone by itself, under the room the person sets, off until asked for: the oldest photos, none of the last month, proved as by hand (the iPhone has no Photos screen yet) | ⬜ a computer's folder frees its files by itself (*Free this computer*, or its virtual folder) | ⬜ as on Windows | ⬜ as on Windows | ✅ |
 | Photos that look alike, group by group, the largest kept and the others to the trash on the person's word (exact copies and bursts: *Duplicates*, on a computer) | ⬜ the pictures themselves are drawn on the phone alone | ⬜ as on Windows | ⬜ as on Windows | ✅ |
 | Albums and favourites, the same on every device of the account, and the photos of these days in other years; several photos chosen with a long press to add, share or delete together (the iPhone has no Photos screen yet) | ⬜ the pictures themselves are drawn on the phone alone | ⬜ as on Windows | ⬜ as on Windows | ✅ |
 | At setup, a folder on another disk for other people's copies, the space offered measured on it | ✅ | ✅ | ✅ | ⬜ a phone has one app-private store |
@@ -151,6 +156,8 @@ app, or it is not done there.
 | `itsanas share` | ✅ | ✅ | ✅ | ✅ |
 | `itsanas holdings` | ✅ | ✅ | ✅ | ✅ |
 | `itsanas duplicates` | ✅ | ✅ | ✅ | ✅ |
+| `itsanas rewind` | ✅ | ✅ | ✅ | ✅ |
+| `itsanas prove` | ✅ | ✅ | ✅ | ✅ |
 | The way to a machine, and one route through those of the last 24 hours (Settings) | ✅ | ✅ | ✅ | ✅ |
 | What the system refuses the app, where it is needed, with a button to its settings | ⬜ Windows' own refusal is said on the page, with where to change it | ⬜ asks the system for nothing | ⬜ asks the system for nothing | ✅ |
 | `itsanas email` | ✅ | ✅ | ✅ | ⬜ the phone app asks no address yet |

@@ -50,7 +50,9 @@ use itsanas_store::{LocalState, MAX_FILE_SIZE, Store, deletion, freed, trash};
 pub use decision::{Decision, decide};
 pub use error::{FolderError, Result};
 pub use report::{LINES_IN_A_LOG, ReconcileReport};
-pub use rush::{Answer, CHANGES_ALWAYS_ALLOWED, DELETIONS_ALWAYS_ALLOWED, Held, made_from};
+pub use rush::{
+    Answer, CHANGES_ALWAYS_ALLOWED, DELETIONS_ALWAYS_ALLOWED, Held, Undoing, made_from,
+};
 pub use scan::{DiskFile, STAGING_DIR};
 pub use watch::{Change, Watcher};
 
@@ -67,8 +69,8 @@ enum Deletions {
 
 /// How one pass goes, the same for every file of it.
 struct Pass {
-    /// Hash every file, whatever the ledger says of its size and date.
-    deep: bool,
+    /// The files read again and found changed under the same size and date.
+    differing: BTreeSet<String>,
     /// Write no deletion: there are too many to do without somebody looking.
     hold_deletions: bool,
     /// What this machine does with a file deleted from disk.
@@ -79,7 +81,8 @@ struct Pass {
 #[derive(Debug)]
 pub struct Folder {
     root: PathBuf,
-    rush: std::sync::Mutex<rush::Rush>,
+    /// Many files rewritten at once are not held ([`Folder::hold_changes`]).
+    changes_go: std::sync::atomic::AtomicBool,
 }
 
 impl Folder {
@@ -92,7 +95,7 @@ impl Folder {
         Self::sweep_staging(&staging);
         Ok(Self {
             root,
-            rush: std::sync::Mutex::default(),
+            changes_go: std::sync::atomic::AtomicBool::new(false),
         })
     }
 
@@ -162,19 +165,28 @@ impl Folder {
         // Decided once for the whole pass, before anything is written: a
         // guard applied file by file would let the first half of an accident
         // through before noticing the shape of it.
-        let answer = Held::read(store.root()).and_then(|held| held.answer);
+        let differing = if deep {
+            self.differing(&on_disk, &ledger)?
+        } else {
+            BTreeSet::new()
+        };
+        let asked = Held::read(store.root());
+        let answer = asked.as_ref().and_then(|held| held.answer);
         let hold = match (deletions, answer) {
             (Deletions::ApplyWhateverTheCount, _) | (_, Some(Answer::Apply)) => {
-                self.let_through(store, now);
+                Self::let_through(store, now)?;
                 None
             }
-            // In too, so that nothing of it is lost; whoever asked puts back
-            // what was there before, then says [`Held::done`].
-            (_, Some(Answer::Undo)) => {
-                self.forget_rush();
+            // In too, so that nothing of it is lost; whoever wrote down when
+            // to go back to ([`Undoing::begin`]) puts back what was there
+            // before, then says [`Held::done`].
+            (_, Some(Answer::Undo))
+                if asked.is_some_and(|held| Undoing::covers(store.root(), &held)) =>
+            {
+                Self::before_undo(store, &on_disk, &ledger)?;
                 None
             }
-            (Deletions::Apply, None) => self.hold(store, &on_disk, &ledger, now)?,
+            _ => self.hold(store, &on_disk, &ledger, &differing, now)?,
         };
         if let Some(held) = &hold {
             report.held_deletions = held.gone.len();
@@ -185,7 +197,7 @@ impl Folder {
         let freed = freed::list(store.root());
         let shared = deletion::shared_known_here(store)?;
         let how = Pass {
-            deep,
+            differing,
             hold_deletions: hold.is_some(),
             rules: deletion::rules_known_here(store)?,
         };
@@ -246,9 +258,7 @@ impl Folder {
         }
         self.pair_moves(store, &contents, &mut report)?;
         if answer.is_none() {
-            let had: BTreeSet<&String> = ledger.iter().map(|(path, _)| path).collect();
-            let again = report.imported.iter().filter(|path| had.contains(path));
-            self.remember(again.cloned(), now);
+            self.remember(store, &report, &on_disk, &ledger, now)?;
         }
 
         // One segment per pass, rather than one per file: a folder of ten
@@ -324,7 +334,10 @@ impl Folder {
         }
 
         let disk = seen
-            .map(|seen| Self::hash_seen(&real, seen, ledger.as_ref(), how.deep))
+            .map(|seen| {
+                let again = how.differing.contains(path);
+                Self::hash_seen(&real, seen, ledger.as_ref(), again)
+            })
             .transpose()?;
         let (seen, disk_hash) = disk.unzip();
         let store_hash = entry.as_ref().map(|entry| entry.content_hash);
