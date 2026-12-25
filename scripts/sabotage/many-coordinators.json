@@ -11,7 +11,8 @@
     "--",
     "chain",
     "many",
-    "feed"
+    "feed",
+    "first_invitation"
   ],
   "defences": {
     "chain: a block without enough seals": {
@@ -123,6 +124,11 @@
       "file": "crates/itsanas-coord/src/many/mod.rs",
       "live": "if why.ends_with(OUT_OF_TURN) => {}",
       "dead": "if why.is_empty() && why.ends_with(OUT_OF_TURN) => {}"
+    },
+    "directory: the first invitation finds no table": {
+      "file": "crates/itsanas-coord/src/directory.rs",
+      "live": "            let _ = txn.open_table(INVITATIONS)?;\n",
+      "dead": ""
     }
   }
 }

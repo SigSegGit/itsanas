@@ -433,6 +433,12 @@ impl Directory {
             let _ = txn.open_table(ESCROW)?;
             let _ = txn.open_table(USAGE)?;
             let _ = txn.open_table(AVAILABILITY)?;
+            // A table nothing was written in yet does not exist, and reading
+            // it is an error: every one is made here.
+            let _ = txn.open_table(INVITATIONS)?;
+            let _ = txn.open_table(INVITED)?;
+            let _ = txn.open_table(ESCROW_TRIES)?;
+            let _ = txn.open_table(DELETED_DEVICES)?;
             let _ = txn.open_table(DEPARTURES)?;
             let _ = txn.open_table(RETIRED)?;
             let _ = txn.open_table(DELETED)?;

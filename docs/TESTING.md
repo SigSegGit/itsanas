@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-18 — 2504 test functions across 55 binaries, 28 of them
+**Last updated: 2026-12-18 — 2505 test functions across 55 binaries, 28 of them
 `#[ignore]`d, plus 2 doctests. 1196 are red-team tests.**
 
-**2388 of the 2504 tests have an entry of their own on this page** — an *entry*,
+**2389 of the 2505 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -175,7 +175,7 @@ guarantee and is not one.
 | `itsanas-ledger` unit | 5 |
 | `itsanas-ledger` agreement (`tests/agreement.rs`) | 10 |
 | `itsanas-ledger` book (`tests/book.rs`) | 9 |
-| `itsanas-coord` unit | 201 (1 `#[ignore]`d) |
+| `itsanas-coord` unit | 202 (1 `#[ignore]`d) |
 | `itsanas-coord` integration (`tests/coordinator/main.rs`) | 34 |
 | `itsanas-coordinator` unit | 6 |
 | `itsanas-coordinator` crash (`tests/crash.rs`) | 2 |
@@ -4250,7 +4250,7 @@ sentence somebody can act on.
 | **`a_member_whose_address_reaches_the_wrong_machine_is_told_which_way_it_is_wrong`** | The answer distinguishes "nothing resolves" from "nothing answers" from "something answered and it was not you", because those are three different evenings of work. |
 | **`a_member_who_publishes_an_address_only_their_lan_can_dial_is_told_why`** | A private announced address comes back as **not checked** rather than as a verdict. The three states are not decoration: `Reachable`, `Unreachable` and `Unknown` were two states for half a day, and `doctor` on a perfectly reachable machine printed "NOTHING can reach this machine" followed by the reason — which was that it had been asked twice within the hour. Somebody reading the first line rewires a router that works. |
 
-# `itsanas-coord` — admission (18 of the coordinator's unit tests)
+# `itsanas-coord` — admission (19 of the coordinator's unit tests)
 
 `src/invitation.rs` and the invitation half of `src/directory.rs`. The front
 door: until this existed, every other defence in the project — audits, the
@@ -4272,6 +4272,7 @@ hostile *host*, and a hostile host is somebody who joined.
 | **`a_member_re_registering_needs_no_new_invitation`** | Re-registering is how a member refreshes their agreement key and how a client retries a dropped connection. Demanding a fresh invitation for either would lock people out of their own accounts, on a coordinator whose whole job is letting them back in. |
 | **`the_first_member_of_an_invite_only_coordinator_can_join`** | The chicken and the egg, handled rather than named. The first version required an invitation unconditionally and produced a coordinator that was running, reachable, correct in every detail and impossible to join. |
 | `an_invited_stranger_joins_and_an_uninvited_one_does_not` | The ordinary path, both ways. |
+| `the_first_invitation_of_a_new_coordinator_is_taken_and_admits` | An invitation is looked for before it is kept, and on a new coordinator nothing had ever been written in that table: every one was refused. |
 | `an_expired_invitation_admits_nobody` | A code from last year is not still a way in. |
 | `an_invitation_signed_by_a_member_verifies` / `the_secret_opens_its_own_invitation_and_no_other` | The primitives. |
 | **`the_code_id_reveals_nothing_about_the_secret`** | The coordinator stores the hash, not the secret, so a stolen directory is a list of endorsements nobody can redeem. Two secrets differing in one bit must not produce related ids. |

@@ -507,6 +507,7 @@ invite_out=$(node m1 invite 2>&1)
 # refused it for the wrong reason -- which read as the invite path failing.
 code=$(printf '%s\n' "$invite_out" | grep -oE '[0-9a-f]{64}' | head -1)
 check "an existing member can mint an invitation" test -n "$code"
+[ -n "$code" ] || printf '%s\n' "$invite_out" | sed 's/^/        /'
 if [ -n "$code" ]; then
     check "the invited newcomer is admitted" \
         env ITSANAS_HOME="$WORK/newcomer" ITSANAS_PASSPHRASE="$PASSPHRASE" "$BIN" register --invite "$code"
