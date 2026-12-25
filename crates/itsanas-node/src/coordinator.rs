@@ -132,8 +132,8 @@ pub fn dial(node: &Node) -> Result<CoordClient> {
 ///
 /// # Errors
 ///
-/// If no coordinator is configured, or none of those that answer for it
-/// ([`many`]) can be reached, or the device that answers is not the one pinned.
+/// If no coordinator is configured, or none of those that answer for it can
+/// be reached, or the device that answers is not the one pinned.
 pub fn dial_as(config: &crate::config::Config, device: &DeviceKeys) -> Result<CoordClient> {
     let places = many::to_try(config, device.device_id())?;
     if let [(address, expect)] = places.as_slice() {

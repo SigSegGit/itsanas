@@ -94,6 +94,8 @@ fn red_team_a_row_from_the_future_does_not_stay_for_ever() {
     let (_dir, directory) = known();
     told(&directory, u64::MAX, Some(&seen("a:1", NOW)));
     assert_eq!(address(&directory).as_deref(), Some("a:1"));
+    // Said later, by a coordinator whose clock is ahead too.
+    std::thread::sleep(std::time::Duration::from_millis(20));
     let minutes = now_ms() + 2 * CLOCKS_WITHIN_MS;
     told(&directory, minutes, Some(&seen("b:2", NOW + 60)));
     assert_eq!(address(&directory).as_deref(), Some("b:2"));
