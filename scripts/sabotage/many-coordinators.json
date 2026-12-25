@@ -150,11 +150,6 @@
       "live": "if measure.lower_bound().unwrap_or(0) < want.least_there {",
       "dead": "if measure.lower_bound().is_some_and(|there| there < want.least_there) {"
     },
-    "there: gone, and not counted": {
-      "file": "crates/itsanas-coord/src/directory/measure.rs",
-      "live": "                None if day > heard => {}\n",
-      "dead": ""
-    },
     "there: said before the last probes": {
       "file": "crates/itsanas-coord/src/many/till.rs",
       "live": "if now < ends.saturating_add(LAST_PROBES) {",
@@ -167,8 +162,18 @@
     },
     "there: too few probes to say": {
       "file": "crates/itsanas-coord/src/directory/measure.rs",
-      "live": "if probes < ENOUGH_PROBES {",
-      "dead": "if probes == 0 {"
+      "live": "if dialled < ENOUGH_PROBES ||",
+      "dead": "if dialled == 0 ||"
+    },
+    "there: silent, and not counted": {
+      "file": "crates/itsanas-coord/src/directory/measure.rs",
+      "live": "(probed.is_none() && found)",
+      "dead": "probed.is_none()"
+    },
+    "there: measured by the days it chose": {
+      "file": "crates/itsanas-coord/src/directory/measure.rs",
+      "live": " || days * 2 < last - first + 1",
+      "dead": ""
     }
   }
 }

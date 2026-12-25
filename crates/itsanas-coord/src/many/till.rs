@@ -40,6 +40,7 @@ pub(crate) fn who_was_there(directory: &Directory, chain: &Chain, now: u64) -> R
     if chain.terms.reserved_per_mille == 0 {
         return Ok(Vec::new());
     }
+    let looked = directory.days_looked()?;
     let book = directory.book(chain)?;
     let mut found: BTreeMap<u32, Vec<(Hash, u16)>> = BTreeMap::new();
     for (key, _) in directory.book_rows((LEASES, LEASES), usize::MAX)? {
@@ -58,7 +59,9 @@ pub(crate) fn who_was_there(directory: &Directory, chain: &Chain, now: u64) -> R
             if said.is_some_and(|said| said.there.is_some() || said.paid.is_some()) {
                 continue;
             }
-            if let Some(there) = directory.there_between(lease.device, ends - lasted, ends)? {
+            if let Some(there) =
+                directory.there_between(lease.device, (ends - lasted, ends), &looked)?
+            {
                 found.entry(period).or_default().push((id, there));
             }
         }

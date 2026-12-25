@@ -255,6 +255,7 @@ fn to_say(
                 }
             });
             if mine.is_some() {
+                // The other side had its time.
                 if overdue {
                     out.push(Entry::Settle { lease: *id, period });
                 }
@@ -264,6 +265,10 @@ fn to_say(
             // say so as a count, the host would not be paid.
             let counted = share(leases, (id, lease), counts, period);
             let Some(used) = counted.or(hosting.then_some(0)) else {
+                // Nobody else may be left to end it.
+                if overdue {
+                    out.push(Entry::Settle { lease: *id, period });
+                }
                 continue;
             };
             let agrees = theirs.is_some_and(|theirs| used >= theirs / 100 * 95);
@@ -513,6 +518,12 @@ mod tests {
         assert_eq!(to_say(&leases, &counts, me, ends), []);
         assert_eq!(used(&to_say(&leases, &counts, me, late)), [kept]);
         assert_eq!(to_say(&leases, &[], me, late), [], "it knows nothing");
+        let settle = Entry::Settle {
+            lease: [1; 32],
+            period: 700,
+        };
+        let gone = to_say(&leases, &[], me, ends + GRACE);
+        assert_eq!(gone, [settle], "its money is held for ever");
         leases[0].1.said.push(Said {
             period: 700,
             host: Some(kept),

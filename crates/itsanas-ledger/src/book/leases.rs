@@ -3,7 +3,7 @@
 use itsanas_crypto::{DeviceId, UserId};
 use serde::{Deserialize, Serialize};
 
-use super::tokens::{Amount, TB};
+use super::tokens::{Amount, TB, TOKEN};
 use super::{
     Book, GRACE, KEPT_CLOSED, LEASE, MAX_OPEN, Moved, PERIOD, RECORD, RUNNING, Result, Rows,
     TOTALS, WALLET, add, key, no, take,
@@ -57,7 +57,8 @@ pub struct Said {
 /// What a member's leases came to: what the ledger saw of it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Record {
-    /// Periods it kept room for others, settled.
+    /// Periods it kept room for others and was paid for, there half of the
+    /// time at least.
     pub kept: u32,
     /// Leases it left before their end, or whose last period it said nothing
     /// of.
@@ -189,18 +190,16 @@ impl Lease {
 
     /// What is owed for `period`, if that can be known at `now`: the lesser of
     /// the two counts, or that of the one side that spoke in time, and
-    /// `reserved` of the price for the time the machine was there. Room paid
+    /// `reserved` of the price for the time the machine was there; where nobody
+    /// could measure that, what was kept is paid at the whole price. Room paid
     /// by time is owed for that time, once its host has spoken.
     fn due(&self, said: &Said, reserved: u16, now: u64) -> Option<Amount> {
         let (ends, lasted) = self.span(said.period);
         let late = now >= ends.saturating_add(GRACE);
-        // Nobody could measure it: the host's word stands.
-        let its_word = if said.host.is_some() { 1000 } else { 0 };
-        let there = match said.there {
-            _ if reserved == 0 => its_word,
-            Some(there) => there,
-            None if late => its_word,
-            None => return None,
+        let measured = match said.there {
+            _ if reserved == 0 => None,
+            None if !late => return None,
+            there => there,
         };
         match self.rent {
             Rent::ByUse(price) => {
@@ -209,12 +208,17 @@ impl Lease {
                     (one, other) if late => one.or(other).unwrap_or(0),
                     _ => return None,
                 };
+                // Nobody could measure it: all of the price is for what was kept.
+                let Some(there) = measured else {
+                    return Some(cost(used, price));
+                };
+                let reserved = reserved.min(1000);
                 let whole = cost(self.most(said.period), price);
                 let apart = part(part(whole, reserved), there);
                 Some(apart + part(cost(used, price), 1000 - reserved))
             }
             Rent::Flat { price, .. } => match said.host {
-                Some(_) => Some(part(over(price, lasted), there)),
+                Some(_) => Some(part(over(price, lasted), measured.unwrap_or(1000))),
                 None => late.then_some(0),
             },
         }
@@ -432,7 +436,9 @@ impl<R: Rows> Book<'_, R> {
         let disputed = matches!((said.host, said.buyer), (Some(host), Some(buyer))
             if matches!(lease.rent, Rent::ByUse(_)) && far_apart(host, buyer));
         self.recall(lease.host, |record| {
-            record.kept += u32::from(said.host.is_some());
+            // Not one it was away most of, nor one of next to nothing.
+            let was_there = said.there.is_none_or(|there| there >= 500);
+            record.kept += u32::from(was_there && paid >= TOKEN);
             record.disputed += u32::from(disputed);
         })?;
         self.recall(lease.buyer, |record| {

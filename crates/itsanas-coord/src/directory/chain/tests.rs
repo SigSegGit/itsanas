@@ -397,8 +397,8 @@ fn red_team_a_name_is_free_at_every_coordinator_or_at_none() {
 }
 
 /// A month of probes on both sides of what a lease is paid by. Sabotages: say
-/// it of a month that is not over; count the days after a machine went as days
-/// nobody looked; say it again.
+/// it of a month that is not over; skip the days it was silent; measure it by
+/// the few days it could be dialled; say it again.
 #[test]
 fn red_team_the_cashier_says_of_each_machine_what_the_probes_found() {
     use itsanas_ledger::book::{Amount, Currency, PERIOD, Price};
@@ -470,23 +470,31 @@ fn red_team_the_cashier_says_of_each_machine_what_the_probes_found() {
         }
     };
     let over = start + PERIOD + 3_600;
-    assert_eq!(found(over), None, "never heard of");
-    let heard = |at| site.directory.announce(&seen_at("a:1"), at).unwrap();
-    heard(start + 9 * 86_400);
+    // Another machine is probed every day but the last five.
+    for day in 0..25 {
+        let other = device(12).device_id();
+        site.directory
+            .record_probe(other, first + day, true)
+            .unwrap();
+    }
     probe(0..9, true);
     assert_eq!(found(over), None, "too few probes to say");
-    probe(0..15, true);
+    // Found for ten days, then dialled by nobody: it chose what was measured.
+    probe(0..10, true);
+    assert_eq!(found(over), None, "most of the month is not known");
+    // Not found for five more, then silent, whatever it says since.
+    probe(10..15, false);
+    site.directory
+        .announce(&seen_at("a:1"), start + PERIOD + 60)
+        .unwrap();
     assert_eq!(
         found(start + PERIOD),
         None,
         "its last probes may still come"
     );
-    // Heard until the tenth day, found until the fifteenth, then neither.
-    assert_eq!(found(over), Some(500));
-    heard(start + PERIOD + 60);
-    assert_eq!(found(over), Some(1000), "days nobody looked say nothing");
-    probe(20..25, false);
-    assert_eq!(found(over), Some(750));
+    assert_eq!(found(over), Some(400), "of the days somebody looked");
+    probe(20..25, true);
+    assert_eq!(found(over), Some(600));
     let chain = site.directory.chain().unwrap().unwrap();
     for entry in crate::many::till::who_was_there(&site.directory, &chain, over).unwrap() {
         let entry = SignedEntry::cashier(&id, &site.keys, entry);
@@ -494,6 +502,6 @@ fn red_team_the_cashier_says_of_each_machine_what_the_probes_found() {
     }
     let kept = site.directory.book(&chain).unwrap();
     let kept = kept.lease(&lease).unwrap().unwrap();
-    assert_eq!(kept.said[0].there, Some(750));
+    assert_eq!(kept.said[0].there, Some(600));
     assert_eq!(found(over), None, "said again");
 }

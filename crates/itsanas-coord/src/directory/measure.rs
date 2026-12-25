@@ -9,6 +9,8 @@
 //! format, or one that does not decode, is read as absent and replaced at the
 //! next write, so a later format never makes this build fail a listing.
 
+use std::collections::BTreeSet;
+
 use itsanas_crypto::DeviceId;
 use redb::{ReadableTable, TableDefinition, WriteTransaction};
 use serde::{Deserialize, Serialize};
@@ -209,53 +211,69 @@ impl Directory {
         Ok(measure)
     }
 
-    /// The same, with no probe counted once `device` is silent for too long to
-    /// be probed: nothing would lower its figure any more.
+    /// The same, with no probe counted once `device` is silent, or could not be
+    /// probed, for too long: nothing would lower its figure any more.
     pub(crate) fn fresh_measure_of(&self, device: DeviceId, now: u64) -> Result<Measure> {
         let mut measure = self.measure_of(device, crate::service::today(now))?;
         let heard = self.last_seen(device)?.unwrap_or(0);
-        if now.saturating_sub(heard) > PRESENCE_TTL {
+        let probed = self.probe_days(device)?.last().map_or(0, |last| last.day);
+        // From the end of the last day it was probed on.
+        let probed = (u64::from(probed) + 1) * DAY;
+        if now.saturating_sub(heard.min(probed)) > PRESENCE_TTL {
             (measure.probes, measure.seen) = (0, 0);
         }
         Ok(measure)
     }
 
     /// How much of the time from `from` to `until` the probes found `device`,
-    /// per mille: each day counts alike, and one after it was last heard of
-    /// with no probe counts for nothing. `None` when too little is known.
+    /// per mille, each day counting alike. `looked` are the days on which any
+    /// device was probed: on one of them that `device` was not, it was silent
+    /// for too long if the last probe before did not find it, and was not
+    /// there; found then, nothing is known of that day. `None` when too little
+    /// is known, never a guess against the host.
     pub(crate) fn there_between(
         &self,
         device: DeviceId,
-        from: u64,
-        until: u64,
+        (from, until): (u64, u64),
+        looked: &BTreeSet<u32>,
     ) -> Result<Option<u16>> {
-        // Never heard of, or forgotten since: nothing is known of it here.
-        let Some(heard) = self.last_seen(device)? else {
-            return Ok(None);
-        };
         let day_of = |at: u64| u32::try_from(at / DAY).unwrap_or(u32::MAX);
         let (first, last) = (day_of(from), day_of(until.saturating_sub(1)));
-        let heard = day_of(heard);
-        if heard < first {
-            return Ok(Some(0));
-        }
         let kept = self.probe_days(device)?;
-        let (mut probes, mut days, mut sum) = (0, 0, 0);
-        for day in first..=last {
-            match kept.iter().find(|kept| kept.day == day && kept.probes > 0) {
-                Some(kept) => {
-                    probes += u32::from(kept.probes);
-                    sum += u32::from(kept.seen) * 1000 / u32::from(kept.probes);
-                }
-                None if day > heard => {}
-                None => continue,
+        let (mut dialled, mut days, mut sum) = (0, 0, 0);
+        let mut found = true;
+        for day in looked.range(..=last) {
+            let probed = kept.iter().find(|kept| kept.day == *day && kept.probes > 0);
+            if let Some(probed) = probed {
+                found = probed.seen > 0;
+            }
+            if *day < first || (probed.is_none() && found) {
+                continue;
             }
             days += 1;
+            if let Some(probed) = probed {
+                dialled += u32::from(probed.probes);
+                // Another coordinator's row may say anything.
+                sum += (u32::from(probed.seen) * 1000 / u32::from(probed.probes)).min(1000);
+            }
         }
-        if probes < ENOUGH_PROBES {
+        // A machine nobody can dial for most of a month is not measured by
+        // the days it chose to be found.
+        if dialled < ENOUGH_PROBES || days * 2 < last - first + 1 {
             return Ok(None);
         }
         Ok(u16::try_from(sum / days).ok())
+    }
+
+    /// The days on which any device was probed, by any coordinator.
+    pub(crate) fn days_looked(&self) -> Result<BTreeSet<u32>> {
+        let txn = self.db.begin_read()?;
+        let mut days = BTreeSet::new();
+        for row in txn.open_table(PROBED)?.iter()? {
+            let record = read(row?.1.value(), |row: &ProbeRecord| row.format);
+            days.extend(record.iter().flat_map(|row| &row.days).map(|day| day.day));
+        }
+        Ok(days)
     }
 
     fn probe_days(&self, device: DeviceId) -> Result<Vec<ProbeDay>> {

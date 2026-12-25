@@ -30,6 +30,9 @@ pub fn today(now_unix: u64) -> u32 {
     u32::try_from(now_unix / 86_400).unwrap_or(u32::MAX)
 }
 
+/// How long this coordinator may hear nothing and still trust its own line.
+const LINK_UP: u64 = 3_600;
+
 impl CoordService<'_> {
     /// [`crate::protocol::Request::Declare`]: one of the levels a member may
     /// ask of hosts, or zero; one of the bands, or none.
@@ -128,6 +131,14 @@ impl CoordService<'_> {
             return true;
         }
         super::probe::refusal(address).is_none()
+    }
+
+    /// Whether anybody reached this coordinator within [`LINK_UP`]. Every host
+    /// speaks to it more often: heard by nobody, its own line is cut, and a
+    /// probe that finds nobody says nothing of the host.
+    pub(crate) fn hears_anybody(&self, now: u64) -> bool {
+        let heard = self.heard.load(std::sync::atomic::Ordering::Relaxed);
+        now.saturating_sub(heard) <= LINK_UP
     }
 
     /// Count one probe of `device` at `now`.

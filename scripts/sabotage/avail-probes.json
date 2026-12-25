@@ -18,7 +18,8 @@
     "red_team_the_coordinators_answer_measures_only",
     "red_team_a_declared_level_meets_nothing",
     "red_team_a_host_that_takes_the_connection",
-    "a_host_no_longer_heard_is_answered"
+    "a_host_no_longer_heard_is_answered",
+    "red_team_a_coordinator_cut_from_everybody"
   ],
   "defences": {
     "clock: a fixed gap between unasked probes": {
@@ -70,6 +71,11 @@
       "file": "crates/itsanas-coord/src/directory/measure.rs",
       "live": "            (measure.probes, measure.seen) = (0, 0);\n",
       "dead": ""
+    },
+    "probes: a host blamed for the coordinator's line": {
+      "file": "crates/itsanas-coord/src/server/rounds.rs",
+      "live": "if !seen && !service.hears_anybody(now_unix) {",
+      "dead": "if !seen && now_unix == 0 {"
     }
   }
 }

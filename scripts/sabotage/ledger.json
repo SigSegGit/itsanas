@@ -231,21 +231,6 @@
       "live": "Some(apart + part(cost(used, price), 1000 - reserved))",
       "dead": "Some(part(cost(used, price), 1000 - reserved) + apart * 0)"
     },
-    "room: paid though its machine was off": {
-      "file": "crates/itsanas-ledger/src/book/leases.rs",
-      "live": "            Some(there) => there,\n",
-      "dead": "            Some(_) => its_word,\n"
-    },
-    "room: the probes waited for for ever": {
-      "file": "crates/itsanas-ledger/src/book/leases.rs",
-      "live": "            None if late => its_word,\n",
-      "dead": ""
-    },
-    "house: paid the whole month though off": {
-      "file": "crates/itsanas-ledger/src/book/leases.rs",
-      "live": "Some(_) => Some(part(over(price, lasted), there)),",
-      "dead": "Some(_) => Some(over(price, lasted)),"
-    },
     "there: said again": {
       "file": "crates/itsanas-ledger/src/book/leases.rs",
       "live": "Ok(at) if lease.said[at].there.is_none() => at,",
@@ -265,6 +250,31 @@
       "file": "crates/itsanas-ledger/src/book/leases.rs",
       "live": "        self.rows.remove(&key(RUNNING, id))?;\n",
       "dead": ""
+    },
+    "room: paid though its machine was off": {
+      "file": "crates/itsanas-ledger/src/book/leases.rs",
+      "live": "            there => there,\n",
+      "dead": "            _ => Some(1000),\n"
+    },
+    "room: the word of a host nobody could probe": {
+      "file": "crates/itsanas-ledger/src/book/leases.rs",
+      "live": "                    return Some(cost(used, price));\n",
+      "dead": "                    return Some(cost(self.most(said.period), price));\n"
+    },
+    "room: the probes waited for for ever": {
+      "file": "crates/itsanas-ledger/src/book/leases.rs",
+      "live": "None if !late => return None,",
+      "dead": "None => return None,"
+    },
+    "house: paid the whole month though off": {
+      "file": "crates/itsanas-ledger/src/book/leases.rs",
+      "live": "measured.unwrap_or(1000)",
+      "dead": "1000"
+    },
+    "record: a month away is one kept": {
+      "file": "crates/itsanas-ledger/src/book/leases.rs",
+      "live": "was_there && paid >= TOKEN",
+      "dead": "paid >= TOKEN || was_there"
     }
   }
 }

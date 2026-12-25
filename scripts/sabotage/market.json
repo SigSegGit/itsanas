@@ -23,8 +23,8 @@
     },
     "count: the other is late and nobody settles": {
       "file": "crates/itsanas-node/src/market.rs",
-      "live": "                if overdue {",
-      "dead": "                if overdue && theirs.is_some() {"
+      "live": "had its time.\n                if overdue {",
+      "dead": "had its time.\n                if overdue && theirs.is_some() {"
     },
     "count: a phone that saw little settles it": {
       "file": "crates/itsanas-node/src/market.rs",
@@ -90,6 +90,11 @@
       "file": "crates/itsanas-cli/src/market.rs",
       "live": "if rule.allowed.as_ref().is_some_and(BTreeSet::is_empty) {",
       "dead": "if rule.allowed.as_ref().is_some_and(BTreeSet::is_empty) && wish.bytes.is_none() {"
+    },
+    "lease: nobody left to end it": {
+      "file": "crates/itsanas-node/src/market.rs",
+      "live": "                if overdue {\n                    out.push(Entry::Settle { lease: *id, period });\n                }\n                continue;\n            };",
+      "dead": "                continue;\n            };"
     }
   }
 }

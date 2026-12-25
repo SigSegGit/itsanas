@@ -176,7 +176,8 @@ fn pick<'a>(
 /// One unasked probe: whom, from a random place in the directory and a
 /// random roll; `dial` says whether the device answered as itself, or `None`
 /// when it was not tried (no free slot, an address that resolves somewhere
-/// private or was dialled enough today), which counts nothing. Returns who was probed and the outcome.
+/// private or was dialled enough today), which counts nothing; nor does a
+/// failure while nobody reaches this coordinator either. Returns who was probed and the outcome.
 pub fn probe_once(
     service: &CoordService<'_>,
     budget: &mut UnaskedBudget,
@@ -195,6 +196,9 @@ pub fn probe_once(
     let Some(seen) = dial(chosen, budget) else {
         return Ok(None);
     };
+    if !seen && !service.hears_anybody(now_unix) {
+        return Ok(None);
+    }
     service.record_probe(chosen.device, now_unix, seen)?;
     Ok(Some((chosen.device, seen)))
 }

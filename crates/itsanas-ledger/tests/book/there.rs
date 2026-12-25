@@ -63,27 +63,29 @@ fn red_team_room_set_apart_is_paid_for_the_time_its_machine_was_there() {
     }
 }
 
-/// Nobody could measure the machine: its host's word stands, once those who
-/// probe had their time. Sabotage: wait for them for ever.
+/// THE ATTACK: a host makes sure nobody can probe it, is off, and says its
+/// room was full. It is paid for what was kept and nothing else, once those
+/// who probe had their time. Sabotages: take its word for the room itself;
+/// wait for ever for those who probe.
 #[test]
-fn a_machine_nobody_could_probe_is_paid_on_the_word_of_its_host() {
+fn red_team_a_host_nobody_could_probe_is_not_paid_for_room_set_apart() {
     let first = period_of(START);
     let ends = START + PERIOD;
-    for host_spoke in [true, false] {
+    let most = whole(TB, PERIOD);
+    for (buyer_says, earns) in [(0, 0), (most / 2, 2 * KILO), (most, 4 * KILO)] {
         let mut world = World::new();
         let lease = rented(&mut world, 1);
-        if host_spoke {
-            let most = whole(TB, PERIOD);
-            world.say(0, count(lease, first, most), ends).unwrap();
-        }
-        world.say(1, count(lease, first, 0), ends).unwrap();
+        world.say(0, count(lease, first, most), ends).unwrap();
+        world.say(1, count(lease, first, buyer_says), ends).unwrap();
         let settle = Entry::Settle {
             lease,
             period: first,
         };
         assert!(world.say(0, settle.clone(), ends + GRACE - 1).is_err());
         world.say(0, settle, ends + GRACE).unwrap();
-        assert_eq!(world.free(0) > 890 * TOKEN, host_spoke);
+        let net = earns - earns / 10;
+        let earned = world.free(0);
+        assert!((net.saturating_sub(20)..=net).contains(&earned), "{earned}");
     }
 }
 
@@ -145,7 +147,8 @@ fn red_team_the_house_is_not_paid_for_the_time_it_was_off() {
 }
 
 /// What others see of a member before they deal with it. Sabotages: forget
-/// that the host left; that the two sides did not agree.
+/// that the host left; that the two sides did not agree; count as kept a month
+/// it was away.
 #[test]
 fn red_team_a_host_that_leaves_or_is_disputed_is_known_for_it() {
     let mut world = World::new();
@@ -181,7 +184,7 @@ fn red_team_a_host_that_leaves_or_is_disputed_is_known_for_it() {
         world.book().record(who).unwrap()
     };
     let (host, buyer) = (record(0), record(1));
-    assert_eq!((host.kept, host.left, host.disputed), (3, 1, 1));
+    assert_eq!((host.kept, host.left, host.disputed), (2, 1, 1));
     assert_eq!((buyer.rented, buyer.left, buyer.disputed), (3, 0, 1));
     assert_eq!(running(&world), None, "listed though it is closed");
 }
