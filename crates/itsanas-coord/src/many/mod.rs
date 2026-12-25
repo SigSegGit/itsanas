@@ -68,7 +68,7 @@ const THERE_WITHIN: Duration = Duration::from_secs(60);
 const NOT_NOW: CoordError =
     CoordError::Rejected("the coordinators cannot agree right now; try again in a moment");
 
-/// It is still put forward for [`POOL_FOR`]: asking the same again is asking
+/// It is still put forward for `POOL_FOR`: asking the same again is asking
 /// once, anything else would be done twice.
 pub const NOT_YET: &str = concat!(
     "the coordinators have not agreed yet, and this may still go through; ",

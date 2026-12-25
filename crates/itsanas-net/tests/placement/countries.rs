@@ -44,7 +44,7 @@ fn red_team_two_copies_never_go_to_one_country_when_they_are_kept_apart() {
     for placed in [false, true] {
         let now = now_unix();
         let me = node(0xA1, 1);
-        write(&me, "photos/kept.bin", 5, 48 << 10);
+        let kept = write(&me, "photos/kept.bin", 5, 48 << 10);
         let hosts = [0xB1, 0xC1, 0xD1, 0xE1].map(|seed| node(seed, seed));
         let [porto, lisbon, paris, nowhere] = &hosts;
         fence(
@@ -70,6 +70,9 @@ fn red_team_two_copies_never_go_to_one_country_when_they_are_kept_apart() {
             let service = PeerService::new(&host.store, &host.vault, Pledge::gigabytes(1))
                 .with_owners(&itsanas_net::Unscoped);
             let placement = placed.then(|| placement(&me, &accounts, now));
+            // Short for days: any host would do, but not a second of a country.
+            me.store.settle_short(&kept).unwrap();
+            me.store.enqueue_short(&kept, now - 72 * HOUR).unwrap();
             serving(host, &service, |address| {
                 let mut client =
                     PeerClient::connect(address, &me.device, me.store.owner(), None).expect("dial");

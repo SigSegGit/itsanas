@@ -1,11 +1,11 @@
 //! The accounts of rented room.
 //!
-//! They are in tokens ([`tokens`]). A member has some once the cashier says
-//! money came in ([`till`]); it offers room at a price, takes room somebody
-//! offers, or asks for room and has it from whoever asks least ([`offers`]).
+//! They are in tokens (`tokens`). A member has some once the cashier says
+//! money came in (`till`); it offers room at a price, takes room somebody
+//! offers, or asks for room and has it from whoever asks least (`offers`).
 //! Taking sets the whole price aside at once, so a host is never owed what is
 //! not there. After each period both sides say what was stored, and the lesser
-//! is paid; what is left comes back when the lease ends ([`leases`]).
+//! is paid; what is left comes back when the lease ends (`leases`).
 //!
 //! Tokens only move between a member and the lease it holds, and between a
 //! member and the cashier. There is no message to send some to another member.

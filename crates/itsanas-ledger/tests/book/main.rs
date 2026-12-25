@@ -382,7 +382,8 @@ fn either_side_ends_a_lease_and_what_was_stored_until_then_is_paid() {
     assert!(world.book().offer(&offer).unwrap().is_none());
 }
 
-/// Sabotage: give the money back without closing the request.
+/// Sabotages: give the money back without closing the request; pay one that is
+/// done.
 #[test]
 fn red_team_a_payment_out_is_made_once_or_given_back_once() {
     let mut world = World::new();
@@ -403,15 +404,19 @@ fn red_team_a_payment_out_is_made_once_or_given_back_once() {
     assert!(world.cashier(Entry::Unpaid { cash }, START).is_err());
     assert_eq!(world.free(1), 60 * KILO);
     let cash = world.say(1, ask(30 * KILO, 2), START).unwrap();
-    let paid = Entry::Paid {
+    let paid = |reference: &str| Entry::Paid {
         cash,
-        reference: "o1".to_owned(),
+        reference: reference.to_owned(),
     };
-    assert!(world.say(1, paid.clone(), START).is_err());
-    world.cashier(paid.clone(), START).unwrap();
-    assert!(world.cashier(paid, START).is_err());
+    assert!(world.say(1, paid("o1"), START).is_err());
+    world.cashier(paid("o1"), START).unwrap();
+    // It asks again: the sums alone would let the first be paid twice.
+    world.say(1, ask(30 * KILO, 3), START).unwrap();
+    for reference in ["o1", "o2"] {
+        assert!(world.cashier(paid(reference), START).is_err());
+    }
     assert!(world.cashier(Entry::Unpaid { cash }, START).is_err());
-    assert_eq!(world.free(1), 30 * KILO);
+    assert_eq!(world.free(1), 0);
 }
 
 /// Thousands of entries, sensible or not: after each, every cent is where the
