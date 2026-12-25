@@ -426,19 +426,27 @@ impl Directory {
         Ok(())
     }
 
-    /// Whether a machine that bids is where the room is wanted, and seen
-    /// nowhere else. Asked where the
+    /// Whether a machine that bids is where the room is wanted, seen nowhere
+    /// else, and was found there as much as is wanted. Asked where the
     /// bid is made and not again in a block: where a machine is travels beside
     /// the ledger, so coordinators may not know the same at the same block.
-    fn is_where_wanted(&self, chain: &Chain, entry: &SignedEntry) -> Result<()> {
+    fn is_as_wanted(&self, chain: &Chain, entry: &SignedEntry, now: u64) -> Result<()> {
         let Entry::Bid { want, offer, .. } = &entry.entry else {
             return Ok(());
         };
         let book = self.book(chain)?;
-        if let Some(want) = book.want(want)?
-            && !want.countries.is_empty()
-            && let Some(offered) = book.offer(offer)?
-        {
+        let (Some(want), Some(offered)) = (book.want(want)?, book.offer(offer)?) else {
+            return Ok(());
+        };
+        if want.least_there > 0 {
+            let measure = self.fresh_measure_of(offered.device, now)?;
+            if measure.lower_bound().unwrap_or(0) < want.least_there {
+                return Err(CoordError::Rejected(
+                    "that machine was not found there as much as is wanted, or not looked for long enough yet",
+                ));
+            }
+        }
+        if !want.countries.is_empty() {
             let within = |country| want.countries.contains(&country);
             let said = self.place_of(offered.device)?;
             let said = said.and_then(|signed| signed.place.country);
@@ -456,7 +464,7 @@ impl Directory {
     pub(crate) fn would_book(&self, chain: &Chain, entry: &SignedEntry, now: u64) -> Result<()> {
         entry.verify(&chain.id)?;
         self.may_book(entry)?;
-        self.is_where_wanted(chain, entry)?;
+        self.is_as_wanted(chain, entry, now)?;
         let txn = Pass::Try.open(&self.db)?;
         let done = Book {
             chain: chain.id,

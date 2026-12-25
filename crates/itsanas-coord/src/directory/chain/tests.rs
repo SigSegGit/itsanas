@@ -395,3 +395,105 @@ fn red_team_a_name_is_free_at_every_coordinator_or_at_none() {
     alone.add(later, &[register(&user(2), "bo")]);
     assert_eq!(alone.directory.expire_retired_names(later).unwrap(), 1);
 }
+
+/// A month of probes on both sides of what a lease is paid by. Sabotages: say
+/// it of a month that is not over; count the days after a machine went as days
+/// nobody looked; say it again.
+#[test]
+fn red_team_the_cashier_says_of_each_machine_what_the_probes_found() {
+    use itsanas_ledger::book::{Amount, Currency, PERIOD, Price};
+
+    let site = Alone::new(&[device(1)], Trust::OneOperator);
+    let (ana, bo) = (user(1), user(2));
+    let nas = device(11);
+    // A month begins here.
+    let start = NOW / PERIOD * PERIOD + PERIOD;
+    site.add(
+        start,
+        &[
+            register(&ana, "ana"),
+            register(&bo, "bo"),
+            enrol(&ana, &nas),
+        ],
+    );
+    let id = site.directory.chain().unwrap().unwrap().id;
+    let say = |who: &UserKeys, entry| {
+        let entry = SignedEntry::member(&id, who, entry);
+        let name = entry.id(&id);
+        site.add(start, &[Fact::Book(Box::new(entry))]);
+        name
+    };
+    let deposit = Entry::Deposit {
+        to: bo.user_id(),
+        currency: Currency::Eur,
+        cents: 10_000,
+        reference: "x".to_owned(),
+    };
+    let deposit = SignedEntry::cashier(&id, &site.keys, deposit);
+    site.add(start, &[Fact::Book(Box::new(deposit))]);
+    let offer = Entry::Offer {
+        device: nas.device_id(),
+        bytes: 5_000_000_000,
+        price: Price::ByUse(5_000_000),
+        until_unix: start + 4 * PERIOD,
+        nonce: 1,
+    };
+    let take = Entry::Take {
+        offer: say(&ana, offer),
+        bytes: 5_000_000_000,
+        periods: 2,
+        most: Amount::MAX,
+        renews: false,
+        nonce: 1,
+    };
+    let lease = say(&bo, take);
+    let found = |now: u64| {
+        let chain = site.directory.chain().unwrap().unwrap();
+        let said = crate::many::till::who_was_there(&site.directory, &chain, now).unwrap();
+        let mut said = said.into_iter();
+        match (said.next(), said.next()) {
+            (Some(Entry::There { leases, .. }), None) => {
+                assert_eq!(leases[0].0, lease);
+                Some(leases[0].1)
+            }
+            (None, None) => None,
+            other => panic!("{other:?}"),
+        }
+    };
+    let first = u32::try_from(start / 86_400).unwrap();
+    let probe = |days: std::ops::Range<u32>, seen: bool| {
+        for day in days {
+            let machine = nas.device_id();
+            site.directory
+                .record_probe(machine, first + day, seen)
+                .unwrap();
+        }
+    };
+    let over = start + PERIOD + 3_600;
+    assert_eq!(found(over), None, "never heard of");
+    let heard = |at| site.directory.announce(&seen_at("a:1"), at).unwrap();
+    heard(start + 9 * 86_400);
+    probe(0..9, true);
+    assert_eq!(found(over), None, "too few probes to say");
+    probe(0..15, true);
+    assert_eq!(
+        found(start + PERIOD),
+        None,
+        "its last probes may still come"
+    );
+    // Heard until the tenth day, found until the fifteenth, then neither.
+    assert_eq!(found(over), Some(500));
+    heard(start + PERIOD + 60);
+    assert_eq!(found(over), Some(1000), "days nobody looked say nothing");
+    probe(20..25, false);
+    assert_eq!(found(over), Some(750));
+    let chain = site.directory.chain().unwrap().unwrap();
+    for entry in crate::many::till::who_was_there(&site.directory, &chain, over).unwrap() {
+        let entry = SignedEntry::cashier(&id, &site.keys, entry);
+        site.add(over, &[Fact::Book(Box::new(entry))]);
+    }
+    let kept = site.directory.book(&chain).unwrap();
+    let kept = kept.lease(&lease).unwrap().unwrap();
+    assert_eq!(kept.said[0].there, Some(750));
+    assert_eq!(found(over), None, "said again");
+}

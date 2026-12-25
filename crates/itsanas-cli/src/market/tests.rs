@@ -303,7 +303,7 @@ fn a_plan_of_the_house_and_a_bid_end_as_leases() {
         let nas = &dir.path().join("nas");
         let (mut nas, _) = member(nas, coordinator, "alice", None, Some(&door));
         nas.config.pledge_bytes = 400 * GB;
-        let bob = member(&dir.path().join("bob"), coordinator, "bob", None, None).0;
+        let mut bob = member(&dir.path().join("bob"), coordinator, "bob", None, None).0;
         let house = Wish {
             action: "offer",
             bytes: Some(300 * GB),
@@ -372,11 +372,25 @@ fn a_plan_of_the_house_and_a_bid_end_as_leases() {
             .unwrap_or_else(|failure| panic!("{}", failure.message()));
         assert_eq!(shown["leases"][0]["renews"], false, "{shown}");
 
+        bob.config.host_tier = HostTier::AtLeast(990);
+        let shown = do_it(&bob, "want", "", Some(50 * GB), "4000");
+        assert_eq!(shown["wants"][0]["least"], 990, "as the account asks");
+        let want = shown["wants"][0]["id"].as_str().expect("wanted");
+        let bid = Wish {
+            action: "bid",
+            id: want,
+            amount: "3000",
+            ..Wish::default()
+        };
+        assert!(change(&nas, &bid, now_unix()).is_err(), "never measured");
+        do_it(&bob, "withdraw", want, None, "");
+        bob.config.host_tier = HostTier::Cheapest;
         let shown = do_it(&bob, "want", "", Some(50 * GB), "4000");
         assert_eq!(shown["wants"][0]["under"], "4000", "{shown}");
         let want = shown["wants"][0]["id"].as_str().expect("wanted");
         let shown = do_it(&nas, "bid", want, None, "3000");
         assert_eq!(shown["wanted"][0]["leading"], true, "{shown}");
+        assert_eq!(shown["wanted"][0]["record"]["disputed"], 0, "{shown}");
         println!("{}", render(&shown));
         let shown = to_json(&bob, now_unix()).expect("shown");
         assert_eq!(shown["wants"][0]["best"], "3000", "{shown}");

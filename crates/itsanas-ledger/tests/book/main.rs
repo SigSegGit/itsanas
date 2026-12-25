@@ -4,14 +4,16 @@ use std::collections::BTreeMap;
 
 use itsanas_crypto::{DeviceKeys, MasterSecret, SecretBytes, UserKeys};
 use itsanas_ledger::book::{
-    Amount, BEGUN_A_DAY, Band, Book, BookError, Currency, EXTENDS_WITHIN, Entry, GRACE,
+    Amount, BEGUN_A_DAY, Band, Book, BookError, Currency, EXTENDS_WITHIN, Entry, GRACE, LEASES,
     LEAST_PRICE, MAX_PERIODS, OFFERS, PERIOD, Price, Rate, Rates, SignedEntry, TB, TOKEN, Tariff,
     Terms, WANTS, cost, named, period_of,
 };
 
 mod bids;
 mod renewed;
+mod there;
 mod tokens;
+mod years;
 
 const CHAIN: [u8; 32] = [7; 32];
 /// A thousand tokens: a euro, at the rate here.
@@ -41,6 +43,7 @@ impl World {
                 cashier: cashier.device_id(),
                 commission_per_mille: 100,
                 caution_per_mille: 0,
+                reserved_per_mille: 0,
                 rates: Rates { eur: PAR, usd: PAR },
                 least_payout: 25 * KILO,
                 rehearsal: true,
@@ -196,7 +199,7 @@ impl World {
         let to = self.members[who].user_id();
         let currency = Currency::ALL[usize::try_from(next(2)).unwrap()];
         let most = u32::try_from(900 + next(200)).unwrap();
-        let entry = match next(3) {
+        let entry = match next(4) {
             0 => Entry::Rate {
                 currency,
                 rate: Rate {
@@ -211,6 +214,7 @@ impl World {
                 cents: 1 + next(9_000),
                 reference: format!("d{step}"),
             },
+            2 => self.random_there(next, now),
             _ => Entry::Grant {
                 to,
                 amount: next(KILO),
@@ -218,6 +222,21 @@ impl World {
             },
         };
         let _ = self.cashier(entry, now);
+    }
+
+    /// How much of a period some leases were there, whatever is true.
+    fn random_there(&self, next: &mut impl FnMut(u64) -> u64, now: u64) -> Entry {
+        let ago = u32::try_from(next(3)).unwrap();
+        let rows = self.rows.range(LEASES.to_vec()..);
+        let running = rows.take_while(|(key, _)| key.starts_with(LEASES));
+        let leases = running.map(|(key, _)| {
+            let there = u16::try_from(next(1001)).unwrap();
+            (named(key).unwrap(), there)
+        });
+        Entry::There {
+            leases: leases.collect(),
+            period: period_of(now).saturating_sub(ago),
+        }
     }
 
     fn take(&mut self, offer: [u8; 32], bytes: u64, periods: u8) -> Entry {
@@ -230,6 +249,19 @@ impl World {
             renews: false,
             nonce: self.nonce,
         }
+    }
+}
+
+fn random_want(next: &mut impl FnMut(u64) -> u64, (now, step): (u64, u64)) -> Entry {
+    Entry::Want {
+        bytes: TB / (1 + next(20)),
+        periods: u8::try_from(next(4)).unwrap(),
+        ceiling: next(9) * KILO + next(1000),
+        countries: Vec::new(),
+        least_there: 0,
+        closes_unix: now + next(2 * 86_400),
+        renews: next(2) == 0,
+        nonce: step,
     }
 }
 
@@ -425,6 +457,7 @@ fn red_team_a_payment_out_is_made_once_or_given_back_once() {
 fn red_team_no_sequence_of_entries_makes_or_loses_money() {
     let mut world = World::new();
     world.terms.caution_per_mille = 200;
+    world.terms.reserved_per_mille = 250;
     let mut random = 0x9E37_79B9_7F4A_7C15_u64;
     let mut next = move |below: u64| {
         random ^= random << 13;
@@ -467,15 +500,7 @@ fn red_team_no_sequence_of_entries_makes_or_loses_money() {
                 nonce: step,
             },
             10 => Entry::Withdraw { id },
-            11 => Entry::Want {
-                bytes: TB / (1 + next(20)),
-                periods: u8::try_from(next(4)).unwrap(),
-                ceiling: next(9) * KILO + next(1000),
-                countries: Vec::new(),
-                closes_unix: now + next(2 * 86_400),
-                renews: next(2) == 0,
-                nonce: step,
-            },
+            11 => random_want(&mut next, (now, step)),
             12 | 13 => {
                 let want = world.book().want(&id).unwrap();
                 let under = want.and_then(|want| want.under()).unwrap_or(0);
@@ -522,7 +547,10 @@ fn red_team_no_sequence_of_entries_makes_or_loses_money() {
         }
     }
     let totals = world.book().totals().unwrap();
-    assert!(taken > 50 && totals.pot > 0 && totals.eur.paid_out > 0);
+    assert!(
+        taken > 50 && totals.pot > 0 && totals.eur.paid_out > 0,
+        "{taken}: {totals:?}"
+    );
 }
 
 /// THE ATTACK: a member adds entries all day, each kept by every coordinator

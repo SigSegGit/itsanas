@@ -13,6 +13,7 @@ fn want(world: &mut World) -> Entry {
         periods: 1,
         ceiling: 4 * KILO,
         countries: Vec::new(),
+        least_there: 0,
         closes_unix: START + HOUR,
         renews: false,
         nonce: world.nonce,

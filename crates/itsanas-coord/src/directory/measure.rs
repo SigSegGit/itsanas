@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 use super::Directory;
 use super::feed::{Kind, mark};
 use crate::error::Result;
+use crate::service::PRESENCE_TTL;
 
 /// Device -> [`DeclaredRecord`].
 pub(super) const DECLARED: TableDefinition<'_, &[u8], &[u8]> =
@@ -26,6 +27,11 @@ pub(super) const PROBED: TableDefinition<'_, &[u8], &[u8]> = TableDefinition::ne
 /// Days of probes kept per device: what a measure is taken over, and what
 /// bounds a row on disk.
 pub const PROBE_DAYS: u32 = 90;
+
+/// Probes a stretch of time needs before anything is said of it.
+const ENOUGH_PROBES: u32 = 10;
+
+const DAY: u64 = 86_400;
 
 /// The format of the rows in this module's tables.
 pub(super) const MEASURE_FORMAT: u8 = 1;
@@ -109,6 +115,15 @@ pub(super) fn forget(txn: &WriteTransaction, key: &[u8]) -> Result<()> {
     Ok(())
 }
 
+impl Measure {
+    /// What it was there of the time at least, per mille
+    /// (`itsanas_placement::wilson_lower`); `None` with no probe.
+    #[must_use]
+    pub fn lower_bound(&self) -> Option<u16> {
+        itsanas_placement::wilson_lower(self.seen, self.probes)
+    }
+}
+
 impl Directory {
     /// Keep what `device` says of itself: what it keeps, per mille (zero for
     /// nothing), and its band. Saying nothing takes it back. Every host says
@@ -176,40 +191,84 @@ impl Directory {
     /// The declaration and the probes of `device` over the [`PROBE_DAYS`]
     /// up to `today`.
     pub fn measure_of(&self, device: DeviceId, today: u32) -> Result<Measure> {
-        let key = device.to_bytes();
         let said = self.declaration(device)?;
-        let txn = self.db.begin_read()?;
         let oldest = today.saturating_sub(PROBE_DAYS - 1);
         let mut measure = Measure {
             declared: said.map_or(0, |row| row.level),
             band: said.and_then(|row| row.band),
             ..Measure::default()
         };
-        if let Some(record) = txn
-            .open_table(PROBED)?
-            .get(key.as_slice())?
-            .and_then(|value| read(value.value(), |row: &ProbeRecord| row.format))
+        let days = self.probe_days(device)?;
+        for day in days
+            .iter()
+            .filter(|day| (oldest..=today).contains(&day.day))
         {
-            for day in record
-                .days
-                .iter()
-                .filter(|day| day.day >= oldest && day.day <= today)
-            {
-                measure.probes += u32::from(day.probes);
-                measure.seen += u32::from(day.seen);
-            }
+            measure.probes += u32::from(day.probes);
+            measure.seen += u32::from(day.seen);
         }
         Ok(measure)
+    }
+
+    /// The same, with no probe counted once `device` is silent for too long to
+    /// be probed: nothing would lower its figure any more.
+    pub(crate) fn fresh_measure_of(&self, device: DeviceId, now: u64) -> Result<Measure> {
+        let mut measure = self.measure_of(device, crate::service::today(now))?;
+        let heard = self.last_seen(device)?.unwrap_or(0);
+        if now.saturating_sub(heard) > PRESENCE_TTL {
+            (measure.probes, measure.seen) = (0, 0);
+        }
+        Ok(measure)
+    }
+
+    /// How much of the time from `from` to `until` the probes found `device`,
+    /// per mille: each day counts alike, and one after it was last heard of
+    /// with no probe counts for nothing. `None` when too little is known.
+    pub(crate) fn there_between(
+        &self,
+        device: DeviceId,
+        from: u64,
+        until: u64,
+    ) -> Result<Option<u16>> {
+        // Never heard of, or forgotten since: nothing is known of it here.
+        let Some(heard) = self.last_seen(device)? else {
+            return Ok(None);
+        };
+        let day_of = |at: u64| u32::try_from(at / DAY).unwrap_or(u32::MAX);
+        let (first, last) = (day_of(from), day_of(until.saturating_sub(1)));
+        let heard = day_of(heard);
+        if heard < first {
+            return Ok(Some(0));
+        }
+        let kept = self.probe_days(device)?;
+        let (mut probes, mut days, mut sum) = (0, 0, 0);
+        for day in first..=last {
+            match kept.iter().find(|kept| kept.day == day && kept.probes > 0) {
+                Some(kept) => {
+                    probes += u32::from(kept.probes);
+                    sum += u32::from(kept.seen) * 1000 / u32::from(kept.probes);
+                }
+                None if day > heard => {}
+                None => continue,
+            }
+            days += 1;
+        }
+        if probes < ENOUGH_PROBES {
+            return Ok(None);
+        }
+        Ok(u16::try_from(sum / days).ok())
+    }
+
+    fn probe_days(&self, device: DeviceId) -> Result<Vec<ProbeDay>> {
+        let txn = self.db.begin_read()?;
+        let probed = txn.open_table(PROBED)?;
+        let row = probed.get(device.to_bytes().as_slice())?;
+        let record = row.and_then(|value| read(value.value(), |row: &ProbeRecord| row.format));
+        Ok(record.map_or_else(Vec::new, |record| record.days))
     }
 
     /// The days of probes kept for `device`, for the bound's test.
     #[cfg(test)]
     pub(crate) fn probe_days_kept(&self, device: DeviceId) -> Result<usize> {
-        let txn = self.db.begin_read()?;
-        Ok(txn
-            .open_table(PROBED)?
-            .get(device.to_bytes().as_slice())?
-            .and_then(|value| read(value.value(), |row: &ProbeRecord| row.format))
-            .map_or(0, |row| row.days.len()))
+        Ok(self.probe_days(device)?.len())
     }
 }

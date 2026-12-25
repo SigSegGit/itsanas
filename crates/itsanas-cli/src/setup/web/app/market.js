@@ -40,6 +40,15 @@
   }
   function perMonth(price) { return t('{price} for 1 TB a month').replace('{price}', tokens(price)); }
   function where(code) { return code ? country(code) : t('country not said'); }
+  function share(perMille) { return number(perMille / 10, 0, 1); }
+  // What the leases of who offers or wants room came to.
+  function known(record) {
+    if (!record) { return []; }
+    return [['kept', '{count} months kept for others'], ['rented', '{count} months rented'],
+      ['left', '{count} leases left early'], ['disputed', '{count} months disputed']]
+      .filter(function (one) { return record[one[0]] > 0; })
+      .map(function (one) { return t(one[1]).replace('{count}', record[one[0]]); });
+  }
   function goesOn() { return String($('st-market-renews').checked); }
 
   function showAccount(reply) {
@@ -85,6 +94,9 @@
     });
   }
   function showRoom(reply) {
+    $('st-market-how').textContent = t('{share} % of the price is for the room kept free for you, for the time its machine is on; the rest is for what is really kept. The most it can cost is set aside, and what is left comes back.')
+      .replace('{share}', share(reply.reserved));
+    $('st-market-usual').textContent = reply.usual === null ? '' : t('The usual price at the moment: {price}.').replace('{price}', perMonth(reply.usual));
     $('st-market-house').hidden = !reply.plans.length;
     marketList('st-market-plans', reply.plans, '', function (list, row) {
       const take = function (months) {
@@ -95,7 +107,9 @@
         [t('A year at {price} a month').replace('{price}', tokens(row.year)), take('12')]]);
     });
     marketList('st-market-others', reply.others, t('Nobody offers any at the moment.'), function (list, row) {
-      const words = [space(row.left), perMonth(row.price), where(row.country), until(row.until)];
+      const words = [space(row.left), perMonth(row.price),
+        row.found === null ? t('not measured yet') : t('on {share} % of the time').replace('{share}', share(row.found)),
+        where(row.country), until(row.until)].concat(known(row.record));
       if (!row.allowed) { words.push(t('outside the countries of your copies')); }
       marketRow(list, words, [row.allowed && [t('Rent'), function () {
         return { action: 'take', id: row.id, gb: $('st-market-gb').value, time: $('st-market-months').value, renews: goesOn() };
@@ -113,11 +127,12 @@
       t('at most {price}').replace('{price}', perMonth(row.ceiling)), untilHour(row.closes)];
     if (row.leading) { words.push(t('yours at {price} so far').replace('{price}', tokens(row.best))); }
     else { words.push(row.best === null ? t('no bid yet') : t('{price} so far').replace('{price}', tokens(row.best))); }
+    if (row.least) { words.push(t('on at least {share} % of the time').replace('{share}', share(row.least))); }
     if (row.countries.length) {
       words.push(row.countries.length > countriesNamed ? t('{count} countries').replace('{count}', row.countries.length)
         : byName(row.countries).map(country).join(', '));
     }
-    return words;
+    return words.concat(known(row.record));
   }
   function showWants(reply) {
     marketList('st-market-wants', reply.wants, '', function (list, row) {

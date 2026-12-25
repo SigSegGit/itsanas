@@ -675,6 +675,7 @@ fn red_team_a_bid_comes_from_the_country_wanted() {
                 periods: 1,
                 ceiling: 5_000 * TOKEN,
                 countries: ["PT".parse().unwrap()].into(),
+                least_there: 0,
                 closes_unix: clock() + 7_200,
                 renews: false,
                 nonce: 1,
@@ -717,6 +718,91 @@ fn red_team_a_bid_comes_from_the_country_wanted() {
     });
 }
 
+/// Room asked for on a machine that is there nine tenths of the time is not
+/// for one nobody looked for, nor for one found there half the time.
+/// Sabotage: take the bid of a machine whatever the probes found.
+#[test]
+fn red_team_a_bid_comes_from_a_machine_that_was_there_as_wanted() {
+    with_three(|sites, _| {
+        let site = &sites[0];
+        let people = three_people(site);
+        announce_all(site, &people);
+        let chain = site.directory.chain().unwrap().unwrap().id;
+        let paid_in = Request::PayIn {
+            currency: Currency::Eur,
+            cents: 5_800,
+        };
+        assert_eq!(site.ask(&device(12), &paid_in), Response::PayIn(None));
+        let offers = [0, 2].map(|who| offer_of(site, &people[who], 5_000 * TOKEN, 1));
+        let want = SignedEntry::member(
+            &chain,
+            &people[1].0,
+            Entry::Want {
+                bytes: 1_000_000_000,
+                periods: 1,
+                ceiling: 5_000 * TOKEN,
+                countries: Vec::new(),
+                least_there: 900,
+                closes_unix: clock() + 7_200,
+                renews: false,
+                nonce: 1,
+            },
+        );
+        let id = want.id(&chain);
+        let asked = Request::Book(Box::new(want));
+        assert_eq!(site.ask(&device(12), &asked), Response::Done);
+        let bid = |(who, machine, _): &Person, offer| {
+            let entry = Entry::Bid {
+                want: id,
+                offer,
+                price: 4_000 * TOKEN,
+            };
+            let entry = SignedEntry::member(&chain, who, entry);
+            site.ask(&device(*machine), &Request::Book(Box::new(entry)))
+        };
+        let refused = |answer| match answer {
+            Response::Refused(why) => why.contains("as much as is wanted"),
+            _ => false,
+        };
+        assert!(refused(bid(&people[0], offers[0])), "never looked for");
+        let day = u32::try_from(clock() / 86_400).unwrap();
+        for probe in 0..200 {
+            for (machine, seen) in [(11, true), (13, probe % 2 == 0)] {
+                let machine = device(machine).device_id();
+                site.directory.record_probe(machine, day, seen).unwrap();
+            }
+        }
+        assert!(refused(bid(&people[2], offers[1])), "half the time");
+        assert_eq!(bid(&people[0], offers[0]), Response::Done);
+        let Response::Offers { offers, wants } = site.ask(&device(12), &Request::Offers) else {
+            panic!("no list");
+        };
+        assert_eq!(wants[0].1.least_there, 900);
+        let there = |machine| {
+            let machine = device(machine).device_id();
+            let mut rows = offers.iter();
+            let row = rows.find(|row| row.offer.device == machine);
+            row.and_then(|row| row.there)
+        };
+        assert!(there(11).is_some_and(|there| there > 950));
+        assert!(there(13).is_some_and(|there| (400..500).contains(&there)));
+    });
+}
+
+fn announce_all(site: &Site, people: &[Person]) {
+    for (_, machine, _) in people {
+        let machine = device(*machine);
+        let presence = Presence {
+            device: machine.device_id(),
+            address: "192.0.2.7:9".to_owned(),
+            at_unix: clock(),
+            head: 0,
+        };
+        let presence = Request::Announce(Box::new(presence.sign(&machine)));
+        assert_eq!(site.ask(&machine, &presence), Response::Done);
+    }
+}
+
 /// THE ATTACK: an account fills the list with the cheapest offers there are,
 /// and nobody sees the others. Sabotage: list all of one account.
 #[test]
@@ -724,17 +810,7 @@ fn red_team_one_account_does_not_fill_the_list_of_offers() {
     with_three(|sites, _| {
         let site = &sites[0];
         let people = three_people(site);
-        for (_, machine, _) in &people {
-            let machine = device(*machine);
-            let presence = Presence {
-                device: machine.device_id(),
-                address: "192.0.2.7:9".to_owned(),
-                at_unix: clock(),
-                head: 0,
-            };
-            let presence = Request::Announce(Box::new(presence.sign(&machine)));
-            assert_eq!(site.ask(&machine, &presence), Response::Done);
-        }
+        announce_all(site, &people);
         for nonce in 0..12 {
             offer_of(site, &people[0], TOKEN, nonce);
         }

@@ -20,7 +20,9 @@
 //! and the escrow blob is sealed under a passphrase it never sees.
 
 use itsanas_crypto::{DeviceId, UserId};
-use itsanas_ledger::book::{Currency, Lease, Move, Offered, Rates, Tariff, Totals, Wallet, Wanted};
+use itsanas_ledger::book::{
+    Currency, Lease, Move, Offered, Rates, Record, Tariff, Totals, Wallet, Wanted,
+};
 use itsanas_ledger::{Country, Hash, Seat, SignedEntry, Terms};
 use serde::{Deserialize, Serialize};
 
@@ -512,6 +514,11 @@ pub struct OfferRow {
     pub offer: Offered,
     /// Where its machine is.
     pub place: PlaceRow,
+    /// How much of the time that machine was found there, at least, per mille;
+    /// `None` before it was probed.
+    pub there: Option<u16>,
+    /// What the leases of its host came to.
+    pub record: Record,
 }
 
 /// One device, as [`Response::Measured`] reports it.
@@ -679,7 +686,8 @@ pub enum Response {
         /// Room offered at a price.
         offers: Vec<OfferRow>,
         /// Room wanted, still to bid for, what closes first before.
-        wants: Vec<(Hash, Wanted)>,
+        /// Each with what the leases of its buyer came to.
+        wants: Vec<(Hash, Wanted, Record)>,
     },
 
     /// Where to pay what [`Request::PayIn`] asked for; `None` when it is paid.

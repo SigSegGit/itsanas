@@ -18,7 +18,7 @@ use std::path::Path;
 use itsanas_coord::protocol::{LedgerView, MANY_VERSION, OfferRow, Request, Response};
 use itsanas_coord::server::CoordClient;
 use itsanas_crypto::{DeviceId, UserId};
-use itsanas_ledger::book::{GRACE, Lease, Wanted};
+use itsanas_ledger::book::{GRACE, Lease, Record, Wanted};
 use itsanas_ledger::{Entry, Hash, SignedEntry};
 
 pub use itsanas_ledger::Country;
@@ -124,7 +124,7 @@ pub fn ledger(node: &Node, client: &mut CoordClient) -> Result<Option<LedgerView
 }
 
 /// Room offered, and room wanted.
-pub type Listed = (Vec<OfferRow>, Vec<(Hash, Wanted)>);
+pub type Listed = (Vec<OfferRow>, Vec<(Hash, Wanted, Record)>);
 
 /// The cheapest offers of machines that are on, and the room others want.
 ///
@@ -466,6 +466,7 @@ mod tests {
             periods: 1,
             ceiling: TOKEN,
             countries: Vec::new(),
+            least_there: 0,
             renews: false,
             closes_unix: START,
             latest_unix: START,

@@ -256,6 +256,7 @@ impl Ask {
             amount: word("amount"),
             time: number("time")?,
             hours: number("hours")?,
+            there: number("there")?.map(|there| u16::try_from(there).unwrap_or(u16::MAX)),
             renews: matches!(word("renews"), "true" | "on" | "yes"),
             currency: word("currency"),
         };

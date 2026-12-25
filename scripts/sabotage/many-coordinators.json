@@ -144,6 +144,31 @@
       "file": "crates/itsanas-coord/src/many/mod.rs",
       "live": "known.is_some_and(|known| known.refused.is_none())",
       "dead": "known.is_some_and(|known| known.refused.is_some())"
+    },
+    "bid: from a machine nobody looked for": {
+      "file": "crates/itsanas-coord/src/directory/chain.rs",
+      "live": "if measure.lower_bound().unwrap_or(0) < want.least_there {",
+      "dead": "if measure.lower_bound().is_some_and(|there| there < want.least_there) {"
+    },
+    "there: gone, and not counted": {
+      "file": "crates/itsanas-coord/src/directory/measure.rs",
+      "live": "                None if day > heard => {}\n",
+      "dead": ""
+    },
+    "there: said before the last probes": {
+      "file": "crates/itsanas-coord/src/many/till.rs",
+      "live": "if now < ends.saturating_add(LAST_PROBES) {",
+      "dead": "if now < ends {"
+    },
+    "there: said again": {
+      "file": "crates/itsanas-coord/src/many/till.rs",
+      "live": "said.there.is_some() || said.paid.is_some()",
+      "dead": "said.paid.is_some()"
+    },
+    "there: too few probes to say": {
+      "file": "crates/itsanas-coord/src/directory/measure.rs",
+      "live": "if probes < ENOUGH_PROBES {",
+      "dead": "if probes == 0 {"
     }
   }
 }

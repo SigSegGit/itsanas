@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-18 — 2543 test functions across 55 binaries, 28 of them
-`#[ignore]`d, plus 2 doctests. 1223 are red-team tests.**
+**Last updated: 2026-12-18 — 2551 test functions across 55 binaries, 28 of them
+`#[ignore]`d, plus 2 doctests. 1230 are red-team tests.**
 
-**2386 of the 2543 tests have an entry of their own on this page** — an *entry*,
+**2386 of the 2551 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -228,10 +228,10 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `wire` | peer and coordinator framing, versions, verb numbering | 14 |
 | `tls` | handshakes, session limits | 7 |
 | `identity` | keys, accounts, devices, claims, invitations, where the account's machines are | 109 |
-| `coordinator` | directory, presences, accounting, the coordinator as an adversary | 136 |
+| `coordinator` | directory, presences, accounting, the coordinator as an adversary | 138 |
 | `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 110 |
 | `placement-audit` | where copies go, audits, reliability, release | 72 |
-| `ledger` | what several coordinators agree on | 40 |
+| `ledger` | what several coordinators agree on | 45 |
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
 | `peers-sync` | two nodes over sockets, logs and convergence | 161 |
 | `local-store` | the index, packs, folders, the virtual drive, crash | 123 |
