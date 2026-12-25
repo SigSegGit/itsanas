@@ -33,8 +33,8 @@
     },
     "window: the measure counts days out of the window": {
       "file": "crates/itsanas-coord/src/directory/measure.rs",
-      "live": "                .filter(|day| day.day >= oldest && day.day <= today)\n",
-      "dead": "                .filter(|_| true)\n"
+      "live": "(oldest..=today).contains(&day.day)",
+      "dead": "day.day >= oldest.min(0)"
     },
     "erasure: a withdrawn machine's probes kept": {
       "file": "crates/itsanas-coord/src/directory/claims.rs",
@@ -67,8 +67,8 @@
       "dead": "answers_within(&config, device, stream, expect, Duration::from_secs(60))"
     },
     "measure: a host gone for good keeps its figure": {
-      "file": "crates/itsanas-coord/src/service/measure.rs",
-      "live": "                (measure.probes, measure.seen) = (0, 0);\n",
+      "file": "crates/itsanas-coord/src/directory/measure.rs",
+      "live": "            (measure.probes, measure.seen) = (0, 0);\n",
       "dead": ""
     }
   }

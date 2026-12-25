@@ -174,9 +174,9 @@ guarantee and is not one.
 | `itsanas-placement` unit | 87 |
 | `itsanas-ledger` unit | 5 |
 | `itsanas-ledger` agreement (`tests/agreement.rs`) | 10 |
-| `itsanas-ledger` book (`tests/book/main.rs`) | 26 |
-| `itsanas-coord` unit | 204 (1 `#[ignore]`d) |
-| `itsanas-coord` integration (`tests/coordinator/main.rs`) | 38 |
+| `itsanas-ledger` book (`tests/book/main.rs`) | 32 |
+| `itsanas-coord` unit | 205 (1 `#[ignore]`d) |
+| `itsanas-coord` integration (`tests/coordinator/main.rs`) | 39 |
 | `itsanas-coordinator` unit | 7 |
 | `itsanas-coordinator` crash (`tests/crash.rs`) | 2 |
 | `itsanas-discover` unit | 52 |
@@ -4792,7 +4792,7 @@ Three messages only: the code that verifies an address, the code a recovery need
 | `a_coordinator_that_sends_no_mail_binds_no_address` | A service with no outbox refuses `BindEmail` with `NO_MAIL`, and the status stays `None`. |
 | **`red_team_a_code_held_back_does_not_replace_the_one_already_mailed`** | A second `BindEmail` within the minute is `Refused` and mails nothing, and the code already in the inbox still verifies the address. |
 
-# `itsanas-ledger` — what several coordinators agree on (41)
+# `itsanas-ledger` — what several coordinators agree on (47)
 
 Blocks, seats, and the rounds by which they are agreed. No network and no disk: the agreement
 test is a simulated one, with messages lost, late and lying.
@@ -4826,9 +4826,9 @@ test is a simulated one, with messages lost, late and lying.
 
 Work not released; its tests are listed here when it is.
 
-# `itsanas-coord` — several coordinators, one directory (33)
+# `itsanas-coord` — several coordinators, one directory (35)
 
-## `directory/chain` — the directory as the blocks say it (`directory/chain/tests.rs`) (11)
+## `directory/chain` — the directory as the blocks say it (`directory/chain/tests.rs`) (12)
 
 | Test | What it proves |
 | --- | --- |
