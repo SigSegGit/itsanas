@@ -55,6 +55,12 @@ impl PeerService<'_> {
     pub(super) fn want_hosted(&self, limit: u32, caller: DeviceId) -> Result<Response> {
         const CEILING: usize = itsanas_store::index::AT_RISK_KEPT;
 
+        if !self.store.may_send_to(&caller)? {
+            return Ok(Response::WantHosted {
+                owner: self.store.owner(),
+                chunks: Vec::new(),
+            });
+        }
         let wanted = (limit as usize).min(CEILING);
         // Cloned out of the lock at once: evaluating holds no lock the
         // daemon's swap would wait on.

@@ -54,6 +54,8 @@ pub fn push_scoped(store: &Store, client: &mut PeerClient, scope: Scope) -> Resu
 /// 4. **§E**, when it refused for a full account share while chunks still
 ///    wanted it: it is told which of this account's copies it may drop.
 ///
+/// A host the account fences off ([`itsanas_store::countries`]) gets nothing.
+///
 /// A peer outside the roster that is not an own device gets the log, and the
 /// chunks that have no proven copy anywhere.
 ///
@@ -67,6 +69,10 @@ pub fn push_placed(
     placement: Option<&Placement>,
 ) -> Result<PushReport> {
     let mut report = PushReport::default();
+    // A host outside the countries the account chose is sent nothing of it.
+    if !store.may_send_to(&client.peer_device())? {
+        return Ok(report);
+    }
     offer_segments(store, client, &mut report)?;
 
     if !scope.moves_content() {

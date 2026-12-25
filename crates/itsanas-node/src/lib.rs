@@ -28,6 +28,7 @@ pub mod coordinator;
 pub mod error;
 mod files;
 pub mod keeping;
+pub mod market;
 pub mod node;
 pub mod owners;
 pub mod places;

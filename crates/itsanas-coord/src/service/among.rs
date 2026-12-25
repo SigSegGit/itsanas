@@ -115,6 +115,17 @@ impl CoordService<'_> {
                 }
                 Ok(Response::Offers(self.offers(now)?))
             }
+            Request::PayIn { amount } => {
+                let Some(mine) = self.active_claim(caller, now)? else {
+                    return Ok(refused("only an enrolled device may ask this"));
+                };
+                let Some(many) = self.many else {
+                    return Ok(refused("this coordinator keeps no ledger"));
+                };
+                Ok(many
+                    .pay_in(mine.claim.owner, *amount)
+                    .map_or_else(|error| refused(&error.to_string()), Response::PayIn))
+            }
             _ => Ok(refused("not a question for several coordinators")),
         }
     }

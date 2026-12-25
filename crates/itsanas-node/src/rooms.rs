@@ -230,33 +230,46 @@ impl Node {
         let now = itsanas_store::now_unix();
         let mut given = BTreeMap::new();
         for room in &rooms.given {
-            let used = if room.stands() {
-                let held = self.vault.held_bytes_for(room.to)?;
-                meter::given(&self.home, room.to, held, room.price, now)
-            } else {
-                0
-            };
             let here = Room {
-                // This machine gives no more than it offers to everybody.
-                bytes: room.bytes.min(self.config.offered_bytes()),
+                bytes: room.bytes,
                 until: room.until.unwrap_or(0),
                 price: room.price,
-                used,
+                used: 0,
             };
             given.insert(room.to, (here, room.most));
         }
+        let rented = crate::market::leases(&self.home);
+        let me = (self.store.owner(), self.store.device_id());
+        crate::market::add_rented(&mut given, &rented, me, now);
+        for (to, (room, _)) in &mut given {
+            if room.bytes > 0 {
+                let held = self.vault.held_bytes_for(*to)?;
+                room.used = meter::given(&self.home, *to, held, room.price, now);
+            }
+            // This machine gives no more than it offers to everybody.
+            room.bytes = room.bytes.min(self.config.offered_bytes());
+        }
         book.give(given, now);
+        // Whom room is taken from, by name or by a lease that runs.
+        let mut whose: BTreeMap<UserId, bool> = rooms
+            .from
+            .iter()
+            .map(|source| (source.account, !source.left))
+            .collect();
+        for lease in rented.iter().filter(|lease| lease.buyer == me.0) {
+            *whose.entry(lease.host).or_default() |= lease.runs(now);
+        }
         let mut from = String::new();
-        for source in &rooms.from {
-            let sign = if source.left { "-" } else { "" };
-            let _ = writeln!(from, "{sign}{}", source.account);
+        for (account, takes) in &whose {
+            let sign = if *takes { "" } else { "-" };
+            let _ = writeln!(from, "{sign}{account}");
         }
         let path = self.home.join(FROM);
         if std::fs::read_to_string(&path).unwrap_or_default() != from {
             crate::files::replace_quick(&path, from)?;
         }
         let mut rows = heard(&self.home);
-        rows.retain(|row| rooms.taking().any(|from| from.account == row.account));
+        rows.retain(|row| whose.get(&row.account) == Some(&true));
         keep(&self.home, &rows);
         Ok(())
     }

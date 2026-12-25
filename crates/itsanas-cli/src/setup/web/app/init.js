@@ -52,7 +52,10 @@
     $('st-copies-save').addEventListener('click', saveCopies);
     $('st-g-places').addEventListener('toggle', function () { if ($('st-g-places').open) { places(null); } });
     $('st-g-holdings').addEventListener('toggle', function () { if ($('st-g-holdings').open) { holdings(); } });
-    $('st-g-rooms').addEventListener('toggle', function () { if ($('st-g-rooms').open) { rooms(); } });
+    $('st-g-rooms').addEventListener('toggle', function () { if ($('st-g-rooms').open) { rooms(); market(); } });
+    $('st-market-offer').addEventListener('click', offerRoom);
+    $('st-market-in').addEventListener('click', payIn);
+    $('st-market-out').addEventListener('click', cashOut);
     $('st-rooms-give').addEventListener('click', giveRoom);
     $('st-rooms-take').addEventListener('click', takeRoom);
     $('st-g-shared').addEventListener('toggle', function () { if ($('st-g-shared').open) { shared(); } });

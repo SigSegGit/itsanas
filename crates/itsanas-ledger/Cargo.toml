@@ -10,6 +10,7 @@ description = "What several ITSaNAS coordinators agree on: a chain of sealed blo
 
 [dependencies]
 itsanas-crypto = { version = "0.1.0", path = "../itsanas-crypto" }
+itsanas-placement = { version = "0.1.0", path = "../itsanas-placement" }
 postcard = { version = "1.1.1", default-features = false, features = ["use-std"] }
 serde = { version = "1.0.229", features = ["derive"] }
 thiserror = "2.0.20"

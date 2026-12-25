@@ -85,6 +85,7 @@ pub struct Chain {
 }
 
 impl Chain {
+    #[must_use]
     pub const fn admission(&self) -> Admission {
         if self.invite_only {
             Admission::ByInvitation
@@ -94,6 +95,7 @@ impl Chain {
     }
 
     /// Every other coordinator to be in touch with, voting or not yet.
+    #[must_use]
     pub fn others(&self, me: DeviceId) -> Vec<Seat> {
         let all = self.seats.all().iter().chain(&self.awaited);
         all.filter(|seat| seat.device != me).cloned().collect()

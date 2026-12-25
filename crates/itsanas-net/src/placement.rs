@@ -49,6 +49,7 @@ use itsanas_placement::{
 };
 use itsanas_store::{
     Store,
+    countries::Fence,
     holders::{LIVE_FOR, REFRESH_AFTER},
 };
 
@@ -165,7 +166,7 @@ impl Placement {
     /// [`LIVE_FOR`], minus `own`, minus this device. Account from `accounts`
     /// (claims this node checked), else [`Account::Unknown`]. Eligible: not
     /// paused, not full under either refusal within [`FULL_RETRY`], not
-    /// draining. Proven: passed an audit, not paused, not draining.
+    /// draining, in a country the account allows. Proven: passed an audit, not paused, not draining.
     ///
     /// A device seen before rings existed has none until its next contact
     /// writes one, and is left out until then: one round, not a gap.
@@ -185,6 +186,7 @@ impl Placement {
         let mut passed_lately = BTreeSet::new();
         let mut releasers = 1usize;
         let live_since = now.saturating_sub(LIVE_FOR);
+        let fence = Fence::read(store.root());
         for (device, uptime) in store.uptimes()? {
             if device == this {
                 continue;
@@ -217,7 +219,10 @@ impl Placement {
                     .get(&device)
                     .map_or(Account::Unknown, |user| Account::Known(*user)),
                 uptime: Some(uptime),
-                eligible: reliability.worth_sending_to() && !full && !draining,
+                eligible: reliability.worth_sending_to()
+                    && !full
+                    && !draining
+                    && fence.admits(&device),
                 proven: reliability.passed > 0 && !reliability.paused && !draining,
                 recent,
                 // Only a network seen within `LIVE_FOR`: an old row may name

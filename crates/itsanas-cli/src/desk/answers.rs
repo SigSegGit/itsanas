@@ -8,8 +8,10 @@
 //! in place ([`Ask::on`]).
 
 use itsanas_node::config::{Config, Locate};
+use itsanas_placement::country::parse_list;
 use itsanas_placement::{CopiesWhere, HostTier};
 use itsanas_store::copies::{self, Copies};
+use itsanas_store::countries;
 use serde_json::{Value, json};
 
 use super::Ask;
@@ -82,6 +84,8 @@ impl Ask {
             "machines" => return Ok(crate::machines::to_json(node, now)?.to_string()),
             "rooms" => return Ok(crate::rooms::to_json(node, now)?.to_string()),
             "rooms.save" => return self.save_rooms(node, now),
+            "market" => return Ok(crate::market::to_json(node, now)?.to_string()),
+            "market.save" => return self.save_market(node, now),
             "shared" => return Ok(crate::sharing::to_json(node)?.to_string()),
             "shared.save" => return self.save_shared(node, now),
             "duplicates" => {
@@ -233,6 +237,30 @@ impl Ask {
     }
 
     /// Give, take or leave room, then both sides as they now stand.
+    fn save_market(&self, node: &Node, now: u64) -> Answer {
+        let word = |key| self.field(key).map_or("", str::trim);
+        let number = |key| match word(key) {
+            "" => Ok(None),
+            typed => typed
+                .parse::<u64>()
+                .map(Some)
+                .map_err(|_| usage("Type a whole number.")),
+        };
+        let bytes = match number("bytes")? {
+            // The page speaks of gigabytes as disks do.
+            None => number("gb")?.map(|gb| gb.saturating_mul(1_000_000_000)),
+            bytes => bytes,
+        };
+        let wish = crate::market::Wish {
+            action: self.need("action")?,
+            id: word("id"),
+            bytes,
+            amount: word("amount"),
+            time: number("time")?,
+        };
+        Ok(crate::market::change(node, &wish, now)?.to_string())
+    }
+
     fn save_rooms(&self, node: &Node, now: u64) -> Answer {
         let name = self.need("name")?;
         let said = match self.need("action")? {
@@ -307,6 +335,24 @@ impl Ask {
         }
         if let Some(word) = self.field("declared") {
             config.declared_availability = HostTier::parse_declared(word).ok_or_else(wrong)?;
+        }
+        if let Some(typed) = self.field("country").map(str::trim) {
+            config.country = match typed {
+                "" => None,
+                typed => Some(typed.parse().map_err(usage)?),
+            };
+        }
+        if let Some(typed) = self.field("countries") {
+            let list = parse_list(typed).map_err(usage)?;
+            let before = countries::account(&node.store, &node.vault)?.unwrap_or_default();
+            if list != before {
+                countries::set(&node.store, &node.vault, &list)?;
+                let now = itsanas_discover::now_unix();
+                let allowed = (!list.is_empty()).then_some(list);
+                // The choice holds from here even if nobody answers: a host
+                // whose country is not known is left out until it is.
+                let _ = itsanas_node::coordinator::hold_to_countries(node, allowed, now);
+            }
         }
         if next != now {
             copies::set(&node.store, &node.vault, next)?;
@@ -520,6 +566,8 @@ fn copies_json(node: &Node, config: &Config) -> String {
     let declared = config
         .declared_availability
         .map_or("off", |level| HostTier::AtLeast(level).name());
+    let chosen = countries::account(&node.store, &node.vault).unwrap_or_default();
+    let fence = countries::Fence::read(node.store.root());
     let choices: Vec<&str> = itsanas_placement::TIERS
         .iter()
         .map(|(_, word)| *word)
@@ -528,6 +576,10 @@ fn copies_json(node: &Node, config: &Config) -> String {
         "hosts": hosts.name(),
         "where": place.name(),
         "declared": declared,
+        "country": config.country.map(|country| country.to_string()).unwrap_or_default(),
+        "countries": countries::written(&chosen.unwrap_or_default(), ", "),
+        "hostsKnown": fence.said.len(),
+        "hostsAllowed": fence.said.keys().filter(|host| fence.admits(host)).count(),
         "choices": choices,
         "reached": levels_reached(node).unwrap_or_default(),
     })

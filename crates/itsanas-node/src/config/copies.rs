@@ -183,6 +183,12 @@ pub(super) fn line(config: &mut Config, key: &str, value: &str, number: usize) -
         "copies_where" => config.copies_where = parse_where(value, number + 1)?,
         "zone" => config.zone = ZoneChoice::parse(value, number + 1)?,
         "locate" => config.locate = parse_locate(value, number + 1)?,
+        "country" => {
+            let country = value
+                .parse()
+                .map_err(|why| NodeError::Config(format!("line {}: {why}", number + 1)))?;
+            config.country = Some(country);
+        }
         "answer_locate" => config.answer_locate = parse_answer(value, number + 1)?,
         _ => return Ok(false),
     }
@@ -220,6 +226,9 @@ pub(super) fn render(config: &Config, out: &mut String) {
     if config.answer_locate {
         out.push_str("answer_locate = on\n");
     }
+    if let Some(country) = config.country {
+        let _ = writeln!(out, "country = {country}");
+    }
 }
 
 #[cfg(test)]
@@ -247,6 +256,17 @@ mod tests {
             wrong.contains("cheapest, 90, 95, 99, 99.9, best"),
             "{wrong}"
         );
+    }
+
+    #[test]
+    fn a_machine_says_no_country_unless_told_and_a_save_keeps_it() {
+        let plain = Config::parse("").unwrap();
+        assert_eq!(plain.country, None);
+        assert!(!plain.render().contains("country"));
+        let told = Config::parse("country = pt").unwrap();
+        assert!(told.render().contains("country = PT\n"));
+        assert_eq!(Config::parse(&told.render()).unwrap().country, told.country);
+        assert!(Config::parse("country = Portugal").is_err());
     }
 
     #[test]

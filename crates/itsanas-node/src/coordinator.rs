@@ -31,10 +31,12 @@ use crate::{NodeError as CliError, Result};
 
 mod account;
 mod claims;
+mod country;
 mod email;
 mod escrow;
 mod ipv6;
 mod lookup;
+pub(crate) mod many;
 mod measure;
 mod publishing;
 mod round;
@@ -48,6 +50,7 @@ pub use claims::{
     STANDING_PER_ROUND, StandingReport, asker, forget_device, pinned, standing, withdraw_device,
     withdraw_old_device, withdraw_self,
 };
+pub use country::{hold_to_countries, say_country};
 pub use email::{
     NO_EMAIL_HERE, ask_recovery_code, bind_email, confirm_email, email_status, remind_username,
 };
@@ -129,21 +132,34 @@ pub fn dial(node: &Node) -> Result<CoordClient> {
 ///
 /// # Errors
 ///
-/// If no coordinator is configured, or it cannot be reached, or the device that
-/// answers is not the one pinned.
+/// If no coordinator is configured, or none of those that answer for it
+/// ([`many`]) can be reached, or the device that answers is not the one pinned.
 pub fn dial_as(config: &crate::config::Config, device: &DeviceKeys) -> Result<CoordClient> {
-    let Some(address) = config.coordinator.as_deref() else {
-        return Err(CliError::Usage(
-            "no coordinator configured; run `itsanas coordinator <host:port>`".to_owned(),
-        ));
-    };
+    let places = many::to_try(config, device.device_id())?;
+    if let [(address, expect)] = places.as_slice() {
+        return dial_one(address, *expect, device)
+            .map_err(|error| CliError::Usage(format!("{address}: {error}")));
+    }
+    let mut last = None;
+    for (address, expect) in places {
+        let dialled = CoordClient::connect(address.as_str(), device, expect);
+        many::note(expect, dialled.is_ok());
+        match dialled {
+            Ok(client) => return Ok(client),
+            Err(error) => last = Some(format!("no coordinator answers; {address}: {error}")),
+        }
+    }
+    Err(CliError::Usage(last.unwrap_or_else(|| {
+        "no coordinator configured; run `itsanas coordinator <host:port>`".to_owned()
+    })))
+}
 
-    let expect = config
-        .coordinator_device
-        .as_deref()
-        .map(parse_device)
-        .transpose()?;
-
+/// One coordinator that is alone, tried twice on a line that is cut.
+fn dial_one(
+    address: &str,
+    expect: Option<DeviceId>,
+    device: &DeviceKeys,
+) -> itsanas_coord::Result<CoordClient> {
     let began = std::time::Instant::now();
     let mut dialled = CoordClient::connect(address, device, expect);
     // Nothing was asked yet, so nothing is asked twice.
@@ -151,7 +167,7 @@ pub fn dial_as(config: &crate::config::Config, device: &DeviceKeys) -> Result<Co
         std::thread::sleep(AFTER_CUT);
         dialled = CoordClient::connect(address, device, expect);
     }
-    dialled.map_err(|error| CliError::Usage(format!("{address}: {error}")))
+    dialled
 }
 
 /// A dial that failed within this is tried once more, [`AFTER_CUT`] later; one

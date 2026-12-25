@@ -14,6 +14,7 @@
 //! paid out ([`Totals`]).
 
 use itsanas_crypto::{DeviceId, DeviceKeys, Signature, UserId, UserKeys, message_digest, verify};
+use itsanas_placement::Country;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
 use crate::block::Hash;
@@ -40,48 +41,6 @@ pub const KEPT_CLOSED: usize = 24;
 pub const LEAST_BYTES: u64 = 1_000_000_000;
 /// The most: a petabyte.
 pub const MOST_BYTES: u64 = 1_000_000_000_000_000;
-
-/// A country, as its two ISO 3166 letters.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(try_from = "[u8; 2]", into = "[u8; 2]")]
-pub struct Country([u8; 2]);
-
-impl TryFrom<[u8; 2]> for Country {
-    type Error = &'static str;
-
-    fn try_from(letters: [u8; 2]) -> std::result::Result<Self, Self::Error> {
-        if letters.iter().all(u8::is_ascii_uppercase) {
-            Ok(Self(letters))
-        } else {
-            Err("a country is two capital letters, as in FR")
-        }
-    }
-}
-
-impl From<Country> for [u8; 2] {
-    fn from(country: Country) -> Self {
-        country.0
-    }
-}
-
-impl std::str::FromStr for Country {
-    type Err = &'static str;
-
-    fn from_str(text: &str) -> std::result::Result<Self, Self::Err> {
-        let letters: [u8; 2] = text
-            .to_ascii_uppercase()
-            .as_bytes()
-            .try_into()
-            .map_err(|_| "a country is two letters, as in FR")?;
-        Self::try_from(letters)
-    }
-}
-
-impl std::fmt::Display for Country {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}{}", char::from(self.0[0]), char::from(self.0[1]))
-    }
-}
 
 /// The rules every coordinator of a chain applies.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -322,15 +281,24 @@ pub struct Lease {
 }
 
 impl Lease {
-    fn periods(&self) -> std::ops::Range<u32> {
+    /// The periods it ran in.
+    #[must_use]
+    pub fn periods(&self) -> std::ops::Range<u32> {
         if self.until_unix <= self.from_unix {
             return 0..0;
         }
         period_of(self.from_unix)..period_of(self.until_unix - 1) + 1
     }
 
+    /// The most that can be counted of `period`: the whole room, all along.
+    #[must_use]
+    pub fn most(&self, period: u32) -> u64 {
+        full(self.bytes, self.span(period).1)
+    }
+
     /// When `period` is over for this lease, and how long it lasted.
-    fn span(&self, period: u32) -> (u64, u64) {
+    #[must_use]
+    pub fn span(&self, period: u32) -> (u64, u64) {
         let begins = (u64::from(period) * PERIOD).max(self.from_unix);
         let ends = ((u64::from(period) + 1) * PERIOD).min(self.until_unix);
         (ends, ends.saturating_sub(begins))
@@ -377,6 +345,9 @@ const REFERENCE: u8 = b'r';
 const TOTALS: &[u8] = b"t";
 /// Where the rows of offers begin, for whoever lists them.
 pub const OFFERS: &[u8] = &[OFFER];
+
+/// What the key of each payment out begins with.
+pub const CASHES: &[u8] = &[CASH];
 
 fn key(kind: u8, id: &[u8; 32]) -> [u8; 33] {
     let mut out = [kind; 33];
@@ -660,15 +631,15 @@ impl<R: Rows> Book<'_, R> {
     fn count(
         &mut self,
         id: &Hash,
-        user: UserId,
+        side: UserId,
         (period, used): (u32, Option<u64>),
         now: u64,
     ) -> Result<()> {
-        let mut lease = self.open_lease(id, user)?;
+        let mut lease = self.open_lease(id, side)?;
         if !lease.periods().contains(&period) {
             return no("that lease did not run then");
         }
-        let (ends, lasted) = lease.span(period);
+        let (ends, _) = lease.span(period);
         if now < ends {
             return no("that period is not over");
         }
@@ -680,15 +651,16 @@ impl<R: Rows> Book<'_, R> {
             });
             lease.said.len() - 1
         });
+        let most = lease.most(period);
         let said = &mut lease.said[at];
         if said.paid.is_some() {
             return no("that period is settled");
         }
         if let Some(used) = used {
-            if used > full(lease.bytes, lasted) {
+            if used > most {
                 return no("more than the whole room over the whole period");
             }
-            let mine = if lease.host == user {
+            let mine = if lease.host == side {
                 &mut said.host
             } else {
                 &mut said.buyer

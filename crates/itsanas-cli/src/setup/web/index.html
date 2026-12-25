@@ -565,6 +565,17 @@
           <div class="controls"><button type="button" id="st-copies-offer" hidden>Offer more space</button></div>
           <p class="help" id="st-copies-where-help">The world is cut into six bands of time zones, and each machine says the one of its own clock. Several parts of the world may take one or two copies more. With no machine there, your files are kept as safe as before.</p>
         </div>
+        <div class="field">
+          <label for="st-copies-countries">Only in these countries</label>
+          <input id="st-copies-countries" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="st-copies-countries-help">
+          <p class="help" id="st-copies-countries-help">Two letters each, as in FR, PT; empty for any country. Other people's machines keep your copies only if they say they are in one of them. Your own machines always do, and copies already elsewhere stay there. A machine says its country itself: nobody checks it.</p>
+          <p class="help" id="st-copies-countries-met" role="status" aria-live="polite"></p>
+        </div>
+        <div class="field">
+          <label for="st-copies-country">The country this machine is in</label>
+          <input id="st-copies-country" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="2" aria-describedby="st-copies-country-help">
+          <p class="help" id="st-copies-country-help">Said to others only when this machine offers space, so that those who choose countries may use it. Empty says nothing.</p>
+        </div>
         <div class="field" data-feature="advanced">
           <label for="st-copies-declared">How available this machine will be for others</label>
           <div class="controls"><select id="st-copies-declared" aria-describedby="st-copies-declared-help">
@@ -695,6 +706,31 @@
         <ul id="st-rooms-months" class="devices"></ul>
         </div>
         <p id="st-rooms-said" class="said" role="status" aria-live="polite"></p>
+      </section>
+      <section class="card" id="st-market" aria-labelledby="st-h-market" hidden>
+        <h2 id="st-h-market" tabindex="-1">Room for rent</h2>
+        <p id="st-market-rehearsal" class="help">A rehearsal: these euros are worth nothing and nobody is paid. The room is real: what you rent keeps your copies.</p>
+        <p id="st-market-account"></p>
+        <p id="st-market-terms" class="help"></p>
+        <label for="st-market-amount">An amount, in euros</label>
+        <div class="controls"><input id="st-market-amount" inputmode="decimal" autocomplete="off"><button type="button" id="st-market-in">Put on the account</button><button type="button" id="st-market-out">Have it paid out</button></div>
+        <h3>Rent room</h3>
+        <label for="st-market-gb">How much, in GB</label>
+        <input id="st-market-gb" inputmode="numeric" autocomplete="off">
+        <label for="st-market-months">For how many months, 12 at most</label>
+        <input id="st-market-months" inputmode="numeric" autocomplete="off" value="1">
+        <ul id="st-market-others" class="devices"></ul>
+        <h3>Leases</h3>
+        <p class="help">The price is set aside when you rent. Each month, what was really kept is paid; what is left comes back at the end.</p>
+        <ul id="st-market-leases" class="devices"></ul>
+        <h3>Rent out this machine's space</h3>
+        <label for="st-market-offer-gb">How much, in GB</label>
+        <input id="st-market-offer-gb" inputmode="numeric" autocomplete="off">
+        <label for="st-market-price">Price of 1 TB for a month, in euros</label>
+        <input id="st-market-price" inputmode="decimal" autocomplete="off">
+        <div class="controls"><button type="button" id="st-market-offer">Offer it</button></div>
+        <ul id="st-market-offers" class="devices"></ul>
+        <p id="st-market-said" class="said" role="status" aria-live="polite"></p>
       </section>
       </details>
 

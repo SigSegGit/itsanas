@@ -42,6 +42,7 @@ use itsanas_coord::{
 };
 use itsanas_crypto::{DeviceKeys, SecretBytes, SymmetricKey};
 
+mod chain;
 mod mailjet;
 
 /// Filename of the coordinator's own device key, beside its directory.
@@ -141,6 +142,9 @@ struct Cli {
     /// Lift a suspension set with `--suspend`, then exit.
     #[arg(long, value_name = "USERNAME", conflicts_with = "forget_account")]
     unsuspend: Option<String>,
+
+    #[command(flatten)]
+    chain: chain::ChainArgs,
 }
 
 #[derive(clap::Args)]
@@ -154,7 +158,12 @@ struct InventoryArgs {
         "admit_first",
         "forget_account",
         "suspend",
-        "unsuspend"
+        "unsuspend",
+        "found_chain",
+        "add_coordinator",
+        "remove_coordinator",
+        "join",
+        "chain"
     ])]
     inventory: bool,
 }
@@ -167,6 +176,13 @@ fn suspend_or_lift(directory: &Directory, name: &str, lift: bool) -> Result<(), 
         .map_err(|error| format!("could not read {name:?}: {error}"))?
         .ok_or_else(|| format!("no account is registered as {name:?}"))?;
     let user = account.user.id;
+    if chain::suspend(directory, user, lift)? {
+        let what = if lift { "lifted" } else { "suspended" };
+        println!(
+            "{name:?} ({user}) is {what} once this coordinator runs again and the others agree"
+        );
+        return Ok(());
+    }
     if lift {
         let was = directory
             .unsuspend(user)
@@ -239,6 +255,65 @@ fn listen(cli: &Cli) -> Result<(CoordServer, std::net::SocketAddr), String> {
     Ok((server, bound))
 }
 
+/// What a person reads when the service starts.
+fn print_start(
+    cli: &Cli,
+    directory: &Directory,
+    (device, bound): (&DeviceKeys, std::net::SocketAddr),
+    mailjet: Option<&mailjet::Mailjet>,
+    invite_only: bool,
+) {
+    println!("itsanas-coordinator");
+    println!("  listening {bound}");
+    println!("  device    {}", device.device_id());
+    println!("  state     {}", cli.state.display());
+    // Two numbers that must be equal: the claims, and the index that makes a
+    // per-account lookup cheap. They are printed rather than merely asserted
+    // because an index that has fallen behind makes machines invisible without
+    // any other symptom -- they announce, and nobody is ever told about them.
+    match directory.enrolled_counts() {
+        Ok((claims, indexed)) if claims == indexed => {
+            println!("  devices   {claims} enrolled, and the index agrees");
+        }
+        Ok((claims, indexed)) => {
+            println!("  devices   {claims} enrolled but {indexed} indexed -- THEY DISAGREE");
+            println!("            Machines in the first and not the second announce and are");
+            println!("            never handed out. Stop this, take a copy of the state");
+            println!("            directory, and report it: the repair on open should have");
+            println!("            made these equal.");
+        }
+        Err(error) => println!("  devices   could not be counted: {error}"),
+    }
+    print_mail(mailjet);
+    chain::print(directory, &cli.state);
+    println!(
+        "  admits    {}",
+        if invite_only {
+            "invited strangers only (existing members are unaffected)"
+        } else {
+            "anybody who can reach this address"
+        }
+    );
+    if invite_only && directory.is_empty().unwrap_or(false) {
+        println!();
+        if cli.admit_first {
+            println!("  --admit-first: the NEXT registration is let in without an invitation.");
+            println!("  Register your own account now. The window shuts after one account,");
+            println!("  and restarting without the flag closes it whatever happens.");
+        } else {
+            println!("  No accounts yet, and no invitation can admit the first member because");
+            println!("  it would have no author. Restart once with --admit-first, register,");
+            println!("  then restart without it.");
+        }
+    }
+    println!();
+    println!("Members should pin that device id: `itsanas coordinator <address> --device <id>`.");
+    println!("An address that answers as anything else is then refused rather than trusted.");
+    println!();
+    println!("Ctrl-C to stop.");
+    println!();
+}
+
 fn run() -> Result<(), String> {
     let cli = Cli::parse();
 
@@ -256,16 +331,15 @@ fn run() -> Result<(), String> {
         return Ok(());
     }
 
-    let admission = match (cli.invite_only, cli.admit_first) {
-        (true, true) => Admission::Founding,
-        (true, false) => Admission::ByInvitation,
-        _ => Admission::Open,
-    };
-
     let directory = Directory::open(cli.state.join("directory.redb"))
         .map_err(|error| format!("could not open the directory: {error}"))?;
 
+    if cli.chain.run(&directory, &device, cli.invite_only)? {
+        return Ok(());
+    }
+
     if let Some(name) = &cli.forget_account {
+        chain::alone(&directory, "--forget-account")?;
         let forgotten = directory
             .forget_account(name)
             .map_err(|error| format!("could not forget {name:?}: {error}"))?
@@ -288,6 +362,16 @@ fn run() -> Result<(), String> {
         return suspend_or_lift(&directory, name, lift);
     }
 
+    if cli.admit_first {
+        chain::alone(&directory, "--admit-first")?;
+    }
+    let invite_only = chain::invite_only(&directory, cli.invite_only)?;
+    let admission = match (invite_only, cli.admit_first) {
+        (true, true) => Admission::Founding,
+        (true, false) => Admission::ByInvitation,
+        _ => Admission::Open,
+    };
+
     let (server, bound) = listen(&cli)?;
     let (server, mailjet) = with_mail(server)?;
 
@@ -298,54 +382,13 @@ fn run() -> Result<(), String> {
     })
     .map_err(|error| format!("could not install a signal handler: {error}"))?;
 
-    println!("itsanas-coordinator");
-    println!("  listening {bound}");
-    println!("  device    {}", device.device_id());
-    println!("  state     {}", cli.state.display());
-    // Two numbers that must be equal: the claims, and the index that makes a
-    // per-account lookup cheap. They are printed rather than merely asserted
-    // because an index that has fallen behind makes machines invisible without
-    // any other symptom -- they announce, and nobody is ever told about them.
-    match directory.enrolled_counts() {
-        Ok((claims, indexed)) if claims == indexed => {
-            println!("  devices   {claims} enrolled, and the index agrees");
-        }
-        Ok((claims, indexed)) => {
-            println!("  devices   {claims} enrolled but {indexed} indexed -- THEY DISAGREE");
-            println!("            Machines in the first and not the second announce and are");
-            println!("            never handed out. Stop this, take a copy of the state");
-            println!("            directory, and report it: the repair on open should have");
-            println!("            made these equal.");
-        }
-        Err(error) => println!("  devices   could not be counted: {error}"),
-    }
-    print_mail(mailjet.as_ref());
-    println!(
-        "  admits    {}",
-        if cli.invite_only {
-            "invited strangers only (existing members are unaffected)"
-        } else {
-            "anybody who can reach this address"
-        }
+    print_start(
+        &cli,
+        &directory,
+        (&device, bound),
+        mailjet.as_ref(),
+        invite_only,
     );
-    if cli.invite_only && directory.is_empty().unwrap_or(false) {
-        println!();
-        if cli.admit_first {
-            println!("  --admit-first: the NEXT registration is let in without an invitation.");
-            println!("  Register your own account now. The window shuts after one account,");
-            println!("  and restarting without the flag closes it whatever happens.");
-        } else {
-            println!("  No accounts yet, and no invitation can admit the first member because");
-            println!("  it would have no author. Restart once with --admit-first, register,");
-            println!("  then restart without it.");
-        }
-    }
-    println!();
-    println!("Members should pin that device id: `itsanas coordinator <address> --device <id>`.");
-    println!("An address that answers as anything else is then refused rather than trusted.");
-    println!();
-    println!("Ctrl-C to stop.");
-    println!();
 
     server
         .serve_admitting(&directory, &device, admission, &SHUTDOWN, |event| {

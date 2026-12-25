@@ -276,6 +276,7 @@ fn many_numbered() -> Numbered {
             (32, Request::Book(Box::new(entry))),
             (33, Request::Ledger),
             (34, Request::Offers),
+            (35, Request::PayIn { amount: 1 }),
         ],
         vec![
             (17, Response::Seat(Box::new(Say::sample()))),
@@ -303,6 +304,7 @@ fn many_numbered() -> Numbered {
                     place: Some(place),
                 }]),
             ),
+            (23, Response::PayIn(Some("a".to_owned()))),
         ],
     )
 }
@@ -421,7 +423,7 @@ const WIRE_BY_VERSION: &[(u16, u64)] = &[
     (1, 3_629_543_649_988_875_695),
     (2, 16_060_752_457_061_024_134),
     (3, 14_136_529_597_289_200_563),
-    (4, 4_481_635_308_576_426_428),
+    (4, 3_886_514_814_906_690_330),
 ];
 
 #[test]
@@ -534,7 +536,8 @@ fn red_team_coordinator_messages_keep_their_wire_numbers() {
             | Request::Places { .. }
             | Request::Book(_)
             | Request::Ledger
-            | Request::Offers => {}
+            | Request::Offers
+            | Request::PayIn { .. } => {}
         }
         assert_eq!(
             postcard::to_stdvec(request).unwrap()[0],
@@ -568,7 +571,8 @@ fn red_team_coordinator_messages_keep_their_wire_numbers() {
             | Response::Seats(_)
             | Response::Places(_)
             | Response::Ledger(_)
-            | Response::Offers(_) => {}
+            | Response::Offers(_)
+            | Response::PayIn(_) => {}
         }
         assert_eq!(
             postcard::to_stdvec(response).unwrap()[0],

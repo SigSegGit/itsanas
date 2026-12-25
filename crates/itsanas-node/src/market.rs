@@ -1,0 +1,481 @@
+//! Room rented through the coordinators' ledger, on this node: what it says
+//! of the account's leases, kept beside the room given by name
+//! ([`crate::rooms`]), and what this machine says of each period in return.
+//!
+//! A lease is of one machine. That machine gives the buyer the room; the
+//! buyer's machines keep copies there. After a period both say what was kept,
+//! from the count each made by itself ([`crate::rooms::meter`]), and the
+//! ledger pays the lesser.
+//!
+//! The ledger is the coordinator's word. A false one could make a machine give
+//! room nobody paid for, never more than it offers to everybody.
+
+use std::cmp::Reverse;
+use std::collections::BTreeMap;
+use std::fmt::Write as _;
+use std::path::Path;
+
+use itsanas_coord::protocol::{LedgerView, MANY_VERSION, OfferRow, Request, Response};
+use itsanas_coord::server::CoordClient;
+use itsanas_crypto::{DeviceId, UserId};
+use itsanas_ledger::book::{GRACE, Lease};
+use itsanas_ledger::{Entry, Hash, SignedEntry};
+
+pub use itsanas_ledger::Country;
+pub use itsanas_ledger::book::{EURO, Micro, PERIOD, cost};
+
+use crate::coordinator::dial;
+use crate::node::Node;
+use crate::rooms::meter::{self, Count};
+use crate::{NodeError, Result};
+
+/// The file in the home, a [`Rented`] a line.
+const LEASES: &str = "leases";
+
+/// How long a buyer's machine that counted less than the host lets another of
+/// the account, which may have seen more, speak first.
+const LETS_ANOTHER_SPEAK: u64 = 2 * 86_400;
+
+/// Room of one machine that an account rents.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Rented {
+    pub id: Hash,
+    pub host: UserId,
+    pub device: DeviceId,
+    pub buyer: UserId,
+    pub bytes: u64,
+    pub from: u64,
+    pub until: u64,
+}
+
+impl Rented {
+    fn parse(line: &str) -> Option<Self> {
+        let mut words = line.split(' ');
+        Some(Self {
+            id: *words.next()?.parse::<DeviceId>().ok()?.as_bytes(),
+            host: words.next()?.parse().ok()?,
+            device: words.next()?.parse().ok()?,
+            buyer: words.next()?.parse().ok()?,
+            bytes: words.next()?.parse().ok()?,
+            from: words.next()?.parse().ok()?,
+            until: words.next()?.parse().ok()?,
+        })
+    }
+
+    /// Whether it runs at `now`.
+    #[must_use]
+    pub const fn runs(&self, now: u64) -> bool {
+        now < self.until
+    }
+}
+
+/// A lease or an offer, as a person types it: the start is enough.
+#[must_use]
+pub fn hex(id: &Hash) -> String {
+    DeviceId::from_bytes(*id).to_hex()
+}
+
+/// The account's leases, those that ended included, as last heard.
+#[must_use]
+pub fn leases(home: &Path) -> Vec<Rented> {
+    std::fs::read_to_string(home.join(LEASES))
+        .map(|text| text.lines().filter_map(Rented::parse).collect())
+        .unwrap_or_default()
+}
+
+fn keep(home: &Path, view: Option<&LedgerView>) -> Result<()> {
+    let mut text = String::new();
+    for (id, lease) in view.into_iter().flat_map(|view| &view.leases) {
+        let _ = writeln!(
+            text,
+            "{} {} {} {} {} {} {}",
+            hex(id),
+            lease.host.to_hex(),
+            lease.device.to_hex(),
+            lease.buyer.to_hex(),
+            lease.bytes,
+            lease.from_unix,
+            lease.until_unix
+        );
+    }
+    let path = home.join(LEASES);
+    if std::fs::read_to_string(&path).unwrap_or_default() != text {
+        crate::files::replace_quick(&path, text)?;
+    }
+    Ok(())
+}
+
+/// What the ledger says of this account; `None` where no ledger is kept.
+///
+/// # Errors
+///
+/// If the coordinator does not say.
+pub fn ledger(node: &Node, client: &mut CoordClient) -> Result<Option<LedgerView>> {
+    if client.version() < MANY_VERSION {
+        return Ok(None);
+    }
+    let view = match client.ask(&Request::Ledger)? {
+        Response::Ledger(view) => view.map(|view| *view),
+        Response::Refused(why) => return Err(NodeError::Usage(why)),
+        other => return Err(NodeError::Usage(format!("unexpected answer: {other:?}"))),
+    };
+    keep(&node.home, view.as_ref())?;
+    Ok(view)
+}
+
+/// The cheapest offers of machines that are on.
+///
+/// # Errors
+///
+/// If the coordinator does not say.
+pub fn offers(client: &mut CoordClient) -> Result<Vec<OfferRow>> {
+    match client.ask(&Request::Offers)? {
+        Response::Offers(offers) => Ok(offers),
+        Response::Refused(why) => Err(NodeError::Usage(why)),
+        other => Err(NodeError::Usage(format!("unexpected answer: {other:?}"))),
+    }
+}
+
+/// Have `entry`, signed by the account, written in the ledger named `chain`.
+///
+/// # Errors
+///
+/// If its rules say no, in their words.
+pub fn say(node: &Node, client: &mut CoordClient, chain: &Hash, entry: Entry) -> Result<()> {
+    let signed = SignedEntry::member(chain, &node.user, entry);
+    match client.ask(&Request::Book(Box::new(signed)))? {
+        Response::Done => Ok(()),
+        Response::Refused(why) => Err(NodeError::Usage(why)),
+        other => Err(NodeError::Usage(format!("unexpected answer: {other:?}"))),
+    }
+}
+
+/// Put `amount` on the account, at the coordinator that takes payments: where
+/// to pay it, if anywhere, and that coordinator.
+///
+/// # Errors
+///
+/// If it cannot be reached, or takes none.
+pub fn pay_in(
+    node: &Node,
+    cashier: DeviceId,
+    amount: Micro,
+) -> Result<(Option<String>, CoordClient)> {
+    let Response::Seats(seats) = dial(node)?.ask(&Request::Seats)? else {
+        return Err(NodeError::Usage("the coordinators are not known".into()));
+    };
+    let seat = seats
+        .iter()
+        .find(|seat| seat.device == cashier)
+        .ok_or_else(|| NodeError::Usage("nobody takes payments at present".into()))?;
+    let mut till = CoordClient::connect(seat.address.as_str(), &node.device, Some(cashier))?;
+    match till.ask(&Request::PayIn { amount })? {
+        Response::PayIn(at) => Ok((at, till)),
+        Response::Refused(why) => Err(NodeError::Usage(why)),
+        other => Err(NodeError::Usage(format!("unexpected answer: {other:?}"))),
+    }
+}
+
+/// Read the account's leases, and say what this machine has to of the periods
+/// that ended. On the hourly publication's connection.
+///
+/// # Errors
+///
+/// If the coordinator does not answer. An entry it refuses is said and left:
+/// another machine of the account may have said it first.
+pub fn refresh(node: &Node, client: &mut CoordClient, now: u64) -> Result<()> {
+    let Some(view) = ledger(node, client)? else {
+        return Ok(());
+    };
+    let me = (node.store.owner(), node.store.device_id());
+    for entry in to_say(&view.leases, &meter::counts(&node.home), me, now) {
+        if let Err(error) = say(node, client, &view.chain, entry) {
+            println!("rented room: a period was not counted ({error})");
+        }
+    }
+    Ok(())
+}
+
+/// What `me`, a machine of an account, has to say of `leases` at `now`, from
+/// its own `counts`.
+fn to_say(
+    leases: &[(Hash, Lease)],
+    counts: &[Count],
+    me: (UserId, DeviceId),
+    now: u64,
+) -> Vec<Entry> {
+    let mut out = Vec::new();
+    for (id, lease) in leases.iter().filter(|(_, lease)| !lease.closed) {
+        let hosting = lease.host == me.0;
+        if hosting && lease.device != me.1 {
+            continue;
+        }
+        for period in lease.periods() {
+            let (ends, _) = lease.span(period);
+            if now < ends {
+                break;
+            }
+            let said = lease.said.iter().find(|said| said.period == period);
+            if said.is_some_and(|said| said.paid.is_some()) {
+                continue;
+            }
+            let overdue = now >= ends.saturating_add(GRACE);
+            let (mine, theirs) = said.map_or((None, None), |said| {
+                if hosting {
+                    (said.host, said.buyer)
+                } else {
+                    (said.buyer, said.host)
+                }
+            });
+            if mine.is_some() {
+                if overdue {
+                    out.push(Entry::Settle { lease: *id, period });
+                }
+                continue;
+            }
+            let used = share(leases, (id, lease), counts, period);
+            let agrees = theirs.is_some_and(|theirs| used >= theirs / 100 * 95);
+            if hosting || agrees || now >= ends.saturating_add(LETS_ANOTHER_SPEAK) {
+                out.push(Entry::Count {
+                    lease: *id,
+                    period,
+                    used,
+                });
+            }
+        }
+    }
+    out
+}
+
+/// What of the count of `period` is `lease`'s: the two sides count what one
+/// account keeps on one machine, and it fills its leases there from the first.
+fn share(
+    leases: &[(Hash, Lease)],
+    (id, lease): (&Hash, &Lease),
+    counts: &[Count],
+    period: u32,
+) -> u64 {
+    let of = |count: &&Count| {
+        count.period == u64::from(period)
+            && match count.device {
+                None => count.account == lease.buyer,
+                Some(device) => count.account == lease.host && device == lease.device,
+            }
+    };
+    let mut left = counts.iter().find(of).map_or(0, |count| count.used);
+    let place = |(id, lease): (&Hash, &Lease)| (lease.from_unix, *id);
+    let mut before: Vec<_> = leases
+        .iter()
+        .map(|(id, lease)| (id, lease))
+        .filter(|(_, other)| (other.device, other.buyer) == (lease.device, lease.buyer))
+        .filter(|(_, other)| other.periods().contains(&period))
+        .filter(|other| place(*other) < place((id, lease)))
+        .collect();
+    before.sort_unstable_by_key(|other| Reverse(place(*other)));
+    for (_, other) in before {
+        left = left.saturating_sub(other.most(period));
+    }
+    left.min(lease.most(period))
+}
+
+/// Add to the room this machine gives, `given`, what is rented on it: the
+/// bytes to each account, when they end, and the most it was ever given.
+pub(crate) fn add_rented(
+    given: &mut BTreeMap<UserId, (itsanas_net::Room, u64)>,
+    rented: &[Rented],
+    me: (UserId, DeviceId),
+    now: u64,
+) {
+    for lease in rented {
+        if (lease.host, lease.device) != me {
+            continue;
+        }
+        let (room, most) = given.entry(lease.buyer).or_default();
+        *most = most.saturating_add(lease.bytes);
+        if !lease.runs(now) {
+            continue;
+        }
+        if room.at(now) == 0 {
+            (room.bytes, room.until) = (0, 0);
+        }
+        room.bytes = room.bytes.saturating_add(lease.bytes);
+        room.until = match room.until {
+            0 => lease.until,
+            until => until.min(lease.until),
+        };
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use itsanas_ledger::book::Said;
+
+    const GB: u64 = 1_000_000_000;
+    const START: u64 = 700 * PERIOD;
+
+    fn user(seed: u8) -> UserId {
+        UserId::from_bytes([seed; 32])
+    }
+
+    fn device(seed: u8) -> DeviceId {
+        DeviceId::from_bytes([seed; 32])
+    }
+
+    /// Account 2 rents `gigabytes` on machine 1 of account 1.
+    fn lease(gigabytes: u64, from: u64) -> Lease {
+        Lease {
+            offer: [9; 32],
+            host: user(1),
+            device: device(1),
+            buyer: user(2),
+            bytes: gigabytes * GB,
+            price: 5 * EURO,
+            from_unix: from,
+            until_unix: from + 2 * PERIOD,
+            held: EURO,
+            said: Vec::new(),
+            closed: false,
+        }
+    }
+
+    /// Machine 1's count of what it kept for account 2: ten hours of `bytes`.
+    fn ten_hours(home: &Path, bytes: u64) -> Vec<Count> {
+        for hour in 0..=10 {
+            let _ = meter::given(home, user(2), bytes, 0, START + hour * 3600);
+        }
+        meter::counts(home)
+    }
+
+    fn used(entries: &[Entry]) -> Vec<u64> {
+        entries
+            .iter()
+            .filter_map(|entry| match entry {
+                Entry::Count { used, .. } => Some(*used),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Sabotages: count for another machine of the account; say nothing once
+    /// the other is overdue; count a period that is not over.
+    #[test]
+    fn red_team_a_host_counts_its_own_machine_once_a_period_is_over() {
+        let dir = tempfile::tempdir().unwrap();
+        let counts = ten_hours(dir.path(), 4 * GB);
+        let mut leases = vec![([1; 32], lease(8, START))];
+        let me = (user(1), device(1));
+        let ends = START + PERIOD;
+        assert_eq!(to_say(&leases, &counts, me, ends - 1), []);
+        let kept = ((4 * GB) >> 20) * 36_000;
+        assert_eq!(used(&to_say(&leases, &counts, me, ends)), [kept]);
+        assert_eq!(to_say(&leases, &counts, (user(1), device(7)), ends), []);
+
+        leases[0].1.said.push(Said {
+            period: 700,
+            host: Some(kept),
+            ..Said::default()
+        });
+        assert_eq!(to_say(&leases, &counts, me, ends), [], "said twice");
+        let late = to_say(&leases, &counts, me, ends + GRACE);
+        let settle = Entry::Settle {
+            lease: [1; 32],
+            period: 700,
+        };
+        assert_eq!(late, [settle]);
+        leases[0].1.said[0].paid = Some(1);
+        assert_eq!(to_say(&leases, &counts, me, ends + GRACE), []);
+    }
+
+    /// A phone that saw little of what the account keeps would settle the
+    /// period for less than is owed. Sabotage: say it at once.
+    #[test]
+    fn a_buyers_machine_that_saw_less_lets_another_speak_first() {
+        let mut leases = vec![([1; 32], lease(8, START))];
+        let me = (user(2), device(5));
+        let ends = START + PERIOD;
+        assert_eq!(to_say(&leases, &[], me, ends), []);
+        assert_eq!(
+            used(&to_say(&leases, &[], me, ends + LETS_ANOTHER_SPEAK)),
+            [0]
+        );
+        leases[0].1.said.push(Said {
+            period: 700,
+            host: Some(0),
+            ..Said::default()
+        });
+        assert_eq!(used(&to_say(&leases, &[], me, ends)), [0], "they agree");
+    }
+
+    /// Sabotage: count the whole for each lease.
+    #[test]
+    fn red_team_two_leases_on_one_machine_share_one_count() {
+        let dir = tempfile::tempdir().unwrap();
+        let counts = ten_hours(dir.path(), 5 * GB);
+        let kept = counts[0].used;
+        let mut short = lease(1, START);
+        short.until_unix = START + 18_000;
+        let first = short.most(700);
+        let leases = [([1; 32], short), ([2; 32], lease(8, START + 5))];
+        let said = used(&to_say(
+            &leases,
+            &counts,
+            (user(1), device(1)),
+            START + PERIOD,
+        ));
+        assert_eq!(said, [first, kept - first]);
+    }
+
+    #[test]
+    fn red_team_rented_room_ends_with_its_lease_and_not_the_room_given() {
+        let me = (user(1), device(1));
+        let rented = Rented {
+            id: [1; 32],
+            host: user(1),
+            device: device(1),
+            buyer: user(2),
+            bytes: 8 * GB,
+            from: START,
+            until: START + 100,
+        };
+        assert_eq!(
+            Rented::parse(&format!(
+                "{} {} {} {} {} {} {}",
+                hex(&rented.id),
+                rented.host.to_hex(),
+                rented.device.to_hex(),
+                rented.buyer.to_hex(),
+                rented.bytes,
+                rented.from,
+                rented.until
+            )),
+            Some(rented)
+        );
+        let room = |given: Option<itsanas_net::Room>, now| {
+            let mut all = BTreeMap::new();
+            if let Some(given) = given {
+                all.insert(user(2), (given, given.bytes));
+            }
+            let elsewhere = Rented {
+                device: device(3),
+                ..rented
+            };
+            add_rented(&mut all, &[rented, elsewhere], me, now);
+            let (room, most) = all[&user(2)];
+            (room.at(now), most)
+        };
+        assert_eq!(room(None, START), (8 * GB, 8 * GB));
+        assert_eq!(room(None, START + 100), (0, 8 * GB));
+        let free = itsanas_net::Room {
+            bytes: GB,
+            ..itsanas_net::Room::default()
+        };
+        assert_eq!(room(Some(free), START), (9 * GB, 9 * GB));
+        assert_eq!(room(Some(free), START + 100), (GB, 9 * GB));
+        let ended = itsanas_net::Room {
+            until: START - 1,
+            ..free
+        };
+        assert_eq!(room(Some(ended), START), (8 * GB, 9 * GB));
+    }
+}

@@ -64,12 +64,12 @@ impl Site {
             .expect("bind")
             .with_unasked_probes(None);
         scope.spawn(move || {
-            let served = server.serve_until(&self.directory, &self.keys, &self.stop, |line| {
+            let ended = server.serve_until(&self.directory, &self.keys, &self.stop, |line| {
                 eprintln!("{}: {line}", self.address);
             });
             drop(server);
             self.running.store(false, Ordering::Relaxed);
-            served.expect("serve");
+            ended.expect("serve");
         });
     }
 
@@ -418,6 +418,54 @@ fn room_offered_at_one_is_rented_at_another() {
                 let answer = sites[*site].ask(&device(*machine), &Request::Ledger);
                 matches!(answer, Response::Ledger(Some(view)) if view.leases.len() == 1)
             })
+        });
+    });
+}
+
+/// Money comes in at the cashier alone, every coordinator then says who has
+/// it, and what a member asks out at another is paid out by the cashier.
+#[test]
+fn red_team_rehearsed_money_comes_in_and_goes_out_at_the_cashier_alone() {
+    with_three(|sites, _| {
+        let (ana, machine) = (user(1), device(11));
+        let answer = sites[1].ask(&machine, &registration(&ana, "ana"));
+        assert!(matches!(answer, Response::Account(_)), "{answer:?}");
+        assert_eq!(
+            sites[1].ask(&machine, &enrolment(&ana, &machine)),
+            Response::Done
+        );
+        let euros = |count: u64| Request::PayIn {
+            amount: count * itsanas_ledger::book::EURO,
+        };
+        let paid = |site: &Site, count| match site.ask(&machine, &euros(count)) {
+            Response::PayIn(None) => true,
+            Response::Refused(_) => false,
+            other => panic!("{other:?}"),
+        };
+        eventually("the cashier knows her", || paid(&sites[0], 60));
+        assert!(!paid(&sites[1], 60), "paid in elsewhere");
+        assert!(!paid(&sites[0], 101), "more than one payment may bring");
+
+        let wallet = |site: &Site| match site.ask(&machine, &Request::Ledger) {
+            Response::Ledger(Some(view)) => (view.chain, view.wallet),
+            other => panic!("{other:?}"),
+        };
+        eventually("another says what she has", || {
+            wallet(&sites[2]).1.free == 60 * itsanas_ledger::book::EURO
+        });
+        let cash = SignedEntry::member(
+            &wallet(&sites[2]).0,
+            &ana,
+            Entry::Cash {
+                amount: 40 * itsanas_ledger::book::EURO,
+                nonce: 1,
+            },
+        );
+        let asked = Request::Book(Box::new(cash));
+        assert_eq!(sites[2].ask(&machine, &asked), Response::Done);
+        eventually("it is paid out", || {
+            let wallet = wallet(&sites[1]).1;
+            wallet.leaving == 0 && wallet.free == 20 * itsanas_ledger::book::EURO
         });
     });
 }

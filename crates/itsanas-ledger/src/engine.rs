@@ -105,6 +105,9 @@ pub struct Vow {
     mine: Vec<Message>,
 }
 
+/// What a seat voted for, `None` being nothing, and its signature.
+type Voted = (Option<Hash>, Signature);
+
 /// One seat's side of the agreement on one height.
 #[derive(Debug)]
 pub struct Engine {
@@ -118,7 +121,7 @@ pub struct Engine {
     locked: Option<(u32, Hash)>,
     valid: Option<(Block, Seal)>,
     proposals: BTreeMap<u32, Proposal>,
-    votes: BTreeMap<(u32, Stage), BTreeMap<DeviceId, (Option<Hash>, Signature)>>,
+    votes: BTreeMap<(u32, Stage), BTreeMap<DeviceId, Voted>>,
     /// The furthest round each seat was heard in.
     furthest: BTreeMap<DeviceId, u32>,
     mine: Vec<Message>,

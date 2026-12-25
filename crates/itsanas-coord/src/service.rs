@@ -460,7 +460,8 @@ impl<'a> CoordService<'a> {
             | Request::Places { .. }
             | Request::Book(_)
             | Request::Ledger
-            | Request::Offers => self.among_many(request, caller, now_unix),
+            | Request::Offers
+            | Request::PayIn { .. } => self.among_many(request, caller, now_unix),
 
             // Answered in `server.rs`, which has the device keys to prove who
             // is calling back and a socket to call with. Reaching here means

@@ -334,7 +334,6 @@ fn dialable(address: &str, nets: &LocalNets) -> Option<String> {
 
 /// `itsanas room`, by the daemon while one holds the store.
 pub(crate) fn command(home: &Path, action: Option<&RoomAction>) -> crate::error::Result<()> {
-    let refused = |failure: Failure| crate::error::CliError::Usage(failure.message());
     let ask = match action {
         None => Ask::new("rooms", &[]),
         Some(RoomAction::Give {
@@ -371,13 +370,7 @@ pub(crate) fn command(home: &Path, action: Option<&RoomAction>) -> crate::error:
             Ask::new("rooms.save", &[("action", "leave"), ("name", name)])
         }
     };
-    let answered = match crate::desk::ask(home, &ask) {
-        Some(answer) => answer,
-        None => ask.on(&mut crate::opening::open(home)?),
-    };
-    let shown: Value = serde_json::from_str(&answered.map_err(refused)?)
-        .map_err(|error| crate::error::CliError::Usage(error.to_string()))?;
-    print!("{}", render(&shown));
+    print!("{}", render(&crate::desk::shown(home, &ask)?));
     Ok(())
 }
 

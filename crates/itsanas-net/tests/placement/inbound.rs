@@ -5,7 +5,7 @@ use super::*;
 
 /// Open one session from `caller` to `host`, serving `service`, and run
 /// `body` on it.
-fn dial_in<T>(
+pub(super) fn dial_in<T>(
     caller: &Node,
     host: &Node,
     service: &PeerService<'_>,

@@ -69,9 +69,11 @@
   // How available the hosts of the account's copies must be and where they
   // are, for every machine of it, and what this one says it keeps, which a
   // phone is not asked (/api/copies).
-  const copies = ['hosts', 'where', 'declared'];
+  const copies = ['hosts', 'where', 'declared', 'countries', 'country'];
   function showCopies(reply) {
     copies.forEach(function (name) { $('st-copies-' + name).value = reply[name]; });
+    $('st-copies-countries-met').textContent = reply.countries && reply.hostsKnown
+      ? t('{count} of the {all} machines known are there.').replace('{count}', reply.hostsAllowed).replace('{all}', reply.hostsKnown) : '';
     filesReached = reply.reached || [];
     showLevelMet();
     showBalance();

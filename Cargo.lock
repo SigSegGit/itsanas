@@ -758,6 +758,7 @@ dependencies = [
  "itsanas-crypto",
  "itsanas-discover",
  "itsanas-folder",
+ "itsanas-ledger",
  "itsanas-net",
  "itsanas-node",
  "itsanas-placement",
@@ -804,6 +805,7 @@ dependencies = [
  "ctrlc",
  "itsanas-coord",
  "itsanas-crypto",
+ "itsanas-ledger",
  "serde_json",
  "tempfile",
 ]
@@ -884,6 +886,7 @@ name = "itsanas-ledger"
 version = "0.1.34"
 dependencies = [
  "itsanas-crypto",
+ "itsanas-placement",
  "postcard",
  "serde",
  "thiserror 2.0.21",
@@ -920,6 +923,7 @@ dependencies = [
  "itsanas-crypto",
  "itsanas-discover",
  "itsanas-folder",
+ "itsanas-ledger",
  "itsanas-net",
  "itsanas-placement",
  "itsanas-policy",

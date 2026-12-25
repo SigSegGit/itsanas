@@ -446,6 +446,13 @@ pub enum Request {
 
     /// Room offered now.
     Offers,
+
+    /// The caller's account pays in. Only at the coordinator that keeps the
+    /// till ([`Terms::cashier`]).
+    PayIn {
+        /// In millionths of a euro.
+        amount: u64,
+    },
 }
 
 /// An account's side of the accounts of rented room.
@@ -635,6 +642,9 @@ pub enum Response {
 
     /// At most [`MAX_OFFERS_RETURNED`], the cheapest first.
     Offers(Vec<OfferRow>),
+
+    /// Where to pay what [`Request::PayIn`] asked for; `None` when it is paid.
+    PayIn(Option<String>),
 }
 
 /// How many hosts one [`Request::Hosts`] is told of.
@@ -702,6 +712,7 @@ impl Request {
             Self::Book(_) => "book",
             Self::Ledger => "ledger",
             Self::Offers => "offers",
+            Self::PayIn { .. } => "pay-in",
         }
     }
 }

@@ -199,7 +199,7 @@ fn nothing_is_said_while_there_is_nothing_to_agree_on() {
     for _ in 0..1000 {
         net.step();
     }
-    assert!(net.mail.is_empty());
+    assert_eq!(net.mail.len(), 0);
     // One seat hearing of something is enough for all of them.
     net.members[1].clerk.fact = Some(vec![9]);
     let since = net.now;

@@ -93,13 +93,16 @@ pub fn own_devices(
 /// machines, a phone included; this machine's own configuration while the
 /// account chose nothing.
 pub fn copies_chosen(node: &itsanas_node::Node) -> Copies {
-    itsanas_store::copies::account(&node.store, &node.vault)
-        .ok()
-        .flatten()
-        .unwrap_or(Copies {
-            hosts: node.config.host_tier,
-            place: node.config.copies_where,
-        })
+    let listed = itsanas_store::catalogue::reserved(&node.store, &node.vault);
+    copies_among(node, &listed.unwrap_or_default())
+}
+
+/// [`copies_chosen`], from the account's reserved paths already read.
+pub fn copies_among(node: &itsanas_node::Node, listed: &[String]) -> Copies {
+    itsanas_store::copies::among(listed).unwrap_or(Copies {
+        hosts: node.config.host_tier,
+        place: node.config.copies_where,
+    })
 }
 
 /// What a member asks of the hosts of its copies, and where the coordinator's

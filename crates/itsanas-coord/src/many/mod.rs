@@ -16,6 +16,7 @@
 
 pub mod fact;
 mod link;
+pub mod till;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -238,7 +239,7 @@ impl<'a> Many<'a> {
         let id = fact_id(&bytes);
         let mut state = self.state();
         // What is refused now, or changes nothing, needs nobody's agreement.
-        self.would(&state.chain, fact)?;
+        Self::would(&state.chain, fact)?;
         if let Did::Nothing = self.tried(&state.chain, fact)? {
             return Ok(Did::Nothing);
         }
@@ -270,7 +271,7 @@ impl<'a> Many<'a> {
     }
 
     /// Whether `fact` is genuine, by this coordinator's clock.
-    fn would(&self, chain: &Chain, fact: &Fact) -> Result<()> {
+    fn would(chain: &Chain, fact: &Fact) -> Result<()> {
         fact.genuine(&chain.id, &chain.seats, now_unix().max(chain.at_unix))
     }
 
@@ -402,9 +403,10 @@ impl<'a> Many<'a> {
     }
 
     /// Put forward what the operator filed while this coordinator was down,
-    /// and let in the coordinators that have caught up.
+    /// let in the coordinators that have caught up, and pay out what is asked.
     fn orders(&self, stop: &AtomicBool, say: &(dyn Fn(String) + Sync)) {
         let mut filed = self.directory.filed_orders().unwrap_or_default();
+        let mut paid_at = None;
         while !stop.load(Ordering::Relaxed) {
             let next = filed.first().cloned().or_else(|| self.promotion());
             if let Some(what) = next {
@@ -419,6 +421,13 @@ impl<'a> Many<'a> {
                     if let Err(error) = self.directory.keep_orders(&filed) {
                         say(format!("the orders left cannot be written: {error}"));
                     }
+                }
+            }
+            let height = self.state().chain.height;
+            if paid_at != Some(height) {
+                match self.pay_out() {
+                    Ok(_) => paid_at = Some(height),
+                    Err(error) => say(format!("not paid out: {error}")),
                 }
             }
             let state = self.state();
