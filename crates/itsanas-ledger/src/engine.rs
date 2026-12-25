@@ -256,6 +256,10 @@ impl Engine {
         } else if self.wait.is_none() {
             // Back from a restart, in the middle of a step.
             self.wait_for(now_ms, PROPOSE_MS);
+        } else if self.wait.is_some_and(|(until, ..)| now_ms < until) {
+            // No rule reads the clock: with no wait over and nothing heard
+            // since, there is nothing to settle.
+            return out;
         }
         if let Some((until, round, step)) = self.wait
             && now_ms >= until
@@ -500,13 +504,15 @@ impl Engine {
     /// Enough commits for a block that is here: it is final. The block may
     /// have come with another round's proposal than the one it was sealed in.
     fn decide(&mut self, out: &mut Vec<Out>) -> bool {
-        let found = self.proposals.values().find_map(|proposal| {
-            let id = proposal.block.header.id();
-            let sealed = |((round, stage), _): (&(u32, Stage), _)| {
-                (*stage == Stage::Commit && self.enough(*round, *stage, Some(id))).then_some(*round)
-            };
-            let round = self.votes.iter().find_map(sealed)?;
-            Some((round, proposal.block.clone(), id))
+        let found = self.votes.iter().find_map(|((round, stage), votes)| {
+            if *stage != Stage::Commit {
+                return None;
+            }
+            let mut said = votes.values().filter_map(|(block, _)| *block);
+            let id = said.find(|id| self.enough(*round, *stage, Some(*id)))?;
+            let mut proposals = self.proposals.values();
+            let proposal = proposals.find(|one| one.block.header.id() == id)?;
+            Some((*round, proposal.block.clone(), id))
         });
         let Some((round, block, id)) = found else {
             return false;

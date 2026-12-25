@@ -157,7 +157,9 @@ impl Net {
                 continue;
             }
             let outs = member.engine.tick(&member.keys, &mut member.clerk, now);
-            self.handle(n, outs);
+            if !outs.is_empty() {
+                self.handle(n, outs);
+            }
             // What was lost is said again, and a sealed block handed over to
             // who lacks it, as the links do.
             if self.random.below(40) == 0 {
