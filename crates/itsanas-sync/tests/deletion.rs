@@ -4,8 +4,8 @@
 //! Deterministic, like `convergence/`: the same swarm, no clock but the
 //! store's.
 
+use itsanas_store::Operation;
 use itsanas_store::deletion::{self, Mode, Receive, Rules};
-use itsanas_store::{Operation, VersionVector};
 use itsanas_sync::sim::Swarm;
 
 const PHONE: usize = 0;
@@ -203,9 +203,10 @@ fn red_team_an_unreadable_protected_record_stops_gc_and_is_not_overwritten() {
         chunks.iter().all(|chunk| pc.has_chunk(chunk)),
         "garbage collection removed the chunks of a protected file"
     );
+    let later = pc.stat("later.txt").unwrap().expect("a file here");
     let remove = Operation::Remove {
         path: "later.txt".to_owned(),
-        version: VersionVector::default(),
+        version: later.version,
     };
     assert!(
         deletion::protect(pc, &phone.store().device_id(), &remove, now()).is_err(),
