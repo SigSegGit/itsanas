@@ -277,6 +277,11 @@ for job, key in scope.JOBS.items():
               uses_args and "--workspace" not in re.sub(r"#.*", "", body),
               f"job {job} must take its crates from the plan")
 
+# nextest refuses the option given twice, and only a selective run gives the plan's.
+twice = [line.strip() for line in workflow.splitlines()
+         if "outputs.test_args" in line and "--no-tests" in line]
+check("ci_leaves_no_tests_to_the_plan", not twice, twice)
+
 for job in ("test", "installers-run"):
     check(f"ci_{job.replace('-', '_')}_takes_its_machines_from_the_plan",
           "os: ${{ fromJSON(needs.changes.outputs.platforms) }}" in blocks.get(job, ""),
