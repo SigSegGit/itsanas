@@ -27,6 +27,7 @@ projfs-sys = "0.1.2"
 getrandom = "0.4.3"
 
 [dev-dependencies]
+itsanas-node = { version = "0.1.0", path = "../itsanas-node" }
 tempfile = "3.23.0"
 
 

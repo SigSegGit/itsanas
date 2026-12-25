@@ -159,11 +159,19 @@ fn red_team_a_delete_read_again_leaves_the_copy_kept_as_it_was() {
         path: "letter.txt".to_owned(),
         version,
     };
-    let before = deletion::protected(pc.root()).get("letter.txt").cloned();
+    let kept = || {
+        let protected = deletion::protected(pc.root());
+        protected
+            .get("letter.txt")
+            .map(|(_, entry)| entry.content_hash)
+    };
+    let before = kept();
     deletion::protect(pc, &phone, &again, itsanas_store::now_unix()).unwrap();
-    assert_eq!(
-        deletion::protected(pc.root()).get("letter.txt").cloned(),
-        before,
+    assert_eq!(kept(), before, "what was kept changed");
+    let live = pc.stat("letter.txt").unwrap().expect("written anew");
+    assert_ne!(
+        kept(),
+        Some(live.content_hash),
         "a live file took the place of the copy kept"
     );
 }

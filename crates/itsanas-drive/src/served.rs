@@ -131,6 +131,15 @@ pub fn file_in(home: &Path) -> PathBuf {
     home.join("drive.served")
 }
 
+/// What forgetting a file at Windows found.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Forgotten {
+    /// Nothing is there any more: Windows asks at the next look.
+    Yes,
+    /// Somebody wrote into it, and `edited` was not said.
+    Edited,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
