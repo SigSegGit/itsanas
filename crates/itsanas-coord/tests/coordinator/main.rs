@@ -17,6 +17,7 @@ use itsanas_coord::{COORD_VERSION, Directory, MAX_DEVICES_PER_ACCOUNT};
 use itsanas_crypto::{DeviceKeys, MasterSecret, SecretBytes, UserKeys};
 
 mod escrow;
+mod many;
 mod members;
 mod names;
 mod serving;

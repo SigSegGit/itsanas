@@ -4,6 +4,7 @@
 use itsanas_crypto::DeviceId;
 use redb::ReadableTable;
 
+use super::feed::{Kind, mark};
 use super::{AVAILABILITY, AvailabilityRecord, DEPARTURES, DepartureRecord, Directory, PRESENCE};
 use crate::{
     claim::{SignedDeparture, SignedPresence},
@@ -125,6 +126,7 @@ impl Directory {
 
             availability.insert(key.as_slice(), postcard::to_stdvec(&record)?.as_slice())?;
         }
+        mark(&txn, Kind::Presence, &key)?;
         txn.commit()?;
         Ok(())
     }
@@ -156,6 +158,7 @@ impl Directory {
                 postcard::to_stdvec(&record)?.as_slice(),
             )?;
         }
+        mark(&txn, Kind::Departure, &signed.departure.device.to_bytes())?;
         txn.commit()?;
         Ok(())
     }

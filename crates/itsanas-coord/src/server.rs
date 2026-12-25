@@ -38,6 +38,7 @@ use rustls::ServerConfig;
 
 use crate::directory::{Admission, Directory};
 use crate::error::{CoordError, Result};
+use crate::many::Many;
 use crate::protocol::{MAX_REQUESTS_PER_CONNECTION, Request, Response};
 use crate::service::{CoordService, EscrowLimiter, Expired, PROBE_TRACKED};
 
@@ -292,6 +293,12 @@ impl CoordServer {
             Some(outbox) => service.with_outbox(outbox),
             None => service,
         };
+        let many = Many::open(directory, device)?;
+        let service = match &many {
+            Some(many) => service.among(many),
+            None => service,
+        };
+        let (told, heard) = std::sync::mpsc::channel();
 
         // One limiter for the whole server, not one per connection. A
         // per-connection budget is no budget at all: an attacker reconnects and
@@ -323,7 +330,18 @@ impl CoordServer {
                     rounds::probe_rounds(service, device, in_flight, shutdown, mean);
                 });
             }
+            if let Some(many) = &many {
+                scope.spawn(move || {
+                    many.run(shutdown, &|line| {
+                        // Nobody left to tell once the server stops.
+                        let _ = told.send(line);
+                    });
+                });
+            }
             while !shutdown.load(Ordering::Relaxed) {
+                for line in heard.try_iter() {
+                    on_event(&line);
+                }
                 if last_expired.elapsed() >= self.expire_every {
                     expire_once(&service, &mut on_event);
                     last_expired = Instant::now();
@@ -430,7 +448,8 @@ fn serve_one(
     } = accept_within(config, device, stream, deadline, IO_TIMEOUT)
         .map_err(|error| CoordError::Transport(format!("handshake failed: {error}")))?;
 
-    for served in 0..=MAX_REQUESTS_PER_CONNECTION {
+    let mut served = 0;
+    loop {
         // The request is read *before* the budget is checked, and that ordering
         // is load-bearing rather than tidy. Closing a socket that still has
         // unread incoming data makes Windows send an RST, which discards
@@ -457,7 +476,12 @@ fn serve_one(
             return Ok(());
         }
 
-        if served == MAX_REQUESTS_PER_CONNECTION {
+        // Another coordinator keeps its link open: that is how it hears what
+        // is new without asking again and again.
+        if !service.is_a_seat(caller) {
+            served += 1;
+        }
+        if served > MAX_REQUESTS_PER_CONNECTION {
             let _ = connection.send(&Response::Refused(format!(
                 concat!("this connection has made its {} requests; ", "open another"),
                 MAX_REQUESTS_PER_CONNECTION
@@ -505,8 +529,6 @@ fn serve_one(
             return Ok(());
         }
     }
-
-    Ok(())
 }
 
 /// The three shared budgets [`serve_one`] charges.

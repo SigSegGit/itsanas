@@ -52,16 +52,25 @@ use crate::{
 
 mod accounts;
 mod availability;
+mod chain;
 mod claims;
 mod email;
 mod escrow;
 mod expiry;
+mod feed;
 mod invitations;
 mod measure;
+mod pass;
+mod places;
 mod presence;
+mod snapshot;
 
+pub(crate) use chain::NO_CHAIN;
+pub use chain::{Chain, FACTS_KEPT_FOR, Founding, Outcome};
 pub use email::{CODE_LIFETIME_SECS, CODE_TRIES, CodeCheck};
+pub use feed::{Cursor, Page};
 pub use measure::{Measure, PROBE_DAYS};
+pub(crate) use pass::Pass;
 
 /// Signature domain for claiming a username.
 pub const REGISTRATION_DOMAIN: &str = "itsanas v1 account registration";
@@ -429,6 +438,9 @@ impl Directory {
             let _ = txn.open_table(email::RECOVERY_CODES)?;
             let _ = txn.open_table(measure::DECLARED)?;
             let _ = txn.open_table(measure::PROBED)?;
+            let _ = txn.open_table(places::PLACES)?;
+            chain::open_tables(&txn)?;
+            feed::open_tables(&txn)?;
             let mut secrets = txn.open_table(SECRETS)?;
             for name in [DECOY_KEY, email::CODE_KEY] {
                 if secrets.get(name)?.is_none() {

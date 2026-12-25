@@ -14,6 +14,7 @@ use redb::{ReadableTable, TableDefinition, WriteTransaction};
 use serde::{Deserialize, Serialize};
 
 use super::Directory;
+use super::feed::{Kind, mark};
 use crate::error::Result;
 
 /// Device -> [`DeclaredRecord`].
@@ -102,6 +103,7 @@ fn read<T: for<'de> Deserialize<'de>>(bytes: &[u8], format: impl Fn(&T) -> u8) -
 /// Erase what this module keeps for the device `key`, inside `txn`.
 pub(super) fn forget(txn: &WriteTransaction, key: &[u8]) -> Result<()> {
     txn.open_table(DECLARED)?.remove(key)?;
+    txn.open_table(super::places::PLACES)?.remove(key)?;
     txn.open_table(PROBED)?.remove(key)?;
     Ok(())
 }
@@ -129,6 +131,7 @@ impl Directory {
                 declared.remove(key.as_slice())?;
             }
         }
+        mark(&txn, Kind::Declared, &key)?;
         txn.commit()?;
         Ok(())
     }
@@ -164,6 +167,7 @@ impl Directory {
             };
             probed.insert(key.as_slice(), postcard::to_stdvec(&record)?.as_slice())?;
         }
+        mark(&txn, Kind::Probes, &key)?;
         txn.commit()?;
         Ok(())
     }

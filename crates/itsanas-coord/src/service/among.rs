@@ -1,0 +1,204 @@
+//! What is asked of a coordinator that is one of several: by the others, by
+//! members looking for them, and about rented room.
+
+use itsanas_crypto::{DeviceId, UserId};
+use itsanas_ledger::Trust;
+use itsanas_ledger::book::OFFERS;
+
+use super::{CoordService, PRESENCE_TTL};
+use crate::directory::{NO_CHAIN, Pass, SignedRegistration};
+use crate::error::Result;
+use crate::invitation::Secret;
+use crate::many::fact::Fact;
+use crate::protocol::{
+    LedgerView, MAX_MEASURED_ASKED, MAX_OFFERS_RETURNED, OfferRow, Request, Response,
+};
+
+pub(crate) const NOT_BETWEEN_OPERATORS: &str =
+    "coordinators run by several people keep no recovery blob and no email address";
+
+/// Offers read, at most, to answer with the cheapest.
+const OFFERS_SCANNED: usize = 4_096;
+
+impl CoordService<'_> {
+    /// Make a change for good: with the others when there are others.
+    pub(super) fn change(&self, fact: &Fact, now: u64) -> Response {
+        let done = match self.many {
+            Some(many) => many.submit(fact),
+            None => fact.apply(self.directory, self.admission, (now, Pass::Alone)),
+        };
+        done.map_or_else(
+            |error| Response::Refused(error.to_string()),
+            |_| Response::Done,
+        )
+    }
+
+    /// Whether `device` is another coordinator of this chain.
+    pub(crate) fn is_a_seat(&self, device: DeviceId) -> bool {
+        self.many.is_some_and(|many| many.knows(device))
+    }
+
+    /// Whether this coordinator is the one to probe `device`: with several,
+    /// each host is measured by one of those that are up.
+    pub(crate) fn probes(&self, device: DeviceId) -> bool {
+        let Some(many) = self.many else {
+            return true;
+        };
+        let there = many.there();
+        let turn = u64::from_le_bytes(std::array::from_fn(|i| device.as_bytes()[i]));
+        let count = u64::try_from(there.len()).unwrap_or(1).max(1);
+        let pick = usize::try_from(turn % count).unwrap_or(0);
+        there.get(pick).is_none_or(|seat| many.is_me(*seat))
+    }
+
+    /// This coordinator's part of what a caller may do in all, so that going
+    /// from one to the next gives nobody more.
+    pub(super) fn share_of(&self, allowed: u32) -> u32 {
+        let seats = self
+            .many
+            .map_or(1, |many| many.chain().seats.all().len().max(1));
+        (allowed / u32::try_from(seats).unwrap_or(u32::MAX)).max(1)
+    }
+
+    /// Whether other people run some of the coordinators.
+    pub(super) fn is_between_operators(&self) -> bool {
+        self.many
+            .is_some_and(|many| many.chain().seats.trust() == Trust::SeveralOperators)
+    }
+
+    pub(super) fn register(
+        &self,
+        signed: &SignedRegistration,
+        secret: Option<Secret>,
+        now: u64,
+    ) -> Result<Response> {
+        let fact = Fact::Register(Box::new(signed.clone()), secret);
+        let answer = self.change(&fact, now);
+        if !matches!(answer, Response::Done) {
+            return Ok(answer);
+        }
+        let account = self.directory.account_of(signed.registration.user.id)?;
+        Ok(account.map_or(Response::Missing, |account| {
+            Response::Account(Box::new(account))
+        }))
+    }
+
+    pub(super) fn among_many(
+        &self,
+        request: &Request,
+        caller: DeviceId,
+        now: u64,
+    ) -> Result<Response> {
+        match request {
+            Request::Seat(_) | Request::State { .. } => self.to_a_seat(request, caller),
+            Request::Seats => {
+                Ok(Response::Seats(self.many.map_or_else(Vec::new, |many| {
+                    many.chain().seats.all().to_vec()
+                })))
+            }
+            Request::Place(signed) if signed.place.device == caller => {
+                Ok(self.change(&Fact::Place(signed.clone()), now))
+            }
+            Request::Place(_) => Ok(refused("a device may only say where it is itself")),
+            Request::Places { devices } => self.places(caller, devices, now),
+            // Asked of one that keeps a ledger or not, and answered alike.
+            Request::Book(entry) => Ok(self.change(&Fact::Book(entry.clone()), now)),
+            Request::Ledger => {
+                let Some(mine) = self.live_claim(caller, now)? else {
+                    return Ok(refused("only an enrolled device may ask this"));
+                };
+                Ok(Response::Ledger(self.ledger_of(mine.claim.owner)?))
+            }
+            Request::Offers => {
+                if self.active_claim(caller, now)?.is_none() {
+                    return Ok(refused("only an enrolled device may ask this"));
+                }
+                Ok(Response::Offers(self.offers(now)?))
+            }
+            _ => Ok(refused("not a question for several coordinators")),
+        }
+    }
+
+    fn to_a_seat(&self, request: &Request, caller: DeviceId) -> Result<Response> {
+        let Some(many) = self.many.filter(|many| many.knows(caller)) else {
+            return Ok(refused("this is between coordinators"));
+        };
+        Ok(match request {
+            Request::Seat(say) => Response::Seat(Box::new(many.answer(caller, (**say).clone())?)),
+            Request::State { part } => {
+                let (bytes, parts) = many.part(*part)?;
+                Response::State { bytes, parts }
+            }
+            _ => refused("not from one coordinator to another"),
+        })
+    }
+
+    fn places(&self, caller: DeviceId, devices: &[DeviceId], now: u64) -> Result<Response> {
+        if self.active_claim(caller, now)?.is_none() {
+            return Ok(refused("only an enrolled device may ask where others are"));
+        }
+        if devices.len() > MAX_MEASURED_ASKED {
+            return Ok(refused("too many devices in one question"));
+        }
+        let mut out = Vec::new();
+        for device in devices {
+            out.extend(self.directory.place_of(*device)?);
+        }
+        Ok(Response::Places(out))
+    }
+
+    fn ledger_of(&self, user: UserId) -> Result<Option<Box<LedgerView>>> {
+        let Some(chain) = self.directory.chain()? else {
+            return Ok(None);
+        };
+        let book = self.directory.book(&chain)?;
+        let wallet = book.wallet(user)?;
+        let mut offers = Vec::new();
+        for id in &wallet.offers {
+            offers.extend(book.offer(id)?.map(|offer| (*id, offer)));
+        }
+        let mut leases = Vec::new();
+        for id in wallet.leases.iter().chain(&wallet.closed) {
+            leases.extend(book.lease(id)?.map(|lease| (*id, lease)));
+        }
+        Ok(Some(Box::new(LedgerView {
+            chain: chain.id,
+            terms: chain.founding.terms.clone(),
+            wallet,
+            offers,
+            leases,
+        })))
+    }
+
+    fn offers(&self, now: u64) -> Result<Vec<OfferRow>> {
+        let chain = self.directory.chain()?.ok_or(NO_CHAIN)?;
+        let book = self.directory.book(&chain)?;
+        let mut out = Vec::new();
+        for (key, _) in self.directory.book_rows(OFFERS, OFFERS_SCANNED)? {
+            let Ok(id) = key[OFFERS.len()..].try_into() else {
+                continue;
+            };
+            let Some(offer) = book.offer(&id)? else {
+                continue;
+            };
+            let heard = self.directory.last_seen(offer.device)?.unwrap_or(0);
+            if !offer.open
+                || offer.left == 0
+                || offer.until_unix <= now
+                || now.saturating_sub(heard) > PRESENCE_TTL
+                || self.directory.is_suspended(offer.host)?
+            {
+                continue;
+            }
+            let place = self.directory.place_of(offer.device)?;
+            out.push(OfferRow { id, offer, place });
+        }
+        out.sort_by_key(|row| (row.offer.price, row.id));
+        out.truncate(MAX_OFFERS_RETURNED);
+        Ok(out)
+    }
+}
+
+fn refused(why: &str) -> Response {
+    Response::Refused(why.to_owned())
+}

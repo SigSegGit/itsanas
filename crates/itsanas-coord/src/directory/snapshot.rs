@@ -1,0 +1,174 @@
+//! Everything the chain made, in one piece: what a coordinator that joins
+//! starts from, instead of every block since the founding.
+
+use itsanas_crypto::DeviceId;
+use itsanas_ledger::Trust;
+use redb::{ReadableTable, ReadableTableMetadata, TableDefinition, WriteTransaction};
+use serde::{Deserialize, Serialize};
+
+use super::chain::{BOOK, Chain, FACTS, NO_CHAIN, restart};
+use super::places::PLACES;
+use super::{
+    ACCOUNTS, BY_ID, CLAIMS, CLAIMS_BY_OWNER, DECOY_KEY, DELETED, DELETED_DEVICES, Directory,
+    INVITATIONS, INVITED, RETIRED, SECRETS, SUSPENDED, email, feed,
+};
+use crate::error::{CoordError, Result};
+
+type Rows = Vec<(Vec<u8>, Vec<u8>)>;
+type Plain = TableDefinition<'static, &'static [u8], &'static [u8]>;
+
+/// The tables whose rows are bytes to bytes. The order is the format.
+const PLAIN: [Plain; 7] = [CLAIMS, INVITATIONS, INVITED, DELETED, PLACES, FACTS, BOOK];
+
+#[derive(Debug, Serialize, Deserialize)]
+struct Snapshot {
+    chain: Chain,
+    accounts: Vec<(String, Vec<u8>)>,
+    by_id: Vec<(Vec<u8>, String)>,
+    by_owner: Vec<Vec<u8>>,
+    retired: Vec<(String, u64)>,
+    deleted_devices: Vec<Vec<u8>>,
+    suspended: Vec<(Vec<u8>, u64)>,
+    plain: Vec<Rows>,
+    /// What makes a decoy and an emailed code the same whichever coordinator
+    /// answers. Empty between operators, who share no secret.
+    secrets: Vec<(String, Vec<u8>)>,
+}
+
+impl Directory {
+    /// Everything here that the chain made. Not in the middle of a block.
+    pub(crate) fn snapshot(&self) -> Result<Vec<u8>> {
+        let chain = self.chain()?.ok_or(NO_CHAIN)?;
+        let txn = self.db.begin_write()?;
+        // A write transaction only to see one state of every table; nothing
+        // is written.
+        let mut plain = Vec::new();
+        for table in PLAIN {
+            let mut rows = Rows::new();
+            for row in txn.open_table(table)?.iter()? {
+                let (key, value) = row?;
+                rows.push((key.value().to_vec(), value.value().to_vec()));
+            }
+            plain.push(rows);
+        }
+        let mut out = Snapshot {
+            accounts: Vec::new(),
+            by_id: Vec::new(),
+            by_owner: Vec::new(),
+            retired: Vec::new(),
+            deleted_devices: Vec::new(),
+            suspended: Vec::new(),
+            plain,
+            secrets: Vec::new(),
+            chain,
+        };
+        for row in txn.open_table(ACCOUNTS)?.iter()? {
+            let (key, value) = row?;
+            out.accounts
+                .push((key.value().to_owned(), value.value().to_vec()));
+        }
+        for row in txn.open_table(BY_ID)?.iter()? {
+            let (key, value) = row?;
+            out.by_id
+                .push((key.value().to_vec(), value.value().to_owned()));
+        }
+        for row in txn.open_table(CLAIMS_BY_OWNER)?.iter()? {
+            out.by_owner.push(row?.0.value().to_vec());
+        }
+        for row in txn.open_table(RETIRED)?.iter()? {
+            let (key, value) = row?;
+            out.retired.push((key.value().to_owned(), value.value()));
+        }
+        for row in txn.open_table(DELETED_DEVICES)?.iter()? {
+            out.deleted_devices.push(row?.0.value().to_vec());
+        }
+        for row in txn.open_table(SUSPENDED)?.iter()? {
+            let (key, value) = row?;
+            out.suspended.push((key.value().to_vec(), value.value()));
+        }
+        if out.chain.seats.trust() == Trust::OneOperator {
+            let secrets = txn.open_table(SECRETS)?;
+            for name in [DECOY_KEY, email::CODE_KEY] {
+                if let Some(row) = secrets.get(name)? {
+                    out.secrets.push((name.to_owned(), row.value().to_vec()));
+                }
+            }
+        }
+        txn.abort()?;
+        Ok(postcard::to_stdvec(&out)?)
+    }
+
+    /// Take another coordinator's state for this one's, as `me`. Only into a
+    /// directory of the same chain, or one with nobody in it.
+    pub(crate) fn install(&self, bytes: &[u8], me: DeviceId) -> Result<Chain> {
+        let snapshot: Snapshot = postcard::from_bytes(bytes)?;
+        if snapshot.plain.len() != PLAIN.len() || snapshot.chain.id != snapshot.chain.founding.id()
+        {
+            return Err(CoordError::Rejected("not a coordinator's state"));
+        }
+        let txn = self.db.begin_write()?;
+        match self.chain()? {
+            Some(here) if here.id != snapshot.chain.id => {
+                return Err(CoordError::Rejected("this coordinator keeps another chain"));
+            }
+            None if !txn.open_table(ACCOUNTS)?.is_empty()? => {
+                return Err(CoordError::Rejected(
+                    "this coordinator already has members of its own; join with an empty state",
+                ));
+            }
+            _ => {}
+        }
+        write(&txn, &snapshot)?;
+        restart(&txn, &snapshot.chain)?;
+        feed::begin(&txn, me)?;
+        txn.commit()?;
+        self.chain()?.ok_or(NO_CHAIN)
+    }
+}
+
+fn write(txn: &WriteTransaction, from: &Snapshot) -> Result<()> {
+    for (table, rows) in PLAIN.into_iter().zip(&from.plain) {
+        txn.delete_table(table)?;
+        let mut table = txn.open_table(table)?;
+        for (key, value) in rows {
+            table.insert(key.as_slice(), value.as_slice())?;
+        }
+    }
+    txn.delete_table(ACCOUNTS)?;
+    let mut accounts = txn.open_table(ACCOUNTS)?;
+    for (name, row) in &from.accounts {
+        accounts.insert(name.as_str(), row.as_slice())?;
+    }
+    txn.delete_table(BY_ID)?;
+    let mut by_id = txn.open_table(BY_ID)?;
+    for (id, name) in &from.by_id {
+        by_id.insert(id.as_slice(), name.as_str())?;
+    }
+    txn.delete_table(CLAIMS_BY_OWNER)?;
+    let mut by_owner = txn.open_table(CLAIMS_BY_OWNER)?;
+    for key in &from.by_owner {
+        by_owner.insert(key.as_slice(), ())?;
+    }
+    txn.delete_table(RETIRED)?;
+    let mut retired = txn.open_table(RETIRED)?;
+    for (name, until) in &from.retired {
+        retired.insert(name.as_str(), until)?;
+    }
+    txn.delete_table(DELETED_DEVICES)?;
+    let mut deleted = txn.open_table(DELETED_DEVICES)?;
+    for device in &from.deleted_devices {
+        deleted.insert(device.as_slice(), ())?;
+    }
+    txn.delete_table(SUSPENDED)?;
+    let mut suspended = txn.open_table(SUSPENDED)?;
+    for (user, since) in &from.suspended {
+        suspended.insert(user.as_slice(), since)?;
+    }
+    let mut secrets = txn.open_table(SECRETS)?;
+    for (name, key) in &from.secrets {
+        if [DECOY_KEY, email::CODE_KEY].contains(&name.as_str()) {
+            secrets.insert(name.as_str(), key.as_slice())?;
+        }
+    }
+    Ok(())
+}

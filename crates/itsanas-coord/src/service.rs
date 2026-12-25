@@ -24,10 +24,14 @@ use itsanas_crypto::{DeviceId, UserId};
 use crate::claim::SignedClaim;
 use crate::directory::{Account, Admission, Directory};
 use crate::error::Result;
+use crate::many::fact::Fact;
+pub(crate) use among::NOT_BETWEEN_OPERATORS;
+
 use crate::protocol::{
     COORD_VERSION, EnrolledDevice, MAX_PEERS_RETURNED, MAX_WIRE_USERNAME, Request, Response,
 };
 
+mod among;
 pub(crate) mod email;
 mod limiter;
 mod measure;
@@ -134,6 +138,8 @@ pub struct CoordService<'a> {
     /// Where mail goes; `None` on a coordinator that sends none, which then
     /// refuses to bind an address rather than keep one it cannot verify.
     outbox: Option<&'a crate::mail::Outbox>,
+    /// The other coordinators, when there are any ([`crate::many`]).
+    many: Option<&'a crate::many::Many<'a>>,
 }
 
 impl<'a> CoordService<'a> {
@@ -148,6 +154,7 @@ impl<'a> CoordService<'a> {
             directory,
             admission: Admission::Open,
             outbox: None,
+            many: None,
         }
     }
 
@@ -164,7 +171,15 @@ impl<'a> CoordService<'a> {
             directory,
             admission,
             outbox: None,
+            many: None,
         }
+    }
+
+    /// The same service, one of several ([`crate::many`]).
+    #[must_use]
+    pub const fn among(mut self, many: &'a crate::many::Many<'a>) -> Self {
+        self.many = Some(many);
+        self
     }
 
     /// The same service, mailing through `outbox` ([`crate::mail`]).
@@ -281,11 +296,9 @@ impl<'a> CoordService<'a> {
     /// that key anyway and a lost machine is exactly when it is needed.
     fn deletion(&self, request: &Request, now_unix: u64) -> Result<Response> {
         match request {
-            Request::DeleteAccount(signed) => match self.directory.delete_account(signed, now_unix)
-            {
-                Ok(()) => Ok(Response::Done),
-                Err(error) => Ok(Response::Refused(error.to_string())),
-            },
+            Request::DeleteAccount(signed) => {
+                Ok(self.change(&Fact::Delete(signed.clone()), now_unix))
+            }
             Request::Deleted { users } if users.len() > crate::protocol::MAX_DELETED_ASKED => Ok(
                 Response::Refused("too many accounts in one question".to_owned()),
             ),
@@ -319,7 +332,7 @@ impl<'a> CoordService<'a> {
             && self.directory.count_escrow_attempt(
                 username,
                 now_unix,
-                ESCROW_ATTEMPTS,
+                self.share_of(ESCROW_ATTEMPTS),
                 ESCROW_WINDOW.as_secs(),
                 ESCROW_TRACKED,
             )?)
@@ -341,35 +354,14 @@ impl<'a> CoordService<'a> {
         match request {
             Request::Hello { version } => Ok(Self::hello(*version)),
 
-            Request::Register(signed) => {
-                match self
-                    .directory
-                    .register_admitted(signed, None, self.admission, now_unix)
-                {
-                    Ok(account) => Ok(Response::Account(Box::new(account))),
-                    Err(error) => Ok(Response::Refused(error.to_string())),
-                }
-            }
+            Request::Register(signed) => self.register(signed, None, now_unix),
 
             Request::RegisterInvited {
                 registration,
                 secret,
-            } => {
-                match self.directory.register_admitted(
-                    registration,
-                    Some(secret),
-                    self.admission,
-                    now_unix,
-                ) {
-                    Ok(account) => Ok(Response::Account(Box::new(account))),
-                    Err(error) => Ok(Response::Refused(error.to_string())),
-                }
-            }
+            } => self.register(registration, Some(*secret), now_unix),
 
-            Request::Invite(signed) => match self.directory.lodge_invitation(signed, now_unix) {
-                Ok(_) => Ok(Response::Done),
-                Err(error) => Ok(Response::Refused(error.to_string())),
-            },
+            Request::Invite(signed) => Ok(self.change(&Fact::Invite(signed.clone()), now_unix)),
 
             Request::Lookup { username } => {
                 if username.len() > MAX_WIRE_USERNAME {
@@ -394,10 +386,7 @@ impl<'a> CoordService<'a> {
                 })
             }
 
-            Request::Claim(signed) => match self.directory.claim(signed, now_unix) {
-                Ok(_) => Ok(Response::Done),
-                Err(error) => Ok(Response::Refused(error.to_string())),
-            },
+            Request::Claim(signed) => Ok(self.change(&Fact::Claim(signed.clone()), now_unix)),
 
             Request::Announce(signed) => {
                 // A device may only announce itself. Without this a node could
@@ -463,6 +452,15 @@ impl<'a> CoordService<'a> {
 
             Request::Declare { level, band } => self.declare(caller, *level, *band, now_unix),
             Request::Measured { devices } => self.measured(caller, devices, now_unix),
+
+            Request::Seat(_)
+            | Request::State { .. }
+            | Request::Seats
+            | Request::Place(_)
+            | Request::Places { .. }
+            | Request::Book(_)
+            | Request::Ledger
+            | Request::Offers => self.among_many(request, caller, now_unix),
 
             // Answered in `server.rs`, which has the device keys to prove who
             // is calling back and a socket to call with. Reaching here means
@@ -568,6 +566,10 @@ impl<'a> CoordService<'a> {
         let Some(claim) = self.live_claim(caller, now_unix)? else {
             return Ok(Response::Refused(self.not_live(caller)?));
         };
+
+        if self.is_between_operators() {
+            return Ok(Response::Refused(NOT_BETWEEN_OPERATORS.to_owned()));
+        }
 
         let owner = claim.claim.owner;
         let outcome = match blob {

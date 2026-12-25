@@ -10,6 +10,14 @@ pub enum CoordError {
     #[error("framing: {0}")]
     Wire(#[from] itsanas_wire::WireError),
 
+    /// The accounts of rented room said no, or could not be read.
+    #[error("{0}")]
+    Ledger(#[from] itsanas_ledger::BookError),
+
+    /// A block, a seal or a list of coordinators that is not one.
+    #[error("{0}")]
+    Chain(#[from] itsanas_ledger::Refused),
+
     #[error("i/o: {0}")]
     Io(#[from] std::io::Error),
 

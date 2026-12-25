@@ -4,7 +4,9 @@
 use itsanas_crypto::{DeviceId, UserId};
 use redb::{ReadableTable, ReadableTableMetadata};
 
-use super::{CLAIMS, CLAIMS_BY_OWNER, DELETED_DEVICES, Directory, SUSPENDED, owner_device_key};
+use super::{
+    CLAIMS, CLAIMS_BY_OWNER, DELETED_DEVICES, Directory, Pass, SUSPENDED, owner_device_key,
+};
 use crate::{
     claim::{MAX_DEVICES_PER_ACCOUNT, SignedClaim},
     error::{CoordError, Result},
@@ -15,6 +17,10 @@ impl Directory {
     ///
     /// Returns whether anything changed.
     pub fn claim(&self, signed: &SignedClaim, now: u64) -> Result<bool> {
+        self.claim_as(signed, (now, Pass::Alone))
+    }
+
+    pub(crate) fn claim_as(&self, signed: &SignedClaim, (now, pass): (u64, Pass)) -> Result<bool> {
         signed.verify(now)?;
 
         // A device may only be claimed by a registered account. Otherwise the
@@ -30,7 +36,7 @@ impl Directory {
         }
 
         let key = signed.claim.device.to_bytes();
-        let txn = self.db.begin_write()?;
+        let txn = pass.open(&self.db)?;
         let changed;
 
         {
@@ -115,7 +121,7 @@ impl Directory {
             )?;
         }
 
-        txn.commit()?;
+        pass.close(txn)?;
         Ok(changed)
     }
 

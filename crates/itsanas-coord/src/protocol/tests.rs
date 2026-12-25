@@ -86,6 +86,9 @@ fn red_team_no_damaged_message_crashes_or_stalls_the_decoder() {
     let (probe_requests, probe_responses) = probes_numbered();
     requests.extend(probe_requests);
     responses.extend(probe_responses);
+    let (many_requests, many_responses) = many_numbered();
+    requests.extend(many_requests);
+    responses.extend(many_responses);
     let started = std::time::Instant::now();
     let mut tried = 0usize;
     for (seed, (_, request)) in (1u64..).zip(&requests) {
@@ -212,6 +215,98 @@ fn probes_numbered() -> Numbered {
     )
 }
 
+fn many_numbered() -> Numbered {
+    use crate::many::Say;
+    use crate::place::Place;
+    use crate::protocol::{LedgerView, OfferRow};
+    use itsanas_crypto::{DeviceKeys, MasterSecret, SecretBytes, UserKeys};
+    use itsanas_ledger::{Entry, Seat, SignedEntry, Terms};
+
+    let keys = DeviceKeys::from_seed(&SecretBytes::new([2; 32]));
+    let owner = UserKeys::derive(&MasterSecret::from_bytes([1; 32]));
+    let device = keys.device_id();
+    let place = Place {
+        device,
+        country: Some("PT".parse().unwrap()),
+        at_unix: 5,
+    }
+    .sign(&keys);
+    let entry = SignedEntry::member(
+        &[9; 32],
+        &owner,
+        Entry::Cash {
+            amount: 1,
+            nonce: 2,
+        },
+    );
+    let offer = itsanas_ledger::book::Offered {
+        host: owner.user_id(),
+        device,
+        bytes: 10,
+        left: 5,
+        price: 3,
+        until_unix: 7,
+        country: None,
+        open: true,
+    };
+    let view = LedgerView {
+        chain: [9; 32],
+        terms: Terms {
+            cashier: device,
+            commission_per_mille: 100,
+            least_payout: 1,
+            rehearsal: true,
+        },
+        wallet: itsanas_ledger::book::Wallet::default(),
+        offers: vec![([8; 32], offer.clone())],
+        leases: Vec::new(),
+    };
+    (
+        vec![
+            (27, Request::Seat(Box::new(Say::sample()))),
+            (28, Request::State { part: 1 }),
+            (29, Request::Seats),
+            (30, Request::Place(Box::new(place))),
+            (
+                31,
+                Request::Places {
+                    devices: vec![device],
+                },
+            ),
+            (32, Request::Book(Box::new(entry))),
+            (33, Request::Ledger),
+            (34, Request::Offers),
+        ],
+        vec![
+            (17, Response::Seat(Box::new(Say::sample()))),
+            (
+                18,
+                Response::State {
+                    bytes: vec![1],
+                    parts: 2,
+                },
+            ),
+            (
+                19,
+                Response::Seats(vec![Seat {
+                    device,
+                    address: "a:1".to_owned(),
+                }]),
+            ),
+            (20, Response::Places(vec![place])),
+            (21, Response::Ledger(Some(Box::new(view)))),
+            (
+                22,
+                Response::Offers(vec![OfferRow {
+                    id: [8; 32],
+                    offer,
+                    place: Some(place),
+                }]),
+            ),
+        ],
+    )
+}
+
 fn one_of_each_numbered() -> Numbered {
     use crate::{claim::NodeClaim, claim::Presence, directory::Registration};
     use itsanas_crypto::{DeviceKeys, MasterSecret, SecretBytes, UserKeys};
@@ -326,6 +421,7 @@ const WIRE_BY_VERSION: &[(u16, u64)] = &[
     (1, 3_629_543_649_988_875_695),
     (2, 16_060_752_457_061_024_134),
     (3, 14_136_529_597_289_200_563),
+    (4, 4_481_635_308_576_426_428),
 ];
 
 #[test]
@@ -349,6 +445,9 @@ fn red_team_a_message_that_changes_its_bytes_changes_the_version() {
     let (probe_requests, probe_responses) = probes_numbered();
     requests.extend(probe_requests);
     responses.extend(probe_responses);
+    let (many_requests, many_responses) = many_numbered();
+    requests.extend(many_requests);
+    responses.extend(many_responses);
     let mut folded: u64 = 0xcbf2_9ce4_8422_2325;
     let bytes = requests
         .iter()
@@ -394,6 +493,9 @@ fn red_team_coordinator_messages_keep_their_wire_numbers() {
     let (probe_requests, probe_responses) = probes_numbered();
     requests.extend(probe_requests);
     responses.extend(probe_responses);
+    let (many_requests, many_responses) = many_numbered();
+    requests.extend(many_requests);
+    responses.extend(many_responses);
     for (number, request) in &requests {
         // An exhaustive match, so a new variant does not compile until it
         // is given a number here.
@@ -424,7 +526,15 @@ fn red_team_coordinator_messages_keep_their_wire_numbers() {
             | Request::RecoverEscrow { .. }
             | Request::RemindUsername { .. }
             | Request::Declare { .. }
-            | Request::Measured { .. } => {}
+            | Request::Measured { .. }
+            | Request::Seat(_)
+            | Request::State { .. }
+            | Request::Seats
+            | Request::Place(_)
+            | Request::Places { .. }
+            | Request::Book(_)
+            | Request::Ledger
+            | Request::Offers => {}
         }
         assert_eq!(
             postcard::to_stdvec(request).unwrap()[0],
@@ -452,7 +562,13 @@ fn red_team_coordinator_messages_keep_their_wire_numbers() {
             | Response::Deleted(_)
             | Response::Hosts(_)
             | Response::Email(_)
-            | Response::Measured(_) => {}
+            | Response::Measured(_)
+            | Response::Seat(_)
+            | Response::State { .. }
+            | Response::Seats(_)
+            | Response::Places(_)
+            | Response::Ledger(_)
+            | Response::Offers(_) => {}
         }
         assert_eq!(
             postcard::to_stdvec(response).unwrap()[0],

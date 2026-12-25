@@ -20,14 +20,18 @@
 //! and the escrow blob is sealed under a passphrase it never sees.
 
 use itsanas_crypto::{DeviceId, UserId};
+use itsanas_ledger::book::{Lease, Offered, Wallet};
+use itsanas_ledger::{Hash, Seat, SignedEntry, Terms};
 use serde::{Deserialize, Serialize};
 
 use crate::claim::{ClaimedPresence, Presence, SignedClaim, SignedDeparture, SignedPresence};
 use crate::directory::{Account, SignedRegistration};
 use crate::invitation::{Secret, SignedInvitation};
+use crate::many::Say;
+use crate::place::SignedPlace;
 
 /// The protocol version this build speaks.
-pub const COORD_VERSION: u16 = 3;
+pub const COORD_VERSION: u16 = 4;
 
 /// The first version that speaks of email: [`Request::BindEmail`] and the
 /// messages after it, and [`Response::Email`]. A client asks them only once
@@ -39,7 +43,15 @@ pub const EMAIL_VERSION: u16 = 2;
 /// once [`agreed`] reaches it.
 pub const PROBE_VERSION: u16 = 3;
 
-/// Devices one [`Request::Measured`] may ask about.
+/// The first version that speaks of several coordinators, of countries and of
+/// rented room: [`Request::Seat`] and the messages after it, and
+/// [`Response::Seat`] and those after it.
+pub const MANY_VERSION: u16 = 4;
+
+/// Offers one [`Request::Offers`] is told of.
+pub const MAX_OFFERS_RETURNED: usize = 64;
+
+/// Devices one [`Request::Measured`] or [`Request::Places`] may ask about.
 pub const MAX_MEASURED_ASKED: usize = 128;
 
 /// Longest email address accepted on the wire (RFC 5321's path limit).
@@ -401,6 +413,65 @@ pub enum Request {
         /// The devices asked about.
         devices: Vec<DeviceId>,
     },
+
+    /// What another coordinator has to say. Only from one of them. This and
+    /// those after it: from [`MANY_VERSION`].
+    Seat(Box<Say>),
+
+    /// One part of everything the coordinators agreed on, for one that joins.
+    /// Only from one of them.
+    State {
+        /// Which part, from zero.
+        part: u32,
+    },
+
+    /// Every coordinator there is.
+    Seats,
+
+    /// The caller's country, in its own word.
+    Place(Box<SignedPlace>),
+
+    /// What these devices say of their country, at most
+    /// [`MAX_MEASURED_ASKED`]. For a live device of any account.
+    Places {
+        /// The devices asked about.
+        devices: Vec<DeviceId>,
+    },
+
+    /// An entry of the accounts of rented room.
+    Book(Box<SignedEntry>),
+
+    /// What the caller's account has in them.
+    Ledger,
+
+    /// Room offered now.
+    Offers,
+}
+
+/// An account's side of the accounts of rented room.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct LedgerView {
+    /// What a [`SignedEntry`] is signed for.
+    pub chain: Hash,
+    /// What the ledger was founded on.
+    pub terms: Terms,
+    /// What the account has.
+    pub wallet: Wallet,
+    /// Its own offers.
+    pub offers: Vec<(Hash, Offered)>,
+    /// Its leases, as host or as buyer.
+    pub leases: Vec<(Hash, Lease)>,
+}
+
+/// Room somebody offers, as [`Response::Offers`] lists it.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct OfferRow {
+    /// Its name in the ledger.
+    pub id: Hash,
+    /// What it says.
+    pub offer: Offered,
+    /// Where the machine says it is.
+    pub place: Option<SignedPlace>,
 }
 
 /// One device, as [`Response::Measured`] reports it.
@@ -539,6 +610,31 @@ pub enum Response {
     /// The answer to [`Request::Measured`]: a row for each device asked
     /// about that declared something or was probed. From [`PROBE_VERSION`].
     Measured(Vec<MeasuredHost>),
+
+    /// What this coordinator has to say to another. This and those after it:
+    /// from [`MANY_VERSION`].
+    Seat(Box<Say>),
+
+    /// One part of what the coordinators agreed on, and how many there are.
+    State {
+        /// The part asked for.
+        bytes: Vec<u8>,
+        /// How many there are.
+        parts: u32,
+    },
+
+    /// Every coordinator that votes, this one included; empty when it is
+    /// alone.
+    Seats(Vec<Seat>),
+
+    /// What the devices of a [`Request::Places`] say, for those that do.
+    Places(Vec<SignedPlace>),
+
+    /// The answer to [`Request::Ledger`]; `None` where there is no ledger.
+    Ledger(Option<Box<LedgerView>>),
+
+    /// At most [`MAX_OFFERS_RETURNED`], the cheapest first.
+    Offers(Vec<OfferRow>),
 }
 
 /// How many hosts one [`Request::Hosts`] is told of.
@@ -598,6 +694,14 @@ impl Request {
             Self::RemindUsername { .. } => "remind-username",
             Self::Declare { .. } => "declare",
             Self::Measured { .. } => "measured",
+            Self::Seat(_) => "seat",
+            Self::State { .. } => "state",
+            Self::Seats => "seats",
+            Self::Place(_) => "place",
+            Self::Places { .. } => "places",
+            Self::Book(_) => "book",
+            Self::Ledger => "ledger",
+            Self::Offers => "offers",
         }
     }
 }

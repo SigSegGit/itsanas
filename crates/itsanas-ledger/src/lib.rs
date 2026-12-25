@@ -23,9 +23,9 @@ pub mod book;
 pub mod engine;
 pub mod seats;
 
-pub use block::{Block, Hash, Header, Proof, Seal};
-pub use book::{Book, BookError, Entry, Micro, Rows, SignedEntry, Terms};
-pub use engine::{Engine, Judge, Message, Out};
+pub use block::{Block, Hash, Header, Proof, Seal, fact_id};
+pub use book::{Book, BookError, By, Country, Entry, Micro, Rows, SignedEntry, Terms};
+pub use engine::{Engine, Judge, Message, Out, Vow};
 pub use seats::{Seat, Seats, Trust};
 
 /// Why something was not taken.

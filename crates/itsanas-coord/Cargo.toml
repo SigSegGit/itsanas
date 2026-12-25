@@ -15,6 +15,8 @@ itsanas-placement = { version = "0.1.0", path = "../itsanas-placement" }
 # When the next unasked probe goes, and of whom: from the OS, so nobody can
 # tell in advance.
 getrandom = "0.4.3"
+# What several coordinators agree on.
+itsanas-ledger = { version = "0.1.0", path = "../itsanas-ledger" }
 itsanas-tls = { version = "0.1.0", path = "../itsanas-tls" }
 rustls = { version = "0.23.35", default-features = false, features = ["ring", "std", "logging"] }
 itsanas-wire = { version = "0.1.0", path = "../itsanas-wire" }
