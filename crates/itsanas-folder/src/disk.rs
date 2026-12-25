@@ -112,7 +112,10 @@ impl Folder {
 
         let steady = Steady::new(std::io::BufReader::new(file), real, &opened);
         let moved = steady.moved();
-        match store.write_stream(path, steady) {
+        // As old as it is, not as old as its import: a library copied in was all
+        // of today in the gallery, on every machine.
+        let made = Some(Seen::of(&opened).modified_unix());
+        match store.write_stream_dated(path, steady, made) {
             Ok(entry) => {
                 // As it was when opened, which `Steady` found it still was at
                 // the end: an edit made since is not this content.

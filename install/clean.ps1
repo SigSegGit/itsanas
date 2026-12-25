@@ -131,6 +131,28 @@ $startup = if ($env:ITSANAS_STARTUP_DIR) { $env:ITSANAS_STARTUP_DIR } else { [En
 
 function Plan([string]$line) { Write-Host "  $line" }
 
+# Ending the task leaves its wrapper and the daemon running (lifecycle.rs):
+# "removed" was printed over a node that went on syncing until sign-out. The
+# daemon is asked to stop first, and what is left of this instance is ended.
+function Stop-InstanceDaemon {
+    if (-not (Get-Command Get-CimInstance -ErrorAction SilentlyContinue)) { return }
+    $wrapper = "run-daemon-$Instance.ps1"
+    $find = {
+        $all = @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue)
+        $shells = @($all | Where-Object { $_.Name -match '^(powershell|pwsh|conhost)\.exe$' -and $_.CommandLine -and $_.CommandLine.Contains($wrapper) })
+        $daemons = @($all | Where-Object { $_.Name -eq 'itsanas.exe' -and $shells.ProcessId -contains $_.ParentProcessId })
+        , @($shells + $daemons)
+    }
+    $left = & $find
+    if ($left.Count -eq 0) { return }
+    if (Test-Path -LiteralPath $NodeHome) {
+        [System.IO.File]::WriteAllText((Join-Path $NodeHome 'lifecycle'), 'stop')
+        for ($i = 0; $i -lt 30 -and $left.Count -gt 0; $i++) { Start-Sleep -Seconds 1; $left = & $find }
+    }
+    foreach ($process in $left) { Stop-Process -Id $process.ProcessId -Force -ErrorAction SilentlyContinue }
+    Remove-Item -LiteralPath (Join-Path $NodeHome 'lifecycle') -Force -ErrorAction SilentlyContinue
+}
+
 if ($Instance) {
     if ($Instance -cnotmatch '^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$' -or $Instance -ceq 'passphrase') {
         Write-Host "-Instance must be lowercase letters, digits and inner dashes"
@@ -138,7 +160,7 @@ if ($Instance) {
     }
     $taskName = "ITSaNAS-$Instance"
     $files = @("$state\passphrase-$Instance.txt", "$state\run-daemon-$Instance.ps1",
-        "$state\daemon-$Instance.log", "$state\daemon-$Instance.log.1")
+        "$state\daemon-$Instance.log", "$state\daemon-$Instance.log.1", "$state\stopped-$Instance")
     # This instance's icon at logon, by its literal name: a wildcard here would
     # take a sibling's. An icon already showing stays until logoff or its Quit.
     if ($startup) { $files += Join-Path $startup "ITSaNAS tray ($Instance).lnk" }
@@ -164,6 +186,7 @@ if ($Instance) {
         Stop-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
         Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue
     }
+    Stop-InstanceDaemon
     Invoke-DrainBeforePurge "$state\passphrase-$Instance.txt"
     foreach ($file in $files) { Remove-Item $file -Force -ErrorAction SilentlyContinue }
     if ($PurgeAccount -and (Test-Path $NodeHome)) {

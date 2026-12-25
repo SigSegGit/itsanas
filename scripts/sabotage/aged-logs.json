@@ -29,7 +29,8 @@
     "edited_here_and_let_go",
     "the_copy_a_conflict_left",
     "copy_named_here_alone",
-    "write_cut_short"
+    "write_cut_short",
+    "found_alike_since"
   ],
   "defences": {
     "an edit comes after what was set aside too": {
@@ -61,11 +62,6 @@
       "file": "crates/itsanas-store/src/store/set_aside.rs",
       "live": "        if here.is_some() || deleted {",
       "dead": "        if here.is_none() && deleted {"
-    },
-    "a superseded version is not a conflict of its own": {
-      "file": "crates/itsanas-sync/src/engine.rs",
-      "live": "            && later.iter().any(|later| later.dominates(version))",
-      "dead": "            && later.iter().any(|_| false)"
     },
     "this device's own log is looked up in a pull": {
       "file": "crates/itsanas-sync/src/history.rs",
@@ -146,6 +142,31 @@
       "file": "crates/itsanas-store/src/store/set_aside.rs",
       "live": "is_past(version, one, &known)",
       "dead": "is_past(&self.version_at(copy).unwrap_or_default(), one, &known)"
+    },
+    "a version settled by its copy is noted": {
+      "file": "crates/itsanas-sync/src/engine.rs",
+      "live": "        Place::Over => {\n            store.note_set_aside(path, remote)?;\n",
+      "dead": "        Place::Over => {\n"
+    },
+    "a settled version stays settled once the trace is gone": {
+      "file": "crates/itsanas-store/src/store/set_aside.rs",
+      "live": "                row.copy.clear();\n",
+      "dead": ""
+    },
+    "an edit of a copy found alike since replaces it": {
+      "file": "crates/itsanas-sync/src/engine.rs",
+      "live": "            CausalOrder::Concurrent if store.copy_is_over(path, local, &remote.version)? => {}\n",
+      "dead": ""
+    },
+    "a delete of a copy found alike since takes it away": {
+      "file": "crates/itsanas-sync/src/engine.rs",
+      "live": "            CausalOrder::Concurrent if store.copy_is_over(path, &local, version)? => {}\n",
+      "dead": ""
+    },
+    "a machine hears that what it wrote alike is settled": {
+      "file": "crates/itsanas-sync/src/history.rs",
+      "live": "            store.note_over(&path, &entry)?;\n",
+      "dead": ""
     }
   }
 }

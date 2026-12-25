@@ -84,6 +84,25 @@ impl Folder {
         Ok(())
     }
 
+    /// A path in this machine's trash: true when this pass has nothing more to do
+    /// with it. Gone from disk, it stays gone. As the ledger last saw it, it was
+    /// deleted by a command or the page, which do not touch this folder: the
+    /// plain copy goes too. Otherwise a person put it back by hand.
+    pub(crate) fn still_to_go(&self, store: &Store, path: &str, deep: bool) -> Result<bool> {
+        let real = scan::to_filesystem(&self.root, path)?;
+        let ledger = store.local_state(path)?;
+        let Some((seen, disk)) = Self::hash_on_disk(&real, ledger.as_ref(), deep)? else {
+            return Ok(true);
+        };
+        if ledger.is_none_or(|state| state.content_hash != disk) {
+            return Ok(false);
+        }
+        if self.delete_from_disk(&real, Some(seen))? {
+            store.clear_local_state(path)?;
+        }
+        Ok(true)
+    }
+
     /// A path freed on this machine: true when this pass has nothing more to do
     /// with it. A ledger entry left says its plain copy is still to go: it was
     /// deleted here only, from the page or a command, which do not touch this
@@ -167,7 +186,9 @@ impl Folder {
         match rules.mode {
             deletion::Mode::Direct if rules.ask_auth && !off => {
                 trash::put(store, path, now, trash::MAX_DAYS)
-                    .map_err(|error| FolderError::io(real.to_owned(), error))
+                    .map_err(|error| FolderError::io(real.to_owned(), error))?;
+                // Found on disk again, it was put back by hand ([`Self::still_to_go`]).
+                Ok(store.clear_local_state(path)?)
             }
             _ if off || rules.mode == deletion::Mode::Direct => {
                 store.remove_file(path)?;

@@ -183,3 +183,67 @@ fn the_default_passphrase_methods_read_write_and_forget_today_s_file() {
         "there was no passphrase file to delete"
     );
 }
+
+/// Audit, 2026-12-23: with the passphrase behind Windows Hello or Touch ID,
+/// signing out left the seal, which started the account again at the next
+/// logon, and signing in wrote the passphrase in clear beside it. Sabotage:
+/// `sign_out` without `unlock::forget`, `sign_in` storing whatever is sealed.
+#[test]
+fn red_team_signing_out_and_in_leave_no_way_round_the_seal() {
+    use crate::setup::unlock;
+    let dir = tempfile::tempdir().expect("tempdir");
+    let home = dir.path().join("node");
+    Node::create(&home, PASSPHRASE, "camille").expect("create");
+    let service = Recording {
+        file: dir.path().join("service").join("passphrase"),
+        calls: RefCell::new(Vec::new()),
+    };
+    super::service::write_passphrase_file(&service.file, PASSPHRASE).expect("write");
+    let person: unlock::Gate = || Ok([7; 32]);
+    unlock::enable(&home, &service as &dyn ServiceControl, person).expect("sealed");
+
+    let typed = || Typing(PASSPHRASE);
+    let refused = sign::sign_in_with(&home, &service, &mut typed(), || Err("no".to_owned()));
+    assert!(refused.is_err() && !service.file.exists());
+    sign::sign_in_with(&home, &service, &mut typed(), person).expect("sign in");
+    assert!(!service.file.exists(), "in clear beside its seal");
+    assert_eq!(
+        unlock::opened(&home, person).expect("opens").as_str(),
+        PASSPHRASE
+    );
+
+    sign::sign_out(&home, &service).expect("sign out");
+    assert!(!unlock::is_on(&home), "signed out, and still unlocked");
+}
+
+/// Signed out, the seal is gone: signing in again makes it anew, or the
+/// passphrase would be in clear for the next logon with nobody told. Signed out
+/// twice, it stays away, as asked. Sabotage: `note_was_on` says no.
+#[test]
+fn red_team_the_seal_comes_back_with_the_account() {
+    use crate::setup::unlock;
+    let dir = tempfile::tempdir().expect("tempdir");
+    let home = dir.path().join("node");
+    Node::create(&home, PASSPHRASE, "camille").expect("create");
+    let service = Recording {
+        file: dir.path().join("service").join("passphrase"),
+        calls: RefCell::new(Vec::new()),
+    };
+    super::service::write_passphrase_file(&service.file, PASSPHRASE).expect("write");
+    let person: unlock::Gate = || Ok([7; 32]);
+    unlock::enable(&home, &service as &dyn ServiceControl, person).expect("sealed");
+    sign::sign_out(&home, &service).expect("sign out");
+    let typed = || Typing(PASSPHRASE);
+    sign::sign_in_with(&home, &service, &mut typed(), person).expect("sign in");
+    assert!(
+        unlock::is_on(&home),
+        "signing out and in took the seal away"
+    );
+    assert!(!service.file.exists(), "in clear on the disk");
+
+    // Signed out twice, it is taken away as asked.
+    sign::sign_out(&home, &service).expect("sign out");
+    sign::sign_out(&home, &service).expect("sign out");
+    sign::sign_in_with(&home, &service, &mut typed(), || Err("no".to_owned())).expect("sign in");
+    assert!(service.file.exists() && !unlock::is_on(&home));
+}

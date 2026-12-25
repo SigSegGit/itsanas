@@ -51,6 +51,8 @@ pub mod phone_folder;
 pub mod phone_media;
 mod placing;
 mod portable;
+mod proof;
+mod rewind;
 pub mod rooms;
 pub mod rounds;
 mod safety;
@@ -362,6 +364,9 @@ fn machine_wide(cli: &Cli) -> Option<Result<()>> {
             Some(parse_size(size).and_then(|size| bench::run(size, *quick)))
         }
         Command::Update(args) => Some(update_command(cli, args)),
+        Command::Signout { everywhere: true } => Some(setup::sign::signout_everywhere(
+            &config::node_homes(&config::user_home()),
+        )),
         // Programs and launchers on a drive, no account: it refused on a
         // laptop with named instances only (USB key, 2026-12-02).
         Command::Portable { dir, update } => {
@@ -462,7 +467,7 @@ fn command(home: &Path, instance: Option<&str>, command: Command) -> Result<()> 
         Command::Passphrase { recovery } => change_passphrase(&home, recovery),
         Command::Status { brief } => status(&home, brief),
         command @ (Command::Setup { .. }
-        | Command::Signout
+        | Command::Signout { .. }
         | Command::Signin
         | Command::Settings { .. }) => setup_command(&home, instance, command),
         command @ (Command::Pause { .. }
@@ -485,7 +490,11 @@ fn command(home: &Path, instance: Option<&str>, command: Command) -> Result<()> 
         Command::Mv { from, to } => rename(&home, &from, &to),
         Command::Versions { path, restore } => versions(&home, &path, restore),
         Command::Trash { action } => trash_command(&home, action),
-        Command::Folder { path, confirm } => folder(&home, path.as_deref(), confirm),
+        Command::Folder {
+            path,
+            confirm,
+            undo,
+        } => folder(&home, path.as_deref(), confirm, undo),
         Command::Backup { action } => backup_command(&home, action),
         Command::Email { action } => email_command(&home, action),
         command @ (Command::CopyToKey { .. } | Command::Vault { .. }) => to_a_drive(&home, command),
@@ -498,7 +507,9 @@ fn command(home: &Path, instance: Option<&str>, command: Command) -> Result<()> 
         command @ (Command::Holdings { .. }
         | Command::Room { .. }
         | Command::Share { .. }
-        | Command::Duplicates { .. }) => across_accounts(&home, command),
+        | Command::Duplicates { .. }
+        | Command::Prove
+        | Command::Rewind { .. }) => across_accounts(&home, command),
         Command::Listen { address } => listen_on(&home, address.as_deref()),
         Command::Announce { address, forget } => announce_as(&home, address.as_deref(), forget),
         Command::Leave { drain_for } => leave(&home, drain_for),
@@ -552,8 +563,15 @@ fn across_accounts(home: &Path, command: Command) -> Result<()> {
         Command::Holdings { path, json } => holdings::command(home, path.as_deref(), json),
         Command::Room { action } => rooms::command(home, action.as_ref()),
         Command::Share { action, json } => sharing::command(home, action.as_ref(), json),
+        Command::Prove => proof::command(home),
         Command::Duplicates { json, remove } => duplicates::command(home, json, remove),
-        _ => unreachable!("only holdings, room, share and duplicates are sent here"),
+        Command::Rewind {
+            when,
+            folder,
+            apply,
+            added_too,
+        } => rewind::command(home, &when, &folder, apply, added_too),
+        _ => unreachable!("only the sections of Settings about files and accounts are sent here"),
     }
 }
 
@@ -566,7 +584,7 @@ fn setup_command(home: &Path, instance: Option<&str>, command: Command) -> Resul
             answers,
             phrase_file,
         } => setup::command(home, instance, text, answers.as_deref(), phrase_file),
-        Command::Signout => setup::sign::signout(home, instance),
+        Command::Signout { .. } => setup::sign::signout(home, instance),
         Command::Signin => setup::sign::signin(home, instance),
         Command::Settings { section } => setup::web::settings(home, instance, section.as_deref()),
         _ => unreachable!("only setup, signout, signin and settings are sent here"),

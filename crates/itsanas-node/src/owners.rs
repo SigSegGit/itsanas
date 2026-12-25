@@ -172,6 +172,9 @@ struct Held {
     /// The claim as presented, for asking the coordinator about it.
     claim: Vec<u8>,
     standing: Standing,
+    /// The accounts that withdrew it before it joined this one: their old
+    /// claims stay refused.
+    left: Vec<UserId>,
     /// When it first presented here, which orders who is asked about first.
     presented: Instant,
     /// When the coordinator was last asked about it, and whether it answered

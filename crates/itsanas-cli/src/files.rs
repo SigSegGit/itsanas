@@ -580,7 +580,7 @@ pub(crate) fn trash_command(home: &Path, action: Option<deleting::TrashAction>) 
         .map_err(|failure| CliError::Usage(failure.message()))
 }
 
-pub(crate) fn folder(home: &Path, path: Option<&Path>, confirm: bool) -> Result<()> {
+pub(crate) fn folder(home: &Path, path: Option<&Path>, confirm: bool, undo: bool) -> Result<()> {
     let mut node = open(home)?;
 
     let Some(path) = path else {
@@ -605,6 +605,19 @@ pub(crate) fn folder(home: &Path, path: Option<&Path>, confirm: bool) -> Result<
                     report.removed_from_store.len()
                 );
             }
+        }
+        if undo {
+            let answered =
+                itsanas_folder::Held::answer(node.store.root(), itsanas_folder::Answer::Undo);
+            if !answered.map_err(|source| CliError::Io {
+                path: node.store.root().to_owned(),
+                source,
+            })? {
+                println!("  no change is held: `itsanas rewind` goes back to any date.");
+                return Ok(());
+            }
+            let folder = itsanas_folder::Folder::open(&configured)?;
+            crate::daemon::reconciling::reconcile_once(&node, &folder, false);
         }
         return Ok(());
     };

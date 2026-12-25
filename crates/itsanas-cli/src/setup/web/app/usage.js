@@ -9,6 +9,8 @@
   function showUsage(usage) {
     const card = $('st-usage');
     card.hidden = false;
+    balanceOf = usage;
+    showBalance();
     $('st-usage-said').textContent = usage ? '' : t('The figures appear after the first round.');
     $('st-usage-hosting').hidden = !usage || !usage.pledged;
     $('st-usage-own').hidden = !usage;

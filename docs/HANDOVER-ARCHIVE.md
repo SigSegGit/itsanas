@@ -11,6 +11,39 @@ both.
 
 ---
 
+## 2026-12-24 — 0.1.33, from §0
+
+- **2026-12-24, 0.1.33, what is new:** the phone freed once two machines prove (`phone/offload.rs`),
+  photos alike (`phone/alike.rs`), albums, favourites and these days in other years
+  (`itsanas_store::albums`), the whole account on "My machines" (`places/totals.rs`), a statement month
+  by month for room at a price in test credits (`rooms/meter.rs`). A phone short of copies now meets the hosts the
+  coordinator names, like a computer (`rounds::meet_hosts`); the coordinator names only hosts a stranger can dial
+  (five of seven were parked on a relay). Then what 0.1.32 showed on real devices: a phone's own folders count as here
+  (`phone_folder::Originals`), a calm copies warning, a note when an update is ready, the folder read whole once a day
+  and not every hour (`strain.rs`; small hosts read 4 to 8 GB an hour), a trash marker moved out by hand brings the
+  file back, a Mac started again after an update (`service/launchd.rs`).
+
+## 2026-12-24 — a conflict settled through its copy stays settled
+
+Closed, from §9:
+
+- **One history in some 2,600 drawn still ends in two ways** (`convergence/drawn.rs`, logs heard one
+  at a time, seed 350): two machines wrote the same content apart, a third another one, and the copy
+  was edited. One machine then has the two names the other way round; every content is there. To fix:
+  `Store::place_of` answers `Over` for a version settled by its copy and keeps no note of it, so one
+  alike that comes later is not known to be settled with it, as `walk::stand` has it.
+
+A version whose copy was edited or deleted is now noted as settled (`SetAside::is_settled`) wherever it
+was only refused before. The note does not ask the copy again: the trace of a delete is collected after
+a time, and the version came back with it. The format on disk is the same: the name of the copy, which
+nothing read, is empty in a settled row.
+
+Drawing 5,000 more found the next one (seed 626, older than this fix): a copy edited or deleted on one
+machine while another merged into it the same content written by a third. The two were taken for made
+apart, and a copy of the copy stayed on one machine for ever. `Store::copy_is_over` compares with the
+version the copy is named from; `Store::note_over` tells the third machine, whose replay left the
+settled version out and never heard of it.
+
 ## Moved from HANDOVER.md on 2026-12-23 (§8, finished items)
 
       1. ✅ The control channel (`itsanas pause|resume|sync-now|interval`, `control.rs`).

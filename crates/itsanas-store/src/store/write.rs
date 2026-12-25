@@ -394,7 +394,7 @@ impl Store {
     }
 
     /// Make `kept`, an earlier version of `path` whose chunks are all here, the
-    /// newest, dated now: what bringing a version back writes. Its version
+    /// newest, dated `modified_unix`: what bringing a version back writes. Its version
     /// advances both what this device holds and `seen`, the newest the log
     /// shows, so it replaces the current version on every machine rather than
     /// standing beside it as a conflict.
@@ -403,6 +403,7 @@ impl Store {
         path: &str,
         kept: &FileEntry,
         seen: &crate::VersionVector,
+        modified_unix: u64,
     ) -> Result<FileEntry> {
         logical_path::validate(path)?;
         let _guard = self.turn()?;
@@ -412,13 +413,13 @@ impl Store {
         let entry = FileEntry {
             version: base.advanced(self.device.device_id(), sequence),
             author: self.device.device_id(),
-            modified_unix: now_unix(),
+            modified_unix,
             ..kept.clone()
         };
         self.index.put_file(path, &entry)?;
         self.announce(
             sequence,
-            entry.modified_unix,
+            now_unix(),
             Operation::Upsert {
                 path: path.to_owned(),
                 entry: entry.clone(),

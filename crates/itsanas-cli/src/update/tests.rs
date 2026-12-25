@@ -456,6 +456,27 @@ fn red_team_a_failed_swap_puts_the_old_program_back() {
     assert_eq!(std::fs::read(&world.exe).expect("program"), OLD_PROGRAM);
 }
 
+/// Audit, 2026-12-23: the program set aside last time may still run, as from a
+/// key whose copy updated itself, and Windows then lets nothing take its name:
+/// the update failed for as long. Sabotage: `replace` with one name.
+#[test]
+fn red_team_a_program_set_aside_that_still_runs_stops_no_update() {
+    let world = World::new();
+    // What cannot be deleted, on every system: a folder with something in it.
+    std::fs::create_dir_all(aside(&world.exe).join("in use")).expect("still there");
+    let new = world.exe.with_file_name("new");
+    std::fs::write(&new, b"the new one").expect("new");
+    replace(&world.exe, &new, &mut |from, to| std::fs::rename(from, to)).expect("replaced");
+    assert_eq!(std::fs::read(&world.exe).expect("there"), b"the new one");
+    super::forget_the_old_program(&world.exe);
+    let left = std::fs::read_dir(world.exe.parent().expect("bin")).expect("bin");
+    assert_eq!(
+        left.count(),
+        2,
+        "one set aside under another name stays for ever"
+    );
+}
+
 #[test]
 fn the_daily_look_follows_the_setting() {
     let world = World::new();

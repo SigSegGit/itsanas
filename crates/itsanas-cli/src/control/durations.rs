@@ -146,7 +146,7 @@ pub fn parse_pause(text: &str) -> Result<u64, String> {
 
 /// `90s`, `10m`/`10min`, `2h`, `1d` or bare seconds; `None` for anything else or
 /// a number too large to be seconds.
-fn seconds_in(text: &str) -> Option<u64> {
+pub(crate) fn seconds_in(text: &str) -> Option<u64> {
     let (digits, unit) = text
         .find(|c: char| !c.is_ascii_digit())
         .map_or((text, ""), |at| text.split_at(at));

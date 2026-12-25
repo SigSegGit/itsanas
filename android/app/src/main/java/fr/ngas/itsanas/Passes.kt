@@ -137,6 +137,12 @@ object Passes {
             if (kind != Kind.NOW) turn.unlock()
         }
         note(context, "ran")
+        if (kind != Kind.PHOTO && plan.movesContent) {
+            withContext(Dispatchers.IO) {
+                runCatching { Offload.byItself(context) { SystemClock.elapsedRealtime() - started > WORK_MS } }
+                    .onFailure { if (it is CancellationException) throw it }
+            }
+        }
         Notices.alert(context)
         Updater.tell(context)
         val metered = Vault.metered(context)
@@ -189,18 +195,16 @@ object Passes {
     private suspend fun work(context: Context, kind: Kind, plan: Plan, started: Long): Boolean {
         fun late() = SystemClock.elapsedRealtime() - started > WORK_MS
         // What the trash has held long enough leaves here, with the app closed too.
-        withContext(Dispatchers.IO) { runCatching { Native.trashList() } }
+        withContext(Dispatchers.IO) {
+            runCatching { Native.trashList() }
+            Account.clearOpened(context, Account.OPENED_KEPT_MS)
+        }
         var cut = false
         if (kind == Kind.PHOTO) stamp(context, "photo")
         val due = Vault.roundDue(context, plan.everySeconds)
         var took = 0
         if (plan.movesContent && (kind != Kind.PERIODIC || due || PhoneFolder.owes(context))) {
-            took = try {
-                PhoneFolder.sync(context, late = ::late)
-            } catch (error: Throwable) {
-                if (error is CancellationException) throw error
-                0
-            }
+            took = PhoneFolder.taken(context, ::late)
             // Late with nothing left is not cut short.
             cut = late() && PhoneFolder.owes(context)
         }

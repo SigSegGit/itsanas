@@ -14,6 +14,9 @@ use super::{
     Standing, Verdict, WITHDRAWN,
 };
 
+/// How many accounts one device may have left and still join another.
+const MOVES: usize = 8;
+
 impl ClaimBook {
     /// An empty book of [`MAX_CLAIMS`] places.
     ///
@@ -132,7 +135,13 @@ impl ClaimBook {
         let mut standing = Standing::Unconfirmed;
         let mut presented = Instant::now();
         let mut asked = None;
-        match book.get(&caller) {
+        let left = Self::left_before(&book, claim)?;
+        // A withdrawal by an account this device has left says nothing of the
+        // one it is in now.
+        let held = book
+            .get(&caller)
+            .filter(|held| held.owner == claim.owner || held.standing != Standing::Withdrawn);
+        match held {
             Some(held) if held.owner != claim.owner => {
                 return Err("this device is already claimed by another account".to_owned());
             }
@@ -183,6 +192,7 @@ impl ClaimBook {
                 issued: claim.issued_unix,
                 claim: bytes.to_vec(),
                 standing,
+                left,
                 presented,
                 asked,
             },
@@ -314,6 +324,28 @@ impl ClaimBook {
 }
 
 impl ClaimBook {
+    /// The accounts that withdrew the device of `claim` before this one, whose
+    /// withdrawals a claim for another account must not wipe out.
+    fn left_before(
+        book: &BTreeMap<DeviceId, Held>,
+        claim: &itsanas_coord::claim::NodeClaim,
+    ) -> Result<Vec<UserId>, String> {
+        let Some(held) = book.get(&claim.device) else {
+            return Ok(Vec::new());
+        };
+        let mut left = held.left.clone();
+        if held.standing == Standing::Withdrawn && held.owner != claim.owner {
+            left.push(held.owner);
+        }
+        if left.contains(&claim.owner) {
+            return Err(WITHDRAWN.to_owned());
+        }
+        if left.len() > MOVES {
+            return Err("this device has changed account too many times".to_owned());
+        }
+        Ok(left)
+    }
+
     /// Record `claim`, a withdrawal, in `book`: its device is refused here for
     /// good. At most [`MAX_DEVICES_PER_ACCOUNT`] withdrawn devices an account,
     /// besides its live ones, so an account cannot fill the book with
@@ -323,9 +355,13 @@ impl ClaimBook {
         claim: &itsanas_coord::claim::NodeClaim,
         bytes: &[u8],
     ) -> String {
-        let known = book
-            .get(&claim.device)
-            .is_some_and(|held| held.owner == claim.owner);
+        let held = book.get(&claim.device);
+        // Another account's device: anybody can sign that they withdraw it.
+        if held.is_some_and(|held| held.owner != claim.owner) {
+            return "this device is claimed by another account".to_owned();
+        }
+        let known = held.is_some();
+        let left = held.map(|held| held.left.clone()).unwrap_or_default();
         let withdrawn = book
             .values()
             .filter(|held| held.owner == claim.owner && held.standing == Standing::Withdrawn)
@@ -339,6 +375,7 @@ impl ClaimBook {
                     issued: claim.issued_unix,
                     claim: bytes.to_vec(),
                     standing: Standing::Withdrawn,
+                    left,
                     presented: Instant::now(),
                     asked: None,
                 },
@@ -351,6 +388,7 @@ impl ClaimBook {
 #[cfg(test)]
 mod tests {
     use itsanas_coord::claim::NodeClaim;
+    use itsanas_crypto::UserKeys;
 
     use super::*;
     use crate::owners::UNCONFIRMED;
@@ -702,6 +740,45 @@ mod tests {
                 .is_err(),
             "one device too many added its pledge to the account's"
         );
+    }
+
+    #[test]
+    fn red_team_an_account_cannot_withdraw_the_device_of_another() {
+        // A withdrawal is taken from whoever hands it over, and an account
+        // signs what it likes: naming a device of another's, it had it refused
+        // here for good, before that device was ever met too.
+        let host = host();
+        let (alice, mallory) = (account(0xA1), account(0xEE));
+        present(&host, &alice, 0x11, 7_000);
+        for seed in [0x11, 0x12] {
+            let forged = claim(&mallory, seed, 0, true);
+            assert!(host.book.take(device(0x66), &forged, &host.vault).is_err());
+        }
+        assert_eq!(admits(&host, device(0x11), alice.user_id(), 1), Ok(()));
+        for seed in [0x11, 0x12] {
+            present(&host, &alice, seed, 7_000);
+            assert_eq!(admits(&host, device(seed), alice.user_id(), 1), Ok(()));
+        }
+    }
+
+    #[test]
+    fn red_team_a_withdrawal_outlives_the_account_the_device_joined_next() {
+        // Withdrawn by one account, claimed by a second that withdraws it in
+        // turn: the first one's old claim, which the device still has, was
+        // taken again. Sabotage: `left` is not carried over.
+        let host = host();
+        let (alice, bob) = (account(0xA1), account(0xB0));
+        let take = |keys: &UserKeys, revoked: bool| {
+            let bytes = claim(keys, 0x11, 7_000, revoked);
+            host.book.take(device(0x11), &bytes, &host.vault)
+        };
+        assert_eq!(take(&alice, false), Ok(()));
+        assert!(take(&alice, true).is_err());
+        assert_eq!(take(&bob, false), Ok(()));
+        assert!(take(&bob, true).is_err());
+        assert_eq!(take(&alice, false), Err(WITHDRAWN.to_owned()));
+        assert_eq!(take(&bob, false), Err(WITHDRAWN.to_owned()));
+        assert_eq!(take(&account(0xC0), false), Ok(()));
     }
 
     #[test]

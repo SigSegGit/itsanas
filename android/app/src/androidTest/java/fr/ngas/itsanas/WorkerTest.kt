@@ -79,8 +79,12 @@ class WorkerTest {
         E2e.waitFor("leaving the app asked for no pass", 60) { Passes.sinceRan(E2e.context) != null }
         // What a killed process leaves: the node closed, the person never asked.
         runBlocking { Account.close() }
+        val opened = File(E2e.context.cacheDir, "opened/two-days").apply { mkdirs() }
+        File(opened, "will.pdf").writeText("in clear")
+        opened.setLastModified(System.currentTimeMillis() - 2 * Account.OPENED_KEPT_MS)
 
         assertEquals(ListenableWorker.Result.success(), runTheWorker())
+        assertFalse("a file opened once stays in clear on the phone for months", opened.exists())
         assertTrue(
             "the worker left the account closed (${outcome()}): with the app killed, nothing syncs in the background",
             Account.open,

@@ -83,7 +83,10 @@
 #![deny(unsafe_code)]
 
 #[cfg(windows)]
+pub mod folder;
+#[cfg(windows)]
 pub mod projfs;
+pub mod served;
 pub mod writes;
 
 use std::collections::BTreeSet;

@@ -14,63 +14,10 @@ use crate::{
 };
 use crate::{control, daemon, placing, safety, update};
 
-/// What this node is costing the disk, in the three parts a person can act on.
-///
-/// # Why this is measured and not implied
-///
-/// `keep` bounds one of these numbers and reads as though it bounds the disk.
-/// On the trial device it did not, and by a factor of twenty: told to keep 200
-/// KiB, the node's directory held 4.3 MiB — 907 KiB of content, and the rest
-/// index and vault. Somebody deciding whether this fits on a phone needs the
-/// total, and the breakdown to know which setting moves it.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct DiskUse {
-    /// This account's own content. The number `keep` bounds.
-    mine: u64,
-    /// Sealed data held for other people, and this account's own log relayed
-    /// between its devices. The number `pledge` bounds.
-    vault: u64,
-    /// The databases: the index and the vault's own store.
-    ///
-    /// Bounded by nothing, and proportional to the number of files and log
-    /// entries rather than to their size. On a nearly empty account it is most
-    /// of the total.
-    indexes: u64,
-}
+mod disk;
 
-impl DiskUse {
-    const fn total(self) -> u64 {
-        self.mine
-            .saturating_add(self.vault)
-            .saturating_add(self.indexes)
-    }
-}
-
-/// Measure it.
-///
-/// Only the files sitting directly in the store and vault directories are
-/// stat'ed — the databases. Content is already counted, and walking a blob
-/// store of a million files to add up what the index already knows would make
-/// `status` cost a minute on the machines that most need it.
-pub(crate) fn disk_use(node: &Node) -> Result<DiskUse> {
-    fn databases(root: &Path) -> u64 {
-        let Ok(entries) = std::fs::read_dir(root) else {
-            return 0;
-        };
-        entries
-            .flatten()
-            .filter_map(|entry| entry.metadata().ok())
-            .filter(std::fs::Metadata::is_file)
-            .map(|metadata| metadata.len())
-            .sum()
-    }
-
-    Ok(DiskUse {
-        mine: node.store.stats()?.bytes_on_disk,
-        vault: node.vault.stats()?.bytes,
-        indexes: databases(node.store.root()) + databases(&node.vault_dir()),
-    })
-}
+pub(crate) use disk::free_for_pledge;
+use disk::{disk_lines, used_line};
 
 /// `status`'s "listen" line: where the daemon writing the snapshot really
 /// listens, when it is not the configured address.
@@ -86,52 +33,6 @@ pub(crate) fn listen_line(node: &Node, listening: Option<&str>) -> String {
         ),
         None => format!("  listen          {}", node.config.listen),
     }
-}
-
-/// `status`'s "used" line, and the warning when the disk can no longer
-/// hold the pledge, or the vault no longer takes a write: `unwritable` is
-/// why the last probe of it failed (`pledges::probe_write`).
-/// Free space on the vault's disk as the pledge sees it: the reserve file
-/// (`reserve = on`) holds this node's own pledge, so it counts as free to it.
-pub(crate) fn free_for_pledge(node: &Node) -> Option<u64> {
-    fs4::available_space(node.vault_dir())
-        .ok()
-        .map(|free| free.saturating_add(itsanas_node::pledges::reserved(&node.vault_dir())))
-}
-
-pub(crate) fn used_line(node: &Node, hosted: u64, unwritable: Option<&str>) -> String {
-    let mut used = format!("  used            {}", format_size(hosted));
-    // The reserve file holds the pledge: free to it, never a reason to say
-    // the disk cannot keep it.
-    let reserved = itsanas_node::pledges::reserved(&node.vault_dir());
-    if node.config.reserve {
-        let _ = write!(
-            used,
-            "
-  held on disk    {} (reserve = on)",
-            format_size(reserved)
-        );
-    }
-    let free = free_for_pledge(node);
-    let keepable = itsanas_node::pledges::keepable(node.config.pledge_bytes, hosted, free);
-    if keepable < node.config.pledge_bytes {
-        let _ = write!(
-            used,
-            "\n  CANNOT KEEP    this disk can hold only {} of the {} pledged; it takes no more \
-             chunks until space is freed or `itsanas pledge` is lowered",
-            format_size(keepable),
-            format_size(node.config.pledge_bytes)
-        );
-    }
-    if let Some(why) = unwritable {
-        let _ = write!(
-            used,
-            "\n  CANNOT KEEP    the vault at {} cannot be written ({why}); every chunk sent to \
-             it fails until the disk takes writes again",
-            node.vault_dir().display()
-        );
-    }
-    used
 }
 
 /// The text `itsanas status` prints, built rather than printed.
@@ -152,6 +53,16 @@ pub(crate) fn render_status(node: &Node, listening: Option<&str>) -> Result<Stri
 /// (`unseen.rs`), then a shared folder that waits for a person.
 fn asks_a_look(node: &Node) -> String {
     crate::unseen::lines(node, itsanas_discover::now_unix()) + &crate::sharing::status_lines(node)
+}
+
+/// When files were last read back from the other machines, and what came of it.
+fn read_back_line(node: &Node) -> String {
+    let proof = crate::proof::Proof::last(&node.home);
+    if proof.at == 0 {
+        return String::new();
+    }
+    let age = describe_age(itsanas_discover::now_unix().saturating_sub(proof.at));
+    format!("  read back {age}: {}\n", proof.describe())
 }
 
 /// [`render_status`], and the copies its coverage counted, for the snapshot's
@@ -228,6 +139,7 @@ pub(crate) fn render_status_and_copies(
     // In every mode: the figures are read before anyone acts on them.
     w!();
     out.push_str(&placing::report(node.config.placement, &node.store)?);
+    out.push_str(&read_back_line(node));
     // The vault holds two different things. Reporting them as one number
     // tells the operator they are hosting for a stranger when they are only
     // relaying their own account between their own machines.
@@ -239,15 +151,7 @@ pub(crate) fn render_status_and_copies(
     let hosted_chunks = vault.chunks.saturating_sub(own_in_vault.chunks);
 
     w!();
-    let disk = disk_use(node)?;
-    w!("disk used by this node");
-    w!("  your content    {}", format_size(disk.mine));
-    w!("  vault           {}", format_size(disk.vault));
-    w!("  indexes         {}", format_size(disk.indexes));
-    w!("  total           {}", format_size(disk.total()));
-    if node.config.keep_bytes.is_some() {
-        w!("  `keep` bounds the first line only; the rest is index and vault.");
-    }
+    out.push_str(&disk_lines(node)?);
 
     w!();
     w!("hosting for other people");
@@ -420,6 +324,12 @@ pub(crate) fn brief_status(home: &Path, running: bool, now: u64) -> String {
         let header = text.lines().next().unwrap_or("");
         let copies = safety::Copies::parse(header);
         let isolated = safety::isolated_for(header, now, every);
+        // Said even while paused: it waits for an answer, not for a round.
+        if let Some(held) = itsanas_folder::Held::read(&Node::store_path(home))
+            && held.answer.is_none()
+        {
+            return format!("held {age} {}", held.count());
+        }
         match control::Control::read(home) {
             Err(_) => format!("unknown {age}"),
             Ok(asked) if asked.pause_holds(now) => format!("paused {age}"),

@@ -61,6 +61,26 @@
       "file": "crates/itsanas-drive/src/writes.rs",
       "live": "error.kind() != io::ErrorKind::Unsupported",
       "dead": "error.kind() != io::ErrorKind::InvalidData"
+    },
+    "drive: another machine's edit is replaced unsaid": {
+      "file": "crates/itsanas-drive/src/folder.rs",
+      "live": "            self.set_aside(path, saved)?;\n",
+      "dead": ""
+    },
+    "drive: a rename replaces another machine's edit unsaid": {
+      "file": "crates/itsanas-drive/src/folder.rs",
+      "live": "                self.set_aside(new, moved)?;\n",
+      "dead": "                let _ = moved;\n"
+    },
+    "drive: an edit not kept yet is dropped": {
+      "file": "crates/itsanas-drive/src/folder.rs",
+      "live": "self.on_disk(&path).is_ok_and(|disk| disk == given)",
+      "dead": "self.on_disk(&path).is_ok()"
+    },
+    "drive: what Windows was given is forgotten at a restart": {
+      "file": "crates/itsanas-drive/src/served.rs",
+      "live": "            self.write(&line(path, &content));\n",
+      "dead": ""
     }
   }
 }

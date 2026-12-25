@@ -189,7 +189,7 @@ impl Node {
             return Ok(refused(NOT_READY));
         }
         let folders = sharing::folders(&self.store, &self.vault, &shares.places())?;
-        let Some(folder) = folders.at(&share.folder) else {
+        let Some(folder) = folders.of(share.id) else {
             return Ok(refused(NOT_SHARED));
         };
         let (rows, more) = rows_after(folder, groups, after);

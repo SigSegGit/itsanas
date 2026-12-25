@@ -26,6 +26,21 @@ class BackgroundKeyTest {
 
     @After fun after() = E2e.end()
 
+    /**
+     * Audit, 2026-12-23: a fingerprint whose key the phone lost closed the app
+     * at each opening. Sabotage: catch `KeyPermanentlyInvalidatedException` alone.
+     */
+    @Test
+    fun red_team_a_fingerprint_whose_key_is_gone_leads_to_the_passphrase() {
+        val kept = E2e.context.getSharedPreferences("itsanas.biometric", android.content.Context.MODE_PRIVATE)
+        for (iv in listOf("AAAAAAAAAAAAAAAA", "not base64 !")) {
+            kept.edit().putString("ciphertext", "c2VhbGVk").putString("iv", iv).putBoolean("asked", true).commit()
+            assertNull("a key that is not there opened something", Biometric.opening(E2e.context))
+            assertFalse("every opening asks for a finger that opens nothing", Biometric.enabled(E2e.context))
+            assertFalse("it is never offered again", kept.contains("asked"))
+        }
+    }
+
     /** Sabotage: `keepsForBackground` false by default, or `keep` that keeps whatever is said. */
     @Test
     fun red_team_the_background_keeps_the_passphrase_only_while_the_person_lets_it() {

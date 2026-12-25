@@ -246,7 +246,11 @@ pub(crate) enum Command {
     ///
     /// The keys, your files and what this machine holds for others all stay.
     /// While signed out it neither syncs nor answers the others' checks.
-    Signout,
+    Signout {
+        /// Every account this machine runs, as uninstalling does.
+        #[arg(long)]
+        everywhere: bool,
+    },
     /// Undo `signout`: ask the passphrase, check it, start the service again.
     Signin,
     /// Open this machine's settings in the browser: status, pause, sync now,
@@ -261,7 +265,7 @@ pub(crate) enum Command {
     /// Show this node's identity, contents and hosting.
     Status {
         /// One line for a tray icon or a script: `healthy`, `paused`,
-        /// `exposed`, `isolated`, `failing`, `unwritable`, `lowdisk`, `unseen`, `short`,
+        /// `held`, `exposed`, `isolated`, `failing`, `unwritable`, `lowdisk`, `unseen`, `short`,
         /// `stale`, `stopped`, `departed` or `unknown`, then the snapshot's
         /// age in seconds when there is one. Never asks for a passphrase.
         #[arg(long)]
@@ -481,6 +485,33 @@ pub(crate) enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// Put a folder, or the whole account, back as it was at a time.
+    ///
+    /// Lists what changed since, and with `--apply` makes every file what it
+    /// was then, on every machine: an edit undone, a deleted file back, a moved
+    /// one under its old name. What is replaced stays a version and what is
+    /// taken away waits in the trash, so going back is itself undone the same
+    /// way. Folders shared with another account stay as they are unless named.
+    Rewind {
+        /// How long ago (`30m`, `2h`, `3d`), or a date, UTC (`2026-05-31`,
+        /// `2026-05-31 14:00`).
+        when: String,
+        /// One folder of the account; all of it when left out.
+        #[arg(default_value = "")]
+        folder: String,
+        /// Do it. Without this, only list what would change.
+        #[arg(long)]
+        apply: bool,
+        /// Also put in the trash the files added since.
+        #[arg(long)]
+        added_too: bool,
+    },
+    /// Read a few files back from the other machines, open them and compare.
+    ///
+    /// Drawn at random, fetched as a machine that lost everything would, and
+    /// not kept. The daemon does it once a week; `itsanas status` and the
+    /// Settings page show the last one.
+    Prove,
     /// Write a copy of ITSaNAS onto a drive, that runs where it is plugged in.
     ///
     /// The copy is every system's program, with launchers that keep its home
@@ -526,8 +557,16 @@ pub(crate) enum Command {
         /// emptied look identical from here, and deletions replicate to every
         /// machine of the account. This says a person looked and they really
         /// are meant to go.
+        ///
+        /// The same yes for many files rewritten within an hour, held for the
+        /// same reason: a program that encrypts a folder looks like that.
         #[arg(long)]
         confirm: bool,
+        /// Put the files a pass held back as they were, on every machine.
+        ///
+        /// What they are now stays a version of each, so nothing is lost.
+        #[arg(long, conflicts_with = "confirm")]
+        undo: bool,
     },
     /// Reconcile the synced folder with the store, once.
     ///

@@ -79,6 +79,9 @@ pub(super) fn honest(name: &str) -> Option<UserId> {
     name.strip_prefix("user")?.parse().ok().map(id_of)
 }
 
+/// The folder read for no share in particular.
+pub(super) const ANY: ShareId = ShareId::from_bytes([0; 16]);
+
 impl Machine {
     pub(super) fn id(&self) -> UserId {
         id_of(self.account)
@@ -128,8 +131,8 @@ impl Machine {
     /// The shared folder at `place` as a person sees it: path and content.
     pub(super) fn shows(&self, place: &str) -> BTreeMap<String, String> {
         let (store, vault) = (&self.node.store, &self.node.vault);
-        let folders = sharing::folders(store, vault, &[place.to_owned()]).expect("read");
-        let rows = &folders.at(place).expect("asked for").rows;
+        let folders = sharing::folders(store, vault, &[(ANY, place.to_owned())]).expect("read");
+        let rows = &folders.of(ANY).expect("asked for").rows;
         rows.iter()
             .filter_map(|(path, row)| {
                 row.now.as_ref()?;

@@ -50,6 +50,8 @@ use crate::version::{CausalOrder, VersionVector};
 
 mod following;
 pub(crate) mod past;
+pub mod rewind;
+pub mod sample;
 mod walk;
 
 pub use following::follow_edits;
@@ -222,6 +224,32 @@ fn catalogue_with_reserved(store: &Store, vault: &Vault) -> Result<Catalogue> {
         left_out: walk.left_out.clone(),
         behind,
     })
+}
+
+/// What [`catalogue`] says of `path` alone, without listing the account.
+///
+/// # Errors
+///
+/// If the vault or the store cannot be read.
+pub fn known_at(store: &Store, vault: &Vault, path: &str) -> Result<Option<Known>> {
+    if crate::deletion::is_reserved(path) {
+        return Ok(None);
+    }
+    let known = |entry: &FileEntry, presence| Known {
+        path: path.to_owned(),
+        size: entry.size,
+        modified_unix: entry.modified_unix,
+        presence,
+        content_hash: entry.content_hash,
+    };
+    if let Some(entry) = store.stat(path)? {
+        return Ok(Some(known(&entry, Presence::Local)));
+    }
+    let walk = walk_vault(store, vault)?;
+    let Some(latest) = walk.latest.get(path) else {
+        return Ok(None);
+    };
+    Ok(still_a_file(store, path, latest)?.map(|entry| known(entry, Presence::Absent)))
 }
 
 /// The chunks a known-but-absent file is made of.
@@ -485,7 +513,7 @@ pub fn bring_back_version(store: &Store, vault: &Vault, path: &str, id: &str) ->
     let seen = latest
         .map(|latest| latest.version.clone())
         .unwrap_or_default();
-    store.bring_back(path, &chosen.entry, &seen)?;
+    store.bring_back(path, &chosen.entry, &seen, crate::now_unix())?;
     store.flush_segment()?;
     Ok(true)
 }
@@ -649,6 +677,33 @@ pub fn rename_over(store: &Store, vault: &Vault, moves: &[(String, String)]) -> 
     let names = moves.iter().map(|(_, new)| new.as_str()).collect();
     crate::deletion::take_markers(store, vault, &names)?;
     move_all(store, vault, moves)
+}
+
+/// Name `copy` too the file at `path`, whatever is written there next; false
+/// when there is none, or `copy` is taken. As [`rename_known`], a file this
+/// machine does not hold is one elsewhere under its new name.
+///
+/// # Errors
+///
+/// As [`rename_known`].
+pub fn keep_beside(store: &Store, vault: &Vault, path: &str, copy: &str) -> Result<bool> {
+    movable(copy)?;
+    let latest = &walk_vault(store, vault)?.latest;
+    let taken = latest.get(copy);
+    if store.stat(copy)?.is_some() || taken.is_some_and(|taken| taken.file.is_some()) {
+        return Ok(false);
+    }
+    let seen = taken.map(|taken| &taken.version);
+    if let Some(entry) = store.stat(path)? {
+        store.place(copy, &entry, true, seen)?;
+    } else if let Some(latest) = latest.get(path)
+        && let Some(entry) = still_a_file(store, path, latest)?
+    {
+        store.place(copy, entry, false, seen)?;
+    } else {
+        return Ok(false);
+    }
+    Ok(true)
 }
 
 fn movable(path: &str) -> Result<()> {

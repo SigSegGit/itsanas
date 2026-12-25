@@ -1,0 +1,72 @@
+  // A folder or the whole account as it was at a time (/api/rewind): a look
+  // first, then the change, asked again until nothing is left to do.
+  let rewindShown = null;
+  function rewindDate() { $('st-rewind-date-field').hidden = $('st-rewind-when').value !== ''; }
+  function rewindAsks() {
+    const ago = $('st-rewind-when').value;
+    const at = ago ? Date.now() / 1000 - Number(ago) : new Date($('st-rewind-date').value).getTime() / 1000;
+    return at ? { at: Math.floor(at), folder: $('st-rewind-folder').value.trim() } : null;
+  }
+  async function rewind(go) {
+    const line = $('st-rewind-said');
+    const asks = go ? rewindShown : rewindAsks();
+    if (!asks) { line.textContent = t('Choose a date first.'); return; }
+    if (go && !window.confirm(t('Put back as it was, on every machine?'))) { return; }
+    const buttons = [$('st-rewind-look'), $('st-rewind-go')];
+    buttons.forEach(function (button) { button.disabled = true; });
+    const done = busy(line);
+    try {
+      if (!go) { rewindShown = null; showRewind(asks, await api('POST', '/api/rewind', asks)); return; }
+      const form = Object.assign({ go: 'true', added: String($('st-rewind-added').checked) }, asks);
+      let back = 0;
+      let trashed = 0;
+      let reply;
+      do {
+        reply = await api('POST', '/api/rewind', form);
+        back += reply.back;
+        trashed += reply.trashed;
+        line.textContent = t('Going back… {n} files done.').replace('{n}', back + trashed);
+      } while (reply.left && reply.back + reply.trashed);
+      hideRewind();
+      line.textContent = [t('Files as they were again: {n}.').replace('{n}', back),
+        trashed ? t('In the trash: {n}.').replace('{n}', trashed) : '',
+        reply.left ? t('Not done: {n}. No machine that answered holds what they were; try again when the others are on.').replace('{n}', reply.left) : ''].join(' ').trim();
+    } catch (e) {
+      line.textContent = e.message;
+    } finally {
+      buttons.forEach(function (button) { button.disabled = false; });
+      done();
+    }
+  }
+  function hideRewind() {
+    $('st-rewind-list').textContent = '';
+    ['st-rewind-go', 'st-rewind-added-field'].forEach(function (id) { $(id).hidden = true; });
+  }
+  function showRewind(asks, reply) {
+    hideRewind();
+    const list = $('st-rewind-list');
+    const names = { edited: t('edited'), deleted: t('deleted'), moved: t('moved here'), added: t('added') };
+    reply.files.forEach(function (file) {
+      const item = document.createElement('li');
+      item.textContent = [file.path, names[file.since], gigabytes(file.size)].join(' \u00b7 ');
+      list.appendChild(item);
+    });
+    const counts = [['edited', '{n} edited'], ['deleted', '{n} deleted'], ['moved', '{n} moved'], ['added', '{n} added']]
+      .filter(function (one) { return reply[one[0]]; })
+      .map(function (one) { return t(one[1]).replace('{n}', reply[one[0]]); });
+    const total = reply.edited + reply.deleted + reply.moved + reply.added;
+    if (total > reply.files.length) {
+      const item = document.createElement('li');
+      item.textContent = t('and {n} more').replace('{n}', total - reply.files.length);
+      list.appendChild(item);
+    }
+    const said = [total ? counts.join(', ') + '.' : t('Nothing changed since: {n} files are as they were.').replace('{n}', reply.had)];
+    if (reply.away) { said.push(t('{size} comes from your other machines.').replace('{size}', gigabytes(reply.away))); }
+    if (reply.apart.length) {
+      said.push(t('Folders shared with another account stay as they are: {names}. Type one above to go back in it.').replace('{names}', reply.apart.join(', ')));
+    }
+    $('st-rewind-said').textContent = said.join(' ');
+    $('st-rewind-added-field').hidden = !reply.added;
+    $('st-rewind-go').hidden = !total;
+    rewindShown = asks;
+  }

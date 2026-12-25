@@ -814,42 +814,6 @@ fn an_unreadable_file_does_not_stop_the_rest_of_the_folder() {
 /// the next pass asks again -- so making room, or pledging more, is all it
 /// takes for it to go in.
 #[test]
-fn a_file_over_the_budget_is_refused_left_on_disk_and_blocks_nothing_else() {
-    let node = node(21);
-    node.store
-        .set_write_budget(Some(itsanas_store::WriteBudget {
-            allowed: 100,
-            elsewhere: 0,
-            local_ceiling: None,
-            folder_copy: itsanas_store::FolderCopy::None,
-        }))
-        .unwrap();
-    write_disk(node.folder.root(), "small.txt", &[1; 10]);
-    write_disk(node.folder.root(), "huge.bin", &[2; 1000]);
-
-    for pass in 0..2 {
-        let report = node.folder.reconcile(&node.store, false).unwrap();
-        assert!(
-            report
-                .failed
-                .iter()
-                .any(|(path, why)| path == "huge.bin" && why.contains("bytes, over the 100 bytes")),
-            "pass {pass}: the refusal does not name the file and the numbers: {:?}",
-            report.failed
-        );
-        assert_eq!(report.held_deletions, 0, "pass {pass}");
-    }
-
-    assert!(node.store.stat("small.txt").unwrap().is_some());
-    assert!(node.store.stat("huge.bin").unwrap().is_none());
-    assert_eq!(
-        read_disk(node.folder.root(), "huge.bin").as_deref(),
-        Some(&[2u8; 1000][..]),
-        "the refused file was touched on disk; a quota must never cost the original"
-    );
-}
-
-#[test]
 fn an_empty_folder_and_an_empty_store_do_nothing() {
     let node = node(20);
     let report = node.folder.reconcile(&node.store, false).unwrap();
@@ -946,22 +910,56 @@ fn red_team_a_delete_here_only_from_the_page_leaves_the_folder() {
     assert_eq!(read_disk(root, "gone.txt").as_deref(), Some(&b"here"[..]));
 }
 
-/// Files the account has under a name a scan leaves out are not on the list
-/// of what is on disk, and they are there: counted as gone, they held every
-/// delete of the folder until somebody confirmed it. Sabotage: drop the
-/// `is_ignored` filter in `deletions_are_too_many`.
+/// Audit, 2026-12-23: a photo library copied into the folder was all of today,
+/// on every machine and in the gallery. Sabotage: `import` without the date.
 #[test]
-fn names_a_scan_leaves_out_do_not_read_as_files_gone() {
-    let node = node(0x62);
-    for name in ["1", "2", "3", "4", "5", "6"] {
-        let path = format!("down/{name}.partial");
-        node.store.write_file(&path, b"kept before").unwrap();
-    }
-    node.store.write_file("gone.txt", b"x").unwrap();
+fn red_team_a_file_taken_in_keeps_its_own_date() {
+    let node = node(0x63);
+    let root = node.folder.root();
+    write_disk(root, "old.jpg", b"photo");
+    let then = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_500_000_000);
+    std::fs::File::options()
+        .write(true)
+        .open(root.join("old.jpg"))
+        .and_then(|file| file.set_modified(then))
+        .unwrap();
     node.folder.reconcile(&node.store, false).unwrap();
-    std::fs::remove_file(node.folder.root().join("gone.txt")).unwrap();
+    let entry = node.store.stat("old.jpg").unwrap().unwrap();
+    assert_eq!(entry.modified_unix, 1_500_000_000);
+}
 
-    let report = node.folder.reconcile(&node.store, false).unwrap();
-    assert_eq!(report.held_deletions, 0, "{report:?}");
-    assert_eq!(report.removed_from_store, vec!["gone.txt"]);
+#[test]
+fn a_file_over_the_budget_is_refused_left_on_disk_and_blocks_nothing_else() {
+    let node = node(21);
+    node.store
+        .set_write_budget(Some(itsanas_store::WriteBudget {
+            allowed: 100,
+            elsewhere: 0,
+            local_ceiling: None,
+            folder_copy: itsanas_store::FolderCopy::None,
+        }))
+        .unwrap();
+    write_disk(node.folder.root(), "small.txt", &[1; 10]);
+    write_disk(node.folder.root(), "huge.bin", &[2; 1000]);
+
+    for pass in 0..2 {
+        let report = node.folder.reconcile(&node.store, false).unwrap();
+        assert!(
+            report
+                .failed
+                .iter()
+                .any(|(path, why)| path == "huge.bin" && why.contains("bytes, over the 100 bytes")),
+            "pass {pass}: the refusal does not name the file and the numbers: {:?}",
+            report.failed
+        );
+        assert_eq!(report.held_deletions, 0, "pass {pass}");
+    }
+
+    assert!(node.store.stat("small.txt").unwrap().is_some());
+    assert!(node.store.stat("huge.bin").unwrap().is_none());
+    assert_eq!(
+        read_disk(node.folder.root(), "huge.bin").as_deref(),
+        Some(&[2u8; 1000][..]),
+        "the refused file was touched on disk; a quota must never cost the original"
+    );
 }

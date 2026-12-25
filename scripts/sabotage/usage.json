@@ -32,8 +32,8 @@
     },
     "Settings is given the usage": {
       "file": "crates/itsanas-cli/src/setup/web/state.rs",
-      "live": "        (\"usage\", crate::usage::json(Node::usage(home))),",
-      "dead": "        (\"usage_\", crate::usage::json(Node::usage(home))),"
+      "live": "        (\"usage\", crate::usage::json(home)),",
+      "dead": "        (\"usage_\", crate::usage::json(home)),"
     }
   }
 }

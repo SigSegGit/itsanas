@@ -166,7 +166,13 @@ fn number(bytes: &[u8]) -> i64 {
 
 /// `20260102` as days since 1970; `None` when it is no day a camera saw.
 fn day_named(run: &[u8]) -> Option<i64> {
-    let (year, month, day) = (number(&run[..4]), number(&run[4..6]), number(&run[6..8]));
+    day_of(number(&run[..4]), number(&run[4..6]), number(&run[6..8]))
+}
+
+/// A date as days since 1970; `None` when there is no such day, or not between
+/// 1990 and 2100.
+#[must_use]
+pub fn day_of(year: i64, month: i64, day: i64) -> Option<i64> {
     if !(1990..2100).contains(&year) || !(1..=12).contains(&month) || !(1..=31).contains(&day) {
         return None;
     }

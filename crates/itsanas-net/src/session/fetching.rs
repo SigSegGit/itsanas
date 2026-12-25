@@ -37,9 +37,18 @@ pub fn fetch_version(
     else {
         return Ok(false);
     };
+    fetch_lacking(store, client, chosen.chunks())
+}
+
+/// Bring here those of `chunks` this machine lacks, each checked as it comes.
+/// Answers whether they are all here now.
+///
+/// # Errors
+///
+/// As [`fetch_version`].
+pub fn fetch_lacking(store: &Store, client: &mut PeerClient, chunks: &[ChunkId]) -> Result<bool> {
     let mut once = BTreeSet::new();
-    let lacking: Vec<ChunkId> = chosen
-        .chunks()
+    let lacking: Vec<ChunkId> = chunks
         .iter()
         .filter(|chunk| !store.has_chunk(chunk) && once.insert(**chunk))
         .copied()

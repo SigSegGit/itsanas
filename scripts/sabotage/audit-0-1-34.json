@@ -1,0 +1,48 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-node",
+    "-p",
+    "itsanas-store",
+    "-p",
+    "itsanas-sync",
+    "-p",
+    "itsanas-folder",
+    "--",
+    "red_team"
+  ],
+  "defences": {
+    "claims: an account withdraws another's device": {
+      "file": "crates/itsanas-node/src/owners/book.rs",
+      "live": "        if held.is_some_and(|held| held.owner != claim.owner) {\n",
+      "dead": "        if false {\n"
+    },
+    "sharing: deletes made apart are replayed": {
+      "file": "crates/itsanas-store/src/catalogue/past.rs",
+      "live": "(untold || agreed.is_some_and(|from| moment.is_before(from)))",
+      "dead": "(untold || agreed.is_some_and(|_| false))"
+    },
+    "deletion: a delete read again keeps nothing": {
+      "file": "crates/itsanas-store/src/deletion.rs",
+      "live": ".filter(|it| version.dominates(&it.version))",
+      "dead": ".filter(|it| version.dominates(&it.version) || true)"
+    },
+    "folder: a file taken in keeps its date": {
+      "file": "crates/itsanas-folder/src/disk.rs",
+      "live": "let made = Some(Seen::of(&opened).modified_unix());",
+      "dead": "let made = Some(Seen::of(&opened).modified_unix()).filter(|_| false);"
+    },
+    "folder: a delete waiting is still to go": {
+      "file": "crates/itsanas-folder/src/absent.rs",
+      "live": "        if ledger.is_none_or(|state| state.content_hash != disk) {",
+      "dead": "        if ledger.is_none_or(|state| state.content_hash != disk) || true {"
+    },
+    "sharing: a delete the trash cannot name stops no other": {
+      "file": "crates/itsanas-node/src/sharing/taking.rs",
+      "live": "                Err(StoreError::InvalidPath(..)) => {}\n",
+      "dead": "                Err(StoreError::InvalidPath(..)) if false => {}\n"
+    }
+  }
+}

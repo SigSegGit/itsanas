@@ -44,15 +44,16 @@ mod windows {
     use std::path::{Path, PathBuf};
     use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
     use std::sync::{Arc, Mutex};
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
+    use itsanas_drive::folder::{Folder, files};
     use itsanas_drive::writes::{self, Change, Deletions, Settling, Target};
     use itsanas_drive::{Entry, Known, listing, logical, projfs};
     use itsanas_node::Node;
-    use itsanas_store::Presence;
 
     /// Everything the account knows, as the projection needs it.
     struct Account {
+        folder: Arc<Folder>,
         node: Arc<Node>,
         changes: Mutex<Sender<Change>>,
         /// One download at a time: Windows reads a file in several calls, each
@@ -68,100 +69,6 @@ mod windows {
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |since| since.as_secs())
-    }
-
-    /// The folder's side of [`Target`]: the bytes on the disk, the account's node.
-    struct Folder {
-        root: PathBuf,
-        node: Arc<Node>,
-    }
-
-    impl Folder {
-        /// Into the store, within the bounds any other write has.
-        fn store(&self, path: &str, size: u64, bytes: impl io::Read) -> io::Result<()> {
-            let node = &self.node;
-            node.bound_writes().map_err(io::Error::other)?;
-            node.store
-                .check_room(path, size)
-                .map_err(io::Error::other)?;
-            node.store
-                .write_stream(path, bytes)
-                .map_err(io::Error::other)?;
-            // Saved again under a name deleted before: out of the trash, which
-            // would hide it on every machine.
-            itsanas_store::trash::take_out(node.store.root(), path)?;
-            itsanas_store::deletion::restore_shared_known(&node.store, path)
-                .map_err(io::Error::other)?;
-            node.store
-                .flush_segment()
-                .map_err(io::Error::other)
-                .map(|_| ())
-        }
-
-        /// One file, never a directory or a link ([`writes::files_to_keep`]).
-        fn keep_file(&self, path: &str) -> io::Result<()> {
-            let real = self.root.join(path.replace('/', "\\"));
-            let staged = self
-                .node
-                .home
-                .join(format!("drive-staged-{}", std::process::id()));
-            std::fs::copy(&real, &staged)?;
-            let kept = (|| {
-                let file = std::fs::File::open(&staged)?;
-                let size = file.metadata()?.len();
-                self.store(path, size, file)
-            })();
-            let _ = std::fs::remove_file(&staged);
-            kept
-        }
-    }
-
-    impl Target for Folder {
-        fn known(&self) -> io::Result<Vec<String>> {
-            Ok(files(&self.node).into_iter().map(|file| file.0).collect())
-        }
-
-        fn keep(&self, path: &str) -> io::Result<()> {
-            for file in writes::files_to_keep(&self.root, path)? {
-                self.keep_file(&file)?;
-            }
-            Ok(())
-        }
-
-        fn is_folder(&self, path: &str) -> bool {
-            self.root.join(path).is_dir()
-        }
-
-        fn remove(&self, paths: &[String]) -> io::Result<()> {
-            use itsanas_store::trash::{Deleted, delete_many};
-            // Whether the content is here or not: the folder shows both. Into
-            // the trash, as everywhere else; nothing deleted is not "kept", and
-            // asking again will not change it.
-            let became = delete_many(
-                &self.node.store,
-                &self.node.vault,
-                paths,
-                itsanas_store::now_unix(),
-            )
-            .map_err(io::Error::other)?;
-            if became.iter().all(|one| *one == Deleted::Unknown) {
-                return Err(io::Error::new(
-                    io::ErrorKind::Unsupported,
-                    format!("{} is no longer in your account", paths.join(", ")),
-                ));
-            }
-            Ok(())
-        }
-
-        fn rename(&self, moves: &[(String, String)]) -> io::Result<()> {
-            itsanas_store::trash::take_out_many(
-                self.node.store.root(),
-                moves.iter().map(|(_, new)| new.as_str()),
-            )?;
-            itsanas_store::rename_over(&self.node.store, &self.node.vault, moves)
-                .map(|_| ())
-                .map_err(io::Error::other)
-        }
     }
 
     /// Apply what the folder reports, once each path has gone quiet. Its own
@@ -216,40 +123,15 @@ mod windows {
         }
     }
 
-    /// The listing, derived from the logs. Not kept here: the store keeps its
-    /// walk of them for as long as none has moved, so it cannot be stale.
-    fn files(node: &Node) -> Vec<(String, u64, u64, bool)> {
-        let Ok(catalogue) = itsanas_store::catalogue(&node.store, &node.vault) else {
-            return Vec::new();
-        };
-        // What a person deleted waits in the trash, this machine's or the
-        // account's, out of sight: a folder renamed leaves it there.
-        let trashed = itsanas_store::trash::list(node.store.root());
-        let shared = itsanas_store::deletion::shared_known_here(&node.store).unwrap_or_default();
-        catalogue
-            .files
-            .into_iter()
-            .filter(|file| !trashed.contains_key(&file.path) && !shared.contains_key(&file.path))
-            .map(|file| {
-                (
-                    file.path,
-                    file.size,
-                    file.modified_unix,
-                    file.presence == Presence::Local,
-                )
-            })
-            .collect()
-    }
-
     impl Account {
         fn entries(&self, directory: &str) -> Vec<Entry> {
-            let files = files(&self.node);
+            let files = files(&self.node).unwrap_or_default();
             listing(
-                files.iter().map(|(path, size, modified, here)| Known {
-                    path,
-                    size: *size,
-                    modified_unix: *modified,
-                    here: *here,
+                files.iter().map(|file| Known {
+                    path: &file.path,
+                    size: file.size,
+                    modified_unix: file.modified_unix,
+                    here: file.here,
                 }),
                 directory,
             )
@@ -282,12 +164,7 @@ mod windows {
             let wanted: std::collections::BTreeSet<_> = chunks.into_iter().collect();
 
             for target in &node.config.peers {
-                let Ok(mut client) = itsanas_net::PeerClient::connect(
-                    itsanas_net::AddressList(target.as_str()),
-                    &node.device,
-                    node.store.owner(),
-                    None,
-                ) else {
+                let Ok(mut client) = dial(node, target) else {
                     continue;
                 };
                 if itsanas_net::session::fetch_only(&node.store, &node.vault, &mut client, &wanted)
@@ -305,6 +182,21 @@ mod windows {
                 format!("no machine that is up would serve {path}"),
             ))
         }
+    }
+
+    /// The machine at `target`, told that this one is of the account: it serves
+    /// what it keeps for an account to that account's devices only, and refused
+    /// every round and every file opened here for want of it.
+    fn dial(node: &Node, target: &str) -> itsanas_net::Result<itsanas_net::PeerClient> {
+        let mut client = itsanas_net::PeerClient::connect(
+            itsanas_net::AddressList(target),
+            &node.device,
+            node.store.owner(),
+            None,
+        )?;
+        // Only one from before claims does not answer: the round will say.
+        let _ = client.present_claim(node.claim_bytes(now()));
+        Ok(client)
     }
 
     /// Windows file times are hundreds of nanoseconds since 1601; the account
@@ -367,15 +259,30 @@ mod windows {
                 None => String::new(),
             };
 
-            self.entries(&parent)
+            // Before the listing, or a file changed between the two would be
+            // taken for the one shown.
+            let content = self.folder.now_at(&wanted)?;
+            let info = self
+                .entries(&parent)
                 .iter()
                 .find(|entry| entry.name() == name)
                 .map(to_info)
-                .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, wanted))
+                .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, wanted.clone()))?;
+            if let Some(content) = content {
+                self.folder.served().is(&wanted, content);
+            }
+            Ok(info)
         }
 
         fn read(&self, path: &str, offset: u64, into: &mut [u8]) -> io::Result<usize> {
             let wanted = logical(path);
+            // Its size, and perhaps a part of it, was given of another version.
+            if self.folder.has_changed(&wanted)? {
+                self.folder.look_again();
+                return Err(io::Error::other(format!(
+                    "{wanted} just changed: open it again"
+                )));
+            }
             let content = self.content(&wanted)?;
 
             let start = usize::try_from(offset)
@@ -440,18 +347,18 @@ mod windows {
         let node = Arc::new(node);
 
         let (changes, reported) = channel();
+        let (look, asked) = channel();
+        let folder = Arc::new(Folder::new(at.clone(), Arc::clone(&node), look));
         let account = Account {
+            folder: Arc::clone(&folder),
             node: Arc::clone(&node),
             changes: Mutex::new(changes),
             fetching: Mutex::new(()),
         };
-        let folder = Folder {
-            root: at.clone(),
-            node: Arc::clone(&node),
-        };
-        std::thread::spawn(move || keep_changes(&reported, &folder));
+        let keeper = Arc::clone(&folder);
+        std::thread::spawn(move || keep_changes(&reported, &keeper));
 
-        let _mount = projfs::mount(&at, account).map_err(|why| {
+        let mount = projfs::mount(&at, account).map_err(|why| {
             format!(
                 "{why}.\n  \
                  The projected file system is an optional Windows feature. In an\n  \
@@ -471,14 +378,18 @@ mod windows {
         let _ = io::stdout().flush();
 
         loop {
-            std::thread::sleep(std::time::Duration::from_secs(interval));
+            // Until the next round, and first for what changed while nothing ran.
+            let next = Instant::now() + Duration::from_secs(interval);
+            loop {
+                folder.refresh(|path, edited| mount.forget(path, edited));
+                let left = next.saturating_duration_since(Instant::now());
+                if asked.recv_timeout(left).is_err() {
+                    break;
+                }
+                while asked.try_recv().is_ok() {}
+            }
             for target in &node.config.peers {
-                let Ok(mut client) = itsanas_net::PeerClient::connect(
-                    itsanas_net::AddressList(target.as_str()),
-                    &node.device,
-                    node.store.owner(),
-                    None,
-                ) else {
+                let Ok(mut client) = dial(&node, target) else {
                     continue;
                 };
                 match itsanas_node::round(

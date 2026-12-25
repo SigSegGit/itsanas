@@ -1,7 +1,10 @@
 package fr.ngas.itsanas
 
 import android.content.Context
+import android.net.Uri
+import android.os.Environment
 import android.provider.DocumentsContract
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -45,11 +48,33 @@ object Offload {
         val failure: String? = null,
     )
 
+    /** Under how many GB left the phone frees itself; 0 is never, until the person says otherwise. */
+    val ROOMS = listOf(0, 5, 10, 20)
+
+    /** By itself, no photo younger than this many months goes. */
+    private const val SETTLED_MONTHS = 1
+
+    /** Asked again no sooner: each time reads the photos whole. */
+    private const val AGAIN_MS = 6 * 60 * 60 * 1000L
+    private const val GB = 1_000_000_000L
+
+    private fun prefs(context: Context) = context.getSharedPreferences("offload", Context.MODE_PRIVATE)
+
+    fun room(context: Context): Int = prefs(context).getInt("room", 0)
+
+    fun keepRoom(context: Context, gigabytes: Int) = prefs(context).edit().putInt("room", gigabytes).remove("asked").apply()
+
+    /** The account left this phone: the next one is not freed for having been asked before. */
+    fun forget(context: Context) = prefs(context).edit().clear().apply()
+
     private val state = MutableStateFlow(Freeing())
     val freeing: StateFlow<Freeing> = state
 
     @Volatile
     private var stopped = false
+
+    /** The last photo tried by [free], for the next pass to go on after it. */
+    private var tried: String? = null
 
     fun stop() {
         stopped = true
@@ -88,28 +113,84 @@ object Offload {
     /** Outlives the screen that asked; [freeing] says how far it is and how it ended. */
     fun start(context: Context, photos: List<Photo>) {
         val app = context.applicationContext
-        if (state.value.running) return
+        if (!begin(photos.size)) return
+        Passes.outliving.launch { Passes.outlast { run(app, photos) } }
+    }
+
+    /** One at a time, asked for or by itself. */
+    @Synchronized
+    private fun begin(total: Int): Boolean {
+        if (state.value.running) return false
         stopped = false
-        state.value = Freeing(running = true, total = photos.size)
-        Passes.outliving.launch {
-            val failure = runCatching { Passes.outlast { free(app, photos) } }.exceptionOrNull()
+        state.value = Freeing(running = true, total = total)
+        return true
+    }
+
+    private suspend fun run(context: Context, photos: List<Photo>, enough: Long = Long.MAX_VALUE, late: () -> Boolean = { false }) {
+        var failure: Throwable? = null
+        try {
+            free(context, photos, enough, late)
+        } catch (error: Throwable) {
+            failure = error
+            if (error is CancellationException) throw error
+        } finally {
             state.value = state.value.copy(running = false, failure = failure?.let { it.message ?: it.toString() })
         }
     }
 
-    private suspend fun free(context: Context, photos: List<Photo>) {
-        val left = ArrayDeque(photos)
-        while (left.isNotEmpty() && !stopped) {
-            val batch = ArrayList<Photo>()
-            var bytes = 0L
-            while (left.isNotEmpty() && batch.size < BATCH_FILES && (batch.isEmpty() || bytes + left.first().size <= BATCH_BYTES)) {
-                bytes += left.first().size
-                batch.add(left.removeFirst())
-            }
+    /**
+     * In a background pass: when the phone has less left than the person set, its oldest
+     * photos go, as few as make the room, proved as those they free by hand. How many went.
+     */
+    suspend fun byItself(context: Context, free: Long = Environment.getDataDirectory().usableSpace, late: () -> Boolean): Int {
+        val lacking = lacking(free, room(context))
+        val asked = System.currentTimeMillis() - prefs(context).getLong("asked", 0)
+        if (lacking == 0L || state.value.running || asked in 0 until AGAIN_MS || late()) return 0
+        val here = PhoneFolder.folders(context).filter { inside(it.tree) && PhoneFolder.writable(context, it.tree) }.map { it.name }
+        val old = candidates(SETTLED_MONTHS).photos.filter { it.onPhone?.substringBefore('/') in here }
+        // Those no two machines proved last time wait for their turn behind the others.
+        val photos = turn(old, prefs(context).getString("tried", null))
+        if (photos.isEmpty() || !begin(photos.size)) return 0
+        prefs(context).edit().putLong("asked", System.currentTimeMillis()).apply()
+        run(context, photos, lacking, late)
+        val ended = state.value
+        prefs(context).edit().putString("tried", tried.takeIf { ended.bytes < lacking }).apply()
+        if (ended.freed > 0) Notices.freed(context, ended.freed, ended.bytes)
+        return ended.freed
+    }
+
+    /** What is to go for [gigabytes] to be left, and a tenth more, or the next photo taken would ask again. */
+    internal fun lacking(free: Long, gigabytes: Int): Long =
+        if (free >= gigabytes * GB) 0 else gigabytes * GB * 11 / 10 - free
+
+    /** [photos], the oldest first, from the one after [tried] on, then the others. */
+    internal fun turn(photos: List<Photo>, tried: String?): List<Photo> {
+        val from = photos.indexOfFirst { it.path == tried } + 1
+        return photos.drop(from) + photos.take(from)
+    }
+
+    /** The first of [left] asked about together, no more of them than make [lacking]. */
+    internal fun batch(left: List<Photo>, lacking: Long): List<Photo> {
+        var made = 0L
+        return left.take(BATCH_FILES).takeWhile { photo ->
+            (made == 0L || (made < lacking && made + photo.size <= BATCH_BYTES)).also { made += photo.size }
+        }
+    }
+
+    /** Whether [tree] is on the phone itself: what leaves a card makes no room there. */
+    private fun inside(tree: Uri): Boolean = tree.authority != "com.android.externalstorage.documents" ||
+        DocumentsContract.getTreeDocumentId(tree).startsWith("primary:")
+
+    private suspend fun free(context: Context, photos: List<Photo>, enough: Long, late: () -> Boolean) {
+        var left = photos
+        while (left.isNotEmpty() && state.value.bytes < enough && !stopped && !late()) {
+            val batch = batch(left, enough - state.value.bytes)
+            left = left.drop(batch.size)
+            tried = batch.last().path
             // Not beside a copy of the folders: it would list what goes.
             val machines = PhoneFolder.alone { freeBatch(context, batch) }
-            // Nobody to ask: the next ones would each wait for the same machines.
-            if (machines == 0 && !stopped) {
+            // Too few to prove anything: the next ones would each be read for the same machines.
+            if (machines != null && machines < 2 && !stopped) {
                 state.value = state.value.let { it.copy(kept = it.kept + left.size, done = it.total) }
                 break
             }

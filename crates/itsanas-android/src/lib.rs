@@ -69,8 +69,8 @@ use std::sync::{Arc, Mutex};
 use folder::{folder_import, folder_name, folder_wanted};
 use itsanas_cli::phone::{
     bring_back, get_file, list_at, network_in, one_round, open_into, passphrase_rule, put_file,
-    rename, status_of, sync_node_within, trash_delete_many, trash_keep, trash_list, trash_put,
-    trash_put_many, use_coordinator, versions_of,
+    rename, status_of, sync_node_within, trash_delete_many, trash_keep, trash_list, trash_put_many,
+    use_coordinator, versions_of,
 };
 use itsanas_cli::shell::{Answer, Failure, Network, check_words};
 #[cfg(test)]
@@ -579,25 +579,6 @@ pub extern "system" fn Java_fr_ngas_itsanas_Native_bringBack(
     answer(&mut env, move || {
         let (path, id) = (path?, id?);
         with_node(|node| bring_back(node, &path, &id))
-    })
-}
-
-/// Put a file in this phone's trash for some days.
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_fr_ngas_itsanas_Native_trashPut(
-    mut env: JNIEnv,
-    _class: JClass,
-    path: JString,
-    days: JString,
-) -> jstring {
-    let path = text(&mut env, &path, "the path");
-    let days = text(&mut env, &days, "the days");
-    answer(&mut env, move || {
-        let (path, days) = (path?, days?);
-        let days = days
-            .parse()
-            .map_err(|_| Failure::Usage("the days are a whole number".to_owned()))?;
-        with_node(|node| trash_put(node, &path, days))
     })
 }
 

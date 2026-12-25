@@ -58,6 +58,34 @@ fn context() -> SealContext<'static> {
 /// The seal's file, in the home.
 const SEALED: &str = "passphrase.sealed";
 
+/// Beside it once signed out: whoever signs in again gets the seal back rather
+/// than a passphrase in clear.
+const WAS_SEALED: &str = "passphrase.was-sealed";
+
+/// Whether the passphrase was sealed when this machine was signed out.
+pub(crate) fn was_on(home: &Path) -> bool {
+    home.join(WAS_SEALED).is_file()
+}
+
+/// Note it, or forget it.
+pub(crate) fn note_was_on(home: &Path, was: bool) -> crate::error::Result<()> {
+    let path = home.join(WAS_SEALED);
+    let done = if was {
+        std::fs::write(&path, b"")
+    } else {
+        std::fs::remove_file(&path)
+    };
+    match done {
+        Err(error) if was || error.kind() != std::io::ErrorKind::NotFound => {
+            Err(crate::error::CliError::Io {
+                path,
+                source: error,
+            })
+        }
+        _ => Ok(()),
+    }
+}
+
 fn sealed_file(home: &Path) -> PathBuf {
     home.join(SEALED)
 }
@@ -114,6 +142,24 @@ pub(crate) fn disable(
     let passphrase = opened(home, gate)?;
     service.store(&passphrase).map_err(|e| e.to_string())?;
     std::fs::remove_file(sealed_file(home)).map_err(|e| e.to_string())
+}
+
+/// Seal `passphrase` in place of what the seal holds, whether or not this
+/// system still opens that.
+pub(crate) fn seal_again(home: &Path, passphrase: &str, gate: Gate) -> Result<(), String> {
+    let key = SymmetricKey::new(gate()?);
+    let sealed = seal_random(&key, &context(), passphrase.as_bytes()).map_err(|e| e.to_string())?;
+    crate::home_files::replace(home, SEALED, sealed).map_err(|e| e.to_string())
+}
+
+/// Delete the seal; false when there was none.
+pub(crate) fn forget(home: &Path) -> crate::error::Result<bool> {
+    let path = sealed_file(home);
+    match std::fs::remove_file(&path) {
+        Ok(()) => Ok(true),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(source) => Err(crate::error::CliError::Io { path, source }),
+    }
 }
 
 /// The passphrase behind the seal: the system asks the person.

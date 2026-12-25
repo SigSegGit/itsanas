@@ -91,9 +91,11 @@ object Account {
 
     /**
      * The plaintext copies made to open a file. They sit in the cache, outside
-     * the vault, so they are not kept: emptied at open when older than a day,
-     * and at Lock and logout altogether.
+     * the vault, so they are not kept: emptied when older than a day at each open,
+     * start and pass, and at Lock and logout altogether.
      */
+    const val OPENED_KEPT_MS = 24 * 60 * 60 * 1000L
+
     fun clearOpened(context: Context, olderThanMillis: Long) {
         val cutoff = System.currentTimeMillis() - olderThanMillis
         File(context.cacheDir, "opened").listFiles()?.forEach {
@@ -130,7 +132,7 @@ object Account {
      * than anything from the account.
      */
     suspend fun openable(context: Context, file: Known): File = withContext(Dispatchers.IO) {
-        clearOpened(context, olderThanMillis = 24 * 60 * 60 * 1000L)
+        clearOpened(context, OPENED_KEPT_MS)
         // A folder for each path: two photos shared together may have one name.
         val apart = MessageDigest.getInstance("SHA-256").digest(file.path.toByteArray()).take(8)
         val out = File(context.cacheDir, "opened/" + apart.joinToString("") { "%02x".format(it) })
@@ -177,6 +179,20 @@ object Account {
                 copy.delete()
             }
         }
+
+    /**
+     * [name], or the first of "name (2)", "name (3)" no file of the top of the account has:
+     * two photos shared together may both be `image.jpg`, and the second took the place of
+     * the first, on every machine.
+     */
+    suspend fun freeName(name: String): String {
+        val taken = level("").files.map { it.name.lowercase() }.toSet()
+        if (name.lowercase() !in taken) return name
+        val dot = name.lastIndexOf('.').takeIf { it > 0 } ?: name.length
+        return generateSequence(2) { it + 1 }
+            .map { "${name.substring(0, dot)} ($it)${name.substring(dot)}" }
+            .first { it.lowercase() !in taken }
+    }
 
     /**
      * The last segment of a name another application gave, never a path: a

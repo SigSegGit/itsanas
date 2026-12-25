@@ -17,6 +17,8 @@
     $('st-keep-save').addEventListener('click', saveKeep);
     $('st-contribute-save').addEventListener('click', saveContribute);
     $('st-contribute').addEventListener('change', function () { $('st-contribute-fields').disabled = !$('st-contribute').checked; });
+    $('st-held-undo').addEventListener('click', function () { answerHeld('undo'); });
+    $('st-held-apply').addEventListener('click', function () { answerHeld('apply'); });
     $('st-alert-fit').addEventListener('click', lowerToFit);
     $('signout').addEventListener('click', signOut);
     $('st-forgot').addEventListener('click', forgot);
@@ -44,6 +46,9 @@
     $('st-traces-save').addEventListener('click', saveTraces);
     $('st-g-copies').addEventListener('toggle', function () { if ($('st-g-copies').open) { loadCopies().then(levelMet); } });
     $('st-copies-hosts').addEventListener('change', showLevelMet);
+    $('st-copies-where').addEventListener('change', showBalance);
+    $('st-copies-offer').addEventListener('click', offerMore);
+    $('st-proof-go').addEventListener('click', function () { proof(true); });
     $('st-copies-save').addEventListener('click', saveCopies);
     $('st-g-places').addEventListener('toggle', function () { if ($('st-g-places').open) { places(null); } });
     $('st-g-holdings').addEventListener('toggle', function () { if ($('st-g-holdings').open) { holdings(); } });
@@ -54,6 +59,9 @@
     $('st-shared-give').addEventListener('click', giveFolder);
     $('st-shared-find').addEventListener('click', findShared);
     $('st-g-duplicates').addEventListener('toggle', function () { if ($('st-g-duplicates').open) { duplicates(); } });
+    $('st-rewind-when').addEventListener('change', rewindDate);
+    $('st-rewind-look').addEventListener('click', function () { rewind(false); });
+    $('st-rewind-go').addEventListener('click', function () { rewind(true); });
     $('st-places-save').addEventListener('click', function () { places({ choice: $('st-places-choice').value }); });
     $('st-places-write').addEventListener('click', function () { places({ lat: $('st-places-lat').value, lon: $('st-places-lon').value }); });
     ['place', 'notify', 'install'].forEach(function (name) {

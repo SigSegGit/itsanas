@@ -1,0 +1,71 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-folder",
+    "-p",
+    "itsanas-cli",
+    "--",
+    "red_team_a_folder_rewritten",
+    "red_team_files_replaced",
+    "red_team_ordinary_work",
+    "red_team_a_scrambled",
+    "red_team_files_added",
+    "red_team_a_deep_pass_holds",
+    "red_team_an_undo_takes",
+    "red_team_files_not_put_back"
+  ],
+  "defences": {
+    "the passes before count": {
+      "file": "crates/itsanas-folder/src/rush.rs",
+      "live": "        lately.recent.extend(again.into_iter().map(dated));",
+      "dead": "        lately.recent.extend(again.into_iter().map(dated).filter(|_| false));"
+    },
+    "too many are held": {
+      "file": "crates/itsanas-folder/src/rush.rs",
+      "live": "        if !too_many_gone && !too_many_rewritten {",
+      "dead": "        if !too_many_gone && !too_many_rewritten || true {"
+    },
+    "a file held is not taken in": {
+      "file": "crates/itsanas-folder/src/lib.rs",
+      "live": "if hold.as_ref().is_some_and(|held| held.holds(&path)) {",
+      "dead": "if hold.as_ref().is_some_and(|held| held.holds(&path) && false) {"
+    },
+    "a longer name is the same file": {
+      "file": "crates/itsanas-folder/src/rush.rs",
+      "live": "        .find(|from| known(from))",
+      "dead": "        .find(|from| known(from) && false)"
+    },
+    "read before anybody is asked": {
+      "file": "crates/itsanas-folder/src/rush.rs",
+      "live": "&& (before.rewritten.contains(path) || !self.holds_still(path, state)?)",
+      "dead": "&& (before.rewritten.contains(path) || !self.holds_still(path, state)? || true)"
+    },
+    "what was sent is put back too": {
+      "file": "crates/itsanas-folder/src/rush.rs",
+      "live": "for path in held.sent.iter().chain(&held.made) {",
+      "dead": "for path in held.made.iter() {"
+    },
+    "held stays held as the folder grows": {
+      "file": "crates/itsanas-folder/src/rush.rs",
+      "live": "                    || !before.rewritten.is_empty())",
+      "dead": "                    || (!before.rewritten.is_empty() && false))"
+    },
+    "a deep pass finds what kept its dates": {
+      "file": "crates/itsanas-folder/src/rush.rs",
+      "live": "            if as_seen && !self.holds_still(path, state)? {",
+      "dead": "            if as_seen && !self.holds_still(path, state)? && false {"
+    },
+    "nothing taken in before it is written down": {
+      "file": "crates/itsanas-folder/src/rush.rs",
+      "live": "        all.all(|path| undoing.paths.contains_key(path))",
+      "dead": "        all.all(|path| undoing.paths.contains_key(path) || true)"
+    },
+    "what is left is written down": {
+      "file": "crates/itsanas-cli/src/rewind.rs",
+      "live": "    undoing.paths = left;",
+      "dead": "    undoing.paths = left.into_iter().filter(|_| false).collect();"
+    }
+  }
+}

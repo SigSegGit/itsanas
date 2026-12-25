@@ -198,6 +198,12 @@ bounded ones; the whole photo is fetched on a tap, and *Put it back on this phon
 it was. The screen says, before she confirms, that opening one then needs a connection and one of
 those machines on.
 
+Built (2026-12-24), the same by itself (`Offload.byItself`), off until the person asks for it on the
+same screen: under 5, 10 or 20 GB left, a background pass frees the oldest photos and films, just
+enough for that room and a tenth more, never one of the last month, never from a memory card. Same
+proof by two other machines, same small picture kept; tried at most every six hours, when the policy
+lets files move, and said in a quiet notification. One touch turns it off.
+
 Built (2026-12-24), looking back: albums and favourites (`itsanas_store::albums`), empty files of the
 account whose paths say them, so that albums filled apart on two devices join; a photo is known in them
 by its content, moved or restored. The photos of these days in other years are above the months

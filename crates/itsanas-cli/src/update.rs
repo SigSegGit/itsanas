@@ -595,10 +595,26 @@ pub(crate) fn aside(exe: &Path) -> PathBuf {
     PathBuf::from(name)
 }
 
-/// Remove the program a previous update set aside. On Windows it could not be
+/// Every name [`replace`] may set a program aside under.
+fn asides(exe: &Path) -> impl Iterator<Item = PathBuf> {
+    let first = aside(exe);
+    let others = (2..=9).map({
+        let first = first.clone();
+        move |n| {
+            let mut name = first.clone().into_os_string();
+            name.push(n.to_string());
+            PathBuf::from(name)
+        }
+    });
+    std::iter::once(first).chain(others)
+}
+
+/// Remove the programs previous updates set aside. On Windows one could not be
 /// deleted while it ran; by the next start it no longer does.
 pub(crate) fn forget_the_old_program(exe: &Path) {
-    let _ = std::fs::remove_file(aside(exe));
+    for old in asides(exe) {
+        let _ = std::fs::remove_file(old);
+    }
 }
 
 /// Put `new` in place of `exe` by two renames, undoing the first if the
@@ -608,8 +624,12 @@ pub(crate) fn replace(
     new: &Path,
     rename: &mut dyn FnMut(&Path, &Path) -> io::Result<()>,
 ) -> Result<()> {
-    let old = aside(exe);
-    let _ = std::fs::remove_file(&old);
+    forget_the_old_program(exe);
+    // One still there still runs, as on a drive whose program updated itself
+    // twice in one sitting: the next name, since nothing can take that one's.
+    let old = asides(exe)
+        .find(|old| !old.exists())
+        .unwrap_or_else(|| aside(exe));
     rename(exe, &old).map_err(|error| {
         CliError::Usage(format!(
             "could not move {} aside ({error}); nothing was changed",

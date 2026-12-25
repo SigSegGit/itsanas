@@ -20,6 +20,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -108,54 +109,58 @@ internal fun OffloadScreen(onClose: () -> Unit, complain: (String) -> Unit) {
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text(stringResource(R.string.offload_about), style = MaterialTheme.typography.bodyMedium)
-            if (freeing.running) {
-                Working(freeing)
-                return@Column
-            }
-            if (freeing.total > 0) Ended(freeing)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Offload.AGES.forEach { age ->
-                    FilterChip(
-                        selected = months == age,
-                        onClick = { months = age },
-                        label = { Text(ageName(age)) },
-                        modifier = Modifier.testTag("offload-age-$age"),
+            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                if (freeing.running) {
+                    Working(freeing)
+                    return@Column
+                }
+                if (freeing.total > 0) Ended(freeing)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Offload.AGES.forEach { age ->
+                        FilterChip(
+                            selected = months == age,
+                            onClick = { months = age },
+                            label = { Text(ageName(age)) },
+                            modifier = Modifier.testTag("offload-age-$age"),
+                        )
+                    }
+                }
+                val candidates = found
+                if (candidates == null) {
+                    CircularProgressIndicator()
+                    return@Column
+                }
+                val size = Formatter.formatShortFileSize(context, candidates.bytes)
+                if (candidates.photos.isEmpty()) {
+                    Text(stringResource(R.string.offload_none), Modifier.testTag("offload-none"))
+                } else {
+                    Text(
+                        pluralStringResource(R.plurals.offload_found, candidates.photos.size, candidates.photos.size, size),
+                        Modifier.testTag("offload-found"),
+                        style = MaterialTheme.typography.titleMedium,
                     )
                 }
-            }
-            val candidates = found
-            if (candidates == null) {
-                CircularProgressIndicator()
-                return@Column
-            }
-            val size = Formatter.formatShortFileSize(context, candidates.bytes)
-            if (candidates.photos.isEmpty()) {
-                Text(stringResource(R.string.offload_none), Modifier.testTag("offload-none"))
-            } else {
-                Text(
-                    pluralStringResource(R.plurals.offload_found, candidates.photos.size, candidates.photos.size, size),
-                    Modifier.testTag("offload-found"),
-                    style = MaterialTheme.typography.titleMedium,
-                )
-            }
-            if (candidates.waiting > 0) {
-                Text(
-                    stringResource(R.string.offload_waiting, candidates.waiting),
-                    Modifier.testTag("offload-waiting"),
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-            if (candidates.photos.isEmpty()) return@Column
-            if (locked.isNotEmpty()) {
-                Text(stringResource(R.string.offload_locked, locked.joinToString()), style = MaterialTheme.typography.bodyMedium)
-                OutlinedButton({ picker.launch(null) }, Modifier.testTag("offload-folder")) {
-                    Text(stringResource(R.string.offload_choose))
+                if (candidates.waiting > 0) {
+                    Text(
+                        stringResource(R.string.offload_waiting, candidates.waiting),
+                        Modifier.testTag("offload-waiting"),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                 }
-            } else {
-                Button({ asks = true }, Modifier.testTag("offload-start")) {
-                    Text(stringResource(R.string.offload_start, size))
+                if (candidates.photos.isEmpty()) return@Column
+                if (locked.isNotEmpty()) {
+                    Text(stringResource(R.string.offload_locked, locked.joinToString()), style = MaterialTheme.typography.bodyMedium)
+                    OutlinedButton({ picker.launch(null) }, Modifier.testTag("offload-folder")) {
+                        Text(stringResource(R.string.offload_choose))
+                    }
+                } else {
+                    Button({ asks = true }, Modifier.testTag("offload-start")) {
+                        Text(stringResource(R.string.offload_start, size))
+                    }
                 }
             }
+            HorizontalDivider()
+            ByItself { picker.launch(null) }
         }
     }
 
@@ -175,6 +180,56 @@ internal fun OffloadScreen(onClose: () -> Unit, complain: (String) -> Unit) {
                 ) { Text(stringResource(R.string.offload_confirm)) }
             },
             dismissButton = { TextButton({ asks = false }) { Text(stringResource(R.string.delete_keep)) } },
+        )
+    }
+}
+
+/** The room this phone keeps by itself ([Offload.byItself]): off until asked for, and off at one touch. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ByItself(chooseFolder: () -> Unit) {
+    val context = LocalContext.current
+    var room by remember { mutableIntStateOf(Offload.room(context)) }
+    var asked by rememberSaveable { mutableIntStateOf(0) }
+    fun name(gigabytes: Int) = Formatter.formatShortFileSize(context, gigabytes * 1_000_000_000L)
+    fun set(gigabytes: Int) {
+        Offload.keepRoom(context, gigabytes)
+        room = gigabytes
+    }
+
+    Text(stringResource(R.string.offload_auto), style = MaterialTheme.typography.titleMedium)
+    Text(stringResource(R.string.offload_auto_about), style = MaterialTheme.typography.bodyMedium)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Offload.ROOMS.forEach { gigabytes ->
+            FilterChip(
+                selected = room == gigabytes,
+                // Said once, when it is turned on.
+                onClick = { if (gigabytes == 0 || room > 0) set(gigabytes) else asked = gigabytes },
+                label = { Text(if (gigabytes == 0) stringResource(R.string.offload_auto_off) else stringResource(R.string.offload_auto_under, name(gigabytes))) },
+                modifier = Modifier.testTag("offload-room-$gigabytes"),
+            )
+        }
+    }
+    val locked = if (room == 0) emptyList() else PhoneFolder.folders(context).filter { !PhoneFolder.writable(context, it.tree) }
+    if (locked.isNotEmpty()) {
+        Text(stringResource(R.string.offload_locked, locked.joinToString { it.name }), Modifier.testTag("offload-auto-locked"))
+        OutlinedButton(chooseFolder) { Text(stringResource(R.string.offload_choose)) }
+    }
+    if (asked > 0) {
+        AlertDialog(
+            onDismissRequest = { asked = 0 },
+            title = { Text(stringResource(R.string.offload_auto_ask, name(asked))) },
+            text = { Text(stringResource(R.string.offload_ask_body)) },
+            confirmButton = {
+                TextButton(
+                    {
+                        set(asked)
+                        asked = 0
+                    },
+                    Modifier.testTag("offload-auto-confirm"),
+                ) { Text(stringResource(R.string.offload_confirm)) }
+            },
+            dismissButton = { TextButton({ asked = 0 }) { Text(stringResource(R.string.delete_keep)) } },
         )
     }
 }

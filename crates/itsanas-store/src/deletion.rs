@@ -807,7 +807,7 @@ pub fn protect(
     operation: &Operation,
     now: u64,
 ) -> crate::Result<()> {
-    let Operation::Remove { path, .. } = operation else {
+    let Operation::Remove { path, version } = operation else {
         return Ok(());
     };
     // A marker going while its file stays is a restore (a purge takes the
@@ -836,7 +836,12 @@ pub fn protect(
     if !protects || trashed {
         return Ok(());
     }
-    let Some(entry) = store.stat(path)? else {
+    // A delete read again after the file was written anew deletes nothing: kept,
+    // it took the place of the copy that was, and listed a live file as deleted.
+    let Some(entry) = store
+        .stat(path)?
+        .filter(|it| version.dominates(&it.version))
+    else {
         return Ok(());
     };
     let _turn = trash::edit();

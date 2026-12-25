@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.text.format.Formatter
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import kotlinx.coroutines.CancellationException
@@ -24,6 +25,9 @@ object Notices {
     /** A version is ready: quiet too. */
     private const val UPDATES = "updates"
 
+    /** Photos left this phone by themselves, as the person set: quiet. */
+    private const val FREED = "freed"
+
     /** Up to 0.1.28: the notification shown while syncing, and its channel. */
     private const val SYNC = "sync"
     private const val SYNCING = 1
@@ -32,6 +36,7 @@ object Notices {
     private const val GAP = 4
     const val TRANSFER_ID = 5
     internal const val UPDATE = 6
+    private const val ROOM = 7
 
     fun prepare(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
@@ -45,6 +50,9 @@ object Notices {
         )
         manager.createNotificationChannel(
             NotificationChannel(UPDATES, context.getString(R.string.update_channel), NotificationManager.IMPORTANCE_LOW),
+        )
+        manager.createNotificationChannel(
+            NotificationChannel(FREED, context.getString(R.string.freed_channel), NotificationManager.IMPORTANCE_LOW),
         )
     }
 
@@ -120,6 +128,12 @@ object Notices {
     /** [version] is ready; opening the application offers it. */
     fun update(context: Context, version: String): Boolean =
         say(context, UPDATE, context.getString(R.string.update_title, version), context.getString(R.string.update_notice), UPDATES)
+
+    /** [photos] left this phone by themselves ([Offload.byItself]), which made [bytes] of room. */
+    fun freed(context: Context, photos: Int, bytes: Long): Boolean {
+        val size = Formatter.formatShortFileSize(context, bytes)
+        return say(context, ROOM, context.getString(R.string.offload_ended, photos, size), context.getString(R.string.freed_text), FREED)
+    }
 
     /** The phone let nothing run for [hours]. */
     fun gap(context: Context, hours: Long): Boolean =

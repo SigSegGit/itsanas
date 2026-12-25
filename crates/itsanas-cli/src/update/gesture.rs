@@ -300,6 +300,22 @@ pub(crate) fn state(home: &Path, now: u64) -> Option<State> {
     State::of_json(&serde_json::from_str(&text).ok()?)?.settled(now, Version::running())
 }
 
+/// The daemon of `home` starts: a note saying it did not start again on this
+/// version is over. It told a person to restart a computer that was fine, for a
+/// day after a start that only took long.
+pub(crate) fn awake(home: &Path) {
+    let asleep = std::fs::read_to_string(home.join(STATE_FILE))
+        .ok()
+        .and_then(|text| State::of_json(&serde_json::from_str(&text).ok()?))
+        .is_some_and(|state| {
+            state.step == Step::Failed(Trouble::Asleep)
+                && state.version.is_some_and(|to| to <= Version::running())
+        });
+    if asleep {
+        let _ = std::fs::remove_file(home.join(STATE_FILE));
+    }
+}
+
 fn write(homes: &[PathBuf], state: State) {
     for home in homes {
         // What is only shown: a note not kept shows the step before.

@@ -1,0 +1,180 @@
+//! What the folder on the disk was given, file by file: the content the account
+//! had when Windows was handed it, or when it was last saved here.
+//!
+//! Windows keeps a file it was given once, and asks no more. Without this, a
+//! file changed on another machine stayed as it was here, and saving it put the
+//! old one, edited, over the other machine's work with no word said.
+
+use std::collections::BTreeMap;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+
+/// A content by its hash.
+pub type Content = [u8; 32];
+
+/// Deleted or renamed away here: Windows remembers that too, and would hide a
+/// file that comes back under the name.
+const GONE: Content = [0; 32];
+
+/// The base of each file, kept in a file of the node's home: what is on the disk
+/// outlives this program. A line lost with a crash makes a copy too many, never
+/// one too few ([`sets_aside`]).
+#[derive(Debug, Default)]
+pub struct Served {
+    given: BTreeMap<String, Content>,
+    log: Option<std::fs::File>,
+}
+
+impl Served {
+    /// What was given to the folder at `root`, as `file` says. One that speaks
+    /// of another folder says nothing of this one.
+    #[must_use]
+    pub fn open(file: &Path, root: &Path) -> Self {
+        let head = format!("folder {}", root.display());
+        let mut given = BTreeMap::new();
+        if let Ok(text) = std::fs::read_to_string(file)
+            && let Some(lines) = text.strip_prefix(&format!("{head}\n"))
+        {
+            for (hash, path) in lines.lines().filter_map(|line| line.split_once(' ')) {
+                match blake3::Hash::from_hex(hash) {
+                    Ok(hash) => given.insert(path.to_owned(), *hash.as_bytes()),
+                    Err(_) => given.remove(path),
+                };
+            }
+        }
+        let mut served = Self { given, log: None };
+        served.log = served.rewrite(file, &head).ok();
+        served
+    }
+
+    fn rewrite(&self, file: &Path, head: &str) -> std::io::Result<std::fs::File> {
+        let mut text = format!("{head}\n");
+        for (path, content) in &self.given {
+            text.push_str(&line(path, content));
+        }
+        let (Some(dir), Some(name)) = (file.parent(), file.file_name()) else {
+            return Err(std::io::ErrorKind::InvalidInput.into());
+        };
+        itsanas_store::whole::replace(dir, &name.to_string_lossy(), text)
+            .map_err(std::io::Error::other)?;
+        std::fs::File::options().append(true).open(file)
+    }
+
+    fn write(&mut self, line: &str) {
+        if let Some(log) = &mut self.log {
+            let _ = log.write_all(line.as_bytes());
+        }
+    }
+
+    /// The file at `path` in the folder is `content`.
+    pub fn is(&mut self, path: &str, content: Content) {
+        if self.given.get(path) != Some(&content) {
+            self.given.insert(path.to_owned(), content);
+            self.write(&line(path, &content));
+        }
+    }
+
+    /// The file at `path` was deleted here.
+    pub fn deleted(&mut self, path: &str) {
+        self.is(path, GONE);
+    }
+
+    /// The file at `from` is at `to` now.
+    pub fn moved(&mut self, from: &str, to: &str) {
+        if let Some(content) = self.given.get(from).copied() {
+            self.is(to, content);
+        }
+        self.deleted(from);
+    }
+
+    /// Windows has nothing at `path` any more, and will ask.
+    pub fn forget(&mut self, path: &str) {
+        if self.given.remove(path).is_some() {
+            self.write(&format!("- {path}\n"));
+        }
+    }
+
+    /// What the file at `path` was before whoever edits it here touched it.
+    #[must_use]
+    pub fn base(&self, path: &str) -> Option<Content> {
+        self.given.get(path).copied()
+    }
+
+    /// The paths Windows holds otherwise than the account has them `now`.
+    #[must_use]
+    pub fn stale(&self, now: &BTreeMap<String, Content>) -> Vec<(String, Content)> {
+        self.given
+            .iter()
+            .filter(|(path, given)| now.get(*path) != Some(given))
+            .map(|(path, given)| (path.clone(), *given))
+            .collect()
+    }
+}
+
+fn line(path: &str, content: &Content) -> String {
+    if path.contains(['\n', '\r']) {
+        return String::new();
+    }
+    format!("{} {path}\n", blake3::Hash::from_bytes(*content).to_hex())
+}
+
+/// Whether what the account has `now` is kept beside what was `saved` here: it
+/// is not what the edit began from (`base`), so nobody here has seen it.
+#[must_use]
+pub fn sets_aside(base: Option<Content>, now: Option<Content>, saved: Content) -> bool {
+    now.is_some_and(|now| Some(now) != base && now != saved)
+}
+
+/// Where the list is kept in the home of a node.
+#[must_use]
+pub fn file_in(home: &Path) -> PathBuf {
+    home.join("drive.served")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const OLD: Content = [1; 32];
+    const NEW: Content = [2; 32];
+
+    #[test]
+    fn red_team_a_save_over_what_nobody_here_saw_sets_it_aside() {
+        let saved = [3; 32];
+        assert!(!sets_aside(Some(OLD), Some(OLD), saved), "a plain edit");
+        assert!(sets_aside(Some(OLD), Some(NEW), saved), "changed elsewhere");
+        assert!(sets_aside(None, Some(NEW), saved), "base not known");
+        assert!(!sets_aside(None, None, saved), "a new file");
+        assert!(!sets_aside(Some(OLD), Some(saved), saved), "the same edit");
+        assert!(
+            sets_aside(Some(GONE), Some(NEW), saved),
+            "deleted here, back from elsewhere"
+        );
+    }
+
+    #[test]
+    fn red_team_what_windows_was_given_is_known_after_a_restart() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (file, root) = (file_in(dir.path()), dir.path().join("folder"));
+        let mut served = Served::open(&file, &root);
+        served.is("a/é 1.txt", OLD);
+        served.is("a/é 1.txt", NEW);
+        served.is("b.txt", OLD);
+        served.is("c.txt", OLD);
+        served.forget("c.txt");
+        served.moved("b.txt", "d.txt");
+        drop(served);
+
+        for _ in 0..2 {
+            let served = Served::open(&file, &root);
+            assert_eq!(served.base("a/é 1.txt"), Some(NEW));
+            assert_eq!(served.base("c.txt"), None);
+            assert_eq!(served.base("d.txt"), Some(OLD));
+            let now = BTreeMap::from([("a/é 1.txt".to_owned(), NEW), ("d.txt".to_owned(), NEW)]);
+            let stale: Vec<String> = served.stale(&now).into_iter().map(|one| one.0).collect();
+            assert_eq!(stale, ["b.txt", "d.txt"], "moved away, and changed");
+        }
+        let elsewhere = Served::open(&file, &dir.path().join("another"));
+        assert_eq!(elsewhere.base("d.txt"), None, "said of another folder");
+    }
+}

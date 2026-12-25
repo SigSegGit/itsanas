@@ -12,7 +12,7 @@ contract.
 NEXT: 8.32
 TITLE: The gate before opening: aged accounts on the fleet, the ageing test, the second audit (§8 32)
 WRITTEN-AT: 2026-12-24
-BASE: 0c72fae4
+BASE: b2dccf71
 -->
 
 Read this section, then §8. Nothing else is needed to continue. The block
@@ -30,19 +30,16 @@ history, not instructions.
   the one released), a poor network (`daemon/retrying.rs`, `itsanas_testkit::badlink`), whole restore,
   photos and search, a folder shared by two accounts (SHARED-FOLDERS.md, peer protocol 16), and less
   work at rest: index kept between machines met, folder looked at three times cheaper on Windows.
-- **2026-12-24, 0.1.33, what is new:** the phone freed once two machines prove (`phone/offload.rs`),
-  photos alike (`phone/alike.rs`), albums, favourites and these days in other years
-  (`itsanas_store::albums`), the whole account on "My machines" (`places/totals.rs`), a statement month
-  by month for room at a price in test credits (`rooms/meter.rs`). A phone short of copies now meets the hosts the
-  coordinator names, like a computer (`rounds::meet_hosts`); the coordinator names only hosts a stranger can dial
-  (five of seven were parked on a relay). Then what 0.1.32 showed on real devices: a phone's own folders count as here
-  (`phone_folder::Originals`), a calm copies warning, a note when an update is ready, the folder read whole once a day
-  and not every hour (`strain.rs`; small hosts read 4 to 8 GB an hour), a trash marker moved out by hand brings the
-  file back, a Mac started again after an update (`service/launchd.rs`).
+- **2026-12-24, 0.1.33 (#529):** the phone freed (`phone/offload.rs`), photos alike, albums, the whole account in
+  one look, room at a price rehearsed. Its entry is in the archive.
+- **2026-12-24, 0.1.34, what is new:** a folder or the account back to a date (`catalogue/rewind.rs`,
+  `itsanas rewind`), many files changed or gone at once held until a yes (`itsanas-folder/src/rush.rs`, *Put them
+  back* included), a weekly proof that files come back from the other machines (`proof.rs`), the balance of the
+  account (§8 22 (c), (d)), the phone that frees itself, and the 24 defects a third reading of the whole code found:
+  among them the virtual drive on Windows, which had never sent an edit made in it (`itsanas-drive/src/folder.rs`).
 - **Nobody new is looked for yet** (Nicolas, 2026-12-22): "The gate before opening" in §8 32.
-- **Last passes:** two red teams on the 0.1.33 diff, 2026-12-24 (three readings, 19 findings, fixed in it); whole-repository
-  audit and Rodin on the roadmap, 2026-12-22 (#526). Next: the second full audit (§8 32 (a)), Rodin after ten
-  merged pull requests.
+- **Last passes:** the second full audit (three readings of the whole code, 24 defects, 0.1.34) and two red teams on the
+  0.1.34 diff, 2026-12-24; Rodin on the roadmap, 2026-12-22 (#526). Next: Rodin after ten merged pull requests.
 - **Waits for people:** Nicolas's hand test with a partner's Mac (8.0c). `scripts/kit-day.sh`,
   started on every machine of the day at once (`--away` on the one away from home), runs B, O and
   F between all of them through the account itself and ends in `PASS kit-day`; the partner's page
@@ -665,9 +662,11 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
     machine's own word: somebody who travels or uses a VPN is not penalised (Nicolas, 2026-11-28).
     `red_team_one_operators_machines_are_one_place_whatever_bands_they_say`, plan
     `scripts/sabotage/zones.json`.
-    **Left:** (c) the balance: what a stricter choice asks against
-    what this account gives, and offering more space when it is short; (d) saying
-    how much of the account, not only how many of its hosts, meets the level (`st-copies-met`); (e) a long record per host (a year, probed every
+    (c) ✅ The balance (`usage.rs`, `roomGiven`): what the choice takes on other machines against what
+    the account's machines offer and others give it, and how much more to offer when it is less.
+    (d) ✅ How much of the account has a copy at the level chosen (`desk/answers.rs levels_reached`,
+    a sample of 200 files).
+    **Left:** (e) a long record per host (a year, probed every
     quarter-hour by the coordinator and a few machines, not only when the owner dials) for
     "99.99 %: never missed in a year, at least N probes", and a three-month level for a
     newcomer: a change to what is written to disk, so a migration (§8 17); (g) checking a
@@ -821,11 +820,6 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
 
 ## 9. Known gaps, deliberately open
 
-- **One history in some 2,600 drawn still ends in two ways** (`convergence/drawn.rs`, logs heard one
-  at a time, seed 350): two machines wrote the same content apart, a third another one, and the copy
-  was edited. One machine then has the two names the other way round; every content is there. To fix:
-  `Store::place_of` answers `Over` for a version settled by its copy and keeps no note of it, so one
-  alike that comes later is not known to be settled with it, as `walk::stand` has it.
 - **Left open by the ageing work of 2026-12-22:** in a fleet that mixes 0.1.31 and later, a delete of a
   conflict's winner can leave the other version's copy on the 0.1.31 machines alone (nothing lost; it
   goes with the upgrade of the last one), and two edits alike beside a third give other copies there; a
@@ -838,6 +832,8 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
 - **Left open by the work on idle reads of 2026-12-23** (DESIGN "What an idle daemon costs"): a start walks
   the index for each machine that differs; a machine that released chunks reads each peer's records at each
   session; a change to who holds what has all copies counted again (50 MB at 40 000 chunks): a long upload.
+- **Left open by the red teams of 0.1.34:** in a folder shared by two accounts, a delete made by a machine
+  whose clock is late can come back, the file being newer than it: nothing is lost, and it is deleted again.
 - **Left open by the update work of 2026-12-23:** a machine on 0.1.26 or older cannot read a release's
   file names (0.1.27) and reinstalls once by hand; a phone hears of a version only when its app is
   opened; a Windows or Linux icon older than 0.1.32 shows the new menu from the next login.

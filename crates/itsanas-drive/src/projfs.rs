@@ -284,6 +284,58 @@ pub fn mount<S: Source + 'static>(at: &Path, source: S) -> Result<Mount<S>, Erro
     })
 }
 
+/// What [`Mount::forget`] found.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Forgotten {
+    /// Nothing is there any more: Windows asks at the next look.
+    Yes,
+    /// Somebody wrote into it, and `edited` was not said.
+    Edited,
+}
+
+/// `PRJ_UPDATE_TYPES`, and the call `projfs-sys` leaves out.
+const DIRTY_METADATA: u32 = 0x1;
+const DIRTY_DATA: u32 = 0x2;
+const TOMBSTONE: u32 = 0x4;
+const READ_ONLY: u32 = 0x20;
+
+#[link(name = "ProjectedFSLib")]
+unsafe extern "C" {
+    fn PrjDeleteFile(
+        context: sys::PRJ_NAMESPACE_VIRTUALIZATION_CONTEXT,
+        path: sys::PCWSTR,
+        flags: u32,
+        cause: *mut u32,
+    ) -> sys::HRESULT;
+}
+
+impl<S: Source> Mount<S> {
+    /// Have Windows drop what it keeps at `path`, a name of the account, so
+    /// that it asks for it again. Not a file somebody wrote into unless
+    /// `edited`: then what they wrote is dropped with it.
+    ///
+    /// # Errors
+    ///
+    /// If Windows refuses, as while a program has the file open.
+    pub fn forget(&self, path: &str, edited: bool) -> io::Result<Forgotten> {
+        let name = wide(std::ffi::OsStr::new(&path.replace('/', "\\")));
+        let data = if edited { DIRTY_DATA } else { 0 };
+        let flags = DIRTY_METADATA | TOMBSTONE | READ_ONLY | data;
+        let mut cause = 0;
+        // SAFETY: `context` is the running mount's, `name` is NUL-terminated,
+        // and both outlive the call with `cause`.
+        let hr = unsafe { PrjDeleteFile(self.context, name.as_ptr(), flags, &raw mut cause) };
+        let absent = [2, 3].map(from_win32);
+        if hr == 0 || absent.contains(&hr) {
+            Ok(Forgotten::Yes)
+        } else if cause & DIRTY_DATA != 0 {
+            Ok(Forgotten::Edited)
+        } else {
+            Err(io::Error::from_raw_os_error(hr))
+        }
+    }
+}
+
 impl<S: Source> Drop for Mount<S> {
     fn drop(&mut self) {
         // **Stop first, free second.** The crate this replaces did the
@@ -535,9 +587,9 @@ impl<S: Source> Bind<S> {
 ///    earlier through the same allocation.
 ///
 /// It is reachable in the ordinary case this program exists for, not a corner:
-/// the placeholder's size is written once from the catalogue and nothing here
-/// calls `PrjUpdateFileIfNeeded`, while the sync loop in the same process keeps
-/// adopting newer versions from peers. A file that shrinks on another machine
+/// the placeholder's size is written once from the catalogue, while the sync loop
+/// in the same process keeps adopting newer versions from peers, and
+/// [`Mount::forget`] comes only after. A file that shrinks on another machine
 /// leaves Windows asking for the old length. The manual test that "proved" the
 /// binding used a 716,800-byte file -- 700 KiB exactly -- which is precisely the
 /// shape where the tail is fully written and the fault cannot appear.

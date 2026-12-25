@@ -2,7 +2,7 @@
 //! coordinator about the standing of other accounts' devices.
 
 use itsanas_coord::claim::{NodeClaim, SignedClaim};
-use itsanas_coord::protocol::{Request, Response};
+use itsanas_coord::protocol::{EnrolledDevice, Request, Response};
 use itsanas_coord::server::CoordClient;
 use itsanas_crypto::{DeviceId, DeviceKeys};
 
@@ -114,6 +114,41 @@ pub fn withdraw_device(node: &Node, wanted: DeviceId, now: u64) -> Result<()> {
     // others stay.
     node.keep_names_of(&wanted)?;
     forget_device(node, wanted, now)
+}
+
+/// Tell the coordinator what this machine offers now, when `listed`, its own
+/// answer, says something else.
+///
+/// The pledge was claimed at enrolment only: one set afterwards was known to
+/// the machine alone, so the coordinator went on listing it at nothing and
+/// introduced it to nobody, or introduced one that had stopped offering. A
+/// machine that is not listed is not claimed here: enrolling is another step,
+/// and a withdrawal is final.
+///
+/// `client` is the connection the list came on, or `None` to dial one, which
+/// is done only when there is something to say. Best effort: a claim not taken
+/// is sent again at the next reading.
+pub(super) fn restate_pledge(
+    client: Option<&mut CoordClient>,
+    node: &Node,
+    listed: &[EnrolledDevice],
+    now: u64,
+) {
+    let offered = node.config.offered_bytes();
+    let stale = listed
+        .iter()
+        .any(|row| row.device == node.store.device_id() && row.pledged_bytes != offered);
+    if !stale {
+        return;
+    }
+    let Ok(claim) = postcard::from_bytes::<SignedClaim>(&node.claim_bytes(now)) else {
+        return;
+    };
+    let claim = Request::Claim(Box::new(claim));
+    let _ = match client {
+        Some(client) => client.ask(&claim).ok(),
+        None => dial(node).ok().and_then(|mut new| new.ask(&claim).ok()),
+    };
 }
 
 /// The coordinator's answer about `presented`, read; `None` when there was

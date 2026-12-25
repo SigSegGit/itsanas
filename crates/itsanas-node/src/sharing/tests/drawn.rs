@@ -213,7 +213,7 @@ impl World {
         let machine = &self.machines[at];
         let place = self.places[&machine.account].clone();
         let (store, vault) = (&machine.node.store, &machine.node.vault);
-        let folders = sharing::folders(store, vault, std::slice::from_ref(&place)).expect("read");
+        let folders = sharing::folders(store, vault, &[(ANY, place)]).expect("read");
         let told = |hash: &Option<[u8; 32]>| match hash {
             None => "deleted".to_owned(),
             Some(hash) => (1..=self.written)
@@ -221,7 +221,7 @@ impl World {
                 .find(|content| blake3::hash(content.as_bytes()).as_bytes() == hash)
                 .unwrap_or_default(),
         };
-        let rows = &folders.at(&place).expect("asked for").rows;
+        let rows = &folders.of(ANY).expect("asked for").rows;
         rows.iter()
             .map(|(path, row)| {
                 let now = row.word().now;

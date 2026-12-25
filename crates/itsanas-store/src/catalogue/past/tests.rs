@@ -2,6 +2,8 @@ use itsanas_crypto::{DeviceKeys, MasterSecret, SecretBytes, UserKeys};
 
 use super::*;
 
+const ANY: ShareId = ShareId::from_bytes([0; 16]);
+
 struct Machine {
     _dir: tempfile::TempDir,
     store: Store,
@@ -27,8 +29,9 @@ fn machine(seed: u8) -> Machine {
 
 impl Machine {
     fn folder(&self) -> Arc<Folder> {
-        let folders = folders(&self.store, &self.vault, &["photos".to_owned()]).expect("read");
-        Arc::clone(folders.at("photos").expect("asked for"))
+        let folders =
+            folders(&self.store, &self.vault, &[(ANY, "photos".to_owned())]).expect("read");
+        Arc::clone(folders.of(ANY).expect("asked for"))
     }
 
     /// Now, then before, a letter each: the content, or `-` for deleted.
@@ -127,7 +130,7 @@ fn red_team_a_conflict_of_ones_own_is_settled_before_it_is_told() {
     hear();
     assert_eq!(one.folder().rows.len(), 1, "the copy is told as it is");
     for machine in [&one, &two] {
-        let places = ["photos".to_owned()];
+        let places = [(ANY, "photos".to_owned())];
         let read = || folders(&machine.store, &machine.vault, &places).expect("read");
         assert!(
             read()
@@ -188,10 +191,11 @@ fn red_team_a_file_the_account_says_is_over_does_not_stay_where_it_was_written()
     hears(author, &three);
     hears(author, winner);
 
-    let read = || folders(&author.store, &author.vault, &["photos".to_owned()]).expect("read");
+    let read =
+        || folders(&author.store, &author.vault, &[(ANY, "photos".to_owned())]).expect("read");
     let held = || author.store.stat("photos/x").expect("stat");
     let before = read();
-    assert!(before.at("photos").expect("asked").rows["x"].now.is_none());
+    assert!(before.of(ANY).expect("asked").rows["x"].now.is_none());
     assert!(held().is_some(), "the case is gone");
     author.write("photos/y", "c");
     assert!(!before.settle(&author.store, &author.vault).expect("settle"));
@@ -233,7 +237,7 @@ fn red_team_a_file_taken_out_of_the_trash_was_there_whatever_the_clocks_say() {
         content_hash: [7; 32],
         ..Machine::theirs("a", version(&[(fast, 1)]))
     };
-    let past = |events, now| row_of(events, now).past;
+    let past = |events, now| row_of(events, now, None).expect("a row").past;
     let was = Some([7; 32]);
     for back in [6, 10] {
         let mut events = vec![wrote(), trashed(10, "z", 28), restored(back, "z", 28, 5)];
@@ -257,7 +261,12 @@ fn red_team_what_is_kept_beside_is_the_newest_version_not_the_one_here() {
     };
     hears(&two, &one);
     let read = |machine: &Machine| {
-        folders(&machine.store, &machine.vault, &["photos".to_owned()]).expect("read")
+        folders(
+            &machine.store,
+            &machine.vault,
+            &[(ANY, "photos".to_owned())],
+        )
+        .expect("read")
     };
     let version = two.folder().rows["x"].now.clone().expect("x").version;
     let newer = Machine::theirs("b", version.advanced(other(1), 3));
@@ -295,8 +304,12 @@ fn red_team_two_machines_that_take_one_after_the_other_make_no_conflict() {
     let first = VersionVector::new().advanced(other(1), 3);
     let second = first.advanced(other(1), 7);
     for (machine, version, content) in [(&one, &first, "a"), (&two, &second, "b")] {
-        let folders =
-            folders(&machine.store, &machine.vault, &["photos".to_owned()]).expect("read");
+        let folders = folders(
+            &machine.store,
+            &machine.vault,
+            &[(ANY, "photos".to_owned())],
+        )
+        .expect("read");
         let theirs = Machine::theirs(content, version.clone());
         assert!(machine.take(&folders, &theirs, content).expect("take"));
     }
@@ -321,7 +334,7 @@ fn red_team_a_version_that_claims_what_this_account_never_wrote_hides_no_edit() 
     let lie = VersionVector::new()
         .advanced(other(1), 3)
         .advanced(me, 1_000_000);
-    let folders = folders(&here.store, &here.vault, &["photos".to_owned()]).expect("read");
+    let folders = folders(&here.store, &here.vault, &[(ANY, "photos".to_owned())]).expect("read");
     let theirs = Machine::theirs("a", lie);
     assert!(here.take(&folders, &theirs, "a").expect("take"));
     let taken = here.store.stat("photos/x").expect("stat").expect("here");
@@ -340,7 +353,7 @@ fn red_team_a_version_that_claims_what_this_account_never_wrote_hides_no_edit() 
 fn red_team_only_the_content_said_is_written_and_never_over_a_newer_edit() {
     let here = machine(1);
     here.write("photos/x", "a");
-    let folders = folders(&here.store, &here.vault, &["photos".to_owned()]).expect("read");
+    let folders = folders(&here.store, &here.vault, &[(ANY, "photos".to_owned())]).expect("read");
     let theirs = Machine::theirs("b", VersionVector::new().advanced(other(1), 3));
     let blobs = || {
         here.store
@@ -364,7 +377,7 @@ fn red_team_only_the_content_said_is_written_and_never_over_a_newer_edit() {
 fn what_was_here_is_kept_beside_once() {
     let here = machine(1);
     here.write("photos/x", "a");
-    let read = || folders(&here.store, &here.vault, &["photos".to_owned()]).expect("read");
+    let read = || folders(&here.store, &here.vault, &[(ANY, "photos".to_owned())]).expect("read");
     for _ in 0..2 {
         read()
             .keep_beside(&here.store, "photos/x", "photos/x.copy")
@@ -376,7 +389,7 @@ fn what_was_here_is_kept_beside_once() {
     for segment in here.store.segments().expect("segments") {
         lists.vault.put_segment(&segment).expect("put");
     }
-    folders(&lists.store, &lists.vault, &["photos".to_owned()])
+    folders(&lists.store, &lists.vault, &[(ANY, "photos".to_owned())])
         .expect("read")
         .keep_beside(&lists.store, "photos/x", "photos/x.other")
         .expect("copy");

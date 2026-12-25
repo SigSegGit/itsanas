@@ -225,3 +225,24 @@ fn red_team_two_updates_never_write_one_download() {
     drop(first);
     assert!(alone(&homes).is_ok(), "held after its end");
 }
+
+/// Audit, 2026-12-23: a start that took longer than the wait was said not to
+/// have come back, for a day, on a machine that ran the new version. Sabotage:
+/// `awake` does nothing.
+#[test]
+fn red_team_a_daemon_that_starts_ends_the_note_saying_it_did_not() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let home = dir.path();
+    let mut state = noted(Step::Failed(Trouble::Asleep), NOW);
+    state.version = Some(Version::running());
+    write(&[home.to_owned()], state);
+    assert!(super::state(home, NOW + 1).is_some());
+    awake(home);
+    assert_eq!(super::state(home, NOW + 1), None);
+    // One that says something else stays.
+    state.step = Step::Failed(Trouble::Network);
+    state.version = Some(version("9.0.0"));
+    write(&[home.to_owned()], state);
+    awake(home);
+    assert!(super::state(home, NOW + 1).is_some());
+}

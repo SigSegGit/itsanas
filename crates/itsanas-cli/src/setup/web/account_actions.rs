@@ -194,7 +194,7 @@ pub(super) fn another_account(ctx: &Context, request: &Request) -> Response {
 
 /// `itsanas --instance NAME setup`, detached: it opens its own page.
 pub(super) fn start_another(name: &str) -> std::result::Result<(), String> {
-    let exe = std::env::current_exe().map_err(|error| error.to_string())?;
+    let exe = crate::opening::this_program().map_err(|error| error.to_string())?;
     let mut child = std::process::Command::new(exe)
         .args(["--instance", name, "setup"])
         .stdin(Stdio::null())

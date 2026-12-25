@@ -216,6 +216,13 @@
     <string name="offload_ended">已释放 %1$d 张，腾出 %2$s</string>
     <string name="offload_kept">%1$d 张留在此手机上：发送后有改动，或未被两台设备证明完整。</string>
     <string name="offload_unreached">%1$d 张留在此手机上：应答的设备少于两台。请在设备开机时重试。</string>
+    <string name="offload_auto">自动释放</string>
+    <string name="offload_auto_about">当此手机空间不足时，最早的照片和视频会离开手机，只移走足够的数量，最近一个月的不动，且每一张都先由另外两台设备证明。会有通知告知移走了多少。</string>
+    <string name="offload_auto_off">从不</string>
+    <string name="offload_auto_under">剩余低于 %1$s</string>
+    <string name="offload_auto_ask">剩余低于 %1$s 时自动释放此手机？</string>
+    <string name="freed_channel">此手机腾出的空间</string>
+    <string name="freed_text">它们保留在您的账户中，打开时会取回。</string>
     <!-- Photos that look alike (AlikeScreen). -->
     <string name="photos_sort">释放与整理</string>
     <string name="alike_title">相似的照片</string>

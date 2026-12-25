@@ -33,7 +33,7 @@ import java.util.concurrent.TimeUnit
  * `coordinator` argument fails in [begin], saying so, before it can.
  */
 object E2e {
-    private val instrumentation get() = InstrumentationRegistry.getInstrumentation()
+    val instrumentation get() = InstrumentationRegistry.getInstrumentation()
     val context get() = instrumentation.targetContext
 
     var scenario: ActivityScenario<MainActivity>? = null

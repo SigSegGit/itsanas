@@ -86,6 +86,20 @@ object PhoneFolder {
         preferences(context).edit().putBoolean(OWED, owed).apply()
     }
 
+    /** Some of the folders' files went in, [took] of them, and not all: what goes in still leaves now. */
+    class Partly(val took: Int, cause: Exception) : IOException(cause.message, cause)
+
+    /** [sync] for a pass, which goes on whatever happened to one file: how many went in. */
+    suspend fun taken(context: Context, late: () -> Boolean = { false }): Int = try {
+        sync(context, late = late)
+    } catch (left: kotlinx.coroutines.CancellationException) {
+        throw left
+    } catch (partly: Partly) {
+        partly.took
+    } catch (_: Exception) {
+        0
+    }
+
     fun owes(context: Context): Boolean = preferences(context).getBoolean(OWED, false)
 
     /** The folders the last round could not read: what Settings says beside them. */
@@ -475,7 +489,10 @@ object PhoneFolder {
         if (walked.isNotEmpty()) {
             val listing = JSONArray()
             walked.forEach { (_, files) -> files.forEach { (path, file) -> listing.put(file.json(path)) } }
-            val rows = JSONObject(Native.folderWanted(listing.toString())).getJSONArray("wanted")
+            val asked = JSONObject(Native.folderWanted(listing.toString()))
+            val rows = asked.getJSONArray("wanted")
+            // Left out for want of room, and not copied to find it out again.
+            if (!asked.isNull("refused")) failure = IOException(asked.getString("refused"))
             val wanted = (0 until rows.length()).map { rows.getJSONObject(it).getString("path") }
             if (wanted.isNotEmpty()) state.value = Importing(total = wanted.size, running = true)
             walked.forEach { (folder, files) ->
@@ -489,7 +506,7 @@ object PhoneFolder {
         }
         preferences(context).edit().putStringSet(UNREAD, failed.map(Uri::toString).toSet()).apply()
         noteOwed(context, again || failure != null)
-        failure?.let { throw it }
+        failure?.let { throw Partly(count, it) }
         return count
     }
 

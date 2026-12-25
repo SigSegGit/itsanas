@@ -1,21 +1,11 @@
-//! Whether this directory is the folder at all, and whether a pass deletes
-//! too much to do without somebody looking.
+//! Whether this directory is the folder at all.
 
 use std::{collections::BTreeMap, path::Path};
 
 use itsanas_crypto::DeviceId;
-use itsanas_store::{Store, deletion};
+use itsanas_store::Store;
 
 use crate::{Deletions, DiskFile, Folder, FolderError, Result, scan};
-
-/// Fewer deletions than this are never held, whatever the proportion.
-///
-/// Deleting two files out of three is a Tuesday. The guard is for the shape of
-/// an accident -- a folder that emptied itself -- and a threshold without a
-/// floor would hold a perfectly ordinary tidy-up on a small folder and teach
-/// its owner to pass `--confirm` out of habit, which is how a guard becomes a
-/// formality.
-pub const DELETIONS_ALWAYS_ALLOWED: usize = 5;
 
 /// What a folder's marker file says about who owns this directory.
 #[derive(Debug)]
@@ -125,39 +115,5 @@ impl Folder {
                 known.len()
             ),
         })
-    }
-
-    /// The paths this pass would delete from the account, and whether that is
-    /// too many to do without somebody looking.
-    ///
-    /// The marker catches a storage that vanished whole. This catches the other
-    /// shape: the directory is genuinely there, the marker with it, and most of
-    /// what was in it is not -- a sync client that half-ran, a restore that
-    /// wrote into the wrong place, a `rm -rf` in the wrong terminal. Deletions
-    /// replicate, so the cost of guessing wrong is the account's copies as well
-    /// as this machine's.
-    pub(crate) fn deletions_are_too_many(
-        store: &Store,
-        on_disk: &BTreeMap<String, DiskFile>,
-    ) -> Result<Option<usize>> {
-        // The account's own files are written back when they go missing, never
-        // deleted, so they count for neither side. Nor does a name the scan
-        // leaves out: it is not found on disk, and it is there.
-        let ledger: Vec<_> = store
-            .local_states()?
-            .into_iter()
-            .filter(|(path, _)| !deletion::is_reserved(path))
-            .filter(|(path, _)| !scan::is_ignored(path))
-            .collect();
-        let held = ledger.len();
-        let vanished = ledger
-            .iter()
-            .filter(|(path, _)| !on_disk.contains_key(path))
-            .count();
-
-        if vanished > DELETIONS_ALWAYS_ALLOWED && vanished * 2 > held {
-            return Ok(Some(vanished));
-        }
-        Ok(None)
     }
 }

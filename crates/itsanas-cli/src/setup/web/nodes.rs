@@ -270,6 +270,7 @@ mod tests {
             "places",
             "holdings",
             "duplicates",
+            "proof",
             "copies",
             "peers",
             "trash",
@@ -279,7 +280,17 @@ mod tests {
             let answer = page.ask(&Ask::new(look, &[]));
             assert!(matches!(answer, Some(Ok(_))), "{look} waits for the round");
         }
-        for change in ["keep", "withdraw", "places.save", "trash.purge"] {
+        // Refused, this account being younger than that, and at once.
+        let long_ago = page.ask(&Ask::new("rewind", &[("at", "1")]));
+        assert!(matches!(long_ago, Some(Err(Failure::Usage(_)))));
+        for change in [
+            "rewind.go",
+            "proof.go",
+            "keep",
+            "withdraw",
+            "places.save",
+            "trash.purge",
+        ] {
             assert!(
                 page.ask(&Ask::new(change, &[])).is_none(),
                 "{change} was done beside the round"

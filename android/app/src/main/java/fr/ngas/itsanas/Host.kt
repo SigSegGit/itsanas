@@ -140,6 +140,7 @@ object Host {
                     PhoneFolder.forget(c)
                     PhoneMedia.forget(c)
                     Passes.forget(c)
+                    Offload.forget(c)
                 }
             }
         }

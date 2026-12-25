@@ -96,6 +96,10 @@ A side that may only read takes, and is never taken from. A side whose own log i
 (a restored machine), or that is behind on it, takes nothing yet. Several machines of one account may
 do the same at once: they write alike versions, which are one file already.
 
+**Shared again, a folder starts from what both hold.** What each side deleted while it was not shared
+is not replayed on the other: a file only one side still has is given back, never taken away
+(`red_team_a_folder_shared_again_does_not_replay_the_deletes_made_apart`).
+
 ## What must not happen
 
 - A path that leaves the folder (`..`, absolute, `.itsanas`, a name the system cannot hold): looked

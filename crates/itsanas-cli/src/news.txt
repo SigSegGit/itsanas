@@ -6,6 +6,26 @@
 # in everyday words; no command, no version number, no name of a technique.
 # A version without its text is not released.
 
+[0.1.34]
+en Go back to a date: a folder, or everything, as it was before a mistake, and forward again if you change your mind.
+en If many files change or vanish at once, nothing is copied over the good ones: you are asked first.
+en Every week your files are read back from your other machines, to know that they can be recovered.
+en Your phone can stay light by itself: old photos leave it when space runs low, once they are safe elsewhere.
+en See whether you offer enough room for the copies you ask for.
+en Your files keep their own dates, and the virtual folder on Windows follows your other devices.
+fr Revenez à une date : un dossier, ou tout, comme avant une erreur, et retour possible si vous changez d’avis.
+fr Si beaucoup de fichiers changent ou disparaissent d’un coup, les bons sont gardés et on vous demande d’abord.
+fr Chaque semaine, vos fichiers sont relus depuis vos autres machines, pour savoir qu’ils se récupèrent.
+fr Le téléphone peut rester léger tout seul : quand la place manque, les vieilles photos déjà à l’abri le quittent.
+fr Voyez si vous offrez assez de place pour les copies que vous demandez.
+fr Vos fichiers gardent leur propre date, et le dossier virtuel de Windows suit vos autres appareils.
+zh 回到某个日期：让一个文件夹或全部文件恢复到出错之前的样子，改变主意也可以再回来。
+zh 如果许多文件同时被更改或消失，完好的版本会保留下来，并先征求您的意见。
+zh 每周都会从您的其他设备读回一些文件，确认它们可以恢复。
+zh 手机可以自动保持轻便：空间不足时，已在别处安全保存的旧照片会离开手机。
+zh 查看您提供的空间是否足够存放您要求的副本。
+zh 文件会保留自己的日期；Windows 上的虚拟文件夹会跟随您的其他设备更新。
+
 [0.1.33]
 en Free your phone: old photos leave its gallery once two of your other machines prove they hold them.
 en Albums, favourites and photos of the same days last year, on all your devices; photos that look alike are grouped.

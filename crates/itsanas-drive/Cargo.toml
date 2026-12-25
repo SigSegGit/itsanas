@@ -9,6 +9,7 @@ authors.workspace = true
 description = "The account as a folder: everything listed, downloaded when opened"
 
 [dependencies]
+blake3 = "1.8.7"
 itsanas-folder = { version = "0.1.0", path = "../itsanas-folder" }
 itsanas-store = { version = "0.1.0", path = "../itsanas-store" }
 
@@ -25,8 +26,11 @@ itsanas-net = { version = "0.1.0", path = "../itsanas-net" }
 projfs-sys = "0.1.2"
 getrandom = "0.4.3"
 
+[dev-dependencies]
+tempfile = "3.23.0"
 
-# The workspace forbids unsafe. One module in this crate binds five Win32
+
+# The workspace forbids unsafe. One module in this crate binds six Win32
 # functions and cannot, so the lint is relaxed to a warning here and
 # `scripts/check-unsafe.py` polices which crates may do that -- the same
 # arrangement as `itsanas-android`, and for the same reason: FFI is where a

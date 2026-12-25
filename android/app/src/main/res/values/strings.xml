@@ -219,6 +219,13 @@
     <string name="offload_ended">%1$d freed, %2$s of room back</string>
     <string name="offload_kept">%1$d stay on this phone: changed since they were sent, or not proved whole by two machines.</string>
     <string name="offload_unreached">%1$d stay on this phone: fewer than two machines answered. Try again when they are on.</string>
+    <string name="offload_auto">By itself</string>
+    <string name="offload_auto_about">When this phone runs short of room, its oldest photos and videos leave it, just enough of them and none of the last month, each proved by two other machines first. A notification says how many went.</string>
+    <string name="offload_auto_off">Never</string>
+    <string name="offload_auto_under">Under %1$s left</string>
+    <string name="offload_auto_ask">Free this phone by itself under %1$s left?</string>
+    <string name="freed_channel">Room made on this phone</string>
+    <string name="freed_text">They stay in your account and come back when you open them.</string>
     <!-- Photos that look alike (AlikeScreen). -->
     <string name="photos_sort">Free and sort</string>
     <string name="alike_title">Photos that look alike</string>

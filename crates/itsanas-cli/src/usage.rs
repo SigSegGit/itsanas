@@ -84,7 +84,14 @@ pub(crate) fn print_brief(home: &Path) {
 
 /// The `usage` field of the Settings state, already serialized: `null` before
 /// the first round.
-pub(crate) fn json(usage: Option<Usage>) -> String {
+pub(crate) fn json(home: &Path) -> String {
+    // What others give this account is counted once per copy in what it may
+    // keep, and twice in what it takes elsewhere.
+    let given = itsanas_node::rooms::earned(home, itsanas_discover::now_unix()).saturating_mul(2);
+    written(Node::usage(home), given)
+}
+
+fn written(usage: Option<Usage>, given: u64) -> String {
     usage.map_or_else(
         || "null".to_owned(),
         |usage| {
@@ -95,6 +102,7 @@ pub(crate) fn json(usage: Option<Usage>) -> String {
                 "ownUsed": usage.own_used,
                 "ownAllowed": usage.own_allowed,
                 "accountPledged": usage.account_pledged,
+                "roomGiven": given,
             })
             .to_string()
         },
@@ -155,7 +163,7 @@ mod tests {
             "{:?}",
             lines(&held)
         );
-        assert_eq!(json(None), "null");
-        assert!(json(Some(held)).contains("\"accountsHosted\":1"));
+        assert_eq!(written(None, 0), "null");
+        assert!(written(Some(held), 7).contains("\"accountsHosted\":1"));
     }
 }

@@ -1,0 +1,65 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-store",
+    "-p",
+    "itsanas-cli",
+    "--lib",
+    "--",
+    "rewind::"
+  ],
+  "defences": {
+    "only what was written by then": {
+      "file": "crates/itsanas-store/src/catalogue/rewind.rs",
+      "live": "let was = walk_until(store, vault, at)?;",
+      "dead": "let was = walk_until(store, vault, at.max(u64::MAX))?;"
+    },
+    "what was in the trash then is no file": {
+      "file": "crates/itsanas-store/src/catalogue/rewind.rs",
+      "live": "    then.retain(|path, entry| !hidden(trashed_then.get(*path), entry.modified_unix, entry.size));\n",
+      "dead": "    then.retain(|path, entry| !hidden(trashed_then.get(*path), entry.modified_unix, entry.size) || true);\n"
+    },
+    "a file brought back leaves the trash": {
+      "file": "crates/itsanas-store/src/catalogue/rewind.rs",
+      "live": "        out_of_trash.insert(path);\n",
+      "dead": "        let _ = path;\n"
+    },
+    "a file moved since is under one name": {
+      "file": "crates/itsanas-store/src/catalogue/rewind.rs",
+      "live": "Some(left) if *left > 0 => {",
+      "dead": "Some(left) if *left > 9 => {"
+    },
+    "what is on no machine is left as it is": {
+      "file": "crates/itsanas-store/src/catalogue/rewind.rs",
+      "live": "            if one.lacking(store).next().is_some() {",
+      "dead": "            if one.lacking(store).next().is_some() && false {"
+    },
+    "folders shared with another are left apart": {
+      "file": "crates/itsanas-cli/src/rewind.rs",
+      "live": ".filter(|shared| !under(&folder, shared)",
+      "dead": ".filter(|shared| false && !under(&folder, shared)"
+    },
+    "a time before everything is refused": {
+      "file": "crates/itsanas-cli/src/rewind.rs",
+      "live": "if changes.had == 0 {",
+      "dead": "if changes.had == usize::MAX {"
+    },
+    "what is new goes only when asked": {
+      "file": "crates/itsanas-cli/src/rewind.rs",
+      "live": ".filter(|one| added || one.since != Since::Added)",
+      "dead": ".filter(|one| added || one.since != Since::Added || true)"
+    },
+    "a move half undone goes on": {
+      "file": "crates/itsanas-store/src/catalogue/rewind.rs",
+      "live": "            if again.is_some_and(|latest| latest.version != entry.version) {",
+      "dead": "            if again.is_some_and(|latest| latest.version != entry.version) && false {"
+    },
+    "an edit not applied yet is seen": {
+      "file": "crates/itsanas-store/src/catalogue/rewind.rs",
+      "live": "            Some(entry) if behind => {",
+      "dead": "            Some(entry) if behind && false => {"
+    }
+  }
+}

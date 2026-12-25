@@ -377,3 +377,68 @@ fn red_team_a_file_with_no_room_for_it_is_not_fetched() {
     assert_eq!(state(&bob, given.id).no_room, None);
     assert_eq!(bob.shows(&taken.folder).len(), 1);
 }
+
+/// Each keeps what they have at a stop, so what one deleted while apart is no
+/// word to the other when the folder is shared again: every file comes back to
+/// who deleted it, and a delete made from then on is one.
+#[test]
+fn red_team_a_folder_shared_again_does_not_replay_the_deletes_made_apart() {
+    let (alice, bob) = both();
+    for n in 0..10 {
+        alice.write(&format!("photos/{n}"), format!("{n}").as_bytes());
+    }
+    let (given, taken) = shared(&alice, &bob, true);
+    bob.takes_from(&alice);
+    assert_eq!(bob.shows(&taken.folder).len(), 10);
+
+    alice.stop(given.id);
+    bob.takes_from(&alice);
+    let there = |n: u32| format!("{}/{n}", taken.folder);
+    (0..3).for_each(|n| bob.delete(&there(n)));
+    alice.delete("photos/9");
+    shared(&alice, &bob, true);
+    for _ in 0..3 {
+        alice.takes_from(&bob);
+        bob.takes_from(&alice);
+    }
+    assert_eq!(alice.shows(FOLDER).len(), 10, "{:?}", alice.shows(FOLDER));
+    assert_eq!(alice.shows(FOLDER), bob.shows(&taken.folder));
+
+    // Of one that came back, and by each side.
+    alice.delete("photos/0");
+    bob.delete(&there(9));
+    for _ in 0..3 {
+        bob.takes_from(&alice);
+        alice.takes_from(&bob);
+    }
+    assert_eq!(alice.shows(FOLDER).len(), 8, "{:?}", alice.shows(FOLDER));
+    assert_eq!(alice.shows(FOLDER), bob.shows(&taken.folder));
+}
+
+/// Audit, 2026-12-23: a delete of a file whose name leaves no place for the
+/// trash's own ended the session, at every session: the deletes after it were
+/// never made, nor the next folder looked at. Sabotage: `?` on it.
+#[test]
+fn red_team_a_delete_the_trash_cannot_name_stops_no_other() {
+    let (alice, bob) = both();
+    let long = format!("a/{}", vec!["x".repeat(200); 4].join("/"));
+    let deep = format!("{long}/{}", "y".repeat(120));
+    for path in [deep.as_str(), "b"] {
+        alice.write(&format!("photos/{path}"), path.as_bytes());
+    }
+    // Enough beside them that two deletes are not many.
+    (0..10).for_each(|n| alice.write(&format!("photos/c{n}"), b"stays"));
+    let (_, taken) = shared(&alice, &bob, true);
+    bob.takes_from(&alice);
+    assert_eq!(bob.shows(&taken.folder).len(), 12);
+    for path in [deep.as_str(), "b"] {
+        itsanas_store::remove_known_many(
+            &alice.node.store,
+            &alice.node.vault,
+            [format!("photos/{path}").as_str()],
+        )
+        .expect("deleted for good");
+    }
+    let report = bob.takes_from(&alice);
+    assert_eq!(bob.shows(&taken.folder).len(), 11, "{report:?}");
+}

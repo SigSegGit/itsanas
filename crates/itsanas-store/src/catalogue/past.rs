@@ -16,7 +16,10 @@ use crate::{
     deletion::{self, Trashed},
     error::Result,
     oplog::{FileEntry, LogEntry, Operation},
-    sharing::rule::{Content, Word},
+    sharing::{
+        ShareId, id_of,
+        rule::{Content, Word},
+    },
     store::Store,
     vault::Vault,
     version::VersionVector,
@@ -127,7 +130,7 @@ pub fn group_of(path: &str) -> usize {
 pub struct Folders {
     logs: Logs,
     walk: Arc<Walk>,
-    by_place: BTreeMap<String, Arc<Folder>>,
+    by_share: BTreeMap<ShareId, (String, Arc<Folder>)>,
     /// The last entry each device of the account is known to have written.
     known: BTreeMap<DeviceId, u64>,
 }
@@ -136,14 +139,19 @@ pub struct Folders {
 #[derive(Debug, Default)]
 pub(crate) struct Kept(Mutex<Option<Asked>>);
 
-type Asked = (Logs, Vec<String>, Arc<Folders>);
+type Asked = (Logs, Vec<Place>, Arc<Folders>);
 
-/// The folders at `places`, each with its history.
+/// A folder of the account and the share it is read for.
+pub type Place = (ShareId, String);
+
+/// The folders at `places`, each with its history as its share counts it: a
+/// file deleted before this account agreed to the share is one it never had, or
+/// sharing a folder again deletes from the other what each did while apart.
 ///
 /// # Errors
 ///
 /// If the vault or the store cannot be read.
-pub fn folders(store: &Store, vault: &Vault, places: &[String]) -> Result<Arc<Folders>> {
+pub fn folders(store: &Store, vault: &Vault, places: &[Place]) -> Result<Arc<Folders>> {
     let mut kept = store
         .shared()
         .0
@@ -200,20 +208,63 @@ impl Event {
     }
 }
 
+/// When an entry was written: by its place in the log of its machine, by the
+/// clocks between two.
+#[derive(Clone, Copy, Debug)]
+struct Moment {
+    at: u64,
+    device: DeviceId,
+    sequence: u64,
+}
+
+impl Moment {
+    fn is_before(&self, other: &Self) -> bool {
+        if self.device == other.device {
+            self.sequence < other.sequence
+        } else {
+            self.at < other.at
+        }
+    }
+}
+
 #[derive(Default)]
 struct Reading<'a> {
-    places: &'a [String],
+    places: &'a [Place],
     events: BTreeMap<String, Vec<Event>>,
+    /// When this account agreed to each share, the first time it said so.
+    agreed: BTreeMap<ShareId, Moment>,
     known: BTreeMap<DeviceId, u64>,
 }
 
 impl Reading<'_> {
     fn shared(&self, path: &str) -> bool {
-        self.places.iter().any(|place| under(path, place).is_some())
+        self.places
+            .iter()
+            .any(|(_, place)| under(path, place).is_some())
+    }
+
+    fn agreed(&mut self, share: ShareId, moment: Moment) {
+        let first = self.agreed.entry(share).or_insert(moment);
+        if moment.is_before(first) {
+            *first = moment;
+        }
     }
 
     fn take(&mut self, device: DeviceId, entries: Vec<LogEntry>) {
         for entry in entries {
+            if let Operation::Upsert { path, .. } = &entry.operation
+                && let Some(share) = id_of(path)
+            {
+                let (at, sequence) = (entry.recorded_unix, entry.sequence);
+                self.agreed(
+                    share,
+                    Moment {
+                        at,
+                        device,
+                        sequence,
+                    },
+                );
+            }
             let last = self.known.entry(device).or_default();
             *last = entry.sequence.max(*last);
             let trashed = entry
@@ -255,7 +306,7 @@ fn under<'a>(path: &'a str, place: &str) -> Option<&'a str> {
 }
 
 impl Folders {
-    fn read(store: &Store, vault: &Vault, places: &[String], logs: Logs) -> Result<Self> {
+    fn read(store: &Store, vault: &Vault, places: &[Place], logs: Logs) -> Result<Self> {
         let walk = walk_vault(store, vault)?;
         let mut reading = Reading {
             places,
@@ -276,6 +327,9 @@ impl Folders {
                     reading.events.entry(path).or_default().extend(events);
                 }
                 reading.known.append(&mut chain.known);
+                for (share, moment) in chain.agreed {
+                    reading.agreed(share, moment);
+                }
             }
         }
         let me = store.device_id();
@@ -286,23 +340,23 @@ impl Folders {
         reading.take(me, store.unsealed_entries()?);
 
         let trash = deletion::shared(store, vault)?;
-        let mut by_place = BTreeMap::new();
-        for place in places {
-            let folder = folder_at(store, &walk, &reading, &trash, place)?;
-            by_place.insert(place.clone(), Arc::new(folder));
+        let mut by_share = BTreeMap::new();
+        for (share, place) in places {
+            let folder = folder_at(store, &walk, &reading, &trash, (*share, place))?;
+            by_share.insert(*share, (place.clone(), Arc::new(folder)));
         }
         Ok(Self {
             logs,
             walk,
-            by_place,
+            by_share,
             known: reading.known,
         })
     }
 
-    /// The folder at `place`, one of those asked for.
+    /// The folder of `share`, one of those asked for.
     #[must_use]
-    pub fn at(&self, place: &str) -> Option<&Arc<Folder>> {
-        self.by_place.get(place)
+    pub fn of(&self, share: ShareId) -> Option<&Arc<Folder>> {
+        self.by_share.get(&share).map(|(_, folder)| folder)
     }
 
     /// Give each conflict copy of this account in the folders a name that means
@@ -316,9 +370,9 @@ impl Folders {
     pub fn settle(&self, store: &Store, vault: &Vault) -> Result<bool> {
         let trash = deletion::shared(store, vault)?;
         let shared = |path: &str| {
-            self.by_place
-                .keys()
-                .any(|place| under(path, place).is_some())
+            self.by_share
+                .values()
+                .any(|(place, _)| under(path, place).is_some())
         };
         let mut copies: BTreeSet<String> = (self.walk.latest.keys())
             .filter(|path| conflict::is_sibling(path) && shared(path))
@@ -327,7 +381,7 @@ impl Folders {
         // One this machine alone kept, its original deleted since where the
         // account heard of it: no log names it.
         let mut ended = false;
-        for place in self.by_place.keys() {
+        for (place, _) in self.by_share.values() {
             let here = store.paths_under(&format!("{place}/"))?;
             ended |= self.end_what_is_over(store, vault, &here)?;
             copies.extend(here.into_iter().filter(|path| conflict::is_sibling(path)));
@@ -470,14 +524,15 @@ fn original(path: &str) -> Option<String> {
     Some(format!("{folder}/{first}{end}"))
 }
 
-/// The folder at `place` of what `reading` found.
+/// The folder at the place of a share, of what `reading` found.
 fn folder_at(
     store: &Store,
     walk: &Walk,
     reading: &Reading<'_>,
     trash: &BTreeMap<String, Trashed>,
-    place: &str,
+    (share, place): (ShareId, &str),
 ) -> Result<Folder> {
+    let agreed = reading.agreed.get(&share);
     let from = format!("{place}/");
     let mut paths: BTreeSet<&str> = BTreeSet::new();
     let named = reading.events.range(from.clone()..).map(|(path, _)| path);
@@ -498,8 +553,10 @@ fn folder_at(
     for path in paths.into_iter().filter(|path| !conflict::is_sibling(path)) {
         let events = reading.events.get(path).cloned().unwrap_or_default();
         let now = shown(store, walk.latest.get(path), trash.get(path), path)?;
-        let row = row_of(events, now);
-        if row.now.is_some() || row.past.iter().any(Option::is_some) {
+        let row = row_of(events, now, agreed);
+        if let Some(row) =
+            row.filter(|row| row.now.is_some() || row.past.iter().any(Option::is_some))
+        {
             rows.insert(path[from.len()..].to_owned(), row);
         }
     }
@@ -560,8 +617,9 @@ fn trash_in_order(mut events: Vec<Event>) -> Vec<Event> {
 
 /// The history of one path: the versions in the order they were made, each
 /// having seen the ones before, and what the trash did between them by its
-/// date.
-fn row_of(events: Vec<Event>, now: Option<Shown>) -> Row {
+/// date. A delete from before the share was `agreed` to is no word on it: none
+/// when that is the last there was.
+fn row_of(events: Vec<Event>, now: Option<Shown>, agreed: Option<&Moment>) -> Option<Row> {
     let (mut files, trash): (Vec<Event>, Vec<Event>) = events
         .into_iter()
         .partition(|event| matches!(event.did, Did::Wrote(..) | Did::Deleted(_)));
@@ -585,9 +643,15 @@ fn row_of(events: Vec<Event>, now: Option<Shown>) -> Row {
 
     let mut steps: Vec<Content> = Vec::new();
     let mut deleted_at = 0;
+    let mut untold = false;
     let mut file: Content = None;
     let mut markers: BTreeSet<String> = BTreeSet::new();
     for event in files {
+        let moment = Moment {
+            at: event.at,
+            device: event.device,
+            sequence: event.sequence,
+        };
         match event.did {
             Did::Wrote(hash, _) => file = Some(hash),
             Did::Deleted(_) => file = None,
@@ -599,22 +663,29 @@ fn row_of(events: Vec<Event>, now: Option<Shown>) -> Row {
             }
         }
         let holds = file.filter(|_| markers.is_empty());
+        untold = holds.is_none() && (untold || agreed.is_some_and(|from| moment.is_before(from)));
+        if untold {
+            continue;
+        }
         if steps.last().map_or(holds.is_some(), |last| *last != holds) {
             steps.push(holds);
             deleted_at = event.at;
         }
     }
     let holds = now.as_ref().map(|shown| shown.content_hash);
+    if untold && holds.is_none() {
+        return None;
+    }
     if steps.last() == Some(&holds) {
         steps.pop();
     }
     steps.reverse();
     steps.truncate(MAX_PAST);
-    Row {
+    Some(Row {
         at: now.as_ref().map_or(deleted_at, |shown| shown.modified_unix),
         now,
         past: steps,
-    }
+    })
 }
 
 #[cfg(test)]

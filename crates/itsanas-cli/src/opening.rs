@@ -236,6 +236,10 @@ pub(crate) fn resume_paused_daemon(home: &Path) {
     if !PAUSED_DAEMON.swap(false, std::sync::atomic::Ordering::SeqCst) {
         return;
     }
+    if crate::leaving::departure_refusal(home).is_some() {
+        // `leave`: started again, it would refuse and end at once.
+        return;
+    }
     let started = setup::service::Platform::of_home(home)
         .is_some_and(|service| service.installed() && service.start().is_ok());
     if started {
@@ -246,6 +250,17 @@ pub(crate) fn resume_paused_daemon(home: &Path) {
              start it again with `itsanas daemon`"
         );
     }
+}
+
+/// The program installed now. Linux adds words to the name of one replaced
+/// since it started, which is what an update does: the new one is at the same
+/// place, and nothing is at the name it gives.
+pub(crate) fn this_program() -> std::io::Result<std::path::PathBuf> {
+    let exe = std::env::current_exe()?;
+    Ok(match exe.to_string_lossy().strip_suffix(" (deleted)") {
+        Some(named) => named.into(),
+        None => exe,
+    })
 }
 
 /// Whether a passphrase could be obtained without failing.

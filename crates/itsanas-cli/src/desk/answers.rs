@@ -88,6 +88,10 @@ impl Ask {
                 return Ok(crate::duplicates::shown(node)?.to_string());
             }
             "duplicates.remove" => return self.remove_duplicates(node),
+            "proof" | "proof.go" => {
+                return Ok(crate::proof::answer(node, self.what == "proof.go")?.to_string());
+            }
+            "rewind" | "rewind.go" => return self.rewind(node, now),
             "files" => return crate::freeing::files(node, self.field("find").unwrap_or("")),
             "files.change" => return self.change_file(node),
             "copies" => return Ok(copies_json(node, config)),
@@ -152,6 +156,18 @@ impl Ask {
     /// (`burst`), all of both (`everything`), or the copies of every photo,
     /// film and recording into the account's trash, the list being the one shown; then
     /// the list as it now stands.
+    /// What changed since `at` in `folder`, or (`rewind.go`) the next stretch of
+    /// putting it back: the page asks again until nothing is left to do.
+    fn rewind(&self, node: &Node, now: u64) -> Answer {
+        let folder = self.field("folder").unwrap_or("");
+        let at = self.need("at")?.parse().ok().filter(|at| *at < now);
+        let at = at.ok_or_else(|| usage("Choose a moment in the past."))?;
+        if self.what == "rewind" {
+            return Ok(crate::rewind::to_json(node, folder, at)?.to_string());
+        }
+        Ok(crate::rewind::go(node, folder, at, self.is("added"))?.to_string())
+    }
+
     fn remove_duplicates(&self, node: &Node) -> Answer {
         use crate::duplicates::{Which, remove, remove_burst, remove_everything, shown};
         let stamp = self.need("stamp")?;
@@ -513,8 +529,42 @@ fn copies_json(node: &Node, config: &Config) -> String {
         "where": place.name(),
         "declared": declared,
         "choices": choices,
+        "reached": levels_reached(node).unwrap_or_default(),
     })
     .to_string()
+}
+
+/// For each of a few files drawn at random, how much of the time (per mille)
+/// the best machine that keeps it elsewhere answers: the least of its pieces,
+/// `None` where no machine that keeps it was watched long enough. The page
+/// counts those that meet a level from it.
+fn levels_reached(node: &Node) -> Result<Vec<Option<itsanas_placement::PerMille>>, Failure> {
+    const FILES: usize = 200;
+    const PIECES: usize = 8;
+    let now = itsanas_discover::now_unix();
+    let mut seed = [0; 32];
+    let _ = getrandom::fill(&mut seed);
+    let kept_on: std::collections::BTreeMap<_, _> = node
+        .store
+        .uptimes()?
+        .into_iter()
+        .filter_map(|(device, uptime)| Some((device, crate::placing::kept_on(&uptime, now)?.0)))
+        .collect();
+    let mut reached = Vec::new();
+    for (_, entry) in itsanas_store::sample(&node.store, &node.vault, &seed, FILES)? {
+        let mut least = Some(itsanas_placement::PerMille::MAX);
+        for chunk in entry.chunks.iter().take(PIECES) {
+            let holders = node.store.remote_holders(chunk)?;
+            let best = holders
+                .iter()
+                .filter_map(|at| kept_on.get(&at.device))
+                .max();
+            // `None` is less than any figure.
+            least = least.min(best.copied());
+        }
+        reached.push(least);
+    }
+    Ok(reached)
 }
 
 #[cfg(test)]

@@ -234,7 +234,7 @@ impl Node {
             (state.met, state.older) = (now, 0);
             if share.takes() {
                 let folders = sharing::folders(&self.store, &self.vault, &shares.places())?;
-                let Some(mine) = folders.at(&share.folder) else {
+                let Some(mine) = folders.of(share.id) else {
                     continue;
                 };
                 let taking = Taking {
@@ -525,11 +525,9 @@ impl Taking<'_> {
             if Instant::now() >= self.limits.until || self.report.bytes >= self.limits.bytes {
                 return Err(Stop::Later);
             }
-            let trashed = self
-                .mine
-                .rows
-                .get(&take.under)
-                .is_some_and(|row| row.now.is_none());
+            // In the trash, one from before the share included.
+            let shown = self.mine.rows.get(&take.under);
+            let trashed = shown.is_none_or(|row| row.now.is_none());
             if trashed
                 && self
                     .folders
@@ -736,8 +734,12 @@ impl Taking<'_> {
                 content_hash: shown.content_hash,
             };
             // It names the version: an edit made here since shows again.
-            deletion::trash_shared_known(store, &known, now, days)?;
-            self.report.deleted += 1;
+            match deletion::trash_shared_known(store, &known, now, days) {
+                Ok(()) => self.report.deleted += 1,
+                // A name too long for the trash: it stays, and the others go.
+                Err(StoreError::InvalidPath(..)) => {}
+                Err(error) => return Err(error.into()),
+            }
         }
         notes::deletes_done(home, self.share.id, u64::MAX, now);
         Ok(())

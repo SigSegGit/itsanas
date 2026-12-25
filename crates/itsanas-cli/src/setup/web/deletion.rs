@@ -12,13 +12,26 @@ use std::sync::Arc;
 use super::{Context, Request, Response, asked, asked_after_proof, json::field, json::parse_form};
 use crate::{deleting, desk::Ask};
 
+/// The routes of this section.
+pub(super) fn api(ctx: &Arc<Context>, request: &Request) -> Response {
+    match (request.method.as_str(), request.path.as_str()) {
+        ("GET", "/api/trash") => trash_list(ctx),
+        ("POST", "/api/trash") => trash_change(ctx, request),
+        ("GET", "/api/deletion") => rules(ctx),
+        ("POST", "/api/deletion") => rules_change(ctx, request),
+        ("GET", "/api/traces") => traces(ctx),
+        ("POST", "/api/traces") => traces_change(ctx, request),
+        _ => Response::refuse(404, "no such action"),
+    }
+}
+
 /// `GET /api/trash`.
-pub(super) fn trash_list(ctx: &Context) -> Response {
+fn trash_list(ctx: &Context) -> Response {
     asked(ctx, &Ask::new("trash", &[]))
 }
 
 /// `POST /api/trash`: `restore` a path, `delete` paths (one a line) or `empty`.
-pub(super) fn trash_change(ctx: &Arc<Context>, request: &Request) -> Response {
+fn trash_change(ctx: &Arc<Context>, request: &Request) -> Response {
     let form = match parse_form(&request.body) {
         Ok(form) => form,
         Err(why) => return Response::refuse(400, &why),
@@ -47,14 +60,14 @@ pub(super) fn trash_change(ctx: &Arc<Context>, request: &Request) -> Response {
 }
 
 /// `GET /api/traces`: how long the account keeps the traces of deleted files.
-pub(super) fn traces(ctx: &Context) -> Response {
+fn traces(ctx: &Context) -> Response {
     asked(ctx, &Ask::new("traces", &[]))
 }
 
 /// `POST /api/traces`: `keep`, a number of days or `never`, for the whole
 /// account. Keeping less than now asks who is there first, as the trash's own
 /// rules do.
-pub(super) fn traces_change(ctx: &Arc<Context>, request: &Request) -> Response {
+fn traces_change(ctx: &Arc<Context>, request: &Request) -> Response {
     let form = match parse_form(&request.body) {
         Ok(form) => form,
         Err(why) => return Response::refuse(400, &why),
@@ -78,12 +91,12 @@ pub(super) fn traces_change(ctx: &Arc<Context>, request: &Request) -> Response {
 
 /// `GET /api/deletion`: the rules of this machine, of the account and of every
 /// machine.
-pub(super) fn rules(ctx: &Context) -> Response {
+fn rules(ctx: &Context) -> Response {
     asked(ctx, &Ask::new("rules", &[]))
 }
 
 /// `POST /api/deletion`: `scope` here, all or follow, and every rule.
-pub(super) fn rules_change(ctx: &Arc<Context>, request: &Request) -> Response {
+fn rules_change(ctx: &Arc<Context>, request: &Request) -> Response {
     let form = match parse_form(&request.body) {
         Ok(form) => form,
         Err(why) => return Response::refuse(400, &why),
