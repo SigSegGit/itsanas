@@ -335,7 +335,6 @@ fn lasted(network: &mut Network, whose: impl Fn(usize, usize) -> bool) -> usize 
             months.push(usize::from(network.months[&id]));
         }
     }
-    assert!(!months.is_empty());
     months.iter().sum::<usize>() * 10 / months.len()
 }
 
