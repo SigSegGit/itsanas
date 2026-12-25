@@ -639,6 +639,7 @@ fn leases(view: &LedgerView, me: itsanas_crypto::UserId, now: u64) -> Vec<Value>
                 "until": lease.until_unix,
                 "runs": now < lease.until_unix,
                 "renews": lease.renews && !lease.declined,
+                "disagree": lease.disagrees(),
                 "wished": if hosting { !lease.declined } else { lease.renews },
                 "held": tokens(lease.held),
                 "waiting": tokens(lease.caution),

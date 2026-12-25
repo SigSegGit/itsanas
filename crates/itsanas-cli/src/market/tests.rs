@@ -237,6 +237,37 @@ fn red_team_reading_files_back_sends_nothing_outside_the_countries() {
     });
 }
 
+/// A lease the ledger will not extend is said to stop while there is time to
+/// look for other room. Sabotage: say that it goes on.
+#[test]
+fn a_lease_whose_two_sides_do_not_count_the_same_is_said_to_stop() {
+    renting(|bob, _, _, _| {
+        let now = now_unix();
+        let mut client = dial(bob).expect("dial");
+        let view = market::ledger(bob, &mut client).expect("read");
+        let mut view = view.expect("a ledger");
+        let said = |view: &LedgerView| {
+            let shown = leases(view, bob.store.owner(), now);
+            (shown[0]["disagree"] == true, print::lease(&shown[0]))
+        };
+        view.leases[0].1.renews = true;
+        let (disagree, words) = said(&view);
+        assert!(
+            !disagree && words.ends_with("goes on at its end"),
+            "{words}"
+        );
+        let lease = &mut view.leases[0].1;
+        let period = lease.periods().next().expect("a period");
+        lease.said.push(itsanas_ledger::book::Said {
+            period,
+            so_far: (lease.most(period), 0),
+            ..Default::default()
+        });
+        let (disagree, words) = said(&view);
+        assert!(disagree && words.contains("will not go on"), "{words}");
+    });
+}
+
 /// No answer came though it was done, and it is asked again: the same entry,
 /// done once. Once answered, the same is asked for another; and a machine
 /// offers for rent no more than it has. Sabotages: number entries by the

@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-18 — 2558 test functions across 55 binaries, 28 of them
+**Last updated: 2026-12-18 — 2559 test functions across 55 binaries, 28 of them
 `#[ignore]`d, plus 2 doctests. 1238 are red-team tests.**
 
-**2387 of the 2558 tests have an entry of their own on this page** — an *entry*,
+**2387 of the 2559 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -186,7 +186,7 @@ guarantee and is not one.
 | `itsanas-folder` many changes at once (`tests/rush.rs`) | 10 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 8 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 666 (2 `#[ignore]`d) |
+| `itsanas-cli` unit | 667 (2 `#[ignore]`d) |
 | `itsanas-android` unit | 34 |
 | `itsanas-ios` unit | 26 |
 | `itsanas-drive` unit | 27 |
@@ -1731,7 +1731,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 | **`red_team_the_only_copy_in_a_country_is_not_let_go`** | With copies kept in countries apart, a full host releases one only when its country has another. Sabotaged (`scripts/sabotage/countries.json`): red. |
 | **`red_team_a_choice_of_countries_holds_from_the_pull_that_brings_it`** | A choice made on another machine shuts out a host nobody asked about as soon as it is pulled, and "anywhere" lets it in again. Sabotaged (`scripts/sabotage/countries.json`): red. |
 
-# `itsanas-cli` — unit tests (666)
+# `itsanas-cli` — unit tests (667)
 
 ## `email` — the `itsanas email` command (1)
 

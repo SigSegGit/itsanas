@@ -41,6 +41,7 @@
     'A year at {price} a month': 'Un an à {price} par mois',
     'then goes on': 'puis continue',
     'then stops': 'puis s’arrête',
+    'will not go on: the two sides do not count the same': 'ne continuera pas : les deux côtés ne comptent pas pareil',
     'Stop at the end': 'Arrêter à la fin',
     'Let it go on': 'Laisser continuer',
     'End it now': 'Y mettre fin maintenant',

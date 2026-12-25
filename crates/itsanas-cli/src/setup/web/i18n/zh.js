@@ -711,6 +711,7 @@
     'A year at {price} a month': '一年，每月 {price}',
     'then goes on': '到期后继续',
     'then stops': '到期后停止',
+    'will not go on: the two sides do not count the same': '不会续租：双方的计数不一致',
     'Stop at the end': '到期停止',
     'Let it go on': '允许继续',
     'End it now': '立即结束',

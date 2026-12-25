@@ -88,7 +88,7 @@ fn my_offer(row: &Value) -> String {
     )
 }
 
-fn lease(row: &Value) -> String {
+pub(super) fn lease(row: &Value) -> String {
     let who = if row["hosting"] == true {
         "you keep"
     } else {
@@ -99,6 +99,9 @@ fn lease(row: &Value) -> String {
         row["closed"] == true,
         row["renews"] == true,
     ) {
+        (true, _, true) if row["disagree"] == true => {
+            "running, will not go on: the two sides do not count the same"
+        }
         (true, _, true) => "running, goes on at its end",
         (true, _, false) => "running",
         (false, false, _) => "ended, not settled yet",

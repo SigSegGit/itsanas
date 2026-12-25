@@ -130,6 +130,11 @@
       "file": "crates/itsanas-node/src/market.rs",
       "live": "!lease.closed && lease.ended_by.is_none()",
       "dead": "!lease.closed"
+    },
+    "unequal: said to go on": {
+      "file": "crates/itsanas-cli/src/market.rs",
+      "live": "\"disagree\": lease.disagrees(),",
+      "dead": "\"disagree\": false,"
     }
   }
 }

@@ -87,7 +87,10 @@
         t(row.flat ? '{price} a month' : '{price} a month when full').replace('{price}', tokens(row.month)),
         t('{price} paid').replace('{price}', tokens(row.paid)),
         row.runs ? until(row.until) : row.closed ? t('settled') : t('ended, settled within days')];
-      if (row.runs) { words.push(row.renews ? t('then goes on') : t('then stops')); }
+      if (row.runs) {
+        words.push(!row.renews ? t('then stops') : !row.disagree ? t('then goes on')
+          : t('will not go on: the two sides do not count the same'));
+      }
       marketRow(list, words, [
         row.runs && [row.wished ? t('Stop at the end') : t('Let it go on'), { action: 'renew', id: row.id, renews: String(!row.wished) }],
         row.runs && [t('End it now'), { action: 'end', id: row.id }]]);

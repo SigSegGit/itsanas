@@ -239,8 +239,9 @@ impl Lease {
 
     /// Whether the host counted much more than the buyer owns to, over the
     /// time that is paid for: a quarter of the room, when each says it by
-    /// tenths.
-    fn disagrees(&self) -> bool {
+    /// tenths. Such a lease is not extended.
+    #[must_use]
+    pub fn disagrees(&self) -> bool {
         if matches!(self.rent, Rent::Flat { .. }) {
             return false;
         }
