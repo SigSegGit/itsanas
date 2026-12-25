@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-18 — 2543 test functions across 55 binaries, 28 of them
-`#[ignore]`d, plus 2 doctests. 1223 are red-team tests.**
+**Last updated: 2026-12-18 — 2559 test functions across 55 binaries, 28 of them
+`#[ignore]`d, plus 2 doctests. 1238 are red-team tests.**
 
-**2386 of the 2543 tests have an entry of their own on this page** — an *entry*,
+**2387 of the 2559 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -174,9 +174,9 @@ guarantee and is not one.
 | `itsanas-placement` unit | 87 |
 | `itsanas-ledger` unit | 5 |
 | `itsanas-ledger` agreement (`tests/agreement.rs`) | 10 |
-| `itsanas-ledger` book (`tests/book/main.rs`) | 26 |
-| `itsanas-coord` unit | 204 (1 `#[ignore]`d) |
-| `itsanas-coord` integration (`tests/coordinator/main.rs`) | 38 |
+| `itsanas-ledger` book (`tests/book/main.rs`) | 36 |
+| `itsanas-coord` unit | 206 (1 `#[ignore]`d) |
+| `itsanas-coord` integration (`tests/coordinator/main.rs`) | 39 |
 | `itsanas-coordinator` unit | 7 |
 | `itsanas-coordinator` crash (`tests/crash.rs`) | 2 |
 | `itsanas-discover` unit | 52 |
@@ -186,11 +186,11 @@ guarantee and is not one.
 | `itsanas-folder` many changes at once (`tests/rush.rs`) | 10 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 8 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 666 (2 `#[ignore]`d) |
+| `itsanas-cli` unit | 667 (2 `#[ignore]`d) |
 | `itsanas-android` unit | 34 |
 | `itsanas-ios` unit | 26 |
 | `itsanas-drive` unit | 27 |
-| `itsanas-node` unit | 313 |
+| `itsanas-node` unit | 315 |
 | `itsanas-node` away-from-home (`tests/away_from_home.rs`) | 6 |
 | `itsanas-node` says-what-is-wrong (`tests/says_what_is_wrong.rs`) | 4 |
 | `itsanas-node` five devices (`tests/five_devices.rs`) | 4 |
@@ -228,10 +228,10 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `wire` | peer and coordinator framing, versions, verb numbering | 14 |
 | `tls` | handshakes, session limits | 7 |
 | `identity` | keys, accounts, devices, claims, invitations, where the account's machines are | 109 |
-| `coordinator` | directory, presences, accounting, the coordinator as an adversary | 136 |
+| `coordinator` | directory, presences, accounting, the coordinator as an adversary | 139 |
 | `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 110 |
 | `placement-audit` | where copies go, audits, reliability, release | 72 |
-| `ledger` | what several coordinators agree on | 40 |
+| `ledger` | what several coordinators agree on | 52 |
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
 | `peers-sync` | two nodes over sockets, logs and convergence | 161 |
 | `local-store` | the index, packs, folders, the virtual drive, crash | 123 |
@@ -1731,7 +1731,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 | **`red_team_the_only_copy_in_a_country_is_not_let_go`** | With copies kept in countries apart, a full host releases one only when its country has another. Sabotaged (`scripts/sabotage/countries.json`): red. |
 | **`red_team_a_choice_of_countries_holds_from_the_pull_that_brings_it`** | A choice made on another machine shuts out a host nobody asked about as soon as it is pulled, and "anywhere" lets it in again. Sabotaged (`scripts/sabotage/countries.json`): red. |
 
-# `itsanas-cli` — unit tests (666)
+# `itsanas-cli` — unit tests (667)
 
 ## `email` — the `itsanas email` command (1)
 
@@ -3066,7 +3066,7 @@ swapping the same two files back and forth.
 | `smallest_first_keeps_the_most_files_and_oldest_first_keeps_the_archive` | Same account, same budget, three orders, three different answers — which is the point. A device that ignored the setting would give the same answer to all three. |
 | `an_empty_choice_asks_for_nothing` | No work invented from an empty listing. |
 
-# `itsanas-node` — a node on disk (341)
+# `itsanas-node` — a node on disk (343)
 
 `src/`. Keystore, configuration, and the one sync round that honours what a
 device was told to keep. It lived inside the command-line binary until the
@@ -4564,13 +4564,14 @@ the bound, behind `cfg(test)` and the `hostile` feature.
 | `a_full_account_does_not_stop_another_account_enrolling` | The count is per account, read through the owner index range. |
 | **`red_team_a_client_older_than_the_bound_is_refused_in_words_on_the_wire`** | Mixed versions: one claim too many sent as any client sends it gets `Response::Refused` at once, with the device ids and `itsanas device forget` in the text an old client prints, and nothing written. Not a hang-up an old client would retry, not a `Done`. |
 
-# `itsanas-coord` — a host's declared level, and the coordinator's own probes (10)
+# `itsanas-coord` — a host's declared level, and the coordinator's own probes (11)
 
 A host may declare the availability it keeps (`Request::Declare`); the coordinator dials hosts offering space at times drawn from the operating system's random source, more often those that declared more, with the device-proving handshake of `CheckMe`, and counts what answered per day over `PROBE_DAYS`. `Request::Measured` gives the counts and their Wilson lower bound. Five unit tests in `service/tests/measure.rs`, three in `server/rounds/tests.rs`.
 
 | Test | What it proves |
 | --- | --- |
 | **`red_team_a_host_answering_some_probes_is_measured_below_what_it_declared`** | A host declaring 99 % that answers 30 of 40 probes made by `probe_once`, the serving loop's step, is reported as declared 990, 40 probes, 30 seen, a lower bound between 50 % and 75 %. Sabotage (every probe counted as answered): red. |
+| **`red_team_a_coordinator_cut_from_everybody_blames_no_host`** | A probe that finds nobody counts against the host only if somebody reached the coordinator within the last hour; heard by nobody, its own line is what is cut. An answer always counts. Sabotaged (every failure counted): red. |
 | `a_declaration_alone_is_answered_with_no_probe_and_no_bound` | A declaration with no probe comes back with zero probes and a zero bound; taken back (level 0) and never probed, the device is not in the answer. |
 | `a_band_is_answered_as_said_and_taken_back` | A band said with no level is in the answer to `Measured`; said nothing more, the device is no longer in it. |
 | `a_host_no_longer_heard_is_answered_with_no_measure` | 500 probes answered, then silence: past the presence's time to live, from when it is no longer probed, the host is answered with no probes rather than with the figure it left with. Sabotage (the counts answered whatever its silence): red. |
@@ -4792,7 +4793,7 @@ Three messages only: the code that verifies an address, the code a recovery need
 | `a_coordinator_that_sends_no_mail_binds_no_address` | A service with no outbox refuses `BindEmail` with `NO_MAIL`, and the status stays `None`. |
 | **`red_team_a_code_held_back_does_not_replace_the_one_already_mailed`** | A second `BindEmail` within the minute is `Refused` and mails nothing, and the code already in the inbox still verifies the address. |
 
-# `itsanas-ledger` — what several coordinators agree on (41)
+# `itsanas-ledger` — what several coordinators agree on (51)
 
 Blocks, seats, and the rounds by which they are agreed. No network and no disk: the agreement
 test is a simulated one, with messages lost, late and lying.
@@ -4822,13 +4823,13 @@ test is a simulated one, with messages lost, late and lying.
 | **`red_team_a_block_grown_old_while_the_line_was_cut_is_still_agreed_on`** | One seat of three locked on a block, the second down, the third never having seen it: proposed again once it is too old for a clock, it is agreed on all the same. Sabotaged (`scripts/sabotage/ledger.json`: a block grown old judged again): red. |
 | **`red_team_far_from_the_first_round_a_vow_holds_and_stays_small`** | Up to round 100, a seat hears one far ahead of it, says after a restart all it had said, and keeps the last eight rounds alone. Sabotaged (`scripts/sabotage/ledger.json`: a vow read before its round; every round kept; a first word from far ahead not heard): red. |
 
-## `tests/book/` — the book the blocks carry (26)
+## `tests/book/` — the book the blocks carry (36)
 
 Work not released; its tests are listed here when it is.
 
-# `itsanas-coord` — several coordinators, one directory (33)
+# `itsanas-coord` — several coordinators, one directory (35)
 
-## `directory/chain` — the directory as the blocks say it (`directory/chain/tests.rs`) (11)
+## `directory/chain` — the directory as the blocks say it (`directory/chain/tests.rs`) (12)
 
 | Test | What it proves |
 | --- | --- |

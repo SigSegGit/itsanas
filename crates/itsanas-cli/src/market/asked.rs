@@ -15,7 +15,8 @@ type Asked = (Hash, u64, Entry);
 
 fn digest(wish: &Wish<'_>) -> Hash {
     let said = (wish.action, wish.id, wish.amount, wish.currency);
-    let of = (said, wish.bytes, wish.time, wish.hours, wish.renews);
+    let how = (wish.hours, wish.there, wish.renews);
+    let of = (said, wish.bytes, wish.time, how);
     // Words and numbers hold nothing postcard could refuse.
     let bytes = postcard::to_stdvec(&of).unwrap_or_default();
     itsanas_crypto::message_digest("itsanas v1 asked of the ledger", &bytes)

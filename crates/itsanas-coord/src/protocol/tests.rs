@@ -254,6 +254,8 @@ fn a_ledger(
             period: 7,
             host: Some(8),
             buyer: None,
+            there: Some(990),
+            so_far: (1, 2),
             paid: Some(9),
         }],
         ahead: 12,
@@ -270,6 +272,7 @@ fn a_ledger(
         periods: 2,
         ceiling: 3,
         countries: ["PT".parse().unwrap()].into(),
+        least_there: 9,
         renews: true,
         closes_unix: 4,
         latest_unix: 5,
@@ -287,6 +290,7 @@ fn a_ledger(
             cashier: device,
             commission_per_mille: 100,
             caution_per_mille: 100,
+            reserved_per_mille: 500,
             rates,
             least_payout: 1,
             rehearsal: true,
@@ -316,6 +320,7 @@ fn many_numbered() -> Numbered {
     use crate::place::Place;
     use crate::protocol::{OfferRow, PlaceRow};
     use itsanas_crypto::{DeviceKeys, MasterSecret, SecretBytes, UserKeys};
+    use itsanas_ledger::book::Record;
     use itsanas_ledger::{Entry, Seat, SignedEntry};
 
     let keys = DeviceKeys::from_seed(&SecretBytes::new([2; 32]));
@@ -389,8 +394,10 @@ fn many_numbered() -> Numbered {
                         id: [8; 32],
                         offer,
                         place: row,
+                        there: Some(990),
+                        record: Record::default(),
                     }],
-                    wants: view.wants.clone(),
+                    wants: vec![(view.wants[0].0, view.wants[0].1.clone(), Record::default())],
                 },
             ),
             (21, Response::Ledger(Some(Box::new(view)))),
@@ -513,7 +520,7 @@ const WIRE_BY_VERSION: &[(u16, u64)] = &[
     (1, 3_629_543_649_988_875_695),
     (2, 16_060_752_457_061_024_134),
     (3, 14_136_529_597_289_200_563),
-    (4, 10_520_795_945_111_232_187),
+    (4, 10_847_709_572_409_985_929),
 ];
 
 #[test]

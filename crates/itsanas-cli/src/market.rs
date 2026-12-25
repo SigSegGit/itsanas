@@ -13,12 +13,13 @@ use itsanas_coord::server::CoordClient;
 use itsanas_crypto::DeviceId;
 use itsanas_discover::now_unix;
 use itsanas_ledger::book::{
-    Moved, Offered, PERIOD, Price, Rent, TB, TOKEN, Tariff, Wallet, Wanted,
+    Moved, Offered, PERIOD, Price, Record, Rent, TB, TOKEN, Tariff, Wallet, Wanted,
 };
 use itsanas_ledger::{Entry, Hash};
 use itsanas_node::config::{format_size, parse_size};
 use itsanas_node::coordinator::dial;
 use itsanas_node::market::{self, Amount, Currency, hex};
+use itsanas_placement::HostTier;
 use itsanas_store::countries::Fence;
 use serde_json::{Value, json};
 
@@ -31,6 +32,10 @@ const HOUR: u64 = 3_600;
 
 /// The sizes the house's room is shown at, in tenths of a terabyte.
 const PLANS: [u64; 6] = [1, 5, 10, 20, 50, 100];
+
+/// What a machine nobody has probed enough yet is taken to be there, among
+/// others: worse than most, so that they come first, and not last.
+const THERE_UNKNOWN: u16 = 800;
 
 /// How long an offer stands when nothing is said.
 const STANDS: u64 = 365;
@@ -69,6 +74,10 @@ pub(crate) enum MarketAction {
         /// How long others have to bid.
         #[arg(long, default_value_t = 24)]
         hours: u64,
+        /// How much of the time the machine must have been found there, in
+        /// per cent; what `host_availability` asks when not said.
+        #[arg(long, value_name = "PERCENT", value_parser = clap::value_parser!(u16).range(0..=100))]
+        there: Option<u16>,
         /// Go on for as long at the end, until `renew ID off`.
         #[arg(long)]
         renew: bool,
@@ -168,6 +177,8 @@ pub(crate) struct Wish<'a> {
     pub time: Option<u64>,
     /// How long others have to bid.
     pub hours: Option<u64>,
+    /// How much of the time a machine must have been there, per mille.
+    pub there: Option<u16>,
     /// Whether a lease goes on at its end.
     pub renews: bool,
     pub currency: &'a str,
@@ -319,6 +330,10 @@ fn entry(
                 periods: wish.months()?,
                 ceiling: wish.tokens()?,
                 countries: rule.allowed.into_iter().flatten().collect(),
+                least_there: wish.there.unwrap_or(match node.config.host_tier {
+                    HostTier::AtLeast(level) => level,
+                    HostTier::Cheapest | HostTier::Best => 0,
+                }),
                 closes_unix: closes.min(now + 7 * DAY - HOUR),
                 renews: wish.renews,
                 nonce,
@@ -326,9 +341,10 @@ fn entry(
         }
         "bid" => {
             let wants = market::offers(client)?.1;
-            let id = named(wants.iter().map(|(id, _)| *id), wish.id)?;
-            let wanted = wants.iter().find(|(other, _)| *other == id);
-            let offer = wanted.and_then(|wanted| room_for(wanted, view, node.store.device_id()));
+            let id = named(wants.iter().map(|(id, _, _)| *id), wish.id)?;
+            let wanted = wants.iter().find(|(other, _, _)| *other == id);
+            let here = node.store.device_id();
+            let offer = wanted.and_then(|(id, want, _)| room_for((id, want), view, here));
             Entry::Bid {
                 want: id,
                 offer: offer.ok_or_else(|| {
@@ -362,7 +378,7 @@ fn entry(
 
 /// The offer of the machine `here` with the least room that still has enough
 /// for `want`, for as long: its own room counts when it leads already.
-fn room_for((id, want): &(Hash, Wanted), view: &LedgerView, here: DeviceId) -> Option<Hash> {
+fn room_for((id, want): (&Hash, &Wanted), view: &LedgerView, here: DeviceId) -> Option<Hash> {
     let ends = want.latest_unix + u64::from(want.periods) * PERIOD;
     let mine = |offer: &Hash| {
         let leads = view.wallet.bids.contains(id);
@@ -456,20 +472,33 @@ fn shown(node: &Node, client: &mut CoordClient, now: u64) -> Result<Value, Failu
     let me = node.store.owner();
     let (offers, wants) = market::offers(client)?;
     let theirs = || offers.iter().filter(|row| row.offer.host != me);
-    let others: Vec<Value> = theirs()
-        .filter_map(|row| {
-            let Price::ByUse(price) = row.offer.price else {
-                return None;
-            };
+    let mut priced: Vec<_> = theirs()
+        .filter_map(|row| match row.offer.price {
+            Price::ByUse(price) => Some((price, row)),
+            Price::House => None,
+        })
+        .collect();
+    let mut asks: Vec<_> = priced.iter().map(|(price, _)| *price).collect();
+    asks.sort_unstable();
+    // The cheapest for the time it is really there comes first.
+    priced.sort_by_key(|(price, row)| {
+        let there = row.there.unwrap_or(THERE_UNKNOWN).max(1);
+        u128::from(*price) * 1000 / u128::from(there)
+    });
+    let others: Vec<Value> = priced
+        .iter()
+        .map(|(price, row)| {
             let country = country_of(row);
-            Some(json!({
+            json!({
                 "id": hex(&row.id),
                 "left": row.offer.left,
-                "price": tokens(price),
+                "price": tokens(*price),
+                "found": row.there,
+                "record": record(&row.record),
                 "until": row.offer.until_unix,
                 "country": country.map(|country| country.to_string()),
                 "allowed": fence.rule.admits(country, row.place.seen),
-            }))
+            })
         })
         .collect();
     let house = theirs()
@@ -492,6 +521,8 @@ fn shown(node: &Node, client: &mut CoordClient, now: u64) -> Result<Value, Failu
         "rehearsal": view.terms.rehearsal,
         "commission": view.terms.commission_per_mille,
         "caution": view.terms.caution_per_mille,
+        "reserved": view.terms.reserved_per_mille,
+        "usual": asks.get(asks.len() / 2).map(|price| tokens(*price)),
         "least": tokens(view.terms.least_payout),
         "free": tokens(view.wallet.free),
         "worth": money(view.rates.eur.bought(view.wallet.free)),
@@ -505,8 +536,8 @@ fn shown(node: &Node, client: &mut CoordClient, now: u64) -> Result<Value, Failu
         "offers": my_offers(&view, node.store.device_id(), now),
         "leases": leases(&view, me, now),
         "others": others,
-        "wants": wanted(&view.wants, me),
-        "wanted": wanted(wants.iter().filter(|(_, want)| want.buyer != me), me),
+        "wants": wanted(view.wants.iter().map(|(id, want)| (id, want, None)), me),
+        "wanted": wanted(others_want(&wants, me), me),
         "moves": moves(&view),
     }))
 }
@@ -552,13 +583,30 @@ fn my_offers(view: &LedgerView, here: DeviceId, now: u64) -> Vec<Value> {
         .collect()
 }
 
-fn wanted<'a>(
-    wants: impl IntoIterator<Item = &'a (Hash, Wanted)>,
+/// What became of the leases of an account, for who may deal with it.
+fn record(record: &Record) -> Value {
+    json!({
+        "kept": record.kept,
+        "left": record.left,
+        "rented": record.rented,
+        "disputed": record.disputed,
+    })
+}
+
+/// Room wanted, and what is known of who wants it.
+type Asked<'a> = (&'a Hash, &'a Wanted, Option<&'a Record>);
+
+fn others_want(
+    wants: &[(Hash, Wanted, Record)],
     me: itsanas_crypto::UserId,
-) -> Vec<Value> {
-    let wants = wants.into_iter();
+) -> impl Iterator<Item = Asked<'_>> {
+    let theirs = wants.iter().filter(move |(_, want, _)| want.buyer != me);
+    theirs.map(|(id, want, record)| (id, want, Some(record)))
+}
+
+fn wanted<'a>(wants: impl Iterator<Item = Asked<'a>>, me: itsanas_crypto::UserId) -> Vec<Value> {
     wants
-        .map(|(id, want)| {
+        .map(|(id, want, buyer)| {
             json!({
                 "id": hex(id),
                 "mine": want.buyer == me,
@@ -569,6 +617,8 @@ fn wanted<'a>(
                 "leading": want.best.is_some_and(|best| best.host == me),
                 "under": want.under().map(tokens),
                 "countries": want.countries.iter().map(ToString::to_string).collect::<Vec<_>>(),
+                "least": want.least_there,
+                "record": buyer.map(record),
                 "closes": want.closes_unix,
             })
         })
@@ -589,6 +639,7 @@ fn leases(view: &LedgerView, me: itsanas_crypto::UserId, now: u64) -> Vec<Value>
                 "until": lease.until_unix,
                 "runs": now < lease.until_unix,
                 "renews": lease.renews && !lease.declined,
+                "disagree": lease.disagrees(),
                 "wished": if hosting { !lease.declined } else { lease.renews },
                 "held": tokens(lease.held),
                 "waiting": tokens(lease.caution),
@@ -661,6 +712,7 @@ pub(crate) fn command(home: &Path, action: Option<&MarketAction>) -> crate::erro
             price,
             months,
             hours,
+            there,
             renew,
         }) => ask(&[
             ("action", "want"),
@@ -668,6 +720,12 @@ pub(crate) fn command(home: &Path, action: Option<&MarketAction>) -> crate::erro
             ("amount", price),
             ("time", &months.to_string()),
             ("hours", &hours.to_string()),
+            (
+                "there",
+                &there
+                    .map(|there| (there * 10).to_string())
+                    .unwrap_or_default(),
+            ),
             ("renews", &renew.to_string()),
         ]),
         Some(MarketAction::Bid { id, price }) => {

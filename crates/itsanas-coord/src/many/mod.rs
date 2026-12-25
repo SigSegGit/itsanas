@@ -46,6 +46,9 @@ const POOL_FOR: Duration = Duration::from_secs(120);
 /// The longest fact another coordinator may put forward.
 const FACT_BYTES: usize = 64 * 1024;
 
+/// How often the cashier looks for machines of leases to say something of.
+const LOOKS_EVERY: Duration = Duration::from_secs(3_600);
+
 /// Enrolments of one account an hour at one coordinator. Each is a block, and
 /// its mark stays for good at all of them.
 const ENROLLED_AN_HOUR: u32 = 60;
@@ -456,6 +459,8 @@ impl<'a> Many<'a> {
     fn orders(&self, stop: &AtomicBool, say: &(dyn Fn(String) + Sync)) {
         let mut filed = self.directory.filed_orders().unwrap_or_default();
         let mut paid_at = None;
+        // Not before the machines had the time to announce themselves again.
+        let mut looked = Instant::now();
         while !stop.load(Ordering::Relaxed) {
             let next = filed.first().cloned().or_else(|| self.promotion());
             if let Some(what) = next {
@@ -478,6 +483,12 @@ impl<'a> Many<'a> {
                 match self.as_filed(say).and_then(|()| self.pay_out()) {
                     Ok(_) => paid_at = Some(height),
                     Err(error) => say(format!("not paid out: {error}")),
+                }
+            }
+            if looked.elapsed() >= LOOKS_EVERY {
+                looked = Instant::now();
+                if let Err(error) = self.say_who_was_there() {
+                    say(format!("not said who was there: {error}"));
                 }
             }
             let state = self.state();

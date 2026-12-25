@@ -23,8 +23,8 @@
     },
     "count: the other is late and nobody settles": {
       "file": "crates/itsanas-node/src/market.rs",
-      "live": "                if overdue {",
-      "dead": "                if overdue && theirs.is_some() {"
+      "live": "had its time.\n                if overdue {",
+      "dead": "had its time.\n                if overdue && theirs.is_some() {"
     },
     "count: a phone that saw little settles it": {
       "file": "crates/itsanas-node/src/market.rs",
@@ -90,6 +90,51 @@
       "file": "crates/itsanas-cli/src/market.rs",
       "live": "if rule.allowed.as_ref().is_some_and(BTreeSet::is_empty) {",
       "dead": "if rule.allowed.as_ref().is_some_and(BTreeSet::is_empty) && wish.bytes.is_none() {"
+    },
+    "lease: nobody left to end it": {
+      "file": "crates/itsanas-node/src/market.rs",
+      "live": "                if overdue {\n                    out.push(Entry::Settle { lease: *id, period });\n                }\n                continue;\n            };",
+      "dead": "                continue;\n            };"
+    },
+    "on the way: more than the room until now": {
+      "file": "crates/itsanas-node/src/market.rs",
+      "live": "let used = used.min(until_now);",
+      "dead": "let _ = until_now;"
+    },
+    "on the way: said each hour": {
+      "file": "crates/itsanas-node/src/market.rs",
+      "live": "(lease.most(period) / SO_FAR_TIMES).max(1)",
+      "dead": "1"
+    },
+    "on the way: for another machine of the host": {
+      "file": "crates/itsanas-node/src/market.rs",
+      "live": "!by_use || (hosting && lease.device != me.1)",
+      "dead": "!by_use || (hosting && lease.host != me.0)"
+    },
+    "on the way: of room paid by time": {
+      "file": "crates/itsanas-node/src/market.rs",
+      "live": "lease.closed || !by_use ||",
+      "dead": "lease.closed ||"
+    },
+    "lost: it stays and pays": {
+      "file": "crates/itsanas-node/src/market.rs",
+      "live": "lease.buyer == me && lost(&lease.device)",
+      "dead": "lease.buyer == me && lease.closed && lost(&lease.device)"
+    },
+    "lost: it leaves a machine that is fine": {
+      "file": "crates/itsanas-node/src/market.rs",
+      "live": "lease.buyer == me && lost(&lease.device)",
+      "dead": "lease.buyer == me && (lost(&lease.device) || lease.bytes > 0)"
+    },
+    "lost: it says so twice": {
+      "file": "crates/itsanas-node/src/market.rs",
+      "live": "!lease.closed && lease.ended_by.is_none()",
+      "dead": "!lease.closed"
+    },
+    "unequal: said to go on": {
+      "file": "crates/itsanas-cli/src/market.rs",
+      "live": "\"disagree\": lease.disagrees(),",
+      "dead": "\"disagree\": false,"
     }
   }
 }

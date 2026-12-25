@@ -4,9 +4,10 @@
 
 use super::*;
 
-/// Every alphabetic word in `text`, lowercased.
+/// Every word in `text`, lowercased. Letters among digits are none: `dad` is a
+/// recovery word, and three digits of many an identifier too.
 fn words_of(text: &str) -> BTreeSet<String> {
-    text.split(|c: char| !c.is_ascii_alphabetic())
+    text.split(|c: char| !c.is_ascii_alphanumeric())
         .filter(|token| !token.is_empty())
         .map(str::to_lowercase)
         .collect()

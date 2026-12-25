@@ -9,11 +9,14 @@
 //! other it refuses both. What a provider brings goes in the two functions
 //! here, and changes nothing of the ledger, the protocol or the members.
 
+use std::collections::BTreeMap;
+
 use itsanas_crypto::{DeviceId, UserId, message_digest};
-use itsanas_ledger::book::{Amount, BEGUN_A_DAY, CASHES, Currency, TOKEN, named};
-use itsanas_ledger::{BookError, Entry, SignedEntry};
+use itsanas_ledger::book::{Amount, BEGUN_A_DAY, CASHES, Currency, LEASES, TOKEN, named};
+use itsanas_ledger::{BookError, Entry, Hash, SignedEntry};
 
 use super::{Chain, Did, Fact, Many};
+use crate::directory::Directory;
 use crate::error::{CoordError, Result};
 
 /// What one rehearsed payment brings at most, in cents.
@@ -22,8 +25,56 @@ pub const MOST_AT_ONCE: u64 = 100 * 100;
 /// What an account of a rehearsal may have at most, set aside included.
 pub const MOST_IN_ALL: Amount = 1_000_000 * TOKEN;
 
+/// Leases one entry says something of: what fits in a fact.
+const SAID_AT_ONCE: usize = 1_000;
+
+/// How long after a period its last probes may come from other coordinators.
+const LAST_PROBES: u64 = 3_600;
+
 const NO_PROVIDER: CoordError =
     CoordError::Rejected("this ledger is no rehearsal, and nobody takes payments for it yet");
+
+/// What the probes found of the machines of leases, for each of their periods
+/// that is over and of which nothing was said.
+pub(crate) fn who_was_there(directory: &Directory, chain: &Chain, now: u64) -> Result<Vec<Entry>> {
+    if chain.terms.reserved_per_mille == 0 {
+        return Ok(Vec::new());
+    }
+    let looked = directory.days_looked()?;
+    let book = directory.book(chain)?;
+    let mut found: BTreeMap<u32, Vec<(Hash, u16)>> = BTreeMap::new();
+    for (key, _) in directory.book_rows((LEASES, LEASES), usize::MAX)? {
+        let Some(id) = named(&key) else {
+            continue;
+        };
+        let Some(lease) = book.lease(&id)? else {
+            continue;
+        };
+        for period in lease.periods() {
+            let (ends, lasted) = lease.span(period);
+            if now < ends.saturating_add(LAST_PROBES) {
+                break;
+            }
+            let said = lease.said.iter().find(|said| said.period == period);
+            if said.is_some_and(|said| said.there.is_some() || said.paid.is_some()) {
+                continue;
+            }
+            if let Some(there) =
+                directory.there_between(lease.device, (ends - lasted, ends), &looked)?
+            {
+                found.entry(period).or_default().push((id, there));
+            }
+        }
+    }
+    let mut out = Vec::new();
+    for (period, leases) in found {
+        out.extend(leases.chunks(SAID_AT_ONCE).map(|leases| Entry::There {
+            period,
+            leases: leases.to_vec(),
+        }));
+    }
+    Ok(out)
+}
 
 impl Many<'_> {
     fn rehearses(&self, chain: &Chain) -> Result<()> {
@@ -110,6 +161,22 @@ impl Many<'_> {
             *turn = self.directory.book(chain)?.posted()?.turn;
         }
         Ok(entry)
+    }
+
+    /// Say what this coordinator knows of who was there, if it is the cashier.
+    pub(super) fn say_who_was_there(&self) -> Result<()> {
+        let chain = self.chain();
+        if chain.terms.cashier != self.me() {
+            return Ok(());
+        }
+        for entry in who_was_there(self.directory, &chain, super::now_unix())? {
+            match self.book(&chain, entry) {
+                // Settled meanwhile.
+                Ok(_) | Err(CoordError::Ledger(BookError::Refused(_))) => {}
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(())
     }
 
     /// Pay out what members asked for.

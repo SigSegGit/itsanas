@@ -4,14 +4,17 @@ use std::collections::BTreeMap;
 
 use itsanas_crypto::{DeviceKeys, MasterSecret, SecretBytes, UserKeys};
 use itsanas_ledger::book::{
-    Amount, BEGUN_A_DAY, Band, Book, BookError, Currency, EXTENDS_WITHIN, Entry, GRACE,
+    Amount, BEGUN_A_DAY, Band, Book, BookError, Currency, EXTENDS_WITHIN, Entry, GRACE, LEASES,
     LEAST_PRICE, MAX_PERIODS, OFFERS, PERIOD, Price, Rate, Rates, SignedEntry, TB, TOKEN, Tariff,
     Terms, WANTS, cost, named, period_of,
 };
 
 mod bids;
+mod on_the_way;
 mod renewed;
+mod there;
 mod tokens;
+mod years;
 
 const CHAIN: [u8; 32] = [7; 32];
 /// A thousand tokens: a euro, at the rate here.
@@ -24,6 +27,70 @@ const PAR: Rate = Rate {
 const START: u64 = 600 * PERIOD;
 
 type Rows = BTreeMap<Vec<u8>, Vec<u8>>;
+
+/// Rows that can be put back as they were: an entry refused changes nothing.
+#[derive(Debug, Default)]
+struct Undone {
+    rows: Rows,
+    before: Vec<(Vec<u8>, Option<Vec<u8>>)>,
+}
+
+impl Undone {
+    /// Keep what was written since the last time, or put it all back.
+    fn close(&mut self, keep: bool) {
+        for (key, was) in std::mem::take(&mut self.before).into_iter().rev() {
+            match was {
+                _ if keep => {}
+                Some(value) => drop(self.rows.insert(key, value)),
+                None => drop(self.rows.remove(&key)),
+            }
+        }
+    }
+}
+
+impl itsanas_ledger::book::Rows for &mut Undone {
+    fn get(&self, key: &[u8]) -> Result<Option<Vec<u8>>, BookError> {
+        Ok(self.rows.get(key).cloned())
+    }
+
+    fn put(&mut self, key: &[u8], value: &[u8]) -> Result<(), BookError> {
+        let was = self.rows.insert(key.to_vec(), value.to_vec());
+        self.before.push((key.to_vec(), was));
+        Ok(())
+    }
+
+    fn remove(&mut self, key: &[u8]) -> Result<(), BookError> {
+        let was = self.rows.remove(key);
+        self.before.push((key.to_vec(), was));
+        Ok(())
+    }
+
+    fn first(&self, prefix: &[u8]) -> Result<Option<Vec<u8>>, BookError> {
+        itsanas_ledger::book::Rows::first(&self.rows, prefix)
+    }
+}
+
+/// Rows that are only read: a copy of them for each look is most of the time
+/// thousands of entries take.
+struct Look<'a>(&'a Rows);
+
+impl itsanas_ledger::book::Rows for Look<'_> {
+    fn get(&self, key: &[u8]) -> Result<Option<Vec<u8>>, BookError> {
+        Ok(self.0.get(key).cloned())
+    }
+
+    fn put(&mut self, _: &[u8], _: &[u8]) -> Result<(), BookError> {
+        unreachable!("only looked at")
+    }
+
+    fn remove(&mut self, _: &[u8]) -> Result<(), BookError> {
+        unreachable!("only looked at")
+    }
+
+    fn first(&self, prefix: &[u8]) -> Result<Option<Vec<u8>>, BookError> {
+        itsanas_ledger::book::Rows::first(self.0, prefix)
+    }
+}
 
 struct World {
     cashier: DeviceKeys,
@@ -41,6 +108,7 @@ impl World {
                 cashier: cashier.device_id(),
                 commission_per_mille: 100,
                 caution_per_mille: 0,
+                reserved_per_mille: 0,
                 rates: Rates { eur: PAR, usd: PAR },
                 least_payout: 25 * KILO,
                 rehearsal: true,
@@ -54,21 +122,32 @@ impl World {
         }
     }
 
-    fn book(&self) -> Book<'_, Rows> {
+    fn book(&self) -> Book<'_, Look<'_>> {
         Book {
             chain: CHAIN,
             terms: &self.terms,
-            rows: self.rows.clone(),
+            rows: Look(&self.rows),
         }
     }
 
+    /// Say `signed`. What is refused changes nothing, as in a coordinator, so
+    /// only what is accepted is added up again.
     fn put(&mut self, signed: &SignedEntry, now: u64) -> Result<[u8; 32], BookError> {
-        let mut book = self.book();
-        let outcome = book.apply(signed, now);
-        if outcome.is_ok() {
-            self.rows = book.rows;
+        let mut kept = Undone {
+            rows: std::mem::take(&mut self.rows),
+            before: Vec::new(),
+        };
+        let outcome = Book {
+            chain: CHAIN,
+            terms: &self.terms,
+            rows: &mut kept,
         }
-        self.adds_up();
+        .apply(signed, now);
+        kept.close(outcome.is_ok());
+        self.rows = kept.rows;
+        if outcome.is_ok() {
+            self.adds_up();
+        }
         outcome.map(|()| signed.id(&CHAIN))
     }
 
@@ -118,23 +197,23 @@ impl World {
             let wallet = book.wallet(me).unwrap();
             had += wallet.free + wallet.held + wallet.caution;
             leaving += wallet.leaving;
-            let leases = || {
-                let ids = wallet.leases.iter();
-                ids.map(|id| book.lease(id).unwrap().unwrap())
-            };
-            let rented = leases().filter(|lease| lease.buyer == me);
+            let ids = wallet.leases.iter();
+            let leases: Vec<_> = ids.map(|id| book.lease(id).unwrap().unwrap()).collect();
+            let bids = wallet.bids.iter();
+            let bids: Vec<_> = bids.map(|id| book.want(id).unwrap().unwrap()).collect();
+            let rented = leases.iter().filter(|lease| lease.buyer == me);
             let wants = wallet.wants.iter();
             let wanted = wants.map(|id| book.want(id).unwrap().unwrap().held);
             let held: Amount = rented.map(|lease| lease.held).chain(wanted).sum();
             assert_eq!(wallet.held, held, "held for no lease");
-            let hosted = leases().filter(|lease| lease.host == me);
+            let hosted = leases.iter().filter(|lease| lease.host == me);
             let caution: Amount = hosted.map(|lease| lease.caution).sum();
             assert_eq!(wallet.caution, caution, "waited for from no lease");
             for id in &wallet.offers {
                 let offered = book.offer(id).unwrap().unwrap();
-                let rented = leases().filter(|lease| lease.host == me && lease.offer == *id);
-                let bids = wallet.bids.iter();
-                let bids = bids.map(|id| book.want(id).unwrap().unwrap());
+                let rented = leases.iter();
+                let rented = rented.filter(|lease| lease.host == me && lease.offer == *id);
+                let bids = bids.iter();
                 let bids = bids.filter(|want| want.best.unwrap().offer == *id);
                 let bids = bids.map(|want| want.bytes);
                 let gone: u64 = rented.map(|lease| lease.bytes).chain(bids).sum();
@@ -196,7 +275,7 @@ impl World {
         let to = self.members[who].user_id();
         let currency = Currency::ALL[usize::try_from(next(2)).unwrap()];
         let most = u32::try_from(900 + next(200)).unwrap();
-        let entry = match next(3) {
+        let entry = match next(4) {
             0 => Entry::Rate {
                 currency,
                 rate: Rate {
@@ -211,6 +290,7 @@ impl World {
                 cents: 1 + next(9_000),
                 reference: format!("d{step}"),
             },
+            2 => self.random_there(next, now),
             _ => Entry::Grant {
                 to,
                 amount: next(KILO),
@@ -218,6 +298,21 @@ impl World {
             },
         };
         let _ = self.cashier(entry, now);
+    }
+
+    /// How much of a period some leases were there, whatever is true.
+    fn random_there(&self, next: &mut impl FnMut(u64) -> u64, now: u64) -> Entry {
+        let ago = u32::try_from(next(3)).unwrap();
+        let rows = self.rows.range(LEASES.to_vec()..);
+        let running = rows.take_while(|(key, _)| key.starts_with(LEASES));
+        let leases = running.map(|(key, _)| {
+            let there = u16::try_from(next(1001)).unwrap();
+            (named(key).unwrap(), there)
+        });
+        Entry::There {
+            leases: leases.collect(),
+            period: period_of(now).saturating_sub(ago),
+        }
     }
 
     fn take(&mut self, offer: [u8; 32], bytes: u64, periods: u8) -> Entry {
@@ -230,6 +325,19 @@ impl World {
             renews: false,
             nonce: self.nonce,
         }
+    }
+}
+
+fn random_want(next: &mut impl FnMut(u64) -> u64, (now, step): (u64, u64)) -> Entry {
+    Entry::Want {
+        bytes: TB / (1 + next(20)),
+        periods: u8::try_from(next(4)).unwrap(),
+        ceiling: next(9) * KILO + next(1000),
+        countries: Vec::new(),
+        least_there: 0,
+        closes_unix: now + next(2 * 86_400),
+        renews: next(2) == 0,
+        nonce: step,
     }
 }
 
@@ -419,12 +527,21 @@ fn red_team_a_payment_out_is_made_once_or_given_back_once() {
     assert_eq!(world.free(1), 0);
 }
 
+fn random_so_far(next: &mut impl FnMut(u64) -> u64, lease: [u8; 32], now: u64) -> Entry {
+    Entry::SoFar {
+        lease,
+        period: period_of(now),
+        used: whole(TB / (1 + next(20)), next(PERIOD)),
+    }
+}
+
 /// Thousands of entries, sensible or not: after each, every cent is where the
 /// sums say (`World::put`). Sabotage: round a settlement up.
 #[test]
 fn red_team_no_sequence_of_entries_makes_or_loses_money() {
     let mut world = World::new();
     world.terms.caution_per_mille = 200;
+    world.terms.reserved_per_mille = 250;
     let mut random = 0x9E37_79B9_7F4A_7C15_u64;
     let mut next = move |below: u64| {
         random ^= random << 13;
@@ -459,7 +576,8 @@ fn red_team_no_sequence_of_entries_makes_or_loses_money() {
                 period,
                 used: whole(TB / (1 + next(20)), next(PERIOD)),
             },
-            6 | 7 => Entry::Settle { lease: id, period },
+            6 => Entry::Settle { lease: id, period },
+            7 => random_so_far(&mut next, id, now),
             8 => Entry::End { lease: id },
             9 => Entry::Cash {
                 amount: next(60) * KILO + next(1000),
@@ -467,15 +585,7 @@ fn red_team_no_sequence_of_entries_makes_or_loses_money() {
                 nonce: step,
             },
             10 => Entry::Withdraw { id },
-            11 => Entry::Want {
-                bytes: TB / (1 + next(20)),
-                periods: u8::try_from(next(4)).unwrap(),
-                ceiling: next(9) * KILO + next(1000),
-                countries: Vec::new(),
-                closes_unix: now + next(2 * 86_400),
-                renews: next(2) == 0,
-                nonce: step,
-            },
+            11 => random_want(&mut next, (now, step)),
             12 | 13 => {
                 let want = world.book().want(&id).unwrap();
                 let under = want.and_then(|want| want.under()).unwrap_or(0);
@@ -522,7 +632,10 @@ fn red_team_no_sequence_of_entries_makes_or_loses_money() {
         }
     }
     let totals = world.book().totals().unwrap();
-    assert!(taken > 50 && totals.pot > 0 && totals.eur.paid_out > 0);
+    assert!(
+        taken > 50 && totals.pot > 0 && totals.eur.paid_out > 0,
+        "{taken}: {totals:?}"
+    );
 }
 
 /// THE ATTACK: a member adds entries all day, each kept by every coordinator

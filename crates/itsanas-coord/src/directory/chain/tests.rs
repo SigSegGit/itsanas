@@ -395,3 +395,128 @@ fn red_team_a_name_is_free_at_every_coordinator_or_at_none() {
     alone.add(later, &[register(&user(2), "bo")]);
     assert_eq!(alone.directory.expire_retired_names(later).unwrap(), 1);
 }
+
+/// `bo` rents room of `ana` on machine 11 from `start` on.
+fn rented_room(site: &Alone, start: u64) -> itsanas_ledger::Hash {
+    use itsanas_ledger::book::{Amount, Currency, PERIOD, Price};
+
+    let (ana, bo) = (user(1), user(2));
+    let nas = device(11);
+    site.add(
+        start,
+        &[
+            register(&ana, "ana"),
+            register(&bo, "bo"),
+            enrol(&ana, &nas),
+        ],
+    );
+    let id = site.directory.chain().unwrap().unwrap().id;
+    let say = |who: &UserKeys, entry| {
+        let entry = SignedEntry::member(&id, who, entry);
+        let name = entry.id(&id);
+        site.add(start, &[Fact::Book(Box::new(entry))]);
+        name
+    };
+    let deposit = Entry::Deposit {
+        to: bo.user_id(),
+        currency: Currency::Eur,
+        cents: 10_000,
+        reference: "x".to_owned(),
+    };
+    let deposit = SignedEntry::cashier(&id, &site.keys, deposit);
+    site.add(start, &[Fact::Book(Box::new(deposit))]);
+    let offer = Entry::Offer {
+        device: nas.device_id(),
+        bytes: 5_000_000_000,
+        price: Price::ByUse(5_000_000),
+        until_unix: start + 4 * PERIOD,
+        nonce: 1,
+    };
+    let take = Entry::Take {
+        offer: say(&ana, offer),
+        bytes: 5_000_000_000,
+        periods: 2,
+        most: Amount::MAX,
+        renews: false,
+        nonce: 1,
+    };
+    say(&bo, take)
+}
+
+/// A month of probes on both sides of what a lease is paid by. Sabotages: say
+/// it of a month that is not over; skip the days it was silent; measure it by
+/// the few days it could be dialled; say it again.
+#[test]
+fn red_team_the_cashier_says_of_each_machine_what_the_probes_found() {
+    use itsanas_ledger::book::PERIOD;
+
+    let site = Alone::new(&[device(1)], Trust::OneOperator);
+    let nas = device(11);
+    // A month begins here.
+    let start = NOW / PERIOD * PERIOD + PERIOD;
+    let lease = rented_room(&site, start);
+    let found = |now: u64| {
+        let chain = site.directory.chain().unwrap().unwrap();
+        let said = crate::many::till::who_was_there(&site.directory, &chain, now).unwrap();
+        let mut said = said.into_iter();
+        match (said.next(), said.next()) {
+            (Some(Entry::There { leases, .. }), None) => {
+                assert_eq!(leases[0].0, lease);
+                Some(leases[0].1)
+            }
+            (None, None) => None,
+            other => panic!("{other:?}"),
+        }
+    };
+    let first = u32::try_from(start / 86_400).unwrap();
+    let probe = |days: std::ops::Range<u32>, seen: bool| {
+        for day in days {
+            let machine = nas.device_id();
+            site.directory
+                .record_probe(machine, first + day, seen)
+                .unwrap();
+        }
+    };
+    let over = start + PERIOD + 3_600;
+    // Another machine is probed every day but the last five.
+    for day in 0..25 {
+        let other = device(12).device_id();
+        site.directory
+            .record_probe(other, first + day, true)
+            .unwrap();
+    }
+    // Not found once, then silent.
+    probe(0..1, false);
+    assert_eq!(found(over), None, "one probe says nothing of a month");
+    let before = nas.device_id();
+    site.directory
+        .record_probe(before, first - 1, true)
+        .unwrap();
+    probe(0..9, true);
+    assert_eq!(found(over), None, "too few probes to say");
+    // Found for ten days, then dialled by nobody: it chose what was measured.
+    probe(0..10, true);
+    assert_eq!(found(over), None, "most of the month is not known");
+    // Not found for five more, then silent, whatever it says since.
+    probe(10..15, false);
+    site.directory
+        .announce(&seen_at("a:1"), start + PERIOD + 60)
+        .unwrap();
+    assert_eq!(
+        found(start + PERIOD),
+        None,
+        "its last probes may still come"
+    );
+    assert_eq!(found(over), Some(400), "of the days somebody looked");
+    probe(20..25, true);
+    assert_eq!(found(over), Some(600));
+    let chain = site.directory.chain().unwrap().unwrap();
+    for entry in crate::many::till::who_was_there(&site.directory, &chain, over).unwrap() {
+        let entry = SignedEntry::cashier(&chain.id, &site.keys, entry);
+        site.add(over, &[Fact::Book(Box::new(entry))]);
+    }
+    let kept = site.directory.book(&chain).unwrap();
+    let kept = kept.lease(&lease).unwrap().unwrap();
+    assert_eq!(kept.said[0].there, Some(600));
+    assert_eq!(found(over), None, "said again");
+}

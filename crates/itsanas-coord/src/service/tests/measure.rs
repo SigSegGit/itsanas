@@ -69,6 +69,33 @@ fn red_team_a_host_answering_some_probes_is_measured_below_what_it_declared() {
     );
 }
 
+/// The line of the coordinator is cut: every host fails its probes and none is
+/// at fault. Sabotage: count them.
+#[test]
+fn red_team_a_coordinator_cut_from_everybody_blames_no_host() {
+    let directory = directory();
+    let service = CoordService::new(&directory);
+    let (host, asker) = host_and_asker(&directory);
+    let mut budget = UnaskedBudget::with(u32::MAX, 16);
+    let mut probe = |now: u64, seen: bool| {
+        let now_unix = now;
+        let probed = probe_once(&service, &mut budget, now_unix, Instant::now(), |_, _| {
+            Some(seen)
+        });
+        probed.expect("probe").is_some()
+    };
+    assert!(!probe(NOW, false), "it heard nobody yet");
+    assert_eq!(ask(&service, &say(990), host), Response::Done);
+    assert!(probe(NOW + 3_600, false), "the host alone is at fault");
+    assert!(!probe(NOW + 3_601, false));
+    assert!(
+        probe(NOW + 3_601, true),
+        "an answer counts whatever was heard"
+    );
+    let row = &measured(&service, asker, host)[0];
+    assert_eq!((row.probes, row.seen), (2, 1));
+}
+
 /// A host that was always there and then went is no longer probed once its
 /// announcement is too old, so nothing would lower its figure for ninety
 /// days: it is answered with none instead, and has its figure back once it

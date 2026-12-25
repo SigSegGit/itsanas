@@ -19,10 +19,10 @@ pub(crate) struct TillArgs {
     #[arg(long, value_name = "CURRENCY=SELL/BUY")]
     rate: Option<String>,
 
-    /// The prices of the house, then exit: USER@0:5000,1:4500,10:4000 is, for
-    /// room on the machines of USER, 5000 tokens a terabyte a month, 4500 for
-    /// each past the first and 4000 for each past the tenth.
-    #[arg(long, value_name = "USER@TB:TOKENS,...")]
+    /// The price of the house, then exit: USER@5000 is, for room on the
+    /// machines of USER, 5000 tokens a terabyte a month whatever the size;
+    /// USER@0:5000,1:4500 is 4500 for each past the first.
+    #[arg(long, value_name = "USER@TOKENS")]
     tariff: Option<String>,
 
     /// What a year paid ahead takes off the tariff, in thousandths.
@@ -54,7 +54,7 @@ impl TillArgs {
             rate(text).ok_or_else(|| format!("{text:?} is not like EUR=0.001/0.00095"))?
         } else if let Some(text) = &self.tariff {
             tariff(text, self.year_off_per_mille).ok_or_else(|| {
-                format!("{text:?} is not like USER@0:5000,1:4500, each size larger and no dearer")
+                format!("{text:?} is not like USER@5000, or USER@0:5000,1:4500 with each size larger and no dearer")
             })?
         } else if let Some(text) = &self.grant {
             grant(text).ok_or_else(|| format!("{text:?} is not like USER=500/welcome"))?
@@ -104,7 +104,8 @@ fn rate(text: &str) -> Option<Entry> {
 fn tariff(text: &str, year_off_per_mille: u16) -> Option<Entry> {
     let (host, bands) = text.split_once('@')?;
     let bands = bands.split(',').map(|band| {
-        let (from, price) = band.split_once(':')?;
+        // A price alone is for any size.
+        let (from, price) = band.split_once(':').unwrap_or(("0", band));
         Some(Band {
             from: from.trim().parse::<u64>().ok()?.checked_mul(TB)?,
             price: whole_tokens(price)?,
@@ -171,7 +172,18 @@ mod tests {
         };
         assert_eq!((said.host, said.bands[1].from), (user, TB));
         assert_eq!(said.a_period(TB, 1), 5_000 * TOKEN);
-        for wrong in ["0:5000", "@0:5000", "ID@1:5000", "ID@0:5000,1:6000", "ID@"] {
+        let Some(Entry::Tariff { tariff: plain, .. }) = tariff(&format!("{id}@5000"), 0) else {
+            panic!("no tariff");
+        };
+        assert_eq!(plain.a_period(30 * TB, 1), 150_000 * TOKEN);
+        for wrong in [
+            "0:5000",
+            "@0:5000",
+            "ID@1:5000",
+            "ID@0:5000,1:6000",
+            "ID@",
+            "ID@5000,4000",
+        ] {
             assert_eq!(tariff(&wrong.replace("ID", &id), 150), None, "{wrong}");
         }
         assert!(grant(&format!("{id}=500/welcome")).is_some());

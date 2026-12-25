@@ -552,9 +552,9 @@ jobs:
       # six-hour ceiling. nextest picks up the runner from the cargo
       # environment variable set at the job level, the same one plain
       # `cargo test` used.
-      # A small change may leave one half with nothing to run.
+      # A small change may leave one half with nothing to run: the plan says so in test_args.
       - name: Half of the whole test suite, on ARM
-        run: cargo nextest run --profile ci-emulated --partition hash:${{ matrix.half }}/2 --no-tests=pass ${{ needs.changes.outputs.test_args }} --all-features --target aarch64-unknown-linux-gnu
+        run: cargo nextest run --profile ci-emulated --partition hash:${{ matrix.half }}/2 ${{ needs.changes.outputs.test_args }} --all-features --target aarch64-unknown-linux-gnu
       # The doctests, which nextest does not run, and which `cargo test` does
       # not cross-run under a target runner either -- so they stay on the
       # native job above and are named here so their absence is a decision

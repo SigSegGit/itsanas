@@ -3,7 +3,7 @@
 
 use itsanas_crypto::DeviceId;
 
-use super::{CoordService, PRESENCE_TTL};
+use super::CoordService;
 use crate::error::Result;
 use crate::protocol::{MAX_MEASURED_ASKED, MeasuredHost, Response};
 
@@ -12,7 +12,7 @@ use crate::protocol::{MAX_MEASURED_ASKED, MeasuredHost, Response};
 pub const PROBE_SCAN: usize = 256;
 
 /// A host this coordinator may dial unasked: it offers space, it was heard
-/// within [`PRESENCE_TTL`], and its address passes the rule a probe asked
+/// within [`super::PRESENCE_TTL`], and its address passes the rule a probe asked
 /// for passes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Candidate {
@@ -29,6 +29,9 @@ pub struct Candidate {
 pub fn today(now_unix: u64) -> u32 {
     u32::try_from(now_unix / 86_400).unwrap_or(u32::MAX)
 }
+
+/// How long this coordinator may hear nothing and still trust its own line.
+const LINK_UP: u64 = 3_600;
 
 impl CoordService<'_> {
     /// [`crate::protocol::Request::Declare`]: one of the levels a member may
@@ -83,13 +86,7 @@ impl CoordService<'_> {
             if out.iter().any(|row| row.device == *device) {
                 continue;
             }
-            let mut measure = self.directory.measure_of(*device, today(now))?;
-            // Silent too long to be probed, so nothing lowers its figure any
-            // more: no measure, rather than the one it left with.
-            let heard = self.directory.last_seen(*device)?.unwrap_or(0);
-            if now.saturating_sub(heard) > PRESENCE_TTL {
-                (measure.probes, measure.seen) = (0, 0);
-            }
+            let measure = self.directory.fresh_measure_of(*device, now)?;
             if measure.declared == 0 && measure.band.is_none() && measure.probes == 0 {
                 continue;
             }
@@ -99,8 +96,7 @@ impl CoordService<'_> {
                 band: measure.band,
                 probes: measure.probes,
                 seen: measure.seen,
-                lower_bound: itsanas_placement::wilson_lower(measure.seen, measure.probes)
-                    .unwrap_or(0),
+                lower_bound: measure.lower_bound().unwrap_or(0),
             });
         }
         Ok(Response::Measured(out))
@@ -135,6 +131,14 @@ impl CoordService<'_> {
             return true;
         }
         super::probe::refusal(address).is_none()
+    }
+
+    /// Whether anybody reached this coordinator within [`LINK_UP`]. Every host
+    /// speaks to it more often: heard by nobody, its own line is cut, and a
+    /// probe that finds nobody says nothing of the host.
+    pub(crate) fn hears_anybody(&self, now: u64) -> bool {
+        let heard = self.heard.load(std::sync::atomic::Ordering::Relaxed);
+        now.saturating_sub(heard) <= LINK_UP
     }
 
     /// Count one probe of `device` at `now`.

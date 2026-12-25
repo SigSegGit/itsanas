@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::net::IpAddr;
 
 use itsanas_crypto::{DeviceId, UserId};
-use itsanas_ledger::book::{OFFERS, WANTS, Wanted, named, wants_after};
+use itsanas_ledger::book::{OFFERS, Record, WANTS, Wanted, named, wants_after};
 use itsanas_ledger::{BookError, Hash, Trust};
 
 use super::{CoordService, PRESENCE_TTL};
@@ -238,7 +238,7 @@ impl CoordService<'_> {
         })))
     }
 
-    fn wants(&self, now: u64) -> Result<Vec<(Hash, Wanted)>> {
+    fn wants(&self, now: u64) -> Result<Vec<(Hash, Wanted, Record)>> {
         let chain = self.directory.chain()?.ok_or(NO_CHAIN)?;
         let book = self.directory.book(&chain)?;
         let (mut out, mut counted) = (Vec::new(), BTreeMap::new());
@@ -251,7 +251,8 @@ impl CoordService<'_> {
                 && !self.directory.is_suspended(want.buyer)?
                 && has_a_place(&mut counted, want.buyer)
             {
-                out.push((id, want));
+                let record = book.record(want.buyer)?;
+                out.push((id, want, record));
             }
             if out.len() == MAX_OFFERS_RETURNED {
                 break;
@@ -282,7 +283,14 @@ impl CoordService<'_> {
                 continue;
             }
             let place = self.place_row(offer.device)?;
-            out.push(OfferRow { id, offer, place });
+            let measure = self.directory.fresh_measure_of(offer.device, now)?;
+            out.push(OfferRow {
+                id,
+                place,
+                there: measure.lower_bound(),
+                record: book.record(offer.host)?,
+                offer,
+            });
             if out.len() == MAX_OFFERS_RETURNED {
                 break;
             }

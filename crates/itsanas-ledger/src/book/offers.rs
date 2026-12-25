@@ -53,6 +53,8 @@ pub struct Wanted {
     pub periods: u8,
     pub ceiling: Amount,
     pub countries: Vec<Country>,
+    /// How much of the time the machine that keeps it was there, at least.
+    pub least_there: u16,
     pub renews: bool,
     pub closes_unix: u64,
     /// When it closes whatever is bid.
@@ -308,6 +310,7 @@ impl<R: Rows> Book<'_, R> {
             periods,
             ceiling,
             countries,
+            least_there,
             closes_unix,
             renews,
             ..
@@ -326,6 +329,9 @@ impl<R: Rows> Book<'_, R> {
         }
         if countries.len() > 300 {
             return no("there are not that many countries");
+        }
+        if *least_there > 1000 {
+            return no("no machine is there more than all the time");
         }
         if self.want(&id)?.is_some() || self.lease(&id)?.is_some() {
             return no("that is already asked for");
@@ -348,6 +354,7 @@ impl<R: Rows> Book<'_, R> {
             periods: *periods,
             ceiling: *ceiling,
             countries: countries.clone(),
+            least_there: *least_there,
             renews: *renews,
             closes_unix: *closes_unix,
             latest_unix: closes_unix.saturating_add(LATEST),

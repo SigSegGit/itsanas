@@ -20,6 +20,10 @@ pub struct Terms {
     /// What of each settlement a host waits for until the lease ends, and
     /// loses if it leaves before.
     pub caution_per_mille: u16,
+    /// What of the price is for the room being set apart, whatever is kept in
+    /// it: owed for the time its machine was there. The rest is for what was
+    /// kept.
+    pub reserved_per_mille: u16,
     /// The least a member may have paid out at once.
     pub least_payout: Amount,
     /// What a token is worth until the cashier says otherwise.
@@ -37,6 +41,7 @@ impl Terms {
             cashier,
             commission_per_mille: 100,
             caution_per_mille: 100,
+            reserved_per_mille: 500,
             // A provider's fixed fee would eat a smaller payment.
             least_payout: 25_000 * super::TOKEN,
             rates: Rates::rehearsed(),
@@ -121,6 +126,9 @@ pub enum Entry {
         ceiling: Amount,
         /// Where it may be; anywhere when empty.
         countries: Vec<Country>,
+        /// How much of the time its machine was found there at least, per
+        /// mille; whatever it was when zero.
+        least_there: u16,
         closes_unix: u64,
         renews: bool,
         nonce: u64,
@@ -160,6 +168,22 @@ pub enum Entry {
     },
     /// Either side: the lease ends now.
     End { lease: Hash },
+    /// The cashier: how much of `period` the machines of some leases were
+    /// there, by the coordinators' own probes. A lease already settled, or of
+    /// which it was said, is passed over.
+    There {
+        period: u32,
+        /// Each lease, and per mille.
+        leases: Vec<(Hash, u16)>,
+    },
+    /// Either side, while `period` runs: what was stored of it until now. It
+    /// only goes up, and whoever said it cannot say less at the end.
+    SoFar {
+        lease: Hash,
+        period: u32,
+        /// Mebibytes times seconds.
+        used: u64,
+    },
 }
 
 /// An entry and who says it.

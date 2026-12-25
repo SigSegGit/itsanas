@@ -16,6 +16,7 @@
 //! the single job where centralisation is genuinely better, and it is why the
 //! coordinator survived the decentralisation audit in `docs/DESIGN.md` §8.
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -142,6 +143,8 @@ pub struct CoordService<'a> {
     many: Option<&'a crate::many::Many<'a>>,
     /// Where addresses are, when this coordinator was told.
     lands: Option<&'a crate::lands::Lands>,
+    /// When anybody last asked anything, in seconds since the Unix epoch.
+    heard: AtomicU64,
 }
 
 impl<'a> CoordService<'a> {
@@ -158,6 +161,7 @@ impl<'a> CoordService<'a> {
             outbox: None,
             many: None,
             lands: None,
+            heard: AtomicU64::new(0),
         }
     }
 
@@ -176,6 +180,7 @@ impl<'a> CoordService<'a> {
             outbox: None,
             many: None,
             lands: None,
+            heard: AtomicU64::new(0),
         }
     }
 
@@ -362,6 +367,7 @@ impl<'a> CoordService<'a> {
         limiter: &Mutex<EscrowLimiter>,
         now: Instant,
     ) -> Result<Response> {
+        self.heard.store(now_unix, Ordering::Relaxed);
         match request {
             Request::Hello { version } => Ok(Self::hello(*version)),
 

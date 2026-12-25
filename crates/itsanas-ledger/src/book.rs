@@ -4,8 +4,10 @@
 //! money came in (`till`); it offers room at a price, takes room somebody
 //! offers, or asks for room and has it from whoever asks least (`offers`).
 //! Taking sets the whole price aside at once, so a host is never owed what is
-//! not there. After each period both sides say what was stored, and the lesser
-//! is paid; what is left comes back when the lease ends (`leases`).
+//! not there. After each period both sides say what was stored, and the cashier
+//! how much of it the machine was there: a part of the price is for the room
+//! set apart, the rest for the lesser of the two counts. What is left comes
+//! back when the lease ends (`leases`).
 //!
 //! Tokens only move between a member and the lease it holds, and between a
 //! member and the cashier. There is no message to send some to another member.
@@ -26,7 +28,7 @@ mod till;
 mod tokens;
 
 pub use entry::{BookError, By, Entry, SignedEntry, Terms};
-pub use leases::{EXTENDS_WITHIN, Lease, Rent, Said, cost, period_of};
+pub use leases::{EXTENDS_WITHIN, Lease, Record, Rent, SO_FAR_TIMES, Said, cost, period_of};
 pub use offers::{ANSWER, BIDS_FOR, Best, LATEST, Offered, Wanted};
 pub use till::{Cash, MAX_CENTS};
 pub use tokens::{
@@ -199,6 +201,8 @@ const PRICED: u8 = b'p';
 const ENDING: u8 = b'e';
 const WANTED: u8 = b'd';
 const WAITING: u8 = b'w';
+const RUNNING: u8 = b'u';
+const RECORD: u8 = b's';
 const TOTALS: &[u8] = b"t";
 const POSTED: &[u8] = b"x";
 const TARIFF: &[u8] = b"h";
@@ -219,8 +223,10 @@ pub fn wants_after(now: u64) -> Vec<u8> {
 /// The same for the payments out nobody has made yet.
 pub const CASHES: &[u8] = &[WAITING];
 
-/// The name at the end of a key that [`OFFERS`], [`WANTS`] or [`CASHES`]
-/// begins.
+/// The same for the leases not closed yet.
+pub const LEASES: &[u8] = &[RUNNING];
+
+/// The name at the end of a key that one of those begins.
 #[must_use]
 pub fn named(key: &[u8]) -> Option<Hash> {
     key.last_chunk().copied()
@@ -335,6 +341,7 @@ impl<R: Rows> Book<'_, R> {
                 amount,
                 reference,
             } => self.grant(*to, *amount, reference, now),
+            Entry::There { period, leases } => self.there(*period, leases, now),
             _ => no("the cashier says only what is of the till"),
         }
     }
@@ -352,6 +359,11 @@ impl<R: Rows> Book<'_, R> {
                 period,
                 used,
             } => self.count(lease, user, (*period, Some(*used)), now),
+            Entry::SoFar {
+                lease,
+                period,
+                used,
+            } => self.so_far(lease, user, (*period, *used), now),
             Entry::Settle { lease, period } => self.count(lease, user, (*period, None), now),
             Entry::Renew { lease, on, turn } => self.renew(lease, user, (*on, *turn), now),
             Entry::Extend { lease, until_unix } => self.extend(lease, user, *until_unix, now),
@@ -364,6 +376,7 @@ impl<R: Rows> Book<'_, R> {
             | Entry::Unpaid { .. }
             | Entry::Rate { .. }
             | Entry::Tariff { .. }
+            | Entry::There { .. }
             | Entry::Grant { .. } => no("only the cashier says that"),
         }
     }
