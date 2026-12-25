@@ -396,18 +396,12 @@ fn red_team_a_name_is_free_at_every_coordinator_or_at_none() {
     assert_eq!(alone.directory.expire_retired_names(later).unwrap(), 1);
 }
 
-/// A month of probes on both sides of what a lease is paid by. Sabotages: say
-/// it of a month that is not over; skip the days it was silent; measure it by
-/// the few days it could be dialled; say it again.
-#[test]
-fn red_team_the_cashier_says_of_each_machine_what_the_probes_found() {
+/// `bo` rents room of `ana` on machine 11 from `start` on.
+fn rented_room(site: &Alone, start: u64) -> itsanas_ledger::Hash {
     use itsanas_ledger::book::{Amount, Currency, PERIOD, Price};
 
-    let site = Alone::new(&[device(1)], Trust::OneOperator);
     let (ana, bo) = (user(1), user(2));
     let nas = device(11);
-    // A month begins here.
-    let start = NOW / PERIOD * PERIOD + PERIOD;
     site.add(
         start,
         &[
@@ -446,7 +440,21 @@ fn red_team_the_cashier_says_of_each_machine_what_the_probes_found() {
         renews: false,
         nonce: 1,
     };
-    let lease = say(&bo, take);
+    say(&bo, take)
+}
+
+/// A month of probes on both sides of what a lease is paid by. Sabotages: say
+/// it of a month that is not over; skip the days it was silent; measure it by
+/// the few days it could be dialled; say it again.
+#[test]
+fn red_team_the_cashier_says_of_each_machine_what_the_probes_found() {
+    use itsanas_ledger::book::PERIOD;
+
+    let site = Alone::new(&[device(1)], Trust::OneOperator);
+    let nas = device(11);
+    // A month begins here.
+    let start = NOW / PERIOD * PERIOD + PERIOD;
+    let lease = rented_room(&site, start);
     let found = |now: u64| {
         let chain = site.directory.chain().unwrap().unwrap();
         let said = crate::many::till::who_was_there(&site.directory, &chain, now).unwrap();
@@ -477,6 +485,13 @@ fn red_team_the_cashier_says_of_each_machine_what_the_probes_found() {
             .record_probe(other, first + day, true)
             .unwrap();
     }
+    // Not found once, then silent.
+    probe(0..1, false);
+    assert_eq!(found(over), None, "one probe says nothing of a month");
+    let before = nas.device_id();
+    site.directory
+        .record_probe(before, first - 1, true)
+        .unwrap();
     probe(0..9, true);
     assert_eq!(found(over), None, "too few probes to say");
     // Found for ten days, then dialled by nobody: it chose what was measured.
@@ -497,7 +512,7 @@ fn red_team_the_cashier_says_of_each_machine_what_the_probes_found() {
     assert_eq!(found(over), Some(600));
     let chain = site.directory.chain().unwrap().unwrap();
     for entry in crate::many::till::who_was_there(&site.directory, &chain, over).unwrap() {
-        let entry = SignedEntry::cashier(&id, &site.keys, entry);
+        let entry = SignedEntry::cashier(&chain.id, &site.keys, entry);
         site.add(over, &[Fact::Book(Box::new(entry))]);
     }
     let kept = site.directory.book(&chain).unwrap();

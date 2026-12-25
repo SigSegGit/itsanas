@@ -390,7 +390,7 @@ surfaces even when nobody has pushed for a month.
 | `chunk_ids_deduplicate_within_a_user_but_not_across_users` | One user gets a stable address for identical content (deduplication works) while two users get unrelated addresses for the *same* content (a host cannot tell they hold the same file). |
 | **`red_team_two_accounts_sealing_one_file_share_no_sealed_bytes`** | Two hosts of two accounts compare what they hold: the same 4 KiB file sealed by two accounts shares no 16-byte run of sealed bytes and no address, while one account's seal is byte-stable (the vacuity guard). Equal sealed bytes would let two hosts prove two people hold one file, and a host with a candidate copy confirm it. Sabotaged by a convergent seal (unblinded address, one root and one owner for all accounts): red. The chunk-size sequence still links them; that is ROADMAP's fingerprint, not this test. |
 | `chunk_id_does_not_expose_the_plaintext_hash` | The chunk id is not the raw content hash. Otherwise a host holding a guess of the plaintext could confirm it by hashing — a confirmation-of-file attack. |
-| `diffie_hellman_agrees_in_both_directions` | X25529 agreement is symmetric, the prerequisite for wrapping keys to another user. |
+| `diffie_hellman_agrees_in_both_directions` | X25519 agreement is symmetric, the prerequisite for wrapping keys to another user. |
 | `device_keys_are_independent_of_the_user_master` | Device keys are independently random and restorable from their seed, so revoking a stolen laptop never requires rotating the user's identity. |
 | `secrets_are_redacted_in_debug_output` | `MasterSecret` and `UserKeys` never print key material even when logged wholesale. |
 
@@ -4969,7 +4969,7 @@ the `slow-tests` CI job runs it in release.
 # `itsanas-release` — signed release manifests (20)
 
 `crates/itsanas-release` (`tests/release.rs`): the manifest (`itsanas-release 1`,
-one `file` line per target with size, BLAKE3 and SHA-256), its Ed25529
+one `file` line per target with size, BLAKE3 and SHA-256), its Ed25519
 signature, the sealed signing key and the `itsanas-release` binary used by
 `scripts/sign-release.*` and `.github/workflows/release.yml`. The node's
 self-update (`crates/itsanas-cli/src/update.rs`, catalogued under
@@ -4991,7 +4991,7 @@ holds Nicolas's public key since 2026-10-07.
 | **`red_team_an_unattended_release_opens_the_key_but_never_makes_one`** | The release tool run with no terminal (no console on Windows, its own session on Linux): with the right passphrase in `ITSANAS_RELEASE_PASSPHRASE`, `check-key` opens the key file (and stops only because the test key is not the pinned one); a wrong one opens nothing; `keygen` with the variable set makes no key. Sabotaged (`keygen` reading the variable; `sign` ignoring it): red. |
 | **`red_team_the_key_file_with_a_wrong_passphrase_is_refused`** | A stolen key file without the passphrase (or a tampered one) signs nothing and fails in one plain line; Sabotaged (unlock failure falls back to a zero key): red. |
 | **`red_team_with_no_release_key_pinned_every_manifest_is_refused`** | A build with no release key pinned refuses every manifest with "no release key pinned yet" instead of a misleading forgery error; Sabotaged (None yields an empty trust): red. |
-| `the_release_key_is_pinned_until_nicolas_changes_it_on_purpose` | RELEASE_KEY's value is pinned against the hex keygen printed, and is a valid Ed25529 key, so changing the key every node trusts is a visible decision in a diff and a typo cannot make every node refuse every release; Sabotaged (one byte changed): red. |
+| `the_release_key_is_pinned_until_nicolas_changes_it_on_purpose` | RELEASE_KEY's value is pinned against the hex keygen printed, and is a valid Ed25519 key, so changing the key every node trusts is a visible decision in a diff and a typo cannot make every node refuse every release; Sabotaged (one byte changed): red. |
 | `a_next_key_named_by_a_signed_manifest_is_trusted_by_learn` | `Trust::learn` adds a key named by a manifest the old key signed, for that `Trust` value. Rotation itself is not built: nothing calls `learn` outside tests, nothing persists a learned key, and the old key is never dropped; Sabotaged (next key not stored): red. |
 | **`red_team_a_draft_with_one_binary_byte_flipped_is_not_signable`** | `itsanas-release check` (run by `sign-release.sh`/`.ps1` before the key is touched) refuses a draft whose binary differs from its manifest by one byte, or is missing, so a draft edited by anyone with repository write access is never signed; Sabotaged (file check skipped): red. |
 | **`red_team_a_draft_whose_manifest_version_is_not_the_tag_is_not_signable`** | A draft of tag v0.3.0 carrying a manifest for 0.2.0 is refused before signing, so a replayed or hand-made manifest is not signed; Sabotaged (version comparison off): red. |

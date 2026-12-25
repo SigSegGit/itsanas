@@ -274,7 +274,12 @@
     "record: a month away is one kept": {
       "file": "crates/itsanas-ledger/src/book/leases.rs",
       "live": "was_there && paid >= TOKEN",
-      "dead": "paid >= TOKEN || was_there"
+      "dead": "paid >= TOKEN"
+    },
+    "record: next to nothing is one kept": {
+      "file": "crates/itsanas-ledger/src/book/leases.rs",
+      "live": "u32::from(was_there && paid >= TOKEN)",
+      "dead": "u32::from(was_there)"
     }
   }
 }

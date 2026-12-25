@@ -592,8 +592,8 @@ What `scripts/check-installers.sh` refuses, each item because it happened:
 Implemented:
 
 - **Identity.** 32-byte master secret ⇄ 24-word BIP-39 recovery phrase.
-  Domain-separated key schedule via BLAKE3 `derive_key`: Ed25529 signing,
-  X25529 agreement, chunk root, blinding key, oplog root.
+  Domain-separated key schedule via BLAKE3 `derive_key`: Ed25519 signing,
+  X25519 agreement, chunk root, blinding key, oplog root.
 - **Device keys.** Generated per machine, independent of the master secret, so a
   lost laptop is withdrawn without rotating the user's identity. Not a stolen
   one whose passphrase is known: every keystore also holds the master secret,
@@ -729,7 +729,7 @@ Implemented:
 with both ends proving which device they are.
 
 Authentication sits *above* TLS rather than in the certificate. The obvious
-design puts the device's Ed25529 key in its certificate and compares it against
+design puts the device's Ed25519 key in its certificate and compares it against
 the expected id, which needs X.509 parsing in the trusted path to get the key
 back out. Instead the certificates are anonymous and regenerated every start-up,
 and each side signs the TLS session's **exporter value** with its device key. A
@@ -914,7 +914,7 @@ The first piece of the decentralisation decision recorded in
 [DESIGN.md](DESIGN.md) §8: the job the coordinator does *not* need to do.
 
 A node broadcasts a **fixed 147-byte announcement**, signed by its device key,
-on UDP 21037. Because a `DeviceId` is the Ed25529 verifying key, a receiver
+on UDP 21037. Because a `DeviceId` is the Ed25519 verifying key, a receiver
 checks the signature with no prior contact and no key distribution, so nobody
 can advertise a device they do not hold.
 
@@ -2801,6 +2801,6 @@ real network.
 | Virtual drive mount, writing into it | **Reading and writing work on Windows** — `itsanas-drive` shows the whole account in Explorer and downloads a file when it is opened; since 2026-11-03 a file saved, renamed or deleted there is, on every machine (`writes.rs`), run by hand against real ProjFS on a throwaway account: new file, edit, rename never opened, deletion, a save the way Office does it, a move between folders. Not run in CI, and no real Explorer or Office session has driven it. Windows refuses to rename a projected folder (error 50). A file deleted there follows this machine's rules, like every delete made on a machine (`itsanas_store::trash::delete`, HANDOVER §8 13), whether or not it is on this machine; no test has driven that through real ProjFS. Since 2026-12-24 the drive follows what the other machines change and keeps an edit made over a version it had not seen beside the other (`folder.rs`, `served.rs`, tests `red_team_a_stale_file_saved_leaves_the_other_machines_edit_beside_it` and three more). FUSE on Linux is untouched and low value: the Pi and the VM are servers nobody browses |
 | Tray / desktop GUI | 🟨 Three trays, one menu: Windows `scripts/itsanas-tray.ps1`, macOS `scripts/itsanas-menubar.js` (JXA menu-bar item), Linux `scripts/itsanas-tray.py` (AppIndicator) -- open the folder, pause 1 h / 8 h / until resumed, sync now, sync every, Settings..., Sign out..., Remove this machine... (stops the service, then `itsanas leave` in a visible window), log, restart. `check-installers.sh` parse-checks all three and holds their printed menus equal; the timed pause is proven by `red_team_a_timed_pause_ends_by_itself_without_resume`. Autostart per node on all three (2026-10-06). None of the three icons has been seen on screen; the macOS and Linux ones have never run on a real desktop. Disconnect is Sign out; decommission is Remove this machine (HANDOVER §8 0w (7)), never run from a real tray. |
 | Setup wizard | 🟨 Built 2026-10-06 (HANDOVER §8 0w (2), (4)): `itsanas setup` walks the steps in a local web page (127.0.0.1, random port, one-time token) or `--text` in the terminal, or unattended with `--answers`; the 24 words and the passphrase go through a native window, never the page. Proven by tests: a second run never remakes the account (`red_team_setup_run_again_never_remakes_the_account_or_touches_the_keystore`), no response ever carries a recovery word (`red_team_no_response_ever_carries_a_recovery_word_or_the_passphrase`), a rebinding Host is refused (`red_team_a_rebinding_host_with_the_right_token_is_refused`). Never run: the real native windows, a real service install, the browser launch, macOS and Linux. |
-| Signed releases | 🟨 Built 2026-10-06 (HANDOVER §8 0t parts 1-3): `crates/itsanas-release` signs a manifest Ed25529 (refusals proven by `tests/release.rs`), `release.yml` builds 5 targets into a draft, `scripts/sign-release.*` signs and publishes, `install/get.ps1` / `get.sh` install without a compiler. The release key is pinned since 2026-10-07 (`RELEASE_KEY`, held by `the_release_key_is_pinned_until_nicolas_changes_it_on_purpose`). Not yet: `release.yml` has never run, no signed release exists, and the self-update that checks it on every node (`itsanas update`, HANDOVER §8 0w (6), proven against a fake release by `update::tests`) has never fetched a real one. |
+| Signed releases | 🟨 Built 2026-10-06 (HANDOVER §8 0t parts 1-3): `crates/itsanas-release` signs a manifest Ed25519 (refusals proven by `tests/release.rs`), `release.yml` builds 5 targets into a draft, `scripts/sign-release.*` signs and publishes, `install/get.ps1` / `get.sh` install without a compiler. The release key is pinned since 2026-10-07 (`RELEASE_KEY`, held by `the_release_key_is_pinned_until_nicolas_changes_it_on_purpose`). Not yet: `release.yml` has never run, no signed release exists, and the self-update that checks it on every node (`itsanas update`, HANDOVER §8 0w (6), proven against a fake release by `update::tests`) has never fetched a real one. |
 | Fully decentralised discovery (DHT) | The coordinator is control-plane only and swappable; building both at once doubles the surface |
 | Traffic padding and cover traffic | Would hide object sizes and access timing, currently accepted as visible |

@@ -148,7 +148,7 @@ fn red_team_the_house_is_not_paid_for_the_time_it_was_off() {
 
 /// What others see of a member before they deal with it. Sabotages: forget
 /// that the host left; that the two sides did not agree; count as kept a month
-/// it was away.
+/// it was away, or a minute.
 #[test]
 fn red_team_a_host_that_leaves_or_is_disputed_is_known_for_it() {
     let mut world = World::new();
@@ -160,7 +160,8 @@ fn red_team_a_host_that_leaves_or_is_disputed_is_known_for_it() {
     assert_eq!(running(&world), Some(lease));
     let first = period_of(START);
     let full = whole(TB, PERIOD);
-    for (month, buyer_says) in (0..).zip([full, full / 2]) {
+    // There all along, then most of the time away.
+    for (month, (buyer_says, found)) in (0..).zip([(full, 1000), (full / 2, 499)]) {
         let ends = START + (u64::from(month) + 1) * PERIOD;
         let period = first + month;
         world.say(0, count(lease, period, full), ends).unwrap();
@@ -168,7 +169,7 @@ fn red_team_a_host_that_leaves_or_is_disputed_is_known_for_it() {
             .say(1, count(lease, period, buyer_says), ends)
             .unwrap();
         world
-            .cashier(there(period, &[(lease, 1000)]), ends)
+            .cashier(there(period, &[(lease, found)]), ends)
             .unwrap();
     }
     let ends = START + 2 * PERIOD + 60;
@@ -177,14 +178,14 @@ fn red_team_a_host_that_leaves_or_is_disputed_is_known_for_it() {
         world.say(who, count(lease, first + 2, 0), ends).unwrap();
     }
     world
-        .cashier(there(first + 2, &[(lease, 0)]), ends)
+        .cashier(there(first + 2, &[(lease, 1000)]), ends)
         .unwrap();
     let record = |who: usize| {
         let who = world.members[who].user_id();
         world.book().record(who).unwrap()
     };
     let (host, buyer) = (record(0), record(1));
-    assert_eq!((host.kept, host.left, host.disputed), (2, 1, 1));
+    assert_eq!((host.kept, host.left, host.disputed), (1, 1, 1));
     assert_eq!((buyer.rented, buyer.left, buyer.disputed), (3, 0, 1));
     assert_eq!(running(&world), None, "listed though it is closed");
 }
