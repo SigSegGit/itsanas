@@ -176,6 +176,14 @@ pub enum Entry {
         /// Each lease, and per mille.
         leases: Vec<(Hash, u16)>,
     },
+    /// Either side, while `period` runs: what was stored of it until now. It
+    /// only goes up, and whoever said it cannot say less at the end.
+    SoFar {
+        lease: Hash,
+        period: u32,
+        /// Mebibytes times seconds.
+        used: u64,
+    },
 }
 
 /// An entry and who says it.

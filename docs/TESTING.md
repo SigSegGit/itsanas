@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-18 — 2552 test functions across 55 binaries, 28 of them
-`#[ignore]`d, plus 2 doctests. 1232 are red-team tests.**
+**Last updated: 2026-12-18 — 2558 test functions across 55 binaries, 28 of them
+`#[ignore]`d, plus 2 doctests. 1238 are red-team tests.**
 
-**2387 of the 2552 tests have an entry of their own on this page** — an *entry*,
+**2387 of the 2558 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -174,7 +174,7 @@ guarantee and is not one.
 | `itsanas-placement` unit | 87 |
 | `itsanas-ledger` unit | 5 |
 | `itsanas-ledger` agreement (`tests/agreement.rs`) | 10 |
-| `itsanas-ledger` book (`tests/book/main.rs`) | 32 |
+| `itsanas-ledger` book (`tests/book/main.rs`) | 36 |
 | `itsanas-coord` unit | 206 (1 `#[ignore]`d) |
 | `itsanas-coord` integration (`tests/coordinator/main.rs`) | 39 |
 | `itsanas-coordinator` unit | 7 |
@@ -190,7 +190,7 @@ guarantee and is not one.
 | `itsanas-android` unit | 34 |
 | `itsanas-ios` unit | 26 |
 | `itsanas-drive` unit | 27 |
-| `itsanas-node` unit | 313 |
+| `itsanas-node` unit | 315 |
 | `itsanas-node` away-from-home (`tests/away_from_home.rs`) | 6 |
 | `itsanas-node` says-what-is-wrong (`tests/says_what_is_wrong.rs`) | 4 |
 | `itsanas-node` five devices (`tests/five_devices.rs`) | 4 |
@@ -231,7 +231,7 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `coordinator` | directory, presences, accounting, the coordinator as an adversary | 139 |
 | `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 110 |
 | `placement-audit` | where copies go, audits, reliability, release | 72 |
-| `ledger` | what several coordinators agree on | 46 |
+| `ledger` | what several coordinators agree on | 52 |
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
 | `peers-sync` | two nodes over sockets, logs and convergence | 161 |
 | `local-store` | the index, packs, folders, the virtual drive, crash | 123 |
@@ -3066,7 +3066,7 @@ swapping the same two files back and forth.
 | `smallest_first_keeps_the_most_files_and_oldest_first_keeps_the_archive` | Same account, same budget, three orders, three different answers — which is the point. A device that ignored the setting would give the same answer to all three. |
 | `an_empty_choice_asks_for_nothing` | No work invented from an empty listing. |
 
-# `itsanas-node` — a node on disk (341)
+# `itsanas-node` — a node on disk (343)
 
 `src/`. Keystore, configuration, and the one sync round that honours what a
 device was told to keep. It lived inside the command-line binary until the
@@ -4793,7 +4793,7 @@ Three messages only: the code that verifies an address, the code a recovery need
 | `a_coordinator_that_sends_no_mail_binds_no_address` | A service with no outbox refuses `BindEmail` with `NO_MAIL`, and the status stays `None`. |
 | **`red_team_a_code_held_back_does_not_replace_the_one_already_mailed`** | A second `BindEmail` within the minute is `Refused` and mails nothing, and the code already in the inbox still verifies the address. |
 
-# `itsanas-ledger` — what several coordinators agree on (47)
+# `itsanas-ledger` — what several coordinators agree on (51)
 
 Blocks, seats, and the rounds by which they are agreed. No network and no disk: the agreement
 test is a simulated one, with messages lost, late and lying.
@@ -4823,7 +4823,7 @@ test is a simulated one, with messages lost, late and lying.
 | **`red_team_a_block_grown_old_while_the_line_was_cut_is_still_agreed_on`** | One seat of three locked on a block, the second down, the third never having seen it: proposed again once it is too old for a clock, it is agreed on all the same. Sabotaged (`scripts/sabotage/ledger.json`: a block grown old judged again): red. |
 | **`red_team_far_from_the_first_round_a_vow_holds_and_stays_small`** | Up to round 100, a seat hears one far ahead of it, says after a restart all it had said, and keeps the last eight rounds alone. Sabotaged (`scripts/sabotage/ledger.json`: a vow read before its round; every round kept; a first word from far ahead not heard): red. |
 
-## `tests/book/` — the book the blocks carry (32)
+## `tests/book/` — the book the blocks carry (36)
 
 Work not released; its tests are listed here when it is.
 

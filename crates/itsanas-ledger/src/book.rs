@@ -28,7 +28,7 @@ mod till;
 mod tokens;
 
 pub use entry::{BookError, By, Entry, SignedEntry, Terms};
-pub use leases::{EXTENDS_WITHIN, Lease, Record, Rent, Said, cost, period_of};
+pub use leases::{EXTENDS_WITHIN, Lease, Record, Rent, SO_FAR_TIMES, Said, cost, period_of};
 pub use offers::{ANSWER, BIDS_FOR, Best, LATEST, Offered, Wanted};
 pub use till::{Cash, MAX_CENTS};
 pub use tokens::{
@@ -359,6 +359,11 @@ impl<R: Rows> Book<'_, R> {
                 period,
                 used,
             } => self.count(lease, user, (*period, Some(*used)), now),
+            Entry::SoFar {
+                lease,
+                period,
+                used,
+            } => self.so_far(lease, user, (*period, *used), now),
             Entry::Settle { lease, period } => self.count(lease, user, (*period, None), now),
             Entry::Renew { lease, on, turn } => self.renew(lease, user, (*on, *turn), now),
             Entry::Extend { lease, until_unix } => self.extend(lease, user, *until_unix, now),

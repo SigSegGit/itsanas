@@ -10,6 +10,7 @@ use itsanas_ledger::book::{
 };
 
 mod bids;
+mod on_the_way;
 mod renewed;
 mod there;
 mod tokens;
@@ -451,6 +452,14 @@ fn red_team_a_payment_out_is_made_once_or_given_back_once() {
     assert_eq!(world.free(1), 0);
 }
 
+fn random_so_far(next: &mut impl FnMut(u64) -> u64, lease: [u8; 32], now: u64) -> Entry {
+    Entry::SoFar {
+        lease,
+        period: period_of(now),
+        used: whole(TB / (1 + next(20)), next(PERIOD)),
+    }
+}
+
 /// Thousands of entries, sensible or not: after each, every cent is where the
 /// sums say (`World::put`). Sabotage: round a settlement up.
 #[test]
@@ -492,7 +501,8 @@ fn red_team_no_sequence_of_entries_makes_or_loses_money() {
                 period,
                 used: whole(TB / (1 + next(20)), next(PERIOD)),
             },
-            6 | 7 => Entry::Settle { lease: id, period },
+            6 => Entry::Settle { lease: id, period },
+            7 => random_so_far(&mut next, id, now),
             8 => Entry::End { lease: id },
             9 => Entry::Cash {
                 amount: next(60) * KILO + next(1000),

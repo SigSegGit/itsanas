@@ -13,6 +13,9 @@ use crate::block::Hash;
 /// How long before its end a lease that goes on is paid again.
 pub const EXTENDS_WITHIN: u64 = 3 * 86_400;
 
+/// How many times one side says, of one period, what was kept until then.
+pub const SO_FAR_TIMES: u64 = 10;
+
 /// Settled periods a lease still shows.
 const SHOWN: usize = 12;
 
@@ -52,6 +55,15 @@ pub struct Said {
     /// probes.
     pub there: Option<u16>,
     pub paid: Option<Amount>,
+    /// What the host, then the buyer, said while it ran.
+    pub so_far: (u64, u64),
+}
+
+impl Said {
+    /// What the buyer counted: no less at the end than it said on the way.
+    fn by_buyer(&self) -> Option<u64> {
+        self.buyer.map(|used| used.max(self.so_far.1))
+    }
 }
 
 /// What a member's leases came to: what the ledger saw of it.
@@ -203,9 +215,10 @@ impl Lease {
         };
         match self.rent {
             Rent::ByUse(price) => {
-                let used = match (said.host, said.buyer) {
+                let used = match (said.host, said.by_buyer()) {
                     (Some(host), Some(buyer)) => host.min(buyer),
-                    (one, other) if late => one.or(other).unwrap_or(0),
+                    // Of nobody's count, what the buyer owned to on the way.
+                    (one, other) if late => one.or(other).unwrap_or(said.so_far.1),
                     _ => return None,
                 };
                 // Nobody could measure it: all of the price is for what was kept.
@@ -224,6 +237,23 @@ impl Lease {
         }
     }
 
+    /// Whether the host counted much more than the buyer owns to, over the
+    /// time that is paid for: a quarter of the room, when each says it by
+    /// tenths.
+    fn disagrees(&self) -> bool {
+        if matches!(self.rent, Rent::Flat { .. }) {
+            return false;
+        }
+        let paid_for = u64::from(self.ahead) * PERIOD;
+        let since = period_of(self.until_unix.saturating_sub(paid_for));
+        let mut said = self.said.iter().filter(|said| said.period >= since);
+        said.any(|said| {
+            let host = said.host.unwrap_or(said.so_far.0);
+            let buyer = said.by_buyer().unwrap_or(said.so_far.1);
+            host.saturating_sub(buyer) > self.most(said.period) / 4
+        })
+    }
+
     /// Where what was said of `period` is, if anything more may be.
     fn said_of(&mut self, period: u32, now: u64) -> Result<usize> {
         if !self.periods().contains(&period) {
@@ -232,18 +262,22 @@ impl Lease {
         if now < self.span(period).0 {
             return no("that period is not over");
         }
+        let at = self.row(period);
+        if self.said[at].paid.is_some() {
+            return no("that period is settled");
+        }
+        Ok(at)
+    }
+
+    fn row(&mut self, period: u32) -> usize {
         let at = self.said.iter().position(|said| said.period == period);
-        let at = at.unwrap_or_else(|| {
+        at.unwrap_or_else(|| {
             self.said.push(Said {
                 period,
                 ..Said::default()
             });
             self.said.len() - 1
-        });
-        if self.said[at].paid.is_some() {
-            return no("that period is settled");
-        }
-        Ok(at)
+        })
     }
 
     /// Forget what is settled and long past.
@@ -381,6 +415,42 @@ impl<R: Rows> Book<'_, R> {
         }
     }
 
+    /// What one side counted of `period` while it runs.
+    pub(super) fn so_far(
+        &mut self,
+        id: &Hash,
+        side: UserId,
+        (period, used): (u32, u64),
+        now: u64,
+    ) -> Result<()> {
+        let mut lease = self.open_lease(id, side)?;
+        if matches!(lease.rent, Rent::Flat { .. }) {
+            return no("that lease is paid by time, whatever is kept");
+        }
+        let (ends, lasts) = lease.span(period);
+        if !lease.periods().contains(&period) || now >= ends {
+            return no("that period does not run");
+        }
+        let begins = ends - lasts;
+        if used > full(lease.bytes, now.saturating_sub(begins)) {
+            return no("more than the whole room until now");
+        }
+        let step = (lease.most(period) / SO_FAR_TIMES).max(1);
+        let hosting = lease.host == side;
+        let at = lease.row(period);
+        let so_far = &mut lease.said[at].so_far;
+        let mine = if hosting {
+            &mut so_far.0
+        } else {
+            &mut so_far.1
+        };
+        if used < mine.saturating_add(step) {
+            return no("hardly more than what was already said");
+        }
+        *mine = used;
+        self.write(&key(LEASE, id), &lease)
+    }
+
     /// How much of `period` the machines of `leases` were there.
     pub(super) fn there(&mut self, period: u32, leases: &[(Hash, u16)], now: u64) -> Result<()> {
         let mut news = false;
@@ -499,6 +569,9 @@ impl<R: Rows> Book<'_, R> {
         let mut lease = self.open_lease(id, user)?;
         if !lease.may_extend(now) || lease.until_unix != until_unix {
             return no("that lease does not go on, or not yet");
+        }
+        if lease.disagrees() {
+            return no("the two sides do not agree on what was kept: it does not go on");
         }
         let until_unix = until_unix.saturating_add(u64::from(lease.ahead) * PERIOD);
         let offered = self.offer(&lease.offer)?;

@@ -280,6 +280,41 @@
       "file": "crates/itsanas-ledger/src/book/leases.rs",
       "live": "u32::from(was_there && paid >= TOKEN)",
       "dead": "u32::from(was_there)"
+    },
+    "on the way: a buyer takes it back": {
+      "file": "crates/itsanas-ledger/src/book/leases.rs",
+      "live": "self.buyer.map(|used| used.max(self.so_far.1))",
+      "dead": "self.buyer"
+    },
+    "on the way: nothing for a host that died": {
+      "file": "crates/itsanas-ledger/src/book/leases.rs",
+      "live": "one.or(other).unwrap_or(said.so_far.1)",
+      "dead": "one.or(other).unwrap_or(0)"
+    },
+    "on the way: more than the room until now": {
+      "file": "crates/itsanas-ledger/src/book/leases.rs",
+      "live": "if used > full(lease.bytes, now.saturating_sub(begins)) {",
+      "dead": "if used > full(lease.bytes, lasts) {"
+    },
+    "on the way: one for each hour": {
+      "file": "crates/itsanas-ledger/src/book/leases.rs",
+      "live": "if used < mine.saturating_add(step) {",
+      "dead": "if used < *mine {"
+    },
+    "on the way: of a period that is over": {
+      "file": "crates/itsanas-ledger/src/book/leases.rs",
+      "live": "!lease.periods().contains(&period) || now >= ends {\n            return no(\"that period does not run\")",
+      "dead": "!lease.periods().contains(&period) {\n            return no(\"that period does not run\")"
+    },
+    "on the way: a lease goes on though they do not agree": {
+      "file": "crates/itsanas-ledger/src/book/leases.rs",
+      "live": "if lease.disagrees() {",
+      "dead": "if lease.disagrees() && lease.closed {"
+    },
+    "on the way: a lease stops where they nearly agree": {
+      "file": "crates/itsanas-ledger/src/book/leases.rs",
+      "live": "> self.most(said.period) / 4",
+      "dead": "> self.most(said.period) / 10"
     }
   }
 }
