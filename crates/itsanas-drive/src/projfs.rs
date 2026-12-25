@@ -59,6 +59,7 @@ use std::sync::Mutex;
 
 use projfs_sys as sys;
 
+use crate::served::Forgotten;
 use crate::writes::{Event, change_of};
 
 /// One entry as Windows wants to hear about it.
@@ -282,15 +283,6 @@ pub fn mount<S: Source + 'static>(at: &Path, source: S) -> Result<Mount<S>, Erro
         state,
         _callbacks: callbacks,
     })
-}
-
-/// What [`Mount::forget`] found.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Forgotten {
-    /// Nothing is there any more: Windows asks at the next look.
-    Yes,
-    /// Somebody wrote into it, and `edited` was not said.
-    Edited,
 }
 
 /// `PRJ_UPDATE_TYPES`, and the call `projfs-sys` leaves out.
