@@ -76,6 +76,8 @@ struct Network {
     /// Offers, by who made them.
     offers: Vec<(usize, [u8; 32], Amount)>,
     leases: Vec<(usize, usize, [u8; 32])>,
+    /// How many months each was paid for: a lease forgets its first ones.
+    months: BTreeMap<[u8; 32], u8>,
     /// Whether those who lie do.
     lies: bool,
 }
@@ -100,6 +102,7 @@ impl Network {
             paid_in: 0,
             offers: Vec::new(),
             leases: Vec::new(),
+            months: BTreeMap::new(),
             lies,
         }
     }
@@ -164,15 +167,7 @@ impl Network {
         let mut offers = self.offers.clone();
         offers.sort_by_key(|(host, id, price)| (price * 1000 / u64::from(there_of(*host)), *id));
         let cents = cost(whole(bytes, PERIOD), 6 * KILO) / TOKEN / 10 + 1;
-        self.nonce += 1;
-        let deposit = Entry::Deposit {
-            to: self.members[buyer].user_id(),
-            currency: Currency::Eur,
-            cents,
-            reference: format!("n{}", self.nonce),
-        };
-        self.cashier(deposit, now);
-        self.paid_in += cents;
+        self.pay(buyer, cents, now);
         for (host, offer, _) in offers {
             self.nonce += 1;
             let take = Entry::Take {
@@ -185,9 +180,62 @@ impl Network {
             };
             if let Ok(id) = self.say(buyer, take, now) {
                 self.leases.push((host, buyer, id));
+                self.months.insert(id, 1);
                 return;
             }
         }
+    }
+
+    /// What the host and the buyer of a lease each count, when `most` is all
+    /// of the room.
+    fn counted(&self, host: usize, buyer: usize, most: u64) -> [(usize, u64); 2] {
+        let kept = most / 1000 * u64::from(there_of(host)) / 10 * 7;
+        let host_says = match kind_of(host) {
+            Some(Host::Lies) if self.lies => most,
+            _ => kept,
+        };
+        let stingy = self.lies && is_stingy(buyer);
+        [(host, host_says), (buyer, if stingy { 0 } else { kept })]
+    }
+
+    /// The last hour of a lease: each says what it counted, and the buyer pays
+    /// the next month of the same room, if the ledger lets them.
+    fn go_on(&mut self, (host, buyer, id): (usize, usize, [u8; 32])) {
+        let lease = self.lease(&id);
+        let now = lease.until_unix - 3_600;
+        let period = period_of(now);
+        let until_now = whole(lease.bytes, PERIOD - 3_600);
+        for (who, used) in self.counted(host, buyer, until_now) {
+            if used > 0 && host != HOUSE {
+                let entry = Entry::SoFar {
+                    lease: id,
+                    period,
+                    used,
+                };
+                self.say(who, entry, now).unwrap();
+            }
+        }
+        let entry = Entry::Extend {
+            lease: id,
+            until_unix: lease.until_unix,
+        };
+        let cents = lease.rent.ahead(lease.bytes, 1) / TOKEN / 10 + 1;
+        self.pay(buyer, cents, now);
+        if self.say(buyer, entry, now).is_ok() {
+            *self.months.get_mut(&id).unwrap() += 1;
+        }
+    }
+
+    fn pay(&mut self, buyer: usize, cents: u64, now: u64) {
+        self.nonce += 1;
+        let deposit = Entry::Deposit {
+            to: self.members[buyer].user_id(),
+            currency: Currency::Eur,
+            cents,
+            reference: format!("n{}", self.nonce),
+        };
+        self.cashier(deposit, now);
+        self.paid_in += cents;
     }
 
     /// What `lease` comes to for `period`, by its two sides and the probes.
@@ -197,19 +245,7 @@ impl Network {
             return;
         }
         let now = lease.span(period).0 + 60;
-        let there = u64::from(there_of(host));
-        let most = lease.most(period);
-        let kept = most / 1000 * there / 10 * 7;
-        let host_says = match kind_of(host) {
-            Some(Host::Lies) if self.lies => most,
-            _ => kept,
-        };
-        let buyer_says = if self.lies && is_stingy(buyer) {
-            0
-        } else {
-            kept
-        };
-        for (who, used) in [(host, host_says), (buyer, buyer_says)] {
+        for (who, used) in self.counted(host, buyer, lease.most(period)) {
             let count = Entry::Count {
                 lease: id,
                 period,
@@ -286,6 +322,14 @@ fn month(network: &mut Network, month: u32) {
             .offers
             .retain(|(host, _, _)| kind_of(*host) != Some(Host::Leaves));
     }
+    if month + 1 < MONTHS {
+        for lease in &running {
+            let runs = network.lease(&lease.2);
+            if runs.until_unix == begins + PERIOD && runs.ended_by.is_none() {
+                network.go_on(*lease);
+            }
+        }
+    }
     for lease in running {
         network.settle(lease, period_of(begins));
     }
@@ -320,6 +364,18 @@ fn two_years(lies: bool) -> Network {
     network
 }
 
+/// The months the leases of some lasted, on average, in tenths.
+fn lasted(network: &mut Network, whose: impl Fn(usize, usize) -> bool) -> usize {
+    let mut months = Vec::new();
+    for (host, buyer, id) in network.leases.clone() {
+        if whose(host, buyer) {
+            months.push(usize::from(network.months[&id]));
+        }
+    }
+    assert!(!months.is_empty());
+    months.iter().sum::<usize>() * 10 / months.len()
+}
+
 /// Of a thousand of what the leases of some hosts come to when full, what was
 /// paid.
 fn paid_of_full(network: &mut Network, whose: impl Fn(usize, usize) -> bool) -> u64 {
@@ -327,7 +383,7 @@ fn paid_of_full(network: &mut Network, whose: impl Fn(usize, usize) -> bool) -> 
     for (host, buyer, id) in network.leases.clone() {
         let lease = network.lease(&id);
         if lease.closed && host != HOUSE && whose(host, buyer) {
-            let months = u8::try_from(lease.periods().count()).unwrap();
+            let months = network.months[&id];
             paid += lease.paid;
             full += lease.rent.ahead(lease.bytes, months);
         }
@@ -374,7 +430,17 @@ fn red_team_two_years_of_a_network_pay_who_is_there_and_nobody_else() {
         );
         assert!(stingy >= 490, "room for nothing: {report}");
     }
+    let steady = |host: usize| host == HOUSE || kind_of(host) == Some(Host::Steady);
+    let [fair, stingy, liars] = [
+        lasted(&mut lying, |host, buyer| steady(host) && !is_stingy(buyer)),
+        lasted(&mut lying, |host, buyer| host != HOUSE && is_stingy(buyer)),
+        lasted(&mut lying, |host, _| kind_of(host) == Some(Host::Lies)),
+    ];
+    let _ = writeln!(report, "tenths of months: {fair}, {stingy}, {liars}");
     println!("{report}");
+    // Who does not own to what is kept moves all of it, every month.
+    assert!(fair >= 200, "{report}");
+    assert_eq!([stingy, liars], [10, 10], "{report}");
     let known = |network: &mut Network, who: usize| {
         let who = network.members[who].user_id();
         network.read(|book| book.record(who).unwrap())
