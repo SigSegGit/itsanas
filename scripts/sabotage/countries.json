@@ -1,0 +1,64 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-node",
+    "-p",
+    "itsanas-net",
+    "-p",
+    "itsanas-store",
+    "--all-features",
+    "--",
+    "countr",
+    "fence",
+    "coordinator"
+  ],
+  "defences": {
+    "fence: a host nobody asked about is let in": {
+      "file": "crates/itsanas-store/src/countries.rs",
+      "live": "said.is_some_and(|country| allowed.contains(&country))",
+      "dead": "said.is_none_or(|country| allowed.contains(&country))"
+    },
+    "fence: a damaged record is no fence": {
+      "file": "crates/itsanas-store/src/countries.rs",
+      "live": "Self::parse(&text).unwrap_or_else(shut)",
+      "dead": "Self::parse(&text).unwrap_or_default()"
+    },
+    "choice: two choices allow what either does": {
+      "file": "crates/itsanas-store/src/countries.rs",
+      "live": ".reduce(|one, other| one.intersection(&other).copied().collect())",
+      "dead": ".reduce(|one, other| one.union(&other).copied().collect())"
+    },
+    "push: a host outside is sent the files": {
+      "file": "crates/itsanas-net/src/session/pushing.rs",
+      "live": "if !store.may_send_to(&client.peer_device())? {",
+      "dead": "if !store.may_send_to(&client.peer_device())? && scope.moves_content() && !scope.moves_content() {"
+    },
+    "ask: a host outside is offered the files": {
+      "file": "crates/itsanas-net/src/service/holders.rs",
+      "live": "if !self.store.may_send_to(&caller)? {",
+      "dead": "if !self.store.may_send_to(&caller)? && limit == 0 {"
+    },
+    "place: a host outside is counted on": {
+      "file": "crates/itsanas-net/src/placement.rs",
+      "live": "\n                    && fence.admits(&device),",
+      "dead": ","
+    },
+    "others: the list learned from another coordinator": {
+      "file": "crates/itsanas-node/src/coordinator/many.rs",
+      "live": "        .filter(|learned| Some(&learned.from) == configured(config).as_ref())\n",
+      "dead": ""
+    },
+    "others: a silent one is tried first": {
+      "file": "crates/itsanas-node/src/coordinator/many.rs",
+      "live": "seats.sort_by_key(|(device, _)| rests(*device));",
+      "dead": "seats.sort_by_key(|(device, _)| !rests(*device));"
+    },
+    "others: the first that is silent ends it": {
+      "file": "crates/itsanas-node/src/coordinator.rs",
+      "live": "Err(error) => last = Some(format!(\"no coordinator answers; {address}: {error}\")),",
+      "dead": "Err(error) => {\n                last = Some(format!(\"no coordinator answers; {address}: {error}\"));\n                break;\n            }"
+    }
+  }
+}

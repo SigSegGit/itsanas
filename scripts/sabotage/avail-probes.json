@@ -43,8 +43,8 @@
     },
     "candidates: a private address dialled unasked": {
       "file": "crates/itsanas-coord/src/service/measure.rs",
-      "live": "            if !self.may_dial(&presence.presence.address)\n                || self.offers_space",
-      "dead": "            if self.offers_space"
+      "live": "                || !self.may_dial(&presence.presence.address)\n",
+      "dead": ""
     },
     "node: a declaration taken as a measure": {
       "file": "crates/itsanas-node/src/coordinator/measure.rs",

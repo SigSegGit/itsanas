@@ -53,7 +53,7 @@
     },
     "rooms: an account left is forgotten": {
       "file": "crates/itsanas-node/src/rooms.rs",
-      "live": "        rows.retain(|row| rooms.taking().any(|from| from.account == row.account));\n",
+      "live": "        rows.retain(|row| whose.get(&row.account) == Some(&true));\n",
       "dead": ""
     },
     "rooms: a phone dials who gives it room": {

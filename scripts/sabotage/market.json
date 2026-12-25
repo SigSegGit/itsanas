@@ -1,0 +1,60 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-node",
+    "-p",
+    "itsanas-cli",
+    "--lib",
+    "--",
+    "market"
+  ],
+  "defences": {
+    "count: another machine of the host speaks": {
+      "file": "crates/itsanas-node/src/market.rs",
+      "live": "if hosting && lease.device != me.1 {",
+      "dead": "if hosting && lease.host != me.0 {"
+    },
+    "count: a period not over": {
+      "file": "crates/itsanas-node/src/market.rs",
+      "live": "            if now < ends {\n                break;",
+      "dead": "            if ends == 0 {\n                break;"
+    },
+    "count: the other is late and nobody settles": {
+      "file": "crates/itsanas-node/src/market.rs",
+      "live": "                if overdue {",
+      "dead": "                if overdue && theirs.is_some() {"
+    },
+    "count: a phone that saw little settles it": {
+      "file": "crates/itsanas-node/src/market.rs",
+      "live": "if hosting || agrees || now >= ends.saturating_add(LETS_ANOTHER_SPEAK) {",
+      "dead": "if hosting || agrees || now >= ends {"
+    },
+    "count: two leases each count the whole": {
+      "file": "crates/itsanas-node/src/market.rs",
+      "live": "        left = left.saturating_sub(other.most(period));\n",
+      "dead": "        let _ = other;\n"
+    },
+    "room: a lease that ended still gives room": {
+      "file": "crates/itsanas-node/src/market.rs",
+      "live": "        if !lease.runs(now) {\n            continue;\n        }\n",
+      "dead": ""
+    },
+    "room: rented room is not given": {
+      "file": "crates/itsanas-node/src/rooms.rs",
+      "live": "        crate::market::add_rented(&mut given, &rented, me, now);\n",
+      "dead": "        let _ = crate::market::add_rented;\n"
+    },
+    "room: the host of a lease is not dialled": {
+      "file": "crates/itsanas-node/src/rooms.rs",
+      "live": "*whose.entry(lease.host).or_default() |= lease.runs(now);",
+      "dead": "*whose.entry(lease.host).or_default() |= false;"
+    },
+    "take: a machine outside the countries": {
+      "file": "crates/itsanas-cli/src/market.rs",
+      "live": "        && !country.is_some_and(|country| allowed.contains(&country))\n    {\n        return Err",
+      "dead": "        && country.is_some_and(|country| allowed.is_empty() && allowed.contains(&country))\n    {\n        return Err"
+    }
+  }
+}

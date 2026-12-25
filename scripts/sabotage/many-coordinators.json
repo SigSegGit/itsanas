@@ -1,0 +1,62 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-coord",
+    "-p",
+    "itsanas-coordinator",
+    "--features",
+    "itsanas-coord/hostile",
+    "--",
+    "chain",
+    "many"
+  ],
+  "defences": {
+    "chain: a block without enough seals": {
+      "file": "crates/itsanas-coord/src/directory/chain.rs",
+      "live": "        seal.check(&chain.seats, header)?;\n",
+      "dead": ""
+    },
+    "chain: one coordinator decides among three": {
+      "file": "crates/itsanas-ledger/src/seats.rs",
+      "live": "Trust::OneOperator => seats / 2 + 1,",
+      "dead": "Trust::OneOperator => seats / 2,"
+    },
+    "orders: one operator alone decides for several": {
+      "file": "crates/itsanas-coord/src/directory/chain.rs",
+      "live": "if chain.seats.trust() == Trust::SeveralOperators && same.count() < chain.seats.quorum() {",
+      "dead": "if chain.seats.trust() == Trust::SeveralOperators && same.count() == 0 {"
+    },
+    "orders: the same one obeyed twice": {
+      "file": "crates/itsanas-coord/src/directory/chain.rs",
+      "live": "if signed.order.serial != chain.serial || !chain.seats.holds(signed.by) {",
+      "dead": "if !chain.seats.holds(signed.by) {"
+    },
+    "feed: another operator says what no member signed": {
+      "file": "crates/itsanas-coord/src/directory/feed.rs",
+      "live": "if trust == Trust::SeveralOperators && !row.kind.signed() {",
+      "dead": "if trust == Trust::SeveralOperators && row.kind.signed() {"
+    },
+    "link: a stranger is answered as a coordinator": {
+      "file": "crates/itsanas-coord/src/service/among.rs",
+      "live": "self.many.filter(|many| many.knows(caller)) else {",
+      "dead": "self.many.filter(|many| many.knows(caller) || !many.is_me(caller)) else {"
+    },
+    "till: money taken in by another than the cashier": {
+      "file": "crates/itsanas-coord/src/many/till.rs",
+      "live": "if terms.cashier != self.me() {",
+      "dead": "if terms.cashier != self.me() && !terms.rehearsal {"
+    },
+    "till: what was asked out is never paid": {
+      "file": "crates/itsanas-coord/src/many/till.rs",
+      "live": "if asked.is_none_or(|asked| asked.done.is_some()) {",
+      "dead": "if asked.is_none_or(|asked| asked.done.is_some() || asked.amount > 0) {"
+    },
+    "seat: a port nobody can dial": {
+      "file": "crates/itsanas-coordinator/src/chain.rs",
+      "live": "&& port.parse::<u16>().is_ok_and(|port| port != 0)",
+      "dead": "&& port.parse::<u16>().is_ok()"
+    }
+  }
+}
