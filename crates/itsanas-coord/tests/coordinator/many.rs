@@ -260,7 +260,7 @@ fn red_team_a_coordinator_alone_admits_nobody_and_still_answers() {
         sites[2].stop();
         let answer = sites[0].ask(&device(11), &registration(&user(1), "ana"));
         assert!(
-            matches!(&answer, Response::Refused(why) if why.contains("cannot agree right now")),
+            matches!(&answer, Response::Refused(why) if why.contains("have not agreed yet")),
             "{answer:?}"
         );
         assert!(!sites[0].knows("ana"));
@@ -437,13 +437,19 @@ fn red_team_rehearsed_money_comes_in_and_goes_out_at_the_cashier_alone() {
         let euros = |count: u64| Request::PayIn {
             amount: count * itsanas_ledger::book::EURO,
         };
+        let refusals = std::cell::RefCell::new(Vec::new());
         let paid = |site: &Site, count| match site.ask(&machine, &euros(count)) {
             Response::PayIn(None) => true,
-            Response::Refused(_) => false,
+            Response::Refused(why) => {
+                refusals.borrow_mut().push(why);
+                false
+            }
             other => panic!("{other:?}"),
         };
         eventually("the cashier knows her", || paid(&sites[0], 60));
         assert!(!paid(&sites[1], 60), "paid in elsewhere");
+        let why = refusals.borrow().last().cloned().unwrap();
+        assert!(why.contains("another coordinator takes"), "{why}");
         assert!(!paid(&sites[0], 101), "more than one payment may bring");
 
         let wallet = |site: &Site| match site.ask(&machine, &Request::Ledger) {

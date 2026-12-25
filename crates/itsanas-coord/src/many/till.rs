@@ -9,9 +9,9 @@
 //! other it refuses both. What a provider brings goes in the two functions
 //! here, and changes nothing of the ledger, the protocol or the members.
 
-use itsanas_crypto::{DeviceId, UserId};
-use itsanas_ledger::book::{CASHES, EURO, Micro};
-use itsanas_ledger::{Entry, Hash, SignedEntry};
+use itsanas_crypto::{DeviceId, UserId, message_digest};
+use itsanas_ledger::book::{CASHES, EURO, Micro, named};
+use itsanas_ledger::{Entry, SignedEntry};
 
 use super::{Chain, Did, Fact, Many};
 use crate::error::{CoordError, Result};
@@ -55,9 +55,11 @@ impl Many<'_> {
                 "a rehearsal account holds a thousand euros at most",
             ));
         }
-        let salt = itsanas_crypto::DeviceKeys::generate()
-            .map_err(|error| CoordError::Transport(error.to_string()))?;
-        let reference = format!("rehearsal in {}", salt.device_id());
+        // The same payment asked again before it is in the accounts is one.
+        let hour = super::now_unix() / 3_600;
+        let asked = postcard::to_stdvec(&(to, amount, &wallet, hour))?;
+        let asked = DeviceId::from_bytes(message_digest("itsanas v1 rehearsed payment", &asked));
+        let reference = format!("rehearsal in {}", asked.to_hex());
         self.book(
             &chain,
             Entry::Deposit {
@@ -77,7 +79,7 @@ impl Many<'_> {
         }
         let mut done = 0;
         for (key, _) in self.directory.book_rows(CASHES, usize::MAX)? {
-            let Ok(cash) = Hash::try_from(&key[CASHES.len()..]) else {
+            let Some(cash) = named(&key) else {
                 continue;
             };
             let asked = self.directory.book(&chain)?.cash(&cash)?;

@@ -37,9 +37,11 @@ history, not instructions.
   back* included), a weekly proof that files come back from the other machines (`proof.rs`), the balance of the
   account (§8 22 (c), (d)), the phone that frees itself, and the 24 defects a third reading of the whole code found:
   among them the virtual drive on Windows, which had never sent an edit made in it (`itsanas-drive/src/folder.rs`).
+- **2026-12-25, a first draft, in no release:** several coordinators over one ledger, countries, room for rent in
+  rehearsal (LEDGER.md, §8 20). Nicolas answers it with a specification; no release before that.
 - **Nobody new is looked for yet** (Nicolas, 2026-12-22): "The gate before opening" in §8 32.
 - **Last passes:** the second full audit (three readings of the whole code, 24 defects, 0.1.34) and two red teams on the
-  0.1.34 diff, 2026-12-24; Rodin on the roadmap, 2026-12-22 (#526). Next: Rodin after ten merged pull requests.
+  0.1.34 diff, 2026-12-24; one on the several-coordinators draft, 2026-12-25 (twelve defects, all fixed); Rodin on the roadmap, 2026-12-22 (#526). Next: Rodin after ten merged pull requests.
 - **Waits for people:** Nicolas's hand test with a partner's Mac (8.0c). `scripts/kit-day.sh`,
   started on every machine of the day at once (`--away` on the one away from home), runs B, O and
   F between all of them through the account itself and ends in `PASS kit-day`; the partner's page
@@ -246,6 +248,7 @@ store      chunking, blob store, index, operation log, vault, version vectors
 sync       version-vector merge, conflict resolution, convergence simulation
 net        peer protocol, TLS transport, push/pull sessions
 placement  rendezvous hashing (integer, no floats), repair planning
+ledger     the blocks several coordinators agree on, and the accounts of rented room
 coord      device certificates, accounting, directory, protocol, server, client
 coordinator  the `itsanas-coordinator` binary: address book and escrow locker
 folder     a real directory mirrored into the store and back, with a watcher
@@ -693,14 +696,12 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
     with no passphrase and no words wanted at all (only possible if the operator or Mailjet could
     open the account, against the design)?
 
-20. ⬜ **Paying for a better ratio, a market and not a bank** (Nicolas, 2026-11-24: an idea for a
-    business, not to build yet). A member may pay others to provide their share of storage, and
-    the project takes a small commission. Conditions, each to hold before anything is built: (a)
-    no unwanted centralisation, proved; (b) a bidding system whose price follows offer and
-    demand; (c) the network keeps far more capacity than data, the margin stated as a number with
-    its arithmetic; (d) the Apple developer membership waits for this. First step when it is
-    opened: a design with Rodin, the attacks first, and nothing public says it exists before it
-    does (AGENTS.md). 2026-12-07: a door in for phone owners, once sorting (§8 26 B) is offered.
+20. 🟨 **Several coordinators, their ledger, countries, and room for rent in rehearsal** (Nicolas,
+    2026-12-25: "Go big or go home"; design and limits in LEDGER.md). Built as a first draft: `itsanas-ledger`,
+    `itsanas-coord/src/many`, `directory/{chain,feed}.rs`, `itsanas_store::countries`, `itsanas_node::market`,
+    `itsanas market`, `itsanas country`, coordinator protocol 4; plans `scripts/sabotage/{ledger,many-coordinators,countries,market}.json`.
+    It is in no release and on no machine. **Waits for Nicolas's specification** (what offers are filtered by, the look), which
+    comes after he has seen it. **Left:** LEDGER.md, "Left". No public text says a market exists before one does (AGENTS.md).
 
 19. 🟨 **A phone in China** (asked by Nicolas, 2026-11-23; a tester in China, on a Huawei). Done in
     0.1.22: the page and the native screens speak Simplified Chinese

@@ -69,6 +69,16 @@ pub fn say_country(
     }
 }
 
+/// [`hold_to_countries`], with the choice as this machine now has it.
+///
+/// # Errors
+///
+/// If the choice cannot be read, or as [`hold_to_countries`].
+pub fn hold_to_the_choice(node: &Node, now: u64) -> Result<()> {
+    let allowed = itsanas_store::countries::account(&node.store, &node.vault)?;
+    hold_to_countries(node, allowed, now)
+}
+
 /// Hold this machine to `allowed`, the account's choice, before anything is
 /// sent: which hosts it knows are in one of those countries.
 ///

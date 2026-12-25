@@ -37,6 +37,9 @@ const NEXT: &[u8] = b"next";
 const LEAP: u64 = 1 << 20;
 
 /// Rows, and bytes, in one page.
+/// How far ahead another coordinator's clock may be.
+const CLOCKS_WITHIN_MS: u64 = 120_000;
+
 const PAGE_ROWS: usize = 2_000;
 const PAGE_BYTES: usize = 1 << 20;
 
@@ -318,14 +321,18 @@ impl Directory {
         // Read again from the same place if it is lost.
         txn.set_durability(redb::Durability::None);
         for row in &page.rows {
-            if trust == Trust::SeveralOperators && !row.kind.signed() {
+            // That a machine is nowhere is signed by nobody.
+            if trust == Trust::SeveralOperators && (!row.kind.signed() || row.value.is_none()) {
                 continue;
             }
-            if stamp_of(&txn, row.kind, &row.key)?.is_some_and(|held| held >= row.stamp) {
+            // One from far ahead would never be written over again.
+            let ms = row.stamp.ms.min(now_ms().saturating_add(CLOCKS_WITHIN_MS));
+            let new = Stamp { ms, ..row.stamp };
+            if stamp_of(&txn, row.kind, &row.key)?.is_some_and(|held| held >= new) {
                 continue;
             }
-            if take_row(&txn, row)? {
-                stamp(&txn, row.kind, &row.key, row.stamp)?;
+            if take_row(&txn, row, trust)? {
+                stamp(&txn, row.kind, &row.key, new)?;
             }
         }
         txn.open_table(FEED_META)?.insert(
@@ -338,7 +345,7 @@ impl Directory {
 }
 
 /// Whether the row was about somebody here, and is written.
-fn take_row(txn: &WriteTransaction, row: &Row) -> Result<bool> {
+fn take_row(txn: &WriteTransaction, row: &Row, trust: Trust) -> Result<bool> {
     let known = match row.kind {
         Kind::Presence | Kind::Departure | Kind::Declared | Kind::Probes => {
             live_owner(txn, &row.key)?.is_some()
@@ -360,7 +367,7 @@ fn take_row(txn: &WriteTransaction, row: &Row) -> Result<bool> {
         Ok(())
     };
     match row.kind {
-        Kind::Presence => return take_presence(txn, row),
+        Kind::Presence => return take_presence(txn, row, trust),
         Kind::Departure => {
             let Some(record) = read::<DepartureRecord>(row) else {
                 return Ok(false);
@@ -417,7 +424,7 @@ fn live_owner(txn: &WriteTransaction, device: &[u8; 32]) -> Result<Option<UserId
     Ok((!claim.claim.revoked && !suspended).then_some(owner))
 }
 
-fn take_presence(txn: &WriteTransaction, row: &Row) -> Result<bool> {
+fn take_presence(txn: &WriteTransaction, row: &Row, trust: Trust) -> Result<bool> {
     let mut presence = txn.open_table(PRESENCE)?;
     let mut availability = txn.open_table(AVAILABILITY)?;
     let key = row.key.as_slice();
@@ -430,6 +437,18 @@ fn take_presence(txn: &WriteTransaction, row: &Row) -> Result<bool> {
         return Ok(false);
     };
     if signed.presence.device.as_bytes() != &row.key || signed.verify_origin().is_err() {
+        return Ok(false);
+    }
+    // Whoever hands it over says when it was heard; only the machine says when
+    // it wrote it, so an old one of its own cannot be brought back.
+    let older = match presence.get(key)? {
+        Some(row) => {
+            let held: SignedPresence = postcard::from_bytes(row.value())?;
+            held.presence.at_unix > signed.presence.at_unix
+        }
+        None => false,
+    };
+    if older && trust == Trust::SeveralOperators {
         return Ok(false);
     }
     let seen = seen.min(now_ms() / 1000);
@@ -449,3 +468,6 @@ fn take_presence(txn: &WriteTransaction, row: &Row) -> Result<bool> {
     availability.insert(key, postcard::to_stdvec(&record)?.as_slice())?;
     Ok(true)
 }
+
+#[cfg(test)]
+mod tests;

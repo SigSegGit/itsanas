@@ -19,6 +19,10 @@
 //! | `emails`, `email_owners` | the address an account bound, whether it is verified, the hash of the code waiting | unbound, or the account goes |
 //! | `recovery_codes` | the hash of the code a recovery needs, its end, its wrong guesses | used, ended, or the account goes |
 //! | `declared_levels` | the availability a device says it keeps | taken back, the device withdrawn, or the account goes |
+//! | `chain`, `chain_blocks`, `chain_facts` | with several coordinators: what they agreed on ([`crate::many`]) | who registered, enrolled or was invited leaves the blocks after `FACTS_KEPT_FOR`; the marks, orders and accounts stay |
+//! | `book` | the accounts of rented room | for good; closed leases, the last `KEPT_CLOSED` of each |
+//! | `feed`, `feed_order`, `feed_meta` | which rows changed when, for the other coordinators | replaced by the row's next change |
+//! | `places` | the country a machine signed that it is in | said anew, the device withdrawn, or the account goes |
 //! | `probe_days` | per day, how many of this coordinator's probes of a device it answered | out of `PROBE_DAYS`, the device withdrawn, or the account goes |
 //!
 //! [`crate::service::CoordService::expire`] is what ends the ones with a date,
@@ -65,8 +69,8 @@ mod places;
 mod presence;
 mod snapshot;
 
-pub(crate) use chain::NO_CHAIN;
 pub use chain::{Chain, FACTS_KEPT_FOR, Founding, Outcome};
+pub(crate) use chain::{NO_CHAIN, OUT_OF_TURN};
 pub use email::{CODE_LIFETIME_SECS, CODE_TRIES, CodeCheck};
 pub use feed::{Cursor, Page};
 pub use measure::{Measure, PROBE_DAYS};

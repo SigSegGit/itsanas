@@ -322,10 +322,15 @@ fn ask(
             at.remove(&peer);
         }
     }
-    // What it lost is sent again now, and believed once read back.
+    // What it lost is sent again now, and believed once read back: unless it is
+    // in a country the account has left since.
+    let may_send = node.store.may_send_to(&peer)?;
     let again: Vec<ChunkId> = refuted
         .iter()
         .filter(|chunk| {
+            if !may_send {
+                return false;
+            }
             let sealed = node.store.blobs().get(chunk).ok().flatten();
             sealed.is_some_and(|sealed| {
                 matches!(client.store_chunk(owner, **chunk, sealed), Ok(Offer::Taken))

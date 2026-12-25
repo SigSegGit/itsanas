@@ -1,7 +1,7 @@
 //! Everything the chain made, in one piece: what a coordinator that joins
 //! starts from, instead of every block since the founding.
 
-use itsanas_crypto::DeviceId;
+use itsanas_crypto::{DeviceId, UserId};
 use itsanas_ledger::Trust;
 use redb::{ReadableTable, ReadableTableMetadata, TableDefinition, WriteTransaction};
 use serde::{Deserialize, Serialize};
@@ -9,9 +9,11 @@ use serde::{Deserialize, Serialize};
 use super::chain::{BOOK, Chain, FACTS, NO_CHAIN, restart};
 use super::places::PLACES;
 use super::{
-    ACCOUNTS, BY_ID, CLAIMS, CLAIMS_BY_OWNER, DECOY_KEY, DELETED, DELETED_DEVICES, Directory,
-    INVITATIONS, INVITED, RETIRED, SECRETS, SUSPENDED, email, feed,
+    ACCOUNTS, AVAILABILITY, BY_ID, CLAIMS, CLAIMS_BY_OWNER, DECOY_KEY, DELETED, DELETED_DEVICES,
+    DEPARTURES, Directory, ESCROW, INVITATIONS, INVITED, PRESENCE, RETIRED, SECRETS, SUSPENDED,
+    email, feed, measure,
 };
+use crate::claim::SignedClaim;
 use crate::error::{CoordError, Result};
 
 type Rows = Vec<(Vec<u8>, Vec<u8>)>;
@@ -99,7 +101,8 @@ impl Directory {
     }
 
     /// Take another coordinator's state for this one's, as `me`. Only into a
-    /// directory of the same chain, or one with nobody in it.
+    /// directory of the same chain and behind it, or one with nobody in it: at
+    /// one height, going back would let this seat say a second thing.
     pub(crate) fn install(&self, bytes: &[u8], me: DeviceId) -> Result<Chain> {
         let snapshot: Snapshot = postcard::from_bytes(bytes)?;
         if snapshot.plain.len() != PLAIN.len() || snapshot.chain.id != snapshot.chain.founding.id()
@@ -111,6 +114,9 @@ impl Directory {
             Some(here) if here.id != snapshot.chain.id => {
                 return Err(CoordError::Rejected("this coordinator keeps another chain"));
             }
+            Some(here) if snapshot.chain.height <= here.height => {
+                return Err(CoordError::Rejected("that state is no newer than this one"));
+            }
             None if !txn.open_table(ACCOUNTS)?.is_empty()? => {
                 return Err(CoordError::Rejected(
                     "this coordinator already has members of its own; join with an empty state",
@@ -119,11 +125,57 @@ impl Directory {
             _ => {}
         }
         write(&txn, &snapshot)?;
+        forget_the_gone(&txn)?;
         restart(&txn, &snapshot.chain)?;
         feed::begin(&txn, me)?;
         txn.commit()?;
         self.chain()?.ok_or(NO_CHAIN)
     }
+}
+
+/// What the feeds brought of accounts and machines that are no more: they left
+/// while this coordinator was away, and no block of that time is read here.
+fn forget_the_gone(txn: &WriteTransaction) -> Result<()> {
+    let keys = |table: Plain| -> Result<Vec<Vec<u8>>> {
+        let table = txn.open_table(table)?;
+        let rows = table.iter()?;
+        rows.map(|row| Ok(row?.0.value().to_vec())).collect()
+    };
+    for table in [ESCROW, email::EMAILS, email::RECOVERY_CODES] {
+        for key in keys(table)? {
+            let there = txn.open_table(BY_ID)?.get(key.as_slice())?.is_some();
+            if there {
+                continue;
+            }
+            txn.open_table(ESCROW)?.remove(key.as_slice())?;
+            if let Ok(user) = key.try_into() {
+                email::forget_rows(txn, UserId::from_bytes(user))?;
+            }
+        }
+    }
+    let machines = [
+        PRESENCE,
+        AVAILABILITY,
+        DEPARTURES,
+        measure::DECLARED,
+        measure::PROBED,
+    ];
+    for table in machines {
+        for key in keys(table)? {
+            let enrolled = match txn.open_table(CLAIMS)?.get(key.as_slice())? {
+                Some(row) => {
+                    !postcard::from_bytes::<SignedClaim>(row.value())?
+                        .claim
+                        .revoked
+                }
+                None => false,
+            };
+            if !enrolled {
+                txn.open_table(table)?.remove(key.as_slice())?;
+            }
+        }
+    }
+    Ok(())
 }
 
 fn write(txn: &WriteTransaction, from: &Snapshot) -> Result<()> {

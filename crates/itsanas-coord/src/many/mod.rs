@@ -26,8 +26,10 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use itsanas_crypto::{DeviceId, DeviceKeys};
 use itsanas_ledger::{Block, Engine, Hash, Judge, Out, Seal, Seat, Trust, fact_id};
 
+use crate::directory::OUT_OF_TURN;
 use crate::directory::{Admission, Chain, Directory, Outcome, Pass};
 use crate::error::{CoordError, Result};
+use crate::service::EscrowLimiter;
 use fact::{Did, Fact, Order, What};
 pub use link::{Say, join};
 
@@ -41,10 +43,21 @@ const CLOCKS_WITHIN: u64 = 120;
 const POOL: usize = 4_096;
 const POOL_FOR: Duration = Duration::from_secs(120);
 
+/// The longest fact another coordinator may put forward.
+const FACT_BYTES: usize = 64 * 1024;
+
+/// Enrolments of one account an hour at one coordinator. Each is a block, and
+/// its mark stays for good at all of them.
+const ENROLLED_AN_HOUR: u32 = 60;
+const HOUR: Duration = Duration::from_secs(3_600);
+
 /// Facts in one block, and their bytes: under what a block may hold, so that
 /// one always goes through.
 const IN_A_BLOCK: usize = 256;
 const BLOCK_BYTES: usize = 512 * 1024;
+
+/// How many numbers an order is given before it is left for later.
+const ORDER_TRIES: usize = 8;
 
 /// How often the engine is asked whether it waited long enough.
 const TICK: Duration = Duration::from_millis(100);
@@ -54,6 +67,13 @@ const THERE_WITHIN: Duration = Duration::from_secs(60);
 
 const NOT_NOW: CoordError =
     CoordError::Rejected("the coordinators cannot agree right now; try again in a moment");
+
+/// It is still put forward for [`POOL_FOR`]: asking the same again is asking
+/// once, anything else would be done twice.
+const NOT_YET: CoordError = CoordError::Rejected(concat!(
+    "the coordinators have not agreed yet, and this may still go through; ",
+    "look again in two minutes"
+));
 
 /// What one of the others last said of itself.
 #[derive(Clone, Copy, Debug)]
@@ -78,8 +98,10 @@ struct State {
     heard: BTreeMap<DeviceId, Heard>,
     /// By the coordinator, and whether it dialled or was dialled.
     said: BTreeMap<(DeviceId, bool), Said>,
-    /// The state a joining coordinator is reading, part by part.
-    copy: Option<(u64, Vec<u8>)>,
+    /// The state each joining coordinator is reading, part by part.
+    copies: BTreeMap<DeviceId, (Instant, Vec<u8>)>,
+    /// How often each account enrols machines here.
+    enrolled: EscrowLimiter,
 }
 
 /// One coordinator among several.
@@ -173,7 +195,8 @@ impl<'a> Many<'a> {
                 pool: BTreeMap::new(),
                 heard: BTreeMap::new(),
                 said: BTreeMap::new(),
-                copy: None,
+                copies: BTreeMap::new(),
+                enrolled: EscrowLimiter::with(ENROLLED_AN_HOUR, HOUR, 1 << 16),
             }),
             news: Condvar::new(),
             began: Instant::now(),
@@ -243,6 +266,16 @@ impl<'a> Many<'a> {
         if let Did::Nothing = self.tried(&state.chain, fact)? {
             return Ok(Did::Nothing);
         }
+        if let Fact::Claim(signed) = fact
+            && !signed.claim.revoked
+        {
+            let owner = signed.claim.owner.to_hex();
+            if !state.enrolled.allow(&owner, Instant::now()) {
+                return Err(CoordError::Rejected(
+                    "too many enrolments by this account; try again in an hour",
+                ));
+            }
+        }
         let since = state.chain.height;
         if state.pool.len() >= POOL && !state.pool.contains_key(&id) {
             return Err(NOT_NOW);
@@ -260,7 +293,7 @@ impl<'a> Many<'a> {
                 _ => {}
             }
             let Some(left) = until.checked_duration_since(Instant::now()) else {
-                return Err(NOT_NOW);
+                return Err(NOT_YET);
             };
             state = self
                 .news
@@ -374,20 +407,30 @@ impl<'a> Many<'a> {
     fn follow(&self, state: &mut State, out: Vec<Out>) -> Result<()> {
         if out.iter().any(|out| matches!(out, Out::Send(_))) {
             if let Err(error) = self.directory.keep_vow(&state.engine.vow()) {
-                // Not said, then: back to what the disk has.
-                state.engine = engine_at(&state.chain, self.me());
-                if let Some(vow) = self.directory.vow()? {
-                    let engine = engine_at(&state.chain, self.me());
-                    state.engine = engine.resume(vow);
-                }
+                // Not said, then.
+                self.back_to_the_vow(state)?;
                 return Err(error);
             }
             self.news.notify_all();
         }
         for out in out {
-            if let Out::Decided { block, seal } = out {
-                self.seal(state, &block, &seal)?;
+            if let Out::Decided { block, seal } = out
+                && let Err(error) = self.seal(state, &block, &seal)
+            {
+                // An engine that decided hears nothing more: another, that
+                // will come to the same.
+                self.back_to_the_vow(state)?;
+                return Err(error);
             }
+        }
+        Ok(())
+    }
+
+    /// An engine that knows what the disk has, and no more.
+    fn back_to_the_vow(&self, state: &mut State) -> Result<()> {
+        state.engine = engine_at(&state.chain, self.me());
+        if let Some(vow) = self.directory.vow()? {
+            state.engine = engine_at(&state.chain, self.me()).resume(vow);
         }
         Ok(())
     }
@@ -410,13 +453,14 @@ impl<'a> Many<'a> {
         while !stop.load(Ordering::Relaxed) {
             let next = filed.first().cloned().or_else(|| self.promotion());
             if let Some(what) = next {
-                let done = self.order(what.clone());
+                let done = self.order(&what);
                 match &done {
                     Err(CoordError::Rejected(_)) => {}
                     Ok(_) => say(format!("ordered: {what:?}")),
                     Err(error) => say(format!("not ordered, {error}: {what:?}")),
                 }
-                if !filed.is_empty() && !matches!(done, Err(CoordError::Rejected(_))) {
+                // Done, or refused by all of them: anything else is tried again.
+                if !filed.is_empty() && matches!(done, Ok(_) | Err(CoordError::Transport(_))) {
                     filed.remove(0);
                     if let Err(error) = self.directory.keep_orders(&filed) {
                         say(format!("the orders left cannot be written: {error}"));
@@ -440,13 +484,22 @@ impl<'a> Many<'a> {
     }
 
     /// Order something, as this coordinator.
-    pub fn order(&self, what: What) -> Result<Did> {
-        let (id, serial) = {
-            let state = self.state();
-            (state.chain.id, state.chain.serial)
-        };
-        let order = Order { serial, what }.sign(&id, self.keys);
-        self.submit(&Fact::Order(Box::new(order)))
+    pub fn order(&self, what: &What) -> Result<Did> {
+        // Another may take its number meanwhile, or have taken it while this
+        // coordinator was behind.
+        for _ in 0..ORDER_TRIES {
+            let (id, serial) = {
+                let state = self.state();
+                (state.chain.id, state.chain.serial)
+            };
+            let what = what.clone();
+            let order = Order { serial, what }.sign(&id, self.keys);
+            match self.submit(&Fact::Order(Box::new(order))) {
+                Err(CoordError::Transport(why)) if why.ends_with(OUT_OF_TURN) => {}
+                done => return done,
+            }
+        }
+        Err(NOT_NOW)
     }
 
     /// The coordinators to have from now on, once those awaited are caught up
@@ -481,6 +534,3 @@ fn engine_at(chain: &Chain, me: DeviceId) -> Engine {
         chain.head,
     )
 }
-
-#[cfg(test)]
-mod tests;

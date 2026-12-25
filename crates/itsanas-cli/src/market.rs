@@ -6,11 +6,11 @@
 
 use std::fmt::Write as _;
 use std::path::Path;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use clap::Subcommand;
 use itsanas_coord::protocol::{LedgerView, MANY_VERSION};
 use itsanas_coord::server::CoordClient;
+use itsanas_ledger::book::Wallet;
 use itsanas_ledger::{Entry, Hash};
 use itsanas_node::config::{format_size, parse_size};
 use itsanas_node::coordinator::dial;
@@ -81,11 +81,14 @@ pub(crate) fn parse_euros(text: &str) -> Option<Micro> {
         .checked_add(part)
 }
 
-/// Two entries alike are one in the ledger: this tells them apart.
-fn nonce() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |since| u64::try_from(since.as_nanos()).unwrap_or(0))
+/// Two entries alike are one in the ledger: this tells apart those that begin
+/// from another state of the account. Asked again because no answer came, an
+/// entry is the same, and done once.
+fn nonce(wallet: &Wallet) -> u64 {
+    // A wallet holds nothing postcard could refuse.
+    let bytes = postcard::to_stdvec(wallet).unwrap_or_default();
+    let digest = itsanas_crypto::message_digest("itsanas v1 ledger nonce", &bytes);
+    digest.first_chunk().copied().map_or(0, u64::from_le_bytes)
 }
 
 /// The one of `ids` that starts as typed.
@@ -138,9 +141,10 @@ pub(crate) fn change(node: &Node, wish: &Wish<'_>, now: u64) -> Result<Value, Fa
                 device: node.store.device_id(),
                 bytes,
                 price,
-                until_unix: now.saturating_add(days.saturating_mul(DAY)),
+                // To the end of a day: the same offer again is the same.
+                until_unix: (now / DAY + 1).saturating_add(days).saturating_mul(DAY),
                 country: node.config.country,
-                nonce: nonce(),
+                nonce: nonce(&view.wallet),
             };
             (entry, "Offered. Others see it while this machine is on.")
         }
@@ -152,7 +156,7 @@ pub(crate) fn change(node: &Node, wish: &Wish<'_>, now: u64) -> Result<Value, Fa
             )
         }
         "take" => (
-            lease(node, &mut client, wish, bytes()?)?,
+            lease(node, &mut client, wish, (bytes()?, nonce(&view.wallet)))?,
             "Rented. Your copies go there once that machine has heard of it, within the hour.",
         ),
         "end" => {
@@ -165,7 +169,7 @@ pub(crate) fn change(node: &Node, wish: &Wish<'_>, now: u64) -> Result<Value, Fa
         "cash" => (
             Entry::Cash {
                 amount: amount()?,
-                nonce: nonce(),
+                nonce: nonce(&view.wallet),
             },
             "Asked. It leaves the account once it is paid out.",
         ),
@@ -190,7 +194,7 @@ fn lease(
     node: &Node,
     client: &mut CoordClient,
     wish: &Wish<'_>,
-    bytes: u64,
+    (bytes, nonce): (u64, u64),
 ) -> Result<Entry, Failure> {
     let offers = market::offers(client)?;
     let id = named(offers.iter().map(|row| row.id), wish.id)?;
@@ -215,7 +219,7 @@ fn lease(
         periods,
         // What was seen is what is paid: an offer never changes its price.
         price: row.offer.price,
-        nonce: nonce(),
+        nonce,
     })
 }
 
@@ -618,5 +622,107 @@ mod tests {
                 panic!("not rented: {}", failure.message());
             }
         });
+    }
+
+    /// Bob, whose copies go to a machine in France that he rents, and the
+    /// machine. `body` is told how much it holds of his.
+    fn renting(body: impl FnOnce(&Node, &Node, &PeerServer, &dyn Fn() -> u64)) {
+        with_ledger(|coordinator, _| {
+            let dir = tempfile::tempdir().expect("tempdir");
+            let door = PeerServer::bind("127.0.0.1:0").expect("bind");
+            let nas = &dir.path().join("nas");
+            let (mut nas, _) = member(nas, coordinator, "alice", None, Some(&door));
+            nas.config.pledge_bytes = 4 * GB;
+            nas.config.country = Some("FR".parse().expect("a country"));
+            let now = itsanas_discover::now_unix();
+            let mut client = dial(&nas).expect("dial");
+            itsanas_node::coordinator::say_country(&mut client, &nas.config, &nas.device, now)
+                .expect("said");
+            do_it(&nas, "offer", "", Some(3 * GB), "5");
+            let bob = member(&dir.path().join("bob"), coordinator, "bob", None, None).0;
+            let shown = do_it(&bob, "payin", "", None, "20");
+            let offer = shown["others"][0]["id"].as_str().expect("offered");
+            do_it(&bob, "take", offer, Some(2 * GB), "");
+            to_json(&nas, now).expect("the host hears of it");
+            let held = || nas.vault.held_bytes_for(bob.store.owner()).expect("held");
+            body(&bob, &nas, &door, &held);
+        });
+    }
+
+    fn only(node: &Node, list: &str) {
+        let list = itsanas_placement::country::parse_list(list).expect("a list");
+        itsanas_store::countries::set(&node.store, &node.vault, &list).expect("chosen");
+    }
+
+    fn write(node: &Node, bytes: usize) {
+        node.store
+            .write_file("photo.jpg", &noise(bytes))
+            .expect("write");
+        node.store.flush_segment().expect("flush");
+    }
+
+    /// A phone runs no daemon: its own round asks where the hosts are.
+    /// Sabotage: do not hold the round of a phone to the countries.
+    #[test]
+    fn red_team_a_phone_sends_nothing_outside_the_countries_of_the_account() {
+        renting(|bob, nas, door, held| {
+            only(bob, "PT");
+            write(bob, 300_000);
+            let sync = || {
+                hosting(door, nas, |_| {
+                    let _ = crate::phone::sync_node(bob, false, itsanas_discover::now_unix());
+                });
+            };
+            sync();
+            assert_eq!(held(), 0, "its files left for France");
+            only(bob, "PT, FR");
+            sync();
+            assert!(held() >= 300_000, "nothing went where it may");
+        });
+    }
+
+    /// A copy lost by a host outside the countries is not sent to it again.
+    /// Sabotage: send it whatever the account chose.
+    #[test]
+    fn red_team_reading_files_back_sends_nothing_outside_the_countries() {
+        renting(|bob, nas, door, held| {
+            write(bob, 300_000);
+            hosting(door, nas, |_| round(bob));
+            assert!(held() >= 300_000);
+            let lose = || {
+                let entry = bob.store.stat("photo.jpg").expect("read").expect("there");
+                for chunk in &entry.chunks {
+                    nas.vault
+                        .remove_chunk(bob.store.owner(), chunk)
+                        .expect("lost");
+                }
+                held()
+            };
+            let prove = || {
+                let now = itsanas_discover::now_unix();
+                itsanas_node::coordinator::hold_to_the_choice(bob, now).expect("held");
+                hosting(door, nas, |_| {
+                    crate::proof::prove(bob, &|| false).expect("proved");
+                });
+            };
+            let left = lose();
+            prove();
+            assert!(held() >= 300_000, "a lost copy was not put back");
+            lose();
+            only(bob, "PT");
+            prove();
+            assert_eq!(held(), left, "sent to France again");
+        });
+    }
+
+    /// No answer came, and it is asked again: the same entry, taken once.
+    /// Sabotage: number entries by the clock.
+    #[test]
+    fn red_team_what_is_asked_again_for_want_of_an_answer_is_done_once() {
+        let mut wallet = Wallet::default();
+        let first = nonce(&wallet);
+        assert_eq!(first, nonce(&wallet), "asked again it is another entry");
+        wallet.free = 1;
+        assert_ne!(first, nonce(&wallet), "a second one is taken for the first");
     }
 }

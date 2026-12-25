@@ -23,6 +23,8 @@ impl Random {
 struct Clerk {
     me: DeviceId,
     fact: Option<Vec<u8>>,
+    /// Its clock went on: it takes no block of before.
+    late: bool,
 }
 
 impl Judge for Clerk {
@@ -38,7 +40,7 @@ impl Judge for Clerk {
     }
 
     fn accepts(&mut self, block: &Block) -> bool {
-        block.facts.iter().all(|fact| fact != b"never")
+        !self.late && block.facts.iter().all(|fact| fact != b"never")
     }
 }
 
@@ -98,6 +100,7 @@ impl Net {
             clerk: Clerk {
                 me,
                 fact: Some(vec![u8::try_from(n).unwrap()]),
+                late: false,
             },
             keys: keys(n),
             decided: None,
@@ -123,8 +126,10 @@ impl Net {
                 }
                 Out::Decided { block, seal } => {
                     assert_eq!(seal.check(&self.seats, &block.header), Ok(()));
-                    self.members[from].decided = Some(block.header.id());
-                    self.finished = Some(block.header.id());
+                    let id = block.header.id();
+                    assert!(self.finished.is_none_or(|first| first == id), "two seals");
+                    self.members[from].decided = Some(id);
+                    self.finished = Some(id);
                 }
             }
         }
@@ -222,7 +227,7 @@ fn a_seat_that_is_down_costs_a_round_and_not_the_agreement() {
 /// up to three seconds, seats that stop and come back with only what they had
 /// written down. No two of them may ever decide differently.
 ///
-/// Sabotage: come back without the vow; prepare another block while locked.
+/// The rule that keeps it so is shown alone by the next test.
 #[test]
 fn red_team_loss_delay_and_restarts_never_make_two_decisions() {
     for seed in 1..=20 {
@@ -244,6 +249,86 @@ fn red_team_loss_delay_and_restarts_never_make_two_decisions() {
             }
         }
         net.agreed();
+    }
+}
+
+/// What `block` says at `round`, by the seat whose turn it is.
+fn proposed(net: &Net, round: u32, fact: &[u8]) -> (Block, Message) {
+    let by = net.seats.proposer(1, round);
+    let n = (0..3).find(|n| keys(*n).device_id() == by).unwrap();
+    let block = Block::after(CHAIN, (1, CHAIN), 1, by, vec![fact.to_vec()]);
+    let mut twin = Net::member(&net.seats, n);
+    twin.clerk.fact = Some(fact.to_vec());
+    // It hears that the two others went on to `round`, and takes its turn.
+    let mut outs = twin.engine.tick(&twin.keys, &mut twin.clerk, 0);
+    for other in (0..3).filter(|other| *other != n && round > 0) {
+        let said = voted(other, round, Stage::Commit, None);
+        outs.extend(twin.engine.hear(said, &twin.keys, &mut twin.clerk, 0));
+    }
+    let turn = outs.into_iter().find_map(|out| match out {
+        Out::Send(Message::Proposal(one)) if one.round == round => Some(Message::Proposal(one)),
+        _ => None,
+    });
+    (block, turn.expect("its proposal"))
+}
+
+fn voted(n: usize, round: u32, stage: Stage, block: Option<Hash>) -> Message {
+    let vote = Vote {
+        chain: CHAIN,
+        height: 1,
+        round,
+        stage,
+        block,
+    };
+    Message::Vote {
+        vote,
+        by: keys(n).device_id(),
+        signature: vote.sign(&keys(n)),
+    }
+}
+
+/// A seat took a block, and the round ended without it knowing whether the
+/// others sealed it. It says no to another block in the next round, also when
+/// it was restarted in between: the first may be final somewhere.
+///
+/// Sabotage: come back without the vow; prepare another block while locked.
+#[test]
+fn red_team_a_seat_that_took_a_block_takes_no_other_even_restarted() {
+    let net = Net::new(3, Trust::OneOperator, 1);
+    let of_round = |round| {
+        let by = net.seats.proposer(1, round);
+        (0..3).find(|n| keys(*n).device_id() == by).unwrap()
+    };
+    let (first, second) = (of_round(0), of_round(1));
+    let me = 3 - first - second;
+    for restarted in [false, true] {
+        let mut member = Net::member(&net.seats, me);
+        let hear = |member: &mut Member, message| {
+            let outs = member
+                .engine
+                .hear(message, &member.keys, &mut member.clerk, 0);
+            outs.into_iter()
+                .filter_map(|out| match out {
+                    Out::Send(Message::Vote { vote, .. }) => {
+                        Some((vote.round, vote.stage, vote.block))
+                    }
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        let (block, turn) = proposed(&net, 0, b"one");
+        let one = Some(block.header.id());
+        assert_eq!(hear(&mut member, turn), [(0, Stage::Prepare, one)]);
+        let said = hear(&mut member, voted(first, 0, Stage::Prepare, one));
+        assert_eq!(said, [(0, Stage::Commit, one)]);
+        if restarted {
+            let vow = member.engine.vow();
+            member.engine = Net::member(&net.seats, me).engine.resume(vow);
+        }
+        let (_, turn) = proposed(&net, 1, b"two");
+        let mut said = hear(&mut member, turn);
+        said.extend(hear(&mut member, voted(first, 1, Stage::Prepare, None)));
+        assert_eq!(said[0], (1, Stage::Prepare, None), "restarted: {restarted}");
     }
 }
 
@@ -364,4 +449,70 @@ fn a_block_the_others_refuse_is_passed_over() {
         .map(|m| (m.engine.round(), m.decided))
         .collect();
     assert!(facts.keys().all(|round| *round > 0), "{facts:?}");
+}
+
+/// Every seat is locked on a block and none knows that the others are; the
+/// line comes back once the block is too old to be taken. It is final all the
+/// same: nothing else can be. Sabotage: ask the clock again.
+#[test]
+fn red_team_a_block_grown_old_while_the_line_was_cut_is_still_agreed_on() {
+    let mut net = Net::new(3, Trust::OneOperator, 3);
+    let is_commit = |message: &Message| {
+        matches!(message, Message::Vote { vote, .. }
+            if vote.stage == Stage::Commit && vote.block.is_some())
+    };
+    let locked = |member: &Member| member.engine.known().iter().any(is_commit);
+    while !net.members.iter().all(locked) {
+        net.step();
+        net.mail.retain(|(_, _, message)| !is_commit(message));
+        assert!(net.now < 60_000, "never locked");
+    }
+    net.mail.clear();
+    for member in &mut net.members {
+        member.clerk.late = true;
+        // What each said is lost with the line.
+        let back = Engine::new(net.seats.clone(), member.clerk.me, CHAIN, 1, CHAIN);
+        member.engine = back.resume(member.vow.clone());
+    }
+    net.run();
+    net.agreed();
+}
+
+/// Seats that disagree for long: a seat back from a restart far from the first
+/// round still knows what it said there, and what is long over is let go.
+/// Sabotages: read the vow before its round; keep every round.
+#[test]
+fn red_team_far_from_the_first_round_a_vow_holds_and_stays_small() {
+    let net = Net::new(3, Trust::OneOperator, 1);
+    let mut member = Net::member(&net.seats, 0);
+    member.clerk.fact = None;
+    let me = member.clerk.me;
+    let mut now = 0;
+    for round in [40, 41, 42, 43, 44, 60, 70, 80, 90, 100] {
+        for other in [1, 2] {
+            let said = voted(other, round, Stage::Commit, None);
+            member
+                .engine
+                .hear(said, &member.keys, &mut member.clerk, now);
+        }
+        now += 100_000;
+        member.engine.tick(&member.keys, &mut member.clerk, now);
+        let said = |engine: &Engine| {
+            let known = engine.known().into_iter();
+            known
+                .filter_map(|message| match message {
+                    Message::Vote { vote, by, .. } if by == me => Some((vote.round, vote.stage)),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        let before = said(&member.engine);
+        assert!(before.iter().any(|(at, _)| *at == round), "{round}");
+        let back = Net::member(&net.seats, 0)
+            .engine
+            .resume(member.engine.vow());
+        assert_eq!(said(&back), before, "forgotten at round {round}");
+        assert!(member.engine.known().len() <= 40, "it keeps every round");
+        assert!(before.iter().all(|(at, _)| at + 8 >= round), "{before:?}");
+    }
 }

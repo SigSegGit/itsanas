@@ -107,7 +107,13 @@ pub fn sync_node_within(node: &Node, metadata_only: bool, now: u64, limits: Limi
 
     let before = versions(node);
     let began = std::time::Instant::now();
+    // Shut to a host nobody could ask about: no error to report. Again before
+    // the hosts, as the account's machines may have brought another choice.
+    let _ = itsanas_node::coordinator::hold_to_the_choice(node, now);
     let mut totals = run_round_within(node, &targets, scope, limits);
+    if !hosts.is_empty() {
+        let _ = itsanas_node::coordinator::hold_to_the_choice(node, now);
+    }
     let kept = meet_hosts(node, &hosts, limits.after(began.elapsed()), &mut totals);
     // A host is no machine of the account: counted as one, it hid that none
     // of them was reached. With no other machine, what it keeps is the news.

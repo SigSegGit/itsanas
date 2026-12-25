@@ -35,6 +35,9 @@ pub const MAX_PERIODS: u8 = 12;
 pub const MAX_AMOUNT: Micro = 10_000 * EURO;
 /// Most leases a member holds at once, and most offers.
 pub const MAX_OPEN: usize = 64;
+/// Most offers, leases and payments out one member begins in a day: each stays
+/// on every coordinator for good.
+pub const BEGUN_A_DAY: u16 = 64;
 /// Closed leases a member can still look at.
 pub const KEPT_CLOSED: usize = 24;
 /// The least room one lease takes: a gigabyte.
@@ -239,6 +242,22 @@ pub struct Wallet {
     pub leases: Vec<Hash>,
     pub closed: Vec<Hash>,
     pub cashes: Vec<Hash>,
+    /// The last day it began something, and how many times.
+    pub begun: (u32, u16),
+}
+
+impl Wallet {
+    fn begins(&mut self, now: u64) -> Result<()> {
+        let day = u32::try_from(now / 86_400).unwrap_or(u32::MAX);
+        if self.begun.0 != day {
+            self.begun = (day, 0);
+        }
+        if self.begun.1 >= BEGUN_A_DAY {
+            return no("too many offers, leases and payments out in one day");
+        }
+        self.begun.1 += 1;
+        Ok(())
+    }
 }
 
 /// Room somebody offers.
@@ -342,12 +361,25 @@ const OFFER: u8 = b'o';
 const LEASE: u8 = b'l';
 const CASH: u8 = b'c';
 const REFERENCE: u8 = b'r';
+const PRICED: u8 = b'p';
+const WAITING: u8 = b'w';
 const TOTALS: &[u8] = b"t";
-/// Where the rows of offers begin, for whoever lists them.
-pub const OFFERS: &[u8] = &[OFFER];
+/// Where the offers that can be taken begin, the cheapest first, for whoever
+/// lists them: their names are the ends of these keys.
+pub const OFFERS: &[u8] = &[PRICED];
 
-/// What the key of each payment out begins with.
-pub const CASHES: &[u8] = &[CASH];
+/// The same for the payments out nobody has made yet.
+pub const CASHES: &[u8] = &[WAITING];
+
+/// The name at the end of a key that [`OFFERS`] or [`CASHES`] begins.
+#[must_use]
+pub fn named(key: &[u8]) -> Option<Hash> {
+    key.last_chunk().copied()
+}
+
+fn priced(id: &Hash, price: Micro) -> Vec<u8> {
+    [&[PRICED], price.to_be_bytes().as_slice(), id].concat()
+}
 
 fn key(kind: u8, id: &[u8; 32]) -> [u8; 33] {
     let mut out = [kind; 33];
@@ -452,7 +484,7 @@ impl<R: Rows> Book<'_, R> {
                 } => self.count(lease, user, (*period, Some(*used)), now),
                 Entry::Settle { lease, period } => self.count(lease, user, (*period, None), now),
                 Entry::End { lease } => self.end(lease, user, now),
-                Entry::Cash { amount, .. } => self.ask_cash(id, user, *amount),
+                Entry::Cash { amount, .. } => self.ask_cash(id, user, *amount, now),
                 Entry::Deposit { .. } | Entry::Paid { .. } | Entry::Unpaid { .. } => {
                     no("only the cashier says what was paid")
                 }
@@ -515,6 +547,7 @@ impl<R: Rows> Book<'_, R> {
         if wallet.offers.len() >= MAX_OPEN {
             return no("too many offers at once: withdraw one");
         }
+        wallet.begins(now)?;
         wallet.offers.push(id);
         let offered = Offered {
             host,
@@ -526,8 +559,18 @@ impl<R: Rows> Book<'_, R> {
             country: *country,
             open: true,
         };
-        self.write(&key(OFFER, &id), &offered)?;
+        self.keep_offer(&id, &offered)?;
         self.write(&key(WALLET, host.as_bytes()), &wallet)
+    }
+
+    fn keep_offer(&mut self, id: &Hash, offered: &Offered) -> Result<()> {
+        let listed = priced(id, offered.price);
+        if offered.open && offered.left >= LEAST_BYTES {
+            self.rows.put(&listed, &[])?;
+        } else {
+            self.rows.remove(&listed)?;
+        }
+        self.write(&key(OFFER, id), offered)
     }
 
     fn withdraw(&mut self, id: &Hash, user: UserId) -> Result<()> {
@@ -538,7 +581,7 @@ impl<R: Rows> Book<'_, R> {
             return no("that offer is already withdrawn");
         }
         offered.open = false;
-        self.write(&key(OFFER, id), &offered)?;
+        self.keep_offer(id, &offered)?;
         self.drop_offer(id, &offered)
     }
 
@@ -595,6 +638,7 @@ impl<R: Rows> Book<'_, R> {
         let Some(free) = wallet.free.checked_sub(held) else {
             return no("there is not that much on the account");
         };
+        wallet.begins(now)?;
         wallet.free = free;
         wallet.held = add(wallet.held, held)?;
         wallet.leases.push(id);
@@ -614,7 +658,7 @@ impl<R: Rows> Book<'_, R> {
             closed: false,
         };
         self.write(&key(LEASE, &id), &lease)?;
-        self.write(&key(OFFER, offer), &offered)?;
+        self.keep_offer(offer, &offered)?;
         self.write(&key(WALLET, buyer.as_bytes()), &wallet)?;
         self.write(&key(WALLET, offered.host.as_bytes()), &host)
     }
@@ -737,13 +781,13 @@ impl<R: Rows> Book<'_, R> {
         }
         if let Some(mut offered) = self.offer(&lease.offer)? {
             offered.left = (offered.left + lease.bytes).min(offered.bytes);
-            self.write(&key(OFFER, &lease.offer), &offered)?;
+            self.keep_offer(&lease.offer, &offered)?;
             self.drop_offer(&lease.offer, &offered)?;
         }
         Ok(())
     }
 
-    fn ask_cash(&mut self, id: Hash, user: UserId, amount: Micro) -> Result<()> {
+    fn ask_cash(&mut self, id: Hash, user: UserId, amount: Micro, now: u64) -> Result<()> {
         if amount < self.terms.least_payout || amount > MAX_AMOUNT || amount == 0 {
             return no("less than the least that is paid out, or more than ten thousand euros");
         }
@@ -757,6 +801,7 @@ impl<R: Rows> Book<'_, R> {
         let Some(free) = wallet.free.checked_sub(amount) else {
             return no("there is not that much on the account");
         };
+        wallet.begins(now)?;
         wallet.free = free;
         wallet.leaving = add(wallet.leaving, amount)?;
         wallet.cashes.push(id);
@@ -765,6 +810,7 @@ impl<R: Rows> Book<'_, R> {
             amount,
             done: None,
         };
+        self.rows.put(&key(WAITING, &id), &[])?;
         self.write(&key(CASH, &id), &cash)?;
         self.write(&key(WALLET, user.as_bytes()), &wallet)
     }
@@ -787,6 +833,7 @@ impl<R: Rows> Book<'_, R> {
             wallet.free = add(wallet.free, cash.amount)?;
         }
         wallet.cashes.retain(|waiting| waiting != id);
+        self.rows.remove(&key(WAITING, id))?;
         self.write(&key(CASH, id), &cash)?;
         self.write(&key(WALLET, cash.to.as_bytes()), &wallet)
     }

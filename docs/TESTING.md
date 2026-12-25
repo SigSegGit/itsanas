@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-18 — 2431 test functions across 51 binaries, 28 of them
-`#[ignore]`d, plus 2 doctests. 1150 are red-team tests.**
+**Last updated: 2026-12-18 — 2504 test functions across 55 binaries, 28 of them
+`#[ignore]`d, plus 2 doctests. 1196 are red-team tests.**
 
-**2315 of the 2431 tests have an entry of their own on this page** — an *entry*,
+**2388 of the 2504 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -158,7 +158,7 @@ guarantee and is not one.
 | `itsanas-wire` unit | 20 |
 | `itsanas-tls` unit | 29 |
 | `itsanas-tls` handshake (`tests/handshake.rs`) | 5 |
-| `itsanas-store` unit | 310 |
+| `itsanas-store` unit | 312 |
 | `itsanas-store` keyed chunking (`tests/keyed_chunking.rs`) | 3 |
 | `itsanas-store` integration (`tests/store/main.rs`) | 64 (1 `#[ignore]`d) |
 | `itsanas-store` packs (`tests/packs.rs`) | 3 |
@@ -170,11 +170,14 @@ guarantee and is not one.
 | `itsanas-net` two-node (`tests/two_nodes/main.rs`) | 111 (1 `#[ignore]`d) |
 | `itsanas-net` relay (`tests/relay.rs`) | 7 |
 | `itsanas-net` eviction (`tests/eviction.rs`) | 2 |
-| `itsanas-net` placement (`tests/placement/main.rs`) | 21 |
-| `itsanas-placement` unit | 84 |
-| `itsanas-coord` unit | 182 (1 `#[ignore]`d) |
-| `itsanas-coord` integration (`tests/coordinator/main.rs`) | 26 |
-| `itsanas-coordinator` unit | 4 |
+| `itsanas-net` placement (`tests/placement/main.rs`) | 23 |
+| `itsanas-placement` unit | 85 |
+| `itsanas-ledger` unit | 5 |
+| `itsanas-ledger` agreement (`tests/agreement.rs`) | 10 |
+| `itsanas-ledger` book (`tests/book.rs`) | 9 |
+| `itsanas-coord` unit | 201 (1 `#[ignore]`d) |
+| `itsanas-coord` integration (`tests/coordinator/main.rs`) | 34 |
+| `itsanas-coordinator` unit | 6 |
 | `itsanas-coordinator` crash (`tests/crash.rs`) | 2 |
 | `itsanas-discover` unit | 52 |
 | `itsanas-policy` unit | 33 |
@@ -183,16 +186,17 @@ guarantee and is not one.
 | `itsanas-folder` many changes at once (`tests/rush.rs`) | 10 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 8 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 657 (2 `#[ignore]`d) |
+| `itsanas-cli` unit | 663 (2 `#[ignore]`d) |
 | `itsanas-android` unit | 34 |
 | `itsanas-ios` unit | 26 |
 | `itsanas-drive` unit | 27 |
-| `itsanas-node` unit | 302 |
+| `itsanas-node` unit | 309 |
 | `itsanas-node` away-from-home (`tests/away_from_home.rs`) | 6 |
 | `itsanas-node` says-what-is-wrong (`tests/says_what_is_wrong.rs`) | 4 |
 | `itsanas-node` five devices (`tests/five_devices.rs`) | 4 |
 | `itsanas-node` withdrawals (`tests/withdrawals.rs`) | 4 |
 | `itsanas-node` suspension (`tests/suspension.rs`) | 3 |
+| `itsanas-node` several coordinators (`tests/many_coordinators.rs`) | 2 |
 | `itsanas-node` account pledges (`tests/account_pledges.rs`) | 3 |
 | `itsanas-node` recovery by name (`tests/recovery_by_name.rs`) | 1 |
 | `itsanas-node` recovery with a mailed code (`tests/email_recovery.rs`) | 1 |
@@ -224,9 +228,10 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `wire` | peer and coordinator framing, versions, verb numbering | 14 |
 | `tls` | handshakes, session limits | 7 |
 | `identity` | keys, accounts, devices, claims, invitations, where the account's machines are | 109 |
-| `coordinator` | directory, presences, accounting, the coordinator as an adversary | 113 |
+| `coordinator` | directory, presences, accounting, the coordinator as an adversary | 129 |
 | `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 110 |
-| `placement-audit` | where copies go, audits, reliability, release | 64 |
+| `placement-audit` | where copies go, audits, reliability, release | 68 |
+| `ledger` | what several coordinators agree on, and the accounts of rented room | 26 |
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
 | `peers-sync` | two nodes over sockets, logs and convergence | 160 |
 | `local-store` | the index, packs, folders, the virtual drive, crash | 122 |
@@ -493,7 +498,7 @@ The proxy the tests of a poor network put between two real nodes.
 
 ---
 
-# `itsanas-store` — unit tests (267, plus the 42 vault tests below)
+# `itsanas-store` — unit tests (269, plus the 42 vault tests below)
 
 | Test | What it proves |
 | --- | --- |
@@ -953,6 +958,13 @@ Two machines filling and deleting them apart: `albums` in `phone/`. Plan `script
 | Test | What it proves |
 | --- | --- |
 | `a_database_not_closed_cleanly_says_so_once_when_it_is_checked` | A redb file that was not closed cleanly is repaired on open, and this is said in one line. |
+
+## `countries` — the countries copies may be in, as the account chose (2)
+
+| Test | What it proves |
+| --- | --- |
+| **`red_team_two_choices_of_countries_allow_only_what_both_do`** | Two machines that chose at once leave what both allow; "anywhere" beside a list is the list; two lists with nothing in common, or a word of a later version, allow nobody. Sabotaged (`scripts/sabotage/countries.json`: what either does): red. |
+| **`red_team_the_fence_keeps_out_who_said_nothing_and_shuts_when_damaged`** | Only a host that said an allowed country is let in; one that said nothing or was not asked about stays out, and a damaged record lets nobody in. It is asked again after six hours. Sabotaged (`scripts/sabotage/countries.json`: a host nobody asked about let in; a damaged record is no fence): red. |
 
 # `itsanas-store` — a whole store in packs (`tests/packs.rs`) (3)
 
@@ -1570,7 +1582,7 @@ Real sockets. `tests/eviction.rs`.
 | **`red_team_a_peer_speaking_protocol_9_is_never_asked_to_evict`** | `PeerClient::may_evict` returns `None` below protocol 10 and sends nothing. |
 | **`red_team_only_the_device_tls_proved_speaks_for_the_account_on_the_wire`** | A device presenting another account's name is refused; the account comes from the TLS-proved device, never from the request. |
 
-# `itsanas-net` — availability-aware placement (`tests/placement/`) (21)
+# `itsanas-net` — availability-aware placement (`tests/placement/`) (23)
 
 Real stores and sockets, `placement = measured`. `everyone` is covered by the rest of the suite, which is unchanged.
 
@@ -1707,7 +1719,14 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 
 ---
 
-# `itsanas-cli` — unit tests (657)
+## `countries` — copies only where the account allows (`tests/placement/countries.rs`) (2)
+
+| Test | What it proves |
+| --- | --- |
+| **`red_team_a_host_outside_the_countries_allowed_is_sent_nothing_and_offered_nothing`** | A host the fence keeps out is sent no chunk by a session, and one that dials in is offered none. Sabotaged (`scripts/sabotage/countries.json`: a host outside is sent the files; is offered them): red. |
+| **`red_team_no_copy_is_counted_on_from_a_host_outside_the_countries_allowed`** | A host outside is not among those a file is planned on. Sabotaged (`scripts/sabotage/countries.json`: a host outside is counted on): red. |
+
+# `itsanas-cli` — unit tests (663)
 
 ## `email` — the `itsanas email` command (1)
 
@@ -2463,6 +2482,19 @@ Plan: `scripts/sabotage/sort-and-send-once.json`.
 | **`red_team_a_giver_cannot_send_a_machine_to_a_private_network`** | Of the addresses another account publishes, straight or behind a relay, only public ones and those of a network this machine is on are dialled, never its own. Sabotaged (every address): red. |
 | **`red_team_room_given_no_more_takes_nothing_new_and_deletes_nothing`** | Once ended, the next file is refused, what was held stays, and nothing more is counted for the account. |
 
+## `market` — `itsanas market`: room rented, in rehearsal (6)
+
+`src/market.rs`, over a real coordinator that keeps a ledger, and a host that serves as the daemon does.
+
+| Test | What it proves |
+| --- | --- |
+| `euros_are_read_and_written_as_a_person_does` | `2`, `2.5` and `2,50` are read to the millionth of a euro and written with two decimals at least; a sign, a word, seven decimals or a figure too long is refused. |
+| **`red_team_an_account_that_offers_nothing_keeps_its_files_in_room_it_rents`** | Its files go to the machine it rents from, and not a byte before the lease. Sabotaged (`scripts/sabotage/market.json`: rented room not given; its host not dialled): red. |
+| **`red_team_room_is_not_rented_outside_the_countries_of_the_account`** | An offer from a country the account does not allow is refused before anything is written. Sabotaged (`scripts/sabotage/market.json`: a machine outside the countries): red. |
+| **`red_team_a_phone_sends_nothing_outside_the_countries_of_the_account`** | A phone's own round, with no daemon, sends not a byte to a host it rents from in a country the account does not allow, and sends once it does. Sabotaged (`scripts/sabotage/market.json`: a phone's round not held to the countries): red. |
+| **`red_team_reading_files_back_sends_nothing_outside_the_countries`** | A copy a host lost is put back when files are read back, and not when the account has since left that host's country. Sabotaged (`scripts/sabotage/market.json`: a lost copy sent back whatever the account chose): red. |
+| **`red_team_what_is_asked_again_for_want_of_an_answer_is_done_once`** | The same wish on the same account is the same entry of the ledger, done once; after another entry it is another. Sabotaged (`scripts/sabotage/market.json`: entries numbered by the clock): red. |
+
 ## `sharing` — `itsanas share`: a phone and a NAS of two accounts (4)
 
 `src/sharing.rs`, over a real coordinator and a host that serves as the daemon does. Plan `scripts/sabotage/shared-folders.json`.
@@ -3025,7 +3057,7 @@ swapping the same two files back and forth.
 | `smallest_first_keeps_the_most_files_and_oldest_first_keeps_the_archive` | Same account, same budget, three orders, three different answers — which is the point. A device that ignored the setting would give the same answer to all three. |
 | `an_empty_choice_asks_for_nothing` | No work invented from an empty listing. |
 
-# `itsanas-node` — a node on disk (328)
+# `itsanas-node` — a node on disk (337)
 
 `src/`. Keystore, configuration, and the one sync round that honours what a
 device was told to keep. It lived inside the command-line binary until the
@@ -3602,6 +3634,7 @@ Asking a machine where it is, now (`places/asks.rs`, tests in
 | `where_this_machine_is_stays_unsaid_until_chosen` | `locate` is `off` when absent and then not written, so an older program still reads the file; `approximate` and `exact` survive a save; any other word is refused. |
 | `answering_where_this_machine_is_is_off_until_chosen_and_kept` | `answer_locate` is off by default and when absent, and then not written; `on` survives a save, `off` is off, and any other word is refused. Sabotaged (not written): red. |
 | `a_summer_clock_moves_no_machine_to_another_band` | Paris is in band 2 and Sydney in band 5 in January and in July: the band comes from the standard offset. By the day's own offset every machine of western Europe would change band twice a year. |
+| `a_machine_says_no_country_unless_told_and_a_save_keeps_it` | `country` is absent until chosen and then not written; one written survives a save, and a word that is no country is refused. |
 
 ## `file` — the `key = value` form, and where a portable home keeps its folder (21)
 
@@ -3825,7 +3858,7 @@ an account several machines hold.
 | **`red_team_a_save_over_what_nobody_here_saw_sets_it_aside`** | A save over a version this machine never showed sets that version aside. Sabotaged (`scripts/sabotage/drive.json`): red. |
 | **`red_team_what_windows_was_given_is_known_after_a_restart`** | The version of each file Windows was given is known after the drive restarts. Sabotaged (`scripts/sabotage/drive.json`): red. |
 
-# `itsanas-placement` — unit tests (84)
+# `itsanas-placement` — unit tests (85)
 
 ## `nodeset` — where a chunk belongs (17)
 
@@ -3962,6 +3995,28 @@ The lower end of the Wilson score interval at 95 %, in integers, so every machin
 | Test | What it proves |
 | --- | --- |
 | `a_short_perfect_record_is_not_a_hundred_percent` | No probe is no measure; 50 of 50 is at least 92.8 %, 400 of 400 at least 99.0 %, 49 of 50 at least 89.5 %; for every count up to 300 the bound never exceeds the share and one more answer never lowers it; a `seen` above `probes` is read as `probes`. |
+
+## `market` — each side's count of a lease (4)
+
+| Test | What it proves |
+| --- | --- |
+| **`red_team_a_host_counts_its_own_machine_once_a_period_is_over`** | A host says its count for its own machine, once a period is over, and settles for the other side when that one is late. Sabotaged (`scripts/sabotage/market.json`: another machine speaks; a period not over; nobody settles): red. |
+| `a_buyers_machine_that_saw_less_lets_another_speak_first` | A machine that saw part of what the account keeps waits two days for one that saw more. Sabotaged (`scripts/sabotage/market.json`: it speaks at once): red. |
+| **`red_team_two_leases_on_one_machine_share_one_count`** | What an account keeps on one machine under two leases is counted once between them. Sabotaged (`scripts/sabotage/market.json`: each counts the whole): red. |
+| **`red_team_rented_room_ends_with_its_lease_and_not_the_room_given`** | Rented room adds to the room given, ends with the lease, and leaves what was given; a lease on another machine adds nothing here. Sabotaged (`scripts/sabotage/market.json`: a lease that ended still gives room): red. |
+
+## `coordinator/many` — the other coordinators a machine may ask (2)
+
+| Test | What it proves |
+| --- | --- |
+| `machines_share_the_coordinators_and_leave_a_silent_one_for_last` | Each machine begins at a place of its own in the list, the configured one is always in it, and one that did not answer comes last for five minutes. Sabotaged (`scripts/sabotage/countries.json`: a silent one tried first): red. |
+| **`red_team_a_list_is_used_only_with_the_coordinator_it_was_learned_from`** | A list learned from one coordinator is not used once another is configured. Sabotaged (`scripts/sabotage/countries.json`: the list learned from another): red. |
+
+## `country` — a country, as two letters (1)
+
+| Test | What it proves |
+| --- | --- |
+| `a_country_is_two_letters_and_a_list_reads_as_written_by_hand` | `pt, FR;pt` reads as France and Portugal; three letters, one, a digit, an accent or a name is refused. |
 
 ## `zone` — which part of the world a copy is in (6)
 
@@ -4624,6 +4679,13 @@ available. Missing or unreadable state is an error, not an empty inventory.
 | --- | --- |
 | **`inventory_is_stable_read_only_and_includes_suspended_claims`** | Several accounts, including an empty and a suspended account; active IDs, a present and absent address, last-seen data, stable ordering, unchanged Directory bytes, and a missing Directory refusal. |
 
+# `itsanas-coordinator` — founding the ledger and its seats (`chain.rs`) (2)
+
+| Test | What it proves |
+| --- | --- |
+| `a_chain_is_founded_once_as_a_rehearsal_and_only_then_shared` | `--found-chain` begins the ledger once, as a rehearsal, with this coordinator as the cashier and the directory's invite-only choice; a seat is added only after, and the cashier's is not removed. |
+| **`red_team_a_seat_is_a_device_and_an_address_everybody_can_dial`** | A seat with no device, no host, no port, a port nobody can dial or a space in it is refused; an IPv6 address is taken. Sabotaged (`scripts/sabotage/many-coordinators.json`: a port nobody can dial): red. |
+
 # `itsanas-coordinator` — mail through Mailjet (`mailjet.rs`) (3)
 
 | Test | What it proves |
@@ -4631,6 +4693,13 @@ available. Missing or unreadable state is an error, not an empty inventory.
 | **`red_team_a_mail_cannot_add_a_line_to_curls_request`** | An address with a quote and a newline, and a text with a `url = ` line, stay inside their quoted values: the config handed to `curl` is nine lines, none starts an `output` option or a `url` other than Mailjet's, and a quote in the secret is escaped. |
 | `the_request_is_mailjets_v3_1_send_over_https_only` | The config begins with the `https://api.mailjet.com/v3.1/send` URL, restricts the protocol to `=https`, carries the recipient in `To`, and has `fail`. |
 | `the_keys_are_never_in_the_debug_form` | `{:?}` of the sender shows neither the API key nor the secret. |
+
+# `itsanas-node` several coordinators (`tests/many_coordinators.rs`) — a machine and two of them (2)
+
+| Test | What it proves |
+| --- | --- |
+| **`red_team_a_machine_goes_on_with_another_coordinator_when_its_own_stops`** | A machine that knew one coordinator learns the others from it, and goes on looking up and announcing when that one stops. Sabotaged (`scripts/sabotage/countries.json`: the first that is silent ends it): red. |
+| **`red_team_copies_are_held_to_the_countries_that_hosts_signed_for`** | Of three hosts, one in Portugal, one in France and one that says nothing, only the first is let in for Portugal; when no coordinator answers about a new choice, none is. |
 
 # `itsanas-node` withdrawals (`tests/withdrawals.rs`) — the host's half, against a real coordinator (4)
 
@@ -4703,6 +4772,101 @@ Three messages only: the code that verifies an address, the code a recovery need
 | **`red_team_a_reminder_goes_only_to_a_verified_address_and_says_nothing_back`** | `RemindUsername` answers `Done` whatever the address; it mails nothing before the address is verified or for an unknown address, and after verification mails the account's name. |
 | `a_coordinator_that_sends_no_mail_binds_no_address` | A service with no outbox refuses `BindEmail` with `NO_MAIL`, and the status stays `None`. |
 | **`red_team_a_code_held_back_does_not_replace_the_one_already_mailed`** | A second `BindEmail` within the minute is `Refused` and mails nothing, and the code already in the inbox still verifies the address. |
+
+# `itsanas-ledger` — what several coordinators agree on, and the accounts of rented room (24)
+
+Blocks, seats, the rounds by which they are agreed, and the book. No network and no disk: the agreement
+test is a simulated one, with messages lost, late and lying.
+
+## `block` and `seats` — a block, its seal, and how many must sign (5)
+
+| Test | What it proves |
+| --- | --- |
+| **`red_team_a_seal_is_the_votes_of_enough_seats_and_no_other`** | A seal holds with the votes of a quorum of the seats, each for that block; too few, a stranger's, one counted twice or one for another block, and it does not. Sabotaged (`scripts/sabotage/ledger.json`: votes counted without looking at who made them): red. |
+| **`red_team_a_fact_is_shown_in_a_block_only_where_it_is`** | The path from a fact to the header proves it at its place and at no other, nor past the end. Sabotaged (`scripts/sabotage/ledger.json`: the place not checked): red. |
+| `a_block_holds_each_fact_once_and_its_header_is_its_own` | A block with no fact, too many, one twice, or one changed under its header is refused. |
+| **`red_team_two_decisions_always_share_a_seat_that_does_not_lie`** | For every number of seats: with one operator any two quorums share a seat; with several, they share one even when a third of the seats, less one, lie. Sabotaged (`scripts/sabotage/ledger.json`: a majority for several operators): red. |
+| `a_coordinator_has_one_seat_and_a_network_few` | A device sits once, and the number of seats is bounded. |
+
+## `tests/agreement.rs` — the rounds, under loss, restarts and a seat that lies (10)
+
+| Test | What it proves |
+| --- | --- |
+| `one_seat_alone_decides_at_once_and_three_in_one_round` | One seat decides by itself; three decide the same block in the first round. |
+| `nothing_is_said_while_there_is_nothing_to_agree_on` | With no fact waiting nothing is sent; one seat hearing of a fact is enough for all to decide it. |
+| `a_seat_that_is_down_costs_a_round_and_not_the_agreement` | Whichever of three seats is down, the two others decide within ten seconds. Sabotaged (`scripts/sabotage/ledger.json`: a silent proposer holds its round): red. |
+| **`red_team_loss_delay_and_restarts_never_make_two_decisions`** | A third of the messages lost, the others late by up to three seconds, seats that stop and come back with only what they wrote: no two ever decide differently at one height. |
+| **`red_team_a_seat_that_took_a_block_takes_no_other_even_restarted`** | A seat that committed to a block says no to another in the next round, also when it was restarted in between: the first may be final elsewhere. Sabotaged (`scripts/sabotage/ledger.json`: back without the vow; another block prepared while locked): red. |
+| **`red_team_a_seat_that_says_two_things_never_makes_two_decisions`** | One of four seats of several operators proposes a block to some and another to the rest, and votes for both: the three others agree on one. Sabotaged (`scripts/sabotage/ledger.json`: a majority for several operators): red. |
+| **`red_team_words_nobody_seated_said_change_nothing`** | Votes of a stranger, signed by another than their seat, of another height or of another chain are dropped; a genuine one is kept. Sabotaged (`scripts/sabotage/ledger.json`: a vote nobody checked): red. |
+| `a_block_the_others_refuse_is_passed_over` | A proposal the others will not take is not decided, and the next proposer's is. |
+| **`red_team_a_block_grown_old_while_the_line_was_cut_is_still_agreed_on`** | Three seats locked on a block without knowing of each other, back once it is too old to be proposed anew, agree on it all the same. Sabotaged (`scripts/sabotage/ledger.json`: a block grown old judged again): red. |
+| **`red_team_far_from_the_first_round_a_vow_holds_and_stays_small`** | Up to round 100, a seat hears one far ahead of it, says after a restart all it had said, and keeps the last eight rounds alone. Sabotaged (`scripts/sabotage/ledger.json`: a vow read before its round; every round kept; a first word from far ahead not heard): red. |
+
+## `tests/book.rs` — money in, room rented, counted, paid (9)
+
+After each entry of these tests, every cent is where the sums say.
+
+| Test | What it proves |
+| --- | --- |
+| `a_lease_is_paid_the_lesser_count_less_the_commission_and_gives_back_the_rest` | The price of the whole lease is set aside; each period pays the lesser of the two counts, less the commission, and the rest goes back to who rents. Sabotaged (`scripts/sabotage/ledger.json`: the greater count paid): red. |
+| **`red_team_only_the_cashier_says_money_came_in_and_each_payment_once`** | A payment said by another device is refused, and so is the same reference twice. Sabotaged (`scripts/sabotage/ledger.json`: any device is the cashier; one payment in, twice): red. |
+| **`red_team_nobody_takes_room_they_cannot_pay_or_that_is_not_there`** | Refused: a lease above the balance, of one's own offer, at a price that is not the offer's, sent twice, or of room already rented. Sabotaged (`scripts/sabotage/ledger.json`: room taken without the money): red. |
+| **`red_team_no_count_is_more_than_the_room_nor_comes_early_nor_twice`** | Refused: a count for a period that still runs, above what the room can hold, by a stranger, or said twice. A buyer who stays silent past the grace does not keep the host unpaid. Sabotaged (`scripts/sabotage/ledger.json`: counted before its end; counted above the room): red. |
+| `either_side_ends_a_lease_and_what_was_stored_until_then_is_paid` | Ended by either, a lease pays the period it ends in for what was stored, and gives back the others. Sabotaged (`scripts/sabotage/ledger.json`: closed at once, owing): red. |
+| **`red_team_a_payment_out_is_made_once_or_given_back_once`** | Money asked out, at least 25 € and no more than the balance, is paid by the cashier or given back, once. Sabotaged (`scripts/sabotage/ledger.json`: a payment out done twice): red. |
+| **`red_team_no_sequence_of_entries_makes_or_loses_money`** | Thousands of drawn entries, sensible or not: the sum of all accounts equals what came in less what went out. Sabotaged (`scripts/sabotage/ledger.json`: a cent lost at each settlement): red. |
+| **`red_team_a_member_begins_so_many_things_a_day_and_no_more`** | The 65th offer, lease or payment out of one member in a day is refused; another member's is not, nor its own the day after. Sabotaged (`scripts/sabotage/ledger.json`: no end to what one begins in a day): red. |
+| `offers_are_listed_by_price_and_only_while_they_can_be_taken` | The cheapest offer is listed first though put up after thirty others, and is not listed while it has no room or once withdrawn. Sabotaged (`scripts/sabotage/ledger.json`: offers listed by name; an offer with no room listed): red. |
+
+# `itsanas-coord` — several coordinators, one directory (27)
+
+## `directory/chain` — the directory as the blocks say it (`directory/chain/tests.rs`) (11)
+
+| Test | What it proves |
+| --- | --- |
+| `a_block_interrupted_is_finished_where_it_stopped` | A block written, and two of its four facts applied when the machine stopped: opened again, the others are applied once, and the name taken twice stays with the first. |
+| **`red_team_a_block_without_enough_seals_is_not_taken`** | With three seats, a block one of them sealed changes nothing; with two, it is applied. Sabotaged (`scripts/sabotage/many-coordinators.json`: a block without enough seals): red. |
+| `a_members_facts_leave_the_chain_and_it_still_checks` | Once an account is deleted and `FACTS_KEPT_FOR` has passed, its name is no longer in the blocks kept, and their headers and seals still hold. |
+| **`red_team_between_operators_one_alone_orders_nothing`** | With four operators an account is suspended when three asked for it, not one or two. Sabotaged (`scripts/sabotage/many-coordinators.json`: one operator alone decides): red. |
+| `an_order_is_not_obeyed_twice` | An order already obeyed, sent again after another one lifted it, does nothing. Sabotaged (`scripts/sabotage/many-coordinators.json`: the same one obeyed twice): red. |
+| `the_latest_word_of_two_coordinators_stays_at_both` | Of two addresses said to two coordinators the later stays at both, a sealed blob and its withdrawal follow, and nothing is told twice. |
+| **`red_team_another_operator_makes_nothing_up_about_a_member`** | From another operator only what the member signed is taken: not a room it declared, not a sealed blob. Sabotaged (`scripts/sabotage/many-coordinators.json`: another operator says what no member signed): red. |
+| `a_directory_with_members_of_its_own_joins_nobody` | A coordinator that already has accounts refuses the copy of another's, and keeps its own. |
+| **`red_team_a_state_that_is_no_newer_replaces_nothing`** | A copy of the chain's state as high as this coordinator's, or older, is refused and changes nothing: it would vote again where it voted. Sabotaged (`scripts/sabotage/many-coordinators.json`: any state of the chain taken): red. |
+| **`red_team_a_state_taken_leaves_nothing_of_a_deleted_account`** | An account deleted while a coordinator was away leaves there no sealed blob, no bound address and no place of its machines. Sabotaged (`scripts/sabotage/many-coordinators.json`: what the feeds brought of it kept): red. |
+| **`red_team_a_name_is_free_at_every_coordinator_or_at_none`** | The name of a deleted account is free again by the time of the last block, never by one coordinator's clock. Sabotaged (`scripts/sabotage/many-coordinators.json`: a name freed by the clock): red. |
+
+## `directory/feed` — what another operator hands over beside the chain (2)
+
+| Test | What it proves |
+| --- | --- |
+| **`red_team_another_operator_neither_hides_nor_moves_a_machine`** | That a machine is nowhere, or an address it signed before its latest, is not taken from another operator; a later one it signed is. Sabotaged (`scripts/sabotage/many-coordinators.json`: a machine hidden by who signed nothing; an old address brought back): red. |
+| **`red_team_a_row_from_the_future_does_not_stay_for_ever`** | A row stamped with the end of time is written over by what comes minutes later. Sabotaged (`scripts/sabotage/many-coordinators.json`: the stamp kept as it came): red. |
+
+## `many/link` — one coordinator before what the others hand it (6)
+
+| Test | What it proves |
+| --- | --- |
+| **`red_team_another_coordinator_never_takes_all_the_room_for_facts`** | Garbage and forged facts are not kept; thousands of genuine ones fill half the room, and a member's own still finds a place. Sabotaged (`scripts/sabotage/many-coordinators.json`: what was not looked at kept; the whole room given): red. |
+| **`red_team_an_account_does_not_fill_the_ledger_with_machines`** | The 61st enrolment of one account within an hour is refused. Sabotaged (`scripts/sabotage/many-coordinators.json`: enrolments not counted): red. |
+| **`red_team_between_operators_nobodys_state_is_taken_unasked`** | Under several operators a coordinator told that it is too far behind takes nobody's state: a person chooses whose. Sabotaged (`scripts/sabotage/many-coordinators.json`: a state taken unasked): red. |
+| `two_that_join_at_once_each_read_a_whole_state` | Each reader has the copy it began, whatever another began since. Sabotaged (`scripts/sabotage/many-coordinators.json`: one copy for all who read): red. |
+| `a_block_that_could_not_be_written_is_written_the_next_time` | After a decided block that failed to be written, the next tick decides and writes it. Sabotaged (`scripts/sabotage/many-coordinators.json`: an engine that decided kept): red. |
+| `an_order_whose_number_was_taken_takes_the_next` | Two orders filed with one number are both obeyed. Sabotaged (`scripts/sabotage/many-coordinators.json`: an order out of its turn left): red. |
+
+## `tests/coordinator/many.rs` — three coordinators over sockets (8)
+
+| Test | What it proves |
+| --- | --- |
+| `what_one_coordinator_is_told_every_one_answers` | An account registered at one, a machine enrolled at another and an address said to a third are answered by all; members and sealed blobs from before the others came are there too. |
+| `one_coordinator_down_stops_nobody_and_it_catches_up` | With one stopped, members register at the two others; started again, it knows them and refuses their names. |
+| **`red_team_a_coordinator_alone_admits_nobody_and_still_answers`** | One of three left alone registers nobody, says why, and goes on answering for the members it knows. Sabotaged (`scripts/sabotage/many-coordinators.json`: one decides among three): red. |
+| **`red_team_one_name_asked_of_two_coordinators_at_once_has_one_owner`** | Three people ask three coordinators for one name at the same moment, four times over: one has it, and all three name the same owner. |
+| `an_account_deleted_at_one_is_deleted_at_all` | Registered at one and deleted at another, the account is gone from all three, and each says it was deleted. |
+| **`red_team_a_stranger_is_no_coordinator`** | A device with no seat is refused the state and cannot join; who the coordinators are is told to anybody. Sabotaged (`scripts/sabotage/many-coordinators.json`: a stranger answered as a coordinator): red. |
+| `room_offered_at_one_is_rented_at_another` | An offer made at one is listed and rented at another, and both accounts read the lease at the third. |
+| **`red_team_rehearsed_money_comes_in_and_goes_out_at_the_cashier_alone`** | Rehearsal money comes in at the cashier alone, every coordinator then says who has it, and what is asked out at another is paid by the cashier. Sabotaged (`scripts/sabotage/many-coordinators.json`: taken in by another; what was asked out never paid): red. |
 
 # `itsanas-coord` — claims, directory, accounting (70)
 

@@ -423,8 +423,11 @@ impl Directory {
     /// One coordinator's word on an order. Under one operator it is enough;
     /// between several, as many as seal a block have to ask for the same.
     fn obey(&self, chain: &mut Chain, signed: &SignedOrder, at: u64) -> Result<Did> {
-        if signed.order.serial != chain.serial || !chain.seats.holds(signed.by) {
-            return Err(CoordError::Rejected("an order out of its turn"));
+        if !chain.seats.holds(signed.by) {
+            return Err(CoordError::Rejected("an order by no coordinator"));
+        }
+        if signed.order.serial != chain.serial {
+            return Err(CoordError::Rejected(OUT_OF_TURN));
         }
         chain.asked.insert(signed.by, signed.order.clone());
         let same = chain.asked.values().filter(|held| **held == signed.order);
@@ -538,6 +541,9 @@ impl Directory {
         Ok(out)
     }
 }
+
+/// Why an order numbered before another went through is refused.
+pub(crate) const OUT_OF_TURN: &str = "an order out of its turn";
 
 pub(crate) const NO_CHAIN: CoordError =
     CoordError::Rejected("this coordinator keeps no ledger with others");

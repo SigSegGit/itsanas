@@ -69,7 +69,11 @@ impl Directory {
     /// The same line `refuse_if_retired` draws, so this changes nothing anybody
     /// is told: only that the name of somebody who deleted their account stops
     /// being in this file once it no longer has a use here.
+    ///
+    /// With other coordinators, only as the last block counts time: a name
+    /// free here and not there would be given at one and refused at another.
     pub fn expire_retired_names(&self, now: u64) -> Result<usize> {
+        let now = self.chain()?.map_or(now, |chain| now.min(chain.at_unix));
         let txn = self.db.begin_write()?;
         let mut purged = 0;
         txn.open_table(RETIRED)?.retain(|_, until| {

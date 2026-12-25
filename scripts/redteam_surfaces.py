@@ -71,11 +71,20 @@ SURFACES = [
         'itsanas-coord/tests/coordinator/',
         'itsanas-coordinator/tests/crash.rs',
         'itsanas-coordinator/src/mailjet.rs',
+        'itsanas-coordinator/src/chain.rs',
         'itsanas-node/src/coordinator.rs',
         'itsanas-node/src/coordinator/',
         'itsanas-node/tests/away_from_home.rs',
         'itsanas-node/tests/recovery_by_name.rs',
         'itsanas-node/tests/email_recovery.rs',
+        'itsanas-node/tests/many_coordinators.rs',
+    ]),
+    ('ledger', 'what several coordinators agree on, and the accounts of rented room', [
+        'itsanas-ledger/src/',
+        'itsanas-ledger/tests/',
+        'itsanas-coord/src/many/',
+        'itsanas-node/src/market.rs',
+        'itsanas-cli/src/market.rs',
     ]),
     ('host-storage', 'what a host stores for whom: pledges, owner caps, eviction', [
         'itsanas-node/src/owners.rs',
@@ -96,6 +105,7 @@ SURFACES = [
         'itsanas-cli/tests/route.rs',
     ]),
     ('placement-audit', 'where copies go, audits, reliability, release', [
+        'itsanas-store/src/countries.rs',
         'itsanas-placement/src/',
         'itsanas-net/src/placed.rs',
         'itsanas-net/src/session.rs',

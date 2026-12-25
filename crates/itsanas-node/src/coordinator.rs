@@ -50,7 +50,7 @@ pub use claims::{
     STANDING_PER_ROUND, StandingReport, asker, forget_device, pinned, standing, withdraw_device,
     withdraw_old_device, withdraw_self,
 };
-pub use country::{hold_to_countries, say_country};
+pub use country::{hold_to_countries, hold_to_the_choice, say_country};
 pub use email::{
     NO_EMAIL_HERE, ask_recovery_code, bind_email, confirm_email, email_status, remind_username,
 };

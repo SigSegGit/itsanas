@@ -28,8 +28,8 @@
     },
     "agreement: another block prepared while locked": {
       "file": "crates/itsanas-ledger/src/engine.rs",
-      "live": "let take = free && judge.accepts",
-      "dead": "let take = (free || self.round > 0) && judge.accepts"
+      "live": "let take = free && (judged",
+      "dead": "let take = (free || self.round > 0) && (judged"
     },
     "agreement: back from a restart without its vow": {
       "file": "crates/itsanas-ledger/src/engine.rs",
@@ -85,6 +85,41 @@
       "file": "crates/itsanas-ledger/src/book.rs",
       "live": "        lease.held -= paid;",
       "dead": "        lease.held -= paid.saturating_sub(1);"
+    },
+    "agreement: a block grown old is judged again": {
+      "file": "crates/itsanas-ledger/src/engine.rs",
+      "live": "let take = free && (judged || judge.accepts(&proposal.block));",
+      "dead": "let _ = judged;\n        let take = free && judge.accepts(&proposal.block);"
+    },
+    "agreement: a vow read before its round": {
+      "file": "crates/itsanas-ledger/src/engine.rs",
+      "live": "        self.round = vow.round;\n        for message in &vow.mine {\n            self.note(message.clone());\n        }\n",
+      "dead": "        for message in &vow.mine {\n            self.note(message.clone());\n        }\n        self.round = vow.round;\n"
+    },
+    "agreement: every round is kept": {
+      "file": "crates/itsanas-ledger/src/engine.rs",
+      "live": "        self.forget_before(round.saturating_sub(BEHIND));\n",
+      "dead": "        if round == u32::MAX {\n            self.forget_before(round);\n        }\n"
+    },
+    "agreement: a first word from far ahead is not heard": {
+      "file": "crates/itsanas-ledger/src/engine.rs",
+      "live": "self.furthest.entry(by).or_insert(0);",
+      "dead": "self.furthest.entry(by).or_insert(round);"
+    },
+    "book: no end to what one begins in a day": {
+      "file": "crates/itsanas-ledger/src/book.rs",
+      "live": "if self.begun.1 >= BEGUN_A_DAY {",
+      "dead": "if self.begun.1 == u16::MAX {"
+    },
+    "book: offers listed by name": {
+      "file": "crates/itsanas-ledger/src/book.rs",
+      "live": "price.to_be_bytes().as_slice()",
+      "dead": "price.min(1).to_be_bytes().as_slice()"
+    },
+    "book: an offer with no room is listed": {
+      "file": "crates/itsanas-ledger/src/book.rs",
+      "live": "if offered.open && offered.left >= LEAST_BYTES {",
+      "dead": "if offered.open {"
     }
   }
 }

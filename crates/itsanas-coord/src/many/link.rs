@@ -6,9 +6,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use itsanas_crypto::{DeviceId, DeviceKeys, message_digest};
-use itsanas_ledger::{Block, Hash, Message, Seal, Seat};
+use itsanas_ledger::{Block, Hash, Message, Seal, Seat, Trust};
 use serde::{Deserialize, Serialize};
 
+use super::fact::Fact;
 use super::{Heard, Many, State, engine_at};
 use crate::directory::{Chain, Cursor, Directory, Page};
 use crate::error::{CoordError, Result};
@@ -35,6 +36,9 @@ const SAID_BYTES: usize = 2 << 20;
 
 /// One part of a coordinator's state.
 pub(crate) const PART: usize = 1 << 20;
+
+/// How long one that joins may take to read them all.
+const COPY_FOR: Duration = Duration::from_secs(600);
 
 /// All that one coordinator tells another, asking or answering.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -170,10 +174,13 @@ impl Many<'_> {
                 self.seal(state, block, seal)?;
             }
         }
-        for fact in say.facts {
+        for fact in say.facts.into_iter().take(FACTS_AT_ONCE) {
             let id = itsanas_ledger::fact_id(&fact);
-            let wanted = state.pool.len() < super::POOL
+            // Half of the room is for what members ask of this one.
+            let wanted = state.pool.len() < super::POOL / 2
+                && fact.len() <= super::FACT_BYTES
                 && !state.pool.contains_key(&id)
+                && Fact::decode(&fact).is_some_and(|fact| Self::would(&state.chain, &fact).is_ok())
                 && self
                     .directory
                     .outcome(&id)?
@@ -219,12 +226,20 @@ impl Many<'_> {
     }
 
     /// One part of everything the chain made, and how many there are.
-    pub(crate) fn part(&self, part: u32) -> Result<(Vec<u8>, u32)> {
+    ///
+    /// Each that reads has its own: the parts of two states make none.
+    pub(crate) fn part(&self, to: DeviceId, part: u32) -> Result<(Vec<u8>, u32)> {
         let mut state = self.state();
-        if part == 0 || state.copy.is_none() {
-            state.copy = Some((state.chain.height, self.directory.snapshot()?));
+        state
+            .copies
+            .retain(|_, (since, _)| since.elapsed() < COPY_FOR);
+        if part == 0 {
+            let copy = (Instant::now(), self.directory.snapshot()?);
+            state.copies.insert(to, copy);
         }
-        let bytes = state.copy.as_ref().map_or(&[][..], |(_, bytes)| bytes);
+        let Some((_, bytes)) = state.copies.get(&to) else {
+            return Err(CoordError::Rejected("read it from its first part"));
+        };
         let parts = u32::try_from(bytes.len().div_ceil(PART)).unwrap_or(u32::MAX);
         let chunk = bytes
             .chunks(PART)
@@ -232,7 +247,7 @@ impl Many<'_> {
             .unwrap_or(&[])
             .to_vec();
         if part + 1 >= parts {
-            state.copy = None;
+            state.copies.remove(&to);
         }
         Ok((chunk, parts))
     }
@@ -314,8 +329,16 @@ impl Many<'_> {
     }
 
     /// Take another's state for ours: what we lack is erased everywhere.
+    ///
+    /// Under one operator only. A state is one coordinator's word on
+    /// everything: between several, a person chooses whose, with `join`.
     fn start_again(&self, bytes: &[u8]) -> Result<()> {
         let mut state = self.state();
+        if state.chain.seats.trust() == Trust::SeveralOperators {
+            return Err(CoordError::Rejected(
+                "this coordinator is too far behind: join again from one you trust",
+            ));
+        }
         state.chain = self.directory.install(bytes, self.me())?;
         state.engine = engine_at(&state.chain, self.me());
         state.said.clear();
@@ -354,3 +377,6 @@ pub fn join(
     let state = fetch(&mut client)?;
     directory.install(&state, keys.device_id())
 }
+
+#[cfg(test)]
+mod tests;

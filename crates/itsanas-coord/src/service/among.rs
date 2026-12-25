@@ -3,7 +3,7 @@
 
 use itsanas_crypto::{DeviceId, UserId};
 use itsanas_ledger::Trust;
-use itsanas_ledger::book::OFFERS;
+use itsanas_ledger::book::{OFFERS, named};
 
 use super::{CoordService, PRESENCE_TTL};
 use crate::directory::{NO_CHAIN, Pass, SignedRegistration};
@@ -17,8 +17,9 @@ use crate::protocol::{
 pub(crate) const NOT_BETWEEN_OPERATORS: &str =
     "coordinators run by several people keep no recovery blob and no email address";
 
-/// Offers read, at most, to answer with the cheapest.
-const OFFERS_SCANNED: usize = 4_096;
+/// Offers looked at, at most, the cheapest first: those of machines that are
+/// off or suspended are passed over.
+const OFFERS_SCANNED: usize = 16_384;
 
 impl CoordService<'_> {
     /// Make a change for good: with the others when there are others.
@@ -137,7 +138,7 @@ impl CoordService<'_> {
         Ok(match request {
             Request::Seat(say) => Response::Seat(Box::new(many.answer(caller, (**say).clone())?)),
             Request::State { part } => {
-                let (bytes, parts) = many.part(*part)?;
+                let (bytes, parts) = many.part(caller, *part)?;
                 Response::State { bytes, parts }
             }
             _ => refused("not from one coordinator to another"),
@@ -186,7 +187,7 @@ impl CoordService<'_> {
         let book = self.directory.book(&chain)?;
         let mut out = Vec::new();
         for (key, _) in self.directory.book_rows(OFFERS, OFFERS_SCANNED)? {
-            let Ok(id) = key[OFFERS.len()..].try_into() else {
+            let Some(id) = named(&key) else {
                 continue;
             };
             let Some(offer) = book.offer(&id)? else {
@@ -203,9 +204,10 @@ impl CoordService<'_> {
             }
             let place = self.directory.place_of(offer.device)?;
             out.push(OfferRow { id, offer, place });
+            if out.len() == MAX_OFFERS_RETURNED {
+                break;
+            }
         }
-        out.sort_by_key(|row| (row.offer.price, row.id));
-        out.truncate(MAX_OFFERS_RETURNED);
         Ok(out)
     }
 }

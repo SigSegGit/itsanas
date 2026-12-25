@@ -337,3 +337,66 @@ fn a_directory_with_members_of_its_own_joins_nobody() {
     assert!(other.account("zoe").unwrap().is_some());
     assert_eq!(other.account("ana").unwrap(), None);
 }
+
+/// THE ATTACK: a state as old as this coordinator's, or older, put over it:
+/// it would vote again where it voted. Sabotage: take any state of the chain.
+#[test]
+fn red_team_a_state_that_is_no_newer_replaces_nothing() {
+    let (first, second) = pair();
+    let old = first.directory.snapshot().unwrap();
+    let me = second.keys.device_id();
+    assert!(second.directory.install(&old, me).is_err(), "as high");
+    first.add(NOW + 1, &[register(&user(2), "bo")]);
+    let new = first.directory.snapshot().unwrap();
+    assert_eq!(second.directory.install(&new, me).unwrap().height, 2);
+    assert!(second.directory.install(&old, me).is_err(), "older");
+    assert!(second.directory.account("bo").unwrap().is_some());
+}
+
+/// An account deleted while a coordinator was away leaves nothing there.
+/// Sabotage: keep what the feeds had brought of it.
+#[test]
+fn red_team_a_state_taken_leaves_nothing_of_a_deleted_account() {
+    let (first, second) = pair();
+    let ana = user(1).user_id();
+    let there = &second.directory;
+    there.put_escrow(ana, b"sealed").unwrap();
+    there
+        .bind_email(ana, "ana@example.org", "1234", NOW)
+        .unwrap();
+    there.announce(&seen_at("a:1"), NOW).unwrap();
+    let gone = Deletion {
+        user: ana,
+        username: "ana".to_owned(),
+        at_unix: NOW + 5,
+    }
+    .sign(&user(1));
+    first.add(NOW + 5, &[Fact::Delete(Box::new(gone))]);
+    let state = first.directory.snapshot().unwrap();
+    there.install(&state, second.keys.device_id()).unwrap();
+    assert_eq!(there.account("ana").unwrap(), None);
+    assert_eq!(there.email_of(ana).unwrap(), None, "her address is kept");
+    assert_eq!(address_at(&second), None, "where her machine is");
+    let txn = there.db.begin_read().unwrap();
+    let blobs = txn.open_table(crate::directory::ESCROW).unwrap();
+    assert!(blobs.get(ana.as_bytes().as_slice()).unwrap().is_none());
+}
+
+/// Every coordinator frees a name at the same block, not by its own clock.
+/// Sabotage: free it by the clock.
+#[test]
+fn red_team_a_name_is_free_at_every_coordinator_or_at_none() {
+    let alone = Alone::new(&[device(1)], Trust::OneOperator);
+    alone.add(NOW, &[register(&user(1), "ana")]);
+    let gone = Deletion {
+        user: user(1).user_id(),
+        username: "ana".to_owned(),
+        at_unix: NOW,
+    }
+    .sign(&user(1));
+    alone.add(NOW, &[Fact::Delete(Box::new(gone))]);
+    let later = NOW + crate::directory::NAME_RETIRED_FOR + 60;
+    assert_eq!(alone.directory.expire_retired_names(later).unwrap(), 0);
+    alone.add(later, &[register(&user(2), "bo")]);
+    assert_eq!(alone.directory.expire_retired_names(later).unwrap(), 1);
+}

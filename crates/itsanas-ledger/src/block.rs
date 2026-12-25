@@ -383,6 +383,10 @@ mod tests {
                 let mut elsewhere = proof.clone();
                 elsewhere.index = (elsewhere.index + 1) % u32::try_from(facts).unwrap();
                 assert!(facts == 1 || elsewhere.check(&seats, [7; 32], ids[index]).is_err());
+                // The same path, at a place the block does not have.
+                let mut past = proof.clone();
+                past.index += 1 << past.path.len();
+                assert!(past.check(&seats, [7; 32], ids[index]).is_err());
                 let mut inner = proof;
                 if !inner.path.is_empty() {
                     inner.path.remove(0);

@@ -27,6 +27,8 @@ the fingerprint); until the app does, `docs/HANDOVER.md` §8 says where it stand
 | Where my machines are · `/api/places` (the choice of this machine, the list of the account's, a position by hand, a map on a tap) | ✅ | ✅ | ✅ | ✅ |
 | Who holds what · `/api/holdings` (what this machine holds for each account, other nodes promising on its disk, the machines holding this account and what they pledge) | ✅ | ✅ | ✅ | ✅ |
 | Room between accounts · `/api/rooms` (room given to an account by its name, on each machine that offers space, with what is used of it here; room taken from another account, and how much more this one may keep; a price in test credits, what the month comes to on each side, and the months that ended) | ✅ | ✅ | ✅ | ✅ |
+| Room for rent · `/api/market` (a rehearsal on the coordinators' ledger: euros worth nothing; offers of other machines with their country, renting one, what this account rents and keeps, this machine's own offer, money put on the account and paid out; hidden where no ledger is kept) | ✅ | ✅ | ✅ | ✅ |
+| Copies of your files: only in the countries chosen, for the account, and the country this machine says it is in, with how many machines known are there · `/api/copies` | ✅ | ✅ | ✅ | ✅ |
 | Shared folders · `/api/shared` (a folder given to an account by its name, to edit or to read only; an offer accepted or refused; stopped by either, both keeping their files; what a share waits for, deletes that wait for a yes among it) | ✅ | ✅ | ✅ | ✅ |
 | Space used · `usage` of `/api/state` (what this machine holds for other accounts and for how many, against its pledge; what this account keeps, against what it may; two bars, read without the store; the iPhone draws the same page) | ✅ | ✅ | ✅ | ✅ |
 | Duplicates · `/api/duplicates` (the account's files whose content another holds, the oldest to keep first, and the space removing the copies frees; then forwarded media, screenshots and downloads with their size; then bursts, three shots or more of one folder a second apart, the largest to keep, each with its own button; Remove puts the copies of one file, of every photo, film and recording, or everything at once, in the account's trash, or lets them go here alone on a machine that deletes for itself) | ✅ | ✅ | ✅ | ✅ |
@@ -153,6 +155,8 @@ app, or it is not done there.
 | `itsanas locate ask` | ✅ | ✅ | ✅ | ✅ |
 | `itsanas locate answer` | ✅ | ✅ | ✅ | ✅ |
 | `itsanas room` | ✅ | ✅ | ✅ | ✅ |
+| `itsanas market` | ✅ | ✅ | ✅ | ✅ |
+| `itsanas country` | ✅ | ✅ | ✅ | ✅ |
 | `itsanas share` | ✅ | ✅ | ✅ | ✅ |
 | `itsanas holdings` | ✅ | ✅ | ✅ | ✅ |
 | `itsanas duplicates` | ✅ | ✅ | ✅ | ✅ |

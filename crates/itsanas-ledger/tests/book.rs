@@ -4,7 +4,8 @@ use std::collections::BTreeMap;
 
 use itsanas_crypto::{DeviceKeys, MasterSecret, SecretBytes, UserKeys};
 use itsanas_ledger::book::{
-    Book, BookError, EURO, Entry, GRACE, Micro, PERIOD, SignedEntry, Terms, cost, period_of,
+    BEGUN_A_DAY, Book, BookError, EURO, Entry, GRACE, Micro, OFFERS, PERIOD, SignedEntry, Terms,
+    cost, named, period_of,
 };
 
 const CHAIN: [u8; 32] = [7; 32];
@@ -383,4 +384,78 @@ fn red_team_no_sequence_of_entries_makes_or_loses_money() {
     }
     let totals = world.book().totals().unwrap();
     assert!(taken > 50 && totals.commission > 0 && totals.paid_out > 0);
+}
+
+/// THE ATTACK: a member adds entries all day, each kept by every coordinator
+/// for good. Sabotage: count none.
+#[test]
+fn red_team_a_member_begins_so_many_things_a_day_and_no_more() {
+    let mut world = World::new();
+    let mut began = 0;
+    for _ in 0..200 {
+        world.nonce += 1;
+        let entry = Entry::Offer {
+            device: world.cashier.device_id(),
+            bytes: TB,
+            price: 4 * EURO,
+            until_unix: START + 5 * PERIOD,
+            country: None,
+            nonce: world.nonce,
+        };
+        let Ok(offer) = world.say(0, entry, START) else {
+            break;
+        };
+        began += 1;
+        world.say(0, Entry::Withdraw { offer }, START).unwrap();
+    }
+    assert_eq!(began, BEGUN_A_DAY);
+    // Somebody else, and the day after.
+    let entry = |nonce| Entry::Offer {
+        device: DeviceKeys::from_seed(&SecretBytes::new([200; 32])).device_id(),
+        bytes: TB,
+        price: 4 * EURO,
+        until_unix: START + 5 * PERIOD,
+        country: None,
+        nonce,
+    };
+    world.say(1, entry(1), START).unwrap();
+    world.say(0, entry(2), START + 86_400).unwrap();
+}
+
+/// What is listed first is what costs least, whatever was put up before it,
+/// and what nobody can take is not listed. Sabotage: list offers by name.
+#[test]
+fn offers_are_listed_by_price_and_only_while_they_can_be_taken() {
+    let mut world = World::new();
+    world.pay_in(1, 60 * EURO);
+    let put_up = |world: &mut World, price| {
+        world.nonce += 1;
+        let entry = Entry::Offer {
+            device: world.cashier.device_id(),
+            bytes: TB,
+            price,
+            until_unix: START + 5 * PERIOD,
+            country: None,
+            nonce: world.nonce,
+        };
+        world.say(0, entry, START).unwrap()
+    };
+    for price in 10..40 {
+        put_up(&mut world, price * EURO);
+    }
+    let cheap = put_up(&mut world, 4 * EURO);
+    let first = |world: &World| {
+        let (key, _) = world.rows.range(OFFERS.to_vec()..).next().unwrap();
+        named(key).unwrap()
+    };
+    assert_eq!(first(&world), cheap);
+    let all = world.take(1, cheap, TB, 1);
+    let lease = world.say(1, all, START).unwrap();
+    assert_ne!(first(&world), cheap, "listed with no room left");
+    world.say(1, Entry::End { lease }, START).unwrap();
+    assert_eq!(first(&world), cheap, "its room came back");
+    world
+        .say(0, Entry::Withdraw { offer: cheap }, START)
+        .unwrap();
+    assert_ne!(first(&world), cheap, "listed though withdrawn");
 }

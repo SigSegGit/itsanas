@@ -10,7 +10,8 @@
     "itsanas-coord/hostile",
     "--",
     "chain",
-    "many"
+    "many",
+    "feed"
   ],
   "defences": {
     "chain: a block without enough seals": {
@@ -30,13 +31,13 @@
     },
     "orders: the same one obeyed twice": {
       "file": "crates/itsanas-coord/src/directory/chain.rs",
-      "live": "if signed.order.serial != chain.serial || !chain.seats.holds(signed.by) {",
-      "dead": "if !chain.seats.holds(signed.by) {"
+      "live": "if signed.order.serial != chain.serial {",
+      "dead": "if signed.order.serial > chain.serial {"
     },
     "feed: another operator says what no member signed": {
       "file": "crates/itsanas-coord/src/directory/feed.rs",
-      "live": "if trust == Trust::SeveralOperators && !row.kind.signed() {",
-      "dead": "if trust == Trust::SeveralOperators && row.kind.signed() {"
+      "live": "(!row.kind.signed() ||",
+      "dead": "(trust == Trust::OneOperator ||"
     },
     "link: a stranger is answered as a coordinator": {
       "file": "crates/itsanas-coord/src/service/among.rs",
@@ -57,6 +58,71 @@
       "file": "crates/itsanas-coordinator/src/chain.rs",
       "live": "&& port.parse::<u16>().is_ok_and(|port| port != 0)",
       "dead": "&& port.parse::<u16>().is_ok()"
+    },
+    "state: one no newer replaces this one": {
+      "file": "crates/itsanas-coord/src/directory/snapshot.rs",
+      "live": "if snapshot.chain.height <= here.height =>",
+      "dead": "if snapshot.chain.height <= here.height && here.height == u64::MAX =>"
+    },
+    "state: what the feeds brought of the gone stays": {
+      "file": "crates/itsanas-coord/src/directory/snapshot.rs",
+      "live": "        forget_the_gone(&txn)?;\n",
+      "dead": "        let _ = forget_the_gone;\n"
+    },
+    "names: freed by the clock": {
+      "file": "crates/itsanas-coord/src/directory/expiry.rs",
+      "live": "now.min(chain.at_unix)",
+      "dead": "now.max(chain.at_unix)"
+    },
+    "feed: a machine hidden by who signed nothing": {
+      "file": "crates/itsanas-coord/src/directory/feed.rs",
+      "live": " || row.value.is_none())",
+      "dead": ")"
+    },
+    "feed: an old address brought back": {
+      "file": "crates/itsanas-coord/src/directory/feed.rs",
+      "live": "if older && trust == Trust::SeveralOperators {",
+      "dead": "if older && trust == Trust::OneOperator {"
+    },
+    "feed: a stamp kept as it came": {
+      "file": "crates/itsanas-coord/src/directory/feed.rs",
+      "live": "row.stamp.ms.min(now_ms().saturating_add(CLOCKS_WITHIN_MS))",
+      "dead": "row.stamp.ms"
+    },
+    "pool: what was not looked at is kept": {
+      "file": "crates/itsanas-coord/src/many/link.rs",
+      "live": "is_some_and(|fact| Self::would(&state.chain, &fact).is_ok())",
+      "dead": "is_none_or(|_| true)"
+    },
+    "pool: another takes the whole room": {
+      "file": "crates/itsanas-coord/src/many/link.rs",
+      "live": "state.pool.len() < super::POOL / 2",
+      "dead": "state.pool.len() < super::POOL"
+    },
+    "pool: enrolments not counted": {
+      "file": "crates/itsanas-coord/src/many/mod.rs",
+      "live": "if !state.enrolled.allow(&owner, Instant::now()) {",
+      "dead": "if !state.enrolled.allow(&owner, Instant::now()) && owner.is_empty() {"
+    },
+    "link: a state taken unasked between operators": {
+      "file": "crates/itsanas-coord/src/many/link.rs",
+      "live": "if state.chain.seats.trust() == Trust::SeveralOperators {",
+      "dead": "if state.chain.seats.trust() == Trust::SeveralOperators && bytes.is_empty() {"
+    },
+    "link: one copy for all who read": {
+      "file": "crates/itsanas-coord/src/many/link.rs",
+      "live": "state.copies.get(&to) else",
+      "dead": "state.copies.values().next() else"
+    },
+    "seal: an engine that decided is kept after a failure": {
+      "file": "crates/itsanas-coord/src/many/mod.rs",
+      "live": "                // will come to the same.\n                self.back_to_the_vow(state)?;\n",
+      "dead": "                // will come to the same.\n"
+    },
+    "orders: one out of its turn is left": {
+      "file": "crates/itsanas-coord/src/many/mod.rs",
+      "live": "if why.ends_with(OUT_OF_TURN) => {}",
+      "dead": "if why.is_empty() && why.ends_with(OUT_OF_TURN) => {}"
     }
   }
 }

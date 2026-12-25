@@ -36,6 +36,8 @@ pub const LONGER_MS: u64 = 400;
 const LONGEST_MS: u64 = 20_000;
 /// Rounds past the current one whose messages are kept.
 const AHEAD: u32 = 32;
+/// Rounds before the current one whose messages are kept.
+const BEHIND: u32 = 8;
 
 /// What this seat makes of blocks: the coordinator behind it.
 pub trait Judge {
@@ -165,10 +167,11 @@ impl Engine {
         if vow.height != self.height {
             return self;
         }
+        // First: a word said far ahead of round 0 would not be kept.
+        self.round = vow.round;
         for message in &vow.mine {
             self.note(message.clone());
         }
-        self.round = vow.round;
         self.step = vow.step;
         self.locked = vow.locked;
         self.valid = vow.valid;
@@ -351,11 +354,14 @@ impl Engine {
             ),
             Message::Vote { vote, by, .. } => (vote.round, *by),
         };
-        let furthest = self.furthest.entry(by).or_insert(round);
+        let furthest = self.furthest.entry(by).or_insert(0);
         let further = round > *furthest;
         *furthest = round.max(*furthest);
         if round > self.round.saturating_add(AHEAD) {
             return further;
+        }
+        if round < self.round.saturating_sub(BEHIND) {
+            return false;
         }
         match message {
             Message::Proposal(proposal) => {
@@ -432,6 +438,7 @@ impl Engine {
         out: &mut Vec<Out>,
     ) {
         self.round = round;
+        self.forget_before(round.saturating_sub(BEHIND));
         self.step = Step::Propose;
         self.wait_for(now_ms, PROPOSE_MS);
         if self.seats.proposer(self.height, round) != self.me || self.proposals.contains_key(&round)
@@ -457,6 +464,20 @@ impl Engine {
         self.note(message.clone());
         self.mine.push(message.clone());
         out.push(Out::Send(message));
+    }
+
+    /// Let go of rounds long over: seats that disagree for days would fill the
+    /// disk with them. A block they may have sealed is not lost with them: who
+    /// is locked on it holds it and its votes apart, and proposes it again.
+    fn forget_before(&mut self, first: u32) {
+        self.proposals.retain(|round, _| *round >= first);
+        self.votes.retain(|(round, _), _| *round >= first);
+        self.waited.retain(|(round, _)| *round >= first);
+        self.prepared.retain(|round| *round >= first);
+        self.mine.retain(|message| match message {
+            Message::Proposal(proposal) => proposal.round >= first,
+            Message::Vote { vote, .. } => vote.round >= first,
+        });
     }
 
     /// Apply every rule until none has anything to add.
@@ -539,7 +560,10 @@ impl Engine {
             let prepared = proposal.prepared.as_ref();
             locked == id || prepared.is_some_and(|seal| since <= seal.round)
         });
-        let take = free && judge.accepts(&proposal.block);
+        // One that enough seats prepared was judged then, by sound ones too. A
+        // clock may refuse it now, and the seats locked on it take no other.
+        let judged = proposal.prepared.is_some() || self.locked.is_some_and(|(_, on)| on == id);
+        let take = free && (judged || judge.accepts(&proposal.block));
         self.say(Stage::Prepare, take.then_some(id), keys, out);
         self.step = Step::Prepare;
         self.wait_for(now_ms, PROPOSE_MS);

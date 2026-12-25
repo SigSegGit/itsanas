@@ -55,6 +55,21 @@
       "file": "crates/itsanas-cli/src/market.rs",
       "live": "        && !country.is_some_and(|country| allowed.contains(&country))\n    {\n        return Err",
       "dead": "        && country.is_some_and(|country| allowed.is_empty() && allowed.contains(&country))\n    {\n        return Err"
+    },
+    "phone: its round is not held to the countries": {
+      "file": "crates/itsanas-cli/src/phone/round.rs",
+      "live": "    let _ = itsanas_node::coordinator::hold_to_the_choice(node, now);\n    let mut totals = run_round_within(node, &targets, scope, limits);\n    if !hosts.is_empty() {\n        let _ = itsanas_node::coordinator::hold_to_the_choice(node, now);\n    }\n",
+      "dead": "    let mut totals = run_round_within(node, &targets, scope, limits);\n"
+    },
+    "proof: a lost copy sent back whatever the account chose": {
+      "file": "crates/itsanas-cli/src/proof.rs",
+      "live": "let may_send = node.store.may_send_to(&peer)?;",
+      "dead": "let may_send = true;"
+    },
+    "entries: numbered by the clock": {
+      "file": "crates/itsanas-cli/src/market.rs",
+      "live": "    digest.first_chunk().copied().map_or(0, u64::from_le_bytes)\n",
+      "dead": "    let _ = digest;\n    std::time::UNIX_EPOCH\n        .elapsed()\n        .map_or(0, |at| u64::try_from(at.as_nanos()).unwrap_or(0))\n"
     }
   }
 }
