@@ -21,7 +21,7 @@ use crate::{DiskFile, Folder, FolderError, ReconcileReport, Result, scan};
 /// formality.
 pub const DELETIONS_ALWAYS_ALLOWED: usize = 5;
 
-/// Fewer files than this rewritten within [`WINDOW`] are never held, whatever
+/// Fewer files than this rewritten within `WINDOW` are never held, whatever
 /// the proportion: an evening of edits.
 pub const CHANGES_ALWAYS_ALLOWED: usize = 20;
 /// More than this are held whatever the proportion.
