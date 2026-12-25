@@ -61,7 +61,8 @@ impl Copies {
 }
 
 /// The choice among the account's files `listed`, if it made one.
-fn under(listed: &[String]) -> Option<Copies> {
+#[must_use]
+pub fn among(listed: &[String]) -> Option<Copies> {
     listed
         .iter()
         .filter_map(|path| Copies::from_word(path.strip_prefix(PREFIX)?))
@@ -74,7 +75,7 @@ fn under(listed: &[String]) -> Option<Copies> {
 ///
 /// When the store or the vault cannot be read.
 pub fn account(store: &Store, vault: &Vault) -> Result<Option<Copies>> {
-    Ok(under(&crate::catalogue::reserved(store, vault)?))
+    Ok(among(&crate::catalogue::reserved(store, vault)?))
 }
 
 /// Make `copies` the account's only choice.
@@ -106,9 +107,9 @@ mod tests {
             listed.extend(words.iter().map(|word| format!("{PREFIX}{word}")));
             listed
         };
-        assert_eq!(under(&listed(&[])), None, "no choice is not a choice");
+        assert_eq!(among(&listed(&[])), None, "no choice is not a choice");
         assert_eq!(
-            under(&listed(&["99+anywhere", "90+3", "unknown+2"])),
+            among(&listed(&["99+anywhere", "90+3", "unknown+2"])),
             Copies::from_word("99+3"),
             "two choices made apart did not read as the stricter of each part"
         );

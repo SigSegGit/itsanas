@@ -94,6 +94,9 @@ impl CoordService<'_> {
         let Some(outbox) = self.outbox else {
             return Ok(Response::Refused(NO_MAIL.to_owned()));
         };
+        if self.is_between_operators() {
+            return Ok(Response::Refused(super::NOT_BETWEEN_OPERATORS.to_owned()));
+        }
         if !plausible_address(address) {
             return Ok(Response::Refused(format!(
                 "{address:?} is not an email address"

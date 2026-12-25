@@ -5,8 +5,8 @@ use itsanas_crypto::UserId;
 use redb::ReadableTable;
 
 use super::{
-    Directory, INVITATIONS, INVITE_WINDOW, INVITED, INVITED_PLACES, LodgedInvitation, SUSPENDED,
-    escrow::escrow_try, window_over,
+    Directory, INVITATIONS, INVITE_WINDOW, INVITED, INVITED_PLACES, LodgedInvitation, Pass,
+    SUSPENDED, escrow::escrow_try, window_over,
 };
 use crate::{
     error::{CoordError, Result},
@@ -28,6 +28,14 @@ impl Directory {
         signed: &SignedInvitation,
         now: u64,
     ) -> Result<LodgedInvitation> {
+        self.lodge_as(signed, (now, Pass::Alone))
+    }
+
+    pub(crate) fn lodge_as(
+        &self,
+        signed: &SignedInvitation,
+        (now, pass): (u64, Pass),
+    ) -> Result<LodgedInvitation> {
         signed.verify()?;
         if signed.invitation.expires_unix <= now {
             return Err(CoordError::Rejected("that invitation has already expired"));
@@ -42,7 +50,7 @@ impl Directory {
         }
 
         let key = signed.invitation.code;
-        let txn = self.db.begin_write()?;
+        let txn = pass.open(&self.db)?;
         let lodged;
         {
             let mut table = txn.open_table(INVITATIONS)?;
@@ -58,7 +66,7 @@ impl Directory {
             };
             table.insert(key.as_slice(), postcard::to_stdvec(&lodged)?.as_slice())?;
         }
-        txn.commit()?;
+        pass.close(txn)?;
         Ok(lodged)
     }
 

@@ -458,6 +458,17 @@ pub(crate) enum Command {
         #[command(subcommand)]
         action: Option<RoomAction>,
     },
+    /// Rent room on other machines, or this one's to others. A rehearsal, in
+    /// tokens worth nothing. With nothing said, shows the account and offers.
+    Market {
+        #[command(subcommand)]
+        action: Option<crate::market::MarketAction>,
+    },
+    /// The country this machine is in, and those your copies may be in.
+    ///
+    /// Your own machines keep your files wherever they are: this is about the
+    /// copies kept by others. With nothing said, shows what is chosen.
+    Country(crate::countries::CountryArgs),
     /// Keep a folder together with another account.
     ///
     /// Each keeps its own copy, encrypted for itself alone; what one adds,

@@ -72,7 +72,7 @@ fn unknown_setting(number: usize, other: &str) -> NodeError {
             "listen, announce, folder, vault, peer, ",
             "coordinator, coordinator_device, updates, placement, ",
             "host_availability, declared_availability, copies_where, ",
-            "zone, locate, answer_locate, reserve"
+            "zone, locate, answer_locate, country, reserve"
         ),
         number + 1,
         other
@@ -135,6 +135,11 @@ fn hosting_line(config: &mut Config, key: &str, value: &str, number: usize) -> R
         _ => return Ok(false),
     }
     Ok(true)
+}
+
+/// Where the list of the other coordinators is, beside the settings at `path`.
+pub(crate) fn learned_beside(path: &Path) -> std::path::PathBuf {
+    path.with_file_name(crate::coordinator::many::LIST)
 }
 
 impl Config {
@@ -331,6 +336,7 @@ impl Config {
         match std::fs::read_to_string(path) {
             Ok(text) => {
                 let mut config = Self::parse(&text)?;
+                config.coordinators = Some(learned_beside(path));
                 if let (Some(folder), Some(home)) = (&config.folder, path.parent())
                     && folder.is_relative()
                 {
@@ -338,7 +344,10 @@ impl Config {
                 }
                 Ok(config)
             }
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Self {
+                coordinators: Some(learned_beside(path)),
+                ..Self::default()
+            }),
             Err(error) => Err(NodeError::Io {
                 path: path.to_owned(),
                 source: error,
@@ -807,6 +816,10 @@ listen = 0.0.0.0:9797
     fn a_missing_file_reads_as_defaults() {
         let dir = tempfile::tempdir().unwrap();
         let config = Config::load(&dir.path().join("absent.conf")).unwrap();
-        assert_eq!(config, Config::default());
+        let expected = Config {
+            coordinators: Some(dir.path().join("coordinators")),
+            ..Config::default()
+        };
+        assert_eq!(config, expected);
     }
 }

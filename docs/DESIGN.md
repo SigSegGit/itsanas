@@ -1271,6 +1271,13 @@ The precedent is worth stating because it is the closest comparable system:
 servers.** Open source, self-hostable, several instances, avoidable with static
 addresses — but they exist, because nobody has found better.
 
+### Several of one kind, before a DHT
+
+Since 2026-12-25 several coordinators can answer for one network ([LEDGER.md](LEDGER.md)). They agree, block by block,
+on what two of them must not say differently: a name, an enrolment, a withdrawal. The
+arguments above still hold: placement stays the owner's record, identity stays the public key, and a coordinator still
+holds no key and no plaintext. What changes is that one machine down stops nobody.
+
 ### Why there is one at all
 
 Fully decentralised discovery — DHT, gossip membership — is achievable and was

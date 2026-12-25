@@ -213,6 +213,11 @@ pub(crate) fn sync(home: &Path, address: Option<&str>, scope: session::Scope) ->
     // what acceptance test A says must never be needed. Only the daemon asked
     // the coordinator.
     let targets = account_targets(&node, address);
+    if let Err(error) =
+        itsanas_node::coordinator::hold_to_the_choice(&node, itsanas_discover::now_unix())
+    {
+        println!("the countries of the hosts could not be read ({error})");
+    }
 
     if targets.is_empty() {
         return Err(CliError::Usage(

@@ -9,9 +9,10 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use itsanas_coord::Directory;
-use itsanas_coord::directory::Admission;
+use itsanas_coord::directory::{Admission, Founding};
 use itsanas_coord::server::CoordServer;
 use itsanas_crypto::{DeviceId, DeviceKeys, SecretBytes};
+use itsanas_ledger::{Seat, Seats, Terms, Trust};
 use itsanas_net::{PeerServer, PeerService, Pledge};
 use itsanas_node::Node;
 use itsanas_node::owners::ClaimBook;
@@ -45,6 +46,36 @@ pub fn admitting<T>(admission: Admission, body: impl FnOnce(SocketAddr, &Directo
     let dir = tempfile::tempdir().expect("temp dir");
     let directory = Directory::open(dir.path().join("directory.redb")).expect("directory");
     let server = CoordServer::bind("127.0.0.1:0").expect("bind");
+    answering(&server, &directory, admission, body)
+}
+
+/// [`with_directory`], by a coordinator that keeps a ledger of rented room, a
+/// rehearsal, and takes its payments.
+pub fn with_ledger<T>(body: impl FnOnce(SocketAddr, &Directory) -> T) -> T {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let directory = Directory::open(dir.path().join("directory.redb")).expect("directory");
+    let server = CoordServer::bind("127.0.0.1:0").expect("bind");
+    let me = coordinator_keys().device_id();
+    let seat = Seat {
+        device: me,
+        address: server.local_addr().expect("address").to_string(),
+    };
+    let founding = Founding {
+        seats: Seats::new(vec![seat], Trust::OneOperator).expect("seats"),
+        terms: Terms::rehearsed(me),
+        at_unix: itsanas_discover::now_unix(),
+        salt: [7; 16],
+    };
+    directory.found(founding, false, me).expect("found");
+    answering(&server, &directory, Admission::Open, body)
+}
+
+fn answering<T>(
+    server: &CoordServer,
+    directory: &Directory,
+    admission: Admission,
+    body: impl FnOnce(SocketAddr, &Directory) -> T,
+) -> T {
     let address = server.local_addr().expect("address");
     let shutdown = AtomicBool::new(false);
     let coordinator_device = coordinator_keys();
@@ -52,7 +83,7 @@ pub fn admitting<T>(admission: Admission, body: impl FnOnce(SocketAddr, &Directo
     std::thread::scope(|scope| {
         scope.spawn(|| {
             let _ = server.serve_admitting(
-                &directory,
+                directory,
                 &coordinator_device,
                 admission,
                 &shutdown,
@@ -60,7 +91,7 @@ pub fn admitting<T>(admission: Admission, body: impl FnOnce(SocketAddr, &Directo
             );
         });
         let _stop = StopOnDrop(&shutdown, address);
-        body(address, &directory)
+        body(address, directory)
     })
 }
 

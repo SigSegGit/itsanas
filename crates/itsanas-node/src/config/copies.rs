@@ -5,7 +5,7 @@ use std::fmt::Write as _;
 
 use itsanas_placement::{BANDS, Band, CopiesWhere, band_of_offset};
 
-use super::{Config, PlacementMode};
+use super::{Config, CountryChoice, PlacementMode};
 use crate::error::{NodeError, Result};
 
 /// The band of time zones this machine says it is in, for members who chose
@@ -183,6 +183,9 @@ pub(super) fn line(config: &mut Config, key: &str, value: &str, number: usize) -
         "copies_where" => config.copies_where = parse_where(value, number + 1)?,
         "zone" => config.zone = ZoneChoice::parse(value, number + 1)?,
         "locate" => config.locate = parse_locate(value, number + 1)?,
+        "country" => {
+            config.country = CountryChoice::line(value, number + 1)?;
+        }
         "answer_locate" => config.answer_locate = parse_answer(value, number + 1)?,
         _ => return Ok(false),
     }
@@ -220,6 +223,9 @@ pub(super) fn render(config: &Config, out: &mut String) {
     if config.answer_locate {
         out.push_str("answer_locate = on\n");
     }
+    if config.country != CountryChoice::Auto {
+        let _ = writeln!(out, "country = {}", config.country);
+    }
 }
 
 #[cfg(test)]
@@ -247,6 +253,22 @@ mod tests {
             wrong.contains("cheapest, 90, 95, 99, 99.9, best"),
             "{wrong}"
         );
+    }
+
+    #[test]
+    fn a_country_is_written_only_when_chosen_and_a_save_keeps_it() {
+        let plain = Config::parse("").unwrap();
+        assert_eq!(plain.country, CountryChoice::Auto);
+        assert!(!plain.render().contains("country"));
+        let told = Config::parse("country = pt").unwrap();
+        assert!(told.render().contains("country = PT\n"));
+        assert_eq!(Config::parse(&told.render()).unwrap().country, told.country);
+        let silent = Config::parse("country = off").unwrap();
+        assert_eq!(silent.country, CountryChoice::Off);
+        assert!(silent.render().contains("country = off\n"));
+        for wrong in ["Portugal", "ZZ", ""] {
+            assert!(Config::parse(&format!("country = {wrong}")).is_err());
+        }
     }
 
     #[test]

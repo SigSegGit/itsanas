@@ -2,6 +2,7 @@
 //! machine draining, and what this node would like a caller to hold for it.
 
 use itsanas_crypto::{ChunkId, DeviceId};
+use itsanas_store::countries::Fence;
 
 use crate::{error::Result, protocol::Response};
 
@@ -55,6 +56,12 @@ impl PeerService<'_> {
     pub(super) fn want_hosted(&self, limit: u32, caller: DeviceId) -> Result<Response> {
         const CEILING: usize = itsanas_store::index::AT_RISK_KEPT;
 
+        if !self.store.may_send_to(&caller)? {
+            return Ok(Response::WantHosted {
+                owner: self.store.owner(),
+                chunks: Vec::new(),
+            });
+        }
         let wanted = (limit as usize).min(CEILING);
         // Cloned out of the lock at once: evaluating holds no lock the
         // daemon's swap would wait on.
@@ -72,6 +79,12 @@ impl PeerService<'_> {
                 self.share_of(&placement, caller, wanted)?
             }
             Some(_) => Vec::new(),
+            // Nothing says what is where: the next push will.
+            None if Fence::read(self.store.root()).rule.apart
+                && !self.store.is_member(&caller)? =>
+            {
+                Vec::new()
+            }
             None => self
                 .store
                 .most_at_risk(itsanas_store::REPLICATION_TARGET, itsanas_store::now_unix())?

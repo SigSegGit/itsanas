@@ -4,10 +4,11 @@
 use itsanas_crypto::{DeviceId, UserId};
 use redb::{ReadableTable, ReadableTableMetadata};
 
+use super::feed::{Kind, mark};
 use super::{
     ACCOUNTS, AVAILABILITY, Account, AccountInventory, Admission, BY_ID, CLAIMS, CLAIMS_BY_OWNER,
     DELETED, DELETED_DEVICES, DeviceInventory, Directory, ESCROW, ESCROW_TRIES, Forgotten,
-    NAME_RETIRED_FOR, PRESENCE, RETIRED, SUSPENDED, SignedRegistration, USAGE,
+    NAME_RETIRED_FOR, PRESENCE, Pass, RETIRED, SUSPENDED, SignedRegistration, USAGE,
     claims::live_claims_in, invitations::redeem_in, owner_device_key,
 };
 use crate::{
@@ -39,6 +40,16 @@ impl Directory {
         secret: Option<&Secret>,
         admission: Admission,
         now: u64,
+    ) -> Result<Account> {
+        self.register_as(signed, secret, admission, (now, Pass::Alone))
+    }
+
+    pub(crate) fn register_as(
+        &self,
+        signed: &SignedRegistration,
+        secret: Option<&Secret>,
+        admission: Admission,
+        (now, pass): (u64, Pass),
     ) -> Result<Account> {
         signed.verify()?;
 
@@ -100,7 +111,7 @@ impl Directory {
             ));
         }
 
-        let txn = self.db.begin_write()?;
+        let txn = pass.open(&self.db)?;
         let account;
 
         {
@@ -153,7 +164,7 @@ impl Directory {
             by_id.insert(account.user.id.as_bytes().as_slice(), name)?;
         }
 
-        txn.commit()?;
+        pass.close(txn)?;
         Ok(account)
     }
 
@@ -247,7 +258,11 @@ impl Directory {
     ///
     /// The database's.
     pub fn forget_account(&self, username: &str) -> Result<Option<Forgotten>> {
-        let txn = self.db.begin_write()?;
+        self.forget_as(username, Pass::Alone)
+    }
+
+    fn forget_as(&self, username: &str, pass: Pass) -> Result<Option<Forgotten>> {
+        let txn = pass.open(&self.db)?;
         let forgotten = {
             let mut accounts = txn.open_table(ACCOUNTS)?;
             let account: Account = match accounts.get(username)? {
@@ -301,7 +316,7 @@ impl Directory {
             accounts.remove(username)?;
             forgotten
         };
-        txn.commit()?;
+        pass.close(txn)?;
         Ok(Some(forgotten))
     }
 
@@ -338,6 +353,14 @@ impl Directory {
     /// A bad or stale signature, a name that is not this key's account, the
     /// database's.
     pub fn delete_account(&self, signed: &crate::claim::SignedDeletion, now: u64) -> Result<()> {
+        self.delete_as(signed, (now, Pass::Alone))
+    }
+
+    pub(crate) fn delete_as(
+        &self,
+        signed: &crate::claim::SignedDeletion,
+        (now, pass): (u64, Pass),
+    ) -> Result<()> {
         signed.verify(now)?;
         let user = signed.deletion.user;
         let name = signed.deletion.username.as_str();
@@ -345,7 +368,7 @@ impl Directory {
             Some(account) if account.username == name => {}
             _ => return Err(CoordError::NoSuchAccount(name.to_owned())),
         }
-        let txn = self.db.begin_write()?;
+        let txn = pass.open(&self.db)?;
         {
             txn.open_table(DELETED)?.insert(
                 user.as_bytes().as_slice(),
@@ -362,8 +385,8 @@ impl Directory {
                 gone.insert(&key.value()[32..], ())?;
             }
         }
-        txn.commit()?;
-        self.forget_account(name)?;
+        pass.close(txn)?;
+        self.forget_as(name, pass)?;
         Ok(())
     }
 
@@ -401,10 +424,14 @@ impl Directory {
     ///
     /// No account with this key; the database's.
     pub fn suspend(&self, user: UserId, now: u64) -> Result<bool> {
+        self.suspend_as(user, (now, Pass::Alone))
+    }
+
+    pub(crate) fn suspend_as(&self, user: UserId, (now, pass): (u64, Pass)) -> Result<bool> {
         if self.account_of(user)?.is_none() {
             return Err(CoordError::NoSuchAccount(user.short()));
         }
-        let txn = self.db.begin_write()?;
+        let txn = pass.open(&self.db)?;
         let fresh = {
             let mut table = txn.open_table(SUSPENDED)?;
             let fresh = table.get(user.as_bytes().as_slice())?.is_none();
@@ -413,7 +440,7 @@ impl Directory {
             }
             fresh
         };
-        txn.commit()?;
+        pass.close(txn)?;
         Ok(fresh)
     }
 
@@ -423,12 +450,16 @@ impl Directory {
     ///
     /// The database's.
     pub fn unsuspend(&self, user: UserId) -> Result<bool> {
-        let txn = self.db.begin_write()?;
+        self.unsuspend_as(user, Pass::Alone)
+    }
+
+    pub(crate) fn unsuspend_as(&self, user: UserId, pass: Pass) -> Result<bool> {
+        let txn = pass.open(&self.db)?;
         let was = txn
             .open_table(SUSPENDED)?
             .remove(user.as_bytes().as_slice())?
             .is_some();
-        txn.commit()?;
+        pass.close(txn)?;
         Ok(was)
     }
 
@@ -447,19 +478,34 @@ impl Directory {
 
     /// Turn escrow on or off for a member.
     pub fn set_escrow_enabled(&self, user: UserId, enabled: bool) -> Result<()> {
-        let Some(mut account) = self.account_of(user)? else {
-            return Err(CoordError::NoSuchAccount(user.short()));
-        };
-        account.escrow_enabled = enabled;
-
         let txn = self.db.begin_write()?;
-        {
-            txn.open_table(ACCOUNTS)?.insert(
-                account.username.as_str(),
-                postcard::to_stdvec(&account)?.as_slice(),
-            )?;
+        if !set_escrow_flag(&txn, user, enabled)? {
+            return Err(CoordError::NoSuchAccount(user.short()));
         }
+        mark(&txn, Kind::Escrow, user.as_bytes())?;
         txn.commit()?;
         Ok(())
     }
+}
+
+/// Write whether `user` has escrow on. Returns whether there is such an
+/// account.
+pub(super) fn set_escrow_flag(
+    txn: &redb::WriteTransaction,
+    user: UserId,
+    enabled: bool,
+) -> Result<bool> {
+    let by_id = txn.open_table(BY_ID)?;
+    let Some(name) = by_id.get(user.as_bytes().as_slice())? else {
+        return Ok(false);
+    };
+    let mut accounts = txn.open_table(ACCOUNTS)?;
+    let Some(row) = accounts.remove(name.value())? else {
+        return Ok(false);
+    };
+    let mut account: Account = postcard::from_bytes(row.value())?;
+    drop(row);
+    account.escrow_enabled = enabled;
+    accounts.insert(name.value(), postcard::to_stdvec(&account)?.as_slice())?;
+    Ok(true)
 }

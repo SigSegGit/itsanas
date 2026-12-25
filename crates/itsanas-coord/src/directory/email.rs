@@ -14,6 +14,7 @@ use itsanas_crypto::{SecretBytes, UserId};
 use redb::{ReadableTable, TableDefinition};
 use serde::{Deserialize, Serialize};
 
+use super::feed::{Kind, mark};
 use super::{Directory, SECRETS};
 use crate::error::{CoordError, Result};
 
@@ -117,6 +118,7 @@ impl Directory {
                 postcard::to_stdvec(&bound)?.as_slice(),
             )?;
         }
+        mark(&txn, Kind::Email, owner.as_bytes())?;
         txn.commit()?;
         Ok(())
     }
@@ -129,6 +131,8 @@ impl Directory {
     pub fn unbind_email(&self, owner: UserId) -> Result<()> {
         let txn = self.db.begin_write()?;
         forget_rows(&txn, owner)?;
+        mark(&txn, Kind::Email, owner.as_bytes())?;
+        mark(&txn, Kind::Recovery, owner.as_bytes())?;
         txn.commit()?;
         Ok(())
     }
@@ -169,6 +173,7 @@ impl Directory {
             )?;
             check
         };
+        mark(&txn, Kind::Email, owner.as_bytes())?;
         txn.commit()?;
         Ok(check)
     }
@@ -203,6 +208,7 @@ impl Directory {
             owner.as_bytes().as_slice(),
             postcard::to_stdvec(&pending)?.as_slice(),
         )?;
+        mark(&txn, Kind::Recovery, owner.as_bytes())?;
         txn.commit()?;
         Ok(())
     }
@@ -235,6 +241,7 @@ impl Directory {
             }
             check
         };
+        mark(&txn, Kind::Recovery, owner.as_bytes())?;
         txn.commit()?;
         Ok(check)
     }
@@ -272,6 +279,31 @@ pub(super) fn forget_rows(txn: &redb::WriteTransaction, owner: UserId) -> Result
 /// address only typed may be the verified one of another account, whose row
 /// stays. A row that does not decode goes too, its index entry found by the
 /// account: it must not keep the account from being deleted.
+/// Take `bound` for what `owner` bound, as another coordinator has it.
+pub(super) fn replace(
+    txn: &redb::WriteTransaction,
+    owner: UserId,
+    bound: Option<&Bound>,
+) -> Result<()> {
+    let mut emails = txn.open_table(EMAILS)?;
+    let mut owners = txn.open_table(EMAIL_OWNERS)?;
+    let_go(&mut emails, &mut owners, owner)?;
+    let Some(bound) = bound else {
+        return Ok(());
+    };
+    if bound.verified {
+        owners.insert(
+            bound.address.to_lowercase().as_str(),
+            owner.as_bytes().as_slice(),
+        )?;
+    }
+    emails.insert(
+        owner.as_bytes().as_slice(),
+        postcard::to_stdvec(bound)?.as_slice(),
+    )?;
+    Ok(())
+}
+
 fn let_go(
     emails: &mut redb::Table<'_, &[u8], &[u8]>,
     owners: &mut redb::Table<'_, &str, &[u8]>,

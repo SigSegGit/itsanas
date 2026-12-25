@@ -565,6 +565,41 @@
           <div class="controls"><button type="button" id="st-copies-offer" hidden>Offer more space</button></div>
           <p class="help" id="st-copies-where-help">The world is cut into six bands of time zones, and each machine says the one of its own clock. Several parts of the world may take one or two copies more. With no machine there, your files are kept as safe as before.</p>
         </div>
+        <div class="field" role="group" aria-labelledby="st-countries-label">
+          <span class="label" id="st-countries-label">Countries of the copies kept by others</span>
+          <p id="st-countries-now" role="status" aria-live="polite"></p>
+          <div class="controls">
+            <button type="button" id="st-countries-mine">Only in my country</button>
+            <button type="button" id="st-countries-any">Anywhere</button>
+            <button type="button" id="st-countries-pick" aria-expanded="false" aria-controls="st-countries-box">Choose countries</button>
+          </div>
+          <div id="st-countries-box" hidden>
+            <label for="st-countries-search">Find a country</label>
+            <input id="st-countries-search" type="search" autocomplete="off" spellcheck="false">
+            <div class="controls">
+              <button type="button" id="st-countries-all">Select all</button>
+              <button type="button" id="st-countries-none">Deselect all</button>
+              <button type="button" id="st-countries-eu">European Union</button>
+              <span id="st-countries-found" class="help" role="status" aria-live="polite"></span>
+            </div>
+            <div id="st-countries-list" class="countries" role="group" aria-labelledby="st-countries-label"></div>
+          </div>
+          <label class="choice"><input type="checkbox" id="st-countries-apart"> Never two copies in the same country</label>
+          <label for="st-countries-sure">How sure the country of a machine must be</label>
+          <div class="controls"><select id="st-countries-sure">
+            <option value="any">Take machines that do not say theirs</option>
+            <option value="likely">It says so, and nothing says otherwise</option>
+            <option value="confirmed">It says so, and its address is there</option>
+          </select></div>
+          <p class="help">Your own machines always keep your files, and copies already elsewhere stay there until they are no longer needed.</p>
+          <p class="help" id="st-countries-met" role="status" aria-live="polite"></p>
+        </div>
+        <div class="field">
+          <label for="st-country">The country this machine is in</label>
+          <div class="controls"><select id="st-country" aria-describedby="st-country-said st-country-help"></select></div>
+          <p id="st-country-said" role="status" aria-live="polite"></p>
+          <p class="help" id="st-country-help">Said to others only when this machine offers space, so that those who choose countries may use it. It cannot change more than once in a day and a half.</p>
+        </div>
         <div class="field" data-feature="advanced">
           <label for="st-copies-declared">How available this machine will be for others</label>
           <div class="controls"><select id="st-copies-declared" aria-describedby="st-copies-declared-help">
@@ -695,6 +730,51 @@
         <ul id="st-rooms-months" class="devices"></ul>
         </div>
         <p id="st-rooms-said" class="said" role="status" aria-live="polite"></p>
+      </section>
+      <section class="card" id="st-market" aria-labelledby="st-h-market" hidden>
+        <h2 id="st-h-market" tabindex="-1">Room for rent</h2>
+        <p id="st-market-rehearsal" class="help">A rehearsal: these tokens are worth nothing and nobody is paid. The room is real: what you rent keeps your copies.</p>
+        <p id="st-market-account"></p>
+        <p id="st-market-more" class="help"></p>
+        <label for="st-market-amount">Buy tokens for</label>
+        <div class="controls"><input id="st-market-amount" inputmode="decimal" autocomplete="off"><select id="st-market-currency" aria-label="Currency"><option value="EUR">EUR</option><option value="USD">USD</option></select><button type="button" id="st-market-in">Buy</button></div>
+        <label for="st-market-sold">Sell tokens back</label>
+        <div class="controls"><input id="st-market-sold" inputmode="decimal" autocomplete="off"><button type="button" id="st-market-out">Sell</button></div>
+        <p id="st-market-worth" class="help" role="status" aria-live="polite"></p>
+        <p id="st-market-said" class="said" role="status" aria-live="polite"></p>
+        <h3>Your rents</h3>
+        <ul id="st-market-leases" class="devices"></ul>
+        <h3>Rent room</h3>
+        <label class="choice"><input type="checkbox" id="st-market-renews" checked> Go on at the end, until I stop it</label>
+        <div id="st-market-house">
+        <h4>Room of the house, at a fixed price</h4>
+        <ul id="st-market-plans" class="devices"></ul>
+        </div>
+        <h4>Room of other members</h4>
+        <p class="help">You pay for what is really kept. The most it can cost is set aside; the rest comes back.</p>
+        <label for="st-market-gb">How much, in GB</label>
+        <input id="st-market-gb" inputmode="numeric" autocomplete="off">
+        <label for="st-market-months">For how many months, 12 at most</label>
+        <input id="st-market-months" inputmode="numeric" autocomplete="off" value="1">
+        <ul id="st-market-others" class="devices"></ul>
+        <label for="st-market-ceiling">Or let them bid: at most, in tokens for 1 TB a month</label>
+        <div class="controls"><input id="st-market-ceiling" inputmode="decimal" autocomplete="off"><button type="button" id="st-market-want">Ask for bids for a day</button></div>
+        <ul id="st-market-wants" class="devices"></ul>
+        <h3>Rent out this machine's space</h3>
+        <p id="st-market-terms" class="help"></p>
+        <label for="st-market-offer-gb">How much, in GB</label>
+        <input id="st-market-offer-gb" inputmode="numeric" autocomplete="off">
+        <label for="st-market-price">Price of 1 TB for a month, in tokens</label>
+        <input id="st-market-price" inputmode="decimal" autocomplete="off">
+        <div class="controls"><button type="button" id="st-market-offer">Offer it</button></div>
+        <ul id="st-market-offers" class="devices"></ul>
+        <h4>Room others want</h4>
+        <p class="help">Whoever asks least when the time is over keeps it, on the machine that bid.</p>
+        <ul id="st-market-wanted" class="devices"></ul>
+        <details><summary>Last movements</summary>
+        <ul id="st-market-moves" class="devices"></ul>
+        <p id="st-market-supply" class="help"></p>
+        </details>
       </section>
       </details>
 

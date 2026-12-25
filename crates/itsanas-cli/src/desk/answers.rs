@@ -82,6 +82,8 @@ impl Ask {
             "machines" => return Ok(crate::machines::to_json(node, now)?.to_string()),
             "rooms" => return Ok(crate::rooms::to_json(node, now)?.to_string()),
             "rooms.save" => return self.save_rooms(node, now),
+            "market" => return Ok(crate::market::to_json(node, now)?.to_string()),
+            "market.save" => return self.save_market(node, now),
             "shared" => return Ok(crate::sharing::to_json(node)?.to_string()),
             "shared.save" => return self.save_shared(node, now),
             "duplicates" => {
@@ -233,6 +235,33 @@ impl Ask {
     }
 
     /// Give, take or leave room, then both sides as they now stand.
+    fn save_market(&self, node: &Node, now: u64) -> Answer {
+        let word = |key| self.field(key).map_or("", str::trim);
+        let number = |key| match word(key) {
+            "" => Ok(None),
+            typed => typed
+                .parse::<u64>()
+                .map(Some)
+                .map_err(|_| usage("Type a whole number.")),
+        };
+        let bytes = match number("bytes")? {
+            // The page speaks of gigabytes as disks do.
+            None => number("gb")?.map(|gb| gb.saturating_mul(1_000_000_000)),
+            bytes => bytes,
+        };
+        let wish = crate::market::Wish {
+            action: self.need("action")?,
+            id: word("id"),
+            bytes,
+            amount: word("amount"),
+            time: number("time")?,
+            hours: number("hours")?,
+            renews: matches!(word("renews"), "true" | "on" | "yes"),
+            currency: word("currency"),
+        };
+        Ok(crate::market::change(node, &wish, now)?.to_string())
+    }
+
     fn save_rooms(&self, node: &Node, now: u64) -> Answer {
         let name = self.need("name")?;
         let said = match self.need("action")? {
@@ -308,6 +337,7 @@ impl Ask {
         if let Some(word) = self.field("declared") {
             config.declared_availability = HostTier::parse_declared(word).ok_or_else(wrong)?;
         }
+        crate::countries::save(node, config, |key| self.field(key))?;
         if next != now {
             copies::set(&node.store, &node.vault, next)?;
         }
@@ -528,6 +558,7 @@ fn copies_json(node: &Node, config: &Config) -> String {
         "hosts": hosts.name(),
         "where": place.name(),
         "declared": declared,
+        "places": crate::countries::to_json(node, config),
         "choices": choices,
         "reached": levels_reached(node).unwrap_or_default(),
     })

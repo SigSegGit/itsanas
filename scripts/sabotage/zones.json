@@ -59,8 +59,8 @@
     },
     "copies: a phone's choice read by no other machine": {
       "file": "crates/itsanas-cli/src/placing.rs",
-      "live": "        .ok()\n        .flatten()\n        .unwrap_or(Copies {",
-      "dead": "        .ok()\n        .and(None)\n        .unwrap_or(Copies {"
+      "live": "itsanas_store::copies::among(listed).unwrap_or(Copies {",
+      "dead": "itsanas_store::copies::among(&listed[..0]).unwrap_or(Copies {"
     }
   }
 }

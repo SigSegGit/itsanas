@@ -112,7 +112,8 @@ impl CoordService<'_> {
         let mut out = Vec::new();
         for presence in self.directory.presences_after(start, PROBE_SCAN)? {
             let device = presence.presence.device;
-            if !self.may_dial(&presence.presence.address)
+            if !self.probes(device)
+                || !self.may_dial(&presence.presence.address)
                 || self.offers_space(device, now)?.is_none()
             {
                 continue;

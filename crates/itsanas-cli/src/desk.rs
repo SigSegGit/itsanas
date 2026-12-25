@@ -185,6 +185,20 @@ impl Drop for Presence {
     }
 }
 
+/// What `ask` shows, for a command: by the daemon while one holds the store.
+///
+/// # Errors
+///
+/// If it is refused, or the store cannot be opened.
+pub(crate) fn shown(home: &Path, asked: &Ask) -> crate::error::Result<Value> {
+    let answered = match ask(home, asked) {
+        Some(answer) => answer,
+        None => asked.on(&mut crate::opening::open(home)?),
+    };
+    let text = answered.map_err(|failure| crate::error::CliError::Usage(failure.message()))?;
+    serde_json::from_str(&text).map_err(|error| crate::error::CliError::Usage(error.to_string()))
+}
+
 /// Whether a daemon of this version lives on `home`, its store open or not.
 pub(crate) fn alive(home: &Path) -> bool {
     std::fs::File::open(home.join(ALIVE)).is_ok_and(|lock| {

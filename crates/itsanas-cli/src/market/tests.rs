@@ -1,0 +1,385 @@
+use itsanas_net::PeerServer;
+use itsanas_node::config::CountryChoice;
+use itsanas_store::countries::Rule;
+
+use super::*;
+use crate::testing::{hosting, member, noise, with_ledger};
+
+const GB: u64 = 1_000_000_000;
+
+#[test]
+fn tokens_and_money_are_read_and_written_as_a_person_does() {
+    for (text, amount) in [("2", 2_000), ("2.5", 2_500), ("2,50", 2_500), ("0.001", 1)] {
+        assert_eq!(parse_tokens(text), Some(amount), "{text}");
+    }
+    for wrong in [
+        "",
+        "-1",
+        "1.0001",
+        "1.2.3",
+        "a",
+        "+1.+2",
+        "99999999999999999999",
+    ] {
+        assert_eq!(parse_tokens(wrong), None, "{wrong}");
+    }
+    assert_eq!(parse_decimal("2.5", 2), Some(250));
+    assert_eq!(parse_decimal("2.505", 2), None, "less than a cent");
+    assert_eq!(tokens(2_500), "2.5");
+    assert_eq!(tokens(12_345_000), "12345");
+    assert_eq!(money(2_505), "25.05");
+}
+
+fn do_it(node: &Node, action: &str, id: &str, bytes: Option<u64>, amount: &str) -> Value {
+    let wish = Wish {
+        action,
+        id,
+        bytes,
+        amount,
+        ..Wish::default()
+    };
+    change(node, &wish, itsanas_discover::now_unix())
+        .unwrap_or_else(|failure| panic!("{action}: {}", failure.message()))
+}
+
+fn round(node: &Node) {
+    let now = itsanas_discover::now_unix();
+    crate::phone::sync_node(node, false, now)
+        .unwrap_or_else(|failure| panic!("a round: {}", failure.message()));
+}
+
+/// Room rented on a rehearsal is real room: the files of an account that
+/// offers nothing go to the machine it rents from, and not a byte before
+/// that. Sabotages: leave leases out of what a machine gives; leave their
+/// hosts out of those a round dials.
+#[test]
+fn red_team_an_account_that_offers_nothing_keeps_its_files_in_room_it_rents() {
+    with_ledger(|coordinator, _| {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let door = PeerServer::bind("127.0.0.1:0").expect("bind");
+        let nas = &dir.path().join("nas");
+        let (mut nas, _) = member(nas, coordinator, "alice", None, Some(&door));
+        nas.config.pledge_bytes = 4 * GB;
+        let bob = member(&dir.path().join("bob"), coordinator, "bob", None, None).0;
+        bob.store
+            .write_file("photo.jpg", &noise(300_000))
+            .expect("write");
+        bob.store.flush_segment().expect("flush");
+        let held = || nas.vault.held_bytes_for(bob.store.owner()).expect("held");
+
+        do_it(&nas, "offer", "", Some(3 * GB), "5000");
+        // Nobody to send to yet: the round says so.
+        let alone = hosting(&door, &nas, |_| {
+            crate::phone::sync_node(&bob, false, itsanas_discover::now_unix())
+        });
+        assert!(alone.is_err());
+        assert_eq!(held(), 0, "stored before anything was rented");
+
+        let shown = do_it(&bob, "buy", "", None, "20");
+        assert_eq!(shown["free"], "20000", "{shown}");
+        let offer = shown["others"][0]["id"]
+            .as_str()
+            .expect("offered")
+            .to_owned();
+        let shown = do_it(&bob, "take", &offer[..12], Some(2 * GB), "");
+        assert_eq!(shown["leases"][0]["runs"], true, "{shown}");
+        assert_eq!(shown["others"][0]["left"], GB, "{shown}");
+        println!("{}", render(&shown));
+
+        // The host hears of it with its next publication.
+        let shown = to_json(&nas, itsanas_discover::now_unix()).expect("shown");
+        assert_eq!(shown["offers"][0]["rented"], 2 * GB, "{shown}");
+        hosting(&door, &nas, |_| round(&bob));
+        assert!(held() >= 300_000, "the room rented took nothing");
+
+        let lease = shown["leases"][0]["id"]
+            .as_str()
+            .expect("leased")
+            .to_owned();
+        let shown = do_it(&bob, "end", &lease, None, "");
+        assert_eq!(shown["leases"][0]["runs"], false, "{shown}");
+        assert_eq!(itsanas_node::rooms::sources(&bob.home), []);
+    });
+}
+
+/// Sabotage: do not look where the machine of an offer says it is.
+#[test]
+fn red_team_room_is_not_rented_outside_the_countries_of_the_account() {
+    with_ledger(|coordinator, _| {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let door = PeerServer::bind("127.0.0.1:0").expect("bind");
+        let nas = &dir.path().join("nas");
+        let (mut nas, _) = member(nas, coordinator, "alice", None, Some(&door));
+        nas.config.pledge_bytes = 4 * GB;
+        nas.config.country = CountryChoice::parse("FR").expect("a country");
+        let now = itsanas_discover::now_unix();
+        let mut client = dial(&nas).expect("dial");
+        itsanas_node::coordinator::say_country(&mut client, &nas, now).expect("said");
+        do_it(&nas, "offer", "", Some(3 * GB), "5000");
+
+        let bob = member(&dir.path().join("bob"), coordinator, "bob", None, None).0;
+        let shown = do_it(&bob, "buy", "", None, "20");
+        assert_eq!(shown["others"][0]["country"], "FR", "{shown}");
+        let id = shown["others"][0]["id"]
+            .as_str()
+            .expect("offered")
+            .to_owned();
+        let take = Wish {
+            action: "take",
+            id: &id,
+            bytes: Some(GB),
+            ..Wish::default()
+        };
+        only(&bob, "PT, ES");
+        let refused = change(&bob, &take, now).expect_err("rented in France");
+        assert!(
+            refused.message().contains("ES, PT"),
+            "{}",
+            refused.message()
+        );
+        only(&bob, "PT, FR");
+        if let Err(failure) = change(&bob, &take, now) {
+            panic!("not rented: {}", failure.message());
+        }
+    });
+}
+
+/// Bob, whose copies go to a machine in France that he rents, and the
+/// machine. `body` is told how much it holds of his.
+fn renting(body: impl FnOnce(&Node, &Node, &PeerServer, &dyn Fn() -> u64)) {
+    with_ledger(|coordinator, _| {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let door = PeerServer::bind("127.0.0.1:0").expect("bind");
+        let nas = &dir.path().join("nas");
+        let (mut nas, _) = member(nas, coordinator, "alice", None, Some(&door));
+        nas.config.pledge_bytes = 4 * GB;
+        nas.config.country = CountryChoice::parse("FR").expect("a country");
+        let now = itsanas_discover::now_unix();
+        let mut client = dial(&nas).expect("dial");
+        itsanas_node::coordinator::say_country(&mut client, &nas, now).expect("said");
+        do_it(&nas, "offer", "", Some(3 * GB), "5000");
+        let bob = member(&dir.path().join("bob"), coordinator, "bob", None, None).0;
+        let shown = do_it(&bob, "buy", "", None, "20");
+        let offer = shown["others"][0]["id"].as_str().expect("offered");
+        do_it(&bob, "take", offer, Some(2 * GB), "");
+        to_json(&nas, now).expect("the host hears of it");
+        let held = || nas.vault.held_bytes_for(bob.store.owner()).expect("held");
+        body(&bob, &nas, &door, &held);
+    });
+}
+
+fn only(node: &Node, list: &str) {
+    let rule = Rule {
+        allowed: Some(itsanas_placement::country::parse_list(list).expect("a list")),
+        ..Default::default()
+    };
+    itsanas_store::countries::set(&node.store, &node.vault, &rule).expect("chosen");
+}
+
+fn write(node: &Node, bytes: usize) {
+    node.store
+        .write_file("photo.jpg", &noise(bytes))
+        .expect("write");
+    node.store.flush_segment().expect("flush");
+}
+
+/// A phone runs no daemon: its own round asks where the hosts are.
+/// Sabotage: do not hold the round of a phone to the countries.
+#[test]
+fn red_team_a_phone_sends_nothing_outside_the_countries_of_the_account() {
+    renting(|bob, nas, door, held| {
+        only(bob, "PT");
+        write(bob, 300_000);
+        let sync = || {
+            hosting(door, nas, |_| {
+                let _ = crate::phone::sync_node(bob, false, itsanas_discover::now_unix());
+            });
+        };
+        sync();
+        assert_eq!(held(), 0, "its files left for France");
+        only(bob, "PT, FR");
+        sync();
+        assert!(held() >= 300_000, "nothing went where it may");
+    });
+}
+
+/// A copy lost by a host outside the countries is not sent to it again.
+/// Sabotage: send it whatever the account chose.
+#[test]
+fn red_team_reading_files_back_sends_nothing_outside_the_countries() {
+    renting(|bob, nas, door, held| {
+        write(bob, 300_000);
+        hosting(door, nas, |_| round(bob));
+        assert!(held() >= 300_000);
+        let lose = || {
+            let entry = bob.store.stat("photo.jpg").expect("read").expect("there");
+            for chunk in &entry.chunks {
+                nas.vault
+                    .remove_chunk(bob.store.owner(), chunk)
+                    .expect("lost");
+            }
+            held()
+        };
+        let prove = || {
+            let now = itsanas_discover::now_unix();
+            itsanas_node::coordinator::hold_to_the_choice(bob, now).expect("held");
+            hosting(door, nas, |_| {
+                crate::proof::prove(bob, &|| false).expect("proved");
+            });
+        };
+        let left = lose();
+        prove();
+        assert!(held() >= 300_000, "a lost copy was not put back");
+        lose();
+        only(bob, "PT");
+        prove();
+        assert_eq!(held(), left, "sent to France again");
+    });
+}
+
+/// No answer came though it was done, and it is asked again: the same entry,
+/// done once. Once answered, the same is asked for another; and a machine
+/// offers for rent no more than it has. Sabotages: number entries by the
+/// clock; forget what had no answer; leave out what is for rent already.
+#[test]
+fn red_team_what_is_asked_again_for_want_of_an_answer_is_done_once() {
+    let mut wallet = Wallet::default();
+    let first = nonce(&wallet);
+    assert_eq!(first, nonce(&wallet), "asked again it is another entry");
+    wallet.free = 1;
+    assert_ne!(first, nonce(&wallet), "a second one is taken for the first");
+
+    with_ledger(|coordinator, _| {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let door = PeerServer::bind("127.0.0.1:0").expect("bind");
+        let nas = &dir.path().join("nas");
+        let (mut nas, _) = member(nas, coordinator, "alice", None, Some(&door));
+        nas.config.pledge_bytes = 5 * GB;
+        let wish = Wish {
+            action: "offer",
+            bytes: Some(2 * GB),
+            amount: "5000",
+            ..Wish::default()
+        };
+        let now = now_unix();
+        let mut client = dial(&nas).expect("dial");
+        let view = market::ledger(&nas, &mut client)
+            .expect("read")
+            .expect("a ledger");
+        let lost = entry(&nas, &mut client, &view, (&wish, now));
+        let lost = lost.unwrap_or_else(|failure| panic!("{}", failure.message()));
+        asked::keep(&nas.home, (&wish, now), &lost);
+        market::say(&nas, &mut client, &view.chain, lost).expect("said");
+        for offers in [1, 2] {
+            let shown =
+                change(&nas, &wish, now).unwrap_or_else(|failure| panic!("{}", failure.message()));
+            let listed = shown["offers"].as_array().map(Vec::len);
+            assert_eq!(listed, Some(offers), "{shown}");
+        }
+        let refused = change(&nas, &wish, now).expect_err("6 GB of 5");
+        assert!(refused.message().contains("for rent already"));
+
+        let nowhere = Rule {
+            allowed: Some(std::collections::BTreeSet::new()),
+            ..Rule::default()
+        };
+        itsanas_store::countries::set(&nas.store, &nas.vault, &nowhere).expect("chosen");
+        let want = Wish {
+            action: "want",
+            ..wish
+        };
+        let refused = change(&nas, &want, now).expect_err("wanted anywhere");
+        assert!(refused.message().contains("no country"));
+    });
+}
+
+/// The house offers at its tariff, and somebody subscribes; another asks for
+/// room, and the machine that bid keeps it. Sabotage: send a price of its own.
+#[test]
+fn a_plan_of_the_house_and_a_bid_end_as_leases() {
+    with_ledger(|coordinator, directory| {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let door = PeerServer::bind("127.0.0.1:0").expect("bind");
+        let nas = &dir.path().join("nas");
+        let (mut nas, _) = member(nas, coordinator, "alice", None, Some(&door));
+        nas.config.pledge_bytes = 400 * GB;
+        let bob = member(&dir.path().join("bob"), coordinator, "bob", None, None).0;
+        let house = Wish {
+            action: "offer",
+            bytes: Some(300 * GB),
+            amount: "house",
+            ..Wish::default()
+        };
+        assert!(change(&nas, &house, now_unix()).is_err(), "with no tariff");
+        directory
+            .file_entry(Entry::Tariff {
+                tariff: Tariff {
+                    host: nas.store.owner(),
+                    bands: vec![itsanas_ledger::book::Band {
+                        from: 0,
+                        price: 5_000 * TOKEN,
+                    }],
+                    year_off_per_mille: 100,
+                },
+                turn: 0,
+            })
+            .expect("filed");
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        while directory
+            .book(&directory.chain().expect("read").expect("a chain"))
+            .expect("a book")
+            .tariff()
+            .expect("read")
+            .is_none()
+        {
+            assert!(std::time::Instant::now() < until, "never said");
+            // The till says what is filed after a block: any will do.
+            let _ = change(
+                &bob,
+                &Wish {
+                    action: "buy",
+                    amount: "1",
+                    ..Wish::default()
+                },
+                now_unix(),
+            );
+        }
+        change(&nas, &house, now_unix()).unwrap_or_else(|failure| panic!("{}", failure.message()));
+        do_it(&bob, "buy", "", None, "20");
+        let shown = to_json(&bob, now_unix()).expect("shown");
+        assert_eq!(shown["plans"][0]["month"], "500", "{shown}");
+        assert_eq!(shown["plans"][0]["year"], "450", "{shown}");
+        assert_eq!(shown["others"], json!([]), "no price of its own");
+        let plan = shown["plans"][0]["id"].as_str().expect("a plan");
+        let subscribe = Wish {
+            action: "take",
+            id: plan,
+            bytes: Some(100 * GB),
+            renews: true,
+            ..Wish::default()
+        };
+        let shown = change(&bob, &subscribe, now_unix())
+            .unwrap_or_else(|failure| panic!("{}", failure.message()));
+        assert_eq!(shown["leases"][0]["month"], "500", "{shown}");
+        assert_eq!(shown["leases"][0]["renews"], true, "{shown}");
+        let lease = shown["leases"][0]["id"].as_str().expect("leased");
+        let stop = Wish {
+            action: "renew",
+            id: lease,
+            ..Wish::default()
+        };
+        let shown = change(&bob, &stop, now_unix())
+            .unwrap_or_else(|failure| panic!("{}", failure.message()));
+        assert_eq!(shown["leases"][0]["renews"], false, "{shown}");
+
+        let shown = do_it(&bob, "want", "", Some(50 * GB), "4000");
+        assert_eq!(shown["wants"][0]["under"], "4000", "{shown}");
+        let want = shown["wants"][0]["id"].as_str().expect("wanted");
+        let shown = do_it(&nas, "bid", want, None, "3000");
+        assert_eq!(shown["wanted"][0]["leading"], true, "{shown}");
+        println!("{}", render(&shown));
+        let shown = to_json(&bob, now_unix()).expect("shown");
+        assert_eq!(shown["wants"][0]["best"], "3000", "{shown}");
+        println!("{}", render(&shown));
+    });
+}

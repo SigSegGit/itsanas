@@ -1,0 +1,648 @@
+//! The accounts of rented room, over a map in memory.
+
+use std::collections::BTreeMap;
+
+use itsanas_crypto::{DeviceKeys, MasterSecret, SecretBytes, UserKeys};
+use itsanas_ledger::book::{
+    Amount, BEGUN_A_DAY, Band, Book, BookError, Currency, EXTENDS_WITHIN, Entry, GRACE,
+    LEAST_PRICE, MAX_PERIODS, OFFERS, PERIOD, Price, Rate, Rates, SignedEntry, TB, TOKEN, Tariff,
+    Terms, WANTS, cost, named, period_of,
+};
+
+mod bids;
+mod renewed;
+mod tokens;
+
+const CHAIN: [u8; 32] = [7; 32];
+/// A thousand tokens: a euro, at the rate here.
+const KILO: Amount = 1_000 * TOKEN;
+const PAR: Rate = Rate {
+    sell: 1_000,
+    buy: 1_000,
+};
+/// The first second of a period.
+const START: u64 = 600 * PERIOD;
+
+type Rows = BTreeMap<Vec<u8>, Vec<u8>>;
+
+struct World {
+    cashier: DeviceKeys,
+    members: Vec<UserKeys>,
+    terms: Terms,
+    rows: Rows,
+    nonce: u64,
+}
+
+impl World {
+    fn new() -> Self {
+        let cashier = DeviceKeys::from_seed(&SecretBytes::new([200; 32]));
+        Self {
+            terms: Terms {
+                cashier: cashier.device_id(),
+                commission_per_mille: 100,
+                caution_per_mille: 0,
+                rates: Rates { eur: PAR, usd: PAR },
+                least_payout: 25 * KILO,
+                rehearsal: true,
+            },
+            cashier,
+            members: (0..4)
+                .map(|n| UserKeys::derive(&MasterSecret::from_bytes([n; 32])))
+                .collect(),
+            rows: Rows::new(),
+            nonce: 0,
+        }
+    }
+
+    fn book(&self) -> Book<'_, Rows> {
+        Book {
+            chain: CHAIN,
+            terms: &self.terms,
+            rows: self.rows.clone(),
+        }
+    }
+
+    fn put(&mut self, signed: &SignedEntry, now: u64) -> Result<[u8; 32], BookError> {
+        let mut book = self.book();
+        let outcome = book.apply(signed, now);
+        if outcome.is_ok() {
+            self.rows = book.rows;
+        }
+        self.adds_up();
+        outcome.map(|()| signed.id(&CHAIN))
+    }
+
+    fn say(&mut self, who: usize, entry: Entry, now: u64) -> Result<[u8; 32], BookError> {
+        let entry = self.in_turn(who, entry);
+        let signed = SignedEntry::member(&CHAIN, &self.members[who], entry);
+        self.put(&signed, now)
+    }
+
+    /// `entry` as somebody says it who has just looked at the ledger.
+    fn in_turn(&self, who: usize, mut entry: Entry) -> Entry {
+        let book = self.book();
+        let lease = |id: &[u8; 32]| book.lease(id).unwrap();
+        match &mut entry {
+            Entry::Rate { turn, .. } | Entry::Tariff { turn, .. } => {
+                *turn = book.posted().unwrap().turn;
+            }
+            Entry::Renew {
+                lease: id, turn, ..
+            } => {
+                let me = self.members[who].user_id();
+                *turn = lease(id).map_or(0, |lease| lease.turn(me));
+            }
+            Entry::Extend {
+                lease: id,
+                until_unix,
+            } => *until_unix = lease(id).map_or(0, |lease| lease.until_unix),
+            _ => {}
+        }
+        entry
+    }
+
+    fn cashier(&mut self, entry: Entry, now: u64) -> Result<[u8; 32], BookError> {
+        let entry = self.in_turn(0, entry);
+        let signed = SignedEntry::cashier(&CHAIN, &self.cashier, entry);
+        self.put(&signed, now)
+    }
+
+    /// Every token is somewhere, and nowhere twice; and there is the money to
+    /// buy each of them back.
+    fn adds_up(&self) {
+        let book = self.book();
+        let totals = book.totals().unwrap();
+        let (mut had, mut leaving) = (0, 0);
+        for member in &self.members {
+            let me = member.user_id();
+            let wallet = book.wallet(me).unwrap();
+            had += wallet.free + wallet.held + wallet.caution;
+            leaving += wallet.leaving;
+            let leases = || {
+                let ids = wallet.leases.iter();
+                ids.map(|id| book.lease(id).unwrap().unwrap())
+            };
+            let rented = leases().filter(|lease| lease.buyer == me);
+            let wants = wallet.wants.iter();
+            let wanted = wants.map(|id| book.want(id).unwrap().unwrap().held);
+            let held: Amount = rented.map(|lease| lease.held).chain(wanted).sum();
+            assert_eq!(wallet.held, held, "held for no lease");
+            let hosted = leases().filter(|lease| lease.host == me);
+            let caution: Amount = hosted.map(|lease| lease.caution).sum();
+            assert_eq!(wallet.caution, caution, "waited for from no lease");
+            for id in &wallet.offers {
+                let offered = book.offer(id).unwrap().unwrap();
+                let rented = leases().filter(|lease| lease.host == me && lease.offer == *id);
+                let bids = wallet.bids.iter();
+                let bids = bids.map(|id| book.want(id).unwrap().unwrap());
+                let bids = bids.filter(|want| want.best.unwrap().offer == *id);
+                let bids = bids.map(|want| want.bytes);
+                let gone: u64 = rented.map(|lease| lease.bytes).chain(bids).sum();
+                assert_eq!(
+                    offered.bytes - offered.left,
+                    gone,
+                    "room sold twice or lost"
+                );
+            }
+        }
+        assert_eq!(totals.supply, had + totals.pot, "tokens appeared or went");
+        assert_eq!(totals.supply, totals.minted - totals.burned);
+        assert_eq!(totals.leaving, leaving);
+        for currency in Currency::ALL {
+            let money = totals.money(currency);
+            assert_eq!(money.paid_in, money.paid_out + money.owed + money.reserve);
+        }
+        assert!(totals.covers(&book.posted().unwrap().rates), "not covered");
+    }
+
+    fn free(&self, who: usize) -> Amount {
+        self.book()
+            .wallet(self.members[who].user_id())
+            .unwrap()
+            .free
+    }
+
+    fn pay_in(&mut self, who: usize, amount: Amount) {
+        self.nonce += 1;
+        let entry = Entry::Deposit {
+            to: self.members[who].user_id(),
+            currency: Currency::Eur,
+            cents: amount / (KILO / 100),
+            reference: format!("p{}", self.nonce),
+        };
+        self.cashier(entry, START).unwrap();
+    }
+
+    /// Member 0 offers a terabyte at 4 euros a period, for a year.
+    fn offer(&mut self) -> [u8; 32] {
+        self.offer_of(0, 13)
+    }
+
+    /// The same of member `who`, for `periods`.
+    fn offer_of(&mut self, who: usize, periods: u64) -> [u8; 32] {
+        self.nonce += 1;
+        let entry = Entry::Offer {
+            device: self.cashier.device_id(),
+            bytes: TB,
+            price: Price::ByUse(4 * KILO),
+            until_unix: START + periods * PERIOD,
+            nonce: self.nonce,
+        };
+        self.say(who, entry, START).unwrap()
+    }
+
+    /// What only the cashier does, at random.
+    fn till(&mut self, next: &mut impl FnMut(u64) -> u64, (who, step): (usize, u64), now: u64) {
+        let to = self.members[who].user_id();
+        let currency = Currency::ALL[usize::try_from(next(2)).unwrap()];
+        let most = u32::try_from(900 + next(200)).unwrap();
+        let entry = match next(3) {
+            0 => Entry::Rate {
+                currency,
+                rate: Rate {
+                    sell: most,
+                    buy: most - u32::try_from(next(60)).unwrap(),
+                },
+                turn: 0,
+            },
+            1 => Entry::Deposit {
+                to,
+                currency,
+                cents: 1 + next(9_000),
+                reference: format!("d{step}"),
+            },
+            _ => Entry::Grant {
+                to,
+                amount: next(KILO),
+                reference: format!("g{step}"),
+            },
+        };
+        let _ = self.cashier(entry, now);
+    }
+
+    fn take(&mut self, offer: [u8; 32], bytes: u64, periods: u8) -> Entry {
+        self.nonce += 1;
+        Entry::Take {
+            offer,
+            bytes,
+            periods,
+            most: 4 * KILO * u64::from(periods),
+            renews: false,
+            nonce: self.nonce,
+        }
+    }
+}
+
+const fn whole(bytes: u64, seconds: u64) -> u64 {
+    (bytes >> 20) * seconds
+}
+
+/// Sabotage: pay the greater of the two counts.
+#[test]
+fn a_lease_is_paid_the_lesser_count_less_the_commission_and_gives_back_the_rest() {
+    let mut world = World::new();
+    world.pay_in(1, 10 * KILO);
+    let offer = world.offer();
+    let take = world.take(offer, TB / 2, 2);
+    let lease = world.say(1, take, START).unwrap();
+    // Two periods of half a terabyte at 4 euros, to the last mebibyte.
+    let ahead = 10 * KILO - world.free(1);
+    assert!((3_999_990..=4 * KILO).contains(&ahead), "{ahead} set aside");
+    let left = world.book().offer(&offer).unwrap().unwrap().left;
+    assert_eq!(left, TB / 2);
+
+    let first = period_of(START);
+    let (used, more) = (whole(TB / 4, PERIOD), whole(TB / 2, PERIOD));
+    let count = |period, used| Entry::Count {
+        lease,
+        period,
+        used,
+    };
+    let after = START + PERIOD;
+    world.say(0, count(first, more), after).unwrap();
+    assert_eq!(world.free(0), 0, "paid on the host's word alone");
+    world.say(1, count(first, used), after).unwrap();
+    let paid = cost(used, 4 * KILO);
+    assert_eq!(world.free(0), paid - paid / 10);
+
+    let after = START + 2 * PERIOD;
+    world.say(1, count(first + 1, used), after).unwrap();
+    world.say(0, count(first + 1, used), after).unwrap();
+    assert_eq!(world.free(1), 10 * KILO - 2 * paid, "the rest came back");
+    let kept = world.book().lease(&lease).unwrap().unwrap();
+    assert!(kept.closed);
+    assert_eq!(world.book().offer(&offer).unwrap().unwrap().left, TB);
+}
+
+/// Sabotage: let any device sign as the cashier; forget the reference.
+#[test]
+fn red_team_only_the_cashier_says_money_came_in_and_each_payment_once() {
+    let mut world = World::new();
+    let to = world.members[1].user_id();
+    let deposit = |reference: &str| Entry::Deposit {
+        to,
+        currency: Currency::Eur,
+        cents: 500,
+        reference: reference.to_owned(),
+    };
+    assert!(world.say(1, deposit("a"), START).is_err());
+    let stranger = DeviceKeys::from_seed(&SecretBytes::new([201; 32]));
+    let forged = SignedEntry::cashier(&CHAIN, &stranger, deposit("a"));
+    assert!(world.put(&forged, START).is_err());
+    let mut forged = SignedEntry::cashier(&CHAIN, &world.cashier, deposit("a"));
+    forged.entry = deposit("b");
+    assert!(world.put(&forged, START).is_err(), "a changed entry");
+    let elsewhere = SignedEntry::cashier(&[8; 32], &world.cashier, deposit("a"));
+    assert!(world.put(&elsewhere, START).is_err(), "of another chain");
+
+    world.cashier(deposit("a"), START).unwrap();
+    assert!(world.cashier(deposit("a"), START).is_err());
+    assert_eq!(world.free(1), 5 * KILO);
+}
+
+/// Sabotage: take the lease without looking at the balance.
+#[test]
+fn red_team_nobody_takes_room_they_cannot_pay_or_that_is_not_there() {
+    let mut world = World::new();
+    let offer = world.offer();
+    let take = world.take(offer, TB, 3);
+    assert!(world.say(1, take.clone(), START).is_err(), "with nothing");
+    world.pay_in(1, 13 * KILO);
+    world.pay_in(2, 13 * KILO);
+    let own = world.take(offer, TB, 3);
+    assert!(world.say(0, own, START).is_err(), "one's own room");
+    let mut cheaper = world.take(offer, TB, 3);
+    if let Entry::Take { most, .. } = &mut cheaper {
+        *most = 1;
+    }
+    assert!(world.say(1, cheaper, START).is_err());
+    world.say(1, take.clone(), START).unwrap();
+    assert!(world.say(1, take, START).is_err(), "the same twice");
+    let full = world.take(offer, TB, 3);
+    assert!(world.say(2, full, START).is_err(), "sold twice");
+}
+
+/// Sabotage: accept a count of a period that still runs.
+#[test]
+fn red_team_no_count_is_more_than_the_room_nor_comes_early_nor_twice() {
+    let mut world = World::new();
+    world.pay_in(1, 100 * KILO);
+    let offer = world.offer();
+    let take = world.take(offer, TB, 1);
+    // Taken in the middle of a period.
+    let half = START + PERIOD / 2;
+    let lease = world.say(1, take, half).unwrap();
+    let first = period_of(START);
+    let count = |used| Entry::Count {
+        lease,
+        period: first,
+        used,
+    };
+    let half_full = whole(TB, PERIOD / 2);
+    assert!(world.say(0, count(half_full), half).is_err(), "early");
+    let after = START + PERIOD;
+    assert!(world.say(0, count(half_full + 1), after).is_err());
+    assert!(world.say(2, count(1), after).is_err(), "a stranger");
+    world.say(0, count(half_full), after).unwrap();
+    assert!(world.say(0, count(1), after).is_err(), "twice");
+    let settle = |period| Entry::Settle { lease, period };
+    assert!(world.say(0, settle(first), after).is_err(), "no grace");
+    assert!(world.say(0, settle(first + 2), after + GRACE).is_err());
+    world.say(0, settle(first), after + GRACE).unwrap();
+    assert!(world.free(0) > KILO, "a silent buyer kept a host unpaid");
+    assert!(world.say(1, count(0), after + GRACE).is_err(), "settled");
+}
+
+/// Sabotage: end a lease without counting the period it ends in.
+#[test]
+fn either_side_ends_a_lease_and_what_was_stored_until_then_is_paid() {
+    let mut world = World::new();
+    world.pay_in(1, 100 * KILO);
+    let offer = world.offer();
+    let take = world.take(offer, TB, 12);
+    let lease = world.say(1, take, START).unwrap();
+    assert!(world.say(2, Entry::End { lease }, START + 10).is_err());
+    let ends = START + PERIOD / 4;
+    world.say(0, Entry::End { lease }, ends).unwrap();
+    assert!(
+        world.free(1) < 60 * KILO,
+        "given back before it was settled"
+    );
+    let used = whole(TB, PERIOD / 4);
+    for who in [0, 1] {
+        let count = Entry::Count {
+            lease,
+            period: period_of(START),
+            used,
+        };
+        world.say(who, count, ends).unwrap();
+    }
+    assert_eq!(world.free(1), 100 * KILO - cost(used, 4 * KILO));
+    world.say(0, Entry::Withdraw { id: offer }, ends).unwrap();
+    assert!(world.book().offer(&offer).unwrap().is_none());
+}
+
+/// Sabotages: give the money back without closing the request; pay one that is
+/// done.
+#[test]
+fn red_team_a_payment_out_is_made_once_or_given_back_once() {
+    let mut world = World::new();
+    world.pay_in(1, 60 * KILO);
+    let ask = |amount, nonce| Entry::Cash {
+        amount,
+        currency: Currency::Eur,
+        nonce,
+    };
+    assert!(
+        world.say(1, ask(24 * KILO, 1), START).is_err(),
+        "too little"
+    );
+    assert!(world.say(1, ask(61 * KILO, 1), START).is_err(), "too much");
+    let cash = world.say(1, ask(30 * KILO, 1), START).unwrap();
+    assert!(world.say(1, ask(30 * KILO, 1), START).is_err());
+    world.cashier(Entry::Unpaid { cash }, START).unwrap();
+    assert!(world.cashier(Entry::Unpaid { cash }, START).is_err());
+    assert_eq!(world.free(1), 60 * KILO);
+    let cash = world.say(1, ask(30 * KILO, 2), START).unwrap();
+    let paid = |reference: &str| Entry::Paid {
+        cash,
+        reference: reference.to_owned(),
+    };
+    assert!(world.say(1, paid("o1"), START).is_err());
+    world.cashier(paid("o1"), START).unwrap();
+    // It asks again: the sums alone would let the first be paid twice.
+    world.say(1, ask(30 * KILO, 3), START).unwrap();
+    for reference in ["o1", "o2"] {
+        assert!(world.cashier(paid(reference), START).is_err());
+    }
+    assert!(world.cashier(Entry::Unpaid { cash }, START).is_err());
+    assert_eq!(world.free(1), 0);
+}
+
+/// Thousands of entries, sensible or not: after each, every cent is where the
+/// sums say (`World::put`). Sabotage: round a settlement up.
+#[test]
+fn red_team_no_sequence_of_entries_makes_or_loses_money() {
+    let mut world = World::new();
+    world.terms.caution_per_mille = 200;
+    let mut random = 0x9E37_79B9_7F4A_7C15_u64;
+    let mut next = move |below: u64| {
+        random ^= random << 13;
+        random ^= random >> 7;
+        random ^= random << 17;
+        random % below
+    };
+    let (mut ids, mut now, mut taken) = (vec![[0u8; 32]], START, 0);
+    for step in 0..4000 {
+        now += next(PERIOD / 20);
+        let who = usize::try_from(next(4)).unwrap();
+        let id = ids[usize::try_from(next(ids.len() as u64)).unwrap()];
+        let period = period_of(now).saturating_sub(u32::try_from(next(3)).unwrap());
+        let entry = match next(20) {
+            0 => Entry::Offer {
+                device: world.cashier.device_id(),
+                bytes: TB * (1 + next(4)),
+                price: Price::ByUse(next(9) * KILO + next(1000)),
+                until_unix: now + PERIOD * (1 + next(13)),
+                nonce: step,
+            },
+            1 | 2 => Entry::Take {
+                offer: id,
+                bytes: TB / (1 + next(20)),
+                periods: u8::try_from(next(5)).unwrap(),
+                most: Amount::MAX,
+                renews: next(2) == 0,
+                nonce: step,
+            },
+            3..=5 => Entry::Count {
+                lease: id,
+                period,
+                used: whole(TB / (1 + next(20)), next(PERIOD)),
+            },
+            6 | 7 => Entry::Settle { lease: id, period },
+            8 => Entry::End { lease: id },
+            9 => Entry::Cash {
+                amount: next(60) * KILO + next(1000),
+                currency: Currency::ALL[usize::try_from(next(2)).unwrap()],
+                nonce: step,
+            },
+            10 => Entry::Withdraw { id },
+            11 => Entry::Want {
+                bytes: TB / (1 + next(20)),
+                periods: u8::try_from(next(4)).unwrap(),
+                ceiling: next(9) * KILO + next(1000),
+                countries: Vec::new(),
+                closes_unix: now + next(2 * 86_400),
+                renews: next(2) == 0,
+                nonce: step,
+            },
+            12 | 13 => {
+                let want = world.book().want(&id).unwrap();
+                let under = want.and_then(|want| want.under()).unwrap_or(0);
+                let me = world.members[who].user_id();
+                let offers = world.book().wallet(me).unwrap().offers;
+                let at = usize::try_from(next(offers.len().max(1) as u64)).unwrap();
+                Entry::Bid {
+                    want: id,
+                    offer: offers.get(at).copied().unwrap_or(id),
+                    price: under.saturating_sub(next(1000)),
+                }
+            }
+            14 | 15 => Entry::Close { want: id },
+            16 => Entry::Renew {
+                lease: id,
+                on: next(4) != 0,
+                turn: 0,
+            },
+            17 => Entry::Extend {
+                lease: id,
+                until_unix: 0,
+            },
+            18 => {
+                world.till(&mut next, (who, step), now);
+                continue;
+            }
+            _ => {
+                world.pay_in(who, 1 + next(90 * KILO));
+                let paid = Entry::Paid {
+                    cash: id,
+                    reference: format!("o{step}"),
+                };
+                let _ = world.cashier(paid, now);
+                continue;
+            }
+        };
+        let lease = matches!(entry, Entry::Take { .. } | Entry::Close { .. });
+        if let Ok(id) = world.say(who, entry, now) {
+            taken += usize::from(lease);
+            ids.push(id);
+            if ids.len() > 24 {
+                ids.remove(0);
+            }
+        }
+    }
+    let totals = world.book().totals().unwrap();
+    assert!(taken > 50 && totals.pot > 0 && totals.eur.paid_out > 0);
+}
+
+/// THE ATTACK: a member adds entries all day, each kept by every coordinator
+/// for good. Sabotage: count none.
+#[test]
+fn red_team_a_member_begins_so_many_things_a_day_and_no_more() {
+    let mut world = World::new();
+    let mut began = 0;
+    for _ in 0..200 {
+        world.nonce += 1;
+        let entry = Entry::Offer {
+            device: world.cashier.device_id(),
+            bytes: TB,
+            price: Price::ByUse(4 * KILO),
+            until_unix: START + 5 * PERIOD,
+            nonce: world.nonce,
+        };
+        let Ok(offer) = world.say(0, entry, START) else {
+            break;
+        };
+        began += 1;
+        world.say(0, Entry::Withdraw { id: offer }, START).unwrap();
+    }
+    assert_eq!(began, BEGUN_A_DAY);
+    // Somebody else, and the day after.
+    let entry = |nonce| Entry::Offer {
+        device: DeviceKeys::from_seed(&SecretBytes::new([200; 32])).device_id(),
+        bytes: TB,
+        price: Price::ByUse(4 * KILO),
+        until_unix: START + 5 * PERIOD,
+        nonce,
+    };
+    world.say(1, entry(1), START).unwrap();
+    world.say(0, entry(2), START + 86_400).unwrap();
+}
+
+/// What is listed first is what costs least, whatever was put up before it,
+/// and what nobody can take is not listed. Sabotage: list offers by name.
+#[test]
+fn offers_are_listed_by_price_and_only_while_they_can_be_taken() {
+    let mut world = World::new();
+    world.pay_in(1, 60 * KILO);
+    let put_up = |world: &mut World, price| {
+        world.nonce += 1;
+        let entry = Entry::Offer {
+            device: world.cashier.device_id(),
+            bytes: TB,
+            price: Price::ByUse(price),
+            until_unix: START + 5 * PERIOD,
+            nonce: world.nonce,
+        };
+        world.say(0, entry, START).unwrap()
+    };
+    for price in 10..40 {
+        put_up(&mut world, price * KILO);
+    }
+    let cheap = put_up(&mut world, 4 * KILO);
+    let first = |world: &World| {
+        let (key, _) = world.rows.range(OFFERS.to_vec()..).next().unwrap();
+        named(key).unwrap()
+    };
+    assert_eq!(first(&world), cheap);
+    let all = world.take(cheap, TB, 1);
+    let lease = world.say(1, all, START).unwrap();
+    assert_ne!(first(&world), cheap, "listed with no room left");
+    world.say(1, Entry::End { lease }, START).unwrap();
+    assert_eq!(first(&world), cheap, "its room came back");
+    world.say(0, Entry::Withdraw { id: cheap }, START).unwrap();
+    assert_ne!(first(&world), cheap, "listed though withdrawn");
+}
+
+/// THE ATTACK: offers for nothing come before all others, and those whose end
+/// has passed stay in the way when their host is gone. Sabotages: take any
+/// price; leave them listed.
+#[test]
+fn red_team_no_offer_is_for_nothing_nor_listed_past_its_end() {
+    let mut world = World::new();
+    let entry = |world: &mut World, price, until_unix| {
+        world.nonce += 1;
+        Entry::Offer {
+            device: world.cashier.device_id(),
+            bytes: TB,
+            price: Price::ByUse(price),
+            until_unix,
+            nonce: world.nonce,
+        }
+    };
+    let ends = START + 86_400;
+    for price in [0, LEAST_PRICE - 1] {
+        let free = entry(&mut world, price, ends);
+        assert!(world.say(0, free, START).is_err(), "at {price}");
+    }
+    for _ in 0..5 {
+        let short = entry(&mut world, LEAST_PRICE, ends);
+        world.say(0, short, START).unwrap();
+    }
+    let listed = |world: &World| {
+        let rows = world.rows.range(OFFERS.to_vec()..);
+        rows.take_while(|(key, _)| key.starts_with(OFFERS)).count()
+    };
+    assert_eq!(listed(&world), 5);
+    for left in [2, 2] {
+        let other = entry(&mut world, KILO, ends + 5 * PERIOD);
+        world.say(1, other, ends).unwrap();
+        assert_eq!(listed(&world), left);
+    }
+    let gone = world.members[0].user_id();
+    assert_eq!(world.book().wallet(gone).unwrap().offers.len(), 0);
+}
+
+/// Money that came in counts among what is begun, and is never refused.
+/// Sabotage: do not count it.
+#[test]
+fn red_team_payments_in_count_among_what_a_member_begins() {
+    let mut world = World::new();
+    for _ in 0..=BEGUN_A_DAY {
+        world.pay_in(1, KILO);
+    }
+    assert_eq!(world.free(1), (u64::from(BEGUN_A_DAY) + 1) * KILO);
+    let wallet = world.book().wallet(world.members[1].user_id()).unwrap();
+    assert!(wallet.begun_on(START) >= BEGUN_A_DAY);
+    assert_eq!(wallet.begun_on(START + 86_400), 0);
+}

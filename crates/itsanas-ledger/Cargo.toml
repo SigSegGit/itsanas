@@ -1,0 +1,19 @@
+[package]
+name = "itsanas-ledger"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "What several ITSaNAS coordinators agree on: a chain of sealed blocks, and the accounts of rented room"
+
+[dependencies]
+itsanas-crypto = { version = "0.1.0", path = "../itsanas-crypto" }
+itsanas-placement = { version = "0.1.0", path = "../itsanas-placement" }
+postcard = { version = "1.1.1", default-features = false, features = ["use-std"] }
+serde = { version = "1.0.229", features = ["derive"] }
+thiserror = "2.0.20"
+
+[lints]
+workspace = true

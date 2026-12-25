@@ -82,7 +82,8 @@
 // module is allowed rather than trusting this attribute alone.
 #![deny(unsafe_code)]
 
-#[cfg(windows)]
+// Windows alone opens it, and its tests run everywhere.
+#[cfg(any(windows, test))]
 pub mod folder;
 #[cfg(windows)]
 pub mod projfs;

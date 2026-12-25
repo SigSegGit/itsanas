@@ -112,10 +112,12 @@ const APP_JS: &str = concat!(
     include_str!("app/setup.js"),
     include_str!("app/settings.js"),
     include_str!("app/trash.js"),
+    include_str!("app/countries.js"),
     include_str!("app/places.js"),
     include_str!("app/upkeep.js"),
     include_str!("app/holdings.js"),
     include_str!("app/rooms.js"),
+    include_str!("app/market.js"),
     include_str!("app/sharing.js"),
     include_str!("app/usage.js"),
     include_str!("app/duplicates.js"),
@@ -128,7 +130,11 @@ const APP_JS: &str = concat!(
 );
 /// The page's other languages, keyed by its English text, one table per file
 /// of `i18n/`, served as one `/i18n.js`.
-const I18N_JS: &str = concat!(include_str!("i18n/fr.js"), include_str!("i18n/zh.js"));
+const I18N_JS: &str = concat!(
+    include_str!("i18n/fr.js"),
+    include_str!("i18n/fr-market.js"),
+    include_str!("i18n/zh.js")
+);
 /// The project's icon (docs/assets), in the header and as the favicon.
 const ICON_PNG: &[u8] = include_bytes!("../../../../../docs/assets/icon.png");
 

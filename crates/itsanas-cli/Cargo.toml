@@ -28,6 +28,7 @@ itsanas-discover = { version = "0.1.0", path = "../itsanas-discover" }
 itsanas-folder = { version = "0.1.0", path = "../itsanas-folder" }
 itsanas-net = { version = "0.1.0", path = "../itsanas-net" }
 itsanas-node = { version = "0.1.0", path = "../itsanas-node" }
+itsanas-ledger = { version = "0.1.0", path = "../itsanas-ledger" }
 itsanas-placement = { version = "0.1.0", path = "../itsanas-placement" }
 itsanas-policy = { version = "0.1.0", path = "../itsanas-policy" }
 itsanas-release = { version = "0.1.0", path = "../itsanas-release" }

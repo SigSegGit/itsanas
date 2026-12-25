@@ -126,6 +126,7 @@ impl Node {
         let rest = (|| {
             let config = Config {
                 username: username.to_owned(),
+                coordinators: Some(crate::config::learned_beside(&config_path)),
                 ..Config::default()
             };
             if !config_was_there {

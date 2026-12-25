@@ -286,7 +286,8 @@ VM on a Freebox Delta.
 >
 > **Built**, as `itsanas-coordinator`. It does the two jobs below and nothing
 > else: the node set it once published was cancelled, because placement is
-> recorded by the owner — see [DESIGN.md](DESIGN.md) §8.
+> recorded by the owner — see [DESIGN.md](DESIGN.md) §8. Several of them can answer for one network:
+> [LEDGER.md](LEDGER.md).
 
 **What it does**
 

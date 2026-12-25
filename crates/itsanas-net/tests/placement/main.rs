@@ -224,6 +224,7 @@ fn placement(me: &Node, accounts: &BTreeMap<DeviceId, UserId>, now: u64) -> Plac
 }
 
 mod availability;
+mod countries;
 mod dependencies;
 mod inbound;
 mod release;

@@ -72,6 +72,7 @@
   const copies = ['hosts', 'where', 'declared'];
   function showCopies(reply) {
     copies.forEach(function (name) { $('st-copies-' + name).value = reply[name]; });
+    showCountries(reply.places);
     filesReached = reply.reached || [];
     showLevelMet();
     showBalance();
@@ -86,6 +87,7 @@
     copies.forEach(function (name) {
       if (name !== 'declared' || !onPhone) { form[name] = $('st-copies-' + name).value; }
     });
+    placesForm(form);
     try { showCopies(await api('POST', '/api/copies', form)); } catch (e) { line.textContent = e.message; return; }
     line.textContent = t('Saved.');
   }

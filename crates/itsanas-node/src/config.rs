@@ -16,11 +16,15 @@ use itsanas_coord::accounting::Split;
 use itsanas_policy::keeping::{Keeping, Order};
 
 mod copies;
+mod country;
 mod file;
 mod homes;
 mod values;
 
 pub use copies::{LOCATE, Locate, ZoneChoice};
+pub(crate) use country::note_seen_in;
+pub use country::{CountryChoice, clock_country, seen_in};
+pub(crate) use file::learned_beside;
 pub use file::{PORTABLE_MARKER, parse_order};
 pub use homes::{
     default_home, instance_home, instance_home_in, node_homes, other_user_home, stranded_node,
@@ -248,6 +252,14 @@ pub struct Config {
     /// it is, now (`answer_locate = on`): off until chosen here, and only
     /// while `locate` is not off ([`crate::places::asks`]).
     pub answer_locate: bool,
+    /// The country this machine is in (`country = auto`, `off` or `PT`), said
+    /// to members who chose the countries of their copies; only one that
+    /// offers space says it.
+    pub country: CountryChoice,
+    /// Where the other coordinators are kept once learned
+    /// ([`crate::coordinator`]): beside the file this was read from, and no
+    /// line of it.
+    pub coordinators: Option<PathBuf>,
     /// Hold the pledge on disk: a file the size of what is promised and not
     /// yet held, shrunk as chunks arrive ([`crate::pledges::reserve`]), so
     /// another program cannot take the space this machine promised. On by
@@ -286,6 +298,8 @@ impl Default for Config {
             zone: ZoneChoice::Auto,
             locate: Locate::Off,
             answer_locate: false,
+            country: CountryChoice::Auto,
+            coordinators: None,
             reserve: true,
         }
     }

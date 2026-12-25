@@ -170,3 +170,50 @@ fn red_team_a_stranger_learns_nothing_from_a_lookup_but_the_key() {
         "hiding the flag stopped the blob being handed out: recovery from nothing is gone"
     );
 }
+
+/// The first invitation of a coordinator's life is looked for before it is
+/// kept, in a table nothing was ever written in.
+#[test]
+fn the_first_invitation_of_a_new_coordinator_is_taken_and_admits() {
+    let directory = directory();
+    let service = CoordService::admitting(&directory, Admission::ByInvitation);
+    let (member, machine) = (user(1), device(1));
+    enrol(&directory, &member, &machine);
+    let secret = [7u8; crate::invitation::SECRET_LEN];
+
+    let invited = crate::invitation::Invitation {
+        inviter: member.user_id(),
+        code: crate::invitation::code_id(&secret),
+        issued_unix: NOW,
+        expires_unix: NOW + 60,
+        uses: 1,
+    }
+    .sign(&member);
+    assert_eq!(
+        ask(
+            &service,
+            &Request::Invite(Box::new(invited)),
+            machine.device_id()
+        ),
+        Response::Done,
+        "a new coordinator refused its first invitation"
+    );
+
+    let newcomer = user(2);
+    let joined = ask(
+        &service,
+        &Request::RegisterInvited {
+            registration: Box::new(
+                crate::directory::Registration {
+                    username: "newcomer".to_owned(),
+                    user: newcomer.public(),
+                    issued_unix: NOW,
+                }
+                .sign(&newcomer),
+            ),
+            secret,
+        },
+        device(2).device_id(),
+    );
+    assert!(matches!(joined, Response::Account(_)), "{joined:?}");
+}

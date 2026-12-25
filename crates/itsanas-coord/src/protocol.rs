@@ -20,14 +20,18 @@
 //! and the escrow blob is sealed under a passphrase it never sees.
 
 use itsanas_crypto::{DeviceId, UserId};
+use itsanas_ledger::book::{Currency, Lease, Move, Offered, Rates, Tariff, Totals, Wallet, Wanted};
+use itsanas_ledger::{Country, Hash, Seat, SignedEntry, Terms};
 use serde::{Deserialize, Serialize};
 
 use crate::claim::{ClaimedPresence, Presence, SignedClaim, SignedDeparture, SignedPresence};
 use crate::directory::{Account, SignedRegistration};
 use crate::invitation::{Secret, SignedInvitation};
+use crate::many::Say;
+use crate::place::SignedPlace;
 
 /// The protocol version this build speaks.
-pub const COORD_VERSION: u16 = 3;
+pub const COORD_VERSION: u16 = 4;
 
 /// The first version that speaks of email: [`Request::BindEmail`] and the
 /// messages after it, and [`Response::Email`]. A client asks them only once
@@ -39,7 +43,15 @@ pub const EMAIL_VERSION: u16 = 2;
 /// once [`agreed`] reaches it.
 pub const PROBE_VERSION: u16 = 3;
 
-/// Devices one [`Request::Measured`] may ask about.
+/// The first version that speaks of several coordinators, of countries and of
+/// rented room: [`Request::Seat`] and the messages after it, and
+/// [`Response::Seat`] and those after it.
+pub const MANY_VERSION: u16 = 4;
+
+/// Offers one [`Request::Offers`] is told of.
+pub const MAX_OFFERS_RETURNED: usize = 64;
+
+/// Devices one [`Request::Measured`] or [`Request::Places`] may ask about.
 pub const MAX_MEASURED_ASKED: usize = 128;
 
 /// Longest email address accepted on the wire (RFC 5321's path limit).
@@ -401,6 +413,105 @@ pub enum Request {
         /// The devices asked about.
         devices: Vec<DeviceId>,
     },
+
+    /// What another coordinator has to say. Only from one of them. This and
+    /// those after it: from [`MANY_VERSION`].
+    Seat(Box<Say>),
+
+    /// One part of everything the coordinators agreed on, for one that joins.
+    /// Only from one of them.
+    State {
+        /// Which part, from zero.
+        part: u32,
+    },
+
+    /// Every coordinator there is.
+    Seats,
+
+    /// The caller's country, in its own word.
+    Place(Box<SignedPlace>),
+
+    /// What these devices say of their country, at most
+    /// [`MAX_MEASURED_ASKED`]. For a live device of any account.
+    Places {
+        /// The devices asked about.
+        devices: Vec<DeviceId>,
+    },
+
+    /// An entry of the accounts of rented room.
+    Book(Box<SignedEntry>),
+
+    /// What the caller's account has in them.
+    Ledger,
+
+    /// Room offered and wanted now.
+    Offers,
+
+    /// The caller's account pays in. Only at the coordinator that keeps the
+    /// till ([`Terms::cashier`]).
+    PayIn {
+        /// In which currency.
+        currency: Currency,
+        /// How much of it.
+        cents: u64,
+    },
+}
+
+/// An account's side of the accounts of rented room.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct LedgerView {
+    /// What a [`SignedEntry`] is signed for.
+    pub chain: Hash,
+    /// The rules of the ledger, and who its cashier is.
+    pub terms: Terms,
+    /// What a token is sold for and bought back at.
+    pub rates: Rates,
+    /// What the house asks for its own room.
+    pub tariff: Option<Tariff>,
+    /// Every token there is, and the money behind them.
+    pub totals: Totals,
+    /// What the account has.
+    pub wallet: Wallet,
+    /// Its own offers.
+    pub offers: Vec<(Hash, Offered)>,
+    /// Its leases, as host or as buyer.
+    pub leases: Vec<(Hash, Lease)>,
+    /// The room it wants, and that others want where it asks least.
+    pub wants: Vec<(Hash, Wanted)>,
+    /// What its account went through, the newest last.
+    pub moves: Vec<Move>,
+}
+
+/// Where a device is, as [`Response::Places`] lists it.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct PlaceRow {
+    /// The device.
+    pub device: DeviceId,
+    /// Its own word.
+    pub said: Option<SignedPlace>,
+    /// Where this coordinator sees its address, when it can tell.
+    pub seen: Option<Country>,
+}
+
+impl PlaceRow {
+    /// The country it says it is in, if it signed that.
+    #[must_use]
+    pub fn country(&self, now: u64) -> Option<Country> {
+        self.said
+            .filter(|said| said.place.device == self.device && said.verify(now).is_ok())
+            .and_then(|said| said.place.country)
+    }
+}
+
+/// Room somebody offers, as [`Response::Offers`] lists it.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct OfferRow {
+    /// Its name in the ledger.
+    pub id: Hash,
+    /// What it says.
+    pub offer: Offered,
+    /// Where its machine is.
+    pub place: PlaceRow,
 }
 
 /// One device, as [`Response::Measured`] reports it.
@@ -539,6 +650,40 @@ pub enum Response {
     /// The answer to [`Request::Measured`]: a row for each device asked
     /// about that declared something or was probed. From [`PROBE_VERSION`].
     Measured(Vec<MeasuredHost>),
+
+    /// What this coordinator has to say to another. This and those after it:
+    /// from [`MANY_VERSION`].
+    Seat(Box<Say>),
+
+    /// One part of what the coordinators agreed on, and how many there are.
+    State {
+        /// The part asked for.
+        bytes: Vec<u8>,
+        /// How many there are.
+        parts: u32,
+    },
+
+    /// Every coordinator that votes, this one included; empty when it is
+    /// alone.
+    Seats(Vec<Seat>),
+
+    /// What is known of where the devices of a [`Request::Places`] are, for
+    /// those of which something is.
+    Places(Vec<PlaceRow>),
+
+    /// The answer to [`Request::Ledger`]; `None` where there is no ledger.
+    Ledger(Option<Box<LedgerView>>),
+
+    /// At most [`MAX_OFFERS_RETURNED`] of each, the cheapest offers first.
+    Offers {
+        /// Room offered at a price.
+        offers: Vec<OfferRow>,
+        /// Room wanted, still to bid for, what closes first before.
+        wants: Vec<(Hash, Wanted)>,
+    },
+
+    /// Where to pay what [`Request::PayIn`] asked for; `None` when it is paid.
+    PayIn(Option<String>),
 }
 
 /// How many hosts one [`Request::Hosts`] is told of.
@@ -598,6 +743,15 @@ impl Request {
             Self::RemindUsername { .. } => "remind-username",
             Self::Declare { .. } => "declare",
             Self::Measured { .. } => "measured",
+            Self::Seat(_) => "seat",
+            Self::State { .. } => "state",
+            Self::Seats => "seats",
+            Self::Place(_) => "place",
+            Self::Places { .. } => "places",
+            Self::Book(_) => "book",
+            Self::Ledger => "ledger",
+            Self::Offers => "offers",
+            Self::PayIn { .. } => "pay-in",
         }
     }
 }

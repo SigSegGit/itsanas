@@ -154,37 +154,7 @@ pub(super) fn one_round(
         check_standing(node);
     }
 
-    // Placement for the whole round, after the coordinator so its claims are
-    // the freshest this round will have, before the first dial so every push
-    // of the round ranks with the same one (`placing`).
-    let accounts = owners(node).accounts();
-    let own = crate::placing::own_devices(
-        contact.candidates().into_iter().map(|(device, _)| device),
-        &accounts,
-        node.store.owner(),
-        node.store.members().unwrap_or_default(),
-    );
-    // What the coordinator says of the roster's hosts, asked only when a level
-    // or a place is chosen; one that cannot say leaves this node's own measure
-    // alone.
-    let copies = crate::placing::copies_chosen(node);
-    let reported =
-        |hosts: &[DeviceId]| itsanas_node::coordinator::measured(node, hosts).unwrap_or_default();
-    crate::placing::begin_round(
-        node.config.placement,
-        &crate::placing::HostChoice {
-            tier: copies.hosts,
-            copies_where: copies.place,
-            band: node.config.zone.band(),
-            reported: &reported,
-            preferred: preferred_hosts(node),
-        },
-        &node.store,
-        own,
-        &accounts,
-        itsanas_discover::now_unix(),
-        interval.as_secs(),
-    );
+    place_copies(node, shutdown, contact, interval);
 
     // Configured peers next: somebody typed those in, so they are
     // wanted even if they are also on the local network — and being in
@@ -290,6 +260,54 @@ pub(super) fn one_round(
     }
 
     (reached, in_touch, announced)
+}
+
+/// What the account asks of the hosts of its copies, held to for the whole
+/// round: the countries they may be in, then which of them each piece goes to.
+fn place_copies(node: &Node, shutdown: &AtomicBool, contact: &Contact, interval: Duration) {
+    // Where the account's copies may be, before any of them goes anywhere.
+    let chosen = itsanas_store::catalogue::reserved(&node.store, &node.vault);
+    let copies = crate::placing::copies_among(node, chosen.as_deref().unwrap_or_default());
+    if !shutdown.load(Ordering::Relaxed) {
+        let held = chosen.map_err(Into::into).and_then(|chosen| {
+            let rule = itsanas_store::countries::among(&chosen);
+            itsanas_node::coordinator::hold_to_countries(node, rule, itsanas_discover::now_unix())
+        });
+        if let Err(error) = held {
+            println!("the countries of the hosts could not be read ({error})");
+        }
+    }
+
+    // Placement for the whole round, after the coordinator so its claims are
+    // the freshest this round will have, before the first dial so every push
+    // of the round ranks with the same one (`placing`).
+    let accounts = owners(node).accounts();
+    let own = crate::placing::own_devices(
+        contact.candidates().into_iter().map(|(device, _)| device),
+        &accounts,
+        node.store.owner(),
+        node.store.members().unwrap_or_default(),
+    );
+    // What the coordinator says of the roster's hosts, asked only when a level
+    // or a place is chosen; one that cannot say leaves this node's own measure
+    // alone.
+    let reported =
+        |hosts: &[DeviceId]| itsanas_node::coordinator::measured(node, hosts).unwrap_or_default();
+    crate::placing::begin_round(
+        node.config.placement,
+        &crate::placing::HostChoice {
+            tier: copies.hosts,
+            copies_where: copies.place,
+            band: node.config.zone.band(),
+            reported: &reported,
+            preferred: preferred_hosts(node),
+        },
+        &node.store,
+        own,
+        &accounts,
+        itsanas_discover::now_unix(),
+        interval.as_secs(),
+    );
 }
 
 /// A machine found on the LAN that is not this account's and proved nothing

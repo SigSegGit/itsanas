@@ -501,7 +501,7 @@ pub fn pull_scoped(
     report.note_refused(&refused);
 
     if scope.moves_content() {
-        note_finished(store, &outstanding, &report, &refused)?;
+        note_finished((store, vault), &outstanding, &report, &refused)?;
     }
 
     Ok(report)
@@ -512,11 +512,13 @@ pub fn pull_scoped(
 /// file this device left out is no deferral: which ones they are is recorded
 /// with the markers, and a round that leaves out others replays.
 fn note_finished(
-    store: &Store,
+    (store, vault): (&Store, &Vault),
     replayed: &Unapplied,
     report: &SyncReport,
     refused: &BTreeSet<DeviceId>,
 ) -> Result<()> {
+    // Before anything more goes to a host the account no longer allows.
+    itsanas_store::countries::hold(store, vault)?;
     if report.deferred == 0 {
         store.note_applied(replayed, refused)?;
     }
@@ -588,7 +590,7 @@ pub fn drain_vault_without(
     report.unrostered_chains += outstanding.unrostered;
     report.note_refused(&refused);
 
-    note_finished(store, &outstanding, &report, &refused)?;
+    note_finished((store, vault), &outstanding, &report, &refused)?;
     Ok(report)
 }
 

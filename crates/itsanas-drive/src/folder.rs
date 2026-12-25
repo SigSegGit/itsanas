@@ -13,8 +13,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use itsanas_node::Node;
 use itsanas_store::Presence;
 
-use crate::projfs::Forgotten;
-use crate::served::{Content, Served, file_in, sets_aside};
+use crate::served::{Content, Forgotten, Served, file_in, sets_aside};
 use crate::writes::{self, Target};
 
 /// One file of the account.

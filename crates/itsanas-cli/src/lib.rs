@@ -27,6 +27,7 @@ mod carried;
 mod coming;
 mod control;
 mod copy_to_key;
+mod countries;
 mod daemon;
 pub mod deleting;
 mod desk;
@@ -44,6 +45,7 @@ mod left_to_send;
 mod lifecycle;
 pub mod locating;
 pub mod machines;
+mod market;
 mod natpmp;
 pub mod news;
 pub mod phone;
@@ -506,6 +508,8 @@ fn command(home: &Path, instance: Option<&str>, command: Command) -> Result<()> 
         Command::Locate { action } => locating::locate_command(&home, action.as_ref()),
         command @ (Command::Holdings { .. }
         | Command::Room { .. }
+        | Command::Market { .. }
+        | Command::Country { .. }
         | Command::Share { .. }
         | Command::Duplicates { .. }
         | Command::Prove
@@ -562,6 +566,8 @@ fn across_accounts(home: &Path, command: Command) -> Result<()> {
     match command {
         Command::Holdings { path, json } => holdings::command(home, path.as_deref(), json),
         Command::Room { action } => rooms::command(home, action.as_ref()),
+        Command::Market { action } => market::command(home, action.as_ref()),
+        Command::Country(args) => countries::command(home, &args),
         Command::Share { action, json } => sharing::command(home, action.as_ref(), json),
         Command::Prove => proof::command(home),
         Command::Duplicates { json, remove } => duplicates::command(home, json, remove),

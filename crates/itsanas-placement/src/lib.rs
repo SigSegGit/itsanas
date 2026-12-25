@@ -37,6 +37,7 @@
 //! slots — which is the same proportional-to-capacity property the float
 //! formula was for, computed in a way that every machine agrees on bit for bit.
 
+pub mod country;
 pub mod liveness;
 pub mod network;
 pub mod nodeset;
@@ -53,6 +54,7 @@ pub mod zone;
 #[cfg(test)]
 mod fixtures;
 
+pub use country::Country;
 pub use liveness::{LOST_AFTER_CEILING, LOST_AFTER_FLOOR, lost_after, lost_after_hours};
 pub use network::{NETWORK_BYTES, Network};
 pub use nodeset::{MAX_SLOTS, NodeSet, PlacementError, StorageNode};

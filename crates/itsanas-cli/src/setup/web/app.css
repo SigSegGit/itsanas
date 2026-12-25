@@ -156,7 +156,7 @@ input, select {
   max-width: 34rem;
 }
 input[type="radio"], input[type="checkbox"] { width: 22px; height: 22px; }
-select { width: auto; }
+select { width: auto; max-width: 100%; }
 
 button {
   font: inherit;
@@ -399,4 +399,20 @@ details.group > .card:last-child { border-bottom: none; border-radius: 0 0 12px 
 #st-phone-folders li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 0; }
 #st-phone-folders span { min-width: 0; overflow-wrap: anywhere; }
 /* A row asked to leave, until the list is drawn again. */
+.devices li > .controls { margin: 6px 0 12px; }
 .devices li.leaving { opacity: .45; text-decoration: line-through; }
+
+/* The countries: a long list in as many columns as fit, scrolled in place. */
+.countries {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(210px, 100%), 1fr));
+  gap: 0 12px;
+  max-height: 320px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 12px;
+  margin: 10px 0;
+}
+.countries label { font-weight: 400; margin: 0; padding: 6px 0; }
+.countries label[hidden] { display: none; }

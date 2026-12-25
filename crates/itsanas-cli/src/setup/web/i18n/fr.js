@@ -3,7 +3,8 @@
 // `every_text_of_the_page_has_a_french_translation` (web/tests/languages.rs)
 // fails. To add a language: a new object beside `fr`, an <option> in #lang,
 // and its code in `LANGUAGES` (web/preferences.rs).
-// Served as one /i18n.js: this file, then zh.js, one table each (web/mod.rs).
+// Served as one /i18n.js: this file, fr-market.js, which ends its table, then
+// zh.js (web/mod.rs).
 'use strict';
 
 window.I18N = {
@@ -986,4 +987,3 @@ window.I18N = {
     '{n} wait for an update.': '{n} attendent leur mise à jour.',
     'Got it': 'Compris',
     'Asked: how it goes is said at the top of this page.': 'Demandé : la suite est dite en haut de cette page.',
-  },

@@ -4,6 +4,7 @@
 use itsanas_crypto::UserId;
 use redb::{ReadableTable, ReadableTableMetadata};
 
+use super::feed::{Kind, mark};
 use super::{
     DECOY_KEY, Directory, ESCROW, ESCROW_TRIES, MAX_ESCROW_LEN, RECOVERY_PAYLOAD_LEN, SECRETS,
     USAGE, UsageRecord, window_over,
@@ -88,6 +89,7 @@ impl Directory {
             txn.open_table(ESCROW)?
                 .insert(user.as_bytes().as_slice(), blob)?;
         }
+        mark(&txn, Kind::Escrow, user.as_bytes())?;
         txn.commit()?;
         Ok(())
     }

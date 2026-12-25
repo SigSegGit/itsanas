@@ -55,6 +55,7 @@ pub mod catalogue;
 pub mod chunker;
 pub mod conflict;
 pub mod copies;
+pub mod countries;
 mod database;
 pub mod deletion;
 pub mod duplicates;
