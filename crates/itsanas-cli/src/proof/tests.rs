@@ -124,14 +124,14 @@ fn red_team_a_spoiled_copy_never_counts_again_on_the_word_of_its_machine() {
     let host = Node::restore(&home("host"), PASSPHRASE, "camille", &words.0).expect("restore");
     let peer = host.store.device_id();
     let owner = node.store.owner();
-    let piece = |path: &str| {
-        let entry = node.store.write_file(path, &noise(500)).expect("write");
+    let piece = |path: &str, size: usize| {
+        let entry = node.store.write_file(path, &noise(size)).expect("write");
         node.store
             .record_holders(&entry.chunks, &peer)
             .expect("record");
         entry.chunks[0]
     };
-    let (spoiled, lost) = (piece("spoiled"), piece("lost"));
+    let (spoiled, lost) = (piece("spoiled", 500), piece("lost", 700));
     let kept = host.vault.put_chunk(owner, &spoiled, &[7; 540]);
     kept.expect("hold");
     node.store.flush_segment().expect("flush");
