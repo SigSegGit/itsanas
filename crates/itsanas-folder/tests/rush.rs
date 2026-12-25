@@ -114,6 +114,12 @@ fn red_team_files_replaced_under_a_longer_name_are_held() {
             &format!("photos/{n}.jpg.id-7.locked"),
             b"scrambled",
         );
+        // A second file beside each: only the name tells it was made too.
+        write_disk(
+            node.folder.root(),
+            &format!("photos/{n}.jpg.id-7.key"),
+            b"wrapped",
+        );
     }
     let pass = node.folder.reconcile(&node.store, false).expect("pass");
     assert_eq!(pass.held_changes, 25);
