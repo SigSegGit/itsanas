@@ -64,7 +64,10 @@ fn red_team_no_copy_is_counted_on_from_a_host_outside_the_countries_allowed() {
     let accounts = BTreeMap::from([(host.id(), user(0xB1))]);
     let sent = |says| {
         only_portugal(&me, &host, says);
-        push_plain(&me, &host, &placement(&me, &accounts, now));
+        let placement = placement(&me, &accounts, now);
+        let may = says == Some("PT");
+        assert_eq!(placement.is_eligible(&host.id()), may, "{says:?}");
+        push_plain(&me, &host, &placement);
         host.vault.held_bytes_for(me.store.owner()).expect("held")
     };
     assert_eq!(sent(Some("ES")), 0);

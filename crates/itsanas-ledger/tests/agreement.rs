@@ -451,29 +451,57 @@ fn a_block_the_others_refuse_is_passed_over() {
     assert!(facts.keys().all(|round| *round > 0), "{facts:?}");
 }
 
-/// Every seat is locked on a block and none knows that the others are; the
-/// line comes back once the block is too old to be taken. It is final all the
-/// same: nothing else can be. Sabotage: ask the clock again.
+/// One seat alone is locked on a block, and the round went by without it. The
+/// second goes down, the third never saw the block, and by the time it is
+/// proposed again a clock finds it too old: refused, the two seats left would
+/// never agree on anything. Sabotage: ask the clock again.
 #[test]
 fn red_team_a_block_grown_old_while_the_line_was_cut_is_still_agreed_on() {
     let mut net = Net::new(3, Trust::OneOperator, 3);
-    let is_commit = |message: &Message| {
-        matches!(message, Message::Vote { vote, .. }
-            if vote.stage == Stage::Commit && vote.block.is_some())
-    };
-    let locked = |member: &Member| member.engine.known().iter().any(is_commit);
-    while !net.members.iter().all(locked) {
+    // Who proposed, and one of the two others.
+    let first = loop {
         net.step();
-        net.mail.retain(|(_, _, message)| !is_commit(message));
-        assert!(net.now < 60_000, "never locked");
+        let shown = net.mail.iter().find_map(|(_, to, message)| match message {
+            Message::Proposal(proposal) => Some((proposal.block.header.proposer, *to)),
+            Message::Vote { .. } => None,
+        });
+        if let Some(shown) = shown {
+            break shown;
+        }
+    };
+    let (locked, unaware) = first;
+    let holds = |member: &Member, is: &dyn Fn(&Vote) -> bool| {
+        let known = member.engine.known();
+        known.iter().any(|message| {
+            matches!(message, Message::Vote { vote, by, .. } if *by == member.clerk.me && is(vote))
+        })
+    };
+    let commits = |vote: &Vote| vote.stage == Stage::Commit && vote.block.is_some();
+    let owner = net
+        .members
+        .iter()
+        .position(|m| m.clerk.me == locked)
+        .unwrap();
+    loop {
+        // The block never reaches one seat, nor what its proposer says of it
+        // anybody.
+        net.mail.retain(|(_, to, message)| match message {
+            Message::Proposal(_) => *to != unaware,
+            Message::Vote { vote, by, .. } => *by != locked || vote.block.is_none(),
+        });
+        let went_on = holds(&net.members[unaware], &|vote| vote.round > 0);
+        if holds(&net.members[owner], &commits) && went_on {
+            break;
+        }
+        for member in &mut net.members {
+            member.clerk.late = holds(member, &|_| true);
+        }
+        net.step();
+        assert!(net.now < 60_000, "never locked alone");
     }
+    assert!((0..3).all(|n| n == owner || !holds(&net.members[n], &commits)));
     net.mail.clear();
-    for member in &mut net.members {
-        member.clerk.late = true;
-        // What each said is lost with the line.
-        let back = Engine::new(net.seats.clone(), member.clerk.me, CHAIN, 1, CHAIN);
-        member.engine = back.resume(member.vow.clone());
-    }
+    net.members[3 - owner - unaware].down = true;
     net.run();
     net.agreed();
 }

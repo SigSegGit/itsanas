@@ -10,6 +10,7 @@ use std::path::Path;
 use clap::Subcommand;
 use itsanas_coord::protocol::{LedgerView, MANY_VERSION};
 use itsanas_coord::server::CoordClient;
+use itsanas_discover::now_unix;
 use itsanas_ledger::book::Wallet;
 use itsanas_ledger::{Entry, Hash};
 use itsanas_node::config::{format_size, parse_size};
@@ -175,7 +176,7 @@ pub(crate) fn change(node: &Node, wish: &Wish<'_>, now: u64) -> Result<Value, Fa
         ),
         "payin" => {
             let (at, mut till) = market::pay_in(node, view.terms.cashier, amount()?)?;
-            let mut shown = shown(node, &mut till, now)?;
+            let mut shown = shown(node, &mut till, now_unix())?;
             shown["said"] = at
                 .unwrap_or_else(|| "It is on the account.".to_owned())
                 .into();
@@ -184,7 +185,8 @@ pub(crate) fn change(node: &Node, wish: &Wish<'_>, now: u64) -> Result<Value, Fa
         _ => return Err(usage("that is not something the market does")),
     };
     market::say(node, &mut client, &view.chain, entry)?;
-    let mut shown = shown(node, &mut client, now)?;
+    // Agreeing took its time: a lease ended a second ago no longer runs.
+    let mut shown = shown(node, &mut client, now_unix())?;
     shown["said"] = said.into();
     Ok(shown)
 }

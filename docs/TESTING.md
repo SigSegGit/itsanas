@@ -4800,7 +4800,7 @@ test is a simulated one, with messages lost, late and lying.
 | **`red_team_a_seat_that_says_two_things_never_makes_two_decisions`** | One of four seats of several operators proposes a block to some and another to the rest, and votes for both: the three others agree on one. Sabotaged (`scripts/sabotage/ledger.json`: a majority for several operators): red. |
 | **`red_team_words_nobody_seated_said_change_nothing`** | Votes of a stranger, signed by another than their seat, of another height or of another chain are dropped; a genuine one is kept. Sabotaged (`scripts/sabotage/ledger.json`: a vote nobody checked): red. |
 | `a_block_the_others_refuse_is_passed_over` | A proposal the others will not take is not decided, and the next proposer's is. |
-| **`red_team_a_block_grown_old_while_the_line_was_cut_is_still_agreed_on`** | Three seats locked on a block without knowing of each other, back once it is too old to be proposed anew, agree on it all the same. Sabotaged (`scripts/sabotage/ledger.json`: a block grown old judged again): red. |
+| **`red_team_a_block_grown_old_while_the_line_was_cut_is_still_agreed_on`** | One seat of three locked on a block, the second down, the third never having seen it: proposed again once it is too old for a clock, it is agreed on all the same. Sabotaged (`scripts/sabotage/ledger.json`: a block grown old judged again): red. |
 | **`red_team_far_from_the_first_round_a_vow_holds_and_stays_small`** | Up to round 100, a seat hears one far ahead of it, says after a restart all it had said, and keeps the last eight rounds alone. Sabotaged (`scripts/sabotage/ledger.json`: a vow read before its round; every round kept; a first word from far ahead not heard): red. |
 
 ## `tests/book.rs` — money in, room rented, counted, paid (9)

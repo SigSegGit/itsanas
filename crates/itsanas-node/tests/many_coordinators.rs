@@ -138,6 +138,12 @@ fn red_team_a_machine_goes_on_with_another_coordinator_when_its_own_stops() {
         publish(nas).expect("published while the first answers");
 
         stop_the_first();
+        // Which one a machine asks first goes by its key: of sixteen, some
+        // begin with the one that stopped.
+        for seed in 1..17 {
+            let keys = DeviceKeys::from_seed(&SecretBytes::new([seed; 32]));
+            coordinator::dial_as(&nas.config, &keys).expect("the second answers");
+        }
         let said = publish(nas).expect("published to the second");
         assert!(said.published.is_some() && said.read_failed.is_none());
         let mut client = coordinator::dial(nas).expect("dial");
