@@ -1,10 +1,11 @@
 //! What is asked of a coordinator that is one of several: by the others, by
 //! members looking for them, and about rented room.
 
+use std::collections::BTreeMap;
 use std::net::IpAddr;
 
 use itsanas_crypto::{DeviceId, UserId};
-use itsanas_ledger::book::{OFFERS, WANTS, Wanted, named};
+use itsanas_ledger::book::{OFFERS, WANTS, Wanted, named, wants_after};
 use itsanas_ledger::{BookError, Hash, Trust};
 
 use super::{CoordService, PRESENCE_TTL};
@@ -22,6 +23,16 @@ pub(crate) const NOT_BETWEEN_OPERATORS: &str =
 /// Offers looked at, at most, the cheapest first: those of machines that are
 /// off or suspended are passed over.
 const OFFERS_SCANNED: usize = 16_384;
+
+/// Offers, and rooms wanted, of one account in a list.
+const LISTED_OF_ONE: usize = 8;
+
+/// Whether `user` has fewer than [`LISTED_OF_ONE`] among those of `counted`.
+fn has_a_place(counted: &mut BTreeMap<UserId, usize>, user: UserId) -> bool {
+    let count = counted.entry(user).or_default();
+    *count += 1;
+    *count <= LISTED_OF_ONE
+}
 
 impl CoordService<'_> {
     /// Make a change for good: with the others when there are others.
@@ -177,7 +188,19 @@ impl CoordService<'_> {
 
     /// Note where the address `from` of a machine that announced itself is.
     pub(crate) fn note_address(&self, device: DeviceId, from: IpAddr, now: u64) {
-        if let Some(country) = self.lands.and_then(|lands| lands.of(from)) {
+        let Some(lands) = self.lands.filter(|lands| !lands.is_empty()) else {
+            return;
+        };
+        let country = lands.of(from);
+        let at_home = match from.to_canonical() {
+            IpAddr::V4(ip) => ip.is_private() || ip.is_loopback() || ip.is_link_local(),
+            IpAddr::V6(ip) => {
+                ip.is_unique_local() || ip.is_loopback() || ip.is_unicast_link_local()
+            }
+        };
+        // One of the coordinator's own network says nothing of a country, nor
+        // that the machine left the one it is in.
+        if country.is_some() || !at_home {
             // It is written again with the next announcement.
             let _ = self.directory.note_seen_in(device, country, now);
         }
@@ -218,12 +241,15 @@ impl CoordService<'_> {
     fn wants(&self, now: u64) -> Result<Vec<(Hash, Wanted)>> {
         let chain = self.directory.chain()?.ok_or(NO_CHAIN)?;
         let book = self.directory.book(&chain)?;
-        let mut out = Vec::new();
-        for (key, _) in self.directory.book_rows(WANTS, OFFERS_SCANNED)? {
+        let (mut out, mut counted) = (Vec::new(), BTreeMap::new());
+        // What nobody closed stays for its buyer, and in nobody's way.
+        let after = wants_after(now);
+        for (key, _) in self.directory.book_rows((WANTS, &after), OFFERS_SCANNED)? {
             let want = named(&key).map(|id| Ok::<_, BookError>((id, book.want(&id)?)));
             if let Some((id, Some(want))) = want.transpose()?
                 && now < want.closes_unix
                 && !self.directory.is_suspended(want.buyer)?
+                && has_a_place(&mut counted, want.buyer)
             {
                 out.push((id, want));
             }
@@ -237,8 +263,8 @@ impl CoordService<'_> {
     fn offers(&self, now: u64) -> Result<Vec<OfferRow>> {
         let chain = self.directory.chain()?.ok_or(NO_CHAIN)?;
         let book = self.directory.book(&chain)?;
-        let mut out = Vec::new();
-        for (key, _) in self.directory.book_rows(OFFERS, OFFERS_SCANNED)? {
+        let (mut out, mut counted) = (Vec::new(), BTreeMap::new());
+        for (key, _) in self.directory.book_rows((OFFERS, OFFERS), OFFERS_SCANNED)? {
             let Some(id) = named(&key) else {
                 continue;
             };
@@ -251,6 +277,7 @@ impl CoordService<'_> {
                 || offer.until_unix <= now
                 || now.saturating_sub(heard) > PRESENCE_TTL
                 || self.directory.is_suspended(offer.host)?
+                || !has_a_place(&mut counted, offer.host)
             {
                 continue;
             }

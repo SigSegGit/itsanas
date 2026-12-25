@@ -108,8 +108,8 @@
     },
     "book: no end to what one begins in a day": {
       "file": "crates/itsanas-ledger/src/book.rs",
-      "live": "if self.begun.1 >= BEGUN_A_DAY {",
-      "dead": "if self.begun.1 == u16::MAX {"
+      "live": "if self.begun_on(now) >= BEGUN_A_DAY {",
+      "dead": "if self.begun_on(now) >= BEGUN_A_DAY && now == 0 {"
     },
     "book: offers listed by name": {
       "file": "crates/itsanas-ledger/src/book/offers.rs",
@@ -118,8 +118,8 @@
     },
     "book: an offer with no room is listed": {
       "file": "crates/itsanas-ledger/src/book/offers.rs",
-      "live": "if offered.open && offered.left >= LEAST_BYTES {",
-      "dead": "if offered.open {"
+      "live": "if offered.open && offered.left >= LEAST_BYTES && now < offered.until_unix {",
+      "dead": "if offered.open && now < offered.until_unix {"
     },
     "till: the money of a payment out stays in the reserve": {
       "file": "crates/itsanas-ledger/src/book/till.rs",
@@ -158,8 +158,8 @@
     },
     "bids: a dearer one wins": {
       "file": "crates/itsanas-ledger/src/book/offers.rs",
-      "live": "if want.under().is_none_or(|under| best.price > under) {",
-      "dead": "if want.under().is_none_or(|under| best.price > under && now == 0) {"
+      "live": "want.under().is_none_or(|under| price > under) {",
+      "dead": "want.under().is_none_or(|under| price > under && now == 0) {"
     },
     "bids: closed while others may bid": {
       "file": "crates/itsanas-ledger/src/book/offers.rs",
@@ -174,6 +174,56 @@
     "renewal: one side alone decides": {
       "file": "crates/itsanas-ledger/src/book/leases.rs",
       "live": "            && !self.declined\n",
+      "dead": ""
+    },
+    "book: a word on a lease out of its turn": {
+      "file": "crates/itsanas-ledger/src/book/leases.rs",
+      "live": "if lease.turn(user) != turn {",
+      "dead": "if lease.turn(user) != turn && now == 0 {"
+    },
+    "book: a lease goes on from another end": {
+      "file": "crates/itsanas-ledger/src/book/leases.rs",
+      "live": "|| lease.until_unix != until_unix {",
+      "dead": "{"
+    },
+    "book: a lease goes on past its offer": {
+      "file": "crates/itsanas-ledger/src/book/leases.rs",
+      "live": "offered.is_some_and(|offered| offered.open && until_unix <= offered.until_unix)",
+      "dead": "offered.is_some()"
+    },
+    "till: a rate posted out of its turn": {
+      "file": "crates/itsanas-ledger/src/book/till.rs",
+      "live": "if posted.turn != turn {",
+      "dead": "if posted.turn != turn && turn == u32::MAX {"
+    },
+    "till: payments in are not counted": {
+      "file": "crates/itsanas-ledger/src/book/till.rs",
+      "live": "        wallet.count_begun(now);\n",
+      "dead": ""
+    },
+    "book: room for nothing": {
+      "file": "crates/itsanas-ledger/src/book/offers.rs",
+      "live": "if !(LEAST_PRICE..=MAX_PRICE).contains(price) =>",
+      "dead": "if *price > MAX_PRICE =>"
+    },
+    "book: offers past their end stay listed": {
+      "file": "crates/itsanas-ledger/src/book/offers.rs",
+      "live": "        self.write(&key(WALLET, host.as_bytes()), &wallet)?;\n        self.sweep(now)\n",
+      "dead": "        let _ = Self::sweep;\n        self.write(&key(WALLET, host.as_bytes()), &wallet)\n"
+    },
+    "bids: one for nothing": {
+      "file": "crates/itsanas-ledger/src/book/offers.rs",
+      "live": "if price < LEAST_PRICE || want",
+      "dead": "if want"
+    },
+    "bids: with room already set apart": {
+      "file": "crates/itsanas-ledger/src/book/offers.rs",
+      "live": "let Some(left) = offered.left.checked_sub(want.bytes) else {",
+      "dead": "let Some(left) = Some(offered.left.saturating_sub(want.bytes)) else {"
+    },
+    "bids: the room of who is outbid is kept": {
+      "file": "crates/itsanas-ledger/src/book/offers.rs",
+      "live": "            self.give_room_back(&before.offer, want.bytes, now)?;\n",
       "dead": ""
     }
   }

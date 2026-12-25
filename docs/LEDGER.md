@@ -84,6 +84,10 @@ country if it asks so. It is a **fence**, where the zone (DESIGN) is a preferenc
   them (`red_team_the_fence_keeps_out_who_said_nothing_and_shuts_when_damaged`);
 - copies already elsewhere stay until they are no longer needed.
 
+A choice made on one machine holds on another from the pull that brings it
+(`red_team_a_choice_of_countries_holds_from_the_pull_that_brings_it`), and a host lets no copy go that is the
+only one in its country (`red_team_the_only_copy_in_a_country_is_not_let_go`).
+
 **Which country a host is in** has two witnesses:
 
 1. *What it says*, signed. By default the country of its clock's time zone; or one chosen by hand; or nothing
@@ -91,8 +95,9 @@ country if it asks so. It is a **fence**, where the zone (DESIGN) is a preferenc
    choose (`red_team_a_clock_and_an_address_that_disagree_say_no_country`). It is said by machines that offer
    space alone, and changes at most once in 36 hours.
 2. *Where the coordinator sees its address*, by the tables of the address registries given to it
-   (`--address-countries`). An address counts once it has been in one country for 24 hours: a VPN that moves is
-   in none (`red_team_an_address_that_jumps_from_country_to_country_is_in_none`), nor is a range
+   (`--address-countries`). An address counts once it has been in one country for 24 hours, the first one
+   included, and one the tables do not know is in none: a VPN that moves is in none
+   (`red_team_an_address_that_jumps_from_country_to_country_is_in_none`), nor is a range
    registered in a country that does not exist
    (`red_team_an_address_of_an_invented_country_is_in_none`).
 

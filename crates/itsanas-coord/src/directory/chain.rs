@@ -155,6 +155,20 @@ impl Rows for InTable<'_> {
         self.0.remove(key).map_err(store)?;
         Ok(())
     }
+    fn first(&self, prefix: &[u8]) -> std::result::Result<Option<Vec<u8>>, BookError> {
+        first_of(&self.0, prefix)
+    }
+}
+
+fn first_of(
+    table: &impl ReadableTable<&'static [u8], &'static [u8]>,
+    prefix: &[u8],
+) -> std::result::Result<Option<Vec<u8>>, BookError> {
+    let row = table.range(prefix..).map_err(store)?.next();
+    let key = row.transpose().map_err(store)?;
+    Ok(key
+        .map(|(key, _)| key.value().to_vec())
+        .filter(|key| key.starts_with(prefix)))
 }
 
 /// The same, to read only.
@@ -171,6 +185,9 @@ impl Rows for Reading {
     }
     fn remove(&mut self, _: &[u8]) -> std::result::Result<(), BookError> {
         Err(store("read only"))
+    }
+    fn first(&self, prefix: &[u8]) -> std::result::Result<Option<Vec<u8>>, BookError> {
+        first_of(&self.0, prefix)
     }
 }
 
@@ -398,7 +415,7 @@ impl Directory {
         if begins && self.is_suspended(user)? {
             return Err(CoordError::Suspended);
         }
-        if let Entry::Offer { device, .. } | Entry::Bid { device, .. } = &entry.entry {
+        if let Entry::Offer { device, .. } = &entry.entry {
             let own = self
                 .claim_for(*device)?
                 .is_some_and(|claim| claim.claim.owner == user && !claim.claim.revoked);
@@ -409,18 +426,24 @@ impl Directory {
         Ok(())
     }
 
-    /// Whether a machine that bids is where the room is wanted. Asked where the
+    /// Whether a machine that bids is where the room is wanted, and seen
+    /// nowhere else. Asked where the
     /// bid is made and not again in a block: where a machine is travels beside
     /// the ledger, so coordinators may not know the same at the same block.
     fn is_where_wanted(&self, chain: &Chain, entry: &SignedEntry) -> Result<()> {
-        if let Entry::Bid { want, device, .. } = &entry.entry
-            && let Some(want) = self.book(chain)?.want(want)?
+        let Entry::Bid { want, offer, .. } = &entry.entry else {
+            return Ok(());
+        };
+        let book = self.book(chain)?;
+        if let Some(want) = book.want(want)?
             && !want.countries.is_empty()
+            && let Some(offered) = book.offer(offer)?
         {
-            let there = self
-                .place_of(*device)?
-                .and_then(|signed| signed.place.country);
-            if !there.is_some_and(|country| want.countries.contains(&country)) {
+            let within = |country| want.countries.contains(&country);
+            let said = self.place_of(offered.device)?;
+            let said = said.and_then(|signed| signed.place.country);
+            let seen = self.seen_in(offered.device)?;
+            if !said.is_some_and(within) || !seen.is_none_or(within) {
                 return Err(CoordError::Rejected(
                     "that machine is in none of the countries wanted",
                 ));
@@ -590,12 +613,17 @@ impl Directory {
         })
     }
 
-    /// The rows of the book whose key begins with `prefix`, at most `most`.
-    pub(crate) fn book_rows(&self, prefix: &[u8], most: usize) -> Result<Vec<(Vec<u8>, Vec<u8>)>> {
+    /// The rows of the book whose key begins with `prefix`, at most `most`,
+    /// from `from`.
+    pub(crate) fn book_rows(
+        &self,
+        (prefix, from): (&[u8], &[u8]),
+        most: usize,
+    ) -> Result<Vec<(Vec<u8>, Vec<u8>)>> {
         let txn = self.db.begin_read()?;
         let table = txn.open_table(BOOK)?;
         let mut out = Vec::new();
-        for row in table.range(prefix..)?.take(most) {
+        for row in table.range(from..)?.take(most) {
             let (key, value) = row?;
             if !key.value().starts_with(prefix) {
                 break;

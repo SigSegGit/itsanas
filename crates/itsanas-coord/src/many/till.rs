@@ -10,7 +10,7 @@
 //! here, and changes nothing of the ledger, the protocol or the members.
 
 use itsanas_crypto::{DeviceId, UserId, message_digest};
-use itsanas_ledger::book::{Amount, CASHES, Currency, TOKEN, named};
+use itsanas_ledger::book::{Amount, BEGUN_A_DAY, CASHES, Currency, TOKEN, named};
 use itsanas_ledger::{BookError, Entry, SignedEntry};
 
 use super::{Chain, Did, Fact, Many};
@@ -58,6 +58,11 @@ impl Many<'_> {
                 "a rehearsal account holds a million tokens at most",
             ));
         }
+        if wallet.begun_on(super::now_unix()) >= BEGUN_A_DAY {
+            return Err(CoordError::Rejected(
+                "too many offers, leases and payments in one day",
+            ));
+        }
         // The same payment asked again before it is in the accounts is one.
         let hour = super::now_unix() / 3_600;
         let asked = postcard::to_stdvec(&(to, currency, cents, &wallet, hour))?;
@@ -81,6 +86,7 @@ impl Many<'_> {
         let mut filed = self.directory.filed_entries()?;
         while let Some(entry) = filed.first().cloned() {
             if chain.terms.cashier == self.me() {
+                let entry = self.in_turn(&chain, entry)?;
                 match self.book(&chain, entry.clone()) {
                     Ok(_) => say(format!("said: {entry:?}")),
                     // The rules say no: it would be no again.
@@ -98,6 +104,14 @@ impl Many<'_> {
         Ok(())
     }
 
+    /// What was filed, as the next the cashier posts.
+    fn in_turn(&self, chain: &Chain, mut entry: Entry) -> Result<Entry> {
+        if let Entry::Rate { turn, .. } | Entry::Tariff { turn, .. } = &mut entry {
+            *turn = self.directory.book(chain)?.posted()?.turn;
+        }
+        Ok(entry)
+    }
+
     /// Pay out what members asked for.
     pub(super) fn pay_out(&self) -> Result<usize> {
         let chain = self.chain();
@@ -105,7 +119,7 @@ impl Many<'_> {
             return Ok(0);
         }
         let mut done = 0;
-        for (key, _) in self.directory.book_rows(CASHES, usize::MAX)? {
+        for (key, _) in self.directory.book_rows((CASHES, CASHES), usize::MAX)? {
             let Some(cash) = named(&key) else {
                 continue;
             };

@@ -131,6 +131,8 @@ pub struct Posted {
     pub rates: Rates,
     pub(super) eur_day: u64,
     pub(super) usd_day: u64,
+    /// How many rates and tariffs were posted: the next says it.
+    pub turn: u32,
 }
 
 impl Posted {
@@ -139,6 +141,7 @@ impl Posted {
             rates,
             eur_day: 0,
             usd_day: 0,
+            turn: 0,
         }
     }
 

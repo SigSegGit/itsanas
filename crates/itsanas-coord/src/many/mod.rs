@@ -70,10 +70,10 @@ const NOT_NOW: CoordError =
 
 /// It is still put forward for [`POOL_FOR`]: asking the same again is asking
 /// once, anything else would be done twice.
-const NOT_YET: CoordError = CoordError::Rejected(concat!(
+pub const NOT_YET: &str = concat!(
     "the coordinators have not agreed yet, and this may still go through; ",
     "look again in two minutes"
-));
+);
 
 /// What one of the others last said of itself.
 #[derive(Clone, Copy, Debug)]
@@ -261,6 +261,12 @@ impl<'a> Many<'a> {
         let bytes = fact.encode();
         let id = fact_id(&bytes);
         let mut state = self.state();
+        // Asked again because no answer came: it is done, and would be refused
+        // as done twice.
+        let known = self.directory.outcome(&id)?;
+        if known.is_some_and(|known| known.refused.is_none()) {
+            return Ok(Did::Nothing);
+        }
         // What is refused now, or changes nothing, needs nobody's agreement.
         Self::would(&state.chain, fact)?;
         if let Did::Nothing = self.tried(&state.chain, fact)? {
@@ -293,7 +299,7 @@ impl<'a> Many<'a> {
                 _ => {}
             }
             let Some(left) = until.checked_duration_since(Instant::now()) else {
-                return Err(NOT_YET);
+                return Err(CoordError::Rejected(NOT_YET));
             };
             state = self
                 .news

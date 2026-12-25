@@ -92,13 +92,28 @@
     },
     "address: a VPN is believed at once": {
       "file": "crates/itsanas-coord/src/directory/places.rs",
-      "live": "                _ => Seen {\n                    next: Some((country, now)),\n                    ..held\n                },",
-      "dead": "                _ => Seen {\n                    country: Some(country),\n                    next: None,\n                },"
+      "live": "                _ => Seen {\n                    next: Some((country, now)),\n                    ..was\n                },",
+      "dead": "                _ => Seen {\n                    country,\n                    next: None,\n                },"
     },
     "clock: said whatever the address": {
       "file": "crates/itsanas-node/src/config/country.rs",
       "live": "clock().filter(|clock| seen.is_none_or(|seen| seen == *clock))",
       "dead": "clock().or(seen)"
+    },
+    "address: the first one is believed at once": {
+      "file": "crates/itsanas-coord/src/directory/places.rs",
+      "live": "        let was = held.unwrap_or_default();\n",
+      "dead": "        let was = held.unwrap_or(Seen {\n            country,\n            next: None,\n        });\n"
+    },
+    "release: the only copy in a country": {
+      "file": "crates/itsanas-net/src/placement.rs",
+      "live": "\n                        && !self.is_alone_there(leaving, &strict)",
+      "dead": ""
+    },
+    "pull: a choice waits for the next round": {
+      "file": "crates/itsanas-net/src/session/pulling.rs",
+      "live": "    itsanas_store::countries::hold(store, vault)?;\n",
+      "dead": "    let _ = vault;\n"
     }
   }
 }

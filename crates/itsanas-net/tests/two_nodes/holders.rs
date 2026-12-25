@@ -182,3 +182,37 @@ fn a_host_that_refuses_to_store_is_not_recorded_as_holding_anything() {
         "every chunk should still be reported as existing only here"
     );
 }
+
+/// The account chose on another machine where its copies may be: this one
+/// holds to it from the pull that says so, not from its next round. Sabotage:
+/// leave it to the next round.
+#[test]
+fn red_team_a_choice_of_countries_holds_from_the_pull_that_brings_it() {
+    use itsanas_store::countries::{self, Fence, Rule};
+
+    let master = alice();
+    let (laptop, pi) = (node(&master, 1), node(&master, 2));
+    let host = node(&MasterSecret::from_bytes([0xB7; 32]), 40);
+    laptop.store.write_file("a.txt", b"a").expect("write");
+    laptop.store.flush_segment().expect("flush");
+    pull_all(&pi, &laptop);
+    let may = || {
+        pi.store
+            .may_send_to(&host.device.device_id())
+            .expect("read")
+    };
+    assert!(may(), "no choice made");
+    let rule = Rule {
+        allowed: Some(["PT".parse().expect("a country")].into()),
+        ..Rule::default()
+    };
+    countries::set(&laptop.store, &laptop.vault, &rule).expect("chosen");
+    laptop.store.flush_segment().expect("flush");
+    pull_all(&pi, &laptop);
+    assert_eq!(Fence::read(pi.store.root()).rule, rule);
+    assert!(!may(), "sent to a host nobody has asked about");
+    countries::set(&laptop.store, &laptop.vault, &Rule::default()).expect("chosen");
+    laptop.store.flush_segment().expect("flush");
+    pull_all(&pi, &laptop);
+    assert!(may(), "anywhere again");
+}

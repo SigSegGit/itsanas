@@ -4,13 +4,17 @@
 //! ([`itsanas_node::market`]); a lease reaches a machine's own room at once
 //! here, and at the other side with its next publication.
 
+use std::collections::BTreeSet;
 use std::path::Path;
 
 use clap::Subcommand;
 use itsanas_coord::protocol::{LedgerView, MANY_VERSION, OfferRow};
 use itsanas_coord::server::CoordClient;
+use itsanas_crypto::DeviceId;
 use itsanas_discover::now_unix;
-use itsanas_ledger::book::{Moved, Price, Rent, TB, TOKEN, Tariff, Wallet, Wanted};
+use itsanas_ledger::book::{
+    Moved, Offered, PERIOD, Price, Rent, TB, TOKEN, Tariff, Wallet, Wanted,
+};
 use itsanas_ledger::{Entry, Hash};
 use itsanas_node::config::{format_size, parse_size};
 use itsanas_node::coordinator::dial;
@@ -129,8 +133,7 @@ pub(crate) fn parse_tokens(text: &str) -> Option<Amount> {
 }
 
 /// Two entries alike are one in the ledger: this tells apart those that begin
-/// from another state of the account. Asked again because no answer came, an
-/// entry is the same, and done once.
+/// from another state of the account.
 fn nonce(wallet: &Wallet) -> u64 {
     // A wallet holds nothing postcard could refuse.
     let bytes = postcard::to_stdvec(wallet).unwrap_or_default();
@@ -190,14 +193,26 @@ impl Wish<'_> {
         }
     }
 
-    /// The size, if this machine offers as much space.
-    fn size_here(&self, node: &Node, asked: Option<u64>) -> Result<u64, Failure> {
-        let bytes = asked.map_or_else(|| self.size(), Ok)?;
+    /// The size, if this machine offers as much space besides what of it is
+    /// for rent already.
+    fn size_here(&self, node: &Node, view: &LedgerView) -> Result<u64, Failure> {
+        let bytes = self.size()?;
+        let here = view.offers.iter().map(|(_, offer)| offer);
+        let here = here.filter(|offer| offer.device == node.store.device_id());
+        let for_rent = |offer: &Offered| {
+            if offer.open {
+                offer.bytes
+            } else {
+                offer.bytes - offer.left
+            }
+        };
+        let taken: u64 = here.map(for_rent).sum();
         let offered = node.config.offered_bytes();
-        if bytes > offered {
+        if bytes > offered.saturating_sub(taken) {
             return Err(usage(format!(
-                "this machine offers {} in all: offer more space first",
-                format_size(offered)
+                "this machine offers {} in all, and {} of it is for rent already: offer more space first",
+                format_size(offered),
+                format_size(taken)
             )));
         }
         Ok(bytes)
@@ -224,21 +239,46 @@ pub(crate) fn change(node: &Node, wish: &Wish<'_>, now: u64) -> Result<Value, Fa
             .into();
         return Ok(shown);
     }
-    let (entry, said) = entry(node, &mut client, &view, (wish, now))?;
-    market::say(node, &mut client, &view.chain, entry)?;
+    let entry = match asked::again(&node.home, wish, now) {
+        Some(entry) => entry,
+        None => entry(node, &mut client, &view, (wish, now))?,
+    };
+    asked::keep(&node.home, (wish, now), &entry);
+    let done = market::say(node, &mut client, &view.chain, entry);
+    if asked::is_settled(&done) {
+        asked::forget(&node.home);
+    }
+    done?;
     // Agreeing took its time: a lease ended a second ago no longer runs.
     let mut shown = shown(node, &mut client, now_unix())?;
-    shown["said"] = said.into();
+    shown["said"] = said(wish).into();
     Ok(shown)
 }
 
-/// What the ledger is to be told, and what the person is.
+/// What the person is told once it is done.
+fn said(wish: &Wish<'_>) -> &'static str {
+    match wish.action {
+        "offer" => "Offered. Others see it while this machine is on.",
+        "withdraw" => "Withdrawn. What is rented from it runs to its end.",
+        "take" => {
+            "Rented. Your copies go there once that machine has heard of it, within the hour."
+        }
+        "want" => "Asked for. Whoever asks least by then has it, by itself.",
+        "bid" => "Bid. It is yours to keep unless somebody asks less.",
+        "renew" if wish.renews => "It goes on at its end, as long as the account holds enough.",
+        "renew" => "It stops at its end.",
+        "end" => "Ended. It is settled once both sides have counted; the rest comes back.",
+        _ => "Sold. The money follows once it is paid out.",
+    }
+}
+
+/// What the ledger is to be told.
 fn entry(
     node: &Node,
     client: &mut CoordClient,
     view: &LedgerView,
     (wish, now): (&Wish<'_>, u64),
-) -> Result<(Entry, &'static str), Failure> {
+) -> Result<Entry, Failure> {
     let nonce = nonce(&view.wallet);
     let lease = || named(view.wallet.leases.iter().copied(), wish.id);
     Ok(match wish.action {
@@ -248,32 +288,33 @@ fn entry(
                 _ => Price::ByUse(wish.tokens()?),
             };
             let days = wish.time.unwrap_or(STANDS);
-            let entry = Entry::Offer {
+            Entry::Offer {
                 device: node.store.device_id(),
-                bytes: wish.size_here(node, None)?,
+                bytes: wish.size_here(node, view)?,
                 price,
                 // To the end of a day: the same offer again is the same.
                 until_unix: (now / DAY + 1).saturating_add(days).saturating_mul(DAY),
                 nonce,
-            };
-            (entry, "Offered. Others see it while this machine is on.")
+            }
         }
         "withdraw" => {
             let offers = view.offers.iter().map(|(id, _)| *id);
             let id = named(offers.chain(view.wallet.wants.iter().copied()), wish.id)?;
-            let said = "Withdrawn. What is rented from it runs to its end.";
-            (Entry::Withdraw { id }, said)
+            Entry::Withdraw { id }
         }
-        "take" => (
-            taking(node, client, view, wish)?,
-            "Rented. Your copies go there once that machine has heard of it, within the hour.",
-        ),
+        "take" => taking(node, client, view, wish)?,
         "want" => {
             let rule = itsanas_store::countries::account(&node.store, &node.vault)?;
+            // An empty list says anywhere to the ledger, and nowhere here.
+            if rule.allowed.as_ref().is_some_and(BTreeSet::is_empty) {
+                return Err(usage(
+                    "your copies may be in no country at present: choose where first",
+                ));
+            }
             let hours = wish.hours.unwrap_or(24).min(24 * 7);
             // To the end of an hour, for the same reason.
             let closes = (now / HOUR + 1).saturating_add(hours) * HOUR;
-            let entry = Entry::Want {
+            Entry::Want {
                 bytes: wish.size()?,
                 periods: wish.months()?,
                 ceiling: wish.tokens()?,
@@ -281,48 +322,62 @@ fn entry(
                 closes_unix: closes.min(now + 7 * DAY - HOUR),
                 renews: wish.renews,
                 nonce,
-            };
-            let said = "Asked for. Whoever asks least by then has it, by itself.";
-            (entry, said)
+            }
         }
         "bid" => {
             let wants = market::offers(client)?.1;
             let id = named(wants.iter().map(|(id, _)| *id), wish.id)?;
             let wanted = wants.iter().find(|(other, _)| *other == id);
-            wish.size_here(node, wanted.map(|(_, want)| want.bytes))?;
-            let entry = Entry::Bid {
+            let offer = wanted.and_then(|wanted| room_for(wanted, view, node.store.device_id()));
+            Entry::Bid {
                 want: id,
-                device: node.store.device_id(),
+                offer: offer.ok_or_else(|| {
+                    usage(concat!(
+                        "a bid is made with room this machine offers for rent, ",
+                        "as much and as long as is wanted: offer it first",
+                    ))
+                })?,
                 price: wish.tokens()?,
-            };
-            (entry, "Bid. It is yours to keep unless somebody asks less.")
+            }
         }
         "renew" => {
-            let entry = Entry::Renew {
-                lease: lease()?,
+            let id = lease()?;
+            let me = node.store.owner();
+            let lease = view.leases.iter().find(|(other, _)| *other == id);
+            Entry::Renew {
+                lease: id,
                 on: wish.renews,
-            };
-            let said = if wish.renews {
-                "It goes on at its end, as long as the account holds enough."
-            } else {
-                "It stops at its end."
-            };
-            (entry, said)
+                turn: lease.map_or(0, |(_, lease)| lease.turn(me)),
+            }
         }
-        "end" => (
-            Entry::End { lease: lease()? },
-            "Ended. It is settled once both sides have counted; the rest comes back.",
-        ),
-        "sell" => (
-            Entry::Cash {
-                amount: wish.tokens()?,
-                currency: wish.currency()?,
-                nonce,
-            },
-            "Sold. The money follows once it is paid out.",
-        ),
+        "end" => Entry::End { lease: lease()? },
+        "sell" => Entry::Cash {
+            amount: wish.tokens()?,
+            currency: wish.currency()?,
+            nonce,
+        },
         _ => return Err(usage("that is not something the market does")),
     })
+}
+
+/// The offer of the machine `here` with the least room that still has enough
+/// for `want`, for as long: its own room counts when it leads already.
+fn room_for((id, want): &(Hash, Wanted), view: &LedgerView, here: DeviceId) -> Option<Hash> {
+    let ends = want.latest_unix + u64::from(want.periods) * PERIOD;
+    let mine = |offer: &Hash| {
+        let leads = view.wallet.bids.contains(id);
+        leads && want.best.is_some_and(|best| best.offer == *offer)
+    };
+    let offers = view.offers.iter();
+    let left = offers
+        .filter(|(_, offer)| offer.device == here && offer.open && offer.until_unix >= ends)
+        .map(|(id, offer)| {
+            let back = if mine(id) { want.bytes } else { 0 };
+            (offer.left + back, *id)
+        });
+    left.filter(|(left, _)| *left >= want.bytes)
+        .min()
+        .map(|(_, id)| id)
 }
 
 /// The lease `wish` asks for, of an offer the account may keep copies at.
@@ -477,7 +532,7 @@ fn plans(house: Option<&OfferRow>, tariff: Option<&Tariff>) -> Vec<Value> {
         .collect()
 }
 
-fn my_offers(view: &LedgerView, here: itsanas_crypto::DeviceId, now: u64) -> Vec<Value> {
+fn my_offers(view: &LedgerView, here: DeviceId, now: u64) -> Vec<Value> {
     let offers = view.offers.iter();
     offers
         .map(|(id, offer)| {
@@ -635,6 +690,7 @@ pub(crate) fn command(home: &Path, action: Option<&MarketAction>) -> crate::erro
     Ok(())
 }
 
+mod asked;
 mod print;
 use print::render;
 

@@ -68,6 +68,8 @@ impl<R: Rows> Book<'_, R> {
         self.once(reference)?;
         let amount = self.posted()?.rates.of(currency).sold(cents);
         let mut wallet = self.wallet(to)?;
+        // Money that came in is never refused: who takes it looks before.
+        wallet.count_begun(now);
         let mut totals = self.totals()?;
         wallet.free = add(wallet.free, amount)?;
         totals.supply = add(totals.supply, amount)?;
@@ -94,8 +96,23 @@ impl<R: Rows> Book<'_, R> {
         Ok(())
     }
 
-    pub(super) fn set_rate(&mut self, currency: Currency, rate: Rate, now: u64) -> Result<()> {
+    /// The next of what the cashier posts, if `turn` is its own.
+    fn next_posted(&self, turn: u32) -> Result<Posted> {
         let mut posted = self.posted()?;
+        if posted.turn != turn {
+            return no("another rate or tariff was posted since");
+        }
+        posted.turn = turn.saturating_add(1);
+        Ok(posted)
+    }
+
+    pub(super) fn set_rate(
+        &mut self,
+        currency: Currency,
+        (rate, turn): (Rate, u32),
+        now: u64,
+    ) -> Result<()> {
+        let mut posted = self.next_posted(turn)?;
         let was = posted.rates.of(currency);
         if !rate.is_sound() {
             return no("a token is bought back for what it is sold for or less");
@@ -115,10 +132,12 @@ impl<R: Rows> Book<'_, R> {
         self.write(POSTED, &posted)
     }
 
-    pub(super) fn set_tariff(&mut self, tariff: &Tariff) -> Result<()> {
+    pub(super) fn set_tariff(&mut self, tariff: &Tariff, turn: u32) -> Result<()> {
+        let posted = self.next_posted(turn)?;
         if !tariff.is_sound() {
             return no("a tariff begins at zero and never goes up with the size");
         }
+        self.write(POSTED, &posted)?;
         self.write(TARIFF, tariff)
     }
 

@@ -129,6 +129,21 @@
       "file": "crates/itsanas-coord/src/directory.rs",
       "live": "            let _ = txn.open_table(INVITATIONS)?;\n",
       "dead": ""
+    },
+    "list: one account fills it": {
+      "file": "crates/itsanas-coord/src/service/among.rs",
+      "live": "    *count <= LISTED_OF_ONE\n",
+      "dead": "    *count <= OFFERS_SCANNED + LISTED_OF_ONE\n"
+    },
+    "bids: a machine seen elsewhere": {
+      "file": "crates/itsanas-coord/src/directory/chain.rs",
+      "live": "if !said.is_some_and(within) || !seen.is_none_or(within) {",
+      "dead": "if !said.is_some_and(within) && !seen.is_some_and(within) {"
+    },
+    "asked again: what was done is refused": {
+      "file": "crates/itsanas-coord/src/many/mod.rs",
+      "live": "known.is_some_and(|known| known.refused.is_none())",
+      "dead": "known.is_some_and(|known| known.refused.is_some())"
     }
   }
 }

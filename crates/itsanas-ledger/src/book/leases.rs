@@ -54,8 +54,8 @@ pub struct Said {
 /// Room somebody took.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Lease {
-    /// The offer it takes room of; none when it was bid for.
-    pub offer: Option<Hash>,
+    /// The offer it takes room of.
+    pub offer: Hash,
     pub host: UserId,
     pub device: DeviceId,
     pub buyer: UserId,
@@ -77,6 +77,8 @@ pub struct Lease {
     pub renews: bool,
     /// The host will not have it go on.
     pub declined: bool,
+    /// How many times the host, then the buyer, said whether it goes on.
+    pub turns: (u32, u32),
     /// Who ended it before its time.
     pub ended_by: Option<UserId>,
     /// What the buyer owes for having ended a year before its time.
@@ -86,13 +88,13 @@ pub struct Lease {
 
 impl Lease {
     pub(super) const fn new(
-        (host, device): (UserId, DeviceId),
+        (offer, host, device): (Hash, UserId, DeviceId),
         buyer: UserId,
         (bytes, rent): (u64, Rent),
         now: u64,
     ) -> Self {
         Self {
-            offer: None,
+            offer,
             host,
             device,
             buyer,
@@ -108,6 +110,7 @@ impl Lease {
             ahead: 0,
             renews: false,
             declined: false,
+            turns: (0, 0),
             ended_by: None,
             owes: 0,
             closed: false,
@@ -135,6 +138,16 @@ impl Lease {
         let begins = (u64::from(period) * PERIOD).max(self.from_unix);
         let ends = ((u64::from(period) + 1) * PERIOD).min(self.until_unix);
         (ends, ends.saturating_sub(begins))
+    }
+
+    /// How many times `user` said whether it goes on: the next says it.
+    #[must_use]
+    pub fn turn(&self, user: UserId) -> u32 {
+        if self.host == user {
+            self.turns.0
+        } else {
+            self.turns.1
+        }
     }
 
     /// Whether it may be paid again now, to go on.
@@ -229,10 +242,6 @@ impl<R: Rows> Book<'_, R> {
         let Some(free) = buyer.free.checked_sub(held) else {
             return no("there is not that much on the account");
         };
-        // What was bid for was counted when it was asked for.
-        if lease.offer.is_some() {
-            buyer.begins(now)?;
-        }
         buyer.free = free;
         buyer.held = add(buyer.held, held)?;
         buyer.leases.push(id);
@@ -342,25 +351,47 @@ impl<R: Rows> Book<'_, R> {
         self.close_if_over(id, lease, now)
     }
 
-    pub(super) fn renew(&mut self, id: &Hash, user: UserId, on: bool, now: u64) -> Result<()> {
+    pub(super) fn renew(
+        &mut self,
+        id: &Hash,
+        user: UserId,
+        (on, turn): (bool, u32),
+        now: u64,
+    ) -> Result<()> {
         let mut lease = self.open_lease(id, user)?;
         if now >= lease.until_unix {
             return no("that lease has already ended");
         }
+        if lease.turn(user) != turn {
+            return no("something else was said of that lease since");
+        }
         if lease.host == user {
             lease.declined = !on;
+            lease.turns.0 = turn.saturating_add(1);
         } else {
             lease.renews = on;
+            lease.turns.1 = turn.saturating_add(1);
         }
         self.write(&key(LEASE, id), &lease)
     }
 
-    /// Pay a lease that goes on, at the price it has; what the host waited for
-    /// so far is its own.
-    pub(super) fn extend(&mut self, id: &Hash, user: UserId, now: u64) -> Result<()> {
+    /// Pay a lease that goes on from `until_unix`, at the price it has and as
+    /// long as its offer stands; what the host waited for so far is its own.
+    pub(super) fn extend(
+        &mut self,
+        id: &Hash,
+        user: UserId,
+        until_unix: u64,
+        now: u64,
+    ) -> Result<()> {
         let mut lease = self.open_lease(id, user)?;
-        if !lease.may_extend(now) {
+        if !lease.may_extend(now) || lease.until_unix != until_unix {
             return no("that lease does not go on, or not yet");
+        }
+        let until_unix = until_unix.saturating_add(u64::from(lease.ahead) * PERIOD);
+        let offered = self.offer(&lease.offer)?;
+        if !offered.is_some_and(|offered| offered.open && until_unix <= offered.until_unix) {
+            return no("the offer it takes room of ends before");
         }
         let more = lease.rent.ahead(lease.bytes, lease.ahead);
         let mut buyer = self.wallet(lease.buyer)?;
@@ -370,9 +401,7 @@ impl<R: Rows> Book<'_, R> {
         buyer.free = free;
         buyer.held = add(buyer.held, more)?;
         lease.held = add(lease.held, more)?;
-        lease.until_unix = lease
-            .until_unix
-            .saturating_add(u64::from(lease.ahead) * PERIOD);
+        lease.until_unix = until_unix;
         let waited = std::mem::take(&mut lease.caution);
         self.write(&key(WALLET, lease.buyer.as_bytes()), &buyer)?;
         self.write(&key(LEASE, id), &lease)?;
@@ -469,13 +498,6 @@ impl<R: Rows> Book<'_, R> {
                 self.note(user, now, Moved::Returned, back)?;
             }
         }
-        if let Some(from) = lease.offer
-            && let Some(mut offered) = self.offer(&from)?
-        {
-            offered.left = (offered.left + lease.bytes).min(offered.bytes);
-            self.keep_offer(&from, &offered)?;
-            self.drop_offer(&from, &offered)?;
-        }
-        Ok(())
+        self.give_room_back(&lease.offer, lease.bytes, now)
     }
 }

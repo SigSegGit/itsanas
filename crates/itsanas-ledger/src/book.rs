@@ -42,11 +42,14 @@ pub const GRACE: u64 = 5 * DAY;
 pub const MAX_PERIODS: u8 = 12;
 /// Most tokens paid out at once: ten million.
 pub const MAX_AMOUNT: Amount = 10_000_000 * TOKEN;
+/// Least a terabyte is asked for, over a period: a token. Room for nothing
+/// would come before all other, and cost who offers it no word to keep.
+pub const LEAST_PRICE: Amount = TOKEN;
 /// Most a terabyte is asked for, over a period: a million.
 pub const MAX_PRICE: Amount = 1_000_000 * TOKEN;
 /// Most leases a member holds at once, and most offers.
 pub const MAX_OPEN: usize = 64;
-/// Most offers, leases, bids and payments out one member begins in a day: each
+/// Most offers, leases, bids and payments one member begins in a day: each
 /// stays on every coordinator for good.
 pub const BEGUN_A_DAY: u16 = 64;
 /// Closed leases a member can still look at.
@@ -78,6 +81,12 @@ pub trait Rows {
     ///
     /// [`BookError::Store`] when the store fails.
     fn remove(&mut self, key: &[u8]) -> Result<()>;
+    /// The first key that begins with `prefix`, in the order of their bytes.
+    ///
+    /// # Errors
+    ///
+    /// [`BookError::Store`] when the store fails.
+    fn first(&self, prefix: &[u8]) -> Result<Option<Vec<u8>>>;
 }
 
 impl Rows for std::collections::BTreeMap<Vec<u8>, Vec<u8>> {
@@ -93,6 +102,13 @@ impl Rows for std::collections::BTreeMap<Vec<u8>, Vec<u8>> {
     fn remove(&mut self, key: &[u8]) -> Result<()> {
         Self::remove(self, key);
         Ok(())
+    }
+
+    fn first(&self, prefix: &[u8]) -> Result<Option<Vec<u8>>> {
+        let first = self.range(prefix.to_vec()..).next();
+        Ok(first
+            .map(|(key, _)| key.clone())
+            .filter(|key| key.starts_with(prefix)))
     }
 }
 
@@ -120,17 +136,31 @@ pub struct Wallet {
 }
 
 impl Wallet {
+    /// How many things it began on the day of `now`.
+    #[must_use]
+    pub fn begun_on(&self, now: u64) -> u16 {
+        if self.begun.0 == day_of(now) {
+            self.begun.1
+        } else {
+            0
+        }
+    }
+
+    fn count_begun(&mut self, now: u64) {
+        self.begun = (day_of(now), self.begun_on(now).saturating_add(1));
+    }
+
     fn begins(&mut self, now: u64) -> Result<()> {
-        let day = u32::try_from(now / DAY).unwrap_or(u32::MAX);
-        if self.begun.0 != day {
-            self.begun = (day, 0);
+        if self.begun_on(now) >= BEGUN_A_DAY {
+            return no("too many offers, leases and payments in one day");
         }
-        if self.begun.1 >= BEGUN_A_DAY {
-            return no("too many offers, leases and payments out in one day");
-        }
-        self.begun.1 += 1;
+        self.count_begun(now);
         Ok(())
     }
+}
+
+fn day_of(now: u64) -> u32 {
+    u32::try_from(now / DAY).unwrap_or(u32::MAX)
 }
 
 /// Why tokens moved.
@@ -166,6 +196,7 @@ const REFERENCE: u8 = b'r';
 const WANT: u8 = b'q';
 const MOVES: u8 = b'm';
 const PRICED: u8 = b'p';
+const ENDING: u8 = b'e';
 const WANTED: u8 = b'd';
 const WAITING: u8 = b'w';
 const TOTALS: &[u8] = b"t";
@@ -178,6 +209,12 @@ pub const OFFERS: &[u8] = &[PRICED];
 
 /// The same for the room wanted, what closes first before.
 pub const WANTS: &[u8] = &[WANTED];
+
+/// Where, among [`WANTS`], what still runs at `now` begins.
+#[must_use]
+pub fn wants_after(now: u64) -> Vec<u8> {
+    [WANTS, now.to_be_bytes().as_slice()].concat()
+}
 
 /// The same for the payments out nobody has made yet.
 pub const CASHES: &[u8] = &[WAITING];
@@ -287,8 +324,12 @@ impl<R: Rows> Book<'_, R> {
             } => self.deposit(*to, (*currency, *cents), reference, now),
             Entry::Paid { cash, reference } => self.paid(cash, Some(reference), now),
             Entry::Unpaid { cash } => self.paid(cash, None, now),
-            Entry::Rate { currency, rate } => self.set_rate(*currency, *rate, now),
-            Entry::Tariff(tariff) => self.set_tariff(tariff),
+            Entry::Rate {
+                currency,
+                rate,
+                turn,
+            } => self.set_rate(*currency, (*rate, *turn), now),
+            Entry::Tariff { tariff, turn } => self.set_tariff(tariff, *turn),
             Entry::Grant {
                 to,
                 amount,
@@ -301,21 +342,10 @@ impl<R: Rows> Book<'_, R> {
     fn member_says(&mut self, id: Hash, user: UserId, entry: &Entry, now: u64) -> Result<()> {
         match entry {
             Entry::Offer { .. } => self.put_up(id, user, entry, now),
-            Entry::Withdraw { id } => self.withdraw(id, user),
+            Entry::Withdraw { id } => self.withdraw(id, user, now),
             Entry::Take { .. } => self.take(id, user, entry, now),
             Entry::Want { .. } => self.ask_for(id, user, entry, now),
-            Entry::Bid {
-                want,
-                device,
-                price,
-            } => {
-                let best = Best {
-                    host: user,
-                    device: *device,
-                    price: *price,
-                };
-                self.bid(want, best, now)
-            }
+            Entry::Bid { want, offer, price } => self.bid(want, (user, *offer, *price), now),
             Entry::Close { want } => self.close(want, user, now),
             Entry::Count {
                 lease,
@@ -323,8 +353,8 @@ impl<R: Rows> Book<'_, R> {
                 used,
             } => self.count(lease, user, (*period, Some(*used)), now),
             Entry::Settle { lease, period } => self.count(lease, user, (*period, None), now),
-            Entry::Renew { lease, on } => self.renew(lease, user, *on, now),
-            Entry::Extend { lease } => self.extend(lease, user, now),
+            Entry::Renew { lease, on, turn } => self.renew(lease, user, (*on, *turn), now),
+            Entry::Extend { lease, until_unix } => self.extend(lease, user, *until_unix, now),
             Entry::End { lease } => self.end(lease, user, now),
             Entry::Cash {
                 amount, currency, ..
@@ -333,7 +363,7 @@ impl<R: Rows> Book<'_, R> {
             | Entry::Paid { .. }
             | Entry::Unpaid { .. }
             | Entry::Rate { .. }
-            | Entry::Tariff(_)
+            | Entry::Tariff { .. }
             | Entry::Grant { .. } => no("only the cashier says that"),
         }
     }

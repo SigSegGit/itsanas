@@ -5,8 +5,8 @@ use std::collections::BTreeMap;
 use itsanas_crypto::{DeviceKeys, MasterSecret, SecretBytes, UserKeys};
 use itsanas_ledger::book::{
     Amount, BEGUN_A_DAY, Band, Book, BookError, Currency, EXTENDS_WITHIN, Entry, GRACE,
-    MAX_PERIODS, OFFERS, PERIOD, Price, Rate, Rates, SignedEntry, TB, TOKEN, Tariff, Terms, WANTS,
-    cost, named, period_of,
+    LEAST_PRICE, MAX_PERIODS, OFFERS, PERIOD, Price, Rate, Rates, SignedEntry, TB, TOKEN, Tariff,
+    Terms, WANTS, cost, named, period_of,
 };
 
 mod bids;
@@ -73,11 +73,36 @@ impl World {
     }
 
     fn say(&mut self, who: usize, entry: Entry, now: u64) -> Result<[u8; 32], BookError> {
+        let entry = self.in_turn(who, entry);
         let signed = SignedEntry::member(&CHAIN, &self.members[who], entry);
         self.put(&signed, now)
     }
 
+    /// `entry` as somebody says it who has just looked at the ledger.
+    fn in_turn(&self, who: usize, mut entry: Entry) -> Entry {
+        let book = self.book();
+        let lease = |id: &[u8; 32]| book.lease(id).unwrap();
+        match &mut entry {
+            Entry::Rate { turn, .. } | Entry::Tariff { turn, .. } => {
+                *turn = book.posted().unwrap().turn;
+            }
+            Entry::Renew {
+                lease: id, turn, ..
+            } => {
+                let me = self.members[who].user_id();
+                *turn = lease(id).map_or(0, |lease| lease.turn(me));
+            }
+            Entry::Extend {
+                lease: id,
+                until_unix,
+            } => *until_unix = lease(id).map_or(0, |lease| lease.until_unix),
+            _ => {}
+        }
+        entry
+    }
+
     fn cashier(&mut self, entry: Entry, now: u64) -> Result<[u8; 32], BookError> {
+        let entry = self.in_turn(0, entry);
         let signed = SignedEntry::cashier(&CHAIN, &self.cashier, entry);
         self.put(&signed, now)
     }
@@ -105,6 +130,20 @@ impl World {
             let hosted = leases().filter(|lease| lease.host == me);
             let caution: Amount = hosted.map(|lease| lease.caution).sum();
             assert_eq!(wallet.caution, caution, "waited for from no lease");
+            for id in &wallet.offers {
+                let offered = book.offer(id).unwrap().unwrap();
+                let rented = leases().filter(|lease| lease.host == me && lease.offer == *id);
+                let bids = wallet.bids.iter();
+                let bids = bids.map(|id| book.want(id).unwrap().unwrap());
+                let bids = bids.filter(|want| want.best.unwrap().offer == *id);
+                let bids = bids.map(|want| want.bytes);
+                let gone: u64 = rented.map(|lease| lease.bytes).chain(bids).sum();
+                assert_eq!(
+                    offered.bytes - offered.left,
+                    gone,
+                    "room sold twice or lost"
+                );
+            }
         }
         assert_eq!(totals.supply, had + totals.pot, "tokens appeared or went");
         assert_eq!(totals.supply, totals.minted - totals.burned);
@@ -136,15 +175,20 @@ impl World {
 
     /// Member 0 offers a terabyte at 4 euros a period, for a year.
     fn offer(&mut self) -> [u8; 32] {
+        self.offer_of(0, 13)
+    }
+
+    /// The same of member `who`, for `periods`.
+    fn offer_of(&mut self, who: usize, periods: u64) -> [u8; 32] {
         self.nonce += 1;
         let entry = Entry::Offer {
             device: self.cashier.device_id(),
             bytes: TB,
             price: Price::ByUse(4 * KILO),
-            until_unix: START + 13 * PERIOD,
+            until_unix: START + periods * PERIOD,
             nonce: self.nonce,
         };
-        self.say(0, entry, START).unwrap()
+        self.say(who, entry, START).unwrap()
     }
 
     /// What only the cashier does, at random.
@@ -159,6 +203,7 @@ impl World {
                     sell: most,
                     buy: most - u32::try_from(next(60)).unwrap(),
                 },
+                turn: 0,
             },
             1 => Entry::Deposit {
                 to,
@@ -429,9 +474,12 @@ fn red_team_no_sequence_of_entries_makes_or_loses_money() {
             12 | 13 => {
                 let want = world.book().want(&id).unwrap();
                 let under = want.and_then(|want| want.under()).unwrap_or(0);
+                let me = world.members[who].user_id();
+                let offers = world.book().wallet(me).unwrap().offers;
+                let at = usize::try_from(next(offers.len().max(1) as u64)).unwrap();
                 Entry::Bid {
                     want: id,
-                    device: world.cashier.device_id(),
+                    offer: offers.get(at).copied().unwrap_or(id),
                     price: under.saturating_sub(next(1000)),
                 }
             }
@@ -439,8 +487,12 @@ fn red_team_no_sequence_of_entries_makes_or_loses_money() {
             16 => Entry::Renew {
                 lease: id,
                 on: next(4) != 0,
+                turn: 0,
             },
-            17 => Entry::Extend { lease: id },
+            17 => Entry::Extend {
+                lease: id,
+                until_unix: 0,
+            },
             18 => {
                 world.till(&mut next, (who, step), now);
                 continue;
@@ -535,4 +587,57 @@ fn offers_are_listed_by_price_and_only_while_they_can_be_taken() {
     assert_eq!(first(&world), cheap, "its room came back");
     world.say(0, Entry::Withdraw { id: cheap }, START).unwrap();
     assert_ne!(first(&world), cheap, "listed though withdrawn");
+}
+
+/// THE ATTACK: offers for nothing come before all others, and those whose end
+/// has passed stay in the way when their host is gone. Sabotages: take any
+/// price; leave them listed.
+#[test]
+fn red_team_no_offer_is_for_nothing_nor_listed_past_its_end() {
+    let mut world = World::new();
+    let entry = |world: &mut World, price, until_unix| {
+        world.nonce += 1;
+        Entry::Offer {
+            device: world.cashier.device_id(),
+            bytes: TB,
+            price: Price::ByUse(price),
+            until_unix,
+            nonce: world.nonce,
+        }
+    };
+    let ends = START + 86_400;
+    for price in [0, LEAST_PRICE - 1] {
+        let free = entry(&mut world, price, ends);
+        assert!(world.say(0, free, START).is_err(), "at {price}");
+    }
+    for _ in 0..5 {
+        let short = entry(&mut world, LEAST_PRICE, ends);
+        world.say(0, short, START).unwrap();
+    }
+    let listed = |world: &World| {
+        let rows = world.rows.range(OFFERS.to_vec()..);
+        rows.take_while(|(key, _)| key.starts_with(OFFERS)).count()
+    };
+    assert_eq!(listed(&world), 5);
+    for left in [2, 2] {
+        let other = entry(&mut world, KILO, ends + 5 * PERIOD);
+        world.say(1, other, ends).unwrap();
+        assert_eq!(listed(&world), left);
+    }
+    let gone = world.members[0].user_id();
+    assert_eq!(world.book().wallet(gone).unwrap().offers.len(), 0);
+}
+
+/// Money that came in counts among what is begun, and is never refused.
+/// Sabotage: do not count it.
+#[test]
+fn red_team_payments_in_count_among_what_a_member_begins() {
+    let mut world = World::new();
+    for _ in 0..=BEGUN_A_DAY {
+        world.pay_in(1, KILO);
+    }
+    assert_eq!(world.free(1), (u64::from(BEGUN_A_DAY) + 1) * KILO);
+    let wallet = world.book().wallet(world.members[1].user_id()).unwrap();
+    assert!(wallet.begun_on(START) >= BEGUN_A_DAY);
+    assert_eq!(wallet.begun_on(START + 86_400), 0);
 }

@@ -514,8 +514,21 @@ impl Placement {
                     !self
                         .copies_where
                         .needs(&strict, leaving, &self.reported.bands)
+                        && !self.is_alone_there(leaving, &strict)
                 }),
         )
+    }
+
+    /// Whether `host` has the only copy of `holdings` in its country, for an
+    /// account that wants them in as many.
+    fn is_alone_there(&self, host: &DeviceId, holdings: &[Holding<'_>]) -> bool {
+        self.apart.as_ref().is_some_and(|countries| {
+            countries.get(host).is_some_and(|country| {
+                !holdings.iter().any(|other| {
+                    other.device != *host && countries.get(&other.device) == Some(country)
+                })
+            })
+        })
     }
 
     /// The roster's eligible hosts for `chunk`, best first, memoised for the

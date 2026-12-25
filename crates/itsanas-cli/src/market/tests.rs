@@ -1,5 +1,6 @@
 use itsanas_net::PeerServer;
 use itsanas_node::config::CountryChoice;
+use itsanas_store::countries::Rule;
 
 use super::*;
 use crate::testing::{hosting, member, noise, with_ledger};
@@ -168,7 +169,7 @@ fn renting(body: impl FnOnce(&Node, &Node, &PeerServer, &dyn Fn() -> u64)) {
 }
 
 fn only(node: &Node, list: &str) {
-    let rule = itsanas_store::countries::Rule {
+    let rule = Rule {
         allowed: Some(itsanas_placement::country::parse_list(list).expect("a list")),
         ..Default::default()
     };
@@ -236,8 +237,10 @@ fn red_team_reading_files_back_sends_nothing_outside_the_countries() {
     });
 }
 
-/// No answer came, and it is asked again: the same entry, taken once.
-/// Sabotage: number entries by the clock.
+/// No answer came though it was done, and it is asked again: the same entry,
+/// done once. Once answered, the same is asked for another; and a machine
+/// offers for rent no more than it has. Sabotages: number entries by the
+/// clock; forget what had no answer; leave out what is for rent already.
 #[test]
 fn red_team_what_is_asked_again_for_want_of_an_answer_is_done_once() {
     let mut wallet = Wallet::default();
@@ -245,6 +248,49 @@ fn red_team_what_is_asked_again_for_want_of_an_answer_is_done_once() {
     assert_eq!(first, nonce(&wallet), "asked again it is another entry");
     wallet.free = 1;
     assert_ne!(first, nonce(&wallet), "a second one is taken for the first");
+
+    with_ledger(|coordinator, _| {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let door = PeerServer::bind("127.0.0.1:0").expect("bind");
+        let nas = &dir.path().join("nas");
+        let (mut nas, _) = member(nas, coordinator, "alice", None, Some(&door));
+        nas.config.pledge_bytes = 5 * GB;
+        let wish = Wish {
+            action: "offer",
+            bytes: Some(2 * GB),
+            amount: "5000",
+            ..Wish::default()
+        };
+        let now = now_unix();
+        let mut client = dial(&nas).expect("dial");
+        let view = market::ledger(&nas, &mut client)
+            .expect("read")
+            .expect("a ledger");
+        let lost = entry(&nas, &mut client, &view, (&wish, now));
+        let lost = lost.unwrap_or_else(|failure| panic!("{}", failure.message()));
+        asked::keep(&nas.home, (&wish, now), &lost);
+        market::say(&nas, &mut client, &view.chain, lost).expect("said");
+        for offers in [1, 2] {
+            let shown =
+                change(&nas, &wish, now).unwrap_or_else(|failure| panic!("{}", failure.message()));
+            let listed = shown["offers"].as_array().map(Vec::len);
+            assert_eq!(listed, Some(offers), "{shown}");
+        }
+        let refused = change(&nas, &wish, now).expect_err("6 GB of 5");
+        assert!(refused.message().contains("for rent already"));
+
+        let nowhere = Rule {
+            allowed: Some(std::collections::BTreeSet::new()),
+            ..Rule::default()
+        };
+        itsanas_store::countries::set(&nas.store, &nas.vault, &nowhere).expect("chosen");
+        let want = Wish {
+            action: "want",
+            ..wish
+        };
+        let refused = change(&nas, &want, now).expect_err("wanted anywhere");
+        assert!(refused.message().contains("no country"));
+    });
 }
 
 /// The house offers at its tariff, and somebody subscribes; another asks for
@@ -266,14 +312,17 @@ fn a_plan_of_the_house_and_a_bid_end_as_leases() {
         };
         assert!(change(&nas, &house, now_unix()).is_err(), "with no tariff");
         directory
-            .file_entry(Entry::Tariff(Tariff {
-                host: nas.store.owner(),
-                bands: vec![itsanas_ledger::book::Band {
-                    from: 0,
-                    price: 5_000 * TOKEN,
-                }],
-                year_off_per_mille: 100,
-            }))
+            .file_entry(Entry::Tariff {
+                tariff: Tariff {
+                    host: nas.store.owner(),
+                    bands: vec![itsanas_ledger::book::Band {
+                        from: 0,
+                        price: 5_000 * TOKEN,
+                    }],
+                    year_off_per_mille: 100,
+                },
+                turn: 0,
+            })
             .expect("filed");
         let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
         while directory

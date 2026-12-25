@@ -8,8 +8,8 @@ use serde::{Deserialize, Serialize};
 use super::leases::{Lease, Rent};
 use super::tokens::{Amount, Price};
 use super::{
-    Book, Entry, LEAST_BYTES, MAX_OPEN, MAX_PERIODS, MAX_PRICE, MOST_BYTES, OFFER, PERIOD, PRICED,
-    Result, Rows, WALLET, WANT, WANTED, add, key, no, take,
+    Book, ENDING, Entry, LEAST_BYTES, LEAST_PRICE, MAX_OPEN, MAX_PERIODS, MAX_PRICE, MOST_BYTES,
+    OFFER, PERIOD, PRICED, Result, Rows, WALLET, WANT, WANTED, add, key, named, no, take,
 };
 use crate::block::Hash;
 
@@ -19,6 +19,9 @@ pub const BIDS_FOR: std::ops::RangeInclusive<u64> = 3_600..=7 * 86_400;
 pub const ANSWER: u64 = 600;
 /// up to this long after the time first said.
 pub const LATEST: u64 = 2 * 3_600;
+
+/// Offers past their end taken off the list with each one made.
+const SWEPT: usize = 4;
 
 /// Room somebody offers.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -37,6 +40,8 @@ pub struct Offered {
 pub struct Best {
     pub host: UserId,
     pub device: DeviceId,
+    /// Whose room is set apart for it.
+    pub offer: Hash,
     pub price: Amount,
 }
 
@@ -64,6 +69,7 @@ impl Wanted {
             None => Some(self.ceiling),
             Some(best) => best.price.checked_sub((best.price / 100).max(1)),
         }
+        .filter(|under| *under >= LEAST_PRICE)
     }
 }
 
@@ -78,6 +84,10 @@ fn priced(id: &Hash, price: Price) -> Vec<u8> {
 
 fn wanted(id: &Hash, want: &Wanted) -> Vec<u8> {
     [&[WANTED], want.latest_unix.to_be_bytes().as_slice(), id].concat()
+}
+
+fn ending(id: &Hash, until_unix: u64) -> Vec<u8> {
+    [&[ENDING], until_unix.to_be_bytes().as_slice(), id].concat()
 }
 
 const fn a_size(bytes: u64) -> bool {
@@ -114,8 +124,8 @@ impl<R: Rows> Book<'_, R> {
             return no("an offer is of 1 GB to 1 PB");
         }
         match price {
-            Price::ByUse(price) if *price > MAX_PRICE => {
-                return no("a terabyte is a million tokens a month at most");
+            Price::ByUse(price) if !(LEAST_PRICE..=MAX_PRICE).contains(price) => {
+                return no("a terabyte is a token to a million a month");
             }
             Price::House if self.tariff()?.is_none_or(|tariff| tariff.host != host) => {
                 return no("only the house offers room at its tariff");
@@ -143,13 +153,39 @@ impl<R: Rows> Book<'_, R> {
             until_unix: *until_unix,
             open: true,
         };
-        self.keep_offer(&id, &offered)?;
-        self.write(&key(WALLET, host.as_bytes()), &wallet)
+        self.rows.put(&ending(&id, *until_unix), &[])?;
+        self.keep_offer(&id, &offered, now)?;
+        self.write(&key(WALLET, host.as_bytes()), &wallet)?;
+        self.sweep(now)
     }
 
-    pub(super) fn keep_offer(&mut self, id: &Hash, offered: &Offered) -> Result<()> {
+    /// Withdraw offers whose end has passed, more of them than are made:
+    /// nobody else does when their host is gone, and whoever lists offers would
+    /// go through them all.
+    fn sweep(&mut self, now: u64) -> Result<()> {
+        for _ in 0..SWEPT {
+            let first = self.rows.first(&[ENDING])?;
+            let Some((id, row)) = first.and_then(|row| Some((named(&row)?, row))) else {
+                break;
+            };
+            let Some(mut offered) = self.offer(&id)? else {
+                self.rows.remove(&row)?;
+                continue;
+            };
+            if now < offered.until_unix {
+                break;
+            }
+            self.rows.remove(&row)?;
+            offered.open = false;
+            self.keep_offer(&id, &offered, now)?;
+            self.drop_offer(&id, &offered)?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn keep_offer(&mut self, id: &Hash, offered: &Offered, now: u64) -> Result<()> {
         let listed = priced(id, offered.price);
-        if offered.open && offered.left >= LEAST_BYTES {
+        if offered.open && offered.left >= LEAST_BYTES && now < offered.until_unix {
             self.rows.put(&listed, &[])?;
         } else {
             self.rows.remove(&listed)?;
@@ -157,7 +193,17 @@ impl<R: Rows> Book<'_, R> {
         self.write(&key(OFFER, id), offered)
     }
 
-    pub(super) fn withdraw(&mut self, id: &Hash, user: UserId) -> Result<()> {
+    /// `bytes` of the offer are free again.
+    pub(super) fn give_room_back(&mut self, id: &Hash, bytes: u64, now: u64) -> Result<()> {
+        let Some(mut offered) = self.offer(id)? else {
+            return Ok(());
+        };
+        offered.left = offered.left.saturating_add(bytes).min(offered.bytes);
+        self.keep_offer(id, &offered, now)?;
+        self.drop_offer(id, &offered)
+    }
+
+    pub(super) fn withdraw(&mut self, id: &Hash, user: UserId, now: u64) -> Result<()> {
         if let Some(want) = self.want(id)?.filter(|want| want.buyer == user) {
             if want.best.is_some() {
                 return no("somebody has already bid for it");
@@ -171,7 +217,7 @@ impl<R: Rows> Book<'_, R> {
             return no("that offer is already withdrawn");
         }
         offered.open = false;
-        self.keep_offer(id, &offered)?;
+        self.keep_offer(id, &offered, now)?;
         self.drop_offer(id, &offered)
     }
 
@@ -183,6 +229,7 @@ impl<R: Rows> Book<'_, R> {
         let mut wallet = self.wallet(offered.host)?;
         wallet.offers.retain(|offer| offer != id);
         self.rows.remove(&key(OFFER, id))?;
+        self.rows.remove(&ending(id, offered.until_unix))?;
         self.write(&key(WALLET, offered.host.as_bytes()), &wallet)
     }
 
@@ -233,13 +280,20 @@ impl<R: Rows> Book<'_, R> {
         }
         offered.left -= bytes;
         let lease = Lease {
-            offer: Some(*offer),
             ahead: *periods,
             renews: *renews,
-            ..Lease::new((offered.host, offered.device), buyer, (*bytes, rent), now)
+            ..Lease::new(
+                (*offer, offered.host, offered.device),
+                buyer,
+                (*bytes, rent),
+                now,
+            )
         };
+        let mut wallet = self.wallet(buyer)?;
+        wallet.begins(now)?;
+        self.write(&key(WALLET, buyer.as_bytes()), &wallet)?;
         self.begin(id, lease, now)?;
-        self.keep_offer(offer, &offered)
+        self.keep_offer(offer, &offered, now)
     }
 
     pub(super) fn ask_for(
@@ -261,8 +315,11 @@ impl<R: Rows> Book<'_, R> {
         else {
             return no("not room wanted");
         };
-        if !a_size(*bytes) || !(1..=MAX_PERIODS).contains(periods) || *ceiling > MAX_PRICE {
-            return no("room is of 1 GB to 1 PB, for 1 to 12 periods, at a million tokens at most");
+        if !a_size(*bytes)
+            || !(1..=MAX_PERIODS).contains(periods)
+            || !(LEAST_PRICE..=MAX_PRICE).contains(ceiling)
+        {
+            return no("room is of 1 GB to 1 PB, for 1 to 12 periods, at a token to a million");
         }
         if !BIDS_FOR.contains(&closes_unix.saturating_sub(now)) {
             return no("others have an hour to a week to bid");
@@ -302,37 +359,63 @@ impl<R: Rows> Book<'_, R> {
         self.write(&key(WALLET, buyer.as_bytes()), &wallet)
     }
 
-    pub(super) fn bid(&mut self, id: &Hash, best: Best, now: u64) -> Result<()> {
+    /// Bid `price` for a want, in the room of `offer`, which is set apart
+    /// until somebody asks less.
+    pub(super) fn bid(
+        &mut self,
+        id: &Hash,
+        (host, offer, price): (UserId, Hash, Amount),
+        now: u64,
+    ) -> Result<()> {
         let Some(mut want) = self.want(id)? else {
             return no("nobody wants that any more");
         };
-        if want.buyer == best.host {
+        if want.buyer == host {
             return no("room of your own needs no lease");
         }
         if now >= want.closes_unix {
             return no("the time to bid is over");
         }
-        if want.under().is_none_or(|under| best.price > under) {
+        if price < LEAST_PRICE || want.under().is_none_or(|under| price > under) {
             return no("somebody asks as little, or it is over what is offered");
         }
-        let mut host = self.wallet(best.host)?;
-        if host.leases.len() + host.bids.len() >= MAX_OPEN * 16 {
-            return no("too many leases at once: end one");
-        }
-        host.begins(now)?;
-        host.bids.retain(|bid| bid != id);
-        host.bids.push(*id);
-        if let Some(before) = want.best.filter(|before| before.host != best.host) {
+        if let Some(before) = want.best {
             let mut wallet = self.wallet(before.host)?;
             wallet.bids.retain(|bid| bid != id);
             self.write(&key(WALLET, before.host.as_bytes()), &wallet)?;
+            self.give_room_back(&before.offer, want.bytes, now)?;
         }
-        want.best = Some(best);
+        let Some(mut offered) = self.offer(&offer)?.filter(|offered| offered.host == host) else {
+            return no("a bid is made with room you offer");
+        };
+        let ends = want
+            .latest_unix
+            .saturating_add(u64::from(want.periods) * PERIOD);
+        if !offered.open || offered.until_unix < ends {
+            return no("your offer ends before that lease would");
+        }
+        let Some(left) = offered.left.checked_sub(want.bytes) else {
+            return no("your offer has less room left than that");
+        };
+        offered.left = left;
+        self.keep_offer(&offer, &offered, now)?;
+        let mut wallet = self.wallet(host)?;
+        if wallet.leases.len() + wallet.bids.len() >= MAX_OPEN * 16 {
+            return no("too many leases at once: end one");
+        }
+        wallet.begins(now)?;
+        wallet.bids.push(*id);
+        want.best = Some(Best {
+            host,
+            device: offered.device,
+            offer,
+            price,
+        });
         want.closes_unix = want
             .closes_unix
             .max(now.saturating_add(ANSWER))
             .min(want.latest_unix);
-        self.write(&key(WALLET, best.host.as_bytes()), &host)?;
+        self.write(&key(WALLET, host.as_bytes()), &wallet)?;
         self.write(&key(WANT, id), &want)
     }
 
@@ -354,15 +437,20 @@ impl<R: Rows> Book<'_, R> {
         host.bids.retain(|bid| bid != id);
         let full = host.leases.len() >= MAX_OPEN * 16;
         self.write(&key(WALLET, best.host.as_bytes()), &host)?;
-        if full {
-            // It took others meanwhile: the buyer has its tokens back.
-            return Ok(());
+        let ends = now.saturating_add(u64::from(want.periods) * PERIOD);
+        let stands = self
+            .offer(&best.offer)?
+            .is_some_and(|offered| ends <= offered.until_unix);
+        if full || !stands {
+            // It took others meanwhile, or nobody closed this for so long that
+            // the room is gone: the buyer has its tokens back.
+            return self.give_room_back(&best.offer, want.bytes, now);
         }
         let lease = Lease {
             ahead: want.periods,
             renews: want.renews,
             ..Lease::new(
-                (best.host, best.device),
+                (best.offer, best.host, best.device),
                 want.buyer,
                 (want.bytes, Rent::ByUse(best.price)),
                 now,

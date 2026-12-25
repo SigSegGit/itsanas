@@ -70,6 +70,26 @@
       "file": "crates/itsanas-cli/src/market.rs",
       "live": "    digest.first_chunk().copied().map_or(0, u64::from_le_bytes)\n",
       "dead": "    let _ = digest;\n    std::time::UNIX_EPOCH\n        .elapsed()\n        .map_or(0, |at| u64::try_from(at.as_nanos()).unwrap_or(0))\n"
+    },
+    "count: a buyer that saw nothing says so": {
+      "file": "crates/itsanas-node/src/market.rs",
+      "live": "counted.or(hosting.then_some(0))",
+      "dead": "Some(counted.unwrap_or(0))"
+    },
+    "entries: what had no answer is forgotten": {
+      "file": "crates/itsanas-cli/src/market/asked.rs",
+      "live": "(recent && wished == digest(wish)).then_some(entry)",
+      "dead": "(recent && wished != digest(wish)).then_some(entry)"
+    },
+    "offer: what is for rent already is left out": {
+      "file": "crates/itsanas-cli/src/market.rs",
+      "live": "if bytes > offered.saturating_sub(taken) {",
+      "dead": "if bytes > offered {"
+    },
+    "want: nowhere is said as anywhere": {
+      "file": "crates/itsanas-cli/src/market.rs",
+      "live": "if rule.allowed.as_ref().is_some_and(BTreeSet::is_empty) {",
+      "dead": "if rule.allowed.as_ref().is_some_and(BTreeSet::is_empty) && wish.bytes.is_none() {"
     }
   }
 }

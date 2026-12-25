@@ -7,6 +7,7 @@ fn rate(sell: u32, buy: u32) -> Entry {
     Entry::Rate {
         currency,
         rate: Rate { sell, buy },
+        turn: 0,
     }
 }
 
@@ -98,6 +99,10 @@ fn red_team_what_the_cashier_gives_comes_from_the_commission() {
     assert_eq!(world.free(2), pot);
 }
 
+const fn posted(tariff: Tariff) -> Entry {
+    Entry::Tariff { tariff, turn: 0 }
+}
+
 fn tariff(world: &World, host: usize) -> Tariff {
     let band = |from, price| Band { from, price };
     Tariff {
@@ -158,7 +163,7 @@ fn red_team_room_of_the_house_is_paid_by_time_and_only_if_it_was_there() {
         nonce,
     };
     assert!(world.say(0, offer(&world, 1), START).is_err(), "no tariff");
-    let set = Entry::Tariff(tariff(&world, 0));
+    let set = posted(tariff(&world, 0));
     assert!(world.say(0, set.clone(), START).is_err(), "by a member");
     world.cashier(set, START).unwrap();
     assert!(world.say(2, offer(&world, 1), START).is_err(), "a stranger");
@@ -198,9 +203,7 @@ fn red_team_room_of_the_house_is_paid_by_time_and_only_if_it_was_there() {
 fn red_team_who_leaves_a_year_early_pays_the_months_at_their_price() {
     let mut world = World::new();
     world.pay_in(1, 60 * KILO);
-    world
-        .cashier(Entry::Tariff(tariff(&world, 0)), START)
-        .unwrap();
+    world.cashier(posted(tariff(&world, 0)), START).unwrap();
     let offer = Entry::Offer {
         device: world.cashier.device_id(),
         bytes: 20 * TB,

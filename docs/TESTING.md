@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-18 — 2534 test functions across 55 binaries, 28 of them
-`#[ignore]`d, plus 2 doctests. 1214 are red-team tests.**
+**Last updated: 2026-12-18 — 2543 test functions across 55 binaries, 28 of them
+`#[ignore]`d, plus 2 doctests. 1223 are red-team tests.**
 
-**2384 of the 2534 tests have an entry of their own on this page** — an *entry*,
+**2386 of the 2543 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -167,16 +167,16 @@ guarantee and is not one.
 | `itsanas-sync` deletion rules (`tests/deletion.rs`) | 12 |
 | `itsanas-sync` replay from nothing (`tests/replay.rs`) | 4 |
 | `itsanas-net` unit | 92 |
-| `itsanas-net` two-node (`tests/two_nodes/main.rs`) | 111 (1 `#[ignore]`d) |
+| `itsanas-net` two-node (`tests/two_nodes/main.rs`) | 112 (1 `#[ignore]`d) |
 | `itsanas-net` relay (`tests/relay.rs`) | 7 |
 | `itsanas-net` eviction (`tests/eviction.rs`) | 2 |
-| `itsanas-net` placement (`tests/placement/main.rs`) | 24 |
+| `itsanas-net` placement (`tests/placement/main.rs`) | 25 |
 | `itsanas-placement` unit | 87 |
 | `itsanas-ledger` unit | 5 |
 | `itsanas-ledger` agreement (`tests/agreement.rs`) | 10 |
-| `itsanas-ledger` book (`tests/book/main.rs`) | 21 |
+| `itsanas-ledger` book (`tests/book/main.rs`) | 26 |
 | `itsanas-coord` unit | 204 (1 `#[ignore]`d) |
-| `itsanas-coord` integration (`tests/coordinator/main.rs`) | 36 |
+| `itsanas-coord` integration (`tests/coordinator/main.rs`) | 38 |
 | `itsanas-coordinator` unit | 7 |
 | `itsanas-coordinator` crash (`tests/crash.rs`) | 2 |
 | `itsanas-discover` unit | 52 |
@@ -228,12 +228,12 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `wire` | peer and coordinator framing, versions, verb numbering | 14 |
 | `tls` | handshakes, session limits | 7 |
 | `identity` | keys, accounts, devices, claims, invitations, where the account's machines are | 109 |
-| `coordinator` | directory, presences, accounting, the coordinator as an adversary | 134 |
+| `coordinator` | directory, presences, accounting, the coordinator as an adversary | 136 |
 | `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 110 |
-| `placement-audit` | where copies go, audits, reliability, release | 71 |
-| `ledger` | what several coordinators agree on | 35 |
+| `placement-audit` | where copies go, audits, reliability, release | 72 |
+| `ledger` | what several coordinators agree on | 40 |
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
-| `peers-sync` | two nodes over sockets, logs and convergence | 160 |
+| `peers-sync` | two nodes over sockets, logs and convergence | 161 |
 | `local-store` | the index, packs, folders, the virtual drive, crash | 123 |
 | `local-control` | setup, secrets, the control socket, the daemon, updates | 418 |
 
@@ -1418,7 +1418,7 @@ and is catalogued with that crate.
 | **`red_team_a_peer_that_lies_about_a_log_holds_nothing`** | A peer that says a log is endless and has no more, serves one page for ever, its end again, or another device's log: a few requests, nothing stored that was not asked for, and nothing waited for. Sabotaged (`scripts/sabotage/whole-restore.json`): red. |
 | **`red_team_a_strangers_long_log_is_not_read_whole`** | One page a session of a chain signed by a key off the roster, and the sibling's log is applied without waiting for it. Sabotaged (`scripts/sabotage/whole-restore.json`): red. |
 
-# `itsanas-net` — two-node tests (111)
+# `itsanas-net` — two-node tests (112)
 
 Real stores, real chunking, real sealing, real signatures, real TCP.
 `tests/two_nodes/`.
@@ -1584,7 +1584,7 @@ Real sockets. `tests/eviction.rs`.
 | **`red_team_a_peer_speaking_protocol_9_is_never_asked_to_evict`** | `PeerClient::may_evict` returns `None` below protocol 10 and sends nothing. |
 | **`red_team_only_the_device_tls_proved_speaks_for_the_account_on_the_wire`** | A device presenting another account's name is refused; the account comes from the TLS-proved device, never from the request. |
 
-# `itsanas-net` — availability-aware placement (`tests/placement/`) (24)
+# `itsanas-net` — availability-aware placement (`tests/placement/`) (25)
 
 Real stores and sockets, `placement = measured`. `everyone` is covered by the rest of the suite, which is unchanged.
 
@@ -1721,13 +1721,15 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 
 ---
 
-## `countries` — copies only where the account allows (`tests/placement/countries.rs`) (3)
+## `countries` — copies only where the account allows (`tests/placement/countries.rs`, `release.rs`, `tests/two_nodes/holders.rs`) (5)
 
 | Test | What it proves |
 | --- | --- |
 | **`red_team_a_host_outside_the_countries_allowed_is_sent_nothing_and_offered_nothing`** | A host the fence keeps out is sent no chunk by a session, and one that dials in is offered none. Sabotaged (`scripts/sabotage/countries.json`: a host outside is sent the files; is offered them): red. |
 | **`red_team_no_copy_is_counted_on_from_a_host_outside_the_countries_allowed`** | A host outside is not among those a file is planned on. Sabotaged (`scripts/sabotage/countries.json`: a host outside is counted on): red. |
 | **`red_team_two_copies_never_go_to_one_country_when_they_are_kept_apart`** | Asked for copies in countries apart, a file takes one host of each country and leaves the second of one out. Sabotaged (`scripts/sabotage/countries.json`): red. |
+| **`red_team_the_only_copy_in_a_country_is_not_let_go`** | With copies kept in countries apart, a full host releases one only when its country has another. Sabotaged (`scripts/sabotage/countries.json`): red. |
+| **`red_team_a_choice_of_countries_holds_from_the_pull_that_brings_it`** | A choice made on another machine shuts out a host nobody asked about as soon as it is pulled, and "anywhere" lets it in again. Sabotaged (`scripts/sabotage/countries.json`): red. |
 
 # `itsanas-cli` — unit tests (666)
 
@@ -4790,7 +4792,7 @@ Three messages only: the code that verifies an address, the code a recovery need
 | `a_coordinator_that_sends_no_mail_binds_no_address` | A service with no outbox refuses `BindEmail` with `NO_MAIL`, and the status stays `None`. |
 | **`red_team_a_code_held_back_does_not_replace_the_one_already_mailed`** | A second `BindEmail` within the minute is `Refused` and mails nothing, and the code already in the inbox still verifies the address. |
 
-# `itsanas-ledger` — what several coordinators agree on (36)
+# `itsanas-ledger` — what several coordinators agree on (41)
 
 Blocks, seats, and the rounds by which they are agreed. No network and no disk: the agreement
 test is a simulated one, with messages lost, late and lying.
@@ -4820,11 +4822,11 @@ test is a simulated one, with messages lost, late and lying.
 | **`red_team_a_block_grown_old_while_the_line_was_cut_is_still_agreed_on`** | One seat of three locked on a block, the second down, the third never having seen it: proposed again once it is too old for a clock, it is agreed on all the same. Sabotaged (`scripts/sabotage/ledger.json`: a block grown old judged again): red. |
 | **`red_team_far_from_the_first_round_a_vow_holds_and_stays_small`** | Up to round 100, a seat hears one far ahead of it, says after a restart all it had said, and keeps the last eight rounds alone. Sabotaged (`scripts/sabotage/ledger.json`: a vow read before its round; every round kept; a first word from far ahead not heard): red. |
 
-## `tests/book/` — the book the blocks carry (21)
+## `tests/book/` — the book the blocks carry (26)
 
 Work not released; its tests are listed here when it is.
 
-# `itsanas-coord` — several coordinators, one directory (31)
+# `itsanas-coord` — several coordinators, one directory (33)
 
 ## `directory/chain` — the directory as the blocks say it (`directory/chain/tests.rs`) (11)
 
@@ -4854,7 +4856,7 @@ Work not released; its tests are listed here when it is.
 | Test | What it proves |
 | --- | --- |
 | **`red_team_an_address_of_an_invented_country_is_in_none`** | A range registered in a country that does not exist, or that a line of nonsense gives, is in none; the ranges beside it are where they are. Sabotaged (`scripts/sabotage/countries.json`): red. |
-| **`red_team_an_address_that_jumps_from_country_to_country_is_in_none`** | An address counts once it stayed a day in one country; one that moves each hour is in none, however long it does so. Sabotaged (`scripts/sabotage/countries.json`): red. |
+| **`red_team_an_address_that_jumps_from_country_to_country_is_in_none`** | An address counts once it stayed a day in one country, the first one seen included; one that moves each hour, or that the tables do not know, is in none. Sabotaged (`scripts/sabotage/countries.json`): red. |
 
 ## `many/link` — one coordinator before what the others hand it (6)
 
@@ -4867,7 +4869,7 @@ Work not released; its tests are listed here when it is.
 | `a_block_that_could_not_be_written_is_written_the_next_time` | After a decided block that failed to be written, the next tick decides and writes it. Sabotaged (`scripts/sabotage/many-coordinators.json`: an engine that decided kept): red. |
 | `an_order_whose_number_was_taken_takes_the_next` | Two orders filed with one number are both obeyed. Sabotaged (`scripts/sabotage/many-coordinators.json`: an order out of its turn left): red. |
 
-## `tests/coordinator/many.rs` — three coordinators over sockets (10)
+## `tests/coordinator/many.rs` — three coordinators over sockets (12)
 
 | Test | What it proves |
 | --- | --- |

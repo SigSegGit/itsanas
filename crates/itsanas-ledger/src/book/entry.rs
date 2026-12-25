@@ -68,9 +68,18 @@ pub enum Entry {
     /// The cashier: that could not be paid, the member has it back.
     Unpaid { cash: Hash },
     /// The cashier: what a token is sold for and bought back at from now.
-    Rate { currency: Currency, rate: Rate },
+    Rate {
+        currency: Currency,
+        rate: Rate,
+        /// [`super::Posted::turn`]: the same rate may be posted again later.
+        turn: u32,
+    },
     /// The cashier: what the house asks for its own room.
-    Tariff(Tariff),
+    Tariff {
+        tariff: Tariff,
+        /// As for a rate.
+        turn: u32,
+    },
     /// The cashier: tokens of the commission, given to a member.
     Grant {
         to: UserId,
@@ -116,10 +125,11 @@ pub enum Entry {
         renews: bool,
         nonce: u64,
     },
-    /// A member would keep it on that machine for `price` a terabyte.
+    /// A member would keep it for `price` a terabyte, in the room of an offer
+    /// of its own.
     Bid {
         want: Hash,
-        device: DeviceId,
+        offer: Hash,
         price: Amount,
     },
     /// Either side, once the time to bid is over.
@@ -136,9 +146,18 @@ pub enum Entry {
     Settle { lease: Hash, period: u32 },
     /// The buyer: whether the lease goes on at its end. The host: whether it
     /// would.
-    Renew { lease: Hash, on: bool },
+    Renew {
+        lease: Hash,
+        on: bool,
+        /// [`super::Lease::turn`]: what was said once may be said again.
+        turn: u32,
+    },
     /// Either side, in the last days of a lease that goes on.
-    Extend { lease: Hash },
+    Extend {
+        lease: Hash,
+        /// The end it goes on from.
+        until_unix: u64,
+    },
     /// Either side: the lease ends now.
     End { lease: Hash },
 }

@@ -84,6 +84,9 @@ fn whole_tokens(text: &str) -> Option<Amount> {
     text.trim().parse::<Amount>().ok()?.checked_mul(TOKEN)
 }
 
+/// Whose turn it is, is for the coordinator to say when it posts it.
+const FILED: u32 = 0;
+
 fn rate(text: &str) -> Option<Entry> {
     let (currency, rates) = text.split_once('=')?;
     let (sell, buy) = rates.split_once('/')?;
@@ -94,6 +97,7 @@ fn rate(text: &str) -> Option<Entry> {
     rate.is_sound().then_some(Entry::Rate {
         currency: Currency::parse(currency)?,
         rate,
+        turn: FILED,
     })
 }
 
@@ -111,7 +115,10 @@ fn tariff(text: &str, year_off_per_mille: u16) -> Option<Entry> {
         bands: bands.collect::<Option<Vec<_>>>()?,
         year_off_per_mille,
     };
-    tariff.is_sound().then_some(Entry::Tariff(tariff))
+    tariff.is_sound().then_some(Entry::Tariff {
+        tariff,
+        turn: FILED,
+    })
 }
 
 fn grant(text: &str) -> Option<Entry> {
@@ -144,7 +151,8 @@ mod tests {
             said,
             Some(Entry::Rate {
                 currency: Currency::Eur,
-                rate: sound
+                rate: sound,
+                turn: FILED,
             })
         );
         for wrong in [
@@ -157,7 +165,8 @@ mod tests {
         ] {
             assert_eq!(rate(wrong), None, "{wrong}");
         }
-        let Some(Entry::Tariff(said)) = tariff(&format!("{id}@0:5000,1:4500"), 150) else {
+        let Some(Entry::Tariff { tariff: said, .. }) = tariff(&format!("{id}@0:5000,1:4500"), 150)
+        else {
             panic!("no tariff");
         };
         assert_eq!((said.host, said.bands[1].from), (user, TB));

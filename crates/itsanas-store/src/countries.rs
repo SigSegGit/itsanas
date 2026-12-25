@@ -215,6 +215,22 @@ pub fn account(store: &Store, vault: &Vault) -> Result<Rule> {
     )?))
 }
 
+/// Hold this machine to the choice it now has, which another may have just
+/// sent it: what is known of the hosts stays, and none is asked about.
+///
+/// # Errors
+///
+/// When the choice cannot be read, or the fence written.
+pub fn hold(store: &Store, vault: &Vault) -> Result<()> {
+    let rule = account(store, vault)?;
+    let mut fence = Fence::read(store.root());
+    if fence.rule != rule {
+        fence.rule = rule;
+        fence.write(store.root())?;
+    }
+    Ok(())
+}
+
 /// Make `rule` the account's only choice.
 ///
 /// # Errors

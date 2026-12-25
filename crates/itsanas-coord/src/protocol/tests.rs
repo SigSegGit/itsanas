@@ -238,7 +238,7 @@ fn a_ledger(
     let par = Rate { sell: 2, buy: 1 };
     let rates = Rates { eur: par, usd: par };
     let lease = Lease {
-        offer: Some([8; 32]),
+        offer: [8; 32],
         host: user,
         device,
         buyer: user,
@@ -259,6 +259,7 @@ fn a_ledger(
         ahead: 12,
         renews: true,
         declined: false,
+        turns: (1, 2),
         ended_by: Some(user),
         owes: 10,
         closed: false,
@@ -276,6 +277,7 @@ fn a_ledger(
         best: Some(Best {
             host: user,
             device,
+            offer: [8; 32],
             price: 7,
         }),
     };
@@ -511,7 +513,7 @@ const WIRE_BY_VERSION: &[(u16, u64)] = &[
     (1, 3_629_543_649_988_875_695),
     (2, 16_060_752_457_061_024_134),
     (3, 14_136_529_597_289_200_563),
-    (4, 819_189_553_997_757_671),
+    (4, 10_520_795_945_111_232_187),
 ];
 
 #[test]

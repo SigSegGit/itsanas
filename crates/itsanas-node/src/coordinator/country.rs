@@ -127,5 +127,7 @@ pub fn hold_to_countries(node: &Node, rule: Rule, now: u64) -> Result<()> {
             fence.hosts.insert(*device, whereabouts);
         }
     }
+    // Asking took its time: a choice pulled meanwhile is the one that holds.
+    fence.rule = Fence::read(root).rule;
     keep(&fence)
 }

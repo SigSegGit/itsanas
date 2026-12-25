@@ -30,11 +30,12 @@ struct Said {
     last: Option<(Country, u64)>,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+/// A country, or none when the tables do not know the address.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 struct Seen {
     country: Option<Country>,
     /// Another its address was in since, and from when.
-    next: Option<(Country, u64)>,
+    next: Option<(Option<Country>, u64)>,
 }
 
 impl Directory {
@@ -99,8 +100,7 @@ impl Directory {
         Ok(said.map(|said| said.signed))
     }
 
-    /// The country the address of `device` has been in for [`SETTLED_AFTER`],
-    /// or since it was first heard.
+    /// The country the address of `device` has been in for [`SETTLED_AFTER`].
     pub fn seen_in(&self, device: DeviceId) -> Result<Option<Country>> {
         let seen: Option<Seen> = self.read_place(SEEN_IN, device)?;
         Ok(seen
@@ -108,31 +108,32 @@ impl Directory {
             .and_then(|seen| seen.country))
     }
 
-    /// The address of `device` is in `country` at `now`.
-    pub(crate) fn note_seen_in(&self, device: DeviceId, country: Country, now: u64) -> Result<()> {
+    /// The address of `device` is in `country` at `now`, or in none that is
+    /// known.
+    pub fn note_seen_in(&self, device: DeviceId, country: Option<Country>, now: u64) -> Result<()> {
         let held: Option<Seen> = self.read_place(SEEN_IN, device)?;
-        let seen = match held {
-            None => Seen {
-                country: Some(country),
-                next: None,
-            },
-            Some(held) if held.country == Some(country) => Seen { next: None, ..held },
-            Some(held) => match held.next {
+        // Nothing is believed at first sight: a machine that enrols behind a
+        // VPN is not where the VPN is.
+        let was = held.unwrap_or_default();
+        let seen = if was.country == country {
+            Seen { next: None, ..was }
+        } else {
+            match was.next {
                 Some((next, since)) if next == country => {
                     if now.saturating_sub(since) < SETTLED_AFTER {
-                        held
+                        was
                     } else {
                         Seen {
-                            country: Some(country),
+                            country,
                             next: None,
                         }
                     }
                 }
                 _ => Seen {
                     next: Some((country, now)),
-                    ..held
+                    ..was
                 },
-            },
+            }
         };
         if held == Some(seen) {
             return Ok(());
@@ -153,7 +154,8 @@ mod tests {
     use super::*;
 
     /// A machine at home that turns a VPN on and off, and one that moved.
-    /// Sabotage: believe the last address at once.
+    /// Sabotages: believe the last address at once; the first one; go on believing
+    /// the last that was known.
     #[test]
     fn red_team_an_address_that_jumps_from_country_to_country_is_in_none() {
         let dir = tempfile::tempdir().unwrap();
@@ -162,7 +164,7 @@ mod tests {
         let hour = 3600;
         let from = |country: &str, at: u64| {
             directory
-                .note_seen_in(device, country.parse().unwrap(), at * hour)
+                .note_seen_in(device, country.parse().ok(), at * hour)
                 .unwrap();
             directory
                 .seen_in(device)
@@ -170,12 +172,17 @@ mod tests {
                 .map(|country| country.to_string())
         };
         assert_eq!(directory.seen_in(device).unwrap(), None);
-        assert_eq!(from("FR", 0).as_deref(), Some("FR"));
-        assert_eq!(from("NL", 1), None, "the VPN is on");
-        assert_eq!(from("US", 2), None, "and goes elsewhere");
-        assert_eq!(from("FR", 3).as_deref(), Some("FR"), "and off");
-        assert_eq!(from("PT", 10), None);
-        assert_eq!(from("PT", 33), None, "a day is not over");
-        assert_eq!(from("PT", 34).as_deref(), Some("PT"), "it moved");
+        assert_eq!(from("NL", 0), None, "enrolled behind a VPN");
+        assert_eq!(from("FR", 1), None);
+        assert_eq!(from("FR", 25).as_deref(), Some("FR"));
+        assert_eq!(from("NL", 26), None, "the VPN is on");
+        assert_eq!(from("US", 27), None, "and goes elsewhere");
+        assert_eq!(from("FR", 28).as_deref(), Some("FR"), "and off");
+        assert_eq!(from("PT", 40), None);
+        assert_eq!(from("PT", 63), None, "a day is not over");
+        assert_eq!(from("PT", 64).as_deref(), Some("PT"), "it moved");
+        assert_eq!(from("-", 65), None, "an address nobody knows");
+        assert_eq!(from("-", 90), None);
+        assert_eq!(from("PT", 91), None, "a day again");
     }
 }

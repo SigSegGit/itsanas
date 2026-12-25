@@ -2,6 +2,7 @@
 //! confirmation, and never to a peer too old to understand it.
 
 use super::*;
+use itsanas_store::countries::{Fence, Rule, Whereabouts};
 
 /// The §E fixture: a host whose account share is full, chunks waiting for
 /// it, and copies on it held with margin by three other proven accounts.
@@ -253,4 +254,35 @@ fn red_team_release_needs_an_audit_passed_within_live_for() {
             "released on an audit passed more than LIVE_FOR ago"
         );
     }
+}
+
+/// Copies in four countries stay in four: the host whose account is full lets
+/// one go only when its country keeps another. Sabotage: let it go whatever
+/// the account chose.
+#[test]
+fn red_team_the_only_copy_in_a_country_is_not_let_go() {
+    let fixture = Release::new();
+    let live_in = |countries: [&str; 4]| {
+        let hosts = std::iter::once(fixture.host.id()).chain(fixture.others);
+        let at = |code: &str| Whereabouts {
+            said: code.parse().ok(),
+            seen: None,
+            asked: fixture.now,
+        };
+        Fence {
+            rule: Rule {
+                apart: true,
+                ..Rule::default()
+            },
+            hosts: hosts.zip(countries.map(at)).collect(),
+        }
+        .write(fixture.me.store.root())
+        .expect("write");
+        fixture.chosen().len()
+    };
+    assert_eq!(live_in(["PT", "FR", "ES", "DE"]), 0);
+    assert!(
+        live_in(["PT", "PT", "ES", "DE"]) > 0,
+        "Portugal has another"
+    );
 }
