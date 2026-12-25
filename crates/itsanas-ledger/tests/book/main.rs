@@ -28,6 +28,70 @@ const START: u64 = 600 * PERIOD;
 
 type Rows = BTreeMap<Vec<u8>, Vec<u8>>;
 
+/// Rows that can be put back as they were: an entry refused changes nothing.
+#[derive(Debug, Default)]
+struct Undone {
+    rows: Rows,
+    before: Vec<(Vec<u8>, Option<Vec<u8>>)>,
+}
+
+impl Undone {
+    /// Keep what was written since the last time, or put it all back.
+    fn close(&mut self, keep: bool) {
+        for (key, was) in std::mem::take(&mut self.before).into_iter().rev() {
+            match was {
+                _ if keep => {}
+                Some(value) => drop(self.rows.insert(key, value)),
+                None => drop(self.rows.remove(&key)),
+            }
+        }
+    }
+}
+
+impl itsanas_ledger::book::Rows for &mut Undone {
+    fn get(&self, key: &[u8]) -> Result<Option<Vec<u8>>, BookError> {
+        Ok(self.rows.get(key).cloned())
+    }
+
+    fn put(&mut self, key: &[u8], value: &[u8]) -> Result<(), BookError> {
+        let was = self.rows.insert(key.to_vec(), value.to_vec());
+        self.before.push((key.to_vec(), was));
+        Ok(())
+    }
+
+    fn remove(&mut self, key: &[u8]) -> Result<(), BookError> {
+        let was = self.rows.remove(key);
+        self.before.push((key.to_vec(), was));
+        Ok(())
+    }
+
+    fn first(&self, prefix: &[u8]) -> Result<Option<Vec<u8>>, BookError> {
+        itsanas_ledger::book::Rows::first(&self.rows, prefix)
+    }
+}
+
+/// Rows that are only read: a copy of them for each look is most of the time
+/// thousands of entries take.
+struct Look<'a>(&'a Rows);
+
+impl itsanas_ledger::book::Rows for Look<'_> {
+    fn get(&self, key: &[u8]) -> Result<Option<Vec<u8>>, BookError> {
+        Ok(self.0.get(key).cloned())
+    }
+
+    fn put(&mut self, _: &[u8], _: &[u8]) -> Result<(), BookError> {
+        unreachable!("only looked at")
+    }
+
+    fn remove(&mut self, _: &[u8]) -> Result<(), BookError> {
+        unreachable!("only looked at")
+    }
+
+    fn first(&self, prefix: &[u8]) -> Result<Option<Vec<u8>>, BookError> {
+        itsanas_ledger::book::Rows::first(self.0, prefix)
+    }
+}
+
 struct World {
     cashier: DeviceKeys,
     members: Vec<UserKeys>,
@@ -58,21 +122,32 @@ impl World {
         }
     }
 
-    fn book(&self) -> Book<'_, Rows> {
+    fn book(&self) -> Book<'_, Look<'_>> {
         Book {
             chain: CHAIN,
             terms: &self.terms,
-            rows: self.rows.clone(),
+            rows: Look(&self.rows),
         }
     }
 
+    /// Say `signed`. What is refused changes nothing, as in a coordinator, so
+    /// only what is accepted is added up again.
     fn put(&mut self, signed: &SignedEntry, now: u64) -> Result<[u8; 32], BookError> {
-        let mut book = self.book();
-        let outcome = book.apply(signed, now);
-        if outcome.is_ok() {
-            self.rows = book.rows;
+        let mut kept = Undone {
+            rows: std::mem::take(&mut self.rows),
+            before: Vec::new(),
+        };
+        let outcome = Book {
+            chain: CHAIN,
+            terms: &self.terms,
+            rows: &mut kept,
         }
-        self.adds_up();
+        .apply(signed, now);
+        kept.close(outcome.is_ok());
+        self.rows = kept.rows;
+        if outcome.is_ok() {
+            self.adds_up();
+        }
         outcome.map(|()| signed.id(&CHAIN))
     }
 
@@ -122,23 +197,23 @@ impl World {
             let wallet = book.wallet(me).unwrap();
             had += wallet.free + wallet.held + wallet.caution;
             leaving += wallet.leaving;
-            let leases = || {
-                let ids = wallet.leases.iter();
-                ids.map(|id| book.lease(id).unwrap().unwrap())
-            };
-            let rented = leases().filter(|lease| lease.buyer == me);
+            let ids = wallet.leases.iter();
+            let leases: Vec<_> = ids.map(|id| book.lease(id).unwrap().unwrap()).collect();
+            let bids = wallet.bids.iter();
+            let bids: Vec<_> = bids.map(|id| book.want(id).unwrap().unwrap()).collect();
+            let rented = leases.iter().filter(|lease| lease.buyer == me);
             let wants = wallet.wants.iter();
             let wanted = wants.map(|id| book.want(id).unwrap().unwrap().held);
             let held: Amount = rented.map(|lease| lease.held).chain(wanted).sum();
             assert_eq!(wallet.held, held, "held for no lease");
-            let hosted = leases().filter(|lease| lease.host == me);
+            let hosted = leases.iter().filter(|lease| lease.host == me);
             let caution: Amount = hosted.map(|lease| lease.caution).sum();
             assert_eq!(wallet.caution, caution, "waited for from no lease");
             for id in &wallet.offers {
                 let offered = book.offer(id).unwrap().unwrap();
-                let rented = leases().filter(|lease| lease.host == me && lease.offer == *id);
-                let bids = wallet.bids.iter();
-                let bids = bids.map(|id| book.want(id).unwrap().unwrap());
+                let rented = leases.iter();
+                let rented = rented.filter(|lease| lease.host == me && lease.offer == *id);
+                let bids = bids.iter();
                 let bids = bids.filter(|want| want.best.unwrap().offer == *id);
                 let bids = bids.map(|want| want.bytes);
                 let gone: u64 = rented.map(|lease| lease.bytes).chain(bids).sum();

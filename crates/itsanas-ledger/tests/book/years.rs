@@ -14,35 +14,6 @@ const BUYERS: usize = 32;
 /// The machines of the network's own, at the tariff.
 const HOUSE: usize = HOSTS + BUYERS;
 
-/// Rows that can be put back as they were: an entry refused changes nothing.
-#[derive(Debug, Default)]
-struct Undone {
-    rows: Rows,
-    before: Vec<(Vec<u8>, Option<Vec<u8>>)>,
-}
-
-impl itsanas_ledger::book::Rows for &mut Undone {
-    fn get(&self, key: &[u8]) -> Result<Option<Vec<u8>>, BookError> {
-        Ok(self.rows.get(key).cloned())
-    }
-
-    fn put(&mut self, key: &[u8], value: &[u8]) -> Result<(), BookError> {
-        let was = self.rows.insert(key.to_vec(), value.to_vec());
-        self.before.push((key.to_vec(), was));
-        Ok(())
-    }
-
-    fn remove(&mut self, key: &[u8]) -> Result<(), BookError> {
-        let was = self.rows.remove(key);
-        self.before.push((key.to_vec(), was));
-        Ok(())
-    }
-
-    fn first(&self, prefix: &[u8]) -> Result<Option<Vec<u8>>, BookError> {
-        itsanas_ledger::book::Rows::first(&self.rows, prefix)
-    }
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Host {
     /// There 99 % of the time.
@@ -114,15 +85,7 @@ impl Network {
             rows: &mut self.kept,
         }
         .apply(signed, now);
-        let before = std::mem::take(&mut self.kept.before);
-        if done.is_err() {
-            for (key, was) in before.into_iter().rev() {
-                match was {
-                    Some(value) => self.kept.rows.insert(key, value),
-                    None => self.kept.rows.remove(&key),
-                };
-            }
-        }
+        self.kept.close(done.is_ok());
         done.map(|()| signed.id(&CHAIN))
     }
 
