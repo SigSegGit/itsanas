@@ -16,6 +16,8 @@
     'The usual price at the moment: {price}.': 'Le prix courant en ce moment : {price}.',
     'not measured yet': 'pas encore mesurée',
     'on {share} % of the time': 'allumée {share} % du temps',
+    'missed a call on {missed} of {days} days': 'a manqué un appel {missed} jours sur {days}',
+    'never missed a call in {days} days': 'n’a manqué aucun appel en {days} jours',
     'on at least {share} % of the time': 'allumée au moins {share} % du temps',
     '{count} months kept for others': '{count} mois gardés pour d’autres',
     '{count} months rented': '{count} mois loués',

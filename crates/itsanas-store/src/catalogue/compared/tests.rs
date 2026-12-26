@@ -129,7 +129,7 @@ fn red_team_a_group_cut_short_names_no_file_it_did_not_reach() {
     }
     let mut theirs = said.of_group(7, 5);
     assert_eq!(theirs.len(), 5);
-    assert!(said.other_than(7, &theirs, true).is_empty());
+    assert_eq!(said.other_than(7, &theirs, true), Vec::<String>::new());
     assert!(said.other_than(7, &theirs, false).len() > 5);
     let gone = theirs.remove(2).0;
     assert_eq!(said.other_than(7, &theirs, true), [gone]);

@@ -117,6 +117,10 @@
     marketList('st-market-others', reply.others, t('Nobody offers any at the moment.'), function (list, row) {
       const words = [space(row.left), perMonth(row.price),
         row.found === null ? t('not measured yet') : t('on {share} % of the time').replace('{share}', share(row.found)),
+        // Under a month, a day more or less says nothing.
+        ...(row.days < 30 ? [] : [(row.missed
+          ? t('missed a call on {missed} of {days} days')
+          : t('never missed a call in {days} days')).replace('{missed}', row.missed).replace('{days}', row.days)]),
         where(row.country), until(row.until)].concat(known(row.record));
       if (!row.allowed) { words.push(t('outside the countries of your copies')); }
       marketRow(list, words, [row.allowed && [t('Rent'), function () {

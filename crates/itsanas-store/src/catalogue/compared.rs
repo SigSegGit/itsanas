@@ -84,9 +84,9 @@ pub fn said(store: &Store, vault: &Vault) -> Result<Option<Said>> {
         aside: Vec::new(),
     };
     for (path, latest) in &walk.latest {
-        let shown = here.remove(path);
+        let indexed = here.remove(path);
         let by_logs = latest.file.as_ref().map(|file| file.content_hash);
-        let shows = match &shown {
+        let shows = match &indexed {
             Some(entry) if !is_waiting(&entry.version, latest) => Some(entry.content_hash),
             Some(_) => by_logs,
             None => still_a_file(store, path, latest)?.map(|file| file.content_hash),

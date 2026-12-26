@@ -712,6 +712,8 @@
     'then goes on': '到期后继续',
     'then stops': '到期后停止',
     'goes on elsewhere: this machine is not there enough': '将转到别处：这台机器在线时间不够',
+    'missed a call on {missed} of {days} days': '{days} 天中有 {missed} 天未应答',
+    'never missed a call in {days} days': '{days} 天内每次都应答',
     '{size} found there on {when}': '{when} 在那里核实到 {size}',
     'not looked at yet': '尚未检查',
     'failed since': '此后一次检查未通过',

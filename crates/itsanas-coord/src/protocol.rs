@@ -531,8 +531,20 @@ pub struct OfferRow {
     /// How much of the time that machine was found there, at least, per mille;
     /// `None` before it was probed.
     pub there: Option<u16>,
+    /// Its record, over a year at most.
+    pub year: Year,
     /// What the leases of its host came to.
     pub record: Record,
+}
+
+/// The days a machine was called on over the last year, at times it could not
+/// know, and those on which it did not answer every time.
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Year {
+    /// Days with at least one call.
+    pub days: u16,
+    /// Of those, the ones it missed a call on.
+    pub missed: u16,
 }
 
 /// One device, as [`Response::Measured`] reports it.

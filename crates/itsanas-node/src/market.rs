@@ -535,6 +535,7 @@ mod tests {
                 seen: None,
             },
             there: None,
+            year: itsanas_coord::protocol::Year::default(),
             record: Record::default(),
         }
     }

@@ -76,6 +76,16 @@
       "file": "crates/itsanas-coord/src/server/rounds.rs",
       "live": "if !seen && !service.hears_anybody(now_unix) {",
       "dead": "if !seen && now_unix == 0 {"
+    },
+    "record: a day it missed a call on is said": {
+      "file": "crates/itsanas-coord/src/directory/measure.rs",
+      "live": "u16::from(day.seen < day.probes)",
+      "dead": "u16::from(day.seen > day.probes)"
+    },
+    "window: a year is kept, and no more": {
+      "file": "crates/itsanas-coord/src/directory/measure.rs",
+      "live": "saturating_sub(KEPT_DAYS as usize);",
+      "dead": "saturating_sub(4000);"
     }
   }
 }

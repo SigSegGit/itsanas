@@ -1,7 +1,7 @@
 //! A host's declared level, and what this coordinator's own probes found.
 
 use super::*;
-use crate::directory::PROBE_DAYS;
+use crate::directory::{KEPT_DAYS, PROBE_DAYS};
 use crate::protocol::{MAX_MEASURED_ASKED, MeasuredHost};
 use crate::server::{UnaskedBudget, probe_once};
 
@@ -219,7 +219,8 @@ fn red_team_unasked_probes_dial_only_live_hosts_offering_space_at_public_address
 }
 
 /// THE BOUND ON DISK: a host probed every day for four hundred days keeps
-/// [`PROBE_DAYS`] of them, the measure counts only those, and its rows go
+/// [`KEPT_DAYS`] of them, its level counts the last [`PROBE_DAYS`], its record
+/// of the year says the days it missed a call on, and its rows go
 /// with its withdrawal and with its account. Sabotage: keep every day.
 #[test]
 fn red_team_the_probes_of_a_host_are_kept_for_a_window_and_go_with_it() {
@@ -233,10 +234,9 @@ fn red_team_the_probes_of_a_host_are_kept_for_a_window_and_go_with_it() {
             .unwrap();
     }
     let last = first + 399;
-    assert_eq!(
-        directory.probe_days_kept(host).unwrap(),
-        PROBE_DAYS as usize
-    );
+    assert_eq!(directory.probe_days_kept(host).unwrap(), KEPT_DAYS as usize);
+    let year = directory.year_of(host, last).unwrap();
+    assert_eq!((u32::from(year.days), year.missed), (KEPT_DAYS, 183));
     let measure = directory.measure_of(host, last).unwrap();
     assert_eq!((measure.probes, measure.seen), (PROBE_DAYS, PROBE_DAYS / 2));
     assert_eq!(

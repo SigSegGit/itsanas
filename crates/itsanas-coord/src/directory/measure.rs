@@ -1,5 +1,6 @@
 //! What a host declares it keeps, and what this coordinator's own probes of
-//! it found: a count per day over [`PROBE_DAYS`], one row per device.
+//! it found: a count per day over [`KEPT_DAYS`], one row per device, of which
+//! the last [`PROBE_DAYS`] make its level.
 //!
 //! The declaration is the host's word and only decides how often it is
 //! probed. The counts are the measure. Both go with the device's withdrawal
@@ -18,6 +19,7 @@ use serde::{Deserialize, Serialize};
 use super::Directory;
 use super::feed::{Kind, mark};
 use crate::error::Result;
+use crate::protocol::Year;
 use crate::service::PRESENCE_TTL;
 
 /// Device -> [`DeclaredRecord`].
@@ -26,9 +28,13 @@ pub(super) const DECLARED: TableDefinition<'_, &[u8], &[u8]> =
 /// Device -> [`ProbeRecord`].
 pub(super) const PROBED: TableDefinition<'_, &[u8], &[u8]> = TableDefinition::new("probe_days");
 
-/// Days of probes kept per device: what a measure is taken over, and what
-/// bounds a row on disk.
+/// Days of probes a device's level is taken over: what it did a year ago says
+/// little of today.
 pub const PROBE_DAYS: u32 = 90;
+
+/// Days of probes kept per device: what its record of a year is read from, and
+/// what bounds a row on disk.
+pub const KEPT_DAYS: u32 = 365;
 
 /// Probes a stretch of time needs before anything is said of it.
 const ENOUGH_PROBES: u32 = 10;
@@ -57,7 +63,7 @@ pub(super) struct ProbeDay {
     pub(super) seen: u16,
 }
 
-/// The days of probes of one device, oldest first, at most [`PROBE_DAYS`].
+/// The days of probes of one device, oldest first, at most [`KEPT_DAYS`].
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct ProbeRecord {
     pub(super) format: u8,
@@ -79,9 +85,9 @@ pub struct Measure {
 }
 
 /// `days` once `today`'s probe is counted, and every day out of the window
-/// dropped: never more than [`PROBE_DAYS`] entries, whatever the dates.
+/// dropped: never more than [`KEPT_DAYS`] entries, whatever the dates.
 fn counted(mut days: Vec<ProbeDay>, today: u32, seen: bool) -> Vec<ProbeDay> {
-    let oldest = today.saturating_sub(PROBE_DAYS - 1);
+    let oldest = today.saturating_sub(KEPT_DAYS - 1);
     // A day after today means this clock was set back: dropped with the rest
     // out of the window rather than kept to count for ever.
     days.retain(|day| day.day >= oldest && day.day <= today);
@@ -96,7 +102,7 @@ fn counted(mut days: Vec<ProbeDay>, today: u32, seen: bool) -> Vec<ProbeDay> {
             seen: u16::from(seen),
         }),
     }
-    let excess = days.len().saturating_sub(PROBE_DAYS as usize);
+    let excess = days.len().saturating_sub(KEPT_DAYS as usize);
     days.drain(..excess);
     days
 }
@@ -212,7 +218,21 @@ impl Directory {
         Ok(measure)
     }
 
-    /// The same, with no probe counted once `device` is silent, or could not be
+    /// The record of `device` over the [`KEPT_DAYS`] up to `today`.
+    pub fn year_of(&self, device: DeviceId, today: u32) -> Result<Year> {
+        let oldest = today.saturating_sub(KEPT_DAYS - 1);
+        let mut year = Year::default();
+        for day in self.probe_days(device)? {
+            // Another coordinator's row may say anything.
+            if (oldest..=today).contains(&day.day) && day.probes > 0 {
+                year.days = year.days.saturating_add(1);
+                year.missed = year.missed.saturating_add(u16::from(day.seen < day.probes));
+            }
+        }
+        Ok(year)
+    }
+
+    /// The same as [`Self::measure_of`], with no probe counted once `device` is silent, or could not be
     /// probed, for too long: nothing would lower its figure any more.
     pub(crate) fn fresh_measure_of(&self, device: DeviceId, now: u64) -> Result<Measure> {
         let mut measure = self.measure_of(device, crate::service::today(now))?;

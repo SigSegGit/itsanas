@@ -423,6 +423,10 @@ fn many_numbered() -> Numbered {
                         offer,
                         place: row,
                         there: Some(990),
+                        year: Year {
+                            days: 300,
+                            missed: 2,
+                        },
                         record: Record::default(),
                     }],
                     wants: vec![(view.wants[0].0, view.wants[0].1.clone(), Record::default())],
@@ -555,7 +559,7 @@ const WIRE_BY_VERSION: &[(u16, u64)] = &[
     (1, 3_629_543_649_988_875_695),
     (2, 16_060_752_457_061_024_134),
     (3, 14_136_529_597_289_200_563),
-    (4, 397_174_853_373_641_155),
+    (4, 13_750_060_061_814_016_675),
 ];
 
 #[test]

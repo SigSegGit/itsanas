@@ -334,6 +334,7 @@ impl CoordService<'_> {
                 id,
                 place,
                 there: measure.lower_bound(),
+                year: self.directory.year_of(offer.device, super::today(now))?,
                 record: book.record(offer.host)?,
                 offer,
             });

@@ -48,10 +48,10 @@
       "live": "self.files > 0 && !self.is_confirmed()",
       "dead": "self.files > 0"
     },
-    "a machine that left is not asked": {
-      "file": "crates/itsanas-cli/src/agreement.rs",
-      "live": "    if !node.store.is_member(&device).unwrap_or(false) {\n        return;",
-      "dead": "    if !node.store.is_member(&device).unwrap_or(false) && now == 0 {\n        return;"
+    "only a machine of the account is answered": {
+      "file": "crates/itsanas-net/src/service/claims.rs",
+      "live": "            return Ok(Response::Refused(NOT_YOURS.to_owned()));\n        }\n        // In one figure first",
+      "dead": "        }\n        // In one figure first"
     }
   }
 }
