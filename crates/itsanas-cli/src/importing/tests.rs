@@ -20,9 +20,7 @@ fn google(title: &str, taken: i64, more: &str) -> String {
 }
 
 fn bring(node: &Node, folder: &Path, albums: bool) -> Value {
-    let _one = ONE
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let _one = lock(&ONE);
     let folder = folder.to_str().expect("text");
     import(node, folder, "", (albums, false)).expect("look");
     let mut far = import(node, folder, "", (albums, true)).expect("import");
@@ -30,6 +28,11 @@ fn bring(node: &Node, folder: &Path, albums: bool) -> Value {
         far = import(node, folder, "", (albums, true)).expect("import");
     }
     far
+}
+
+fn look_at(node: &Node, folder: &Path, into: &str) -> Result<Value, Failure> {
+    let _one = lock(&ONE);
+    import(node, folder.to_str().expect("text"), into, (false, false))
 }
 
 /// One import runs at a time in a process, and so do these.
@@ -162,7 +165,7 @@ fn red_team_an_import_reads_no_key_and_follows_no_link() {
     put(&from, "another/store/a", "a");
     let inside = from.join("another/store");
     assert!(look(&inside).is_err(), "the home of another node was read");
-    let into = |into: &str| import(&node, from.to_str().expect("text"), into, (false, false));
+    let into = |into: &str| look_at(&node, &from, into);
     assert_eq!(into("").expect("look")["files"], 1, "a key would be sent");
     for kept in [".itsanas", ".itsanas/trash"] {
         assert!(into(kept).is_err(), "{kept} is the account's own");
@@ -350,8 +353,7 @@ fn the_archives_of_google_are_read_where_they_are() {
     put(&plain, "a.txt", "a");
     assert_eq!(bring(&node, &plain, false)["done"], 2);
     assert!(names(&node).contains(&"Old disk/backup.zip".to_owned()));
-    let chosen = own.to_str().expect("text");
-    let refused = import(&node, chosen, "", (false, false));
+    let refused = look_at(&node, &own, "");
     assert!(refused.is_err(), "{refused:?}");
 }
 
@@ -379,7 +381,7 @@ fn red_team_a_name_in_an_archive_leads_nowhere() {
         .add_symlink("Takeout/e.jpg", "/etc/passwd", how)
         .expect("link");
     archive.finish().expect("archive");
-    let look = import(&node, path.to_str().expect("text"), "", (false, false)).expect("look");
+    let look = look_at(&node, &path, "").expect("look");
     assert_eq!((&look["files"], &look["left_out"]), (&1.into(), &4.into()));
     bring(&node, &path, false);
     assert_eq!(names(&node), ["Downloads/Takeout/a.jpg"]);

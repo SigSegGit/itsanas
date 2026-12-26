@@ -133,7 +133,7 @@ impl Found {
             found.walk(folder)?;
         }
         for (path, archive) in archives {
-            found.unpacked(folder, Arc::new(path), archive)?;
+            found.unpacked(folder, &Arc::new(path), archive)?;
         }
         for files in found.folders.values_mut() {
             files.sort_by(|one, other| one.name.cmp(&other.name));
@@ -205,7 +205,7 @@ impl Found {
     fn unpacked(
         &mut self,
         beside: &Path,
-        path: Arc<PathBuf>,
+        path: &Arc<PathBuf>,
         mut archive: ZipArchive<BufReader<File>>,
     ) -> Result<(), Failure> {
         for at in 0..archive.len() {
@@ -242,7 +242,7 @@ impl Found {
                 name: name.into_owned(),
                 size: file.size(),
                 made,
-                from: From::Zip(Arc::clone(&path), at),
+                from: From::Zip(Arc::clone(path), at),
             };
             drop(file);
             let folder = beside.join(inside.parent().unwrap_or(Path::new("")));
