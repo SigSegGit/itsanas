@@ -479,8 +479,8 @@ fn red_team_a_host_that_has_not_heard_of_the_lease_is_not_at_fault_yet() {
     );
     // Rented once the session had begun: `begin` did not see it.
     two.asked.refuses = Some(two.asked.all.lock().unwrap().matches('h').count() + 1);
-    two.now = NOW;
-    two.keep_full(&PushReport::default());
+    let push = PushReport::default();
+    two.speak(|client| keep_full(&two.buyer, client, &push, &|| true, NOW).unwrap());
     assert!(!path(&two.buyer.home, two.host.store.device_id()).exists());
     assert!(begins(&mut two, NOW, true));
     two.days(0..1);

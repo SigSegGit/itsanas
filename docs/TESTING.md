@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-18 — 2596 test functions across 55 binaries, 28 of them
-`#[ignore]`d, plus 2 doctests. 1271 are red-team tests.**
+**Last updated: 2026-12-18 — 2600 test functions across 55 binaries, 28 of them
+`#[ignore]`d, plus 2 doctests. 1274 are red-team tests.**
 
-**2387 of the 2596 tests have an entry of their own on this page** — an *entry*,
+**2391 of the 2600 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -158,7 +158,7 @@ guarantee and is not one.
 | `itsanas-wire` unit | 20 |
 | `itsanas-tls` unit | 29 |
 | `itsanas-tls` handshake (`tests/handshake.rs`) | 5 |
-| `itsanas-store` unit | 323 |
+| `itsanas-store` unit | 324 |
 | `itsanas-store` keyed chunking (`tests/keyed_chunking.rs`) | 3 |
 | `itsanas-store` integration (`tests/store/main.rs`) | 64 (1 `#[ignore]`d) |
 | `itsanas-store` packs (`tests/packs.rs`) | 3 |
@@ -166,7 +166,7 @@ guarantee and is not one.
 | `itsanas-sync` convergence (`tests/convergence/main.rs`) | 41 |
 | `itsanas-sync` deletion rules (`tests/deletion.rs`) | 12 |
 | `itsanas-sync` replay from nothing (`tests/replay.rs`) | 4 |
-| `itsanas-net` unit | 92 |
+| `itsanas-net` unit | 95 |
 | `itsanas-net` two-node (`tests/two_nodes/main.rs`) | 112 (1 `#[ignore]`d) |
 | `itsanas-net` relay (`tests/relay.rs`) | 7 |
 | `itsanas-net` eviction (`tests/eviction.rs`) | 4 |
@@ -229,7 +229,7 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `tls` | handshakes, session limits | 7 |
 | `identity` | keys, accounts, devices, claims, invitations, where the account's machines are | 110 |
 | `coordinator` | directory, presences, accounting, the coordinator as an adversary | 141 |
-| `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 140 |
+| `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 143 |
 | `placement-audit` | where copies go, audits, reliability, release | 72 |
 | `ledger` | what several coordinators agree on | 52 |
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
@@ -498,7 +498,7 @@ The proxy the tests of a poor network put between two real nodes.
 
 ---
 
-# `itsanas-store` — unit tests (279, plus the 43 vault tests below)
+# `itsanas-store` — unit tests (279, plus the 45 vault tests below)
 
 | Test | What it proves |
 | --- | --- |
@@ -1172,7 +1172,7 @@ failure reproduces exactly. `tests/convergence/`, one module per family of scena
 
 ---
 
-# `itsanas-store` — the vault (44 of the store's unit tests)
+# `itsanas-store` — the vault (45 of the store's unit tests)
 
 Storage for *other people's* data. The vault holds no keys and no constructor
 takes one, so these tests are about accepting, serving and accounting — never
@@ -1227,7 +1227,7 @@ about reading.
 | **`red_team_a_rebuild_in_batches_agrees_with_the_disk_across_every_boundary`** | The rebuild after an unclean exit streams the index in batches instead of one map; stale rows must be removed in every batch, not only the first, and the total must agree with the disk across each batch boundary. Sabotaged by stopping stale removal after the first batch. |
 | `the_disk_check_keeps_every_row_whose_blob_is_there` | A healthy disk loses nothing to the check: every row examined, none removed, the summary unchanged. |
 
-# `itsanas-net` — unit tests (92)
+# `itsanas-net` — unit tests (95)
 
 ## `protocol` — storage challenges and the version gates (4)
 
@@ -1310,7 +1310,7 @@ about reading.
 | **`red_team_a_draining_notice_uncounts_only_the_caller`** | `Draining { seconds }` carries no device, so the subject is the connection's proven one: pointed at another machine it would make an owner ignore, and replace, a holder that is staying. The answer (`Exposed { chunks }`) counts what rests on the caller alone. Sabotaged (subject taken from elsewhere): red. |
 | `a_drop_notice_for_another_account_is_refused` | A node hosting somebody else's sealed data keeps no ledger about it. Accepting silently would look like the record had been withdrawn somewhere. |
 
-## `accounts` — a host that bounds accounts (`service/tests/`) (6)
+## `accounts` — a host that bounds accounts (`service/tests/`) (7)
 
 | Test | What it proves |
 | --- | --- |

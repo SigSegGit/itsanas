@@ -35,7 +35,7 @@
     "each is for the account it names": {
       "file": "crates/itsanas-net/src/service/storing.rs",
       "live": "*whose.get_or_insert(*owner) != *owner",
-      "dead": "whose.get_or_insert(*owner) != whose.as_ref().unwrap_or(owner)"
+      "dead": "!whose.get_or_insert(*owner).as_bytes().is_ascii() && false"
     },
     "each is asked what it is alone": {
       "file": "crates/itsanas-net/src/service/storing.rs",
