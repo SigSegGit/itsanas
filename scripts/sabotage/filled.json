@@ -204,15 +204,15 @@
       "live": "way.extend(above);",
       "dead": "drop(above);"
     },
-    "held: the tree is where it was left": {
-      "file": "crates/itsanas-store/src/vault/held/saying.rs",
-      "live": "if self.leaves == GROUP {",
-      "dead": "if self.leaves == GROUP + 1 {"
-    },
     "held: a statement begun is finished": {
       "file": "crates/itsanas-store/src/vault/held/saying.rs",
       "live": "statement.last > 0 && statement.said.is_none()",
       "dead": "statement.last > 0 && statement.said.is_none() && false"
+    },
+    "held: a last group that is not full counts": {
+      "file": "crates/itsanas-store/src/vault/held/saying.rs",
+      "live": "climb.close();",
+      "dead": "climb.leaves = 0;"
     }
   }
 }

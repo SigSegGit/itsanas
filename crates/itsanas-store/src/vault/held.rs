@@ -603,7 +603,7 @@ mod tests {
 
     /// Said a little at a time, with chunks that come and go in between, it is
     /// what is said at once, and every byte of it is shown. Sabotages: begin
-    /// again at each call; forget where the tree was; lose the way above.
+    /// again at each call; leave out the last group; lose the way above.
     #[test]
     fn red_team_a_large_vault_is_said_over_many_calls() {
         let (_dir, vault) = vault();
