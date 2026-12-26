@@ -198,6 +198,17 @@ impl ClaimBook {
             .unwrap_or_else(std::sync::PoisonError::into_inner) = rooms;
     }
 
+    /// Whether an account asked for room this host was not told of. Not said
+    /// again until another asks, when `answers`: whether it can be looked for.
+    pub fn room_sought(&self, answers: impl FnOnce() -> bool) -> bool {
+        use std::sync::atomic::Ordering;
+        let sought = self.sought.load(Ordering::Relaxed) && answers();
+        if sought {
+            self.sought.store(false, Ordering::Relaxed);
+        }
+        sought
+    }
+
     /// The room `owner` is told it is given here. A machine that is paused, or
     /// makes one round a day, still has the figure of a period that is over:
     /// nothing is counted in this one yet.

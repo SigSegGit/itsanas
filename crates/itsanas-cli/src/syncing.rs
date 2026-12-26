@@ -254,15 +254,13 @@ pub(crate) fn sync(home: &Path, address: Option<&str>, scope: session::Scope) ->
         // asked to hold two hundred kilobytes of it -- the mechanism existed
         // and the path a person actually takes did not use it. Found by running
         // it on a real machine, not by reading it.
-        if scope.moves_content() {
-            rented::begin(&node, target, &mut client);
-        }
+        let wire = rented::begin(&node, target, &mut client, scope);
         match crate::keeping::round(
             &node.store,
             &node.vault,
             &node.config.keeping(),
             &mut client,
-            scope,
+            wire,
         ) {
             Ok((report, keeping)) => {
                 any_succeeded = true;
@@ -275,7 +273,7 @@ pub(crate) fn sync(home: &Path, address: Option<&str>, scope: session::Scope) ->
                     report.pull.conflicted,
                     deferred_note(&report.pull)
                 );
-                if scope.moves_content() {
+                if wire.moves_content() {
                     rented::go_on(&node, target, &mut client, &report.push, &|| false);
                 }
                 if let Some(refused) = describe_refusal(&report.push) {

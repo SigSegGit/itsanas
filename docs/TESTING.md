@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-18 — 2592 test functions across 55 binaries, 28 of them
-`#[ignore]`d, plus 2 doctests. 1267 are red-team tests.**
+**Last updated: 2026-12-18 — 2603 test functions across 55 binaries, 28 of them
+`#[ignore]`d, plus 2 doctests. 1275 are red-team tests.**
 
-**2387 of the 2592 tests have an entry of their own on this page** — an *entry*,
+**2392 of the 2603 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -158,7 +158,7 @@ guarantee and is not one.
 | `itsanas-wire` unit | 20 |
 | `itsanas-tls` unit | 29 |
 | `itsanas-tls` handshake (`tests/handshake.rs`) | 5 |
-| `itsanas-store` unit | 322 |
+| `itsanas-store` unit | 326 |
 | `itsanas-store` keyed chunking (`tests/keyed_chunking.rs`) | 3 |
 | `itsanas-store` integration (`tests/store/main.rs`) | 64 (1 `#[ignore]`d) |
 | `itsanas-store` packs (`tests/packs.rs`) | 3 |
@@ -166,7 +166,7 @@ guarantee and is not one.
 | `itsanas-sync` convergence (`tests/convergence/main.rs`) | 41 |
 | `itsanas-sync` deletion rules (`tests/deletion.rs`) | 12 |
 | `itsanas-sync` replay from nothing (`tests/replay.rs`) | 4 |
-| `itsanas-net` unit | 92 |
+| `itsanas-net` unit | 96 |
 | `itsanas-net` two-node (`tests/two_nodes/main.rs`) | 112 (1 `#[ignore]`d) |
 | `itsanas-net` relay (`tests/relay.rs`) | 7 |
 | `itsanas-net` eviction (`tests/eviction.rs`) | 4 |
@@ -190,7 +190,7 @@ guarantee and is not one.
 | `itsanas-android` unit | 34 |
 | `itsanas-ios` unit | 26 |
 | `itsanas-drive` unit | 27 |
-| `itsanas-node` unit | 327 |
+| `itsanas-node` unit | 330 |
 | `itsanas-node` away-from-home (`tests/away_from_home.rs`) | 6 |
 | `itsanas-node` says-what-is-wrong (`tests/says_what_is_wrong.rs`) | 4 |
 | `itsanas-node` five devices (`tests/five_devices.rs`) | 4 |
@@ -227,9 +227,9 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | --- | --- | --- |
 | `wire` | peer and coordinator framing, versions, verb numbering | 14 |
 | `tls` | handshakes, session limits | 7 |
-| `identity` | keys, accounts, devices, claims, invitations, where the account's machines are | 109 |
+| `identity` | keys, accounts, devices, claims, invitations, where the account's machines are | 110 |
 | `coordinator` | directory, presences, accounting, the coordinator as an adversary | 141 |
-| `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 137 |
+| `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 144 |
 | `placement-audit` | where copies go, audits, reliability, release | 72 |
 | `ledger` | what several coordinators agree on | 52 |
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
@@ -498,7 +498,7 @@ The proxy the tests of a poor network put between two real nodes.
 
 ---
 
-# `itsanas-store` — unit tests (279, plus the 42 vault tests below)
+# `itsanas-store` — unit tests (279, plus the 47 vault tests below)
 
 | Test | What it proves |
 | --- | --- |
@@ -1172,7 +1172,7 @@ failure reproduces exactly. `tests/convergence/`, one module per family of scena
 
 ---
 
-# `itsanas-store` — the vault (43 of the store's unit tests)
+# `itsanas-store` — the vault (47 of the store's unit tests)
 
 Storage for *other people's* data. The vault holds no keys and no constructor
 takes one, so these tests are about accepting, serving and accounting — never
@@ -1184,6 +1184,7 @@ about reading.
 | **`red_team_the_claims_presented_last_are_handed_out_past_sixteen_devices`** | A host keeps the claim of every device that ever presented one, withdrawn or not, and answered `Request::Claims` with the first `MAX_CLAIMS_PER_ANSWER` (16) by device id: past sixteen devices ever (ten live at the time, plus a few replaced), live ones whose ids sorted last were missing from every answer, and a sibling learning the roster from that host never admitted them. Found 2026-10-23 building the fleet's CI member, which would have added a device a night. `CLAIM_SEEN` in vault.rs numbers each presentation and the answer is the sixteen presented last, so withdrawn devices, which stop presenting, fall out; no protocol change, older clients still get at most sixteen. A device presenting again comes back; another account's claims never count. Sabotaged (no ordering; presentations not recorded): red both. |
 | **`red_team_a_vault_whose_disk_went_writes_nothing_on_the_bare_mount_point`** | Unix only, as above. With `vault.redb` gone from its root (the disk unplugged under an open vault), storing refuses and no directory is created on the bare mount point. |
 | **`red_team_a_chunk_stored_again_unchanged_costs_no_commit`** | The idle bench's commits, counted: a peer offering a chunk this vault already held, in the first rounds after a start between two accounts hosting each other, re-indexed it and committed ("costs nothing", the comment said; a commit is some 24 KB). Unchanged now costs none; a new chunk does, and so does one marked evictable, which is unmarked (stored again is wanted again). Sabotaged (always committed; an unmark not counted as a change): red each. |
+| **`red_team_chunks_that_came_together_are_written_once_and_counted_once`** | `Vault::put_chunks`: a batch waits for the disk once and commits once, where each chunk cost both (a Raspberry Pi with a USB disk took in 0.36 MB/s, 2026-12-26). A name held already, or named twice with other bytes, keeps what is there and counts once. Sabotaged (wait for each; take a name twice): red each. |
 | **`red_team_the_disk_checks_cursor_is_not_written_at_every_step`** | One of the two commits an idle round still made (counted over idle rounds only, 2026-10-27): the disk check's cursor, moved and written at every round. Written now at the first step, with a removal, at the end of a pass, and otherwise at most every `CHECK_CURSOR_STEP` (15 min); between writes it moves in memory, so eight rows are checked in order and a blob lost at the fifth is found at the fifth step. 50 to 36-40 KB a round on the idle bench at one minute. Sabotaged (written at every step; the memory not read; no step): red each. Not covered: a restart resuming at the cursor last written, which existing tests of the cursor across `Vault::open` still pass. |
 | **`red_team_forgetting_a_deleted_owner_frees_its_bytes_and_nobody_elses`** | `Vault::forget_owner`, run when an account's coordinator hands over its signed deletion: the owner's chunks, chains and blob directory go, the running total the pledge reads stays equal to what is left, another owner's bytes are untouched, and the owner leaves `owners()`. Sabotaged (chain bytes kept): red. |
 | **`red_team_held_bytes_for_one_owner_needs_no_walk`** | `Node::held_for_others` runs on every reconcile pass and called `stats_for`, two walks of our own blobs each time. `held_bytes_for` reads a per-owner running total (the vault_owner_chunk_bytes table, changed in the chunk's own transaction) plus the owner's chain rows. It equals the walk after puts and a removal, keeps its answer when a blob file is deleted behind the vault's back (so it did not walk), and an unclean open rebuilds it from the disk. Sabotaged twice (`stats_for` again; the rebuild not writing the per-owner rows): red. |
@@ -1226,7 +1227,7 @@ about reading.
 | **`red_team_a_rebuild_in_batches_agrees_with_the_disk_across_every_boundary`** | The rebuild after an unclean exit streams the index in batches instead of one map; stale rows must be removed in every batch, not only the first, and the total must agree with the disk across each batch boundary. Sabotaged by stopping stale removal after the first batch. |
 | `the_disk_check_keeps_every_row_whose_blob_is_there` | A healthy disk loses nothing to the check: every row examined, none removed, the summary unchanged. |
 
-# `itsanas-net` — unit tests (92)
+# `itsanas-net` — unit tests (96)
 
 ## `protocol` — storage challenges and the version gates (4)
 
@@ -1309,11 +1310,15 @@ about reading.
 | **`red_team_a_draining_notice_uncounts_only_the_caller`** | `Draining { seconds }` carries no device, so the subject is the connection's proven one: pointed at another machine it would make an owner ignore, and replace, a holder that is staying. The answer (`Exposed { chunks }`) counts what rests on the caller alone. Sabotaged (subject taken from elsewhere): red. |
 | `a_drop_notice_for_another_account_is_refused` | A node hosting somebody else's sealed data keeps no ledger about it. Accepting silently would look like the record had been withdrawn somewhere. |
 
-## `accounts` — a host that bounds accounts (`service/tests/`) (6)
+## `accounts` — a host that bounds accounts (`service/tests/`) (7)
 
 | Test | What it proves |
 | --- | --- |
 | **`red_team_a_host_that_bounds_accounts_asks_before_every_store`** | §8 1c: with `with_owners`, both `StoreChunk` and `StoreSegment` ask the bound, a claim is credited to the device TLS proved, never another, and a host answers it with its own claim (`claiming`) so a machine that is never dialled can bound what it pulls. Sabotaged four ways: skip the gate on chunks, on segments, credit a fixed device, answer without the host's claim. |
+| **`red_team_chunks_taken_together_are_bound_as_one_by_one`** | Chunks written together (`PeerService::handle_all`) pass what each would alone: past the room only what fits is kept, one naming another account is refused, and a machine away from its disk refuses all. Sabotaged (the first's size only; the first's account for all; not asked before reading): red each. |
+| **`red_team_what_is_read_past_a_chunk_is_answered_next_and_never_lost`** | The server reads on behind a chunk to write several together (`transport/ahead.rs`): another request, or how the line ended, is kept and comes next; a group has at most `STORED_AT_ONCE` chunks and stops past `STORED_AT_ONCE_BYTES`. Sabotaged (drop what was read past; no end to how many): red each. |
+| `a_chunk_that_is_slow_to_come_does_not_hold_those_before_it` | Half a chunk behind a whole one: the whole one is answered, the half is not lost. |
+| `more_goes_at_once_only_to_a_peer_that_answers_quickly` | `paced`: up to 64 chunks on the way while each is taken within three seconds, sixteen when it takes six. Sabotaged (no end; as many on a slow line): red each. |
 | **`red_team_permission_to_evict_is_refused_from_another_account_a_stranger_and_with_no_bound`** | `MayEvict` is honoured only from a caller the `Owners` gate confirms speaks for `owner`; another account's device, an unconfirmed one, and a host with no gate are refused. |
 | **`red_team_a_summary_root_is_the_root_of_the_summary_it_stands_for`** | `SummaryRoot` (protocol 12) answers the root of exactly what `ChunkSummary` would, for a hosted account with a marked chunk and for the host's own: an owner whose root matches re-stamps copies without asking, so a root over another set would have it count copies the host no longer has. Sabotaged (the store's summary for every owner; a constant): red each. |
 | **`red_team_a_marked_chunk_is_answered_missing_and_left_out_of_the_summary`** | A chunk its owner released reads as absent to that owner's next audit and summary, so the owner does not count it. |
@@ -1352,7 +1357,7 @@ After a large message, which the system takes at once and sends at the line's pa
 |---|---|
 | **`red_team_a_line_that_breaks_while_asked_says_so_and_loses_no_answer_read`** | A request that cannot be sent ends it with the reason the line gave, after every answer that came to those sent before it, whether or not one of these is missing; one unanswered on a line that holds ends it after those that came. Sabotaged (the reason not looked at first): red. |
 
-## `asking` — what a peer's answer to the owner's question may be (`transport/`) (3)
+## `asking` — what a peer's answer to the owner's question may be (`transport/`) (4)
 
 | Test | What it proves |
 | --- | --- |
@@ -1510,7 +1515,7 @@ Real stores, real chunking, real sealing, real signatures, real TCP.
 | **`red_team_a_change_asks_only_about_what_the_peer_has_not_confirmed`** | Listing a named bucket whole cost 2.1 MB per bucket at a terabyte, so one saved photograph cost 2.1 MB a peer and the 100 MB/day budget bought three megabytes of change a day. After a full round, a new file must ask about exactly its own new chunks, though confirmed chunks share their buckets (the fixture asserts they do). Red when the freshness filter is removed, and when a bucket's range starts past its first chunk. |
 | **`red_team_a_chunk_the_peer_silently_dropped_is_found_by_the_next_full_walk`** | What narrowing gives up, and its bound: a narrowed round does not ask about a chunk the peer confirmed recently and then threw away in silence; the full walk, due every `REFRESH_AFTER` (inside `LIVE_FOR`), must, and puts it back. Red when the freshness filter reaches the full walk -- the drop would then go unseen by the sweep for good. |
 | **`red_team_a_full_peer_is_not_sent_what_it_refused_round_after_round`** | A refusal leaves no holder record, so a host with a smaller pledge was asked about every chunk it lacked and sent each one's bytes, refused, every round -- the unheld remainder of a terabyte every five minutes against a phone. Asserts the round stops at the first refusal, the next round sends nothing and asks only about what the host is recorded as holding, and after `FULL_RETRY` one round probes again. Red when any of the four is removed: the in-round stop, the remembered refusal, the record filter, the retry. |
-| `a_push_has_several_chunks_on_the_way_and_finds_out_with_one` | One chunk goes first, then one more for each taken, up to `CHUNKS_ON_THE_WAY`; each answer is told of its own chunk, and the connection answers the next question in step. Sabotaged (one at a time; all at once from the start): red both. |
+| `a_push_has_several_chunks_on_the_way_and_finds_out_with_one` | One chunk goes first, then one more for each taken, up to `CHUNKS_ON_THE_WAY` (`MOST_ON_THE_WAY` while the answers come quickly); each answer is told of its own chunk, and the connection answers the next question in step. Sabotaged (one at a time; all at once from the start): red both. |
 | **`red_team_half_a_library_sent_is_its_last_photos_whole_not_half_of_each`** | A host with room for part of a library holds the last photos whole, and neither the oldest nor the film. Sent by chunk id, half a library on the other side was no photo at all. Sabotaged (the walk by id alone): red. |
 | **`red_team_a_backlog_longer_than_a_session_leaves_time_for_the_rest_of_the_round`** | The host hung up at `PEER_SESSION_BUDGET` in the middle of a long sending: the round failed, the machine read as not reached, and what it had was never asked for. With no time left for chunks the log still goes, the pull still runs, the report says `more`, and the next push sends every chunk, so a walk cut short is not noted as done. Sabotaged (`backlog.json`): red. |
 | **`red_team_a_batch_stops_in_the_middle_and_the_next_session_goes_on_from_there`** | A batch is up to a thousand chunks, minutes on a slow line: the time is looked at between two chunks. A walk cut short keeps when it began, so the next session asks only what was not heard since, and a long account's walk ends. Sabotaged (`backlog.json`): red. |
@@ -3066,7 +3071,7 @@ swapping the same two files back and forth.
 | `smallest_first_keeps_the_most_files_and_oldest_first_keeps_the_archive` | Same account, same budget, three orders, three different answers — which is the point. A device that ignored the setting would give the same answer to all three. |
 | `an_empty_choice_asks_for_nothing` | No work invented from an empty listing. |
 
-# `itsanas-node` — a node on disk (355)
+# `itsanas-node` — a node on disk (358)
 
 `src/`. Keystore, configuration, and the one sync round that honours what a
 device was told to keep. It lived inside the command-line binary until the
@@ -3239,7 +3244,7 @@ anything.
 
 ---
 
-## `contact` — when the coordinator is dialled at all, and never this node for another device (8)
+## `contact` — when the coordinator is dialled at all, and never this node for another device (9)
 
 §8 0o phase 2a. A round used to dial the coordinator every time, 288
 connections a day per node whatever happened. Now it publishes at start, when
@@ -3497,7 +3502,7 @@ contradicted; and what goes beyond what proof earns comes out of one share,
 | **`red_team_an_account_cannot_withdraw_the_device_of_another`** | A withdrawal signed by an account that does not hold the device changes nothing. Sabotaged (`scripts/sabotage/audit-0-1-34.json`): red. |
 | **`red_team_a_withdrawal_outlives_the_account_the_device_joined_next`** | A device withdrawn from an account, then claimed by another, stays withdrawn from the first. Sabotaged (`left` not kept) |
 
-## `service` — the book as the peer service asks it (6)
+## `service` — the book as the peer service asks it (7)
 
 `src/owners/service.rs`.
 

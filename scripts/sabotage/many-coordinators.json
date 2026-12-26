@@ -157,8 +157,8 @@
     },
     "there: said again": {
       "file": "crates/itsanas-coord/src/many/till.rs",
-      "live": "said.there.is_some() || said.paid.is_some()",
-      "dead": "said.paid.is_some()"
+      "live": "said.is_some_and(|said| said.paid.is_some())",
+      "dead": "said.is_some_and(|said| said.paid.is_some() && false)"
     },
     "there: too few probes to say": {
       "file": "crates/itsanas-coord/src/directory/measure.rs",

@@ -223,16 +223,14 @@ pub fn run_round_within(
         let _ = node.introduce(&mut client, itsanas_discover::now_unix());
         // A position not exchanged waits for the next round; the files do not.
         let _ = node.exchange_places(&mut client);
-        if scope.moves_content() {
-            rented::begin(node, target, &mut client);
-        }
+        let wire = rented::begin(node, target, &mut client, scope);
 
         match itsanas_node::round(
             &node.store,
             &node.vault,
             &node.config.keeping(),
             &mut client,
-            scope,
+            wire,
         ) {
             Ok((report, keeping)) => {
                 totals.reached += 1;
@@ -244,7 +242,7 @@ pub fn run_round_within(
                 if report.push.chunks_accepted > 0 {
                     took.insert(device);
                 }
-                let made_room = scope.moves_content()
+                let made_room = wire.moves_content()
                     && rented::go_on(node, target, &mut client, &report.push, &|| false)
                         == After::MadeRoom;
                 if report.push.more || made_room {

@@ -77,6 +77,11 @@ impl itsanas_net::Owners for ClaimBook {
                 self.told(owner, itsanas_store::now_unix())
             })
     }
+
+    fn room_unheard_of(&self) {
+        self.sought
+            .store(true, std::sync::atomic::Ordering::Relaxed);
+    }
 }
 
 #[cfg(test)]
@@ -372,5 +377,34 @@ mod tests {
         assert!(!host.book.speaks_for(device(0x13), alice.user_id()));
         assert!(!host.book.speaks_for(device(0x14), alice.user_id()));
         assert!(!host.book.speaks_for(device(0x99), alice.user_id()));
+    }
+
+    /// Sabotages: a stranger's question counts; it is heard only once; what
+    /// cannot be looked for yet is forgotten.
+    #[test]
+    fn red_team_room_a_host_has_not_heard_of_is_looked_for_once() {
+        use itsanas_net::{PeerService, Pledge, Request, Response};
+        let host = host();
+        let service = PeerService::new(&host.store, &host.vault, Pledge::gigabytes(1))
+            .with_owners(&host.book);
+        let (alice, bob) = (account(0xA1), account(0xB0));
+        present(&host, &alice, 0x11, 700);
+        presents(&host, &bob, 0x12, 700);
+        let ask = |by: u8, owner: &UserKeys| {
+            let owner = owner.user_id();
+            let refused = service
+                .handle(&Request::Held { owner }, device(by))
+                .unwrap();
+            assert!(matches!(refused, Response::Refused(_)));
+        };
+        ask(0x12, &bob);
+        ask(0x11, &bob);
+        assert!(!host.book.room_sought(|| true), "nobody it knows asked");
+        ask(0x11, &alice);
+        assert!(!host.book.room_sought(|| false));
+        assert!(host.book.room_sought(|| true));
+        assert!(!host.book.room_sought(|| true));
+        ask(0x11, &alice);
+        assert!(host.book.room_sought(|| true));
     }
 }

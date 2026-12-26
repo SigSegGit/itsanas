@@ -35,8 +35,15 @@
   function until(unix) {
     return t('until {when}').replace('{when}', new Date(unix * 1000).toLocaleDateString());
   }
-  function untilHour(unix) {
-    return t('until {when}').replace('{when}', new Date(unix * 1000).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }));
+  function hour(unix) { return new Date(unix * 1000).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }); }
+  function untilHour(unix) { return t('until {when}').replace('{when}', hour(unix)); }
+  // What this account's own looks at the room it rents came to.
+  function lookedAt(looked) {
+    if (!looked) { return []; }
+    const words = [looked.passed ? t('{size} found there on {when}').replace('{size}', space(looked.held)).replace('{when}', hour(looked.passed))
+      : t('not looked at yet')];
+    if (looked.failed) { words.push(t('failed since')); }
+    return words;
   }
   function perMonth(price) { return t('{price} for 1 TB a month').replace('{price}', tokens(price)); }
   function where(code) { return code ? country(code) : t('country not said'); }
@@ -90,7 +97,7 @@
       if (row.runs) {
         words.push(row.moves ? t('goes on elsewhere: this machine is not there enough') : row.renews ? t('then goes on') : t('then stops'));
       }
-      marketRow(list, words, [
+      marketRow(list, words.concat(lookedAt(row.looked)), [
         row.runs && [row.wished ? t('Stop at the end') : t('Let it go on'), { action: 'renew', id: row.id, renews: String(!row.wished) }],
         row.runs && [t('End it now'), { action: 'end', id: row.id }]]);
     });

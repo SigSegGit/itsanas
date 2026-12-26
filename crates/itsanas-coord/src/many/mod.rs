@@ -467,7 +467,7 @@ impl<'a> Many<'a> {
                 let done = self.order(&what);
                 match &done {
                     Err(CoordError::Rejected(_)) => {}
-                    Ok(_) => say(format!("ordered: {what:?}")),
+                    Ok(_) => say(format!("done: {what}")),
                     Err(error) => say(format!("not ordered, {error}: {what:?}")),
                 }
                 // Done, or refused by all of them: anything else is tried again.

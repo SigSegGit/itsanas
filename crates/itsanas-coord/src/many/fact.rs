@@ -46,6 +46,25 @@ pub enum What {
     Cashier(DeviceId),
 }
 
+impl std::fmt::Display for What {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Suspend(user) => write!(f, "{user} is suspended"),
+            Self::Unsuspend(user) => write!(f, "{user} is no longer suspended"),
+            Self::Await(seat) => write!(f, "{} at {} is let in", seat.device, seat.address),
+            Self::Seats(seats) => {
+                f.write_str("the coordinators that vote are now")?;
+                seats
+                    .iter()
+                    .try_for_each(|seat| write!(f, " {} at {}", seat.device, seat.address))
+            }
+            Self::InviteOnly(true) => f.write_str("only who is invited may join"),
+            Self::InviteOnly(false) => f.write_str("anybody may join"),
+            Self::Cashier(device) => write!(f, "{device} takes the payments"),
+        }
+    }
+}
+
 /// A decision, numbered: the same one cannot be filed twice, nor an old one
 /// brought back.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

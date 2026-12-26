@@ -3,11 +3,14 @@
 
 use itsanas_crypto::{ChunkId, DeviceId, UserId};
 
-use crate::{error::Result, protocol::Response};
+use crate::{
+    error::Result,
+    protocol::{Request, Response},
+};
 
 use super::{
-    ACCOUNT_FULL, HOST_STORAGE_FAILING, NOT_YOURS_TO_EVICT, PLEDGE_EXHAUSTED, PeerService,
-    SEGMENT_REJECTED,
+    ACCOUNT_FULL, HOST_STORAGE_FAILING, NO_ROOM_KNOWN, NOT_YOURS_TO_EVICT, PLEDGE_EXHAUSTED,
+    PeerService, SEGMENT_REJECTED,
 };
 
 impl PeerService<'_> {
@@ -106,6 +109,65 @@ impl PeerService<'_> {
         Ok(Response::Stored { accepted: true })
     }
 
+    /// Answer `requests`, in order. Chunks of one account that all fit are
+    /// written together; anything else is answered one by one.
+    pub(crate) fn handle_all(
+        &self,
+        requests: &[Request],
+        caller: DeviceId,
+    ) -> Result<Vec<Response>> {
+        if requests.len() > 1
+            && let Some(answers) = self.store_together(requests, caller)?
+        {
+            return Ok(answers);
+        }
+        requests
+            .iter()
+            .map(|request| self.handle(request, caller))
+            .collect()
+    }
+
+    /// `None` when they cannot be taken as one: nothing was done then.
+    fn store_together(
+        &self,
+        requests: &[Request],
+        caller: DeviceId,
+    ) -> Result<Option<Vec<Response>>> {
+        let mut chunks = Vec::with_capacity(requests.len());
+        let mut whose = None;
+        for request in requests {
+            let Request::StoreChunk {
+                owner,
+                address,
+                sealed,
+            } = request
+            else {
+                return Ok(None);
+            };
+            if *whose.get_or_insert(*owner) != *owner
+                || self.refused_before_reading(request, caller).is_some()
+            {
+                return Ok(None);
+            }
+            chunks.push((address, sealed.as_slice()));
+        }
+        let Some(owner) = whose else {
+            return Ok(None);
+        };
+        let _storing = self.storing_lock();
+        let bytes = chunks.iter().map(|(_, sealed)| sealed.len()).sum();
+        if self.would_exceed_pledge(bytes)?
+            || self.refused_for_owner(caller, owner, bytes).is_some()
+        {
+            return Ok(None);
+        }
+        let answer = match self.vault.put_chunks(owner, &chunks) {
+            Ok(_) => Response::Stored { accepted: true },
+            Err(_) => Response::Refused(HOST_STORAGE_FAILING.to_owned()),
+        };
+        Ok(Some(vec![answer; requests.len()]))
+    }
+
     /// Mark `chunks` of `owner` evictable for `owner`, if `caller` speaks for
     /// `owner` and `owner` is another account than this node's.
     ///
@@ -148,8 +210,14 @@ impl PeerService<'_> {
             .owners
             .is_some_and(|owners| owners.room_given(caller).bytes > 0);
         // One whose lease is over still lets go of what filled it.
-        if !self.hosts_for(caller, owner) || !(let_to || self.vault.agreed_held(owner)?.is_some()) {
+        if !self.hosts_for(caller, owner) {
             return Ok(Response::Refused(NOT_YOURS_TO_EVICT.to_owned()));
+        }
+        if !(let_to || self.vault.agreed_held(owner)?.is_some()) {
+            if let Some(owners) = self.owners {
+                owners.room_unheard_of();
+            }
+            return Ok(Response::Refused(NO_ROOM_KNOWN.to_owned()));
         }
         let now = itsanas_store::now_unix();
         let sign = |held| self.store.sign_held(held);

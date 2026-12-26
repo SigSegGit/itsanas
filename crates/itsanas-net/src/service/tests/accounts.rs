@@ -197,6 +197,36 @@ fn may_evict(owner: UserId, bytes: &[u8]) -> Request {
     }
 }
 
+/// THE ATTACK: chunks sent one behind the other, which are written together, to
+/// have more kept than the account earned, or some for another account.
+/// Sabotages: check the first only; take whose they are from the first; do not
+/// ask what is asked of each before it is read.
+#[test]
+fn red_team_chunks_taken_together_are_bound_as_one_by_one() {
+    let node = node(&alice(), 3);
+    let gate = bound(35);
+    let bounded = service(&node).with_owners(&gate);
+    let taken = |requests: &[Request], caller| -> Vec<bool> {
+        let answers = bounded.handle_all(requests, caller).unwrap();
+        let kept = |it: &Response| *it == Response::Stored { accepted: true };
+        answers.iter().map(kept).collect()
+    };
+    let bobs = |bytes: std::ops::Range<u8>| -> Vec<_> {
+        bytes.map(|byte| store_for(bob(), byte)).collect()
+    };
+    assert_eq!(taken(&bobs(1..3), BOBS), [true, true]);
+    assert_eq!(taken(&bobs(3..6), BOBS), [true, false, false]);
+    assert_eq!(node.vault.held_bytes_for(bob()).unwrap(), 30);
+    let mixed = [store_for(carol(), 7), store_for(bob(), 8)];
+    assert_eq!(taken(&mixed, CAROLS), [true, false]);
+    assert_eq!(node.vault.held_bytes_for(bob()).unwrap(), 30);
+    assert_eq!(node.vault.held_bytes_for(carol()).unwrap(), 10);
+    let away = service(&node).with_owners(&gate).hosting_away(true);
+    let two = [store_for(carol(), 8), store_for(carol(), 9)];
+    let answers = away.handle_all(&two, CAROLS).unwrap();
+    assert_eq!(answers, vec![Response::Refused(HOSTING_AWAY.to_owned()); 2]);
+}
+
 #[test]
 fn red_team_permission_to_evict_is_refused_from_another_account_a_stranger_and_with_no_bound() {
     // A mark lets the account's next store remove a copy the account

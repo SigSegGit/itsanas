@@ -227,6 +227,18 @@ impl BlobStore {
         Ok(true)
     }
 
+    /// [`Self::put`] for each of `chunks`; in pack files the disk is waited for
+    /// once.
+    pub fn put_many(&self, chunks: &[(&ChunkId, &[u8])]) -> Result<Vec<bool>> {
+        match &self.packs {
+            Some(packs) => packs.put_many(chunks),
+            None => chunks
+                .iter()
+                .map(|(address, sealed)| self.put(address, sealed))
+                .collect(),
+        }
+    }
+
     /// Read the sealed bytes stored under `address`.
     pub fn get(&self, address: &ChunkId) -> Result<Option<Vec<u8>>> {
         if let Some(packs) = &self.packs {

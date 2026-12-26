@@ -164,7 +164,9 @@ impl Two {
     fn keep_full(&self, push: &PushReport) -> After {
         let now = self.now;
         self.speak(|client| {
-            begin(&self.buyer, client, now).unwrap();
+            if !begin(&self.buyer, client, now).unwrap() {
+                return After::Nothing;
+            }
             keep_full(&self.buyer, client, push, &|| true, now).unwrap()
         })
     }
@@ -331,12 +333,12 @@ fn red_team_a_tree_of_invented_chunks_is_not_signed() {
 fn red_team_a_host_that_lets_room_and_gives_none_is_left() {
     let mut two = Two::new();
     two.room = 0;
-    two.days(0..2);
+    two.days(0..3);
     assert!(!two.gave_up());
-    two.days(2..3);
+    two.days(3..4);
     assert!(two.gave_up());
     two.room = ROOM;
-    two.days(3..4);
+    two.days(4..5);
     assert!(!two.gave_up(), "it does now");
     assert!(two.dir.path().exists());
 }
@@ -433,7 +435,8 @@ fn red_team_a_host_is_asked_nothing_between_real_chunks_and_filler() {
         keep_full(&two.buyer, client, &push, &|| true, NOW).unwrap();
     });
     let asked = two.asked.all.lock().unwrap().clone();
-    assert!(asked.matches('s').count() > 20, "{asked}");
+    // Those that came together were asked for once.
+    assert!(asked.contains("ss"), "{asked}");
     assert_eq!(
         asked.trim_end_matches('h').matches('h').count(),
         1,
@@ -453,6 +456,54 @@ fn red_team_a_room_nobody_looked_at_is_not_filled_yet() {
     assert_eq!(two.held(), 0);
     two.keep_full(&quiet);
     assert!(two.held() >= ROOM / 4 * 3);
+}
+
+/// The machine of a lease hears of it from the ledger, minutes later.
+/// Sabotages: count that against it; wait for it for ever; send it the
+/// account's own chunks meanwhile, which says how many there are.
+#[test]
+fn red_team_a_host_that_has_not_heard_of_the_lease_is_not_at_fault_yet() {
+    let mut two = Two::new();
+    let begins = |two: &mut Two, now, heard: bool| {
+        let times = two.asked.all.lock().unwrap().matches('h').count();
+        two.asked.refuses = (!heard).then_some(times + 1);
+        two.speak(|client| begin(&two.buyer, client, now).unwrap())
+    };
+    assert!(!begins(&mut two, NOW, false), "nothing goes there yet");
+    assert!(!two.gave_up());
+    assert!(!path(&two.buyer.home, two.host.store.device_id()).exists());
+    assert!(!begins(&mut two, NOW + HEARD_WITHIN - 1, false));
+    assert!(
+        begins(&mut two, NOW + HEARD_WITHIN, false),
+        "it had its time"
+    );
+    assert_eq!(looked(&two.buyer.home, two.host.store.device_id()), None);
+    // Rented once the session had begun: `begin` did not see it.
+    two.asked.refuses = Some(two.asked.all.lock().unwrap().matches('h').count() + 1);
+    let push = PushReport::default();
+    two.speak(|client| keep_full(&two.buyer, client, &push, &|| true, NOW).unwrap());
+    assert!(!path(&two.buyer.home, two.host.store.device_id()).exists());
+    assert!(begins(&mut two, NOW, true));
+    two.days(0..1);
+    assert!(two.held() >= ROOM / 4 * 3);
+    // More went there an hour later: what is said to be there was looked at then.
+    let shown = |two: &Two| looked(&two.buyer.home, two.host.store.device_id()).unwrap();
+    let before = shown(&two);
+    two.now = NOW + 3600;
+    let more = PushReport::default();
+    two.speak(|client| {
+        let mut real = real(3).into_iter();
+        let next = || Ok(real.next());
+        client
+            .store_chunks(two.me(), next, |_, _, _| Ok(true))
+            .unwrap();
+        keep_full(&two.buyer, client, &more, &|| true, two.now).unwrap()
+    });
+    let after = shown(&two);
+    assert!(
+        after.held > before.held && after.passed == Some(two.now),
+        "{after:?}"
+    );
 }
 
 /// Sabotage: count the days it was away.

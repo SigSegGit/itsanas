@@ -108,11 +108,32 @@ pub(super) fn lease(row: &Value) -> String {
         (false, true, _) => "settled",
     };
     format!(
-        "{who} {} at {} tokens a month, {} paid, {state}",
+        "{who} {} at {} tokens a month, {} paid, {state}{}",
         size(&row["bytes"]),
         text(&row["month"]),
-        text(&row["paid"])
+        text(&row["paid"]),
+        looked(&row["looked"])
     )
+}
+
+/// What the account's own looks at the room it rents came to.
+fn looked(looked: &Value) -> String {
+    if looked.is_null() {
+        return String::new();
+    }
+    let passed = match looked["passed"].as_u64() {
+        Some(at) => {
+            let at = crate::control::describe_moment(at).unwrap_or_default();
+            format!(", {} found there on {at}", size(&looked["held"]))
+        }
+        None => ", not looked at yet".to_owned(),
+    };
+    let failed = if looked["failed"] == true {
+        ", failed since"
+    } else {
+        ""
+    };
+    passed + failed
 }
 
 /// Per mille as per cent.

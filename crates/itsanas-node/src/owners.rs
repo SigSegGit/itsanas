@@ -253,6 +253,8 @@ pub struct ClaimBook {
     rooms: Mutex<BTreeMap<UserId, (Room, u64)>>,
     /// The period those rooms were counted in ([`ClaimBook::told`]).
     counted: std::sync::atomic::AtomicU64,
+    /// Whether an account asked for room it was not given ([`ClaimBook::room_sought`]).
+    sought: std::sync::atomic::AtomicBool,
     capacity: usize,
     /// This host's own account, whose devices are never asked about, and
     /// how to ask about the others when they present.

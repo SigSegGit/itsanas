@@ -478,9 +478,7 @@ pub(super) fn sync_once(
     // `None` in `everyone`, which is the push as it always was.
     let placement = crate::placing::current();
     let mut pushed = None;
-    if scope == PolicyScope::Everything {
-        rented::begin(node, peer, &mut client);
-    }
+    let wire = rented::begin(node, peer, &mut client, wire);
     let earned_trust = match crate::keeping::round_placed(
         &node.store,
         &node.vault,
@@ -499,7 +497,7 @@ pub(super) fn sync_once(
             // would fill a journal with nothing and train the operator to
             // ignore it.
             let earned = report.peer_earned_trust();
-            pushed = Some(report.push);
+            pushed = wire.moves_content().then_some(report.push);
             earned
         }
         Err(error) => {

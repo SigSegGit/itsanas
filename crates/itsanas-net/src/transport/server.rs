@@ -2,7 +2,7 @@
 //! relaying and parking, and what reached the listener from where.
 
 use std::{
-    io::{Read, Write},
+    io::Write,
     net::{IpAddr, SocketAddr, TcpStream, ToSocketAddrs},
     sync::{
         Arc,
@@ -27,6 +27,7 @@ use crate::{
     service::PeerService,
 };
 
+use super::ahead::Ahead;
 use super::client::PeerClient;
 use super::{Budgeted, IO_TIMEOUT, Limits, PEER_SESSION_BUDGET, timed_out};
 
@@ -302,8 +303,9 @@ impl PeerServer {
             service.note_session(peer, from);
         }
 
+        let mut ahead = Ahead::default();
         loop {
-            let Some(request) = connection.receive::<Request>()? else {
+            let Some(request) = ahead.next(&mut connection)? else {
                 // A clean close between requests is how a peer says goodbye.
                 return Ok(());
             };
@@ -314,8 +316,8 @@ impl PeerServer {
                 }
                 request => {
                     if !answer(
-                        &mut connection,
-                        &request,
+                        (&mut connection, &mut ahead),
+                        request,
                         peer,
                         within_limit,
                         service,
@@ -503,8 +505,10 @@ impl PeerServer {
         // for a pause, refusing every caller meanwhile (fleet run
         // 40176979039: 23 refusals to 3 splices). A direct session's end is
         // not reported either (`serve_until`).
-        while let Ok(Some(request)) = connection.receive::<Request>() {
-            if !answer(&mut connection, &request, peer, true, service, shutdown).unwrap_or(false)
+        let mut ahead = Ahead::default();
+        while let Ok(Some(request)) = ahead.next(&mut connection) {
+            let line = (&mut connection, &mut ahead);
+            if !answer(line, request, peer, true, service, shutdown).unwrap_or(false)
                 || Instant::now() >= until
             {
                 break;
@@ -525,10 +529,11 @@ const RELAY_LISTEN: Duration = Duration::from_millis(50);
 /// How long a stopping listener lets the answers under way end.
 const STOP_GRACE: Duration = Duration::from_secs(2);
 
-/// Answer one request; `false` when the connection is to close.
-fn answer<S: Read + Write>(
-    connection: &mut Connection<S>,
-    request: &Request,
+/// Answer one request, and the chunks right behind it; `false` when the
+/// connection is to close.
+fn answer<S: Socket>(
+    (connection, ahead): (&mut Connection<S>, &mut Ahead),
+    request: Request,
     peer: DeviceId,
     within_limit: bool,
     service: &PeerService<'_>,
@@ -549,7 +554,13 @@ fn answer<S: Read + Write>(
     if matches!(request, Request::SharedTurn) {
         super::shared::take_turn(connection, peer, service)?;
     } else {
-        connection.send(&service.handle(request, peer)?)?;
+        let requests = ahead.with_those_behind(connection, request)?;
+        let began = Instant::now();
+        let answers = service.handle_all(&requests, peer)?;
+        ahead.took = began.elapsed();
+        for answer in answers {
+            connection.send(&answer)?;
+        }
     }
 
     // Between requests, so a peer that keeps asking cannot keep a

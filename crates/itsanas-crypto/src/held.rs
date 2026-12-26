@@ -68,6 +68,12 @@ impl Span {
         Self::leaf("itsanas v1 held chunk", address.to_bytes(), bytes, pieces)
     }
 
+    /// The names it begins and ends with.
+    #[must_use]
+    pub fn ends(&self) -> [[u8; 32]; 2] {
+        [self.first, self.last]
+    }
+
     /// Two that follow each other; `None` when they do not.
     fn join(self, right: Self) -> Option<Self> {
         if self.last >= right.first {
@@ -98,39 +104,47 @@ pub struct Step {
     before: bool,
 }
 
+/// How many bytes one [`Tree`] looks for.
+pub const SOUGHT_AT_ONCE: usize = 64;
+
 /// A tree being made of parts given in order, none of them kept, and the way
-/// up from the part that holds one byte.
+/// up from the parts that hold some bytes.
 #[derive(Debug, Default)]
 pub struct Tree {
-    /// Whole subtrees, each lower than the one before: its height, and whether
-    /// the byte looked for is in it.
-    stack: Vec<(u32, Span, bool)>,
-    way: Vec<Step>,
+    /// Whole subtrees, each lower than the one before: its height, and which
+    /// of the bytes looked for are in it, a bit each.
+    stack: Vec<(u32, Span, u64)>,
+    /// Each byte looked for, and the way up from it.
+    sought: Vec<(u64, Vec<Step>)>,
     bytes: u64,
-    seek: Option<u64>,
     broken: bool,
 }
 
 impl Tree {
-    /// One that remembers the way up from the byte at `offset`.
+    /// One that remembers the way up from the bytes at `offsets`, the first
+    /// [`SOUGHT_AT_ONCE`] of them.
     #[must_use]
-    pub fn seeking(offset: u64) -> Self {
+    pub fn seeking(offsets: &[u64]) -> Self {
+        let offsets = offsets.iter().take(SOUGHT_AT_ONCE);
         Self {
-            seek: Some(offset),
+            sought: offsets.map(|offset| (*offset, Vec::new())).collect(),
             ..Self::default()
         }
     }
 
-    /// Add the next part. Whether it holds the byte looked for, and where in
-    /// it that is.
-    pub fn push(&mut self, part: Span) -> Option<u64> {
+    /// Add the next part. Which of the bytes looked for it holds, by their
+    /// place among the offsets, and where in it each is.
+    pub fn push(&mut self, part: Span) -> Vec<(usize, u64)> {
         let begins = self.bytes;
         self.bytes = begins.saturating_add(part.bytes);
-        let inside = self
-            .seek
-            .and_then(|seek| seek.checked_sub(begins))
-            .filter(|inside| *inside < part.bytes);
-        self.stack.push((0, part, inside.is_some()));
+        let mut inside = Vec::new();
+        for (which, (offset, _)) in self.sought.iter().enumerate() {
+            if let Some(at) = offset.checked_sub(begins).filter(|at| *at < part.bytes) {
+                inside.push((which, at));
+            }
+        }
+        let here = inside.iter().fold(0, |here, (which, _)| here | 1 << which);
+        self.stack.push((0, part, here));
         while let [.., left, right] = self.stack.as_slice()
             && left.0 == right.0
         {
@@ -143,30 +157,38 @@ impl Tree {
         let (Some(right), Some(left)) = (self.stack.pop(), self.stack.pop()) else {
             return;
         };
-        if left.2 || right.2 {
-            let beside = if left.2 { right.1 } else { left.1 };
-            self.way.push(Step {
-                beside,
-                before: right.2,
-            });
+        if left.2 | right.2 != 0 {
+            for (which, (_, way)) in self.sought.iter_mut().enumerate() {
+                if left.2 >> which & 1 == 1 {
+                    way.push(Step {
+                        beside: right.1,
+                        before: false,
+                    });
+                } else if right.2 >> which & 1 == 1 {
+                    way.push(Step {
+                        beside: left.1,
+                        before: true,
+                    });
+                }
+            }
         }
         // Parts out of order make no tree.
         let joined = left.1.join(right.1).unwrap_or_else(|| {
             self.broken = true;
             left.1
         });
-        self.stack.push((left.0 + 1, joined, left.2 || right.2));
+        self.stack.push((left.0 + 1, joined, left.2 | right.2));
     }
 
-    /// The whole, and the way up to it; `None` of nothing, or of parts that
-    /// did not come in order.
+    /// The whole, and the way up to it from each byte looked for; `None` of
+    /// nothing, or of parts that did not come in order.
     #[must_use]
-    pub fn finish(mut self) -> Option<(Span, Vec<Step>)> {
+    pub fn finish(mut self) -> Option<(Span, Vec<Vec<Step>>)> {
         while self.stack.len() > 1 {
             self.join_last();
         }
         let (_, whole, _) = self.stack.pop().filter(|_| !self.broken)?;
-        Some((whole, self.way))
+        Some((whole, self.sought.into_iter().map(|(_, way)| way).collect()))
     }
 }
 
@@ -212,10 +234,10 @@ impl Proof {
     /// `among` as its way up.
     #[must_use]
     pub fn new(address: ChunkId, chunk: &[u8], inside: u64, among: Vec<Step>) -> Option<Self> {
-        let mut tree = Tree::seeking(inside);
+        let mut tree = Tree::seeking(&[inside]);
         let mut found = None;
         for (index, piece) in (0u64..).zip(chunk.chunks(PIECE)) {
-            if tree.push(Span::piece(index, piece)).is_some() {
+            if !tree.push(Span::piece(index, piece)).is_empty() {
                 found = Some((index * PIECE as u64, piece.to_vec()));
             }
         }
@@ -224,7 +246,7 @@ impl Proof {
             address,
             at,
             piece,
-            within: tree.finish()?.1,
+            within: tree.finish()?.1.pop()?,
             among,
         })
     }
@@ -391,15 +413,16 @@ mod tests {
 
     /// The tree of `chunks`, and the proof of `offset`.
     fn way(chunks: &[(ChunkId, Vec<u8>)], offset: u64) -> Option<(Span, Option<Proof>)> {
-        let mut tree = Tree::seeking(offset);
+        let mut tree = Tree::seeking(&[offset]);
         let mut hit = None;
         for (address, bytes) in chunks {
             let span = Span::chunk(address, bytes.len() as u64, &pieces_of(bytes));
-            if let Some(inside) = tree.push(span) {
+            if let [(_, inside)] = tree.push(span)[..] {
                 hit = Some((address, bytes, inside));
             }
         }
-        let (whole, among) = tree.finish()?;
+        let (whole, mut among) = tree.finish()?;
+        let among = among.pop()?;
         let proof =
             hit.and_then(|(address, bytes, inside)| Proof::new(*address, bytes, inside, among));
         Some((whole, proof))

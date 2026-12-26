@@ -12,7 +12,7 @@ contract.
 NEXT: 8.32
 TITLE: The gate before opening: aged accounts on the fleet, the ageing test, the second audit (§8 32)
 WRITTEN-AT: 2026-12-26
-BASE: 7c8699a6
+BASE: e4668b4c
 -->
 
 Read this section, then §8. Nothing else is needed to continue. The block
@@ -23,9 +23,7 @@ never for this file.
 **State now (2026-12-26).** Older entries are in [HANDOVER-ARCHIVE.md](HANDOVER-ARCHIVE.md):
 history, not instructions.
 
-- **2026-12-22 to 24, 0.1.31 to 0.1.33 (#526 to #529):** two audits, the ageing test, updates in one press
-  (`news.txt`, whose `[version]` must be the one released), a poor network, a folder shared by two accounts
-  (peer protocol 16), the phone freed. In the archive.
+- **0.1.31 to 0.1.33 (#526 to #529)** are in the archive. `news.txt`'s `[version]` must be the one released.
 - **2026-12-24, 0.1.34, what is new:** a folder or the account back to a date (`catalogue/rewind.rs`,
   `itsanas rewind`), many files changed or gone at once held until a yes (`itsanas-folder/src/rush.rs`, *Put them
   back* included), a weekly proof that files come back from the other machines (`proof.rs`), the balance of the
@@ -33,7 +31,9 @@ history, not instructions.
   among them the virtual drive on Windows, which had never sent an edit made in it (`itsanas-drive/src/folder.rs`).
 - **2026-12-25, in no release:** several coordinators over one ledger, and the countries copies may be in
   (LEDGER.md, §8 33, #532); a host and an account sign what is held, the coordinators ask for places of it drawn at
-  random (peer protocol 17), and unused room is kept full (`itsanas-node/src/filling.rs`). No release before Nicolas says so.
+  random (peer protocol 17), and unused room is kept full (`itsanas-node/src/filling.rs`, #533). No release before Nicolas says so.
+- **2026-12-26, tried for real** on a Raspberry Pi, one then two of three coordinators stopped: news of a lease in minutes
+  (`Contact::again`), chunks written together (`Packs::put_many`), statements a few seconds a call (`vault/held/saying.rs`).
 - **Nobody new is looked for yet** (Nicolas, 2026-12-22): "The gate before opening" in §8 32.
 - **Last passes:** the second full audit (three readings of the whole code, 24 defects, 0.1.34) and two red teams on the
   0.1.34 diff, 2026-12-24; two on the several-coordinators and countries diff, 2026-12-25 (twelve defects, then eleven, all fixed), one on what probes prove (seven, six fixed, one accepted),

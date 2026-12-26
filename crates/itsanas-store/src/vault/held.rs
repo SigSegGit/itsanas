@@ -5,18 +5,17 @@
 //! statements it came in or went out ([`Leaf::turns`]). So the statement both
 //! sides signed can be proven for as long as it stands, whatever came or went
 //! since; and nothing it counts is let go of before the owner signed another
-//! ([`Vault::agree_held`]).
+//! ([`Vault::agree_held`]). [`saying`] is how a statement is made.
 
-use itsanas_crypto::held::{Agreed, Held, Proof, SaidHeld, Span, Tree, pieces_of};
+use itsanas_crypto::held::{Agreed, Held, Proof, SOUGHT_AT_ONCE, SaidHeld, pieces_of};
 use itsanas_crypto::{ChunkId, DeviceId, UserId};
 use redb::{ReadableTable, TableDefinition};
 use serde::{Deserialize, Serialize};
 
-use super::{
-    CHUNKS, EVICTABLE, Vault, chunk_from_key, chunk_key, chunk_range_end, chunk_range_start,
-    eviction::mark_stands,
-};
+use super::{Vault, chunk_key, chunk_range_end, chunk_range_start};
 use crate::error::{Result, StoreError};
+
+pub(super) mod saying;
 
 /// `owner ‖ chunk` → its [`Leaf`].
 pub(super) const LEAVES: TableDefinition<'_, &[u8], &[u8]> = TableDefinition::new("vault_leaves");
@@ -24,13 +23,6 @@ pub(super) const LEAVES: TableDefinition<'_, &[u8], &[u8]> = TableDefinition::ne
 /// `owner` → its [`Statement`]: owners that asked, and nobody else.
 pub(super) const STATEMENTS: TableDefinition<'_, &[u8], &[u8]> =
     TableDefinition::new("vault_statements");
-
-/// Bytes read at most by one call of [`Vault::state_held`], to make the leaves
-/// of chunks that came before the owner asked: the owner calls again.
-const READ_PER_CALL: u64 = 32 << 20;
-
-/// Leaves put right in one transaction.
-const LEAVES_PER_COMMIT: usize = 4096;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 struct Leaf {
@@ -108,17 +100,6 @@ fn read<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> Result<T> {
 fn written<T: Serialize>(value: &T) -> Result<Vec<u8>> {
     postcard::to_allocvec(value)
         .map_err(|_| StoreError::Corrupt("a leaf or a statement does not write".to_owned()))
-}
-
-/// What one pass over an owner's chunks found to put right.
-#[derive(Default)]
-struct Wrong {
-    /// Held or not, against what the leaf says.
-    turned: Vec<ChunkId>,
-    /// Leaves nothing needs any more.
-    done: Vec<ChunkId>,
-    /// Chunks without a leaf.
-    unread: Vec<ChunkId>,
 }
 
 /// Whether `sealed` is not what was at `address` in a statement `owner` may
@@ -268,8 +249,9 @@ impl Vault {
 
     /// What is held for `owner` now, signed by `device` with `sign`.
     ///
-    /// The first call for an owner starts the record this is made from, and
-    /// reads the chunks it already has here, 32 MiB a call.
+    /// The first call for an owner starts the record this is made from. A call
+    /// lasts seconds at most: while more is to be read, it says so, and the
+    /// next one goes on from there.
     ///
     /// # Errors
     ///
@@ -281,61 +263,7 @@ impl Vault {
         now: u64,
         sign: impl FnOnce(Held) -> SaidHeld,
     ) -> Result<Stated> {
-        let statement = match self.statement(owner)? {
-            Some(statement) => statement,
-            None => self.restate(owner, |statement| statement.begun = now)?,
-        };
-        let changed = loop {
-            let wrong = self.compare_leaves(owner, statement.agreed(), now)?;
-            let more = wrong.turned.len() + wrong.done.len() >= LEAVES_PER_COMMIT;
-            if self.read_leaves(owner, &wrong.unread)? {
-                return Ok(Stated {
-                    agreed: statement.agreed,
-                    said: None,
-                    reading: true,
-                });
-            }
-            self.put_right(owner, &wrong)?;
-            if !more {
-                break self.has_turned(owner, statement.last)?;
-            }
-        };
-        // Nothing came or went since the last one said.
-        if !changed {
-            let agreed = statement.agreed();
-            return Ok(Stated {
-                said: statement.said.filter(|said| said.held.epoch != agreed),
-                agreed: statement.agreed,
-                reading: false,
-            });
-        }
-        // First the number, so that what comes from here on is of the next.
-        let statement = self.restate(owner, |statement| {
-            statement.last += 1;
-            statement.said = None;
-        })?;
-        let epoch = statement.last;
-        let (whole, _) = self.climb_leaves(owner, epoch, u64::MAX)?;
-        // Said of nothing too: signed, it is what lets go of the last chunks.
-        let (root, bytes) = whole.map_or(([0; 32], 0), |whole| (whole.hash, whole.bytes));
-        let said = sign(Held {
-            owner,
-            device,
-            epoch,
-            root,
-            bytes,
-            begun_unix: statement.begun,
-        });
-        let statement = self.restate(owner, |statement| {
-            if statement.last == epoch {
-                statement.said = Some(said);
-            }
-        })?;
-        Ok(Stated {
-            agreed: statement.agreed,
-            said: statement.said,
-            reading: false,
-        })
+        self.state_within(saying::SLICE, (owner, device, now), sign)
     }
 
     /// Keep what `owner` signed of the last statement made to it, and let go
@@ -380,18 +308,16 @@ impl Vault {
         if !known {
             return Ok(vec![None; offsets.len()]);
         }
-        offsets
-            .iter()
-            .map(|offset| {
-                let (_, Some((address, inside, among))) =
-                    self.climb_leaves(owner, epoch, *offset)?
-                else {
-                    return Ok(None);
-                };
-                let chunk = self.get_chunk(owner, &address).ok().flatten();
-                Ok(chunk.and_then(|chunk| Proof::new(address, &chunk, inside, among)))
-            })
-            .collect()
+        let mut proofs = Vec::with_capacity(offsets.len());
+        for offsets in offsets.chunks(SOUGHT_AT_ONCE) {
+            let found = self.find_held(owner, epoch, offsets)?;
+            proofs.extend(found.into_iter().map(|found| {
+                let (address, inside, among) = found?;
+                let chunk = self.get_chunk(owner, &address).ok().flatten()?;
+                Proof::new(address, &chunk, inside, among)
+            }));
+        }
+        Ok(proofs)
     }
 
     /// Forget what was said to `owner`: it rents nothing here any more, and
@@ -401,7 +327,9 @@ impl Vault {
     ///
     /// The database's.
     pub fn forget_held(&self, owner: UserId) -> Result<()> {
+        self.saying().remove(&owner);
         let txn = self.db.begin_write()?;
+        saying::forget_groups(&txn, owner, &[])?;
         txn.open_table(STATEMENTS)?
             .remove(owner.as_bytes().as_slice())?;
         txn.open_table(LEAVES)?.retain_in(
@@ -410,170 +338,6 @@ impl Vault {
         )?;
         txn.commit()?;
         Ok(())
-    }
-
-    /// The tree of statement `epoch`, and the chunk that holds the byte at
-    /// `seek`: its address, where in it, and the way up.
-    #[expect(clippy::type_complexity, reason = "one caller each side")]
-    fn climb_leaves(
-        &self,
-        owner: UserId,
-        epoch: u32,
-        seek: u64,
-    ) -> Result<(
-        Option<Span>,
-        Option<(ChunkId, u64, Vec<itsanas_crypto::held::Step>)>,
-    )> {
-        let txn = self.db.begin_read()?;
-        let leaves = txn.open_table(LEAVES)?;
-        let mut tree = Tree::seeking(seek);
-        let mut hit = None;
-        for row in
-            leaves.range(chunk_range_start(owner).as_slice()..=chunk_range_end(owner).as_slice())?
-        {
-            let (key, leaf) = row?;
-            let leaf: Leaf = read(leaf.value())?;
-            let Some(address) = chunk_from_key(key.value()).filter(|_| leaf.in_at(epoch)) else {
-                continue;
-            };
-            if let Some(inside) = tree.push(Span::chunk(&address, leaf.bytes, &leaf.pieces)) {
-                hit = Some((address, inside));
-            }
-        }
-        Ok(tree.finish().map_or((None, None), |(whole, way)| {
-            (
-                Some(whole),
-                hit.map(|(address, inside)| (address, inside, way)),
-            )
-        }))
-    }
-
-    /// Where the leaves and the chunks held differ, up to one commit's worth:
-    /// both tables have the same keys in the same order.
-    fn compare_leaves(&self, owner: UserId, agreed: u32, now: u64) -> Result<Wrong> {
-        let txn = self.db.begin_read()?;
-        let (chunks, leaves) = (txn.open_table(CHUNKS)?, txn.open_table(LEAVES)?);
-        let marks = txn.open_table(EVICTABLE)?;
-        let (low, high) = (chunk_range_start(owner), chunk_range_end(owner));
-        let mut held = chunks.range(low.as_slice()..=high.as_slice())?;
-        let mut told = leaves.range(low.as_slice()..=high.as_slice())?;
-        let mut wrong = Wrong::default();
-        let (mut chunk, mut leaf) = (held.next().transpose()?, told.next().transpose()?);
-        while wrong.turned.len() + wrong.done.len() < LEAVES_PER_COMMIT {
-            let here = chunk
-                .as_ref()
-                .and_then(|(key, _)| chunk_from_key(key.value()));
-            let there = leaf
-                .as_ref()
-                .and_then(|(key, _)| chunk_from_key(key.value()));
-            let address = match (here, there) {
-                (None, None) => break,
-                (Some(one), None) | (None, Some(one)) => one,
-                (Some(here), Some(there)) => here.min(there),
-            };
-            let is_here = here == Some(address);
-            // One the owner released is as good as gone.
-            let stays = is_here
-                && !marks
-                    .get(chunk_key(owner, &address).as_slice())?
-                    .is_some_and(|at| mark_stands(at.value(), now));
-            if there == Some(address) {
-                if let Some((_, row)) = &leaf {
-                    let row: Leaf = read(row.value())?;
-                    if row.is_in() != stays {
-                        wrong.turned.push(address);
-                    } else if !is_here && row.is_done(agreed) {
-                        wrong.done.push(address);
-                    }
-                }
-                leaf = told.next().transpose()?;
-            } else if stays && (wrong.unread.len() as u64) < READ_PER_CALL / 1024 {
-                wrong.unread.push(address);
-            }
-            if is_here {
-                chunk = held.next().transpose()?;
-            }
-        }
-        Ok(wrong)
-    }
-
-    /// Make the leaves of `unread`; whether some are left for another call.
-    fn read_leaves(&self, owner: UserId, unread: &[ChunkId]) -> Result<bool> {
-        let mut read = 0u64;
-        let mut made = Vec::new();
-        for address in unread {
-            if read >= READ_PER_CALL {
-                break;
-            }
-            if let Some(chunk) = self.get_chunk(owner, address)? {
-                read += chunk.len() as u64;
-                made.push((address, chunk));
-            }
-        }
-        let left = read >= READ_PER_CALL;
-        if !made.is_empty() {
-            // No store of the same chunk in between.
-            let _writing = self.chunk_writes();
-            let txn = self.db.begin_write()?;
-            for (address, chunk) in &made {
-                let held = txn
-                    .open_table(CHUNKS)?
-                    .get(chunk_key(owner, address).as_slice())?
-                    .is_some();
-                if held {
-                    leaf_of_stored(&txn, (owner, address), Some(chunk))?;
-                }
-            }
-            txn.commit()?;
-        }
-        Ok(left)
-    }
-
-    /// Write what [`Self::compare_leaves`] found.
-    fn put_right(&self, owner: UserId, wrong: &Wrong) -> Result<()> {
-        if wrong.turned.is_empty() && wrong.done.is_empty() {
-            return Ok(());
-        }
-        let _writing = self.chunk_writes();
-        let Some(statement) = self.statement(owner)? else {
-            return Ok(());
-        };
-        let txn = self.db.begin_write()?;
-        {
-            let mut leaves = txn.open_table(LEAVES)?;
-            for address in &wrong.turned {
-                let row = chunk_key(owner, address);
-                let old = leaves
-                    .get(row.as_slice())?
-                    .map(|leaf| read::<Leaf>(leaf.value()))
-                    .transpose()?;
-                if let Some(mut leaf) = old {
-                    leaf.settle(statement.agreed());
-                    leaf.turn(statement.last + 1);
-                    leaves.insert(row.as_slice(), written(&leaf)?.as_slice())?;
-                }
-            }
-            for address in &wrong.done {
-                leaves.remove(chunk_key(owner, address).as_slice())?;
-            }
-        }
-        txn.commit()?;
-        Ok(())
-    }
-
-    /// Whether a chunk came or went after statement `last`.
-    fn has_turned(&self, owner: UserId, last: u32) -> Result<bool> {
-        let txn = self.db.begin_read()?;
-        let leaves = txn.open_table(LEAVES)?;
-        for row in
-            leaves.range(chunk_range_start(owner).as_slice()..=chunk_range_end(owner).as_slice())?
-        {
-            let leaf: Leaf = read(row?.1.value())?;
-            if leaf.turns.last().is_some_and(|turn| *turn > last) {
-                return Ok(true);
-            }
-        }
-        Ok(false)
     }
 }
 
@@ -812,5 +576,90 @@ mod tests {
         assert_eq!(leaf.turns, [7]);
         leaf.settle(8);
         assert_eq!(leaf.turns, [7]);
+    }
+
+    /// Many places are looked at in one pass, in any order and several in one
+    /// chunk, and each gets its own way up. Sabotages: give one the way of
+    /// another; answer for the first ones only.
+    #[test]
+    fn red_team_many_places_at_once_are_each_proven() {
+        let (_dir, vault) = vault();
+        let owner = keys(1).user_id();
+        for byte in 1..=7 {
+            let chunk_bytes = vec![byte; 9_000 * usize::from(byte)];
+            vault.put_chunk(owner, &chunk(byte), &chunk_bytes).unwrap();
+        }
+        let held = agree(&vault, 1, NOW);
+        let mut offsets: Vec<u64> = (0..held.bytes).rev().step_by(1_500).collect();
+        assert!(offsets.len() > 2 * super::SOUGHT_AT_ONCE);
+        offsets.insert(3, held.bytes);
+        let proofs = vault.prove_held(owner, held.epoch, &offsets).unwrap();
+        assert_eq!(proofs.len(), offsets.len());
+        for (which, (proof, offset)) in proofs.iter().zip(&offsets).enumerate() {
+            let shown = proof.as_ref().is_some_and(|it| it.proves(&held, *offset));
+            assert_eq!(shown, which != 3, "at {offset}");
+        }
+    }
+
+    /// Said a little at a time, with chunks that come and go in between, it is
+    /// what is said at once, and every byte of it is shown. Sabotages: begin
+    /// again at each call; leave out the last group; lose the way above.
+    #[test]
+    fn red_team_a_large_vault_is_said_over_many_calls() {
+        let (_dir, vault) = vault();
+        let owner = keys(1).user_id();
+        for byte in 1..=40 {
+            vault.put_chunk(owner, &chunk(byte), &[byte; 900]).unwrap();
+        }
+        let ask = || {
+            let who = (owner, device(7).device_id(), NOW);
+            vault
+                .state_within(std::time::Duration::ZERO, who, sign)
+                .unwrap()
+        };
+        let mut calls = 1;
+        let first = loop {
+            let stated = ask();
+            if !stated.reading {
+                break stated.said.unwrap();
+            }
+            calls += 1;
+            assert!(calls < 60, "it never ends");
+            if calls == 30 {
+                // Of the next statement: this one is being climbed.
+                vault.put_chunk(owner, &chunk(200), &[200; 900]).unwrap();
+            }
+        };
+        assert!(calls > 30, "{calls}");
+        assert_eq!((first.held.epoch, first.held.bytes), (1, 36_000));
+        assert!(proves(&vault, &first.held));
+        let agreed = first.agree(&keys(1), vec![]);
+        assert!(vault.agree_held(&agreed, NOW).unwrap());
+
+        let second = agree(&vault, 1, NOW);
+        assert_eq!((second.epoch, second.bytes), (2, 36_900));
+        assert!(proves(&vault, &second));
+    }
+
+    /// A machine that stops between the number and the statement finishes it:
+    /// nothing came since, and it would have had nothing to say for ever.
+    #[test]
+    fn a_statement_begun_before_a_crash_is_finished() {
+        let (_dir, vault) = vault();
+        let owner = keys(1).user_id();
+        vault.put_chunk(owner, &chunk(1), &[1; 900]).unwrap();
+        let first = agree(&vault, 1, NOW);
+        vault.put_chunk(owner, &chunk(2), &[2; 900]).unwrap();
+        vault
+            .state_held(owner, first.device, NOW, |held| {
+                vault
+                    .restate(owner, |statement| statement.last = held.epoch + 1)
+                    .unwrap();
+                sign(held)
+            })
+            .unwrap();
+        let second = agree(&vault, 1, NOW);
+        assert_eq!(second.bytes, 1_800);
+        assert!(proves(&vault, &second));
     }
 }

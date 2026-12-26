@@ -94,11 +94,15 @@ echo "== kit day on $me, folder $folder, for $minutes minutes"
 # pass on what the other machines wrote and say nothing of this one.
 broken=0
 if ! grep -q '^B ' "$manifest"; then
-    line=$(kit B write "$mine" | tee /dev/stderr | written)
+    said=$(kit B write "$mine")
+    printf '%s\n' "$said"
+    line=$(printf '%s\n' "$said" | written)
     if [ -n "$line" ]; then note "B $line"; else broken=1; fi
 fi
 if [ "$away" = 1 ] && ! grep -q '^O ' "$manifest"; then
-    line=$(kit O away "$mine" | tee /dev/stderr | written)
+    said=$(kit O away "$mine")
+    printf '%s\n' "$said"
+    line=$(printf '%s\n' "$said" | written)
     if [ -n "$line" ]; then note "O $line"; else broken=1; fi
 fi
 
@@ -116,8 +120,9 @@ peers() {
 # they all saw it, check what they deleted. Prints how many checks are still
 # open; the loop ends at zero.
 look() {
-    local open=0 peer kind file sha everyone mine_b
+    local open=0 peer kind file sha everyone mine_b deleted
     for peer in $(peers); do
+        deleted=0
         while read -r kind file sha; do
             case "$kind" in
                 B|O)
@@ -130,6 +135,7 @@ look() {
                     fi
                     ;;
                 deleted)
+                    deleted=1
                     noted "gone $peer $file" && continue
                     if [ ! -e "$day/$peer/$file" ]; then
                         kit F check "$day/$peer" "$file" >&2
@@ -140,6 +146,11 @@ look() {
                     ;;
             esac
         done <"$day/$peer/manifest.txt"
+        # Every machine deletes its B file. Said from the lines just read: a
+        # newer manifest that lands here can already say `gone` below, and a
+        # look that ended the day on it left the other machine waiting for this
+        # one's word on a delete it had not read.
+        [ "$deleted" = 1 ] || open=$((open + 1))
     done
 
     # This machine's B file goes once every other machine has noted it.
