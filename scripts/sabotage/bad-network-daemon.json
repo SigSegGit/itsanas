@@ -113,6 +113,11 @@
       "file": "crates/itsanas-coord/src/server/client.rs",
       "live": "                        if *silent >= LAST_WAIT {",
       "dead": "                        if *silent >= 100 * LAST_WAIT {"
+    },
+    "order: those that answer are dialled first": {
+      "file": "crates/itsanas-cli/src/daemon/retrying.rs",
+      "live": "        peers.sort_by_cached_key(|peer| !well(peer));",
+      "dead": "        let _ = (peers, well);"
     }
   }
 }

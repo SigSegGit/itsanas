@@ -832,8 +832,8 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
 - **Left open by the whole restore of 2026-12-23:** a peer that says a log is longer than it is, then
   hangs up, holds what came of it for an hour at most each time it brings a new segment of it; a rename
   whose device never comes back keeps the version it knew.
-- **Left open on a poor network (2026-12-23):** rounds dial one machine after another, so one that takes
-  the connection and says nothing holds the folder and the others 15 s at the handshake, 30 s after it.
+- **Left open on a poor network (2026-12-23):** rounds dial one machine after another, those that
+  answer first since 2026-12-26; one that takes the connection and says nothing still holds the folder 15 s.
 - **Left open by the work on idle reads of 2026-12-23** (DESIGN "What an idle daemon costs"): a start walks
   the index for each machine that differs; a machine that released chunks reads each peer's records at each
   session; a change to who holds what has all copies counted again (50 MB at 40 000 chunks): a long upload.

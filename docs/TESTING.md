@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-26 — 2676 test functions across 55 binaries, 28 of them
-`#[ignore]`d, plus 2 doctests. 1327 are red-team tests.**
+**Last updated: 2026-12-26 — 2677 test functions across 55 binaries, 28 of them
+`#[ignore]`d, plus 2 doctests. 1328 are red-team tests.**
 
-**2448 of the 2676 tests have an entry of their own on this page** — an *entry*,
+**2449 of the 2677 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -186,7 +186,7 @@ guarantee and is not one.
 | `itsanas-folder` many changes at once (`tests/rush.rs`) | 10 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 8 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 716 (2 `#[ignore]`d) |
+| `itsanas-cli` unit | 717 (2 `#[ignore]`d) |
 | `itsanas-android` unit | 34 |
 | `itsanas-ios` unit | 26 |
 | `itsanas-drive` unit | 27 |
@@ -235,7 +235,7 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
 | `peers-sync` | two nodes over sockets, logs and convergence | 167 |
 | `local-store` | the index, packs, folders, the virtual drive, crash | 124 |
-| `local-control` | setup, secrets, the control socket, the daemon, updates | 447 |
+| `local-control` | setup, secrets, the control socket, the daemon, updates | 448 |
 
 Every automated test in ITSaNAS is listed here with the property it establishes.
 The rule this project holds itself to: **if you cannot state in one sentence
@@ -1759,7 +1759,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 | **`red_team_the_only_copy_in_a_country_is_not_let_go`** | With copies kept in countries apart, a full host releases one only when its country has another. Sabotaged (`scripts/sabotage/countries.json`): red. |
 | **`red_team_a_choice_of_countries_holds_from_the_pull_that_brings_it`** | A choice made on another machine shuts out a host nobody asked about as soon as it is pulled, and "anywhere" lets it in again. Sabotaged (`scripts/sabotage/countries.json`): red. |
 
-# `itsanas-cli` — unit tests (716)
+# `itsanas-cli` — unit tests (717)
 
 ## `email` — the `itsanas email` command (1)
 
@@ -2784,15 +2784,16 @@ year went by, and what expires by silence (a host's proof, a claim) never does.
 | **`red_team_an_account_that_aged_lists_and_holds_the_same_files_on_every_machine`** | Nine days on a log already past 256 segments, on every push, then the traces swept. In the middle and at the end a machine is restored from nothing and compared: from the logs alone after one session, then with its contents. Files are renamed where they are only listed, edited elsewhere before or since. Sabotaged (`scripts/sabotage/ageing.json`: a log read only up to its 256th segment): red. |
 | **`red_team_a_year_of_use_leaves_every_machine_with_the_same_files`** | The year, `#[ignore]`d: 365 days, over 1,000 segments a machine, three seeds at once, some forty minutes in release on a laptop: `cargo test --release -p itsanas-cli --lib ageing -- --ignored`. `ITSANAS_AGEING_DAYS` sizes it, `ITSANAS_AGEING_SEED` plays one seed. Over the three minutes a test may take in CI, so run by hand (left out of the `ci` profile). |
 
-## `retrying` — a cut session taken up before the next round (7)
+## `retrying` — a cut session taken up before the next round (8)
 
-Through the daemon's own loop at an interval of an hour, over `itsanas_testkit::badlink`, but the first three. Plan `bad-network-daemon.json`, every one red.
+Through the daemon's own loop at an interval of an hour, over `itsanas_testkit::badlink`, but the first four. Plan `bad-network-daemon.json`, every one red.
 
 | Test | What it proves |
 | --- | --- |
 | **`red_team_a_cut_is_retried_in_seconds_then_less_and_less_and_not_for_ever`** | 5, 15, 35, 75 s after the cut and so on, eight tries, then the rounds; a session that moved something starts the count again, so a large file is never given up while it moves. |
 | **`red_team_the_back_off_starts_again_once_the_line_is_back`** | When every machine was out of reach and one answers, it was this machine's network: the others are due at once. One machine back while another worked says nothing of a third. |
 | **`red_team_a_machine_that_is_off_and_a_stranger_are_left_to_the_rounds`** | A machine that never answered this process and a stranger that hangs up are not dialled again before the round, and the list is bounded. |
+| **`red_team_a_silent_machine_is_dialled_after_those_that_answer`** | Of the machines typed in, a round takes those whose last session went well first, in their order; one that is back has its place again. |
 | **`red_team_a_transfer_cut_again_and_again_goes_on_before_the_next_round`** | 1.5 MB over a line cut every 400 to 700 kB arrives in seconds. It waited a whole interval at each cut. |
 | **`red_team_a_silent_machine_holds_up_neither_the_others_nor_a_stop`** | With one machine that takes the connection and says nothing, the other has the file within half a minute, and a stop during the silence takes seconds. |
 | **`red_team_a_silent_coordinator_holds_up_no_known_machine_for_long`** | A coordinator that takes the connection and says nothing is given up at `HANDSHAKE_DEADLINE` (15 s), and the machines already known then sync; a stop meanwhile takes seconds, where each request held it for its whole wait. |
