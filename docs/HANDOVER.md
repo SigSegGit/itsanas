@@ -32,10 +32,8 @@ history, not instructions.
 - **2026-12-25, in no release:** several coordinators over one ledger, and the countries copies may be in
   (LEDGER.md, §8 33, #532); a host and an account sign what is held, the coordinators ask for places of it drawn at
   random (peer protocol 17), and unused room is kept full (`itsanas-node/src/filling.rs`, #533). No release before Nicolas says so.
-- **2026-12-26, tried for real:** three coordinators, two hosts and an account, one then two coordinators stopped. A host
-  hears of a new lease in minutes (`Contact::again`, called for by `Request::Held`), and many places are proven in one pass.
-  Chunks that come together wait for the disk once (`Packs::put_many`, `transport/ahead.rs`); a statement is made a few
-  seconds a call and a piece shown from its group of 1024 (`vault/held/saying.rs`): a pass over 64 GB took a Pi four seconds.
+- **2026-12-26, tried for real** on a Raspberry Pi, one then two of three coordinators stopped: news of a lease in minutes
+  (`Contact::again`), chunks written together (`Packs::put_many`), statements a few seconds a call (`vault/held/saying.rs`).
 - **Nobody new is looked for yet** (Nicolas, 2026-12-22): "The gate before opening" in §8 32.
 - **Last passes:** the second full audit (three readings of the whole code, 24 defects, 0.1.34) and two red teams on the
   0.1.34 diff, 2026-12-24; two on the several-coordinators and countries diff, 2026-12-25 (twelve defects, then eleven, all fixed), one on what probes prove (seven, six fixed, one accepted),
