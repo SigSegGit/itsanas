@@ -27,8 +27,14 @@ object Alike {
     suspend fun find(): Found = withContext(Dispatchers.IO) {
         val answer = JSONObject(Native.alike(TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 1000L))
         val groups = answer.getJSONArray("groups")
+        val moving = answer.getJSONObject("moving")
         Found(
-            (0 until groups.length()).map { Photos.rows(groups.getJSONArray(it)) },
+            (0 until groups.length()).map { at ->
+                Photos.rows(groups.getJSONArray(at)).map { photo ->
+                    val film = moving.optJSONArray(photo.path) ?: return@map photo
+                    photo.with(Known(film.getString(0), film.getLong(1), 0, film.getInt(2) == 1, null))
+                }
+            },
             Photos.rows(answer.getJSONArray("unseen")),
         )
     }

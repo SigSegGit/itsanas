@@ -80,6 +80,11 @@
       "file": "crates/itsanas-cli/src/phone/photos.rs",
       "live": "    row.extend(original.map(Into::into));",
       "dead": "    row.extend(original.filter(|_| held == 2).map(Into::into));"
+    },
+    "two readings that differ prove nothing": {
+      "file": "crates/itsanas-cli/src/phone/offload.rs",
+      "live": "read.content_hash = NEITHER;",
+      "dead": "let _ = NEITHER;"
     }
   }
 }

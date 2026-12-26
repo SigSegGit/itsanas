@@ -9,10 +9,10 @@
 //! the thumbnails: they go with the account, nothing sends them, and an edited
 //! photo has another.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use itsanas_node::Node;
-use itsanas_store::catalogue::Presence;
+use itsanas_store::catalogue::{Known, Presence};
 use itsanas_store::gallery::{self, Kind, Shot};
 use serde_json::json;
 
@@ -141,14 +141,21 @@ fn compared(shot: &Shot<'_>) -> bool {
 
 /// The account's photos that look alike: `groups`, each a list of the rows of
 /// [`super::photos`], the one to keep first; and `unseen`, the rows of those
-/// whose small picture the application has yet to look at.
+/// whose small picture the application has yet to look at. `moving` has the
+/// film of each Live Photo of the groups, by the photo's path: deleting the
+/// photo deletes it too.
 ///
 /// # Errors
 ///
 /// When the account cannot be read.
 pub fn alike(node: &Node, utc_offset: i64) -> Answer {
     let (files, complete) = shown(node)?;
-    let shots = gallery::gallery(&files, utc_offset);
+    let mut shots = gallery::gallery(&files, utc_offset);
+    let moving = gallery::pair(&mut shots);
+    let moving: HashMap<&str, &Known> = moving
+        .iter()
+        .map(|(at, film)| (shots[*at].file.path.as_str(), *film))
+        .collect();
     let mut looks = read(node);
     let originals = Originals::of(&node.home);
     let mut seen = Vec::new();
@@ -187,7 +194,16 @@ pub fn alike(node: &Node, utc_offset: i64) -> Answer {
             write(node, &looks)?;
         }
     }
-    let rows: Vec<Vec<_>> = groups(seen)
+    let groups = groups(seen);
+    let films: BTreeMap<&str, _> = groups
+        .iter()
+        .flatten()
+        .filter_map(|photo| {
+            let path = photo.shot.file.path.as_str();
+            Some((path, super::photos::moving_row(moving.get(path)?)))
+        })
+        .collect();
+    let rows: Vec<Vec<_>> = groups
         .iter()
         .filter(|group| {
             let name = group_name(group.iter().map(|photo| photo.key.clone()));
@@ -198,7 +214,7 @@ pub fn alike(node: &Node, utc_offset: i64) -> Answer {
             group.iter().map(row).collect()
         })
         .collect();
-    Ok(json!({ "groups": rows, "unseen": unseen }).to_string())
+    Ok(json!({ "groups": rows, "moving": films, "unseen": unseen }).to_string())
 }
 
 /// Keep the looks the application just took: a JSON object of 32 hexadecimal
@@ -317,6 +333,22 @@ mod tests {
                 "IMG-20260801-WA0001.jpg"
             ]],
         );
+    }
+
+    /// Deleted from here, a Live Photo left its film in the account, as a film
+    /// of its own. Sabotage: say nothing of it.
+    #[test]
+    fn red_team_the_film_of_a_live_photo_is_said_with_it() {
+        let account = Account::new();
+        account.photo("IMG_0001.HEIC", 9_000, SCENE);
+        account.photo("IMG_0002.HEIC", 8_000, turned(5));
+        let film = "Phone/Camera/IMG_0002.MOV";
+        let written = account.node.store.write_file(film, &noise(3_000));
+        written.expect("write");
+        let said = account.alike();
+        assert_eq!(said["groups"][0].as_array().expect("group").len(), 2);
+        let films = json!({ "Phone/Camera/IMG_0002.HEIC": [film, 3_000, 1] });
+        assert_eq!(said["moving"], films);
     }
 
     /// Sabotage: compare them as any other.

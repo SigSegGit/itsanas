@@ -90,6 +90,21 @@
       "file": "crates/itsanas-cli/src/phone/roll.rs",
       "live": "let name = phone_folder::name_for(node, CALLED, &[], &files)?;",
       "dead": "let name = phone_folder::name_for(node, CALLED, &[], &files).map(|_| CALLED.to_owned())?;"
+    },
+    "a batch's own photos are other photos": {
+      "file": "crates/itsanas-cli/src/phone/roll.rs",
+      "live": ".insert(photo.id.clone(), Sent { modified, files });",
+      "dead": ".insert(photo.id.clone(), Sent { modified, files: files[..0].to_vec() });"
+    },
+    "what was written over is no longer there": {
+      "file": "crates/itsanas-cli/src/importing.rs",
+      "live": "            self.shown.remove(before);",
+      "dead": "            let _ = before;"
+    },
+    "the account's file is what was sent": {
+      "file": "crates/itsanas-cli/src/phone/roll.rs",
+      "live": ".filter(|file| file.content_hash == sent.content)",
+      "dead": ".filter(|file| file.content_hash != [0; 32])"
     }
   }
 }

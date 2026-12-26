@@ -142,6 +142,32 @@ fn red_team_an_edit_on_the_phone_leaves_a_file_of_another_folder_alone() {
     assert_eq!(phone.paths().len(), 2);
 }
 
+/// An edited photo is duplicated, then edited again, and both go in one batch:
+/// whichever comes first, each is recorded at a file that holds it. Sabotages:
+/// the batch's own photos not counted among those a file belongs to; a content
+/// still said to be where another was written over it.
+#[test]
+fn red_team_a_duplicate_and_the_photo_edited_since_are_two_files() {
+    for duplicate_first in [true, false] {
+        let phone = Phone::new();
+        phone.import("b", 1, &[("IMG_0001.JPG", b"edited once")]);
+        let mut batch = vec![
+            phone.photo("a", 1, &[("IMG_0001.JPG", b"edited once")]),
+            phone.photo("b", 2, &[("IMG_0001.JPG", b"edited twice")]),
+        ];
+        if !duplicate_first {
+            batch.reverse();
+        }
+        let said = answer(roll_import(&phone.node, &json!(batch).to_string()));
+        assert_eq!(said["imported"], 2);
+        let record = record(&phone.node.home);
+        for (id, content) in [("a", &b"edited once"[..]), ("b", b"edited twice")] {
+            let path = &record[id].files[0].path;
+            assert_eq!(phone.content(path), content, "{id}, {duplicate_first}");
+        }
+    }
+}
+
 /// A heart changes the date the system gives, and nothing of the photo.
 /// Sabotage: do not compare with what was sent.
 #[test]
@@ -276,6 +302,11 @@ fn red_team_only_a_photo_sent_as_it_is_and_held_elsewhere_is_offered_to_leave_th
     );
     assert_eq!(free(NOON, 1)["ready"], 0, "a recent photo is offered");
     assert_eq!(free(NOON + 1, 2)["ready"], 0, "an edited photo is offered");
+    // Another machine wrote something else over it.
+    let still = "Phone/iPhone/2026/01/IMG_0001.JPG";
+    phone.node.store.write_file(still, b"other").expect("write");
+    let now = free(NOON + 1, 1);
+    assert_eq!((&now["ready"], &now["waiting"]), (&json!(0), &json!(0)));
 }
 
 /// Two phones of one account. Sabotage: name every one of them the same.

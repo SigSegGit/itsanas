@@ -36,6 +36,8 @@
       return t('Reading them again and asking your machines: {n} of {all}.').replace('{n}', free.done).replace('{all}', free.of);
     }
     if (free.state === 'failed') { return free.why; }
+    if (free.state === 'wifi') { return t('Waiting for Wi-Fi.'); }
+    if (free.state !== 'done') { return ''; }
     const said = [];
     if (free.freed) {
       said.push(t('{n} left this iPhone, {bytes}.').replace('{n}', free.freed)

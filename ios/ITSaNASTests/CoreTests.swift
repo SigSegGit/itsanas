@@ -86,6 +86,8 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(live.map(\.index), [0, 1, 3, 4], "a name went to another file")
         let raw = Roll.files([(.photo, "IMG_2.JPG"), (.alternatePhoto, "IMG_2.DNG"), (.alternatePhoto, "img_2.jpg")])
         XCTAssertEqual(raw.map(\.name), ["IMG_2.JPG", "IMG_2.DNG", "IMG_2-2.jpg"], "two files with one name: one is lost")
+        let film = Roll.files([(.adjustmentData, "IMG_3.HEIC"), (.pairedVideo, "IMG_3.MOV")])
+        XCTAssertTrue(film.isEmpty, "a film was taken for the photo it goes with, which could then be erased")
     }
 
     /// Sabotage: let a photo go once any of its files is proved.

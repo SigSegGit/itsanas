@@ -84,9 +84,13 @@ pub fn offload_candidates(node: &Node, utc_offset: i64, before: i64) -> Answer {
 /// chunk that only a machine holding it answers, a set for each machine asked.
 struct Original {
     path: String,
+    /// [`NEITHER`] once two readings of it differ.
     content_hash: [u8; 32],
     tests: [Vec<PossessionTest>; MOST_ASKED],
 }
+
+/// What nothing holds.
+const NEITHER: [u8; 32] = [0; 32];
 
 /// The originals read and not proved yet, for the node at that home.
 static READ: Mutex<Option<(PathBuf, Vec<Original>)>> = Mutex::new(None);
@@ -98,11 +102,17 @@ static READ: Mutex<Option<(PathBuf, Vec<Original>)>> = Mutex::new(None);
 ///
 /// When it cannot be read or sealed.
 pub fn offload_read(node: &Node, path: &str, original: impl Read) -> Answer {
-    let read = read(node, path, original)?;
+    let mut read = read(node, path, original)?;
     let mut held = READ.lock().unwrap_or_else(PoisonError::into_inner);
     match held.as_mut().filter(|(home, _)| *home == node.home) {
         Some((_, originals)) => {
-            // What a run that was cut had read of it may no longer be so.
+            // Two photos said to be one file, or one that changed since a run
+            // that was cut: which is meant is not known, and neither leaves.
+            let other =
+                |it: &Original| it.path == read.path && it.content_hash != read.content_hash;
+            if originals.iter().any(other) {
+                read.content_hash = NEITHER;
+            }
             originals.retain(|original| original.path != read.path);
             originals.push(read);
         }
@@ -408,6 +418,27 @@ mod tests {
         assert_eq!(proved, Vec::<String>::new());
         // Nobody was asked, which is not nobody answering: the next go on.
         assert_eq!(machines, None);
+    }
+
+    /// THE FAULT: two photos of the phone recorded as one file of the account,
+    /// and not the same any more. The one that is in the account proved the
+    /// file, and the other left the phone on that word. Sabotage: keep the last
+    /// reading alone.
+    #[test]
+    fn red_team_two_originals_that_differ_never_leave_on_the_proof_of_one() {
+        let account = Account::of(2);
+        let content = noise(60_000);
+        let path = account.sent("one.jpg", &content);
+        account.sync(0);
+        account.sync(1);
+        let node = &account.phone;
+        offload_read(node, &path, &noise(59_000)[..]).expect("read the other");
+        offload_read(node, &path, &content[..]).expect("read it");
+        let read = READ.lock().expect("read").take().expect("some").1;
+        let (proved, _) = account.with_all(Vec::new(), |at| {
+            prove(node, read, at.into_iter().map(|at| (at, None))).expect("prove")
+        });
+        assert_eq!(proved, Vec::<String>::new());
     }
 
     /// Sabotage: prove what was read without asking whether it is the
