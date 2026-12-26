@@ -139,6 +139,9 @@ pub(super) struct Local {
     pub(super) app_peers: std::sync::Mutex<crate::app_mode::AppPeers>,
     /// Where a portable copy stands, for its window ([`crate::carried`]).
     pub(super) carried: std::sync::Mutex<crate::carried::Carried>,
+    /// The folder a change of it in the page or a command made this account's,
+    /// and held while a pass runs ([`super::folder_in_force`]).
+    pub(super) folder: std::sync::Mutex<Option<std::path::PathBuf>>,
     /// Asked to stop, a portable copy is doing one more round first.
     pub(super) last_round: AtomicBool,
     /// The machine is overloaded ([`super::strain`]): no audits, no repairs
@@ -189,6 +192,7 @@ pub(super) fn local(node: &Node) -> &'static Local {
             app: AtomicBool::new(false),
             app_peers: std::sync::Mutex::new(crate::app_mode::AppPeers::default()),
             carried: std::sync::Mutex::new(crate::carried::Carried::default()),
+            folder: std::sync::Mutex::new(None),
             last_round: AtomicBool::new(false),
             strained: AtomicBool::new(false),
             written: AtomicBool::new(false),

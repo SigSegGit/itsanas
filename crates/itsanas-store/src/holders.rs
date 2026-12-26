@@ -402,6 +402,9 @@ pub struct HolderEvidence {
     pub live: usize,
     /// Holders whose record *for this chunk* was refreshed within the window.
     pub fresh: usize,
+    /// Those of [`Self::proved`] that are no machine of this account: none of
+    /// them lets go of what it holds without the account's word.
+    pub apart: usize,
     /// Holders that have ever answered a storage challenge correctly.
     ///
     /// # Why a third number, and why releasing counts this one

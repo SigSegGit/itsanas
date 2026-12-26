@@ -269,6 +269,10 @@ fn one_pass(node: &Node, folder: &Folder, deep: bool) -> Pass {
     if let Err(error) = node.bound_writes() {
         eprintln!("itsanas: could not count the account's files elsewhere: {error}");
     }
+    let in_force = super::folder_in_force(node);
+    if in_force.as_ref().is_some_and(|now| now != folder.root()) {
+        return Pass::default();
+    }
     match folder.reconcile(&node.store, deep) {
         Ok(report) => {
             if report.changed_anything() {

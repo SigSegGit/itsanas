@@ -422,8 +422,9 @@ fn delete_chosen(
         crate::freed::add_many(store.root(), chosen.keys().copied()).map_err(failed)?;
         // The ledger keeps its entry: that is how the synced folder's next pass
         // knows the plain copy is still to be removed.
+        let going = store.letting_go(chosen.keys().copied(), now)?;
         for path in chosen.keys() {
-            store.release_heard(path, now)?;
+            going.release(path)?;
         }
         return Ok(Deleted::HereOnly);
     }

@@ -3,11 +3,11 @@
 //! Freeing a file of the synced folder takes its plain copy off the folder
 //! ([`itsanas_folder::Folder::free`]); this machine's sealed copy goes too once
 //! the account's other machines have proved they hold it, and one of them says
-//! so then ([`Store::release_heard`]), now or on a later round. Keeping it here again fetches it
+//! so then ([`Going::release`]), now or on a later round. Keeping it here again fetches it
 //! back when nothing is left on this machine. One module for the command, the
 //! page and the daemon, so the three cannot disagree on what freeing means.
 //!
-//! [`Store::release_heard`]: itsanas_store::Store::release_heard
+//! [`Going::release`]: itsanas_store::Going::release
 
 use itsanas_node::Node;
 use itsanas_store::catalogue::{Known, Presence};
@@ -80,33 +80,29 @@ pub fn keep(node: &Node, path: &str) -> Result<String, Failure> {
 /// The most machines asked about one file while a person waits.
 const MOST_ASKED: usize = 4;
 
-/// Let go of the sealed copy of `path` if the machines that can be reached now
-/// say they hold it; otherwise a later round does ([`crate::keeping`]).
+/// Let go of the sealed copy of `path` if a machine of the account that can be
+/// reached now says it holds it, or the hosts of others proved they do; otherwise a later round does ([`crate::keeping`]).
 fn release(node: &Node, path: &str) -> Result<Release, Failure> {
     let now = itsanas_store::now_unix();
-    let mut going = Vec::new();
+    let mut going = node.store.letting_go([path], now)?;
     let mut asked = 0;
-    for (target, pinned) in crate::phone::provers(node) {
-        if asked == MOST_ASKED || node.store.to_hear_of(path, now)?.is_empty() {
+    for (target, pinned) in crate::rounds::targets(node) {
+        if asked == MOST_ASKED || going.to_hear().is_empty() {
             break;
         }
         let Ok(mut client) = crate::rounds::connect(node, &target, pinned) else {
             continue;
         };
         let _ = node.introduce(&mut client, now);
-        going.push(crate::keeping::hear(
-            &node.store,
-            &mut client,
-            &[path.to_owned()],
-        ));
+        crate::keeping::hear(&node.store, &mut client, &mut going);
         asked += 1;
     }
-    Ok(node.store.release_heard(path, now)?)
+    Ok(going.release(path)?)
 }
 
 /// Let this machine's copy of `path` go where there is no folder of plain
 /// copies: a phone's own store. It goes only once other machines have proved
-/// they hold it ([`itsanas_store::Store::release_heard`]); fetching brings it back.
+/// they hold it ([`itsanas_store::Going::release`]); fetching brings it back.
 ///
 /// # Errors
 ///

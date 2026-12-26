@@ -129,8 +129,8 @@ pub use catalogue::rewind::{self, Changed, Rewind, changed_since, go_back};
 pub use catalogue::sample::sample;
 pub use catalogue::{
     Known, Presence, Renamed, Version, absent_count, bring_back_version, catalogue, chunks_for,
-    chunks_for_all, entries_for, follow_edits, keep_beside, keep_from_here, known_at, remove_known,
-    remove_known_many, rename_known, rename_over, versions,
+    chunks_for_all, entries_for, follow_edits, keep_beside, keep_from_here, known_at,
+    newest_content, remove_known, remove_known_many, rename_known, rename_over, versions,
 };
 pub use chunker::split_stream;
 pub use chunker::{Chunk, ChunkerConfig, Chunks};

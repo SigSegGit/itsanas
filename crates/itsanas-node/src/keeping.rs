@@ -347,8 +347,10 @@ fn push_and_pull(
         Err(_) => report.challenges_failed = 0,
     }
 
-    let going = hear(store, client, &chosen.to_release);
-    let freed = release_all(store, &chosen.to_release, &mut report)?;
+    let paths = chosen.to_release.iter().map(String::as_str);
+    let mut going = store.letting_go(paths, itsanas_discover::now_unix())?;
+    hear(store, client, &mut going);
+    let freed = release_all(store, &chosen.to_release, &going, &mut report)?;
     drop(going);
     report.told_the_peer = tell_the_peer(store, client, &freed);
     // What was let go is still on disk until its pack is rewritten. After the
@@ -362,40 +364,31 @@ fn push_and_pull(
     Ok((session::RoundReport { push, pull }, report))
 }
 
-/// Ask `client` which chunks of `paths` it holds, for [`Store::release_heard`],
-/// of those whose copies elsewhere are otherwise proved. While what this
-/// returns lives, nobody is told that this machine holds them.
-///
-/// Best effort: a peer that does not answer has said nothing, and what would
-/// have rested on its word stays.
-pub fn hear<'a>(store: &'a Store, client: &mut PeerClient, paths: &[String]) -> Going<'a> {
-    let now = itsanas_discover::now_unix();
-    let mut asked: BTreeSet<ChunkId> = BTreeSet::new();
-    for path in paths {
-        asked.extend(store.to_hear_of(path, now).unwrap_or_default());
+/// Ask `client`, when it is a machine of this account, whether it holds what
+/// `going` needs a word of. Best effort: a peer that does not answer has said
+/// nothing, and what would have rested on its word stays.
+pub fn hear(store: &Store, client: &mut PeerClient, going: &mut Going<'_>) {
+    let peer = client.peer_device();
+    let is_worth =
+        store.is_member(&peer).unwrap_or(false) && store.worth_sending_to(&peer).unwrap_or(false);
+    if !is_worth {
+        return;
     }
-    let going = store.letting_go(asked.clone());
-    let asked: Vec<ChunkId> = asked.into_iter().collect();
-    let worth = store
-        .worth_sending_to(&client.peer_device())
-        .unwrap_or(false);
-    for batch in asked.chunks(MAX_HAVE_BATCH).filter(|_| worth) {
+    for batch in going.to_hear().chunks(MAX_HAVE_BATCH) {
         let Ok(missing) = client.missing_chunks(store.owner(), batch.to_vec()) else {
-            break;
+            return;
         };
-        let held = batch.iter().filter(|chunk| !missing.contains(chunk));
-        store.heard_held(held.copied());
+        going.heard(batch.iter().filter(|chunk| !missing.contains(chunk)));
     }
-    going
 }
 
 /// Let go of every file the choice left behind, and collect what was freed.
 fn release_all(
     store: &Store,
     paths: &[String],
+    going: &Going<'_>,
     report: &mut KeepingReport,
 ) -> Result<Vec<ChunkId>> {
-    let now = itsanas_discover::now_unix();
     let mut freed = Vec::new();
 
     for path in paths {
@@ -404,7 +397,7 @@ fn release_all(
         // what the peer has to be told.
         let was = store.stat(path)?.map(|entry| entry.chunks);
 
-        match store.release_heard(path, now)? {
+        match going.release(path)? {
             Release::Gone(outcome) => {
                 report.released += 1;
                 report.freed = report.freed.saturating_add(outcome.bytes);

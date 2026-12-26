@@ -718,8 +718,16 @@ pub(crate) fn write_again(store: &Store, vault: &Vault, paths: &BTreeSet<&str>) 
     for path in paths {
         let latest = from_log.get(*path);
         let seen = latest.map(|latest| &latest.version);
+        // The version here may be older than the one in the trash, whose log
+        // came without its content.
+        let newer = |here: &FileEntry| {
+            let file = latest.and_then(|latest| latest.file.as_ref());
+            file.filter(|file| file.version.compare(&here.version) == CausalOrder::After)
+        };
         if let Some(entry) = store.stat(path)? {
-            store.place(path, &entry, true, seen)?;
+            let newest = newer(&entry).unwrap_or(&entry);
+            let is_here = newest.chunks.iter().all(|chunk| store.has_chunk(chunk));
+            store.place(path, newest, is_here, seen)?;
         } else if let Some(latest) = latest
             && let Some(entry) = still_a_file(store, path, latest)?
         {
@@ -728,6 +736,21 @@ pub(crate) fn write_again(store: &Store, vault: &Vault, paths: &BTreeSet<&str>) 
         }
     }
     Ok(())
+}
+
+/// What the account's newest version of `path` holds, whether that content came
+/// here or not: [`known_at`] says what is here first.
+///
+/// # Errors
+///
+/// When the store or the vault cannot be read.
+pub fn newest_content(store: &Store, vault: &Vault, path: &str) -> Result<Option<[u8; 32]>> {
+    let from_log = &walk_vault(store, vault)?.latest;
+    let latest = from_log.get(path).and_then(|latest| latest.file.as_ref());
+    if let Some(file) = latest {
+        return Ok(Some(file.content_hash));
+    }
+    Ok(store.stat(path)?.map(|entry| entry.content_hash))
 }
 
 fn movable(path: &str) -> Result<()> {

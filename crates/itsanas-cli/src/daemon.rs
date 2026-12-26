@@ -258,6 +258,17 @@ pub(crate) fn note_round(node: &Node) {
     local(node).round_asked.store(true, Ordering::SeqCst);
 }
 
+/// The folder chosen since this process started, if one was. No pass over a
+/// folder runs while this is held, and none runs after over another: the loop
+/// has the one before open until it starts again, and what it read of it would
+/// be read against the new one.
+pub(crate) fn folder_in_force(
+    node: &Node,
+) -> std::sync::MutexGuard<'static, Option<std::path::PathBuf>> {
+    let folder = local(node).folder.lock();
+    folder.unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 /// Someone changed something from outside the loop -- the Settings page, a
 /// command -- which its next turn looks at, however much a look costs
 /// ([`pace`]).

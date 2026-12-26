@@ -41,6 +41,8 @@ impl Index {
         let holders_table = txn.open_table(HOLDERS)?;
         let reliability = txn.open_table(RELIABILITY)?;
 
+        let roster = txn.open_table(super::ROSTER)?;
+
         let mut evidence = HolderEvidence::default();
         for row in holders_table
             .range(holders::range_start(chunk).as_slice()..=holders::range_end(chunk).as_slice())?
@@ -80,6 +82,8 @@ impl Index {
             let audible_since = now.saturating_sub(holders::LIVE_FOR);
             if proved && last_seen >= audible_since && value.value() >= audible_since {
                 evidence.proved += 1;
+                let ours = roster.get(device.as_bytes().as_slice())?;
+                evidence.apart += usize::from(ours.is_none());
             }
         }
         Ok(evidence)

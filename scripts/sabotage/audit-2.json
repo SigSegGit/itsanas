@@ -17,6 +17,7 @@
     "-p",
     "itsanas-cli",
     "--",
+    "a_file_held_by_the_hosts_of_others_goes_on_what_they_proved",
     "red_team_a_conflict_on_a_long_name_stops_no_machine",
     "red_team_a_copy_goes_only_on_the_word_of_a_machine_that_has_one_now",
     "red_team_a_file_put_back_outlives_the_purge_of_a_machine_that_was_off",
@@ -26,9 +27,11 @@
     "red_team_a_name_answered_with_another_account_is_given_nothing",
     "red_team_a_new_file_comes_to_a_name_freed_here_before_it",
     "red_team_a_new_file_is_not_hidden_by_the_delete_of_the_one_before",
+    "red_team_a_phone_behind_neither_puts_back_nor_deletes_the_older_file",
     "red_team_an_old_copy_of_the_folder_deletes_and_undoes_nothing",
     "red_team_claims_of_strangers_leave_room_for_this_accounts_own",
     "red_team_duplicates_take_nothing_out_of_a_shared_folder",
+    "red_team_no_pass_of_the_old_folder_follows_a_change_of_folder",
     "red_team_the_copy_of_a_file_with_a_long_name_has_a_name_that_fits",
     "red_team_withdrawals_of_devices_never_claimed_are_bounded",
     "red_team_withdrawals_of_made_up_accounts_do_not_grow_the_book"
@@ -91,8 +94,8 @@
     },
     "release: on a word given now": {
       "file": "crates/itsanas-store/src/store/letting_go.rs",
-      "live": "        if let Some(&chunk) = self.to_hear_of(path, now)?.first() {",
-      "dead": "        if let Some(&chunk) = self.to_hear_of(path, now)?.get(usize::MAX) {"
+      "live": "            if self.to_hear.contains(&chunk) || !self.chunks.contains(&chunk) {",
+      "dead": "            if !self.chunks.contains(&chunk) {"
     },
     "release: no word of what is going": {
       "file": "crates/itsanas-net/src/service.rs",
@@ -118,6 +121,31 @@
       "file": "crates/itsanas-store/src/index/files.rs",
       "live": "        if let Some(said) = said {\n            Self::push_pending_in(&txn, said)?;\n        }\n        txn.commit()?;\n        // The file's chunks",
       "dead": "        txn.commit()?;\n        if let Some(said) = said {\n            self.push_pending(said)?;\n        }\n        // The file's chunks"
+    },
+    "release: a guard ends alone": {
+      "file": "crates/itsanas-store/src/store/letting_go.rs",
+      "live": "                if *times == 0 {",
+      "dead": "                if *times < usize::MAX {"
+    },
+    "release: hosts of others need no word": {
+      "file": "crates/itsanas-store/src/store/letting_go.rs",
+      "live": "                if evidence.apart < crate::holders::SAFE_TO_RELEASE {",
+      "dead": "                if evidence.apart < usize::MAX {"
+    },
+    "trash: the newest comes back": {
+      "file": "crates/itsanas-store/src/catalogue.rs",
+      "live": "            let newest = newer(&entry).unwrap_or(&entry);",
+      "dead": "            let newest = newer(&entry).map_or(&entry, |_| &entry);"
+    },
+    "trash: a line is judged by the newest": {
+      "file": "crates/itsanas-cli/src/phone/deletes.rs",
+      "live": "        |path: &str| itsanas_store::newest_content(&node.store, &node.vault, path).ok()?;",
+      "dead": "        |path: &str| node.store.stat(path).ok()?.map(|entry| entry.content_hash);"
+    },
+    "folder: the one before is read no more": {
+      "file": "crates/itsanas-cli/src/daemon/reconciling.rs",
+      "live": "    if in_force.as_ref().is_some_and(|now| now != folder.root()) {",
+      "dead": "    if in_force.as_ref().is_some_and(|now| now != now) {"
     }
   }
 }

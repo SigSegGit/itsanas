@@ -1553,7 +1553,8 @@ neither can be left to the audit.
 A record is not a copy. Until 2026-12-26 a release read what this machine had
 written down of the others, good for a week: three machines of one account that
 were never on together each let go of the same file, and none had it any more. A
-copy now goes only when another machine has said in the last five minutes that it
-holds each chunk of it (`Store::release_heard`), and no machine says so of what
-it is letting go of itself (`Store::letting_go`), so two that ask each other at
-once both keep theirs.
+copy that rests on the account's own machines now goes only when one of them says it
+holds each chunk while this one is letting go (`Going::release`), and no machine says
+so of what it is letting go of itself, so two that ask each other at once both keep
+theirs. What two hosts of other accounts proved they hold goes on that proof: they
+let go of nothing without the account's word.

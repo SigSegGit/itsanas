@@ -836,8 +836,8 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
 - **Left open by the work on idle reads of 2026-12-23** (DESIGN "What an idle daemon costs"): a start walks
   the index for each machine that differs; a machine that released chunks reads each peer's records at each
   session; a change to who holds what has all copies counted again (50 MB at 40 000 chunks): a long upload.
-- **Left open by the second audit (2026-12-26):** three machines letting go of one file within five
-  minutes can leave one copy, not two; a name freed here, deleted and written anew while off, stays freed.
+- **Left open by the second audit (2026-12-26):** machines letting go of one file one after the
+  other can leave one copy, not two; a name freed here, deleted and written anew while off, stays freed.
 - **Left open by the red teams of 0.1.34:** in a folder shared by two accounts, a delete made by a machine
   whose clock is late can come back, the file being newer than it: nothing is lost, and it is deleted again.
 - **Left open by the update work of 2026-12-23:** a machine on 0.1.26 or older cannot read a release's

@@ -656,15 +656,20 @@ pub(crate) fn folder_into(
     // What was last seen on disk was seen in the other folder. Read against
     // this one, a copy of it made a week ago had the files added since deleted
     // from the account, and the edits made since undone.
+    let mut in_force = crate::daemon::folder_in_force(node);
     if config.folder.as_ref().is_some_and(|was| *was != absolute) {
         node.store.forget_local_states()?;
     }
     config.folder = Some(absolute.clone());
+    let before = in_force.replace(absolute.clone());
 
     // Show what the first pass would do rather than doing it silently. Pointing
     // this at an existing directory full of files is a big action, and the user
     // should see the size of it.
-    let report = folder.reconcile(&node.store, false)?;
+    let report = folder.reconcile(&node.store, false).inspect_err(|_| {
+        // Not kept in the configuration: the folder before it goes on.
+        in_force.clone_from(&before);
+    })?;
     let said = if report.changed_anything() {
         format!("first pass: {}", report.summary())
     } else {
@@ -740,6 +745,29 @@ mod tests {
         let trash = itsanas_store::deletion::shared(&node.store, &node.vault).expect("trash");
         assert!(!trash.contains_key("new.txt"), "{trash:?}");
         assert!(copy.join("new.txt").exists());
+    }
+
+    /// Red team of the second audit: the loop of a running daemon has the old
+    /// folder open until it starts again. A pass of it after the change read
+    /// what was seen in the new folder against the old one, and took what is
+    /// not there for deleted. Sabotage: let the pass run.
+    #[test]
+    fn red_team_no_pass_of_the_old_folder_follows_a_change_of_folder() {
+        let base = tempfile::tempdir().expect("temp dir");
+        let (mut node, _) =
+            itsanas_node::Node::create(&base.path().join("desk"), "a passphrase", "camille")
+                .expect("create");
+        let (old, new) = (base.path().join("old"), base.path().join("new"));
+        super::set_folder(&mut node, &old).expect("folder");
+        std::fs::write(old.join("a.txt"), b"in both").expect("write");
+        super::set_folder(&mut node, &old).expect("folder");
+        super::set_folder(&mut node, &new).expect("folder");
+        std::fs::remove_file(old.join("a.txt")).expect("remove");
+        let before = itsanas_folder::Folder::open(&old).expect("open");
+        crate::daemon::reconciling::reconcile_once(&node, &before, false);
+        let trash = itsanas_store::deletion::shared(&node.store, &node.vault).expect("trash");
+        assert!(trash.is_empty(), "{trash:?}");
+        assert!(new.join("a.txt").exists());
     }
 
     /// `itsanas mv` while the daemon holds the store: the job carries both

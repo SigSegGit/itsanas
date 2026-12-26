@@ -190,10 +190,8 @@ pub fn trash_delete_many(node: &Node, paths: &[String]) -> Answer {
 
 /// [`itsanas_store::trash::take_out_changed`], by what the account has now.
 fn let_go_of_changed(node: &Node, record: &std::path::Path) -> Result<(), Failure> {
-    let now_holds = |path: &str| {
-        let known = itsanas_store::known_at(&node.store, &node.vault, path).ok()?;
-        known.map(|known| known.content_hash)
-    };
+    let now_holds =
+        |path: &str| itsanas_store::newest_content(&node.store, &node.vault, path).ok()?;
     itsanas_store::trash::take_out_changed(record, now_holds).map_err(|error| trash_failed(&error))
 }
 

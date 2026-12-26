@@ -866,18 +866,35 @@ fn red_team_a_copy_goes_only_on_the_word_of_a_machine_that_has_one_now() {
     session_drain(&two);
     sync(&one, &two, &Keeping::default());
     note_a_second_holder(&one);
+    for ours in [
+        two.store.device_id(),
+        DeviceKeys::from_seed(&SecretBytes::new([0xEE; 32])).device_id(),
+    ] {
+        one.store.admit_member(&ours, false).expect("member");
+    }
     let now = itsanas_store::now_unix();
     let here = || one.store.stat("film.mov").expect("stat").is_some();
+    let unheard = one.store.letting_go(["film.mov"], now).expect("going");
     assert!(matches!(
-        one.store.release_heard("film.mov", now),
+        unheard.release("film.mov"),
         Ok(Release::NotSafeYet { .. })
     ));
+    drop(unheard);
 
     itsanas_store::freed::add(one.store.root(), "film.mov").expect("free");
+    // `two` is at the same: it has the word of others for it.
     let chunks = two.store.stat("film.mov").expect("stat").expect("here");
-    let going = two
-        .store
-        .letting_go(chunks.chunks.iter().copied().collect());
+    for seed in [0xEE, 0xEF] {
+        let holder = DeviceKeys::from_seed(&SecretBytes::new([seed; 32])).device_id();
+        two.store
+            .record_holders(&chunks.chunks, &holder)
+            .expect("record");
+        two.store.note_audit(&holder, true).expect("audit");
+    }
+    let going = two.store.letting_go(["film.mov"], now).expect("going");
+    // Twice at once, as a round and the page: the end of one ends nothing.
+    drop(two.store.letting_go(["film.mov"], now).expect("going"));
+    assert!(two.store.is_letting_go(&chunks.chunks[0]));
     sync(&one, &two, &Keeping::default());
     assert!(
         here(),
@@ -886,6 +903,27 @@ fn red_team_a_copy_goes_only_on_the_word_of_a_machine_that_has_one_now() {
     drop(going);
     sync(&one, &two, &Keeping::default());
     assert!(!here(), "a machine has it, and says so");
+}
+
+/// What two machines of other accounts proved they hold needs no word given
+/// now: they let go of nothing, and no one of them has the whole of a file.
+/// Sabotage: ask a word of everything.
+#[test]
+fn a_file_held_by_the_hosts_of_others_goes_on_what_they_proved() {
+    use itsanas_store::Release;
+    let one = machine(&MasterSecret::from_bytes([0x5F; 32]), 88);
+    let entry = one.store.write_file("film.mov", b"bytes").expect("write");
+    for seed in [0xEE, 0xEF] {
+        let holder = DeviceKeys::from_seed(&SecretBytes::new([seed; 32])).device_id();
+        one.store
+            .record_holders(&entry.chunks, &holder)
+            .expect("record");
+        one.store.note_audit(&holder, true).expect("audit");
+    }
+    let now = itsanas_store::now_unix();
+    let going = one.store.letting_go(["film.mov"], now).expect("going");
+    assert_eq!(going.to_hear(), []);
+    assert!(matches!(going.release("film.mov"), Ok(Release::Gone(_))));
 }
 
 /// What peers pushed into the vault is taken in, as the daemon's loop does.
