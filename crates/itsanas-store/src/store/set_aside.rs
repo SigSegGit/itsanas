@@ -562,4 +562,26 @@ mod tests {
             Vec::<SetAside>::new()
         );
     }
+
+    /// A copy whose name was cut is still known for the copy of its file: once
+    /// edited, the version it was made of no longer has the file's own name.
+    /// Sabotage: do not look for the files the cut name begins as.
+    #[test]
+    fn red_team_a_copy_whose_name_was_cut_is_known_for_its_files() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let store = Store::open_for_testing(
+            dir.path(),
+            UserKeys::derive(&MasterSecret::from_bytes([0xE7; 32])),
+            DeviceKeys::from_seed(&SecretBytes::new([1; 32])),
+            crate::ChunkerConfig::default(),
+        )
+        .expect("store");
+        for path in ["notes.txt".to_owned(), format!("{}.txt", "n".repeat(250))] {
+            let entry = store.write_file(&path, b"first").expect("write");
+            let copy = sibling(&path, &entry);
+            let edited = entry.version.advanced(entry.author, 99);
+            store.end_first_name(&copy, &edited).expect("end");
+            assert_eq!(store.stat(&path).expect("stat"), None, "{path}");
+        }
+    }
 }

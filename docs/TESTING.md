@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-26 — 2695 test functions across 55 binaries, 28 of them
-`#[ignore]`d, plus 2 doctests. 1345 are red-team tests.**
+**Last updated: 2026-12-26 — 2696 test functions across 55 binaries, 28 of them
+`#[ignore]`d, plus 2 doctests. 1346 are red-team tests.**
 
-**2467 of the 2695 tests have an entry of their own on this page** — an *entry*,
+**2468 of the 2696 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -158,7 +158,7 @@ guarantee and is not one.
 | `itsanas-wire` unit | 20 |
 | `itsanas-tls` unit | 29 |
 | `itsanas-tls` handshake (`tests/handshake.rs`) | 5 |
-| `itsanas-store` unit | 337 |
+| `itsanas-store` unit | 338 |
 | `itsanas-store` keyed chunking (`tests/keyed_chunking.rs`) | 3 |
 | `itsanas-store` integration (`tests/store/main.rs`) | 64 (1 `#[ignore]`d) |
 | `itsanas-store` packs (`tests/packs.rs`) | 3 |
@@ -233,7 +233,7 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `placement-audit` | where copies go, audits, reliability, release | 72 |
 | `ledger` | what several coordinators agree on | 59 |
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
-| `peers-sync` | two nodes over sockets, logs and convergence | 174 |
+| `peers-sync` | two nodes over sockets, logs and convergence | 175 |
 | `local-store` | the index, packs, folders, the virtual drive, crash | 125 |
 | `local-control` | setup, secrets, the control socket, the daemon, updates | 454 |
 
@@ -498,7 +498,7 @@ The proxy the tests of a poor network put between two real nodes.
 
 ---
 
-# `itsanas-store` — unit tests (289, plus the 48 vault tests below)
+# `itsanas-store` — unit tests (290, plus the 48 vault tests below)
 
 | Test | What it proves |
 | --- | --- |
@@ -964,13 +964,14 @@ Two machines filling and deleting them apart: `albums` in `phone/`. Plan `script
 | --- | --- |
 | **`red_team_a_file_the_log_does_not_name_is_not_here_either`** | A write, a delete, a rename or a version brought back that the log refuses changes nothing in the index: both go in one transaction (`store/write.rs`). Sabotaged (`scripts/sabotage/audit-2.json`): red. |
 
-## `set_aside` — what a write comes after (`store/`) (1)
+## `set_aside` — what a write comes after (`store/`) (2)
 
 `src/store/set_aside.rs`.
 
 | Test | What it proves |
 | --- | --- |
 | **`red_team_a_write_cut_short_still_comes_after_what_was_set_aside`** | A delete that failed after reading the versions set aside, and is tried again, still comes after them, so none takes the name back. Sabotaged: red. |
+| **`red_team_a_copy_whose_name_was_cut_is_known_for_its_files`** | The copy of a file with a long name, once edited, settles the version it was made of, as for a short name. Sabotaged (`scripts/sabotage/audit-2.json`): red. |
 
 ## `trash` — the record every delete on a machine goes through (5)
 

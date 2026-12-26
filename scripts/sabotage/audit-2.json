@@ -34,7 +34,8 @@
     "red_team_no_pass_of_the_old_folder_follows_a_change_of_folder",
     "red_team_the_copy_of_a_file_with_a_long_name_has_a_name_that_fits",
     "red_team_withdrawals_of_devices_never_claimed_are_bounded",
-    "red_team_withdrawals_of_made_up_accounts_do_not_grow_the_book"
+    "red_team_withdrawals_of_made_up_accounts_do_not_grow_the_book",
+    "red_team_a_copy_whose_name_was_cut_is_known_for_its_files"
   ],
   "defences": {
     "conflict: a copy's name fits": {

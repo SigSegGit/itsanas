@@ -672,6 +672,8 @@ mod tests {
         assert!(deletion::restore_shared(&phone.store, &phone.vault, "back.txt").expect("back"));
         let paths = ["confirmed.txt".to_owned()];
         crate::phone::trash_delete_many(&phone, &paths).expect("confirm");
+        let held = phone.store.stat("confirmed.txt").expect("stat");
+        assert!(held.is_some(), "a delete asked of another file was done");
         let second = *blake3::hash(b"second, longer").as_bytes();
         for path in ["back.txt", "confirmed.txt"] {
             let now = itsanas_store::newest_content(&phone.store, &phone.vault, path);
