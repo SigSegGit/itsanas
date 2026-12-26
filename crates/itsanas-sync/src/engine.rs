@@ -33,8 +33,8 @@ use std::collections::BTreeSet;
 
 use itsanas_crypto::{ChunkId, DeviceId, UserId};
 use itsanas_store::{
-    CausalOrder, FileEntry, LogEntry, Operation, Place, SegmentEnvelope, Store, Tombstone,
-    VersionVector,
+    Arriving, CausalOrder, FileEntry, LogEntry, Operation, Place, SegmentEnvelope, Store,
+    Tombstone, VersionVector,
 };
 
 use crate::{
@@ -599,17 +599,22 @@ fn fetch_missing(
         .copied()
         .collect();
     let mut missing = 0;
-    source.fetch_each(owner, &wanted, &mut |address, sealed| {
-        match sealed {
-            // Bytes that do not open under their address were never the
-            // chunk. Counting them as fetched adopted the file with a hole in
-            // it, reported the round finished, and let the session move its
-            // markers past the segment -- so nothing would ask again.
-            Some(sealed) if store.accept_chunk(address, &sealed)? => {}
-            Some(_) | None => missing += 1,
-        }
+    let mut arriving = Arriving::new(store);
+    let fetched = source.fetch_each(owner, &wanted, &mut |address, sealed| {
+        // Bytes that do not open under their address were never the chunk.
+        // Counting them as fetched adopted the file with a hole in it, reported
+        // the round finished, and let the session move its markers past the
+        // segment -- so nothing would ask again.
+        let taken = match sealed {
+            Some(sealed) => arriving.take(*address, sealed)?,
+            None => false,
+        };
+        missing += usize::from(!taken);
         Ok(())
-    })?;
+    });
+    // Also of a session cut half-way: what came is not asked for again.
+    arriving.finish()?;
+    fetched?;
 
     Ok(missing)
 }

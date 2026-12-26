@@ -303,6 +303,7 @@ pub fn restore(node: &Node, dir: &Path) -> Result<(Moved, itsanas_sync::SyncRepo
     }
 
     let chunks = dir.join(CHUNKS);
+    let mut arriving = itsanas_store::Arriving::new(&node.store);
     for entry in std::fs::read_dir(&chunks).map_err(io_at(&chunks))? {
         let entry = entry.map_err(io_at(&chunks))?;
         let Some(address) = entry.file_name().to_str().and_then(chunk_id_of) else {
@@ -313,11 +314,13 @@ pub fn restore(node: &Node, dir: &Path) -> Result<(Moved, itsanas_sync::SyncRepo
         // Into the store, verified against its address as any pulled chunk
         // is: a chunk swapped on the backup disk is refused here and never
         // kept, let alone served to a sibling.
-        if node.store.accept_chunk(&address, &sealed)? {
+        let len = sealed.len() as u64;
+        if arriving.take(address, sealed)? {
             moved.chunks += 1;
-            moved.bytes += sealed.len() as u64;
+            moved.bytes += len;
         }
     }
+    arriving.finish()?;
 
     let report = itsanas_net::session::drain_vault(&node.store, &node.vault)?;
     Ok((moved, report))

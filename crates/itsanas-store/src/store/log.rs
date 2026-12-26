@@ -305,7 +305,19 @@ impl Store {
     /// do anyway, moved earlier.
     ///
     /// Returns whether the chunk was accepted.
+    ///
+    /// Several at once are taken by [`Arriving`](super::Arriving), which waits
+    /// for the disk once.
     pub fn accept_chunk(&self, address: &ChunkId, sealed: &[u8]) -> Result<bool> {
+        let mut alone = super::Arriving::new(self);
+        let taken = alone.take(*address, sealed.to_vec())?;
+        alone.finish()?;
+        Ok(taken)
+    }
+
+    /// Whether `sealed` is the chunk `address` names, and one this account
+    /// could have made.
+    pub(super) fn is_the_chunk(&self, address: &ChunkId, sealed: &[u8]) -> bool {
         // Length first, because it is free and decryption is not. The chunker
         // never emits more than its maximum, so anything larger is bogus by
         // construction — and the wire allows eight megabytes a frame, so a
@@ -313,24 +325,11 @@ impl Store {
         // decrypting a quarter of a gigabyte a round for a result known in
         // advance. On a Raspberry Pi that is seconds, every round, for free.
         if sealed.len() > self.chunker.max_size() + itsanas_crypto::seal::DETERMINISTIC_OVERHEAD {
-            return Ok(false);
+            return false;
         }
-
-        let Ok(plaintext) = self.user.open_chunk(address, sealed) else {
-            return Ok(false);
-        };
-        if self.user.chunk_id(&plaintext) != *address {
-            return Ok(false);
-        }
-        // Under the write lock: a refused `write_stream` removes the chunks it
-        // created, and one it created that repair restores meanwhile would go
-        // with them after its loss had been cleared.
-        let _guard = self.writing()?;
-        self.blobs.put(address, sealed)?;
-        // It is here, so it is not lost. The queue must shrink on success or
-        // repair would keep asking about chunks it has already recovered.
-        self.index.clear_loss(address)?;
-        Ok(true)
+        self.user
+            .open_chunk(address, sealed)
+            .is_ok_and(|plaintext| self.user.chunk_id(&plaintext) == *address)
     }
 
     /// Whether this store already holds the sealed bytes for `address`.
