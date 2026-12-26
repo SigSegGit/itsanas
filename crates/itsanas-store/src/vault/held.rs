@@ -74,6 +74,8 @@ impl Leaf {
 /// What was said to one owner.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 struct Statement {
+    /// When the first one was.
+    begun: u64,
     /// The last one made.
     last: u32,
     said: Option<SaidHeld>,
@@ -119,6 +121,29 @@ struct Wrong {
     unread: Vec<ChunkId>,
 }
 
+/// Whether `sealed` is not what was at `address` in a statement `owner` may
+/// still ask this machine to prove. A chunk is always sealed the same, so an
+/// owner that sends other bytes is after a proof that fails.
+pub(super) fn is_another(
+    db: &redb::Database,
+    (owner, address): (UserId, &ChunkId),
+    sealed: &[u8],
+) -> Result<bool> {
+    let txn = db.begin_read()?;
+    let statements = txn.open_table(STATEMENTS)?;
+    let Some(statement) = statements.get(owner.as_bytes().as_slice())? else {
+        return Ok(false);
+    };
+    let agreed = read::<Statement>(statement.value())?.agreed();
+    let leaves = txn.open_table(LEAVES)?;
+    let Some(leaf) = leaves.get(chunk_key(owner, address).as_slice())? else {
+        return Ok(false);
+    };
+    let leaf: Leaf = read(leaf.value())?;
+    Ok(!leaf.is_done(agreed)
+        && (leaf.bytes != sealed.len() as u64 || leaf.pieces != pieces_of(sealed)))
+}
+
 /// In `txn`: the leaf of a chunk just `stored`, for an owner that asks.
 pub(super) fn leaf_of_stored(
     txn: &redb::WriteTransaction,
@@ -143,6 +168,12 @@ pub(super) fn leaf_of_stored(
         .transpose()?;
     let leaf = match (old, sealed) {
         (Some(leaf), _) if leaf.is_in() => return Ok(false),
+        // Gone, and here again: it need not be what it was.
+        (Some(leaf), Some(sealed)) if leaf.is_done(statement.agreed()) => Leaf {
+            bytes: sealed.len() as u64,
+            pieces: pieces_of(sealed),
+            turns: vec![next],
+        },
         (Some(mut leaf), _) => {
             leaf.turn(next);
             leaf
@@ -252,7 +283,7 @@ impl Vault {
     ) -> Result<Stated> {
         let statement = match self.statement(owner)? {
             Some(statement) => statement,
-            None => self.restate(owner, |_| ())?,
+            None => self.restate(owner, |statement| statement.begun = now)?,
         };
         let changed = loop {
             let wrong = self.compare_leaves(owner, statement.agreed(), now)?;
@@ -285,19 +316,19 @@ impl Vault {
         })?;
         let epoch = statement.last;
         let (whole, _) = self.climb_leaves(owner, epoch, u64::MAX)?;
-        let said = whole.map(|whole| {
-            sign(Held {
-                owner,
-                device,
-                epoch,
-                root: whole.hash,
-                bytes: whole.bytes,
-                at_unix: now,
-            })
+        // Said of nothing too: signed, it is what lets go of the last chunks.
+        let (root, bytes) = whole.map_or(([0; 32], 0), |whole| (whole.hash, whole.bytes));
+        let said = sign(Held {
+            owner,
+            device,
+            epoch,
+            root,
+            bytes,
+            begun_unix: statement.begun,
         });
         let statement = self.restate(owner, |statement| {
             if statement.last == epoch {
-                statement.said = said;
+                statement.said = Some(said);
             }
         })?;
         Ok(Stated {
@@ -650,6 +681,48 @@ mod tests {
         assert!(vault.has_chunk(owner, &chunk(2)).unwrap());
         assert!(proves(&vault, &said.held));
         assert_eq!(agree(&vault, 1, NOW).bytes, 15_000);
+    }
+
+    /// THE ATTACK: the buyer signs, lets a chunk go, stores other bytes under
+    /// its name, and has the host tested on them. Sabotages: say of the new
+    /// bytes what the old ones were; take them while the old ones are proven.
+    #[test]
+    fn red_team_a_chunk_stored_again_with_other_bytes_is_still_proven() {
+        let (_dir, vault) = vault();
+        let owner = keys(1).user_id();
+        for byte in 1..=3 {
+            vault.put_chunk(owner, &chunk(byte), &[byte; 5000]).unwrap();
+        }
+        let first = agree(&vault, 1, NOW);
+        // Lost, and sent again: only as it was.
+        vault.remove_chunk(owner, &chunk(1)).unwrap();
+        assert!(!vault.put_chunk(owner, &chunk(1), &[7; 5000]).unwrap());
+        assert!(!vault.has_chunk(owner, &chunk(1)).unwrap());
+        assert!(vault.put_chunk(owner, &chunk(1), &[1; 5000]).unwrap());
+        assert!(proves(&vault, &first));
+
+        vault.mark_evictable(owner, &[chunk(1)], NOW).unwrap();
+        agree(&vault, 1, NOW);
+        assert!(!vault.has_chunk(owner, &chunk(1)).unwrap());
+        vault.put_chunk(owner, &chunk(1), &[7; 9000]).unwrap();
+        let last = agree(&vault, 1, NOW);
+        assert_eq!(last.bytes, 19_000);
+        assert!(proves(&vault, &last));
+    }
+
+    /// Sabotage: date what is said by a clock that goes back.
+    #[test]
+    fn red_team_a_clock_set_back_fails_nobody() {
+        let (_dir, vault) = vault();
+        let owner = keys(1).user_id();
+        vault.put_chunk(owner, &chunk(1), &[1; 5000]).unwrap();
+        let first = agree(&vault, 1, NOW);
+        vault.put_chunk(owner, &chunk(2), &[2; 5000]).unwrap();
+        let second = agree(&vault, 1, NOW - 90 * 86_400);
+        assert!(second.follows(&first) && !first.follows(&second));
+        // Counted from one again, it is later all the same.
+        vault.forget_held(owner).unwrap();
+        assert!(agree(&vault, 1, NOW + 60).follows(&second));
     }
 
     /// Sabotage: keep an agreement nobody was told, or one of another account.

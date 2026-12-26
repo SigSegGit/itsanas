@@ -390,9 +390,9 @@ impl<R: Rows> Book<'_, R> {
             let Some(mut lease) = lease else {
                 continue;
             };
-            let at = match lease.said_of(period, now) {
-                Ok(at) if lease.said[at].there.is_none() => at,
-                _ => continue,
+            // Said twice, it is settled the first time.
+            let Ok(at) = lease.said_of(period, now) else {
+                continue;
             };
             lease.said[at].there = Some(*there);
             news = true;

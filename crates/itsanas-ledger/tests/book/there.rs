@@ -203,7 +203,7 @@ fn red_team_a_host_that_lost_the_room_is_not_paid_and_offers_it_no_more() {
 /// THE ATTACK: every machine of the account sees that its room is gone, and
 /// each takes some elsewhere; or one does it for a lease that goes on well.
 /// Sabotages: let a second one go on from the same lease; go on elsewhere from
-/// one that is not over.
+/// one that is not over, from another account's, or in more room.
 #[test]
 fn red_team_a_lease_goes_on_elsewhere_once_and_only_when_it_is_over() {
     let mut world = World::new();
@@ -223,16 +223,29 @@ fn red_team_a_lease_goes_on_elsewhere_once_and_only_when_it_is_over() {
         leases: vec![lease],
     };
     world.cashier(failed, START + 60).unwrap();
+    world.pay_in(3, 100 * KILO);
     let theirs = elsewhere(&mut world, half);
     assert!(world.say(3, theirs, START + 60).is_err(), "a stranger");
-    let more = elsewhere(&mut world, TB + 1);
-    assert!(world.say(1, more, START + 60).is_err());
-    let take = elsewhere(&mut world, half);
+    let mut take = elsewhere(&mut world, half);
+    if let Entry::Take { renews, .. } = &mut take {
+        *renews = true;
+    }
     let next = world.say(1, take, START + 60).unwrap();
     let kept = world.book().lease(&lease).unwrap().unwrap();
     assert_eq!(kept.instead, Some(next));
     let again = elsewhere(&mut world, half);
     assert!(world.say(1, again, START + 60).is_err(), "taken twice");
+    // That one is lost too: it goes on in no more than it had.
+    let failed = Entry::Failed { leases: vec![next] };
+    world.cashier(failed, START + 120).unwrap();
+    let third = world.offer_of(3, 13);
+    for (bytes, goes_on) in [(half + KILO, false), (half, true)] {
+        let mut take = world.take(third, bytes, 1);
+        if let Entry::Take { instead, .. } = &mut take {
+            *instead = Some(next);
+        }
+        assert_eq!(world.say(1, take, START + 120).is_ok(), goes_on);
+    }
 }
 
 /// Who ends a lease by hand wants no other; who leaves a failing machine does.

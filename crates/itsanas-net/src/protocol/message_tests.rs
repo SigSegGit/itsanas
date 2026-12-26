@@ -28,7 +28,7 @@ fn agreed() -> itsanas_crypto::held::Agreed {
         epoch: 3,
         root: [4; 32],
         bytes: 5,
-        at_unix: 6,
+        begun_unix: 6,
     };
     held.sign(&keys).agree(&owner, vec![7])
 }

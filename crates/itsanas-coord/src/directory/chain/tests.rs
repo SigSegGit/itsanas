@@ -542,7 +542,7 @@ fn held_for_bo(
         epoch,
         root: whole.hash,
         bytes: whole.bytes,
-        at_unix: NOW + u64::from(epoch),
+        begun_unix: NOW,
     };
     let agreed = held.sign(&device(11)).agree(&user(2), Vec::new());
     let show = move |at| Proof::new(address, &chunk, at, Vec::new()).unwrap();
@@ -576,7 +576,8 @@ fn red_team_a_host_is_there_for_the_days_it_proved_what_it_holds() {
     let proves = |seat: u8, day: u32, at: [u64; 4]| {
         let proofs: Vec<_> = at.into_iter().map(&show).collect();
         let seat = device(seat).device_id();
-        assert!(directory.keep_held(seat, &agreed, first + day).unwrap());
+        let days = (first, first + day);
+        assert!(directory.keep_held(seat, &agreed, days).unwrap().1);
         directory
             .see_held(seat, pair, &proofs, (|_: &_| asked, first + day))
             .unwrap()
@@ -589,7 +590,12 @@ fn red_team_a_host_is_there_for_the_days_it_proved_what_it_holds() {
     assert_eq!(there(), None, "neither found nor told what it holds");
     for seat in [1, 2] {
         let seat = device(seat).device_id();
-        assert!(directory.keep_held(seat, &agreed, first).unwrap());
+        assert!(
+            directory
+                .keep_held(seat, &agreed, (first, first))
+                .unwrap()
+                .1
+        );
     }
     assert_eq!(there(), Some((lease, 68)), "two of 29 days forgiven");
     assert!(!proves(1, 1, [1, 2, 3, 4]), "other places than asked for");
@@ -597,7 +603,8 @@ fn red_team_a_host_is_there_for_the_days_it_proved_what_it_holds() {
     for day in 1..10 {
         assert!(proves(1, day, asked));
         let seat = device(1).device_id();
-        assert!(!directory.keep_held(seat, &agreed, first + day).unwrap());
+        let days = (first, first + day);
+        assert!(!directory.keep_held(seat, &agreed, days).unwrap().1);
     }
     // Another coordinator saw it on the days after.
     for day in 8..20 {
@@ -615,7 +622,8 @@ fn red_team_a_host_is_there_for_the_days_it_proved_what_it_holds() {
 }
 
 /// Sabotages: end the lease of a host while no coordinator looks at anybody;
-/// wait for a host that is there and shows nothing as for one that is away.
+/// wait for a host that is there and shows nothing as for one that is away;
+/// judge a lease by what was seen in the last one.
 #[test]
 fn red_team_a_host_that_lost_what_it_held_fails_and_one_nobody_looked_at_does_not() {
     use itsanas_ledger::book::PERIOD;
@@ -646,7 +654,9 @@ fn red_team_a_host_that_lost_what_it_held_fails_and_one_nobody_looked_at_does_no
     let (site, lease) = new();
     let seat = device(1).device_id();
     let (agreed, _) = held_for_bo(1);
-    site.directory.keep_held(seat, &agreed, first).unwrap();
+    site.directory
+        .keep_held(seat, &agreed, (first, first))
+        .unwrap();
     assert!(!failed(&site, 20), "nobody looked at anybody");
     probe(&site, host, 0..9, true);
     assert!(!failed(&site, 4), "three days");
@@ -664,14 +674,34 @@ fn red_team_a_host_that_lost_what_it_held_fails_and_one_nobody_looked_at_does_no
 
     // Away: it has a week.
     let (site, _) = new();
-    site.directory.keep_held(seat, &agreed, first).unwrap();
+    site.directory
+        .keep_held(seat, &agreed, (first, first))
+        .unwrap();
     probe(&site, device(12).device_id(), 0..20, true);
     assert!(!failed(&site, 7));
     assert!(failed(&site, 8));
     // It signed again with its buyer: another count, from one.
     let (again, _) = held_for_bo(2);
-    site.directory.keep_held(seat, &again, first + 7).unwrap();
+    site.directory
+        .keep_held(seat, &again, (first, first + 7))
+        .unwrap();
     assert!(failed(&site, 8), "signing is no proof");
+
+    // Seen in a lease that ended long before this one, and not told since.
+    let (site, _) = new();
+    let before = (first - 60, first - 30);
+    site.directory.keep_held(seat, &agreed, before).unwrap();
+    probe(&site, host, 0..20, true);
+    assert!(!failed(&site, 20), "judged by the last lease");
+    // Told now: this lease's days count from here.
+    let (known, looks) = site
+        .directory
+        .keep_held(seat, &agreed, (first, first + 20))
+        .unwrap();
+    assert!(looks && known == agreed);
+    assert!(!failed(&site, 20));
+    probe(&site, host, 20..26, true);
+    assert!(failed(&site, 26));
 
     // Told nothing, as when its buyer never came back: being there is enough.
     let (site, _) = new();

@@ -478,6 +478,9 @@ pub(super) fn sync_once(
     // `None` in `everyone`, which is the push as it always was.
     let placement = crate::placing::current();
     let mut pushed = None;
+    if scope == PolicyScope::Everything {
+        rented::begin(node, peer, &mut client);
+    }
     let earned_trust = match crate::keeping::round_placed(
         &node.store,
         &node.vault,

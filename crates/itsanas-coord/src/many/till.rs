@@ -97,6 +97,7 @@ fn there_in(
     let shown = seen
         .kept
         .get(&(lease.device, lease.buyer))
+        .filter(|kept| kept.is_of(day_of(lease.from_unix)))
         .and_then(|kept| kept.share((day_of(from), day_of(until)), &seen.looked));
     Ok(match (probed, shown) {
         (Some(probed), Some(shown)) => Some(probed.min(shown)),
@@ -145,10 +146,9 @@ pub(crate) fn who_failed(directory: &Directory, chain: &Chain, now: u64) -> Resu
         }
         let found = directory.days_found(lease.device)?;
         let kept = seen.kept.get(&(lease.device, lease.buyer));
+        let kept = kept.filter(|kept| kept.is_of(day_of(lease.from_unix)));
         let good = if let Some(kept) = kept {
-            kept.proven
-                .last()
-                .map_or(kept.since, |day| kept.since.max(*day))
+            kept.last_day()
         } else {
             let heard = directory.last_seen(lease.device)?.unwrap_or(0);
             found.last().map_or(0, |day| *day).max(day_of(heard))
@@ -302,34 +302,38 @@ impl Many<'_> {
     }
 
     /// Take what a host and its buyer both signed, if room is let between
-    /// them, and say where to look in it today: nowhere once that was shown.
-    pub(crate) fn watch(&self, agreed: &Agreed, now: u64) -> Result<Vec<u64>> {
+    /// them, and say which of what they signed to look at today, and where:
+    /// nowhere once that was shown.
+    pub(crate) fn watch(&self, agreed: &Agreed, now: u64) -> Result<(u32, Vec<u64>)> {
         let held = agreed.held();
         let chain = self.chain();
         let book = self.directory.book(&chain)?;
-        let mut lets = false;
+        let mut from = None;
         for id in book.wallet(held.owner)?.leases {
             let lease = book.lease(&id)?;
-            lets |= lease.is_some_and(|lease| {
+            let lease = lease.filter(|lease| {
                 lease.device == held.device && lease.buyer == held.owner && !lease.closed
             });
+            from = from.into_iter().chain(lease.map(|it| it.from_unix)).min();
         }
-        if !lets {
+        let Some(from) = from else {
             return Err(CoordError::Rejected("no room is let between these two"));
-        }
+        };
         if held.bytes == 0
-            || held.at_unix > now.saturating_add(LAST_PROBES)
+            || held.begun_unix > now.saturating_add(LAST_PROBES)
             || agreed.verify().is_err()
         {
             return Err(CoordError::Rejected("not signed by both, or not yet"));
         }
         let today = day_of(now);
-        let looks = self.directory.keep_held(self.me(), agreed, today)?;
-        Ok(if looks {
-            self.looks_at(agreed, today).to_vec()
+        let days = (day_of(from), today);
+        let (known, looks) = self.directory.keep_held(self.me(), agreed, days)?;
+        let offsets = if looks {
+            self.looks_at(&known, today).to_vec()
         } else {
             Vec::new()
-        })
+        };
+        Ok((known.held().epoch, offsets))
     }
 
     /// Whether `device` showed all it was asked for today.
@@ -357,9 +361,9 @@ impl Many<'_> {
         let mut out = [0; LOOKED_AT];
         for (at, offset) in (0u8..).zip(&mut out) {
             let drawn = [drawn.as_slice(), &[at]].concat();
-            let [a, b, c, d, e, f, g, h, ..] =
-                message_digest("itsanas v1 where to look, each", &drawn);
-            *offset = u64::from_le_bytes([a, b, c, d, e, f, g, h]) % held.bytes.max(1);
+            let drawn = message_digest("itsanas v1 where to look, each", &drawn);
+            let (words, _) = drawn.as_chunks::<8>();
+            *offset = u64::from_le_bytes(words[0]) % held.bytes.max(1);
         }
         out
     }

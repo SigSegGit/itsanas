@@ -223,6 +223,9 @@ pub fn run_round_within(
         let _ = node.introduce(&mut client, itsanas_discover::now_unix());
         // A position not exchanged waits for the next round; the files do not.
         let _ = node.exchange_places(&mut client);
+        if scope.moves_content() {
+            rented::begin(node, target, &mut client);
+        }
 
         match itsanas_node::round(
             &node.store,
@@ -467,7 +470,9 @@ fn send_to(node: &Node, target: &str, device: DeviceId, until: Instant) -> (u64,
         match itsanas_net::session::push_scoped(&node.store, &mut client, all) {
             Ok(report) => {
                 sent = sent.saturating_add(report.bytes_sent);
-                if !report.more || report.chunks_accepted == 0 {
+                let made_room =
+                    rented::go_on(node, target, &mut client, &report, &|| false) == After::MadeRoom;
+                if !made_room && (!report.more || report.chunks_accepted == 0) {
                     return (sent, report.more);
                 }
             }

@@ -32,7 +32,8 @@ history, not instructions.
   account (§8 22 (c), (d)), the phone that frees itself, and the 24 defects a third reading of the whole code found:
   among them the virtual drive on Windows, which had never sent an edit made in it (`itsanas-drive/src/folder.rs`).
 - **2026-12-25, in no release:** several coordinators over one ledger, and the countries copies may be in
-  (LEDGER.md, §8 33). No release before Nicolas says so.
+  (LEDGER.md, §8 33); a host and an account sign what is held, the coordinators ask for places of it drawn at
+  random (peer protocol 17), and unused room is kept full (`itsanas-node/src/filling.rs`). No release before Nicolas says so.
 - **Nobody new is looked for yet** (Nicolas, 2026-12-22): "The gate before opening" in §8 32.
 - **Last passes:** the second full audit (three readings of the whole code, 24 defects, 0.1.34) and two red teams on the
   0.1.34 diff, 2026-12-24; two on the several-coordinators and countries diff, 2026-12-25 (twelve defects, then eleven, all fixed), one on what probes prove (seven, six fixed, one accepted); Rodin on the roadmap, 2026-12-22 (#526). Next: Rodin after ten merged pull requests.

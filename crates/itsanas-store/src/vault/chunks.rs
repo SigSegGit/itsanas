@@ -10,7 +10,11 @@ use redb::{ReadableTable, ReadableTableMetadata};
 use super::{
     CHAIN_BYTES, CHAIN_KEY_LEN, CHUNK_BYTES, CHUNKS, EVICTABLE, MARK_EXPIRES, OWNER_CHUNK_BYTES,
     OWNERS_KEPT_OPEN, TOTALS, Unsure, Vault, chunk_from_key, chunk_key, chunk_range_end,
-    chunk_range_start, eviction::mark_stands, eviction::unmark, fault, held::leaf_of_stored,
+    chunk_range_start,
+    eviction::mark_stands,
+    eviction::unmark,
+    fault,
+    held::{is_another, leaf_of_stored},
 };
 use crate::error::{Result, StoreError};
 
@@ -31,8 +35,12 @@ impl Vault {
     ///
     /// Returns whether it was newly stored. The bytes are opaque and are not
     /// validated — see the module docs for why that is not a gap at this layer.
+    /// Other bytes than this machine signed for at `address` are not taken.
     pub fn put_chunk(&self, owner: UserId, address: &ChunkId, sealed: &[u8]) -> Result<bool> {
         let _writing = self.chunk_writes();
+        if is_another(&self.db, (owner, address), sealed)? {
+            return Ok(false);
+        }
         let unsure = Unsure::arm(&self.suspect);
         let blobs = self.blobs_for(owner)?;
         let stored = blobs.put(address, sealed)?;

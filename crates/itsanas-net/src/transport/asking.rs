@@ -3,7 +3,7 @@
 
 use itsanas_crypto::{
     ChunkId, DeviceId, ObjectId, UserId,
-    held::{Agreed, Held},
+    held::{Agreed, Held, Proof},
 };
 use itsanas_store::{SegmentEnvelope, Stated};
 
@@ -365,24 +365,27 @@ impl PeerClient {
         }
     }
 
-    /// Whether the peer shows what is at `offsets` of what it said it holds.
+    /// What the peer shows at `offsets` of what it said it holds: `None` where
+    /// that proves nothing.
     ///
     /// # Errors
     ///
     /// If it refuses to try.
-    pub fn shows(&mut self, held: &Held, offsets: Vec<u64>) -> Result<bool> {
+    pub fn shown(&mut self, held: &Held, offsets: Vec<u64>) -> Result<Vec<Option<Proof>>> {
         let asked = Request::HeldPieces {
             owner: held.owner,
             epoch: held.epoch,
             offsets: offsets.clone(),
         };
         match self.request(&asked)? {
-            Response::HeldPieces(pieces) => Ok(pieces.len() == offsets.len()
-                && pieces.iter().zip(offsets).all(|(piece, offset)| {
-                    piece
-                        .as_ref()
-                        .is_some_and(|piece| piece.proves(held, offset))
-                })),
+            Response::HeldPieces(pieces) => {
+                let mut pieces = pieces.into_iter();
+                let shown = offsets.into_iter().map(|offset| {
+                    let piece = pieces.next().flatten();
+                    piece.filter(|piece| piece.proves(held, offset))
+                });
+                Ok(shown.collect())
+            }
             Response::Refused(reason) => Err(NetError::Refused(reason)),
             _ => Err(NetError::UnexpectedResponse {
                 expected: "pieces of what is held",

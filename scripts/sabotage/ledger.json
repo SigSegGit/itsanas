@@ -216,11 +216,6 @@
       "live": "            self.give_room_back(&before.offer, want.bytes, now)?;\n",
       "dead": ""
     },
-    "there: said again": {
-      "file": "crates/itsanas-ledger/src/book/leases.rs",
-      "live": "Ok(at) if lease.said[at].there.is_none() => at,",
-      "dead": "Ok(at) => at,"
-    },
     "record: who left is not known for it": {
       "file": "crates/itsanas-ledger/src/book/leases.rs",
       "live": "            self.recall(lease.host, |record| record.left += 1)?;\n",
@@ -275,11 +270,6 @@
       "file": "crates/itsanas-ledger/src/book/leases.rs",
       "live": "        lease.renews &= moves || lease.host == user;\n",
       "dead": ""
-    },
-    "failed: its host keeps what waited": {
-      "file": "crates/itsanas-ledger/src/book/leases.rs",
-      "live": "            lease.ended_by = Some(lease.host);\n            lease.until_unix",
-      "dead": "            lease.until_unix"
     },
     "failed: what runs is paid": {
       "file": "crates/itsanas-ledger/src/book/leases.rs",

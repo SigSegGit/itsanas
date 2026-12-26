@@ -31,6 +31,9 @@ use crate::{NodeError, Result};
 /// The file in the home, a [`Rented`] a line.
 const LEASES: &str = "leases";
 
+/// What its first line begins with.
+const KNOWN_AT: &str = "at ";
+
 /// Room of one machine that an account rents.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Rented {
@@ -78,9 +81,20 @@ pub fn leases(home: &Path) -> Vec<Rented> {
         .unwrap_or_default()
 }
 
-fn keep(home: &Path, view: Option<&LedgerView>) -> Result<()> {
-    let mut text = String::new();
-    for (id, lease) in view.into_iter().flat_map(|view| &view.leases) {
+/// When the ledger last said which leases there are.
+pub(crate) fn leases_known(home: &Path) -> Option<u64> {
+    let text = std::fs::read_to_string(home.join(LEASES)).ok()?;
+    text.lines().next()?.strip_prefix(KNOWN_AT)?.parse().ok()
+}
+
+fn keep(home: &Path, view: &LedgerView, now: u64) -> Result<()> {
+    let path = home.join(LEASES);
+    // An account that never rented has no use for the hour.
+    if view.leases.is_empty() && !path.exists() {
+        return Ok(());
+    }
+    let mut text = format!("{KNOWN_AT}{now}\n");
+    for (id, lease) in &view.leases {
         let _ = writeln!(
             text,
             "{} {} {} {} {} {} {}",
@@ -93,11 +107,7 @@ fn keep(home: &Path, view: Option<&LedgerView>) -> Result<()> {
             lease.until_unix
         );
     }
-    let path = home.join(LEASES);
-    if std::fs::read_to_string(&path).unwrap_or_default() != text {
-        crate::files::replace_quick(&path, text)?;
-    }
-    Ok(())
+    crate::files::replace_quick(&path, text)
 }
 
 /// What the ledger says of this account; `None` where no ledger is kept.
@@ -114,7 +124,10 @@ pub fn ledger(node: &Node, client: &mut CoordClient) -> Result<Option<LedgerView
         Response::Refused(why) => return Err(NodeError::Usage(why)),
         other => return Err(NodeError::Usage(format!("unexpected answer: {other:?}"))),
     };
-    keep(&node.home, view.as_ref())?;
+    // One that keeps no ledger says nothing of what the others do.
+    if let Some(view) = &view {
+        keep(&node.home, view, itsanas_store::now_unix())?;
+    }
     Ok(view)
 }
 
@@ -190,7 +203,7 @@ pub fn refresh(node: &Node, client: &mut CoordClient, now: u64) -> Result<()> {
         // Hours of rounds, none passed: what it was given is gone.
         let record = node.store.reliability(device).unwrap_or_default();
         record.paused && record.consecutive_failures >= PROBATION_CEILING
-            || crate::filling::gave_up(&node.home, *device, now)
+            || crate::filling::gave_up(&node.home, *device)
     });
     for lease in &lost {
         println!(
@@ -490,7 +503,7 @@ mod tests {
         };
         for me in [host, buyer] {
             assert_eq!(overdue(&leases, me, late - 1), []);
-            assert_eq!(overdue(&leases, me, late), [settle.clone()]);
+            assert_eq!(overdue(&leases, me, late), std::slice::from_ref(&settle));
         }
         assert_eq!(overdue(&leases, (user(1), device(7)), late), []);
         leases[0].1.said.push(Said {

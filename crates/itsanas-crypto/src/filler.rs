@@ -6,7 +6,7 @@
 //! can neither let the unused part to somebody else nor tell how large it is.
 //!
 //! What goes first when room is needed is drawn at random over all of it
-//! ([`Filler::rank`]): were the oldest to go first, a chunk left behind by
+//! (its rank): were the oldest to go first, a chunk left behind by
 //! younger ones would be known for a real one.
 
 use serde::{Deserialize, Serialize};
@@ -16,16 +16,77 @@ use crate::ids::{ChunkId, DeviceId, UserId};
 use crate::seal::{self, SEAL_VERSION, SealContext};
 use crate::{SymmetricKey, kdf};
 
-/// Shortest and longest, as chunks are cut.
-const SHORTEST: u64 = 16 << 10;
-const LONGEST: u64 = 256 << 10;
+/// The lengths a chunk may have, in [`UNIT`]s, are told by so many of them.
+const MARKS: usize = 33;
+const UNIT: u64 = 4;
 
-/// Above the shortest, on average.
-const AVERAGE_ABOVE: u64 = 48 << 10;
+/// Fewer chunks than that say nothing of how long the account's are.
+const TOLD_BY: usize = 64;
 
-/// One in so many stands for a small file, shorter than any piece of a large
-/// one.
-const ONE_SMALL_IN: u8 = 16;
+/// How long chunks are: `MARKS` lengths, of which as many chunks are between
+/// one and the next. It is taken from the account's own, or the lengths on a
+/// disk would tell its chunks from these.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Shape(#[serde(with = "marks")] [u16; MARKS]);
+
+/// As large files are cut.
+impl Default for Shape {
+    fn default() -> Self {
+        Self([
+            4_106, 6_155, 8_180, 10_406, 12_916, 15_416, 16_469, 16_634, 16_803, 16_977, 17_166,
+            17_354, 17_549, 17_775, 17_988, 18_235, 18_489, 18_732, 19_025, 19_341, 19_708, 20_071,
+            20_430, 20_863, 21_356, 21_898, 22_540, 23_357, 24_281, 25_448, 27_104, 29_789, 51_827,
+        ])
+    }
+}
+
+mod marks {
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    pub(super) fn serialize<S: Serializer>(
+        marks: &[u16; super::MARKS],
+        to: S,
+    ) -> Result<S::Ok, S::Error> {
+        marks.as_slice().serialize(to)
+    }
+
+    pub(super) fn deserialize<'de, D: Deserializer<'de>>(
+        from: D,
+    ) -> Result<[u16; super::MARKS], D::Error> {
+        let marks = Vec::<u16>::deserialize(from)?;
+        marks.try_into().map_err(|marks: Vec<u16>| {
+            serde::de::Error::invalid_length(marks.len(), &"as many lengths as there are marks")
+        })
+    }
+}
+
+impl Shape {
+    /// That of sealed chunks of `lengths` bytes; as large files are cut, when
+    /// they are too few.
+    #[must_use]
+    pub fn of(mut lengths: Vec<u64>) -> Self {
+        if lengths.len() < TOLD_BY {
+            return Self::default();
+        }
+        lengths.sort_unstable();
+        let last = lengths.len() - 1;
+        let mark = |at: usize| {
+            let long = lengths[at * last / (MARKS - 1)];
+            let long = long.saturating_sub(seal::DETERMINISTIC_OVERHEAD as u64 + 1) / UNIT;
+            u16::try_from(long).unwrap_or(u16::MAX)
+        };
+        Self(std::array::from_fn(mark))
+    }
+
+    /// One of its lengths, picked by `bits`.
+    fn length(&self, bits: u64) -> u64 {
+        let steps = (MARKS - 1) as u64;
+        let along = (bits >> 32) * steps;
+        let at = usize::try_from(along >> 32).unwrap_or_default();
+        let [low, high] = [self.0[at], self.0[at + 1]].map(|mark| (u64::from(mark) + 1) * UNIT);
+        low + ((high.saturating_sub(low) * (along & u64::from(u32::MAX))) >> 32)
+    }
+}
 
 /// Past this rank, one index in sixteen is still of use.
 const SPARSE: u64 = u64::MAX - u64::MAX / 16;
@@ -47,6 +108,7 @@ pub struct Window {
     pub above: u64,
     /// What they weigh together.
     pub bytes: u64,
+    pub shape: Shape,
 }
 
 /// One chunk of it, not made yet.
@@ -58,16 +120,15 @@ pub struct Blank {
     pub bytes: u64,
 }
 
-/// `bits` as a length: an exponential law, as a cutter that stops at each byte
-/// with the same chance makes.
-fn above_shortest(bits: u64) -> u64 {
-    // -ln(u), in 1/65536: the leading zeros are the whole part in base two,
-    // what follows them the rest, taken as a straight line.
-    let zeros = u64::from(bits.leading_zeros().min(62));
-    let rest = (bits << zeros << 1) >> 48;
-    let twos = (zeros << 16) + (65_535 - rest);
-    let logarithm = twos * 45_426 >> 16;
-    logarithm * AVERAGE_ABOVE >> 16
+impl From<u64> for Window {
+    /// Nothing yet, and what comes is numbered from `first` on.
+    fn from(first: u64) -> Self {
+        Self {
+            from: first,
+            to: first,
+            ..Self::default()
+        }
+    }
 }
 
 impl Filler {
@@ -94,33 +155,45 @@ impl Filler {
         hasher.finalize_xof()
     }
 
-    /// The chunk numbered `index`.
+    /// The chunk numbered `index`, of one of the lengths of `shape`.
     #[must_use]
-    pub fn blank(&self, index: u64) -> Blank {
-        let mut drawn = [0; 24];
+    pub fn blank(&self, index: u64, shape: &Shape) -> Blank {
+        let mut drawn = [0; 16];
         self.drawn(0, index).fill(&mut drawn);
-        let word = |at: usize| {
-            let mut word = [0; 8];
-            word.copy_from_slice(&drawn[at..at + 8]);
-            u64::from_le_bytes(word)
-        };
-        let bytes = if drawn[16] < u8::MAX / ONE_SMALL_IN {
-            64 + word(8) % SHORTEST
-        } else {
-            (SHORTEST + above_shortest(word(8))).min(LONGEST)
-        };
+        let (words, _) = drawn.as_chunks::<8>();
         Blank {
             index,
-            rank: word(0),
-            bytes: bytes + seal::DETERMINISTIC_OVERHEAD as u64,
+            rank: u64::from_le_bytes(words[0]),
+            bytes: shape.length(u64::from_le_bytes(words[1])) + seal::DETERMINISTIC_OVERHEAD as u64,
         }
     }
 
+    /// The number, hidden under a tag it makes itself: whoever has the key
+    /// reads it back, to anybody else the whole is as random as any address.
     #[must_use]
     pub fn address(&self, index: u64) -> ChunkId {
         let mut address = [0; 32];
-        self.drawn(1, index).fill(&mut address);
+        let (tag, hidden) = address.split_at_mut(24);
+        self.drawn(1, index).fill(tag);
+        hidden.copy_from_slice(&(index ^ self.hides(tag)).to_le_bytes());
         ChunkId::from_bytes(address)
+    }
+
+    fn hides(&self, tag: &[u8]) -> u64 {
+        let mut hasher = blake3::Hasher::new_keyed(self.key.expose());
+        hasher.update(&[3]);
+        hasher.update(tag);
+        let mut word = [0; 8];
+        hasher.finalize_xof().fill(&mut word);
+        u64::from_le_bytes(word)
+    }
+
+    /// Which of these is at `address`; `None` when none is.
+    #[must_use]
+    pub fn number(&self, address: &ChunkId) -> Option<u64> {
+        let (tag, hidden) = address.as_bytes().split_at(24);
+        let index = u64::from_le_bytes(hidden.try_into().ok()?) ^ self.hides(tag);
+        (self.address(index) == *address).then_some(index)
     }
 
     /// The bytes of `blank`.
@@ -137,14 +210,14 @@ impl Filler {
     /// Every chunk of `window`, in order.
     pub fn held(&self, window: Window) -> impl Iterator<Item = Blank> {
         (window.from..window.to)
-            .map(|index| self.blank(index))
+            .map(move |index| self.blank(index, &window.shape))
             .filter(move |blank| blank.rank >= window.above)
     }
 
     /// The chunks that follow `window`, one after the other.
     pub fn next(&self, window: Window) -> impl Iterator<Item = Blank> {
         (window.to..u64::MAX)
-            .map(|index| self.blank(index))
+            .map(move |index| self.blank(index, &window.shape))
             .filter(move |blank| blank.rank >= window.above)
     }
 
@@ -178,9 +251,8 @@ impl Filler {
         // Nothing is left: the next ones need not be sought among those gone.
         if !chosen.is_empty() && self.held(left).next().is_none() {
             left = Window {
-                from: window.to,
-                to: window.to,
-                ..Window::default()
+                shape: window.shape,
+                ..Window::from(window.to)
             };
         }
         (chosen.into_values().collect(), left)
@@ -194,7 +266,12 @@ impl Filler {
     /// If the system gives no randomness.
     pub fn note(&self, window: Window) -> Result<Vec<u8>> {
         let words = [window.from, window.to, window.above, window.bytes];
-        let plain: Vec<u8> = words.iter().flat_map(|word| word.to_le_bytes()).collect();
+        let marks = window.shape.0.iter().flat_map(|mark| mark.to_le_bytes());
+        let plain: Vec<u8> = words
+            .iter()
+            .flat_map(|word| word.to_le_bytes())
+            .chain(marks)
+            .collect();
         seal::seal_random(&self.key, &self.context(), &plain)
     }
 
@@ -202,14 +279,24 @@ impl Filler {
     #[must_use]
     pub fn read(&self, note: &[u8]) -> Option<Window> {
         let plain = seal::open_random(&self.key, &self.context(), note).ok()?;
-        let mut words = plain
-            .chunks_exact(8)
-            .filter_map(|word| word.try_into().ok().map(u64::from_le_bytes));
+        let (words, marks) = plain.split_at_checked(4 * 8)?;
+        let mut words = words
+            .as_chunks::<8>()
+            .0
+            .iter()
+            .map(|word| u64::from_le_bytes(*word));
+        let marks = marks
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|mark| u16::from_le_bytes(*mark));
+        let shape = Shape(marks.collect::<Vec<_>>().try_into().ok()?);
         let window = Window {
             from: words.next()?,
             to: words.next()?,
             above: words.next()?,
             bytes: words.next()?,
+            shape,
         };
         (window.from <= window.to).then_some(window)
     }
@@ -234,34 +321,61 @@ mod tests {
         window
     }
 
-    /// Sabotages: the same bytes on two machines; a length no chunk has; bytes
-    /// that do not begin as a sealed chunk does.
+    /// Sabotages: the same bytes on two machines; bytes that do not begin as a
+    /// sealed chunk does; a number anybody reads in the address.
     #[test]
     fn red_team_filler_looks_like_chunks_and_like_nothing_said_before() {
-        let (one, other) = (filler(1), filler(2));
+        let (one, other, shape) = (filler(1), filler(2), Shape::default());
         let mut seen = std::collections::BTreeSet::new();
-        let (mut whole, mut small) = (0, 0);
         for index in 0..20_000 {
-            let blank = one.blank(index);
-            assert!(
-                blank.bytes <= LONGEST + seal::DETERMINISTIC_OVERHEAD as u64,
-                "{blank:?}"
+            assert_eq!(
+                one.blank(index, &shape),
+                filler(1).blank(index, &shape),
+                "made again"
             );
-            assert_eq!(blank, filler(1).blank(index), "made again");
-            assert!(seen.insert(one.address(index)));
+            let address = one.address(index);
+            assert_eq!(one.number(&address), Some(index));
+            assert_eq!(other.number(&address), None);
+            assert_ne!(address.as_bytes()[24..], index.to_le_bytes());
+            assert!(seen.insert(address));
             assert!(seen.insert(other.address(index)));
-            small += u32::from(blank.bytes < SHORTEST);
-            whole += blank.bytes;
         }
-        let average = whole / 20_000;
-        assert!((55 << 10..70 << 10).contains(&average), "{average}");
-        assert!((800..1_600).contains(&small), "{small}");
-        let blank = one.blank(7);
+        let blank = one.blank(7, &shape);
         let bytes = one.make(&blank);
         assert_eq!(bytes.len() as u64, blank.bytes);
         assert_eq!(bytes[0], SEAL_VERSION);
         assert_eq!(bytes, one.make(&blank));
-        assert_ne!(bytes, other.make(&other.blank(7)));
+        assert_ne!(bytes, other.make(&other.blank(7, &shape)));
+    }
+
+    /// THE ATTACK: the host counts how many of the chunks it holds are of each
+    /// length. Sabotage: the lengths of large files for every account.
+    #[test]
+    fn red_team_filler_is_as_long_as_the_chunks_of_its_account() {
+        let filler = filler(1);
+        let sealed = |plain: u64| plain + seal::DETERMINISTIC_OVERHEAD as u64;
+        // Half of them small files, a tenth all of one length.
+        let real: Vec<_> = (0..1_000)
+            .map(|n| match n % 10 {
+                0..5 => sealed(1 + n * 37 % 9_000),
+                5 => sealed(256 << 10),
+                _ => sealed((64 << 10) + n * 911 % 60_000),
+            })
+            .collect();
+        for real in [real, (0..1_000).map(|n| sealed(4 + n)).collect()] {
+            let shape = Shape::of(real.clone());
+            let mut made: Vec<_> = (0..20_000)
+                .map(|index| filler.blank(index, &shape).bytes)
+                .collect();
+            made.sort_unstable();
+            for limit in &real {
+                let real = real.iter().filter(|long| *long <= limit).count() * 20;
+                let made = made.partition_point(|long| long <= limit);
+                assert!(real.abs_diff(made) < 900, "{limit}: {real}, {made}");
+            }
+        }
+        assert_eq!(Shape::of(vec![5; TOLD_BY - 1]), Shape::default());
+        assert!(Shape::of(vec![0; TOLD_BY]).length(u64::MAX) > 0);
     }
 
     /// Sabotages: let the oldest go first; let go of more than was asked for;
@@ -273,7 +387,7 @@ mod tests {
         let wanted = window.bytes / 4;
         let (gone, left) = filler.release(window, wanted, usize::MAX);
         let weight: u64 = gone.iter().map(|blank| blank.bytes).sum();
-        assert!((wanted..wanted + LONGEST + 100).contains(&weight));
+        assert!((wanted..wanted + (256 << 10)).contains(&weight));
         assert_eq!(left.bytes, window.bytes - weight);
         let held: Vec<_> = filler.held(left).collect();
         assert_eq!(held.len() + gone.len(), 4_000);

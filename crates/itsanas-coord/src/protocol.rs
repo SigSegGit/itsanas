@@ -707,9 +707,14 @@ pub enum Response {
     /// Where to pay what [`Request::PayIn`] asked for; `None` when it is paid.
     PayIn(Option<String>),
 
-    /// Where to look today in what a [`Request::Held`] told; nowhere once its
-    /// host showed it here.
-    Look(Vec<u64>),
+    /// Where to look today in what a [`Request::Held`] told, or in what the two
+    /// signed later if that is known here; nowhere once its host showed it.
+    Look {
+        /// Which of what they signed.
+        epoch: u32,
+        /// The places.
+        offsets: Vec<u64>,
+    },
 }
 
 /// How many hosts one [`Request::Hosts`] is told of.

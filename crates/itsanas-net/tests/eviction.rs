@@ -226,8 +226,10 @@ fn red_team_a_host_signs_what_it_holds_and_lets_go_only_of_what_the_account_left
         said.verify().unwrap();
         assert_eq!(said.held.device, host.device.device_id());
         assert_eq!(said.held.bytes, 36_000);
-        assert!(client.shows(&said.held, vec![0, 17_999, 35_999]).unwrap());
-        assert!(!client.shows(&said.held, vec![36_000]).unwrap(), "past it");
+        let shown = client.shown(&said.held, vec![0, 17_999, 35_999]).unwrap();
+        assert!(shown.len() == 3 && shown.iter().all(Option::is_some));
+        let past = client.shown(&said.held, vec![36_000]).unwrap();
+        assert_eq!(past, [None], "past it");
         let agreed = said.agree(&keys, vec![1]);
         assert!(client.agree(&agreed).unwrap());
 

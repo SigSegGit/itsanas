@@ -6,31 +6,40 @@
     "itsanas-node",
     "-p",
     "itsanas-crypto",
+    "-p",
+    "itsanas-store",
+    "-p",
+    "itsanas-coord",
     "--lib",
+    "--test",
+    "coordinator",
     "--",
     "filling",
-    "filler"
+    "filler",
+    "held",
+    "chain",
+    "many"
   ],
   "defences": {
     "host: never looked at": {
       "file": "crates/itsanas-node/src/filling.rs",
-      "live": "if !self.has_it(said.as_ref())? {",
+      "live": "if !self.has_it(&held, places)? {",
       "dead": "if false {"
     },
     "host: left on one bad answer": {
       "file": "crates/itsanas-node/src/filling.rs",
-      "live": "kept.short.0 >= SHORT_BEFORE_LEFT",
-      "dead": "kept.short.0 >= 1"
+      "live": "kept.failed.0 >= LEFT_AT",
+      "dead": "kept.failed.0 >= 1"
     },
     "host: gives nothing and is waited for": {
       "file": "crates/itsanas-node/src/filling.rs",
-      "live": "now >= kept.silent_since.saturating_add(SIGNS_WITHIN)",
-      "dead": "now == 0"
+      "live": "kept.fail(FAILED, now, &why);",
+      "dead": "let _ = &why;"
     },
     "host: never forgiven": {
       "file": "crates/itsanas-node/src/filling.rs",
-      "live": "        kept.silent_since = 0;\n        kept.short",
-      "dead": "        kept.short"
+      "live": "} else if good {",
+      "dead": "} else if good && false {"
     },
     "room: does not make way": {
       "file": "crates/itsanas-node/src/filling.rs",
@@ -42,11 +51,6 @@
       "live": "self.fill(full - holds, fills)?",
       "dead": "self.fill((full - holds) / 2, fills)?"
     },
-    "room: filled again though a machine did": {
-      "file": "crates/itsanas-node/src/filling.rs",
-      "live": "self.window = self.filler.read(&agreed.note).unwrap_or_default();",
-      "dead": "self.window = Window::default();"
-    },
     "filler: the same on two machines": {
       "file": "crates/itsanas-crypto/src/filler.rs",
       "live": "kdf::expand(root, machine.as_bytes())",
@@ -54,13 +58,93 @@
     },
     "filler: the oldest go first": {
       "file": "crates/itsanas-crypto/src/filler.rs",
-      "live": "            rank: word(0),",
-      "dead": "            rank: index,"
+      "live": "rank: u64::from_le_bytes(words[0]),",
+      "dead": "rank: index,"
     },
     "filler: does not begin as a chunk": {
       "file": "crates/itsanas-crypto/src/filler.rs",
       "live": "*first = SEAL_VERSION;",
       "dead": "*first = 0;"
+    },
+    "host: takes little of it": {
+      "file": "crates/itsanas-node/src/filling.rs",
+      "live": "stopped.filter(|_| short)",
+      "dead": "stopped.filter(|_| short && false)"
+    },
+    "host: reads for ever": {
+      "file": "crates/itsanas-node/src/filling.rs",
+      "live": "kept.fail(FAILED, self.now, \"the machine still reads what it had\");",
+      "dead": ""
+    },
+    "host: says it holds nothing": {
+      "file": "crates/itsanas-node/src/filling.rs",
+      "live": "kept.fail(FAILED, self.now, \"the machine does not say what it holds\");",
+      "dead": ""
+    },
+    "host: proves what it invented": {
+      "file": "crates/itsanas-node/src/filling.rs",
+      "live": "Some(proof) => self.is_mine(proof)?,",
+      "dead": "Some(_) => true,"
+    },
+    "host: asked between the real and the filler": {
+      "file": "crates/itsanas-node/src/filling.rs",
+      "live": "        let mut stopped = None;\n",
+      "dead": "        let mut stopped = None;\n        let _ = self.client.held(self.me())?;\n"
+    },
+    "room: filled before it is known": {
+      "file": "crates/itsanas-node/src/filling.rs",
+      "live": "let known = kept.is_some();",
+      "dead": "let known = true;"
+    },
+    "room: an old lease file is believed": {
+      "file": "crates/itsanas-node/src/filling.rs",
+      "live": "<= KNOWN_FOR)",
+      "dead": "<= KNOWN_FOR + u64::from(u32::MAX))"
+    },
+    "room: a cut release is forgotten": {
+      "file": "crates/itsanas-node/src/filling.rs",
+      "live": "            kept.lets_go = frees;\n",
+      "dead": "            kept.lets_go = 0;\n"
+    },
+    "room: what another machine sent is lost": {
+      "file": "crates/itsanas-node/src/filling.rs",
+      "live": "if self.window.shape == window.shape {",
+      "dead": "if false {"
+    },
+    "filler: as long as nobody's chunks": {
+      "file": "crates/itsanas-crypto/src/filler.rs",
+      "live": "bytes: shape.length(",
+      "dead": "bytes: Shape::default().length("
+    },
+    "filler: any address is one": {
+      "file": "crates/itsanas-crypto/src/filler.rs",
+      "live": "(self.address(index) == *address).then_some(index)",
+      "dead": "Some(index)"
+    },
+    "held: a clock set back": {
+      "file": "crates/itsanas-crypto/src/held.rs",
+      "live": "(self.begun_unix, self.epoch) > (other.begun_unix, other.epoch)",
+      "dead": "self.begun_unix > other.begun_unix || (self.begun_unix < other.begun_unix && self.epoch > other.epoch)"
+    },
+    "held: nothing is never said": {
+      "file": "crates/itsanas-store/src/vault/held.rs",
+      "live": "statement.said = Some(said);",
+      "dead": "statement.said = Some(said).filter(|said| said.held.bytes > 0);"
+    },
+    "held: other bytes at the same address": {
+      "file": "crates/itsanas-store/src/vault/held.rs",
+      "live": "Ok(!leaf.is_done(agreed)\n",
+      "dead": "Ok(false && !leaf.is_done(agreed)\n"
+    },
+    "seen: of an earlier lease": {
+      "file": "crates/itsanas-coord/src/directory/held.rs",
+      "live": "self.last_day().saturating_add(BEFORE) >= from",
+      "dead": "self.last_day().saturating_add(BEFORE) >= from || true"
+    },
+    "seen: asked for another statement": {
+      "file": "crates/itsanas-coord/src/many/till.rs",
+      "live": "Ok((known.held().epoch, offsets))",
+      "dead": "Ok((agreed.held().epoch, offsets))"
     }
   }
 }

@@ -139,14 +139,19 @@ fn red_team_a_phone_sends_its_photos_to_room_a_computer_filled() {
             itsanas_node::coordinator::hold_to_the_choice(&bob, now_unix()).expect("held");
             crate::daemon::present_claim(&bob, "nas", &mut client);
             let quiet = itsanas_net::PushReport::default();
+            crate::rented::begin(&bob, "nas", &mut client);
             crate::rented::go_on(&bob, "nas", &mut client, &quiet, &|| true);
         });
         assert!(held() >= 26 * MB, "filled with {}", held());
 
         write(&bob, 12_000_000);
-        for _ in 0..6 {
-            hosting(&door, &nas, |_| round(&bob));
-        }
+        // In one round, as the phone's own job runs it.
+        hosting(&door, &nas, |_| {
+            let limits = crate::rounds::Limits::all(std::time::Duration::from_secs(60));
+            let now = itsanas_discover::now_unix();
+            crate::phone::sync_node_within(&bob, false, now, limits)
+                .unwrap_or_else(|failure| panic!("a round: {}", failure.message()));
+        });
         assert!(held() <= 32 * MB, "more than was rented");
         let entry = bob.store.stat("photo.jpg").expect("read").expect("there");
         let there = |chunk| nas.vault.has_chunk(bob.store.owner(), chunk).expect("read");

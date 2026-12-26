@@ -130,6 +130,11 @@
       "file": "crates/itsanas-cli/src/rounds.rs",
       "live": "if report.push.more || made_room {",
       "dead": "if report.push.more || (made_room && false) {"
+    },
+    "phone: does not go on in the same round": {
+      "file": "crates/itsanas-cli/src/rounds.rs",
+      "live": "if !made_room && (",
+      "dead": "if (!made_room || true) && ("
     }
   }
 }

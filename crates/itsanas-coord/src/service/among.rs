@@ -171,7 +171,7 @@ impl CoordService<'_> {
             return Ok(refused("this coordinator keeps no ledger"));
         };
         Ok(match many.watch(agreed, now) {
-            Ok(offsets) => Response::Look(offsets),
+            Ok((epoch, offsets)) => Response::Look { epoch, offsets },
             Err(CoordError::Rejected(why)) => refused(why),
             Err(error) => return Err(error),
         })

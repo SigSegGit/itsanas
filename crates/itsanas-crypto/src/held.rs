@@ -229,6 +229,12 @@ impl Proof {
         })
     }
 
+    /// Whether `chunk` is the one it is a piece of.
+    #[must_use]
+    pub fn is_of(&self, chunk: &[u8]) -> bool {
+        Self::new(self.address, chunk, self.at, self.among.clone()).as_ref() == Some(self)
+    }
+
     /// Whether it proves the byte at `offset` of what `held` says.
     #[must_use]
     pub fn proves(&self, held: &Held, offset: u64) -> bool {
@@ -258,8 +264,9 @@ pub struct Held {
     pub epoch: u32,
     pub root: [u8; 32],
     pub bytes: u64,
-    /// By the machine's clock.
-    pub at_unix: u64,
+    /// When the machine began to count them, by its clock: the same until it
+    /// forgets the account and counts from one again.
+    pub begun_unix: u64,
 }
 
 impl Held {
@@ -270,9 +277,15 @@ impl Held {
             &self.epoch.to_le_bytes(),
             &self.root,
             &self.bytes.to_le_bytes(),
-            &self.at_unix.to_le_bytes(),
+            &self.begun_unix.to_le_bytes(),
         ]
         .concat()
+    }
+
+    /// Whether it was said after `other`, of the same two.
+    #[must_use]
+    pub fn follows(&self, other: &Self) -> bool {
+        (self.begun_unix, self.epoch) > (other.begun_unix, other.epoch)
     }
 
     /// The machine's word for it.
@@ -354,7 +367,11 @@ mod tests {
     /// Chunks of `sizes` bytes, in the order of their addresses.
     fn chunks(sizes: &[usize]) -> Vec<(ChunkId, Vec<u8>)> {
         let make = |(n, size): (u8, &usize)| {
-            let bytes = (0..*size).map(|at| (at % 251) as u8 ^ n).collect();
+            let bytes = (0..=250)
+                .cycle()
+                .take(*size)
+                .map(|byte: u8| byte ^ n)
+                .collect();
             (ChunkId::from_bytes([n; 32]), bytes)
         };
         (1..).zip(sizes).map(make).collect()
@@ -368,7 +385,7 @@ mod tests {
             epoch: 1,
             root: whole.hash,
             bytes: whole.bytes,
-            at_unix: 1_800_000_000,
+            begun_unix: 1_800_000_000,
         }
     }
 

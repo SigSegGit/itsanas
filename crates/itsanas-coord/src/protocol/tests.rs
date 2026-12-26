@@ -313,11 +313,36 @@ fn a_ledger(
     (view, offer)
 }
 
+/// What a host says it holds for `owner`, and shows of it.
+fn what_is_held(
+    owner: &itsanas_crypto::UserKeys,
+    host: &itsanas_crypto::DeviceKeys,
+) -> [Request; 2] {
+    use itsanas_crypto::held::{Held, Proof};
+
+    let held = Held {
+        owner: owner.user_id(),
+        device: host.device_id(),
+        epoch: 1,
+        root: [2; 32],
+        bytes: 3,
+        begun_unix: 4,
+    };
+    let address = itsanas_crypto::ChunkId::from_bytes([3; 32]);
+    let proof = Proof::new(address, &[1; 5_000], 4_500, Vec::new());
+    [
+        Request::Held(Box::new(held.sign(host).agree(owner, vec![1]))),
+        Request::Proved {
+            owner: owner.user_id(),
+            proofs: proof.into_iter().collect(),
+        },
+    ]
+}
+
 fn many_numbered() -> Numbered {
     use crate::many::Say;
     use crate::place::Place;
     use crate::protocol::{OfferRow, PlaceRow};
-    use itsanas_crypto::held::{Held, Proof};
     use itsanas_crypto::{DeviceKeys, MasterSecret, SecretBytes, UserKeys};
     use itsanas_ledger::book::Record;
     use itsanas_ledger::{Entry, Seat, SignedEntry};
@@ -325,15 +350,6 @@ fn many_numbered() -> Numbered {
     let keys = DeviceKeys::from_seed(&SecretBytes::new([2; 32]));
     let owner = UserKeys::derive(&MasterSecret::from_bytes([1; 32]));
     let device = keys.device_id();
-    let address = itsanas_crypto::ChunkId::from_bytes([3; 32]);
-    let held = Held {
-        owner: owner.user_id(),
-        device,
-        epoch: 1,
-        root: [2; 32],
-        bytes: 3,
-        at_unix: 4,
-    };
     let place = Place {
         device,
         country: Some("PT".parse().unwrap()),
@@ -355,6 +371,7 @@ fn many_numbered() -> Numbered {
         },
     );
     let (view, offer) = a_ledger(&owner, device);
+    let [held, proved] = what_is_held(&owner, &keys);
     (
         vec![
             (27, Request::Seat(Box::new(Say::sample()))),
@@ -377,19 +394,8 @@ fn many_numbered() -> Numbered {
                     cents: 1,
                 },
             ),
-            (
-                36,
-                Request::Held(Box::new(held.sign(&keys).agree(&owner, vec![1]))),
-            ),
-            (
-                37,
-                Request::Proved {
-                    owner: owner.user_id(),
-                    proofs: Proof::new(address, &[1; 5_000], 4_500, Vec::new())
-                        .into_iter()
-                        .collect(),
-                },
-            ),
+            (36, held),
+            (37, proved),
         ],
         vec![
             (17, Response::Seat(Box::new(Say::sample()))),
@@ -423,7 +429,13 @@ fn many_numbered() -> Numbered {
             ),
             (21, Response::Ledger(Some(Box::new(view)))),
             (23, Response::PayIn(Some("a".to_owned()))),
-            (24, Response::Look(vec![1])),
+            (
+                24,
+                Response::Look {
+                    epoch: 1,
+                    offsets: vec![1],
+                },
+            ),
         ],
     )
 }
@@ -542,7 +554,7 @@ const WIRE_BY_VERSION: &[(u16, u64)] = &[
     (1, 3_629_543_649_988_875_695),
     (2, 16_060_752_457_061_024_134),
     (3, 14_136_529_597_289_200_563),
-    (4, 11_652_532_807_931_204_528),
+    (4, 1_983_474_123_210_913_219),
 ];
 
 #[test]
@@ -694,7 +706,7 @@ fn red_team_coordinator_messages_keep_their_wire_numbers() {
             | Response::Ledger(_)
             | Response::Offers { .. }
             | Response::PayIn(_)
-            | Response::Look(_) => {}
+            | Response::Look { .. } => {}
         }
         assert_eq!(
             postcard::to_stdvec(response).unwrap()[0],

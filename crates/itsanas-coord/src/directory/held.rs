@@ -27,6 +27,10 @@ pub(super) const HELD: TableDefinition<'_, &[u8], &[u8]> = TableDefinition::new(
 /// Places looked at in one day.
 pub const LOOKED_AT: usize = 4;
 
+/// Days without a proof, before a lease begins, after which what was seen is of
+/// an earlier one.
+const BEFORE: u32 = 7;
+
 /// What one coordinator saw of what one host holds for one buyer.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct Watched {
@@ -64,6 +68,17 @@ pub(crate) struct Kept {
 }
 
 impl Kept {
+    pub(crate) fn last_day(&self) -> u32 {
+        self.proven
+            .last()
+            .map_or(self.since, |day| self.since.max(*day))
+    }
+
+    /// Whether it says something of a lease that began on day `from`.
+    pub(crate) fn is_of(&self, from: u32) -> bool {
+        self.last_day().saturating_add(BEFORE) >= from
+    }
+
     /// How many of the days `looked` from `from` to `until` it proved what it
     /// holds, per mille, two missed being nobody's fault; `None` when no whole
     /// day of it was looked at.
@@ -129,9 +144,16 @@ impl Directory {
         Ok(())
     }
 
-    /// Take what a host and its buyer both signed, unless something later is
-    /// here. Whether `seat` still has to see it proven on `today`.
-    pub(crate) fn keep_held(&self, seat: DeviceId, agreed: &Agreed, today: u32) -> Result<bool> {
+    /// Take what a host and its buyer both signed, room being let between them
+    /// since day `from`, unless something later is here: only one of the two
+    /// may know of that. What is here then, and whether `seat` still has to
+    /// see it proven on `today`.
+    pub(crate) fn keep_held(
+        &self,
+        seat: DeviceId,
+        agreed: &Agreed,
+        (from, today): (u32, u32),
+    ) -> Result<(Agreed, bool)> {
         let held = agreed.held();
         let Some(mut row) = self.watched(&name(held.device, held.owner, seat))? else {
             self.watch(&Watched {
@@ -140,19 +162,23 @@ impl Directory {
                 since: today,
                 proven: Vec::new(),
             })?;
-            return Ok(true);
+            return Ok((agreed.clone(), true));
         };
-        let old = *row.agreed.held();
-        if (held.at_unix, held.epoch) > (old.at_unix, old.epoch) {
-            // Counted from one again: another lease of the same two.
-            if held.epoch < old.epoch {
-                row.since = today;
-                row.proven.clear();
-            }
+        // Of an earlier lease of the same two.
+        let begins = row.last_day().saturating_add(BEFORE) < from;
+        if begins {
+            row.since = today;
+            row.proven.clear();
+        }
+        let follows = held.follows(row.agreed.held());
+        if follows {
             row.agreed = agreed.clone();
+        }
+        if begins || follows {
             self.watch(&row)?;
         }
-        Ok(row.agreed == *agreed && row.proven.last() != Some(&today))
+        let looks = row.proven.last() != Some(&today);
+        Ok((row.agreed, looks))
     }
 
     /// Whether `device` showed what is at `offsets` of what it holds for

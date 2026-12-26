@@ -5,7 +5,7 @@
 //! After each change the host signs what it holds, this side looks at some of
 //! it and signs too ([`itsanas_crypto::held`]). That word goes to the
 //! coordinators, which test the host by themselves. A host that lost what it
-//! was given, or will not sign, is left ([`gave_up`]).
+//! was given, or will not sign, is left (`gave_up`).
 //!
 //! Which of the filler the host has is in a note on that same word, sealed for
 //! the account: any of its machines goes on where another stopped.
@@ -15,37 +15,49 @@ use std::time::{Duration, Instant};
 
 use itsanas_coord::protocol::{Request, Response};
 use itsanas_coord::server::CoordClient;
-use itsanas_crypto::filler::{Filler, Window};
-use itsanas_crypto::held::{Agreed, SaidHeld};
+use itsanas_crypto::filler::{Filler, Shape, Window};
+use itsanas_crypto::held::{Agreed, Held, Proof, SaidHeld};
 use itsanas_crypto::{DeviceId, UserId};
-use itsanas_net::protocol::MAX_HAVE_BATCH;
+use itsanas_net::protocol::{MAX_HAVE_BATCH, MAX_PIECES_ASKED};
 use itsanas_net::{NetError, Offer, PeerClient, PushReport, Refusal};
 use itsanas_store::Stated;
 use serde::{Deserialize, Serialize};
 
 use crate::Result;
+use crate::error::NodeError;
 use crate::market;
 use crate::node::Node;
 
-/// How long a host may go without signing what it holds, while it answers.
-const SIGNS_WITHIN: u64 = 3 * 86_400;
+/// What a day weighs on which the host was reached and did not sign what it
+/// holds, or show it; and one on which the line broke first, which may be
+/// nobody's fault.
+const FAILED: u8 = 3;
+const BROKE: u8 = 1;
 
-/// How many times it is found short of what it was given before it is left, and
-/// how far apart.
-const SHORT_BEFORE_LEFT: u8 = 3;
-const SHORT_APART: u64 = 3_600;
+/// With that much in a row, it is left. Only days it was reached on count: a
+/// machine that is away is judged by the coordinators.
+const LEFT_AT: u8 = 9;
+
+const DAY: u64 = 86_400;
 
 /// How often what it holds is looked at when nothing changes.
-const LOOKS_EVERY: u64 = 86_400;
+const LOOKS_EVERY: u64 = DAY;
+
+/// How long after the ledger was read a lease it did not have is over.
+const KNOWN_FOR: u64 = 2 * 3_600;
 
 /// How long a host that reads what it had is waited for.
-const READS_FOR: Duration = Duration::from_secs(20);
+const READS_FOR: Duration = Duration::from_secs(if cfg!(test) { 0 } else { 20 });
 
-/// Places looked at before signing.
+/// Places looked at before signing, and once a day.
 const LOOKED_AT: usize = 8;
+const LOOKED_AT_DAILY: usize = 32;
 
 /// Chunks let go of in one round.
 const MOST_AT_ONCE: usize = 1 << 16;
+
+/// Chunks of the account measured for the filler to be as long as they are.
+const MEASURED: usize = 4_096;
 
 /// What this machine knows of the room rented on another.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -53,11 +65,13 @@ struct Kept {
     agreed: Option<Agreed>,
     /// Whether a coordinator has it.
     told: bool,
-    /// Since when the host does not sign; zero while it does.
-    silent_since: u64,
-    /// How many times in a row it was short of what it was given, and when
-    /// last.
-    short: (u8, u64),
+    /// What was sent there since.
+    sent: u64,
+    /// How much filler it was being asked to let go of, while both have not
+    /// signed what is left: a session cut in between asks the same again.
+    lets_go: u64,
+    /// What the days it failed on weigh, and the last of them.
+    failed: (u8, u64),
     /// When it was last found to hold it.
     looked: u64,
 }
@@ -75,19 +89,45 @@ impl Kept {
     fn write(&self, home: &Path, host: DeviceId) -> Result<()> {
         crate::files::replace_quick(&path(home, host), postcard::to_stdvec(self)?)
     }
+
+    /// The host failed at `now`, by `weight`: once a day.
+    fn fail(&mut self, weight: u8, now: u64, why: &str) {
+        let day = now / DAY;
+        if self.failed.0 == 0 || day > self.failed.1 {
+            self.failed = (self.failed.0.saturating_add(weight), day);
+            println!("rented room: {why}");
+        }
+    }
 }
 
 /// Whether `host` no longer has what it was given, or will not say so.
-pub(crate) fn gave_up(home: &Path, host: DeviceId, now: u64) -> bool {
-    Kept::read(home, host).is_some_and(|kept| {
-        kept.short.0 >= SHORT_BEFORE_LEFT
-            || (kept.silent_since > 0 && now >= kept.silent_since.saturating_add(SIGNS_WITHIN))
-    })
+pub(crate) fn gave_up(home: &Path, host: DeviceId) -> bool {
+    Kept::read(home, host).is_some_and(|kept| kept.failed.0 >= LEFT_AT)
 }
 
 /// What of `room` is left free for the account's own chunks to arrive in.
 fn slack(room: u64) -> u64 {
     (room / 64).max(64 << 20).min(room / 8)
+}
+
+/// The room rented on `host`, and the number its filler begins at: another for
+/// each lease, that what is left of one is never taken for the next's. `None`
+/// when that is not known.
+fn rented(node: &Node, host: DeviceId, now: u64) -> Option<(u64, u64)> {
+    // Read long ago, it does not say which leases went on since.
+    let fresh = market::leases_known(&node.home)
+        .is_some_and(|known| now.saturating_sub(known) <= KNOWN_FOR);
+    let me = node.store.owner();
+    let leases = market::leases(&node.home);
+    let mut here = leases
+        .iter()
+        .filter(|lease| lease.buyer == me && lease.device == host)
+        .filter(|lease| lease.runs(now) || (!fresh && lease.from <= now))
+        .peekable();
+    let first = here.peek().map(|lease| lease.id);
+    let room = here.map(|lease| lease.bytes).sum();
+    let begins = first.map_or(0, |id| u32::from_le_bytes([id[0], id[1], id[2], id[3]]));
+    (fresh || room > 0).then_some((room, u64::from(begins) << 32))
 }
 
 /// What a session still has to do.
@@ -110,6 +150,37 @@ struct Session<'a> {
     now: u64,
 }
 
+/// Before anything is sent to the machine `client` speaks to: learn what it
+/// holds, if room is rented there and this machine does not know. Asked later,
+/// it would tell the host which chunks came before the filler.
+///
+/// # Errors
+///
+/// If the connection fails, or the home cannot be written.
+pub fn begin(node: &Node, client: &mut PeerClient, now: u64) -> Result<()> {
+    let host = client.peer_device();
+    let begins = match rented(node, host, now) {
+        Some((room, begins)) if room > 0 && !path(&node.home, host).exists() => begins,
+        _ => return Ok(()),
+    };
+    let mut kept = Kept::default();
+    let mut session = Session {
+        node,
+        client,
+        filler: node.user.filler(&host),
+        window: Window::from(begins),
+        now,
+    };
+    match session.ask(&mut kept) {
+        Ok(Some(stated)) if kept.agreed.is_none() => kept.sent = holds(&stated, &kept),
+        Ok(Some(_)) => {}
+        // It is asked again after the push, and that counts.
+        Ok(None) | Err(NetError::Refused(_)) => return Ok(()),
+        Err(error) => return Err(error.into()),
+    }
+    kept.write(&node.home, host)
+}
+
 /// Fill the room rented on the machine `client` speaks to, or make room there
 /// for what `push` had refused; then have both sign what it holds. Sends while
 /// `fills` says so, nothing when it never does.
@@ -125,50 +196,72 @@ pub fn keep_full(
     now: u64,
 ) -> Result<After> {
     let host = client.peer_device();
-    let me = node.store.owner();
-    let room: u64 = market::leases(&node.home)
-        .iter()
-        .filter(|lease| lease.buyer == me && lease.device == host && lease.runs(now))
-        .map(|lease| lease.bytes)
-        .sum();
+    let Some((room, begins)) = rented(node, host, now) else {
+        return Ok(After::Nothing);
+    };
     let kept = Kept::read(&node.home, host);
     if room == 0 && kept.is_none() {
         return Ok(After::Nothing);
     }
+    let known = kept.is_some();
     let mut kept = kept.unwrap_or_default();
+    kept.sent = kept.sent.saturating_add(push.bytes_sent);
     let filler = node.user.filler(&host);
     let window = kept.agreed.as_ref().and_then(|it| filler.read(&it.note));
+    let window = match window {
+        Some(window) => window,
+        None => Window {
+            shape: shape(node)?,
+            ..Window::from(begins)
+        },
+    };
     let mut session = Session {
         node,
         client,
         filler,
-        window: window.unwrap_or_default(),
+        window,
         now,
     };
+    // Not from what is not known: another machine of the account may have.
+    let fills: &dyn Fn() -> bool = if known { fills } else { &|| false };
     let after = match session.run(&mut kept, room, push, fills) {
         Ok(after) => after,
-        Err(NetError::Refused(why)) if room > 0 => {
-            if kept.silent_since == 0 {
-                kept.silent_since = now;
-                println!("rented room: the machine does not sign what it holds ({why})");
-            }
+        Err(NodeError::Net(NetError::Refused(why))) if room > 0 => {
+            let why = format!("the machine does not sign what it holds ({why})");
+            kept.fail(FAILED, now, &why);
             After::Nothing
         }
         // The lease is over, and so is what was said of it.
-        Err(NetError::Refused(_)) => {
-            session.window = window.unwrap_or_default();
+        Err(NodeError::Net(NetError::Refused(_))) => {
+            session.window = window;
             session.let_go(u64::MAX)?;
             session.window = Window::default();
+            kept.lets_go = 0;
             After::Nothing
         }
-        Err(error) => return Err(error.into()),
+        Err(error) => {
+            kept.fail(BROKE, now, "the machine was lost before it signed");
+            kept.write(&node.home, host)?;
+            return Err(error);
+        }
     };
-    if room == 0 && session.window.bytes == 0 {
+    if room == 0 && session.window.bytes == 0 && kept.lets_go == 0 {
         let _ = std::fs::remove_file(path(&node.home, host));
     } else {
         kept.write(&node.home, host)?;
     }
     Ok(after)
+}
+
+/// How long the account's chunks are. Their ids say nothing of that, so the
+/// first of them are as good as any.
+fn shape(node: &Node) -> Result<Shape> {
+    let (some, _) = node.store.live_chunks_page(None, MEASURED)?;
+    let mut lengths = Vec::with_capacity(some.len());
+    for chunk in &some {
+        lengths.extend(node.store.blobs().size_of(chunk)?);
+    }
+    Ok(Shape::of(lengths))
 }
 
 impl Session<'_> {
@@ -178,55 +271,62 @@ impl Session<'_> {
         room: u64,
         push: &PushReport,
         fills: &dyn Fn() -> bool,
-    ) -> itsanas_net::Result<After> {
-        let Some(mut stated) = self.ask()? else {
-            return Ok(After::More);
-        };
-        // The later of what the host shows and what is kept here: it may have
-        // agreed with another machine since, and must not go back.
-        if let Some(agreed) = stated.agreed.take()
-            && self.is_ours(&agreed.said)
-            && agreed.verify().is_ok()
-            && kept
-                .agreed
-                .as_ref()
-                .is_none_or(|mine| mine.held().at_unix < agreed.held().at_unix)
-        {
-            self.window = self.filler.read(&agreed.note).unwrap_or_default();
-            kept.agreed = Some(agreed);
-            kept.told = false;
-        }
-        let holds = match (&stated.said, &kept.agreed) {
-            (Some(said), _) => said.held.bytes,
-            (None, Some(agreed)) => agreed.held().bytes,
-            (None, None) => 0,
-        };
+    ) -> Result<After> {
         let full = room - slack(room);
-        let over = holds.saturating_sub(full);
         let refused = |why| push.refusals.of(why) > 0;
         let pressed = refused(Refusal::AccountFull) || refused(Refusal::PledgeFull);
-        let idle = push.refused == 0 && push.chunks_accepted == 0 && !push.more;
         let mut after = After::Nothing;
-        let mut changed = false;
+        let mut stopped = None;
+        // Before the host is asked anything: it would tell what came before
+        // from what comes after.
+        if push.refused == 0 && !push.more && kept.lets_go == 0 && fills() {
+            let holds = kept.agreed.as_ref().map_or(0, |it| it.held().bytes);
+            let holds = holds.saturating_add(kept.sent);
+            if holds + slack(room) / 4 < full {
+                let before = self.window.bytes;
+                (after, stopped) = self.fill(full - holds, fills)?;
+                let grew = self.window.bytes - before;
+                kept.sent += grew;
+                // The day's share, if it is worth one.
+                if grew + push.bytes_sent >= room / 64 {
+                    stopped = stopped.filter(|why| *why != Refusal::DailyShare);
+                }
+            }
+        }
+        let Some(mut stated) = self.ask(kept)? else {
+            kept.fail(FAILED, self.now, "the machine still reads what it had");
+            return Ok(if fills() { After::More } else { After::Nothing });
+        };
+        let over = holds(&stated, kept).saturating_sub(full);
+        let mut frees = kept.lets_go;
+        if pressed {
+            frees = frees.max(room / 16);
+        }
         if pressed || over > slack(room) / 2 {
-            changed = self.let_go(over.max(if pressed { room / 16 } else { 0 }))?;
-            if changed && pressed {
+            frees = frees.max(over);
+        }
+        if frees > 0 {
+            // Known before the host is told, or a session cut before both sign
+            // would find it short of what it let go of as asked.
+            kept.lets_go = frees;
+            kept.write(&self.node.home, self.client.peer_device())?;
+            if !self.let_go(frees)? {
+                kept.lets_go = 0;
+            } else if pressed {
                 after = After::MadeRoom;
             }
-        } else if idle && fills() && holds + slack(room) / 4 < full {
-            let before = self.window;
-            after = self.fill(full - holds, fills)?;
-            changed = self.window != before;
-        }
-        if changed {
-            let Some(again) = self.ask()? else {
+            let Some(again) = self.ask(kept)? else {
                 return Ok(After::More);
             };
             stated = again;
         }
-        let look = self.now >= kept.looked.saturating_add(LOOKS_EVERY);
-        if stated.said.is_some() || look {
-            self.sign(kept, stated.said)?;
+        let short = holds(&stated, kept) + slack(room) / 4 < full;
+        let good = self.sign(kept, &stated)?;
+        if let Some(why) = stopped.filter(|_| short) {
+            let why = format!("the machine takes no more ({why:?})");
+            kept.fail(FAILED, self.now, &why);
+        } else if good {
+            kept.failed = (0, 0);
         }
         if after == After::MadeRoom {
             // It is worth offering again before the hour is over.
@@ -246,19 +346,54 @@ impl Session<'_> {
     }
 
     /// What the host holds; `None` while it still reads what it had.
-    fn ask(&mut self) -> itsanas_net::Result<Option<Stated>> {
+    fn ask(&mut self, kept: &mut Kept) -> itsanas_net::Result<Option<Stated>> {
         let until = Instant::now() + READS_FOR;
         loop {
             let Some(stated) = self.client.held(self.me())? else {
                 return Err(NetError::Refused("it runs an older ITSaNAS".to_owned()));
             };
             if !stated.reading {
+                self.adopt(kept, stated.agreed.as_ref());
                 return Ok(Some(stated));
             }
             if Instant::now() >= until {
                 return Ok(None);
             }
         }
+    }
+
+    /// Go on from what the host `shows` it agreed with another machine of the
+    /// account, if that is later than what is kept here.
+    fn adopt(&mut self, kept: &mut Kept, shows: Option<&Agreed>) {
+        let mine = kept.agreed.as_ref().map(Agreed::held);
+        let Some(agreed) = shows.filter(|agreed| {
+            self.is_ours(&agreed.said)
+                && agreed.verify().is_ok()
+                && mine.is_none_or(|mine| agreed.held().follows(mine))
+        }) else {
+            return;
+        };
+        let Some(window) = self.filler.read(&agreed.note) else {
+            return;
+        };
+        // With what this session sent past it.
+        let sent = Window {
+            from: window.to,
+            to: self.window.to.max(window.to),
+            ..window
+        };
+        let more: u64 = if self.window.shape == window.shape {
+            self.filler.held(sent).map(|blank| blank.bytes).sum()
+        } else {
+            0
+        };
+        self.window = Window {
+            to: if more > 0 { sent.to } else { window.to },
+            bytes: window.bytes + more,
+            ..window
+        };
+        kept.agreed = Some(agreed.clone());
+        (kept.told, kept.lets_go) = (false, 0);
     }
 
     /// Let go of filler for `bytes` to be free, if the host takes note. It
@@ -286,13 +421,17 @@ impl Session<'_> {
         Ok(marked > 0)
     }
 
-    /// Send filler until the host has `bytes` more, while `fills`.
-    fn fill(&mut self, bytes: u64, fills: &dyn Fn() -> bool) -> itsanas_net::Result<After> {
+    /// Send filler until the host has `bytes` more, while `fills`. What is left
+    /// to do, and why it stopped if the host refused.
+    fn fill(
+        &mut self,
+        bytes: u64,
+        fills: &dyn Fn() -> bool,
+    ) -> itsanas_net::Result<(After, Option<Refusal>)> {
         let me = self.me();
-        let before = self.window;
-        // A session cut before both signed left some there: `bytes` was
-        // counted with them.
-        loop {
+        let mut left = bytes;
+        // A session cut before both signed left some there.
+        while left > 0 && fills() {
             let next: Vec<_> = self.filler.next(self.window).take(MAX_HAVE_BATCH).collect();
             let asked = next.iter().map(|it| self.filler.address(it.index));
             let missing = self.client.missing_chunks(me, asked.collect())?;
@@ -303,6 +442,7 @@ impl Session<'_> {
             for blank in &there {
                 self.window.to = blank.index + 1;
                 self.window.bytes += blank.bytes;
+                left = left.saturating_sub(blank.bytes);
             }
             if there.len() < next.len() {
                 break;
@@ -311,7 +451,6 @@ impl Session<'_> {
         let (filler, window) = (&self.filler, &mut self.window);
         let mut to_send = filler.next(*window);
         let mut to_hear = filler.next(*window);
-        let mut left = bytes;
         let mut in_time = true;
         let mut refused = None;
         self.client.store_chunks(
@@ -340,82 +479,105 @@ impl Session<'_> {
                 Ok(refused.is_none())
             },
         )?;
-        match refused {
-            Some(why) if self.window == before && why != Refusal::DailyShare => {
-                Err(NetError::Refused(format!("it takes nothing: {why:?}")))
-            }
-            None if !in_time => Ok(After::More),
-            _ => Ok(After::Nothing),
-        }
+        let more = refused.is_none() && !in_time;
+        Ok((if more { After::More } else { After::Nothing }, refused))
     }
 
-    /// Look at some of what the host says it holds, and sign it.
-    fn sign(&mut self, kept: &mut Kept, said: Option<SaidHeld>) -> itsanas_net::Result<()> {
-        if !self.has_it(said.as_ref())? {
-            if self.now >= kept.short.1.saturating_add(SHORT_APART) {
-                kept.short = (kept.short.0.saturating_add(1), self.now);
-                println!("rented room: the machine does not have all it was given");
+    /// Look at some of what the host says it holds, and sign it. Whether it
+    /// passed the look of the day.
+    fn sign(&mut self, kept: &mut Kept, stated: &Stated) -> itsanas_net::Result<bool> {
+        let looks = self.now >= kept.looked.saturating_add(LOOKS_EVERY);
+        let held = match (&stated.said, &stated.agreed) {
+            (Some(said), _) if self.is_ours(said) => said.held,
+            // Nothing to sign: it is what both did.
+            (None, Some(agreed)) if kept.agreed.as_ref() == Some(agreed) => *agreed.held(),
+            (None, None) if kept.agreed.is_none() && kept.sent == 0 => return Ok(false),
+            _ => {
+                kept.fail(FAILED, self.now, "the machine does not say what it holds");
+                return Ok(false);
             }
-            return Ok(());
+        };
+        if stated.said.is_none() && !looks {
+            return Ok(false);
         }
-        if let Some(said) = said {
+        let places = if looks { LOOKED_AT_DAILY } else { LOOKED_AT };
+        if !self.has_it(&held, places)? {
+            kept.fail(
+                FAILED,
+                self.now,
+                "the machine does not have all it was given",
+            );
+            return Ok(false);
+        }
+        if let Some(said) = &stated.said {
             let note = self.filler.note(self.window);
             let note = note.map_err(|error| NetError::Refused(format!("no note: {error}")))?;
             let agreed = said.agree(&self.node.user, note);
             if !self.client.agree(&agreed)? {
                 // Another machine was first, or more came meanwhile.
-                return Ok(());
+                kept.fail(FAILED, self.now, "the machine did not take the signature");
+                return Ok(false);
             }
             kept.agreed = Some(agreed);
-            kept.told = false;
+            (kept.told, kept.sent, kept.lets_go) = (false, 0, 0);
         }
-        kept.silent_since = 0;
-        kept.short = (0, 0);
-        kept.looked = self.now;
-        Ok(())
+        if looks {
+            kept.looked = self.now;
+        }
+        Ok(looks)
     }
 
-    /// Whether the host has the filler, and shows what it would have signed.
-    fn has_it(&mut self, said: Option<&SaidHeld>) -> itsanas_net::Result<bool> {
-        let mut drawn = [0; 8 * (LOOKED_AT + 4)];
+    /// Whether the host shows `places` drawn at random in `held`, and what is
+    /// there is the account's: a machine can prove what it made up itself.
+    fn has_it(&mut self, held: &Held, places: usize) -> itsanas_net::Result<bool> {
+        if held.bytes < self.window.bytes / 16 * 15 {
+            return Ok(false);
+        }
+        let mut drawn = vec![0; 8 * places];
         getrandom::fill(&mut drawn)
             .map_err(|error| NetError::Refused(format!("no entropy: {error}")))?;
-        let mut drawn = drawn
-            .chunks_exact(8)
-            .filter_map(|word| word.try_into().ok().map(u64::from_le_bytes));
-        if let Some(said) = said {
-            let held = said.held;
-            if !self.is_ours(said) || held.bytes < self.window.bytes / 16 * 15 {
-                return Ok(false);
-            }
-            let places = drawn.by_ref().take(LOOKED_AT);
-            let places = places
-                .filter_map(|word| word.checked_rem(held.bytes))
-                .collect();
-            if !self.client.shows(&held, places)? {
-                return Ok(false);
-            }
-        }
+        let offsets = drawn.as_chunks::<8>().0.iter();
+        let offsets: Vec<_> = offsets
+            .filter_map(|word| u64::from_le_bytes(*word).checked_rem(held.bytes))
+            .collect();
         let mut wrong = 0;
-        for word in drawn.take(4) {
-            // The first one held from a place drawn at random.
-            let from = self.window.from;
-            let Some(into) = word.checked_rem(self.window.to - from) else {
-                continue;
-            };
-            let after = Window {
-                from: from + into,
-                ..self.window
-            };
-            let Some(blank) = self.filler.held(after).next() else {
-                continue;
-            };
-            let (address, bytes) = (self.filler.address(blank.index), self.filler.make(&blank));
-            let nonce =
-                itsanas_crypto::message_digest("itsanas v1 filler looked at", &word.to_le_bytes());
-            wrong += u32::from(!self.client.challenge(self.me(), address, nonce, &bytes)?);
+        for offsets in offsets.chunks(MAX_PIECES_ASKED) {
+            for proof in self.client.shown(held, offsets.to_vec())? {
+                let mine = match &proof {
+                    Some(proof) => self.is_mine(proof)?,
+                    None => false,
+                };
+                wrong += usize::from(!mine);
+            }
         }
-        Ok(wrong < 2)
+        Ok(wrong <= places.div_ceil(16))
+    }
+
+    /// Whether `proof` is of a chunk of this account, as it was sealed.
+    fn is_mine(&self, proof: &Proof) -> itsanas_net::Result<bool> {
+        let address = proof.address;
+        if let Some(index) = self.filler.number(&address) {
+            let blank = self.filler.blank(index, &self.window.shape);
+            return Ok(proof.is_of(&self.filler.make(&blank)));
+        }
+        let store = &self.node.store;
+        if let Some(sealed) = store.blobs().get(&address)? {
+            return Ok(proof.is_of(&sealed));
+        }
+        // Kept elsewhere only, or no longer wanted and not yet let go of.
+        Ok(!store.referenced_among(&[address])?.is_empty()
+            || !store
+                .with_record(&[address], &self.client.peer_device())?
+                .is_empty())
+    }
+}
+
+/// How much the host holds, by what it says and what both signed.
+fn holds(stated: &Stated, kept: &Kept) -> u64 {
+    match (&stated.said, &kept.agreed) {
+        (Some(said), _) => said.held.bytes,
+        (None, Some(agreed)) => agreed.held().bytes,
+        (None, None) => 0,
     }
 }
 
@@ -456,8 +618,9 @@ pub(crate) fn tell(node: &Node, client: &mut CoordClient, now: u64) -> Result<()
             continue;
         }
         let Some(agreed) = agreed else { continue };
-        let epoch = agreed.held().epoch;
-        let Response::Look(offsets) = client.ask(&Request::Held(Box::new(agreed)))? else {
+        // It may be asked of what they signed later, if only the buyer said so.
+        let Response::Look { epoch, offsets } = client.ask(&Request::Held(Box::new(agreed)))?
+        else {
             continue;
         };
         if offsets.is_empty() {

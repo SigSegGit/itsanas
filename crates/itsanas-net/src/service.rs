@@ -646,6 +646,31 @@ impl<'a> PeerService<'a> {
         self.store.owner()
     }
 
+    /// Which of `addresses` this node does not keep for `owner`.
+    fn missing_of(&self, owner: UserId, addresses: &[itsanas_crypto::ChunkId]) -> Result<Response> {
+        // A marked chunk is answered missing: "have" would let the
+        // owner re-stamp the copy it released, and count it after the
+        // eviction. A re-offer then goes through `put_chunk`, which
+        // unmarks (red team, HIGH 1).
+        let marked = if owner == self.store.owner() {
+            std::collections::BTreeSet::new()
+        } else {
+            self.vault
+                .marked_among(owner, addresses, itsanas_store::now_unix())?
+        };
+        // Asked whether it is there, never read: reading each chunk
+        // whole to answer made a 32 KB request of 1024 addresses cost
+        // the host up to 256 MB of disk, as often as a peer cared to
+        // ask (red team, 2026-11-23).
+        let mut missing = Vec::new();
+        for address in addresses {
+            if marked.contains(address) || !self.holds(owner, address)? {
+                missing.push(*address);
+            }
+        }
+        Ok(Response::Missing(missing))
+    }
+
     pub fn handle(&self, request: &Request, caller: DeviceId) -> Result<Response> {
         if let Some(refusal) = self.refused_before_reading(request, caller) {
             return Ok(refusal);
@@ -673,29 +698,7 @@ impl<'a> PeerService<'a> {
 
             Request::Chunk { owner, address } => Ok(Response::Chunk(self.chunk(*owner, address)?)),
 
-            Request::HaveChunks { owner, addresses } => {
-                // A marked chunk is answered missing: "have" would let the
-                // owner re-stamp the copy it released, and count it after the
-                // eviction. A re-offer then goes through `put_chunk`, which
-                // unmarks (red team, HIGH 1).
-                let marked = if *owner == self.store.owner() {
-                    std::collections::BTreeSet::new()
-                } else {
-                    self.vault
-                        .marked_among(*owner, addresses, itsanas_store::now_unix())?
-                };
-                // Asked whether it is there, never read: reading each chunk
-                // whole to answer made a 32 KB request of 1024 addresses cost
-                // the host up to 256 MB of disk, as often as a peer cared to
-                // ask (red team, 2026-11-23).
-                let mut missing = Vec::new();
-                for address in addresses {
-                    if marked.contains(address) || !self.holds(*owner, address)? {
-                        missing.push(*address);
-                    }
-                }
-                Ok(Response::Missing(missing))
-            }
+            Request::HaveChunks { owner, addresses } => self.missing_of(*owner, addresses),
 
             Request::StoreChunk {
                 owner,

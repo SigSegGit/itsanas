@@ -254,6 +254,9 @@ pub(crate) fn sync(home: &Path, address: Option<&str>, scope: session::Scope) ->
         // asked to hold two hundred kilobytes of it -- the mechanism existed
         // and the path a person actually takes did not use it. Found by running
         // it on a real machine, not by reading it.
+        if scope.moves_content() {
+            rented::begin(&node, target, &mut client);
+        }
         match crate::keeping::round(
             &node.store,
             &node.vault,
