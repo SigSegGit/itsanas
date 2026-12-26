@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-18 — 2559 test functions across 55 binaries, 28 of them
-`#[ignore]`d, plus 2 doctests. 1238 are red-team tests.**
+**Last updated: 2026-12-18 — 2592 test functions across 55 binaries, 28 of them
+`#[ignore]`d, plus 2 doctests. 1267 are red-team tests.**
 
-**2387 of the 2559 tests have an entry of their own on this page** — an *entry*,
+**2387 of the 2592 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -153,12 +153,12 @@ guarantee and is not one.
 
 | Binary | Tests |
 | --- | --- |
-| `itsanas-crypto` unit | 68 (1 `#[ignore]`d) |
+| `itsanas-crypto` unit | 76 (1 `#[ignore]`d) |
 | `itsanas-crypto` property (`tests/properties.rs`) | 15 |
 | `itsanas-wire` unit | 20 |
 | `itsanas-tls` unit | 29 |
 | `itsanas-tls` handshake (`tests/handshake.rs`) | 5 |
-| `itsanas-store` unit | 314 |
+| `itsanas-store` unit | 322 |
 | `itsanas-store` keyed chunking (`tests/keyed_chunking.rs`) | 3 |
 | `itsanas-store` integration (`tests/store/main.rs`) | 64 (1 `#[ignore]`d) |
 | `itsanas-store` packs (`tests/packs.rs`) | 3 |
@@ -169,13 +169,13 @@ guarantee and is not one.
 | `itsanas-net` unit | 92 |
 | `itsanas-net` two-node (`tests/two_nodes/main.rs`) | 112 (1 `#[ignore]`d) |
 | `itsanas-net` relay (`tests/relay.rs`) | 7 |
-| `itsanas-net` eviction (`tests/eviction.rs`) | 2 |
+| `itsanas-net` eviction (`tests/eviction.rs`) | 4 |
 | `itsanas-net` placement (`tests/placement/main.rs`) | 25 |
 | `itsanas-placement` unit | 87 |
 | `itsanas-ledger` unit | 5 |
 | `itsanas-ledger` agreement (`tests/agreement.rs`) | 10 |
 | `itsanas-ledger` book (`tests/book/main.rs`) | 36 |
-| `itsanas-coord` unit | 206 (1 `#[ignore]`d) |
+| `itsanas-coord` unit | 208 (1 `#[ignore]`d) |
 | `itsanas-coord` integration (`tests/coordinator/main.rs`) | 39 |
 | `itsanas-coordinator` unit | 7 |
 | `itsanas-coordinator` crash (`tests/crash.rs`) | 2 |
@@ -186,11 +186,11 @@ guarantee and is not one.
 | `itsanas-folder` many changes at once (`tests/rush.rs`) | 10 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 8 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 667 (2 `#[ignore]`d) |
+| `itsanas-cli` unit | 668 (2 `#[ignore]`d) |
 | `itsanas-android` unit | 34 |
 | `itsanas-ios` unit | 26 |
 | `itsanas-drive` unit | 27 |
-| `itsanas-node` unit | 315 |
+| `itsanas-node` unit | 327 |
 | `itsanas-node` away-from-home (`tests/away_from_home.rs`) | 6 |
 | `itsanas-node` says-what-is-wrong (`tests/says_what_is_wrong.rs`) | 4 |
 | `itsanas-node` five devices (`tests/five_devices.rs`) | 4 |
@@ -228,8 +228,8 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `wire` | peer and coordinator framing, versions, verb numbering | 14 |
 | `tls` | handshakes, session limits | 7 |
 | `identity` | keys, accounts, devices, claims, invitations, where the account's machines are | 109 |
-| `coordinator` | directory, presences, accounting, the coordinator as an adversary | 139 |
-| `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 110 |
+| `coordinator` | directory, presences, accounting, the coordinator as an adversary | 141 |
+| `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 137 |
 | `placement-audit` | where copies go, audits, reliability, release | 72 |
 | `ledger` | what several coordinators agree on | 52 |
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
@@ -341,7 +341,7 @@ surfaces even when nobody has pushed for a month.
 
 ---
 
-# `itsanas-crypto` — unit tests (68)
+# `itsanas-crypto` — unit tests (76)
 
 ## `secret` — secret hygiene (4)
 
@@ -498,7 +498,7 @@ The proxy the tests of a poor network put between two real nodes.
 
 ---
 
-# `itsanas-store` — unit tests (271, plus the 42 vault tests below)
+# `itsanas-store` — unit tests (279, plus the 42 vault tests below)
 
 | Test | What it proves |
 | --- | --- |
@@ -1575,7 +1575,7 @@ reaches B only through R. `tests/relay.rs`.
 | **`red_team_a_parked_machine_lets_go_at_once_and_the_relay_sees_it_gone`** | A parked machine whose park is closed stops within 3 s, and the relay then refuses a splice to the gone parker. Sabotaged by a relay that ignores a closed park. |
 | `a_relay_older_than_the_relay_protocol_is_never_asked_to_splice` | A relay below `PROTOCOL_WITH_RELAY` is refused client-side with `RELAY_TOO_OLD`; no splice request is sent. |
 
-# `itsanas-net` — eviction on the wire (2)
+# `itsanas-net` — eviction on the wire (4)
 
 Real sockets. `tests/eviction.rs`.
 
@@ -1731,7 +1731,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 | **`red_team_the_only_copy_in_a_country_is_not_let_go`** | With copies kept in countries apart, a full host releases one only when its country has another. Sabotaged (`scripts/sabotage/countries.json`): red. |
 | **`red_team_a_choice_of_countries_holds_from_the_pull_that_brings_it`** | A choice made on another machine shuts out a host nobody asked about as soon as it is pulled, and "anywhere" lets it in again. Sabotaged (`scripts/sabotage/countries.json`): red. |
 
-# `itsanas-cli` — unit tests (667)
+# `itsanas-cli` — unit tests (668)
 
 ## `email` — the `itsanas email` command (1)
 
@@ -3066,7 +3066,7 @@ swapping the same two files back and forth.
 | `smallest_first_keeps_the_most_files_and_oldest_first_keeps_the_archive` | Same account, same budget, three orders, three different answers — which is the point. A device that ignored the setting would give the same answer to all three. |
 | `an_empty_choice_asks_for_nothing` | No work invented from an empty listing. |
 
-# `itsanas-node` — a node on disk (343)
+# `itsanas-node` — a node on disk (355)
 
 `src/`. Keystore, configuration, and the one sync round that honours what a
 device was told to keep. It lived inside the command-line binary until the
@@ -4882,7 +4882,7 @@ Work not released; its tests are listed here when it is.
 | `an_account_deleted_at_one_is_deleted_at_all` | Registered at one and deleted at another, the account is gone from all three, and each says it was deleted. |
 | **`red_team_a_stranger_is_no_coordinator`** | A device with no seat is refused the state and cannot join; who the coordinators are is told to anybody. Sabotaged (`scripts/sabotage/many-coordinators.json`: a stranger answered as a coordinator): red. |
 
-# `itsanas-coord` — claims, directory, accounting (70)
+# `itsanas-coord` — claims, directory, accounting (72)
 
 Catalogued by property rather than test by test: the crate is a library with no
 server yet, and what matters is which rule each group of tests pins down.
