@@ -97,7 +97,7 @@ fn red_team_only_a_machine_of_the_account_is_told_what_it_holds() {
         let device = there.store.device_id();
         here.store.admit_member(&device, true).expect("revoked");
         compare(here, &mut dial(here, at), itsanas_discover::now_unix());
-        assert!(state(here).is_empty());
+        assert_eq!(state(here).len(), 0);
     });
 }
 
@@ -111,6 +111,6 @@ fn red_team_a_machine_that_is_ahead_is_not_taken_for_one_that_lost_files() {
         compare(here, &mut dial(here, at), 1_000_000);
         here.store.flush_segment().expect("flush");
         compare(here, &mut dial(here, at), 1_000_000);
-        assert!(state(here).is_empty());
+        assert_eq!(state(here).len(), 0);
     });
 }

@@ -148,7 +148,7 @@ pub(super) fn same_words<'a>(machines: impl IntoIterator<Item = &'a Machine>, wh
         }
         compared += 1;
         let (one, two) = (words.groups(), other.groups());
-        for group in (0..one.len()).filter(|at| one[*at] != two[*at]) {
+        if let Some(group) = (0..one.len()).find(|at| one[*at] != two[*at]) {
             let paths = words.other_than(group, &other.of_group(group, usize::MAX), false);
             let aside = |path: &String| (words.is_aside(path), other.is_aside(path));
             let paths: Vec<_> = paths.iter().map(|path| (path, aside(path))).collect();
