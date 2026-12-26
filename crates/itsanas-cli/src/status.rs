@@ -52,7 +52,9 @@ pub(crate) fn render_status(node: &Node, listening: Option<&str>) -> Result<Stri
 /// What comes first: a machine of the account unheard for over 30 hours
 /// (`unseen.rs`), then a shared folder that waits for a person.
 fn asks_a_look(node: &Node) -> String {
-    crate::unseen::lines(node, itsanas_discover::now_unix()) + &crate::sharing::status_lines(node)
+    crate::unseen::lines(node, itsanas_discover::now_unix())
+        + &crate::agreement::lines(node)
+        + &crate::sharing::status_lines(node)
 }
 
 /// When files were last read back from the other machines, and what came of it.
@@ -140,6 +142,10 @@ pub(crate) fn render_status_and_copies(
     w!();
     out.push_str(&placing::report(node.config.placement, &node.store)?);
     out.push_str(&read_back_line(node));
+    out.push_str(&crate::agreement::same_line(
+        node,
+        itsanas_discover::now_unix(),
+    ));
     // The vault holds two different things. Reporting them as one number
     // tells the operator they are hosting for a stranger when they are only
     // relaying their own account between their own machines.

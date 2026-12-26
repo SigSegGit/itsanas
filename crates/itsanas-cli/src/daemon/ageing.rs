@@ -172,6 +172,7 @@ impl Year {
             check::machine(machine, &self.model, when);
         }
         check::held_somewhere(&self.fleet.machines, &self.model, when);
+        check::same_words(&self.fleet.machines[..fleet::HOST], when);
     }
 
     fn live(&mut self) {
@@ -216,6 +217,7 @@ impl Year {
         let new = new.looked();
         let restored = format!("{when}, restored from nothing");
         check::machine(&new, &self.model, &restored);
+        check::same_words([&new, &self.fleet.machines[0]], &restored);
         let shown = |machine: &Machine| machine.listed().into_keys().collect::<BTreeSet<_>>();
         assert_eq!(shown(&new), shown(&self.fleet.machines[0]));
     }

@@ -129,3 +129,31 @@ pub(super) fn held_somewhere(machines: &[Machine], model: &Model, when: &str) {
         );
     }
 }
+
+/// What the machines compare in the field (`agreement.rs`) finds no difference
+/// between machines that show the same, whatever each lived. A machine whose
+/// logs end elsewhere is not compared.
+pub(super) fn same_words<'a>(machines: impl IntoIterator<Item = &'a Machine>, when: &str) {
+    let mut said = Vec::new();
+    for machine in machines {
+        let node = machine.node();
+        let words = itsanas_store::compared::said(&node.store, &node.vault).expect("read");
+        said.push((machine.name(), words.expect("all is sealed")));
+    }
+    let mut compared = 0;
+    for (name, words) in &said[1..] {
+        let (first, other) = &said[0];
+        if words.logs != other.logs {
+            continue;
+        }
+        compared += 1;
+        let (one, two) = (words.groups(), other.groups());
+        for group in (0..one.len()).filter(|at| one[*at] != two[*at]) {
+            let paths = words.other_than(group, &other.of_group(group, usize::MAX), false);
+            let aside = |path: &String| (words.is_aside(path), other.is_aside(path));
+            let paths: Vec<_> = paths.iter().map(|path| (path, aside(path))).collect();
+            panic!("{when}: {name} and {first} say something else of {paths:?}");
+        }
+    }
+    assert!(compared > 0, "{when}: no two machines could be compared");
+}

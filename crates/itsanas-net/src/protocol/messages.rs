@@ -7,7 +7,9 @@ use itsanas_store::SegmentEnvelope;
 use serde::de::{Error as _, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 
-use super::shared::{MAX_SHARED_TEXT, SharedRow, SharedSaid, groups, rows as shared_rows, said};
+use super::shared::{
+    MAX_SHARED_TEXT, SharedRow, SharedSaid, compared, groups, rows as shared_rows, said,
+};
 use super::{
     MAX_CLAIM_BYTES, MAX_HAVE_BATCH, MAX_PIECES_ASKED, MAX_RELAYED_ROW_BYTES, MAX_RELAYED_ROWS,
     MAX_SEGMENT_BYTES, MAX_SEGMENTS_PER_REQUEST, MIN_PROTOCOL_VERSION,
@@ -332,6 +334,15 @@ pub enum Request {
         epoch: u32,
         offsets: Vec<u64>,
     },
+    /// "My logs end at `logs`; what do you say this account holds?" Answered
+    /// [`Response::Compared`] to a live machine of the account alone, from the
+    /// device TLS proved: a figure for each group of paths, or the paths of
+    /// `group`. Two machines whose logs end at the same place and that answer
+    /// otherwise have found a loss nobody was told of
+    /// (`itsanas_store::compared`).
+    ///
+    /// Appended last: postcard numbers variants by position.
+    Compare { logs: [u8; 32], group: Option<u8> },
 }
 
 /// What a peer answers.
@@ -480,6 +491,18 @@ pub enum Response {
     ///
     /// Appended last: postcard numbers variants by position.
     HeldPieces(Vec<Option<Proof>>),
+    /// The answer to [`Request::Compare`]: where the logs end here, and, when
+    /// it is where the caller's do, the figures of the groups or the paths of
+    /// the one asked, each with a figure of what it holds.
+    ///
+    /// Appended last: postcard numbers variants by position.
+    Compared {
+        logs: [u8; 32],
+        #[serde(deserialize_with = "groups")]
+        groups: Vec<[u8; 8]>,
+        #[serde(deserialize_with = "compared")]
+        rows: Vec<(String, [u8; 8])>,
+    },
 }
 
 /// A list of rows, given up at the first one too many: an empty row is one

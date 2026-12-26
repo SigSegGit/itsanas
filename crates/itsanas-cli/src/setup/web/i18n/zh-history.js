@@ -14,3 +14,5 @@
     'As it was before…': '恢复到之前…',
     'The whole account as it was before…': '整个账户恢复到之前…',
     'Nothing changed in that time.': '这段时间没有更改。',
+    '{n} files are not the same here and on {machine}: {names}.': '{n} 个文件在本机与 {machine} 上不一致：{names}。',
+    'Compared {when}: the same files as on {machines}.': '{when}已比对：与 {machines} 上的文件相同。',

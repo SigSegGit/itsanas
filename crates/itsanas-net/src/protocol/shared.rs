@@ -118,6 +118,15 @@ pub(super) fn rows<'de, D: Deserializer<'de>>(from: D) -> Result<Vec<SharedRow>,
     at_most::<D, _, MAX_SHARED_ROWS>(from)
 }
 
+/// Most paths of a group one answer lists ([`super::Request::Compare`]).
+pub const MAX_COMPARED: usize = 512;
+
+pub(super) fn compared<'de, D: Deserializer<'de>>(
+    from: D,
+) -> Result<Vec<(String, [u8; 8])>, D::Error> {
+    at_most::<D, _, MAX_COMPARED>(from)
+}
+
 pub(super) fn groups<'de, D: Deserializer<'de>>(from: D) -> Result<Vec<[u8; 8]>, D::Error> {
     at_most::<D, _, GROUPS>(from)
 }

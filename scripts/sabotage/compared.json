@@ -1,0 +1,57 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-store",
+    "-p",
+    "itsanas-cli",
+    "--lib",
+    "--all-features",
+    "--",
+    "compared::",
+    "agreement::"
+  ],
+  "defences": {
+    "this machine's own log counts": {
+      "file": "crates/itsanas-store/src/catalogue/compared.rs",
+      "live": "        ends.insert(me, (head, store.chain_length()?));",
+      "dead": "        let _ = (me, head);"
+    },
+    "what waits for its content is as the logs have it": {
+      "file": "crates/itsanas-store/src/catalogue/compared.rs",
+      "live": "            Some(entry) if !is_waiting(&entry.version, latest) => Some(entry.content_hash),",
+      "dead": "            Some(entry) if !is_waiting(&entry.version, latest) || true => Some(entry.content_hash),"
+    },
+    "what is shown is what the index shows": {
+      "file": "crates/itsanas-store/src/catalogue/compared.rs",
+      "live": "            Some(entry) if !is_waiting(&entry.version, latest) => Some(entry.content_hash),\n            Some(_) => by_logs,",
+      "dead": "            Some(entry) if is_waiting(&entry.version, latest) => by_logs,\n            Some(_) => by_logs,"
+    },
+    "a file no log names is said": {
+      "file": "crates/itsanas-store/src/catalogue/compared.rs",
+      "live": "        found.say(&path, None, Some(entry.content_hash));",
+      "dead": "        let _ = (path, entry);"
+    },
+    "nothing is said past where an answer stops": {
+      "file": "crates/itsanas-store/src/catalogue/compared.rs",
+      "live": "!cut || last.is_some_and",
+      "dead": "!cut || last.is_none_or(|_| true) || last.is_some_and"
+    },
+    "a difference is said once confirmed": {
+      "file": "crates/itsanas-cli/src/agreement.rs",
+      "live": "self.files > 0 && self.seen > 1",
+      "dead": "self.files > 0"
+    },
+    "a difference known is looked at once a day": {
+      "file": "crates/itsanas-cli/src/agreement.rs",
+      "live": "self.files > 0 && !self.is_confirmed()",
+      "dead": "self.files > 0"
+    },
+    "a machine that left is not asked": {
+      "file": "crates/itsanas-cli/src/agreement.rs",
+      "live": "    if !node.store.is_member(&device).unwrap_or(false) {\n        return;",
+      "dead": "    if !node.store.is_member(&device).unwrap_or(false) && now == 0 {\n        return;"
+    }
+  }
+}

@@ -180,6 +180,12 @@ pub const PROTOCOL_WITH_SHARED_FOLDERS: u16 = 16;
 /// A peer at 16 is not asked: the room it lets is not kept full.
 pub const PROTOCOL_WITH_HELD: u16 = 17;
 
+/// The first version in which two machines of one account compare what each
+/// says it holds ([`Request::Compare`]).
+///
+/// A peer at 16 is not asked: a difference with it is not looked for.
+pub const PROTOCOL_WITH_COMPARING: u16 = 17;
+
 /// Largest encoded claim a host reads. A `SignedClaim` is two ids, three
 /// integers, a flag and a signature: under 200 bytes.
 pub const MAX_CLAIM_BYTES: usize = 512;

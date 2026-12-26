@@ -6,7 +6,9 @@
     const done = go ? busy(line) : null;
     button.disabled = true;
     try {
-      showProof(await api(go ? 'POST' : 'GET', '/api/proof'));
+      const reply = await api(go ? 'POST' : 'GET', '/api/proof');
+      showProof(reply);
+      showCompared(reply.compared);
     } catch (e) {
       line.textContent = e.message;
     } finally {
@@ -34,6 +36,25 @@
     if (reply.names && reply.names.length) { words.push(reply.names.join(', ')); }
     line.textContent = words.join(' ');
     line.title = new Date(reply.at * 1000).toLocaleString();
+  }
+
+  // What each other machine of the account shows, asked once a day.
+  function showCompared(rows) {
+    const line = $('st-compared');
+    const wrong = rows.filter(function (one) { return one.confirmed; });
+    const same = rows.filter(function (one) { return !one.files; });
+    const words = wrong.map(function (one) {
+      return t('{n} files are not the same here and on {machine}: {names}.')
+        .replace('{n}', one.files).replace('{machine}', one.machine).replace('{names}', one.names.join(', '));
+    });
+    if (same.length) {
+      const oldest = Math.min.apply(null, same.map(function (one) { return one.at; }));
+      words.push(t('Compared {when}: the same files as on {machines}.').replace('{when}', ago(oldest))
+        .replace('{machines}', same.map(function (one) { return one.machine; }).join(', ')));
+    }
+    line.textContent = words.join(' ');
+    line.hidden = !words.length;
+    line.classList.toggle('error', wrong.length > 0);
   }
 
   // Copies of your files: what the choice on screen takes elsewhere, against

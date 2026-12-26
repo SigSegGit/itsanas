@@ -556,6 +556,12 @@ pub(crate) enum Command {
     /// not kept. The daemon does it once a week; `itsanas status` and the
     /// Settings page show the last one.
     Prove,
+    /// Ask each of your other machines whether it shows the same files.
+    ///
+    /// Compared only with one that has the same history: one that is behind
+    /// catches up at the next round. The daemon does it once a day; `itsanas
+    /// status` says what differs, by name.
+    Compare,
     /// Write a copy of ITSaNAS onto a drive, that runs where it is plugged in.
     ///
     /// The copy is every system's program, with launchers that keep its home

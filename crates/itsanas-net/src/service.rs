@@ -206,6 +206,8 @@ pub const fn read_owner(request: &Request) -> Option<UserId> {
         | Request::SharedRead { .. }
         | Request::SharedTurn
         | Request::Places { .. }
+        // Answered about this node's own account, to its own machines.
+        | Request::Compare { .. }
         | Request::Splice { .. } => None,
     }
 }
@@ -783,6 +785,7 @@ impl<'a> PeerService<'a> {
 
             Request::Presences => Ok(self.presences(caller)),
             Request::Places { rows } => Ok(self.places(caller, rows)),
+            Request::Compare { logs, group } => self.compared(caller, logs, *group),
 
             Request::Claim { claim } => Ok(self.claim(caller, claim)),
 

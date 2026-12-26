@@ -170,6 +170,7 @@ app, or it is not done there.
 | `itsanas photos` | ✅ | ✅ | ✅ | ⬜ the phone app has its own gallery, drawn by Android |
 | `itsanas import` | ✅ | ✅ | ✅ | ⬜ a phone sends its photos by itself |
 | `itsanas prove` | ✅ | ✅ | ✅ | ✅ |
+| `itsanas compare` | ✅ | ✅ | ✅ | ✅ |
 | The way to a machine, and one route through those of the last 24 hours (Settings) | ✅ | ✅ | ✅ | ✅ |
 | What the system refuses the app, where it is needed, with a button to its settings | ⬜ Windows' own refusal is said on the page, with where to change it | ⬜ asks the system for nothing | ⬜ asks the system for nothing | ✅ |
 | `itsanas email` | ✅ | ✅ | ✅ | ⬜ the phone app asks no address yet |
