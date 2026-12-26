@@ -683,7 +683,7 @@ fn red_team_the_end_of_a_lease_is_told_once_nothing_fills_it() {
         let left = session.filler.read(&session.note().unwrap()).unwrap();
         assert!(left.bytes > 0 && left.bytes < before);
         session.let_go(u64::MAX).unwrap();
-        assert!(session.note().unwrap().is_empty());
+        assert_eq!(session.note().unwrap(), Vec::<u8>::new());
         session.over = false;
         assert!(!session.note().unwrap().is_empty(), "the host may read it");
     });

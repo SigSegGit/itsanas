@@ -491,19 +491,17 @@ impl Taking<'_> {
         {
             return Ok(there(content, path.clone()));
         }
-        let path = match before.and_then(|before| self.own(&photo.id, &before.path)) {
-            Some(own) => own,
-            None => {
-                let wished = format!("{}{}", self.folder, photo.within(&file.name));
-                let wished = itsanas_store::path::holdable(&wished);
-                match (self.account.place(&wished, content), content) {
-                    (Some(Place::Free(path)), _) => path,
-                    (Some(Place::Trashed(path)), Some(content)) => {
-                        return Ok(there(content, path));
-                    }
-                    (Some(Place::There), Some(content)) => return Ok(there(content, wished)),
-                    _ => return Err(Taken::This("too many files have this name".to_owned())),
-                }
+        let own = before.and_then(|before| self.own(&photo.id, &before.path));
+        let path = if let Some(own) = own {
+            own
+        } else {
+            let wished = format!("{}{}", self.folder, photo.within(&file.name));
+            let wished = itsanas_store::path::holdable(&wished);
+            match (self.account.place(&wished, content), content) {
+                (Some(Place::Free(path)), _) => path,
+                (Some(Place::Trashed(path)), Some(content)) => return Ok(there(content, path)),
+                (Some(Place::There), Some(content)) => return Ok(there(content, wished)),
+                _ => return Err(Taken::This("too many files have this name".to_owned())),
             }
         };
         let source = file.source.to_string_lossy();
@@ -556,8 +554,8 @@ impl From<Failure> for Taken {
 }
 
 /// Which photos of the library (`listed`, as [`roll_wanted`] is given it) could
-/// leave it, the oldest first: sent as they are now, taken before `before`, and let go of by the account's store,
-/// which other machines proved once already. The application reads each again
+/// leave it, the oldest first: sent as they are now, taken before `before`, and
+/// let go of by the account's store, which other machines proved once already. The application reads each again
 /// and asks for the proof ([`super::offload_prove`]) before it deletes any.
 ///
 /// `waiting` counts those that would be there too once other machines hold

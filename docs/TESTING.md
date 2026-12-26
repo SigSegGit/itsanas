@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-18 — 2632 test functions across 55 binaries, 28 of them
-`#[ignore]`d, plus 2 doctests. 1286 are red-team tests.**
+**Last updated: 2026-12-26 — 2666 test functions across 55 binaries, 28 of them
+`#[ignore]`d, plus 2 doctests. 1317 are red-team tests.**
 
-**2421 of the 2632 tests have an entry of their own on this page** — an *entry*,
+**2439 of the 2666 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -158,7 +158,7 @@ guarantee and is not one.
 | `itsanas-wire` unit | 20 |
 | `itsanas-tls` unit | 29 |
 | `itsanas-tls` handshake (`tests/handshake.rs`) | 5 |
-| `itsanas-store` unit | 330 |
+| `itsanas-store` unit | 331 |
 | `itsanas-store` keyed chunking (`tests/keyed_chunking.rs`) | 3 |
 | `itsanas-store` integration (`tests/store/main.rs`) | 64 (1 `#[ignore]`d) |
 | `itsanas-store` packs (`tests/packs.rs`) | 3 |
@@ -174,9 +174,9 @@ guarantee and is not one.
 | `itsanas-placement` unit | 87 |
 | `itsanas-ledger` unit | 5 |
 | `itsanas-ledger` agreement (`tests/agreement.rs`) | 10 |
-| `itsanas-ledger` book (`tests/book/main.rs`) | 36 |
-| `itsanas-coord` unit | 208 (1 `#[ignore]`d) |
-| `itsanas-coord` integration (`tests/coordinator/main.rs`) | 39 |
+| `itsanas-ledger` book (`tests/book/main.rs`) | 38 |
+| `itsanas-coord` unit | 216 (1 `#[ignore]`d) |
+| `itsanas-coord` integration (`tests/coordinator/main.rs`) | 40 |
 | `itsanas-coordinator` unit | 7 |
 | `itsanas-coordinator` crash (`tests/crash.rs`) | 2 |
 | `itsanas-discover` unit | 52 |
@@ -186,11 +186,11 @@ guarantee and is not one.
 | `itsanas-folder` many changes at once (`tests/rush.rs`) | 10 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 8 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 693 (2 `#[ignore]`d) |
+| `itsanas-cli` unit | 710 (2 `#[ignore]`d) |
 | `itsanas-android` unit | 34 |
 | `itsanas-ios` unit | 26 |
 | `itsanas-drive` unit | 27 |
-| `itsanas-node` unit | 330 |
+| `itsanas-node` unit | 335 |
 | `itsanas-node` away-from-home (`tests/away_from_home.rs`) | 6 |
 | `itsanas-node` says-what-is-wrong (`tests/says_what_is_wrong.rs`) | 4 |
 | `itsanas-node` five devices (`tests/five_devices.rs`) | 4 |
@@ -228,14 +228,14 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `wire` | peer and coordinator framing, versions, verb numbering | 14 |
 | `tls` | handshakes, session limits | 7 |
 | `identity` | keys, accounts, devices, claims, invitations, where the account's machines are | 110 |
-| `coordinator` | directory, presences, accounting, the coordinator as an adversary | 141 |
-| `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 144 |
+| `coordinator` | directory, presences, accounting, the coordinator as an adversary | 144 |
+| `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 149 |
 | `placement-audit` | where copies go, audits, reliability, release | 72 |
-| `ledger` | what several coordinators agree on | 52 |
+| `ledger` | what several coordinators agree on | 59 |
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
 | `peers-sync` | two nodes over sockets, logs and convergence | 161 |
 | `local-store` | the index, packs, folders, the virtual drive, crash | 124 |
-| `local-control` | setup, secrets, the control socket, the daemon, updates | 428 |
+| `local-control` | setup, secrets, the control socket, the daemon, updates | 444 |
 
 Every automated test in ITSaNAS is listed here with the property it establishes.
 The rule this project holds itself to: **if you cannot state in one sentence
@@ -498,7 +498,7 @@ The proxy the tests of a poor network put between two real nodes.
 
 ---
 
-# `itsanas-store` — unit tests (283, plus the 47 vault tests below)
+# `itsanas-store` — unit tests (284, plus the 47 vault tests below)
 
 | Test | What it proves |
 | --- | --- |
@@ -828,7 +828,7 @@ Two machines filling and deleting them apart: `albums` in `phone/`. Plan `script
 | --- | --- |
 | `a_name_is_kept_as_typed_whatever_a_path_may_hold` | An album is called what the person typed, `con`, `AC/DC 100%` and 200 emoji included (60 letters kept), in a path every system holds; a path nobody wrote so is no photo. Sabotaged (the name written as it is): red. |
 
-## `gallery` — the photos and films, newest first and by month (6)
+## `gallery` — the photos and films, newest first and by month (7)
 
 | Test | What it proves |
 | --- | --- |
@@ -838,6 +838,7 @@ Two machines filling and deleting them apart: `albums` in `phone/`. Plan `script
 | `a_pixel_names_its_photos_in_utc` | A Pixel's name is in UTC and any other's in the person's hour: late in the evening the two are not the same day. Sabotaged (`scripts/sabotage/photos.json`): red. |
 | `the_gallery_is_newest_first_and_counted_by_month` | Photos and films only, the newest first, the camera's numbers deciding within one second, and the months counted on the person's clock. Sabotaged (`scripts/sabotage/photos.json`): red. |
 | `the_memories_are_of_these_days_of_other_years` | The photos of the week around this day, one year ago or more, over the new year too and never a screenshot. Sabotaged (`scripts/sabotage/albums.json`: a week and a half; the screenshots): red. |
+| **`red_team_only_the_moving_part_of_a_photo_leaves_the_list`** | An iPhone's photo that moves is a picture and a film of one name, one folder and one moment: one item of the gallery. A film of that name taken another day, in another folder, or as long as a film is still one. Sabotaged (`scripts/sabotage/photos-page.json`: the name alone; any length; the film left in the list): red. |
 
 ## `search` — a file found by the words of its name (2)
 
@@ -1750,7 +1751,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 | **`red_team_the_only_copy_in_a_country_is_not_let_go`** | With copies kept in countries apart, a full host releases one only when its country has another. Sabotaged (`scripts/sabotage/countries.json`): red. |
 | **`red_team_a_choice_of_countries_holds_from_the_pull_that_brings_it`** | A choice made on another machine shuts out a host nobody asked about as soon as it is pulled, and "anywhere" lets it in again. Sabotaged (`scripts/sabotage/countries.json`): red. |
 
-# `itsanas-cli` — unit tests (693)
+# `itsanas-cli` — unit tests (710)
 
 ## `email` — the `itsanas email` command (1)
 
@@ -2136,6 +2137,7 @@ and 375 px (no horizontal scroll), which CI does not run.
 | **`red_team_every_feature_of_a_shell_is_named_in_the_page`** | Every field of `Features` has an element of `index.html` carrying `data-feature` of its name, and the page names no feature the shell lacks: a feature no element names cannot be hidden from a shell without it. Sabotaged (one name changed): red. |
 | **`red_team_an_iphone_is_refused_hosting_whatever_the_page_hides`** | `/api/hosting` answers 403 on an iPhone, which ends an app it does not show: a member would lend space nobody can reach. |
 | **`red_team_a_route_behind_a_missing_feature_refuses_whatever_the_page_hides`** | On a phone's features the routes of the folder, the disks, the USB key, another account and pause or the interval answer 403 with a sentence, syncing now stays, and a computer is refused a fingerprint it does not have: hiding is not the control. Sabotaged (each gate opened in turn, except the folder picker, which would open a real dialog): red. |
+| **`red_team_the_library_of_an_iphone_is_sent_and_freed_as_the_page_says`** | *Photos of this iPhone*: the application hears what was pressed and nothing else, the ages offered are the only ones taken, and Android or a computer answers 403. Sabotaged (`scripts/sabotage/shell-features.json`): red. |
 | `a_phone_opens_only_the_settings_its_background_needs` | The rows of what a phone must allow for its background (`Upkeep.kt`, `app/upkeep.js`) reach the app by their own name, opened or said done; any other row is refused (400), and an iPhone has none (403). Sabotaged (`scripts/sabotage/phone-background.json`: whatever row the page sends is passed on): red. |
 | **`red_team_a_phones_folders_are_listed_and_stopped_by_name_and_only_on_a_phone`** | The list the app gives reaches the page as the app wrote it, quotes in a name included; Add, Stop with its folder and the line on the Files screen reach the app; Stop with no folder and a value that is neither on nor off are refused and the app hears nothing; a computer refuses the three. |
 | **`red_team_a_phone_is_told_whether_its_background_keeps_the_passphrase`** | Nicolas, 2026-12-18: a phone unlocked by fingerprint did nothing in the background, which had no passphrase to open the store. The page offers "Keep working in the background while locked" (on by default); the phone hears the choice (`background-key`), the state carries it back, a value other than on or off and a shell with no background (an iPhone) are refused. On Android the copy is sealed by the keystore (`Vault.keep`, `BackgroundKeyTest`). Sabotaged (`batch-2.json`): red. |
@@ -2557,7 +2559,22 @@ Its other tests are listed here when it is.
 | `a_photo_already_being_fetched_is_not_fetched_twice` | Asked again while it comes, a photo is said to be coming, and comes once. |
 | `looking_at_photos_changes_nothing_a_round_looks_at` | Only an album or a delete has the daemon look at everything again. |
 
-## `import` — a folder, or a Google Photos archive, into the account (10)
+## `phone::roll` — the photo library of an iPhone, into the account and out of the phone (`phone/`) (10)
+
+| Test | What it proves |
+| --- | --- |
+| `the_last_photos_are_asked_for_first_the_films_last_and_nothing_twice` | What the application is asked to copy next: the newest photos, then the films, and nothing that was sent and has not changed. Sabotaged (`scripts/sabotage/iphone-library.json`): red. |
+| `a_photo_and_its_moving_part_go_to_their_month_with_the_day_they_were_taken` | Both files of a Live Photo go to `Phone/<phone>/<year>/<month>/`, dated the day it was taken. Sabotaged (`scripts/sabotage/iphone-library.json`): red. |
+| **`red_team_two_photos_of_one_name_are_both_kept_and_an_edit_is_a_version`** | Two photos called `IMG_0001` are both kept; an edit is a new version of its own photo. Sabotaged (`scripts/sabotage/iphone-library.json`): red. |
+| **`red_team_an_edit_on_the_phone_leaves_a_file_of_another_folder_alone`** | A photo the account had already is not written twice, and its edit on the phone does not write over that file. Sabotaged (`scripts/sabotage/iphone-library.json`): red. |
+| **`red_team_a_photo_deleted_from_the_account_does_not_come_back_for_a_heart`** | A photo whose date alone changed does not come back from the trash, nor after it was emptied. Sabotaged (`scripts/sabotage/iphone-library.json`): red. |
+| **`red_team_a_photo_whose_copy_cannot_be_read_is_asked_for_again_and_no_other_is`** | A photo is recorded once every file of it is in the store, and one refused does not keep the next out. Sabotaged (`scripts/sabotage/iphone-library.json`): red. |
+| **`red_team_a_record_cut_short_costs_one_photo_sent_again_and_no_copy`** | iOS ends the application in the middle of a line: that photo is asked for again and found to be there. Sabotaged (`scripts/sabotage/iphone-library.json`): red. |
+| **`red_team_a_name_of_the_library_never_leaves_the_phone_s_own_folder`** | A name with slashes, tabs or line ends stays one name of the month's folder. Sabotaged (`scripts/sabotage/iphone-library.json`): red. |
+| **`red_team_only_a_photo_sent_as_it_is_and_held_elsewhere_is_offered_to_leave_the_phone`** | Over sockets, with two other machines: a photo edited since, recent, or held here alone is not offered. Sabotaged (`scripts/sabotage/iphone-library.json`): red. |
+| **`red_team_a_second_iphone_has_a_folder_of_its_own`** | Two iPhones of one account that each have an `IMG_0009` do not share a folder. Sabotaged (`scripts/sabotage/iphone-library.json`): red. |
+
+## `import` — a folder, or a Google Photos archive, into the account (16)
 
 | Test | What it proves |
 | --- | --- |
@@ -2569,6 +2586,12 @@ Its other tests are listed here when it is.
 | `an_import_goes_on_past_a_lost_answer` | What an import did is said again to who asks again, a wait too long is asked again, and a file already in the account asks for no room. Sabotaged (`scripts/sabotage/photos-page.json`): red. |
 | `the_archives_of_google_are_read_where_they_are` | The parts of one export are read together without being unpacked; what lies beside them, and another export when one part was chosen, stay out; a `.zip` that is not Google's is a file like another. Sabotaged (`scripts/sabotage/photos-page.json`): red. |
 | **`red_team_a_name_in_an_archive_leads_nowhere`** | A name in an archive that leads out of it, a link and a hidden file are left out. Sabotaged (`scripts/sabotage/photos-page.json`): red. |
+| **`red_team_a_damaged_part_of_an_export_is_said`** | A part of a Google export that does not open refuses the import and is named; another broken archive of the folder does not. Sabotaged (`scripts/sabotage/photos-page.json`): red. |
+| **`red_team_only_the_small_files_of_google_stay_out`** | A `.json` that is not Google's comes in, and a project beside the albums keeps its shape. Sabotaged (`scripts/sabotage/photos-page.json`): red. |
+| **`red_team_an_import_does_not_replace_what_came_meanwhile`** | A file another machine sent to the same name during the import stays, and the one imported takes another name. Sabotaged (`scripts/sabotage/photos-page.json`): red. |
+| **`red_team_a_look_that_lasts_is_not_lost`** | A look longer than its asker waits is given when it is asked again, not begun again. Sabotaged (`scripts/sabotage/photos-page.json`): red. |
+| **`red_team_a_folder_that_cannot_be_read_is_named`** | A folder of an old card that does not open is named at the look and at the end (Linux and macOS). Sabotaged (`scripts/sabotage/photos-page.json`): red. |
+| **`red_team_an_import_counts_the_copy_of_the_synchronised_folder`** | Where the synchronised folder keeps a copy too, the room asked for is twice the files. Sabotaged (`scripts/sabotage/photos-page.json`): red. |
 | `a_photo_finds_the_file_that_speaks_of_it` | The names Google gives, of 2019 to today: with a number, cut short, edited, and the film of a photo that moves. |
 | `a_year_is_no_album` | `Photos from 2019` in three languages is a year; an album of another name is one. |
 
@@ -3130,7 +3153,7 @@ swapping the same two files back and forth.
 | `smallest_first_keeps_the_most_files_and_oldest_first_keeps_the_archive` | Same account, same budget, three orders, three different answers — which is the point. A device that ignored the setting would give the same answer to all three. |
 | `an_empty_choice_asks_for_nothing` | No work invented from an empty listing. |
 
-# `itsanas-node` — a node on disk (358)
+# `itsanas-node` — a node on disk (363)
 
 `src/`. Keystore, configuration, and the one sync round that honours what a
 device was told to keep. It lived inside the command-line binary until the
@@ -3834,7 +3857,7 @@ simulator's enrolment change seals nothing away). Each scenario starts from a ph
 with nothing on it; a failure stops with its consequence, the screen's texts
 and a screenshot in `result.xcresult`.
 
-| UI test (`HandTest`, `FreeTest`, `FileEditsTest`) | What it establishes |
+| UI test (`HandTest`, `FreeTest`, `FileEditsTest`, `RollTest`) | What it establishes |
 | --- | --- |
 | `test1_anExistingAccountOpensOnThePhone` | Step 1: Welcome, "I already have an account", the name, the passphrase in the native question, and the file list opens. |
 | `test2_aFileFromAComputerIsListedAndOpens` | Step 2: a file the computer holds is listed after Sync, and tapping it fetches it and opens the share sheet. |
@@ -3845,6 +3868,7 @@ and a screenshot in `result.xcresult`.
 | **`FreeTest.testFreeUpKeepsAFileNoOtherMachineHasProvedItHolds`** | Free up, as Android's `FreeTest`: the file from the computer, fetched and freed on the phone, stays, and the line above the list says it was kept, since the account has one computer and a file goes only once two machines have proved they hold it. |
 | `FileEditsTest.testAnEarlierVersionComesBackFromTheVersionsScreen` | Versions, as Android's `VersionsTest`: a file the computer put twice lists its earlier version on the iPhone's Versions screen, and a tap on it brings it back as a third version, the file now. |
 | `FileEditsTest.testARenamedFileLeavesItsOldName` | Rename, as Android's `RenameTest`: a file renamed from its swipe takes the new name and leaves the old one off the list; the script then finds the new name, and not the old, on the computer. |
+| `RollTest.testTheLibraryGoesToTheAccountOnceTurnedOn` | *Photos of this iPhone* turned on in Settings, iOS asked and answered: the simulator's photos are sent, and the script finds them on the computer under `Phone`. |
 
 The UI tests run on the Mac job only, so their sabotages cannot be plans in
 `scripts/sabotage/` (that job runs on Linux): the core's side of them is the
@@ -4475,7 +4499,7 @@ refuses to do.
 | **`red_team_a_name_that_resolves_into_a_private_network_is_not_dialled`** | The bypass, and it was live for an afternoon: the guard on the announced string treats a *name* as public — correctly, since what it resolves to is the resolver's business — and the dial then resolves it. `nas.example.org` pointing at `192.168.1.10` walked through a guard written to stop exactly that. The check that counts is on the resolved address, before any socket. The sabotage run that proved the hole reached the real daemon on the machine the test ran on. |
 | `measure_what_one_lookup_costs_across_a_fleet` | `#[ignore]`d, and a measurement rather than an assertion: what one address lookup costs with 0, 500, 1500 and 3000 devices in the directory. The numbers are in ROADMAP "Known ceilings"; they exist so the decision to index claims by account is made against a number rather than an intuition. |
 
-# `itsanas-coord` — the coordinator server (42)
+# `itsanas-coord` — the coordinator server (43)
 
 Twenty-six integration tests in `tests/coordinator/` and sixteen unit tests beside
 the code. A real coordinator on a real socket: real directory, real TLS with
@@ -4857,7 +4881,7 @@ Three messages only: the code that verifies an address, the code a recovery need
 | `a_coordinator_that_sends_no_mail_binds_no_address` | A service with no outbox refuses `BindEmail` with `NO_MAIL`, and the status stays `None`. |
 | **`red_team_a_code_held_back_does_not_replace_the_one_already_mailed`** | A second `BindEmail` within the minute is `Refused` and mails nothing, and the code already in the inbox still verifies the address. |
 
-# `itsanas-ledger` — what several coordinators agree on (51)
+# `itsanas-ledger` — what several coordinators agree on (53)
 
 Blocks, seats, and the rounds by which they are agreed. No network and no disk: the agreement
 test is a simulated one, with messages lost, late and lying.
@@ -4887,11 +4911,11 @@ test is a simulated one, with messages lost, late and lying.
 | **`red_team_a_block_grown_old_while_the_line_was_cut_is_still_agreed_on`** | One seat of three locked on a block, the second down, the third never having seen it: proposed again once it is too old for a clock, it is agreed on all the same. Sabotaged (`scripts/sabotage/ledger.json`: a block grown old judged again): red. |
 | **`red_team_far_from_the_first_round_a_vow_holds_and_stays_small`** | Up to round 100, a seat hears one far ahead of it, says after a restart all it had said, and keeps the last eight rounds alone. Sabotaged (`scripts/sabotage/ledger.json`: a vow read before its round; every round kept; a first word from far ahead not heard): red. |
 
-## `tests/book/` — the book the blocks carry (36)
+## `tests/book/` — the book the blocks carry (38)
 
 Work not released; its tests are listed here when it is.
 
-# `itsanas-coord` — several coordinators, one directory (35)
+# `itsanas-coord` — several coordinators, one directory (43)
 
 ## `directory/chain` — the directory as the blocks say it (`directory/chain/tests.rs`) (12)
 

@@ -231,8 +231,8 @@
     },
     "end: which fills is forgotten at a refusal": {
       "file": "crates/itsanas-node/src/filling.rs",
-      "live": "                agreed.note = note;\n",
-      "dead": "                let _ = note;\n                agreed.note.clear();\n"
+      "live": "                agreed.note = left;\n",
+      "dead": "                let _ = left;\n                agreed.note.clear();\n"
     },
     "end: told while some is left": {
       "file": "crates/itsanas-node/src/filling.rs",

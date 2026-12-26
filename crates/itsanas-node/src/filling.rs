@@ -294,9 +294,9 @@ pub fn keep_full(
                 Ok(_) | Err(NetError::Refused(_)) => {}
                 Err(error) => return Err(error.into()),
             }
-            let note = session.note()?;
+            let left = session.note()?;
             if let Some(agreed) = &mut kept.agreed {
-                agreed.note = note;
+                agreed.note = left;
             }
             kept.lets_go = 0;
             After::Nothing

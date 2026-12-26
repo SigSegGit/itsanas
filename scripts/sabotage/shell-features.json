@@ -82,6 +82,16 @@
       "file": "crates/itsanas-cli/src/setup/web/state.rs",
       "live": "                    \"folders\",\n",
       "dead": ""
+    },
+    "an iphone's library: another shell refused": {
+      "file": "crates/itsanas-cli/src/setup/web/settings_actions.rs",
+      "live": "if let Some(refusal) = Features::refuse(features.roll, LIBRARY) {",
+      "dead": "if let Some(refusal) = Features::refuse(features.roll || !name.is_empty(), LIBRARY) {"
+    },
+    "an iphone's library: any age": {
+      "file": "crates/itsanas-cli/src/setup/web/settings_actions.rs",
+      "live": "if name == \"roll-free\" && !MONTHS.contains(&months) {",
+      "dead": "if name == \"roll-free\" && months.is_empty() {"
     }
   }
 }

@@ -12,7 +12,8 @@
     "activity::",
     "photos::",
     "importing::",
-    "media::"
+    "media::",
+    "gallery::"
   ],
   "defences": {
     "written again as it was is no change": {
@@ -134,6 +135,61 @@
       "file": "crates/itsanas-cli/src/importing/found.rs",
       "live": "wanted.is_none_or(|wanted| wanted == of)",
       "dead": "wanted.is_none_or(|wanted| !wanted.is_empty() && !of.is_empty())"
+    },
+    "a damaged part of an export is said": {
+      "file": "crates/itsanas-cli/src/importing/found.rs",
+      "live": "Err(_) => broken.push(path),",
+      "dead": "Err(_) => broken.truncate(0),"
+    },
+    "only the small files of google stay out": {
+      "file": "crates/itsanas-cli/src/importing/takeout.rs",
+      "live": "        self.read.contains(name)\n",
+      "dead": "        self.read.contains(name) || may_be_beside(name)\n"
+    },
+    "a project beside the albums is no album": {
+      "file": "crates/itsanas-cli/src/importing/takeout.rs",
+      "live": "!folders.contains_key(*dir) && shots(files))",
+      "dead": "!folders.contains_key(*dir) && (shots(files) || !files.is_empty()))"
+    },
+    "what came meanwhile is not replaced": {
+      "file": "crates/itsanas-cli/src/importing.rs",
+      "live": "let written = node.store.write_stream_new(&path, &mut source, item.made);",
+      "dead": "let written = node.store.write_stream_dated(&path, &mut source, item.made).map(Some);"
+    },
+    "a look that lasted is given": {
+      "file": "crates/itsanas-cli/src/importing.rs",
+      "live": "            return Ok(done.look());\n",
+      "dead": "            done.failed.clear();\n"
+    },
+    "a look under way is said to be": {
+      "file": "crates/itsanas-cli/src/importing.rs",
+      "live": "let looking = !go && lock(&LOOKING).as_ref() == Some(&wanted);",
+      "dead": "let looking = go && lock(&LOOKING).as_ref() == Some(&wanted);"
+    },
+    "the synchronised folder's copy is counted": {
+      "file": "crates/itsanas-cli/src/importing.rs",
+      "live": "Some(FolderCopy::SameVolume { .. }) => true,",
+      "dead": "Some(FolderCopy::SameVolume { .. }) => false,"
+    },
+    "a folder that is not read is named": {
+      "file": "crates/itsanas-cli/src/importing/found.rs",
+      "live": "self.unread.push(format!(\"{}: {why}\", what.display()));",
+      "dead": "drop(format!(\"{}: {why}\", what.display()));"
+    },
+    "a live photo is told by the moment too": {
+      "file": "crates/itsanas-store/src/gallery.rs",
+      "live": "(at - shot.taken).abs() <= MOVING_WITHIN",
+      "dead": "(at - shot.taken).abs() >= 0"
+    },
+    "a long film is no moving part": {
+      "file": "crates/itsanas-store/src/gallery.rs",
+      "live": "shot.file.size <= MOVING_MOST\n                && ending",
+      "dead": "shot.file.size <= u64::MAX\n                && ending"
+    },
+    "the moving part leaves the list": {
+      "file": "crates/itsanas-store/src/gallery.rs",
+      "live": "shots.retain(|shot| !taken.contains(shot.file.path.as_str()));",
+      "dead": "shots.retain(|shot| !taken.contains(shot.file.path.as_str()) || !taken.is_empty());"
     }
   }
 }

@@ -33,11 +33,11 @@ never for this file.
   random (peer protocol 17), and unused room is kept full (`itsanas-node/src/filling.rs`, #533). No release before Nicolas says so.
 - **2026-12-26, tried for real** on a Raspberry Pi, one then two of three coordinators stopped: news of a lease in minutes
   (`Contact::again`), chunks written together when they come from others or a file is saved (`store/arriving.rs`), statements a few seconds a call (`vault/held/saying.rs`).
-- **Then, in no release:** the gallery on a computer and an iPhone (`setup/web/photos/`, `media.rs`), a folder or a Google Photos archive brought in (`importing.rs`), who changed what and when (`catalogue/activity.rs`).
+- **Then, in no release:** the gallery on a computer and an iPhone (`setup/web/photos/`, `media.rs`), the library of an iPhone (`phone/roll.rs`), a folder or a Google Photos archive brought in (`importing.rs`), who changed what and when (`catalogue/activity.rs`).
 - **Nobody new is looked for yet** (Nicolas, 2026-12-22): "The gate before opening" in §8 32.
 - **Last passes:** the second full audit (three readings of the whole code, 24 defects, 0.1.34) and two red teams on the
   0.1.34 diff, 2026-12-24; two on the several-coordinators and countries diff, 2026-12-25 (twelve defects, then eleven, all fixed), one on what probes prove (seven, six fixed, one accepted),
-  one on reserved room (eleven) and one on the gallery and the import (nine), 2026-12-26, all fixed; Rodin on the roadmap, 2026-12-22 (#526). Next: Rodin after ten merged pull requests.
+  one on reserved room (eleven) and one on the gallery and the import (nine), 2026-12-26, all fixed; the third audit, of what came since 0.1.34 (ledger, coordinators, what hosts sign, import), 2026-12-26, all fixed; Rodin on the roadmap, 2026-12-22 (#526). Next: Rodin after ten merged pull requests.
 - **Waits for people:** Nicolas's hand test with a partner's Mac (8.0c). `scripts/kit-day.sh`,
   started on every machine of the day at once (`--away` on the one away from home), runs B, O and
   F between all of them through the account itself and ends in `PASS kit-day`; the partner's page
@@ -617,7 +617,7 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
     removed in one click, into the account's trash (part B), and a photo sent no longer kept sealed on
     the phone once two machines proved they hold it (part A, first half). 2026-12-17:
     sixteen chunks on the way at once, whole files and the last photos first (part D), the phone's folders
-    offered with their size (part C). 2026-12-18: bursts listed with their gain, removed one at a time (part B), and a computer placing by measure sending whole files first (part D). 2026-12-23: the Photos screen (Android) and one search by name (`itsanas_store::search`: `ls --find`, Settings, Android). 2026-12-24 (Android): originals leave the phone on proof (`phone/offload.rs`), near-duplicates (`phone/alike.rs`), albums (`itsanas_store::albums`). **Left:** all of it on the iPhone, a try with a real library of thousands, the measure on a real phone (part 0), the rest of A
+    offered with their size (part C). 2026-12-18: bursts listed with their gain, removed one at a time (part B), and a computer placing by measure sending whole files first (part D). 2026-12-23: the Photos screen (Android) and one search by name (`itsanas_store::search`: `ls --find`, Settings, Android). 2026-12-24 (Android): originals leave the phone on proof (`phone/offload.rs`), near-duplicates (`phone/alike.rs`), albums (`itsanas_store::albums`). 2026-12-26: the iPhone's library sent and freed (`phone/roll.rs`, IOS.md), seen on a simulator alone. **Left:** a real iPhone (IOS.md, step 11), a try with a real library of thousands, the measure on a real phone (part 0), the rest of A
     (nothing sealed ahead of the upload), of C (first run) and of D (regulation on mobile data), and F.
 24. 🟨 **Field fixes of 2026-12-06: open checks.** Real Windows: stop file plus the 5-minute
     repetition, and a disabled task kept disabled by `update`. Android: the node lock is held only to

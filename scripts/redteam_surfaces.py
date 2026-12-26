@@ -232,6 +232,7 @@ SURFACES = [
         'itsanas-cli/src/importing/tests.rs',
         'itsanas-cli/src/proof/',
         'itsanas-store/src/bursts.rs',
+        'itsanas-store/src/gallery.rs',
         'itsanas-cli/src/phone.rs',
         'itsanas-cli/src/phone/',
         'itsanas-cli/src/rounds.rs',
