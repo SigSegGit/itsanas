@@ -166,7 +166,7 @@ fn holdable_part(part: &str, first: bool) -> String {
 }
 
 /// The start of `text`, at most `bytes` long, ending between two characters.
-fn cut(text: &str, bytes: usize) -> &str {
+pub(crate) fn cut(text: &str, bytes: usize) -> &str {
     let mut end = bytes.min(text.len());
     while !text.is_char_boundary(end) {
         end -= 1;

@@ -429,6 +429,12 @@ pub struct HolderEvidence {
     pub proved: usize,
 }
 
+/// Whether what is written down of a chunk lets its copy here go.
+#[must_use]
+pub const fn enough(evidence: &HolderEvidence) -> bool {
+    evidence.proved >= SAFE_TO_RELEASE && evidence.fresh > 0
+}
+
 /// How many *other* live machines must hold a chunk before this one may let it
 /// go.
 ///

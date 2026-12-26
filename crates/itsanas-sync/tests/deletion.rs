@@ -53,6 +53,38 @@ fn red_team_a_file_trashed_on_one_machine_is_restored_from_another() {
     );
 }
 
+/// Second audit, 2026-12-26: a machine off since before the file was put back
+/// comes home after the day it was to leave the trash, and deletes what was due
+/// before it hears of anything. The file stayed what it was, so that delete
+/// came after it on every machine, weeks after the person had it back.
+/// Sabotage: restore by taking the marker away alone.
+#[test]
+fn red_team_a_file_put_back_outlives_the_purge_of_a_machine_that_was_off() {
+    let mut swarm = swarm();
+    let off = 2;
+    swarm.device(PHONE).write("photo.jpg", b"pixels").unwrap();
+    swarm.settle_and_check().unwrap();
+    deletion::trash_shared(swarm.device(PHONE).store(), "photo.jpg", now(), 30).unwrap();
+    swarm.settle_and_check().unwrap();
+
+    swarm.set_online(off, false);
+    deletion::restore_shared_known(swarm.device(PC).store(), "photo.jpg").unwrap();
+    swarm.settle().unwrap();
+    // What `purge_many` writes, from what this machine knows.
+    let late = swarm.device(off).store();
+    late.remove_file("photo.jpg").unwrap();
+    deletion::restore_shared_known(late, "photo.jpg").unwrap();
+    late.flush_segment().unwrap();
+    swarm.set_online(off, true);
+    swarm.settle_and_check().unwrap();
+    for machine in [PHONE, PC, off] {
+        let read = swarm.device(machine).read("photo.jpg").unwrap();
+        assert_eq!(read.as_deref(), Some(&b"pixels"[..]), "{machine}");
+        let trash = deletion::shared_known_here(swarm.device(machine).store());
+        assert!(trash.unwrap().is_empty(), "{machine}");
+    }
+}
+
 /// A file edited on another machine after it was trashed is that machine's
 /// newer file: it leaves the trash rather than being purged with it, and an
 /// untouched trashed file stays in. Sabotage: `deletion::edited` keeps nothing.

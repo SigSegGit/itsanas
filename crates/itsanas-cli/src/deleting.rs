@@ -592,6 +592,47 @@ mod tests {
         );
     }
 
+    /// Second audit, 2026-12-26: a machine whose clock is two months late puts
+    /// a file in the trash, for thirty days that were over before anybody saw
+    /// it, and the next machine to look deleted it for good. The other way
+    /// round, what this machine put there leaves on its day. Sabotage: go by
+    /// the day the marker says.
+    #[test]
+    fn red_team_a_late_clock_does_not_empty_the_trash_of_the_others() {
+        use itsanas_store::deletion;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let pass = "a passphrase";
+        let (late, phrase) =
+            itsanas_node::Node::create(&dir.path().join("late"), pass, "camille").expect("node");
+        let home = dir.path().join("me");
+        let node = itsanas_node::Node::restore(&home, pass, "camille", &phrase.0).expect("node");
+        let day = itsanas_store::trash::DAY;
+        let now = itsanas_store::now_unix();
+        late.store
+            .write_file("theirs.txt", b"bytes")
+            .expect("write");
+        deletion::trash_shared(&late.store, "theirs.txt", now - 60 * day, 30).expect("trash");
+        late.store.flush_segment().expect("flush");
+        crate::testing::serving(&late, |at| {
+            crate::daemon::sync_for_test(&node, &at.to_string(), itsanas_policy::Scope::Everything);
+        });
+        node.store.write_file("mine.txt", b"bytes").expect("write");
+        deletion::trash_shared(&node.store, "mine.txt", now - 60 * day, 30).expect("trash");
+        node.store.flush_segment().expect("flush");
+
+        let there = |path: &str| node.store.stat(path).expect("stat").is_some();
+        assert!(there("theirs.txt"), "it never came");
+        crate::phone::purged_trash(&node).expect("purge");
+        assert!(
+            there("theirs.txt"),
+            "gone before anybody saw it in the trash"
+        );
+        assert!(!there("mine.txt"), "what is due here never leaves");
+        let due = |at| deletion::due_here(&node.store, &node.vault, at).expect("due");
+        assert_eq!(due(now + 29 * day), [""; 0]);
+        assert_eq!(due(now + 31 * day), ["theirs.txt"]);
+    }
+
     /// A long list goes in jobs an older daemon reads whole, every file named
     /// once and in order; anything else goes as it is. Sabotage: one job.
     #[test]

@@ -25,7 +25,7 @@
     },
     "withdrawals: a host takes none but the caller's own": {
       "file": "crates/itsanas-node/src/owners/book.rs",
-      "live": "            return Err(Self::withdrawn(&mut book, claim, bytes));\n",
+      "live": "            return Err(self.withdrawn(&mut book, claim, bytes));\n",
       "dead": "            book.remove(&caller);\n            return Err(WITHDRAWN.to_owned());\n"
     }
   }

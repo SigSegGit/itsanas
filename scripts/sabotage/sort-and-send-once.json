@@ -24,8 +24,8 @@
     },
     "a file in the trash is never the one kept": {
       "file": "crates/itsanas-cli/src/duplicates.rs",
-      "live": "!here.contains_key(&file.path) && !shared.contains_key(&file.path)",
-      "dead": "!here.contains_key(&file.path) || !shared.contains_key(&file.path) || true"
+      "live": "        !here.contains_key(&file.path)\n            && !shared.contains_key(&file.path)\n",
+      "dead": "        (!here.contains_key(&file.path) || !shared.contains_key(&file.path) || true)\n"
     },
     "a list that changed removes nothing": {
       "file": "crates/itsanas-cli/src/duplicates.rs",

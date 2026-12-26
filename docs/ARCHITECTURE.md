@@ -341,7 +341,11 @@ list, and a censored path".
 **What a compromised coordinator can do:** deny service, lie about who is
 online, and attempt to partition the swarm. Mitigations: peers pin the node set
 they last saw and treat unexplained shrinkage as an alert condition rather than
-as truth.
+as truth. It is also who says which account a name is: what is given *by name* to
+another account (a shared folder, room) goes to the one it answers with. The code
+of the account, which the person reads on their own side and gives by another way,
+is what settles it: typed after the name (`camille#1f2e3d4c5b6a`), it is held to,
+and a name that was another account's here is given nothing without it.
 
 The whole surface is control-plane, which is what keeps it replaceable by a DHT
 later without touching a single byte of the data plane.

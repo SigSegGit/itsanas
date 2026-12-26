@@ -45,6 +45,21 @@ impl Index {
         })
     }
 
+    /// The paths beginning with `start` something was set aside at.
+    pub(crate) fn set_aside_from(&self, start: &str) -> Result<Vec<String>> {
+        let txn = self.db.begin_read()?;
+        let table = txn.open_table(SET_ASIDE)?;
+        let mut out = Vec::new();
+        for row in table.range(start..)? {
+            let (path, _) = row?;
+            if !path.value().starts_with(start) {
+                break;
+            }
+            out.push(path.value().to_owned());
+        }
+        Ok(out)
+    }
+
     /// Keep `rows` for `path`; none takes its row away.
     pub(crate) fn keep_set_aside(&self, path: &str, rows: &[SetAside]) -> Result<()> {
         let encoded = postcard::to_stdvec(rows)?;

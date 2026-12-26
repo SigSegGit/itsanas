@@ -145,7 +145,7 @@ pub use oplog::{
 pub use origins::{Origin, OriginTotal, not_taken};
 pub use reliability::{FAILURES_BEFORE_PAUSE, PROBATION_CEILING, Reliability};
 pub use store::{
-    Arriving, FolderCopy, GcReport, IntegrityReport, Layout, MAX_FILE_SIZE, Place, Release,
+    Arriving, FolderCopy, GcReport, Going, IntegrityReport, Layout, MAX_FILE_SIZE, Place, Release,
     ReleaseReport, SEGMENT_FILL, Store, StoreStats, Unapplied, WriteBudget,
 };
 pub use vault::{DiskCheck, MAX_CHECK_BATCH, Stated, Vault, VaultStats};

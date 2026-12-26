@@ -643,6 +643,8 @@
     'Stop sharing': '停止共享',
     'Stopped. You both keep the files you have; they no longer move.': '已停止。双方各自保留已有的文件；它们不再同步。',
     'No folder is shared.': '没有共享的文件夹。',
+    'their code: {code}': '对方的代码：{code}',
+    'Your account’s code is {code}. Compare the codes with the person: a name can be somebody else’s.': '您账户的代码是 {code}。请与对方核对代码：同一个名称可能属于别人。',
     'Offered. It is copied into their account once they accept.': '已提供。对方接受后将复制到其账户。',
     'Their machines are asked at the next rounds. What they share shows here.': '将在接下来的同步中询问对方的机器。对方共享的内容会显示在这里。',
     'Room between accounts': '账户之间的空间',

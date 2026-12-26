@@ -120,15 +120,20 @@ impl Settling {
     /// Add a change. A file written again waits again, and a file deleted needs
     /// no write that came before it read.
     pub fn push(&mut self, change: Change, now: u64) {
-        let superseded = match &change {
-            Change::Written(path) | Change::Deleted(path) => Some(path.clone()),
-            Change::Renamed { .. } => None,
-        };
-        if let Some(path) = superseded {
-            self.waiting
-                .retain(|(before, _)| !matches!(before, Change::Written(p) if *p == path));
-        }
+        let mut moved = Vec::new();
+        self.waiting.retain(|(before, _)| match (before, &change) {
+            (Change::Written(p), Change::Written(path) | Change::Deleted(path)) => p != path,
+            // Its bytes are at the new name now, and are read there once the
+            // account has given it that name.
+            (Change::Written(p), Change::Renamed { from, to }) if is_or_under(p, from) => {
+                moved.push(Change::Written(format!("{to}{}", &p[from.len()..])));
+                false
+            }
+            _ => true,
+        });
         self.waiting.push((change, now));
+        self.waiting
+            .extend(moved.into_iter().map(|change| (change, now)));
     }
 
     /// The changes whose time has come. Only from the front: a rename applied

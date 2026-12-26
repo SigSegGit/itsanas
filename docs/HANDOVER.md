@@ -807,8 +807,8 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
 
 32. 🟨 **The gate before opening the network** (Nicolas, 2026-12-22: the audit found silent losses in a
     published version under 2,100 green tests, so nobody new is looked for until it holds). (a) two full
-    audits in a row with no data loss and no serious security flaw (the one of 2026-12-22 found some: the
-    count starts at the next); (b) ✅ an ageing test (`daemon/ageing`, the year by hand before a release):
+    audits in a row with no data loss and no serious security flaw (those of 2026-12-22 and 2026-12-26 found
+    some, fixed: `audit-2.json`; the count starts at the next); (b) ✅ an ageing test (`daemon/ageing`, the year by hand before a release):
     eleven defects fixed, and a machine restored in the middle of it since 2026-12-23
     (`whole-restore.json`: one session reads whole logs, nothing applied before); (c) thirty days of
     the real fleet with that comparison (built 2026-12-26: `agreement.rs`, daily, in `status` and on the page), on accounts kept for their age and never reset, made with old releases, on the permanent machines and one that comes
@@ -836,6 +836,8 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
 - **Left open by the work on idle reads of 2026-12-23** (DESIGN "What an idle daemon costs"): a start walks
   the index for each machine that differs; a machine that released chunks reads each peer's records at each
   session; a change to who holds what has all copies counted again (50 MB at 40 000 chunks): a long upload.
+- **Left open by the second audit (2026-12-26):** three machines letting go of one file within five
+  minutes can leave one copy, not two; a name freed here, deleted and written anew while off, stays freed.
 - **Left open by the red teams of 0.1.34:** in a folder shared by two accounts, a delete made by a machine
   whose clock is late can come back, the file being newer than it: nothing is lost, and it is deleted again.
 - **Left open by the update work of 2026-12-23:** a machine on 0.1.26 or older cannot read a release's

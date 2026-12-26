@@ -79,15 +79,12 @@ impl Store {
             version,
             author,
         };
-        self.index.put_file(path, &entry)?;
-        self.announce(
-            sequence,
-            now_unix(),
-            Operation::Upsert {
-                path: path.to_owned(),
-                entry,
-            },
-        )?;
+        let operation = Operation::Upsert {
+            path: path.to_owned(),
+            entry: entry.clone(),
+        };
+        let said = super::write::said_at(sequence, now_unix(), operation);
+        self.index.put_file_said(path, &entry, Some(&said))?;
         self.came_after(path)?;
         Ok(true)
     }

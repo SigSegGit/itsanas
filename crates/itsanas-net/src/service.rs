@@ -675,7 +675,9 @@ impl<'a> PeerService<'a> {
         // ask (red team, 2026-11-23).
         let mut missing = Vec::new();
         for address in addresses {
-            if marked.contains(address) || !self.holds(owner, address)? {
+            // Nor is one this machine is letting go of a copy to count on.
+            let going = owner == self.store.owner() && self.store.is_letting_go(address);
+            if going || marked.contains(address) || !self.holds(owner, address)? {
                 missing.push(*address);
             }
         }

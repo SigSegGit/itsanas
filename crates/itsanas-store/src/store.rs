@@ -33,6 +33,7 @@ mod arriving;
 mod budget;
 mod housekeeping;
 mod ledger;
+mod letting_go;
 mod log;
 mod part;
 mod peers;
@@ -44,6 +45,7 @@ mod sharing;
 mod write;
 
 pub use arriving::Arriving;
+pub use letting_go::Going;
 pub use log::SEGMENT_FILL;
 pub use part::Layout;
 pub use peers::Unapplied;
@@ -82,6 +84,9 @@ pub struct Store {
     /// Files let go of since this store was opened: a replay that one of them
     /// overlapped does not mark what it read as applied.
     releases: AtomicU64,
+    /// What other machines just said they hold, and what this one is letting
+    /// go of ([`letting_go`]).
+    word: letting_go::Word,
     /// The last walk of the account's logs ([`catalogue`](mod@crate::catalogue)).
     walked: crate::catalogue::Kept,
     /// The last history of the shared folders ([`crate::sharing`]).
@@ -311,6 +316,7 @@ impl Store {
             write_lock: Mutex::new(()),
             budget: Mutex::new(None),
             releases: AtomicU64::new(0),
+            word: letting_go::Word::default(),
             walked: crate::catalogue::Kept::default(),
             shared: crate::catalogue::past::Kept::default(),
         })

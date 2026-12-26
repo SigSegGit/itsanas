@@ -144,6 +144,7 @@ SURFACES = [
         'itsanas-store/src/store/set_aside.rs',
         'itsanas-store/src/store/reading.rs',
         'itsanas-store/src/conflict.rs',
+        'itsanas-store/src/store/write.rs',
         'itsanas-store/src/catalogue/past/tests.rs',
         'itsanas-store/src/catalogue/rewind.rs',
         'itsanas-store/src/catalogue/compared/',

@@ -193,6 +193,10 @@ impl Folder {
             report.held_changes = held.rewritten.len();
         }
 
+        trash::take_out_changed(store.root(), |path| {
+            Some(store.stat(path).ok()??.content_hash)
+        })
+        .map_err(|error| FolderError::io(self.root.clone(), error))?;
         let trashed = trash::list(store.root());
         let freed = freed::list(store.root());
         let shared = deletion::shared_known_here(store)?;

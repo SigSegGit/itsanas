@@ -708,6 +708,28 @@ pub fn keep_beside(store: &Store, vault: &Vault, path: &str, copy: &str) -> Resu
     Ok(true)
 }
 
+/// Write each of `paths` again as it is, as this device's newest version, the
+/// content here or not. A path the account has no file at is passed over.
+pub(crate) fn write_again(store: &Store, vault: &Vault, paths: &BTreeSet<&str>) -> Result<()> {
+    if paths.is_empty() {
+        return Ok(());
+    }
+    let from_log = &walk_vault(store, vault)?.latest;
+    for path in paths {
+        let latest = from_log.get(*path);
+        let seen = latest.map(|latest| &latest.version);
+        if let Some(entry) = store.stat(path)? {
+            store.place(path, &entry, true, seen)?;
+        } else if let Some(latest) = latest
+            && let Some(entry) = still_a_file(store, path, latest)?
+        {
+            after_what_lost(store, path, latest)?;
+            store.place(path, entry, false, seen)?;
+        }
+    }
+    Ok(())
+}
+
 fn movable(path: &str) -> Result<()> {
     crate::path::validate(path)?;
     if crate::deletion::is_reserved(path) {

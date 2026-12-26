@@ -92,6 +92,7 @@ pub(crate) fn render_status_and_copies(
     w!("account");
     w!("  username        {}", node.config.username);
     w!("  user id         {}", node.store.owner());
+    w!("  code            {}", node.store.owner().short());
     w!("  device          {}", node.store.device_id());
     w!("  home            {}", node.home.display());
     match &node.config.folder {

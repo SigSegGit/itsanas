@@ -33,6 +33,10 @@ use itsanas_crypto::{ChunkId, DeviceId};
 
 use crate::{FileEntry, Store, error::StoreError, oplog::Operation, trash, vault::Vault};
 
+mod seen;
+
+pub use seen::due_here;
+
 /// The top folder of the account that holds the rules and the shared trash.
 pub const RESERVED: &str = ".itsanas";
 
@@ -460,7 +464,7 @@ pub(crate) fn take_markers(
 ///
 /// When the store cannot be written.
 pub fn restore_shared(store: &Store, vault: &Vault, path: &str) -> crate::Result<bool> {
-    let removed = take_markers(store, vault, &BTreeSet::from([path]))?;
+    let removed = put_back(store, vault, &BTreeSet::from([path]))?;
     if removed {
         store.flush_segment()?;
     }
@@ -474,8 +478,23 @@ pub fn restore_shared(store: &Store, vault: &Vault, path: &str) -> crate::Result
 ///
 /// When the store cannot be read or written.
 pub fn take_out(store: &Store, vault: &Vault, paths: &[String]) -> crate::Result<()> {
-    take_markers(store, vault, &paths.iter().map(String::as_str).collect())?;
+    put_back(store, vault, &paths.iter().map(String::as_str).collect())?;
     Ok(())
+}
+
+/// [`take_markers`] for files a person wants back, each written again as it is
+/// first. A machine that was off when it was put back, and comes home after the
+/// day the marker gave, deletes what the marker named: a version older than
+/// this one, which stays.
+pub(crate) fn put_back(
+    store: &Store,
+    vault: &Vault,
+    paths: &BTreeSet<&str>,
+) -> crate::Result<bool> {
+    let trashed = markers(store, vault)?;
+    let back = trashed.iter().map(|(_, trashed)| trashed.path.as_str());
+    crate::catalogue::write_again(store, vault, &back.filter(|p| paths.contains(p)).collect())?;
+    take_markers(store, vault, paths)
 }
 
 /// The trash's markers whose file changed since it was deleted, given what
@@ -765,6 +784,10 @@ pub fn restore_shared_known(store: &Store, path: &str) -> crate::Result<bool> {
     let mut any = false;
     for marker in known_here(store)? {
         if parse_marker(&marker).is_some_and(|trashed| trashed.path == path) {
+            // As [`put_back`].
+            if !any && let Some(entry) = store.stat(path)? {
+                store.place(path, &entry, true, None)?;
+            }
             any |= store.remove_file(&marker)?;
         }
     }

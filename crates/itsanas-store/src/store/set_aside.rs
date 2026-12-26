@@ -202,6 +202,18 @@ impl Store {
         Ok(())
     }
 
+    /// The paths `copy` may be the copy of: [`conflict::originals`], and of a
+    /// name that was cut, those here that begin as it does.
+    fn originals(&self, copy: &str) -> Result<BTreeSet<String>> {
+        let mut paths: BTreeSet<String> = conflict::originals(copy).into_iter().collect();
+        for start in conflict::cut_from(copy) {
+            paths.extend(self.index.paths_under(start)?);
+            paths.extend(self.index.set_aside_from(start)?);
+        }
+        paths.remove(copy);
+        Ok(paths)
+    }
+
     /// The file at `copy` was edited or deleted, at `version`: when it is the
     /// copy of a version that still has its first name here, or may have it
     /// back, that version is over there. It got the name once the one that had
@@ -213,7 +225,7 @@ impl Store {
     ///
     /// When the index cannot be read or written.
     pub fn end_first_name(&self, copy: &str, version: &VersionVector) -> Result<()> {
-        for path in conflict::originals(copy) {
+        for path in self.originals(copy)? {
             let _guard = self.writing()?;
             let here = self.index.get_file(&path)?;
             let known = self.known_at(&path, here.as_ref())?;
@@ -259,7 +271,7 @@ impl Store {
         file: &FileEntry,
         version: &VersionVector,
     ) -> Result<bool> {
-        for path in conflict::originals(copy) {
+        for path in self.originals(copy)? {
             let known = self.known_at(&path, self.index.get_file(&path)?.as_ref())?;
             let named_from =
                 |one: &&FileEntry| conflict::alike(one, file) && sibling(&path, one) == copy;

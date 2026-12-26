@@ -39,7 +39,11 @@ impl PeerService<'_> {
                         let withdrawn = owner == self.store.owner()
                             && self.store.is_revoked(&caller).unwrap_or(false);
                         if !unchanged && !withdrawn {
-                            let _ = self.vault.keep_claim(caller, owner, claim);
+                            let _ = if owner == self.store.owner() {
+                                self.vault.keep_our_claim(caller, owner, claim)
+                            } else {
+                                self.vault.keep_claim(caller, owner, claim)
+                            };
                         }
                         // A sibling: `present` verified this account's
                         // signature and refused a revocation, which is what

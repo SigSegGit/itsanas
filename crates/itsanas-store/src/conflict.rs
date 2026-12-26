@@ -199,13 +199,60 @@ pub fn with_marker(path: &str, marker: &str) -> String {
     };
 
     // A leading dot is part of the name (`.bashrc`), not an extension marker.
-    match name.get(1..).and_then(|rest| rest.rfind('.')) {
-        Some(index) => {
-            let split = index + 1;
-            format!("{directory}{}.{marker}{}", &name[..split], &name[split..])
-        }
-        None => format!("{directory}{name}.{marker}"),
+    let dot = name.get(1..).and_then(|rest| rest.rfind('.'));
+    let (stem, extension) = name.split_at(dot.map_or(name.len(), |index| index + 1));
+    let whole = format!("{directory}{stem}.{marker}{extension}");
+    let limit = crate::path::MAX_COMPONENT_LEN.min(room_in(directory));
+    if whole.len() - directory.len() <= limit {
+        return whole;
     }
+    // Too long for a name: what gives way is the end of the stem, which takes
+    // in an extension too long to be one. The marker tells copies apart.
+    let (stem, extension) = if extension.len() <= LONGEST_EXTENSION {
+        (stem, extension)
+    } else {
+        (name, "")
+    };
+    let room = limit.saturating_sub(marker.len() + extension.len() + 1);
+    let stem = crate::path::cut(stem, room);
+    format!("{directory}{stem}.{marker}{extension}")
+}
+
+/// The longest end of a name kept as its extension when the name is cut.
+const LONGEST_EXTENSION: usize = 32;
+
+/// How long a name in `directory` may be, for the path to be one.
+const fn room_in(directory: &str) -> usize {
+    crate::path::MAX_PATH_LEN.saturating_sub(directory.len())
+}
+
+/// What the paths `copy` may be the cut [`sibling_path`] of begin with: one
+/// for each marker in its name, none when the name was not cut. [`originals`]
+/// cannot give those back.
+#[must_use]
+pub fn cut_from(copy: &str) -> Vec<&str> {
+    let start = copy.rfind('/').map_or(0, |at| at + 1);
+    let limit = crate::path::MAX_COMPONENT_LEN.min(room_in(&copy[..start]));
+    // A cut lands on a character: up to three bytes short of the limit.
+    if copy.len() - start + 3 < limit {
+        return Vec::new();
+    }
+    let marker = format!(".{CONFLICT_MARKER}-");
+    let markers = copy[start..].match_indices(&marker as &str);
+    markers.map(|(at, _)| &copy[..start + at]).collect()
+}
+
+/// `copy` under the name [`sibling_path`] gives it now, when it is one of the
+/// names too long for a path that versions before 0.1.35 gave copies and wrote
+/// in the log. Refused, it held back every file of the account.
+#[must_use]
+pub fn fitted(copy: &str) -> Option<String> {
+    let start = copy.rfind('/').map_or(0, |at| at + 1);
+    let at = start + copy[start..].rfind(&format!(".{CONFLICT_MARKER}-") as &str)?;
+    let (stem, rest) = (&copy[..at], &copy[at + 1..]);
+    let end = rest.find('.').unwrap_or(rest.len());
+    let fits = with_marker(&format!("{stem}{}", &rest[end..]), &rest[..end]);
+    crate::path::validate(&fits).is_ok().then_some(fits)
 }
 
 #[cfg(test)]
@@ -231,6 +278,42 @@ mod tests {
             "{}/a.txt",
             sibling_path("d", device, 1)
         )));
+    }
+
+    /// A copy's name is one every machine takes, however long the file's, and
+    /// says which file it is of. Sabotage: do not cut.
+    #[test]
+    fn red_team_the_copy_of_a_file_with_a_long_name_has_a_name_that_fits() {
+        let device = DeviceId::from_bytes([7; 32]);
+        let long = [
+            "a".repeat(255),
+            format!("{}.pdf", "é".repeat(125)),
+            format!("x/{}.jpeg", "字".repeat(80)),
+            format!("a.{}", "b".repeat(250)),
+            format!(
+                "{}/{}.txt",
+                vec!["d".repeat(200); 4].join("/"),
+                "n".repeat(200)
+            ),
+        ];
+        for path in &long {
+            crate::path::validate(path).expect("a name the account takes");
+            let one = sibling_path(path, device, 12);
+            crate::path::validate(&one).unwrap_or_else(|error| panic!("{one}: {error}"));
+            assert_ne!(one, sibling_path(path, device, 13));
+            assert!(is_sibling(&one), "{one}");
+            assert!(
+                cut_from(&one).iter().any(|start| path.starts_with(start)),
+                "{one}"
+            );
+            let twice = sibling_path(&one, device, 13);
+            crate::path::validate(&twice).unwrap_or_else(|error| panic!("{twice}: {error}"));
+        }
+        assert_eq!(cut_from(&sibling_path("a.txt", device, 1)), [""; 0]);
+        // What a version before this one wrote in the log.
+        let old = format!("{}.conflict-070707070707-12.pdf", "é".repeat(125));
+        let now = sibling_path(&long[1], device, 12);
+        assert_eq!(fitted(&old), Some(now));
     }
 
     /// Two versions alike beside a third are two files whatever order they are

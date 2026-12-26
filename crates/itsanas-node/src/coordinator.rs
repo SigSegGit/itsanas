@@ -57,7 +57,7 @@ pub use email::{
 pub use escrow::{NOTHING_OPENS, fetch_container, open_container, recovery_container, set_escrow};
 pub use ipv6::{prefer_global_ipv6, with_global_ipv6};
 pub use lookup::{
-    Located, OtherPledges, devices, devices_as, enrolled, enrolled_as, find_member, hosts,
+    Located, OtherPledges, devices, devices_as, enrolled, enrolled_as, find_member, hosts, named,
     note_heads, other_pledges, peers, reachable_first, reachable_first_addresses,
     refresh_others_pledged, verified, verified_claimed, verified_presences,
 };

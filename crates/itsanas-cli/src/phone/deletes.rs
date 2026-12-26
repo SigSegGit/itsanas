@@ -158,15 +158,21 @@ pub fn trash_delete(node: &Node, path: &str) -> Answer {
 /// two before and a few hundred pushed the chain past what a listing walks.
 pub fn trash_delete_many(node: &Node, paths: &[String]) -> Answer {
     use itsanas_store::deletion;
+    // Another file by now is not the one this delete was asked of.
+    let record = trash::record_dir(&node.home);
+    let held = trash::list(&node.home);
+    let_go_of_changed(node, &record)?;
+    let still = trash::list(&node.home);
+    let paths = paths
+        .iter()
+        .filter(|path| still.contains_key(*path) || !held.contains_key(*path));
     let shared = deletion::shared(&node.store, &node.vault)?;
     // Unreadable is not empty: a protected file read as absent would be
     // deleted on every machine.
     let protected =
         deletion::read_protected(node.store.root()).map_err(|error| trash_failed(&error))?;
-    let (in_shared, rest): (Vec<String>, Vec<String>) = paths
-        .iter()
-        .cloned()
-        .partition(|path| shared.contains_key(path));
+    let (in_shared, rest): (Vec<String>, Vec<String>) =
+        paths.cloned().partition(|path| shared.contains_key(path));
     let (kept_here, others): (Vec<String>, Vec<String>) = rest
         .into_iter()
         .partition(|path| protected.contains_key(path));
@@ -177,12 +183,18 @@ pub fn trash_delete_many(node: &Node, paths: &[String]) -> Answer {
     }
     itsanas_store::remove_known_many(&node.store, &node.vault, others.iter().map(String::as_str))?;
     node.store.flush_segment()?;
-    itsanas_store::trash::take_out_many(
-        &trash::record_dir(&node.home),
-        others.iter().map(String::as_str),
-    )
-    .map_err(|error| trash_failed(&error))?;
+    itsanas_store::trash::take_out_many(&record, others.iter().map(String::as_str))
+        .map_err(|error| trash_failed(&error))?;
     Ok("{}".to_owned())
+}
+
+/// [`itsanas_store::trash::take_out_changed`], by what the account has now.
+fn let_go_of_changed(node: &Node, record: &std::path::Path) -> Result<(), Failure> {
+    let now_holds = |path: &str| {
+        let known = itsanas_store::known_at(&node.store, &node.vault, path).ok()?;
+        known.map(|known| known.content_hash)
+    };
+    itsanas_store::trash::take_out_changed(record, now_holds).map_err(|error| trash_failed(&error))
 }
 
 #[must_use]
@@ -215,6 +227,7 @@ pub fn purged_trash(node: &Node) -> Result<BTreeMap<String, u64>, Failure> {
     let now = unix_now();
     // Where the record lies now, an older version's moved there.
     let record = trash::record_dir(&node.home);
+    let_go_of_changed(node, &record)?;
     if !crate::setup::unlock::needs_the_person(&node.home) {
         itsanas_store::trash::prove_all(&node.store).map_err(|error| trash_failed(&error))?;
     }
@@ -227,7 +240,7 @@ pub fn purged_trash(node: &Node) -> Result<BTreeMap<String, u64>, Failure> {
     }
     // Before the purge: a file edited elsewhere since it was trashed is wanted.
     deletion::untrash_edited(&node.store, &node.vault)?;
-    let due = deletion::due_shared(&node.store, &node.vault, now)?;
+    let due = deletion::due_here(&node.store, &node.vault, now)?;
     if !due.is_empty() {
         deletion::purge_many(&node.store, &node.vault, &due)?;
         node.store.flush_segment()?;

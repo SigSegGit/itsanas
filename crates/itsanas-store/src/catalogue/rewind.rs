@@ -269,7 +269,7 @@ fn write_back(
         out_of_trash.insert(path);
         done.back += 1;
     }
-    deletion::take_markers(store, vault, &out_of_trash)?;
+    deletion::put_back(store, vault, &out_of_trash)?;
     Ok(())
 }
 

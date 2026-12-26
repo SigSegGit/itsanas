@@ -41,7 +41,7 @@ use std::collections::BTreeSet;
 use itsanas_crypto::ChunkId;
 use itsanas_net::{PeerClient, Placement, protocol::MAX_HAVE_BATCH, session};
 use itsanas_policy::keeping::{Candidate, Keeping, Left};
-use itsanas_store::{Presence, Release, Store, Vault};
+use itsanas_store::{Going, Presence, Release, Store, Vault};
 
 use crate::error::Result;
 
@@ -347,7 +347,9 @@ fn push_and_pull(
         Err(_) => report.challenges_failed = 0,
     }
 
+    let going = hear(store, client, &chosen.to_release);
     let freed = release_all(store, &chosen.to_release, &mut report)?;
+    drop(going);
     report.told_the_peer = tell_the_peer(store, client, &freed);
     // What was let go is still on disk until its pack is rewritten. After the
     // peer was told, and never failing the round: a full or failing disk is
@@ -358,6 +360,33 @@ fn push_and_pull(
     }
 
     Ok((session::RoundReport { push, pull }, report))
+}
+
+/// Ask `client` which chunks of `paths` it holds, for [`Store::release_heard`],
+/// of those whose copies elsewhere are otherwise proved. While what this
+/// returns lives, nobody is told that this machine holds them.
+///
+/// Best effort: a peer that does not answer has said nothing, and what would
+/// have rested on its word stays.
+pub fn hear<'a>(store: &'a Store, client: &mut PeerClient, paths: &[String]) -> Going<'a> {
+    let now = itsanas_discover::now_unix();
+    let mut asked: BTreeSet<ChunkId> = BTreeSet::new();
+    for path in paths {
+        asked.extend(store.to_hear_of(path, now).unwrap_or_default());
+    }
+    let going = store.letting_go(asked.clone());
+    let asked: Vec<ChunkId> = asked.into_iter().collect();
+    let worth = store
+        .worth_sending_to(&client.peer_device())
+        .unwrap_or(false);
+    for batch in asked.chunks(MAX_HAVE_BATCH).filter(|_| worth) {
+        let Ok(missing) = client.missing_chunks(store.owner(), batch.to_vec()) else {
+            break;
+        };
+        let held = batch.iter().filter(|chunk| !missing.contains(chunk));
+        store.heard_held(held.copied());
+    }
+    going
 }
 
 /// Let go of every file the choice left behind, and collect what was freed.
@@ -375,7 +404,7 @@ fn release_all(
         // what the peer has to be told.
         let was = store.stat(path)?.map(|entry| entry.chunks);
 
-        match store.release(path, now)? {
+        match store.release_heard(path, now)? {
             Release::Gone(outcome) => {
                 report.released += 1;
                 report.freed = report.freed.saturating_add(outcome.bytes);

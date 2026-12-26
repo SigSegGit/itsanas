@@ -1549,3 +1549,11 @@ the lie inflates the one number somebody consults before believing their data is
 safe. `Request::Dropped` says it outright on the connection that is already
 open, and the have/missing exchange catches the rest for free. See §6.5 for why
 neither can be left to the audit.
+
+A record is not a copy. Until 2026-12-26 a release read what this machine had
+written down of the others, good for a week: three machines of one account that
+were never on together each let go of the same file, and none had it any more. A
+copy now goes only when another machine has said in the last five minutes that it
+holds each chunk of it (`Store::release_heard`), and no machine says so of what
+it is letting go of itself (`Store::letting_go`), so two that ask each other at
+once both keep theirs.

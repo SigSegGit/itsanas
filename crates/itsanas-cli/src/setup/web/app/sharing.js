@@ -20,12 +20,14 @@
       default: return t('on its way');
     }
   }
+  // Whose account it is: the name is the coordinator's word, the code is not.
+  function sharedCode(share) { return t('their code: {code}').replace('{code}', share.code); }
   function sharedRights(share) { return share.may_edit ? t('both may change it') : t('to read only'); }
   function showShared(reply) {
     const offers = $('st-shared-offers');
     offers.textContent = '';
     reply.offers.forEach(function (offer) {
-      const item = holdingLine([t('{name} shares {folder} with you').replace('{name}', offer.name).replace('{folder}', offer.folder), sharedRights(offer)]);
+      const item = holdingLine([t('{name} shares {folder} with you').replace('{name}', offer.name).replace('{folder}', offer.folder), sharedRights(offer), sharedCode(offer)]);
       sharedButton(item, t('Accept'), { action: 'accept', id: offer.id }, t('Accepted. The files come from the next round, in the folder Shared.'));
       sharedButton(item, t('Refuse'), { action: 'refuse', id: offer.id }, t('Refused. Nothing was copied.'));
       offers.appendChild(item);
@@ -35,7 +37,7 @@
     list.textContent = '';
     reply.shares.forEach(function (share) {
       const words = [share.folder, share.gives ? t('given to {name}').replace('{name}', share.name) : t('from {name}').replace('{name}', share.name),
-        sharedRights(share), sharedState(share)];
+        sharedRights(share), sharedState(share), sharedCode(share)];
       if (share.unheld) { words.push(t('{count} files there have a name this account cannot hold').replace('{count}', share.unheld)); }
       const item = holdingLine(words);
       if (share.state === 'deletes') {
@@ -44,6 +46,7 @@
       sharedButton(item, t('Stop sharing'), { action: 'stop', id: share.id }, t('Stopped. You both keep the files you have; they no longer move.'));
       list.appendChild(item);
     });
+    list.appendChild(holdingLine([t('Your account’s code is {code}. Compare the codes with the person: a name can be somebody else’s.').replace('{code}', reply.code)]));
     if (!reply.shares.length) { list.appendChild(holdingLine([t('No folder is shared.')])); }
   }
   async function shared(form, said) {

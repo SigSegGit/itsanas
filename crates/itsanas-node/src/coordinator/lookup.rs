@@ -445,8 +445,16 @@ pub(super) fn remember_pledges(node: &Node, devices: &[EnrolledDevice]) -> Resul
 /// # Errors
 ///
 /// If the coordinator cannot be reached, does not know the name, or answers
-/// with something else.
+/// with something else; or, `username` ending with `#` and the code of the
+/// account meant ([`UserId::short`]), when it answers with another.
+///
+/// # Whose word it is
+///
+/// The coordinator's: a name is only known there. One that lies names an
+/// account of its own, which then has whatever is given to that name. The code
+/// comes from the person themself, and it is what settles it.
 pub fn find_member(node: &Node, username: &str) -> Result<(UserId, Vec<(DeviceId, String)>)> {
+    let (username, code) = named(username);
     let mut client = dial(node)?;
 
     let account = match client.ask(&Request::Lookup {
@@ -463,6 +471,12 @@ pub fn find_member(node: &Node, username: &str) -> Result<(UserId, Vec<(DeviceId
     };
 
     let user = account.user.id;
+    if let Some(code) = code.filter(|code| !code.eq_ignore_ascii_case(&user.short())) {
+        return Err(CliError::Usage(format!(
+            "the coordinator gives {username:?} the code {}, not {code}: nothing was given",
+            user.short()
+        )));
+    }
     if user == node.store.owner() {
         return Err(CliError::Usage(format!(
             "{username:?} is this account. Its own devices are found already."
@@ -471,6 +485,16 @@ pub fn find_member(node: &Node, username: &str) -> Result<(UserId, Vec<(DeviceId
 
     let read = located(&mut client, &node.config, &node.device, user, true)?;
     Ok((user, read.found))
+}
+
+/// The name in what a person typed, and the code of the account when they put
+/// one after it: `camille#1f2e3d4c5b6a`.
+#[must_use]
+pub fn named(typed: &str) -> (&str, Option<&str>) {
+    match typed.split_once('#') {
+        Some((name, code)) => (name.trim(), Some(code.trim())),
+        None => (typed.trim(), None),
+    }
 }
 
 #[cfg(test)]
