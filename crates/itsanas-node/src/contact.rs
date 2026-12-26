@@ -74,6 +74,10 @@ pub use relay::{Board, RELAY_PREFIX, Relayed, SharedBoard};
 /// longer than it was.
 pub const PUBLISH_EVERY: Duration = Duration::from_secs(3600);
 
+/// The least time between a publication and one something else than the hour
+/// calls for ([`Contact::again`]).
+pub const ASKED_AGAIN_AFTER: Duration = Duration::from_secs(120);
+
 /// How soon after the last read a device of the account that did not answer
 /// makes the next round read the account's devices again.
 ///
@@ -439,6 +443,20 @@ impl Contact {
         self.published = Some((address.map(str::to_owned), now));
     }
 
+    /// Have the next contact be a publication, for what one brings: whether it
+    /// will be. Not one that was made less than [`ASKED_AGAIN_AFTER`] ago, as
+    /// anybody with an account may be what calls for it.
+    pub fn again(&mut self, now: Instant) -> bool {
+        let lately = self
+            .published
+            .as_ref()
+            .is_some_and(|(_, at)| now.saturating_duration_since(*at) < ASKED_AGAIN_AFTER);
+        if !lately {
+            self.published = None;
+        }
+        !lately
+    }
+
     /// Record that the coordinator answered with a signed list, so that it is
     /// never again read unsigned by this process.
     pub fn signed(&mut self) {
@@ -571,6 +589,23 @@ mod tests {
             contact.candidates().iter().any(|(d, _)| *d == device(3)),
             "the read did not put the new machine in the book"
         );
+    }
+
+    /// Anybody with an account may be what calls for it. Sabotages: publish at
+    /// each call; never before the hour.
+    #[test]
+    fn red_team_a_publication_called_for_is_made_and_not_at_every_call() {
+        let start = Instant::now();
+        let mut contact = Contact::new();
+        contact.published(Some(HOME), start);
+        contact.read(&listing(&[2]), &[], &[], start);
+        let soon = start + ASKED_AGAIN_AFTER;
+        assert!(!contact.again(start + ASKED_AGAIN_AFTER / 2));
+        assert!(!contact.due(Some(HOME), soon).any());
+        assert!(contact.again(soon));
+        assert!(contact.due(Some(HOME), soon).publish);
+        contact.published(Some(HOME), soon);
+        assert!(!contact.again(soon), "at once again");
     }
 
     /// One round as the daemon runs it, against a coordinator that lists

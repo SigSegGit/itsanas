@@ -92,7 +92,7 @@
     'Withdraw': 'Retirer',
     'Offered. Others see it while this machine is on.': 'Proposé. Les autres le voient tant que cette machine est allumée.',
     'Withdrawn. What is rented from it runs to its end.': 'Retiré. Ce qui y est loué va jusqu’à son terme.',
-    'Rented. Your copies go there once that machine has heard of it, within the hour.': 'Loué. Vos copies y vont dès que cette machine l’a appris, dans l’heure.',
+    'Rented. Your copies go there once that machine has heard of it, in a few minutes.': 'Loué. Vos copies y vont dès que cette machine l’a appris, dans quelques minutes.',
     'Ended. The time until now is paid, and the rest comes back within days.': 'Terminé. Le temps écoulé est payé, et le reste revient sous quelques jours.',
     'Countries of the copies kept by others': 'Pays des copies gardées par d’autres',
     'Only in my country': 'Seulement dans mon pays',

@@ -273,7 +273,7 @@ fn said(wish: &Wish<'_>) -> &'static str {
         "offer" => "Offered. Others see it while this machine is on.",
         "withdraw" => "Withdrawn. What is rented from it runs to its end.",
         "take" => {
-            "Rented. Your copies go there once that machine has heard of it, within the hour."
+            "Rented. Your copies go there once that machine has heard of it, in a few minutes."
         }
         "want" => "Asked for. Whoever asks least by then has it, by itself.",
         "bid" => "Bid. It is yours to keep unless somebody asks less.",

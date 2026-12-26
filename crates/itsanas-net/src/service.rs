@@ -334,6 +334,11 @@ pub trait Owners: Sync {
     fn room_given(&self, _caller: DeviceId) -> Room {
         Room::default()
     }
+
+    /// A confirmed device asked what this host holds in room of its account,
+    /// and it knows of none ([`Request::Held`]): it may have been rented since
+    /// this host last heard. Nothing to do by default.
+    fn room_unheard_of(&self) {}
 }
 
 /// Room one account gives another on one machine, beyond what a pledge earns.
@@ -371,6 +376,10 @@ pub const UPDATE_REQUIRED: &str =
 fn not_relayed() -> Response {
     Response::Refused(crate::relay::NOT_RELAYED.to_owned())
 }
+
+/// What a host answers a [`Request::Held`] of an account it was not told of
+/// any room for.
+pub const NO_ROOM_KNOWN: &str = "this host knows of no room of that account here";
 
 /// What a host answers a [`Request::MayEvict`] from a device it does not
 /// count as speaking for that account, or when it bounds nobody.

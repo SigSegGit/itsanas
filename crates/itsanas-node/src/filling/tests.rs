@@ -164,7 +164,9 @@ impl Two {
     fn keep_full(&self, push: &PushReport) -> After {
         let now = self.now;
         self.speak(|client| {
-            begin(&self.buyer, client, now).unwrap();
+            if !begin(&self.buyer, client, now).unwrap() {
+                return After::Nothing;
+            }
             keep_full(&self.buyer, client, push, &|| true, now).unwrap()
         })
     }
@@ -331,12 +333,12 @@ fn red_team_a_tree_of_invented_chunks_is_not_signed() {
 fn red_team_a_host_that_lets_room_and_gives_none_is_left() {
     let mut two = Two::new();
     two.room = 0;
-    two.days(0..2);
+    two.days(0..3);
     assert!(!two.gave_up());
-    two.days(2..3);
+    two.days(3..4);
     assert!(two.gave_up());
     two.room = ROOM;
-    two.days(3..4);
+    two.days(4..5);
     assert!(!two.gave_up(), "it does now");
     assert!(two.dir.path().exists());
 }
@@ -452,6 +454,30 @@ fn red_team_a_room_nobody_looked_at_is_not_filled_yet() {
     two.speak(|client| keep_full(&two.buyer, client, &quiet, &|| true, NOW).unwrap());
     assert_eq!(two.held(), 0);
     two.keep_full(&quiet);
+    assert!(two.held() >= ROOM / 4 * 3);
+}
+
+/// The machine of a lease hears of it from the ledger, minutes later.
+/// Sabotages: count that against it; wait for it for ever; send it the
+/// account's own chunks meanwhile, which says how many there are.
+#[test]
+fn red_team_a_host_that_has_not_heard_of_the_lease_is_not_at_fault_yet() {
+    let mut two = Two::new();
+    let begins = |two: &mut Two, now, heard: bool| {
+        let times = two.asked.all.lock().unwrap().matches('h').count();
+        two.asked.refuses = (!heard).then_some(times + 1);
+        two.speak(|client| begin(&two.buyer, client, now).unwrap())
+    };
+    assert!(!begins(&mut two, NOW, false), "nothing goes there yet");
+    assert!(!two.gave_up());
+    assert!(!path(&two.buyer.home, two.host.store.device_id()).exists());
+    assert!(!begins(&mut two, NOW + HEARD_WITHIN - 1, false));
+    assert!(
+        begins(&mut two, NOW + HEARD_WITHIN, false),
+        "it had its time"
+    );
+    assert!(begins(&mut two, NOW, true));
+    two.days(0..1);
     assert!(two.held() >= ROOM / 4 * 3);
 }
 

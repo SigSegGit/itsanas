@@ -731,7 +731,8 @@ fn start_steering(node: &Node) -> Steering {
 }
 
 /// What a cut interrupted, taken up before the next round: the sessions, then
-/// the coordinator.
+/// the coordinator. That one is asked too when an account looked here for room
+/// this machine has not heard of.
 fn take_up(
     node: &Node,
     shutdown: &AtomicBool,
@@ -747,9 +748,14 @@ fn take_up(
     if dial_again(node, shutdown, folder, scope) {
         seen.reached = last_contact(true, seen.reached);
     }
-    if outage.ask_again(Instant::now()) {
+    let now = Instant::now();
+    let sought = pledge::owners(node).room_sought(|| contact.again(now));
+    if outage.ask_again(now) || sought {
         publish(node, shutdown, contact, bound, outage);
         board.replace(contact.board());
+    }
+    if sought && let Err(error) = refresh_rooms(node, false) {
+        println!("the room this machine gives could not be read ({error})");
     }
 }
 

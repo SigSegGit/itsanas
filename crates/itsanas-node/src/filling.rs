@@ -46,6 +46,9 @@ const LOOKS_EVERY: u64 = DAY;
 /// How long after the ledger was read a lease it did not have is over.
 const KNOWN_FOR: u64 = 2 * 3_600;
 
+/// How long a host has to hear of a lease: it reads the ledger every hour.
+const HEARD_WITHIN: u64 = 2 * 3_600;
+
 /// How long a host that reads what it had is waited for.
 const READS_FOR: Duration = Duration::from_secs(if cfg!(test) { 0 } else { 20 });
 
@@ -130,6 +133,15 @@ fn rented(node: &Node, host: DeviceId, now: u64) -> Option<(u64, u64)> {
     (fresh || room > 0).then_some((room, u64::from(begins) << 32))
 }
 
+/// Whether every lease of room on `host` began less than [`HEARD_WITHIN`] ago.
+fn is_news(node: &Node, host: DeviceId, now: u64) -> bool {
+    let me = node.store.owner();
+    market::leases(&node.home)
+        .iter()
+        .filter(|lease| lease.buyer == me && lease.device == host && lease.runs(now))
+        .all(|lease| now < lease.from.saturating_add(HEARD_WITHIN))
+}
+
 /// What a session still has to do.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum After {
@@ -152,16 +164,18 @@ struct Session<'a> {
 
 /// Before anything is sent to the machine `client` speaks to: learn what it
 /// holds, if room is rented there and this machine does not know. Asked later,
-/// it would tell the host which chunks came before the filler.
+/// it would tell the host which chunks came before the filler. `false` when
+/// nothing is to be sent yet: the lease is new, and the host has not heard of
+/// it.
 ///
 /// # Errors
 ///
 /// If the connection fails, or the home cannot be written.
-pub fn begin(node: &Node, client: &mut PeerClient, now: u64) -> Result<()> {
+pub fn begin(node: &Node, client: &mut PeerClient, now: u64) -> Result<bool> {
     let host = client.peer_device();
     let begins = match rented(node, host, now) {
         Some((room, begins)) if room > 0 && !path(&node.home, host).exists() => begins,
-        _ => return Ok(()),
+        _ => return Ok(true),
     };
     let mut kept = Kept::default();
     let mut session = Session {
@@ -175,10 +189,12 @@ pub fn begin(node: &Node, client: &mut PeerClient, now: u64) -> Result<()> {
         Ok(Some(stated)) if kept.agreed.is_none() => kept.sent = holds(&stated, &kept),
         Ok(Some(_)) => {}
         // It is asked again after the push, and that counts.
-        Ok(None) | Err(NetError::Refused(_)) => return Ok(()),
+        Ok(None) => return Ok(true),
+        Err(NetError::Refused(_)) => return Ok(!is_news(node, host, now)),
         Err(error) => return Err(error.into()),
     }
-    kept.write(&node.home, host)
+    kept.write(&node.home, host)?;
+    Ok(true)
 }
 
 /// Fill the room rented on the machine `client` speaks to, or make room there

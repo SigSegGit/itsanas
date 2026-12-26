@@ -762,7 +762,7 @@
     'Withdraw': '撤回',
     'Offered. Others see it while this machine is on.': '已发布。这台机器开着时其他人可以看到。',
     'Withdrawn. What is rented from it runs to its end.': '已撤回。已租出的部分继续到期满。',
-    'Rented. Your copies go there once that machine has heard of it, within the hour.': '已租用。那台机器得知后（一小时内），您的副本会存到那里。',
+    'Rented. Your copies go there once that machine has heard of it, in a few minutes.': '已租用。那台机器得知后（几分钟内），您的副本会存到那里。',
     'Ended. The time until now is paid, and the rest comes back within days.': '已结束。到现在为止的时间已付费，其余几天内退回。',
     '{count} test credits owed': '应付 {count} 测试积分',
     '{count} test credits earned': '获得 {count} 测试积分',

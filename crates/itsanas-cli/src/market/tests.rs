@@ -139,7 +139,12 @@ fn red_team_a_phone_sends_its_photos_to_room_a_computer_filled() {
             itsanas_node::coordinator::hold_to_the_choice(&bob, now_unix()).expect("held");
             crate::daemon::present_claim(&bob, "nas", &mut client);
             let quiet = itsanas_net::PushReport::default();
-            crate::rented::begin(&bob, "nas", &mut client);
+            crate::rented::begin(
+                &bob,
+                "nas",
+                &mut client,
+                itsanas_net::session::Scope::Everything,
+            );
             crate::rented::go_on(&bob, "nas", &mut client, &quiet, &|| true);
         });
         assert!(held() >= 26 * MB, "filled with {}", held());

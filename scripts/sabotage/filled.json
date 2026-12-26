@@ -145,6 +145,41 @@
       "file": "crates/itsanas-coord/src/many/till.rs",
       "live": "Ok((known.held().epoch, offsets))",
       "dead": "Ok((agreed.held().epoch, offsets))"
+    },
+    "a host that has not heard of a new lease is not at fault": {
+      "file": "crates/itsanas-node/src/filling.rs",
+      "live": "Err(NetError::Refused(_)) => return Ok(!is_news(node, host, now)),",
+      "dead": "Err(NetError::Refused(_)) => return Ok(true),"
+    },
+    "heard: waited for only so long": {
+      "file": "crates/itsanas-node/src/filling.rs",
+      "live": "now < lease.from.saturating_add(HEARD_WITHIN)",
+      "dead": "now >= lease.from"
+    },
+    "a publication called for is not made at every call": {
+      "file": "crates/itsanas-node/src/contact.rs",
+      "live": "        if !lately {\n            self.published = None;",
+      "dead": "        if true {\n            self.published = None;"
+    },
+    "a publication called for is made before the hour": {
+      "file": "crates/itsanas-node/src/contact.rs",
+      "live": "        if !lately {\n            self.published = None;",
+      "dead": "        if false {\n            self.published = None;"
+    },
+    "room looked for is not looked for again unasked": {
+      "file": "crates/itsanas-node/src/owners/admission.rs",
+      "live": "        if sought {\n",
+      "dead": "        if false {\n"
+    },
+    "room that cannot be looked for yet is not forgotten": {
+      "file": "crates/itsanas-node/src/owners/admission.rs",
+      "live": "self.sought.load(Ordering::Relaxed) && answers()",
+      "dead": "self.sought.swap(false, Ordering::Relaxed) && answers()"
+    },
+    "only who the host knows has it look for room": {
+      "file": "crates/itsanas-net/src/service/storing.rs",
+      "live": "        if !self.hosts_for(caller, owner) {\n            return Ok(Response::Refused(NOT_YOURS_TO_EVICT.to_owned()));\n        }\n        if !(let_to",
+      "dead": "        if !self.hosts_for(caller, owner) && let_to {\n            return Ok(Response::Refused(NOT_YOURS_TO_EVICT.to_owned()));\n        }\n        if !(let_to"
     }
   }
 }

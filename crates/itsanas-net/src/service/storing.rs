@@ -6,8 +6,8 @@ use itsanas_crypto::{ChunkId, DeviceId, UserId};
 use crate::{error::Result, protocol::Response};
 
 use super::{
-    ACCOUNT_FULL, HOST_STORAGE_FAILING, NOT_YOURS_TO_EVICT, PLEDGE_EXHAUSTED, PeerService,
-    SEGMENT_REJECTED,
+    ACCOUNT_FULL, HOST_STORAGE_FAILING, NO_ROOM_KNOWN, NOT_YOURS_TO_EVICT, PLEDGE_EXHAUSTED,
+    PeerService, SEGMENT_REJECTED,
 };
 
 impl PeerService<'_> {
@@ -148,8 +148,14 @@ impl PeerService<'_> {
             .owners
             .is_some_and(|owners| owners.room_given(caller).bytes > 0);
         // One whose lease is over still lets go of what filled it.
-        if !self.hosts_for(caller, owner) || !(let_to || self.vault.agreed_held(owner)?.is_some()) {
+        if !self.hosts_for(caller, owner) {
             return Ok(Response::Refused(NOT_YOURS_TO_EVICT.to_owned()));
+        }
+        if !(let_to || self.vault.agreed_held(owner)?.is_some()) {
+            if let Some(owners) = self.owners {
+                owners.room_unheard_of();
+            }
+            return Ok(Response::Refused(NO_ROOM_KNOWN.to_owned()));
         }
         let now = itsanas_store::now_unix();
         let sign = |held| self.store.sign_held(held);
