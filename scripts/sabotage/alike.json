@@ -58,8 +58,8 @@
     },
     "the film goes with its photo": {
       "file": "crates/itsanas-cli/src/phone/alike.rs",
-      "live": "\"moving\": films,",
-      "dead": "\"moving\": films.get(\"\"),"
+      "live": "\"moving\": moving,",
+      "dead": "\"moving\": moving.get(\"\"),"
     }
   }
 }

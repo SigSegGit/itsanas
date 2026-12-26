@@ -33,6 +33,13 @@ fn agreed() -> itsanas_crypto::held::Agreed {
     held.sign(&keys).agree(&owner, vec![7])
 }
 
+fn compare() -> Request {
+    Request::Compare {
+        logs: [12; 32],
+        group: Some(3),
+    }
+}
+
 /// One example of every request, for the round-trip test.
 ///
 /// Kept beside [`every_variant_is_in_the_round_trip_list`], which fails to
@@ -138,10 +145,7 @@ fn one_of_each() -> Vec<Request> {
             epoch: 3,
             offsets: vec![300],
         },
-        Request::Compare {
-            logs: [12; 32],
-            group: Some(3),
-        },
+        compare(),
     ]
 }
 

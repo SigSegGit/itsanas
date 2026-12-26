@@ -665,10 +665,9 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
     the account's machines offer and others give it, and how much more to offer when it is less.
     (d) ✅ How much of the account has a copy at the level chosen (`desk/answers.rs levels_reached`,
     a sample of 200 files).
-    **Left:** (e) a long record per host (a year, probed every
-    quarter-hour by the coordinator and a few machines, not only when the owner dials) for
-    "99.99 %: never missed in a year, at least N probes", and a three-month level for a
-    newcomer: a change to what is written to disk, so a migration (§8 17); (g) checking a
+    (e, second part) ✅ the coordinators keep a year of days of calls per host (`directory::KEPT_DAYS`,
+    `Year`), said beside what it offers. **Left:** (e) a level read from that record once hosts are
+    old enough to have one, and a three-month one for a newcomer; (g) checking a
     band against latency and the hours a host is on, as evidence only, never a penalty.
     (f) ✅ each host's measured share of the time, beside what it holds (`holdings`). ✅ The level and the place are the account's
     (`itsanas_store::copies`, an empty file `.itsanas/copies/99+2`), chosen on any machine: a phone

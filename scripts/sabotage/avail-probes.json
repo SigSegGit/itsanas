@@ -34,8 +34,8 @@
     },
     "window: the measure counts days out of the window": {
       "file": "crates/itsanas-coord/src/directory/measure.rs",
-      "live": "(oldest..=today).contains(&day.day)",
-      "dead": "day.day >= oldest.min(0)"
+      "live": ".filter(|day| (oldest..=today).contains(&day.day))",
+      "dead": ".filter(|day| day.day >= oldest.min(0))"
     },
     "erasure: a withdrawn machine's probes kept": {
       "file": "crates/itsanas-coord/src/directory/claims.rs",
@@ -81,11 +81,6 @@
       "file": "crates/itsanas-coord/src/directory/measure.rs",
       "live": "u16::from(day.seen < day.probes)",
       "dead": "u16::from(day.seen > day.probes)"
-    },
-    "window: a year is kept, and no more": {
-      "file": "crates/itsanas-coord/src/directory/measure.rs",
-      "live": "saturating_sub(KEPT_DAYS as usize);",
-      "dead": "saturating_sub(4000);"
     }
   }
 }

@@ -195,7 +195,7 @@ pub fn alike(node: &Node, utc_offset: i64) -> Answer {
         }
     }
     let groups = groups(seen);
-    let films: BTreeMap<&str, _> = groups
+    let moving: BTreeMap<&str, _> = groups
         .iter()
         .flatten()
         .filter_map(|photo| {
@@ -214,7 +214,7 @@ pub fn alike(node: &Node, utc_offset: i64) -> Answer {
             group.iter().map(row).collect()
         })
         .collect();
-    Ok(json!({ "groups": rows, "moving": films, "unseen": unseen }).to_string())
+    Ok(json!({ "groups": rows, "moving": moving, "unseen": unseen }).to_string())
 }
 
 /// Keep the looks the application just took: a JSON object of 32 hexadecimal

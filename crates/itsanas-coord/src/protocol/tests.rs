@@ -357,6 +357,8 @@ fn many_numbered() -> Numbered {
         at_unix: 5,
     }
     .sign(&keys);
+    let (days, missed) = (300, 2);
+    let year = Year { days, missed };
     let row = PlaceRow {
         device,
         said: Some(place),
@@ -423,10 +425,7 @@ fn many_numbered() -> Numbered {
                         offer,
                         place: row,
                         there: Some(990),
-                        year: Year {
-                            days: 300,
-                            missed: 2,
-                        },
+                        year,
                         record: Record::default(),
                     }],
                     wants: vec![(view.wants[0].0, view.wants[0].1.clone(), Record::default())],
