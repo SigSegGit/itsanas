@@ -420,6 +420,8 @@ pub struct PeerService<'a> {
     /// What the disk can still take, when the host knows (a pledge the disk
     /// can no longer hold must stop the chunks, not fail their write).
     disk_room: Option<&'a (dyn Fn() -> Option<u64> + Sync)>,
+    /// Up while this machine is overloaded, and whether it is calm since.
+    strained: Option<(&'a std::sync::atomic::AtomicBool, fn() -> bool)>,
     /// The newest protocol this service admits to in `Hello`.
     protocol: u16,
     /// Set to the time a machine of this node's own account last presented a
@@ -463,6 +465,7 @@ impl<'a> PeerService<'a> {
             away: false,
             own_claim: None,
             disk_room: None,
+            strained: None,
             protocol: PROTOCOL_VERSION,
             sibling_seen: None,
             app_mode: None,
@@ -502,6 +505,21 @@ impl<'a> PeerService<'a> {
     #[must_use]
     pub fn with_disk_room(mut self, room: &'a (dyn Fn() -> Option<u64> + Sync)) -> Self {
         self.disk_room = Some(room);
+        self
+    }
+
+    /// Host nothing for other accounts while `flag` is up and the machine not
+    /// `calm` since: a new chunk to store is more of the disk it is short of.
+    /// What a machine of this account sends is this one's own files, which its
+    /// own rounds would fetch all the same: refused, and with no way out to the
+    /// sender from here, they did not come until much later.
+    #[must_use]
+    pub const fn hosting_when_calm(
+        mut self,
+        flag: &'a std::sync::atomic::AtomicBool,
+        calm: fn() -> bool,
+    ) -> Self {
+        self.strained = Some((flag, calm));
         self
     }
 

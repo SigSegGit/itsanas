@@ -2892,7 +2892,7 @@ Through the daemon's own loop at an interval of an hour, over `itsanas_testkit::
 | Test | What it proves |
 | --- | --- |
 | **`red_team_a_vault_that_drops_while_running_takes_no_chunk`** | When the vault's marker disappears under a running daemon (a NAS unmounted, an empty local mount point left), the room offered for chunks is 0, so nothing lands on the system disk to vanish under the mount; the round then stops the daemon. Sabotaged (marker check off): red. |
-| **`red_team_an_overloaded_machine_takes_no_new_chunk_to_host`** | While the daemon's strain flag is set, the room offered for chunks is 0, so an overloaded machine takes on no new hosting; when the machine is calm again before its next round, or the flag clears, the room is what it was. A first offer and the offer after calm both read the full room. |
+| **`red_team_an_overloaded_machine_hosts_nothing_new_and_takes_its_own_files`** | While the daemon's strain flag is set, a machine takes no chunk of another account, until it is calm again or the flag clears; what a machine of its own account sends is its own files, and is taken. |
 
 ## `shutdown` — a shutdown noticed at once, and kept (3)
 

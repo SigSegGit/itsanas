@@ -91,6 +91,9 @@ pub(super) fn peer_service<'a>(
     .with_relay(board)
     .with_places(node)
     .with_disk_room(disk_room)
+    // The last round said it is overloaded, and the next may be an hour away:
+    // calm now, it hosts now.
+    .hosting_when_calm(&local(node).strained, super::strain::calm_now)
     // Whose each device is and what it offers, as its claim said (§8 1c).
     .with_owners(owners(node))
     .with_shares(node)
@@ -286,29 +289,8 @@ pub(super) fn check_standing(node: &Node) {
 /// (Rodin, 2026-10-13). None either while the policy says answers only: an
 /// audit reads what is held and is not an offer, so it is still answered, with
 /// no refusal that could pass for one.
-/// No room either while the machine is overloaded: a new chunk to store is
-/// more of the disk it is short of. The last round said so, and the next may
-/// be an hour away: calm now, the room is there now.
 pub(super) fn disk_room(node: &Node) -> impl Fn() -> Option<u64> + Sync + use<> {
-    unless_strained(
-        &local(node).strained,
-        super::strain::calm_now,
-        room_at(node.vault_dir(), &local(node).answers_only),
-    )
-}
-
-/// `room`, or none while `strained` is up and the machine not `calm` since.
-fn unless_strained(
-    strained: &'static AtomicBool,
-    calm: impl Fn() -> bool + Sync,
-    room: impl Fn() -> Option<u64> + Sync,
-) -> impl Fn() -> Option<u64> + Sync {
-    move || {
-        if strained.load(Ordering::Relaxed) && !calm() {
-            return Some(0);
-        }
-        room()
-    }
+    room_at(node.vault_dir(), &local(node).answers_only)
 }
 
 /// [`disk_room`], given the vault and the flag.
@@ -586,26 +568,47 @@ mod tests {
         );
     }
 
+    /// What it is sent for another account waits until it is calm; what a
+    /// machine of its own sends is its own files, and is taken: refused on a
+    /// busy machine that cannot dial the sender, a file came minutes later or
+    /// never (2026-12-26, the kit day of a loaded CI runner). Sabotages: do not
+    /// look at the load; refuse one's own too.
     #[test]
-    fn red_team_an_overloaded_machine_takes_no_new_chunk_to_host() {
+    fn red_team_an_overloaded_machine_hosts_nothing_new_and_takes_its_own_files() {
+        use itsanas_net::protocol::{Request, Response};
         static STRAINED: AtomicBool = AtomicBool::new(false);
         static CALM: AtomicBool = AtomicBool::new(false);
-        let room = unless_strained(&STRAINED, || CALM.load(Ordering::Relaxed), || Some(1 << 30));
-        assert_eq!(room(), Some(1 << 30));
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (node, _) =
+            Node::create(&dir.path().join("me"), "a passphrase", "camille").expect("node");
+        let keys = |n: u8| {
+            let secret = itsanas_crypto::MasterSecret::from_bytes([n; 32]);
+            itsanas_crypto::UserKeys::derive(&secret)
+        };
+        let sibling = DeviceId::from_bytes([7; 32]);
+        node.store.admit_member(&sibling, false).expect("member");
+        let service = PeerService::new(&node.store, &node.vault, Pledge::gigabytes(1))
+            .with_owners(&itsanas_net::Unscoped)
+            .hosting_when_calm(&STRAINED, || CALM.load(Ordering::Relaxed));
+        let takes = |owner: itsanas_crypto::UserId, n: u8| {
+            let (address, sealed) = keys(9).seal_chunk(&[n; 100]).expect("seal");
+            let request = Request::StoreChunk {
+                owner,
+                address,
+                sealed,
+            };
+            let one = service.handle(&request, sibling).expect("answer");
+            matches!(one, Response::Stored { .. })
+        };
+        let (ours, theirs) = (node.store.owner(), keys(9).user_id());
+        assert!(takes(theirs, 1));
         STRAINED.store(true, Ordering::Relaxed);
-        assert_eq!(room(), Some(0), "an overloaded machine still offered room");
+        assert!(!takes(theirs, 2), "an overloaded machine still hosts");
+        assert!(takes(ours, 3), "it refuses the files of its own account");
         CALM.store(true, Ordering::Relaxed);
-        assert_eq!(
-            room(),
-            Some(1 << 30),
-            "a burst of ten seconds refused every chunk until the next round, an hour away"
-        );
+        assert!(takes(theirs, 4), "calm since, it waits for the next round");
         CALM.store(false, Ordering::Relaxed);
         STRAINED.store(false, Ordering::Relaxed);
-        assert_eq!(
-            room(),
-            Some(1 << 30),
-            "the room did not come back with calm"
-        );
+        assert!(takes(theirs, 5), "the room did not come back with calm");
     }
 }
