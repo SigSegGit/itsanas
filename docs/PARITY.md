@@ -101,7 +101,7 @@ the fingerprint); until the app does, `docs/HANDOVER.md` §8 says where it stand
 | Background kept while locked | ⬜ a phone setting: the app's lock is what stops its background | ⬜ a phone setting: the app's lock is what stops its background | ⬜ a phone setting: the app's lock is what stops its background | ✅ |
 | `feature:forgot_in_settings` | ✅ | ✅ | ✅ | ⬜ on a phone the node is open in the app itself and holds the store: "I forgot" is on its Unlock screen, with nothing open |
 | `feature:photos` | ✅ | ✅ | ✅ | ⬜ the phone app has its own gallery, drawn by Android |
-| Import a folder or an unpacked Google Photos archive, dates, albums and favourites kept, a photo the account has not written twice · `/api/photos/import` | ✅ | ✅ | ✅ | ⬜ a phone sends its photos by itself |
+| Import a folder or the `.zip` files of Google Photos, dates, albums and favourites kept, a photo the account has not written twice · `/api/photos/import` | ✅ | ✅ | ✅ | ⬜ a phone sends its photos by itself |
 | `feature:phone_folders` | ⬜ a computer syncs its folder both ways | ⬜ a computer syncs its folder both ways | ⬜ a computer syncs its folder both ways | ✅ |
 | Folders sent by themselves | ⬜ a computer syncs its folder both ways | ⬜ a computer syncs its folder both ways | ⬜ a computer syncs its folder both ways | ✅ |
 | `feature:remove_account` | ✅ | ✅ | ✅ | ✅ |

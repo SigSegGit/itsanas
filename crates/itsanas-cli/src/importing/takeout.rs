@@ -3,9 +3,12 @@
 //! each album a folder. The date of the photo itself is that of the archive.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
+
+use super::found::{Entry, Shelf};
 
 /// What the small files are called after the photo, cut short when the whole
 /// name would be longer than Google allows.
@@ -113,17 +116,19 @@ impl Folder {
 
 impl Takeout {
     /// What the files `found` say, when Google Photos wrote some of them.
-    pub(super) fn read(found: &BTreeMap<PathBuf, Vec<PathBuf>>) -> Option<Self> {
+    pub(super) fn read(found: &BTreeMap<PathBuf, Vec<Entry>>, shelf: &mut Shelf) -> Option<Self> {
         let mut folders: BTreeMap<PathBuf, Folder> = BTreeMap::new();
         for (dir, files) in found {
             let mut folder = Folder::default();
             let mut title = None;
             for file in files {
-                let name = file.file_name().unwrap_or_default().to_string_lossy();
-                if !is_beside(&name) {
+                let name = &file.name;
+                if !is_beside(name) {
                     continue;
                 }
-                let Some(said) = read(file) else { continue };
+                let Some(said) = read(file, shelf) else {
+                    continue;
+                };
                 if let Some(beside) = beside(&said) {
                     let name = &name[..name.len() - ".json".len()];
                     folder.said.insert(numbered(name, true), beside);
@@ -183,11 +188,12 @@ fn is_year(name: &str) -> bool {
     })
 }
 
-fn read(file: &Path) -> Option<Value> {
-    if std::fs::metadata(file).ok()?.len() > LARGEST {
-        return None;
-    }
-    serde_json::from_slice(&std::fs::read(file).ok()?).ok()
+fn read(file: &Entry, shelf: &mut Shelf) -> Option<Value> {
+    // Past it whatever the archive says of its size.
+    let mut text = Vec::new();
+    let file = shelf.open(&file.from).ok()?;
+    file.take(LARGEST).read_to_end(&mut text).ok()?;
+    serde_json::from_slice(&text).ok()
 }
 
 fn beside(said: &Value) -> Option<Beside> {

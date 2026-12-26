@@ -71,7 +71,7 @@
       "dead": "if"
     },
     "nor another home inside": {
-      "file": "crates/itsanas-cli/src/importing.rs",
+      "file": "crates/itsanas-cli/src/importing/found.rs",
       "live": " && !holds_keys(&path) {",
       "dead": " {"
     },
@@ -119,6 +119,21 @@
       "file": "crates/itsanas-cli/src/setup/web/media.rs",
       "live": "        self.1.insert(path.to_owned(), (Instant::now(), why));",
       "dead": "        let _ = (path, why);"
+    },
+    "a name in an archive leads nowhere": {
+      "file": "crates/itsanas-cli/src/importing/found.rs",
+      "live": "file.enclosed_name().filter(|name| {",
+      "dead": "Some(PathBuf::from(file.name().unwrap_or_default().replace(\"..\", \"up\"))).filter(|name| {"
+    },
+    "a link in an archive is left out": {
+      "file": "crates/itsanas-cli/src/importing/found.rs",
+      "live": "matches!(mode & KIND, 0 | PLAIN)",
+      "dead": "mode & KIND != 1 || mode == PLAIN"
+    },
+    "the parts of another export stay out": {
+      "file": "crates/itsanas-cli/src/importing/found.rs",
+      "live": "wanted.is_none_or(|wanted| wanted == of)",
+      "dead": "wanted.is_none_or(|wanted| !wanted.is_empty() && !of.is_empty())"
     }
   }
 }

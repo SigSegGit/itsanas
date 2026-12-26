@@ -18,7 +18,7 @@
     'Films': '视频',
     'Albums': '相册',
     'Import a folder': '导入文件夹',
-    'A folder of this computer, a camera’s card, or an archive of Google Photos (Google Takeout) once unpacked. The folder is not changed, and a photo the account has already is not added twice.': '本机的一个文件夹、相机存储卡，或已解压的 Google 相册导出文件（Google Takeout）。该文件夹不会被改动，账户中已有的照片不会重复添加。',
+    'A folder of this computer, a camera’s card, or the .zip files of Google Photos (Google Takeout), as they were downloaded. The folder is not changed, and a photo the account has already is not added twice.': '本机的一个文件夹、相机存储卡，或直接下载的 Google 相册 .zip 导出文件（Google Takeout）。该文件夹不会被改动，账户中已有的照片不会重复添加。',
     'Make an album of each folder of photos': '为每个照片文件夹创建相册',
     'How far the import is': '导入进度',
     'Import': '导入',

@@ -217,7 +217,7 @@ fn red_team_one_bad_file_does_not_stop_the_others() {
     let wanted = Wanted::read(&node, from.to_str().expect("text"), "", false).expect("wanted");
     let mut under = Under::begin(wanted).expect("begin");
     let bad = Item {
-        source: from.clone(),
+        source: Bytes::File(from.clone()),
         path: "Card/bad.jpg".to_owned(),
         size: 987_654,
         made: None,
@@ -273,4 +273,114 @@ fn an_import_goes_on_past_a_lost_answer() {
         until_answered(|| Err::<(), _>("no".to_owned()), String::clone),
         Err("no".to_owned())
     );
+}
+
+/// `files` in an archive, as Google makes them.
+fn zipped(path: &Path, files: &[(&str, &str)]) {
+    use std::io::Write as _;
+    std::fs::create_dir_all(path.parent().expect("parent")).expect("dirs");
+    let mut archive = zip::ZipWriter::new(std::fs::File::create(path).expect("archive"));
+    let how = zip::write::SimpleFileOptions::default()
+        .compression_method(zip::CompressionMethod::Deflated);
+    for (name, content) in files {
+        archive.start_file(*name, how).expect("entry");
+        archive.write_all(content.as_bytes()).expect("bytes");
+    }
+    archive.finish().expect("archive");
+}
+
+/// The parts of one export are read together without being unpacked: a photo
+/// in one, what is said of it in another. What was downloaded beside them, and
+/// another export when one of its parts was chosen, stay out. An archive that
+/// is not Google's is a file like another.
+#[test]
+fn the_archives_of_google_are_read_where_they_are() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let node = node(&dir);
+    let from = dir.path().join("Downloads");
+    let year = "Takeout/Google Photos/Photos from 2019";
+    let first = from.join("takeout-20260101T000000Z-1-001.zip");
+    zipped(
+        &first,
+        &[
+            (&format!("{year}/IMG_1.jpg"), "summer"),
+            ("Takeout/Google Photos/Corsica/IMG_1.jpg", "summer"),
+        ],
+    );
+    let json = google("IMG_1.jpg", SUMMER, r#","favorited":true"#);
+    zipped(
+        &from.join("takeout-20260101T000000Z-1-002.zip"),
+        &[
+            (
+                &format!("{year}/IMG_1.jpg.supplemental-metadata.json"),
+                &json,
+            ),
+            (
+                "Takeout/Google Photos/Corsica/metadata.json",
+                r#"{"title":"Corsica"}"#,
+            ),
+        ],
+    );
+    zipped(
+        &from.join("takeout-20250101T000000Z-001.zip"),
+        &[
+            (&format!("{year}/IMG_7.jpg"), "older"),
+            (
+                &format!("{year}/IMG_7.jpg.json"),
+                &google("IMG_7.jpg", SUMMER, ""),
+            ),
+        ],
+    );
+    put(&from, "invoice.pdf", "beside");
+    let far = bring(&node, &first, false);
+    assert_eq!((&far["done"], &far["same"]), (&1.into(), &1.into()));
+    assert_eq!(names(&node), ["Google Photos/2019/08/IMG_1.jpg"]);
+    let content = node.store.read_file("Google Photos/2019/08/IMG_1.jpg");
+    assert_eq!(content.expect("read").expect("there"), b"summer");
+    let albums = albums::read(&node.store, &node.vault).expect("albums");
+    let of: Vec<_> = albums.iter().map(|a| (&*a.name, a.photos.len())).collect();
+    assert_eq!(of, [("", 1), ("Corsica", 1)]);
+    // The folder: every export in it, and still nothing beside.
+    assert_eq!(bring(&node, &from, false)["done"], 1);
+    assert_eq!(names(&node).len(), 2);
+
+    let plain = dir.path().join("Old disk");
+    let own = plain.join("backup.zip");
+    zipped(&own, &[("notes.txt", "notes")]);
+    put(&plain, "a.txt", "a");
+    assert_eq!(bring(&node, &plain, false)["done"], 2);
+    assert!(names(&node).contains(&"Old disk/backup.zip".to_owned()));
+    let chosen = own.to_str().expect("text");
+    let refused = import(&node, chosen, "", (false, false));
+    assert!(refused.is_err(), "{refused:?}");
+}
+
+/// An archive is somebody else's words: a name in it that leads out of it, and
+/// a link, are left out.
+#[test]
+fn red_team_a_name_in_an_archive_leads_nowhere() {
+    use std::io::Write as _;
+    let dir = tempfile::tempdir().expect("tempdir");
+    let node = node(&dir);
+    let path = dir.path().join("Downloads/takeout-001.zip");
+    zipped(&path, &[]);
+    let mut archive = zip::ZipWriter::new(std::fs::File::create(&path).expect("archive"));
+    let how = zip::write::SimpleFileOptions::default();
+    for name in [
+        "Takeout/a.jpg",
+        "../b.jpg",
+        "Takeout/../../c.jpg",
+        "Takeout/.d.jpg",
+    ] {
+        archive.start_file(name, how).expect("entry");
+        archive.write_all(name.as_bytes()).expect("bytes");
+    }
+    archive
+        .add_symlink("Takeout/e.jpg", "/etc/passwd", how)
+        .expect("link");
+    archive.finish().expect("archive");
+    let look = import(&node, path.to_str().expect("text"), "", (false, false)).expect("look");
+    assert_eq!((&look["files"], &look["left_out"]), (&1.into(), &4.into()));
+    bring(&node, &path, false);
+    assert_eq!(names(&node), ["Downloads/Takeout/a.jpg"]);
 }

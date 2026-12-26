@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-18 — 2630 test functions across 55 binaries, 28 of them
-`#[ignore]`d, plus 2 doctests. 1285 are red-team tests.**
+**Last updated: 2026-12-18 — 2632 test functions across 55 binaries, 28 of them
+`#[ignore]`d, plus 2 doctests. 1286 are red-team tests.**
 
-**2419 of the 2630 tests have an entry of their own on this page** — an *entry*,
+**2421 of the 2632 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -186,7 +186,7 @@ guarantee and is not one.
 | `itsanas-folder` many changes at once (`tests/rush.rs`) | 10 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 8 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 691 (2 `#[ignore]`d) |
+| `itsanas-cli` unit | 693 (2 `#[ignore]`d) |
 | `itsanas-android` unit | 34 |
 | `itsanas-ios` unit | 26 |
 | `itsanas-drive` unit | 27 |
@@ -235,7 +235,7 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
 | `peers-sync` | two nodes over sockets, logs and convergence | 161 |
 | `local-store` | the index, packs, folders, the virtual drive, crash | 124 |
-| `local-control` | setup, secrets, the control socket, the daemon, updates | 427 |
+| `local-control` | setup, secrets, the control socket, the daemon, updates | 428 |
 
 Every automated test in ITSaNAS is listed here with the property it establishes.
 The rule this project holds itself to: **if you cannot state in one sentence
@@ -1750,7 +1750,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 | **`red_team_the_only_copy_in_a_country_is_not_let_go`** | With copies kept in countries apart, a full host releases one only when its country has another. Sabotaged (`scripts/sabotage/countries.json`): red. |
 | **`red_team_a_choice_of_countries_holds_from_the_pull_that_brings_it`** | A choice made on another machine shuts out a host nobody asked about as soon as it is pulled, and "anywhere" lets it in again. Sabotaged (`scripts/sabotage/countries.json`): red. |
 
-# `itsanas-cli` — unit tests (691)
+# `itsanas-cli` — unit tests (693)
 
 ## `email` — the `itsanas email` command (1)
 
@@ -2557,7 +2557,7 @@ Its other tests are listed here when it is.
 | `a_photo_already_being_fetched_is_not_fetched_twice` | Asked again while it comes, a photo is said to be coming, and comes once. |
 | `looking_at_photos_changes_nothing_a_round_looks_at` | Only an album or a delete has the daemon look at everything again. |
 
-## `import` — a folder, or a Google Photos archive, into the account (8)
+## `import` — a folder, or a Google Photos archive, into the account (10)
 
 | Test | What it proves |
 | --- | --- |
@@ -2567,6 +2567,8 @@ Its other tests are listed here when it is.
 | **`red_team_a_photo_in_the_trash_comes_back_when_it_is_imported`** | A photo whose only copy in the account is in the trash is put back by the import, not said to be there already. Sabotaged (`scripts/sabotage/photos-page.json`): red. |
 | **`red_team_one_bad_file_does_not_stop_the_others`** | A file that cannot be read, a name no machine holds and an album refused are said one by one, and the files after them come in. Sabotaged (`scripts/sabotage/photos-page.json`): red. |
 | `an_import_goes_on_past_a_lost_answer` | What an import did is said again to who asks again, a wait too long is asked again, and a file already in the account asks for no room. Sabotaged (`scripts/sabotage/photos-page.json`): red. |
+| `the_archives_of_google_are_read_where_they_are` | The parts of one export are read together without being unpacked; what lies beside them, and another export when one part was chosen, stay out; a `.zip` that is not Google's is a file like another. Sabotaged (`scripts/sabotage/photos-page.json`): red. |
+| **`red_team_a_name_in_an_archive_leads_nowhere`** | A name in an archive that leads out of it, a link and a hidden file are left out. Sabotaged (`scripts/sabotage/photos-page.json`): red. |
 | `a_photo_finds_the_file_that_speaks_of_it` | The names Google gives, of 2019 to today: with a number, cut short, edited, and the film of a photo that moves. |
 | `a_year_is_no_album` | `Photos from 2019` in three languages is a year; an album of another name is one. |
 

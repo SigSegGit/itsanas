@@ -21,7 +21,10 @@ use crate::desk::Ask;
 use crate::failure::Failure;
 use crate::node::Node;
 
+mod found;
 mod takeout;
+
+use found::{Entry, Found, From as Bytes, Shelf};
 
 /// How long one stretch lasts, as going back to a date has them: the page
 /// draws how far it is between two.
@@ -37,7 +40,7 @@ const NAMED: usize = 20;
 /// One file to take.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Item {
-    source: PathBuf,
+    source: Bytes,
     /// Its path in the account, unless another file has it.
     path: String,
     size: u64,
@@ -66,6 +69,8 @@ struct Plan {
 struct Wanted {
     home: PathBuf,
     folder: PathBuf,
+    /// One of Google's archives in it, when that was chosen and not the folder.
+    archive: Option<PathBuf>,
     into: String,
     albums: bool,
 }
@@ -74,6 +79,7 @@ struct Wanted {
 struct Under {
     wanted: Wanted,
     plan: Plan,
+    shelf: Shelf,
     next: usize,
     done: usize,
     same: usize,
@@ -152,12 +158,12 @@ enum Place {
 
 /// A file of the folder being read, which says when it is the one at fault: a
 /// bad sector of an old card stops that photo and no other.
-struct Source {
-    file: std::fs::File,
+struct Source<'a> {
+    file: Box<dyn Read + 'a>,
     broken: Option<String>,
 }
 
-impl Read for Source {
+impl Read for Source<'_> {
     fn read(&mut self, into: &mut [u8]) -> std::io::Result<usize> {
         let read = self.file.read(into);
         if let Err(error) = &read {
@@ -175,7 +181,8 @@ impl Wanted {
     fn read(node: &Node, folder: &str, into: &str, albums: bool) -> Result<Self, Failure> {
         let folder = std::fs::canonicalize(folder.trim())
             .map_err(|error| refuse(format!("{folder} could not be opened: {error}")))?;
-        if !folder.is_dir() {
+        let archive = folder.is_file().then(|| folder.clone());
+        if archive.is_none() && !folder.is_dir() {
             return Err(refuse(format!("{} is not a folder", folder.display())));
         }
         let within = |outer: &Path| {
@@ -204,7 +211,11 @@ impl Wanted {
             } else {
                 itsanas_store::path::holdable(into)
             },
-            folder,
+            folder: match &archive {
+                Some(archive) => archive.parent().unwrap_or(&folder).to_owned(),
+                None => folder,
+            },
+            archive,
             albums,
         })
     }
@@ -227,61 +238,12 @@ fn holds_keys(folder: &Path) -> bool {
     folder.join("keystore.bin").is_file()
 }
 
-/// Every file under `folder`, by its folder.
-fn walk(folder: &Path, left_out: &mut usize) -> Result<BTreeMap<PathBuf, Vec<PathBuf>>, Failure> {
-    let mut found: BTreeMap<PathBuf, Vec<PathBuf>> = BTreeMap::new();
-    let mut count = 0;
-    let mut to_read = vec![(folder.to_owned(), 0)];
-    while let Some((at, depth)) = to_read.pop() {
-        let entries = match std::fs::read_dir(&at) {
-            Ok(entries) => entries,
-            Err(error) if depth == 0 => {
-                return Err(refuse(format!(
-                    "{} could not be read: {error}",
-                    at.display()
-                )));
-            }
-            Err(_) => {
-                *left_out += 1;
-                continue;
-            }
-        };
-        for entry in entries.flatten() {
-            let path = entry.path();
-            let name = entry.file_name();
-            // A link may lead out of what was chosen, or round and round.
-            let Ok(kind) = entry.file_type() else {
-                *left_out += 1;
-                continue;
-            };
-            let hidden = name.to_string_lossy().starts_with('.');
-            if hidden || itsanas_folder::scan::is_ignored(&name.to_string_lossy()) {
-                *left_out += usize::from(kind.is_file());
-            } else if kind.is_dir() && depth < DEEPEST && !holds_keys(&path) {
-                to_read.push((path, depth + 1));
-            } else if kind.is_file() {
-                count += 1;
-                if count > MOST {
-                    return Err(refuse(format!(
-                        "There are more than {MOST} files there: import one folder of it at a time."
-                    )));
-                }
-                found.entry(at.clone()).or_default().push(path);
-            } else {
-                *left_out += 1;
-            }
-        }
-    }
-    for files in found.values_mut() {
-        files.sort();
-    }
-    Ok(found)
-}
-
-fn plan(wanted: &Wanted) -> Result<Plan, Failure> {
+fn plan(wanted: &Wanted, shelf: &mut Shelf) -> Result<Plan, Failure> {
     let mut plan = Plan::default();
-    let found = walk(&wanted.folder, &mut plan.left_out)?;
-    let google = takeout::Takeout::read(&found);
+    let found = Found::read(&wanted.folder, wanted.archive.as_deref())?;
+    plan.left_out = found.left_out;
+    let found = found.folders;
+    let google = takeout::Takeout::read(&found, shelf);
     plan.takeout = google.is_some();
     let place = wanted.place(&plan);
     if itsanas_store::deletion::is_reserved(&place) {
@@ -291,34 +253,28 @@ fn plan(wanted: &Wanted) -> Result<Plan, Failure> {
     }
     for (dir, files) in &found {
         let said = google.as_ref().and_then(|google| google.folder(dir));
-        for source in files {
-            let Ok(about) = std::fs::metadata(source) else {
-                plan.left_out += 1;
-                continue;
-            };
-            let name = source
-                .file_name()
-                .map(|name| name.to_string_lossy().into_owned())
-                .unwrap_or_default();
-            let shot = gallery::kind(&name).is_some();
+        for Entry {
+            name,
+            size,
+            made,
+            from,
+        } in files
+        {
+            let shot = gallery::kind(name).is_some();
             let mut item = Item {
-                source: source.clone(),
+                source: from.clone(),
                 path: String::new(),
-                size: about.len(),
-                made: about
-                    .modified()
-                    .ok()
-                    .and_then(|made| made.duration_since(std::time::UNIX_EPOCH).ok())
-                    .map(|made| made.as_secs()),
+                size: *size,
+                made: *made,
                 album: None,
                 favourite: false,
                 dated: false,
             };
             if let Some(said) = said {
-                if takeout::is_beside(&name) {
+                if takeout::is_beside(name) {
                     continue;
                 }
-                let beside = said.of(&name);
+                let beside = said.of(name);
                 if beside.is_some_and(|beside| beside.trashed) {
                     plan.left_out += 1;
                     continue;
@@ -331,7 +287,7 @@ fn plan(wanted: &Wanted) -> Result<Plan, Failure> {
                 let (year, month, _) = gallery::civil(made.div_euclid(86_400));
                 item.path = format!("{place}/{year:04}/{month:02}/{name}");
             } else {
-                let under = source.strip_prefix(&wanted.folder).unwrap_or(source);
+                let under = dir.strip_prefix(&wanted.folder).unwrap_or(dir).join(name);
                 let under = under
                     .components()
                     .map(|part| part.as_os_str().to_string_lossy())
@@ -355,10 +311,12 @@ fn plan(wanted: &Wanted) -> Result<Plan, Failure> {
 
 impl Under {
     fn begin(wanted: Wanted) -> Result<Self, Failure> {
-        let plan = plan(&wanted)?;
+        let mut shelf = Shelf::default();
+        let plan = plan(&wanted, &mut shelf)?;
         Ok(Self {
             wanted,
             plan,
+            shelf,
             next: 0,
             done: 0,
             same: 0,
@@ -476,7 +434,8 @@ impl Under {
         let mut content = None;
         if account.sizes.contains(&item.size) {
             let mut read = blake3::Hasher::new();
-            std::fs::File::open(&item.source)
+            self.shelf
+                .open(&item.source)
                 .and_then(|file| read.update_reader(file).map(|_| ()))
                 .map_err(this)?;
             let hash = *read.finalize().as_bytes();
@@ -506,7 +465,7 @@ impl Under {
             .check_room(&path, item.size)
             .map_err(Failure::from)?;
         let mut source = Source {
-            file: std::fs::File::open(&item.source).map_err(this)?,
+            file: self.shelf.open(&item.source).map_err(this)?,
             broken: None,
         };
         let written = node.store.write_stream_dated(&path, &mut source, item.made);

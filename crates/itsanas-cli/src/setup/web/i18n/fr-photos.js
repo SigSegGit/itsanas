@@ -18,7 +18,7 @@
     'Films': 'Vidéos',
     'Albums': 'Albums',
     'Import a folder': 'Importer un dossier',
-    'A folder of this computer, a camera’s card, or an archive of Google Photos (Google Takeout) once unpacked. The folder is not changed, and a photo the account has already is not added twice.': 'Un dossier de cet ordinateur, la carte d’un appareil photo, ou une archive de Google Photos (Google Takeout) une fois décompressée. Le dossier n’est pas modifié, et une photo déjà dans le compte n’est pas ajoutée deux fois.',
+    'A folder of this computer, a camera’s card, or the .zip files of Google Photos (Google Takeout), as they were downloaded. The folder is not changed, and a photo the account has already is not added twice.': 'Un dossier de cet ordinateur, la carte d’un appareil photo, ou les fichiers .zip de Google Photos (Google Takeout), tels que téléchargés. Le dossier n’est pas modifié, et une photo déjà dans le compte n’est pas ajoutée deux fois.',
     'Make an album of each folder of photos': 'Faire un album de chaque dossier de photos',
     'How far the import is': 'Avancement de l’import',
     'Import': 'Importer',

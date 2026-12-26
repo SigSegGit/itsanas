@@ -539,13 +539,15 @@ nearly empty account they are most of the total.
 
 ```bash
 itsanas photos                        # the gallery, in your browser
-itsanas import ~/Takeout --look       # what a folder would bring, nothing written
-itsanas import ~/Takeout              # bring it in
+itsanas import ~/Downloads --look     # what a folder would bring, nothing written
+itsanas import ~/Downloads/takeout-20260101T000000Z-1-001.zip
 itsanas import /media/key/2019 --into Archive/2019 --albums
 ```
 
-A Google Photos archive (Google Takeout, unpacked first) keeps its dates, its
-albums and its favourites; what Google had in its trash stays out. A photo the
+What Google Photos gives (Google Takeout) is read from its `.zip` files, where
+they were downloaded: name one and all its parts come, name their folder and
+nothing beside them does. The dates, the albums and the favourites are kept;
+what Google had in its trash stays out. A photo the
 account has already is not written twice, so an import stopped half way is asked
 again and goes on. The same is behind **Photos** in Settings.
 

@@ -534,11 +534,11 @@ pub(crate) enum Command {
     },
     /// Copy a folder of this computer into the account.
     ///
-    /// An archive of Google Photos (Takeout, unpacked) comes in with its dates,
-    /// albums and favourites. A photo the account has already is not written
-    /// twice. The folder itself is not changed.
+    /// What Google Photos gives (Takeout) comes in with its dates, albums and
+    /// favourites, from its .zip files as they were downloaded. A photo the
+    /// account has already is not written twice. The folder is not changed.
     Import {
-        /// The folder to read.
+        /// The folder to read, or one .zip file of Google's.
         folder: PathBuf,
         /// Where in the account; a folder of the same name when left out.
         #[arg(long, default_value = "")]
