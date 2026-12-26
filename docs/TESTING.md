@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-18 — 2603 test functions across 55 binaries, 28 of them
-`#[ignore]`d, plus 2 doctests. 1275 are red-team tests.**
+**Last updated: 2026-12-18 — 2605 test functions across 55 binaries, 28 of them
+`#[ignore]`d, plus 2 doctests. 1276 are red-team tests.**
 
-**2392 of the 2603 tests have an entry of their own on this page** — an *entry*,
+**2394 of the 2605 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -158,7 +158,7 @@ guarantee and is not one.
 | `itsanas-wire` unit | 20 |
 | `itsanas-tls` unit | 29 |
 | `itsanas-tls` handshake (`tests/handshake.rs`) | 5 |
-| `itsanas-store` unit | 326 |
+| `itsanas-store` unit | 328 |
 | `itsanas-store` keyed chunking (`tests/keyed_chunking.rs`) | 3 |
 | `itsanas-store` integration (`tests/store/main.rs`) | 64 (1 `#[ignore]`d) |
 | `itsanas-store` packs (`tests/packs.rs`) | 3 |
@@ -234,7 +234,7 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `ledger` | what several coordinators agree on | 52 |
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
 | `peers-sync` | two nodes over sockets, logs and convergence | 161 |
-| `local-store` | the index, packs, folders, the virtual drive, crash | 123 |
+| `local-store` | the index, packs, folders, the virtual drive, crash | 124 |
 | `local-control` | setup, secrets, the control socket, the daemon, updates | 418 |
 
 Every automated test in ITSaNAS is listed here with the property it establishes.
@@ -498,13 +498,20 @@ The proxy the tests of a poor network put between two real nodes.
 
 ---
 
-# `itsanas-store` — unit tests (279, plus the 47 vault tests below)
+# `itsanas-store` — unit tests (281, plus the 47 vault tests below)
 
 | Test | What it proves |
 | --- | --- |
 | **`red_team_what_the_store_writes_to_disk_keeps_its_bytes`** | One sample of each type the store writes to its index, its segments and its protected list (`FileEntry`, `Tombstone`, `LogEntry`, `SegmentEnvelope`, `SegmentBody`, `LocalState`, `Reliability`, `Uptime`, the protected map), folded and pinned one row per type and format (`disk_bytes.rs`, §8 17): a format that moves without a reader for the old one is a node that cannot open what it wrote. Sabotaged (two fields of `Reliability` swapped): red. |
 | **`red_team_a_holder_silent_past_the_window_stops_counting_as_a_copy`** | The ledger was optimistic in the one direction that loses data. Repair drained `under_replicated`, which counted **every holder record whatever its age** — so a machine that died six months ago still counted as one of your three copies and repair never fired. The only thing that withdraws those records is a *failed audit*, which needs that machine to answer; a dead one never does. The account believed it had three copies, had one, and nothing said otherwise. |
 | `a_holder_that_keeps_answering_keeps_counting` | The other half, and what stops the window being a data-loss machine of its own: a window that expired live records would re-replicate a healthy fleet's entire content on a schedule. |
+
+## `store/arriving` — chunks taken in by the handful (2)
+
+| Test | What it proves |
+| --- | --- |
+| `a_large_file_waits_for_the_disk_a_few_times_not_once_a_chunk` | A 20 MiB file saved waits for the disk six times at most. Once a chunk, a disk that turns took eight minutes to read in a gigabyte (2026-12-26). Sabotaged (write each chunk alone; forget the last ones): red. |
+| **`red_team_chunks_that_arrive_are_checked_alone_and_written_together`** | `Arriving`, for what a machine fetches: each chunk is checked against its address as it comes, noise under a real address is refused, and all that was taken is on the disk at the end. Sabotaged (take without a check; never write): red each. |
 
 ## `reliability` — remembering that a peer failed (9)
 

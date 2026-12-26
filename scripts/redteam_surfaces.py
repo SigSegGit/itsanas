@@ -173,6 +173,7 @@ SURFACES = [
         'itsanas-folder/src/steady.rs',
         'itsanas-store/src/disk_bytes.rs',
         'itsanas-store/src/pack.rs',
+        'itsanas-store/src/store/arriving.rs',
         'itsanas-store/src/path.rs',
         'itsanas-store/src/pack/',
         'itsanas-store/tests/store/',
