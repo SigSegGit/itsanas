@@ -10,7 +10,7 @@ use itsanas_store::{Store, Vault};
 
 use super::*;
 
-const ROOM: u64 = 8 << 20;
+const ROOM: u64 = 4 << 20;
 const NOW: u64 = 1_800_000_000;
 
 struct Two {
@@ -216,7 +216,7 @@ impl Two {
 
     /// Chunks of the account as it seals them, all different.
     fn real(&self, count: u8) -> Vec<(ChunkId, Vec<u8>)> {
-        let sealed = |seed| self.buyer.user.seal_chunk(&vec![seed; 64 << 10]).unwrap();
+        let sealed = |seed| self.buyer.user.seal_chunk(&vec![seed; 32 << 10]).unwrap();
         (0..count).map(sealed).collect()
     }
 
@@ -616,7 +616,7 @@ fn red_team_a_real_name_over_other_bytes_is_not_signed() {
     for address in &two.host.vault.chunks_for(two.me()).unwrap() {
         two.host.vault.remove_chunk(two.me(), address).unwrap();
     }
-    let nothing = vec![0; 2 << 20];
+    let nothing = vec![0; usize::try_from(ROOM / 4).unwrap()];
     let made_up: Vec<_> = names.iter().map(|name| (*name, nothing.clone())).collect();
     two.sends(&made_up);
     two.days(1..4);
