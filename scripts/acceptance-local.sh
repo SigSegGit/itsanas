@@ -271,6 +271,25 @@ if ITSANAS_HOME="$WORK/m3" ITSANAS_PASSPHRASE="$PASSPHRASE" ITSANAS_BIN="$BIN" \
 else
     echo "  ok    a kit day with no other machine fails"
 fi
+# The other machine's manifest arrives while this one is looking: its delete is
+# still to be answered, or that machine waits until its day is over.
+late="$WORK/folder-late/kit-day"
+mkdir -p "$late/other" "$late/late"
+printf 'other\n' >"$late/other/acceptance-B-o.bin"
+printf 'B acceptance-B-o.bin %s\n' "$(sha256sum "$late/other/acceptance-B-o.bin" | cut -d' ' -f1)" >"$late/other/manifest.txt"
+printf 'B acceptance-B-l.bin 0\ndeleted acceptance-B-l.bin\n' >"$late/late/manifest.txt"
+cat >"$WORK/kit-late.sh" <<'EOF'
+if [ "$1 $2" = "B check" ]; then
+    printf 'gone late acceptance-B-l.bin\ndeleted acceptance-B-o.bin\n' >>"$3/next"
+    cat "$3/manifest.txt" "$3/next" >"$3/whole"
+    mv "$3/whole" "$3/manifest.txt"
+    rm "$3/acceptance-B-o.bin"
+fi
+EOF
+ACCEPTANCE_KIT="$WORK/kit-late.sh" KIT_DAY_POLL=0 \
+    bash scripts/kit-day.sh "$WORK/folder-late" --minutes 1 --name late >"$WORK/kit-day-late.log" 2>&1 </dev/null
+check "a kit day ends only once it answered the other machine's delete" \
+    grep -qxF "gone other acceptance-B-o.bin" "$late/late/manifest.txt"
 
 say "H: a file freed on machine 3 leaves its folder, not the account, and comes back"
 must node m3 free "$b_name"
