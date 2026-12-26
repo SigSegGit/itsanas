@@ -30,6 +30,7 @@ char *itsanas_list_at(const char *folder);
 char *itsanas_get(const char *path, const char *destination);
 char *itsanas_release(const char *path);
 char *itsanas_put(const char *path, const char *source);
+char *itsanas_put_beside(const char *name, const char *source);
 char *itsanas_trash_put(const char *path, uint64_t days);
 char *itsanas_trash_list(void);
 char *itsanas_trash_restore(const char *home, const char *path);

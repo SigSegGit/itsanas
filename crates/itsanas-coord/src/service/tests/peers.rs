@@ -263,3 +263,64 @@ fn red_team_a_withdrawn_device_is_introduced_to_nobody() {
         "a suspended account's device was introduced to hosts"
     );
 }
+
+/// Second audit, 2026-12-26: a caller was told of the first few hosts after its
+/// own id, always. Once others stood between, the host with its only copy was
+/// named by nobody; and a stranger who drew keys just after a victim's id was
+/// all it ever heard of. Sabotages: leave out those it knows; begin at the
+/// caller's id.
+#[test]
+fn red_team_a_host_already_holding_is_named_and_neighbours_do_not_hide_the_rest() {
+    let directory = directory();
+    let (me, phone) = (user(40), device(40));
+    enrol(&directory, &me, &phone);
+    let owners = [user(41), user(42)];
+    let mut hosts: Vec<_> = (100..130).map(device).collect();
+    hosts.sort_by_key(|host| host.device_id().to_bytes());
+    for (n, host) in hosts.iter().enumerate() {
+        // Twenty machines are an account's most: two accounts.
+        let owner = &owners[n / 15];
+        if n % 15 == 0 {
+            enrol(&directory, owner, host);
+        }
+        let claim = NodeClaim {
+            owner: owner.user_id(),
+            device: host.device_id(),
+            pledged_bytes: 1 << 30,
+            issued_unix: NOW,
+            revoked: false,
+        };
+        directory.claim(&claim.sign(owner), NOW).expect("claim");
+        announce_address(
+            &directory,
+            owner,
+            host,
+            &format!("203.0.113.{}:9797", n + 1),
+        );
+    }
+    let service = CoordService::new(&directory);
+    let told = |request: &Request| match ask(&service, request, phone.device_id()) {
+        Response::Hosts(list) => list
+            .into_iter()
+            .map(|row| row.presence.presence.device)
+            .collect::<Vec<_>>(),
+        other => panic!("not a list of hosts: {other:?}"),
+    };
+    let first = told(&Request::Hosts);
+    assert_eq!(first.len(), crate::protocol::MAX_HOSTS_RETURNED);
+    let ids = || hosts.iter().map(itsanas_crypto::DeviceKeys::device_id);
+    let hidden = ids().find(|id| !first.contains(id)).expect("one of thirty");
+    let stranger = device(99).device_id();
+    let known = vec![hidden, stranger, phone.device_id()];
+    let now = told(&Request::HostsAnd { known });
+    assert_eq!(now[0], hidden);
+    assert_eq!(now.iter().filter(|id| **id == hidden).count(), 1);
+    assert!(!now.contains(&stranger) && !now.contains(&phone.device_id()));
+    let others = told(&Request::HostsAnd { known: Vec::new() });
+    assert_eq!(others.len(), crate::protocol::MAX_HOSTS_RETURNED);
+    let point = directory.point_for(phone.device_id()).expect("point");
+    let mut after: Vec<_> = ids().collect();
+    after.sort_by_key(|id| (*id < point, *id));
+    assert_eq!(others, after[..crate::protocol::MAX_HOSTS_RETURNED]);
+    assert_ne!(others, first);
+}

@@ -432,14 +432,19 @@ fn red_team_a_failed_swap_puts_the_old_program_back() {
 
     // The second rename (new into place) fails.
     let mut calls = 0;
-    let result = replace(&world.exe, &new, &mut |from, to| {
-        calls += 1;
-        if calls == 2 {
-            Err(io::Error::other("disk full"))
-        } else {
-            std::fs::rename(from, to)
-        }
-    });
+    let result = replace(
+        &world.exe,
+        &new,
+        &mut |from, to| {
+            calls += 1;
+            if calls == 2 {
+                Err(io::Error::other("disk full"))
+            } else {
+                std::fs::rename(from, to)
+            }
+        },
+        &mut super::on_disk,
+    );
     assert!(result.is_err(), "a failed swap was reported as installed");
     assert_eq!(
         std::fs::read(&world.exe).expect("the program is back"),
@@ -449,11 +454,49 @@ fn red_team_a_failed_swap_puts_the_old_program_back() {
     assert!(!aside(&world.exe).exists());
 
     // The first rename fails: nothing moves.
-    let result = replace(&world.exe, &new, &mut |_, _| {
-        Err(io::Error::other("in use"))
-    });
+    let result = replace(
+        &world.exe,
+        &new,
+        &mut |_, _| Err(io::Error::other("in use")),
+        &mut super::on_disk,
+    );
     assert!(result.is_err());
     assert_eq!(std::fs::read(&world.exe).expect("program"), OLD_PROGRAM);
+}
+
+/// Second audit, 2026-12-26: the new program had the name before the disk had
+/// its bytes, and the old one was gone: the power cut left an empty file where
+/// the service starts one. Sabotages: do not wait for the bytes; remove the old
+/// one before the names are on the disk.
+#[test]
+fn red_team_the_new_program_is_on_the_disk_before_the_old_one_goes() {
+    use std::cell::RefCell;
+    let world = World::new();
+    let new = world.exe.with_file_name("new");
+    std::fs::write(&new, b"the new one").expect("new");
+    let old = aside(&world.exe);
+    let did = RefCell::new(Vec::new());
+    let mut rename = |from: &std::path::Path, to: &std::path::Path| {
+        did.borrow_mut().push("rename");
+        std::fs::rename(from, to)
+    };
+    let mut on_disk = |path: &std::path::Path| {
+        did.borrow_mut()
+            .push(if path.is_dir() { "names" } else { "bytes" });
+        assert!(
+            !path.is_dir() || old.exists(),
+            "the old one is gone already"
+        );
+        Ok(())
+    };
+    replace(&world.exe, &new, &mut rename, &mut on_disk).expect("replaced");
+    assert_eq!(did.into_inner(), ["bytes", "rename", "rename", "names"]);
+
+    std::fs::write(&new, b"another").expect("new");
+    let mut full = |_: &std::path::Path| Err(io::Error::other("disk full"));
+    let result = replace(&world.exe, &new, &mut |_, _| panic!("moved"), &mut full);
+    assert!(result.is_err());
+    assert_eq!(std::fs::read(&world.exe).expect("there"), b"the new one");
 }
 
 /// Audit, 2026-12-23: the program set aside last time may still run, as from a
@@ -466,7 +509,13 @@ fn red_team_a_program_set_aside_that_still_runs_stops_no_update() {
     std::fs::create_dir_all(aside(&world.exe).join("in use")).expect("still there");
     let new = world.exe.with_file_name("new");
     std::fs::write(&new, b"the new one").expect("new");
-    replace(&world.exe, &new, &mut |from, to| std::fs::rename(from, to)).expect("replaced");
+    replace(
+        &world.exe,
+        &new,
+        &mut |from, to| std::fs::rename(from, to),
+        &mut super::on_disk,
+    )
+    .expect("replaced");
     assert_eq!(std::fs::read(&world.exe).expect("there"), b"the new one");
     super::forget_the_old_program(&world.exe);
     let left = std::fs::read_dir(world.exe.parent().expect("bin")).expect("bin");

@@ -91,6 +91,44 @@ fn red_team_a_left_pages_news_does_not_close_the_next_page() {
     );
 }
 
+/// Second audit, 2026-12-26: a file shared into the app took the place of the
+/// account's file of that name, on every machine. Sabotage: put it at the name
+/// it came with.
+#[test]
+fn red_team_a_file_shared_on_an_iphone_replaces_none_of_the_account() {
+    let _turn = host::tests::SERIAL
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    let dir = tempfile::tempdir().expect("scratch");
+    let home = dir.path().join("phone");
+    drop(Node::create(&home, "a passphrase", "camille").expect("create"));
+    open_into(&NODE, &home, "a passphrase", &nowhere(), NOW).expect("open");
+    let source = dir.path().join("source");
+    let c_source = std::ffi::CString::new(source.to_str().expect("utf-8")).expect("path");
+    std::fs::write(&source, b"the account's").expect("source");
+    take(itsanas_put(c"Scan.pdf".as_ptr(), c_source.as_ptr()));
+    for (name, content, at) in [
+        (c"scan.pdf", "one", "scan (2).pdf"),
+        (c"scan.pdf", "two", "scan (3).pdf"),
+        (c"../notes", "three", "notes"),
+        (c"notes", "four", "notes (2)"),
+    ] {
+        std::fs::write(&source, content).expect("source");
+        let answer = take(itsanas_put_beside(name.as_ptr(), c_source.as_ptr()));
+        assert!(
+            answer["ok"]
+                .as_str()
+                .expect("ok")
+                .contains(&format!("\"{at}\""))
+        );
+        let node = NODE.lock().expect("node").clone().expect("open");
+        let read = |path: &str| node.store.read_file(path).expect("read").expect("there");
+        assert_eq!(read(at), content.as_bytes());
+        assert_eq!(read("Scan.pdf"), b"the account's");
+    }
+    take(itsanas_close());
+}
+
 #[test]
 fn a_trashed_file_leaves_the_list_comes_back_and_can_be_deleted() {
     let _turn = host::tests::SERIAL

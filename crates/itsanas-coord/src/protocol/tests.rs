@@ -340,13 +340,18 @@ fn what_is_held(
     ]
 }
 
+fn hosts_and() -> Request {
+    Request::HostsAnd {
+        known: vec![DeviceId::from_bytes([2; 32])],
+    }
+}
+
 fn many_numbered() -> Numbered {
     use crate::many::Say;
     use crate::place::Place;
     use crate::protocol::{OfferRow, PlaceRow};
     use itsanas_crypto::{DeviceKeys, MasterSecret, SecretBytes, UserKeys};
-    use itsanas_ledger::book::Record;
-    use itsanas_ledger::{Entry, Seat, SignedEntry};
+    use itsanas_ledger::{Entry, Seat, SignedEntry, book::Record};
 
     let keys = DeviceKeys::from_seed(&SecretBytes::new([2; 32]));
     let owner = UserKeys::derive(&MasterSecret::from_bytes([1; 32]));
@@ -399,6 +404,7 @@ fn many_numbered() -> Numbered {
             ),
             (36, held),
             (37, proved),
+            (38, hosts_and()),
         ],
         vec![
             (17, Response::Seat(Box::new(Say::sample()))),
@@ -558,7 +564,7 @@ const WIRE_BY_VERSION: &[(u16, u64)] = &[
     (1, 3_629_543_649_988_875_695),
     (2, 16_060_752_457_061_024_134),
     (3, 14_136_529_597_289_200_563),
-    (4, 13_750_060_061_814_016_675),
+    (4, 6_035_562_173_828_410_890),
 ];
 
 #[test]
@@ -674,7 +680,8 @@ fn red_team_coordinator_messages_keep_their_wire_numbers() {
             | Request::Offers
             | Request::Held(_)
             | Request::Proved { .. }
-            | Request::PayIn { .. } => {}
+            | Request::PayIn { .. }
+            | Request::HostsAnd { .. } => {}
         }
         assert_eq!(
             postcard::to_stdvec(request).unwrap()[0],

@@ -51,8 +51,8 @@
     },
     "the handshake is bounded": {
       "file": "crates/itsanas-tls/src/session.rs",
-      "live": "        until: Instant::now() + HANDSHAKE_DEADLINE,",
-      "dead": "        until: Instant::now() + 3 * HANDSHAKE_DEADLINE,"
+      "live": "    let until = Deadline::of(HANDSHAKE_DEADLINE);",
+      "dead": "    let until = Deadline::of(3 * HANDSHAKE_DEADLINE);"
     },
     "hosts are asked for again": {
       "file": "crates/itsanas-cli/src/daemon/dialling.rs",

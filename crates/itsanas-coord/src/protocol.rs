@@ -471,6 +471,15 @@ pub enum Request {
         /// One for each place.
         proofs: Vec<Proof>,
     },
+
+    /// [`Self::Hosts`], and where those of `known` are that the caller has
+    /// copies on: at most [`MAX_HOSTS_KNOWN`]. Told a few of the hosts there
+    /// are, always the same, a machine lost sight of the one that had its only
+    /// copy once others joined.
+    HostsAnd {
+        /// The devices it has copies on.
+        known: Vec<DeviceId>,
+    },
 }
 
 /// An account's side of the accounts of rented room.
@@ -732,6 +741,9 @@ pub enum Response {
 /// How many hosts one [`Request::Hosts`] is told of.
 pub const MAX_HOSTS_RETURNED: usize = 8;
 
+/// How many hosts one [`Request::HostsAnd`] names, and is told of besides.
+pub const MAX_HOSTS_KNOWN: usize = 64;
+
 impl Request {
     /// Whether this request may be made before the caller has proved anything.
     ///
@@ -778,6 +790,7 @@ impl Request {
             Self::DeleteAccount(_) => "delete-account",
             Self::Deleted { .. } => "deleted",
             Self::Hosts => "hosts",
+            Self::HostsAnd { .. } => "hosts-and",
             Self::BindEmail { .. } => "bind-email",
             Self::ConfirmEmail { .. } => "confirm-email",
             Self::Email => "email",

@@ -137,7 +137,7 @@ fn one_pass_erases_the_silent_addresses_the_free_names_and_the_spent_counts() {
     let limiter = Mutex::new(EscrowLimiter::new());
     let service = CoordService::new(&directory);
     service
-        .escrow_allowed(&limiter, "invented", Instant::now(), NOW)
+        .escrow_allowed(&limiter, ("invented", None), Instant::now(), NOW)
         .expect("count");
 
     let later = NOW + crate::directory::NAME_RETIRED_FOR;
@@ -255,4 +255,28 @@ fn a_departure_is_recorded_apart_from_a_silence() {
     );
     // Recording it changes nothing else yet: its last presence stands.
     assert_eq!(directory.last_seen(polite.device_id()).unwrap(), Some(NOW));
+}
+
+/// Second audit, 2026-12-26: five questions of a stranger spent the account's
+/// only count, each quarter of an hour, and its owner, every machine lost,
+/// never recovered it. Each address has its own; all together have a bound.
+/// Sabotage: one count for the name.
+#[test]
+fn red_team_a_strangers_fetches_do_not_lock_the_owner_out() {
+    let directory = directory();
+    let service = CoordService::new(&directory);
+    let limiter = Mutex::new(EscrowLimiter::new());
+    let ask = |from: [u8; 4]| {
+        let request = Request::GetEscrow {
+            username: "nicolas".to_owned(),
+        };
+        let caller = (device(9).device_id(), Some(std::net::IpAddr::from(from)));
+        let answer = service.handle_from(&request, caller, NOW, &limiter, Instant::now());
+        !matches!(answer.expect("answer"), Response::Refused(_))
+    };
+    let given = (0..20).filter(|_| ask([198, 51, 100, 1])).count();
+    assert_eq!(given, ESCROW_ATTEMPTS as usize);
+    assert!(ask([203, 0, 113, 7]), "the owner, elsewhere, is refused");
+    let all = (2..60).map(|n| (0..20).filter(|_| ask([198, 51, 100, n])).count());
+    assert!(all.sum::<usize>() < ESCROW_ATTEMPTS_OF_ALL as usize);
 }

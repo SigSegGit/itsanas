@@ -81,9 +81,11 @@ the only questions come at the end, after a beep. The steps by hand:
 4. Double-click `scripts\sign-release.cmd`. It downloads the draft's binaries
    and runs `itsanas-release check`, which refuses unless every binary matches
    `manifest.txt` and the manifest's version is the tag's, and prints each
-   binary's SHA-256 (compare them with the ones the workflow's log printed). A
-   draft is writable by anyone with write access to the repository, so this
-   check is what makes a tampered draft one nobody signs. It then shows the
+   binary's SHA-256. A draft is writable by anyone with write access to the
+   repository, and a manifest rewritten together with the binaries passes that
+   check: it then downloads what the workflow's run for the tag kept (seven
+   days) and `itsanas-release same-as-built` refuses unless every file of the
+   draft, the Windows installer included, is one of them byte for byte. It then shows the
    draft's version and targets, asks "Sign it and publish it?", asks the passphrase, signs, uploads
    `manifest.txt.sig`, publishes, and says what it published. Keys pressed
    before the question (during `release.ps1`'s wait, or at the previous run's

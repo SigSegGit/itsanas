@@ -260,3 +260,29 @@ fn red_team_a_strangers_long_log_is_not_read_whole() {
     let gone = here.store.tombstone("gone").expect("read");
     assert!(gone.is_some(), "the sibling's log waited for a stranger's");
 }
+
+/// Second audit, 2026-12-26: a host names as many devices as it likes, each
+/// with a segment signed by a key made for it, and every one was kept, in
+/// memory and on the disk. A few are, a sibling's log coming before its claim
+/// now and then. Sabotages: no bound on them; go on with those begun.
+#[test]
+fn red_team_a_host_that_invents_devices_fills_nothing() {
+    let here = machine();
+    let sibling = device(2).device_id();
+    here.store.admit_member(&sibling, false).expect("roster");
+    let mut logs: Vec<_> = (60..160).map(|seed| a_log(seed, 2)).collect();
+    logs.push(a_log(2, 3));
+    let heads: Vec<_> = logs.iter().map(|log| head_of(log)).collect();
+    for _ in 0..2 {
+        read(&here, &heads, plenty(), &mut |device, after| {
+            let log = logs.iter().find(|log| log[0].device == device);
+            Ok(page_of(log.expect("asked of one named"), after))
+        })
+        .expect("read");
+    }
+    let owner = here.store.owner();
+    let held = here.vault.heads_for(owner).expect("heads");
+    assert_eq!(held.len(), super::STRANGE_CHAINS + 1);
+    let ours = held.iter().find(|(device, _, _)| *device == sibling);
+    assert_eq!(ours.map(|(_, _, length)| *length), Some(3));
+}

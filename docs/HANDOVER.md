@@ -32,11 +32,10 @@ never for this file.
   random (peer protocol 17), and unused room is kept full (`itsanas-node/src/filling.rs`, #533). No release before Nicolas says so.
 - **2026-12-26, tried for real** on a Raspberry Pi, one then two of three coordinators stopped: news of a lease in minutes
   (`Contact::again`), chunks written together when they come from others or a file is saved (`store/arriving.rs`), statements a few seconds a call (`vault/held/saying.rs`).
-- **Then, in no release:** the gallery on a computer and an iPhone (`setup/web/photos/`, `media.rs`), the library of an iPhone (`phone/roll.rs`), a folder or a Google Photos archive brought in (`importing.rs`), who changed what and when (`catalogue/activity.rs`), each machine asked daily whether it shows the same files (`agreement.rs`, `itsanas compare`).
-- **Nobody new is looked for yet** (Nicolas, 2026-12-22): "The gate before opening" in §8 32.
+- **Then, in no release:** the gallery on a computer and an iPhone (`setup/web/photos/`, `media.rs`), the library of an iPhone (`phone/roll.rs`), a folder or a Google Photos archive brought in (`importing.rs`), who changed what and when (`catalogue/activity.rs`), each machine asked daily whether it shows the same files (`agreement.rs`, `itsanas compare`). Nobody new is looked for yet: §8 32.
 - **Last passes:** the second full audit (three readings of the whole code, 24 defects, 0.1.34) and two red teams on the
   0.1.34 diff, 2026-12-24; two on the several-coordinators and countries diff, 2026-12-25 (twelve defects, then eleven, all fixed), one on what probes prove (seven, six fixed, one accepted),
-  one on reserved room (eleven) and one on the gallery and the import (nine), 2026-12-26, all fixed; the third audit, of what came since 0.1.34 (ledger, coordinators, what hosts sign, import), 2026-12-26, all fixed; one on the photo library of an iPhone (nine, all fixed), 2026-12-26; a full audit by four readers (fourteen defects, thirteen closed and one said in ARCHITECTURE §5, `audit-2.json`) and a red team on its fixes (five, all fixed), 2026-12-26; Rodin on the roadmap, 2026-12-22 (#526). Next: Rodin after ten merged pull requests.
+  one on reserved room (eleven) and one on the gallery and the import (nine), 2026-12-26, all fixed; the third audit, of what came since 0.1.34 (ledger, coordinators, what hosts sign, import), 2026-12-26, all fixed; one on the photo library of an iPhone (nine, all fixed), 2026-12-26; a full audit in two halves, four readers each (25 defects: 23 closed, one said in ARCHITECTURE §5, one in §9; `audit-2.json`, `audit-2b.json`) and a red team on its fixes (five, all fixed), 2026-12-26; Rodin on the roadmap, 2026-12-22 (#526). Next: Rodin after ten merged pull requests.
 - **Waits for people:** Nicolas's hand test with a partner's Mac (8.0c). `scripts/kit-day.sh`,
   started on every machine of the day at once (`--away` on the one away from home), runs B, O and
   F between all of them through the account itself and ends in `PASS kit-day`; the partner's page
@@ -807,7 +806,7 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
 32. 🟨 **The gate before opening the network** (Nicolas, 2026-12-22: the audit found silent losses in a
     published version under 2,100 green tests, so nobody new is looked for until it holds). (a) two full
     audits in a row with no data loss and no serious security flaw (those of 2026-12-22 and 2026-12-26 found
-    some, fixed: `audit-2.json`; the count starts at the next); (b) ✅ an ageing test (`daemon/ageing`, the year by hand before a release):
+    some, fixed: `audit-2.json`, `audit-2b.json`; the count starts at the next); (b) ✅ an ageing test (`daemon/ageing`, the year by hand before a release):
     eleven defects fixed, and a machine restored in the middle of it since 2026-12-23
     (`whole-restore.json`: one session reads whole logs, nothing applied before); (c) thirty days of
     the real fleet with that comparison (built 2026-12-26: `agreement.rs`, daily, in `status` and on the page), on accounts kept for their age and never reset, made with old releases, on the permanent machines and one that comes
@@ -837,6 +836,7 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
   session; a change to who holds what has all copies counted again (50 MB at 40 000 chunks): a long upload.
 - **Left open by the second audit (2026-12-26):** machines letting go of one file one after the
   other can leave one copy, not two; a name freed here, deleted and written anew while off, stays freed.
+  With the passphrase sealed, a program that writes in the home can still have a folder shared through the desk.
 - **Left open by the red teams of 0.1.34:** in a folder shared by two accounts, a delete made by a machine
   whose clock is late can come back, the file being newer than it: nothing is lost, and it is deleted again.
 - **Left open by the update work of 2026-12-23:** a machine on 0.1.26 or older cannot read a release's

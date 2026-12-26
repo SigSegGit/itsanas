@@ -53,11 +53,13 @@ final class FilesViewController: UITableViewController, UIDocumentPickerDelegate
     /// What another app shared goes in at the top of the account, as on Android.
     @objc private func takeShared() {
         guard folder.isEmpty else { return }
-        let waiting = Shared.waiting
-        Shared.waiting = []
-        for url in waiting {
-            work({ try Core.put(url.lastPathComponent, from: url.path) }, then: {
-                try? FileManager.default.removeItem(at: url)
+        for url in Shared.take() {
+            var isIn = false
+            work({
+                try Core.putBeside(url.lastPathComponent, from: url.path)
+                isIn = true
+            }, then: {
+                Shared.done(url, isIn: isIn)
             })
         }
     }

@@ -37,8 +37,8 @@ use std::time::Duration;
 
 use itsanas_cli::phone::{
     bring_back, get_file, list_at, network_in, offload_done, offload_prove, offload_read,
-    one_round, open_into, passphrase_rule, put_file, rename, roll_free, roll_import, roll_say,
-    roll_state, roll_wanted, status_of, sync_node, trash_delete, trash_list, trash_put,
+    one_round, open_into, passphrase_rule, put_beside, put_file, rename, roll_free, roll_import,
+    roll_say, roll_state, roll_wanted, status_of, sync_node, trash_delete, trash_list, trash_put,
     trash_restore_in, use_coordinator, versions_of,
 };
 use itsanas_cli::shell::{
@@ -279,6 +279,18 @@ pub extern "C" fn itsanas_put(path: *const c_char, source: *const c_char) -> *mu
     answer(move || {
         let (path, source) = (path?, source?);
         with_node(|node| put_file(node, &path, &source))
+    })
+}
+
+/// Put the file at `source`, which another application shared, at the top of
+/// the account under a name no file has.
+#[unsafe(no_mangle)]
+pub extern "C" fn itsanas_put_beside(name: *const c_char, source: *const c_char) -> *mut c_char {
+    let name = c::text(name, "the name");
+    let source = c::text(source, "the source file");
+    answer(move || {
+        let (name, source) = (name?, source?);
+        with_node(|node| put_beside(node, &name, &source))
     })
 }
 

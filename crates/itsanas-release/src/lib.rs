@@ -420,7 +420,8 @@ impl Manifest {
 /// repository or by a compromised action in the job that creates it. Signing
 /// its manifest without checking the binaries would put the genuine key on an
 /// attacker's hashes, and every install and self-update would then accept
-/// them. Checking here makes a tampered draft a draft nobody signs.
+/// them. A manifest
+/// rewritten with them passes: [`check_same_as_built`] is what refuses that.
 pub fn check_draft(dir: &Path, tag: &str) -> Result<Manifest> {
     let path = dir.join("manifest.txt");
     let text = std::fs::read_to_string(&path)
@@ -437,6 +438,64 @@ pub fn check_draft(dir: &Path, tag: &str) -> Result<Manifest> {
         file.check_file(&dir.join(&file.name))?;
     }
     Ok(manifest)
+}
+
+/// That every file `dir` has of a release but the Android application, built
+/// where the key is, is one the workflow built, by its bytes: those are under
+/// `run`, as its run keeps them. The installer too, which no manifest names.
+/// And that none it built is missing.
+///
+/// # Why
+///
+/// [`check_draft`] cannot tell a manifest rewritten together with its binaries,
+/// and with nobody comparing what it prints, an unattended release signed it.
+pub fn check_same_as_built(dir: &Path, run: &Path) -> Result<usize> {
+    let hashes = |files: Vec<std::path::PathBuf>| -> Result<Vec<(String, [u8; 32])>> {
+        let one = |path: std::path::PathBuf| {
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            Ok((name.into_owned(), digest_file(&path)?.2))
+        };
+        files.into_iter().map(one).collect()
+    };
+    let mut drafted = files_under(dir, 0)?;
+    drafted.retain(|path| {
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        name.starts_with("ITSaNAS-") && !name.ends_with("-Android.apk")
+    });
+    let (drafted, built) = (hashes(drafted)?, hashes(files_under(run, 2)?)?);
+    for (name, hash) in &drafted {
+        if !built.iter().any(|(_, built)| built == hash) {
+            return Err(ReleaseError::WrongContent { name: name.clone() });
+        }
+    }
+    for (name, hash) in &built {
+        if !drafted.iter().any(|(_, drafted)| drafted == hash) {
+            return Err(ReleaseError::Io(format!(
+                "the workflow built {name} and the draft has nothing like it"
+            )));
+        }
+    }
+    if built.is_empty() {
+        return Err(ReleaseError::Io(
+            "the workflow's run holds no file".to_owned(),
+        ));
+    }
+    Ok(built.len())
+}
+
+/// The files in `dir`, and in the folders `deep` levels below it.
+fn files_under(dir: &Path, deep: usize) -> Result<Vec<std::path::PathBuf>> {
+    let io = |e: std::io::Error| ReleaseError::Io(format!("could not read {}: {e}", dir.display()));
+    let mut out = Vec::new();
+    for entry in std::fs::read_dir(dir).map_err(io)? {
+        let path = entry.map_err(io)?.path();
+        if path.is_file() {
+            out.push(path);
+        } else if deep > 0 {
+            out.extend(files_under(&path, deep - 1)?);
+        }
+    }
+    Ok(out)
 }
 
 fn parse_file_line(

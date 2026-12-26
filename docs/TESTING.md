@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-26 — 2696 test functions across 55 binaries, 28 of them
-`#[ignore]`d, plus 2 doctests. 1346 are red-team tests.**
+**Last updated: 2026-12-26 — 2705 test functions across 55 binaries, 28 of them
+`#[ignore]`d, plus 2 doctests. 1355 are red-team tests.**
 
-**2468 of the 2696 tests have an entry of their own on this page** — an *entry*,
+**2477 of the 2705 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -158,7 +158,7 @@ guarantee and is not one.
 | `itsanas-wire` unit | 20 |
 | `itsanas-tls` unit | 29 |
 | `itsanas-tls` handshake (`tests/handshake.rs`) | 5 |
-| `itsanas-store` unit | 338 |
+| `itsanas-store` unit | 340 |
 | `itsanas-store` keyed chunking (`tests/keyed_chunking.rs`) | 3 |
 | `itsanas-store` integration (`tests/store/main.rs`) | 64 (1 `#[ignore]`d) |
 | `itsanas-store` packs (`tests/packs.rs`) | 3 |
@@ -166,7 +166,7 @@ guarantee and is not one.
 | `itsanas-sync` convergence (`tests/convergence/main.rs`) | 42 |
 | `itsanas-sync` deletion rules (`tests/deletion.rs`) | 13 |
 | `itsanas-sync` replay from nothing (`tests/replay.rs`) | 4 |
-| `itsanas-net` unit | 96 |
+| `itsanas-net` unit | 97 |
 | `itsanas-net` two-node (`tests/two_nodes/main.rs`) | 112 (1 `#[ignore]`d) |
 | `itsanas-net` relay (`tests/relay.rs`) | 7 |
 | `itsanas-net` eviction (`tests/eviction.rs`) | 4 |
@@ -175,8 +175,8 @@ guarantee and is not one.
 | `itsanas-ledger` unit | 5 |
 | `itsanas-ledger` agreement (`tests/agreement.rs`) | 10 |
 | `itsanas-ledger` book (`tests/book/main.rs`) | 38 |
-| `itsanas-coord` unit | 217 (1 `#[ignore]`d) |
-| `itsanas-coord` integration (`tests/coordinator/main.rs`) | 40 |
+| `itsanas-coord` unit | 219 (1 `#[ignore]`d) |
+| `itsanas-coord` integration (`tests/coordinator/main.rs`) | 41 |
 | `itsanas-coordinator` unit | 7 |
 | `itsanas-coordinator` crash (`tests/crash.rs`) | 2 |
 | `itsanas-discover` unit | 52 |
@@ -186,9 +186,9 @@ guarantee and is not one.
 | `itsanas-folder` many changes at once (`tests/rush.rs`) | 11 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 8 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 723 (2 `#[ignore]`d) |
+| `itsanas-cli` unit | 724 (2 `#[ignore]`d) |
 | `itsanas-android` unit | 34 |
-| `itsanas-ios` unit | 26 |
+| `itsanas-ios` unit | 27 |
 | `itsanas-drive` unit | 28 |
 | `itsanas-node` unit | 340 |
 | `itsanas-node` away-from-home (`tests/away_from_home.rs`) | 6 |
@@ -206,7 +206,7 @@ guarantee and is not one.
 | `itsanas-cli` idle (`tests/idle.rs`) | 1 |
 | `itsanas-cli` restore memory (`tests/restore_memory.rs`) | 1 |
 | `itsanas-cli` setup (`tests/setup.rs`) | 1 (1 `#[ignore]`d) |
-| `itsanas-release` release (`tests/release.rs`) | 20 |
+| `itsanas-release` release (`tests/release.rs`) | 21 |
 | `itsanas-testkit` unit | 13 |
 
 These counts are mechanical — regenerate them with
@@ -228,14 +228,14 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `wire` | peer and coordinator framing, versions, verb numbering | 14 |
 | `tls` | handshakes, session limits | 7 |
 | `identity` | keys, accounts, devices, claims, invitations, where the account's machines are | 110 |
-| `coordinator` | directory, presences, accounting, the coordinator as an adversary | 145 |
+| `coordinator` | directory, presences, accounting, the coordinator as an adversary | 148 |
 | `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 152 |
-| `placement-audit` | where copies go, audits, reliability, release | 72 |
+| `placement-audit` | where copies go, audits, reliability, release | 73 |
 | `ledger` | what several coordinators agree on | 59 |
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
 | `peers-sync` | two nodes over sockets, logs and convergence | 175 |
-| `local-store` | the index, packs, folders, the virtual drive, crash | 125 |
-| `local-control` | setup, secrets, the control socket, the daemon, updates | 454 |
+| `local-store` | the index, packs, folders, the virtual drive, crash | 127 |
+| `local-control` | setup, secrets, the control socket, the daemon, updates | 457 |
 
 Every automated test in ITSaNAS is listed here with the property it establishes.
 The rule this project holds itself to: **if you cannot state in one sentence
@@ -498,7 +498,7 @@ The proxy the tests of a poor network put between two real nodes.
 
 ---
 
-# `itsanas-store` — unit tests (290, plus the 48 vault tests below)
+# `itsanas-store` — unit tests (292, plus the 48 vault tests below)
 
 | Test | What it proves |
 | --- | --- |
@@ -535,7 +535,7 @@ The proxy the tests of a poor network put between two real nodes.
 | `a_key_round_trips_through_its_two_halves` / `a_key_of_the_wrong_length_is_refused_rather_than_guessed_at` | The encoding, and that a key written by something else is refused rather than reinterpreted. |
 | `a_disk_check_pass_fits_in_the_refresh_window_at_any_interval` | §8 4c: `rows_per_round` sizes the rolling disk check so a whole pass fits in `REFRESH_AFTER` at any round interval -- 15 874 rows a round for sixteen million chunks at five minutes, 190 477 at an hour, never more rows than exist. The first plan's fixed 16 384 would take forty-two days a pass on an hourly policy. |
 
-## `index` — the placement ledger (21)
+## `index` — the placement ledger (23)
 
 Where this node's data actually went. This is what replaced the coordinator's
 signed node-set epoch: an owner who already keeps a log of their own chunks can
@@ -578,6 +578,8 @@ by anybody. See [DESIGN.md](DESIGN.md) §8.
 | `recording_a_batch_matches_recording_one_at_a_time` | A sync round commits once rather than once per chunk, which on an SD card is most of the time spent. |
 | `recording_an_empty_batch_does_nothing_rather_than_opening_a_transaction` | A quiet round costs no write. |
 | **`red_team_the_holder_count_follows_the_ledger_through_every_path`** | §8 1c reads how much an account proved it hosts from `holder_counts`, kept in the transaction that writes each holder row. Record, refresh, every forget path and `forget_device` move it exactly; a refresh is not counted twice; another device's count does not move. Sabotaged by dropping the decrement in `forget_holders`. |
+| **`red_team_a_drain_counts_what_this_machine_freed`** | A host that leaves hears of the files freed here whose only other copy it has, though this machine keeps no row of their chunks. Sabotaged (`scripts/sabotage/audit-2b.json`): red. |
+| **`red_team_a_host_that_answers_no_challenge_any_more_proves_nothing`** | A host that passed a challenge once and answers none since, though it says at each round that it has everything, stops standing for a proved copy after a week. Sabotaged (`scripts/sabotage/audit-2b.json`): red. |
 
 ## `placement` — rings, the short queue, the census, releases (26)
 
@@ -1261,7 +1263,7 @@ about reading.
 | **`red_team_a_rebuild_in_batches_agrees_with_the_disk_across_every_boundary`** | The rebuild after an unclean exit streams the index in batches instead of one map; stale rows must be removed in every batch, not only the first, and the total must agree with the disk across each batch boundary. Sabotaged by stopping stale removal after the first batch. |
 | `the_disk_check_keeps_every_row_whose_blob_is_there` | A healthy disk loses nothing to the check: every row examined, none removed, the summary unchanged. |
 
-# `itsanas-net` — unit tests (96)
+# `itsanas-net` — unit tests (97)
 
 ## `protocol` — storage challenges and the version gates (4)
 
@@ -1448,7 +1450,7 @@ and is catalogued with that crate.
 
 ---
 
-## `reading_tests` — a long log read whole, never on a peer's word (`session/pulling/`) (4)
+## `reading_tests` — a long log read whole, never on a peer's word (`session/pulling/`) (5)
 
 | Test | What it proves |
 | --- | --- |
@@ -1456,6 +1458,7 @@ and is catalogued with that crate.
 | **`red_team_a_log_too_long_for_a_session_goes_on_in_the_next`** | A session reads logs for two minutes and 256 MiB at most; what is left is counted and comes in the next. Sabotaged (`scripts/sabotage/whole-restore.json`): red. |
 | **`red_team_a_peer_that_lies_about_a_log_holds_nothing`** | A peer that says a log is endless and has no more, serves one page for ever, its end again, or another device's log: a few requests, nothing stored that was not asked for, and nothing waited for. Sabotaged (`scripts/sabotage/whole-restore.json`): red. |
 | **`red_team_a_strangers_long_log_is_not_read_whole`** | One page a session of a chain signed by a key off the roster, and the sibling's log is applied without waiting for it. Sabotaged (`scripts/sabotage/whole-restore.json`): red. |
+| **`red_team_a_host_that_invents_devices_fills_nothing`** | Of a hundred chains signed by keys made for it, a host has a few kept, one page of each and once; the sibling's log is read. Sabotaged (`scripts/sabotage/audit-2b.json`): red. |
 
 # `itsanas-net` — two-node tests (112)
 
@@ -1770,7 +1773,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 | **`red_team_the_only_copy_in_a_country_is_not_let_go`** | With copies kept in countries apart, a full host releases one only when its country has another. Sabotaged (`scripts/sabotage/countries.json`): red. |
 | **`red_team_a_choice_of_countries_holds_from_the_pull_that_brings_it`** | A choice made on another machine shuts out a host nobody asked about as soon as it is pulled, and "anywhere" lets it in again. Sabotaged (`scripts/sabotage/countries.json`): red. |
 
-# `itsanas-cli` — unit tests (723)
+# `itsanas-cli` — unit tests (724)
 
 ## `email` — the `itsanas email` command (1)
 
@@ -1922,7 +1925,7 @@ person and a fake service manager; no real window or service is ever opened.
 | **`red_team_signing_out_and_in_leave_no_way_round_the_seal`** | With the passphrase sealed behind Windows Hello or Touch ID, signing out deletes the seal, and signing in seals again and writes no passphrase in clear. Sabotaged (`scripts/sabotage/audit-0-1-34-cli.json`): red. |
 | **`red_team_the_seal_comes_back_with_the_account`** | Signing in after signing out seals the passphrase again instead of leaving it in clear; signed out twice, the seal stays away. Sabotaged (`note_was_on` says no) |
 
-## `update::tests` — the self-update: only a signed, newer, intact release replaces the program, and every node back on it, checked where the program cannot write, never in a container, cut at each step (24)
+## `update::tests` — the self-update: only a signed, newer, intact release replaces the program, and every node back on it, checked where the program cannot write, never in a container, cut at each step (25)
 
 `crates/itsanas-cli/src/update.rs` (tests in `update/tests.rs`). `itsanas
 update [--check]` and the daemon's daily look. The tests serve a fake release
@@ -1964,6 +1967,7 @@ with `scripts/sabotage.py`: every defence below turned its test red.
 | **`red_team_a_version_s_file_goes_on_from_the_try_before`** | A file whose address names its version is gone on from by the next try, instead of starting over; any other starts afresh. Sabotaged (`one-press.json`): red. |
 | **`red_team_an_update_the_disk_has_no_room_for_downloads_nothing`** | A release larger than the free space is refused before its download, as a lack of room. Sabotaged (no look at the space): red. |
 | **`red_team_a_program_set_aside_that_still_runs_stops_no_update`** | A program set aside by the update before and still running, as from a key whose copy updated itself, leaves the next update another name to use. Sabotaged (`scripts/sabotage/audit-0-1-34-cli.json`): red. |
+| **`red_team_the_new_program_is_on_the_disk_before_the_old_one_goes`** | The new program's bytes are on the disk before it takes the name, the names before the old one is removed, and nothing moves when the disk refuses. Sabotaged (`scripts/sabotage/audit-2b.json`): red. |
 
 ## `update/download` — a download through cuts (3)
 
@@ -3882,7 +3886,7 @@ from a host over a real socket, and one of them opened.
 | **`every_kotlin_native_call_has_its_rust_entry_point_and_back`** | Reads `Native.kt` and `lib.rs`: every `external fun` has its `Java_fr_ngas_itsanas_Native_*` and back. A name on one side only compiles on both and fails on the phone at the first tap with `UnsatisfiedLinkError`, and no CI job runs the app. Sabotaged by renaming `withdrawDevice`'s export: red. |
 | **`red_team_what_has_no_room_is_not_asked_for_and_is_said`** | A file larger than the room the account has is not copied out of the phone, the smaller one after it is, and the answer names what was left out. Sabotaged (`scripts/sabotage/audit-0-1-34-cli.json`): red. |
 
-# `itsanas-ios` — the C boundary (26)
+# `itsanas-ios` — the C boundary (27)
 
 `src/lib.rs`, `src/host.rs`, `src/c.rs`. The iPhone's twin of `itsanas-android`:
 what both phones ask the core is `itsanas_cli::phone`, and the `itsanas-android`
@@ -3910,6 +3914,7 @@ and a screenshot in `result.xcresult`.
 | `FileEditsTest.testAnEarlierVersionComesBackFromTheVersionsScreen` | Versions, as Android's `VersionsTest`: a file the computer put twice lists its earlier version on the iPhone's Versions screen, and a tap on it brings it back as a third version, the file now. |
 | `FileEditsTest.testARenamedFileLeavesItsOldName` | Rename, as Android's `RenameTest`: a file renamed from its swipe takes the new name and leaves the old one off the list; the script then finds the new name, and not the old, on the computer. |
 | `RollTest.testTheLibraryGoesToTheAccountOnceTurnedOn` | *Photos of this iPhone* turned on in Settings, iOS asked and answered: the simulator's photos are sent, and the script finds them on the computer under `Phone`. |
+| **`red_team_a_file_shared_on_an_iphone_replaces_none_of_the_account`** | A file shared into the iPhone's app goes in beside the one of the same name, whatever its case, and two of one name shared together are two files. Sabotaged (`scripts/sabotage/audit-2b.json`): red. |
 
 The UI tests run on the Mac job only, so their sabotages cannot be plans in
 `scripts/sabotage/` (that job runs on Linux): the core's side of them is the
@@ -4513,7 +4518,7 @@ is pinned down, which is what these three do.
 | **`a_device_enrolled_by_an_older_binary_is_found_again_at_the_next_start`** | The operation that breaks a repair conditioned on "the index is empty", and it is one that has been performed on the Pi: **downgrading the coordinator binary**. An older build enrols devices by writing the claims table and knowing nothing of the index, so coming back up the index is *stale* rather than empty and the repair would skip. Those machines would be permanently invisible — `claim_for` knows them, they announce, and `peers_of` never returns them. The condition is row counts disagreeing, which covers empty and stale alike. Found by the Rodin audit of 2026-09-18. |
 | **`a_directory_written_before_the_index_existed_is_repaired_on_open`** | The upgrade. A coordinator running since before this table has claims and no index; reading that as "this account has no devices" would be silent and total — every member told their machines are gone, and the only clue being that it started at an upgrade. The file is repaired on open instead, the same rule as the holder ledger's second ordering. |
 
-# `itsanas-coord` — asking whether a member can be reached (14)
+# `itsanas-coord` — asking whether a member can be reached (15)
 
 The one question a machine cannot answer about itself: a node knows it reached
 the coordinator, because it just did, and nothing tells it whether anything can
@@ -4541,8 +4546,9 @@ refuses to do.
 | `a_probe_of_a_name_that_does_not_resolve_says_that_rather_than_timing_out` | DNS and a closed port are different problems, fixed in different places, and must read differently. |
 | **`red_team_a_name_that_resolves_into_a_private_network_is_not_dialled`** | The bypass, and it was live for an afternoon: the guard on the announced string treats a *name* as public — correctly, since what it resolves to is the resolver's business — and the dial then resolves it. `nas.example.org` pointing at `192.168.1.10` walked through a guard written to stop exactly that. The check that counts is on the resolved address, before any socket. The sabotage run that proved the hole reached the real daemon on the machine the test ran on. |
 | `measure_what_one_lookup_costs_across_a_fleet` | `#[ignore]`d, and a measurement rather than an assertion: what one address lookup costs with 0, 500, 1500 and 3000 devices in the directory. The numbers are in ROADMAP "Known ceilings"; they exist so the decision to index claims by account is made against a number rather than an intuition. |
+| **`red_team_a_host_already_holding_is_named_and_neighbours_do_not_hide_the_rest`** | A host a machine names as holding its copies is told of wherever it is among thirty, and the few others begin at a point no stranger can work out. Sabotaged (`scripts/sabotage/audit-2b.json`): red. |
 
-# `itsanas-coord` — the coordinator server (43)
+# `itsanas-coord` — the coordinator server (45)
 
 Twenty-six integration tests in `tests/coordinator/` and sixteen unit tests beside
 the code. A real coordinator on a real socket: real directory, real TLS with
@@ -4586,6 +4592,8 @@ two numbers made `itsanas-coord` look eight short.
 | **`red_team_one_device_cannot_probe_a_new_address_every_time`** | One device asking for ten different public addresses at one instant has exactly `PROBES_PER_DEVICE` probed, another device is still allowed, a repeated address is refused without spending the device's budget, and the window reopens after `PROBE_WINDOW`. |
 | **`red_team_one_ipv6_site_cannot_fill_the_address_table`** | With a 64-entry table, one question from each of 64 /64s of one /48 leaves room, and an unseen IPv4 address is still allowed its question. |
 | `a_full_escrow_table_is_a_documented_ceiling` | `docs/ROADMAP.md` states `ESCROW_TRACKED`'s value and the IPv4 address and IPv6 /48 counts computed from `ESCROW_TRACKED`, `ESCROW_WINDOW`, `NAME_WINDOW`, `NAME_QUESTIONS` and `NAME_BLOCK_SHARES`. |
+| **`red_team_a_request_sent_a_byte_at_a_time_gives_its_place_back`** | A caller that sends its request a byte at a time loses its place at the end of the time a request has; one that asks slowly, each request whole, is answered. Sabotaged (`scripts/sabotage/audit-2b.json`): red. |
+| **`red_team_a_strangers_fetches_do_not_lock_the_owner_out`** | The recovery questions of a stranger spend the stranger's count, not the owner's elsewhere; all together have a bound, in memory. Sabotaged (`scripts/sabotage/audit-2b.json`): red. |
 
 Unit tests in `service.rs` and `protocol.rs` cover the limiter's arithmetic and
 the open-request list:
@@ -5098,7 +5106,7 @@ the `slow-tests` CI job runs it in release.
 
 ---
 
-# `itsanas-release` — signed release manifests (20)
+# `itsanas-release` — signed release manifests (21)
 
 `crates/itsanas-release` (`tests/release.rs`): the manifest (`itsanas-release 1`,
 one `file` line per target with size, BLAKE3 and SHA-256), its Ed25519
@@ -5130,6 +5138,7 @@ holds Nicolas's public key since 2026-10-07.
 | `a_manifest_names_only_files_derived_from_their_target` | A manifest line whose file name is not `ITSaNAS-<version>-<platform>` is refused, so a signed manifest cannot point an installer at another file; Sabotaged (name check off): red. |
 | `a_release_file_says_the_program_the_platform_and_the_version` | Every file of a release is named `ITSaNAS-<version>-<platform>` (Linux-x64, Linux-ARM64, Windows-x64.exe, macOS-AppleSilicon, macOS-Intel, Android.apk), the build's `itsanas-<target>` renamed and not copied, and a manifest naming the old name or another version's is damage; a release up to 0.1.26, named the old way, still reads. Sabotaged (copy instead of rename; version dropped from the name; the old names refused): red. |
 | `versions_compare_as_numbers_not_as_text` | 0.10.0 is newer than 0.9.0 and non-digit parts are refused, so the downgrade rule cannot be fooled by text ordering; Sabotaged (field order swapped; digits-only check off): red. |
+| **`red_team_a_draft_rewritten_with_its_manifest_is_not_what_was_built`** | A draft whose binary and manifest were rewritten together, or whose installer alone was, or that lacks one, is not what the workflow's run kept: it is not signed. Sabotaged (`scripts/sabotage/audit-2b.json`): red. |
 
 ---
 

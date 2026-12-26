@@ -302,12 +302,24 @@ pub fn verified_claimed(
 /// If the coordinator cannot be reached.
 pub fn hosts(node: &Node) -> Result<Vec<(DeviceId, String)>> {
     let mut client = dial(node)?;
-    let Ok(Response::Hosts(list)) = client.ask(&Request::Hosts) else {
+    let known = if client.version() < 4 {
+        Vec::new()
+    } else {
+        holders_elsewhere(node)?
+    };
+    let ask = if known.is_empty() {
+        Request::Hosts
+    } else {
+        Request::HostsAnd {
+            known: known.clone(),
+        }
+    };
+    let Ok(Response::Hosts(list)) = client.ask(&ask) else {
         return Ok(Vec::new());
     };
     Ok(list
         .into_iter()
-        .take(itsanas_coord::protocol::MAX_HOSTS_RETURNED)
+        .take(known.len() + itsanas_coord::protocol::MAX_HOSTS_RETURNED)
         .filter(|row| {
             let owner = row.claim.claim.owner;
             owner != node.store.owner()
@@ -317,6 +329,23 @@ pub fn hosts(node: &Node) -> Result<Vec<(DeviceId, String)>> {
         })
         .map(|row| (row.presence.presence.device, row.presence.presence.address))
         .collect())
+}
+
+/// The machines of other accounts this one has copies on, those with most
+/// first: what [`Request::HostsAnd`] names.
+fn holders_elsewhere(node: &Node) -> Result<Vec<DeviceId>> {
+    let mut holders = node.store.held_by_each(itsanas_discover::now_unix())?;
+    holders.sort_by_key(|holder| std::cmp::Reverse(holder.chunks));
+    let mut out = Vec::new();
+    for holder in holders {
+        if out.len() == itsanas_coord::protocol::MAX_HOSTS_KNOWN {
+            break;
+        }
+        if !node.store.is_member(&holder.device)? {
+            out.push(holder.device);
+        }
+    }
+    Ok(out)
 }
 
 /// Every device enrolled under this account, reachable or not.

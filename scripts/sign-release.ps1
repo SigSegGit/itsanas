@@ -189,6 +189,20 @@ try {
     if ($LASTEXITCODE -ne 0) {
         Stop-Plain "the draft $Tag does not match its own manifest (the reason is just above): do not sign it, nothing was signed"
     }
+    # A manifest rewritten together with its binaries passes `check`: what is
+    # signed is what the workflow's run for this tag's commit kept, byte for
+    # byte, the Windows installer included. GitHub keeps a run's files 7 days.
+    $commit = & gh api "repos/$Repo/commits/$Tag" --jq .sha
+    if ($LASTEXITCODE -ne 0) { Stop-Plain "could not read the commit of ${Tag}: nothing was signed" }
+    $run = & gh run list -R $Repo --workflow release.yml --commit $commit --event push --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty'
+    if ($LASTEXITCODE -ne 0 -or -not $run) { Stop-Plain "no successful run of the release workflow for ${Tag}: nothing was signed" }
+    $built = Join-Path $work 'built'
+    & gh run download $run -R $Repo -D $built
+    if ($LASTEXITCODE -ne 0) { Stop-Plain "the files of run $run are not there any more (GitHub keeps them 7 days): run the release workflow again for $Tag; nothing was signed" }
+    Invoke-ReleaseTool @('same-as-built', '--dir', $work, '--run', $built)
+    if ($LASTEXITCODE -ne 0) {
+        Stop-Plain "the draft $Tag is not what the workflow built (the reason is just above): do not sign it, nothing was signed"
+    }
     $lines = Get-Content -LiteralPath $manifest
     $version = ($lines | Where-Object { $_ -like 'version *' } | Select-Object -First 1) -replace '^version ', ''
 

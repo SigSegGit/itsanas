@@ -65,6 +65,8 @@ enum Core {
     static func listAt(_ folder: String) throws -> [String: Any] { try object(itsanas_list_at(folder)) }
     static func get(_ path: String, to destination: String) throws { _ = try take(itsanas_get(path, destination)) }
     static func put(_ path: String, from source: String) throws { _ = try take(itsanas_put(path, source)) }
+    /// At the top of the account, under a name no file has.
+    static func putBeside(_ name: String, from source: String) throws { _ = try take(itsanas_put_beside(name, source)) }
     /// Let this phone's copy go once other machines prove they hold it:
     /// `freed`, and the sentence to show.
     static func release(_ path: String) throws -> [String: Any] { try object(itsanas_release(path)) }

@@ -551,9 +551,12 @@ impl<'a> Updater<'a> {
             .and_then(|()| entry.check_file(&download).map_err(|e| refused(&e)))
             .and_then(|()| make_executable(&download))
             .and_then(|()| {
-                replace(&self.exe, &download, &mut |from, to| {
-                    std::fs::rename(from, to)
-                })
+                replace(
+                    &self.exe,
+                    &download,
+                    &mut |from, to| std::fs::rename(from, to),
+                    &mut on_disk,
+                )
             });
         // Whatever happened, no half download stays behind to be mistaken
         // for a program.
@@ -618,12 +621,21 @@ pub(crate) fn forget_the_old_program(exe: &Path) {
 }
 
 /// Put `new` in place of `exe` by two renames, undoing the first if the
-/// second fails. `rename` is a parameter so a test can make either one fail.
+/// second fails. `rename` and `on_disk` are parameters so a test can make any
+/// of them fail.
 pub(crate) fn replace(
     exe: &Path,
     new: &Path,
     rename: &mut dyn FnMut(&Path, &Path) -> io::Result<()>,
+    on_disk: &mut dyn FnMut(&Path) -> io::Result<()>,
 ) -> Result<()> {
+    // Before it has the name: cut by the power after, a machine was left an
+    // empty program and none to update it with.
+    on_disk(new).map_err(|error| {
+        CliError::Usage(format!(
+            "the new program could not be written to the disk ({error}); nothing was changed"
+        ))
+    })?;
     forget_the_old_program(exe);
     // One still there still runs, as on a drive whose program updated itself
     // twice in one sitting: the next name, since nothing can take that one's.
@@ -651,8 +663,25 @@ pub(crate) fn replace(
     }
     // Elsewhere the running process keeps its file open by inode; on Windows
     // it is still running and cannot be deleted until it exits.
-    if !cfg!(windows) {
+    // Kept when the disk does not say it has the names.
+    let named = exe.parent().is_none_or(|bin| on_disk(bin).is_ok());
+    if named && !cfg!(windows) {
         let _ = std::fs::remove_file(&old);
+    }
+    Ok(())
+}
+
+/// Have the disk hold what was written at `path`, a file or a directory.
+pub(crate) fn on_disk(path: &Path) -> io::Result<()> {
+    if !path.is_dir() {
+        // For writing: Windows flushes no other handle.
+        return std::fs::OpenOptions::new()
+            .write(true)
+            .open(path)?
+            .sync_all();
+    }
+    if cfg!(unix) {
+        std::fs::File::open(path)?.sync_all()?;
     }
     Ok(())
 }

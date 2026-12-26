@@ -52,6 +52,31 @@ pub fn put_file(node: &Node, path: &str, source: &str) -> Answer {
     .to_string())
 }
 
+/// [`put_file`] at the top of the account for a file another application gave,
+/// under a name no file has: it was picked nowhere near the one of the same
+/// name, and took its place on every machine.
+pub fn put_beside(node: &Node, name: &str, source: &str) -> Answer {
+    // One at a time: two of one name shared together are two files.
+    static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _one = ONE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let name = itsanas_store::path::holdable(name.rsplit(['/', '\\']).next().unwrap_or(name));
+    let taken: std::collections::BTreeSet<String> =
+        itsanas_store::catalogue(&node.store, &node.vault)?
+            .files
+            .iter()
+            .map(|known| known.path.split('/').next().unwrap_or_default())
+            .map(str::to_lowercase)
+            .collect();
+    let dot = name.rfind('.').filter(|dot| *dot > 0).unwrap_or(name.len());
+    let others = (2..).map(|n| format!("{} ({n}){}", &name[..dot], &name[dot..]));
+    let free = std::iter::once(name.clone())
+        .chain(others)
+        .find(|name| !taken.contains(&name.to_lowercase()));
+    put_file(node, &free.unwrap_or(name), source)
+}
+
 /// Write `source` at `path`, without sealing the segment: a caller that writes
 /// many files seals once, so a first run of thousands of photos is not
 /// thousands of segments (issue 93). A file written again under a path in the

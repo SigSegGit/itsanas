@@ -5,7 +5,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use super::{ESCROW_ATTEMPTS, ESCROW_TRACKED, ESCROW_WINDOW};
+use super::{ESCROW_ATTEMPTS_OF_ALL, ESCROW_TRACKED, ESCROW_WINDOW};
 
 /// Per-username attempt counting for escrow fetches.
 #[derive(Debug)]
@@ -20,7 +20,7 @@ impl EscrowLimiter {
     /// A limiter with the default budget.
     #[must_use]
     pub fn new() -> Self {
-        Self::with(ESCROW_ATTEMPTS, ESCROW_WINDOW, ESCROW_TRACKED)
+        Self::with(ESCROW_ATTEMPTS_OF_ALL, ESCROW_WINDOW, ESCROW_TRACKED)
     }
 
     /// A limiter with an explicit budget, for tests.

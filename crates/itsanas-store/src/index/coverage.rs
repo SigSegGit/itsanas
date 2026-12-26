@@ -42,6 +42,7 @@ impl Index {
         let reliability = txn.open_table(RELIABILITY)?;
 
         let roster = txn.open_table(super::ROSTER)?;
+        let last_pass = txn.open_table(super::DEVICE_PASSED)?;
 
         let mut evidence = HolderEvidence::default();
         for row in holders_table
@@ -80,6 +81,10 @@ impl Index {
             // machine wiped last week. Uninstalling a phone tells nobody, and
             // two such holders must not let the owner drop the last real copy.
             let audible_since = now.saturating_sub(holders::LIVE_FOR);
+            // Nor has a host that answers everything but the challenges: what it
+            // showed once it may have thrown away since.
+            let lately = last_pass.get(device.as_bytes().as_slice())?;
+            let proved = proved && lately.is_some_and(|at| at.value() >= audible_since);
             if proved && last_seen >= audible_since && value.value() >= audible_since {
                 evidence.proved += 1;
                 let ours = roster.get(device.as_bytes().as_slice())?;
@@ -676,5 +681,29 @@ mod tests {
             index.under_replicated(3, 1).unwrap(),
             [] as [holders::AtRisk; 0]
         );
+    }
+
+    /// Second audit, 2026-12-26: a host that passed one challenge, then threw
+    /// everything away, answered "I have them all" at each round and the
+    /// challenges never: it stood for a proved copy for ever, and the last real
+    /// one was let go of. Sabotage: do not ask when it passed.
+    #[test]
+    fn red_team_a_host_that_answers_no_challenge_any_more_proves_nothing() {
+        let (_dir, index) = index();
+        index.put_file("a", &entry(&[1])).unwrap();
+        let start = 1_000_000;
+        let later = start + holders::LIVE_FOR + 1;
+        for host in [device(1), device(2)] {
+            index.record_holders(&[chunk(1)], &host, start).unwrap();
+            index.note_audit(&host, true, start).unwrap();
+        }
+        assert_eq!(index.holder_evidence(&chunk(1), start).unwrap().proved, 2);
+        for host in [device(1), device(2)] {
+            index.record_holders(&[chunk(1)], &host, later).unwrap();
+        }
+        let evidence = index.holder_evidence(&chunk(1), later).unwrap();
+        assert_eq!((evidence.live, evidence.proved, evidence.apart), (2, 0, 0));
+        index.note_audit(&device(1), true, later).unwrap();
+        assert_eq!(index.holder_evidence(&chunk(1), later).unwrap().proved, 1);
     }
 }

@@ -294,3 +294,51 @@ fn red_team_a_serving_coordinator_probes_a_host_nobody_asked_about() {
         );
     });
 }
+
+/// Second audit, 2026-12-26: a caller with a key made for it said it had a long
+/// request and sent a byte every few seconds: each read was in time, and the
+/// place was held for ever; four addresses held them all. One that asks slowly,
+/// each request whole, is answered. Sabotage: a timeout for each read alone.
+#[test]
+fn red_team_a_request_sent_a_byte_at_a_time_gives_its_place_back() {
+    use std::io::{Read as _, Write as _};
+    let limit = Duration::from_millis(600);
+    let server = CoordServer::bind("127.0.0.1:0")
+        .expect("bind")
+        .with_request_deadline(limit);
+    with_server(&server, |address, _| {
+        let identity = itsanas_tls::Identity::generate().expect("identity");
+        let config = identity.client_config().expect("config");
+        let connected = || {
+            let stream = std::net::TcpStream::connect(address).expect("dial");
+            itsanas_tls::connect(&config, &device(0x72), stream, None).expect("a session")
+        };
+        let mut slow = connected().connection;
+        for _ in 0..4 {
+            std::thread::sleep(limit / 2);
+            let answer: Option<Response> = slow
+                .ask(&Request::Hello { version: 4 })
+                .and_then(|()| slow.receive())
+                .expect("answered");
+            assert!(matches!(answer, Some(Response::Welcome { .. })));
+        }
+
+        let (mut raw, _) = connected().connection.into_parts();
+        let began = Instant::now();
+        // A frame of a thousand bytes, or of many more: long either way.
+        let _ = raw.write_all(&[0, 0, 3, 232]);
+        while began.elapsed() < limit * 10 {
+            if raw.write_all(&[0]).and_then(|()| raw.flush()).is_err() {
+                break;
+            }
+            std::thread::sleep(limit / 10);
+        }
+        let mut left = [0; 1];
+        assert!(raw.read(&mut left).is_ok_and(|read| read == 0) || began.elapsed() < limit * 10);
+        assert!(
+            began.elapsed() < limit * 5,
+            "held for {:?}",
+            began.elapsed()
+        );
+    });
+}

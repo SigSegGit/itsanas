@@ -33,7 +33,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use itsanas_crypto::DeviceKeys;
-use itsanas_tls::{Authenticated, Identity, accept_within, limits::ConnectionLimits};
+use itsanas_tls::{Authenticated, Identity, accept_timed, limits::ConnectionLimits};
 use rustls::ServerConfig;
 
 use crate::directory::{Admission, Directory};
@@ -47,6 +47,7 @@ mod names;
 mod probe;
 mod rounds;
 
+pub(crate) use names::address_key;
 use names::{is_a_question, is_about_a_name};
 use probe::answer_check_me;
 
@@ -155,6 +156,7 @@ pub struct CoordServer {
     listener: itsanas_tls::reach::Listeners,
     config: Arc<ServerConfig>,
     handshake_deadline: Duration,
+    request_deadline: Duration,
     expire_every: Duration,
     name_questions: u32,
     outbox: Option<crate::mail::Outbox>,
@@ -191,6 +193,7 @@ impl CoordServer {
             listener,
             config,
             handshake_deadline: HANDSHAKE_DEADLINE,
+            request_deadline: IO_TIMEOUT,
             expire_every: EXPIRE_EVERY,
             name_questions: NAME_QUESTIONS,
             outbox: None,
@@ -205,6 +208,13 @@ impl CoordServer {
     #[must_use]
     pub const fn with_handshake_deadline(mut self, limit: Duration) -> Self {
         self.handshake_deadline = limit;
+        self
+    }
+
+    /// Give each request of a stranger `limit`, for a test.
+    #[must_use]
+    pub const fn with_request_deadline(mut self, limit: Duration) -> Self {
+        self.request_deadline = limit;
         self
     }
 
@@ -377,7 +387,7 @@ impl CoordServer {
                         };
 
                         let config = Arc::clone(&self.config);
-                        let deadline = self.handshake_deadline;
+                        let deadline = (self.handshake_deadline, self.request_deadline);
                         let service = &service;
                         let limiter = &limiter;
                         let probes = &probes;
@@ -440,7 +450,7 @@ fn serve_one(
     stream: TcpStream,
     from: IpAddr,
     config: &Arc<ServerConfig>,
-    deadline: Duration,
+    (deadline, request_deadline): (Duration, Duration),
     device: &DeviceKeys,
     service: &CoordService<'_>,
     budgets: Budgets<'_>,
@@ -451,10 +461,13 @@ fn serve_one(
         probes,
         names,
     } = budgets;
-    let Authenticated {
-        peer: caller,
-        mut connection,
-    } = accept_within(config, device, stream, deadline, IO_TIMEOUT)
+    let (
+        Authenticated {
+            peer: caller,
+            mut connection,
+        },
+        time,
+    ) = accept_timed(config, device, stream, deadline, IO_TIMEOUT)
         .map_err(|error| CoordError::Transport(format!("handshake failed: {error}")))?;
 
     let mut served = 0;
@@ -465,6 +478,14 @@ fn serve_one(
         // whatever was in the send buffer — so a refusal written before reading
         // never arrives, and the caller sees "connection aborted by your host
         // software" instead. Which reads like a firewall, and is not.
+        //
+        // A stranger's whole request within the time a read may take: a byte
+        // at a time, a free key kept its slot for as long as it liked.
+        if service.is_a_seat(caller) {
+            time.lift();
+        } else {
+            time.within(request_deadline);
+        }
         let request: Request = match connection.receive() {
             // A clean close between messages is how a well-behaved client
             // leaves, and a malformed frame is how a scanner does. Neither is
@@ -515,7 +536,13 @@ fn serve_one(
             // Locked inside, by an escrow fetch alone, and for its count in
             // memory alone: every other request runs beside the others.
             service
-                .handle(&request, caller, now_unix(), limiter, Instant::now())
+                .handle_from(
+                    &request,
+                    (caller, Some(from)),
+                    now_unix(),
+                    limiter,
+                    Instant::now(),
+                )
                 .unwrap_or_else(|error| Response::Refused(error.to_string()))
         };
 
@@ -539,6 +566,7 @@ fn serve_one(
             std::thread::sleep(NAME_ANSWER_FLOOR.saturating_sub(asked_at.elapsed()));
         }
 
+        time.within(request_deadline);
         if connection.send(&response).is_err() {
             return Ok(());
         }

@@ -1,0 +1,85 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-store",
+    "-p",
+    "itsanas-net",
+    "-p",
+    "itsanas-coord",
+    "-p",
+    "itsanas-release",
+    "-p",
+    "itsanas-ios",
+    "-p",
+    "itsanas-cli",
+    "--",
+    "red_team_a_draft_rewritten_with_its_manifest_is_not_what_was_built",
+    "red_team_a_drain_counts_what_this_machine_freed",
+    "red_team_a_file_shared_on_an_iphone_replaces_none_of_the_account",
+    "red_team_a_host_already_holding_is_named_and_neighbours_do_not_hide_the_rest",
+    "red_team_a_host_that_answers_no_challenge_any_more_proves_nothing",
+    "red_team_a_host_that_invents_devices_fills_nothing",
+    "red_team_a_request_sent_a_byte_at_a_time_gives_its_place_back",
+    "red_team_a_strangers_fetches_do_not_lock_the_owner_out",
+    "red_team_the_new_program_is_on_the_disk_before_the_old_one_goes"
+  ],
+  "defences": {
+    "drain: what was freed counts": {
+      "file": "crates/itsanas-store/src/index/peer_notes.rs",
+      "live": "                .is_some_and(|count| count.value() == 0)",
+      "dead": "                .is_none_or(|count| count.value() == 0)"
+    },
+    "proof: it ages": {
+      "file": "crates/itsanas-store/src/index/coverage.rs",
+      "live": "lately.is_some_and(|at| at.value() >= audible_since);",
+      "dead": "lately.is_some();"
+    },
+    "chains: strangers have a bound": {
+      "file": "crates/itsanas-net/src/session/pulling.rs",
+      "live": "            if had.is_some() || strange >= STRANGE_CHAINS {",
+      "dead": "            if had.is_some() {"
+    },
+    "hosts: those known are named": {
+      "file": "crates/itsanas-coord/src/service/peers.rs",
+      "live": "known.iter().take(MAX_HOSTS_KNOWN)",
+      "dead": "known.iter().take(0)"
+    },
+    "hosts: the others begin at a secret point": {
+      "file": "crates/itsanas-coord/src/service/peers.rs",
+      "live": "        let start = self.directory.point_for(caller)?;",
+      "dead": "        let start = caller;"
+    },
+    "release: the draft is what was built": {
+      "file": "crates/itsanas-release/src/lib.rs",
+      "live": "        if !built.iter().any(|(_, built)| built == hash) {",
+      "dead": "        if built.is_empty() {"
+    },
+    "release: nothing built is missing": {
+      "file": "crates/itsanas-release/src/lib.rs",
+      "live": "        if !drafted.iter().any(|(_, drafted)| drafted == hash) {",
+      "dead": "        if drafted.is_empty() {"
+    },
+    "escrow: a count for each address": {
+      "file": "crates/itsanas-coord/src/service.rs",
+      "live": "        let asked = match from {",
+      "dead": "        let asked = match from.filter(|_| false) {"
+    },
+    "server: a request has a time": {
+      "file": "crates/itsanas-coord/src/server.rs",
+      "live": "        if service.is_a_seat(caller) {\n            time.lift();",
+      "dead": "        if service.is_a_seat(caller) || served < u32::MAX as _ {\n            time.lift();"
+    },
+    "update: the bytes first": {
+      "file": "crates/itsanas-cli/src/update.rs",
+      "live": "    on_disk(new).map_err(",
+      "dead": "    Ok(()).map_err("
+    },
+    "iphone: a free name": {
+      "file": "crates/itsanas-cli/src/phone/account_files.rs",
+      "live": "        .find(|name| !taken.contains(&name.to_lowercase()));",
+      "dead": "        .find(|name| !taken.contains(name) || name.len() < 1 << 20);"
+    }
+  }
+}

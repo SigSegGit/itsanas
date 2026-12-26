@@ -26,8 +26,8 @@ pub mod thumbs;
 #[cfg(test)]
 pub(crate) use account_files::shown;
 pub use account_files::{
-    PLEDGES_FRESH_FOR, bring_back, get_file, list_all, list_at, put_file, refresh_old_pledges,
-    rename, versions_of, write_file,
+    PLEDGES_FRESH_FOR, bring_back, get_file, list_all, list_at, put_beside, put_file,
+    refresh_old_pledges, rename, versions_of, write_file,
 };
 pub use albums::album;
 pub use alerts::alert_due;

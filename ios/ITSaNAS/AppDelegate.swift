@@ -1,13 +1,54 @@
 import UIKit
 
-/// iOS 14 is the floor (the first iPhone SE stops at 15), so the app keeps to
-/// UIKit and one window, without scenes.
-/// Files shared into the app, waiting for the account to be open.
+/// Files shared into the app, waiting for the account to be open: each in a
+/// folder of its own, two of one name being two files, and there until it is in
+/// the account, whatever ends the app before.
 enum Shared {
-    static var waiting: [URL] = []
     static let arrived = Notification.Name("fr.ngas.itsanas.shared")
+
+    /// Those being put in now.
+    private static var going: Set<URL> = []
+
+    private static var place: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("shared", isDirectory: true)
+    }
+
+    /// Copy `url` among them; false when it cannot be.
+    static func keep(_ url: URL) -> Bool {
+        let dir = place.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let files = FileManager.default
+        do {
+            try files.createDirectory(at: dir, withIntermediateDirectories: true)
+            try files.copyItem(at: url, to: dir.appendingPathComponent(url.lastPathComponent))
+        } catch {
+            try? files.removeItem(at: dir)
+            return false
+        }
+        return true
+    }
+
+    /// Those no one took yet, now taken: each is told of by `done`.
+    static func take() -> [URL] {
+        let files = FileManager.default
+        let dirs = (try? files.contentsOfDirectory(at: place, includingPropertiesForKeys: nil)) ?? []
+        let waiting = dirs.flatMap { dir in
+            (try? files.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
+        }
+        let free = waiting.filter { !going.contains($0) }
+        going.formUnion(free)
+        return free
+    }
+
+    /// `url` is in the account, and goes; or is not, and waits for the next look.
+    static func done(_ url: URL, isIn: Bool) {
+        going.remove(url)
+        if isIn { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+    }
 }
 
+/// iOS 14 is the floor (the first iPhone SE stops at 15), so the app keeps to
+/// UIKit and one window, without scenes.
 @main
 final class AppDelegate: UIResponder, UIApplicationDelegate {
     var window: UIWindow?
@@ -36,12 +77,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         guard url.isFileURL else { return false }
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("shared", isDirectory: true)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let copy = dir.appendingPathComponent(url.lastPathComponent)
-        try? FileManager.default.removeItem(at: copy)
-        guard (try? FileManager.default.copyItem(at: url, to: copy)) != nil else { return false }
-        Shared.waiting.append(copy)
+        guard Shared.keep(url) else { return false }
         NotificationCenter.default.post(name: Shared.arrived, object: nil)
         return true
     }

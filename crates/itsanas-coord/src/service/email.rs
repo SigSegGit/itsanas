@@ -5,6 +5,7 @@
 //! is answered [`Response::Done`] whatever happens, and before any mail
 //! leaves: the answer says nothing of the name or the address.
 
+use std::net::IpAddr;
 use std::sync::Mutex;
 use std::time::Instant;
 
@@ -27,7 +28,7 @@ impl CoordService<'_> {
     pub(super) fn email(
         &self,
         request: &Request,
-        caller: DeviceId,
+        (caller, from): (DeviceId, Option<IpAddr>),
         now_unix: u64,
         limiter: &Mutex<EscrowLimiter>,
         now: Instant,
@@ -71,7 +72,7 @@ impl CoordService<'_> {
                 Ok(Response::Done)
             }
             Request::RecoverEscrow { username, code } => {
-                self.recover(username, code, now_unix, limiter, now)
+                self.recover((username, from), code, now_unix, limiter, now)
             }
             Request::RemindUsername { address } => {
                 if address.len() <= MAX_WIRE_EMAIL {
@@ -160,7 +161,7 @@ impl CoordService<'_> {
 
     fn recover(
         &self,
-        username: &str,
+        (username, from): (&str, Option<IpAddr>),
         code: &str,
         now_unix: u64,
         limiter: &Mutex<EscrowLimiter>,
@@ -169,7 +170,7 @@ impl CoordService<'_> {
         if username.len() > MAX_WIRE_USERNAME {
             return Ok(Response::Refused("username too long".to_owned()));
         }
-        if !self.escrow_allowed(limiter, username, now, now_unix)? {
+        if !self.escrow_allowed(limiter, (username, from), now, now_unix)? {
             return Ok(Response::Refused(
                 "too many recovery attempts for this account; try again later".to_owned(),
             ));

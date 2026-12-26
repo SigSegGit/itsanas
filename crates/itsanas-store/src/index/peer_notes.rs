@@ -155,9 +155,11 @@ impl Index {
             let Some((_, chunk)) = holders::split_by_device(key.value()) else {
                 continue;
             };
+            // Zero: no file has it any more. No row at all: a file freed here,
+            // whose only copies are these.
             if refs
                 .get(chunk.as_bytes().as_slice())?
-                .is_none_or(|count| count.value() == 0)
+                .is_some_and(|count| count.value() == 0)
             {
                 continue;
             }
@@ -253,5 +255,27 @@ mod tests {
             !index.is_draining(&device(9), 10_000).unwrap(),
             "a device holding nothing here got a draining row"
         );
+    }
+
+    /// Second audit, 2026-12-26: a file freed here has no row of its own, and
+    /// one of its two holders was told, leaving, that another machine had all
+    /// it held, whether the other was still there or not. Sabotage: count no
+    /// chunk without a row.
+    #[test]
+    fn red_team_a_drain_counts_what_this_machine_freed() {
+        let (_dir, index) = index();
+        let (stays, leaves) = (device(1), device(2));
+        index.put_file("film", &entry(&[1])).expect("put");
+        for holder in [&stays, &leaves] {
+            index
+                .record_holders(&[chunk(1)], holder, 100)
+                .expect("record");
+        }
+        for gone in index.release_file("film").expect("release") {
+            index.release_chunk(&gone).expect("chunk");
+        }
+        assert_eq!(index.exposed_by(&leaves, 100).expect("asked"), 0);
+        index.forget_device(&stays).expect("forget");
+        assert_eq!(index.exposed_by(&leaves, 100).expect("asked"), 1);
     }
 }

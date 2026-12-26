@@ -333,9 +333,10 @@ fn push_and_pull(
     // answered one, which makes this call the thing that produces the evidence
     // rather than a diagnostic.
     //
-    // A failure here is not an error for the round: it withdraws that peer's
-    // records, which is exactly what should happen, and the release that
-    // follows then finds too few proved holders and declines.
+    // A failure here is not an error for the round: a wrong answer withdraws
+    // that peer's records, and no answer at all proves nothing, so what it
+    // proved before ages out; the release that follows then finds too few
+    // proved holders and declines.
     match session::audit(store, client, session::CHALLENGES_PER_ROUND) {
         Ok(audit) => {
             report.challenged = audit.asked;
