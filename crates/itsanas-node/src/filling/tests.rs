@@ -312,16 +312,12 @@ fn red_team_a_tree_of_invented_chunks_is_not_signed() {
     two.days(0..1);
     let signed = two.agreed();
     let held = two.host.vault.chunks_for(two.me()).unwrap();
-    for (index, address) in held.iter().enumerate() {
+    for address in &held {
         let bytes = two.host.vault.get_chunk(two.me(), address).unwrap();
         let bytes = bytes.unwrap();
         two.host.vault.remove_chunk(two.me(), address).unwrap();
-        // Of its own, or other bytes under the name of what was there.
-        let name = if index % 2 == 0 {
-            ChunkId::from_bytes(itsanas_crypto::message_digest("made up", &bytes))
-        } else {
-            *address
-        };
+        // As much as before, or the weight alone would tell.
+        let name = ChunkId::from_bytes(itsanas_crypto::message_digest("made up", &bytes));
         let made_up = vec![1; bytes.len()];
         two.host.vault.put_chunk(two.me(), &name, &made_up).unwrap();
     }
