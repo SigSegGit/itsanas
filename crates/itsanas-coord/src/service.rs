@@ -16,6 +16,7 @@
 //! the single job where centralisation is genuinely better, and it is why the
 //! coordinator survived the decentralisation audit in `docs/DESIGN.md` §8.
 
+use std::net::IpAddr;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -48,6 +49,10 @@ pub use measure::{Candidate, PROBE_SCAN, today};
 /// guesses survives this indefinitely. Five is enough for a person who mistypes
 /// and far too few for anyone working through a word list.
 pub const ESCROW_ATTEMPTS: u32 = 5;
+
+/// The same for a name whoever asks, in memory: eight addresses, or IPv6
+/// networks, spend it, where one did while each had no count of its own.
+pub const ESCROW_ATTEMPTS_OF_ALL: u32 = 40;
 
 /// How long that window lasts.
 pub const ESCROW_WINDOW: Duration = Duration::from_secs(15 * 60);
@@ -337,22 +342,34 @@ impl<'a> CoordService<'a> {
     fn escrow_allowed(
         &self,
         limiter: &Mutex<EscrowLimiter>,
-        username: &str,
+        (username, from): (&str, Option<IpAddr>),
         now: Instant,
         now_unix: u64,
     ) -> Result<bool> {
-        let allowed = limiter
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .allow(username, now);
-        Ok(allowed
-            && self.directory.count_escrow_attempt(
-                username,
-                now_unix,
-                self.share_of(ESCROW_ATTEMPTS),
-                ESCROW_WINDOW.as_secs(),
-                ESCROW_TRACKED,
-            )?)
+        let limiter = || limiter.lock().unwrap_or_else(PoisonError::into_inner);
+        if !limiter().would_allow(username, now) {
+            return Ok(false);
+        }
+        // By who asks: with one count for a name, whoever knew it spent each
+        // new window, and its owner, every machine lost, never recovered.
+        let asked = match from {
+            None => username.to_owned(),
+            Some(from) => {
+                let from = crate::server::address_key(from);
+                let veiled = self.directory.veiled(from.as_bytes())?;
+                format!("{username}\n{}", DeviceId::from_bytes(veiled).to_hex())
+            }
+        };
+        let allowed = self.directory.count_escrow_attempt(
+            &asked,
+            now_unix,
+            self.share_of(ESCROW_ATTEMPTS),
+            ESCROW_WINDOW.as_secs(),
+            ESCROW_TRACKED,
+        )?;
+        // Only what the asker's own count let through is the name's: refused
+        // ones spent it for everybody.
+        Ok(allowed && limiter().allow(username, now))
     }
 
     /// Answer one request from `caller`, at wall-clock `now_unix`.
@@ -364,6 +381,18 @@ impl<'a> CoordService<'a> {
         &self,
         request: &Request,
         caller: DeviceId,
+        now_unix: u64,
+        limiter: &Mutex<EscrowLimiter>,
+        now: Instant,
+    ) -> Result<Response> {
+        self.handle_from(request, (caller, None), now_unix, limiter, now)
+    }
+
+    /// [`Self::handle`], from the address the caller has.
+    pub(crate) fn handle_from(
+        &self,
+        request: &Request,
+        (caller, from): (DeviceId, Option<IpAddr>),
         now_unix: u64,
         limiter: &Mutex<EscrowLimiter>,
         now: Instant,
@@ -433,13 +462,18 @@ impl<'a> CoordService<'a> {
             )),
 
             Request::Hosts => Ok(Response::Hosts(self.hosts_for(caller, now_unix)?)),
+            Request::HostsAnd { known } => {
+                Ok(Response::Hosts(self.hosts_and(caller, known, now_unix)?))
+            }
 
             Request::Standing(presented) => self.standing(presented),
             Request::DeleteAccount(_) | Request::Deleted { .. } => self.deletion(request, now_unix),
 
             Request::PutEscrow { blob } => self.put_escrow(caller, blob.as_deref(), now_unix),
 
-            Request::GetEscrow { username } => self.get_escrow(username, limiter, now, now_unix),
+            Request::GetEscrow { username } => {
+                self.get_escrow((username, from), limiter, now, now_unix)
+            }
 
             Request::Devices { user } => self.devices_of(*user, caller, now_unix),
 
@@ -466,7 +500,9 @@ impl<'a> CoordService<'a> {
             | Request::Email
             | Request::AskRecovery { .. }
             | Request::RecoverEscrow { .. }
-            | Request::RemindUsername { .. } => self.email(request, caller, now_unix, limiter, now),
+            | Request::RemindUsername { .. } => {
+                self.email(request, (caller, from), now_unix, limiter, now)
+            }
 
             Request::Declare { level, band } => self.declare(caller, *level, *band, now_unix),
             Request::Measured { devices } => self.measured(caller, devices, now_unix),
@@ -496,7 +532,7 @@ impl<'a> CoordService<'a> {
     /// A recovery that carries no mailed code: [`Request::GetEscrow`].
     fn get_escrow(
         &self,
-        username: &str,
+        (username, from): (&str, Option<IpAddr>),
         limiter: &Mutex<EscrowLimiter>,
         now: Instant,
         now_unix: u64,
@@ -504,7 +540,7 @@ impl<'a> CoordService<'a> {
         if username.len() > MAX_WIRE_USERNAME {
             return Ok(Response::Refused("username too long".to_owned()));
         }
-        if !self.escrow_allowed(limiter, username, now, now_unix)? {
+        if !self.escrow_allowed(limiter, (username, from), now, now_unix)? {
             // The same answer whether the name exists or not: a limiter that
             // only triggered on real accounts would be a free oracle for
             // which names are worth attacking.

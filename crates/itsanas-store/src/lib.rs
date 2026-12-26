@@ -124,12 +124,13 @@ pub const REPLICATION_TARGET: usize = 3;
 pub use blob::BlobStore;
 pub use bursts::{Burst, bursts};
 pub use catalogue::activity;
+pub use catalogue::compared;
 pub use catalogue::rewind::{self, Changed, Rewind, changed_since, go_back};
 pub use catalogue::sample::sample;
 pub use catalogue::{
     Known, Presence, Renamed, Version, absent_count, bring_back_version, catalogue, chunks_for,
-    chunks_for_all, entries_for, follow_edits, keep_beside, keep_from_here, known_at, remove_known,
-    remove_known_many, rename_known, rename_over, versions,
+    chunks_for_all, entries_for, follow_edits, keep_beside, keep_from_here, known_at,
+    newest_content, remove_known, remove_known_many, rename_known, rename_over, versions,
 };
 pub use chunker::split_stream;
 pub use chunker::{Chunk, ChunkerConfig, Chunks};
@@ -144,7 +145,7 @@ pub use oplog::{
 pub use origins::{Origin, OriginTotal, not_taken};
 pub use reliability::{FAILURES_BEFORE_PAUSE, PROBATION_CEILING, Reliability};
 pub use store::{
-    Arriving, FolderCopy, GcReport, IntegrityReport, Layout, MAX_FILE_SIZE, Place, Release,
+    Arriving, FolderCopy, GcReport, Going, IntegrityReport, Layout, MAX_FILE_SIZE, Place, Release,
     ReleaseReport, SEGMENT_FILL, Store, StoreStats, Unapplied, WriteBudget,
 };
 pub use vault::{DiskCheck, MAX_CHECK_BATCH, Stated, Vault, VaultStats};

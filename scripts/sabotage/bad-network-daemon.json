@@ -51,8 +51,8 @@
     },
     "the handshake is bounded": {
       "file": "crates/itsanas-tls/src/session.rs",
-      "live": "        until: Instant::now() + HANDSHAKE_DEADLINE,",
-      "dead": "        until: Instant::now() + 3 * HANDSHAKE_DEADLINE,"
+      "live": "    let until = Deadline::of(HANDSHAKE_DEADLINE);",
+      "dead": "    let until = Deadline::of(3 * HANDSHAKE_DEADLINE);"
     },
     "hosts are asked for again": {
       "file": "crates/itsanas-cli/src/daemon/dialling.rs",
@@ -113,6 +113,11 @@
       "file": "crates/itsanas-coord/src/server/client.rs",
       "live": "                        if *silent >= LAST_WAIT {",
       "dead": "                        if *silent >= 100 * LAST_WAIT {"
+    },
+    "order: those that answer are dialled first": {
+      "file": "crates/itsanas-cli/src/daemon/retrying.rs",
+      "live": "        peers.sort_by_cached_key(|peer| !well(peer));",
+      "dead": "        let _ = (peers, well);"
     }
   }
 }

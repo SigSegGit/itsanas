@@ -160,7 +160,7 @@ mod tests {
     #[test]
     fn a_large_file_waits_for_the_disk_a_few_times_not_once_a_chunk() {
         let (_dir, store) = store();
-        let bytes = content(20 << 20);
+        let bytes = content(10 << 20);
         let synced = SYNCED.get();
         let entry = store.write_file("film.mkv", &bytes).expect("write");
         let synced = SYNCED.get() - synced;

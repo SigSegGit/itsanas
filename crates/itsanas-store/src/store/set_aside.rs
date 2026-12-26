@@ -202,6 +202,18 @@ impl Store {
         Ok(())
     }
 
+    /// The paths `copy` may be the copy of: [`conflict::originals`], and of a
+    /// name that was cut, those here that begin as it does.
+    fn originals(&self, copy: &str) -> Result<BTreeSet<String>> {
+        let mut paths: BTreeSet<String> = conflict::originals(copy).into_iter().collect();
+        for start in conflict::cut_from(copy) {
+            paths.extend(self.index.paths_under(start)?);
+            paths.extend(self.index.set_aside_from(start)?);
+        }
+        paths.remove(copy);
+        Ok(paths)
+    }
+
     /// The file at `copy` was edited or deleted, at `version`: when it is the
     /// copy of a version that still has its first name here, or may have it
     /// back, that version is over there. It got the name once the one that had
@@ -213,7 +225,7 @@ impl Store {
     ///
     /// When the index cannot be read or written.
     pub fn end_first_name(&self, copy: &str, version: &VersionVector) -> Result<()> {
-        for path in conflict::originals(copy) {
+        for path in self.originals(copy)? {
             let _guard = self.writing()?;
             let here = self.index.get_file(&path)?;
             let known = self.known_at(&path, here.as_ref())?;
@@ -259,7 +271,7 @@ impl Store {
         file: &FileEntry,
         version: &VersionVector,
     ) -> Result<bool> {
-        for path in conflict::originals(copy) {
+        for path in self.originals(copy)? {
             let known = self.known_at(&path, self.index.get_file(&path)?.as_ref())?;
             let named_from =
                 |one: &&FileEntry| conflict::alike(one, file) && sibling(&path, one) == copy;
@@ -549,5 +561,27 @@ mod tests {
             store.index.set_aside("notes.txt").expect("rows"),
             Vec::<SetAside>::new()
         );
+    }
+
+    /// A copy whose name was cut is still known for the copy of its file: once
+    /// edited, the version it was made of no longer has the file's own name.
+    /// Sabotage: do not look for the files the cut name begins as.
+    #[test]
+    fn red_team_a_copy_whose_name_was_cut_is_known_for_its_files() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let store = Store::open_for_testing(
+            dir.path(),
+            UserKeys::derive(&MasterSecret::from_bytes([0xE7; 32])),
+            DeviceKeys::from_seed(&SecretBytes::new([1; 32])),
+            crate::ChunkerConfig::default(),
+        )
+        .expect("store");
+        for path in ["notes.txt".to_owned(), format!("{}.txt", "n".repeat(250))] {
+            let entry = store.write_file(&path, b"first").expect("write");
+            let copy = sibling(&path, &entry);
+            let edited = entry.version.advanced(entry.author, 99);
+            store.end_first_name(&copy, &edited).expect("end");
+            assert_eq!(store.stat(&path).expect("stat"), None, "{path}");
+        }
     }
 }

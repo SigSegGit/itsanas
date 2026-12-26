@@ -32,12 +32,10 @@ impl PeerService<'_> {
         // the delete for good of its own phone (#409's iPhone run). Only
         // the disk bounds them, and only for a proven member: the owner
         // named in an envelope is the sender's word.
-        let sibling =
-            envelope.owner == self.store.owner() && self.store.is_member(&caller).unwrap_or(false);
-        let refused = if sibling {
+        let refused = if self.is_ours(caller, envelope.owner) {
             self.would_exceed_disk(size)
         } else {
-            self.would_exceed_pledge(size)?
+            self.is_overloaded() || self.would_exceed_pledge(size)?
         };
         if refused {
             return Ok(Response::Refused(PLEDGE_EXHAUSTED.to_owned()));
@@ -68,7 +66,8 @@ impl PeerService<'_> {
         sealed: &[u8],
     ) -> Result<Response> {
         let _storing = self.storing_lock();
-        if self.would_exceed_pledge(sealed.len())? {
+        let held_back = !self.is_ours(caller, owner) && self.is_overloaded();
+        if held_back || self.would_exceed_pledge(sealed.len())? {
             return Ok(Response::Refused(PLEDGE_EXHAUSTED.to_owned()));
         }
         if let Some(refusal) = self.refused_for_owner(caller, owner, sealed.len()) {
@@ -156,7 +155,8 @@ impl PeerService<'_> {
         };
         let _storing = self.storing_lock();
         let bytes = chunks.iter().map(|(_, sealed)| sealed.len()).sum();
-        if self.would_exceed_pledge(bytes)?
+        if !self.is_ours(caller, owner) && self.is_overloaded()
+            || self.would_exceed_pledge(bytes)?
             || self.refused_for_owner(caller, owner, bytes).is_some()
         {
             return Ok(None);
@@ -271,6 +271,18 @@ impl PeerService<'_> {
         self.storing
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Whether `caller` is a machine of this node's own account, sending what
+    /// is `owner`'s, its own.
+    fn is_ours(&self, caller: DeviceId, owner: UserId) -> bool {
+        owner == self.store.owner() && self.store.is_member(&caller).unwrap_or(false)
+    }
+
+    /// Whether this machine hosts nothing for now ([`PeerService::hosting_when_calm`]).
+    fn is_overloaded(&self) -> bool {
+        self.strained
+            .is_some_and(|(flag, calm)| flag.load(std::sync::atomic::Ordering::Relaxed) && !calm())
     }
 
     /// Whether `incoming` bytes would not fit on the disk itself.

@@ -24,8 +24,8 @@
     },
     "the freed record is edited one at a time": {
       "file": "crates/itsanas-store/src/freed.rs",
-      "live": "    let _turn = crate::trash::edit();\n    let mut freed = list(dir);\n    let before = freed.len();",
-      "dead": "    let mut freed = list(dir);\n    let before = freed.len();"
+      "live": "    let _turn = crate::trash::edit();\n    let mut freed = list(dir);\n    let before = freed.len();\n    for path in paths {\n        if path.contains",
+      "dead": "    let mut freed = list(dir);\n    let before = freed.len();\n    for path in paths {\n        if path.contains"
     },
     "a proof is of one date": {
       "file": "crates/itsanas-store/src/trash.rs",

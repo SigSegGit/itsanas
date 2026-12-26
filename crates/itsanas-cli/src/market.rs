@@ -500,6 +500,8 @@ fn shown(node: &Node, client: &mut CoordClient, now: u64) -> Result<Value, Failu
                 "left": row.offer.left,
                 "price": tokens(*price),
                 "found": row.there,
+                "days": row.year.days,
+                "missed": row.year.missed.min(row.year.days),
                 "record": record(&row.record),
                 "until": row.offer.until_unix,
                 "country": country.map(|country| country.to_string()),

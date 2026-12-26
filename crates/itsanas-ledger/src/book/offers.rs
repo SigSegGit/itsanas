@@ -33,6 +33,9 @@ pub struct Offered {
     pub price: Price,
     pub until_unix: u64,
     pub open: bool,
+    /// Room of it was found missing: nothing begins there any more, not even
+    /// what its host had bid for.
+    pub failed: bool,
 }
 
 /// Who asks least so far.
@@ -154,6 +157,7 @@ impl<R: Rows> Book<'_, R> {
             price: *price,
             until_unix: *until_unix,
             open: true,
+            failed: false,
         };
         self.rows.put(&ending(&id, *until_unix), &[])?;
         self.keep_offer(&id, &offered, now)?;
@@ -456,7 +460,7 @@ impl<R: Rows> Book<'_, R> {
         let ends = now.saturating_add(u64::from(want.periods) * PERIOD);
         let stands = self
             .offer(&best.offer)?
-            .is_some_and(|offered| ends <= offered.until_unix);
+            .is_some_and(|offered| !offered.failed && ends <= offered.until_unix);
         if full || !stands {
             // It took others meanwhile, or nobody closed this for so long that
             // the room is gone: the buyer has its tokens back.

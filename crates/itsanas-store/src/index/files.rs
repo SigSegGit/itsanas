@@ -13,7 +13,7 @@ use super::{APPLIED, CHUNK_REFS, FILES, Index, LOCAL, TOMBSTONES, UNREFERENCED, 
 use crate::{
     error::{Result, StoreError},
     local::LocalState,
-    oplog::{FileEntry, Tombstone},
+    oplog::{FileEntry, LogEntry, Tombstone},
 };
 
 impl Index {
@@ -25,6 +25,18 @@ impl Index {
     /// what an overwrite of a large file produces and what garbage collection
     /// will later reclaim.
     pub fn put_file(&self, path: &str, entry: &FileEntry) -> Result<Vec<ChunkId>> {
+        self.put_file_said(path, entry, None)
+    }
+
+    /// [`Self::put_file`], with what this device's log says of it in the same
+    /// transaction. Written one after the other, a power cut in between left a
+    /// file this machine showed as any other and never named to the rest.
+    pub(crate) fn put_file_said(
+        &self,
+        path: &str,
+        entry: &FileEntry,
+        said: Option<&LogEntry>,
+    ) -> Result<Vec<ChunkId>> {
         let encoded = postcard::to_stdvec(entry)?;
         let mut local_bytes = self.lock_local_bytes()?;
         let txn = self.db.begin_write()?;
@@ -68,6 +80,9 @@ impl Index {
             txn.open_table(TOMBSTONES)?.remove(path)?;
         }
 
+        if let Some(said) = said {
+            Self::push_pending_in(&txn, said)?;
+        }
         txn.commit()?;
         // The file's chunks are in the summary now.
         self.kept.refs.fetch_add(1, Ordering::Release);
@@ -147,6 +162,16 @@ impl Index {
     ///
     /// Returns the chunks that lost their last reference.
     pub fn remove_file(&self, path: &str, tombstone: &Tombstone) -> Result<Vec<ChunkId>> {
+        self.remove_file_said(path, tombstone, None)
+    }
+
+    /// [`Self::remove_file`], as [`Self::put_file_said`].
+    pub(crate) fn remove_file_said(
+        &self,
+        path: &str,
+        tombstone: &Tombstone,
+        said: Option<&LogEntry>,
+    ) -> Result<Vec<ChunkId>> {
         let encoded_tombstone = postcard::to_stdvec(tombstone)?;
         let mut local_bytes = self.lock_local_bytes()?;
         let txn = self.db.begin_write()?;
@@ -186,6 +211,9 @@ impl Index {
             };
         }
 
+        if let Some(said) = said {
+            Self::push_pending_in(&txn, said)?;
+        }
         txn.commit()?;
         // A count only falls here and a row at zero stays, so the summary
         // moves only if the index disagreed with itself; counted all the same.
@@ -223,6 +251,15 @@ impl Index {
         {
             txn.open_table(LOCAL)?.remove(path)?;
         }
+        txn.commit()?;
+        Ok(())
+    }
+
+    /// Forget all of [`Self::local_states`].
+    pub fn clear_local_states(&self) -> Result<()> {
+        let txn = self.db.begin_write()?;
+        txn.delete_table(LOCAL)?;
+        txn.open_table(LOCAL)?;
         txn.commit()?;
         Ok(())
     }

@@ -55,6 +55,11 @@
       "file": "crates/itsanas-cli/src/phone/alike.rs",
       "live": "Some(Origin::Screenshot | Origin::Download)\n",
       "dead": "Some(Origin::Screenshot | Origin::Download) if shot.taken == 1\n"
+    },
+    "the film goes with its photo": {
+      "file": "crates/itsanas-cli/src/phone/alike.rs",
+      "live": "\"moving\": moving,",
+      "dead": "\"moving\": moving.get(\"\"),"
     }
   }
 }

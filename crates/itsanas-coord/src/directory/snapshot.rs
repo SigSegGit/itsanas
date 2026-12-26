@@ -13,6 +13,7 @@ use super::{
     DEPARTURES, Directory, ESCROW, INVITATIONS, INVITED, PRESENCE, RETIRED, SECRETS, SUSPENDED,
     email, feed, measure,
 };
+use crate::Account;
 use crate::claim::SignedClaim;
 use crate::error::{CoordError, Result};
 
@@ -110,7 +111,8 @@ impl Directory {
             return Err(CoordError::Rejected("not a coordinator's state"));
         }
         let txn = self.db.begin_write()?;
-        match self.chain()? {
+        let here = self.chain()?;
+        match &here {
             Some(here) if here.id != snapshot.chain.id => {
                 return Err(CoordError::Rejected("this coordinator keeps another chain"));
             }
@@ -124,13 +126,32 @@ impl Directory {
             }
             _ => {}
         }
+        let recovers = who_recovers(&txn)?;
         write(&txn, &snapshot)?;
+        // Not the chain's: this one may have been told since, alone.
+        for (user, enabled) in recovers {
+            super::accounts::set_escrow_flag(&txn, user, enabled)?;
+        }
         forget_the_gone(&txn)?;
         restart(&txn, &snapshot.chain)?;
-        feed::begin(&txn, me)?;
+        // What members told this one while it was away is still to be passed
+        // on; one that joins has nothing yet.
+        if here.is_none() {
+            feed::begin(&txn, me)?;
+        }
         txn.commit()?;
         self.chain()?.ok_or(NO_CHAIN)
     }
+}
+
+/// Each account here, and whether its recovery blob may be asked for.
+fn who_recovers(txn: &WriteTransaction) -> Result<Vec<(UserId, bool)>> {
+    let accounts = txn.open_table(ACCOUNTS)?;
+    let rows = accounts.iter()?.map(|row| {
+        let account: Account = postcard::from_bytes(row?.1.value())?;
+        Ok((account.user.id, account.escrow_enabled))
+    });
+    rows.collect()
 }
 
 /// What the feeds brought of accounts and machines that are no more: they left

@@ -341,9 +341,10 @@ internal fun PhotosScreen(
     }
     if (doomed.isNotEmpty()) {
         DeleteDialog(doomed.map { it.known }, { doomed = emptyList() }) {
+            val paths = doomed.flatMap { it.paths }
             doomed = emptyList()
             withPicked {
-                if ("waiting" in Trash.putMany(it)) complain(context.getString(R.string.delete_waiting))
+                if ("waiting" in Trash.putMany(paths)) complain(context.getString(R.string.delete_waiting))
             }
         }
     }

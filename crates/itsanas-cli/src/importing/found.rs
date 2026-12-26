@@ -3,7 +3,7 @@
 //! twice, and the parts of one archive only make sense together: an album in
 //! one of them may have its dates in another.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
 use std::io::{BufReader, Error, Read};
 use std::path::{Component, Path, PathBuf};
@@ -44,13 +44,19 @@ pub(super) struct Entry {
 pub(super) struct Found {
     pub(super) folders: BTreeMap<PathBuf, Vec<Entry>>,
     pub(super) left_out: usize,
+    /// How many things of the folder lie beside the archives read, unread.
+    pub(super) beside: usize,
+    /// What could not be read, and why: a card about to be wiped has it still.
+    pub(super) unread: Vec<String>,
     count: usize,
 }
 
 /// The archive open now: a list of tens of thousands of names is not read
 /// again for each of them.
 #[derive(Default)]
-pub(super) struct Shelf(Option<(Arc<PathBuf>, ZipArchive<BufReader<File>>)>);
+pub(super) struct Shelf(Option<(Arc<PathBuf>, Archive)>);
+
+type Archive = ZipArchive<BufReader<File>>;
 
 impl Shelf {
     pub(super) fn open<'a>(&'a mut self, from: &From) -> std::io::Result<Box<dyn Read + 'a>> {
@@ -66,7 +72,7 @@ impl Shelf {
     }
 }
 
-fn read(path: &Path) -> std::io::Result<ZipArchive<BufReader<File>>> {
+fn read(path: &Path) -> std::io::Result<Archive> {
     ZipArchive::new(BufReader::new(File::open(path)?)).map_err(Error::other)
 }
 
@@ -85,8 +91,9 @@ fn set(name: &str) -> Option<&str> {
 }
 
 /// The archives of Google in `folder`: those of the same export as `chosen`,
-/// or all of them.
-fn archives(folder: &Path, chosen: Option<&Path>) -> Vec<(PathBuf, ZipArchive<BufReader<File>>)> {
+/// or all of them. A part of an export that does not open refuses the whole:
+/// skipped, its photos would be missed by nobody until the others were gone.
+fn archives(folder: &Path, chosen: Option<&Path>) -> Result<Vec<(PathBuf, Archive)>, Failure> {
     let name = |path: &Path| {
         path.file_name()
             .unwrap_or_default()
@@ -95,7 +102,7 @@ fn archives(folder: &Path, chosen: Option<&Path>) -> Vec<(PathBuf, ZipArchive<Bu
     };
     let wanted = chosen.map(name);
     let wanted = wanted.as_deref().and_then(set);
-    let mut found: Vec<_> = std::fs::read_dir(folder)
+    let mut candidates: Vec<PathBuf> = std::fs::read_dir(folder)
         .into_iter()
         .flatten()
         .flatten()
@@ -105,15 +112,38 @@ fn archives(folder: &Path, chosen: Option<&Path>) -> Vec<(PathBuf, ZipArchive<Bu
             let name = name(path);
             set(&name).is_some_and(|of| wanted.is_none_or(|wanted| wanted == of))
         })
-        .filter_map(|path| Some((read(&path).ok()?, path)))
-        .filter(|(archive, _)| {
-            let mut names = archive.file_names();
-            names.any(|name| name.is_ok_and(|name| name.starts_with(TOP)))
-        })
-        .map(|(archive, path)| (path, archive))
         .collect();
-    found.sort_by(|one, other| one.0.cmp(&other.0));
-    found
+    candidates.sort();
+    let (mut found, mut broken) = (Vec::new(), Vec::new());
+    for path in candidates {
+        match read(&path) {
+            Ok(archive) => {
+                let mut names = archive.file_names();
+                if names.any(|name| name.is_ok_and(|name| name.starts_with(TOP))) {
+                    drop(names);
+                    found.push((path, archive));
+                }
+            }
+            Err(_) => broken.push(path),
+        }
+    }
+    let exports: BTreeSet<String> = found
+        .iter()
+        .filter_map(|(path, _)| set(&name(path)).map(str::to_owned))
+        .collect();
+    let part = broken.into_iter().find(|path| {
+        let name = name(path);
+        chosen == Some(path)
+            || name.to_ascii_lowercase().starts_with("takeout-")
+            || set(&name).is_some_and(|of| exports.contains(of))
+    });
+    match part {
+        Some(path) => Err(refuse(format!(
+            "{} is damaged, or not all of it is there: download it again.",
+            name(&path)
+        ))),
+        None => Ok(found),
+    }
 }
 
 impl Found {
@@ -122,7 +152,7 @@ impl Found {
     /// everything else. `chosen` is one of the archives.
     pub(super) fn read(folder: &Path, chosen: Option<&Path>) -> Result<Self, Failure> {
         let mut found = Self::default();
-        let archives = archives(folder, chosen);
+        let archives = archives(folder, chosen)?;
         if archives.is_empty() {
             if let Some(chosen) = chosen {
                 return Err(refuse(format!(
@@ -131,6 +161,11 @@ impl Found {
                 )));
             }
             found.walk(folder)?;
+        } else if chosen.is_none() {
+            let shown =
+                |entry: &std::fs::DirEntry| !is_kept_out(&entry.file_name().to_string_lossy());
+            let there = std::fs::read_dir(folder).into_iter().flatten().flatten();
+            found.beside = there.filter(shown).count().saturating_sub(archives.len());
         }
         for (path, archive) in archives {
             found.unpacked(folder, &Arc::new(path), archive)?;
@@ -152,6 +187,10 @@ impl Found {
         Ok(())
     }
 
+    fn miss(&mut self, what: &Path, why: impl std::fmt::Display) {
+        self.unread.push(format!("{}: {why}", what.display()));
+    }
+
     fn walk(&mut self, folder: &Path) -> Result<(), Failure> {
         let mut to_read = vec![(folder.to_owned(), 0)];
         while let Some((at, depth)) = to_read.pop() {
@@ -163,24 +202,44 @@ impl Found {
                         at.display()
                     )));
                 }
-                Err(_) => {
-                    self.left_out += 1;
+                Err(error) => {
+                    self.miss(&at, error);
                     continue;
                 }
             };
-            for entry in entries.flatten() {
+            for entry in entries {
+                let entry = match entry {
+                    Ok(entry) => entry,
+                    // The rest of the list is not known.
+                    Err(error) => {
+                        self.miss(&at, error);
+                        break;
+                    }
+                };
                 let path = entry.path();
                 let name = entry.file_name().to_string_lossy().into_owned();
                 // A link may lead out of what was chosen, or round and round.
-                let Ok(kind) = entry.file_type() else {
-                    self.left_out += 1;
-                    continue;
+                let kind = match entry.file_type() {
+                    Ok(kind) => kind,
+                    Err(error) => {
+                        self.miss(&path, error);
+                        continue;
+                    }
                 };
                 if is_kept_out(&name) {
                     self.left_out += usize::from(kind.is_file());
                 } else if kind.is_dir() && depth < DEEPEST && !holds_keys(&path) {
                     to_read.push((path, depth + 1));
-                } else if let Some(about) = entry.metadata().ok().filter(|_| kind.is_file()) {
+                } else if kind.is_dir() && depth >= DEEPEST {
+                    self.miss(&path, "too deep");
+                } else if kind.is_file() {
+                    let about = match entry.metadata() {
+                        Ok(about) => about,
+                        Err(error) => {
+                            self.miss(&path, error);
+                            continue;
+                        }
+                    };
                     let made = about
                         .modified()
                         .ok()
@@ -206,13 +265,16 @@ impl Found {
         &mut self,
         beside: &Path,
         path: &Arc<PathBuf>,
-        mut archive: ZipArchive<BufReader<File>>,
+        mut archive: Archive,
     ) -> Result<(), Failure> {
         for at in 0..archive.len() {
             // What is in it is described without being unpacked.
-            let Ok(file) = archive.by_index_raw(at) else {
-                self.left_out += 1;
-                continue;
+            let file = match archive.by_index_raw(at) {
+                Ok(file) => file,
+                Err(error) => {
+                    self.miss(path, error);
+                    continue;
+                }
             };
             if file.is_dir() {
                 continue;

@@ -38,6 +38,47 @@ fn word(node: &Node) -> String {
 const FOLDER: &str = "photos/trip";
 const THERE: &str = "Shared/alice/trip";
 
+/// Second audit, 2026-12-26: a name is the coordinator's word, and one that
+/// lies gives a folder to an account of its own. The code of the account meant,
+/// typed after the name, is held to; and a name that was somebody else's here
+/// is not given anything without it. Sabotages: do not compare the code; do not
+/// look at who had the name.
+#[test]
+fn red_team_a_name_answered_with_another_account_is_given_nothing() {
+    with_directory(|coordinator, _| {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (nas, _) = member(&dir.path().join("nas"), coordinator, "alice", None, None);
+        let (bob, _) = member(&dir.path().join("bob"), coordinator, "bob", None, None);
+        nas.store.write_file("photos/a.jpg", b"a").expect("write");
+        let agreed = || Shares::read(&nas.store, &nas.vault).expect("shares");
+        let code = bob.store.owner().short();
+
+        let refused = give(&nas, "photos", "bob#0123456789ab", true).expect_err("another");
+        assert!(refused.message().contains(&code), "{}", refused.message());
+        assert_eq!(agreed().all().count(), 0);
+
+        // The name was another account's: taken since, or a lie.
+        let earlier = Share {
+            id: ShareId::random().expect("random"),
+            side: Side::Gives,
+            account: UserId::from_bytes([9; 32]),
+            name: "bob".to_owned(),
+            folder: "old".to_owned(),
+            may_edit: false,
+            stands: false,
+        };
+        sharing::agree(&nas.store, &nas.vault, &earlier).expect("agree");
+        assert!(give(&nas, "photos", "bob", true).is_err());
+        assert_eq!(agreed().standing().count(), 0);
+        give(&nas, "photos", &format!("bob#{code}"), true).expect("the person said which");
+        let kept = agreed();
+        let share = kept.standing().next().expect("a share");
+        assert_eq!((&*share.name, share.account), ("bob", bob.store.owner()));
+        let said = to_json(&nas).expect("json");
+        assert_eq!(said["shares"][0]["code"], code, "{said}");
+    });
+}
+
 /// A NAS and a phone nobody can dial, of two accounts, over real connections
 /// and a real coordinator: the phone finds the offer by the name, accepts, and
 /// what each writes, the other has; stopped, nothing moves. Sabotages: do not

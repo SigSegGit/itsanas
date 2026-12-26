@@ -104,7 +104,8 @@ impl Node {
             _ => claim.revoked || !self.store.is_revoked(&claim.device)?,
         };
         if is_new {
-            self.vault.keep_claim(claim.device, claim.owner, bytes)?;
+            self.vault
+                .keep_our_claim(claim.device, claim.owner, bytes)?;
         }
         Ok(())
     }
@@ -150,7 +151,7 @@ impl Node {
     ) -> Result<()> {
         self.store.admit_member(&device, true)?;
         self.vault
-            .keep_claim(device, self.store.owner(), revoked_claim)?;
+            .keep_our_claim(device, self.store.owner(), revoked_claim)?;
         Ok(())
     }
 }

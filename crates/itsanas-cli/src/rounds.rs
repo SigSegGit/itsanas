@@ -251,6 +251,7 @@ pub fn run_round_within(
             }
             Err(_) => totals.unreachable.push(target.clone()),
         }
+        crate::agreement::compare(node, &mut client, itsanas_discover::now_unix());
         if scope.moves_content() {
             crate::sharing::exchange(node, target, &mut client);
         }

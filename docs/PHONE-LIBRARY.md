@@ -209,7 +209,14 @@ account whose paths say them, so that albums filled apart on two devices join; a
 by its content, moved or restored. The photos of these days in other years are above the months
 (`gallery::memories`). A photo edited is another photo, and leaves its albums.
 
-Left: the iPhone's screen; a reduced copy in the system gallery, a choice at its cost in space; a
+Built (2026-12-26), the iPhone (`phone::roll`, `ios/ITSaNAS/Roll.swift`, *Photos of this iPhone* in
+Settings): its library goes to the account, the last photos first and the films after them, both files
+of a Live Photo together, over Wi-Fi, held back while no other machine has taken what was sent. When the
+person asks, the photos of more than a month, six months, a year, or all leave it: each is read again,
+two other machines prove every chunk of it at that moment, and iOS asks before it erases. The page of
+the photos shows them, a Live Photo as one.
+
+Left: the library of a real iPhone; a reduced copy in the system gallery, a choice at its cost in space; a
 motion photo in two files or a burst freed as one.
 
 ## What can go wrong

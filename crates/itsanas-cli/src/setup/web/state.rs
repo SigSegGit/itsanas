@@ -183,6 +183,7 @@ pub(super) fn state_json(ctx: &Context) -> String {
                     "folder-line",
                     "media",
                     "permissions",
+                    "roll",
                 ]
                 .map(|name| {
                     let mut value = ctx.backends.host.value(name);

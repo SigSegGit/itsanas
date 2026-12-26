@@ -362,3 +362,39 @@ fn red_team_a_delete_waiting_for_a_yes_is_not_undone_by_the_next_pass() {
     );
     assert_eq!(waiting(), ["gone.txt"]);
 }
+
+/// Second audit, 2026-12-26: a delete waiting for a yes was kept by name alone.
+/// Another file written at that name since showed nowhere on this machine, and
+/// the yes, said of the old one, deleted the new one everywhere. Sabotage:
+/// `take_out_changed` takes nothing out.
+#[test]
+fn red_team_a_new_file_is_not_hidden_by_the_delete_of_the_one_before() {
+    use itsanas_store::{deletion, trash};
+    let node = node(0x63);
+    let root = node.folder.root();
+    let rules = deletion::Rules {
+        mode: deletion::Mode::Direct,
+        ask_auth: true,
+        ..deletion::Rules::default()
+    };
+    deletion::set_rules_known(&node.store, Some(&rules)).unwrap();
+    for name in ["report.docx", "same.txt"] {
+        write_disk(root, name, b"the first");
+    }
+    node.folder.reconcile(&node.store, false).unwrap();
+    for name in ["report.docx", "same.txt"] {
+        std::fs::remove_file(root.join(name)).unwrap();
+    }
+    node.folder.reconcile(&node.store, false).unwrap();
+    assert_eq!(trash::list(node.store.root()).len(), 2);
+
+    // As a round leaves it: another machine's file, at the same name.
+    node.store.write_file("report.docx", b"another").unwrap();
+    node.folder.reconcile(&node.store, false).unwrap();
+    let waiting: Vec<String> = trash::list(node.store.root()).into_keys().collect();
+    assert_eq!(waiting, ["same.txt"]);
+    assert_eq!(
+        read_disk(root, "report.docx").as_deref(),
+        Some(&b"another"[..])
+    );
+}

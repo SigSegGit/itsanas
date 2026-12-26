@@ -21,6 +21,7 @@
 // dial. `pub` so the phone's app reaches them through `shell`.
 pub mod account;
 mod activity;
+mod agreement;
 mod app_mode;
 mod backup;
 mod bench;
@@ -506,6 +507,7 @@ fn command(home: &Path, instance: Option<&str>, command: Command) -> Result<()> 
         | Command::Share { .. }
         | Command::Duplicates { .. }
         | Command::Prove
+        | Command::Compare
         | Command::Rewind { .. }
         | Command::Activity { .. }
         | Command::Import { .. }) => across_accounts(&home, command),
@@ -594,6 +596,7 @@ fn across_accounts(home: &Path, command: Command) -> Result<()> {
         Command::Country(args) => countries::command(home, &args),
         Command::Share { action, json } => sharing::command(home, action.as_ref(), json),
         Command::Prove => proof::command(home),
+        Command::Compare => agreement::command(home),
         Command::Duplicates { json, remove } => duplicates::command(home, json, remove),
         Command::Activity { folder, days, json } => activity::command(home, &folder, days, json),
         Command::Import {

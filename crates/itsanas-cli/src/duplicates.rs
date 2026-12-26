@@ -49,12 +49,22 @@ fn sorting(files: &[Known]) -> Sorting {
 }
 
 /// The account's files but those in a trash: one of them kept as the original
-/// would leave with its copies.
+/// would leave with its copies. Nor those of a folder shared with another
+/// account: deleted there, a copy leaves theirs too, and kept there alone, it
+/// is theirs to delete.
 fn shown_files(node: &Node) -> Result<Vec<Known>, Failure> {
     let mut files = itsanas_store::catalogue(&node.store, &node.vault)?.files;
     let here = itsanas_store::trash::list(&crate::trash::record_dir(&node.home));
     let shared = deletion::shared(&node.store, &node.vault)?;
-    files.retain(|file| !here.contains_key(&file.path) && !shared.contains_key(&file.path));
+    let apart: Vec<String> = itsanas_store::sharing::Shares::read(&node.store, &node.vault)?
+        .standing()
+        .map(|share| format!("{}/", share.folder))
+        .collect();
+    files.retain(|file| {
+        !here.contains_key(&file.path)
+            && !shared.contains_key(&file.path)
+            && !apart.iter().any(|place| file.path.starts_with(place))
+    });
     if here_only(node)? {
         // Let go here already: the other machines still have it, and this one
         // would list it for ever.
@@ -518,6 +528,40 @@ mod tests {
         to_json,
     };
     use crate::node::Node;
+
+    /// Second audit, 2026-12-26: a photo put in a folder shared with somebody
+    /// and kept in one's own was a duplicate, and removing it took theirs.
+    /// Sabotage: do not leave the shared folders apart.
+    #[test]
+    fn red_team_duplicates_take_nothing_out_of_a_shared_folder() {
+        use itsanas_store::sharing::{self, Share, ShareId, Side};
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (node, _) =
+            Node::create(&dir.path().join("home"), "a passphrase", "camille").expect("create");
+        for path in ["Photos/a.jpg", "Trip/a.jpg", "Photos/b.jpg", "Tripod/b.jpg"] {
+            let bytes = &path.as_bytes()[path.len() - 5..];
+            node.store.write_file(path, bytes).expect("write");
+        }
+        let secret = itsanas_crypto::MasterSecret::from_bytes([9; 32]);
+        let share = Share {
+            id: ShareId::random().expect("random"),
+            side: Side::Gives,
+            account: itsanas_crypto::UserKeys::derive(&secret).user_id(),
+            name: "alex".to_owned(),
+            folder: "Trip".to_owned(),
+            may_edit: true,
+            stands: true,
+        };
+        sharing::agree(&node.store, &node.vault, &share).expect("agree");
+        node.store.flush_segment().expect("flush");
+        let done = remove(&node, Which::All, None).expect("remove");
+        assert_eq!(done.copies, 1);
+        let trash = deletion::shared(&node.store, &node.vault).expect("trash");
+        assert!(
+            !trash.keys().any(|path| path.ends_with("a.jpg")),
+            "{trash:?}"
+        );
+    }
 
     #[test]
     fn a_file_put_twice_under_two_names_is_listed_once_with_what_it_frees() {

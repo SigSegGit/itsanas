@@ -35,7 +35,8 @@ fn usage(what: impl Into<String>) -> Failure {
 ///
 /// If nobody has that name, or the folder cannot be shared.
 pub fn give(node: &Node, folder: &str, name: &str, may_edit: bool) -> Result<String, Failure> {
-    let (folder, name) = (folder.trim().trim_matches('/'), name.trim());
+    let folder = folder.trim().trim_matches('/');
+    let (name, code) = coordinator::named(name);
     let shares = Shares::read(&node.store, &node.vault)?;
     if let Some(why) = shares.refuses(folder, Side::Gives) {
         return Err(usage(why));
@@ -43,7 +44,9 @@ pub fn give(node: &Node, folder: &str, name: &str, may_edit: bool) -> Result<Str
     if !holds_files(node, folder)? {
         return Err(usage(format!("the account has no folder {folder:?}")));
     }
-    let account = coordinator::find_member(node, name)?.0;
+    let account = coordinator::find_member(node, &typed(name, code))?.0;
+    let earlier = shares.all().map(|share| (&*share.name, share.account));
+    same_account(name, account, code, earlier)?;
     let known = shares.standing().find(|share| {
         share.side == Side::Gives && share.account == account && share.folder == folder
     });
@@ -83,8 +86,36 @@ pub fn give(node: &Node, folder: &str, name: &str, may_edit: bool) -> Result<Str
         "to read only"
     };
     Ok(format!(
-        "{name} is offered {folder:?}, {may}, once one of your machines meets one of theirs. When they accept, all of it is copied into their account, and what is put there later too: it counts in both accounts."
+        "{name} is offered {folder:?}, {may}, once one of your machines meets one of theirs. When they accept, all of it is copied into their account, and what is put there later too: it counts in both accounts. The code of their account is {}: `itsanas status` and Shared folders say the same on their side, or it is not them.",
+        account.short()
     ))
+}
+
+/// `name` with `code` after it, as [`coordinator::find_member`] reads it.
+pub(crate) fn typed(name: &str, code: Option<&str>) -> String {
+    code.map_or_else(|| name.to_owned(), |code| format!("{name}#{code}"))
+}
+
+/// Refuse `account` for `name` when the name was another account's `earlier`:
+/// deleted and taken by somebody else since, or a coordinator that lies. With
+/// the code of the account, the person has said which.
+pub(crate) fn same_account<'a>(
+    name: &str,
+    account: UserId,
+    code: Option<&str>,
+    earlier: impl Iterator<Item = (&'a str, UserId)>,
+) -> Result<(), Failure> {
+    let mut earlier = earlier.filter(|(known, _)| *known == name);
+    let other = earlier.find(|(_, known)| *known != account);
+    match other.filter(|_| code.is_none()) {
+        None => Ok(()),
+        Some((_, known)) => Err(usage(format!(
+            "{name} was the account {} and is now {}. Ask them for the code of their account, and type it after the name: {name}#{}",
+            known.short(),
+            account.short(),
+            account.short()
+        ))),
+    }
 }
 
 fn holds_files(node: &Node, folder: &str) -> Result<bool, Failure> {
@@ -278,6 +309,7 @@ pub fn to_json(node: &Node) -> Result<Value, Failure> {
             "gives": share.side == Side::Gives,
             "name": share.name,
             "folder": share.folder,
+            "code": share.account.short(),
             "may_edit": share.may_edit,
             "state": word_of(&state),
             "met": state.met,
@@ -291,11 +323,13 @@ pub fn to_json(node: &Node) -> Result<Value, Failure> {
         json!({
             "id": offer.share.to_string(),
             "name": offer.name,
+            "code": offer.account.short(),
             "folder": offer.folder,
             "may_edit": offer.may_edit,
         })
     };
     Ok(json!({
+        "code": node.store.owner().short(),
         "shares": shares.standing().map(shown).collect::<Vec<_>>(),
         "offers": offers(node, &shares).into_iter().map(offered).collect::<Vec<_>>(),
     }))

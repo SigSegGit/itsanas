@@ -89,9 +89,14 @@ final class PageViewController: UIViewController, WKUIDelegate {
             show(NSLocalizedString("Touch ID could not be turned on. Unlock with your passphrase once, then try again.", comment: ""))
             return
         }
+        if let name = args.first, name.hasPrefix("roll") {
+            Roll.shared.asked(name, args.count > 1 ? args[1] : "")
+            return
+        }
         guard let name = args.first, ["closed", "signedOut", "account_removed", "removed"].contains(name)
         else { return }
         poll?.invalidate()
+        Roll.shared.stop()
         // Off the main thread: the engine may hold the node, and closing waits for it.
         DispatchQueue.global(qos: .userInitiated).async {
             Core.close()

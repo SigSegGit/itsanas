@@ -13,15 +13,26 @@ use crate::{
     error::{NetError, Result},
     protocol::{
         Head, PROTOCOL_WITH_APP_MODE, PROTOCOL_WITH_CHUNK_SUMMARY, PROTOCOL_WITH_CLAIMS,
-        PROTOCOL_WITH_DRAINING, PROTOCOL_WITH_DROP_NOTICES, PROTOCOL_WITH_EVICTION,
-        PROTOCOL_WITH_HELD, PROTOCOL_WITH_LEAVING, PROTOCOL_WITH_PLACES, PROTOCOL_WITH_PRESENCES,
-        PROTOCOL_WITH_ROOM, PROTOCOL_WITH_SUMMARY_ROOT, Request, Response,
+        PROTOCOL_WITH_COMPARING, PROTOCOL_WITH_DRAINING, PROTOCOL_WITH_DROP_NOTICES,
+        PROTOCOL_WITH_EVICTION, PROTOCOL_WITH_HELD, PROTOCOL_WITH_LEAVING, PROTOCOL_WITH_PLACES,
+        PROTOCOL_WITH_PRESENCES, PROTOCOL_WITH_ROOM, PROTOCOL_WITH_SUMMARY_ROOT, Request, Response,
+        shared::GROUPS,
     },
 };
 
 use crate::service::Room;
 
 use super::client::{Offer, PeerClient};
+
+/// What another machine says the account holds ([`PeerClient::compare`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Compared {
+    /// A figure for each group of paths, when no group was asked.
+    pub groups: Vec<[u8; 8]>,
+    /// The paths of the group asked and a figure of what each holds, in order,
+    /// at most [`MAX_COMPARED`](crate::protocol::shared::MAX_COMPARED).
+    pub rows: Vec<(String, [u8; 8])>,
+}
 
 /// The chunks of one push on the way at once, at most: a mebibyte or so, what
 /// a home line carries in a long round trip. Their answers are a few bytes
@@ -476,6 +487,33 @@ impl PeerClient {
             _ => Err(NetError::UnexpectedResponse {
                 expected: "a bounded list of places",
             }),
+        }
+    }
+
+    /// Ask a machine of the account what it says the account holds, this one's
+    /// logs ending at `logs`: a figure for each group of paths, or the paths of
+    /// `group`. `None` when the peer is older than
+    /// [`PROTOCOL_WITH_COMPARING`] (nothing is sent), does not count this
+    /// device as its account's, or its logs end elsewhere.
+    ///
+    /// # Errors
+    ///
+    /// If the connection fails or the answer is not one to this.
+    pub fn compare(&mut self, logs: [u8; 32], group: Option<u8>) -> Result<Option<Compared>> {
+        if self.spoken < PROTOCOL_WITH_COMPARING {
+            return Ok(None);
+        }
+        let expected = "what the account holds, in 256 groups or the paths of one";
+        match self.request(&Request::Compare { logs, group })? {
+            Response::Compared { logs: at, .. } if at != logs => Ok(None),
+            Response::Compared { groups, rows, .. }
+                if (group.is_none() && groups.len() == GROUPS && rows.is_empty())
+                    || (group.is_some() && groups.is_empty()) =>
+            {
+                Ok(Some(Compared { groups, rows }))
+            }
+            Response::Refused(_) => Ok(None),
+            _ => Err(NetError::UnexpectedResponse { expected }),
         }
     }
 

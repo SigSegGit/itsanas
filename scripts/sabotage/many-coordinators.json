@@ -12,7 +12,8 @@
     "chain",
     "many",
     "feed",
-    "first_invitation"
+    "first_invitation",
+    "begin_accounts"
   ],
   "defences": {
     "chain: a block without enough seals": {
@@ -100,15 +101,10 @@
       "live": "state.pool.len() < super::POOL / 2",
       "dead": "state.pool.len() < super::POOL"
     },
-    "pool: enrolments not counted": {
-      "file": "crates/itsanas-coord/src/many/mod.rs",
-      "live": "if !state.enrolled.allow(&owner, Instant::now()) {",
-      "dead": "if !state.enrolled.allow(&owner, Instant::now()) && owner.is_empty() {"
-    },
     "link: a state taken unasked between operators": {
       "file": "crates/itsanas-coord/src/many/link.rs",
-      "live": "if state.chain.seats.trust() == Trust::SeveralOperators {",
-      "dead": "if state.chain.seats.trust() == Trust::SeveralOperators && bytes.is_empty() {"
+      "live": "if self.chain().seats.trust() == Trust::SeveralOperators {",
+      "dead": "if self.chain().seats.trust() == Trust::SeveralOperators && self.chain().height > 1 << 40 {"
     },
     "link: one copy for all who read": {
       "file": "crates/itsanas-coord/src/many/link.rs",
@@ -174,6 +170,81 @@
       "file": "crates/itsanas-coord/src/directory/measure.rs",
       "live": " || days * 2 < last - first + 1",
       "dead": ""
+    },
+    "pool: changes of an account not counted": {
+      "file": "crates/itsanas-coord/src/many/mod.rs",
+      "live": "            && !state.enrolled.allow(&what, Instant::now())\n",
+      "dead": "            && what.is_empty()\n"
+    },
+    "pool: an account's own entry not counted": {
+      "file": "crates/itsanas-coord/src/many/mod.rs",
+      "live": "            Fact::Register(signed, _) => Some(format!(\"entry {}\", signed.registration.user.id)),\n",
+      "dead": ""
+    },
+    "pool: places not counted": {
+      "file": "crates/itsanas-coord/src/many/mod.rs",
+      "live": "claim.map(|claim| format!(\"place {}\", claim.claim.owner.to_hex()))",
+      "dead": "claim.and(None)"
+    },
+    "server: accounts that begin not counted": {
+      "file": "crates/itsanas-coord/src/server.rs",
+      "live": "is_a_question(&request) || service.begins_an_account(&request)",
+      "dead": "is_a_question(&request)"
+    },
+    "link: a state read as long as it comes": {
+      "file": "crates/itsanas-coord/src/many/link.rs",
+      "live": " || out.len() + bytes.len() > most {",
+      "dead": " || out.len() + bytes.len() > most * 9 {"
+    },
+    "link: each part believed on how many there are": {
+      "file": "crates/itsanas-coord/src/many/link.rs",
+      "live": "if still != parts || bytes",
+      "dead": "if still == 0 || bytes"
+    },
+    "link: the page of a first message taken": {
+      "file": "crates/itsanas-coord/src/many/link.rs",
+      "live": "        if !say.first\n            && state.chain",
+      "dead": "        if state.chain"
+    },
+    "bench: blocks that run ahead of the clock": {
+      "file": "crates/itsanas-coord/src/many/mod.rs",
+      "live": "at <= now.saturating_add(CLOCKS_WITHIN).max(last)",
+      "dead": "at <= now.max(last).saturating_add(CLOCKS_WITHIN)"
+    },
+    "fact: written any way": {
+      "file": "crates/itsanas-coord/src/many/fact.rs",
+      "live": "        .filter(|fact: &Self| fact.encode() == bytes)\n",
+      "dead": "        .filter(|_: &Self| !bytes.is_empty())\n"
+    },
+    "probes: shared out between operators": {
+      "file": "crates/itsanas-coord/src/service/among.rs",
+      "live": "        if self.is_between_operators() {\n            return true;\n        }\n        let there",
+      "dead": "        let there"
+    },
+    "state: the feed begun again": {
+      "file": "crates/itsanas-coord/src/directory/snapshot.rs",
+      "live": "        if here.is_none() {\n            feed::begin",
+      "dead": "        {\n            feed::begin"
+    },
+    "state: another's word on who recovers": {
+      "file": "crates/itsanas-coord/src/directory/snapshot.rs",
+      "live": "for (user, enabled) in recovers {",
+      "dead": "for (user, enabled) in recovers.into_iter().take(0) {"
+    },
+    "chain: a lease goes on with somebody cut off": {
+      "file": "crates/itsanas-coord/src/directory/chain.rs",
+      "live": "lease.map_or_else(Vec::new, |lease| vec![lease.host, lease.buyer])",
+      "dead": "lease.map_or_else(Vec::new, |_| Vec::new())"
+    },
+    "chain: an account deleted with a lease": {
+      "file": "crates/itsanas-coord/src/directory/chain.rs",
+      "live": "if open.iter().any(|some| !some.is_empty()) {",
+      "dead": "if open.is_empty() {"
+    },
+    "chain: an account deleted with tokens": {
+      "file": "crates/itsanas-coord/src/directory/chain.rs",
+      "live": "wallet.free >= chain.terms.least_payout {",
+      "dead": "wallet.free > chain.terms.least_payout * 1_000 {"
     }
   }
 }

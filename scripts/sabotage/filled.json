@@ -213,6 +213,46 @@
       "file": "crates/itsanas-store/src/vault/held/saying.rs",
       "live": "climb.close();",
       "dead": "climb.leaves = 0;"
+    },
+    "proof: a name taken for its bytes": {
+      "file": "crates/itsanas-node/src/filling.rs",
+      "live": "Ok(opens.is_ok_and(|plain| user.chunk_id(&plain) == address) && proof.is_of(&sealed))",
+      "dead": "Ok(opens.is_ok_and(|plain| user.chunk_id(&plain) == address) || proof.is_of(&sealed))"
+    },
+    "proof: chunks of another machine made up": {
+      "file": "crates/itsanas-node/src/filling.rs",
+      "live": "let Some(sealed) = self.client.chunk(self.me(), address)? else {",
+      "dead": "let Some(sealed) = self.client.chunk(self.me(), address)?.filter(Vec::is_empty) else {"
+    },
+    "host: left when no coordinator answers it": {
+      "file": "crates/itsanas-node/src/filling.rs",
+      "live": "if room > 0 && why == NOT_YOURS_TO_EVICT =>",
+      "dead": "if room > 0 && why.is_empty() =>"
+    },
+    "end: which fills is forgotten at a refusal": {
+      "file": "crates/itsanas-node/src/filling.rs",
+      "live": "                agreed.note = left;\n",
+      "dead": "                let _ = left;\n                agreed.note.clear();\n"
+    },
+    "end: told while some is left": {
+      "file": "crates/itsanas-node/src/filling.rs",
+      "live": "if self.over && self.window.bytes == 0 {\n            return",
+      "dead": "if self.over {\n            return"
+    },
+    "end: told while the lease runs": {
+      "file": "crates/itsanas-node/src/filling.rs",
+      "live": "if self.over && self.window.bytes == 0 {\n            return",
+      "dead": "if self.window.bytes == 0 {\n            return"
+    },
+    "a host that never knows who asks is left": {
+      "file": "crates/itsanas-node/src/filling.rs",
+      "live": ">= UNKNOWN_FOR {",
+      "dead": ">= UNKNOWN_FOR && now == 0 {"
+    },
+    "days long past are not counted": {
+      "file": "crates/itsanas-node/src/filling.rs",
+      "live": "            kept.unknown = 0;\n",
+      "dead": ""
     }
   }
 }

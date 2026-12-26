@@ -8,5 +8,6 @@ pub mod session;
 pub use auth::{AUTH_DOMAIN, AuthHello, EXPORTER_LEN, check, prove};
 pub use error::{Result, TlsError};
 pub use session::{
-    Authenticated, Bounded, Identity, Socket, accept, accept_within, answers_within, connect,
+    Authenticated, Bounded, Deadline, Identity, Socket, accept, accept_timed, accept_within,
+    answers_within, connect,
 };

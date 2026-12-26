@@ -10,9 +10,9 @@ name: Release
 # member's machine. A draft is still writable by a stolen account or by a
 # compromised action in the draft job: the signing script downloads every
 # binary and refuses (itsanas-release check) unless each matches the manifest
-# and the manifest's version is the tag's. It cannot tell a manifest an
-# attacker rewrote together with the binaries; comparing the SHA-256 it prints
-# with this run's log is what catches that. Actions are pinned by tag, not by
+# and the manifest's version is the tag's, then that every file of the draft
+# is, byte for byte, one this run kept (`itsanas-release same-as-built`), which
+# a manifest rewritten together with the binaries does not pass. Actions are pinned by tag, not by
 # SHA: no SHA is pinned anywhere in this repository yet to copy (to do). Why not build on each machine from a signed tag: Rust on every
 # tester's machine, forty minutes on a Mac, impossible on Android.
 
@@ -115,7 +115,7 @@ jobs:
           name: itsanas-${{ matrix.target }}
           path: dist/
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 30
 
   # The clickable Windows installer, around the release's own binary (so an
   # install from it updates itself like one from get.ps1). Inno Setup is on
@@ -144,7 +144,7 @@ jobs:
           name: setup-exe
           path: dist/
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 30
 
   draft:
     name: Draft release with the unsigned manifest

@@ -380,6 +380,36 @@ mod tests {
         );
     }
 
+    /// Second audit, 2026-12-26: a file saved and renamed before the save was
+    /// read kept its old content under the new name, for good, and the edit was
+    /// on this disk alone. Sabotage: leave the write waiting at the old name.
+    #[test]
+    fn red_team_a_file_renamed_before_its_save_was_read_keeps_the_save() {
+        let home = home();
+        home.save("report.txt", "one");
+        let root = home.dir.path().join("folder");
+        std::fs::write(root.join("report.txt"), "one, two").expect("save");
+        std::fs::create_dir(root.join("new")).expect("folder");
+        std::fs::write(root.join("new/a.txt"), "in a new folder").expect("save");
+        let mut settling = writes::Settling::default();
+        for path in ["report.txt", "new/a.txt"] {
+            settling.push(writes::Change::Written(path.to_owned()), 0);
+        }
+        for (from, to) in [("report.txt", "final.txt"), ("new", "trip")] {
+            std::fs::rename(root.join(from), root.join(to)).expect("rename");
+            let (from, to) = (from.to_owned(), to.to_owned());
+            settling.push(writes::Change::Renamed { from, to }, 1);
+        }
+        for change in settling.due(60) {
+            let known = home.folder.known().expect("known");
+            writes::apply(&change, &known, &home.folder).expect("apply");
+        }
+        let account = home.account();
+        assert_eq!(account["final.txt"], "one, two");
+        assert_eq!(account["trip/a.txt"], "in a new folder");
+        assert_eq!(account.len(), 2, "{account:?}");
+    }
+
     /// Sabotage: a refresh that drops an edited file without looking at it.
     #[test]
     fn red_team_what_changed_elsewhere_shows_and_an_edit_not_kept_yet_stays() {

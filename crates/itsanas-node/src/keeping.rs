@@ -41,7 +41,7 @@ use std::collections::BTreeSet;
 use itsanas_crypto::ChunkId;
 use itsanas_net::{PeerClient, Placement, protocol::MAX_HAVE_BATCH, session};
 use itsanas_policy::keeping::{Candidate, Keeping, Left};
-use itsanas_store::{Presence, Release, Store, Vault};
+use itsanas_store::{Going, Presence, Release, Store, Vault};
 
 use crate::error::Result;
 
@@ -333,9 +333,10 @@ fn push_and_pull(
     // answered one, which makes this call the thing that produces the evidence
     // rather than a diagnostic.
     //
-    // A failure here is not an error for the round: it withdraws that peer's
-    // records, which is exactly what should happen, and the release that
-    // follows then finds too few proved holders and declines.
+    // A failure here is not an error for the round: a wrong answer withdraws
+    // that peer's records, and no answer at all proves nothing, so what it
+    // proved before ages out; the release that follows then finds too few
+    // proved holders and declines.
     match session::audit(store, client, session::CHALLENGES_PER_ROUND) {
         Ok(audit) => {
             report.challenged = audit.asked;
@@ -347,7 +348,11 @@ fn push_and_pull(
         Err(_) => report.challenges_failed = 0,
     }
 
-    let freed = release_all(store, &chosen.to_release, &mut report)?;
+    let paths = chosen.to_release.iter().map(String::as_str);
+    let mut going = store.letting_go(paths, itsanas_discover::now_unix())?;
+    hear(store, client, &mut going);
+    let freed = release_all(store, &chosen.to_release, &going, &mut report)?;
+    drop(going);
     report.told_the_peer = tell_the_peer(store, client, &freed);
     // What was let go is still on disk until its pack is rewritten. After the
     // peer was told, and never failing the round: a full or failing disk is
@@ -360,13 +365,31 @@ fn push_and_pull(
     Ok((session::RoundReport { push, pull }, report))
 }
 
+/// Ask `client`, when it is a machine of this account, whether it holds what
+/// `going` needs a word of. Best effort: a peer that does not answer has said
+/// nothing, and what would have rested on its word stays.
+pub fn hear(store: &Store, client: &mut PeerClient, going: &mut Going<'_>) {
+    let peer = client.peer_device();
+    let is_worth =
+        store.is_member(&peer).unwrap_or(false) && store.worth_sending_to(&peer).unwrap_or(false);
+    if !is_worth {
+        return;
+    }
+    for batch in going.to_hear().chunks(MAX_HAVE_BATCH) {
+        let Ok(missing) = client.missing_chunks(store.owner(), batch.to_vec()) else {
+            return;
+        };
+        going.heard(batch.iter().filter(|chunk| !missing.contains(chunk)));
+    }
+}
+
 /// Let go of every file the choice left behind, and collect what was freed.
 fn release_all(
     store: &Store,
     paths: &[String],
+    going: &Going<'_>,
     report: &mut KeepingReport,
 ) -> Result<Vec<ChunkId>> {
-    let now = itsanas_discover::now_unix();
     let mut freed = Vec::new();
 
     for path in paths {
@@ -375,7 +398,7 @@ fn release_all(
         // what the peer has to be told.
         let was = store.stat(path)?.map(|entry| entry.chunks);
 
-        match store.release(path, now)? {
+        match going.release(path)? {
             Release::Gone(outcome) => {
                 report.released += 1;
                 report.freed = report.freed.saturating_add(outcome.bytes);

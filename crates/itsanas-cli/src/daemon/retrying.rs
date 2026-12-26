@@ -120,6 +120,21 @@ impl Retries {
         if said { Say::Nothing } else { Say::Again }
     }
 
+    /// `peers`, those whose last session went well first and in their order:
+    /// one that takes the connection and says nothing holds a round for the
+    /// whole handshake, and the machines that answer do not wait behind it.
+    pub(super) fn answering_first(&self, peers: &mut [String]) {
+        let well = |peer: &String| {
+            let link = Link {
+                address: peer.clone(),
+                through: None,
+                expect: None,
+            };
+            self.0.get(&link).is_some_and(Option::is_none)
+        };
+        peers.sort_by_cached_key(|peer| !well(peer));
+    }
+
     /// Forget a stranger's link: a device key is free, and one that answers
     /// and hangs up would be dialled again for it.
     pub(super) fn forget(&mut self, address: &str) {
@@ -253,6 +268,28 @@ mod tests {
         assert_eq!(retries.due(start + AFTER_CUT), std::slice::from_ref(&home));
         assert_eq!(retries.went_well(&home, start), (true, false));
         assert_eq!(retries.went_well(&home, start), (false, false));
+    }
+
+    /// A machine that takes the connection and says nothing holds a round for
+    /// the whole handshake. Sabotage: dial in the order they were typed.
+    #[test]
+    fn red_team_a_silent_machine_is_dialled_after_those_that_answer() {
+        let start = Instant::now();
+        let mut retries = Retries::default();
+        for known in ["attic:1", "home:1", "work:1"] {
+            retries.went_well(&link(known), start);
+        }
+        retries.cut(&link("attic:1"), None, start);
+        let mut peers = ["attic:1", "never:1", "work:1", "home:1"].map(str::to_owned);
+        retries.answering_first(&mut peers);
+        assert_eq!(peers, ["work:1", "home:1", "attic:1", "never:1"]);
+        // Back, it has its place again.
+        retries.went_well(&link("attic:1"), start);
+        retries.answering_first(&mut peers);
+        assert_eq!(peers, ["work:1", "home:1", "attic:1", "never:1"]);
+        let mut typed = ["never:1", "attic:1", "home:1"].map(str::to_owned);
+        retries.answering_first(&mut typed);
+        assert_eq!(typed, ["attic:1", "home:1", "never:1"]);
     }
 
     /// Sabotage: retry whoever does not answer, or keep every link met.

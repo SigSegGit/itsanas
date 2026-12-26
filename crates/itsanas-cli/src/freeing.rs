@@ -2,12 +2,12 @@
 //!
 //! Freeing a file of the synced folder takes its plain copy off the folder
 //! ([`itsanas_folder::Folder::free`]); this machine's sealed copy goes too once
-//! the account's other machines have proved they hold it ([`Store::release`]),
-//! now or on a later round ([`release_all`]). Keeping it here again fetches it
+//! the account's other machines have proved they hold it, and one of them says
+//! so then ([`Going::release`]), now or on a later round. Keeping it here again fetches it
 //! back when nothing is left on this machine. One module for the command, the
 //! page and the daemon, so the three cannot disagree on what freeing means.
 //!
-//! [`Store::release`]: itsanas_store::Store::release
+//! [`Going::release`]: itsanas_store::Going::release
 
 use itsanas_node::Node;
 use itsanas_store::catalogue::{Known, Presence};
@@ -38,7 +38,7 @@ pub fn free(node: &Node, path: &str) -> Result<String, Failure> {
     itsanas_folder::Folder::open(&root)
         .and_then(|folder| folder.free(&node.store, path))
         .map_err(usage)?;
-    Ok(match node.store.release(path, itsanas_store::now_unix())? {
+    Ok(match release(node, path)? {
         Release::Gone(report) => format!(
             "{path} is freed here: it left the folder, and {} left this machine. It stays in the account.{}",
             format_size(report.bytes),
@@ -77,35 +77,38 @@ pub fn keep(node: &Node, path: &str) -> Result<String, Failure> {
     ))
 }
 
-/// Let go of the sealed copies of freed files whose copies elsewhere are now
-/// proved. Quiet when there is nothing to do; a file not yet safe waits.
-pub fn release_all(node: &Node) {
+/// The most machines asked about one file while a person waits.
+const MOST_ASKED: usize = 4;
+
+/// Let go of the sealed copy of `path` if a machine of the account that can be
+/// reached now says it holds it, or the hosts of others proved they do; otherwise a later round does ([`crate::keeping`]).
+fn release(node: &Node, path: &str) -> Result<Release, Failure> {
     let now = itsanas_store::now_unix();
-    let mut any = false;
-    for path in freed::list(node.store.root()) {
-        if let Ok(Release::Gone(report)) = node.store.release(&path, now) {
-            any = true;
-            println!(
-                "freed {path}: {} left this machine",
-                format_size(report.bytes)
-            );
+    let mut going = node.store.letting_go([path], now)?;
+    let mut asked = 0;
+    for (target, pinned) in crate::rounds::targets(node) {
+        if asked == MOST_ASKED || going.to_hear().is_empty() {
+            break;
         }
+        let Ok(mut client) = crate::rounds::connect(node, &target, pinned) else {
+            continue;
+        };
+        let _ = node.introduce(&mut client, now);
+        crate::keeping::hear(&node.store, &mut client, &mut going);
+        asked += 1;
     }
-    // A release leaves its bytes in their pack until the pack is rewritten.
-    if any && let Err(error) = node.store.compact_packs() {
-        eprintln!("itsanas: what was freed stays on disk for now: {error}");
-    }
+    Ok(going.release(path)?)
 }
 
 /// Let this machine's copy of `path` go where there is no folder of plain
 /// copies: a phone's own store. It goes only once other machines have proved
-/// they hold it ([`itsanas_store::Store::release`]); fetching brings it back.
+/// they hold it ([`itsanas_store::Going::release`]); fetching brings it back.
 ///
 /// # Errors
 ///
 /// When the store cannot be read or written.
 pub fn release_here(node: &Node, path: &str) -> Result<String, Failure> {
-    let (freed, said) = match node.store.release(path, itsanas_store::now_unix())? {
+    let (freed, said) = match release(node, path)? {
         Release::Gone(report) => (
             true,
             format!(

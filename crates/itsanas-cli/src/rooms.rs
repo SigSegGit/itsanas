@@ -43,7 +43,7 @@ pub fn give(
     price: u64,
     now: u64,
 ) -> Result<String, Failure> {
-    let name = name.trim();
+    let (name, code) = coordinator::named(name);
     let rooms = Rooms::read(&node.store, &node.vault)?;
     if bytes == 0 {
         let given = rooms
@@ -60,7 +60,9 @@ pub fn give(
             "{name} is given no more room. What your machines already hold for them stays."
         ));
     }
-    let to = coordinator::find_member(node, name)?.0;
+    let to = coordinator::find_member(node, &crate::sharing::typed(name, code))?.0;
+    let earlier = rooms.given.iter().map(|given| (&*given.name, given.to));
+    crate::sharing::same_account(name, to, code, earlier)?;
     let before = rooms.given.iter().find(|given| given.to == to);
     if !before.is_some_and(Given::stands) && rooms.giving().count() >= MAX_GIVEN {
         return Err(usage(format!(

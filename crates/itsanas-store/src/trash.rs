@@ -24,6 +24,7 @@
 //! out the lines without one. Up to 0.1.30 no line had a proof; [`prove_all`] gives them one.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write as _;
 use std::path::Path;
 
 use crate::{Known, Store, error::StoreError, vault::Vault};
@@ -31,6 +32,10 @@ use crate::{Known, Store, error::StoreError, vault::Vault};
 /// One line per trashed file, `due_unix<TAB>path<TAB>proof`; without the last
 /// field when it was written before the proofs.
 const RECORD: &str = "trash";
+
+/// What each of them held when it was put there, `content<TAB>path`, in a file
+/// of its own: a version before 0.1.35 reads the record's lines as they were.
+const CONTENT: &str = "trash-content";
 
 /// How many days a file waits, as a decimal number, when a person set it. Zero
 /// turns the trash off: a delete is written at once, as before it existed.
@@ -176,10 +181,26 @@ pub fn put_many<'a>(
     now: u64,
     days: u64,
 ) -> std::io::Result<()> {
+    let held = |path: &'a str| {
+        let entry = store.stat(path).ok().flatten();
+        (path, entry.map(|entry| entry.content_hash))
+    };
+    put_known(store, paths.into_iter().map(held), now, days)
+}
+
+/// [`put_many`], with what each file holds as the account's listing shows it.
+fn put_known<'a>(
+    store: &Store,
+    files: impl IntoIterator<Item = (&'a str, Option<[u8; 32]>)>,
+    now: u64,
+    days: u64,
+) -> std::io::Result<()> {
     let due = now.saturating_add(days.min(MAX_DAYS).saturating_mul(DAY));
     let _turn = edit();
     let mut trashed = read(store.root());
-    for path in paths {
+    let mut content = contents(store.root());
+    content.retain(|path, _| trashed.contains_key(path));
+    for (path, holds) in files {
         if path.contains(['\n', '\r', '\t']) {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::InvalidInput,
@@ -188,8 +209,53 @@ pub fn put_many<'a>(
         }
         let proof = Some(store.trash_proof(path, due));
         trashed.insert(path.to_owned(), Line { due, proof });
+        content.remove(path);
+        content.extend(holds.map(|holds| (path.to_owned(), holds.into())));
     }
+    let mut text = String::new();
+    for (path, holds) in &content {
+        let _ = writeln!(text, "{}\t{path}", holds.to_hex());
+    }
+    // First: a line whose content is not known is the one of an older version.
+    crate::whole::replace(store.root(), CONTENT, &text)?;
     save(store.root(), &trashed)
+}
+
+fn contents(dir: &Path) -> BTreeMap<String, blake3::Hash> {
+    let text = std::fs::read(dir.join(CONTENT)).unwrap_or_default();
+    String::from_utf8_lossy(&text)
+        .lines()
+        .filter_map(|line| {
+            let (holds, path) = line.split_once('\t')?;
+            Some((path.to_owned(), blake3::Hash::from_hex(holds).ok()?))
+        })
+        .collect()
+}
+
+/// Take out of the trash each file that is another than the one put there,
+/// `now_holds` saying what one holds: written since, here or elsewhere. Left
+/// there, the new file was shown nowhere on this machine, and confirming the
+/// old delete deleted it from every one.
+///
+/// # Errors
+///
+/// When the record cannot be written.
+pub fn take_out_changed(
+    dir: &Path,
+    now_holds: impl Fn(&str) -> Option<[u8; 32]>,
+) -> std::io::Result<()> {
+    let content = contents(dir);
+    if content.is_empty() {
+        return Ok(());
+    }
+    let changed: Vec<String> = list(dir)
+        .into_keys()
+        .filter(|path| {
+            let put = content.get(path);
+            put.is_some_and(|put| now_holds(path).is_some_and(|now| *put != now))
+        })
+        .collect();
+    take_out_many(dir, changed.iter().map(String::as_str))
 }
 
 /// Take `path` out of the trash: it is a file like any other again.
@@ -341,7 +407,10 @@ fn delete_chosen(
         && (rules.mode == crate::deletion::Mode::Direct || rules.days == 0 || off);
     let failed = |error| StoreError::io(chosen.keys().next().copied().unwrap_or_default(), error);
     if direct && rules.ask_auth && !off {
-        put_many(store, chosen.keys().copied(), now, MAX_DAYS).map_err(failed)?;
+        let files = chosen
+            .iter()
+            .map(|(path, known)| (*path, Some(known.content_hash)));
+        put_known(store, files, now, MAX_DAYS).map_err(failed)?;
         return Ok(Deleted::Waiting);
     }
     if direct {
@@ -353,8 +422,9 @@ fn delete_chosen(
         crate::freed::add_many(store.root(), chosen.keys().copied()).map_err(failed)?;
         // The ledger keeps its entry: that is how the synced folder's next pass
         // knows the plain copy is still to be removed.
+        let going = store.letting_go(chosen.keys().copied(), now)?;
         for path in chosen.keys() {
-            store.release(path, now)?;
+            going.release(path)?;
         }
         return Ok(Deleted::HereOnly);
     }

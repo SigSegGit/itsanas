@@ -302,12 +302,25 @@ pub fn verified_claimed(
 /// If the coordinator cannot be reached.
 pub fn hosts(node: &Node) -> Result<Vec<(DeviceId, String)>> {
     let mut client = dial(node)?;
-    let Ok(Response::Hosts(list)) = client.ask(&Request::Hosts) else {
+    let known = holders_elsewhere(node)?;
+    let most = known.len() + itsanas_coord::protocol::MAX_HOSTS_RETURNED;
+    // Asked with nothing to name too: the few others it then tells of are no
+    // stranger's to choose.
+    let mut answer = None;
+    if client.version() >= 4 {
+        answer = client.ask(&Request::HostsAnd { known }).ok();
+        if answer.is_none() {
+            // One built before the question hung up on it.
+            client = dial(node)?;
+        }
+    }
+    let answer = answer.map_or_else(|| client.ask(&Request::Hosts), Ok);
+    let Ok(Response::Hosts(list)) = answer else {
         return Ok(Vec::new());
     };
     Ok(list
         .into_iter()
-        .take(itsanas_coord::protocol::MAX_HOSTS_RETURNED)
+        .take(most)
         .filter(|row| {
             let owner = row.claim.claim.owner;
             owner != node.store.owner()
@@ -317,6 +330,23 @@ pub fn hosts(node: &Node) -> Result<Vec<(DeviceId, String)>> {
         })
         .map(|row| (row.presence.presence.device, row.presence.presence.address))
         .collect())
+}
+
+/// The machines of other accounts this one has copies on, those with most
+/// first: what [`Request::HostsAnd`] names.
+fn holders_elsewhere(node: &Node) -> Result<Vec<DeviceId>> {
+    let mut holders = node.store.held_by_each(itsanas_discover::now_unix())?;
+    holders.sort_by_key(|holder| std::cmp::Reverse(holder.chunks));
+    let mut out = Vec::new();
+    for holder in holders {
+        if out.len() == itsanas_coord::protocol::MAX_HOSTS_KNOWN {
+            break;
+        }
+        if !node.store.is_member(&holder.device)? {
+            out.push(holder.device);
+        }
+    }
+    Ok(out)
 }
 
 /// Every device enrolled under this account, reachable or not.
@@ -445,8 +475,16 @@ pub(super) fn remember_pledges(node: &Node, devices: &[EnrolledDevice]) -> Resul
 /// # Errors
 ///
 /// If the coordinator cannot be reached, does not know the name, or answers
-/// with something else.
+/// with something else; or, `username` ending with `#` and the code of the
+/// account meant ([`UserId::short`]), when it answers with another.
+///
+/// # Whose word it is
+///
+/// The coordinator's: a name is only known there. One that lies names an
+/// account of its own, which then has whatever is given to that name. The code
+/// comes from the person themself, and it is what settles it.
 pub fn find_member(node: &Node, username: &str) -> Result<(UserId, Vec<(DeviceId, String)>)> {
+    let (username, code) = named(username);
     let mut client = dial(node)?;
 
     let account = match client.ask(&Request::Lookup {
@@ -463,6 +501,12 @@ pub fn find_member(node: &Node, username: &str) -> Result<(UserId, Vec<(DeviceId
     };
 
     let user = account.user.id;
+    if let Some(code) = code.filter(|code| !code.eq_ignore_ascii_case(&user.short())) {
+        return Err(CliError::Usage(format!(
+            "the coordinator gives {username:?} the code {}, not {code}: nothing was given",
+            user.short()
+        )));
+    }
     if user == node.store.owner() {
         return Err(CliError::Usage(format!(
             "{username:?} is this account. Its own devices are found already."
@@ -471,6 +515,16 @@ pub fn find_member(node: &Node, username: &str) -> Result<(UserId, Vec<(DeviceId
 
     let read = located(&mut client, &node.config, &node.device, user, true)?;
     Ok((user, read.found))
+}
+
+/// The name in what a person typed, and the code of the account when they put
+/// one after it: `camille#1f2e3d4c5b6a`.
+#[must_use]
+pub fn named(typed: &str) -> (&str, Option<&str>) {
+    match typed.split_once('#') {
+        Some((name, code)) => (name.trim(), Some(code.trim())),
+        None => (typed.trim(), None),
+    }
 }
 
 #[cfg(test)]

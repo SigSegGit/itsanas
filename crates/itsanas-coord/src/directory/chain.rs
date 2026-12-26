@@ -331,7 +331,7 @@ impl Directory {
             // what the chain keeps itself and how far it is.
             let mut refused = match &fact {
                 Fact::Book(_) | Fact::Order(_) => None,
-                fact => settled(fact.apply(self, chain.admission(), (at, Pass::Block)))?,
+                fact => settled(self.apply_in(&chain, fact, (at, Pass::Block)))?,
             };
             if let Fact::Order(signed) = &fact {
                 refused = settled(self.obey(&mut chain, signed, at))?;
@@ -369,6 +369,26 @@ impl Directory {
         Ok(chain)
     }
 
+    /// Apply a fact of the members' tables, if the book lets it be: an account
+    /// that others rent from, or that has tokens, does not disappear.
+    pub(crate) fn apply_in(&self, chain: &Chain, fact: &Fact, when: (u64, Pass)) -> Result<Did> {
+        if let Fact::Delete(signed) = fact {
+            let wallet = self.book(chain)?.wallet(signed.deletion.user)?;
+            let open = [&wallet.leases, &wallet.wants, &wallet.bids, &wallet.offers];
+            if open.iter().any(|some| !some.is_empty()) {
+                return Err(CoordError::Rejected(
+                    "end what you rent and let first, and withdraw what you offer and ask for",
+                ));
+            }
+            if wallet.leaving > 0 || wallet.free >= chain.terms.least_payout {
+                return Err(CoordError::Rejected(
+                    "there are tokens on this account: have them paid out first",
+                ));
+            }
+        }
+        fact.apply(self, chain.admission(), when)
+    }
+
     /// An entry applied in a transaction still open, or one that holds
     /// nothing of it and why.
     fn book_in(
@@ -378,7 +398,7 @@ impl Directory {
         at: u64,
     ) -> Result<(WriteTransaction, Option<String>)> {
         let txn = Pass::Block.open(&self.db)?;
-        let done = match self.may_book(entry) {
+        let done = match self.may_book(chain, entry) {
             Ok(()) => {
                 let mut book = Book {
                     chain: chain.id,
@@ -400,7 +420,7 @@ impl Directory {
 
     /// Whether `entry` is by a member in good standing, about a machine of
     /// theirs: what the book itself does not know.
-    fn may_book(&self, entry: &SignedEntry) -> Result<()> {
+    fn may_book(&self, chain: &Chain, entry: &SignedEntry) -> Result<()> {
         let itsanas_ledger::By::Member(user) = entry.by else {
             return Ok(());
         };
@@ -421,6 +441,25 @@ impl Directory {
                 .is_some_and(|claim| claim.claim.owner == user && !claim.claim.revoked);
             if !own {
                 return Err(CoordError::Rejected("that machine is not one of yours"));
+            }
+        }
+        // Nor does anything begin or go on with somebody cut off, or gone.
+        let with = match &entry.entry {
+            Entry::Take { offer, .. } => {
+                let offered = self.book(chain)?.offer(offer)?;
+                offered.map_or_else(Vec::new, |offered| vec![offered.host])
+            }
+            Entry::Extend { lease, .. } => {
+                let lease = self.book(chain)?.lease(lease)?;
+                lease.map_or_else(Vec::new, |lease| vec![lease.host, lease.buyer])
+            }
+            _ => Vec::new(),
+        };
+        for other in with {
+            if self.account_of(other)?.is_none() || self.is_suspended(other)? {
+                return Err(CoordError::Rejected(
+                    "one side of that lease is suspended, or has no account any more",
+                ));
             }
         }
         Ok(())
@@ -463,7 +502,7 @@ impl Directory {
     /// Whether the book would take `entry` now; nothing is kept.
     pub(crate) fn would_book(&self, chain: &Chain, entry: &SignedEntry, now: u64) -> Result<()> {
         entry.verify(&chain.id)?;
-        self.may_book(entry)?;
+        self.may_book(chain, entry)?;
         self.is_as_wanted(chain, entry, now)?;
         let txn = Pass::Try.open(&self.db)?;
         let done = Book {

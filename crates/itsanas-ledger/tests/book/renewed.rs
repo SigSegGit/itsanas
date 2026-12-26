@@ -64,6 +64,31 @@ fn red_team_a_lease_goes_on_only_in_its_last_days_and_while_both_would() {
     assert!(world.book().lease(&lease).unwrap().unwrap().closed);
 }
 
+/// THE ATTACK: say yes, no and yes again of one lease, without end, and have
+/// every coordinator keep each for good. Sabotage: do not count them.
+#[test]
+fn red_team_a_lease_is_not_talked_about_without_end() {
+    let mut world = World::new();
+    world.pay_in(1, 13 * KILO);
+    let lease = rent(&mut world, 1, true);
+    let said = |world: &mut World, who, at| {
+        let mut taken = 0;
+        while taken <= u32::from(BEGUN_A_DAY) {
+            let on = taken % 2 == 0;
+            let entry = Entry::Renew { lease, on, turn: 0 };
+            if world.say(who, entry, at).is_err() {
+                break;
+            }
+            taken += 1;
+        }
+        taken
+    };
+    // Two of the day went to the payment and the lease itself.
+    assert_eq!(said(&mut world, 1, START), u32::from(BEGUN_A_DAY) - 2);
+    assert!(said(&mut world, 0, START) > 0, "the host has its own count");
+    assert!(said(&mut world, 1, START + 86_400) > 0, "the next day");
+}
+
 /// Years of a lease that goes on are no longer than its last months.
 /// Sabotage: keep every period.
 #[test]

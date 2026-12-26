@@ -5,13 +5,18 @@
 
 use std::sync::Arc;
 
+use serde_json::json;
+
 use super::{
     Context, Request, Response, asked,
     json::parse_form,
     media::{self, by_the_daemon},
     ok_json,
 };
-use crate::{desk::Ask, failure::Failure};
+use crate::{
+    desk::{Ask, STILL},
+    failure::Failure,
+};
 
 pub(super) const HTML: &str = include_str!("photos/photos.html");
 pub(super) const CSS: &str = include_str!("photos/photos.css");
@@ -59,6 +64,10 @@ pub(super) fn api(ctx: &Arc<Context>, request: &Request) -> Response {
     };
     match answer {
         Ok(answer) => ok_json(answer),
+        // A look at a slow disk outlasts an answer, and a browser's patience.
+        Err(failure) if what == "photo-import" && failure.message().contains(STILL) => {
+            ok_json(json!({ "still": true }).to_string())
+        }
         Err(failure) => Response::refuse(409, &failure.message()),
     }
 }

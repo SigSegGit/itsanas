@@ -17,7 +17,9 @@ What it costs is said where the share is made: the folder counts in both account
 
 1. *Give*: a folder of the account, a name (the other account's), "can edit" or "can only read".
    `itsanas share give FOLDER --with NAME [--read-only]`, and Settings → Shared folders. The name is
-   looked up where names are kept, as for an invitation. One folder may be given to several accounts.
+   looked up where names are kept, as for an invitation: `NAME#CODE`, with the code of their account
+   (`itsanas status`, Shared folders), holds that answer to the account meant. One folder may be
+   given to several accounts.
 2. *Accept*: the other person sees "NAME shares FOLDER with you" and accepts or refuses. Nothing is
    written in an account that did not accept. `itsanas share accept|refuse`. The offer comes with a
    connection between machines of the two accounts; when there is none yet, `itsanas share from NAME`

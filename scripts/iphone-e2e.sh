@@ -76,9 +76,11 @@ must desk coordinator "127.0.0.1:$port" --device "$device"
 must desk listen "127.0.0.1:$desk_port"
 # What the phone deletes for good leaves this computer at once, not in 30 days.
 must desk trash days 0
-# No pledge, as a new computer: its account's log is taken whatever it
-# pledges (#409's CI, 2026-11-19: a computer at pledge 0 refused every segment
-# the phone pushed, its delete for good among them).
+# Room for what the phone sends: a computer that pledges nothing keeps none of
+# its account's files (FIRST-STEPS.md), and RollTest's photos never reached this
+# one. That it takes the account's log all the same, the phone's deletes among
+# it, is `red_team_a_computer_that_pledges_nothing_still_takes_its_phones_delete`.
+must desk pledge 1G
 printf 'written on a computer\n' >"$work/from-computer.txt"
 printf 'to be deleted from the phone\n' >"$work/to-trash.txt"
 must desk put from-computer.txt "$work/from-computer.txt"
@@ -98,6 +100,20 @@ ITSANAS_HOME="$work/desk" ITSANAS_PASSPHRASE="$passphrase" "$itsanas" daemon --i
 daemon=$!
 pids="$pids $daemon"
 wait_port "$desk_port" || { cat "$out/computer.log" >&2; echo "the computer did not serve" >&2; exit 1; }
+
+# RollTest: a picture nobody else has, in the simulator's library.
+python3 - "$work/ours.png" <<'EOF'
+import os, struct, sys, zlib
+side = 64
+def chunk(kind, data):
+    return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+rows = b"".join(b"\0" + os.urandom(side * 3) for _ in range(side))
+with open(sys.argv[1], "wb") as out:
+    out.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", side, side, 8, 2, 0, 0, 0))
+              + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+EOF
+xcrun simctl bootstatus "$simulator" -b >/dev/null
+xcrun simctl addmedia "$simulator" "$work/ours.png"
 
 echo "== the hand test, on $simulator"
 # TEST_RUNNER_X reaches the UI tests as X. The phone names the coordinator,
@@ -157,6 +173,17 @@ if [ "$status" = 0 ] && [ -z "$only" ]; then
     fi
     if ! printf '%s\n' "$listing" | grep -q 'from-computer.txt'; then
         echo "from-computer.txt left the computer, and nobody deleted it" >&2
+        status=1
+    fi
+    ours=no
+    while IFS= read -r photo; do
+        [ -n "$photo" ] || continue
+        desk get "$photo" "$work/photo" >/dev/null 2>&1 || true
+        if cmp -s "$work/photo" "$work/ours.png"; then ours=yes; fi
+        rm -f "$work/photo"
+    done <<<"$(printf '%s\n' "$listing" | grep -oE 'Phone/iPhone.*' || true)"
+    if [ "$ours" = no ]; then
+        echo "the picture put in the phone's library is not on the computer as it was" >&2
         status=1
     fi
 fi

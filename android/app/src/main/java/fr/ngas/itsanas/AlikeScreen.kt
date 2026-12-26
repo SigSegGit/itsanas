@@ -170,7 +170,7 @@ internal fun AlikeScreen(onClose: () -> Unit, complain: (String) -> Unit) {
         DeleteDialog(photos.map { it.known }, { doomed = emptyList() }) {
             doomed = emptyList()
             act {
-                if ("waiting" in Trash.putMany(photos.map { it.path })) complain(context.getString(R.string.delete_waiting))
+                if ("waiting" in Trash.putMany(photos.flatMap { it.paths })) complain(context.getString(R.string.delete_waiting))
                 groups = Alike.find().groups
             }
         }

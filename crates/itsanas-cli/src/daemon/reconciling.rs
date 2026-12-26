@@ -33,7 +33,6 @@ fn take_in(node: &Node, folder: Option<&(Folder, Option<Watcher>)>, deep: bool) 
     }
     if let Some((folder, _)) = folder {
         changed = reconcile(node, folder, deep);
-        crate::freeing::release_all(node);
     } else if let Err(error) = node.bound_writes() {
         // `reconcile_once` refreshes the bound; with no folder nothing
         // did, and the pulls below would meet the ceiling `Node::open`
@@ -269,6 +268,10 @@ fn one_pass(node: &Node, folder: &Folder, deep: bool) -> Pass {
     // set one.
     if let Err(error) = node.bound_writes() {
         eprintln!("itsanas: could not count the account's files elsewhere: {error}");
+    }
+    let in_force = super::folder_in_force(node);
+    if in_force.as_ref().is_some_and(|now| now != folder.root()) {
+        return Pass::default();
     }
     match folder.reconcile(&node.store, deep) {
         Ok(report) => {

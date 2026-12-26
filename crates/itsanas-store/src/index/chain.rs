@@ -26,19 +26,34 @@ impl Index {
     /// Also advances the next-sequence counter, in the same transaction, so two
     /// entries can never be handed the same sequence number even across a crash.
     pub fn push_pending(&self, entry: &LogEntry) -> Result<()> {
-        let encoded = postcard::to_stdvec(entry)?;
         let txn = self.db.begin_write()?;
-        {
-            let mut pending = txn.open_table(PENDING)?;
-            let mut meta = txn.open_table(META)?;
-            pending.insert(entry.sequence, encoded.as_slice())?;
-            meta.insert(
-                META_NEXT_SEQUENCE,
-                (entry.sequence + 1).to_le_bytes().as_slice(),
-            )?;
-        }
+        Self::push_pending_in(&txn, entry)?;
         txn.commit()?;
         Ok(())
+    }
+
+    /// [`Self::push_pending`], in the transaction that changes the file it
+    /// speaks of.
+    pub(super) fn push_pending_in(txn: &redb::WriteTransaction, entry: &LogEntry) -> Result<()> {
+        let encoded = postcard::to_stdvec(entry)?;
+        let mut pending = txn.open_table(PENDING)?;
+        let mut meta = txn.open_table(META)?;
+        pending.insert(entry.sequence, encoded.as_slice())?;
+        meta.insert(
+            META_NEXT_SEQUENCE,
+            (entry.sequence + 1).to_le_bytes().as_slice(),
+        )?;
+        Ok(())
+    }
+
+    /// Have every entry of the log refused from now on, as a full disk does.
+    #[cfg(test)]
+    pub(crate) fn break_the_log_for_testing(&self) {
+        let other: redb::TableDefinition<'_, &str, &str> = redb::TableDefinition::new("pending");
+        let txn = self.db.begin_write().expect("write");
+        txn.delete_table(PENDING).expect("delete");
+        txn.open_table(other).expect("another table");
+        txn.commit().expect("commit");
     }
 
     /// Entries waiting to be sealed, in sequence order.

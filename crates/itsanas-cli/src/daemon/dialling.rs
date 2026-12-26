@@ -150,6 +150,7 @@ pub(super) fn dial_configured(
     let mut reached = BTreeSet::new();
     let mut configured = node.config.peers.clone();
     coordinator::reachable_first_addresses(&mut configured);
+    super::retrying::retries(node).answering_first(&mut configured);
     for peer in &configured {
         if halted(node, shutdown) {
             break;

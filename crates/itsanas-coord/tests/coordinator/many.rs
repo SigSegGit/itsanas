@@ -41,6 +41,9 @@ struct Site {
     address: std::net::SocketAddr,
     stop: AtomicBool,
     running: AtomicBool,
+    /// Holds the port until the coordinator first takes it: given back at once,
+    /// another test on a busy machine had it.
+    port: std::sync::Mutex<Option<std::net::TcpListener>>,
     _dir: tempfile::TempDir,
 }
 
@@ -56,6 +59,7 @@ impl Site {
             address: probe.local_addr().unwrap(),
             stop: AtomicBool::new(false),
             running: AtomicBool::new(false),
+            port: std::sync::Mutex::new(Some(probe)),
             _dir: dir,
         }
     }
@@ -70,8 +74,17 @@ impl Site {
     fn start<'s>(&'s self, scope: &'s std::thread::Scope<'s, '_>) {
         self.stop.store(false, Ordering::Relaxed);
         self.running.store(true, Ordering::Relaxed);
-        let server = CoordServer::bind(self.address)
-            .expect("bind")
+        drop(self.port.lock().unwrap().take());
+        let began = Instant::now();
+        let server = loop {
+            // Between a stop and a start somebody may pass there.
+            match CoordServer::bind(self.address) {
+                Ok(server) => break server,
+                Err(error) if began.elapsed() > Duration::from_secs(20) => panic!("bind: {error}"),
+                Err(_) => std::thread::sleep(Duration::from_millis(50)),
+            }
+        };
+        let server = server
             .with_lands(loopback_in_portugal())
             .with_unasked_probes(None);
         scope.spawn(move || {

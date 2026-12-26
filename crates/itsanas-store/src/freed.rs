@@ -62,13 +62,28 @@ pub fn add_many<'a>(dir: &Path, paths: impl IntoIterator<Item = &'a str>) -> std
 ///
 /// When the record cannot be written.
 pub fn take_out(dir: &Path, path: &str) -> std::io::Result<()> {
+    take_out_many(dir, &[path])
+}
+
+/// [`take_out`] for many paths, the record written once.
+///
+/// # Errors
+///
+/// As [`take_out`].
+pub fn take_out_many(dir: &Path, paths: &[&str]) -> std::io::Result<()> {
+    if paths.is_empty() {
+        return Ok(());
+    }
     let _turn = crate::trash::edit();
     let mut freed = list(dir);
-    if freed.remove(path) {
-        save(dir, &freed)
-    } else {
-        Ok(())
+    let before = freed.len();
+    for path in paths {
+        freed.remove(*path);
     }
+    if freed.len() == before {
+        return Ok(());
+    }
+    save(dir, &freed)
 }
 
 fn save(dir: &Path, freed: &BTreeSet<String>) -> std::io::Result<()> {

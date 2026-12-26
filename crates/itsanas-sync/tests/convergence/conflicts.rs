@@ -7,6 +7,44 @@ use super::{LAPTOP, PI, VM, swarm};
 // Concurrent edits
 // ---------------------------------------------------------------------------
 
+/// Second audit, 2026-12-26: the copy of a file with a long name had a name no
+/// machine takes. The next edit put it in the log, and from then on every round
+/// of every other machine failed on it, with all the files of the account.
+/// Sabotage: do not cut the name.
+#[test]
+fn red_team_a_conflict_on_a_long_name_stops_no_machine() {
+    let mut swarm = swarm();
+    let long = format!("notes/{}.txt", "字".repeat(80));
+    swarm.device(LAPTOP).write(&long, b"base").unwrap();
+    swarm.settle_and_check().unwrap();
+    for (machine, text) in [(LAPTOP, "laptop"), (PI, "pi")] {
+        swarm.set_online(LAPTOP, machine == LAPTOP);
+        swarm.set_online(PI, machine == PI);
+        swarm.device(machine).write(&long, text.as_bytes()).unwrap();
+        swarm.device(machine).publish().unwrap();
+    }
+    swarm.set_online(LAPTOP, true);
+    swarm.set_online(VM, false);
+    swarm.settle().unwrap();
+    assert_eq!(swarm.device(PI).list().unwrap().len(), 2);
+    // Written over: the copy goes in the log under its own name.
+    swarm.device(PI).write(&long, b"later").unwrap();
+    swarm.device(PI).write("other.txt", b"other").unwrap();
+    swarm.set_online(VM, true);
+    swarm.settle_and_check().unwrap();
+    let listing = swarm.agreed_listing().unwrap();
+    assert_eq!(listing.len(), 3, "{listing:?}");
+    let copy = listing.iter().find(|path| path.contains(".conflict-"));
+    let copy = copy.expect("the copy").clone();
+    itsanas_store::path::validate(&copy).expect("a name every machine takes");
+    // The copy edited, then deleted, is settled for all.
+    swarm.device(VM).write(&copy, b"merged").unwrap();
+    swarm.settle_and_check().unwrap();
+    swarm.device(LAPTOP).remove(&copy).unwrap();
+    swarm.settle_and_check().unwrap();
+    assert_eq!(swarm.agreed_listing().unwrap().len(), 2);
+}
+
 #[test]
 fn concurrent_edits_produce_both_files_and_lose_neither() {
     let mut swarm = swarm();

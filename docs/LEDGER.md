@@ -47,7 +47,9 @@ answered from what the coordinator asked holds.
   `red_team_between_operators_one_alone_orders_nothing`).
 
 - **What anybody can add is counted**: each block stays at every coordinator. An account enrols sixty machines an
-  hour at one of them, and another coordinator fills
+  hour at one of them, changes its own entry sixty times and says sixty times where a machine is; accounts that
+  begin are counted by address (`red_team_an_account_does_not_fill_the_ledger_with_its_own_entry`,
+  `red_team_one_address_does_not_begin_accounts_without_end`), and another coordinator fills
   half of one's room for facts at most.
 - **An answer that does not come within twelve seconds** may still go through. The same thing asked again on the
   same account is the same entry, done once
@@ -110,3 +112,5 @@ last. A machine rented in one country by somebody in another is in the first: ne
 
 - A machine new to the network still needs one coordinator that is up; the list comes after.
 - The address tables are files the operator renews by hand.
+- What a coordinator refused is not remembered: asked again, it is looked at again.
+- Between several operators, each coordinator looks at the machines that speak to it, and no other hears what it saw.

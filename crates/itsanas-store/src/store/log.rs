@@ -195,7 +195,9 @@ impl Store {
                 self.owner().short()
             )));
         }
-        envelope.open(self.user.oplog_root())
+        let mut body = envelope.open(self.user.oplog_root())?;
+        body.entries.retain_mut(|entry| entry.operation.fit());
+        Ok(body)
     }
 
     /// Chunks this node's own files need and whose bytes are not on this disk.

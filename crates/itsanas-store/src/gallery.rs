@@ -11,6 +11,7 @@
 //! clock change can be an hour off.
 
 use std::cmp::Reverse;
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use crate::catalogue::Known;
 
@@ -72,6 +73,50 @@ pub fn gallery(files: &[Known], utc_offset: i64) -> Vec<Shot<'_>> {
     shots
 }
 
+/// The largest film taken for the moving part of a photo: an iPhone's lasts
+/// three seconds.
+const MOVING_MOST: u64 = 30 * 1024 * 1024;
+
+/// How many seconds apart a photo and its moving part may be dated.
+const MOVING_WITHIN: i64 = 60;
+
+/// Take the moving part of each Live Photo out of `shots`: the photo is one
+/// shot, and its film is not one more. Gives which of the shots left has one,
+/// and the film.
+///
+/// An iPhone gives both files one name, `IMG_0001.HEIC` and `IMG_0001.MOV`, in
+/// one folder and of one moment.
+#[must_use]
+pub fn pair<'a>(shots: &mut Vec<Shot<'a>>) -> BTreeMap<usize, &'a Known> {
+    fn stem(path: &str) -> &str {
+        path.rsplit_once('.').map_or(path, |(stem, _)| stem)
+    }
+    let mut films: HashMap<&str, (&'a Known, i64)> = shots
+        .iter()
+        .filter(|shot| {
+            let path = shot.file.path.as_bytes();
+            let ending = path.len().checked_sub(4).map(|at| &path[at..]);
+            shot.file.size <= MOVING_MOST
+                && ending.is_some_and(|ending| ending.eq_ignore_ascii_case(b".mov"))
+        })
+        .map(|shot| (stem(&shot.file.path), (shot.file, shot.taken)))
+        .collect();
+    let mut taken = HashSet::new();
+    let mut of_photo = HashMap::new();
+    for shot in shots.iter().filter(|shot| shot.kind == Kind::Photo) {
+        let film = films.get(stem(&shot.file.path));
+        if film.is_some_and(|(_, at)| (at - shot.taken).abs() <= MOVING_WITHIN)
+            && let Some((film, _)) = films.remove(stem(&shot.file.path))
+        {
+            taken.insert(film.path.as_str());
+            of_photo.insert(shot.file.path.as_str(), film);
+        }
+    }
+    shots.retain(|shot| !taken.contains(shot.file.path.as_str()));
+    let film = |(at, shot): (usize, &Shot<'_>)| Some((at, *of_photo.get(&*shot.file.path)?));
+    shots.iter().enumerate().filter_map(film).collect()
+}
+
 /// The months of `shots`, in their order, each with how many shots it has:
 /// `202612` is December 2026.
 #[must_use]
@@ -102,7 +147,7 @@ const NEAR: f64 = 3.0;
 )]
 pub fn memories(shots: &[Shot<'_>], now: i64) -> Vec<(i64, Vec<usize>)> {
     let today = now.div_euclid(DAY);
-    let mut found: std::collections::BTreeMap<i64, Vec<usize>> = std::collections::BTreeMap::new();
+    let mut found: BTreeMap<i64, Vec<usize>> = BTreeMap::new();
     for (at, shot) in shots.iter().enumerate() {
         let ago = (today - shot.taken.div_euclid(DAY)) as f64;
         let years = (ago / 365.2425).round();
@@ -337,6 +382,32 @@ mod tests {
 
     /// Sabotage: no limit to how near the day is; or the screenshots with the
     /// photos.
+    /// Sabotage: pair by name alone; or leave the film in the list.
+    #[test]
+    fn red_team_only_the_moving_part_of_a_photo_leaves_the_list() {
+        let film = |path: &str, at: u64, size: u64| Known {
+            size,
+            ..file(path, at)
+        };
+        let files = [
+            file("a/IMG_1.HEIC", 1_000_000),
+            film("a/IMG_1.MOV", 1_000_001, 3_000_000),
+            // The same name, of another day, of another folder, and a real film.
+            file("a/IMG_2.JPG", 1_000_000),
+            film("a/IMG_2.MOV", 1_009_000, 3_000_000),
+            film("b/IMG_1.MOV", 1_000_000, 3_000_000),
+            file("a/IMG_3.JPG", 1_000_000),
+            film("a/IMG_3.MOV", 1_000_000, 90_000_000),
+        ];
+        let mut shots = gallery(&files, 0);
+        let moving = pair(&mut shots);
+        assert_eq!(shots.len(), 6);
+        let (at, film) = moving.first_key_value().expect("one");
+        assert_eq!(moving.len(), 1);
+        assert_eq!(shots[*at].file.path, "a/IMG_1.HEIC");
+        assert_eq!(film.path, "a/IMG_1.MOV");
+    }
+
     #[test]
     fn the_memories_are_of_these_days_of_other_years() {
         let day = |year, month, day| days(year, month, day) * DAY + 43_200;

@@ -47,6 +47,9 @@ pub struct Features {
     /// the list, one more, stop one. A computer syncs a folder both ways, and
     /// an iPhone's app has none.
     pub phone_folders: bool,
+    /// The photo library of an iPhone, sent to the account by itself, and freed.
+    /// An Android phone's photos are in folders.
+    pub roll: bool,
     /// Remove the account from this machine, or delete it: the page stops the
     /// service, tells the network, erases the home and tells the shell. A
     /// computer removes a machine with `install/clean` and the tray, which also
@@ -77,6 +80,7 @@ impl Features {
         biometric: false,
         metered: false,
         phone_folders: false,
+        roll: false,
         remove_account: true,
         hosting: true,
         update_check: true,
@@ -99,6 +103,7 @@ impl Features {
         biometric: true,
         metered: true,
         phone_folders: true,
+        roll: false,
         remove_account: true,
         hosting: true,
         update_check: true,
@@ -113,6 +118,7 @@ impl Features {
         pace: false,
         metered: false,
         phone_folders: false,
+        roll: true,
         biometric: false,
         update_check: false,
         photos: true,
@@ -121,7 +127,7 @@ impl Features {
 
     /// Every feature, by the name the page uses.
     #[must_use]
-    pub const fn all(self) -> [(&'static str, bool); 17] {
+    pub const fn all(self) -> [(&'static str, bool); 18] {
         [
             ("folder", self.folder),
             ("background_choice", self.background_choice),
@@ -136,6 +142,7 @@ impl Features {
             ("biometric", self.biometric),
             ("metered", self.metered),
             ("phone_folders", self.phone_folders),
+            ("roll", self.roll),
             ("remove_account", self.remove_account),
             ("hosting", self.hosting),
             ("update_check", self.update_check),
@@ -163,7 +170,7 @@ pub trait Host: Send + Sync {
     fn event(&self, name: &str, value: &str);
     /// What the shell holds for a setting it owns (`biometric`, `metered`):
     /// `on` or `off`, or `None` when it does not say. `folders` is the list of
-    /// the phone's folders, as JSON.
+    /// the phone's folders, as JSON, and `roll` how far an iPhone's library is.
     fn value(&self, _name: &str) -> Option<String> {
         None
     }
@@ -296,6 +303,11 @@ mod tests {
                     Features::IPHONE.all().contains(&(name, false)),
                     "an iPhone offered {name}"
                 );
+                continue;
+            }
+            if name == "roll" {
+                assert!(!on_phone && !on_desktop, "{name}");
+                assert!(Features::IPHONE.all().contains(&(name, true)), "{name}");
                 continue;
             }
             if name == "remove_account" {

@@ -421,7 +421,7 @@ impl<R: Rows> Book<'_, R> {
             lease.ended_by = Some(lease.host);
             lease.until_unix = now.max(lease.from_unix);
             self.recall(lease.host, |record| record.failed += 1)?;
-            let (offer, host) = (lease.offer, lease.host);
+            let offer = lease.offer;
             if lease.periods().is_empty() {
                 self.close_if_over(id, lease, now)?;
             } else {
@@ -429,8 +429,11 @@ impl<R: Rows> Book<'_, R> {
                 lease.said[at].there = Some(0);
                 self.settle(id, lease, (at, 0), now)?;
             }
-            if self.offer(&offer)?.is_some_and(|offered| offered.open) {
-                self.withdraw(&offer, host, now)?;
+            if let Some(mut offered) = self.offer(&offer)? {
+                offered.open = false;
+                offered.failed = true;
+                self.keep_offer(&offer, &offered, now)?;
+                self.drop_offer(&offer, &offered)?;
             }
         }
         if news {
@@ -500,6 +503,10 @@ impl<R: Rows> Book<'_, R> {
         if lease.turn(user) != turn {
             return no("something else was said of that lease since");
         }
+        // Said again and again, each stays at every coordinator.
+        let mut wallet = self.wallet(user)?;
+        wallet.begins(now)?;
+        self.write(&key(WALLET, user.as_bytes()), &wallet)?;
         if lease.host == user {
             lease.declined = !on;
             lease.turns.0 = turn.saturating_add(1);

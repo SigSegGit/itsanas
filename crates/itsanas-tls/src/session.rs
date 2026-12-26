@@ -24,7 +24,7 @@ use std::{
     net::TcpStream,
     sync::{
         Arc,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicU64, Ordering},
     },
     time::{Duration, Instant},
 };
@@ -297,11 +297,13 @@ impl<S: Socket> Socket for ServerStream<S> {
 /// it likes. On a public port that is a free way to occupy every slot a server
 /// has. So until [`accept_within`] disarms it, every read and write is given
 /// only what is left of the deadline, and nothing at all once it has passed.
+///
+/// The same after it, for a side that must finish what it began to say
+/// ([`accept_timed`]).
 #[derive(Debug)]
 pub struct Bounded<S = TcpStream> {
     stream: S,
-    until: Instant,
-    armed: Arc<AtomicBool>,
+    until: Deadline,
     /// The per-read timeout for after the handshake, put back by the first
     /// read or write once the deadline is lifted.
     ///
@@ -311,6 +313,8 @@ pub struct Bounded<S = TcpStream> {
     /// milliseconds in force and cut off the authenticated peer. Found by
     /// `the_deadline_is_lifted_once_the_caller_has_authenticated`.
     idle: Option<Duration>,
+    /// The socket's timeouts are what was left of a deadline.
+    short: bool,
     /// A write failed for good: the other side reads nothing more. What it had
     /// sent before is still here to be read, and rustls writes before it
     /// reads, so what it writes from now on is dropped.
@@ -319,18 +323,18 @@ pub struct Bounded<S = TcpStream> {
 
 impl<S: Socket> Bounded<S> {
     fn remaining(&mut self) -> std::io::Result<Option<Duration>> {
-        if !self.armed.load(Ordering::Relaxed) {
-            if let Some(idle) = self.idle.take() {
-                self.stream.set_read_timeout(Some(idle))?;
-                self.stream.set_write_timeout(Some(idle))?;
+        let Some(left) = self.until.left() else {
+            if std::mem::take(&mut self.short) && self.idle.is_some() {
+                self.stream.set_read_timeout(self.idle)?;
+                self.stream.set_write_timeout(self.idle)?;
             }
             return Ok(None);
-        }
-        let left = self.until.saturating_duration_since(Instant::now());
+        };
+        self.short = true;
         if left.is_zero() {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::TimedOut,
-                "the other side did not prove who it is in time",
+                "the other side took longer than it is given",
             ));
         }
         Ok(Some(left))
@@ -382,6 +386,49 @@ impl<S: Socket> Write for Bounded<S> {
     }
 }
 
+/// When a session must be done with what it is at, shared with the wrapper of
+/// its socket, which rustls owns.
+#[derive(Clone, Debug)]
+pub struct Deadline {
+    base: Instant,
+    /// Milliseconds after `base`; none at [`u64::MAX`].
+    at: Arc<AtomicU64>,
+}
+
+impl Deadline {
+    fn of(limit: Duration) -> Self {
+        let deadline = Self::none();
+        deadline.within(limit);
+        deadline
+    }
+
+    fn none() -> Self {
+        Self {
+            base: Instant::now(),
+            at: Arc::new(AtomicU64::new(u64::MAX)),
+        }
+    }
+
+    /// From now, `limit` for all that is read and written, whatever comes of
+    /// it meanwhile.
+    pub fn within(&self, limit: Duration) {
+        let at = (self.base.elapsed() + limit).as_millis();
+        let at = u64::try_from(at).unwrap_or(u64::MAX);
+        self.at.store(at, Ordering::Relaxed);
+    }
+
+    /// Back to a timeout for each read.
+    pub fn lift(&self) {
+        self.at.store(u64::MAX, Ordering::Relaxed);
+    }
+
+    fn left(&self) -> Option<Duration> {
+        let at = self.at.load(Ordering::Relaxed);
+        let left = || Duration::from_millis(at).saturating_sub(self.base.elapsed());
+        (at != u64::MAX).then(left)
+    }
+}
+
 /// [`accept`], but the caller has `limit` to finish authenticating, in total.
 ///
 /// Afterwards the socket goes back to `idle`, the per-read timeout the rest of
@@ -395,21 +442,37 @@ pub fn accept_within<S: Socket>(
     limit: Duration,
     idle: Duration,
 ) -> Result<Authenticated<ServerStream<Bounded<S>>>> {
-    let armed = Arc::new(AtomicBool::new(true));
+    accept_timed(config, device, stream, limit, idle).map(|(authenticated, _)| authenticated)
+}
+
+/// An authenticated session, and what bounds what follows in it.
+pub type Timed<S> = (Authenticated<ServerStream<Bounded<S>>>, Deadline);
+
+/// [`accept_within`], with the deadline, lifted, for a server that gives each
+/// request one: a timeout for each read is met for ever by a byte at a time.
+///
+/// # Errors
+///
+/// As [`accept`], or the time is up.
+pub fn accept_timed<S: Socket>(
+    config: &Arc<ServerConfig>,
+    device: &DeviceKeys,
+    stream: S,
+    limit: Duration,
+    idle: Duration,
+) -> Result<Timed<S>> {
+    let until = Deadline::of(limit);
     let bounded = Bounded {
         stream,
-        until: Instant::now() + limit,
-        armed: Arc::clone(&armed),
+        until: until.clone(),
         idle: Some(idle),
+        short: true,
         unheard: false,
     };
-
     let authenticated = accept(config, device, bounded)?;
-
-    // The wrapper now belongs to rustls, so it cannot be reached to change;
-    // lowering the flag tells it to put the idle timeout back itself.
-    armed.store(false, Ordering::Relaxed);
-    Ok(authenticated)
+    // The wrapper now belongs to rustls: it puts the idle timeout back itself.
+    until.lift();
+    Ok((authenticated, until))
 }
 
 /// How long the opening exchange may take, on either side.
@@ -429,16 +492,16 @@ pub fn connect_within<S: Socket>(
     expected: Option<DeviceId>,
     idle: Duration,
 ) -> Result<Authenticated<ClientStream<Bounded<S>>>> {
-    let armed = Arc::new(AtomicBool::new(true));
+    let until = Deadline::of(HANDSHAKE_DEADLINE);
     let bounded = Bounded {
         stream,
-        until: Instant::now() + HANDSHAKE_DEADLINE,
-        armed: Arc::clone(&armed),
+        until: until.clone(),
         idle: Some(idle),
+        short: true,
         unheard: false,
     };
     let authenticated = connect(config, device, bounded, expected)?;
-    armed.store(false, Ordering::Relaxed);
+    until.lift();
     Ok(authenticated)
 }
 
@@ -498,9 +561,9 @@ pub fn answers_within<S: Socket>(
 ) -> Result<()> {
     let bounded = Bounded {
         stream,
-        until: Instant::now() + limit,
-        armed: Arc::new(AtomicBool::new(true)),
+        until: Deadline::of(limit),
         idle: None,
+        short: true,
         unheard: false,
     };
     connect(config, device, bounded, Some(expected)).map(|_| ())
@@ -557,9 +620,9 @@ mod tests {
         use std::io::ErrorKind::{ConnectionReset, WouldBlock};
         let bounded = |error| Bounded {
             stream: Gone(b"came", error),
-            until: Instant::now(),
-            armed: Arc::new(AtomicBool::new(false)),
+            until: Deadline::none(),
             idle: None,
+            short: false,
             unheard: false,
         };
         let mut gone = bounded(ConnectionReset);

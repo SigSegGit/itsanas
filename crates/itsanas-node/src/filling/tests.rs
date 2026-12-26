@@ -10,7 +10,7 @@ use itsanas_store::{Store, Vault};
 
 use super::*;
 
-const ROOM: u64 = 8 << 20;
+const ROOM: u64 = 4 << 20;
 const NOW: u64 = 1_800_000_000;
 
 struct Two {
@@ -183,6 +183,16 @@ impl Two {
         }
     }
 
+    /// The machine is asked on `day`, and says it cannot tell who asks: it
+    /// knows of the room.
+    fn is_not_known(&mut self, day: u64) {
+        let times = self.asked.all.lock().unwrap().matches('h').count();
+        self.asked.refuses = Some(times + 1);
+        self.now = NOW + day * DAY;
+        let (quiet, now) = (PushReport::default(), self.now);
+        self.speak(|client| keep_full(&self.buyer, client, &quiet, &|| true, now).unwrap());
+    }
+
     fn kept(&self) -> Kept {
         Kept::read(&self.buyer.home, self.host.store.device_id()).unwrap()
     }
@@ -198,9 +208,23 @@ impl Two {
                 client,
                 filler,
                 window: window.unwrap_or_default(),
+                over: false,
                 now: self.now,
             })
         })
+    }
+
+    /// Chunks of the account as it seals them, all different.
+    fn real(&self, count: u8) -> Vec<(ChunkId, Vec<u8>)> {
+        let sealed = |seed| self.buyer.user.seal_chunk(&vec![seed; 32 << 10]).unwrap();
+        (0..count).map(sealed).collect()
+    }
+
+    /// Have the host store `chunks` for the account.
+    fn sends(&self, chunks: &[(ChunkId, Vec<u8>)]) {
+        for (name, sealed) in chunks {
+            self.host.vault.put_chunk(self.me(), name, sealed).unwrap();
+        }
     }
 
     /// Keep `real` there as a round does, making room as it is refused.
@@ -235,12 +259,6 @@ impl Two {
     }
 }
 
-fn real(count: u8) -> Vec<(ChunkId, Vec<u8>)> {
-    (0..count)
-        .map(|seed| (ChunkId::from_bytes([seed; 32]), vec![seed; 64 << 10]))
-        .collect()
-}
-
 /// Sabotages: fill with nothing; keep the filler when real chunks are refused;
 /// let the host drop more than that.
 #[test]
@@ -258,7 +276,7 @@ fn red_team_rented_room_is_full_from_the_first_and_makes_way_for_what_is_real() 
     assert_eq!(two.agreed().unwrap(), first, "signed again for nothing");
 
     // Three quarters of it is now the account's.
-    let real = real(96);
+    let real = two.real(96);
     two.place(&real);
     let here = |id: &ChunkId| two.host.vault.has_chunk(two.me(), id).unwrap();
     assert!(real.iter().all(|(id, _)| here(id)), "a real chunk went");
@@ -281,7 +299,10 @@ fn red_team_rented_room_is_full_from_the_first_and_makes_way_for_what_is_real() 
     for _ in 0..3 {
         two.keep_full(&quiet);
     }
-    assert_eq!(two.held(), 96 * (64 << 10));
+    let sealed: usize = real.iter().map(|(_, sealed)| sealed.len()).sum();
+    assert_eq!(two.held(), sealed as u64);
+    // The host may forget what was said, and hold what is left as anybody's.
+    assert!(is_closed(two.agreed().as_ref()));
     assert!(!path(&two.buyer.home, host).exists());
 }
 
@@ -424,7 +445,7 @@ fn red_team_a_host_is_asked_nothing_between_real_chunks_and_filler() {
     let mut push = PushReport::default();
     two.speak(|client| {
         begin(&two.buyer, client, NOW).unwrap();
-        let mut to_send = real(8).into_iter();
+        let mut to_send = two.real(8).into_iter();
         let next = || Ok(to_send.next());
         let heard = |_, len, _| {
             push.chunks_accepted += 1;
@@ -492,7 +513,7 @@ fn red_team_a_host_that_has_not_heard_of_the_lease_is_not_at_fault_yet() {
     two.now = NOW + 3600;
     let more = PushReport::default();
     two.speak(|client| {
-        let mut real = real(3).into_iter();
+        let mut real = two.real(3).into_iter();
         let next = || Ok(real.next());
         client
             .store_chunks(two.me(), next, |_, _, _| Ok(true))
@@ -578,4 +599,117 @@ fn red_team_two_machines_that_fill_one_room_lose_track_of_nothing() {
         assert_eq!(session.window.to, next[4].index + 1);
     });
     assert_eq!(kept.agreed, Some(later));
+}
+
+/// THE ATTACK: a host keeps one chunk of nothing as large as the room, under
+/// the name of one the account really has there. Sabotage: take the name for
+/// the bytes.
+#[test]
+fn red_team_a_real_name_over_other_bytes_is_not_signed() {
+    let mut two = Two::new();
+    two.days(0..1);
+    let signed = two.agreed();
+    let names: Vec<_> = two.real(4).into_iter().map(|(name, _)| name).collect();
+    let host = two.host.store.device_id();
+    let recorded = two.buyer.store.record_stored_at(&names, &host, NOW);
+    recorded.unwrap();
+    for address in &two.host.vault.chunks_for(two.me()).unwrap() {
+        two.host.vault.remove_chunk(two.me(), address).unwrap();
+    }
+    let nothing = vec![0; usize::try_from(ROOM / 4).unwrap()];
+    let made_up: Vec<_> = names.iter().map(|name| (*name, nothing.clone())).collect();
+    two.sends(&made_up);
+    two.days(1..4);
+    assert_eq!(two.agreed(), signed);
+    assert!(two.gave_up());
+}
+
+/// What another machine of the account sent there, this one may never have
+/// heard of. Sabotage: count the names it does not know as made up.
+#[test]
+fn red_team_chunks_another_machine_sent_do_not_fail_the_host() {
+    let mut two = Two::new();
+    two.sends(&two.real(100));
+    two.days(0..4);
+    assert!(two.agreed().is_some(), "never signed");
+    assert_eq!(two.kept().failed, (0, 0));
+}
+
+/// The host could not have the account's claim confirmed for days.
+/// Sabotage: count that as any refusal.
+#[test]
+fn red_team_a_host_no_coordinator_answers_is_not_left() {
+    let mut two = Two::new();
+    two.days(0..1);
+    for day in 1..5 {
+        two.is_not_known(day);
+    }
+    assert_eq!(two.kept().failed, (0, 0));
+    two.asked.refuses = None;
+    two.days(5..6);
+    for day in 6..11 {
+        two.is_not_known(day);
+    }
+    assert_eq!(two.kept().failed, (0, 0), "days long past were counted");
+}
+
+/// THE ATTACK: a host paid for room it does not have answers every question
+/// with the words of one no coordinator reaches. Sabotage: believe it for ever.
+#[test]
+fn red_team_a_host_that_never_knows_who_asks_is_left() {
+    let mut two = Two::new();
+    let host = two.host.store.device_id();
+    // The first day the lease is news to it.
+    for day in 0..8 {
+        two.is_not_known(day);
+        assert!(!gave_up(&two.buyer.home, host), "left on day {day}");
+    }
+    two.is_not_known(8);
+    assert!(gave_up(&two.buyer.home, host));
+}
+
+/// The lease ended, and the host lets no room any more: what filled it is let
+/// go of all the same, and only then is it forgotten which that was.
+/// Sabotages: forget it at the first refusal; say nothing of the end when
+/// nothing else changed.
+#[test]
+fn red_team_what_filled_a_room_goes_once_the_lease_is_over() {
+    let mut two = Two::new();
+    two.days(0..1);
+    assert!(!is_closed(two.agreed().as_ref()));
+    let host = two.host.store.device_id();
+    two.room = 0;
+    two.now = NOW + 40 * DAY;
+    two.rents(NOW + DAY, two.now);
+    // First it cannot tell who asks.
+    let times = two.asked.all.lock().unwrap().matches('h').count();
+    two.asked.refuses = Some(times + 1);
+    let quiet = PushReport::default();
+    let now = two.now;
+    two.speak(|client| keep_full(&two.buyer, client, &quiet, &|| true, now).unwrap());
+    assert!(path(&two.buyer.home, host).exists(), "nobody knows which");
+    assert!(two.held() > 0);
+    two.asked.refuses = None;
+    two.keep_full(&quiet);
+    assert_eq!(two.held(), 0);
+    assert!(is_closed(two.agreed().as_ref()));
+    assert!(!path(&two.buyer.home, host).exists());
+}
+
+/// Sabotage: say it is all gone when some is left.
+#[test]
+fn red_team_the_end_of_a_lease_is_told_once_nothing_fills_it() {
+    let mut two = Two::new();
+    two.days(0..1);
+    two.session(|session| {
+        let before = session.window.bytes;
+        session.over = true;
+        assert!(session.let_go(before / 2).unwrap());
+        let left = session.filler.read(&session.note().unwrap()).unwrap();
+        assert!(left.bytes > 0 && left.bytes < before);
+        session.let_go(u64::MAX).unwrap();
+        assert_eq!(session.note().unwrap(), Vec::<u8>::new());
+        session.over = false;
+        assert!(!session.note().unwrap().is_empty(), "the host may read it");
+    });
 }

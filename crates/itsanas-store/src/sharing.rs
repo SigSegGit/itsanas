@@ -239,6 +239,11 @@ impl Shares {
         self.0.iter()
     }
 
+    /// All of them, those that ended too.
+    pub fn all(&self) -> impl Iterator<Item = &Share> {
+        self.0.iter()
+    }
+
     /// Those that go on.
     pub fn standing(&self) -> impl Iterator<Item = &Share> {
         self.0.iter().filter(|share| share.stands)

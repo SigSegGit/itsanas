@@ -402,6 +402,9 @@ pub struct HolderEvidence {
     pub live: usize,
     /// Holders whose record *for this chunk* was refreshed within the window.
     pub fresh: usize,
+    /// Those of [`Self::proved`] that are no machine of this account: none of
+    /// them lets go of what it holds without the account's word.
+    pub apart: usize,
     /// Holders that have ever answered a storage challenge correctly.
     ///
     /// # Why a third number, and why releasing counts this one
@@ -427,6 +430,12 @@ pub struct HolderEvidence {
     /// bytes, and was heard from and confirmed the chunk within [`LIVE_FOR`]. It
     /// is what [`SAFE_TO_RELEASE`] now counts.
     pub proved: usize,
+}
+
+/// Whether what is written down of a chunk lets its copy here go.
+#[must_use]
+pub const fn enough(evidence: &HolderEvidence) -> bool {
+    evidence.proved >= SAFE_TO_RELEASE && evidence.fresh > 0
 }
 
 /// How many *other* live machines must hold a chunk before this one may let it

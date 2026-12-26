@@ -193,6 +193,7 @@ impl Folder {
             report.held_changes = held.rewritten.len();
         }
 
+        self.let_go_of_changed(store)?;
         let trashed = trash::list(store.root());
         let freed = freed::list(store.root());
         let shared = deletion::shared_known_here(store)?;
@@ -268,6 +269,13 @@ impl Folder {
         scan::hide(&self.root);
 
         Ok(report)
+    }
+
+    /// [`trash::take_out_changed`], by what the store has now.
+    fn let_go_of_changed(&self, store: &Store) -> Result<()> {
+        let now_holds = |path: &str| Some(store.stat(path).ok()??.content_hash);
+        trash::take_out_changed(store.root(), now_holds)
+            .map_err(|error| FolderError::io(self.root.clone(), error))
     }
 
     /// Say as one move what went under one name and came under another, and

@@ -19,6 +19,7 @@ use itsanas_crypto::filler::{Filler, Shape, Window};
 use itsanas_crypto::held::{Agreed, Held, Proof, SaidHeld};
 use itsanas_crypto::{DeviceId, UserId};
 use itsanas_net::protocol::{MAX_HAVE_BATCH, MAX_PIECES_ASKED};
+use itsanas_net::service::NOT_YOURS_TO_EVICT;
 use itsanas_net::{NetError, Offer, PeerClient, PushReport, Refusal};
 use itsanas_store::Stated;
 use serde::{Deserialize, Serialize};
@@ -33,6 +34,11 @@ use crate::node::Node;
 /// nobody's fault.
 const FAILED: u8 = 3;
 const BROKE: u8 = 1;
+
+/// How long a host may go on saying that it cannot tell who asks: no
+/// coordinator answers it for a day or two, and one that says so for ever is
+/// paid for room it may not have.
+const UNKNOWN_FOR: u64 = 5 * DAY;
 
 /// With that much in a row, it is left. Only days it was reached on count: a
 /// machine that is away is judged by the coordinators.
@@ -79,6 +85,8 @@ struct Kept {
     looked: u64,
     /// When it was last found to hold what it was looked at for.
     seen: u64,
+    /// Since when it says that it cannot tell who asks; 0 when it does not.
+    unknown: u64,
 }
 
 fn path(home: &Path, host: DeviceId) -> PathBuf {
@@ -93,6 +101,20 @@ impl Kept {
 
     fn write(&self, home: &Path, host: DeviceId) -> Result<()> {
         crate::files::replace_quick(&path(home, host), postcard::to_stdvec(self)?)
+    }
+
+    /// The host said at `now` that it cannot tell who asks.
+    fn not_known(&mut self, now: u64) {
+        if self.unknown == 0 {
+            self.unknown = now;
+        }
+        if now.saturating_sub(self.unknown) >= UNKNOWN_FOR {
+            self.fail(
+                FAILED,
+                now,
+                "the machine says for days that it cannot tell who asks",
+            );
+        }
     }
 
     /// The host failed at `now`, by `weight`: once a day.
@@ -184,6 +206,8 @@ struct Session<'a> {
     client: &'a mut PeerClient,
     filler: Filler,
     window: Window,
+    /// Whether no room is rented there any more.
+    over: bool,
     now: u64,
 }
 
@@ -208,6 +232,7 @@ pub fn begin(node: &Node, client: &mut PeerClient, now: u64) -> Result<bool> {
         client,
         filler: node.user.filler(&host),
         window: Window::from(begins),
+        over: false,
         now,
     };
     match session.ask(&mut kept) {
@@ -261,6 +286,7 @@ pub fn keep_full(
         client,
         filler,
         window,
+        over: room == 0,
         now,
     };
     // Not from what is not known: another machine of the account may have.
@@ -271,16 +297,29 @@ pub fn keep_full(
         Err(NodeError::Net(NetError::Refused(_))) if !known && is_news(node, host, now) => {
             return Ok(After::Nothing);
         }
+        // It could not have this machine's claim confirmed lately, as when no
+        // coordinator answers it: they ask it for proofs themselves.
+        Err(NodeError::Net(NetError::Refused(why))) if room > 0 && why == NOT_YOURS_TO_EVICT => {
+            kept.not_known(now);
+            After::Nothing
+        }
         Err(NodeError::Net(NetError::Refused(why))) if room > 0 => {
             let why = format!("the machine does not sign what it holds ({why})");
             kept.fail(FAILED, now, &why);
             After::Nothing
         }
-        // The lease is over, and so is what was said of it.
+        // The lease is over, and so is what was said of it. What filled the
+        // room is known here alone: that goes last, if it takes days.
         Err(NodeError::Net(NetError::Refused(_))) => {
             session.window = window;
-            session.let_go(u64::MAX)?;
-            session.window = Window::default();
+            match session.let_go(u64::MAX) {
+                Ok(_) | Err(NetError::Refused(_)) => {}
+                Err(error) => return Err(error.into()),
+            }
+            let left = session.note()?;
+            if let Some(agreed) = &mut kept.agreed {
+                agreed.note = left;
+            }
             kept.lets_go = 0;
             After::Nothing
         }
@@ -290,12 +329,17 @@ pub fn keep_full(
             return Err(error);
         }
     };
-    if room == 0 && session.window.bytes == 0 && kept.lets_go == 0 {
+    if room == 0 && kept.lets_go == 0 && is_closed(kept.agreed.as_ref()) {
         let _ = std::fs::remove_file(path(&node.home, host));
     } else {
         kept.write(&node.home, host)?;
     }
     Ok(after)
+}
+
+/// Whether what both signed says that nothing is there but the account's own.
+fn is_closed(agreed: Option<&Agreed>) -> bool {
+    agreed.is_none_or(|agreed| agreed.note.is_empty())
 }
 
 /// How long the account's chunks are. Their ids say nothing of that, so the
@@ -372,6 +416,7 @@ impl Session<'_> {
             kept.fail(FAILED, self.now, &why);
         } else if good {
             kept.failed = (0, 0);
+            kept.unknown = 0;
         }
         if after == After::MadeRoom {
             // It is worth offering again before the hour is over.
@@ -418,6 +463,18 @@ impl Session<'_> {
         }) else {
             return;
         };
+        if agreed.note.is_empty() {
+            // Another machine closed the lease before this one: only what was
+            // sent since is there.
+            let known = kept.agreed.as_ref();
+            if let Some(known) = known.and_then(|it| self.filler.read(&it.note)) {
+                self.window.from = known.to;
+                self.window.bytes = self.window.bytes.saturating_sub(known.bytes);
+            }
+            kept.agreed = Some(agreed.clone());
+            (kept.told, kept.lets_go) = (false, 0);
+            return;
+        }
         let Some(window) = self.filler.read(&agreed.note) else {
             return;
         };
@@ -439,6 +496,16 @@ impl Session<'_> {
         };
         kept.agreed = Some(agreed.clone());
         (kept.told, kept.lets_go) = (false, 0);
+    }
+
+    /// Which filler is there, for the account's other machines; nothing once
+    /// the lease is over and none is, which the host may read.
+    fn note(&self) -> itsanas_net::Result<Vec<u8>> {
+        if self.over && self.window.bytes == 0 {
+            return Ok(Vec::new());
+        }
+        let note = self.filler.note(self.window);
+        note.map_err(|error| NetError::Refused(format!("no note: {error}")))
     }
 
     /// Let go of filler for `bytes` to be free, if the host takes note. It
@@ -542,7 +609,11 @@ impl Session<'_> {
                 return Ok(false);
             }
         };
-        if stated.said.is_none() && !looks {
+        // The same again, when all that changed is that the lease is over.
+        let closes = self.over && self.window.bytes == 0 && !is_closed(kept.agreed.as_ref());
+        let again = kept.agreed.as_ref().filter(|_| closes);
+        let said = stated.said.or_else(|| again.map(|agreed| agreed.said));
+        if said.is_none() && !looks {
             return Ok(false);
         }
         let places = if looks { LOOKED_AT_DAILY } else { LOOKED_AT };
@@ -555,10 +626,8 @@ impl Session<'_> {
             return Ok(false);
         }
         kept.seen = self.now;
-        if let Some(said) = &stated.said {
-            let note = self.filler.note(self.window);
-            let note = note.map_err(|error| NetError::Refused(format!("no note: {error}")))?;
-            let agreed = said.agree(&self.node.user, note);
+        if let Some(said) = said {
+            let agreed = said.agree(&self.node.user, self.note()?);
             if !self.client.agree(&agreed)? {
                 // Another machine was first, or more came meanwhile.
                 kept.fail(FAILED, self.now, "the machine did not take the signature");
@@ -599,22 +668,25 @@ impl Session<'_> {
         Ok(wrong <= places.div_ceil(16))
     }
 
-    /// Whether `proof` is of a chunk of this account, as it was sealed.
-    fn is_mine(&self, proof: &Proof) -> itsanas_net::Result<bool> {
+    /// Whether `proof` is of a chunk of this account, as it was sealed. One
+    /// this machine does not have is asked for whole: nobody but the account
+    /// seals one that opens under its own name, and what this machine knows of
+    /// the name says nothing of the bytes.
+    fn is_mine(&mut self, proof: &Proof) -> itsanas_net::Result<bool> {
         let address = proof.address;
         if let Some(index) = self.filler.number(&address) {
             let blank = self.filler.blank(index, &self.window.shape);
             return Ok(proof.is_of(&self.filler.make(&blank)));
         }
-        let store = &self.node.store;
-        if let Some(sealed) = store.blobs().get(&address)? {
+        if let Some(sealed) = self.node.store.blobs().get(&address)? {
             return Ok(proof.is_of(&sealed));
         }
-        // Kept elsewhere only, or no longer wanted and not yet let go of.
-        Ok(!store.referenced_among(&[address])?.is_empty()
-            || !store
-                .with_record(&[address], &self.client.peer_device())?
-                .is_empty())
+        let Some(sealed) = self.client.chunk(self.me(), address)? else {
+            return Ok(false);
+        };
+        let user = &self.node.user;
+        let opens = user.open_chunk(&address, &sealed);
+        Ok(opens.is_ok_and(|plain| user.chunk_id(&plain) == address) && proof.is_of(&sealed))
     }
 }
 
@@ -658,9 +730,12 @@ pub(crate) fn tell(node: &Node, client: &mut CoordClient, now: u64) -> Result<()
             .filter(|lease| (lease.device, lease.buyer) == (me.1, owner))
             .map(|lease| lease.until)
             .max();
-        // Its machines let go of what filled the room once it is over.
+        // Its machines let go of what filled the room once it is over, and
+        // say when that is done: one away for a month finds it still counted.
         if ends.is_none_or(|ends| now >= ends.saturating_add(LETS_GO_WITHIN)) {
-            node.vault.forget_held(owner)?;
+            if is_closed(agreed.as_ref()) || node.vault.held_bytes_for(owner)? == 0 {
+                node.vault.forget_held(owner)?;
+            }
             continue;
         }
         let Some(agreed) = agreed else { continue };

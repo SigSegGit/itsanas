@@ -87,6 +87,30 @@ fn red_team_machines_registering_their_own_names_never_run_out() {
     });
 }
 
+/// THE ATTACK: accounts without end from one address, each kept for good by
+/// every coordinator. Sabotage: count only those refused.
+#[test]
+fn red_team_one_address_does_not_begin_accounts_without_end() {
+    let server = CoordServer::bind("127.0.0.1:0")
+        .expect("bind")
+        .with_name_questions(2);
+    with_server(&server, |address, _| {
+        for n in 0x51..0x55 {
+            let owner = user(n);
+            let mut client = dial(address, &device(n), &owner);
+            let signed = Registration {
+                username: format!("house-{n}"),
+                user: owner.public(),
+                issued_unix: NOW,
+            }
+            .sign(&owner);
+            let answer = client.ask(&Request::Register(Box::new(signed))).unwrap();
+            let taken = matches!(answer, Response::Account(_));
+            assert_eq!(taken, n < 0x53, "{n}: {answer:?}");
+        }
+    });
+}
+
 /// THE ATTACK: one question about each name of a list, from one address,
 /// reconnecting as often as it takes. No per-name budget sees it; this one
 /// counts the address, and a fresh connection is the same address.

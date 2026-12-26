@@ -142,6 +142,19 @@ impl Operation {
             Self::Upsert { path, .. } | Self::Remove { path, .. } => path,
         }
     }
+
+    /// Give a path no machine takes the name it has now
+    /// ([`crate::conflict::fitted`]); false when it has none. One such entry,
+    /// which stays in the log for ever, had every round of every other machine
+    /// fail on it, with all the files of the account behind.
+    pub(crate) fn fit(&mut self) -> bool {
+        let (Self::Upsert { path, .. } | Self::Remove { path, .. }) = self;
+        if crate::path::validate(path).is_ok() {
+            return true;
+        }
+        let fits = crate::conflict::fitted(path);
+        fits.map(|fits| *path = fits).is_some()
+    }
 }
 
 /// One entry in a device's log.

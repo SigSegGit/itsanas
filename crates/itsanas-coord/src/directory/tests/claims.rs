@@ -394,3 +394,32 @@ fn red_team_a_deleted_accounts_device_cannot_be_claimed_by_another() {
         .claim(&signed(&mallory, 8, NOW + 2, false), NOW + 2)
         .expect("a device of her own still enrols");
 }
+
+/// Second audit, 2026-12-26: a withdrawal takes no slot, so one account wrote
+/// a row for every device id it made up, for as long as it liked. A machine
+/// claimed here is withdrawn whatever the count. Sabotage: no bound on them.
+#[test]
+fn red_team_withdrawals_of_devices_never_claimed_are_bounded() {
+    let (_dir, directory) = directory();
+    let owner = user(40);
+    register(&directory, "nicolas", &owner);
+    directory
+        .claim(&signed(&owner, 1, NOW, false), NOW)
+        .expect("a machine");
+    let withdraw = |n: u16| {
+        let mut id = [0xAA; 32];
+        id[..2].copy_from_slice(&n.to_le_bytes());
+        let claim = NodeClaim {
+            owner: owner.user_id(),
+            device: itsanas_crypto::DeviceId::from_bytes(id),
+            pledged_bytes: 0,
+            issued_unix: NOW,
+            revoked: true,
+        };
+        directory.claim(&claim.sign(&owner), NOW).is_ok()
+    };
+    let taken = (0..400).filter(|n| withdraw(*n)).count();
+    assert_eq!(taken, 256);
+    let real = directory.claim(&signed(&owner, 1, NOW + 1, true), NOW + 1);
+    assert!(real.expect("the withdrawal of a machine claimed here"));
+}

@@ -18,11 +18,27 @@ impl Vault {
     ///
     /// The database's.
     pub fn keep_claim(&self, device: DeviceId, owner: UserId, claim: &[u8]) -> Result<()> {
+        self.keep(device, owner, claim, MAX_KEPT_CLAIMS)
+    }
+
+    /// [`Self::keep_claim`] for a machine of this vault's own account, whose
+    /// signature the caller checked: always kept. Keys are free, and the claims
+    /// of strangers alone filled the table, for good: the account's next
+    /// machine, or the withdrawal of a stolen one, was then told to nobody.
+    ///
+    /// # Errors
+    ///
+    /// The database's.
+    pub fn keep_our_claim(&self, device: DeviceId, owner: UserId, claim: &[u8]) -> Result<()> {
+        self.keep(device, owner, claim, u64::MAX)
+    }
+
+    fn keep(&self, device: DeviceId, owner: UserId, claim: &[u8], most: u64) -> Result<()> {
         let txn = self.db.begin_write()?;
         {
             let mut claims = txn.open_table(CLAIMS)?;
             let key = device.as_bytes().as_slice();
-            if claims.get(key)?.is_none() && claims.len()? >= MAX_KEPT_CLAIMS {
+            if claims.get(key)?.is_none() && claims.len()? >= most {
                 return Ok(());
             }
             let mut row = owner.as_bytes().to_vec();
@@ -160,5 +176,22 @@ mod tests {
                 .expect("claims")
                 .contains(&b"theirs".to_vec())
         );
+    }
+
+    /// Second audit, 2026-12-26: a key is free, and the claims of strangers
+    /// filled the table for good. This account's next machine, and the
+    /// withdrawal of a stolen one, were then kept for nobody. Sabotage: one
+    /// bound for all.
+    #[test]
+    fn red_team_claims_of_strangers_leave_room_for_this_accounts_own() {
+        let (_dir, vault) = vault();
+        let (us, them) = (keys(1).user_id(), keys(2).user_id());
+        let id = |n: u8| DeviceId::from_bytes([n; 32]);
+        for n in 0..5 {
+            vault.keep(id(n), them, b"theirs", 3).expect("keep");
+        }
+        assert_eq!(vault.claims_for(them).expect("claims").len(), 3);
+        vault.keep_our_claim(id(9), us, b"ours").expect("keep");
+        assert_eq!(vault.claims_for(us).expect("claims"), [b"ours".to_vec()]);
     }
 }

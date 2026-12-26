@@ -1,10 +1,7 @@
 //! Writes: a file chunked, sealed and logged, removed, placed back, brought
 //! back from an earlier version, released, or adopted from a peer.
 
-use std::{
-    collections::BTreeMap,
-    sync::{MutexGuard, atomic::Ordering},
-};
+use std::sync::{MutexGuard, atomic::Ordering};
 
 use itsanas_crypto::{ChunkId, DeviceId};
 
@@ -77,7 +74,36 @@ impl Store {
     ) -> Result<FileEntry> {
         logical_path::validate(path)?;
         let _guard = self.turn()?;
+        self.write_in_turn(path, reader, made)
+    }
 
+    /// [`Self::write_stream_dated`] where no file is: `None`, with nothing read
+    /// of `reader`, when one has come to `path` meanwhile. Written over it, a
+    /// file another machine sent would be replaced as if somebody had edited it.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::write_stream`].
+    pub fn write_stream_new<R: std::io::Read>(
+        &self,
+        path: &str,
+        reader: R,
+        made: Option<u64>,
+    ) -> Result<Option<FileEntry>> {
+        logical_path::validate(path)?;
+        let _guard = self.turn()?;
+        if self.index.get_file(path)?.is_some() {
+            return Ok(None);
+        }
+        self.write_in_turn(path, reader, made).map(Some)
+    }
+
+    fn write_in_turn<R: std::io::Read>(
+        &self,
+        path: &str,
+        reader: R,
+        made: Option<u64>,
+    ) -> Result<FileEntry> {
         let cut = self.cut(path, reader)?;
 
         // Build on whatever this path's history already is: the live entry if
@@ -97,19 +123,17 @@ impl Store {
             author: self.device.device_id(),
         };
 
-        // Index first, log second. If the process dies between the two, the
-        // file is readable locally and simply has not been announced yet —
-        // which the next flush corrects. The reverse order would announce a
-        // file this device cannot serve.
-        self.index.put_file(path, &entry)?;
-        self.announce(
+        // The file and what the log says of it, in one transaction: neither
+        // is ever there without the other.
+        let said = said_at(
             sequence,
             now,
             Operation::Upsert {
                 path: path.to_owned(),
                 entry: entry.clone(),
             },
-        )?;
+        );
+        self.index.put_file_said(path, &entry, Some(&said))?;
         self.came_after(path)?;
 
         Ok(entry)
@@ -242,15 +266,15 @@ impl Store {
             modified_unix: now_unix(),
             ..kept.clone()
         };
-        self.index.put_file(path, &entry)?;
-        self.announce(
+        let said = said_at(
             sequence,
             entry.modified_unix,
             Operation::Upsert {
                 path: path.to_owned(),
                 entry: entry.clone(),
             },
-        )?;
+        );
+        self.index.put_file_said(path, &entry, Some(&said))?;
         self.came_after(path)?;
         Ok(entry)
     }
@@ -276,15 +300,15 @@ impl Store {
             author: self.device.device_id(),
         };
 
-        self.index.remove_file(path, &tombstone)?;
-        self.announce(
+        let said = said_at(
             sequence,
             tombstone.removed_unix,
             Operation::Remove {
                 path: path.to_owned(),
                 version: tombstone.version.clone(),
             },
-        )?;
+        );
+        self.index.remove_file_said(path, &tombstone, Some(&said))?;
         self.came_after(path)?;
 
         Ok(true)
@@ -310,15 +334,15 @@ impl Store {
             author: self.device.device_id(),
         };
 
-        self.index.remove_file(path, &tombstone)?;
-        self.announce(
+        let said = said_at(
             sequence,
             tombstone.removed_unix,
             Operation::Remove {
                 path: path.to_owned(),
                 version: tombstone.version.clone(),
             },
-        )?;
+        );
+        self.index.remove_file_said(path, &tombstone, Some(&said))?;
         self.came_after(path)?;
 
         Ok(true)
@@ -372,18 +396,20 @@ impl Store {
             author,
             ..kept.clone()
         };
-        if held {
-            self.index.put_file(path, &entry)?;
-        }
         let now = now_unix();
-        self.announce(
+        let said = said_at(
             sequence,
             now,
             Operation::Upsert {
                 path: path.to_owned(),
                 entry: entry.clone(),
             },
-        )?;
+        );
+        if held {
+            self.index.put_file_said(path, &entry, Some(&said))?;
+        } else {
+            self.index.push_pending(&said)?;
+        }
         self.came_after(path)?;
         if !held && self.index.get_file(path)?.is_some() {
             // The content replaced would go on showing as the file. After the
@@ -423,15 +449,15 @@ impl Store {
             modified_unix,
             ..kept.clone()
         };
-        self.index.put_file(path, &entry)?;
-        self.announce(
+        let said = said_at(
             sequence,
             now_unix(),
             Operation::Upsert {
                 path: path.to_owned(),
                 entry: entry.clone(),
             },
-        )?;
+        );
+        self.index.put_file_said(path, &entry, Some(&said))?;
         self.came_after(path)?;
         Ok(entry)
     }
@@ -502,18 +528,9 @@ impl Store {
             return Ok(Release::NotHere);
         };
 
-        // How often each chunk is in this file, which may hold one twice. A
-        // chunk another file still references survives this release, so it is
+        // A chunk another file still references survives this release, so it is
         // not the release that would lose it and it does not have to qualify.
-        let mut own: BTreeMap<ChunkId, u64> = BTreeMap::new();
-        for address in &entry.chunks {
-            *own.entry(*address).or_default() += 1;
-        }
-        for (address, own) in &own {
-            if self.index.reference_count(address)? > *own {
-                continue;
-            }
-
+        for address in &self.going_with(&entry.chunks)? {
             // `proved`, not `live`. A live holder is one that has been heard
             // from; a proved one has answered a storage challenge. Anybody can
             // be heard from -- `Request::Hosted` takes a claim from any device
@@ -522,7 +539,7 @@ impl Store {
             // ever. Releasing is the one operation that reduces the number of
             // copies on purpose, so it is the one that must not run on a claim.
             let evidence = self.index.holder_evidence(address, now)?;
-            if evidence.proved < crate::holders::SAFE_TO_RELEASE || evidence.fresh == 0 {
+            if !crate::holders::enough(&evidence) {
                 return Ok(Release::NotSafeYet {
                     chunk: *address,
                     evidence,
@@ -576,11 +593,8 @@ impl Store {
         recorded_unix: u64,
         operation: Operation,
     ) -> Result<()> {
-        self.index.push_pending(&LogEntry {
-            sequence,
-            recorded_unix,
-            operation,
-        })
+        self.index
+            .push_pending(&said_at(sequence, recorded_unix, operation))
     }
 
     /// The version currently stamped on `path`, live or deleted; an empty one
@@ -630,6 +644,12 @@ impl Store {
     /// Forget a path's disk state, after removing it from disk.
     pub fn clear_local_state(&self, path: &str) -> Result<()> {
         self.index.clear_local_state(path)
+    }
+
+    /// Forget what was on disk, all of it: the folder is another one now. What
+    /// differs in it is then kept beside, and nothing missing is a delete.
+    pub fn forget_local_states(&self) -> Result<()> {
+        self.index.clear_local_states()
     }
 
     /// Every path this device believes it has on disk.
@@ -687,5 +707,49 @@ impl Store {
         }
         self.index.remove_file(path, tombstone)?;
         Ok(true)
+    }
+}
+
+/// What this device's log says at `sequence`.
+pub(super) const fn said_at(sequence: u64, recorded_unix: u64, operation: Operation) -> LogEntry {
+    LogEntry {
+        sequence,
+        recorded_unix,
+        operation,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use itsanas_crypto::{DeviceKeys, MasterSecret, SecretBytes, UserKeys};
+
+    use crate::Store;
+
+    /// Second audit, 2026-12-26: a file was put in the index, then named in the
+    /// log, in two goes. Cut in between by the power or a full disk, it showed
+    /// here as any other, no other machine ever heard of it, and the next pass
+    /// of the folder found nothing to do. Sabotage: the index alone, then the
+    /// log.
+    #[test]
+    fn red_team_a_file_the_log_does_not_name_is_not_here_either() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let user = UserKeys::derive(&MasterSecret::from_bytes([7; 32]));
+        let device = DeviceKeys::from_seed(&SecretBytes::new([8; 32]));
+        let store = Store::open(dir.path(), user, device).expect("store");
+        let kept = store.write_file("kept.txt", b"first").expect("write");
+        store.index.break_the_log_for_testing();
+
+        assert!(store.write_file("new.txt", b"new").is_err());
+        assert!(store.write_file("kept.txt", b"second").is_err());
+        assert!(store.remove_file("kept.txt").is_err());
+        assert!(store.republish("again.txt", &kept).is_err());
+        assert!(store.place("moved.txt", &kept, true, None).is_err());
+        let seen = crate::VersionVector::new();
+        assert!(store.bring_back("back.txt", &kept, &seen, 1).is_err());
+        assert!(store.remove_unheld("gone.txt", &kept.version).is_err());
+
+        let listed = store.entries().expect("entries");
+        assert_eq!(listed, [("kept.txt".to_owned(), kept)]);
+        assert_eq!(store.tombstone("gone.txt").expect("read"), None);
     }
 }

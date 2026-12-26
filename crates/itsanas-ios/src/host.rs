@@ -264,11 +264,19 @@ impl Host for PhoneHost {
         if name == "biometric" && !keychain::set_guarded(value == "on") {
             tell("event", &["biometric_failed", ""]);
         }
+        // With no account open there is nothing to send either way.
+        if name == "roll" {
+            let _ = crate::with_node(|node| itsanas_cli::phone::roll_set(node, value == "on"));
+        }
         tell("event", &[name, value]);
     }
 
     fn value(&self, name: &str) -> Option<String> {
-        (name == "biometric").then(|| if keychain::guarded() { "on" } else { "off" }.to_owned())
+        match name {
+            "biometric" => Some(if keychain::guarded() { "on" } else { "off" }.to_owned()),
+            "roll" => crate::with_node(|node| Ok(itsanas_cli::phone::roll_state(node))).ok(),
+            _ => None,
+        }
     }
 }
 

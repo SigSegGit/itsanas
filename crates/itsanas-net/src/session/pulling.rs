@@ -109,6 +109,13 @@ const READING_FOR: Duration = Duration::from_secs(120);
 /// are 40 MB. The device that wrote a chain can make it endless.
 const READING_BYTES: usize = 256 << 20;
 
+/// The chains kept of devices this account never claimed: a sibling's comes
+/// before its claim now and then, and any number of keys can sign one.
+const STRANGE_CHAINS: usize = 32;
+
+/// How much of each is kept until its claim comes.
+const STRANGE_BYTES: usize = 1 << 20;
+
 /// What is left of a session's reading.
 struct Allowance {
     until: Instant,
@@ -185,6 +192,10 @@ fn read_heads(
     let before = awaited.clone();
     let mut missing = 0_u64;
     let mut chains = Vec::new();
+    let mut strange = 0;
+    for device in held.keys() {
+        strange += usize::from(!store.may_apply_chain_of(device)?);
+    }
     for head in heads {
         let had = held.get(&head.device);
         if head.device == store.device_id() || had.is_some_and(|(at, _)| *at == head.head) {
@@ -194,6 +205,14 @@ fn read_heads(
         // A page, and no more, of a chain that is applied to nothing: any
         // device key can sign one, as long as it likes.
         let ours = store.may_apply_chain_of(&head.device)?;
+        if !ours {
+            // One begun is not gone on with: what is here says enough of a
+            // chain that is applied to nothing.
+            if had.is_some() || strange >= STRANGE_CHAINS {
+                continue;
+            }
+            strange += 1;
+        }
         let more = head
             .length
             .saturating_sub(had.map_or(0, |(_, length)| *length));
@@ -223,6 +242,15 @@ fn read_heads(
             let asked =
                 |one: &SegmentEnvelope| one.device == head.device && one.owner == store.owner();
             page.truncate(page.iter().take_while(|one| asked(one)).count());
+            if !ours {
+                let mut room = STRANGE_BYTES;
+                let fits = |one: &&SegmentEnvelope| {
+                    let left = room.checked_sub(one.sealed_body.len());
+                    room = left.unwrap_or(0);
+                    left.is_some()
+                };
+                page.truncate(page.iter().take_while(fits).count());
+            }
             let size: usize = page.iter().map(|one| one.sealed_body.len()).sum();
             allowance.bytes = allowance.bytes.saturating_sub(size);
             let (kept, new, was_refused) = keep_chain(vault, page, tolerate)?;

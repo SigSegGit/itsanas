@@ -16,8 +16,8 @@ use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
 use itsanas_release::{
-    Manifest, RELEASE_KEY, ReleaseError, ReleaseKey, Trust, Version, check_draft, verify_release,
-    verify_signed,
+    Manifest, RELEASE_KEY, ReleaseError, ReleaseKey, Trust, Version, check_draft,
+    check_same_as_built, verify_release, verify_signed,
 };
 use zeroize::Zeroizing;
 
@@ -72,6 +72,19 @@ enum Command {
         #[arg(long)]
         tag: String,
     },
+    /// Check a downloaded draft is what the release workflow built: every file
+    /// of it but the APK is, byte for byte, one of those its run kept
+    SameAsBuilt {
+        /// The directory holding the draft's files
+        #[arg(long)]
+        dir: PathBuf,
+        /// The directory holding what `gh run download` brought
+        #[arg(long)]
+        run: PathBuf,
+        /// The draft's Android application is built again next, and replaced
+        #[arg(long)]
+        apk_next: bool,
+    },
     /// Sign a manifest with the key file; writes <manifest>.sig
     Sign {
         manifest: PathBuf,
@@ -104,6 +117,10 @@ fn main() -> ExitCode {
         Command::Keygen { out } => keygen(&out),
         Command::Manifest { version, dir, out } => manifest(&version, &dir, out),
         Command::Check { dir, tag } => check(&dir, &tag),
+        Command::SameAsBuilt { dir, run, apk_next } => check_same_as_built(&dir, &run, apk_next)
+            .map(|files| {
+                println!("The draft is the {files} files the release workflow built.");
+            }),
         Command::Sign { manifest, key } => sign(&manifest, &key),
         Command::CheckKey { key } => open_key(&key).map(|_| {
             println!("The passphrase opens the release key this checkout trusts.");

@@ -97,6 +97,26 @@ gh release download "$TAG" -R "$REPO" -p manifest.txt -p 'ITSaNAS-*' -D "$WORK" 
 MANIFEST="$WORK/manifest.txt"
 release_tool check --dir "$WORK" --tag "$TAG" \
     || fail "the draft $TAG does not match its own manifest (the reason is just above): do not sign it, nothing was signed"
+# A manifest rewritten together with its binaries passes `check`: what is signed
+# is what the workflow's run for this tag's commit kept, byte for byte, the
+# Windows installer included. GitHub keeps a run's files 30
+# days. Nor is anything published that was not looked at.
+ASSETS=$(gh release view "$TAG" -R "$REPO" --json assets --jq '.assets[].name') \
+    || fail "could not list the files of $TAG: nothing was signed"
+printf '%s\n' "$ASSETS" | while IFS= read -r asset; do
+    case "$asset" in manifest.txt|manifest.txt.sig) continue ;; esac
+    [ -f "$WORK/$asset" ] || exit 1
+done || fail "the draft $TAG has files no release has: nothing was signed"
+COMMIT=$(gh api "repos/$REPO/commits/$TAG" --jq .sha) \
+    || fail "could not read the commit of $TAG: nothing was signed"
+RUN=$(gh run list -R "$REPO" --workflow release.yml --commit "$COMMIT" --event push \
+    --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty') \
+    || fail "could not list the runs of the release workflow: nothing was signed"
+[ -n "$RUN" ] || fail "no successful run of the release workflow for $TAG: nothing was signed"
+gh run download "$RUN" -R "$REPO" -D "$WORK/built" \
+    || fail "the files of run $RUN are not there any more (GitHub keeps them 30 days): delete the draft, then run all the jobs of the release workflow again for $TAG; nothing was signed"
+release_tool same-as-built --dir "$WORK" --run "$WORK/built" \
+    || fail "the draft $TAG is not what the workflow built (the reason is just above): do not sign it, nothing was signed"
 VERSION=$(sed -n 's/^version //p' "$MANIFEST" | head -n 1)
 TARGETS=$(awk '$1 == "file" { print $2 }' "$MANIFEST")
 

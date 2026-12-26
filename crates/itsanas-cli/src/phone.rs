@@ -19,14 +19,15 @@ mod alike;
 mod deletes;
 mod offload;
 mod photos;
+mod roll;
 mod round;
 pub mod thumbs;
 
 #[cfg(test)]
 pub(crate) use account_files::shown;
 pub use account_files::{
-    PLEDGES_FRESH_FOR, bring_back, get_file, list_all, list_at, put_file, refresh_old_pledges,
-    rename, versions_of, write_file,
+    PLEDGES_FRESH_FOR, bring_back, get_file, list_all, list_at, put_beside, put_file,
+    refresh_old_pledges, rename, versions_of, write_file,
 };
 pub use albums::album;
 pub use alerts::alert_due;
@@ -39,6 +40,7 @@ pub use deletes::{
 pub(crate) use offload::provers;
 pub use offload::{PROOFS, offload_candidates, offload_done, offload_prove, offload_read};
 pub use photos::{MOST_FOUND, MOST_READ, bring_here, find, find_over, photos, read_part};
+pub use roll::{roll_free, roll_import, roll_say, roll_set, roll_state, roll_wanted};
 pub use round::{Versions, changes, sync_node, sync_node_within};
 
 /// The round pace chosen for this machine on the Settings slider, from the

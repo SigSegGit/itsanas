@@ -847,3 +847,112 @@ fn red_team_a_copy_named_here_alone_comes_back_once_the_limit_is_lifted() {
         assert_eq!(small.store.list().unwrap(), both[..1], "it stayed away");
     }
 }
+
+/// Second audit, 2026-12-26: three machines of one account, never on together,
+/// each let go of a file on what it had written down of the two others, and
+/// nobody had it any more. A copy goes on the word of a machine that has it
+/// now; one that is letting go of its own gives no such word. Sabotages:
+/// release on the record alone; answer that it holds what it is letting go of.
+#[test]
+fn red_team_a_copy_goes_only_on_the_word_of_a_machine_that_has_one_now() {
+    use itsanas_store::Release;
+    let master = MasterSecret::from_bytes([0x5D; 32]);
+    let (one, two) = (machine(&master, 84), machine(&master, 85));
+    one.store
+        .write_file("film.mov", &vec![3u8; 100 * 1024])
+        .expect("write");
+    one.store.flush_segment().expect("flush");
+    sync(&one, &two, &Keeping::default());
+    session_drain(&two);
+    sync(&one, &two, &Keeping::default());
+    note_a_second_holder(&one);
+    for ours in [
+        two.store.device_id(),
+        DeviceKeys::from_seed(&SecretBytes::new([0xEE; 32])).device_id(),
+    ] {
+        one.store.admit_member(&ours, false).expect("member");
+    }
+    let now = itsanas_store::now_unix();
+    let here = || one.store.stat("film.mov").expect("stat").is_some();
+    let unheard = one.store.letting_go(["film.mov"], now).expect("going");
+    assert!(matches!(
+        unheard.release("film.mov"),
+        Ok(Release::NotSafeYet { .. })
+    ));
+    drop(unheard);
+
+    itsanas_store::freed::add(one.store.root(), "film.mov").expect("free");
+    // `two` is at the same: it has the word of others for it.
+    let chunks = two.store.stat("film.mov").expect("stat").expect("here");
+    for seed in [0xEE, 0xEF] {
+        let holder = DeviceKeys::from_seed(&SecretBytes::new([seed; 32])).device_id();
+        two.store
+            .record_holders(&chunks.chunks, &holder)
+            .expect("record");
+        two.store.note_audit(&holder, true).expect("audit");
+    }
+    let going = two.store.letting_go(["film.mov"], now).expect("going");
+    // Twice at once, as a round and the page: the end of one ends nothing.
+    drop(two.store.letting_go(["film.mov"], now).expect("going"));
+    assert!(two.store.is_letting_go(&chunks.chunks[0]));
+    sync(&one, &two, &Keeping::default());
+    assert!(
+        here(),
+        "it went on the word of a machine letting go of it too"
+    );
+    drop(going);
+    sync(&one, &two, &Keeping::default());
+    assert!(!here(), "a machine has it, and says so");
+}
+
+/// What two machines of other accounts proved they hold needs no word given
+/// now: they let go of nothing, and no one of them has the whole of a file.
+/// Sabotage: ask a word of everything.
+#[test]
+fn a_file_held_by_the_hosts_of_others_goes_on_what_they_proved() {
+    use itsanas_store::Release;
+    let one = machine(&MasterSecret::from_bytes([0x5F; 32]), 88);
+    let entry = one.store.write_file("film.mov", b"bytes").expect("write");
+    for seed in [0xEE, 0xEF] {
+        let holder = DeviceKeys::from_seed(&SecretBytes::new([seed; 32])).device_id();
+        one.store
+            .record_holders(&entry.chunks, &holder)
+            .expect("record");
+        one.store.note_audit(&holder, true).expect("audit");
+    }
+    let now = itsanas_store::now_unix();
+    let going = one.store.letting_go(["film.mov"], now).expect("going");
+    assert_eq!(going.to_hear(), []);
+    assert!(matches!(going.release("film.mov"), Ok(Release::Gone(_))));
+}
+
+/// What peers pushed into the vault is taken in, as the daemon's loop does.
+fn session_drain(machine: &Machine) {
+    super::drain(&machine.store, &machine.vault, &Keeping::default()).expect("drain");
+}
+
+/// Second audit, 2026-12-26: a file freed here, deleted everywhere since, and
+/// weeks later another one at the same name: it never came to this machine,
+/// which said nothing. Sabotage: `keep_what_comes_after` takes nothing out.
+#[test]
+fn red_team_a_new_file_comes_to_a_name_freed_here_before_it() {
+    let master = MasterSecret::from_bytes([0x5E; 32]);
+    let (laptop, desk) = (machine(&master, 86), machine(&master, 87));
+    let write = |text: &[u8]| {
+        desk.store.write_file("report.pdf", text).expect("write");
+        desk.store.flush_segment().expect("flush");
+    };
+    write(b"the first");
+    sync(&laptop, &desk, &Keeping::default());
+    itsanas_store::freed::add(laptop.store.root(), "report.pdf").expect("free");
+    sync(&laptop, &desk, &Keeping::default());
+    assert!(itsanas_store::freed::list(laptop.store.root()).contains("report.pdf"));
+
+    desk.store.remove_file("report.pdf").expect("remove");
+    desk.store.flush_segment().expect("flush");
+    sync(&laptop, &desk, &Keeping::default());
+    write(b"another one");
+    sync(&laptop, &desk, &Keeping::default());
+    let read = laptop.store.read_file("report.pdf").expect("read");
+    assert_eq!(read.as_deref(), Some(&b"another one"[..]));
+}

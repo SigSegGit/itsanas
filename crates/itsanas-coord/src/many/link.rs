@@ -37,6 +37,9 @@ const SAID_BYTES: usize = 2 << 20;
 /// One part of a coordinator's state.
 pub(crate) const PART: usize = 1 << 20;
 
+/// The most of a state that is read: it is all in memory, twice.
+const STATE_BYTES: usize = 1 << 30;
+
 /// How long one that joins may take to read them all.
 const COPY_FOR: Duration = Duration::from_secs(600);
 
@@ -192,8 +195,12 @@ impl Many<'_> {
         }
         self.hear(state, say.messages)?;
         // About somebody the chain has not told us of yet, perhaps: once we
-        // are as far, it comes again from where we stopped.
-        if state.chain.height >= say.height && say.page.upto != self.directory.cursor(from)? {
+        // are as far, it comes again from where we stopped. The first message
+        // of a link brings none: taken for one, all of it would come again.
+        if !say.first
+            && state.chain.height >= say.height
+            && say.page.upto != self.directory.cursor(from)?
+        {
             self.directory
                 .take_page(from, &say.page, state.chain.seats.trust())?;
         }
@@ -318,8 +325,7 @@ impl Many<'_> {
             };
             there = (answer.height, answer.read);
             if answer.too_far {
-                let state = fetch(&mut client)?;
-                self.start_again(&state)?;
+                self.start_again(|| fetch(&mut client))?;
                 continue;
             }
             let mut state = self.state();
@@ -331,15 +337,17 @@ impl Many<'_> {
     /// Take another's state for ours: what we lack is erased everywhere.
     ///
     /// Under one operator only. A state is one coordinator's word on
-    /// everything: between several, a person chooses whose, with `join`.
-    fn start_again(&self, bytes: &[u8]) -> Result<()> {
-        let mut state = self.state();
-        if state.chain.seats.trust() == Trust::SeveralOperators {
+    /// everything: between several, a person chooses whose, with `join`, and
+    /// nothing of it is even read.
+    fn start_again(&self, read: impl FnOnce() -> Result<Vec<u8>>) -> Result<()> {
+        if self.chain().seats.trust() == Trust::SeveralOperators {
             return Err(CoordError::Rejected(
                 "this coordinator is too far behind: join again from one you trust",
             ));
         }
-        state.chain = self.directory.install(bytes, self.me())?;
+        let bytes = read()?;
+        let mut state = self.state();
+        state.chain = self.directory.install(&bytes, self.me())?;
         state.engine = engine_at(&state.chain, self.me());
         state.said.clear();
         self.news.notify_all();
@@ -349,18 +357,27 @@ impl Many<'_> {
 
 /// Read a coordinator's whole state.
 fn fetch(client: &mut CoordClient) -> Result<Vec<u8>> {
-    let mut out = Vec::new();
-    for part in 0.. {
+    read_parts(STATE_BYTES, |part| {
         match client.ask(&Request::State { part })? {
-            Response::State { bytes, parts } => {
-                out.extend_from_slice(&bytes);
-                if part + 1 >= parts {
-                    break;
-                }
-            }
-            Response::Refused(why) => return Err(CoordError::Transport(why)),
-            _ => return Err(CoordError::Rejected("an answer to another question")),
+            Response::State { bytes, parts } => Ok((bytes, parts)),
+            Response::Refused(why) => Err(CoordError::Transport(why)),
+            _ => Err(CoordError::Rejected("an answer to another question")),
         }
+    })
+}
+
+/// All the parts `ask` gives, of `most` bytes together: how many there are is
+/// said by the one that sends them.
+fn read_parts(most: usize, mut ask: impl FnMut(u32) -> Result<(Vec<u8>, u32)>) -> Result<Vec<u8>> {
+    let (mut out, parts) = ask(0)?;
+    for part in 1..parts {
+        let (bytes, still) = ask(part)?;
+        if still != parts || bytes.is_empty() || out.len() + bytes.len() > most {
+            return Err(CoordError::Rejected(
+                "a coordinator's state that does not end where it said",
+            ));
+        }
+        out.extend_from_slice(&bytes);
     }
     Ok(out)
 }

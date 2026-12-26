@@ -1,7 +1,9 @@
 //! What a peer told this node about itself: its ledger walked, its pledge
 //! full, its drain, and what its leaving would expose.
 
-use itsanas_crypto::DeviceId;
+use std::collections::BTreeSet;
+
+use itsanas_crypto::{ChunkId, DeviceId};
 
 use super::{
     CHUNK_REFS, DRAINING, HOLDER_COUNTS, HOLDERS, HOLDINGS, Index, LEDGER_REFRESHED,
@@ -138,7 +140,15 @@ impl Index {
     ///
     /// Asked by the draining device about itself only (the service passes the
     /// device its connection proved), so it teaches a stranger nothing.
-    pub fn exposed_by(&self, device: &DeviceId, now: u64) -> Result<u64> {
+    ///
+    /// Of the chunks not on this disk, those of `absent`, the files the account
+    /// has elsewhere alone, count too; the rest are of files it no longer has.
+    pub fn exposed_by(
+        &self,
+        device: &DeviceId,
+        now: u64,
+        absent: &BTreeSet<ChunkId>,
+    ) -> Result<u64> {
         let live_since = now.saturating_sub(holders::LIVE_FOR);
         let txn = self.db.begin_read()?;
         let refs = txn.open_table(CHUNK_REFS)?;
@@ -155,10 +165,8 @@ impl Index {
             let Some((_, chunk)) = holders::split_by_device(key.value()) else {
                 continue;
             };
-            if refs
-                .get(chunk.as_bytes().as_slice())?
-                .is_none_or(|count| count.value() == 0)
-            {
+            let here = refs.get(chunk.as_bytes().as_slice())?;
+            if here.is_none_or(|count| count.value() == 0) && !absent.contains(&chunk) {
                 continue;
             }
             let mut elsewhere = false;
@@ -253,5 +261,31 @@ mod tests {
             !index.is_draining(&device(9), 10_000).unwrap(),
             "a device holding nothing here got a draining row"
         );
+    }
+
+    /// Second audit, 2026-12-26: a file freed here has no row of its own, and
+    /// one of its two holders was told, leaving, that another machine had all
+    /// it held, whether the other was still there or not. Sabotage: count no
+    /// chunk without a row.
+    #[test]
+    fn red_team_a_drain_counts_what_this_machine_freed() {
+        let (_dir, index) = index();
+        let (stays, leaves) = (device(1), device(2));
+        index.put_file("film", &entry(&[1])).expect("put");
+        let absent = BTreeSet::from([chunk(1)]);
+        for holder in [&stays, &leaves] {
+            index
+                .record_holders(&[chunk(1)], holder, 100)
+                .expect("record");
+        }
+        for gone in index.release_file("film").expect("release") {
+            index.release_chunk(&gone).expect("chunk");
+        }
+        assert_eq!(index.exposed_by(&leaves, 100, &absent).expect("asked"), 0);
+        index.forget_device(&stays).expect("forget");
+        assert_eq!(index.exposed_by(&leaves, 100, &absent).expect("asked"), 1);
+        // Deleted since, from another machine.
+        let none = BTreeSet::new();
+        assert_eq!(index.exposed_by(&leaves, 100, &none).expect("asked"), 0);
     }
 }

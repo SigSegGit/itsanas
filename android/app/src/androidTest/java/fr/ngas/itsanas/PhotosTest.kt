@@ -244,6 +244,16 @@ class PhotosTest {
         Flows.waitNoTag(compose, "photo-view", "Back does not leave the photo")
     }
 
+    /** The film of a Live Photo is said before the photos are: a gallery with one never opened. */
+    @Test
+    fun a_live_photo_is_one_photo_with_its_film() {
+        Flows.createAccount(compose, Flows.freshName())
+        Native.put("Phone/Camera/IMG_0001.jpg", jpeg(3).absolutePath)
+        Native.put("Phone/Camera/IMG_0001.MOV", jpeg(4).absolutePath)
+        val photo = Photos.read(Native.photos(0)).photos.single()
+        assertEquals(listOf("Phone/Camera/IMG_0001.jpg", "Phone/Camera/IMG_0001.MOV"), photo.paths)
+    }
+
     /** Twenty thousand photos: read at once, and the last one as near as the first. */
     @Test
     fun a_library_of_twenty_thousand_photos_is_read_and_scrolled_to_its_end() {

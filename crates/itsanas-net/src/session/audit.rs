@@ -127,7 +127,12 @@ pub fn audit(store: &Store, client: &mut PeerClient, limit: usize) -> Result<Aud
                 })?;
                 cursors.push(raw);
             }
-            store.chunks_to_challenge(&peer, &cursors)?
+            let drawn = store.chunks_to_challenge(&peer, &cursors)?;
+            if drawn.is_empty() || drawn.iter().any(|chunk| store.has_chunk(chunk)) {
+                drawn
+            } else {
+                store.chunks_here_to_challenge(&peer, &cursors)?
+            }
         }
     };
 

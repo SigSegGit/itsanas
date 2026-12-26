@@ -33,6 +33,13 @@ fn agreed() -> itsanas_crypto::held::Agreed {
     held.sign(&keys).agree(&owner, vec![7])
 }
 
+fn compare() -> Request {
+    Request::Compare {
+        logs: [12; 32],
+        group: Some(3),
+    }
+}
+
 /// One example of every request, for the round-trip test.
 ///
 /// Kept beside [`every_variant_is_in_the_round_trip_list`], which fails to
@@ -138,6 +145,7 @@ fn one_of_each() -> Vec<Request> {
             epoch: 3,
             offsets: vec![300],
         },
+        compare(),
     ]
 }
 
@@ -183,6 +191,7 @@ fn every_variant_is_in_the_round_trip_list(request: &Request) {
         Request::Held { .. } => {}
         Request::Agree(_) => {}
         Request::HeldPieces { .. } => {}
+        Request::Compare { .. } => {}
     }
 }
 
@@ -299,6 +308,11 @@ fn one_of_each_response() -> Vec<Response> {
                 Vec::new(),
             ),
         ]),
+        Response::Compared {
+            logs: [12; 32],
+            groups: vec![[13; 8]; 2],
+            rows: vec![("day 1/a.jpg".to_owned(), [14; 8])],
+        },
     ]
 }
 
@@ -329,7 +343,7 @@ const WIRE_BY_VERSION: &[(u16, u64)] = &[
     (14, 6_498_716_855_919_846_782),
     (15, 13_055_896_022_007_802_964),
     (16, 94_705_221_777_303_076),
-    (17, 1_815_913_764_333_775_299),
+    (17, 10_464_850_669_194_517_990),
 ];
 
 #[test]
@@ -478,6 +492,7 @@ fn request_number(request: &Request) -> u8 {
         Request::Held { .. } => 28,
         Request::Agree(_) => 29,
         Request::HeldPieces { .. } => 30,
+        Request::Compare { .. } => 31,
     }
 }
 
@@ -512,6 +527,7 @@ fn response_number(response: &Response) -> u8 {
         Response::SharedTurn => 25,
         Response::Held { .. } => 26,
         Response::HeldPieces(_) => 27,
+        Response::Compared { .. } => 28,
     }
 }
 
@@ -578,6 +594,11 @@ fn red_team_every_variant_keeps_its_number_on_the_wire() {
         },
         Response::SharedPiece { bytes: Vec::new() },
         Response::SharedTurn,
+        Response::Compared {
+            logs: [0; 32],
+            groups: Vec::new(),
+            rows: Vec::new(),
+        },
     ];
     let numbered: std::collections::BTreeSet<u8> = responses.iter().map(response_number).collect();
     assert_eq!(
@@ -678,10 +699,12 @@ fn red_team_a_list_of_rows_is_given_up_while_it_is_read() {
 
 /// THE ATTACK: the same with what is said of a shared folder, where a content
 /// that was nothing is one byte on the wire and thirty-three here. Sabotage:
-/// read any of the four lists whole.
+/// read any of the six lists whole.
 #[test]
 fn red_team_what_is_said_of_a_shared_folder_is_bounded_while_it_is_read() {
-    use super::shared::{GROUPS, MAX_PAST, MAX_SAID, MAX_SHARED_ROWS, MAX_SHARED_TEXT};
+    use super::shared::{
+        GROUPS, MAX_COMPARED, MAX_PAST, MAX_SAID, MAX_SHARED_ROWS, MAX_SHARED_TEXT,
+    };
     let reads = |answer: &Response| {
         wire::decode::<Response>(&wire::encode(answer).expect("encode")).is_ok()
     };
@@ -708,6 +731,14 @@ fn red_team_what_is_said_of_a_shared_folder_is_bounded_while_it_is_read() {
         may_edit: false,
     };
     assert!(!reads(&Response::SharedOffers(vec![said; MAX_SAID + 1])));
+
+    let compared = |groups: usize, rows: usize| Response::Compared {
+        logs: [0; 32],
+        groups: vec![[0; 8]; groups],
+        rows: vec![(String::new(), [0; 8]); rows],
+    };
+    assert!(reads(&compared(GROUPS, MAX_COMPARED)));
+    assert!(!reads(&compared(GROUPS + 1, 0)) && !reads(&compared(0, MAX_COMPARED + 1)));
 
     let asked = |groups: usize, path: usize| {
         let request = Request::SharedList {

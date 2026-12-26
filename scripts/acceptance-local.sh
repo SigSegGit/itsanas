@@ -231,6 +231,9 @@ for m in m1 m2; do
     pids+=($!)
     wait_port "$port" || { cat "$WORK/kit-daemon-$m.log"; echo "the $m daemon did not start"; exit 1; }
 done
+# m2 enrols at this first start, and is asked at once whether the coordinator
+# knows it: on a busy machine the question came first.
+for _ in $(seq 100); do grep -q "enrolled" "$WORK/kit-daemon-m2.log" && break; sleep 0.2; done
 kit_day() {
     local m=$1
     shift
@@ -248,6 +251,8 @@ for kd in "$kd1:m1" "$kd2:m2"; do
     else
         printf '  WRONG kit day on %s failed:\n' "${kd##*:}"
         sed 's/^/        /' "$WORK/kit-day-${kd##*:}.log"
+        echo "        its daemon said:"
+        tail -n 40 "$WORK/kit-daemon-${kd##*:}.log" | sed 's/^/        /'
         failures=$((failures + 1))
     fi
 done

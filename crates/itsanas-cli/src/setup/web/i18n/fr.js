@@ -803,6 +803,8 @@ window.I18N = {
     'Stop sharing': 'Arrêter le partage',
     'Stopped. You both keep the files you have; they no longer move.': 'Arrêté. Vous gardez tous deux les fichiers que vous avez ; ils ne bougent plus.',
     'No folder is shared.': 'Aucun dossier n’est partagé.',
+    'their code: {code}': 'son code : {code}',
+    'Your account’s code is {code}. Compare the codes with the person: a name can be somebody else’s.': 'Le code de votre compte est {code}. Comparez les codes avec la personne : un nom peut être celui d’un autre.',
     'Offered. It is copied into their account once they accept.': 'Proposé. Il est copié dans leur compte dès qu’ils acceptent.',
     'Their machines are asked at the next rounds. What they share shows here.': 'Leurs machines sont interrogées aux prochaines synchronisations. Ce qu’elles partagent apparaît ici.',
     'Room between accounts': 'De la place entre comptes',

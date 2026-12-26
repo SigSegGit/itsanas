@@ -20,9 +20,8 @@ above names the next step and `scripts/check-handover.py` keeps it honest;
 whether CI is green and whether a PR is open are facts for `git` and `gh`,
 never for this file.
 
-**State now (2026-12-26).** Older entries: [HANDOVER-ARCHIVE.md](HANDOVER-ARCHIVE.md).
+**State now (2026-12-26).** Older: [HANDOVER-ARCHIVE.md](HANDOVER-ARCHIVE.md). `news.txt`'s `[version]` must be the one released.
 
-- **0.1.31 to 0.1.33 (#526 to #529)** are in the archive. `news.txt`'s `[version]` must be the one released.
 - **2026-12-24, 0.1.34, what is new:** a folder or the account back to a date (`catalogue/rewind.rs`,
   `itsanas rewind`), many files changed or gone at once held until a yes (`itsanas-folder/src/rush.rs`, *Put them
   back* included), a weekly proof that files come back from the other machines (`proof.rs`), the balance of the
@@ -33,11 +32,10 @@ never for this file.
   random (peer protocol 17), and unused room is kept full (`itsanas-node/src/filling.rs`, #533). No release before Nicolas says so.
 - **2026-12-26, tried for real** on a Raspberry Pi, one then two of three coordinators stopped: news of a lease in minutes
   (`Contact::again`), chunks written together when they come from others or a file is saved (`store/arriving.rs`), statements a few seconds a call (`vault/held/saying.rs`).
-- **Then, in no release:** the gallery on a computer and an iPhone (`setup/web/photos/`, `media.rs`), a folder or a Google Photos archive brought in (`importing.rs`), who changed what and when (`catalogue/activity.rs`).
-- **Nobody new is looked for yet** (Nicolas, 2026-12-22): "The gate before opening" in §8 32.
+- **Then, in no release:** the gallery on a computer and an iPhone (`setup/web/photos/`, `media.rs`), the library of an iPhone (`phone/roll.rs`), a folder or a Google Photos archive brought in (`importing.rs`), who changed what and when (`catalogue/activity.rs`), each machine asked daily whether it shows the same files (`agreement.rs`, `itsanas compare`). Nobody new is looked for yet: §8 32.
 - **Last passes:** the second full audit (three readings of the whole code, 24 defects, 0.1.34) and two red teams on the
   0.1.34 diff, 2026-12-24; two on the several-coordinators and countries diff, 2026-12-25 (twelve defects, then eleven, all fixed), one on what probes prove (seven, six fixed, one accepted),
-  one on reserved room (eleven) and one on the gallery and the import (nine), 2026-12-26, all fixed; Rodin on the roadmap, 2026-12-22 (#526). Next: Rodin after ten merged pull requests.
+  one on reserved room (eleven) and one on the gallery and the import (nine), 2026-12-26, all fixed; the third audit, of what came since 0.1.34 (ledger, coordinators, what hosts sign, import), 2026-12-26, all fixed; one on the photo library of an iPhone (nine, all fixed), 2026-12-26; a full audit in two halves, four readers each (25 defects: 23 closed, one said in ARCHITECTURE §5, one in §9; `audit-2.json`, `audit-2b.json`) and a red team on its fixes (five, all fixed), 2026-12-26; Rodin on the roadmap, 2026-12-22 (#526). Next: Rodin after ten merged pull requests.
 - **Waits for people:** Nicolas's hand test with a partner's Mac (8.0c). `scripts/kit-day.sh`,
   started on every machine of the day at once (`--away` on the one away from home), runs B, O and
   F between all of them through the account itself and ends in `PASS kit-day`; the partner's page
@@ -617,7 +615,7 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
     removed in one click, into the account's trash (part B), and a photo sent no longer kept sealed on
     the phone once two machines proved they hold it (part A, first half). 2026-12-17:
     sixteen chunks on the way at once, whole files and the last photos first (part D), the phone's folders
-    offered with their size (part C). 2026-12-18: bursts listed with their gain, removed one at a time (part B), and a computer placing by measure sending whole files first (part D). 2026-12-23: the Photos screen (Android) and one search by name (`itsanas_store::search`: `ls --find`, Settings, Android). 2026-12-24 (Android): originals leave the phone on proof (`phone/offload.rs`), near-duplicates (`phone/alike.rs`), albums (`itsanas_store::albums`). **Left:** all of it on the iPhone, a try with a real library of thousands, the measure on a real phone (part 0), the rest of A
+    offered with their size (part C). 2026-12-18: bursts listed with their gain, removed one at a time (part B), and a computer placing by measure sending whole files first (part D). 2026-12-23: the Photos screen (Android) and one search by name (`itsanas_store::search`: `ls --find`, Settings, Android). 2026-12-24 (Android): originals leave the phone on proof (`phone/offload.rs`), near-duplicates (`phone/alike.rs`), albums (`itsanas_store::albums`). 2026-12-26: the iPhone's library sent and freed (`phone/roll.rs`, IOS.md), seen on a simulator alone. **Left:** a real iPhone (IOS.md, step 11), a try with a real library of thousands, the measure on a real phone (part 0), the rest of A
     (nothing sealed ahead of the upload), of C (first run) and of D (regulation on mobile data), and F.
 24. 🟨 **Field fixes of 2026-12-06: open checks.** Real Windows: stop file plus the 5-minute
     repetition, and a disabled task kept disabled by `update`. Android: the node lock is held only to
@@ -665,10 +663,9 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
     the account's machines offer and others give it, and how much more to offer when it is less.
     (d) ✅ How much of the account has a copy at the level chosen (`desk/answers.rs levels_reached`,
     a sample of 200 files).
-    **Left:** (e) a long record per host (a year, probed every
-    quarter-hour by the coordinator and a few machines, not only when the owner dials) for
-    "99.99 %: never missed in a year, at least N probes", and a three-month level for a
-    newcomer: a change to what is written to disk, so a migration (§8 17); (g) checking a
+    (e, second part) ✅ the coordinators keep a year of days of calls per host (`directory::KEPT_DAYS`,
+    `Year`), said beside what it offers. **Left:** (e) a level read from that record once hosts are
+    old enough to have one, and a three-month one for a newcomer; (g) checking a
     band against latency and the hours a host is on, as evidence only, never a penalty.
     (f) ✅ each host's measured share of the time, beside what it holds (`holdings`). ✅ The level and the place are the account's
     (`itsanas_store::copies`, an empty file `.itsanas/copies/99+2`), chosen on any machine: a phone
@@ -808,11 +805,11 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
 
 32. 🟨 **The gate before opening the network** (Nicolas, 2026-12-22: the audit found silent losses in a
     published version under 2,100 green tests, so nobody new is looked for until it holds). (a) two full
-    audits in a row with no data loss and no serious security flaw (the one of 2026-12-22 found some: the
-    count starts at the next); (b) ✅ an ageing test (`daemon/ageing`, the year by hand before a release):
+    audits in a row with no data loss and no serious security flaw (those of 2026-12-22 and 2026-12-26 found
+    some, fixed: `audit-2.json`, `audit-2b.json`; the count starts at the next); (b) ✅ an ageing test (`daemon/ageing`, the year by hand before a release):
     eleven defects fixed, and a machine restored in the middle of it since 2026-12-23
     (`whole-restore.json`: one session reads whole logs, nothing applied before); (c) thirty days of
-    the real fleet with that comparison every night, on accounts kept for their age and never reset, made with old releases, on the permanent machines and one that comes
+    the real fleet with that comparison (built 2026-12-26: `agreement.rs`, daily, in `status` and on the page), on accounts kept for their age and never reset, made with old releases, on the permanent machines and one that comes
     and goes; (d) a whole restore from nothing by somebody else than the owner. New features wait behind.
 
 31. 🟨 **Room between accounts** (ECONOMICS §6b; `itsanas room`, Settings, `/api/rooms`). Built
@@ -832,11 +829,14 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
 - **Left open by the whole restore of 2026-12-23:** a peer that says a log is longer than it is, then
   hangs up, holds what came of it for an hour at most each time it brings a new segment of it; a rename
   whose device never comes back keeps the version it knew.
-- **Left open on a poor network (2026-12-23):** rounds dial one machine after another, so one that takes
-  the connection and says nothing holds the folder and the others 15 s at the handshake, 30 s after it.
+- **Left open on a poor network (2026-12-23):** rounds dial one machine after another, those that
+  answer first since 2026-12-26; one that takes the connection and says nothing still holds the folder 15 s.
 - **Left open by the work on idle reads of 2026-12-23** (DESIGN "What an idle daemon costs"): a start walks
   the index for each machine that differs; a machine that released chunks reads each peer's records at each
   session; a change to who holds what has all copies counted again (50 MB at 40 000 chunks): a long upload.
+- **Left open by the second audit (2026-12-26):** machines letting go of one file one after the
+  other can leave one copy, not two; a name freed here, deleted and written anew while off, stays freed.
+  With the passphrase sealed, a program that writes in the home can still have a folder shared through the desk.
 - **Left open by the red teams of 0.1.34:** in a folder shared by two accounts, a delete made by a machine
   whose clock is late can come back, the file being newer than it: nothing is lost, and it is deleted again.
 - **Left open by the update work of 2026-12-23:** a machine on 0.1.26 or older cannot read a release's

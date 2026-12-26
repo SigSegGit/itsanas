@@ -517,6 +517,7 @@ pub(super) fn sync_once(
         }
     };
 
+    crate::agreement::compare(node, &mut client, itsanas_discover::now_unix());
     take_on_hosting(node, peer, &mut client);
     note_app_peer(node, answered, peer, through, app_answer, earned_trust);
     if scope == PolicyScope::Everything {

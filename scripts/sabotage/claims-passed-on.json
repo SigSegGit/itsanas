@@ -10,8 +10,8 @@
   "defences": {
     "the claim of a sibling dialled is kept for the others": {
       "file": "crates/itsanas-node/src/node/roster.rs",
-      "live": "        if is_new {\n            self.vault.keep_claim",
-      "dead": "        if false && is_new {\n            self.vault.keep_claim"
+      "live": "        if is_new {\n            self.vault\n                .keep_our_claim",
+      "dead": "        if false && is_new {\n            self.vault\n                .keep_our_claim"
     },
     "a withdrawal is passed on, and no live claim replaces it": {
       "file": "crates/itsanas-node/src/node/roster.rs",

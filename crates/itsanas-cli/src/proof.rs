@@ -418,14 +418,18 @@ pub(crate) fn once_a_week(node: &Node, halted: &dyn Fn() -> bool) {
     }
 }
 
-/// `/api/proof`: the last one, or (`go`) one made now.
+/// `/api/proof`: the last one, or (`go`) one made now; and the last comparison
+/// with each machine of the account.
 pub(crate) fn answer(node: &Node, go: bool) -> Result<Value> {
-    if !go {
-        return Ok(Proof::last(&node.home).to_json());
-    }
-    let proof = prove(node, &|| false)?;
-    let mut said = proof.to_json();
-    said["names"] = json!(proof.names.iter().take(5).collect::<Vec<_>>());
+    let mut said = if go {
+        let proof = prove(node, &|| false)?;
+        let mut said = proof.to_json();
+        said["names"] = json!(proof.names.iter().take(5).collect::<Vec<_>>());
+        said
+    } else {
+        Proof::last(&node.home).to_json()
+    };
+    said["compared"] = crate::agreement::to_json(node);
     Ok(said)
 }
 

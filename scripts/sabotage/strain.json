@@ -11,14 +11,14 @@
   ],
   "defences": {
     "an overloaded machine offers no room to host": {
-      "file": "crates/itsanas-cli/src/daemon/pledge.rs",
-      "live": "        if strained.load(Ordering::Relaxed) && !calm() {\n            return Some(0);\n        }\n        room()",
-      "dead": "        if false && strained.load(Ordering::Relaxed) && !calm() {\n            return Some(0);\n        }\n        room()"
+      "file": "crates/itsanas-net/src/service/storing.rs",
+      "live": "        let held_back = !self.is_ours(caller, owner) && self.is_overloaded();",
+      "dead": "        let held_back = false;"
     },
     "a machine calm again takes chunks before its next round": {
-      "file": "crates/itsanas-cli/src/daemon/pledge.rs",
-      "live": "strained.load(Ordering::Relaxed) && !calm()",
-      "dead": "strained.load(Ordering::Relaxed) && (!calm() || true)"
+      "file": "crates/itsanas-net/src/service/storing.rs",
+      "live": "flag.load(std::sync::atomic::Ordering::Relaxed) && !calm()",
+      "dead": "flag.load(std::sync::atomic::Ordering::Relaxed) && (true || !calm())"
     },
     "io pressure counts as overload": {
       "file": "crates/itsanas-cli/src/daemon/strain.rs",
@@ -59,6 +59,11 @@
       "file": "crates/itsanas-cli/src/daemon/strain.rs",
       "live": "        (false, now + offset)",
       "dead": "        (false, due_at)"
+    },
+    "an overloaded machine takes the files of its own account": {
+      "file": "crates/itsanas-net/src/service/storing.rs",
+      "live": "        let held_back = !self.is_ours(caller, owner) && self.is_overloaded();",
+      "dead": "        let held_back = self.is_overloaded();"
     }
   }
 }

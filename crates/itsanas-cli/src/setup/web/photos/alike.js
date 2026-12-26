@@ -94,8 +94,13 @@
       place.append(none);
       return;
     }
-    groups.forEach(function (rows) { place.append(groupOf(rows.map(shotOf))); });
+    groups.forEach(function (rows) { place.append(groupOf(rows.map(knownShot))); });
     drawPictures();
+  }
+
+  // The gallery's own, which knows of a photo's moving part.
+  function knownShot(row) {
+    return shots.find(function (shot) { return shot.path === row[0]; }) || shotOf(row);
   }
 
   function groupOf(rows) {

@@ -12,6 +12,10 @@ use crate::{
     error::{CoordError, Result},
 };
 
+/// The withdrawn devices an account may have here before the withdrawal of one
+/// never claimed here is refused; that of one claimed here never is.
+const MAX_WITHDRAWN_UNSEEN: usize = 256;
+
 impl Directory {
     /// Record a device claim, if it is newer than what is held.
     ///
@@ -70,6 +74,18 @@ impl Directory {
                         limit: MAX_DEVICES_PER_ACCOUNT,
                         devices: named(&live),
                     });
+                }
+            }
+
+            // Nor does the withdrawal of a device never claimed here take one,
+            // which is why it is bounded: ids are free, and one account made
+            // rows of them for as long as it liked.
+            if existing.is_none() && signed.claim.revoked && self.bounds_devices() {
+                let index = txn.open_table(CLAIMS_BY_OWNER)?;
+                if withdrawn_in(&index, &claims, signed.claim.owner)? >= MAX_WITHDRAWN_UNSEEN {
+                    return Err(CoordError::Rejected(
+                        "this account withdrew too many devices that were never claimed here",
+                    ));
                 }
             }
 
@@ -311,6 +327,18 @@ pub(super) fn live_claims_in(
         }
     }
     Ok(out)
+}
+
+/// How many withdrawn devices `user` has here.
+fn withdrawn_in(
+    index: &impl ReadableTable<&'static [u8], ()>,
+    claims: &impl ReadableTable<&'static [u8], &'static [u8]>,
+    user: UserId,
+) -> Result<usize> {
+    let first = owner_device_key(user, DeviceId::from_bytes([0x00; 32]));
+    let last = owner_device_key(user, DeviceId::from_bytes([0xff; 32]));
+    let all = index.range(first.as_slice()..=last.as_slice())?.count();
+    Ok(all.saturating_sub(live_claims_in(index, claims, user)?.len()))
 }
 
 /// The full ids of `live`, for a refusal a person reads. Full, not the short

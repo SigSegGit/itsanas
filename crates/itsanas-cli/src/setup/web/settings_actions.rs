@@ -16,6 +16,12 @@ use itsanas_placement::{CopiesWhere, HostTier};
 /// What a shell without [`Features::phone_folders`] is told it lacks.
 const FOLDERS: &str = "folder sent by itself";
 
+/// What a shell without [`Features::roll`] is told it lacks.
+const LIBRARY: &str = "photo library to send";
+
+/// How old a photo is, in months, to leave an iPhone: `index.html`'s choices.
+const MONTHS: [&str; 4] = ["0", "1", "6", "12"];
+
 /// The rows of a phone's list of what its background needs that have a button,
 /// by the names `Upkeep.kt` and `app/upkeep.js` give them.
 const UPKEEP: [&str; 5] = ["battery", "autostart", "maker", "unused", "recents"];
@@ -47,6 +53,19 @@ pub(super) fn host_setting(ctx: &Context, request: &Request) -> Response {
             return Response::refuse(400, "which folder to stop");
         }
         ctx.backends.host.event(name, id);
+        return ok_json(object(&[("name", quote(name))]));
+    }
+    // An iPhone's library: what was taken so many months ago leaves it, or iOS's
+    // own settings open where the person allows it.
+    if let Some(name @ ("roll-free" | "roll-allow")) = field(&form, "name") {
+        if let Some(refusal) = Features::refuse(features.roll, LIBRARY) {
+            return refusal;
+        }
+        let months = field(&form, "value").unwrap_or_default();
+        if name == "roll-free" && !MONTHS.contains(&months) {
+            return Response::refuse(400, "the months are 0, 1, 6 or 12");
+        }
+        ctx.backends.host.event(name, months);
         return ok_json(object(&[("name", quote(name))]));
     }
     // What the phone's system allows is changed in its own settings, which the
@@ -86,6 +105,7 @@ pub(super) fn host_setting(ctx: &Context, request: &Request) -> Response {
             features.metered,
             "choice to keep the passphrase for the background",
         ),
+        Some("roll") => ("roll", features.roll, LIBRARY),
         Some("folder-line") => ("folder-line", features.phone_folders, FOLDERS),
         _ => return Response::refuse(400, "no such setting"),
     };

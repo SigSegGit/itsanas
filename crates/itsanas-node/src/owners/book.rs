@@ -128,7 +128,7 @@ impl ClaimBook {
             // whoever hands it over: a sibling passes it on to the hosts it
             // meets (`Node::introduce`), so a host learns it without a
             // coordinator, and the withdrawn device's old claim stays refused.
-            return Err(Self::withdrawn(&mut book, claim, bytes));
+            return Err(self.withdrawn(&mut book, claim, bytes));
         }
         if claim.device != caller {
             return Err("the claim is for another device than the one connected".to_owned());
@@ -350,8 +350,12 @@ impl ClaimBook {
     /// Record `claim`, a withdrawal, in `book`: its device is refused here for
     /// good. At most [`MAX_DEVICES_PER_ACCOUNT`] withdrawn devices an account,
     /// besides its live ones, so an account cannot fill the book with
-    /// withdrawals of ids it made up. What `take` answers.
+    /// withdrawals of ids it made up; and none of a device not met here once
+    /// the book is full, or accounts made up by the thousand would grow it
+    /// without end. This machine's own account keeps its withdrawals in its
+    /// roster besides. What `take` answers.
     fn withdrawn(
+        &self,
         book: &mut std::collections::BTreeMap<DeviceId, Held>,
         claim: &itsanas_coord::claim::NodeClaim,
         bytes: &[u8],
@@ -367,7 +371,8 @@ impl ClaimBook {
             .values()
             .filter(|held| held.owner == claim.owner && held.standing == Standing::Withdrawn)
             .count();
-        if known || withdrawn < MAX_DEVICES_PER_ACCOUNT {
+        let room = withdrawn < MAX_DEVICES_PER_ACCOUNT && book.len() < self.capacity;
+        if known || room {
             book.insert(
                 claim.device,
                 Held {
@@ -801,6 +806,28 @@ mod tests {
             ),
             Ok(()),
             "a book full of claims holding nothing refused an honest newcomer"
+        );
+    }
+
+    /// Second audit, 2026-12-26: a withdrawal was taken from anybody, for any
+    /// device, before the book was looked at for room: accounts made up by the
+    /// thousand grew it until the host died. The withdrawal of a machine met
+    /// here is still taken. Sabotage: do not look at the room.
+    #[test]
+    fn red_team_withdrawals_of_made_up_accounts_do_not_grow_the_book() {
+        let host = host_of(ClaimBook::with_capacity(5));
+        let alice = account(0xA1);
+        present(&host, &alice, 0x11, 700);
+        for seed in 0x60..0x90u8 {
+            let gone = claim(&account(seed), seed, 1, true);
+            assert!(host.book.take(device(0x11), &gone, &host.vault).is_err());
+        }
+        assert_eq!(host.book.lock().len(), 5);
+        let gone = claim(&alice, 0x11, 9_000, true);
+        assert!(host.book.take(device(0x12), &gone, &host.vault).is_err());
+        assert_eq!(
+            host.book.lock()[&device(0x11)].standing,
+            Standing::Withdrawn
         );
     }
 

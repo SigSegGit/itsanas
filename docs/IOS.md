@@ -80,6 +80,20 @@ if it spreads.
 The #387 build has been installed by hand on a first iPhone SE, signed with a
 free Apple ID.
 
+## The photo library
+
+*Photos of this iPhone*, in Settings, off until it is turned on. The application copies a few
+photos at a time out of the library (`ios/ITSaNAS/Roll.swift`), and the core decides which, where they
+go and what was sent (`phone::roll`): the newest first, the films last, under
+`Phone/<phone>/<year>/<month>/`, both files of a Live Photo together. It goes on over Wi-Fi alone, while the
+application is open and in the time iOS gives it closed, and waits when the other machines have not taken
+what was sent yet or when the phone has little room left.
+
+*Free this iPhone* offers what was sent, has not changed since and is older than the age chosen. The
+application runs a round first, over Wi-Fi alone as for sending, reads each photo again, and it is erased only when its bytes are the account's file as it
+is now and two other machines have just proved every chunk of it; iOS then asks the person, and keeps it in
+*Recently Deleted*. Deleting a photo on the iPhone never deletes it from the account.
+
 ## What iOS does not allow that Android does
 
 | Android | iPhone |
@@ -187,6 +201,9 @@ file the computer put twice shows its earlier version on the Versions screen
 renamed from its swipe leaves its old name, on the phone and, the script
 checks afterwards, on the computer.
 
+`RollTest` turns *Photos of this iPhone* on, lets iOS ask, and the script finds the simulator's photos on
+the computer.
+
 `FileEditsTest`, which runs first, and steps 1 and 4 start from an empty phone; the others open the account the
 step before left on it. A login fetches the account's recovery copy, which the
 coordinator gives one username five times in 15 minutes, and a run has more
@@ -227,6 +244,10 @@ and OK or KO, with a screenshot for a KO.
 
 And on Windows, for the passphrase sealed behind Windows Hello:
 
+11. **The library.** Settings, *Photos of this iPhone*, turn it on and allow all photos: the count goes up,
+    and the photos are on `/photos` of a computer, a Live Photo as one that plays. Then *Free this iPhone*, *a year
+    ago*: iOS asks, the photos leave the library, and are still on the computer. Note how many went in how long.
+    (This one is on the iPhone.)
 10. On a PC brought to the release that carries it (`itsanas update`), in
     Settings, Account and security, turn on Windows Hello, then
     "Change my passphrase".

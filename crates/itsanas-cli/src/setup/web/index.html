@@ -236,6 +236,7 @@
         <h2 id="st-h-machines">My machines</h2>
         <p id="st-machines-safe" role="status" aria-live="polite">One moment&hellip;</p>
         <p id="st-proof" class="help" role="status" aria-live="polite"></p>
+        <p id="st-compared" class="help"></p>
         <div class="controls"><button type="button" id="st-proof-go">Read a few files back now</button></div>
         <p id="st-machines-together" class="help"></p>
         <ul id="st-machines" class="devices"></ul>
@@ -431,6 +432,24 @@
         </div>
         <div class="field">
           <label class="choice"><input type="checkbox" id="st-folder-line"> Name them at the top of the Files screen</label>
+        </div>
+      </section>
+      <section class="card" data-feature="roll" aria-labelledby="st-h-roll">
+        <h2 id="st-h-roll">Photos of this iPhone</h2>
+        <label class="choice"><input type="checkbox" id="st-roll"> Send my photos and films to my account</label>
+        <p class="help">They go under Phone, a folder for each month, over Wi-Fi only. Erasing one on the iPhone leaves it in the account. iOS lets a closed app do little: the first time, leave ITSaNAS open.</p>
+        <p id="st-roll-said" role="status" aria-live="polite" hidden></p>
+        <div class="controls"><button type="button" id="st-roll-allow" hidden>Open the settings of iOS</button></div>
+        <div id="st-roll-free" class="field" hidden>
+          <label for="st-roll-months">Free this iPhone of the photos taken more than</label>
+          <div class="controls"><select id="st-roll-months">
+            <option value="1">one month ago</option>
+            <option value="6" selected>six months ago</option>
+            <option value="12">a year ago</option>
+            <option value="0">all of them</option>
+          </select><button type="button" id="st-roll-go">Free this iPhone</button></div>
+          <p class="help">A photo leaves only once two other machines have just proved that they hold it whole, and iOS asks you first. It stays in your account. iOS keeps it 30 days in Recently Deleted: empty that album to have the room at once. With iCloud Photos on, it leaves your other Apple devices too.</p>
+          <p id="st-roll-freed" role="status" aria-live="polite" hidden></p>
         </div>
       </section>
       <section class="card" data-feature="folder" aria-labelledby="st-h-files">

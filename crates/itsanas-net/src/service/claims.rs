@@ -2,7 +2,12 @@
 
 use itsanas_crypto::{DeviceId, UserId};
 
-use crate::{error::Result, protocol::Response};
+use itsanas_store::compared;
+
+use crate::{
+    error::Result,
+    protocol::{Response, shared::MAX_COMPARED},
+};
 
 use super::{NO_BOOK, NOT_YOURS, PeerService};
 
@@ -34,7 +39,11 @@ impl PeerService<'_> {
                         let withdrawn = owner == self.store.owner()
                             && self.store.is_revoked(&caller).unwrap_or(false);
                         if !unchanged && !withdrawn {
-                            let _ = self.vault.keep_claim(caller, owner, claim);
+                            let _ = if owner == self.store.owner() {
+                                self.vault.keep_our_claim(caller, owner, claim)
+                            } else {
+                                self.vault.keep_claim(caller, owner, claim)
+                            };
                         }
                         // A sibling: `present` verified this account's
                         // signature and refused a revocation, which is what
@@ -99,6 +108,43 @@ impl PeerService<'_> {
             Some(rows) => Response::Presences(within_bounds(rows)),
             None => Response::Refused(NOT_YOURS.to_owned()),
         }
+    }
+
+    /// What this machine says the account holds, to one of its machines whose
+    /// logs end where these do.
+    pub(super) fn compared(
+        &self,
+        caller: DeviceId,
+        logs: &[u8; 32],
+        group: Option<u8>,
+    ) -> Result<Response> {
+        if !self.store.is_member(&caller)? {
+            return Ok(Response::Refused(NOT_YOURS.to_owned()));
+        }
+        // In one figure first: most often one machine is ahead, and there is
+        // nothing to read the whole account for.
+        let here = compared::logs_now(self.store, self.vault)?;
+        let said = if here.as_ref() == Some(logs) {
+            compared::said(self.store, self.vault)?
+        } else {
+            None
+        };
+        let Some(said) = said.filter(|said| said.logs == *logs) else {
+            return Ok(Response::Compared {
+                logs: here.filter(|here| here != logs).unwrap_or_default(),
+                groups: Vec::new(),
+                rows: Vec::new(),
+            });
+        };
+        let (groups, rows) = match group {
+            None => (said.groups(), Vec::new()),
+            Some(group) => (Vec::new(), said.of_group(group.into(), MAX_COMPARED)),
+        };
+        Ok(Response::Compared {
+            logs: said.logs,
+            groups,
+            rows,
+        })
     }
 
     /// Exchange where the account's machines are with one of them.

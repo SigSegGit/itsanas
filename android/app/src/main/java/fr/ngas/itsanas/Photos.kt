@@ -24,6 +24,8 @@ data class Photo(
     val key: String,
     /** Where it is in the folders this phone sends, when [where] is [Where.LIBRARY]. */
     val onPhone: String?,
+    /** The three seconds around it, of a Live Photo: a film of its own in the account. */
+    val moving: Known? = null,
 ) {
     /** Where a photo can be read from now. */
     enum class Where { ELSEWHERE, STORE, LIBRARY }
@@ -31,6 +33,12 @@ data class Photo(
     val name: String get() = path.substringAfterLast('/')
 
     val known: Known get() = Known(path, size, taken, where == Where.STORE, onPhone)
+
+    /** Every file it is made of: what deleting it deletes. */
+    val paths: List<String> get() = listOfNotNull(path, moving?.path)
+
+    /** The same photo with [film] as its moving part, which has its date. */
+    fun with(film: Known) = copy(moving = film.copy(modifiedUnix = taken))
 
     /** The original in the phone's own library, when it is there and its folder still answers. */
     fun original(context: Context): Uri? = onPhone?.let { PhoneFolder.original(context, it) }
@@ -78,6 +86,8 @@ object Photos {
         val months = ArrayList<Month>()
         val memories = ArrayList<Shelf>()
         val albums = ArrayList<Shelf>()
+        // By the photo's place, which may be read before the photos.
+        val moving = ArrayList<Pair<Int, Known>>()
         var complete = true
         JsonReader(StringReader(answer)).use { json ->
             json.beginObject()
@@ -102,12 +112,18 @@ object Photos {
                         albums.add(Shelf(json.nextString(), json.nextString(), 0, places(json)))
                         json.endArray()
                     }
+                    "moving" -> each(json) {
+                        json.beginArray()
+                        moving.add(json.nextInt() to Known(json.nextString(), json.nextLong(), 0, json.nextInt() == 1, null))
+                        json.endArray()
+                    }
                     "complete" -> complete = json.nextBoolean()
                     else -> json.skipValue()
                 }
             }
             json.endObject()
         }
+        for ((at, film) in moving) photos[at] = photos[at].with(film)
         return Library(photos, months, complete, memories + albums)
     }
 

@@ -5,9 +5,9 @@ use itsanas_crypto::{DeviceId, UserId};
 
 use super::{CoordService, PRESENCE_TTL};
 use crate::{
-    claim::{ClaimedPresence, Presence, SignedPresence},
+    claim::{ClaimedPresence, Presence, SignedClaim, SignedPresence},
     error::Result,
-    protocol::{MAX_HOSTS_RETURNED, MAX_PEERS_RETURNED},
+    protocol::{MAX_HOSTS_KNOWN, MAX_HOSTS_RETURNED, MAX_PEERS_RETURNED},
 };
 
 /// How many addresses one [`Request::Hosts`] reads: bounded whatever the size
@@ -84,24 +84,69 @@ impl CoordService<'_> {
         let Some(mine) = self.active_claim(caller, now)? else {
             return Ok(Vec::new());
         };
+        self.some_hosts(&mine, caller, now)
+    }
+
+    /// What [`Request::HostsAnd`] tells `caller`: where the machines of `known`
+    /// are, then a few of the others as [`Self::hosts_for`] does. Those few
+    /// begin at a point only this coordinator can work out: beginning at the
+    /// caller's own id, eight keys drawn just after it were all it ever heard
+    /// of.
+    pub(super) fn hosts_and(
+        &self,
+        caller: DeviceId,
+        known: &[DeviceId],
+        now: u64,
+    ) -> Result<Vec<ClaimedPresence>> {
+        let Some(mine) = self.active_claim(caller, now)? else {
+            return Ok(Vec::new());
+        };
         let mut out = Vec::new();
-        for presence in self.directory.presences_after(caller, HOSTS_SCANNED)? {
-            // Named all the same, five of the seven hosts of the live network
-            // were ones no stranger can dial, in the place of others.
-            if itsanas_tls::reach::is_private_address(&presence.presence.address) {
-                continue;
+        for device in known.iter().take(MAX_HOSTS_KNOWN) {
+            if let Some(presence) = self.directory.presence_of(*device)?
+                && let Some(host) = self.a_host_for(&mine, presence, now)?
+            {
+                out.push(host);
             }
-            let Some(claim) = self
-                .offers_space(presence.presence.device, now)?
-                .filter(|claim| claim.claim.owner != mine.claim.owner)
-            else {
-                continue;
-            };
-            out.push(ClaimedPresence { presence, claim });
+        }
+        let start = self.directory.point_for(caller)?;
+        let others = self.some_hosts(&mine, start, now)?.into_iter();
+        out.extend(others.filter(|row| !known.contains(&row.presence.presence.device)));
+        Ok(out)
+    }
+
+    /// The first [`MAX_HOSTS_RETURNED`] hosts for the account of `mine` from
+    /// `start` on.
+    fn some_hosts(
+        &self,
+        mine: &SignedClaim,
+        start: DeviceId,
+        now: u64,
+    ) -> Result<Vec<ClaimedPresence>> {
+        let mut out = Vec::new();
+        for presence in self.directory.presences_after(start, HOSTS_SCANNED)? {
+            out.extend(self.a_host_for(mine, presence, now)?);
             if out.len() == MAX_HOSTS_RETURNED {
                 break;
             }
         }
         Ok(out)
+    }
+
+    /// The machine at `presence`, if it offers space to the account of `mine`.
+    fn a_host_for(
+        &self,
+        mine: &SignedClaim,
+        presence: SignedPresence,
+        now: u64,
+    ) -> Result<Option<ClaimedPresence>> {
+        // Named all the same, five of the seven hosts of the live network
+        // were ones no stranger can dial, in the place of others.
+        if itsanas_tls::reach::is_private_address(&presence.presence.address) {
+            return Ok(None);
+        }
+        let claim = self.offers_space(presence.presence.device, now)?;
+        let theirs = claim.filter(|claim| claim.claim.owner != mine.claim.owner);
+        Ok(theirs.map(|claim| ClaimedPresence { presence, claim }))
     }
 }

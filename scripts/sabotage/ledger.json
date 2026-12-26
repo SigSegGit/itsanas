@@ -275,6 +275,16 @@
       "file": "crates/itsanas-ledger/src/book/leases.rs",
       "live": "self.settle(id, lease, (at, 0), now)?;",
       "dead": "{ let all = lease.held; self.settle(id, lease, (at, all), now)?; }"
+    },
+    "lease: said yes and no without end": {
+      "file": "crates/itsanas-ledger/src/book/leases.rs",
+      "live": "        wallet.begins(now)?;\n        self.write(&key(WALLET, user.as_bytes()), &wallet)?;\n        ",
+      "dead": "        "
+    },
+    "offer: found missing and still wins": {
+      "file": "crates/itsanas-ledger/src/book/offers.rs",
+      "live": "!offered.failed && ends",
+      "dead": "ends"
     }
   }
 }

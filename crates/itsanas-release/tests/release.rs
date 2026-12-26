@@ -6,7 +6,8 @@ use std::path::PathBuf;
 
 use itsanas_release::{
     ANDROID_TARGET, FileEntry, Manifest, RELEASE_KEY, ReleaseError, ReleaseKey, TARGETS, Trust,
-    Version, android_update, check_draft, release_file_name, verify_release, verify_signed,
+    Version, android_update, check_draft, check_same_as_built, release_file_name, verify_release,
+    verify_signed,
 };
 
 /// A temporary directory removed on drop, so no test leaves files behind.
@@ -384,6 +385,63 @@ fn red_team_a_draft_with_one_binary_byte_flipped_is_not_signable() {
         check_draft(&r.dir.0, "v0.2.0").is_err(),
         "a draft missing a binary its manifest lists passed the pre-signing check"
     );
+}
+
+/// Second audit, 2026-12-26: whoever can write in the draft rewrites its
+/// manifest with its binaries, and the installer is in no manifest. What is
+/// signed is what the workflow's run kept. Sabotages: look at the manifest's
+/// files alone; do not ask that all that was built is there.
+#[test]
+fn red_team_a_draft_rewritten_with_its_manifest_is_not_what_was_built() {
+    let r = draft("0.2.0");
+    let run = Scratch::new("run");
+    let setup = "ITSaNAS-0.2.0-Windows-Setup.exe";
+    fs::write(r.dir.0.join(setup), b"the installer").unwrap();
+    for (n, file) in r.manifest.files.iter().enumerate() {
+        let of = run.0.join(format!("itsanas-{n}"));
+        fs::create_dir_all(&of).unwrap();
+        fs::copy(
+            r.dir.0.join(&file.name),
+            of.join(format!("itsanas-{n}.exe")),
+        )
+        .unwrap();
+    }
+    fs::create_dir_all(run.0.join("setup-exe")).unwrap();
+    fs::copy(r.dir.0.join(setup), run.0.join("setup-exe").join(setup)).unwrap();
+    // Built where the key is: no run has it.
+    fs::write(r.dir.0.join("ITSaNAS-0.2.0-Android.apk"), b"apk").unwrap();
+    let files = r.manifest.files.len() + 1;
+    assert_eq!(check_same_as_built(&r.dir.0, &run.0, true), Ok(files));
+    // Not built again next: nothing says where that one came from.
+    assert!(check_same_as_built(&r.dir.0, &run.0, false).is_err());
+    let manifest = r.dir.0.join("manifest.txt");
+    let mut another = r.manifest.clone();
+    another.next_key = Some([7; 32]);
+    fs::write(&manifest, another.to_text()).unwrap();
+    assert!(check_same_as_built(&r.dir.0, &run.0, true).is_err());
+    fs::write(&manifest, &r.text).unwrap();
+
+    let was = fs::read(r.dir.0.join(setup)).unwrap();
+    fs::write(r.dir.0.join(setup), b"another installer").unwrap();
+    assert!(check_same_as_built(&r.dir.0, &run.0, true).is_err());
+    fs::remove_file(r.dir.0.join(setup)).unwrap();
+    assert!(check_same_as_built(&r.dir.0, &run.0, true).is_err());
+    fs::write(r.dir.0.join(setup), was).unwrap();
+
+    let (_, path) = binary(&r);
+    fs::write(&path, b"an attacker's program").unwrap();
+    let text = {
+        let _ = fs::remove_file(r.dir.0.join("manifest.txt"));
+        Manifest::from_dir(v("0.2.0"), &r.dir.0).unwrap().to_text()
+    };
+    fs::write(r.dir.0.join("manifest.txt"), text).unwrap();
+    assert!(
+        check_draft(&r.dir.0, "v0.2.0").is_ok(),
+        "it agrees with itself"
+    );
+    assert!(check_same_as_built(&r.dir.0, &run.0, true).is_err());
+    let nothing = Scratch::new("nothing");
+    assert!(check_same_as_built(&nothing.0, &nothing.0, true).is_err());
 }
 
 #[test]

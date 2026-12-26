@@ -14,3 +14,5 @@
     'As it was before…': 'Comme avant…',
     'The whole account as it was before…': 'Tout le compte comme avant…',
     'Nothing changed in that time.': 'Rien n’a changé pendant ce temps.',
+    '{n} files are not the same here and on {machine}: {names}.': '{n} fichiers ne sont pas les mêmes ici et sur {machine} : {names}.',
+    'Compared {when}: the same files as on {machines}.': 'Comparé {when} : les mêmes fichiers que sur {machines}.',

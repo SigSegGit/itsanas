@@ -10,7 +10,7 @@
 //! asked of the coordinator, not a copy of its database: that one holds the
 //! sealed containers already, which only their passphrase opens.
 
-use itsanas_crypto::{SecretBytes, UserId};
+use itsanas_crypto::{DeviceId, SecretBytes, UserId};
 use redb::{ReadableTable, TableDefinition};
 use serde::{Deserialize, Serialize};
 
@@ -244,6 +244,33 @@ impl Directory {
         mark(&txn, Kind::Recovery, owner.as_bytes())?;
         txn.commit()?;
         Ok(check)
+    }
+
+    /// A point among the device ids, always the same for `device`, that only
+    /// the coordinators of this directory can work out.
+    ///
+    /// # Errors
+    ///
+    /// The database's.
+    pub fn point_for(&self, device: DeviceId) -> Result<DeviceId> {
+        Ok(DeviceId::from_bytes(self.veiled(device.as_bytes())?))
+    }
+
+    /// `known` as only the coordinators of this directory can tell it again:
+    /// how an address is counted without being kept.
+    ///
+    /// # Errors
+    ///
+    /// The database's.
+    pub fn veiled(&self, known: &[u8]) -> Result<[u8; 32]> {
+        let txn = self.db.begin_read()?;
+        let secrets = txn.open_table(SECRETS)?;
+        let mut material = secrets
+            .get(CODE_KEY)?
+            .map_or_else(Vec::new, |key| key.value().to_vec());
+        material.extend_from_slice(known);
+        let veiled = itsanas_crypto::kdf::derive("itsanas v1 known to coordinators", &material);
+        Ok(*veiled.expose())
     }
 
     /// The hash a code of `owner` is kept as: keyed by this coordinator's

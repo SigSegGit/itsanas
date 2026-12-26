@@ -197,9 +197,12 @@ fn bring(
             let program = bin.join(name);
             if cfg!(windows) && program.exists() {
                 // It may be this very program: moved aside, never written.
-                crate::update::replace(&program, &staged(name), &mut |from, to| {
-                    std::fs::rename(from, to)
-                })?;
+                crate::update::replace(
+                    &program,
+                    &staged(name),
+                    &mut |from, to| std::fs::rename(from, to),
+                    &mut crate::update::on_disk,
+                )?;
                 crate::update::forget_the_old_program(&program);
             } else {
                 std::fs::rename(staged(name), &program).map_err(io_at(&program))?;

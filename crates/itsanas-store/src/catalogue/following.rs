@@ -19,6 +19,7 @@ use crate::{conflict, error::Result, store::Store, vault::Vault, version::Causal
 ///
 /// When the store or the vault cannot be read or written.
 pub fn follow_edits(store: &Store, vault: &Vault) -> Result<usize> {
+    keep_what_comes_after(store, vault)?;
     let renamed = store.renamed()?;
     if renamed.is_empty() || !store.still_reading(vault, crate::now_unix())?.is_empty() {
         return Ok(0);
@@ -55,4 +56,22 @@ pub fn follow_edits(store: &Store, vault: &Vault) -> Result<usize> {
     };
     store.forget_renamed(&over)?;
     Ok(count)
+}
+
+/// Take out of the files freed here those the account deleted: a file written
+/// at that name later is another one, which nobody asked to leave off this
+/// machine. It never came.
+fn keep_what_comes_after(store: &Store, vault: &Vault) -> Result<()> {
+    let freed = crate::freed::list(store.root());
+    if freed.is_empty() || !store.still_reading(vault, crate::now_unix())?.is_empty() {
+        return Ok(());
+    }
+    let from_log = &walk_vault(store, vault)?.latest;
+    let deleted = |path: &&String| {
+        let latest = from_log.get(*path);
+        latest.is_some_and(|latest| latest.file.is_none())
+    };
+    let gone: Vec<&str> = freed.iter().filter(deleted).map(String::as_str).collect();
+    crate::freed::take_out_many(store.root(), &gone)
+        .map_err(|source| crate::StoreError::io(store.root(), source))
 }

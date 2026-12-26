@@ -1,0 +1,110 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-cli",
+    "--lib",
+    "--all-features",
+    "--no-fail-fast",
+    "--",
+    "phone::roll::"
+  ],
+  "defences": {
+    "the last photos first": {
+      "file": "crates/itsanas-cli/src/phone/roll.rs",
+      "live": "wanted.sort_by_key(|photo| (photo.film, std::cmp::Reverse(photo.created)));",
+      "dead": "wanted.sort_by_key(|photo| photo.id.clone());"
+    },
+    "a photo sent is not asked for again": {
+      "file": "crates/itsanas-cli/src/phone/roll.rs",
+      "live": "if sent.get(&photo.id).map(|sent| sent.modified) != Some(photo.modified) {",
+      "dead": "if !photo.id.is_empty() {"
+    },
+    "a photo goes to its month": {
+      "file": "crates/itsanas-cli/src/phone/roll.rs",
+      "live": "format!(\"{year:04}/{month:02}/{name}\")",
+      "dead": "format!(\"{:04}/{:02}/{name}\", year.min(0), month.min(0))"
+    },
+    "a name that is taken is not written over": {
+      "file": "crates/itsanas-cli/src/phone/roll.rs",
+      "live": "(Some(Place::Free(path)), _) => path,",
+      "dead": "(Some(Place::Free(_)), _) => wished,"
+    },
+    "an edit is a version of the same file": {
+      "file": "crates/itsanas-cli/src/phone/roll.rs",
+      "live": "let own = before.and_then(|before| self.own(&photo.id, &before.path));",
+      "dead": "let own = before.and_then(|before| self.own(&photo.id, &before.path).filter(String::is_empty));"
+    },
+    "an edit writes over no other folder's file": {
+      "file": "crates/itsanas-cli/src/phone/roll.rs",
+      "live": "(path.starts_with(&self.folder) && !others.any(|other| other.path == path))",
+      "dead": "(!path.is_empty() && !others.any(|other| other.path == path))"
+    },
+    "a photo deleted from the account stays deleted": {
+      "file": "crates/itsanas-cli/src/phone/roll.rs",
+      "live": "before.filter(|before| Some(before.content) == content)",
+      "dead": "before.filter(|before| Some(before.content) == content && !before.name.is_ascii())"
+    },
+    "a photo is recorded once all of it is in": {
+      "file": "crates/itsanas-cli/src/phone/roll.rs",
+      "live": "                (format!(\"{}: {why}\", file.name), full)\n            })?;",
+      "dead": "                (format!(\"{}: {why}\", file.name), full)\n            });\n            let Ok(sent) = sent else { continue };"
+    },
+    "a photo refused keeps no other out": {
+      "file": "crates/itsanas-cli/src/phone/roll.rs",
+      "live": "                full = is_full;\n",
+      "dead": "                full = is_full || !lines.is_empty() || lines.is_empty();\n"
+    },
+    "a line cut short is not read": {
+      "file": "crates/itsanas-cli/src/phone/roll.rs",
+      "live": "let whole = text.rfind('\\n').map_or(\"\", |end| &text[..end]);",
+      "dead": "let whole = &*text;"
+    },
+    "a line follows a cut one on its own": {
+      "file": "crates/itsanas-cli/src/phone/roll.rs",
+      "live": "    if cut {\n",
+      "dead": "    if cut && lines.is_empty() {\n"
+    },
+    "a name is no path": {
+      "file": "crates/itsanas-cli/src/phone/roll.rs",
+      "live": "if c == '/' || c.is_control() { '_' } else { c }",
+      "dead": "if c == '\\0' { '_' } else { c }"
+    },
+    "a photo changed since is not offered": {
+      "file": "crates/itsanas-cli/src/phone/roll.rs",
+      "live": "        if sent.modified != photo.modified {\n            continue;",
+      "dead": "        if sent.modified > photo.modified {\n            continue;"
+    },
+    "a recent photo is not offered": {
+      "file": "crates/itsanas-cli/src/phone/roll.rs",
+      "live": "!known.is_empty() && photo.created < before",
+      "dead": "!known.is_empty() && photo.created <= before"
+    },
+    "a photo only here is not offered": {
+      "file": "crates/itsanas-cli/src/phone/roll.rs",
+      "live": "if known.iter().any(|file| file.presence == Presence::Local) {",
+      "dead": "if known.iter().all(|file| file.presence != Presence::Local && file.size == 0) {"
+    },
+    "another iphone's folder is not taken": {
+      "file": "crates/itsanas-cli/src/phone/roll.rs",
+      "live": "let name = phone_folder::name_for(node, CALLED, &[], &files)?;",
+      "dead": "let name = phone_folder::name_for(node, CALLED, &[], &files).map(|_| CALLED.to_owned())?;"
+    },
+    "a batch's own photos are other photos": {
+      "file": "crates/itsanas-cli/src/phone/roll.rs",
+      "live": ".insert(photo.id.clone(), Sent { modified, files });",
+      "dead": ".insert(photo.id.clone(), Sent { modified, files: files[..0].to_vec() });"
+    },
+    "what was written over is no longer there": {
+      "file": "crates/itsanas-cli/src/importing.rs",
+      "live": "            self.shown.remove(before);",
+      "dead": "            let _ = before;"
+    },
+    "the account's file is what was sent": {
+      "file": "crates/itsanas-cli/src/phone/roll.rs",
+      "live": ".filter(|file| file.content_hash == sent.content)",
+      "dead": ".filter(|file| file.content_hash != [0; 32])"
+    }
+  }
+}

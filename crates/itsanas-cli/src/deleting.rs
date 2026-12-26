@@ -592,6 +592,100 @@ mod tests {
         );
     }
 
+    /// Second audit, 2026-12-26: a machine whose clock is two months late puts
+    /// a file in the trash, for thirty days that were over before anybody saw
+    /// it, and the next machine to look deleted it for good. The other way
+    /// round, what this machine put there leaves on its day. Sabotage: go by
+    /// the day the marker says.
+    #[test]
+    fn red_team_a_late_clock_does_not_empty_the_trash_of_the_others() {
+        use itsanas_store::deletion;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let pass = "a passphrase";
+        let (late, phrase) =
+            itsanas_node::Node::create(&dir.path().join("late"), pass, "camille").expect("node");
+        let home = dir.path().join("me");
+        let node = itsanas_node::Node::restore(&home, pass, "camille", &phrase.0).expect("node");
+        let day = itsanas_store::trash::DAY;
+        let now = itsanas_store::now_unix();
+        late.store
+            .write_file("theirs.txt", b"bytes")
+            .expect("write");
+        deletion::trash_shared(&late.store, "theirs.txt", now - 60 * day, 30).expect("trash");
+        late.store.flush_segment().expect("flush");
+        crate::testing::serving(&late, |at| {
+            crate::daemon::sync_for_test(&node, &at.to_string(), itsanas_policy::Scope::Everything);
+        });
+        node.store.write_file("mine.txt", b"bytes").expect("write");
+        deletion::trash_shared(&node.store, "mine.txt", now - 60 * day, 30).expect("trash");
+        node.store.flush_segment().expect("flush");
+
+        let there = |path: &str| node.store.stat(path).expect("stat").is_some();
+        assert!(there("theirs.txt"), "it never came");
+        crate::phone::purged_trash(&node).expect("purge");
+        assert!(
+            there("theirs.txt"),
+            "gone before anybody saw it in the trash"
+        );
+        assert!(!there("mine.txt"), "what is due here never leaves");
+        let due = |at| deletion::due_here(&node.store, &node.vault, at).expect("due");
+        assert_eq!(due(now + 29 * day), [""; 0]);
+        assert_eq!(due(now + 31 * day), ["theirs.txt"]);
+    }
+
+    /// Red team of the second audit: a phone that has a file as it was, and the
+    /// log of its newer version alone. Put back from the trash there, the old
+    /// one came over the new one everywhere; and a delete it had asked of the
+    /// old one, confirmed, took the new one. Sabotages: write again what is
+    /// here; compare with what is here.
+    #[test]
+    fn red_team_a_phone_behind_neither_puts_back_nor_deletes_the_older_file() {
+        use itsanas_store::deletion;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let pass = "a passphrase";
+        let (desk, phrase) =
+            itsanas_node::Node::create(&dir.path().join("desk"), pass, "camille").expect("node");
+        let home = dir.path().join("phone");
+        let phone = itsanas_node::Node::restore(&home, pass, "camille", &phrase.0).expect("node");
+        let meet = |moves| {
+            crate::testing::serving(&desk, |at| {
+                crate::daemon::sync_for_test(&phone, &at.to_string(), moves);
+            });
+        };
+        let write = |text: &[u8]| {
+            for path in ["back.txt", "confirmed.txt"] {
+                desk.store.write_file(path, text).expect("write");
+            }
+            desk.store.flush_segment().expect("flush");
+        };
+        write(b"first");
+        meet(itsanas_policy::Scope::Everything);
+        let now = itsanas_store::now_unix();
+        itsanas_store::trash::put(&phone.store, "confirmed.txt", now, 30).expect("put");
+        write(b"second, longer");
+        deletion::trash_shared(&desk.store, "back.txt", now, 30).expect("trash");
+        desk.store.flush_segment().expect("flush");
+        meet(itsanas_policy::Scope::Metadata);
+        let held = phone.store.read_file("back.txt").expect("read");
+        assert_eq!(held.as_deref(), Some(&b"first"[..]), "it came whole");
+
+        assert!(deletion::restore_shared(&phone.store, &phone.vault, "back.txt").expect("back"));
+        let paths = ["confirmed.txt".to_owned()];
+        crate::phone::trash_delete_many(&phone, &paths).expect("confirm");
+        let held = phone.store.stat("confirmed.txt").expect("stat");
+        assert!(held.is_some(), "a delete asked of another file was done");
+        let second = *blake3::hash(b"second, longer").as_bytes();
+        for path in ["back.txt", "confirmed.txt"] {
+            let now = itsanas_store::newest_content(&phone.store, &phone.vault, path);
+            assert_eq!(now.expect("read"), Some(second), "{path}");
+        }
+        meet(itsanas_policy::Scope::Everything);
+        for path in ["back.txt", "confirmed.txt"] {
+            let read = phone.store.read_file(path).expect("read");
+            assert_eq!(read.as_deref(), Some(&b"second, longer"[..]), "{path}");
+        }
+    }
+
     /// A long list goes in jobs an older daemon reads whole, every file named
     /// once and in order; anything else goes as it is. Sabotage: one job.
     #[test]

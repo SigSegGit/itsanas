@@ -206,6 +206,8 @@ pub const fn read_owner(request: &Request) -> Option<UserId> {
         | Request::SharedRead { .. }
         | Request::SharedTurn
         | Request::Places { .. }
+        // Answered about this node's own account, to its own machines.
+        | Request::Compare { .. }
         | Request::Splice { .. } => None,
     }
 }
@@ -396,6 +398,9 @@ pub const NO_BOOK: &str = "this node relays no presences";
 /// knowing to somebody mapping accounts.
 pub const NOT_YOURS: &str = "not a machine of this account, as far as this node knows";
 
+/// The flag of an overloaded machine, and what says it is calm since.
+type Strain<'a> = (&'a std::sync::atomic::AtomicBool, fn() -> bool);
+
 /// Answers peer requests from a node's own store and its vault.
 pub struct PeerService<'a> {
     store: &'a Store,
@@ -418,6 +423,8 @@ pub struct PeerService<'a> {
     /// What the disk can still take, when the host knows (a pledge the disk
     /// can no longer hold must stop the chunks, not fail their write).
     disk_room: Option<&'a (dyn Fn() -> Option<u64> + Sync)>,
+    /// Up while this machine is overloaded, and whether it is calm since.
+    strained: Option<Strain<'a>>,
     /// The newest protocol this service admits to in `Hello`.
     protocol: u16,
     /// Set to the time a machine of this node's own account last presented a
@@ -461,6 +468,7 @@ impl<'a> PeerService<'a> {
             away: false,
             own_claim: None,
             disk_room: None,
+            strained: None,
             protocol: PROTOCOL_VERSION,
             sibling_seen: None,
             app_mode: None,
@@ -500,6 +508,21 @@ impl<'a> PeerService<'a> {
     #[must_use]
     pub fn with_disk_room(mut self, room: &'a (dyn Fn() -> Option<u64> + Sync)) -> Self {
         self.disk_room = Some(room);
+        self
+    }
+
+    /// Host nothing for other accounts while `flag` is up and the machine not
+    /// `calm` since: a new chunk to store is more of the disk it is short of.
+    /// What a machine of this account sends is this one's own files, which its
+    /// own rounds would fetch all the same: refused, and with no way out to the
+    /// sender from here, they did not come until much later.
+    #[must_use]
+    pub const fn hosting_when_calm(
+        mut self,
+        flag: &'a std::sync::atomic::AtomicBool,
+        calm: fn() -> bool,
+    ) -> Self {
+        self.strained = Some((flag, calm));
         self
     }
 
@@ -673,7 +696,9 @@ impl<'a> PeerService<'a> {
         // ask (red team, 2026-11-23).
         let mut missing = Vec::new();
         for address in addresses {
-            if marked.contains(address) || !self.holds(owner, address)? {
+            // Nor is one this machine is letting go of a copy to count on.
+            let going = owner == self.store.owner() && self.store.is_letting_go(address);
+            if going || marked.contains(address) || !self.holds(owner, address)? {
                 missing.push(*address);
             }
         }
@@ -783,6 +808,7 @@ impl<'a> PeerService<'a> {
 
             Request::Presences => Ok(self.presences(caller)),
             Request::Places { rows } => Ok(self.places(caller, rows)),
+            Request::Compare { logs, group } => self.compared(caller, logs, *group),
 
             Request::Claim { claim } => Ok(self.claim(caller, claim)),
 
