@@ -214,8 +214,8 @@ impl Totals {
 /// What one offers room at.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Price {
-    /// For a terabyte over a period, paid for what was really kept.
-    ByUse(Amount),
+    /// For a terabyte over a period.
+    Asked(Amount),
     /// The house's own room, at its [`Tariff`]: reserved, and paid by time.
     House,
 }

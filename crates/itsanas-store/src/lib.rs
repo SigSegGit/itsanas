@@ -146,5 +146,5 @@ pub use store::{
     FolderCopy, GcReport, IntegrityReport, Layout, MAX_FILE_SIZE, Place, Release, ReleaseReport,
     SEGMENT_FILL, Store, StoreStats, Unapplied, WriteBudget,
 };
-pub use vault::{DiskCheck, MAX_CHECK_BATCH, Vault, VaultStats};
+pub use vault::{DiskCheck, MAX_CHECK_BATCH, Stated, Vault, VaultStats};
 pub use version::{CausalOrder, VersionVector};

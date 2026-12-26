@@ -47,12 +47,6 @@ pub(crate) struct ChainArgs {
           value_parser = clap::value_parser!(u16).range(0..=500))]
     caution_per_mille: u16,
 
-    /// What of a price is for the room itself, owed for the time its machine
-    /// was there whatever is kept in it, in thousandths, for good.
-    #[arg(long, value_name = "N", requires = "found_chain", default_value_t = 500,
-          value_parser = clap::value_parser!(u16).range(0..=1000))]
-    reserved_per_mille: u16,
-
     /// The coordinators will be run by different people: more than two thirds
     /// of them must agree, instead of more than half, and none of them keeps
     /// recovery blobs or email addresses.
@@ -142,7 +136,6 @@ impl ChainArgs {
             terms: Terms {
                 commission_per_mille: self.commission_per_mille,
                 caution_per_mille: self.caution_per_mille,
-                reserved_per_mille: self.reserved_per_mille,
                 ..Terms::rehearsed(me)
             },
             at_unix: itsanas_coord::server::now_unix(),

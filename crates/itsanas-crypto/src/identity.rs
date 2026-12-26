@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use x25519_dalek::{PublicKey as AgreementPublic, StaticSecret as AgreementSecret};
 use zeroize::{Zeroize as _, Zeroizing};
 
+use crate::filler::Filler;
 use crate::{
     error::{CryptoError, Result},
     ids::{ChunkId, DeviceId, ID_LEN, UserId},
@@ -413,6 +414,14 @@ impl UserKeys {
     #[must_use]
     pub fn trash_key(&self) -> SymmetricKey {
         kdf::derive(kdf::CTX_USER_TRASH, self.master.expose())
+    }
+
+    /// What fills the room this account rents on `machine`; see
+    /// [`kdf::CTX_USER_FILLER`]. Every device of the account makes the same.
+    #[must_use]
+    pub fn filler(&self, machine: &DeviceId) -> Filler {
+        let root = kdf::derive(kdf::CTX_USER_FILLER, self.master.expose());
+        Filler::new(&root, self.user_id(), *machine)
     }
 
     /// Derive a shared secret with another user, for wrapping keys to them.

@@ -77,7 +77,7 @@ impl Wanted {
 
 fn priced(id: &Hash, price: Price) -> Vec<u8> {
     let price = match price {
-        Price::ByUse(price) => price,
+        Price::Asked(price) => price,
         // The house first, whatever its tariff comes to.
         Price::House => 0,
     };
@@ -126,7 +126,7 @@ impl<R: Rows> Book<'_, R> {
             return no("an offer is of 1 GB to 1 PB");
         }
         match price {
-            Price::ByUse(price) if !(LEAST_PRICE..=MAX_PRICE).contains(price) => {
+            Price::Asked(price) if !(LEAST_PRICE..=MAX_PRICE).contains(price) => {
                 return no("a terabyte is a token to a million a month");
             }
             Price::House if self.tariff()?.is_none_or(|tariff| tariff.host != host) => {
@@ -242,6 +242,8 @@ impl<R: Rows> Book<'_, R> {
             periods,
             most,
             renews,
+            countries,
+            instead,
             ..
         } = entry
         else {
@@ -264,7 +266,7 @@ impl<R: Rows> Book<'_, R> {
             return no("the offer has less room left than that");
         }
         let rent = match offered.price {
-            Price::ByUse(price) => Rent::ByUse(price),
+            Price::Asked(price) => Rent::Asked(price),
             Price::House => {
                 let tariff = self.tariff()?.filter(|tariff| tariff.host == offered.host);
                 let Some(tariff) = tariff else {
@@ -280,10 +282,14 @@ impl<R: Rows> Book<'_, R> {
         if rent.ahead(*bytes, *periods) > *most {
             return no("it costs more than what you agreed to");
         }
+        if countries.len() > 300 {
+            return no("there are not that many countries");
+        }
         offered.left -= bytes;
         let lease = Lease {
             ahead: *periods,
             renews: *renews,
+            countries: countries.clone(),
             ..Lease::new(
                 (*offer, offered.host, offered.device),
                 buyer,
@@ -294,6 +300,9 @@ impl<R: Rows> Book<'_, R> {
         let mut wallet = self.wallet(buyer)?;
         wallet.begins(now)?;
         self.write(&key(WALLET, buyer.as_bytes()), &wallet)?;
+        if let Some(old) = instead {
+            self.moved(old, &lease, id, now)?;
+        }
         self.begin(id, lease, now)?;
         self.keep_offer(offer, &offered, now)
     }
@@ -336,7 +345,7 @@ impl<R: Rows> Book<'_, R> {
         if self.want(&id)?.is_some() || self.lease(&id)?.is_some() {
             return no("that is already asked for");
         }
-        let held = Rent::ByUse(*ceiling).ahead(*bytes, *periods);
+        let held = Rent::Asked(*ceiling).ahead(*bytes, *periods);
         let mut wallet = self.wallet(buyer)?;
         if wallet.leases.len() + wallet.wants.len() >= MAX_OPEN {
             return no("too many leases at once: end one");
@@ -456,10 +465,11 @@ impl<R: Rows> Book<'_, R> {
         let lease = Lease {
             ahead: want.periods,
             renews: want.renews,
+            countries: want.countries.clone(),
             ..Lease::new(
                 (best.offer, best.host, best.device),
                 want.buyer,
-                (want.bytes, Rent::ByUse(best.price)),
+                (want.bytes, Rent::Asked(best.price)),
                 now,
             )
         };

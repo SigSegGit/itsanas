@@ -45,7 +45,7 @@
   function known(record) {
     if (!record) { return []; }
     return [['kept', '{count} months kept for others'], ['rented', '{count} months rented'],
-      ['left', '{count} leases left early'], ['disputed', '{count} months disputed']]
+      ['left', '{count} leases left early'], ['failed', '{count} leases failed']]
       .filter(function (one) { return record[one[0]] > 0; })
       .map(function (one) { return t(one[1]).replace('{count}', record[one[0]]); });
   }
@@ -84,12 +84,11 @@
   function showLeases(rows) {
     marketList('st-market-leases', rows, t('Nothing rented yet.'), function (list, row) {
       const words = [row.hosting ? t('You keep') : t('You rent'), space(row.bytes),
-        t(row.flat ? '{price} a month' : '{price} a month when full').replace('{price}', tokens(row.month)),
+        t('{price} a month').replace('{price}', tokens(row.month)),
         t('{price} paid').replace('{price}', tokens(row.paid)),
         row.runs ? until(row.until) : row.closed ? t('settled') : t('ended, settled within days')];
       if (row.runs) {
-        words.push(!row.renews ? t('then stops') : !row.disagree ? t('then goes on')
-          : t('will not go on: the two sides do not count the same'));
+        words.push(row.moves ? t('goes on elsewhere: this machine is not there enough') : row.renews ? t('then goes on') : t('then stops'));
       }
       marketRow(list, words, [
         row.runs && [row.wished ? t('Stop at the end') : t('Let it go on'), { action: 'renew', id: row.id, renews: String(!row.wished) }],
@@ -97,8 +96,7 @@
     });
   }
   function showRoom(reply) {
-    $('st-market-how').textContent = t('{share} % of the price is for the room kept free for you, for the time its machine is on; the rest is for what is really kept. The most it can cost is set aside, and what is left comes back.')
-      .replace('{share}', share(reply.reserved));
+    $('st-market-how').textContent = t('The whole room is yours from the first, at the price agreed, whatever you put in it. Its machine is looked at all along: nothing is paid for the time it is away, and a rent that goes on looks for another machine when this one fails.');
     $('st-market-usual').textContent = reply.usual === null ? '' : t('The usual price at the moment: {price}.').replace('{price}', perMonth(reply.usual));
     $('st-market-house').hidden = !reply.plans.length;
     marketList('st-market-plans', reply.plans, '', function (list, row) {

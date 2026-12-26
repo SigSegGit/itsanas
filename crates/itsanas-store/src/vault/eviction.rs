@@ -76,7 +76,10 @@ impl Vault {
     /// The database's.
     pub fn mark_evictable(&self, owner: UserId, chunks: &[ChunkId], now: u64) -> Result<u32> {
         let today = now / DAY;
-        let asked: std::collections::BTreeSet<&ChunkId> = chunks.iter().collect();
+        let most = self.marks_a_day(owner)?;
+        // In the order asked: past the day's cap, the first are marked.
+        let mut seen = std::collections::BTreeSet::new();
+        let asked = chunks.iter().filter(|chunk| seen.insert(**chunk));
         let txn = self.db.begin_write()?;
         let marked = {
             let held = txn.open_table(CHUNKS)?;
@@ -97,7 +100,7 @@ impl Vault {
                     marked = marked.saturating_add(1);
                     continue;
                 }
-                if held.get(row.as_slice())?.is_none() || made >= u64::from(MAX_EVICTABLE_PER_DAY) {
+                if held.get(row.as_slice())?.is_none() || made >= most {
                     continue;
                 }
                 marks.insert(row.as_slice(), now)?;
@@ -203,10 +206,39 @@ impl Vault {
         if chosen.is_empty() || room < bytes_needed {
             return Ok(0);
         }
+        self.remove_marked(owner, &chosen)
+    }
 
+    /// Remove the chunks `owner` marked and signed it does without, a call's
+    /// worth at a time: the next store need not wait to be refused.
+    pub(super) fn evict_released(&self, owner: UserId, now: u64) -> Result<()> {
+        loop {
+            let _writing = self.chunk_writes();
+            let (chosen, _, _) = self.choose_evictions(owner, u64::MAX, now)?;
+            if chosen.is_empty() {
+                return Ok(());
+            }
+            self.remove_marked(owner, &chosen)?;
+        }
+    }
+
+    /// Marks `owner` may make in a day.
+    fn marks_a_day(&self, owner: UserId) -> Result<u64> {
+        let rented = self.agreed_held(owner)?.map_or(0, |agreed| {
+            agreed.held().bytes / (2 * crate::chunker::ChunkerConfig::DEFAULT_AVG as u64)
+        });
+        Ok(rented.max(u64::from(MAX_EVICTABLE_PER_DAY)))
+    }
+
+    /// Remove the marked chunks `chosen`; the bytes freed.
+    fn remove_marked(
+        &self,
+        owner: UserId,
+        chosen: &[([u8; ORDER_KEY_LEN], ChunkId)],
+    ) -> Result<u64> {
         let unsure = Unsure::arm(&self.suspect);
         let blobs = self.blobs_for(owner)?;
-        for (_, chunk) in &chosen {
+        for (_, chunk) in chosen {
             blobs.remove(chunk)?;
         }
         let txn = self.db.begin_write()?;
@@ -215,7 +247,7 @@ impl Vault {
             let mut marks = txn.open_table(EVICTABLE)?;
             let mut order = txn.open_table(EVICTION_ORDER)?;
             let mut freed = 0u64;
-            for (key, chunk) in &chosen {
+            for (key, chunk) in chosen {
                 let row = chunk_key(owner, chunk);
                 let old = table.remove(row.as_slice())?.map_or(0, |old| old.value());
                 freed = freed.saturating_add(old);
@@ -260,11 +292,12 @@ impl Vault {
         let mut chosen = Vec::new();
         let mut expired = Vec::new();
         let mut room = 0u64;
+        let mut kept = 0;
         for row in order.range(low.as_slice()..=high.as_slice())? {
             // Expired marks count towards the bound too: a walk past a
             // million stale marks under the storing lock is the stall the
             // bound exists to prevent.
-            if room >= bytes_needed || chosen.len() + expired.len() >= MAX_EVICT_PER_CALL {
+            if room >= bytes_needed || chosen.len() + expired.len() + kept >= MAX_EVICT_PER_CALL {
                 break;
             }
             let (key, _) = row?;
@@ -278,6 +311,11 @@ impl Vault {
             let chunk = ChunkId::from_bytes(chunk);
             if !mark_stands(u64::from_be_bytes(at), now) {
                 expired.push((key, chunk));
+                continue;
+            }
+            // Both signed for it: the owner signs that it does without first.
+            if !super::held::may_go(&txn, owner, &chunk)? {
+                kept += 1;
                 continue;
             }
             let size = held

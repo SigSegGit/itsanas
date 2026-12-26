@@ -1,0 +1,530 @@
+//! Room rented on a real machine over a real socket: filled, given up to what
+//! the account keeps there, and left when it is lost.
+
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use itsanas_crypto::ChunkId;
+use itsanas_net::{PeerServer, PeerService, Pledge, Room};
+use itsanas_store::{Store, Vault};
+
+use super::*;
+
+const ROOM: u64 = 8 << 20;
+const NOW: u64 = 1_800_000_000;
+
+struct Two {
+    dir: tempfile::TempDir,
+    host: Node,
+    buyer: Node,
+    /// What the host lets it have.
+    room: u64,
+    now: u64,
+    asked: Asked,
+}
+
+/// What the host was asked, in order: `s` to store a chunk, `h` what it holds.
+/// It refuses to say so the `refuses`th time.
+#[derive(Default)]
+struct Asked {
+    all: Mutex<String>,
+    refuses: Option<usize>,
+}
+
+/// One machine speaks for one account, which rents `room`.
+struct Lets<'a> {
+    device: DeviceId,
+    owner: UserId,
+    room: u64,
+    asked: &'a Asked,
+}
+
+impl itsanas_net::Owners for Lets<'_> {
+    fn may_read(&self, _: DeviceId, _: UserId) -> bool {
+        true
+    }
+    fn present(&self, _: DeviceId, _: &[u8], _: &Vault) -> std::result::Result<(), String> {
+        Ok(())
+    }
+    fn admits(
+        &self,
+        caller: DeviceId,
+        owner: UserId,
+        incoming: u64,
+        _: &Store,
+        vault: &Vault,
+        _: u64,
+    ) -> std::result::Result<(), String> {
+        self.asked.all.lock().unwrap().push('s');
+        let held = vault.held_bytes_for(owner).unwrap();
+        if self.speaks_for(caller, owner) && held + incoming <= self.room {
+            return Ok(());
+        }
+        let mut need = (held + incoming).saturating_sub(self.room);
+        if self.speaks_for(caller, owner) {
+            need -= need.min(vault.evict_marked(owner, need, NOW).unwrap());
+        }
+        if need == 0 {
+            Ok(())
+        } else {
+            Err(itsanas_net::ACCOUNT_FULL.to_owned())
+        }
+    }
+    fn speaks_for(&self, caller: DeviceId, owner: UserId) -> bool {
+        let times = self.asked.all.lock().unwrap().matches('h').count();
+        (caller, owner) == (self.device, self.owner) && self.asked.refuses != Some(times)
+    }
+    fn room_given(&self, _: DeviceId) -> Room {
+        let mut asked = self.asked.all.lock().unwrap();
+        asked.push('h');
+        Room {
+            bytes: self.room,
+            ..Room::default()
+        }
+    }
+}
+
+struct Stop<'a>(&'a AtomicBool, std::net::SocketAddr);
+
+impl Drop for Stop<'_> {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::Relaxed);
+        let _ = std::net::TcpStream::connect(self.1);
+    }
+}
+
+impl Two {
+    fn new() -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let node = |name: &str| {
+            Node::create(&dir.path().join(name), "a passphrase for a test", name)
+                .unwrap()
+                .0
+        };
+        let two = Self {
+            host: node("host"),
+            buyer: node("buyer"),
+            dir,
+            room: ROOM,
+            now: NOW,
+            asked: Asked::default(),
+        };
+        two.rents(NOW + 90 * DAY, NOW + 90 * DAY);
+        two
+    }
+
+    /// The lease ends at `until`, as was `known` then.
+    fn rents(&self, until: u64, known: u64) {
+        let line = format!(
+            "at {known}\n{} {} {} {} {ROOM} {NOW} {until}\n",
+            market::hex(&[1; 32]),
+            self.host.store.owner().to_hex(),
+            self.host.store.device_id().to_hex(),
+            self.me().to_hex(),
+        );
+        std::fs::write(self.buyer.home.join("leases"), line).unwrap();
+    }
+
+    fn me(&self) -> UserId {
+        self.buyer.store.owner()
+    }
+
+    fn held(&self) -> u64 {
+        self.host.vault.held_bytes_for(self.me()).unwrap()
+    }
+
+    fn agreed(&self) -> Option<Agreed> {
+        let told = self.host.vault.owners_told().unwrap();
+        told.into_iter().find_map(|(_, agreed)| agreed)
+    }
+
+    fn speak<T>(&self, body: impl FnOnce(&mut PeerClient) -> T) -> T {
+        let server = PeerServer::bind("127.0.0.1:0").unwrap();
+        let address = server.local_addr().unwrap();
+        let lets = Lets {
+            device: self.buyer.store.device_id(),
+            owner: self.me(),
+            room: self.room,
+            asked: &self.asked,
+        };
+        let service = PeerService::new(&self.host.store, &self.host.vault, Pledge::gigabytes(1))
+            .with_owners(&lets);
+        let shutdown = AtomicBool::new(false);
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                let _ = server.serve_until(&service, &self.host.device, &shutdown);
+            });
+            let _stop = Stop(&shutdown, address);
+            let mut client =
+                PeerClient::connect(address, &self.buyer.device, self.me(), None).unwrap();
+            body(&mut client)
+        })
+    }
+
+    fn keep_full(&self, push: &PushReport) -> After {
+        let now = self.now;
+        self.speak(|client| {
+            begin(&self.buyer, client, now).unwrap();
+            keep_full(&self.buyer, client, push, &|| true, now).unwrap()
+        })
+    }
+
+    fn gave_up(&self) -> bool {
+        gave_up(&self.buyer.home, self.host.store.device_id())
+    }
+
+    /// A quiet session on each of `days`.
+    fn days(&mut self, days: std::ops::Range<u64>) {
+        for day in days {
+            self.now = NOW + day * DAY;
+            self.keep_full(&PushReport::default());
+        }
+    }
+
+    fn kept(&self) -> Kept {
+        Kept::read(&self.buyer.home, self.host.store.device_id()).unwrap()
+    }
+
+    /// What `body` makes of the state a session starts in.
+    fn session<T>(&self, body: impl FnOnce(&mut Session<'_>) -> T) -> T {
+        let filler = self.buyer.user.filler(&self.host.store.device_id());
+        let kept = Kept::read(&self.buyer.home, self.host.store.device_id());
+        let window = kept.and_then(|kept| filler.read(&kept.agreed?.note));
+        self.speak(|client| {
+            body(&mut Session {
+                node: &self.buyer,
+                client,
+                filler,
+                window: window.unwrap_or_default(),
+                now: self.now,
+            })
+        })
+    }
+
+    /// Keep `real` there as a round does, making room as it is refused.
+    fn place(&self, real: &[(ChunkId, Vec<u8>)]) {
+        let names: Vec<_> = real.iter().map(|(name, _)| *name).collect();
+        let host = self.host.store.device_id();
+        self.buyer
+            .store
+            .record_stored_at(&names, &host, NOW)
+            .unwrap();
+        for _ in 0..40 {
+            let mut push = PushReport::default();
+            self.speak(|client| {
+                let mut to_send = real.iter().cloned();
+                let heard = |_, _, offer| {
+                    if let Offer::Refused(why) = offer {
+                        push.refused += 1;
+                        push.refusals.count(why);
+                    }
+                    Ok(!matches!(offer, Offer::Refused(_)))
+                };
+                let next = || Ok(to_send.next());
+                client.store_chunks(self.me(), next, heard).unwrap();
+            });
+            assert!(self.held() <= ROOM);
+            if push.refused == 0 {
+                return;
+            }
+            assert_eq!(self.keep_full(&push), After::MadeRoom);
+        }
+        panic!("the filler does not make room");
+    }
+}
+
+fn real(count: u8) -> Vec<(ChunkId, Vec<u8>)> {
+    (0..count)
+        .map(|seed| (ChunkId::from_bytes([seed; 32]), vec![seed; 64 << 10]))
+        .collect()
+}
+
+/// Sabotages: fill with nothing; keep the filler when real chunks are refused;
+/// let the host drop more than that.
+#[test]
+fn red_team_rented_room_is_full_from_the_first_and_makes_way_for_what_is_real() {
+    let two = Two::new();
+    let quiet = PushReport::default();
+    assert_eq!(two.keep_full(&quiet), After::Nothing);
+    let full = ROOM - slack(ROOM);
+    let near = |bytes: u64| (full - slack(ROOM) / 4..=ROOM).contains(&bytes);
+    assert!(near(two.held()), "{}", two.held());
+    let first = two.agreed().expect("both signed");
+    assert_eq!(first.held().bytes, two.held());
+
+    two.keep_full(&quiet);
+    assert_eq!(two.agreed().unwrap(), first, "signed again for nothing");
+
+    // Three quarters of it is now the account's.
+    let real = real(96);
+    two.place(&real);
+    let here = |id: &ChunkId| two.host.vault.has_chunk(two.me(), id).unwrap();
+    assert!(real.iter().all(|(id, _)| here(id)), "a real chunk went");
+    two.keep_full(&quiet);
+    two.keep_full(&quiet);
+    assert!(near(two.held()), "{}", two.held());
+    assert_eq!(two.agreed().unwrap().held().bytes, two.held());
+    assert!(!two.gave_up());
+
+    // Another machine of the account knows it from the host's own word.
+    let host = two.host.store.device_id();
+    let known = Kept::read(&two.buyer.home, host).unwrap();
+    std::fs::remove_file(path(&two.buyer.home, host)).unwrap();
+    two.keep_full(&quiet);
+    let again = Kept::read(&two.buyer.home, host).unwrap();
+    assert_eq!(again.agreed, known.agreed);
+
+    // Once the lease is over, only what is the account's is left.
+    two.rents(NOW, NOW);
+    for _ in 0..3 {
+        two.keep_full(&quiet);
+    }
+    assert_eq!(two.held(), 96 * (64 << 10));
+    assert!(!path(&two.buyer.home, host).exists());
+}
+
+/// THE ATTACK: a host signs for the room and keeps other things in it.
+/// Sabotages: never look; leave it on one bad answer; count one day twice.
+#[test]
+fn red_team_a_host_that_lost_what_filled_its_room_is_left() {
+    let mut two = Two::new();
+    two.days(0..1);
+    let held = two.host.vault.chunks_for(two.me()).unwrap();
+    for (index, address) in held.iter().enumerate() {
+        if index % 8 != 0 {
+            two.host.vault.remove_chunk(two.me(), address).unwrap();
+        }
+    }
+    let signed = two.agreed();
+    two.days(1..3);
+    two.keep_full(&PushReport::default());
+    assert!(!two.gave_up(), "on two bad days");
+    two.days(3..4);
+    assert!(two.gave_up());
+    assert_eq!(two.agreed(), signed, "signed for less");
+}
+
+/// THE ATTACK: a host keeps nothing, and proves a tree of chunks it makes up.
+/// Sabotage: take a proof for what it proves alone.
+#[test]
+fn red_team_a_tree_of_invented_chunks_is_not_signed() {
+    let mut two = Two::new();
+    two.days(0..1);
+    let signed = two.agreed();
+    let held = two.host.vault.chunks_for(two.me()).unwrap();
+    for address in &held {
+        let bytes = two.host.vault.get_chunk(two.me(), address).unwrap();
+        let bytes = bytes.unwrap();
+        two.host.vault.remove_chunk(two.me(), address).unwrap();
+        // As much as before, or the weight alone would tell.
+        let name = ChunkId::from_bytes(itsanas_crypto::message_digest("made up", &bytes));
+        let made_up = vec![1; bytes.len()];
+        two.host.vault.put_chunk(two.me(), &name, &made_up).unwrap();
+    }
+    two.days(1..4);
+    assert_eq!(two.agreed(), signed);
+    assert!(two.gave_up());
+}
+
+/// Sabotages: wait for ever; leave on the first refusal; never forgive.
+#[test]
+fn red_team_a_host_that_lets_room_and_gives_none_is_left() {
+    let mut two = Two::new();
+    two.room = 0;
+    two.days(0..2);
+    assert!(!two.gave_up());
+    two.days(2..3);
+    assert!(two.gave_up());
+    two.room = ROOM;
+    two.days(3..4);
+    assert!(!two.gave_up(), "it does now");
+    assert!(two.dir.path().exists());
+}
+
+/// THE ATTACK: a host takes a little, signs for that, and refuses the rest.
+/// Sabotage: be content with what it signs.
+#[test]
+fn red_team_a_host_that_takes_little_of_its_room_is_left() {
+    let mut two = Two::new();
+    two.room = ROOM / 4;
+    two.days(0..3);
+    assert!(two.agreed().is_some_and(|it| it.held().bytes <= ROOM / 4));
+    assert!(two.gave_up());
+}
+
+/// THE ATTACK: a host says it still reads what it had, and is paid meanwhile.
+/// Sabotage: wait for it as long as it says so.
+#[test]
+fn red_team_a_host_that_reads_for_ever_is_left() {
+    let mut two = Two::new();
+    let had = vec![7; 8 << 20];
+    for seed in 0..20 {
+        let name = ChunkId::from_bytes([seed; 32]);
+        two.host.vault.put_chunk(two.me(), &name, &had).unwrap();
+    }
+    two.days(0..2);
+    assert!(!two.gave_up());
+    two.days(2..3);
+    assert!(two.gave_up());
+    assert_eq!(two.agreed(), None);
+}
+
+/// THE ATTACK: a host takes the filler and answers that it holds nothing, or
+/// what was never signed. Sabotage: nothing to sign, nothing wrong.
+#[test]
+fn red_team_a_host_that_says_it_holds_nothing_is_left() {
+    let two = Two::new();
+    two.keep_full(&PushReport::default());
+    let nothing = Stated {
+        agreed: None,
+        said: None,
+        reading: false,
+    };
+    let mut kept = two.kept();
+    let good = two.session(|session| session.sign(&mut kept, &nothing).unwrap());
+    assert!(!good && kept.failed.0 == FAILED);
+    let mut kept = Kept {
+        sent: 1,
+        ..Kept::default()
+    };
+    two.session(|session| session.sign(&mut kept, &nothing).unwrap());
+    assert_eq!(kept.failed.0, FAILED);
+    // Nothing was sent: nothing is missed.
+    let mut kept = Kept::default();
+    two.session(|session| session.sign(&mut kept, &nothing).unwrap());
+    assert_eq!(kept.failed.0, 0);
+}
+
+/// THE ATTACK: a host answers that it has whatever it is asked about.
+/// Sabotage: go on until it says no.
+#[test]
+fn red_team_a_host_that_has_everything_does_not_hold_the_session() {
+    let two = Two::new();
+    let filler = two.buyer.user.filler(&two.host.store.device_id());
+    // Without an agreement, the session of this test begins at zero.
+    for blank in filler.next(Window::default()).take(MAX_HAVE_BATCH * 3) {
+        let (name, bytes) = (filler.address(blank.index), vec![0; 1]);
+        two.host.vault.put_chunk(two.me(), &name, &bytes).unwrap();
+    }
+    two.session(|session| {
+        session.fill(1 << 20, &|| true).unwrap();
+        assert_eq!(session.window.to, MAX_HAVE_BATCH as u64);
+        session.fill(1 << 20, &|| false).unwrap();
+        assert_eq!(session.window.to, MAX_HAVE_BATCH as u64, "out of time");
+    });
+}
+
+/// THE ATTACK: the host notes what comes before it is asked what it holds, and
+/// what after: the account's, then the filler. Sabotage: ask in between.
+#[test]
+fn red_team_a_host_is_asked_nothing_between_real_chunks_and_filler() {
+    let two = Two::new();
+    let mut push = PushReport::default();
+    two.speak(|client| {
+        begin(&two.buyer, client, NOW).unwrap();
+        let mut to_send = real(8).into_iter();
+        let next = || Ok(to_send.next());
+        let heard = |_, len, _| {
+            push.chunks_accepted += 1;
+            push.bytes_sent += len;
+            Ok(true)
+        };
+        client.store_chunks(two.me(), next, heard).unwrap();
+        keep_full(&two.buyer, client, &push, &|| true, NOW).unwrap();
+    });
+    let asked = two.asked.all.lock().unwrap().clone();
+    assert!(asked.matches('s').count() > 20, "{asked}");
+    assert_eq!(
+        asked.trim_end_matches('h').matches('h').count(),
+        1,
+        "{asked}"
+    );
+    assert!(asked.starts_with('h'), "{asked}");
+    assert!(two.held() <= ROOM - slack(ROOM) + (256 << 10));
+}
+
+/// A push went first, and nobody knows what of it was there before.
+/// Sabotage: fill all the same.
+#[test]
+fn red_team_a_room_nobody_looked_at_is_not_filled_yet() {
+    let two = Two::new();
+    let quiet = PushReport::default();
+    two.speak(|client| keep_full(&two.buyer, client, &quiet, &|| true, NOW).unwrap());
+    assert_eq!(two.held(), 0);
+    two.keep_full(&quiet);
+    assert!(two.held() >= ROOM / 4 * 3);
+}
+
+/// Sabotage: count the days it was away.
+#[test]
+fn red_team_a_silence_is_of_answers_not_of_time_away() {
+    let mut two = Two::new();
+    two.room = 0;
+    two.days(0..1);
+    two.now = NOW + 30 * DAY;
+    assert!(!two.gave_up());
+    two.keep_full(&PushReport::default());
+    assert!(!two.gave_up());
+}
+
+/// The coordinator did not answer for days: the lease may have gone on.
+/// Sabotage: believe what was read long ago.
+#[test]
+fn red_team_an_old_leases_file_empties_nothing() {
+    let mut two = Two::new();
+    two.days(0..1);
+    let held = two.held();
+    two.rents(NOW + DAY, NOW + DAY);
+    two.days(3..4);
+    assert_eq!(two.held(), held);
+    std::fs::remove_file(two.buyer.home.join("leases")).unwrap();
+    two.days(4..5);
+    assert_eq!(two.held(), held);
+    for day in 5..8 {
+        two.rents(NOW + DAY, NOW + day * DAY);
+        two.days(day..day + 1);
+    }
+    assert_eq!(two.held(), 0);
+}
+
+/// Sabotage: forget what the host was asked to let go of.
+#[test]
+fn red_team_a_session_cut_between_release_and_signature_is_not_a_short_host() {
+    let mut two = Two::new();
+    two.days(0..1);
+    let signed = two.agreed().unwrap();
+    let mut push = PushReport {
+        refused: 1,
+        ..PushReport::default()
+    };
+    push.refusals.count(Refusal::AccountFull);
+    // Once what it holds, then what is left, which it does not say.
+    let times = two.asked.all.lock().unwrap().matches('h').count();
+    two.asked.refuses = Some(times + 2);
+    two.keep_full(&push);
+    assert_eq!(two.agreed().unwrap(), signed);
+    two.asked.refuses = None;
+    two.days(1..2);
+    assert_eq!(two.kept().failed, (0, 0));
+    assert!(two.agreed().unwrap().held().follows(signed.held()));
+}
+
+/// Two machines of the account fill the same room, each from what it knew.
+/// Sabotage: forget what this one sent past the other's.
+#[test]
+fn red_team_two_machines_that_fill_one_room_lose_track_of_nothing() {
+    let two = Two::new();
+    two.keep_full(&PushReport::default());
+    let later = two.agreed().unwrap();
+    let mut kept = Kept::default();
+    two.session(|session| {
+        let known = session.window;
+        let next: Vec<_> = session.filler.next(known).take(5).collect();
+        session.window.to = next[4].index + 1;
+        session.adopt(&mut kept, Some(&later));
+        let more: u64 = next.iter().map(|blank| blank.bytes).sum();
+        assert_eq!(session.window.bytes, known.bytes + more);
+        assert_eq!(session.window.to, next[4].index + 1);
+    });
+    assert_eq!(kept.agreed, Some(later));
+}

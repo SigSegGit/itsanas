@@ -209,6 +209,7 @@ impl<'a> CoordService<'a> {
     /// [`PRESENCE_KEPT_FOR`], the names of deleted accounts that are free again,
     /// and the counts of escrow fetches whose [`ESCROW_WINDOW`] is over.
     pub fn expire(&self, now_unix: u64) -> Result<Expired> {
+        self.directory.expire_held(today(now_unix))?;
         Ok(Expired {
             addresses: self
                 .directory
@@ -478,6 +479,8 @@ impl<'a> CoordService<'a> {
             | Request::Book(_)
             | Request::Ledger
             | Request::Offers
+            | Request::Held(_)
+            | Request::Proved { .. }
             | Request::PayIn { .. } => self.among_many(request, caller, now_unix),
 
             // Answered in `server.rs`, which has the device keys to prove who

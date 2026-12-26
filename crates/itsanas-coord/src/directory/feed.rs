@@ -20,7 +20,7 @@ use super::email::{self, Bound};
 use super::places::SEEN_IN;
 use super::{
     AVAILABILITY, AvailabilityRecord, BY_ID, CLAIMS, DEPARTURES, DepartureRecord, Directory,
-    ESCROW, PRESENCE, SUSPENDED, measure,
+    ESCROW, PRESENCE, SUSPENDED, held, measure,
 };
 use crate::claim::{SignedClaim, SignedPresence};
 use crate::error::{CoordError, Result};
@@ -55,10 +55,12 @@ pub(crate) enum Kind {
     Declared,
     Probes,
     Seen,
+    /// Keyed by a host, a buyer and a coordinator, hashed.
+    Held,
 }
 
 impl Kind {
-    const ALL: [Self; 8] = [
+    const ALL: [Self; 9] = [
         Self::Presence,
         Self::Departure,
         Self::Escrow,
@@ -67,6 +69,7 @@ impl Kind {
         Self::Declared,
         Self::Probes,
         Self::Seen,
+        Self::Held,
     ];
 
     const fn code(self) -> u8 {
@@ -220,6 +223,7 @@ pub(super) fn mark_all(txn: &WriteTransaction) -> Result<()> {
         (Kind::Declared, measure::DECLARED),
         (Kind::Probes, measure::PROBED),
         (Kind::Seen, SEEN_IN),
+        (Kind::Held, held::HELD),
     ] {
         for row in txn.open_table(table)?.iter()? {
             if let Ok(key) = row?.0.value().try_into() {
@@ -317,6 +321,7 @@ impl Directory {
             Kind::Declared => plain(measure::DECLARED)?,
             Kind::Probes => plain(measure::PROBED)?,
             Kind::Seen => plain(SEEN_IN)?,
+            Kind::Held => plain(held::HELD)?,
         })
     }
 
@@ -355,6 +360,14 @@ fn take_row(txn: &WriteTransaction, row: &Row, trust: Trust) -> Result<bool> {
         Kind::Presence | Kind::Departure | Kind::Declared | Kind::Probes | Kind::Seen => {
             live_owner(txn, &row.key)?.is_some()
         }
+        // Its key is a name of all three: what goes is known by it alone.
+        Kind::Held => match row.value.as_deref() {
+            Some(value) => match held::sent(&row.key, value) {
+                Some(sent) => live_owner(txn, sent.agreed.held().device.as_bytes())?.is_some(),
+                None => false,
+            },
+            None => true,
+        },
         Kind::Escrow | Kind::Email | Kind::Recovery => {
             txn.open_table(BY_ID)?.get(row.key.as_slice())?.is_some()
         }
@@ -407,6 +420,7 @@ fn take_row(txn: &WriteTransaction, row: &Row, trust: Trust) -> Result<bool> {
         Kind::Declared => plain(measure::DECLARED)?,
         Kind::Probes => plain(measure::PROBED)?,
         Kind::Seen => plain(SEEN_IN)?,
+        Kind::Held => plain(held::HELD)?,
     }
     Ok(true)
 }

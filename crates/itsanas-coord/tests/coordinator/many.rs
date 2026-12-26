@@ -443,7 +443,7 @@ fn room_offered_at_one_is_rented_at_another() {
             Entry::Offer {
                 device: device(11).device_id(),
                 bytes: 10_000_000_000,
-                price: Price::ByUse(5_000 * TOKEN),
+                price: Price::Asked(5_000 * TOKEN),
                 until_unix: clock() + 40 * 86_400,
                 nonce: 1,
             },
@@ -474,6 +474,8 @@ fn room_offered_at_one_is_rented_at_another() {
             most: 10_000 * TOKEN,
             renews: false,
             nonce: 1,
+            countries: Vec::new(),
+            instead: None,
         };
         let take = SignedEntry::member(&chain, &buyer, take);
         assert_eq!(
@@ -502,7 +504,62 @@ fn room_offered_at_one_is_rented_at_another() {
         eventually("the last word holds", || {
             seen(0, 11).is_some_and(|(_, lease)| lease.renews && lease.turns == (0, 3))
         });
+        host_shows_what_it_holds(&sites[1], &buyer);
     });
+}
+
+/// Machine 11 holds a chunk for `buyer`, and shows `site` what it asks of it.
+/// Sabotages: let anybody say what a host holds; take a proof twice for two
+/// places; say where to look before the day comes; leave the host to find out
+/// alone what its buyer signed last.
+fn host_shows_what_it_holds(site: &Site, buyer: &UserKeys) {
+    use itsanas_crypto::ChunkId;
+    use itsanas_crypto::held::{Held, Proof, Span, pieces_of};
+
+    let chunk = vec![7; 100_000];
+    let address = ChunkId::from_bytes([3; 32]);
+    let whole = Span::chunk(&address, chunk.len() as u64, &pieces_of(&chunk));
+    let held = |owner: &UserKeys, host: u8, epoch: u32| {
+        let held = Held {
+            owner: owner.user_id(),
+            device: device(host).device_id(),
+            epoch,
+            root: whole.hash,
+            bytes: whole.bytes,
+            begun_unix: 1,
+        };
+        Request::Held(Box::new(held.sign(&device(host)).agree(owner, Vec::new())))
+    };
+    let tell = |machine: u8, what: &Request| match site.ask(&device(machine), what) {
+        Response::Look { epoch, offsets } => Some((epoch, offsets)),
+        Response::Refused(_) => None,
+        other => panic!("{other:?}"),
+    };
+    let what = held(buyer, 11, 1);
+    assert_eq!(tell(13, &what), None, "a stranger says it");
+    assert_eq!(tell(12, &held(buyer, 12, 1)), None, "no room is let there");
+    let (_, places) = tell(12, &what).expect("its buyer says it");
+    assert_eq!(places.len(), 4);
+    let same = Some((1, places));
+    assert_eq!(tell(11, &what), same, "the same all day");
+    // The buyer signs what comes next, and never tells the host: it is told
+    // here what to prove.
+    let (epoch, places) = tell(12, &held(buyer, 11, 2)).expect("its buyer says it");
+    assert_eq!((epoch, places.len()), (2, 4));
+    assert_eq!(tell(11, &what), Some((2, places.clone())));
+
+    let show = |machine: u8, places: &[u64]| {
+        let proof = |at: &u64| Proof::new(address, &chunk, *at, Vec::new()).unwrap();
+        let proofs = places.iter().map(proof).collect();
+        let owner = buyer.user_id();
+        site.ask(&device(machine), &Request::Proved { owner, proofs })
+    };
+    let one = vec![places[0]; 4];
+    assert!(matches!(show(11, &one), Response::Refused(_)));
+    assert!(matches!(show(12, &places), Response::Refused(_)));
+    assert!(matches!(show(11, &places[..3]), Response::Refused(_)));
+    assert_eq!(show(11, &places), Response::Done);
+    assert_eq!(tell(11, &what), Some((2, Vec::new())), "nothing more today");
 }
 
 /// Money comes in at the cashier alone, every coordinator then says who has
@@ -628,7 +685,7 @@ fn offer_of(site: &Site, (who, machine, _): &Person, price: u64, nonce: u64) -> 
     let entry = Entry::Offer {
         device: device(*machine).device_id(),
         bytes: 2_000_000_000,
-        price: Price::ByUse(price),
+        price: Price::Asked(price),
         until_unix: clock() + 60 * 86_400,
         nonce,
     };

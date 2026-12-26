@@ -6,7 +6,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::time::{Duration, Instant};
 
 use itsanas_crypto::DeviceId;
-use itsanas_node::{Node, contact::Contact};
+use itsanas_node::{Node, contact::Contact, filling::After};
+
+use crate::rented;
 
 /// The machines to talk to: any address typed in, the account's own from the
 /// coordinator, pinned, then the address book's, a parked one through its
@@ -221,6 +223,9 @@ pub fn run_round_within(
         let _ = node.introduce(&mut client, itsanas_discover::now_unix());
         // A position not exchanged waits for the next round; the files do not.
         let _ = node.exchange_places(&mut client);
+        if scope.moves_content() {
+            rented::begin(node, target, &mut client);
+        }
 
         match itsanas_node::round(
             &node.store,
@@ -239,7 +244,10 @@ pub fn run_round_within(
                 if report.push.chunks_accepted > 0 {
                     took.insert(device);
                 }
-                if report.push.more {
+                let made_room = scope.moves_content()
+                    && rented::go_on(node, target, &mut client, &report.push, &|| false)
+                        == After::MadeRoom;
+                if report.push.more || made_room {
                     owed.push((target.clone(), device));
                 }
             }
@@ -462,7 +470,9 @@ fn send_to(node: &Node, target: &str, device: DeviceId, until: Instant) -> (u64,
         match itsanas_net::session::push_scoped(&node.store, &mut client, all) {
             Ok(report) => {
                 sent = sent.saturating_add(report.bytes_sent);
-                if !report.more || report.chunks_accepted == 0 {
+                let made_room =
+                    rented::go_on(node, target, &mut client, &report, &|| false) == After::MadeRoom;
+                if !made_room && (!report.more || report.chunks_accepted == 0) {
                     return (sent, report.more);
                 }
             }

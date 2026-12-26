@@ -21,15 +21,7 @@ const fn extend(lease: [u8; 32]) -> Entry {
 }
 
 fn counted(world: &mut World, lease: [u8; 32], period: u32, at: u64) {
-    let used = world.book().lease(&lease).unwrap().unwrap().most(period);
-    for who in [0, 1] {
-        let count = Entry::Count {
-            lease,
-            period,
-            used,
-        };
-        world.say(who, count, at).unwrap();
-    }
+    world.seen(lease, (period, 1000), at);
 }
 
 /// A subscription: paid again in its last days, by the machine of either side,
@@ -90,12 +82,12 @@ fn a_lease_that_goes_on_for_years_keeps_its_last_months() {
 }
 
 /// What a host waits for is its own at the end of the lease, and its buyer's
-/// when it leaves before or says nothing any more. Sabotages: give it to the
-/// host whoever ends the lease; give it back though the host went silent.
+/// when it leaves before or is gone at the end. Sabotages: give it to the host
+/// whoever ends the lease; give it back though the host was gone.
 #[test]
 fn red_team_a_host_that_leaves_loses_what_it_waited_for() {
     // Who ends the lease in its second month, or nobody, and whether the host
-    // still counts then: what member 0 has at the end is its month whole.
+    // is still there then: what member 0 has at the end is its month whole.
     for (ended_by, there, whole_rent) in [
         (None, true, true),
         (Some(1), true, true),
@@ -115,23 +107,19 @@ fn red_team_a_host_that_leaves_loses_what_it_waited_for() {
         let mut at = START + 2 * PERIOD;
         if let Some(who) = ended_by {
             at = START + PERIOD + 60;
-            world.say(who, Entry::End { lease }, at).unwrap();
+            world
+                .say(
+                    who,
+                    Entry::End {
+                        lease,
+                        moves: false,
+                    },
+                    at,
+                )
+                .unwrap();
         }
-        if there {
-            counted(&mut world, lease, first + 1, at);
-        } else {
-            let count = Entry::Count {
-                lease,
-                period: first + 1,
-                used: 0,
-            };
-            world.say(1, count, at).unwrap();
-            let settle = Entry::Settle {
-                lease,
-                period: first + 1,
-            };
-            world.say(1, settle, at + GRACE).unwrap();
-        }
+        let found = if there { 1000 } else { 0 };
+        world.seen(lease, (first + 1, found), at);
         assert!(world.book().lease(&lease).unwrap().unwrap().closed);
         assert_eq!(wallet(&world).caution, 0);
         let has_it = world.free(0) >= free + waits;

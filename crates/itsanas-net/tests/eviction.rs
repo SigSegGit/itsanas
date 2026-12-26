@@ -1,4 +1,5 @@
-//! `MayEvict` over a real socket: who may say it, and who is never asked.
+//! `MayEvict`, and what a host signs that it holds, over a real socket: who
+//! may ask, and who is never asked.
 //!
 //! The service's own tests decide the rule from a device handed in; these
 //! check that the device is the one TLS proved, and that the client keeps the
@@ -9,7 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use itsanas_crypto::{ChunkId, DeviceId, DeviceKeys, MasterSecret, SecretBytes, UserId, UserKeys};
 use itsanas_net::{
     PeerClient, PeerServer, PeerService, Pledge,
-    protocol::{PROTOCOL_WITH_EVICTION, Request, Response},
+    protocol::{PROTOCOL_WITH_EVICTION, PROTOCOL_WITH_HELD, Request, Response},
 };
 use itsanas_store::{ChunkerConfig, Store, Vault};
 
@@ -40,7 +41,20 @@ fn node(master: u8, device_seed: u8) -> Node {
 }
 
 /// One device speaks for one account; anybody else for none.
-struct OneSpeaker(DeviceId, UserId);
+struct OneSpeaker {
+    device: DeviceId,
+    owner: UserId,
+    /// The room let to it.
+    room: u64,
+}
+
+fn speaks(node: &Node, room: u64) -> OneSpeaker {
+    OneSpeaker {
+        device: node.device.device_id(),
+        owner: node.store.owner(),
+        room,
+    }
+}
 
 impl itsanas_net::Owners for OneSpeaker {
     fn may_read(&self, _: itsanas_crypto::DeviceId, _: itsanas_crypto::UserId) -> bool {
@@ -59,14 +73,20 @@ impl itsanas_net::Owners for OneSpeaker {
         _: &Vault,
         _: u64,
     ) -> Result<(), String> {
-        if (caller, owner) == (self.0, self.1) {
+        if (caller, owner) == (self.device, self.owner) {
             Ok(())
         } else {
             Err(itsanas_net::UPDATE_REQUIRED.to_owned())
         }
     }
     fn speaks_for(&self, caller: DeviceId, owner: UserId) -> bool {
-        (caller, owner) == (self.0, self.1)
+        (caller, owner) == (self.device, self.owner)
+    }
+    fn room_given(&self, caller: DeviceId) -> itsanas_net::Room {
+        itsanas_net::Room {
+            bytes: if caller == self.device { self.room } else { 0 },
+            ..itsanas_net::Room::default()
+        }
     }
 }
 
@@ -109,7 +129,7 @@ fn red_team_a_peer_speaking_protocol_9_is_never_asked_to_evict() {
     host.vault
         .put_chunk(bob.store.owner(), &chunk, &[7; 10])
         .unwrap();
-    let gate = OneSpeaker(bob.device.device_id(), bob.store.owner());
+    let gate = speaks(&bob, 0);
 
     for (version, expected) in [
         (PROTOCOL_WITH_EVICTION - 1, None),
@@ -149,7 +169,7 @@ fn red_team_only_the_device_tls_proved_speaks_for_the_account_on_the_wire() {
     host.vault
         .put_chunk(bob.store.owner(), &chunk, &[7; 10])
         .unwrap();
-    let gate = OneSpeaker(bob.device.device_id(), bob.store.owner());
+    let gate = speaks(&bob, 0);
     let service =
         PeerService::new(&host.store, &host.vault, Pledge::gigabytes(1)).with_owners(&gate);
 
@@ -173,4 +193,79 @@ fn red_team_only_the_device_tls_proved_speaks_for_the_account_on_the_wire() {
         service.handle(&too_many, bob.device.device_id()).unwrap(),
         Response::Refused("malformed request".to_owned())
     );
+}
+
+fn chunk(seed: u8) -> ChunkId {
+    ChunkId::from_bytes([seed; 32])
+}
+
+fn client(address: std::net::SocketAddr, who: &Node) -> PeerClient {
+    PeerClient::connect(address, &who.device, who.store.owner(), None).expect("connect")
+}
+
+/// Sabotages: let anybody ask; serve one no room is let to; let go of what was
+/// released before the account signed what is left.
+#[test]
+fn red_team_a_host_signs_what_it_holds_and_lets_go_only_of_what_the_account_left_out() {
+    let (host, bob, eve) = (node(0xA1, 1), node(0xB0, 2), node(0xC0, 3));
+    let owner = bob.store.owner();
+    let keys = UserKeys::derive(&MasterSecret::from_bytes([0xB0; 32]));
+    for seed in 1..=4 {
+        let bytes = vec![seed; 9_000];
+        host.vault.put_chunk(owner, &chunk(seed), &bytes).unwrap();
+    }
+    let gate = speaks(&bob, 1 << 30);
+    let service =
+        PeerService::new(&host.store, &host.vault, Pledge::gigabytes(1)).with_owners(&gate);
+    serving(&host, &service, |address| {
+        assert!(client(address, &eve).held(owner).is_err(), "a stranger");
+        let mut client = client(address, &bob);
+        let first = client.held(owner).unwrap().unwrap();
+        assert_eq!((&first.agreed, first.reading), (&None, false));
+        let said = first.said.unwrap();
+        said.verify().unwrap();
+        assert_eq!(said.held.device, host.device.device_id());
+        assert_eq!(said.held.bytes, 36_000);
+        let shown = client.shown(&said.held, vec![0, 17_999, 35_999]).unwrap();
+        assert!(shown.len() == 3 && shown.iter().all(Option::is_some));
+        let past = client.shown(&said.held, vec![36_000]).unwrap();
+        assert_eq!(past, [None], "past it");
+        let agreed = said.agree(&keys, vec![1]);
+        assert!(client.agree(&agreed).unwrap());
+
+        assert_eq!(client.may_evict(owner, vec![chunk(2)]).unwrap(), Some(1));
+        let next = client.held(owner).unwrap().unwrap();
+        assert_eq!(next.agreed, Some(agreed));
+        let said = next.said.unwrap();
+        assert_eq!(said.held.bytes, 27_000);
+        let there = |seed| host.vault.has_chunk(owner, &chunk(seed)).unwrap();
+        assert!(there(2), "gone while the account's word still counts it");
+        assert!(client.agree(&said.agree(&keys, vec![2])).unwrap());
+        assert!(!there(2), "still there, and it was let go of");
+        assert!([1, 3, 4].into_iter().all(there));
+    });
+
+    let gate = speaks(&eve, 0);
+    let service =
+        PeerService::new(&host.store, &host.vault, Pledge::gigabytes(1)).with_owners(&gate);
+    serving(&host, &service, |address| {
+        let asked = client(address, &eve).held(eve.store.owner());
+        assert!(asked.is_err(), "no room is let to it");
+    });
+}
+
+/// Sabotage: drop the version gate in `PeerClient::held`.
+#[test]
+fn red_team_a_peer_too_old_to_sign_what_it_holds_is_not_asked() {
+    let (host, bob) = (node(0xA1, 1), node(0xB0, 2));
+    let owner = bob.store.owner();
+    let gate = speaks(&bob, 1 << 30);
+    let service = PeerService::new(&host.store, &host.vault, Pledge::gigabytes(1))
+        .with_owners(&gate)
+        .speaking_at_most(PROTOCOL_WITH_HELD - 1);
+    serving(&host, &service, |address| {
+        let mut client = client(address, &bob);
+        assert_eq!(client.held(owner).unwrap(), None);
+        client.heads(owner).expect("still connected");
+    });
 }

@@ -33,7 +33,7 @@ pub mod shared;
 pub use messages::{Head, Request, Response, bounded_rows};
 
 /// Protocol version, negotiated in the opening exchange.
-pub const PROTOCOL_VERSION: u16 = 16;
+pub const PROTOCOL_VERSION: u16 = 17;
 
 /// The oldest version this node will still talk to.
 ///
@@ -174,6 +174,12 @@ pub const PROTOCOL_WITH_ROOM: u16 = 15;
 /// A peer at 15 is asked nothing of them: the share waits.
 pub const PROTOCOL_WITH_SHARED_FOLDERS: u16 = 16;
 
+/// The first version in which a host signs what it holds for an account that
+/// rents room there ([`Request::Held`], [`Request::Agree`]).
+///
+/// A peer at 16 is not asked: the room it lets is not kept full.
+pub const PROTOCOL_WITH_HELD: u16 = 17;
+
 /// Largest encoded claim a host reads. A `SignedClaim` is two ids, three
 /// integers, a flag and a signature: under 200 bytes.
 pub const MAX_CLAIM_BYTES: usize = 512;
@@ -227,6 +233,9 @@ pub const MAX_SEGMENT_BYTES: usize = crate::wire::MAX_FRAME_LEN - 64 * 1024;
 /// Bounded because the response is proportional to it, and an unbounded batch
 /// is an invitation to make a peer assemble an arbitrarily large answer.
 pub const MAX_HAVE_BATCH: usize = 1024;
+
+/// Most pieces one [`Request::HeldPieces`] asks for: six kilobytes each.
+pub const MAX_PIECES_ASKED: usize = 16;
 
 #[cfg(test)]
 mod message_tests;
@@ -286,7 +295,8 @@ mod tests {
         // The client gates `MayEvict` on this number; a version bump that
         // forgot it would send the verb to a peer that closes the connection
         // on it. Sabotage: leave `PROTOCOL_VERSION` at 11.
-        assert_eq!(PROTOCOL_WITH_SHARED_FOLDERS, PROTOCOL_VERSION);
+        assert_eq!(PROTOCOL_WITH_HELD, PROTOCOL_VERSION);
+        const { assert!(PROTOCOL_WITH_HELD > PROTOCOL_WITH_SHARED_FOLDERS) };
         const { assert!(PROTOCOL_WITH_SHARED_FOLDERS > PROTOCOL_WITH_ROOM) };
         const { assert!(PROTOCOL_WITH_ROOM > PROTOCOL_WITH_PLACES) };
         const { assert!(PROTOCOL_WITH_PLACES > PROTOCOL_WITH_APP_MODE) };

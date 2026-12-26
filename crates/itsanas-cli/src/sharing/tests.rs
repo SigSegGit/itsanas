@@ -1,4 +1,5 @@
-use itsanas_net::{PROTOCOL_VERSION, PeerServer, PeerService, Pledge};
+use itsanas_net::protocol::PROTOCOL_WITH_SHARED_FOLDERS;
+use itsanas_net::{PeerServer, PeerService, Pledge};
 
 use itsanas_net::service::shared::Asks as _;
 
@@ -159,7 +160,7 @@ fn red_team_a_share_with_an_older_machine_waits_and_says_so() {
             .write_file("photos/trip/a.jpg", b"a")
             .expect("write");
         give(&bob, FOLDER, "alice", true).expect("give");
-        serving_version(&nas, PROTOCOL_VERSION - 1, |at| {
+        serving_version(&nas, PROTOCOL_WITH_SHARED_FOLDERS - 1, |at| {
             let owner = bob.store.owner();
             let mut client = PeerClient::connect(at, &bob.device, owner, None).expect("connect");
             assert!(!client.knows_shared_folders());

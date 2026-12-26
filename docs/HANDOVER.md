@@ -11,8 +11,8 @@ contract.
 <!-- ITSANAS-STATE
 NEXT: 8.32
 TITLE: The gate before opening: aged accounts on the fleet, the ageing test, the second audit (§8 32)
-WRITTEN-AT: 2026-12-25
-BASE: 90e0a0af
+WRITTEN-AT: 2026-12-26
+BASE: 7c8699a6
 -->
 
 Read this section, then §8. Nothing else is needed to continue. The block
@@ -20,7 +20,7 @@ above names the next step and `scripts/check-handover.py` keeps it honest;
 whether CI is green and whether a PR is open are facts for `git` and `gh`,
 never for this file.
 
-**State now (2026-12-25).** Older entries are in [HANDOVER-ARCHIVE.md](HANDOVER-ARCHIVE.md):
+**State now (2026-12-26).** Older entries are in [HANDOVER-ARCHIVE.md](HANDOVER-ARCHIVE.md):
 history, not instructions.
 
 - **2026-12-22 to 24, 0.1.31 to 0.1.33 (#526 to #529):** two audits, the ageing test, updates in one press
@@ -32,10 +32,12 @@ history, not instructions.
   account (§8 22 (c), (d)), the phone that frees itself, and the 24 defects a third reading of the whole code found:
   among them the virtual drive on Windows, which had never sent an edit made in it (`itsanas-drive/src/folder.rs`).
 - **2026-12-25, in no release:** several coordinators over one ledger, and the countries copies may be in
-  (LEDGER.md, §8 33). No release before Nicolas says so.
+  (LEDGER.md, §8 33, #532); a host and an account sign what is held, the coordinators ask for places of it drawn at
+  random (peer protocol 17), and unused room is kept full (`itsanas-node/src/filling.rs`). No release before Nicolas says so.
 - **Nobody new is looked for yet** (Nicolas, 2026-12-22): "The gate before opening" in §8 32.
 - **Last passes:** the second full audit (three readings of the whole code, 24 defects, 0.1.34) and two red teams on the
-  0.1.34 diff, 2026-12-24; two on the several-coordinators and countries diff, 2026-12-25 (twelve defects, then eleven, all fixed), one on what probes prove (seven, six fixed, one accepted); Rodin on the roadmap, 2026-12-22 (#526). Next: Rodin after ten merged pull requests.
+  0.1.34 diff, 2026-12-24; two on the several-coordinators and countries diff, 2026-12-25 (twelve defects, then eleven, all fixed), one on what probes prove (seven, six fixed, one accepted),
+  one on reserved room, 2026-12-26 (eleven, all fixed); Rodin on the roadmap, 2026-12-22 (#526). Next: Rodin after ten merged pull requests.
 - **Waits for people:** Nicolas's hand test with a partner's Mac (8.0c). `scripts/kit-day.sh`,
   started on every machine of the day at once (`--away` on the one away from home), runs B, O and
   F between all of them through the account itself and ends in `PASS kit-day`; the partner's page

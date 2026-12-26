@@ -152,7 +152,11 @@ pub const HOSTING_AWAY: &str = "this machine's hosting disk is away; ask again l
 #[must_use]
 pub fn hosted_owner(request: &Request) -> Option<UserId> {
     match request {
-        Request::StoreChunk { owner, .. } | Request::MayEvict { owner, .. } => Some(*owner),
+        Request::StoreChunk { owner, .. }
+        | Request::MayEvict { owner, .. }
+        | Request::Held { owner }
+        | Request::HeldPieces { owner, .. } => Some(*owner),
+        Request::Agree(agreed) => Some(agreed.held().owner),
         Request::StoreSegment { envelope } => Some(envelope.owner),
         _ => read_owner(request),
     }
@@ -176,11 +180,15 @@ pub const fn read_owner(request: &Request) -> Option<UserId> {
         | Request::Claims { owner } => Some(*owner),
         // Writes, bounded by `Owners::admits` and the pledge; `Dropped`,
         // `Leaving` and `Draining` act on the caller's own records only;
-        // `MayEvict` needs `speaks_for`; the rest name no account.
+        // `MayEvict`, `Held`, `HeldPieces` and `Agree` need `speaks_for`; the rest name no
+        // account.
         Request::StoreChunk { .. }
         | Request::StoreSegment { .. }
         | Request::Dropped { .. }
         | Request::MayEvict { .. }
+        | Request::Held { .. }
+        | Request::Agree(_)
+        | Request::HeldPieces { .. }
         | Request::Hello { .. }
         | Request::WantHosted { .. }
         | Request::Hosted { .. }
@@ -638,6 +646,31 @@ impl<'a> PeerService<'a> {
         self.store.owner()
     }
 
+    /// Which of `addresses` this node does not keep for `owner`.
+    fn missing_of(&self, owner: UserId, addresses: &[itsanas_crypto::ChunkId]) -> Result<Response> {
+        // A marked chunk is answered missing: "have" would let the
+        // owner re-stamp the copy it released, and count it after the
+        // eviction. A re-offer then goes through `put_chunk`, which
+        // unmarks (red team, HIGH 1).
+        let marked = if owner == self.store.owner() {
+            std::collections::BTreeSet::new()
+        } else {
+            self.vault
+                .marked_among(owner, addresses, itsanas_store::now_unix())?
+        };
+        // Asked whether it is there, never read: reading each chunk
+        // whole to answer made a 32 KB request of 1024 addresses cost
+        // the host up to 256 MB of disk, as often as a peer cared to
+        // ask (red team, 2026-11-23).
+        let mut missing = Vec::new();
+        for address in addresses {
+            if marked.contains(address) || !self.holds(owner, address)? {
+                missing.push(*address);
+            }
+        }
+        Ok(Response::Missing(missing))
+    }
+
     pub fn handle(&self, request: &Request, caller: DeviceId) -> Result<Response> {
         if let Some(refusal) = self.refused_before_reading(request, caller) {
             return Ok(refusal);
@@ -665,29 +698,7 @@ impl<'a> PeerService<'a> {
 
             Request::Chunk { owner, address } => Ok(Response::Chunk(self.chunk(*owner, address)?)),
 
-            Request::HaveChunks { owner, addresses } => {
-                // A marked chunk is answered missing: "have" would let the
-                // owner re-stamp the copy it released, and count it after the
-                // eviction. A re-offer then goes through `put_chunk`, which
-                // unmarks (red team, HIGH 1).
-                let marked = if *owner == self.store.owner() {
-                    std::collections::BTreeSet::new()
-                } else {
-                    self.vault
-                        .marked_among(*owner, addresses, itsanas_store::now_unix())?
-                };
-                // Asked whether it is there, never read: reading each chunk
-                // whole to answer made a 32 KB request of 1024 addresses cost
-                // the host up to 256 MB of disk, as often as a peer cared to
-                // ask (red team, 2026-11-23).
-                let mut missing = Vec::new();
-                for address in addresses {
-                    if marked.contains(address) || !self.holds(*owner, address)? {
-                        missing.push(*address);
-                    }
-                }
-                Ok(Response::Missing(missing))
-            }
+            Request::HaveChunks { owner, addresses } => self.missing_of(*owner, addresses),
 
             Request::StoreChunk {
                 owner,
@@ -776,6 +787,13 @@ impl<'a> PeerService<'a> {
             }
 
             Request::MayEvict { owner, chunks } => self.may_evict(caller, *owner, chunks),
+            Request::Held { owner } => self.held(caller, *owner),
+            Request::Agree(agreed) => self.agree(caller, agreed),
+            Request::HeldPieces {
+                owner,
+                epoch,
+                offsets,
+            } => self.held_pieces(caller, *owner, *epoch, offsets),
             Request::Claims { owner } => self.claims(caller, *owner),
 
             Request::Hosted { chunks } => self.hosted(caller, chunks),

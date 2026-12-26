@@ -5,12 +5,11 @@ use std::collections::BTreeMap;
 use itsanas_crypto::{DeviceKeys, MasterSecret, SecretBytes, UserKeys};
 use itsanas_ledger::book::{
     Amount, BEGUN_A_DAY, Band, Book, BookError, Currency, EXTENDS_WITHIN, Entry, GRACE, LEASES,
-    LEAST_PRICE, MAX_PERIODS, OFFERS, PERIOD, Price, Rate, Rates, SignedEntry, TB, TOKEN, Tariff,
-    Terms, WANTS, cost, named, period_of,
+    LEAST_PRICE, MAX_PERIODS, MOVES_WITHIN, OFFERS, PERIOD, Price, Rate, Rates, SignedEntry, TB,
+    TOKEN, Tariff, Terms, WANTS, cost, named, period_of,
 };
 
 mod bids;
-mod on_the_way;
 mod renewed;
 mod there;
 mod tokens;
@@ -108,7 +107,6 @@ impl World {
                 cashier: cashier.device_id(),
                 commission_per_mille: 100,
                 caution_per_mille: 0,
-                reserved_per_mille: 0,
                 rates: Rates { eur: PAR, usd: PAR },
                 least_payout: 25 * KILO,
                 rehearsal: true,
@@ -263,11 +261,19 @@ impl World {
         let entry = Entry::Offer {
             device: self.cashier.device_id(),
             bytes: TB,
-            price: Price::ByUse(4 * KILO),
+            price: Price::Asked(4 * KILO),
             until_unix: START + periods * PERIOD,
             nonce: self.nonce,
         };
         self.say(who, entry, START).unwrap()
+    }
+
+    /// The room of `lease` was there `per_mille` of the period that ends at
+    /// `at`.
+    fn seen(&mut self, lease: [u8; 32], (period, per_mille): (u32, u16), at: u64) {
+        let leases = vec![(lease, per_mille)];
+        let entry = Entry::There { period, leases };
+        self.cashier(entry, at).unwrap();
     }
 
     /// What only the cashier does, at random.
@@ -323,6 +329,8 @@ impl World {
             periods,
             most: 4 * KILO * u64::from(periods),
             renews: false,
+            countries: Vec::new(),
+            instead: None,
             nonce: self.nonce,
         }
     }
@@ -345,9 +353,9 @@ const fn whole(bytes: u64, seconds: u64) -> u64 {
     (bytes >> 20) * seconds
 }
 
-/// Sabotage: pay the greater of the two counts.
+/// Sabotage: keep no commission.
 #[test]
-fn a_lease_is_paid_the_lesser_count_less_the_commission_and_gives_back_the_rest() {
+fn a_lease_is_paid_its_price_less_the_commission_and_gives_back_the_rest() {
     let mut world = World::new();
     world.pay_in(1, 10 * KILO);
     let offer = world.offer();
@@ -360,23 +368,12 @@ fn a_lease_is_paid_the_lesser_count_less_the_commission_and_gives_back_the_rest(
     assert_eq!(left, TB / 2);
 
     let first = period_of(START);
-    let (used, more) = (whole(TB / 4, PERIOD), whole(TB / 2, PERIOD));
-    let count = |period, used| Entry::Count {
-        lease,
-        period,
-        used,
-    };
-    let after = START + PERIOD;
-    world.say(0, count(first, more), after).unwrap();
-    assert_eq!(world.free(0), 0, "paid on the host's word alone");
-    world.say(1, count(first, used), after).unwrap();
-    let paid = cost(used, 4 * KILO);
+    world.seen(lease, (first, 1000), START + PERIOD);
+    let paid = cost(whole(TB / 2, PERIOD), 4 * KILO);
     assert_eq!(world.free(0), paid - paid / 10);
-
-    let after = START + 2 * PERIOD;
-    world.say(1, count(first + 1, used), after).unwrap();
-    world.say(0, count(first + 1, used), after).unwrap();
-    assert_eq!(world.free(1), 10 * KILO - 2 * paid, "the rest came back");
+    world.seen(lease, (first + 1, 500), START + 2 * PERIOD);
+    let spent = 10 * KILO - world.free(1);
+    assert!(spent.abs_diff(paid + paid / 2) < 2, "the rest came back");
     let kept = world.book().lease(&lease).unwrap().unwrap();
     assert!(kept.closed);
     assert_eq!(world.book().offer(&offer).unwrap().unwrap().left, TB);
@@ -431,60 +428,47 @@ fn red_team_nobody_takes_room_they_cannot_pay_or_that_is_not_there() {
 }
 
 /// Sabotage: accept a count of a period that still runs.
+/// Room taken in the middle of a period is owed for half of it. Sabotage: pay
+/// the whole period.
 #[test]
-fn red_team_no_count_is_more_than_the_room_nor_comes_early_nor_twice() {
+fn red_team_a_period_is_paid_for_as_long_as_the_lease_ran_in_it() {
     let mut world = World::new();
     world.pay_in(1, 100 * KILO);
     let offer = world.offer();
     let take = world.take(offer, TB, 1);
-    // Taken in the middle of a period.
     let half = START + PERIOD / 2;
     let lease = world.say(1, take, half).unwrap();
     let first = period_of(START);
-    let count = |used| Entry::Count {
-        lease,
-        period: first,
-        used,
-    };
-    let half_full = whole(TB, PERIOD / 2);
-    assert!(world.say(0, count(half_full), half).is_err(), "early");
-    let after = START + PERIOD;
-    assert!(world.say(0, count(half_full + 1), after).is_err());
-    assert!(world.say(2, count(1), after).is_err(), "a stranger");
-    world.say(0, count(half_full), after).unwrap();
-    assert!(world.say(0, count(1), after).is_err(), "twice");
+    world.seen(lease, (first, 1000), START + PERIOD);
+    let kept = world.book().lease(&lease).unwrap().unwrap();
+    assert_eq!(kept.paid, cost(whole(TB, PERIOD / 2), 4 * KILO));
     let settle = |period| Entry::Settle { lease, period };
-    assert!(world.say(0, settle(first), after).is_err(), "no grace");
-    assert!(world.say(0, settle(first + 2), after + GRACE).is_err());
-    world.say(0, settle(first), after + GRACE).unwrap();
-    assert!(world.free(0) > KILO, "a silent buyer kept a host unpaid");
-    assert!(world.say(1, count(0), after + GRACE).is_err(), "settled");
+    let late = START + 3 * PERIOD;
+    assert!(world.say(0, settle(first), late).is_err(), "settled");
+    assert!(world.say(0, settle(first + 2), late).is_err(), "never ran");
 }
 
 /// Sabotage: end a lease without counting the period it ends in.
 #[test]
-fn either_side_ends_a_lease_and_what_was_stored_until_then_is_paid() {
+fn either_side_ends_a_lease_and_its_time_until_then_is_paid() {
     let mut world = World::new();
     world.pay_in(1, 100 * KILO);
     let offer = world.offer();
     let take = world.take(offer, TB, 12);
     let lease = world.say(1, take, START).unwrap();
-    assert!(world.say(2, Entry::End { lease }, START + 10).is_err());
+    let end = Entry::End {
+        lease,
+        moves: false,
+    };
+    assert!(world.say(2, end.clone(), START + 10).is_err());
     let ends = START + PERIOD / 4;
-    world.say(0, Entry::End { lease }, ends).unwrap();
+    world.say(0, end, ends).unwrap();
     assert!(
         world.free(1) < 60 * KILO,
         "given back before it was settled"
     );
     let used = whole(TB, PERIOD / 4);
-    for who in [0, 1] {
-        let count = Entry::Count {
-            lease,
-            period: period_of(START),
-            used,
-        };
-        world.say(who, count, ends).unwrap();
-    }
+    world.seen(lease, (period_of(START), 1000), ends);
     assert_eq!(world.free(1), 100 * KILO - cost(used, 4 * KILO));
     world.say(0, Entry::Withdraw { id: offer }, ends).unwrap();
     assert!(world.book().offer(&offer).unwrap().is_none());
@@ -527,21 +511,12 @@ fn red_team_a_payment_out_is_made_once_or_given_back_once() {
     assert_eq!(world.free(1), 0);
 }
 
-fn random_so_far(next: &mut impl FnMut(u64) -> u64, lease: [u8; 32], now: u64) -> Entry {
-    Entry::SoFar {
-        lease,
-        period: period_of(now),
-        used: whole(TB / (1 + next(20)), next(PERIOD)),
-    }
-}
-
 /// Thousands of entries, sensible or not: after each, every cent is where the
 /// sums say (`World::put`). Sabotage: round a settlement up.
 #[test]
 fn red_team_no_sequence_of_entries_makes_or_loses_money() {
     let mut world = World::new();
     world.terms.caution_per_mille = 200;
-    world.terms.reserved_per_mille = 250;
     let mut random = 0x9E37_79B9_7F4A_7C15_u64;
     let mut next = move |below: u64| {
         random ^= random << 13;
@@ -559,7 +534,7 @@ fn red_team_no_sequence_of_entries_makes_or_loses_money() {
             0 => Entry::Offer {
                 device: world.cashier.device_id(),
                 bytes: TB * (1 + next(4)),
-                price: Price::ByUse(next(9) * KILO + next(1000)),
+                price: Price::Asked(next(9) * KILO + next(1000)),
                 until_unix: now + PERIOD * (1 + next(13)),
                 nonce: step,
             },
@@ -569,16 +544,20 @@ fn red_team_no_sequence_of_entries_makes_or_loses_money() {
                 periods: u8::try_from(next(5)).unwrap(),
                 most: Amount::MAX,
                 renews: next(2) == 0,
+                countries: Vec::new(),
+                instead: (next(4) == 0).then(|| ids[0]),
                 nonce: step,
             },
-            3..=5 => Entry::Count {
+            3..=6 => Entry::Settle { lease: id, period },
+            7 => {
+                let leases = vec![id];
+                let _ = world.cashier(Entry::Failed { leases }, now);
+                continue;
+            }
+            8 => Entry::End {
                 lease: id,
-                period,
-                used: whole(TB / (1 + next(20)), next(PERIOD)),
+                moves: next(2) == 0,
             },
-            6 => Entry::Settle { lease: id, period },
-            7 => random_so_far(&mut next, id, now),
-            8 => Entry::End { lease: id },
             9 => Entry::Cash {
                 amount: next(60) * KILO + next(1000),
                 currency: Currency::ALL[usize::try_from(next(2)).unwrap()],
@@ -649,7 +628,7 @@ fn red_team_a_member_begins_so_many_things_a_day_and_no_more() {
         let entry = Entry::Offer {
             device: world.cashier.device_id(),
             bytes: TB,
-            price: Price::ByUse(4 * KILO),
+            price: Price::Asked(4 * KILO),
             until_unix: START + 5 * PERIOD,
             nonce: world.nonce,
         };
@@ -664,7 +643,7 @@ fn red_team_a_member_begins_so_many_things_a_day_and_no_more() {
     let entry = |nonce| Entry::Offer {
         device: DeviceKeys::from_seed(&SecretBytes::new([200; 32])).device_id(),
         bytes: TB,
-        price: Price::ByUse(4 * KILO),
+        price: Price::Asked(4 * KILO),
         until_unix: START + 5 * PERIOD,
         nonce,
     };
@@ -683,7 +662,7 @@ fn offers_are_listed_by_price_and_only_while_they_can_be_taken() {
         let entry = Entry::Offer {
             device: world.cashier.device_id(),
             bytes: TB,
-            price: Price::ByUse(price),
+            price: Price::Asked(price),
             until_unix: START + 5 * PERIOD,
             nonce: world.nonce,
         };
@@ -701,7 +680,11 @@ fn offers_are_listed_by_price_and_only_while_they_can_be_taken() {
     let all = world.take(cheap, TB, 1);
     let lease = world.say(1, all, START).unwrap();
     assert_ne!(first(&world), cheap, "listed with no room left");
-    world.say(1, Entry::End { lease }, START).unwrap();
+    let end = Entry::End {
+        lease,
+        moves: false,
+    };
+    world.say(1, end, START).unwrap();
     assert_eq!(first(&world), cheap, "its room came back");
     world.say(0, Entry::Withdraw { id: cheap }, START).unwrap();
     assert_ne!(first(&world), cheap, "listed though withdrawn");
@@ -718,7 +701,7 @@ fn red_team_no_offer_is_for_nothing_nor_listed_past_its_end() {
         Entry::Offer {
             device: world.cashier.device_id(),
             bytes: TB,
-            price: Price::ByUse(price),
+            price: Price::Asked(price),
             until_unix,
             nonce: world.nonce,
         }

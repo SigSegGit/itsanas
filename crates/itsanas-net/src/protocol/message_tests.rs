@@ -16,6 +16,23 @@ fn device() -> DeviceId {
     DeviceId::from_bytes([9; 32])
 }
 
+/// What a machine holds, as both sides sign it.
+fn agreed() -> itsanas_crypto::held::Agreed {
+    use itsanas_crypto::{DeviceKeys, MasterSecret, SecretBytes, UserKeys};
+
+    let owner = UserKeys::derive(&MasterSecret::from_bytes([1; 32]));
+    let keys = DeviceKeys::from_seed(&SecretBytes::new([2; 32]));
+    let held = itsanas_crypto::held::Held {
+        owner: owner.user_id(),
+        device: keys.device_id(),
+        epoch: 3,
+        root: [4; 32],
+        bytes: 5,
+        begun_unix: 6,
+    };
+    held.sign(&keys).agree(&owner, vec![7])
+}
+
 /// One example of every request, for the round-trip test.
 ///
 /// Kept beside [`every_variant_is_in_the_round_trip_list`], which fails to
@@ -114,6 +131,13 @@ fn one_of_each() -> Vec<Request> {
             chunk: 300,
         },
         Request::SharedTurn,
+        Request::Held { owner: user() },
+        Request::Agree(Box::new(agreed())),
+        Request::HeldPieces {
+            owner: user(),
+            epoch: 3,
+            offsets: vec![300],
+        },
     ]
 }
 
@@ -156,6 +180,9 @@ fn every_variant_is_in_the_round_trip_list(request: &Request) {
         Request::SharedList { .. } => {}
         Request::SharedRead { .. } => {}
         Request::SharedTurn => {}
+        Request::Held { .. } => {}
+        Request::Agree(_) => {}
+        Request::HeldPieces { .. } => {}
     }
 }
 
@@ -258,6 +285,20 @@ fn one_of_each_response() -> Vec<Response> {
             bytes: vec![1, 2, 3],
         },
         Response::SharedTurn,
+        Response::Held {
+            agreed: Some(Box::new(agreed())),
+            said: Some(Box::new(agreed().said)),
+            reading: false,
+        },
+        Response::HeldPieces(vec![
+            None,
+            itsanas_crypto::held::Proof::new(
+                ChunkId::from_bytes([1; 32]),
+                &[2; 5000],
+                7,
+                Vec::new(),
+            ),
+        ]),
     ]
 }
 
@@ -288,6 +329,7 @@ const WIRE_BY_VERSION: &[(u16, u64)] = &[
     (14, 6_498_716_855_919_846_782),
     (15, 13_055_896_022_007_802_964),
     (16, 94_705_221_777_303_076),
+    (17, 1_815_913_764_333_775_299),
 ];
 
 #[test]
@@ -433,6 +475,9 @@ fn request_number(request: &Request) -> u8 {
         Request::SharedList { .. } => 25,
         Request::SharedRead { .. } => 26,
         Request::SharedTurn => 27,
+        Request::Held { .. } => 28,
+        Request::Agree(_) => 29,
+        Request::HeldPieces { .. } => 30,
     }
 }
 
@@ -465,6 +510,8 @@ fn response_number(response: &Response) -> u8 {
         Response::SharedList { .. } => 23,
         Response::SharedPiece { .. } => 24,
         Response::SharedTurn => 25,
+        Response::Held { .. } => 26,
+        Response::HeldPieces(_) => 27,
     }
 }
 

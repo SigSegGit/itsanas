@@ -4,10 +4,10 @@
 //! money came in (`till`); it offers room at a price, takes room somebody
 //! offers, or asks for room and has it from whoever asks least (`offers`).
 //! Taking sets the whole price aside at once, so a host is never owed what is
-//! not there. After each period both sides say what was stored, and the cashier
-//! how much of it the machine was there: a part of the price is for the room
-//! set apart, the rest for the lesser of the two counts. What is left comes
-//! back when the lease ends (`leases`).
+//! not there. What is rented is the room, whatever is kept in it: after each
+//! period the cashier says how much of the time it was there, and that much of
+//! the price is paid. Nobody says how much was stored, to the other side or
+//! here. What is left comes back when the lease ends (`leases`).
 //!
 //! Tokens only move between a member and the lease it holds, and between a
 //! member and the cashier. There is no message to send some to another member.
@@ -28,7 +28,7 @@ mod till;
 mod tokens;
 
 pub use entry::{BookError, By, Entry, SignedEntry, Terms};
-pub use leases::{EXTENDS_WITHIN, Lease, Record, Rent, SO_FAR_TIMES, Said, cost, period_of};
+pub use leases::{EXTENDS_WITHIN, Lease, MOVES_WITHIN, Record, Rent, Said, cost, period_of};
 pub use offers::{ANSWER, BIDS_FOR, Best, LATEST, Offered, Wanted};
 pub use till::{Cash, MAX_CENTS};
 pub use tokens::{
@@ -38,7 +38,7 @@ pub use tokens::{
 const DAY: u64 = 86_400;
 /// Seconds in a period, counted from 1970 like the meter's.
 pub const PERIOD: u64 = 30 * DAY;
-/// How long after a period one side may still say nothing.
+/// How long after a period the cashier may still say nothing.
 pub const GRACE: u64 = 5 * DAY;
 /// Most periods one lease is paid ahead for.
 pub const MAX_PERIODS: u8 = 12;
@@ -342,6 +342,7 @@ impl<R: Rows> Book<'_, R> {
                 reference,
             } => self.grant(*to, *amount, reference, now),
             Entry::There { period, leases } => self.there(*period, leases, now),
+            Entry::Failed { leases } => self.failed(leases, now),
             _ => no("the cashier says only what is of the till"),
         }
     }
@@ -354,20 +355,10 @@ impl<R: Rows> Book<'_, R> {
             Entry::Want { .. } => self.ask_for(id, user, entry, now),
             Entry::Bid { want, offer, price } => self.bid(want, (user, *offer, *price), now),
             Entry::Close { want } => self.close(want, user, now),
-            Entry::Count {
-                lease,
-                period,
-                used,
-            } => self.count(lease, user, (*period, Some(*used)), now),
-            Entry::SoFar {
-                lease,
-                period,
-                used,
-            } => self.so_far(lease, user, (*period, *used), now),
-            Entry::Settle { lease, period } => self.count(lease, user, (*period, None), now),
+            Entry::Settle { lease, period } => self.settle_late(lease, user, *period, now),
             Entry::Renew { lease, on, turn } => self.renew(lease, user, (*on, *turn), now),
             Entry::Extend { lease, until_unix } => self.extend(lease, user, *until_unix, now),
-            Entry::End { lease } => self.end(lease, user, now),
+            Entry::End { lease, moves } => self.end(lease, user, *moves, now),
             Entry::Cash {
                 amount, currency, ..
             } => self.ask_cash(id, user, (*amount, *currency), now),
@@ -377,6 +368,7 @@ impl<R: Rows> Book<'_, R> {
             | Entry::Rate { .. }
             | Entry::Tariff { .. }
             | Entry::There { .. }
+            | Entry::Failed { .. }
             | Entry::Grant { .. } => no("only the cashier says that"),
         }
     }

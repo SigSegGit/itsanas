@@ -428,7 +428,7 @@ fn rented_room(site: &Alone, start: u64) -> itsanas_ledger::Hash {
     let offer = Entry::Offer {
         device: nas.device_id(),
         bytes: 5_000_000_000,
-        price: Price::ByUse(5_000_000),
+        price: Price::Asked(5_000_000),
         until_unix: start + 4 * PERIOD,
         nonce: 1,
     };
@@ -439,6 +439,8 @@ fn rented_room(site: &Alone, start: u64) -> itsanas_ledger::Hash {
         most: Amount::MAX,
         renews: false,
         nonce: 1,
+        countries: Vec::new(),
+        instead: None,
     };
     say(&bo, take)
 }
@@ -519,4 +521,192 @@ fn red_team_the_cashier_says_of_each_machine_what_the_probes_found() {
     let kept = kept.lease(&lease).unwrap().unwrap();
     assert_eq!(kept.said[0].there, Some(600));
     assert_eq!(found(over), None, "said again");
+}
+
+/// What ana's machine 11 holds for bo, one chunk of it, as both say, and how
+/// it proves any place of it.
+fn held_for_bo(
+    epoch: u32,
+) -> (
+    itsanas_crypto::held::Agreed,
+    impl Fn(u64) -> itsanas_crypto::held::Proof,
+) {
+    use itsanas_crypto::ChunkId;
+    use itsanas_crypto::held::{Held, Proof, Span, pieces_of};
+
+    let (address, chunk) = (ChunkId::from_bytes([4; 32]), vec![9; 50_000]);
+    let whole = Span::chunk(&address, chunk.len() as u64, &pieces_of(&chunk));
+    let held = Held {
+        owner: user(2).user_id(),
+        device: device(11).device_id(),
+        epoch,
+        root: whole.hash,
+        bytes: whole.bytes,
+        begun_unix: NOW,
+    };
+    let agreed = held.sign(&device(11)).agree(&user(2), Vec::new());
+    let show = move |at| Proof::new(address, &chunk, at, Vec::new()).unwrap();
+    (agreed, show)
+}
+
+/// What a lease comes to when its host shows, or does not, what it holds.
+/// Sabotages: count what it says without a proof; read one coordinator's row
+/// alone; take a proof of other places.
+#[test]
+fn red_team_a_host_is_there_for_the_days_it_proved_what_it_holds() {
+    use itsanas_ledger::book::PERIOD;
+
+    let site = Alone::new(&[device(1)], Trust::OneOperator);
+    let start = NOW / PERIOD * PERIOD + PERIOD;
+    let lease = rented_room(&site, start);
+    let directory = &site.directory;
+    let chain = directory.chain().unwrap().unwrap();
+    let first = u32::try_from(start / 86_400).unwrap();
+    let over = start + PERIOD + 3_600;
+    let there = || match crate::many::till::who_was_there(directory, &chain, over)
+        .unwrap()
+        .first()
+    {
+        Some(Entry::There { leases, .. }) => Some(leases[0]),
+        _ => None,
+    };
+    let (agreed, show) = held_for_bo(1);
+    let asked = [0, 4_096, 30_000, 49_999];
+    let pair = (device(11).device_id(), user(2).user_id());
+    let proves = |seat: u8, day: u32, at: [u64; 4]| {
+        let proofs: Vec<_> = at.into_iter().map(&show).collect();
+        let seat = device(seat).device_id();
+        let days = (first, first + day);
+        assert!(directory.keep_held(seat, &agreed, days).unwrap().1);
+        directory
+            .see_held(seat, pair, &proofs, (|_: &_| asked, first + day))
+            .unwrap()
+    };
+    // Nobody can dial it: another machine is probed all month.
+    for day in 0..30 {
+        let other = device(12).device_id();
+        directory.record_probe(other, first + day, true).unwrap();
+    }
+    assert_eq!(there(), None, "neither found nor told what it holds");
+    for seat in [1, 2] {
+        let seat = device(seat).device_id();
+        assert!(
+            directory
+                .keep_held(seat, &agreed, (first, first))
+                .unwrap()
+                .1
+        );
+    }
+    assert_eq!(there(), Some((lease, 68)), "two of 29 days forgiven");
+    assert!(!proves(1, 1, [1, 2, 3, 4]), "other places than asked for");
+    assert_eq!(there(), Some((lease, 68)));
+    for day in 1..10 {
+        assert!(proves(1, day, asked));
+        let seat = device(1).device_id();
+        let days = (first, first + day);
+        assert!(!directory.keep_held(seat, &agreed, days).unwrap().1);
+    }
+    // Another coordinator saw it on the days after.
+    for day in 8..20 {
+        assert!(proves(2, day, asked));
+    }
+    assert_eq!(there(), Some((lease, 724)), "19 days and two, of 29");
+    // Found by one probe of three in the last half, it is paid for that.
+    for day in 0..30 {
+        directory.record_probe(pair.0, first + day, true).unwrap();
+        for _ in 0..2 * u32::from(day >= 15) {
+            directory.record_probe(pair.0, first + day, false).unwrap();
+        }
+    }
+    assert_eq!(there(), Some((lease, 666)), "nor for more than the probes");
+}
+
+/// Sabotages: end the lease of a host while no coordinator looks at anybody;
+/// wait for a host that is there and shows nothing as for one that is away;
+/// judge a lease by what was seen in the last one.
+#[test]
+fn red_team_a_host_that_lost_what_it_held_fails_and_one_nobody_looked_at_does_not() {
+    use itsanas_ledger::book::PERIOD;
+
+    let start = NOW / PERIOD * PERIOD + PERIOD;
+    let first = u32::try_from(start / 86_400).unwrap();
+    let host = device(11).device_id();
+    let failed = |site: &Alone, day: u64| {
+        let chain = site.directory.chain().unwrap().unwrap();
+        let now = start + day * 86_400 + 60;
+        let said = crate::many::till::who_failed(&site.directory, &chain, now).unwrap();
+        !said.is_empty()
+    };
+    let probe = |site: &Alone, machine, days: std::ops::Range<u32>, seen| {
+        for day in days {
+            site.directory
+                .record_probe(machine, first + day, seen)
+                .unwrap();
+        }
+    };
+    let new = || {
+        let site = Alone::new(&[device(1)], Trust::OneOperator);
+        let lease = rented_room(&site, start);
+        (site, lease)
+    };
+
+    // There every day, and shows nothing of what it signed for.
+    let (site, lease) = new();
+    let seat = device(1).device_id();
+    let (agreed, _) = held_for_bo(1);
+    site.directory
+        .keep_held(seat, &agreed, (first, first))
+        .unwrap();
+    assert!(!failed(&site, 20), "nobody looked at anybody");
+    probe(&site, host, 0..9, true);
+    assert!(!failed(&site, 4), "three days");
+    assert!(failed(&site, 5), "four days");
+    let chain = site.directory.chain().unwrap().unwrap();
+    let at = start + 5 * 86_400 + 60;
+    for entry in crate::many::till::who_failed(&site.directory, &chain, at).unwrap() {
+        let entry = SignedEntry::cashier(&chain.id, &site.keys, entry);
+        site.add(at, &[Fact::Book(Box::new(entry))]);
+    }
+    assert!(!failed(&site, 6), "said once");
+    let book = site.directory.book(&chain).unwrap();
+    let kept = book.lease(&lease).unwrap().unwrap();
+    assert!(kept.closed && kept.paid == 0);
+
+    // Away: it has a week.
+    let (site, _) = new();
+    site.directory
+        .keep_held(seat, &agreed, (first, first))
+        .unwrap();
+    probe(&site, device(12).device_id(), 0..20, true);
+    assert!(!failed(&site, 7));
+    assert!(failed(&site, 8));
+    // It signed again with its buyer: another count, from one.
+    let (again, _) = held_for_bo(2);
+    site.directory
+        .keep_held(seat, &again, (first, first + 7))
+        .unwrap();
+    assert!(failed(&site, 8), "signing is no proof");
+
+    // Seen in a lease that ended long before this one, and not told since.
+    let (site, _) = new();
+    let before = (first - 60, first - 30);
+    site.directory.keep_held(seat, &agreed, before).unwrap();
+    probe(&site, host, 0..20, true);
+    assert!(!failed(&site, 20), "judged by the last lease");
+    // Told now: this lease's days count from here.
+    let (known, looks) = site
+        .directory
+        .keep_held(seat, &agreed, (first, first + 20))
+        .unwrap();
+    assert!(looks && known == agreed);
+    assert!(!failed(&site, 20));
+    probe(&site, host, 20..26, true);
+    assert!(failed(&site, 26));
+
+    // Told nothing, as when its buyer never came back: being there is enough.
+    let (site, _) = new();
+    probe(&site, host, 0..20, true);
+    assert!(!failed(&site, 21));
+    probe(&site, device(12).device_id(), 20..28, true);
+    assert!(failed(&site, 28));
 }

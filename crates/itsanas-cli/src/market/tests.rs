@@ -102,6 +102,64 @@ fn red_team_an_account_that_offers_nothing_keeps_its_files_in_room_it_rents() {
     });
 }
 
+/// THE ATTACK: the room rented is full of what fills it, and the phone that
+/// has photos to send is told there is none left. Sabotages: a phone's round
+/// makes no way; it does not go on in the room made.
+#[test]
+fn red_team_a_phone_sends_its_photos_to_room_a_computer_filled() {
+    const MB: u64 = 1_000_000;
+    with_ledger(|coordinator, _| {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let door = PeerServer::bind("127.0.0.1:0").expect("bind");
+        let nas = &dir.path().join("nas");
+        let (mut nas, _) = member(nas, coordinator, "alice", None, Some(&door));
+        nas.config.pledge_bytes = 4 * GB;
+        let bob = member(&dir.path().join("bob"), coordinator, "bob", None, None).0;
+        do_it(&nas, "offer", "", Some(GB), "20000");
+        let shown = do_it(&bob, "buy", "", None, "50");
+        let offer = shown["others"][0]["id"].as_str().expect("offered");
+        do_it(&bob, "take", offer, Some(GB), "");
+        to_json(&nas, now_unix()).expect("the host hears of it");
+        // The least that can be rented takes too long to fill for a test: both
+        // sides read a smaller lease.
+        for home in [&nas.home, &bob.home] {
+            let kept = home.join("leases");
+            let leases = std::fs::read_to_string(&kept).expect("kept");
+            assert!(leases.contains(" 1000000000 "), "{leases}");
+            let small = leases.replace(" 1000000000 ", " 32000000 ");
+            std::fs::write(kept, small).expect("written");
+        }
+        let held = || nas.vault.held_bytes_for(bob.store.owner()).expect("held");
+
+        // What the computer of the account does with it.
+        hosting(&door, &nas, |at| {
+            let owner = bob.store.owner();
+            let mut client =
+                itsanas_net::PeerClient::connect(at, &bob.device, owner, None).expect("connect");
+            itsanas_node::coordinator::hold_to_the_choice(&bob, now_unix()).expect("held");
+            crate::daemon::present_claim(&bob, "nas", &mut client);
+            let quiet = itsanas_net::PushReport::default();
+            crate::rented::begin(&bob, "nas", &mut client);
+            crate::rented::go_on(&bob, "nas", &mut client, &quiet, &|| true);
+        });
+        assert!(held() >= 26 * MB, "filled with {}", held());
+
+        write(&bob, 12_000_000);
+        // In one round, as the phone's own job runs it.
+        hosting(&door, &nas, |_| {
+            let limits = crate::rounds::Limits::all(std::time::Duration::from_secs(60));
+            let now = itsanas_discover::now_unix();
+            crate::phone::sync_node_within(&bob, false, now, limits)
+                .unwrap_or_else(|failure| panic!("a round: {}", failure.message()));
+        });
+        assert!(held() <= 32 * MB, "more than was rented");
+        let entry = bob.store.stat("photo.jpg").expect("read").expect("there");
+        let there = |chunk| nas.vault.has_chunk(bob.store.owner(), chunk).expect("read");
+        let missing = entry.chunks.iter().filter(|chunk| !there(chunk)).count();
+        assert_eq!(missing, 0, "of {}", entry.chunks.len());
+    });
+}
+
 /// Sabotage: do not look where the machine of an offer says it is.
 #[test]
 fn red_team_room_is_not_rented_outside_the_countries_of_the_account() {
@@ -237,10 +295,10 @@ fn red_team_reading_files_back_sends_nothing_outside_the_countries() {
     });
 }
 
-/// A lease the ledger will not extend is said to stop while there is time to
-/// look for other room. Sabotage: say that it goes on.
+/// A lease that will leave its machine is said to while it still runs.
+/// Sabotage: say that it goes on there.
 #[test]
-fn a_lease_whose_two_sides_do_not_count_the_same_is_said_to_stop() {
+fn a_lease_on_a_machine_that_is_too_seldom_there_is_said_to_move() {
     renting(|bob, _, _, _| {
         let now = now_unix();
         let mut client = dial(bob).expect("dial");
@@ -248,23 +306,20 @@ fn a_lease_whose_two_sides_do_not_count_the_same_is_said_to_stop() {
         let mut view = view.expect("a ledger");
         let said = |view: &LedgerView| {
             let shown = leases(view, bob.store.owner(), now);
-            (shown[0]["disagree"] == true, print::lease(&shown[0]))
+            (shown[0]["moves"] == true, print::lease(&shown[0]))
         };
         view.leases[0].1.renews = true;
-        let (disagree, words) = said(&view);
-        assert!(
-            !disagree && words.ends_with("goes on at its end"),
-            "{words}"
-        );
+        let (moves, words) = said(&view);
+        assert!(!moves && words.ends_with("goes on at its end"), "{words}");
         let lease = &mut view.leases[0].1;
         let period = lease.periods().next().expect("a period");
         lease.said.push(itsanas_ledger::book::Said {
             period,
-            so_far: (lease.most(period), 0),
-            ..Default::default()
+            there: Some(300),
+            paid: None,
         });
-        let (disagree, words) = said(&view);
-        assert!(disagree && words.contains("will not go on"), "{words}");
+        let (moves, words) = said(&view);
+        assert!(moves && words.contains("goes on elsewhere"), "{words}");
     });
 }
 
@@ -421,7 +476,7 @@ fn a_plan_of_the_house_and_a_bid_end_as_leases() {
         let want = shown["wants"][0]["id"].as_str().expect("wanted");
         let shown = do_it(&nas, "bid", want, None, "3000");
         assert_eq!(shown["wanted"][0]["leading"], true, "{shown}");
-        assert_eq!(shown["wanted"][0]["record"]["disputed"], 0, "{shown}");
+        assert_eq!(shown["wanted"][0]["record"]["failed"], 0, "{shown}");
         println!("{}", render(&shown));
         let shown = to_json(&bob, now_unix()).expect("shown");
         assert_eq!(shown["wants"][0]["best"], "3000", "{shown}");

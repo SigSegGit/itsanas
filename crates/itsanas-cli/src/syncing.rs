@@ -17,7 +17,7 @@ use crate::{
     error::{CliError, Result},
     node::Node,
 };
-use crate::{coordinator, daemon, jobs, phone, setup};
+use crate::{coordinator, daemon, jobs, phone, rented, setup};
 
 pub(crate) fn start_daemon(home: &Path, args: &crate::cli::DaemonArgs) -> Result<()> {
     // Exit 0, not an error: `Restart=on-failure` and the logon task would
@@ -254,6 +254,9 @@ pub(crate) fn sync(home: &Path, address: Option<&str>, scope: session::Scope) ->
         // asked to hold two hundred kilobytes of it -- the mechanism existed
         // and the path a person actually takes did not use it. Found by running
         // it on a real machine, not by reading it.
+        if scope.moves_content() {
+            rented::begin(&node, target, &mut client);
+        }
         match crate::keeping::round(
             &node.store,
             &node.vault,
@@ -272,6 +275,9 @@ pub(crate) fn sync(home: &Path, address: Option<&str>, scope: session::Scope) ->
                     report.pull.conflicted,
                     deferred_note(&report.pull)
                 );
+                if scope.moves_content() {
+                    rented::go_on(&node, target, &mut client, &report.push, &|| false);
+                }
                 if let Some(refused) = describe_refusal(&report.push) {
                     println!("  {refused}");
                     refused_by.push(target.clone());

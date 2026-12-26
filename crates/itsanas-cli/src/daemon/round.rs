@@ -12,6 +12,7 @@ use itsanas_discover::HouseholdKey;
 use itsanas_folder::Folder;
 use itsanas_net::{PeerClient, session};
 use itsanas_node::contact::Contact;
+use itsanas_node::filling::After;
 use itsanas_policy::Scope as PolicyScope;
 
 use super::{
@@ -32,6 +33,7 @@ use crate::{
     control::{self, Next, Steering},
     discovery::{self, Neighbourhood},
     node::Node,
+    rented,
 };
 
 /// The refused set the drain last printed, and when.
@@ -475,6 +477,10 @@ pub(super) fn sync_once(
     // The round's placement, the same `Arc` for every push of the round;
     // `None` in `everyone`, which is the push as it always was.
     let placement = crate::placing::current();
+    let mut pushed = None;
+    if scope == PolicyScope::Everything {
+        rented::begin(node, peer, &mut client);
+    }
     let earned_trust = match crate::keeping::round_placed(
         &node.store,
         &node.vault,
@@ -492,7 +498,9 @@ pub(super) fn sync_once(
             // A quiet round is the common case. Saying so every five minutes
             // would fill a journal with nothing and train the operator to
             // ignore it.
-            report.peer_earned_trust()
+            let earned = report.peer_earned_trust();
+            pushed = Some(report.push);
+            earned
         }
         Err(error) => {
             note_for_the_window(node, answered, wire, None);
@@ -515,6 +523,14 @@ pub(super) fn sync_once(
     note_app_peer(node, answered, peer, through, app_answer, earned_trust);
     if scope == PolicyScope::Everything {
         crate::sharing::exchange(node, peer, &mut client);
+        if let Some(pushed) = &pushed {
+            let until = Instant::now() + FILLS_FOR;
+            let fills = || Instant::now() < until && may_fill(node);
+            if rented::go_on(node, peer, &mut client, pushed, &fills) != After::Nothing {
+                // There is more to do there, and no need to wait for it.
+                super::note_written(node);
+            }
+        }
     }
 
     // One exchange on a connection already open. A failure costs this round
@@ -540,6 +556,19 @@ pub(super) fn sync_once(
         earned_trust,
         relayed,
     })
+}
+
+/// How long one session sends what fills rented room: a file saved meanwhile
+/// waits for it.
+const FILLS_FOR: Duration = Duration::from_secs(30);
+
+/// Whether this machine is one to fill rented room from now: not a phone, nor
+/// a copy that travels, nor a machine that has too much to do.
+fn may_fill(node: &Node) -> bool {
+    !cfg!(any(target_os = "android", target_os = "ios"))
+        && !crate::portable::is_portable(&node.home)
+        && !local(node).strained.load(Ordering::Relaxed)
+        && !local(node).stopping.load(Ordering::Relaxed)
 }
 
 /// Note that the session over `link` was lost part-way, saying so once.
