@@ -272,7 +272,9 @@ impl Ask {
             time: number("time")?,
             hours: number("hours")?,
             there: number("there")?.map(|there| u16::try_from(there).unwrap_or(u16::MAX)),
+            copies: number("copies")?.map(|copies| u8::try_from(copies).unwrap_or(u8::MAX)),
             renews: matches!(word("renews"), "true" | "on" | "yes"),
+            sure: word("sure") == "true",
             currency: word("currency"),
         };
         Ok(crate::market::change(node, &wish, now)?.to_string())

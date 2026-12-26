@@ -2,6 +2,7 @@
 
 use itsanas_crypto::ChunkId;
 use itsanas_store::Store;
+use itsanas_store::holders::LIVE_FOR;
 
 use crate::{
     error::{NetError, Result},
@@ -136,7 +137,14 @@ impl RepairReport {
 /// See [`Store::accept_chunk`]. Accepting unverified bytes would set
 /// `has_chunk`, stop the scan looking, and turn a recoverable loss into a
 /// permanent one.
-pub fn repair(store: &Store, client: &mut PeerClient, scan: usize) -> Result<RepairReport> {
+///
+/// `had_spares` says that the peer was sent spare copies ([`super::spares`]).
+pub fn repair(
+    store: &Store,
+    client: &mut PeerClient,
+    scan: usize,
+    had_spares: bool,
+) -> Result<RepairReport> {
     let owner = store.owner();
     let peer = client.peer_device();
     let mut report = RepairReport::default();
@@ -171,7 +179,21 @@ pub fn repair(store: &Store, client: &mut PeerClient, scan: usize) -> Result<Rep
             .iter()
             .any(|holder| holder.device == peer);
         if !holds {
-            report.not_asked += 1;
+            // Nobody was heard to have it for a week, as when a host dies: this
+            // peer was sent spare copies, and may be luck.
+            let live = itsanas_store::now_unix().saturating_sub(LIVE_FOR);
+            let holders = store.remote_holders(&address)?;
+            let nobody = holders.iter().all(|holder| holder.confirmed_unix < live);
+            if !(nobody && had_spares) {
+                report.not_asked += 1;
+                continue;
+            }
+            report.asked += 1;
+            if let Some(sealed) = client.spare(owner, address)?
+                && store.accept_chunk(&address, &sealed)?
+            {
+                report.restored += 1;
+            }
             continue;
         }
 

@@ -201,6 +201,8 @@ pub struct PeerClient {
     via: Option<std::net::IpAddr>,
     /// When a push stops sending chunks ([`super::SENDING_BUDGET`]).
     sends_until: Instant,
+    /// It keeps no spare copies for this account: asked once a session.
+    pub(super) no_spares: bool,
 }
 
 impl std::fmt::Debug for PeerClient {
@@ -381,6 +383,7 @@ impl PeerClient {
             direct,
             via: None,
             sends_until: Instant::now() + super::SENDING_BUDGET,
+            no_spares: false,
         };
 
         // Version negotiation after authentication, so an incompatible peer

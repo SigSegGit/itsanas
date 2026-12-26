@@ -1,0 +1,74 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-ledger",
+    "--test",
+    "book",
+    "--",
+    "copies::"
+  ],
+  "defences": {
+    "take: one place is enough": {
+      "file": "crates/itsanas-ledger/src/book/offers.rs",
+      "live": "        if !(self.terms.copies.max(1)..=MAX_COPIES).contains(&copies) {",
+      "dead": "        if !(1..=MAX_COPIES).contains(&copies) {"
+    },
+    "take: two with one member": {
+      "file": "crates/itsanas-ledger/src/book/offers.rs",
+      "live": "            if !taken.iter().all(|other| lease.is_apart(other)) {",
+      "dead": "            if taken.len() > 9 {"
+    },
+    "take: agreed to the price of each": {
+      "file": "crates/itsanas-ledger/src/book/offers.rs",
+      "live": "            asked = add(asked, costs(lease))?;",
+      "dead": "            asked = costs(lease);"
+    },
+    "house: one machine passes for two": {
+      "file": "crates/itsanas-ledger/src/book/leases.rs",
+      "live": "(house(self) && house(other) && self.device != other.device)",
+      "dead": "(house(self) && house(other))"
+    },
+    "house: held to one machine": {
+      "file": "crates/itsanas-ledger/src/book/leases.rs",
+      "live": "(house(self) && house(other) && self.device != other.device)",
+      "dead": "(house(self) && !house(other) && self.device != other.device)"
+    },
+    "buyer: heard for one copy alone": {
+      "file": "crates/itsanas-ledger/src/book/leases.rs",
+      "live": "        for (id, lease) in self.together(user, &named.set, now)? {\n            news = true;",
+      "dead": "        for (id, lease) in self.together(user, &named.set, now)?.into_iter().take(1) {\n            news = true;"
+    },
+    "host: heard for the other's": {
+      "file": "crates/itsanas-ledger/src/book/leases.rs",
+      "live": "        if named.host == user {\n            let mut lease = named;",
+      "dead": "        if named.host == user && now == 0 {\n            let mut lease = named;"
+    },
+    "buyer: what was lost is rented again after the end": {
+      "file": "crates/itsanas-ledger/src/book/breaks.rs",
+      "live": "                    sought: false,\n                    ..ended",
+      "dead": "                    sought: true,\n                    ..ended"
+    },
+    "bids: one passes for two": {
+      "file": "crates/itsanas-ledger/src/book/offers.rs",
+      "live": "let mut had = want.best.len() == usize::from(want.copies);",
+      "dead": "let mut had = !want.best.is_empty();"
+    },
+    "bids: one member twice": {
+      "file": "crates/itsanas-ledger/src/book/offers.rs",
+      "live": "        its_own.or_else(|| full.then(dearest).flatten())",
+      "dead": "        its_own.filter(|_| full).or_else(|| full.then(dearest).flatten())"
+    },
+    "bids: the best is put out": {
+      "file": "crates/itsanas-ledger/src/book/offers.rs",
+      "live": ".max_by_key(|at| self.best[*at].price)",
+      "dead": ".min_by_key(|at| self.best[*at].price)"
+    },
+    "lost: does not go on like the other": {
+      "file": "crates/itsanas-ledger/src/book/leases.rs",
+      "live": "        for id in wallet.leases.iter().chain(&wallet.closed) {\n            let same",
+      "dead": "        for id in &wallet.leases[..1] {\n            let same"
+    }
+  }
+}

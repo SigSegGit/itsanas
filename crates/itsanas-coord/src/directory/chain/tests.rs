@@ -33,7 +33,11 @@ impl Alone {
         });
         let founding = Founding {
             seats: Seats::new(list.collect(), trust).unwrap(),
-            terms: Terms::rehearsed(seats[0].device_id()),
+            terms: Terms {
+                copies: 1,
+                unbacked: u64::MAX,
+                ..Terms::rehearsed(seats[0].device_id())
+            },
             at_unix: NOW,
             salt: [0; 16],
         };
@@ -438,14 +442,13 @@ fn rented_as(site: &Alone, start: u64, renews: bool) -> itsanas_ledger::Hash {
         nonce: 1,
     };
     let take = Entry::Take {
-        offer: say(&ana, offer),
+        offers: vec![say(&ana, offer)],
         bytes: 5_000_000_000,
         periods: 2,
         most: Amount::MAX,
         renews,
         nonce: 1,
-        countries: Vec::new(),
-        instead: None,
+        fit: itsanas_ledger::book::Fit::default(),
     };
     say(&bo, take)
 }
@@ -759,7 +762,7 @@ fn red_team_a_host_that_lost_what_it_held_fails_and_one_nobody_looked_at_does_no
     assert!(!failed(&site, 6), "said once");
     let book = site.directory.book(&chain).unwrap();
     let kept = book.lease(&lease).unwrap().unwrap();
-    assert!(kept.closed && kept.paid == 0);
+    assert!(kept.ended.is_some_and(|ended| ended.sought) && kept.paid == 0);
 
     // Away: it has a week.
     let (site, _) = new();
@@ -799,3 +802,5 @@ fn red_team_a_host_that_lost_what_it_held_fails_and_one_nobody_looked_at_does_no
     probe(&site, device(12).device_id(), 20..28, true);
     assert!(failed(&site, 28));
 }
+
+mod keeping;

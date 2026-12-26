@@ -11,8 +11,8 @@ use std::collections::BTreeMap;
 
 use itsanas_crypto::{DeviceId, message_digest};
 use itsanas_ledger::{
-    Block, Book, BookError, Entry, Hash, Header, Rows, Seal, Seat, Seats, SignedEntry, Terms,
-    Trust, Vow, fact_id,
+    Block, Book, BookError, Country, Entry, Hash, Header, Rows, Seal, Seat, Seats, SignedEntry,
+    Terms, Trust, Vow, fact_id,
 };
 use redb::{ReadableTable, TableDefinition, WriteTransaction};
 use serde::{Deserialize, Serialize};
@@ -422,7 +422,7 @@ impl Directory {
     /// theirs: what the book itself does not know.
     fn may_book(&self, chain: &Chain, entry: &SignedEntry) -> Result<()> {
         let itsanas_ledger::By::Member(user) = entry.by else {
-            return Ok(());
+            return self.are_in_good_standing(&self.sides(chain, &entry.entry)?);
         };
         if self.account_of(user)?.is_none() {
             return Err(CoordError::NoSuchAccount(user.short()));
@@ -444,19 +444,36 @@ impl Directory {
             }
         }
         // Nor does anything begin or go on with somebody cut off, or gone.
-        let with = match &entry.entry {
-            Entry::Take { offer, .. } => {
-                let offered = self.book(chain)?.offer(offer)?;
-                offered.map_or_else(Vec::new, |offered| vec![offered.host])
+        self.are_in_good_standing(&self.sides(chain, &entry.entry)?)
+    }
+
+    /// Who `entry` begins something with, or has go on.
+    fn sides(&self, chain: &Chain, entry: &Entry) -> Result<Vec<itsanas_crypto::UserId>> {
+        let book = self.book(chain)?;
+        let mut out = Vec::new();
+        match entry {
+            Entry::Take { offers, .. } => {
+                let most = usize::from(itsanas_ledger::book::MAX_COPIES);
+                for offer in offers.iter().take(most) {
+                    out.extend(book.offer(offer)?.map(|offered| offered.host));
+                }
             }
             Entry::Extend { lease, .. } => {
-                let lease = self.book(chain)?.lease(lease)?;
-                lease.map_or_else(Vec::new, |lease| vec![lease.host, lease.buyer])
+                let lease = book.lease(lease)?;
+                out.extend(lease.into_iter().flat_map(|it| [it.host, it.buyer]));
             }
-            _ => Vec::new(),
-        };
-        for other in with {
-            if self.account_of(other)?.is_none() || self.is_suspended(other)? {
+            Entry::Replace { lease, offer } => {
+                out.extend(book.lease(lease)?.map(|lease| lease.buyer));
+                out.extend(book.offer(offer)?.map(|offered| offered.host));
+            }
+            _ => {}
+        }
+        Ok(out)
+    }
+
+    fn are_in_good_standing(&self, users: &[itsanas_crypto::UserId]) -> Result<()> {
+        for user in users {
+            if self.account_of(*user)?.is_none() || self.is_suspended(*user)? {
                 return Err(CoordError::Rejected(
                     "one side of that lease is suspended, or has no account any more",
                 ));
@@ -477,18 +494,37 @@ impl Directory {
         let (Some(want), Some(offered)) = (book.want(want)?, book.offer(offer)?) else {
             return Ok(());
         };
-        if want.least_there > 0 {
+        // As seen from here: what a machine says would let it bar another.
+        let network = self.seen_network(offered.device)?;
+        let country = |device| -> Result<Option<Country>> {
+            Ok(self
+                .place_of(device)?
+                .and_then(|signed| signed.place.country))
+        };
+        for best in want.best.iter().filter(|best| best.host != offered.host) {
+            let its_own = country(best.device)?;
+            if want.fit.apart && (its_own.is_none() || its_own == country(offered.device)?) {
+                return Err(CoordError::Rejected(
+                    "copies are wanted in as many countries, and one is already bid for there",
+                ));
+            }
+            if network.is_some() && self.seen_network(best.device)? == network {
+                return Err(CoordError::Rejected(
+                    "another machine behind the same address already bids for that: copies are kept apart",
+                ));
+            }
+        }
+        if want.fit.least_there > 0 {
             let measure = self.fresh_measure_of(offered.device, now)?;
-            if measure.lower_bound().unwrap_or(0) < want.least_there {
+            if measure.lower_bound().unwrap_or(0) < want.fit.least_there {
                 return Err(CoordError::Rejected(
                     "that machine was not found there as much as is wanted, or not looked for long enough yet",
                 ));
             }
         }
-        if !want.countries.is_empty() {
-            let within = |country| want.countries.contains(&country);
-            let said = self.place_of(offered.device)?;
-            let said = said.and_then(|signed| signed.place.country);
+        if !want.fit.countries.is_empty() {
+            let within = |country| want.fit.countries.contains(&country);
+            let said = country(offered.device)?;
             let seen = self.seen_in(offered.device)?;
             if !said.is_some_and(within) || !seen.is_none_or(within) {
                 return Err(CoordError::Rejected(

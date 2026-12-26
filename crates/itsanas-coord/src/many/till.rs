@@ -84,6 +84,14 @@ impl Seen {
     }
 }
 
+/// Whether `kept` says something of `lease`, and not only of one before between
+/// the same two: a host whose buyer has sent it nothing yet has nothing to
+/// show.
+fn is_of(kept: &Kept, lease: &Lease) -> bool {
+    let begun = day_of(lease.from_unix);
+    kept.is_of(begun) && kept.last_day() >= begun
+}
+
 /// How much of the time from `from` to `until` the room of `lease` was there,
 /// per mille: what the probes found, and no more than what its host proved it
 /// holds. `None` when neither says anything.
@@ -97,7 +105,7 @@ fn there_in(
     let shown = seen
         .kept
         .get(&(lease.device, lease.buyer))
-        .filter(|kept| kept.is_of(day_of(lease.from_unix)))
+        .filter(|kept| is_of(kept, lease))
         .and_then(|kept| kept.share((day_of(from), day_of(until)), &seen.looked));
     Ok(match (probed, shown) {
         (Some(probed), Some(shown)) => Some(probed.min(shown)),
@@ -146,7 +154,7 @@ pub(crate) fn who_failed(directory: &Directory, chain: &Chain, now: u64) -> Resu
         }
         let found = directory.days_found(lease.device)?;
         let kept = seen.kept.get(&(lease.device, lease.buyer));
-        let kept = kept.filter(|kept| kept.is_of(day_of(lease.from_unix)));
+        let kept = kept.filter(|kept| is_of(kept, &lease));
         let good = if let Some(kept) = kept {
             kept.last_day()
         } else {
@@ -269,9 +277,13 @@ impl Many<'_> {
         let now = super::now_unix();
         let mut found = who_failed(self.directory, &chain, now)?;
         found.extend(who_was_there(self.directory, &chain, now)?);
-        for entry in found {
-            match self.book(&chain, entry) {
-                // Settled meanwhile.
+        self.say_all(&chain, found)
+    }
+
+    pub(super) fn say_all(&self, chain: &Chain, entries: Vec<Entry>) -> Result<()> {
+        for entry in entries {
+            match self.book(chain, entry) {
+                // Done meanwhile.
                 Ok(_) | Err(CoordError::Ledger(BookError::Refused(_))) => {}
                 Err(error) => return Err(error),
             }

@@ -1,9 +1,10 @@
 use itsanas_net::PeerServer;
 use itsanas_node::config::CountryChoice;
+use itsanas_placement::HostTier;
 use itsanas_store::countries::Rule;
 
 use super::*;
-use crate::testing::{hosting, member, noise, with_ledger};
+use crate::testing::{hosting, member, noise, with_ledger, with_ledger_of};
 
 const GB: u64 = 1_000_000_000;
 
@@ -36,6 +37,7 @@ fn do_it(node: &Node, action: &str, id: &str, bytes: Option<u64>, amount: &str) 
         id,
         bytes,
         amount,
+        sure: true,
         ..Wish::default()
     };
     change(node, &wish, itsanas_discover::now_unix())
@@ -81,8 +83,8 @@ fn red_team_an_account_that_offers_nothing_keeps_its_files_in_room_it_rents() {
             .as_str()
             .expect("offered")
             .to_owned();
-        let shown = do_it(&bob, "take", &offer[..12], Some(2 * GB), "");
-        assert_eq!(shown["leases"][0]["runs"], true, "{shown}");
+        let shown = do_it(&bob, "take", &offer[..12], Some(2 * GB), "99999");
+        assert_eq!(shown["rents"][0]["runs"], true, "{shown}");
         assert_eq!(shown["others"][0]["left"], GB, "{shown}");
         println!("{}", render(&shown));
 
@@ -92,13 +94,93 @@ fn red_team_an_account_that_offers_nothing_keeps_its_files_in_room_it_rents() {
         hosting(&door, &nas, |_| round(&bob));
         assert!(held() >= 300_000, "the room rented took nothing");
 
-        let lease = shown["leases"][0]["id"]
-            .as_str()
-            .expect("leased")
-            .to_owned();
-        let shown = do_it(&bob, "end", &lease, None, "");
-        assert_eq!(shown["leases"][0]["runs"], false, "{shown}");
+        let shown = to_json(&bob, now_unix()).expect("shown");
+        let lease = shown["rents"][0]["id"].as_str().expect("leased");
+        let shown = do_it(&bob, "end", lease, None, "");
+        assert_eq!(shown["rents"][0]["runs"], false, "{shown}");
         assert_eq!(itsanas_node::rooms::sources(&bob.home), []);
+    });
+}
+
+/// One word, and the files are with two people: no machine is picked, nothing
+/// is agreed twice; and while one alone offers room, nothing is rented.
+/// Sabotages: rent of the one there is; send to one of the two; take more than
+/// was shown.
+#[test]
+fn red_team_one_rent_puts_the_files_with_two_people_or_with_nobody() {
+    with_ledger_of(2, |coordinator, _| {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let doors = [0, 1].map(|_| PeerServer::bind("127.0.0.1:0").expect("bind"));
+        let nas = |at: usize, name: &str| {
+            let home = dir.path().join(name);
+            let mut nas = member(&home, coordinator, name, None, Some(&doors[at])).0;
+            nas.config.pledge_bytes = 4 * GB;
+            nas
+        };
+        let (one, other) = (nas(0, "alice"), nas(1, "carol"));
+        let bob = member(&dir.path().join("bob"), coordinator, "bob", None, None).0;
+        write(&bob, 300_000);
+        do_it(&bob, "buy", "", None, "30");
+        do_it(&one, "offer", "", Some(3 * GB), "5000");
+        let rent = |amount: &str| {
+            let wish = Wish {
+                action: "take",
+                bytes: Some(2 * GB),
+                amount,
+                ..Wish::default()
+            };
+            change(&bob, &wish, now_unix())
+        };
+        let refused = rent("").expect_err("one machine for two copies");
+        assert!(
+            refused.message().contains("not 2 machines"),
+            "{}",
+            refused.message()
+        );
+        do_it(&other, "offer", "", Some(3 * GB), "6000");
+
+        let shown = do_it(&bob, "quote", "", Some(2 * GB), "");
+        assert_eq!(shown["rents"], json!([]), "asking the price is no rent");
+        assert_eq!(shown["quote"]["places"].as_array().map(Vec::len), Some(2));
+        let total = shown["quote"]["total"].as_str().expect("a price");
+        println!("{}", render(&shown));
+        // 2 GB at 5 000 and at 6 000 tokens a terabyte.
+        assert!(total.starts_with("21.9"), "{total}");
+        assert!(rent("21").is_err(), "at more than was agreed");
+        let unsaid = rent("").expect_err("at any price");
+        assert!(
+            unsaid.message().contains("--at-most 21.9"),
+            "{}",
+            unsaid.message()
+        );
+        let shown = rent(total).unwrap_or_else(|failure| panic!("{}", failure.message()));
+        let rent = &shown["rents"][0];
+        assert_eq!(rent["places"].as_array().map(Vec::len), Some(2), "{shown}");
+        assert_eq!(rent["month"], shown["held"], "all copies, one price");
+        println!("{}", render(&shown));
+
+        for nas in [&one, &other] {
+            to_json(nas, now_unix()).expect("the host hears of it");
+        }
+        hosting(&doors[0], &one, |_| {
+            hosting(&doors[1], &other, |_| round(&bob));
+        });
+        let entry = bob.store.stat("photo.jpg").expect("read").expect("there");
+        for nas in [&one, &other] {
+            for chunk in &entry.chunks {
+                let there = nas.vault.has_chunk(bob.store.owner(), chunk);
+                assert!(there.expect("read"), "a copy is missing");
+            }
+        }
+        let shown = do_it(
+            &bob,
+            "end",
+            rent["id"].as_str().expect("its name"),
+            None,
+            "",
+        );
+        assert_eq!(shown["rents"][0]["runs"], false, "{shown}");
+        assert_eq!(shown["rents"].as_array().map(Vec::len), Some(1));
     });
 }
 
@@ -118,8 +200,11 @@ fn red_team_a_phone_sends_its_photos_to_room_a_computer_filled() {
         do_it(&nas, "offer", "", Some(GB), "20000");
         let shown = do_it(&bob, "buy", "", None, "50");
         let offer = shown["others"][0]["id"].as_str().expect("offered");
-        let shown = do_it(&bob, "take", offer, Some(GB), "");
-        assert!(shown["leases"][0]["looked"]["passed"].is_null(), "{shown}");
+        let shown = do_it(&bob, "take", offer, Some(GB), "99999");
+        assert!(
+            shown["rents"][0]["places"][0]["passed"].is_null(),
+            "{shown}"
+        );
         to_json(&nas, now_unix()).expect("the host hears of it");
         // The least that can be rented takes too long to fill for a test: both
         // sides read a smaller lease.
@@ -167,11 +252,11 @@ fn red_team_a_phone_sends_its_photos_to_room_a_computer_filled() {
         assert_eq!(missing, 0, "of {}", entry.chunks.len());
 
         let shown = to_json(&bob, now_unix()).expect("shown");
-        let looked = &shown["leases"][0]["looked"];
+        let looked = &shown["rents"][0]["places"][0];
         assert!(looked["passed"].as_u64().is_some(), "{looked}");
         assert_eq!(looked["failed"], false, "{looked}");
         let its_own = to_json(&nas, now_unix()).expect("shown");
-        assert!(its_own["leases"][0]["looked"].is_null(), "not its room");
+        assert_eq!(its_own["rents"], json!([]), "not its room");
     });
 }
 
@@ -199,6 +284,7 @@ fn red_team_room_is_not_rented_outside_the_countries_of_the_account() {
             .to_owned();
         let take = Wish {
             action: "take",
+            amount: "99999",
             id: &id,
             bytes: Some(GB),
             ..Wish::default()
@@ -234,7 +320,7 @@ fn renting(body: impl FnOnce(&Node, &Node, &PeerServer, &dyn Fn() -> u64)) {
         let bob = member(&dir.path().join("bob"), coordinator, "bob", None, None).0;
         let shown = do_it(&bob, "buy", "", None, "20");
         let offer = shown["others"][0]["id"].as_str().expect("offered");
-        do_it(&bob, "take", offer, Some(2 * GB), "");
+        do_it(&bob, "take", offer, Some(2 * GB), "99999");
         to_json(&nas, now).expect("the host hears of it");
         let held = || nas.vault.held_bytes_for(bob.store.owner()).expect("held");
         body(&bob, &nas, &door, &held);
@@ -310,31 +396,64 @@ fn red_team_reading_files_back_sends_nothing_outside_the_countries() {
     });
 }
 
-/// A lease that will leave its machine is said to while it still runs.
-/// Sabotage: say that it goes on there.
+/// The machine of one copy is gone, and what replaces it asks more: its buyer
+/// is told a copy is missing, that it costs nothing, and what comes after the
+/// time that was paid. Sabotages: show what the machine there asks; say
+/// nothing of what comes.
 #[test]
-fn a_lease_on_a_machine_that_is_too_seldom_there_is_said_to_move() {
+fn red_team_a_buyer_is_shown_its_own_price_and_what_comes_after() {
     renting(|bob, _, _, _| {
-        let now = now_unix();
         let mut client = dial(bob).expect("dial");
         let view = market::ledger(bob, &mut client).expect("read");
         let mut view = view.expect("a ledger");
-        let said = |view: &LedgerView| {
-            let shown = leases(view, (&bob.home, bob.store.owner()), now);
-            (shown[0]["moves"] == true, print::lease(&shown[0]))
+        let me = bob.store.owner();
+        let shown = |view: &LedgerView| {
+            let shown = rents(view, (&bob.home, me), now_unix());
+            (print::rent(&shown[0]), shown)
         };
-        view.leases[0].1.renews = true;
-        let (moves, words) = said(&view);
-        assert!(!moves && words.contains("goes on at its end"), "{words}");
+        let (_, one) = shown(&view);
+        assert_eq!((one.len(), &one[0]["next"]), (1, &Value::Null));
+        let month = one[0]["month"].clone();
         let lease = &mut view.leases[0].1;
-        let period = lease.periods().next().expect("a period");
-        lease.said.push(itsanas_ledger::book::Said {
-            period,
-            there: Some(300),
-            paid: None,
+        lease.renews = true;
+        lease.rent = itsanas_ledger::book::Rent::Asked(9_000 * TOKEN);
+        let mut gone = lease.clone();
+        gone.until_unix = lease.from_unix;
+        gone.ended = Some(itsanas_ledger::book::Ended {
+            by: lease.host,
+            sought: true,
         });
-        let (moves, words) = said(&view);
-        assert!(moves && words.contains("goes on elsewhere"), "{words}");
+        view.leases.push(([9; 32], gone));
+        view.leases[0].1.copies = 2;
+        let (words, one) = shown(&view);
+        assert_eq!(one[0]["missing"], 1, "one passes for two");
+        let both = view.leases[0].1.pays + view.leases[1].1.pays;
+        assert_eq!(one[0]["month"], tokens(both), "the price of one copy");
+        assert!(one[0]["next"].is_null(), "the price of one copy");
+        assert!(words.contains("a copy is missing"), "{words}");
+        view.leases[0].1.copies = 1;
+        let (words, both) = shown(&view);
+        assert_eq!(both.len(), 1, "one line for all copies");
+        assert_eq!(both[0]["month"], month, "the price of another machine");
+        assert_eq!(both[0]["looks"], true);
+        assert!(words.contains("--at-most 17.99"), "{words}");
+        // None is left: it is looked for, and may be ended.
+        let name = hex(&view.leases[1].0);
+        view.leases[0].1.closed = true;
+        view.leases[0].1.until_unix = 1;
+        let (words, none) = shown(&view);
+        assert_eq!(
+            (&none[0]["looks"], &none[0]["id"]),
+            (&true.into(), &name.into())
+        );
+        assert_eq!(none[0]["runs"], false);
+        assert!(words.contains("no copy at present"), "{words}");
+        // Two copies set aside by one word are one line, and one sum.
+        let line = view.moves[0];
+        view.moves = vec![line, line];
+        let told = moves(&view);
+        assert_eq!(told.len(), 1, "the price of each copy");
+        assert_eq!(told[0]["amount"], tokens(2 * line.amount));
     });
 }
 
@@ -360,6 +479,7 @@ fn red_team_what_is_asked_again_for_want_of_an_answer_is_done_once() {
             action: "offer",
             bytes: Some(2 * GB),
             amount: "5000",
+            sure: true,
             ..Wish::default()
         };
         let now = now_unix();
@@ -394,6 +514,44 @@ fn red_team_what_is_asked_again_for_want_of_an_answer_is_done_once() {
     });
 }
 
+/// The house is the account of `nas`, at 5 000 tokens a terabyte. `anybody`
+/// buys tokens meanwhile, for the till to have something to say it after.
+fn house_is(directory: &itsanas_coord::directory::Directory, nas: &Node, anybody: &Node) {
+    directory
+        .file_entry(Entry::Tariff {
+            tariff: itsanas_ledger::book::Tariff {
+                host: nas.store.owner(),
+                bands: vec![itsanas_ledger::book::Band {
+                    from: 0,
+                    price: 5_000 * TOKEN,
+                }],
+                year_off_per_mille: 100,
+            },
+            turn: 0,
+        })
+        .expect("filed");
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while directory
+        .book(&directory.chain().expect("read").expect("a chain"))
+        .expect("a book")
+        .tariff()
+        .expect("read")
+        .is_none()
+    {
+        assert!(std::time::Instant::now() < until, "never said");
+        // The till says what is filed after a block: any will do.
+        let _ = change(
+            anybody,
+            &Wish {
+                action: "buy",
+                amount: "1",
+                ..Wish::default()
+            },
+            now_unix(),
+        );
+    }
+}
+
 /// The house offers at its tariff, and somebody subscribes; another asks for
 /// room, and the machine that bid keeps it. Sabotage: send a price of its own.
 #[test]
@@ -412,58 +570,26 @@ fn a_plan_of_the_house_and_a_bid_end_as_leases() {
             ..Wish::default()
         };
         assert!(change(&nas, &house, now_unix()).is_err(), "with no tariff");
-        directory
-            .file_entry(Entry::Tariff {
-                tariff: Tariff {
-                    host: nas.store.owner(),
-                    bands: vec![itsanas_ledger::book::Band {
-                        from: 0,
-                        price: 5_000 * TOKEN,
-                    }],
-                    year_off_per_mille: 100,
-                },
-                turn: 0,
-            })
-            .expect("filed");
-        let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
-        while directory
-            .book(&directory.chain().expect("read").expect("a chain"))
-            .expect("a book")
-            .tariff()
-            .expect("read")
-            .is_none()
-        {
-            assert!(std::time::Instant::now() < until, "never said");
-            // The till says what is filed after a block: any will do.
-            let _ = change(
-                &bob,
-                &Wish {
-                    action: "buy",
-                    amount: "1",
-                    ..Wish::default()
-                },
-                now_unix(),
-            );
-        }
+        house_is(directory, &nas, &bob);
         change(&nas, &house, now_unix()).unwrap_or_else(|failure| panic!("{}", failure.message()));
         do_it(&bob, "buy", "", None, "20");
         let shown = to_json(&bob, now_unix()).expect("shown");
         assert_eq!(shown["plans"][0]["month"], "500", "{shown}");
         assert_eq!(shown["plans"][0]["year"], "450", "{shown}");
-        assert_eq!(shown["others"], json!([]), "no price of its own");
-        let plan = shown["plans"][0]["id"].as_str().expect("a plan");
+        assert_eq!(shown["others"].as_array().map(Vec::len), Some(1));
+        assert!(shown["others"][0]["price"].is_null(), "of one place");
         let subscribe = Wish {
             action: "take",
-            id: plan,
+            amount: "500",
             bytes: Some(100 * GB),
             renews: true,
             ..Wish::default()
         };
         let shown = change(&bob, &subscribe, now_unix())
             .unwrap_or_else(|failure| panic!("{}", failure.message()));
-        assert_eq!(shown["leases"][0]["month"], "500", "{shown}");
-        assert_eq!(shown["leases"][0]["renews"], true, "{shown}");
-        let lease = shown["leases"][0]["id"].as_str().expect("leased");
+        assert_eq!(shown["rents"][0]["month"], "500", "{shown}");
+        assert_eq!(shown["rents"][0]["renews"], true, "{shown}");
+        let lease = shown["rents"][0]["id"].as_str().expect("leased");
         let stop = Wish {
             action: "renew",
             id: lease,
@@ -471,7 +597,7 @@ fn a_plan_of_the_house_and_a_bid_end_as_leases() {
         };
         let shown = change(&bob, &stop, now_unix())
             .unwrap_or_else(|failure| panic!("{}", failure.message()));
-        assert_eq!(shown["leases"][0]["renews"], false, "{shown}");
+        assert_eq!(shown["rents"][0]["renews"], false, "{shown}");
 
         bob.config.host_tier = HostTier::AtLeast(990);
         let shown = do_it(&bob, "want", "", Some(50 * GB), "4000");
@@ -481,6 +607,7 @@ fn a_plan_of_the_house_and_a_bid_end_as_leases() {
             action: "bid",
             id: want,
             amount: "3000",
+            sure: true,
             ..Wish::default()
         };
         assert!(change(&nas, &bid, now_unix()).is_err(), "never measured");
@@ -489,12 +616,30 @@ fn a_plan_of_the_house_and_a_bid_end_as_leases() {
         let shown = do_it(&bob, "want", "", Some(50 * GB), "4000");
         assert_eq!(shown["wants"][0]["under"], "4000", "{shown}");
         let want = shown["wants"][0]["id"].as_str().expect("wanted");
+        let bid = Wish {
+            action: "bid",
+            id: want,
+            amount: "3000",
+            ..Wish::default()
+        };
+        // Under what a place usually costs, it has to have what it could lose.
+        let refused = change(&nas, &bid, now_unix()).expect_err("on its word");
+        assert!(refused.message().contains("stand by"));
+        do_it(&nas, "buy", "", None, "20");
+        let asked = change(&nas, &bid, now_unix());
+        let asked = asked.unwrap_or_else(|failure| panic!("{}", failure.message()));
+        assert!(
+            asked["ask"]["count"].is_string(),
+            "bound before it was told"
+        );
+        assert_eq!(asked["wanted"][0]["bids"], 0, "{asked}");
         let shown = do_it(&nas, "bid", want, None, "3000");
         assert_eq!(shown["wanted"][0]["leading"], true, "{shown}");
         assert_eq!(shown["wanted"][0]["record"]["failed"], 0, "{shown}");
         println!("{}", render(&shown));
         let shown = to_json(&bob, now_unix()).expect("shown");
-        assert_eq!(shown["wants"][0]["best"], "3000", "{shown}");
+        assert_eq!(shown["wants"][0]["bids"], 1, "{shown}");
+        assert!(shown["wants"][0]["best"].is_null(), "of one place");
         println!("{}", render(&shown));
     });
 }

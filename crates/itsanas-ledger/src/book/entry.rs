@@ -17,11 +17,17 @@ pub struct Terms {
     pub cashier: DeviceId,
     /// What is kept of each settlement between members.
     pub commission_per_mille: u16,
-    /// What of each settlement a host waits for until the lease ends, and
-    /// loses if it leaves before.
-    pub caution_per_mille: u16,
+    /// What of its price, for the time it still has to keep, a host loses if
+    /// it leaves before ([`super::stake`]).
+    pub stake_per_mille: u16,
+    /// How much a member who has kept nothing yet may keep without all of that
+    /// set aside: what it earns fills it.
+    pub unbacked: u64,
     /// The least a member may have paid out at once.
     pub least_payout: Amount,
+    /// In how many places room is rented at least, each with somebody else:
+    /// one copy with one member is gone the day that member is.
+    pub copies: u8,
     /// What a token is worth until the cashier says otherwise.
     pub rates: Rates,
     /// A chain on which no money is real. Written where it was founded, so
@@ -36,9 +42,11 @@ impl Terms {
         Self {
             cashier,
             commission_per_mille: 100,
-            caution_per_mille: 100,
+            stake_per_mille: 250,
+            unbacked: 100_000_000_000,
             // A provider's fixed fee would eat a smaller payment.
             least_payout: 25_000 * super::TOKEN,
+            copies: 2,
             rates: Rates::rehearsed(),
             rehearsal: true,
         }
@@ -50,6 +58,18 @@ impl Terms {
 pub enum By {
     Member(UserId),
     Cashier(DeviceId),
+}
+
+/// What the machine of a copy is to be like.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Fit {
+    /// Where it may be; anywhere when empty.
+    pub countries: Vec<Country>,
+    /// In no country where another copy of the same is.
+    pub apart: bool,
+    /// How much of the time it was found there at least, per mille; whatever
+    /// it was when zero.
+    pub least_there: u16,
 }
 
 /// One movement. Appended only: postcard numbers variants by position.
@@ -103,32 +123,31 @@ pub enum Entry {
     /// The offer takes no new lease, those it has run on; or the member wants
     /// no room any more, while nobody has bid.
     Withdraw { id: Hash },
-    /// A member takes room, paid ahead for `periods`.
+    /// A member takes the same room in several places, paid ahead for
+    /// `periods`: all of them, or none.
     Take {
-        offer: Hash,
+        /// Each of another member: [`Terms::copies`] of them at least.
+        offers: Vec<Hash>,
+        /// What it has in each.
         bytes: u64,
         periods: u8,
-        /// The most it agrees to have set aside: what it was shown.
+        /// The most it agrees to have set aside for all of them: what it was
+        /// shown.
         most: Amount,
         renews: bool,
-        /// Where it may go on when its machine fails; anywhere when empty.
-        countries: Vec<Country>,
-        /// The lease of its own this one goes on from, on another machine:
-        /// [`super::Lease::may_move`]. There is one such at most.
-        instead: Option<Hash>,
+        /// Where a copy may go on when its machine fails.
+        fit: Fit,
         nonce: u64,
     },
-    /// A member wants room, for `ceiling` a terabyte at most: whoever asks
-    /// least by the end has it.
+    /// A member wants the same room in `copies` places, for `ceiling` a
+    /// terabyte in each at most: who asks least by the end have it, if there
+    /// are as many.
     Want {
+        copies: u8,
         bytes: u64,
         periods: u8,
         ceiling: Amount,
-        /// Where it may be; anywhere when empty.
-        countries: Vec<Country>,
-        /// How much of the time its machine was found there at least, per
-        /// mille; whatever it was when zero.
-        least_there: u16,
+        fit: Fit,
         closes_unix: u64,
         renews: bool,
         nonce: u64,
@@ -145,24 +164,30 @@ pub enum Entry {
     /// Either side of a lease, once the cashier has let [`super::GRACE`] pass
     /// without a word of a period: settle it.
     Settle { lease: Hash, period: u32 },
-    /// The buyer: whether the lease goes on at its end. The host: whether it
-    /// would.
+    /// The buyer: whether the lease goes on at its end, and those taken with
+    /// it. The host: whether it would.
     Renew {
         lease: Hash,
         on: bool,
+        /// The most all copies may cost a period from then on; what it was
+        /// when zero.
+        agreed: Amount,
         /// [`super::Lease::turn`]: what was said once may be said again.
         turn: u32,
     },
-    /// Either side, in the last days of a lease that goes on.
+    /// Either side, or the cashier, in the last days of a lease that goes on:
+    /// it, and those taken with it, as far as what the buyer agreed to goes.
     Extend {
         lease: Hash,
         /// The end it goes on from.
         until_unix: u64,
     },
-    /// Either side: the lease ends now.
+    /// Either side: the lease ends now; those taken with it too when it is the
+    /// buyer who says it. A host that does leaves before its time.
     End {
         lease: Hash,
-        /// The buyer takes room elsewhere for it to go on.
+        /// The buyer no longer trusts this one machine: that copy alone ends,
+        /// and is had elsewhere for the time that was paid.
         moves: bool,
     },
     /// The cashier: how much of `period` the room of some leases was there, by
@@ -175,6 +200,11 @@ pub enum Entry {
     },
     /// The cashier: the room of these leases is gone, the tests say.
     Failed { leases: Vec<Hash> },
+    /// The cashier: the copy that `lease` was is had in the room of `offer`
+    /// from now on, for the time that was paid. Neither side chooses where.
+    Replace { lease: Hash, offer: Hash },
+    /// The cashier: the time these copies were looked for is over.
+    Lapse { leases: Vec<Hash> },
 }
 
 /// An entry and who says it.

@@ -183,12 +183,33 @@ pub fn fetch_only_noting(
     report.note_refused(refused);
 
     let served = kept(store, source.served.into_inner());
-    if !served.is_empty() {
-        let peer = source.client.into_inner().peer_device();
-        store.record_holders(&served, &peer)?;
-    }
+    note_served(store, source.client.into_inner(), &served)?;
 
     Ok(report)
+}
+
+/// Record `client`'s machine as a holder of what it served. Not of what it says
+/// is no copy to count on: one it was told it may let go of is served until it
+/// goes, and a machine that never heard so would count it for weeks.
+pub(super) fn note_served(
+    store: &Store,
+    client: &mut PeerClient,
+    served: &[ChunkId],
+) -> Result<()> {
+    let peer = client.peer_device();
+    for some in served.chunks(crate::protocol::MAX_HAVE_BATCH) {
+        let missing = match client.missing_chunks(store.owner(), some.to_vec()) {
+            Ok(missing) => missing,
+            // It served them: what it says since does not take that back.
+            Err(_) if client.is_broken() => Vec::new(),
+            Err(NetError::Refused(_)) => Vec::new(),
+            Err(error) => return Err(error),
+        };
+        let mut kept = some.to_vec();
+        kept.retain(|chunk| !missing.contains(chunk));
+        store.record_holders(&kept, &peer)?;
+    }
+    Ok(())
 }
 
 /// Of the chunks a peer answered, the ones that are now on this disk.
@@ -232,8 +253,9 @@ impl ChunkSource for SelectedChunks<'_> {
 
         if fetched.is_some() {
             self.served.borrow_mut().push(*address);
+            return Ok(fetched);
         }
-        Ok(fetched)
+        super::spare_of(&self.client, owner, address)
     }
 
     fn fetch_each(

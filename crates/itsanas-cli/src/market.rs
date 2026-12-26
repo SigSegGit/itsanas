@@ -4,26 +4,25 @@
 //! ([`itsanas_node::market`]); a lease reaches a machine's own room at once
 //! here, and at the other side with its next publication.
 
+use std::cmp::Reverse;
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use clap::Subcommand;
 use itsanas_coord::protocol::{LedgerView, MANY_VERSION, OfferRow};
 use itsanas_coord::server::CoordClient;
 use itsanas_crypto::DeviceId;
 use itsanas_discover::now_unix;
+use itsanas_ledger::book::stake;
 use itsanas_ledger::book::{
-    Moved, Offered, PERIOD, Price, Record, Rent, TB, TOKEN, Tariff, Wallet, Wanted,
+    Fit, Lease, MAX_PERIODS, Moved, Offered, PERIOD, Price, Record, Rent, TB, TOKEN, Wallet, Wanted,
 };
 use itsanas_ledger::{Entry, Hash};
-use itsanas_node::config::{format_size, parse_size};
+use itsanas_node::config::format_size;
 use itsanas_node::coordinator::dial;
-use itsanas_node::market::{self, Amount, Currency, hex};
-use itsanas_placement::HostTier;
+use itsanas_node::market::{self, Amount, Chosen, Currency, Sought, hex};
 use itsanas_store::countries::Fence;
 use serde_json::{Value, json};
 
-use crate::desk::Ask;
 use crate::failure::Failure;
 use crate::node::Node;
 
@@ -33,77 +32,8 @@ const HOUR: u64 = 3_600;
 /// The sizes the house's room is shown at, in tenths of a terabyte.
 const PLANS: [u64; 6] = [1, 5, 10, 20, 50, 100];
 
-/// What a machine nobody has probed enough yet is taken to be there, among
-/// others: worse than most, so that they come first, and not last.
-const THERE_UNKNOWN: u16 = 800;
-
 /// How long an offer stands when nothing is said.
-const STANDS: u64 = 365;
-
-/// What `itsanas market` does; with none, it shows the account and the offers.
-#[derive(Debug, Subcommand)]
-pub(crate) enum MarketAction {
-    /// Offer SIZE of this machine's space at PRICE tokens a terabyte a month,
-    /// or at the prices of the house, `house`, for who runs the network.
-    Offer {
-        size: String,
-        price: String,
-        /// Until when, in days from now; 365 when not said.
-        #[arg(long)]
-        days: Option<u64>,
-    },
-    /// Take an offer of yours back, or room you want nobody has bid for yet.
-    Withdraw { id: String },
-    /// Rent SIZE of the offer ID, for a month or more, paid from the account.
-    Take {
-        id: String,
-        size: String,
-        #[arg(long, default_value_t = 1)]
-        months: u8,
-        /// Go on for as long at the end, on another machine if this one failed,
-        /// until `renew ID off`.
-        #[arg(long)]
-        renew: bool,
-    },
-    /// Ask for SIZE at PRICE tokens a terabyte a month at most: whoever asks
-    /// least in the time given has it.
-    Want {
-        size: String,
-        price: String,
-        #[arg(long, default_value_t = 1)]
-        months: u8,
-        /// How long others have to bid.
-        #[arg(long, default_value_t = 24)]
-        hours: u64,
-        /// How much of the time the machine must have been found there, in
-        /// per cent; what `host_availability` asks when not said.
-        #[arg(long, value_name = "PERCENT", value_parser = clap::value_parser!(u16).range(0..=100))]
-        there: Option<u16>,
-        /// Go on for as long at the end, until `renew ID off`.
-        #[arg(long)]
-        renew: bool,
-    },
-    /// Keep on this machine what ID wants, for PRICE tokens a terabyte a month.
-    Bid { id: String, price: String },
-    /// Whether a lease goes on at its end: `on` or `off`.
-    Renew { id: String, on: String },
-    /// End a lease now. The time until then is paid, the rest comes back.
-    End { id: String },
-    /// Buy tokens for MONEY.
-    Buy {
-        money: String,
-        /// EUR or USD.
-        #[arg(long, default_value = "EUR")]
-        currency: String,
-    },
-    /// Sell TOKENS back.
-    Sell {
-        tokens: String,
-        /// EUR or USD.
-        #[arg(long, default_value = "EUR")]
-        currency: String,
-    },
-}
+const STANDS: u64 = 3 * 365;
 
 fn usage(what: impl Into<String>) -> Failure {
     Failure::Usage(what.into())
@@ -180,8 +110,12 @@ pub(crate) struct Wish<'a> {
     pub hours: Option<u64>,
     /// How much of the time a machine must have been there, per mille.
     pub there: Option<u16>,
+    /// In how many places; as many as the ledger asks for when not said.
+    pub copies: Option<u8>,
     /// Whether a lease goes on at its end.
     pub renews: bool,
+    /// What it costs was said, and is agreed to.
+    pub sure: bool,
     pub currency: &'a str,
 }
 
@@ -251,10 +185,23 @@ pub(crate) fn change(node: &Node, wish: &Wish<'_>, now: u64) -> Result<Value, Fa
             .into();
         return Ok(shown);
     }
+    if wish.action == "quote" {
+        let quote = quote(node, &mut client, &view, wish)?;
+        let mut shown = shown(node, &mut client, now)?;
+        shown["quote"] = quote;
+        return Ok(shown);
+    }
     let entry = match asked::again(&node.home, wish, now) {
         Some(entry) => entry,
         None => entry(node, &mut client, &view, (wish, now))?,
     };
+    if !wish.sure
+        && let Some(ask) = costs(node, &mut client, &view, (&entry, now))?
+    {
+        let mut shown = shown(node, &mut client, now)?;
+        shown["ask"] = ask;
+        return Ok(shown);
+    }
     asked::keep(&node.home, (wish, now), &entry);
     let done = market::say(node, &mut client, &view.chain, entry);
     if asked::is_settled(&done) {
@@ -270,18 +217,100 @@ pub(crate) fn change(node: &Node, wish: &Wish<'_>, now: u64) -> Result<Value, Fa
 /// What the person is told once it is done.
 fn said(wish: &Wish<'_>) -> &'static str {
     match wish.action {
-        "offer" => "Offered. Others see it while this machine is on.",
+        "offer" => "Offered. It is rented from while this machine is on.",
         "withdraw" => "Withdrawn. What is rented from it runs to its end.",
         "take" => {
-            "Rented. Your copies go there once that machine has heard of it, in a few minutes."
+            "Rented. Your copies go to each of these machines once it has heard of it, in a few minutes."
         }
-        "want" => "Asked for. Whoever asks least by then has it, by itself.",
-        "bid" => "Bid. It is yours to keep unless somebody asks less.",
+        "want" => {
+            "Asked for. It takes one member for each copy: with fewer when the time is over, nothing is rented and your tokens come back."
+        }
+        "bid" => "Bid. It is yours to keep if enough members bid and nobody asks less.",
         "renew" if wish.renews => "It goes on at its end, as long as the account holds enough.",
         "renew" => "It stops at its end.",
-        "end" => "Ended. The time until now is paid, and the rest comes back within days.",
+        "end" => "Ended.",
         _ => "Sold. The money follows once it is paid out.",
     }
+}
+
+/// What `entry` puts at stake, or ends, for the person to agree to first; `None`
+/// when it costs nothing. In the page's words, with what goes in them.
+fn costs(
+    node: &Node,
+    client: &mut CoordClient,
+    view: &LedgerView,
+    (entry, now): (&Entry, u64),
+) -> Result<Option<Value>, Failure> {
+    let usual = |bytes| {
+        let tariff = view.tariff.as_ref();
+        tariff.map_or(0, |tariff| tariff.a_place(bytes, 1, view.terms.copies))
+    };
+    let at_stake = |price, bytes| {
+        let asks = Rent::Asked(price).ahead(bytes, 1);
+        let stake = stake(asks, usual(bytes), view.terms.stake_per_mille);
+        (stake, view.backs.bears((bytes, asks, usual(bytes)), stake))
+    };
+    let me = node.store.owner();
+    Ok(match entry {
+        Entry::Offer {
+            bytes,
+            price: Price::Asked(price),
+            ..
+        } => {
+            let (stake, bears) = at_stake(*price, *bytes);
+            let words = if bears {
+                "You keep to a price and a time. If you stop before the end agreed, or lose what you keep, you lose {count} for each month still to come."
+            } else {
+                "You keep to a price and a time: if you stop before, you lose {count} for each month still to come. Your account does not hold that for all of this room: less of it can be rented."
+            };
+            Some(json!({ "words": words, "count": tokens(stake) }))
+        }
+        Entry::Bid { want, price, .. } => {
+            let wants = market::offers(client)?.1;
+            let Some((_, want, _)) = wants.iter().find(|(id, _, _)| id == want) else {
+                return Ok(None);
+            };
+            let asks = Rent::Asked(*price).ahead(want.bytes, 1);
+            let of_one = stake(asks, usual(want.bytes), view.terms.stake_per_mille);
+            let needs = of_one.saturating_mul(u64::from(want.periods));
+            if !view
+                .backs
+                .bears((want.bytes, asks, usual(want.bytes)), needs)
+            {
+                return Err(usage(format!(
+                    "{} more tokens are needed on your account to stand by that price",
+                    tokens(needs.saturating_sub(view.backs.free))
+                )));
+            }
+            Some(json!({
+                "words": "This sets aside {count} of your account now. It comes back if somebody asks less; if the room is yours, it comes back month after month, and is lost if you stop before the end.",
+                "count": tokens(needs.min(view.backs.free)),
+            }))
+        }
+        Entry::End { lease, .. } => {
+            let leases = || view.leases.iter();
+            let named = leases().find(|(id, _)| id == lease).map(|(_, lease)| lease);
+            named.map(|named| {
+                if named.host == me {
+                    return json!({
+                        "words": "You lose {count} and the rent of this month, and until {when} you offer nothing at a higher price than this one.",
+                        "count": tokens(named.caution),
+                        "when": named.agreed_end,
+                    });
+                }
+                let same = leases().filter(|(_, it)| it.buyer == me && it.set == named.set);
+                let owed: Amount = same.map(|(_, it)| it.owed_if_ended(now)).sum();
+                if owed == 0 {
+                    return json!({ "words": "All copies end now, on every machine. The time not served is given back." });
+                }
+                json!({
+                    "words": "All copies end now, on every machine. The time not served is given back, less {count}: the price of a year was for a whole year.",
+                    "count": tokens(owed),
+                })
+            })
+        }
+        _ => None,
+    })
 }
 
 /// What the ledger is to be told.
@@ -316,25 +345,19 @@ fn entry(
         }
         "take" => taking(node, client, view, wish)?,
         "want" => {
-            let rule = itsanas_store::countries::account(&node.store, &node.vault)?;
-            // An empty list says anywhere to the ledger, and nowhere here.
-            if rule.allowed.as_ref().is_some_and(BTreeSet::is_empty) {
-                return Err(usage(
-                    "your copies may be in no country at present: choose where first",
-                ));
-            }
+            let mut fit = fit(node)?;
+            fit.least_there = wish.there.unwrap_or(fit.least_there);
+            let copies = wish.copies.unwrap_or(view.terms.copies);
             let hours = wish.hours.unwrap_or(24).min(24 * 7);
             // To the end of an hour, for the same reason.
             let closes = (now / HOUR + 1).saturating_add(hours) * HOUR;
             Entry::Want {
+                copies,
                 bytes: wish.size()?,
                 periods: wish.months()?,
-                ceiling: wish.tokens()?,
-                countries: rule.allowed.into_iter().flatten().collect(),
-                least_there: wish.there.unwrap_or(match node.config.host_tier {
-                    HostTier::AtLeast(level) => level,
-                    HostTier::Cheapest | HostTier::Best => 0,
-                }),
+                // What a person says is for all copies.
+                ceiling: wish.tokens()? / u64::from(copies.max(1)),
+                fit,
                 closes_unix: closes.min(now + 7 * DAY - HOUR),
                 renews: wish.renews,
                 nonce,
@@ -364,6 +387,10 @@ fn entry(
             Entry::Renew {
                 lease: id,
                 on: wish.renews,
+                agreed: match wish.amount.trim() {
+                    "" => 0,
+                    _ => wish.tokens()?,
+                },
                 turn: lease.map_or(0, |(_, lease)| lease.turn(me)),
             }
         }
@@ -386,7 +413,7 @@ fn room_for((id, want): (&Hash, &Wanted), view: &LedgerView, here: DeviceId) -> 
     let ends = want.latest_unix + u64::from(want.periods) * PERIOD;
     let mine = |offer: &Hash| {
         let leads = view.wallet.bids.contains(id);
-        leads && want.best.is_some_and(|best| best.offer == *offer)
+        leads && want.best.iter().any(|best| best.offer == *offer)
     };
     let offers = view.offers.iter();
     let left = offers
@@ -400,7 +427,89 @@ fn room_for((id, want): (&Hash, &Wanted), view: &LedgerView, here: DeviceId) -> 
         .map(|(_, id)| id)
 }
 
-/// The lease `wish` asks for, of an offer the account may keep copies at.
+/// What the account wants of every machine that keeps its copies.
+fn fit(node: &Node) -> Result<Fit, Failure> {
+    let rule = itsanas_store::countries::account(&node.store, &node.vault)?;
+    // An empty list says anywhere to the ledger, and nowhere here.
+    if rule.allowed.as_ref().is_some_and(BTreeSet::is_empty) {
+        return Err(usage(
+            "your copies may be in no country at present: choose where first",
+        ));
+    }
+    Ok(Fit {
+        countries: rule.allowed.into_iter().flatten().collect(),
+        apart: rule.apart,
+        least_there: node.config.host_tier.least(),
+    })
+}
+
+/// Room of `bytes` for `periods`, in `copies` places like `fit`.
+fn sought<'a>(
+    node: &Node,
+    view: &'a LedgerView,
+    (bytes, periods, copies): (u64, u8, u8),
+    fit: &'a Fit,
+) -> Sought<'a> {
+    Sought {
+        me: node.store.owner(),
+        bytes,
+        periods,
+        copies,
+        fit,
+        terms: &view.terms,
+        tariff: view.tariff.as_ref(),
+        within: None,
+        with: None,
+        but: None,
+        beside: &[],
+        now: now_unix(),
+    }
+}
+
+/// The places `wish` comes to: as many machines as there are to be copies.
+fn places<'a>(
+    node: &Node,
+    offers: &'a [OfferRow],
+    view: &LedgerView,
+    wish: &Wish<'_>,
+) -> Result<(Chosen<'a>, Fit), Failure> {
+    let fit = fit(node)?;
+    let among = match wish.id {
+        "" => None,
+        typed => Some(named(offers.iter().map(|row| row.id), typed)?),
+    };
+    let copies = wish.copies.unwrap_or(view.terms.copies);
+    let bytes = wish.size()?;
+    let what = (bytes, wish.months()?, copies);
+    let chosen = market::choose(
+        offers,
+        &Sought {
+            with: among,
+            ..sought(node, view, what, &fit)
+        },
+    );
+    let chosen = chosen.ok_or_else(|| {
+        let rule = itsanas_store::countries::account(&node.store, &node.vault);
+        let within = match rule {
+            Ok(rule) if !rule.is_open() => {
+                format!(", within {}", crate::countries::described(&rule))
+            }
+            _ => String::new(),
+        };
+        usage(format!(
+            concat!(
+                "nothing is rented: there are not {} machines of different people with {} free ",
+                "for that long{}. Try less, or ask for bids"
+            ),
+            copies,
+            format_size(bytes),
+            within
+        ))
+    })?;
+    Ok((chosen, fit))
+}
+
+/// The rent `wish` asks for, at the price that was shown or less.
 fn taking(
     node: &Node,
     client: &mut CoordClient,
@@ -408,49 +517,65 @@ fn taking(
     wish: &Wish<'_>,
 ) -> Result<Entry, Failure> {
     let offers = market::offers(client)?.0;
-    let id = named(offers.iter().map(|row| row.id), wish.id)?;
-    let row = offers
-        .iter()
-        .find(|row| row.id == id)
-        .ok_or_else(|| usage("that offer is gone"))?;
-    let rule = itsanas_store::countries::account(&node.store, &node.vault)?;
-    if !rule.admits(country_of(row), row.place.seen) {
+    let (chosen, fit) = places(node, &offers, view, wish)?;
+    let most = chosen.total();
+    if wish.amount.trim().is_empty() {
         return Err(usage(format!(
-            "your copies stay in {}, and that machine is not known to be there",
-            crate::countries::described(&rule)
+            "nothing is rented yet: it costs {} tokens in all. Say so with --at-most {0}",
+            tokens(most)
         )));
     }
-    let (bytes, periods) = (wish.size()?, wish.months()?);
-    let rent = match (row.offer.price, &view.tariff) {
-        (Price::Asked(price), _) => price,
-        (Price::House, Some(tariff)) => tariff.a_period(bytes, periods),
-        (Price::House, None) => return Err(usage("the house has no tariff any more")),
-    };
-    let rent = match row.offer.price {
-        Price::Asked(_) => Rent::Asked(rent),
-        Price::House => Rent::Flat {
-            price: rent,
-            off: 0,
-        },
-    };
+    if most > wish.tokens()? {
+        return Err(usage(format!(
+            "nothing is rented: it costs {} tokens now",
+            tokens(most)
+        )));
+    }
     Ok(Entry::Take {
-        offer: id,
-        bytes,
-        periods,
+        offers: chosen.names(),
+        bytes: wish.size()?,
+        periods: wish.months()?,
         // What was seen is what is paid, whatever changed meanwhile.
-        most: rent.ahead(bytes, periods),
+        most,
         renews: wish.renews,
-        countries: rule.allowed.into_iter().flatten().collect(),
-        instead: None,
+        fit,
         nonce: nonce(&view.wallet),
     })
 }
 
-/// Where the machine of an offer says it is, by its own signature.
-fn country_of(row: &OfferRow) -> Option<itsanas_ledger::Country> {
-    (row.place.device == row.offer.device)
-        .then(|| row.place.country(now_unix()))
-        .flatten()
+/// What `wish` would cost, and where it would be.
+fn quote(
+    node: &Node,
+    client: &mut CoordClient,
+    view: &LedgerView,
+    wish: &Wish<'_>,
+) -> Result<Value, Failure> {
+    let offers = market::offers(client)?.0;
+    let (chosen, _) = places(node, &offers, view, wish)?;
+    let months = wish.months()?;
+    let total = chosen.total();
+    Ok(json!({
+        "id": wish.id,
+        "bytes": wish.size()?,
+        "months": months,
+        "total": tokens(total),
+        "month": tokens(total / u64::from(months.max(1))),
+        "places": seen_places(&chosen),
+    }))
+}
+
+fn seen_places(chosen: &Chosen<'_>) -> Vec<Value> {
+    let places = chosen.places.iter();
+    places
+        .map(|(row, _)| {
+            let country = market::country_of(row, now_unix());
+            json!({
+                "country": country.map(|country| country.to_string()),
+                "found": row.there,
+                "house": row.offer.price == Price::House,
+            })
+        })
+        .collect()
 }
 
 /// The account and the offers, for the page and the terminal.
@@ -478,27 +603,17 @@ fn shown(node: &Node, client: &mut CoordClient, now: u64) -> Result<Value, Failu
     let me = node.store.owner();
     let (offers, wants) = market::offers(client)?;
     let theirs = || offers.iter().filter(|row| row.offer.host != me);
-    let mut priced: Vec<_> = theirs()
-        .filter_map(|row| match row.offer.price {
-            Price::Asked(price) => Some((price, row)),
-            Price::House => None,
-        })
-        .collect();
-    let mut asks: Vec<_> = priced.iter().map(|(price, _)| *price).collect();
-    asks.sort_unstable();
-    // The cheapest for the time it is really there comes first.
-    priced.sort_by_key(|(price, row)| {
-        let there = row.there.unwrap_or(THERE_UNKNOWN).max(1);
-        u128::from(*price) * 1000 / u128::from(there)
-    });
-    let others: Vec<Value> = priced
+    // The most there first: what each asks is between it and the ledger, since
+    // nobody rents one place alone.
+    let mut seen: Vec<_> = theirs().collect();
+    seen.sort_by_key(|row| Reverse(row.there.unwrap_or(market::THERE_UNKNOWN)));
+    let others: Vec<Value> = seen
         .iter()
-        .map(|(price, row)| {
-            let country = country_of(row);
+        .map(|row| {
+            let country = market::country_of(row, now);
             json!({
                 "id": hex(&row.id),
                 "left": row.offer.left,
-                "price": tokens(*price),
                 "found": row.there,
                 "days": row.year.days,
                 "missed": row.year.missed.min(row.year.days),
@@ -509,10 +624,11 @@ fn shown(node: &Node, client: &mut CoordClient, now: u64) -> Result<Value, Failu
             })
         })
         .collect();
-    let house = theirs()
-        .filter(|row| row.offer.price == Price::House)
-        .filter(|row| fence.rule.admits(country_of(row), row.place.seen))
-        .max_by_key(|row| row.offer.left);
+    let lets = !view.offers.is_empty() || node.config.offered_bytes() > 0;
+    let usual = view.tariff.as_ref().filter(|_| lets);
+    let usual = usual.map(|tariff| tariff.a_place(TB, 1, view.terms.copies));
+    // One that may be nowhere has nothing to choose from.
+    let plans = fit(node).map_or_else(|_| Vec::new(), |fit| plans(&offers, &view, (node, &fit)));
     let rate = |currency| {
         let rate = view.rates.of(currency);
         json!({ "code": currency.code(), "sell": rate.sell, "buy": rate.buy })
@@ -528,8 +644,10 @@ fn shown(node: &Node, client: &mut CoordClient, now: u64) -> Result<Value, Failu
         "there": true,
         "rehearsal": view.terms.rehearsal,
         "commission": view.terms.commission_per_mille,
-        "caution": view.terms.caution_per_mille,
-        "usual": asks.get(asks.len() / 2).map(|price| tokens(*price)),
+        // What a host may count on for its place, a terabyte a month: a price
+        // of one copy, so for who lets some and nobody else.
+        "usual": usual.map(tokens),
+        "cap": view.wallet.cap(now).map(tokens),
         "least": tokens(view.terms.least_payout),
         "free": tokens(view.wallet.free),
         "worth": money(view.rates.eur.bought(view.wallet.free)),
@@ -539,9 +657,11 @@ fn shown(node: &Node, client: &mut CoordClient, now: u64) -> Result<Value, Failu
         "rates": Currency::ALL.map(rate),
         "supply": tokens(view.totals.supply),
         "reserve": reserve,
-        "plans": plans(house, view.tariff.as_ref()),
+        "copies": view.terms.copies,
+        "plans": plans,
         "offers": my_offers(&view, node.store.device_id(), now),
-        "leases": leases(&view, (&node.home, me), now),
+        "rents": rents(&view, (&node.home, me), now),
+        "leases": hosted(&view, me, now),
         "others": others,
         "wants": wanted(view.wants.iter().map(|(id, want)| (id, want, None)), me),
         "wanted": wanted(others_want(&wants, me), me),
@@ -549,25 +669,41 @@ fn shown(node: &Node, client: &mut CoordClient, now: u64) -> Result<Value, Failu
     }))
 }
 
-/// What the house's room costs at a few sizes, a month at a time or a year
-/// ahead.
-fn plans(house: Option<&OfferRow>, tariff: Option<&Tariff>) -> Vec<Value> {
-    let (Some(house), Some(tariff)) = (house, tariff) else {
-        return Vec::new();
+/// What a few sizes cost, all copies together, a month at a time or a year
+/// ahead when that is less.
+fn plans(offers: &[OfferRow], view: &LedgerView, (node, fit): (&Node, &Fit)) -> Vec<Value> {
+    let copies = view.terms.copies;
+    let choose = |bytes, periods| {
+        let what = (bytes, periods, copies);
+        market::choose(offers, &sought(node, view, what, fit))
     };
     let sizes = PLANS.into_iter().map(|tenths| tenths * (TB / 10));
     sizes
-        .filter(|bytes| *bytes <= house.offer.left)
-        .map(|bytes| {
-            json!({
-                "id": hex(&house.id),
+        .filter_map(|bytes| {
+            let month = choose(bytes, 1)?;
+            let year = choose(bytes, MAX_PERIODS).map(|year| year.total());
+            let less = year.filter(|year| *year / u64::from(MAX_PERIODS) < month.total());
+            Some(json!({
                 "bytes": bytes,
-                "month": tokens(tariff.a_period(bytes, 1)),
-                "year": tokens(tariff.a_period(bytes, 12)),
-                "country": country_of(house).map(|country| country.to_string()),
-            })
+                "month": tokens(month.total()),
+                "year": less.map(|year| tokens(year / u64::from(MAX_PERIODS))),
+                "ahead": less.map(tokens),
+                "places": seen_places(&month),
+            }))
         })
         .collect()
+}
+
+/// How much the account has to add for what is left of `offer` to be rented for
+/// a month; `None` when it holds enough.
+fn lacks(view: &LedgerView, offer: &Offered) -> Option<Amount> {
+    let price = offer.asks().filter(|_| offer.open && offer.left > 0)?;
+    let usual = view.tariff.as_ref();
+    let usual = usual.map_or(0, |tariff| tariff.a_place(offer.left, 1, view.terms.copies));
+    let asks = Rent::Asked(price).ahead(offer.left, 1);
+    let needs = stake(asks, usual, view.terms.stake_per_mille);
+    let bears = view.backs.bears((offer.left, asks, usual), needs);
+    (!bears).then(|| needs - view.backs.free)
 }
 
 fn my_offers(view: &LedgerView, here: DeviceId, now: u64) -> Vec<Value> {
@@ -585,6 +721,7 @@ fn my_offers(view: &LedgerView, here: DeviceId, now: u64) -> Vec<Value> {
                 "until": offer.until_unix,
                 "open": offer.open && offer.until_unix > now,
                 "here": offer.device == here,
+                "lacks": lacks(view, offer).map(tokens),
             })
         })
         .collect()
@@ -614,17 +751,26 @@ fn others_want(
 fn wanted<'a>(wants: impl Iterator<Item = Asked<'a>>, me: itsanas_crypto::UserId) -> Vec<Value> {
     wants
         .map(|(id, want, buyer)| {
+            let its_own = want.best.iter().find(|best| best.host == me);
+            let dearest = want.best.iter().max_by_key(|best| best.price);
             json!({
                 "id": hex(id),
                 "mine": want.buyer == me,
                 "bytes": want.bytes,
                 "months": want.periods,
-                "ceiling": tokens(want.ceiling),
-                "best": want.best.map(|best| tokens(best.price)),
-                "leading": want.best.is_some_and(|best| best.host == me),
-                "under": want.under().map(tokens),
-                "countries": want.countries.iter().map(ToString::to_string).collect::<Vec<_>>(),
-                "least": want.least_there,
+                // For all copies to who asks, for its place to who bids.
+                "ceiling": tokens(if want.buyer == me {
+                    want.ceiling.saturating_mul(u64::from(want.copies))
+                } else {
+                    want.ceiling
+                }),
+                "copies": want.copies,
+                "bids": want.best.len(),
+                "best": its_own.or(dearest).filter(|_| want.buyer != me).map(|best| tokens(best.price)),
+                "leading": its_own.is_some(),
+                "under": want.under(me).map(tokens),
+                "countries": want.fit.countries.iter().map(ToString::to_string).collect::<Vec<_>>(),
+                "least": want.fit.least_there,
                 "record": buyer.map(record),
                 "closes": want.closes_unix,
             })
@@ -632,139 +778,124 @@ fn wanted<'a>(wants: impl Iterator<Item = Asked<'a>>, me: itsanas_crypto::UserId
         .collect()
 }
 
-fn leases(view: &LedgerView, (home, me): (&Path, itsanas_crypto::UserId), now: u64) -> Vec<Value> {
-    view.leases
-        .iter()
-        .map(|(id, lease)| {
-            let hosting = lease.host == me;
-            let runs = now < lease.until_unix;
-            let looked = (runs && !hosting).then(|| {
-                let looked = itsanas_node::filling::looked(home, lease.device);
-                looked.map_or_else(
-                    || json!({"held": 0, "passed": null, "failed": false}),
-                    |it| json!({"held": it.held, "passed": it.passed, "failed": it.failed}),
-                )
-            });
-            json!({
-                "id": hex(id),
-                "hosting": hosting,
-                "bytes": lease.bytes,
-                "month": tokens(lease.rent.ahead(lease.bytes, 1)),
-                "until": lease.until_unix,
-                "runs": runs,
-                "looked": looked,
-                "renews": lease.renews && !lease.declined,
-                "moves": lease.renews && lease.falls_short(),
-                "wished": if hosting { !lease.declined } else { lease.renews },
-                "held": tokens(lease.held),
-                "waiting": tokens(lease.caution),
-                "paid": tokens(lease.paid),
-                "closed": lease.closed,
-            })
+/// The room this account keeps for others.
+fn hosted(view: &LedgerView, me: itsanas_crypto::UserId, now: u64) -> Vec<Value> {
+    let mine = view.leases.iter().filter(|(_, lease)| lease.host == me);
+    mine.map(|(id, lease)| {
+        json!({
+            "id": hex(id),
+            "bytes": lease.bytes,
+            "month": tokens(lease.a_period()),
+            "until": lease.until_unix,
+            "runs": now < lease.until_unix,
+            "renews": lease.renews && !view.ending.contains(id),
+            "wished": !lease.declined,
+            // Lost if it leaves before the end.
+            "stake": tokens(lease.caution),
+            "paid": tokens(lease.paid),
+            "closed": lease.closed,
         })
-        .collect()
+    })
+    .collect()
 }
 
-/// What the account went through, the newest first.
-fn moves(view: &LedgerView) -> Vec<Value> {
-    let moves = view.moves.iter().rev();
-    moves
-        .map(|line| {
-            let (what, comes) = match line.what {
-                Moved::Bought => ("bought", true),
-                Moved::Granted => ("given", true),
-                Moved::Cashed => ("sold", false),
-                Moved::SetAside => ("set aside", false),
-                Moved::Rent => ("rent paid, from what was set aside", false),
-                Moved::Returned => ("back from what was set aside", true),
-                Moved::Earned => ("earned", true),
-                Moved::Caution => ("waited for, now yours", true),
-            };
-            json!({
-                "at": line.at_unix,
-                "what": what,
-                "comes": comes,
-                "amount": tokens(line.amount),
-            })
-        })
-        .collect()
-}
-
-/// `itsanas market`, by the daemon while one holds the store.
-pub(crate) fn command(home: &Path, action: Option<&MarketAction>) -> crate::error::Result<()> {
-    let ask = |fields: &[(&str, &str)]| Ask::new("market.save", fields);
-    let size = |text: &str| parse_size(text).map(|bytes| bytes.to_string());
-    let ask = match action {
-        None => Ask::new("market", &[]),
-        Some(MarketAction::Offer {
-            size: of,
-            price,
-            days,
-        }) => {
-            let days = days.map(|days| days.to_string()).unwrap_or_default();
-            ask(&[
-                ("action", "offer"),
-                ("bytes", &size(of)?),
-                ("amount", price),
-                ("time", &days),
-            ])
+/// What this account rents: a line for all copies of the same, which cost one
+/// price together.
+fn rents(view: &LedgerView, (home, me): (&Path, itsanas_crypto::UserId), now: u64) -> Vec<Value> {
+    let mut sets: Vec<Hash> = Vec::new();
+    let mine = || view.leases.iter().filter(|(_, lease)| lease.buyer == me);
+    for (_, lease) in mine() {
+        if !sets.contains(&lease.set) {
+            sets.push(lease.set);
         }
-        Some(MarketAction::Withdraw { id }) => ask(&[("action", "withdraw"), ("id", id)]),
-        Some(MarketAction::Take {
-            id,
-            size: of,
-            months,
-            renew,
-        }) => ask(&[
-            ("action", "take"),
-            ("id", id),
-            ("bytes", &size(of)?),
-            ("time", &months.to_string()),
-            ("renews", &renew.to_string()),
-        ]),
-        Some(MarketAction::Want {
-            size: of,
-            price,
-            months,
-            hours,
-            there,
-            renew,
-        }) => ask(&[
-            ("action", "want"),
-            ("bytes", &size(of)?),
-            ("amount", price),
-            ("time", &months.to_string()),
-            ("hours", &hours.to_string()),
-            (
-                "there",
-                &there
-                    .map(|there| (there * 10).to_string())
-                    .unwrap_or_default(),
-            ),
-            ("renews", &renew.to_string()),
-        ]),
-        Some(MarketAction::Bid { id, price }) => {
-            ask(&[("action", "bid"), ("id", id), ("amount", price)])
-        }
-        Some(MarketAction::Renew { id, on }) => {
-            ask(&[("action", "renew"), ("id", id), ("renews", on)])
-        }
-        Some(MarketAction::End { id }) => ask(&[("action", "end"), ("id", id)]),
-        Some(MarketAction::Buy { money, currency }) => {
-            ask(&[("action", "buy"), ("amount", money), ("currency", currency)])
-        }
-        Some(MarketAction::Sell { tokens, currency }) => ask(&[
-            ("action", "sell"),
-            ("amount", tokens),
-            ("currency", currency),
-        ]),
+    }
+    let rent = |set: &Hash| {
+        let all: Vec<_> = mine().filter(|(_, lease)| lease.set == *set).collect();
+        let running: Vec<_> = all.iter().filter(|(_, it)| now < it.until_unix).collect();
+        let open = || all.iter().find(|(_, it)| !it.closed);
+        let shown = running
+            .first()
+            .copied()
+            .or_else(open)
+            .or_else(|| all.last())?;
+        let (id, lease) = shown;
+        let sum = |of: fn(&Lease) -> Amount| running.iter().map(|(_, it)| of(it)).sum::<Amount>();
+        // What the hosts there now ask, once what was paid runs out: of all
+        // copies, or it would be the price of one.
+        let next = sum(Lease::a_period);
+        let missing = usize::from(lease.copies).saturating_sub(running.len());
+        let stops = running.iter().filter(|(id, _)| view.ending.contains(id));
+        let stops = stops.count();
+        let looks = all.iter().any(|(_, it)| {
+            it.instead.is_none() && !it.closed && it.ended.is_some_and(|ended| ended.sought)
+        });
+        let places = running.iter().map(|(_, it)| {
+            let looked = itsanas_node::filling::looked(home, it.device);
+            looked.map_or_else(
+                || json!({"held": 0, "passed": null, "failed": false}),
+                |it| json!({"held": it.held, "passed": it.passed, "failed": it.failed}),
+            )
+        });
+        Some(json!({
+            "id": hex(id),
+            "bytes": lease.bytes,
+            "copies": lease.copies,
+            "runs": !running.is_empty(),
+            // Of all copies, there or not, or it would be the price of one.
+            "month": tokens(if missing > 0 {
+                let last = all.iter().filter(|(_, it)| it.instead.is_none());
+                last.map(|(_, it)| it.pays).sum()
+            } else {
+                sum(|it| it.pays)
+            }),
+            "missing": if running.is_empty() && !looks { 0 } else { missing },
+            "next": (lease.renews && missing == 0 && next > lease.agreed).then(|| tokens(next)),
+            "paid": tokens(all.iter().map(|(_, it)| it.paid).sum::<Amount>()),
+            "until": running.iter().map(|(_, it)| it.until_unix).min(),
+            "wished": lease.renews,
+            "stops": if lease.renews { stops } else { 0 },
+            "renews": lease.renews,
+            "looks": looks || (lease.renews && missing > 0),
+            "closed": all.iter().all(|(_, it)| it.closed),
+            "places": places.collect::<Vec<_>>(),
+        }))
     };
-    print!("{}", render(&crate::desk::shown(home, &ask)?));
-    Ok(())
+    sets.iter().filter_map(rent).collect()
+}
+
+/// What the account went through, the newest first: what one entry did to all
+/// copies of a rent is one line, or each would say the price of one.
+fn moves(view: &LedgerView) -> Vec<Value> {
+    let mut lines: Vec<(u64, Moved, Amount)> = Vec::new();
+    for line in view.moves.iter().rev() {
+        match lines.last_mut() {
+            Some((at, what, sum)) if (*at, *what) == (line.at_unix, line.what) => {
+                *sum = sum.saturating_add(line.amount);
+            }
+            _ => lines.push((line.at_unix, line.what, line.amount)),
+        }
+    }
+    let told = |(at, what, amount)| {
+        let (what, comes) = match what {
+            Moved::Bought => ("bought", true),
+            Moved::Granted => ("given", true),
+            Moved::Cashed => ("sold", false),
+            Moved::SetAside => ("set aside", false),
+            Moved::Rent => ("rent paid, from what was set aside", false),
+            Moved::Returned => ("back from what was set aside", true),
+            Moved::Earned => ("earned", true),
+            Moved::Caution => ("at stake, yours again", true),
+            Moved::Lost => ("lost for a lease left early", false),
+        };
+        json!({ "at": at, "what": what, "comes": comes, "amount": tokens(amount) })
+    };
+    lines.into_iter().map(told).collect()
 }
 
 mod asked;
+mod command;
 mod print;
+pub(crate) use command::{MarketAction, command};
 use print::render;
 
 #[cfg(test)]

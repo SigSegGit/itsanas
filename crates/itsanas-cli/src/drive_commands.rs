@@ -177,6 +177,8 @@ pub(crate) fn move_vault(node: Node, wanted: &Path, same_disk: bool) -> Result<S
     // Closed before copying: Windows will not read a database another handle
     // has locked, and a copy of a file still open for writing is a guess.
     drop(node);
+    // Copies nobody counts on do not move.
+    itsanas_store::spares::discard(&from);
     // What an earlier, interrupted move left is ours to clear; anything else
     // in the target is somebody's.
     let _ = std::fs::remove_dir_all(wanted.join(STAGING));

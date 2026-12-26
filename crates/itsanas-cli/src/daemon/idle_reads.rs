@@ -25,7 +25,7 @@ use itsanas_policy::Scope as PolicyScope;
 use itsanas_store::{FileEntry, Store, Vault, VersionVector, reads};
 
 use super::{
-    pledge::{disk_room, peer_service},
+    pledge::{peer_service, rooms},
     reconciling::look_at,
     round::sync_once,
     snapshot::{Seen, write_snapshot},
@@ -259,6 +259,7 @@ impl Fleet {
                 band: None,
                 reported: &nobody,
                 preferred: std::collections::BTreeSet::new(),
+                paid: (std::collections::BTreeSet::new(), 0),
             },
             &self.node.store,
             std::collections::BTreeSet::new(),
@@ -293,7 +294,7 @@ impl Fleet {
                 }
             });
         }
-        let room = disk_room(&self.node);
+        let room = rooms(&self.node);
         let board = itsanas_node::contact::SharedBoard::default();
         let service = peer_service(&self.node, &board, &room);
         let callers: Vec<DeviceId> = self

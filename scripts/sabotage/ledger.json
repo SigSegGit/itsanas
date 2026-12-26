@@ -63,8 +63,8 @@
     },
     "book: a lease ended closes at once, owing": {
       "file": "crates/itsanas-ledger/src/book/leases.rs",
-      "live": "if now < lease.until_unix || !lease.periods().all(settled) {",
-      "dead": "let _ = settled;\n        if now < lease.until_unix {"
+      "live": "if now < lease.until_unix || looked_for || !lease.periods().all(settled) {",
+      "dead": "let _ = settled;\n        if now < lease.until_unix || looked_for {"
     },
     "book: a payment out done twice": {
       "file": "crates/itsanas-ledger/src/book/till.rs",
@@ -73,8 +73,8 @@
     },
     "book: a cent lost at each settlement": {
       "file": "crates/itsanas-ledger/src/book/leases.rs",
-      "live": "        lease.held -= paid;",
-      "dead": "        lease.held -= paid.saturating_sub(1);"
+      "live": "        lease.held -= held;\n",
+      "dead": "        lease.held -= held.saturating_sub(1);\n"
     },
     "agreement: a block grown old is judged again": {
       "file": "crates/itsanas-ledger/src/engine.rs",
@@ -138,18 +138,18 @@
     },
     "house: more is paid than was agreed to": {
       "file": "crates/itsanas-ledger/src/book/offers.rs",
-      "live": "if rent.ahead(*bytes, *periods) > *most {",
-      "dead": "if rent.ahead(*bytes, *periods) > *most && now == 0 {"
+      "live": "if asked > *most {",
+      "dead": "if asked > *most && now == 0 {"
     },
     "house: a year left early keeps its discount": {
       "file": "crates/itsanas-ledger/src/book/leases.rs",
-      "live": "            lease.owes = over(off, now.saturating_sub(began));\n",
-      "dead": "            lease.owes = over(off, now.saturating_sub(began)).min(0);\n"
+      "live": "            lease.owes = lease.owed_again(lease.until_unix);\n        }\n        let caution",
+      "dead": "            lease.owes = lease.owed_again(lease.until_unix).min(0);\n        }\n        let caution"
     },
     "bids: a dearer one wins": {
       "file": "crates/itsanas-ledger/src/book/offers.rs",
-      "live": "want.under().is_none_or(|under| price > under) {",
-      "dead": "want.under().is_none_or(|under| price > under && now == 0) {"
+      "live": "want.under(host).is_none_or(|under| price > under) {",
+      "dead": "want.under(host).is_none_or(|under| price > under && now == 0) {"
     },
     "bids: closed while others may bid": {
       "file": "crates/itsanas-ledger/src/book/offers.rs",
@@ -163,22 +163,17 @@
     },
     "renewal: one side alone decides": {
       "file": "crates/itsanas-ledger/src/book/leases.rs",
-      "live": "            && !self.declined\n",
-      "dead": ""
+      "live": "        if lease.declined || lease.ended.is_some() || lease.instead.is_some() {",
+      "dead": "        if lease.ended.is_some() || lease.instead.is_some() {"
     },
     "book: a word on a lease out of its turn": {
       "file": "crates/itsanas-ledger/src/book/leases.rs",
-      "live": "if lease.turn(user) != turn {",
-      "dead": "if lease.turn(user) != turn && now == 0 {"
-    },
-    "book: a lease goes on from another end": {
-      "file": "crates/itsanas-ledger/src/book/leases.rs",
-      "live": "|| lease.until_unix != until_unix {",
-      "dead": "{"
+      "live": "if named.turn(user) != turn {",
+      "dead": "if named.turn(user) != turn && now == 0 {"
     },
     "book: a lease goes on past its offer": {
       "file": "crates/itsanas-ledger/src/book/leases.rs",
-      "live": "offered.is_some_and(|offered| offered.open && until_unix <= offered.until_unix)",
+      "live": "offered.is_some_and(|it| it.open && next.agreed_end <= it.until_unix)",
       "dead": "offered.is_some()"
     },
     "till: a rate posted out of its turn": {
@@ -217,8 +212,8 @@
       "dead": ""
     },
     "record: who left is not known for it": {
-      "file": "crates/itsanas-ledger/src/book/leases.rs",
-      "live": "            self.recall(lease.host, |record| record.left += 1)?;\n",
+      "file": "crates/itsanas-ledger/src/book/breaks.rs",
+      "live": "            record.left += 1;\n",
       "dead": ""
     },
     "list: a closed lease stays": {
@@ -228,18 +223,13 @@
     },
     "record: a month away is one kept": {
       "file": "crates/itsanas-ledger/src/book/leases.rs",
-      "live": "was_there && paid >= TOKEN",
-      "dead": "paid >= TOKEN"
-    },
-    "record: next to nothing is one kept": {
-      "file": "crates/itsanas-ledger/src/book/leases.rs",
-      "live": "u32::from(was_there && paid >= TOKEN)",
-      "dead": "u32::from(was_there)"
+      "live": "if was_there && long && paid >= TOKEN",
+      "dead": "if long && paid >= TOKEN"
     },
     "room: paid though its machine was off": {
       "file": "crates/itsanas-ledger/src/book/leases.rs",
-      "live": "Some(part(whole, there))",
-      "dead": "Some(part(whole, there.max(1000)))"
+      "live": "Some(part(self.rent.over(self.bytes, lasted), there))",
+      "dead": "Some(part(self.rent.over(self.bytes, lasted), there.max(1000)))"
     },
     "room: settled before the coordinators had their time": {
       "file": "crates/itsanas-ledger/src/book/leases.rs",
@@ -248,33 +238,13 @@
     },
     "room: goes on where it was away": {
       "file": "crates/itsanas-ledger/src/book/leases.rs",
-      "live": "if lease.falls_short() {",
-      "dead": "if false {"
-    },
-    "move: twice for one lease": {
-      "file": "crates/itsanas-ledger/src/book/leases.rs",
-      "live": "            && self.instead.is_none()\n            && now >= ",
-      "dead": "            && now >= "
-    },
-    "move: the lease of another": {
-      "file": "crates/itsanas-ledger/src/book/leases.rs",
-      "live": ".filter(|old| old.buyer == lease.buyer)",
-      "dead": ".filter(|_| true)"
-    },
-    "move: more room than it was": {
-      "file": "crates/itsanas-ledger/src/book/leases.rs",
-      "live": " || lease.bytes > before.bytes",
-      "dead": ""
-    },
-    "move: though its buyer ended it": {
-      "file": "crates/itsanas-ledger/src/book/leases.rs",
-      "live": "        lease.renews &= moves || lease.host == user;\n",
-      "dead": ""
+      "live": "let away = lease.was_away(at);",
+      "dead": "let away = lease.was_away(at) && now == 0;"
     },
     "failed: what runs is paid": {
-      "file": "crates/itsanas-ledger/src/book/leases.rs",
-      "live": "self.settle(id, lease, (at, 0), now)?;",
-      "dead": "{ let all = lease.held; self.settle(id, lease, (at, all), now)?; }"
+      "file": "crates/itsanas-ledger/src/book/breaks.rs",
+      "live": "(lease.said[at].there, lease.said[at].paid) = (Some(0), Some(0));",
+      "dead": "lease.said[at].there = Some(1000);"
     },
     "lease: said yes and no without end": {
       "file": "crates/itsanas-ledger/src/book/leases.rs",
@@ -285,6 +255,11 @@
       "file": "crates/itsanas-ledger/src/book/offers.rs",
       "live": "!offered.failed && ends",
       "dead": "ends"
+    },
+    "record: each lease is a month kept": {
+      "file": "crates/itsanas-ledger/src/book/leases.rs",
+      "live": " && said.period > record.last {",
+      "dead": " {"
     }
   }
 }

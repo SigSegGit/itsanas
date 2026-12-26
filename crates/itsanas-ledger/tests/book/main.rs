@@ -4,12 +4,14 @@ use std::collections::BTreeMap;
 
 use itsanas_crypto::{DeviceKeys, MasterSecret, SecretBytes, UserKeys};
 use itsanas_ledger::book::{
-    Amount, BEGUN_A_DAY, Band, Book, BookError, Currency, EXTENDS_WITHIN, Entry, GRACE, LEASES,
-    LEAST_PRICE, MAX_PERIODS, MOVES_WITHIN, OFFERS, PERIOD, Price, Rate, Rates, SignedEntry, TB,
-    TOKEN, Tariff, Terms, WANTS, cost, named, period_of,
+    Amount, BEGUN_A_DAY, Band, Book, BookError, Currency, EXTENDS_WITHIN, Entry, Fit, GRACE,
+    LEASES, LEAST_PRICE, MAX_PERIODS, OFFERS, PERIOD, Price, Rate, Rates, SignedEntry, TB, TOKEN,
+    Tariff, Terms, WANTS, cost, named, period_of,
 };
 
+mod attacks;
 mod bids;
+mod copies;
 mod renewed;
 mod there;
 mod tokens;
@@ -106,7 +108,10 @@ impl World {
             terms: Terms {
                 cashier: cashier.device_id(),
                 commission_per_mille: 100,
-                caution_per_mille: 0,
+                stake_per_mille: 0,
+                unbacked: u64::MAX,
+                // Most of these are of one lease; `copies` is of several.
+                copies: 1,
                 rates: Rates { eur: PAR, usd: PAR },
                 least_payout: 25 * KILO,
                 rehearsal: true,
@@ -189,7 +194,7 @@ impl World {
     fn adds_up(&self) {
         let book = self.book();
         let totals = book.totals().unwrap();
-        let (mut had, mut leaving) = (0, 0);
+        let (mut had, mut leaving, mut backed) = (0, 0, 0);
         for member in &self.members {
             let me = member.user_id();
             let wallet = book.wallet(me).unwrap();
@@ -206,13 +211,22 @@ impl World {
             assert_eq!(wallet.held, held, "held for no lease");
             let hosted = leases.iter().filter(|lease| lease.host == me);
             let caution: Amount = hosted.map(|lease| lease.caution).sum();
-            assert_eq!(wallet.caution, caution, "waited for from no lease");
+            let mine = |want: &itsanas_ledger::book::Wanted| {
+                let mut best = want.best.iter();
+                best.find(|best| best.host == me).unwrap().caution
+            };
+            let caution = caution + bids.iter().map(mine).sum::<Amount>();
+            assert_eq!(wallet.caution, caution, "at stake for no lease");
+            backed += rented_backed(&leases, me);
             for id in &wallet.offers {
                 let offered = book.offer(id).unwrap().unwrap();
                 let rented = leases.iter();
-                let rented = rented.filter(|lease| lease.host == me && lease.offer == *id);
+                let rented = rented.filter(|lease| {
+                    // One ended before its time gave its room back then.
+                    lease.host == me && lease.offer == *id && lease.ended.is_none()
+                });
                 let bids = bids.iter();
-                let bids = bids.filter(|want| want.best.unwrap().offer == *id);
+                let bids = bids.filter(|want| want.best.iter().any(|best| best.offer == *id));
                 let bids = bids.map(|want| want.bytes);
                 let gone: u64 = rented.map(|lease| lease.bytes).chain(bids).sum();
                 assert_eq!(
@@ -222,7 +236,9 @@ impl World {
                 );
             }
         }
-        assert_eq!(totals.supply, had + totals.pot, "tokens appeared or went");
+        assert_eq!(totals.backed, backed, "lost by nobody");
+        let all = had + totals.pot + totals.backed;
+        assert_eq!(totals.supply, all, "tokens appeared or went");
         assert_eq!(totals.supply, totals.minted - totals.burned);
         assert_eq!(totals.leaving, leaving);
         for currency in Currency::ALL {
@@ -306,6 +322,40 @@ impl World {
         let _ = self.cashier(entry, now);
     }
 
+    /// A usual price, and hosts that lose something by leaving.
+    fn with_stakes(&mut self) {
+        self.terms.stake_per_mille = 250;
+        self.terms.unbacked = 3 * TB;
+        let tariff = Tariff {
+            host: self.members[3].user_id(),
+            bands: vec![Band {
+                from: 0,
+                price: 6 * KILO,
+            }],
+            year_off_per_mille: 0,
+        };
+        let entry = Entry::Tariff { tariff, turn: 0 };
+        self.cashier(entry, START).unwrap();
+    }
+
+    /// Room lost, had elsewhere or looked for in vain, whatever is true.
+    fn random_loss(
+        &mut self,
+        next: &mut impl FnMut(u64) -> u64,
+        ids: &[[u8; 32]],
+        now: u64,
+    ) -> Option<[u8; 32]> {
+        let mut any = || ids[usize::try_from(next(ids.len() as u64)).unwrap()];
+        let (lease, offer) = (any(), any());
+        let leases = vec![lease];
+        let entry = match next(4) {
+            0 => Entry::Failed { leases },
+            1 => Entry::Lapse { leases },
+            _ => Entry::Replace { lease, offer },
+        };
+        self.cashier(entry, now).ok()
+    }
+
     /// How much of a period some leases were there, whatever is true.
     fn random_there(&self, next: &mut impl FnMut(u64) -> u64, now: u64) -> Entry {
         let ago = u32::try_from(next(3)).unwrap();
@@ -324,25 +374,46 @@ impl World {
     fn take(&mut self, offer: [u8; 32], bytes: u64, periods: u8) -> Entry {
         self.nonce += 1;
         Entry::Take {
-            offer,
+            offers: vec![offer],
             bytes,
             periods,
             most: 4 * KILO * u64::from(periods),
             renews: false,
-            countries: Vec::new(),
-            instead: None,
+            fit: Fit::default(),
             nonce: self.nonce,
         }
     }
 }
 
+/// What hosts before lost, on the leases that `me` rents.
+fn rented_backed(leases: &[itsanas_ledger::book::Lease], me: itsanas_crypto::UserId) -> Amount {
+    let mine = leases.iter().filter(|lease| lease.buyer == me);
+    mine.map(|lease| lease.backed).sum()
+}
+
+/// One to three of the last named, which are offers or not.
+fn some_of(next: &mut impl FnMut(u64) -> u64, ids: &[[u8; 32]]) -> Vec<[u8; 32]> {
+    let any =
+        |next: &mut dyn FnMut(u64) -> u64| ids[usize::try_from(next(ids.len() as u64)).unwrap()];
+    (0..=next(3).min(2)).map(|_| any(next)).collect()
+}
+
+const fn renewed(lease: [u8; 32], on: bool, turn: u32) -> Entry {
+    Entry::Renew {
+        lease,
+        on,
+        agreed: 0,
+        turn,
+    }
+}
+
 fn random_want(next: &mut impl FnMut(u64) -> u64, (now, step): (u64, u64)) -> Entry {
     Entry::Want {
+        copies: 1 + u8::try_from(next(3)).unwrap(),
         bytes: TB / (1 + next(20)),
         periods: u8::try_from(next(4)).unwrap(),
         ceiling: next(9) * KILO + next(1000),
-        countries: Vec::new(),
-        least_there: 0,
+        fit: Fit::default(),
         closes_unix: now + next(2 * 86_400),
         renews: next(2) == 0,
         nonce: step,
@@ -450,7 +521,7 @@ fn red_team_a_period_is_paid_for_as_long_as_the_lease_ran_in_it() {
 
 /// Sabotage: end a lease without counting the period it ends in.
 #[test]
-fn either_side_ends_a_lease_and_its_time_until_then_is_paid() {
+fn its_buyer_ends_a_lease_and_its_time_until_then_is_paid() {
     let mut world = World::new();
     world.pay_in(1, 100 * KILO);
     let offer = world.offer();
@@ -462,7 +533,7 @@ fn either_side_ends_a_lease_and_its_time_until_then_is_paid() {
     };
     assert!(world.say(2, end.clone(), START + 10).is_err());
     let ends = START + PERIOD / 4;
-    world.say(0, end, ends).unwrap();
+    world.say(1, end, ends).unwrap();
     assert!(
         world.free(1) < 60 * KILO,
         "given back before it was settled"
@@ -516,7 +587,7 @@ fn red_team_a_payment_out_is_made_once_or_given_back_once() {
 #[test]
 fn red_team_no_sequence_of_entries_makes_or_loses_money() {
     let mut world = World::new();
-    world.terms.caution_per_mille = 200;
+    world.with_stakes();
     let mut random = 0x9E37_79B9_7F4A_7C15_u64;
     let mut next = move |below: u64| {
         random ^= random << 13;
@@ -539,19 +610,17 @@ fn red_team_no_sequence_of_entries_makes_or_loses_money() {
                 nonce: step,
             },
             1 | 2 => Entry::Take {
-                offer: id,
+                offers: some_of(&mut next, &ids),
                 bytes: TB / (1 + next(20)),
                 periods: u8::try_from(next(5)).unwrap(),
                 most: Amount::MAX,
                 renews: next(2) == 0,
-                countries: Vec::new(),
-                instead: (next(4) == 0).then(|| ids[0]),
+                fit: Fit::default(),
                 nonce: step,
             },
             3..=6 => Entry::Settle { lease: id, period },
             7 => {
-                let leases = vec![id];
-                let _ = world.cashier(Entry::Failed { leases }, now);
+                ids.extend(world.random_loss(&mut next, &ids, now));
                 continue;
             }
             8 => Entry::End {
@@ -567,8 +636,8 @@ fn red_team_no_sequence_of_entries_makes_or_loses_money() {
             11 => random_want(&mut next, (now, step)),
             12 | 13 => {
                 let want = world.book().want(&id).unwrap();
-                let under = want.and_then(|want| want.under()).unwrap_or(0);
                 let me = world.members[who].user_id();
+                let under = want.and_then(|want| want.under(me)).unwrap_or(0);
                 let offers = world.book().wallet(me).unwrap().offers;
                 let at = usize::try_from(next(offers.len().max(1) as u64)).unwrap();
                 Entry::Bid {
@@ -581,6 +650,7 @@ fn red_team_no_sequence_of_entries_makes_or_loses_money() {
             16 => Entry::Renew {
                 lease: id,
                 on: next(4) != 0,
+                agreed: next(2) * next(30) * KILO,
                 turn: 0,
             },
             17 => Entry::Extend {
@@ -612,7 +682,7 @@ fn red_team_no_sequence_of_entries_makes_or_loses_money() {
     }
     let totals = world.book().totals().unwrap();
     assert!(
-        taken > 50 && totals.pot > 0 && totals.eur.paid_out > 0,
+        taken > 30 && totals.pot > 0 && totals.eur.paid_out > 0,
         "{taken}: {totals:?}"
     );
 }

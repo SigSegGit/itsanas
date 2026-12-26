@@ -65,6 +65,8 @@ impl Network {
         Self {
             terms: Terms {
                 rates: Rates { eur: PAR, usd: PAR },
+                copies: 1,
+                unbacked: u64::MAX,
                 ..Terms::rehearsed(cashier.device_id())
             },
             cashier,
@@ -127,7 +129,7 @@ impl Network {
 
     /// A buyer pays for what it wants and takes it of who costs least for the
     /// time it was seen there; the house is always there.
-    fn rent(&mut self, buyer: usize, (bytes, instead): (u64, Option<[u8; 32]>), now: u64) {
+    fn rent(&mut self, buyer: usize, (bytes, from): (u64, Option<[u8; 32]>), now: u64) {
         let mut offers = self.offers.clone();
         offers.retain(|(host, _, _)| self.record(*host).failed == 0);
         offers.sort_by_key(|(host, id, price)| (price * 1000 / u64::from(there_of(*host)), *id));
@@ -136,22 +138,36 @@ impl Network {
         for (host, offer, _) in offers {
             self.nonce += 1;
             let take = Entry::Take {
-                offer,
+                offers: vec![offer],
                 bytes,
                 periods: 1,
                 most: Amount::MAX,
                 renews: true,
-                countries: Vec::new(),
-                instead,
+                fit: Fit::default(),
                 nonce: self.nonce,
             };
-            if let Ok(id) = self.say(buyer, take, now) {
+            let done = match from {
+                None => self.say(buyer, take, now),
+                Some(lease) => self.elsewhere(lease, offer, now),
+            };
+            if let Ok(id) = done {
                 self.leases.push((host, buyer, id));
                 self.months.insert(id, 1);
-                self.moved += usize::from(instead.is_some());
+                self.moved += usize::from(from.is_some());
                 return;
             }
         }
+    }
+
+    fn elsewhere(
+        &mut self,
+        lease: [u8; 32],
+        offer: [u8; 32],
+        now: u64,
+    ) -> Result<[u8; 32], BookError> {
+        let entry = Entry::Replace { lease, offer };
+        let signed = SignedEntry::cashier(&CHAIN, &self.cashier, entry);
+        self.put(&signed, now)
     }
 
     /// The last hour of a lease: the buyer pays the next month of the same room.
@@ -164,6 +180,15 @@ impl Network {
         };
         let cents = lease.rent.ahead(lease.bytes, 1) / TOKEN / 10 + 1;
         self.pay(buyer, cents, now);
+        // One that went on elsewhere for the time paid costs what it does.
+        let me = self.members[buyer].user_id();
+        let yes = Entry::Renew {
+            lease: id,
+            on: true,
+            agreed: lease.a_period(),
+            turn: lease.turn(me),
+        };
+        self.say(buyer, yes, now).unwrap();
         self.say(buyer, entry, now).unwrap();
         *self.months.get_mut(&id).unwrap() += 1;
     }
@@ -269,7 +294,12 @@ fn seek(network: &mut Network, now: u64) {
             continue;
         }
         let bytes = TB / 5 * (1 + buyer as u64 % 7);
-        let from = last.filter(|(_, was)| was.may_move(now)).map(|(id, _)| id);
+        let from = last.filter(|(id, was)| {
+            network
+                .read(|book| book.sought(id, was, now).unwrap())
+                .is_some()
+        });
+        let from = from.map(|(id, _)| id);
         network.rent(buyer, (bytes, from), now);
     }
 }
@@ -304,6 +334,8 @@ fn month(network: &mut Network, month: u32) {
 fn two_years() -> Network {
     let mut network = Network::new();
     for host in 0..HOSTS {
+        // What it loses if it leaves: its price is under the usual one.
+        network.pay(host, 5_000, START);
         // Who is there less asks less, or nobody would come.
         let asks = 3 * KILO + host as u64 / 4 * 200 * TOKEN;
         let price = asks * u64::from(there_of(host)) * 9 / 10_000;
@@ -324,7 +356,7 @@ fn two_years() -> Network {
     }
     let totals = network.read(|book| book.totals().unwrap());
     let all: Amount = (0..=HOUSE).map(|who| network.has(who)).sum();
-    assert_eq!(totals.supply, all + totals.pot);
+    assert_eq!(totals.supply, all + totals.pot + totals.backed);
     assert_eq!(totals.supply, network.paid_in * 10 * TOKEN);
     network
 }

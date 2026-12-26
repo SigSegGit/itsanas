@@ -172,7 +172,11 @@ fn with_three(body: impl for<'s> FnOnce(&'s [Site], &'s std::thread::Scope<'s, '
         .unwrap();
     let founding = Founding {
         seats: Seats::new(vec![first.seat()], Trust::OneOperator).unwrap(),
-        terms: Terms::rehearsed(first.keys.device_id()),
+        terms: Terms {
+            copies: 1,
+            unbacked: u64::MAX,
+            ..Terms::rehearsed(first.keys.device_id())
+        },
         at_unix: clock(),
         salt: [7; 16],
     };
@@ -481,14 +485,13 @@ fn room_offered_at_one_is_rented_at_another() {
             matches!(answer, Response::Offers { offers, .. } if offers.len() == 1 && offers[0].id == id)
         });
         let take = Entry::Take {
-            offer: id,
+            offers: vec![id],
             bytes: 2_000_000_000,
             periods: 1,
             most: 10_000 * TOKEN,
             renews: false,
             nonce: 1,
-            countries: Vec::new(),
-            instead: None,
+            fit: itsanas_ledger::book::Fit::default(),
         };
         let take = SignedEntry::member(&chain, &buyer, take);
         assert_eq!(
@@ -506,7 +509,12 @@ fn room_offered_at_one_is_rented_at_another() {
         // The buyer changes its mind, and again: each word is another.
         let (lease, _) = seen(1, 12).unwrap();
         for (turn, on) in (0..).zip([true, false, true]) {
-            let entry = Entry::Renew { lease, on, turn };
+            let entry = Entry::Renew {
+                lease,
+                on,
+                agreed: 0,
+                turn,
+            };
             let entry = Box::new(SignedEntry::member(&chain, &buyer, entry));
             // Asked twice, as when no answer came.
             for _ in 0..2 {
@@ -709,6 +717,42 @@ fn offer_of(site: &Site, (who, machine, _): &Person, price: u64, nonce: u64) -> 
     id
 }
 
+/// THE ATTACK: one person, two accounts, two machines in one home, and both
+/// copies of somebody. An address of theirs in common says so, whichever it is
+/// said with; one of an overlay or a carrier says nothing. Sabotage: read an
+/// address as one, when a machine says several.
+#[test]
+fn red_team_two_machines_of_one_home_are_known_for_it() {
+    with_three(|sites, _| {
+        let site = &sites[0];
+        let people = three_people(site);
+        let said = [
+            "203.0.113.7:9797,[2a01:db8:1:2::1]:9797",
+            "100.70.1.1:9797,[2a01:db8:1:2::2]:9797",
+            "100.70.1.2:9797,203.0.113.8:9797",
+        ];
+        for ((_, machine, _), address) in people.iter().zip(said) {
+            let machine = device(*machine);
+            let presence = Presence {
+                device: machine.device_id(),
+                address: address.to_owned(),
+                at_unix: clock(),
+                head: 0,
+            };
+            let said = Request::Announce(Box::new(presence.sign(&machine)));
+            assert_eq!(site.ask(&machine, &said), Response::Done);
+        }
+        let on = |at: usize| {
+            let machine = device(people[at].1).device_id();
+            site.directory.networks_of(machine).unwrap()
+        };
+        let alike = |one: usize, other: usize| on(one).iter().any(|it| on(other).contains(it));
+        assert_eq!([0, 1, 2].map(|at| on(at).len()), [2, 1, 1]);
+        assert!(alike(0, 1), "one IPv6 of theirs is of one home");
+        assert!(!alike(0, 2) && !alike(1, 2), "an overlay is no home");
+    });
+}
+
 /// Room asked for in one country is bid for by a machine that says it is
 /// there, and by no other. Sabotages: take a bid from anywhere; from one seen
 /// elsewhere.
@@ -741,11 +785,14 @@ fn red_team_a_bid_comes_from_the_country_wanted() {
             &chain,
             &people[1].0,
             Entry::Want {
+                copies: 1,
                 bytes: 2_000_000_000,
                 periods: 1,
                 ceiling: 5_000 * TOKEN,
-                countries: ["PT".parse().unwrap()].into(),
-                least_there: 0,
+                fit: itsanas_ledger::book::Fit {
+                    countries: ["PT".parse().unwrap()].into(),
+                    ..itsanas_ledger::book::Fit::default()
+                },
                 closes_unix: clock() + 7_200,
                 renews: false,
                 nonce: 1,
@@ -783,7 +830,7 @@ fn red_team_a_bid_comes_from_the_country_wanted() {
             matches!(answer, Response::Offers { wants, .. }
                 if wants.len() == 1
                     && wants[0].0 == id
-                    && wants[0].1.best.is_some_and(|best| best.price == 4_000 * TOKEN))
+                    && wants[0].1.best.iter().any(|best| best.price == 4_000 * TOKEN))
         });
     });
 }
@@ -808,11 +855,14 @@ fn red_team_a_bid_comes_from_a_machine_that_was_there_as_wanted() {
             &chain,
             &people[1].0,
             Entry::Want {
+                copies: 1,
                 bytes: 1_000_000_000,
                 periods: 1,
                 ceiling: 5_000 * TOKEN,
-                countries: Vec::new(),
-                least_there: 900,
+                fit: itsanas_ledger::book::Fit {
+                    least_there: 900,
+                    ..itsanas_ledger::book::Fit::default()
+                },
                 closes_unix: clock() + 7_200,
                 renews: false,
                 nonce: 1,
@@ -847,7 +897,7 @@ fn red_team_a_bid_comes_from_a_machine_that_was_there_as_wanted() {
         let Response::Offers { offers, wants } = site.ask(&device(12), &Request::Offers) else {
             panic!("no list");
         };
-        assert_eq!(wants[0].1.least_there, 900);
+        assert_eq!(wants[0].1.fit.least_there, 900);
         let there = |machine| {
             let machine = device(machine).device_id();
             let mut rows = offers.iter();
@@ -861,10 +911,11 @@ fn red_team_a_bid_comes_from_a_machine_that_was_there_as_wanted() {
 
 fn announce_all(site: &Site, people: &[Person]) {
     for (_, machine, _) in people {
+        let at = format!("192.0.2.{machine}:9");
         let machine = device(*machine);
         let presence = Presence {
             device: machine.device_id(),
-            address: "192.0.2.7:9".to_owned(),
+            address: at,
             at_unix: clock(),
             head: 0,
         };

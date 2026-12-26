@@ -41,11 +41,11 @@ pub(crate) struct ChainArgs {
           value_parser = clap::value_parser!(u16).range(0..=500))]
     commission_per_mille: u16,
 
-    /// What of each rent its host waits for until the lease ends, in
-    /// thousandths, for good.
-    #[arg(long, value_name = "N", requires = "found_chain", default_value_t = 100,
+    /// What of its price, for the time it still has to keep, a host loses if it
+    /// leaves before, in thousandths, for good.
+    #[arg(long, value_name = "N", requires = "found_chain", default_value_t = 250,
           value_parser = clap::value_parser!(u16).range(0..=500))]
-    caution_per_mille: u16,
+    stake_per_mille: u16,
 
     /// The coordinators will be run by different people: more than two thirds
     /// of them must agree, instead of more than half, and none of them keeps
@@ -135,7 +135,7 @@ impl ChainArgs {
             seats: Seats::new(vec![seat], trust).map_err(|error| error.to_string())?,
             terms: Terms {
                 commission_per_mille: self.commission_per_mille,
-                caution_per_mille: self.caution_per_mille,
+                stake_per_mille: self.stake_per_mille,
                 ..Terms::rehearsed(me)
             },
             at_unix: itsanas_coord::server::now_unix(),

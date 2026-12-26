@@ -22,7 +22,7 @@
 use itsanas_crypto::held::{Agreed, Proof};
 use itsanas_crypto::{DeviceId, UserId};
 use itsanas_ledger::book::{
-    Currency, Lease, Move, Offered, Rates, Record, Tariff, Totals, Wallet, Wanted,
+    Backs, Currency, Lease, Move, Offered, Rates, Record, Tariff, Totals, Wallet, Wanted,
 };
 use itsanas_ledger::{Country, Hash, Seat, SignedEntry, Terms};
 use serde::{Deserialize, Serialize};
@@ -501,10 +501,25 @@ pub struct LedgerView {
     pub offers: Vec<(Hash, Offered)>,
     /// Its leases, as host or as buyer.
     pub leases: Vec<(Hash, Lease)>,
+    /// Where the machines it rents on are.
+    pub spots: Vec<Spot>,
+    /// Those whose host, as things are, does not keep them past their end.
+    pub ending: Vec<Hash>,
+    /// What the account has to back room with.
+    pub backs: Backs,
     /// The room it wants, and that others want where it asks least.
     pub wants: Vec<(Hash, Wanted)>,
     /// What its account went through, the newest last.
     pub moves: Vec<Move>,
+}
+
+/// Where a machine is, and what it would be lost together with.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Spot {
+    /// The country.
+    pub place: PlaceRow,
+    /// As [`OfferRow::networks`].
+    pub networks: Vec<[u8; 8]>,
 }
 
 /// Where a device is, as [`Response::Places`] lists it.
@@ -537,6 +552,8 @@ pub struct OfferRow {
     pub offer: Offered,
     /// Where its machine is.
     pub place: PlaceRow,
+    /// Two offers with one of these in common are of machines of one home.
+    pub networks: Vec<[u8; 8]>,
     /// How much of the time that machine was found there, at least, per mille;
     /// `None` before it was probed.
     pub there: Option<u16>,
@@ -544,6 +561,8 @@ pub struct OfferRow {
     pub year: Year,
     /// What the leases of its host came to.
     pub record: Record,
+    /// What stands behind its price, as far as this offer needs it.
+    pub backs: Backs,
 }
 
 /// The days a machine was called on over the last year, at times it could not

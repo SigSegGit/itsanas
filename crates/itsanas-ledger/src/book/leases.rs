@@ -3,20 +3,16 @@
 use itsanas_crypto::{DeviceId, UserId};
 use serde::{Deserialize, Serialize};
 
+use super::entry::Fit;
 use super::tokens::{Amount, TB, TOKEN};
 use super::{
     Book, GRACE, KEPT_CLOSED, LEASE, MAX_OPEN, Moved, PERIOD, RECORD, RUNNING, Result, Rows,
     TOTALS, WALLET, add, key, no, take,
 };
-use crate::Country;
 use crate::block::Hash;
 
 /// How long before its end a lease that goes on is paid again.
 pub const EXTENDS_WITHIN: u64 = 3 * 86_400;
-
-/// How long after its end a lease that would have gone on may be taken up
-/// elsewhere.
-pub const MOVES_WITHIN: u64 = 14 * 86_400;
 
 /// Settled periods a lease still shows.
 const SHOWN: usize = 12;
@@ -36,6 +32,15 @@ pub enum Rent {
 }
 
 impl Rent {
+    /// What `seconds` of `bytes` come to at most.
+    #[must_use]
+    pub fn over(self, bytes: u64, seconds: u64) -> Amount {
+        match self {
+            Self::Asked(price) => cost(full(bytes, seconds), price),
+            Self::Flat { price, .. } => over(price, seconds),
+        }
+    }
+
     /// What `periods` of `bytes` come to at most.
     #[must_use]
     pub fn ahead(self, bytes: u64, periods: u8) -> Amount {
@@ -69,6 +74,16 @@ pub struct Record {
     pub rented: u32,
     /// Of the leases it left, those whose room was found missing.
     pub failed: u32,
+    /// The last period counted in `kept`: one is one, however many leases.
+    pub last: u32,
+}
+
+/// A lease ended before its time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Ended {
+    pub by: UserId,
+    /// The copy is to be had elsewhere, for the time that was paid.
+    pub sought: bool,
 }
 
 /// Room somebody took.
@@ -76,17 +91,34 @@ pub struct Record {
 pub struct Lease {
     /// The offer it takes room of.
     pub offer: Hash,
+    /// Those taken together, each a copy of the same, have the same here.
+    pub set: Hash,
+    /// How many they were.
+    pub copies: u8,
     pub host: UserId,
     pub device: DeviceId,
     pub buyer: UserId,
     pub bytes: u64,
     pub rent: Rent,
     pub from_unix: u64,
+    /// When it ends, or did.
     pub until_unix: u64,
-    /// What is left of what was set aside.
+    /// Until when its host agreed to keep it.
+    pub agreed_end: u64,
+    /// What is left of what its buyer set aside.
     pub held: Amount,
-    /// What of the rent the host waits for.
+    /// What is left of what a host before it lost, and pays for this copy.
+    pub backed: Amount,
+    /// What its host has at stake, and what that is to be for each period
+    /// still to come ([`super::stake`]).
     pub caution: Amount,
+    pub stake: Amount,
+    /// What its buyer pays for it a period, whatever its host asks; and what it
+    /// paid until then, when it went on at another price.
+    pub pays: Amount,
+    pub paid_before: Option<(u64, Amount)>,
+    /// The most all copies may cost their buyer a period, to go on.
+    pub agreed: Amount,
     pub paid: Amount,
     /// The first period not forgotten: those before are settled.
     pub first: u32,
@@ -95,17 +127,17 @@ pub struct Lease {
     pub ahead: u8,
     /// The buyer has it go on for as many at its end.
     pub renews: bool,
-    /// Where it may go on when its machine fails; anywhere when empty.
-    pub countries: Vec<Country>,
+    /// Where it may go on when its machine fails.
+    pub fit: Fit,
     /// The host will not have it go on.
     pub declined: bool,
     /// How many times the host, then the buyer, said whether it goes on.
     pub turns: (u32, u32),
     /// Who ended it before its time.
-    pub ended_by: Option<UserId>,
+    pub ended: Option<Ended>,
     /// What the buyer owes for having ended a year before its time.
     pub owes: Amount,
-    /// The lease its buyer took elsewhere to go on.
+    /// The lease this copy goes on in.
     pub instead: Option<Hash>,
     pub closed: bool,
 }
@@ -113,30 +145,43 @@ pub struct Lease {
 impl Lease {
     pub(super) const fn new(
         (offer, host, device): (Hash, UserId, DeviceId),
+        (set, copies): (Hash, u8),
         buyer: UserId,
         (bytes, rent): (u64, Rent),
-        now: u64,
+        (from_unix, until_unix): (u64, u64),
     ) -> Self {
         Self {
             offer,
+            set,
+            copies,
             host,
             device,
             buyer,
             bytes,
             rent,
-            from_unix: now,
-            until_unix: now,
+            from_unix,
+            until_unix,
+            agreed_end: until_unix,
             held: 0,
+            backed: 0,
             caution: 0,
+            stake: 0,
+            pays: 0,
+            paid_before: None,
+            agreed: 0,
             paid: 0,
             first: 0,
             said: Vec::new(),
             ahead: 0,
             renews: false,
-            countries: Vec::new(),
+            fit: Fit {
+                countries: Vec::new(),
+                apart: false,
+                least_there: 0,
+            },
             declined: false,
             turns: (0, 0),
-            ended_by: None,
+            ended: None,
             owes: 0,
             instead: None,
             closed: false,
@@ -152,18 +197,20 @@ impl Lease {
         period_of(self.from_unix).max(self.first)..period_of(self.until_unix - 1) + 1
     }
 
-    /// The whole room all along `period`, in mebibyte-seconds.
-    #[must_use]
-    fn whole(&self, period: u32) -> u64 {
-        full(self.bytes, self.span(period).1)
-    }
-
     /// When `period` is over for this lease, and how long it lasted.
     #[must_use]
     pub fn span(&self, period: u32) -> (u64, u64) {
         let begins = (u64::from(period) * PERIOD).max(self.from_unix);
         let ends = ((u64::from(period) + 1) * PERIOD).min(self.until_unix);
         (ends, ends.saturating_sub(begins))
+    }
+
+    /// Whether a copy here and one in `other` are two: with two members, or on
+    /// two machines of the house.
+    #[must_use]
+    pub fn is_apart(&self, other: &Self) -> bool {
+        let house = |lease: &Self| matches!(lease.rent, Rent::Flat { .. });
+        self.host != other.host || (house(self) && house(other) && self.device != other.device)
     }
 
     /// How many times `user` said whether it goes on: the next says it.
@@ -195,33 +242,79 @@ impl Lease {
         let (ends, lasted) = self.span(said.period);
         let late = now >= ends.saturating_add(GRACE);
         let there = said.there.or_else(|| late.then_some(1000))?;
-        let whole = match self.rent {
-            Rent::Asked(price) => cost(self.whole(said.period), price),
-            Rent::Flat { price, .. } => over(price, lasted),
+        Some(part(self.rent.over(self.bytes, lasted), there))
+    }
+
+    /// Of `amount` that its host is due for the time from `begins` to `ends`,
+    /// what comes from its buyer, who pays the price of the first host as long
+    /// as that was paid for, and from what that one lost.
+    pub(super) fn split(&self, amount: Amount, (begins, ends): (u64, u64)) -> (Amount, Amount) {
+        let (until, before) = self.paid_before.unwrap_or((0, 0));
+        let first = u128::from(until.clamp(begins, ends) - begins);
+        let then = u128::from(ends - begins) - first;
+        let pays = u128::from(before) * first + u128::from(self.pays) * then;
+        let whole = u128::from(self.a_period()) * (first + then);
+        let share = u128::from(amount) * pays / whole.max(1);
+        let share = u64::try_from(share).unwrap_or(u64::MAX).min(amount);
+        let held = share.max(amount.saturating_sub(self.backed)).min(self.held);
+        (held, amount.saturating_sub(held).min(self.backed))
+    }
+
+    /// What of the year's discount is owed again when it ends at `at`: it was
+    /// for a year with this host.
+    #[must_use]
+    pub fn owed_again(&self, at: u64) -> Amount {
+        let Rent::Flat { off, .. } = self.rent else {
+            return 0;
         };
-        Some(part(whole, there))
-    }
-
-    /// Whether the room was away more than half of a period of what is paid
-    /// now. Such a lease is not extended.
-    #[must_use]
-    pub fn falls_short(&self) -> bool {
         let paid_for = u64::from(self.ahead) * PERIOD;
-        let since = period_of(self.until_unix.saturating_sub(paid_for));
-        let mut said = self.said.iter().filter(|said| said.period >= since);
-        said.any(|said| said.there.is_some_and(|there| there < 500))
+        let began = self.agreed_end.saturating_sub(paid_for).max(self.from_unix);
+        over(off, at.saturating_sub(began))
     }
 
-    /// Whether its buyer may take room elsewhere for it to go on: it would
-    /// have, and it is over, or will not be extended.
+    /// What ending it at `now` costs its buyer beyond the time served: as much
+    /// as [`Self::owed_again`], and no more than is left on it.
     #[must_use]
-    pub fn may_move(&self, now: u64) -> bool {
-        let stays = self.falls_short() || self.declined;
-        let begins = if stays { EXTENDS_WITHIN } else { 0 };
-        self.renews
-            && self.instead.is_none()
-            && now >= self.until_unix.saturating_sub(begins)
-            && now < self.until_unix.saturating_add(MOVES_WITHIN)
+    pub fn owed_if_ended(&self, now: u64) -> Amount {
+        let doubted = self
+            .ended
+            .is_some_and(|it| it.sought && it.by == self.buyer);
+        let runs = now < self.until_unix;
+        if self.closed || self.instead.is_some() || !(runs || doubted) {
+            return 0;
+        }
+        let left = self.held.saturating_sub(self.owing(now));
+        self.owed_again(now.min(self.until_unix)).min(left)
+    }
+
+    /// The most that may still be said to be owed at `now` for what is over.
+    #[must_use]
+    pub fn owing(&self, now: u64) -> Amount {
+        let each = self.unsettled(now);
+        each.fold(0, |sum, (due, _)| sum.saturating_add(due))
+    }
+
+    /// What may still be owed for each period not settled, and from when to
+    /// when it ran by `now`.
+    pub(super) fn unsettled(&self, now: u64) -> impl Iterator<Item = (Amount, (u64, u64))> {
+        let paid = |period| {
+            let mut said = self.said.iter();
+            said.any(|said| said.period == period && said.paid.is_some())
+        };
+        let open = self.periods().filter(move |period| !paid(*period));
+        open.map(move |period| {
+            let (ends, lasted) = self.span(period);
+            let begins = ends - lasted;
+            let ran = ends.min(now).max(begins);
+            (self.rent.over(self.bytes, ran - begins), (begins, ran))
+        })
+    }
+
+    /// Whether what was said of `period` is that its host was away more than
+    /// half of it. Of less than half a period nothing is concluded.
+    fn was_away(&self, at: usize) -> bool {
+        let said = self.said[at];
+        said.there.is_some_and(|there| there < 500) && self.span(said.period).1 >= PERIOD / 2
     }
 
     /// Where what was said of `period` is, if anything more may be.
@@ -239,7 +332,7 @@ impl Lease {
         Ok(at)
     }
 
-    fn row(&mut self, period: u32) -> usize {
+    pub(super) fn row(&mut self, period: u32) -> usize {
         let at = self.said.iter().position(|said| said.period == period);
         at.unwrap_or_else(|| {
             self.said.push(Said {
@@ -275,7 +368,7 @@ pub fn cost(used: u64, price: Amount) -> Amount {
 }
 
 /// What `seconds` of a period at `price` come to.
-fn over(price: Amount, seconds: u64) -> Amount {
+pub(super) fn over(price: Amount, seconds: u64) -> Amount {
     let whole = u128::from(price) * u128::from(seconds) / u128::from(PERIOD);
     u64::try_from(whole).unwrap_or(u64::MAX)
 }
@@ -309,21 +402,27 @@ impl<R: Rows> Book<'_, R> {
             .unwrap_or_default())
     }
 
-    fn recall(&mut self, user: UserId, change: impl FnOnce(&mut Record)) -> Result<()> {
+    pub(super) fn recall(&mut self, user: UserId, change: impl FnOnce(&mut Record)) -> Result<()> {
         let mut record = self.record(user)?;
         change(&mut record);
         self.write(&key(RECORD, user.as_bytes()), &record)
     }
 
-    /// Set the price of `lease` aside, and have it run from now.
-    pub(super) fn begin(&mut self, id: Hash, mut lease: Lease, now: u64) -> Result<()> {
+    /// Have `lease` run, paid with `held` of its buyer's and `backed` of what a
+    /// host before it lost.
+    pub(super) fn begin(
+        &mut self,
+        id: Hash,
+        mut lease: Lease,
+        (held, backed): (Amount, Amount),
+        now: u64,
+    ) -> Result<()> {
         if self.lease(&id)?.is_some() {
             return no("that lease is already taken");
         }
-        let held = lease.rent.ahead(lease.bytes, lease.ahead);
         let mut buyer = self.wallet(lease.buyer)?;
-        let mut host = self.wallet(lease.host)?;
-        let open = buyer.leases.len() + buyer.wants.len();
+        let host = self.wallet(lease.host)?;
+        let open = self.open_of(&buyer)?;
         if open >= MAX_OPEN || host.leases.len() >= MAX_OPEN * 16 {
             return no("too many leases at once: end one");
         }
@@ -333,26 +432,35 @@ impl<R: Rows> Book<'_, R> {
         buyer.free = free;
         buyer.held = add(buyer.held, held)?;
         buyer.leases.push(id);
+        self.write(&key(WALLET, lease.buyer.as_bytes()), &buyer)?;
+        (lease.held, lease.backed) = (held, backed);
+        self.lock(&mut lease, now)?;
+        let mut host = self.wallet(lease.host)?;
         host.leases.push(id);
-        lease.held = held;
-        lease.until_unix = now.saturating_add(u64::from(lease.ahead) * PERIOD);
+        self.write(&key(WALLET, lease.host.as_bytes()), &host)?;
         self.rows.put(&key(RUNNING, &id), &[])?;
         self.write(&key(LEASE, &id), &lease)?;
-        self.write(&key(WALLET, lease.buyer.as_bytes()), &buyer)?;
-        self.write(&key(WALLET, lease.host.as_bytes()), &host)?;
         self.note(lease.buyer, now, Moved::SetAside, held)
     }
 
-    /// `lease`, by the name `id`, is where that of `old` goes on.
-    pub(super) fn moved(&mut self, old: &Hash, lease: &Lease, id: Hash, now: u64) -> Result<()> {
-        let Some(mut before) = self.lease(old)?.filter(|old| old.buyer == lease.buyer) else {
-            return no("that is not a lease of yours");
-        };
-        if !before.may_move(now) || lease.bytes > before.bytes {
-            return no("that lease goes on where it is, or already does elsewhere");
+    /// The leases that run at `now` of those `buyer` took as `set`.
+    pub(super) fn together(
+        &self,
+        buyer: UserId,
+        set: &Hash,
+        now: u64,
+    ) -> Result<Vec<(Hash, Lease)>> {
+        let mut out = Vec::new();
+        for id in self.wallet(buyer)?.leases {
+            let lease = self.lease(&id)?;
+            let lease = lease.filter(|it| it.buyer == buyer && it.set == *set);
+            out.extend(
+                lease
+                    .filter(|it| now < it.until_unix)
+                    .map(|lease| (id, lease)),
+            );
         }
-        before.instead = Some(id);
-        self.write(&key(LEASE, old), &before)
+        Ok(out)
     }
 
     fn open_lease(&self, id: &Hash, user: UserId) -> Result<Lease> {
@@ -396,50 +504,20 @@ impl<R: Rows> Book<'_, R> {
             };
             lease.said[at].there = Some(*there);
             news = true;
+            let away = lease.was_away(at);
             if let Some(due) = lease.due(&lease.said[at], now) {
                 self.settle(id, lease, (at, due), now)?;
+            }
+            // Gone for a while or for good, it is no copy to count on.
+            let runs = |lease: &Lease| away && !lease.closed && now < lease.until_unix;
+            if let Some(lease) = self.lease(id)?.filter(runs) {
+                self.broken(id, lease, false, now)?;
             }
         }
         if news {
             Ok(())
         } else {
             no("all of that is already known")
-        }
-    }
-
-    /// The room of `leases` is not there any more: they end, what runs is not
-    /// paid, and what their hosts waited for goes to the buyers. The offers
-    /// they took room of are off the list.
-    pub(super) fn failed(&mut self, leases: &[Hash], now: u64) -> Result<()> {
-        let mut news = false;
-        for id in leases {
-            let runs = |lease: &Lease| !lease.closed && now < lease.until_unix;
-            let Some(mut lease) = self.lease(id)?.filter(runs) else {
-                continue;
-            };
-            news = true;
-            lease.ended_by = Some(lease.host);
-            lease.until_unix = now.max(lease.from_unix);
-            self.recall(lease.host, |record| record.failed += 1)?;
-            let offer = lease.offer;
-            if lease.periods().is_empty() {
-                self.close_if_over(id, lease, now)?;
-            } else {
-                let at = lease.row(period_of(lease.until_unix - 1));
-                lease.said[at].there = Some(0);
-                self.settle(id, lease, (at, 0), now)?;
-            }
-            if let Some(mut offered) = self.offer(&offer)? {
-                offered.open = false;
-                offered.failed = true;
-                self.keep_offer(&offer, &offered, now)?;
-                self.drop_offer(&offer, &offered)?;
-            }
-        }
-        if news {
-            Ok(())
-        } else {
-            no("none of those runs")
         }
     }
 
@@ -451,121 +529,196 @@ impl<R: Rows> Book<'_, R> {
         (at, due): (usize, Amount),
         now: u64,
     ) -> Result<()> {
-        let paid = due.min(lease.held);
-        // The house pays itself no commission, and is no stranger who leaves.
-        let (kept, waits) = match lease.rent {
-            Rent::Flat { .. } => (0, 0),
-            Rent::Asked(_) => {
-                let kept = part(paid, self.terms.commission_per_mille).min(paid);
-                (kept, part(paid - kept, self.terms.caution_per_mille))
-            }
+        let there_is = add(lease.held, lease.backed)?;
+        let paid = due.min(there_is);
+        let (ends, lasted) = lease.span(lease.said[at].period);
+        let (held, _) = lease.split(paid, (ends - lasted, ends));
+        // The house pays itself no commission.
+        let kept = match lease.rent {
+            Rent::Flat { .. } => 0,
+            Rent::Asked(_) => part(paid, self.terms.commission_per_mille).min(paid),
         };
-        let earned = paid - kept - waits.min(paid - kept);
-        let waits = paid - kept - earned;
+        let earned = paid - kept;
         lease.said[at].paid = Some(paid);
-        lease.held -= paid;
+        lease.held -= held;
+        lease.backed = take(lease.backed, paid - held)?;
+        lease.paid = add(lease.paid, paid)?;
         let said = lease.said[at];
         // Not one it was away most of, nor one of next to nothing.
         let was_there = said.there.is_none_or(|there| there >= 500);
+        let long = lease.span(said.period).1 >= PERIOD / 2;
         self.recall(lease.host, |record| {
-            record.kept += u32::from(was_there && paid >= TOKEN);
+            if was_there && long && paid >= TOKEN && said.period > record.last {
+                record.kept += 1;
+                record.last = said.period;
+            }
         })?;
         self.recall(lease.buyer, |record| record.rented += 1)?;
-        lease.paid = add(lease.paid, paid)?;
-        lease.caution = add(lease.caution, waits)?;
         let mut buyer = self.wallet(lease.buyer)?;
-        let mut host = self.wallet(lease.host)?;
-        let mut totals = self.totals()?;
-        buyer.held = take(buyer.held, paid)?;
-        host.free = add(host.free, earned)?;
-        host.caution = add(host.caution, waits)?;
-        totals.pot = add(totals.pot, kept)?;
+        buyer.held = take(buyer.held, held)?;
         self.write(&key(WALLET, lease.buyer.as_bytes()), &buyer)?;
+        let mut host = self.wallet(lease.host)?;
+        host.free = add(host.free, earned)?;
         self.write(&key(WALLET, lease.host.as_bytes()), &host)?;
+        let mut totals = self.totals()?;
+        totals.backed = take(totals.backed, paid - held)?;
+        totals.pot = add(totals.pot, kept)?;
         self.write(TOTALS, &totals)?;
         self.note(lease.host, now, Moved::Earned, earned)?;
-        self.note(lease.buyer, now, Moved::Rent, paid)?;
+        self.note(lease.buyer, now, Moved::Rent, held)?;
+        // The less there is left to keep, the less is at stake; and what it
+        // earns makes up what it had not.
+        if lease.ended.is_none() && now < lease.until_unix {
+            let needs = lease.needs(now);
+            let most = needs.saturating_sub(lease.caution).min(earned);
+            if most > 0 {
+                let mut host = self.wallet(lease.host)?;
+                host.free = take(host.free, most)?;
+                host.caution = add(host.caution, most)?;
+                lease.caution = add(lease.caution, most)?;
+                self.write(&key(WALLET, lease.host.as_bytes()), &host)?;
+            }
+            let spare = lease.caution.saturating_sub(needs);
+            self.unlock(&mut lease, spare)?;
+        }
         lease.forget();
         self.close_if_over(id, lease, now)
     }
 
+    /// Whether a lease goes on at its end, and those taken with it when its
+    /// buyer says so: they cost `agreed` a period together at most.
     pub(super) fn renew(
         &mut self,
         id: &Hash,
         user: UserId,
-        (on, turn): (bool, u32),
+        (on, agreed, turn): (bool, Amount, u32),
         now: u64,
     ) -> Result<()> {
-        let mut lease = self.open_lease(id, user)?;
-        if now >= lease.until_unix {
+        let named = self.open_lease(id, user)?;
+        if now >= named.agreed_end {
             return no("that lease has already ended");
         }
-        if lease.turn(user) != turn {
+        if named.turn(user) != turn {
             return no("something else was said of that lease since");
         }
         // Said again and again, each stays at every coordinator.
         let mut wallet = self.wallet(user)?;
         wallet.begins(now)?;
         self.write(&key(WALLET, user.as_bytes()), &wallet)?;
-        if lease.host == user {
+        if named.host == user {
+            let mut lease = named;
             lease.declined = !on;
             lease.turns.0 = turn.saturating_add(1);
-        } else {
-            lease.renews = on;
-            lease.turns.1 = turn.saturating_add(1);
+            return self.write(&key(LEASE, id), &lease);
         }
-        self.write(&key(LEASE, id), &lease)
+        for id in wallet.leases.iter().chain(&wallet.closed) {
+            let same = |it: &Lease| it.buyer == user && it.set == named.set;
+            let Some(mut lease) = self.lease(id)?.filter(same) else {
+                continue;
+            };
+            lease.renews = on;
+            if agreed > 0 {
+                lease.agreed = agreed;
+            }
+            lease.turns.1 = lease.turns.1.saturating_add(1);
+            self.write(&key(LEASE, id), &lease)?;
+        }
+        Ok(())
     }
 
-    /// Pay a lease that goes on from `until_unix`, at the price it has and as
-    /// long as its offer stands; what the host waited for so far is its own.
+    /// `lease` as it would be if it went on for as long again.
+    fn renewed(&self, mut lease: Lease) -> Result<Lease> {
+        let ends = lease
+            .agreed_end
+            .saturating_add(u64::from(lease.ahead) * PERIOD);
+        // The time that was paid goes on at what was paid for it.
+        lease.paid_before = Some((lease.agreed_end, lease.pays));
+        (lease.until_unix, lease.agreed_end) = (ends, ends);
+        lease.pays = lease.a_period();
+        lease.stake = self.terms.stake(lease.pays, self.usual(lease.bytes)?);
+        Ok(lease)
+    }
+
+    /// Whether the host of `lease` keeps it for as long again once it ends, as
+    /// things are at `now`: it did not decline, its offer stands and so does
+    /// what is behind it.
+    ///
+    /// # Errors
+    ///
+    /// When the store fails.
+    pub fn stands(&self, lease: &Lease, now: u64) -> Result<bool> {
+        if lease.declined || lease.ended.is_some() || lease.instead.is_some() {
+            return Ok(false);
+        }
+        if let Rent::Asked(price) = lease.rent
+            && self.wallet(lease.host)?.may_ask(price, now).is_err()
+        {
+            return Ok(false);
+        }
+        let next = self.renewed(lease.clone())?;
+        let offered = self.offer(&lease.offer)?;
+        Ok(
+            offered.is_some_and(|it| it.open && next.agreed_end <= it.until_unix)
+                && self.may_stake(&next, now)?.is_some(),
+        )
+    }
+
+    /// Which of the leases taken with `lease` go on past its end at `now`, as
+    /// things are, and what they cost a period: those that did, then the
+    /// cheapest first, as far as what their buyer agreed to for all of them.
+    ///
+    /// # Errors
+    ///
+    /// When the store fails.
+    pub fn going_on(&self, lease: &Lease, now: u64) -> Result<(Vec<Hash>, Amount)> {
+        let mut all = self.together(lease.buyer, &lease.set, now)?;
+        all.sort_by_key(|(id, it)| (it.agreed_end <= lease.agreed_end, it.a_period(), *id));
+        let (mut out, mut spent) = (Vec::new(), 0);
+        for (id, it) in all {
+            let costs = add(spent, it.a_period())?;
+            let went = it.agreed_end > lease.agreed_end;
+            if went || (it.renews && costs <= it.agreed && self.stands(&it, now)?) {
+                out.push(id);
+                spent = costs;
+            }
+        }
+        Ok((out, spent))
+    }
+
+    /// Pay the lease `id` again from `until_unix`, for as long as it was and at
+    /// what its host asks, if its buyer agreed to that much for all copies.
     pub(super) fn extend(
         &mut self,
         id: &Hash,
-        user: UserId,
+        user: Option<UserId>,
         until_unix: u64,
         now: u64,
     ) -> Result<()> {
-        let mut lease = self.open_lease(id, user)?;
-        if !lease.may_extend(now) || lease.until_unix != until_unix {
+        let Some(lease) = self.lease(id)?.filter(|lease| !lease.closed) else {
+            return no("that lease is over");
+        };
+        if user.is_some_and(|user| user != lease.host && user != lease.buyer) {
+            return no("that is not a lease of yours");
+        }
+        if lease.until_unix != until_unix || !lease.may_extend(now) {
             return no("that lease does not go on, or not yet");
         }
-        if lease.falls_short() {
-            return no("the room was away most of a period: it does not go on");
-        }
-        let until_unix = until_unix.saturating_add(u64::from(lease.ahead) * PERIOD);
-        let offered = self.offer(&lease.offer)?;
-        if !offered.is_some_and(|offered| offered.open && until_unix <= offered.until_unix) {
-            return no("the offer it takes room of ends before");
+        if !self.going_on(&lease, now)?.0.contains(id) {
+            return no("its host does not keep it on, or it is past what was agreed to");
         }
         let more = lease.rent.ahead(lease.bytes, lease.ahead);
         let mut buyer = self.wallet(lease.buyer)?;
         let Some(free) = buyer.free.checked_sub(more) else {
             return no("there is not that much on the account");
         };
+        let mut lease = self.renewed(lease)?;
         buyer.free = free;
         buyer.held = add(buyer.held, more)?;
         lease.held = add(lease.held, more)?;
-        lease.until_unix = until_unix;
-        let waited = std::mem::take(&mut lease.caution);
         self.write(&key(WALLET, lease.buyer.as_bytes()), &buyer)?;
+        self.lock(&mut lease, now)?;
         self.write(&key(LEASE, id), &lease)?;
-        self.note(lease.buyer, now, Moved::SetAside, more)?;
-        self.release(lease.host, lease.host, waited, now)
-    }
-
-    /// What `host` waited for goes to `to`.
-    fn release(&mut self, host: UserId, to: UserId, waited: Amount, now: u64) -> Result<()> {
-        if waited == 0 {
-            return Ok(());
-        }
-        let mut wallet = self.wallet(host)?;
-        wallet.caution = take(wallet.caution, waited)?;
-        self.write(&key(WALLET, host.as_bytes()), &wallet)?;
-        let mut wallet = self.wallet(to)?;
-        wallet.free = add(wallet.free, waited)?;
-        self.write(&key(WALLET, to.as_bytes()), &wallet)?;
-        self.note(to, now, Moved::Caution, waited)
+        self.note(lease.buyer, now, Moved::SetAside, more)
     }
 
     /// Pay the host what its buyer owes for having left before the year.
@@ -587,52 +740,98 @@ impl<R: Rows> Book<'_, R> {
     }
 
     pub(super) fn end(&mut self, id: &Hash, user: UserId, moves: bool, now: u64) -> Result<()> {
-        let mut lease = self.open_lease(id, user)?;
-        if now >= lease.until_unix {
-            return no("that lease has already ended; it closes once settled");
+        let named = self.open_lease(id, user)?;
+        let runs = now < named.until_unix;
+        if named.host == user {
+            return if runs {
+                self.broken(id, named, false, now)
+            } else {
+                no("that lease has already ended; it closes once settled")
+            };
         }
-        lease.ended_by = Some(user);
-        lease.renews &= moves || lease.host == user;
-        if let Rent::Flat { off, .. } = lease.rent
-            && lease.host != user
-        {
-            let paid_for = u64::from(lease.ahead) * PERIOD;
-            let began = lease.until_unix.saturating_sub(paid_for);
-            lease.owes = over(off, now.saturating_sub(began));
+        if moves {
+            return if runs {
+                self.ended_by_buyer((id, named), true, now)
+            } else {
+                no("that lease has already ended; it closes once settled")
+            };
         }
+        let mut news = !runs && named.ended.is_some_and(|ended| ended.sought);
+        self.stop_looking(user, &named.set, now)?;
+        for (id, lease) in self.together(user, &named.set, now)? {
+            news = true;
+            self.ended_by_buyer((&id, lease), false, now)?;
+        }
+        if news {
+            Ok(())
+        } else {
+            no("that lease has already ended; it closes once settled")
+        }
+    }
+
+    /// The buyer has no more use for `lease`, or no trust in its machine: then
+    /// the copy is `sought` elsewhere. Its word costs the host nothing it has;
+    /// but one that made itself doubted lets that room for no more.
+    fn ended_by_buyer(
+        &mut self,
+        (id, mut lease): (&Hash, Lease),
+        sought: bool,
+        now: u64,
+    ) -> Result<()> {
+        let by = lease.buyer;
+        lease.ended = Some(Ended { by, sought });
         lease.until_unix = now.max(lease.from_unix);
+        if !sought {
+            lease.owes = lease.owed_again(lease.until_unix);
+        }
+        let caution = lease.caution;
+        self.unlock(&mut lease, caution)?;
+        if sought {
+            self.no_dearer(&lease, now)?;
+        }
+        self.give_room_back(&lease.offer, lease.bytes, now)?;
         self.close_if_over(id, lease, now)
     }
 
     /// Keep `lease`; once every period of it is settled, give back what is
     /// left and the room it took.
-    fn close_if_over(&mut self, id: &Hash, mut lease: Lease, now: u64) -> Result<()> {
+    pub(super) fn close_if_over(&mut self, id: &Hash, mut lease: Lease, now: u64) -> Result<()> {
         let settled = |period| {
             lease
                 .said
                 .iter()
                 .any(|said| said.period == period && said.paid.is_some())
         };
+        let looked_for = lease.ended.is_some_and(|ended| ended.sought)
+            && lease.instead.is_none()
+            && now < lease.agreed_end;
         // One that may still go on is not over, though all of it is settled.
-        if now < lease.until_unix || !lease.periods().all(settled) {
+        if now < lease.until_unix || looked_for || !lease.periods().all(settled) {
             return self.write(&key(LEASE, id), &lease);
         }
         self.make_up(&mut lease, now)?;
-        let back = std::mem::take(&mut lease.held);
-        let waited = std::mem::take(&mut lease.caution);
-        // A host that left, or was no longer there at the end, does not have it.
+        // A host no longer there at the end does not have what it had at stake.
         let last = lease.said.iter().max_by_key(|said| said.period);
         let gone = last.is_some_and(|said| said.there == Some(0));
-        let to = if lease.ended_by == Some(lease.host) || gone {
+        let caution = lease.caution;
+        if gone && lease.ended.is_none() {
             self.recall(lease.host, |record| record.left += 1)?;
-            lease.buyer
-        } else {
-            lease.host
-        };
+            let mut host = self.wallet(lease.host)?;
+            host.caution = take(host.caution, std::mem::take(&mut lease.caution))?;
+            self.write(&key(WALLET, lease.host.as_bytes()), &host)?;
+            let mut totals = self.totals()?;
+            totals.pot = add(totals.pot, caution)?;
+            self.write(TOTALS, &totals)?;
+        } else if caution > 0 {
+            self.unlock(&mut lease, caution)?;
+            self.note(lease.host, now, Moved::Caution, caution)?;
+        }
+        let spare = std::mem::take(&mut lease.backed);
+        self.keep_in_pot(spare)?;
+        let back = std::mem::take(&mut lease.held);
         lease.closed = true;
         self.rows.remove(&key(RUNNING, id))?;
         self.write(&key(LEASE, id), &lease)?;
-        self.release(lease.host, to, waited, now)?;
         for (user, back) in [(lease.buyer, back), (lease.host, 0)] {
             let mut wallet = self.wallet(user)?;
             wallet.held = take(wallet.held, back)?;
@@ -646,6 +845,10 @@ impl<R: Rows> Book<'_, R> {
             if back > 0 {
                 self.note(user, now, Moved::Returned, back)?;
             }
+        }
+        // One ended before its time gave its room back then.
+        if lease.ended.is_some() {
+            return Ok(());
         }
         self.give_room_back(&lease.offer, lease.bytes, now)
     }

@@ -324,7 +324,10 @@ pub fn keep_full(
             After::Nothing
         }
         Err(error) => {
-            kept.fail(BROKE, now, "the machine was lost before it signed");
+            // This machine's own disk or home failing says nothing of the host.
+            if matches!(&error, NodeError::Net(error) if !matches!(error, NetError::Store(_))) {
+                kept.fail(BROKE, now, "the machine was lost before it signed");
+            }
             kept.write(&node.home, host)?;
             return Err(error);
         }
@@ -496,6 +499,9 @@ impl Session<'_> {
         };
         kept.agreed = Some(agreed.clone());
         (kept.told, kept.lets_go) = (false, 0);
+        // Another machine of the account looked at it since, and signed: what
+        // failed here was between these two.
+        kept.failed = (0, 0);
     }
 
     /// Which filler is there, for the account's other machines; nothing once
@@ -678,15 +684,21 @@ impl Session<'_> {
             let blank = self.filler.blank(index, &self.window.shape);
             return Ok(proof.is_of(&self.filler.make(&blank)));
         }
-        if let Some(sealed) = self.node.store.blobs().get(&address)? {
+        let user = &self.node.user;
+        let is_whole = |sealed: &[u8]| {
+            let opens = user.open_chunk(&address, sealed);
+            opens.is_ok_and(|plain| user.chunk_id(&plain) == address)
+        };
+        // One this machine's own disk spoilt is no measure of the host's.
+        if let Ok(Some(sealed)) = self.node.store.blobs().get(&address)
+            && (proof.is_of(&sealed) || is_whole(&sealed))
+        {
             return Ok(proof.is_of(&sealed));
         }
         let Some(sealed) = self.client.chunk(self.me(), address)? else {
             return Ok(false);
         };
-        let user = &self.node.user;
-        let opens = user.open_chunk(&address, &sealed);
-        Ok(opens.is_ok_and(|plain| user.chunk_id(&plain) == address) && proof.is_of(&sealed))
+        Ok(is_whole(&sealed) && proof.is_of(&sealed))
     }
 }
 

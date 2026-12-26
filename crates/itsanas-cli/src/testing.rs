@@ -50,8 +50,13 @@ pub fn admitting<T>(admission: Admission, body: impl FnOnce(SocketAddr, &Directo
 }
 
 /// [`with_directory`], by a coordinator that keeps a ledger of rented room, a
-/// rehearsal, and takes its payments.
+/// rehearsal, and takes its payments. Room is rented in one place there.
 pub fn with_ledger<T>(body: impl FnOnce(SocketAddr, &Directory) -> T) -> T {
+    with_ledger_of(1, body)
+}
+
+/// [`with_ledger`], where room is rented in `copies` places at least.
+pub fn with_ledger_of<T>(copies: u8, body: impl FnOnce(SocketAddr, &Directory) -> T) -> T {
     let dir = tempfile::tempdir().expect("temp dir");
     let directory = Directory::open(dir.path().join("directory.redb")).expect("directory");
     let server = CoordServer::bind("127.0.0.1:0").expect("bind");
@@ -62,7 +67,11 @@ pub fn with_ledger<T>(body: impl FnOnce(SocketAddr, &Directory) -> T) -> T {
     };
     let founding = Founding {
         seats: Seats::new(vec![seat], Trust::OneOperator).expect("seats"),
-        terms: Terms::rehearsed(me),
+        terms: Terms {
+            copies,
+            unbacked: u64::MAX,
+            ..Terms::rehearsed(me)
+        },
         at_unix: itsanas_discover::now_unix(),
         salt: [7; 16],
     };

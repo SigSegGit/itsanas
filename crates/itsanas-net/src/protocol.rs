@@ -186,6 +186,9 @@ pub const PROTOCOL_WITH_HELD: u16 = 17;
 /// A peer at 16 is not asked: a difference with it is not looked for.
 pub const PROTOCOL_WITH_COMPARING: u16 = 17;
 
+/// The first version that keeps spare copies ([`Request::StoreSpare`]).
+pub const PROTOCOL_WITH_SPARES: u16 = 17;
+
 /// Largest encoded claim a host reads. A `SignedClaim` is two ids, three
 /// integers, a flag and a signature: under 200 bytes.
 pub const MAX_CLAIM_BYTES: usize = 512;

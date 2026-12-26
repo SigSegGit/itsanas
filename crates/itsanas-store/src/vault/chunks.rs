@@ -143,11 +143,24 @@ impl Vault {
 
     /// Drop a chunk.
     pub fn remove_chunk(&self, owner: UserId, address: &ChunkId) -> Result<bool> {
+        Ok(self.remove_chunks(owner, std::slice::from_ref(address))? == 1)
+    }
+
+    /// [`Self::remove_chunk`] for each of `addresses`, at the cost of one: how
+    /// many were here.
+    pub fn remove_chunks(&self, owner: UserId, addresses: &[ChunkId]) -> Result<usize> {
+        if addresses.is_empty() {
+            return Ok(0);
+        }
         let _writing = self.chunk_writes();
         let unsure = Unsure::arm(&self.suspect);
-        let removed = self.blobs_for(owner)?.remove(address)?;
+        let blobs = self.blobs_for(owner)?;
+        let mut removed = 0;
+        for address in addresses {
+            removed += usize::from(blobs.remove(address)?);
+        }
         let txn = self.db.begin_write()?;
-        {
+        for address in addresses {
             let old = txn
                 .open_table(CHUNKS)?
                 .remove(chunk_key(owner, address).as_slice())?
@@ -161,9 +174,9 @@ impl Vault {
                 let mine = per_owner.get(key)?.map_or(0, |total| total.value());
                 per_owner.insert(key, mine.saturating_sub(old))?;
             }
+            // A mark is about a chunk held here; one that is gone has none.
+            unmark(&txn, owner, address)?;
         }
-        // A mark is about a chunk held here; one that is gone has none.
-        unmark(&txn, owner, address)?;
         txn.commit()?;
         // One fewer here.
         self.chunks_moved();
