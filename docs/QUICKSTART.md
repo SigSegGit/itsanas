@@ -367,6 +367,7 @@ declaring nothing is still probed, less often.
 ```bash
 itsanas status
 itsanas doctor --deep     # reassembles and re-hashes every file
+itsanas compare           # asks each other machine whether it shows the same files
 itsanas gc                # reclaims deleted and overwritten chunks
 ```
 

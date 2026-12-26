@@ -146,6 +146,16 @@ t3   Alice's laptop wakes, sees Pi's head advanced, pulls the segment
 At no point did the Pi need to be online at the same time as the laptop. The
 blind hosts acted as a store-and-forward relay for data they could not read.
 
+### 3.3b Whether two machines agree
+
+Two machines whose logs end at the same place must show the same files. Once a
+day each asks another of its account where its logs end, as one figure, and when
+the two are the same, a figure for each of 256 groups of paths, then the paths
+of the groups that differ (`Request::Compare`, peer protocol 17, answered to a
+machine of the account alone). A difference found again an hour later is said by
+name in `status`, on the page and by `itsanas compare`, with the machine that no
+longer shows what its own logs say. Nothing is put right by itself.
+
 ### 3.4 Conflicts
 
 Every entry carries a version vector (`device_id → counter`). Two entries on the
