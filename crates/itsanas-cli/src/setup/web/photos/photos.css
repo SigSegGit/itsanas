@@ -1,0 +1,124 @@
+/* The width a row has does not change when the page grows longer. */
+html { scrollbar-gutter: stable; }
+/* The photo gallery, on top of app.css: its colours and its buttons. */
+
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+  padding: 8px max(16px, env(safe-area-inset-left)) 8px;
+}
+.bar-row, .views, .chosen { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.bar h1 { font-size: 1.2rem; margin: 0 auto 0 0; }
+.bar input, .bar select { padding: 6px 10px; }
+.bar input { width: 16rem; flex: 0 1 16rem; }
+.bar button { min-height: 40px; padding: 4px 14px; }
+.views { margin-top: 8px; flex-wrap: nowrap; overflow-x: auto; }
+.views button { border-radius: 20px; white-space: nowrap; }
+.views button[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+.chosen { margin-top: 8px; }
+.chosen span { font-weight: 600; margin-right: auto; }
+
+main.gallery {
+  border: 0;
+  border-radius: 0;
+  background: none;
+  padding: 12px max(16px, env(safe-area-inset-left)) 40px;
+}
+
+/* Laid out by grid.js, which draws only what is in sight. */
+.grid { position: relative; }
+.grid h2 { position: absolute; left: 0; margin: 0; font-size: 1.1rem; line-height: 44px; }
+.cell { position: absolute; overflow: hidden; border-radius: 6px; background: var(--line); }
+.cell.still { position: relative; width: 160px; height: 160px; }
+.cell .see {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+}
+.cell .see:focus-visible { outline-offset: -3px; }
+.cell img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cell .none { display: block; padding: 8px; font-size: 0.75rem; color: var(--muted); overflow-wrap: anywhere; }
+.cell input { position: absolute; top: 6px; left: 6px; margin: 0; opacity: 0; }
+.cell:hover input, .cell input:focus-visible, .cell input:checked, .choosing .cell input { opacity: 1; }
+.cell.on { outline: 4px solid var(--accent); outline-offset: -4px; }
+.cell .marks {
+  position: absolute;
+  right: 6px;
+  bottom: 4px;
+  color: #ffffff;
+  text-shadow: 0 0 4px #000000, 0 0 2px #000000;
+  pointer-events: none;
+}
+
+.memories { display: flex; gap: 12px; overflow-x: auto; padding-bottom: 12px; }
+.card { padding: 0; border: 0; background: none; text-align: left; width: 180px; flex: 0 0 auto; }
+.card .cover { display: block; height: 130px; border-radius: 10px; overflow: hidden; background: var(--line); }
+.card img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.card .said { display: block; padding: 6px 2px; }
+.card .count { margin-left: 6px; color: var(--muted); font-size: 0.9rem; }
+.cards { display: flex; flex-wrap: wrap; gap: 20px; }
+.album-head { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+.album-head h2 { margin: 0 auto 0 4px; }
+
+.group { border-bottom: 1px solid var(--line); padding: 12px 0; }
+.group .shots { display: flex; gap: 10px; flex-wrap: wrap; }
+.group figure { margin: 0; width: 160px; font-size: 0.85rem; color: var(--muted); overflow-wrap: anywhere; }
+.group figure.gone .cell { opacity: 0.45; }
+
+.viewer {
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  background: #000000;
+  color: #ffffff;
+  overflow: hidden;
+}
+.stage { position: absolute; inset: 0; display: grid; place-items: center; }
+.stage img, .stage video { position: absolute; width: 100%; height: 100%; object-fit: contain; }
+.stage .soft { filter: blur(6px); }
+.viewer-said { position: absolute; left: 0; right: 0; bottom: 12%; text-align: center; padding: 0 20px; text-shadow: 0 0 6px #000000; }
+.viewer-top {
+  position: absolute;
+  inset: 0 0 auto 0;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: max(8px, env(safe-area-inset-top)) 12px 20px;
+  background: linear-gradient(rgba(0, 0, 0, 0.75), transparent);
+}
+.viewer-top span { flex: 1 1 12rem; font-size: 0.95rem; overflow-wrap: anywhere; }
+.viewer button { background: rgba(30, 30, 30, 0.7); color: #ffffff; border-color: #777777; min-height: 44px; padding: 4px 14px; }
+.turn { position: absolute; top: 50%; font-size: 2rem; transform: translateY(-50%); }
+.before { left: 10px; }
+.after { right: 10px; }
+
+.ask { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--text); width: min(26rem, 92vw); }
+.wide { width: min(36rem, 94vw); }
+.wide progress { width: 100%; }
+.beside { display: flex; gap: 8px; }
+.beside input { flex: 1 1 auto; min-width: 0; }
+.ask h2 { margin-top: 0; }
+.ask::backdrop { background: rgba(0, 0, 0, 0.5); }
+.ask-list { display: grid; gap: 8px; max-height: 40vh; overflow-y: auto; }
+
+@media (max-width: 640px) {
+  .bar input { order: 5; flex: 1 1 100%; }
+  .turn { display: none; }
+}

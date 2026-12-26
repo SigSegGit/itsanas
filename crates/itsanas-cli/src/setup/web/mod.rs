@@ -45,9 +45,11 @@ mod features;
 pub(crate) mod hosting;
 mod http;
 mod json;
+mod media;
 mod news;
 mod nodes;
 mod pace;
+mod photos;
 
 pub use features::{Features, Host, NoHost};
 pub use nodes::{Held, Nodes, Slot};
@@ -71,7 +73,7 @@ pub(crate) use self::backends::Running;
 pub use self::backends::{Backends, MakePrompt, MakeService};
 #[cfg(test)]
 pub(crate) use self::desktop::section_url;
-pub(crate) use self::desktop::{desktop_here, settings, wizard};
+pub(crate) use self::desktop::{desktop_here, photos as open_photos, settings, wizard};
 pub(crate) use self::preferences::{saved_language, saved_theme};
 
 use std::{
@@ -121,6 +123,7 @@ const APP_JS: &str = concat!(
     include_str!("app/sharing.js"),
     include_str!("app/usage.js"),
     include_str!("app/duplicates.js"),
+    include_str!("app/activity.js"),
     include_str!("app/rewind.js"),
     include_str!("app/proof.js"),
     include_str!("app/update.js"),
@@ -132,8 +135,12 @@ const APP_JS: &str = concat!(
 /// of `i18n/`, served as one `/i18n.js`.
 const I18N_JS: &str = concat!(
     include_str!("i18n/fr.js"),
+    include_str!("i18n/fr-history.js"),
+    include_str!("i18n/fr-photos.js"),
     include_str!("i18n/fr-market.js"),
-    include_str!("i18n/zh.js")
+    include_str!("i18n/zh.js"),
+    include_str!("i18n/zh-history.js"),
+    include_str!("i18n/zh-photos.js"),
 );
 /// The project's icon (docs/assets), in the header and as the favicon.
 const ICON_PNG: &[u8] = include_bytes!("../../../../../docs/assets/icon.png");
@@ -227,6 +234,18 @@ struct Context {
     programs_asked: AtomicBool,
     /// The copy to a key this page started, while its first process runs.
     copying: Mutex<Option<Running>>,
+    /// The photos and films this page may read ([`media`]).
+    given: Mutex<media::Given>,
+}
+
+/// 128 random bits, in hexadecimal: what nobody can guess.
+fn secret_word() -> std::result::Result<String, getrandom::Error> {
+    let mut secret = [0_u8; 16];
+    getrandom::fill(&mut secret)?;
+    Ok(secret.iter().fold(String::new(), |mut hex, byte| {
+        let _ = write!(hex, "{byte:02x}");
+        hex
+    }))
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -265,14 +284,9 @@ impl Server {
         };
         let listener = TcpListener::bind(("127.0.0.1", 0)).map_err(failed)?;
         let port = listener.local_addr().map_err(failed)?.port();
-        let mut secret = [0_u8; 16];
-        getrandom::fill(&mut secret).map_err(|error| {
+        let token = secret_word().map_err(|error| {
             CliError::Usage(format!("no randomness for the page's key: {error}"))
         })?;
-        let token = secret.iter().fold(String::new(), |mut hex, byte| {
-            let _ = write!(hex, "{byte:02x}");
-            hex
-        });
         Ok(Self {
             listener,
             ctx: Arc::new(Context {
@@ -293,6 +307,7 @@ impl Server {
                 programs: Mutex::new(None),
                 programs_asked: AtomicBool::new(false),
                 copying: Mutex::new(None),
+                given: Mutex::default(),
             }),
         })
     }

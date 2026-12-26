@@ -131,24 +131,40 @@ pub fn release_here(node: &Node, path: &str) -> Result<String, Failure> {
 ///
 /// When the account has no such file, or the store cannot be written.
 pub fn delete_everywhere(node: &Node, path: &str) -> Result<String, Failure> {
-    let listed = itsanas_store::catalogue::catalogue(&node.store, &node.vault)?.files;
-    let Some(known) = listed.iter().find(|file| file.path == path) else {
+    let (gone, days) = delete_everywhere_all(node, &[path.to_owned()])?;
+    if gone == 0 {
         return Err(Failure::Usage(format!(
             "{path} is not a file of the account"
         )));
-    };
-    let days = itsanas_store::deletion::rules_here(&node.store, &node.vault)?.days;
-    itsanas_store::deletion::trash_shared_known(
-        &node.store,
-        known,
-        itsanas_store::now_unix(),
-        days,
-    )?;
-    node.store.flush_segment()?;
-    freed::take_out(node.store.root(), path).map_err(usage)?;
+    }
     Ok(format!(
         "{path} is in the account's trash: it leaves every machine in {days} days, unless one restores it."
     ))
+}
+
+/// [`delete_everywhere`] for many files, those the account has: how many, and
+/// for how many days the trash keeps them.
+///
+/// # Errors
+///
+/// When the store cannot be written.
+pub fn delete_everywhere_all(node: &Node, paths: &[String]) -> Result<(usize, u64), Failure> {
+    let asked: std::collections::BTreeSet<&str> = paths.iter().map(String::as_str).collect();
+    let listed = itsanas_store::catalogue::catalogue(&node.store, &node.vault)?.files;
+    let days = itsanas_store::deletion::rules_here(&node.store, &node.vault)?.days;
+    let now = itsanas_store::now_unix();
+    let mut gone = Vec::new();
+    for known in listed.iter().filter(|file| asked.contains(&*file.path)) {
+        itsanas_store::deletion::trash_shared_known(&node.store, known, now, days)?;
+        gone.push(&known.path);
+    }
+    if !gone.is_empty() {
+        node.store.flush_segment()?;
+    }
+    for path in &gone {
+        freed::take_out(node.store.root(), path).map_err(usage)?;
+    }
+    Ok((gone.len(), days))
 }
 
 /// The account's files for the page: whether each is here, and freed here.

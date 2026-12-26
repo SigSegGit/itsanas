@@ -302,7 +302,7 @@ pub(super) fn pin_folder(os: &str, folder: &Path) -> std::result::Result<String,
 
 /// `itsanas setup` on a desktop.
 pub(crate) fn wizard(home: &Path, instance: Option<&str>) -> Result<()> {
-    if open(home, instance, Mode::Setup, None)? {
+    if open(home, instance, Mode::Setup, |url| url)? {
         println!("This machine is set up. `itsanas settings` changes it later.");
         Ok(())
     } else {
@@ -319,7 +319,17 @@ pub(crate) fn settings(home: &Path, instance: Option<&str>, section: Option<&str
     if !Node::exists(home) {
         return Err(CliError::NoNode(home.to_path_buf()));
     }
-    open(home, instance, Mode::Settings, section).map(|_| ())
+    let at = |url| section_url(url, section);
+    open(home, instance, Mode::Settings, at).map(|_| ())
+}
+
+/// `itsanas photos`: the gallery, on the server Settings has.
+pub(crate) fn photos(home: &Path, instance: Option<&str>) -> Result<()> {
+    if !Node::exists(home) {
+        return Err(CliError::NoNode(home.to_path_buf()));
+    }
+    let at = |url: String| url.replacen("/#", "/photos#", 1);
+    open(home, instance, Mode::Settings, at).map(|_| ())
 }
 
 /// The page's address, opened at `section`: inside the one fragment an
@@ -335,7 +345,7 @@ pub(super) fn open(
     home: &Path,
     instance: Option<&str>,
     mode: Mode,
-    section: Option<&str>,
+    at: impl FnOnce(String) -> String,
 ) -> Result<bool> {
     let server = Server::bind(
         home,
@@ -344,7 +354,7 @@ pub(super) fn open(
         &crate::config::user_home(),
         Backends::of_this_machine(home, instance),
     )?;
-    let url = section_url(server.url(), section);
+    let url = at(server.url());
     if desktop_here() {
         println!("Opening ITSaNAS in your browser.");
         println!("If no page opened, paste this into your browser:");

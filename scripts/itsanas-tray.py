@@ -359,6 +359,7 @@ def menu(brief, interval_line, label, usage=""):
             )
         )
         items.append(entry("sep", ""))
+        items.append(entry("item", "Photos...", ["photos"]))
         items.append(entry("item", "Settings...", ["settings"]))
         items.append(entry("item", "Copy this account to a USB key...", ["settings", "--section", "key"]))
         items.append(entry("item", "Sign out...", ["signout"], confirm=True))
@@ -683,7 +684,7 @@ class Tray:
 
     def command(self, argv):
         full = [self.exe] + cli_args(self.instance, argv)
-        if argv[0] == "settings":
+        if argv[0] in ("settings", "photos"):
             # It serves the page for as long as the page is open: never waited on.
             detach(full)
         elif argv == ["signin"]:

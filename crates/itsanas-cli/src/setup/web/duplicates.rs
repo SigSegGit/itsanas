@@ -29,6 +29,15 @@ pub(super) fn proof(ctx: &Context, go: bool) -> Response {
     asked(ctx, &Ask::new(if go { "proof.go" } else { "proof" }, &[]))
 }
 
+/// `POST /api/activity`: which machine changed what in `folder`, these last
+/// `days` days.
+pub(super) fn activity(ctx: &Context, request: &Request) -> Response {
+    match parse_form(&request.body) {
+        Ok(form) => asked(ctx, &Ask::of_form("activity", form)),
+        Err(why) => Response::refuse(400, &why),
+    }
+}
+
 /// `POST /api/rewind`: what changed in `folder` since `at`; with `go`, the next
 /// stretch of putting it back, `added` for the files added since too.
 pub(super) fn rewind(ctx: &Context, request: &Request) -> Response {

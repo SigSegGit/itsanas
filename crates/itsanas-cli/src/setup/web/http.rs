@@ -159,7 +159,7 @@ pub(super) const SECURITY_HEADERS: [(&str, &str); 5] = [
     ("Referrer-Policy", "no-referrer"),
     (
         "Content-Security-Policy",
-        "default-src 'self'; script-src 'self'; style-src 'self'; frame-ancestors 'none'",
+        "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob:; frame-ancestors 'none'",
     ),
 ];
 
@@ -197,6 +197,7 @@ pub(super) const fn reason(status: u16) -> &'static str {
     match status {
         200 => "OK",
         202 => "Accepted",
+        206 => "Partial Content",
         400 => "Bad Request",
         403 => "Forbidden",
         404 => "Not Found",
@@ -205,28 +206,39 @@ pub(super) const fn reason(status: u16) -> &'static str {
         409 => "Conflict",
         411 => "Length Required",
         413 => "Content Too Large",
+        416 => "Range Not Satisfiable",
         431 => "Request Header Fields Too Large",
         505 => "HTTP Version Not Supported",
         _ => "Error",
     }
 }
 
-pub(super) fn write_response(stream: &mut impl Write, response: &Response) -> std::io::Result<()> {
+/// The head of an answer of `length` bytes, with `more` headers of its own.
+pub(super) fn write_head(
+    stream: &mut impl Write,
+    status: u16,
+    content_type: &str,
+    length: u64,
+    more: &[(&str, String)],
+) -> std::io::Result<()> {
     let mut head = format!(
-        "HTTP/1.1 {} {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nConnection: close\r\n",
-        response.status,
-        reason(response.status),
-        response.content_type,
-        response.body.len()
+        "HTTP/1.1 {status} {}\r\nContent-Type: {content_type}\r\nContent-Length: {length}\r\nConnection: close\r\n",
+        reason(status),
     );
-    for (name, value) in SECURITY_HEADERS {
+    let more = more.iter().map(|(name, value)| (*name, value.as_str()));
+    for (name, value) in SECURITY_HEADERS.into_iter().chain(more) {
         head.push_str(name);
         head.push_str(": ");
         head.push_str(value);
         head.push_str("\r\n");
     }
     head.push_str("\r\n");
-    stream.write_all(head.as_bytes())?;
+    stream.write_all(head.as_bytes())
+}
+
+pub(super) fn write_response(stream: &mut impl Write, response: &Response) -> std::io::Result<()> {
+    let length = response.body.len() as u64;
+    write_head(stream, response.status, response.content_type, length, &[])?;
     stream.write_all(&response.body)?;
     stream.flush()
 }

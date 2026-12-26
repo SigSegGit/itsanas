@@ -16,11 +16,16 @@ fn every_reason_a_username_is_refused_has_a_french_translation() {
     }
 }
 
+/// Settings and the photo gallery: the text of each, and its script.
+const PAGES: [(&str, &str); 2] = [
+    (super::INDEX_HTML, super::APP_JS),
+    (super::super::photos::HTML, super::super::photos::JS),
+];
+
 /// Every text a person reads in the page, as the English the translations
 /// are keyed by: the text between tags (outside scripts and code), the
 /// placeholders and labels, and what app.js passes to `t(...)`.
-fn texts_of_the_page() -> Vec<String> {
-    let html = super::INDEX_HTML;
+fn texts_of_the_page(html: &str, js: &str) -> Vec<String> {
     let body = &html[html.find("<body>").expect("body")..];
     let mut texts = Vec::new();
     let mut skip = 0_i32;
@@ -51,7 +56,6 @@ fn texts_of_the_page() -> Vec<String> {
     }
     // `t('` as a call, not the end of `createElement('`; `N('` marks a text
     // of a table translated where it is shown; `say('` translates its text.
-    let js = super::APP_JS;
     for call in ["t('", "N('", "say('"] {
         let mut from = 0;
         while let Some(at) = js[from..].find(call) {
@@ -68,7 +72,7 @@ fn texts_of_the_page() -> Vec<String> {
             }
         }
     }
-    for label in super::APP_JS.split("label: '").skip(1) {
+    for label in js.split("label: '").skip(1) {
         texts.push(label[..label.find('\'').expect("label")].to_owned());
     }
     texts
@@ -203,7 +207,9 @@ fn every_language_of_the_page_says_all_the_french_one_says() {
             );
         }
         assert!(
-            super::INDEX_HTML.contains(&format!("<option value=\"{lang}\">")),
+            PAGES
+                .iter()
+                .all(|(html, _)| html.contains(&format!("<option value=\"{lang}\">"))),
             "{lang} is spoken but cannot be chosen in the page's list"
         );
     }
@@ -225,8 +231,11 @@ fn every_pace_step_is_said_in_every_language() {
 #[test]
 fn every_text_of_the_page_has_a_french_translation() {
     let french = french_keys();
-    let untranslated: Vec<String> = texts_of_the_page()
+    let untranslated: Vec<String> = PAGES
         .into_iter()
+        .flat_map(|(html, js)| texts_of_the_page(html, js))
+        // An arrow or a heart is the same in every language.
+        .filter(|text| text.contains(char::is_alphabetic))
         .filter(|text| !matches!(text.as_str(), "ITSaNAS" | "English" | "Français" | "中文"))
         .filter(|text| !french.contains(text))
         .collect();
@@ -240,7 +249,9 @@ fn every_text_of_the_page_has_a_french_translation() {
 #[test]
 fn no_text_set_by_the_script_skips_the_translation() {
     // Emptying a line (`textContent = ''`) shows no text.
-    let js = super::APP_JS
+    let js = PAGES
+        .map(|(_, js)| js)
+        .concat()
         .replace("textContent = ''", "")
         .replace("textContent = \"\"", "");
     for bypass in [

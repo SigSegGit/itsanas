@@ -114,6 +114,13 @@
   // that every text of the page has a French entry.
   function N(text) { return text; }
 
+  function sized(bytes) {
+    const units = [N('B'), N('KB'), N('MB'), N('GB')];
+    let at = 0;
+    while (bytes >= 1000 && at < units.length - 1) { bytes /= 1000; at += 1; }
+    return bytes.toFixed(at > 1 ? 1 : 0) + ' ' + t(units[at]);
+  }
+
   // What the server says, line by line: its fixed sentences are in i18n.js,
   // the rest (a path, a name, a time) stays as it came.
   function said(text) { return String(text).split('\n').map(function (line) { return t(line); }).join('\n'); }

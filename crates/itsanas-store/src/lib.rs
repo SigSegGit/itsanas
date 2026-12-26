@@ -123,6 +123,7 @@ pub const REPLICATION_TARGET: usize = 3;
 
 pub use blob::BlobStore;
 pub use bursts::{Burst, bursts};
+pub use catalogue::activity;
 pub use catalogue::rewind::{self, Changed, Rewind, changed_since, go_back};
 pub use catalogue::sample::sample;
 pub use catalogue::{

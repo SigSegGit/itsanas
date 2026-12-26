@@ -325,6 +325,7 @@ ROWS
                 '  item For 8 hours -> itsanas --instance b pause --for 8h [confirm]' \
                 '  item Until I resume -> itsanas --instance b pause [confirm]' \
                 '  item 15 min -> itsanas --instance b interval 15m [checked]' \
+                'item Photos... -> itsanas --instance b photos' \
                 'item Settings... -> itsanas --instance b settings' \
                 'item Copy this account to a USB key... -> itsanas --instance b settings --section key' \
                 'item Sign out... -> itsanas --instance b signout [confirm]' \

@@ -2,6 +2,18 @@
   // first, then the change, asked again until nothing is left to do.
   let rewindShown = null;
   function rewindDate() { $('st-rewind-date-field').hidden = $('st-rewind-when').value !== ''; }
+  // Shown at `at`, from another section.
+  function rewindTo(at, folder) {
+    const local = new Date(at * 1000 - new Date(at * 1000).getTimezoneOffset() * 60000);
+    $('st-rewind-when').value = '';
+    $('st-rewind-date').value = local.toISOString().slice(0, 19);
+    $('st-rewind-folder').value = folder;
+    rewindDate();
+    $('st-g-rewind').open = true;
+    $('st-h-rewind').scrollIntoView();
+    $('st-h-rewind').focus();
+    rewind(false);
+  }
   function rewindAsks() {
     const ago = $('st-rewind-when').value;
     const at = ago ? Date.now() / 1000 - Number(ago) : new Date($('st-rewind-date').value).getTime() / 1000;
@@ -48,7 +60,7 @@
     const names = { edited: t('edited'), deleted: t('deleted'), moved: t('moved here'), added: t('added') };
     reply.files.forEach(function (file) {
       const item = document.createElement('li');
-      item.textContent = [file.path, names[file.since], gigabytes(file.size)].join(' \u00b7 ');
+      item.textContent = [file.path, names[file.since], sized(file.size)].join(' \u00b7 ');
       list.appendChild(item);
     });
     const counts = [['edited', '{n} edited'], ['deleted', '{n} deleted'], ['moved', '{n} moved'], ['added', '{n} added']]
@@ -61,7 +73,7 @@
       list.appendChild(item);
     }
     const said = [total ? counts.join(', ') + '.' : t('Nothing changed since: {n} files are as they were.').replace('{n}', reply.had)];
-    if (reply.away) { said.push(t('{size} comes from your other machines.').replace('{size}', gigabytes(reply.away))); }
+    if (reply.away) { said.push(t('{size} comes from your other machines.').replace('{size}', sized(reply.away))); }
     if (reply.apart.length) {
       said.push(t('Folders shared with another account stay as they are: {names}. Type one above to go back in it.').replace('{names}', reply.apart.join(', ')));
     }

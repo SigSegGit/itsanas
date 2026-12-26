@@ -535,6 +535,24 @@ The vault is bounded by `itsanas pledge`; the databases are bounded by nothing
 and grow with the number of files and log entries rather than their size. On a
 nearly empty account they are most of the total.
 
+## Your photos, and what you have elsewhere
+
+```bash
+itsanas photos                        # the gallery, in your browser
+itsanas import ~/Takeout --look       # what a folder would bring, nothing written
+itsanas import ~/Takeout              # bring it in
+itsanas import /media/key/2019 --into Archive/2019 --albums
+```
+
+A Google Photos archive (Google Takeout, unpacked first) keeps its dates, its
+albums and its favourites; what Google had in its trash stays out. A photo the
+account has already is not written twice, so an import stopped half way is asked
+again and goes on. The same is behind **Photos** in Settings.
+
+`itsanas activity` lists which machine added, edited, moved or deleted what
+these last seven days (`--days 30`, or a folder: `itsanas activity Documents`).
+What was deleted by mistake comes back with `itsanas rewind`.
+
 ## When it syncs, and how much
 
 The daemon does not carry a hard-coded schedule. `itsanas-policy` decides, and

@@ -57,6 +57,8 @@ pub struct Features {
     /// Check for updates now. A computer runs `itsanas update`, an Android
     /// phone asks for the signed APK; an iPhone is installed by whoever signs it.
     pub update_check: bool,
+    /// The photo gallery of this server: an Android phone draws its own.
+    pub photos: bool,
 }
 
 impl Features {
@@ -78,6 +80,7 @@ impl Features {
         remove_account: true,
         hosting: true,
         update_check: true,
+        photos: true,
     };
 
     /// A phone: its files are in the app, its loop runs when the policy says, and it has the one
@@ -99,6 +102,7 @@ impl Features {
         remove_account: true,
         hosting: true,
         update_check: true,
+        photos: false,
     };
 
     /// An iPhone: a phone that cannot serve anybody in the background, is
@@ -111,12 +115,13 @@ impl Features {
         phone_folders: false,
         biometric: false,
         update_check: false,
+        photos: true,
         ..Self::PHONE
     };
 
     /// Every feature, by the name the page uses.
     #[must_use]
-    pub const fn all(self) -> [(&'static str, bool); 16] {
+    pub const fn all(self) -> [(&'static str, bool); 17] {
         [
             ("folder", self.folder),
             ("background_choice", self.background_choice),
@@ -134,6 +139,7 @@ impl Features {
             ("remove_account", self.remove_account),
             ("hosting", self.hosting),
             ("update_check", self.update_check),
+            ("photos", self.photos),
         ]
     }
 

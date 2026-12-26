@@ -177,6 +177,16 @@ button.primary {
 }
 button.danger { color: var(--bad); border-color: var(--bad); }
 button:disabled { opacity: 0.6; cursor: default; }
+/* A page of its own, opened from this one: a link that looks like the buttons beside it. */
+a.button {
+  display: inline-block;
+  padding: 10px 22px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--text);
+  text-decoration: none;
+}
 
 :focus-visible {
   outline: 3px solid var(--focus);
@@ -400,6 +410,7 @@ details.group > .card:last-child { border-bottom: none; border-radius: 0 0 12px 
 #st-phone-folders span { min-width: 0; overflow-wrap: anywhere; }
 /* A row asked to leave, until the list is drawn again. */
 .devices li > .controls { margin: 6px 0 12px; }
+.devices .day { list-style: none; margin: 14px 0 4px -20px; font-weight: 600; }
 .devices li.leaving { opacity: .45; text-decoration: line-through; }
 
 /* The countries: a long list in as many columns as fit, scrolled in place. */

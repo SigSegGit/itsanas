@@ -3,8 +3,8 @@
 // `every_text_of_the_page_has_a_french_translation` (web/tests/languages.rs)
 // fails. To add a language: a new object beside `fr`, an <option> in #lang,
 // and its code in `LANGUAGES` (web/preferences.rs).
-// Served as one /i18n.js: this file, fr-market.js, which ends its table, then
-// zh.js (web/mod.rs).
+// Served as one /i18n.js: this file, fr-photos.js and fr-market.js, which ends
+// its table, then zh.js and zh-photos.js (web/mod.rs).
 'use strict';
 
 window.I18N = {

@@ -1,0 +1,124 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-store",
+    "-p",
+    "itsanas-cli",
+    "--lib",
+    "--no-fail-fast",
+    "--",
+    "activity::",
+    "photos::",
+    "importing::",
+    "media::"
+  ],
+  "defences": {
+    "written again as it was is no change": {
+      "file": "crates/itsanas-store/src/catalogue/activity.rs",
+      "live": "if holds.0 != was.0 => (Did::Edited",
+      "dead": "if holds.0 != was.0 || true => (Did::Edited"
+    },
+    "a move is one line": {
+      "file": "crates/itsanas-store/src/catalogue/activity.rs",
+      "live": "        done[at].0.did = Did::Moved;",
+      "dead": "        done[at].0.did = Did::Added;"
+    },
+    "the end of the trash is one line": {
+      "file": "crates/itsanas-store/src/catalogue/activity.rs",
+      "live": "at.abs_diff(act.at) <= ONE_END",
+      "dead": "at.abs_diff(act.at) > u64::MAX - ONE_END"
+    },
+    "only a picture is kept as one": {
+      "file": "crates/itsanas-cli/src/desk/photos.rs",
+      "live": "if !picture.starts_with(&[0xff, 0xd8, 0xff]) {",
+      "dead": "if picture.is_empty() {"
+    },
+    "only a photo is read": {
+      "file": "crates/itsanas-cli/src/desk/photos.rs",
+      "live": "        itsanas_store::gallery::kind(path)\n            .map(|_| path)",
+      "dead": "        Some(path)"
+    },
+    "a page of the account is bytes": {
+      "file": "crates/itsanas-cli/src/setup/web/media.rs",
+      "live": "        _ => \"application/octet-stream\",",
+      "dead": "        \"html\" => \"text/html\",\n        \"svg\" => \"image/svg+xml\",\n        _ => \"application/octet-stream\","
+    },
+    "no other site reads a photo": {
+      "file": "crates/itsanas-cli/src/setup/web/media.rs",
+      "live": "|| !http::origin_allowed(request, ctx.port) {",
+      "dead": "|| false {"
+    },
+    "a photo carries the security headers": {
+      "file": "crates/itsanas-cli/src/setup/web/http.rs",
+      "live": "in SECURITY_HEADERS.into_iter().chain(more) {",
+      "dead": "in SECURITY_HEADERS.into_iter().take(1).chain(more) {"
+    },
+    "a photo known already does not come again": {
+      "file": "crates/itsanas-cli/src/importing.rs",
+      "live": "if gallery::kind(&item.path).is_some() && account.shown.contains(&hash) {",
+      "dead": "if gallery::kind(&item.path).is_some() && account.shown.is_empty() {"
+    },
+    "what Google threw away stays out": {
+      "file": "crates/itsanas-cli/src/importing.rs",
+      "live": "beside.is_some_and(|beside| beside.trashed)",
+      "dead": "beside.is_some_and(|beside| beside.trashed && false)"
+    },
+    "the home is not imported": {
+      "file": "crates/itsanas-cli/src/importing.rs",
+      "live": "if folder.ancestors().any(holds_keys)\n            || within(&node.home)\n            ||",
+      "dead": "if"
+    },
+    "nor another home inside": {
+      "file": "crates/itsanas-cli/src/importing.rs",
+      "live": " && !holds_keys(&path) {",
+      "dead": " {"
+    },
+    "nor the synced folder": {
+      "file": "crates/itsanas-cli/src/importing.rs",
+      "live": "node.config.folder.as_deref().is_some_and(within)",
+      "dead": "node.config.folder.as_deref().is_some_and(within) && false"
+    },
+    "the account's own names are kept": {
+      "file": "crates/itsanas-cli/src/importing.rs",
+      "live": "if itsanas_store::deletion::is_reserved(&place) {",
+      "dead": "if itsanas_store::deletion::is_reserved(&place) && false {"
+    },
+    "a photo in the trash is put back": {
+      "file": "crates/itsanas-cli/src/importing.rs",
+      "live": "                Some((_, true)) => Some(Place::Trashed(name)),\n",
+      "dead": "                Some((_, true)) => Some(Place::There),\n"
+    },
+    "a file that cannot be read stops itself alone": {
+      "file": "crates/itsanas-cli/src/importing.rs",
+      "live": "                Err(Taking::This(why)) => self.failed.push(format!(\"{}: {why}\", item.path)),",
+      "dead": "                Err(Taking::This(why)) => return Err(refuse(why)),"
+    },
+    "an album refused stops nothing": {
+      "file": "crates/itsanas-cli/src/importing.rs",
+      "live": "            if let Err(why) = fill(node, name.as_deref(), &photos) {\n",
+      "dead": "            fill(node, name.as_deref(), &photos)?;\n            if let Err(why) = Ok::<(), Failure>(()) {\n"
+    },
+    "what is there asks for no room": {
+      "file": "crates/itsanas-cli/src/importing.rs",
+      "live": "!account.sizes.contains(&item.size);",
+      "dead": "item.size > 0;"
+    },
+    "another photo of the name is another photo": {
+      "file": "crates/itsanas-cli/src/importing/takeout.rs",
+      "live": "!= Some(itsanas_store::gallery::Kind::Film)",
+      "dead": "== None"
+    },
+    "a move goes back from where it came": {
+      "file": "crates/itsanas-cli/src/activity.rs",
+      "live": "            line.all_in = common(line.all_in, split(from).0);",
+      "dead": "            let _ = common(line.all_in, split(from).0);"
+    },
+    "a photo that cannot come is said": {
+      "file": "crates/itsanas-cli/src/setup/web/media.rs",
+      "live": "        self.1.insert(path.to_owned(), (Instant::now(), why));",
+      "dead": "        let _ = (path, why);"
+    }
+  }
+}

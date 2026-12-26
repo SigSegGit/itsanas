@@ -4,7 +4,7 @@
 use std::path::Path;
 
 use super::{
-    Context, INDEX_HTML,
+    Context,
     http::{Request, Response},
     json::{self, field, object, quote},
     lock, ok_json,
@@ -96,16 +96,16 @@ pub(super) fn quality_of(text: &str) -> Option<u16> {
 /// The page, in the language chosen before, else the browser's: said in
 /// `<html lang>` from the first byte, so nothing shows in English first and
 /// the page needs no request to know it.
-pub(super) fn index_html(ctx: &Context, request: &Request) -> String {
+pub(super) fn page_html(ctx: &Context, request: &Request, page: &str) -> String {
     let chosen = *lock(&ctx.language);
     let mut page = match chosen.or_else(|| request.header("accept-language").and_then(language_of))
     {
-        Some(language) => INDEX_HTML.replacen(
+        Some(language) => page.replacen(
             "<html lang=\"en\">",
             &format!("<html lang=\"{language}\" data-lang=\"{language}\">"),
             1,
         ),
-        None => INDEX_HTML.to_owned(),
+        None => page.to_owned(),
     };
     // In the first byte, so nothing flashes in the other theme first.
     if let Some(theme) = (*lock(&ctx.theme)).filter(|theme| *theme != "system") {

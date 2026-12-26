@@ -956,5 +956,3 @@
     'Choose the country of this machine here first.': '请先在此选择这台机器所在的国家。',
     'The country of this machine is not known. Choose it first.': '这台机器所在的国家未知。请先选择。',
     'Choose at least one country, or anywhere.': '请至少选择一个国家，或任何地方。',
-  },
-};

@@ -262,6 +262,9 @@ pub(crate) enum Command {
         #[arg(long, value_parser = ["key", "news"])]
         section: Option<String>,
     },
+    /// Open the account's photos and films in the browser: by month, by album,
+    /// the favourites, those that look alike.
+    Photos,
     /// Show this node's identity, contents and hosting.
     Status {
         /// One line for a tray icon or a script: `healthy`, `paused`,
@@ -516,6 +519,36 @@ pub(crate) enum Command {
         /// Also put in the trash the files added since.
         #[arg(long)]
         added_too: bool,
+    },
+    /// List which machine added, edited, moved or deleted what, and when.
+    Activity {
+        /// One folder of the account; all of it when left out.
+        #[arg(default_value = "")]
+        folder: String,
+        /// How many days back.
+        #[arg(long, default_value_t = 7)]
+        days: u64,
+        /// Print JSON instead of text.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Copy a folder of this computer into the account.
+    ///
+    /// An archive of Google Photos (Takeout, unpacked) comes in with its dates,
+    /// albums and favourites. A photo the account has already is not written
+    /// twice. The folder itself is not changed.
+    Import {
+        /// The folder to read.
+        folder: PathBuf,
+        /// Where in the account; a folder of the same name when left out.
+        #[arg(long, default_value = "")]
+        into: String,
+        /// Make an album of each folder of photos in it.
+        #[arg(long)]
+        albums: bool,
+        /// Only say what it would bring.
+        #[arg(long)]
+        look: bool,
     },
     /// Read a few files back from the other machines, open them and compare.
     ///

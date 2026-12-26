@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>ITSaNAS</title>
+<link rel="icon" type="image/png" href="/icon.png">
+<link rel="stylesheet" href="/app.css">
+<link rel="stylesheet" href="/photos.css">
+<script src="/i18n.js" defer></script>
+<script src="/photos.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the photos</a>
+<header class="bar" id="bar">
+  <div class="bar-row">
+    <a class="brand" href="/" id="to-settings" aria-label="Back to Settings"><img src="/icon.png" alt="" width="28" height="28"></a>
+    <h1>Photos</h1>
+    <input id="find" type="search" placeholder="Search by name or folder" aria-label="Search by name or folder" spellcheck="false" autocapitalize="none">
+    <select id="jump" aria-label="Go to a month"></select>
+    <button type="button" id="import">Import a folder</button>
+    <select id="lang" aria-label="Language"><option value="en">English</option><option value="fr">Français</option><option value="zh">中文</option></select>
+  </div>
+  <nav class="views" id="views" aria-label="What to show">
+    <button type="button" data-view="all" aria-pressed="true">All</button>
+    <button type="button" data-view="favourites" aria-pressed="false">Favourites</button>
+    <button type="button" data-view="films" aria-pressed="false">Films</button>
+    <button type="button" data-view="albums" aria-pressed="false">Albums</button>
+    <button type="button" data-view="alike" aria-pressed="false">Look alike</button>
+  </nav>
+  <div class="chosen" id="chosen" role="toolbar" aria-label="The photos chosen" hidden>
+    <span id="chosen-count" aria-live="polite"></span>
+    <button type="button" id="chosen-favourite">Favourite</button>
+    <button type="button" id="chosen-album">Add to an album</button>
+    <button type="button" id="chosen-out" hidden>Take out of the album</button>
+    <button type="button" id="chosen-save">Download</button>
+    <button type="button" id="chosen-trash" class="danger">Put in the trash</button>
+    <button type="button" id="chosen-none">Cancel</button>
+  </div>
+</header>
+
+<main id="main" class="gallery" tabindex="-1">
+  <noscript><p class="problem">This page needs JavaScript.</p></noscript>
+  <p id="problem" class="problem" role="alert" hidden></p>
+  <p id="told" class="help" role="status" aria-live="polite" hidden></p>
+  <div id="album-head" class="album-head" hidden>
+    <button type="button" id="album-back">All albums</button>
+    <h2 id="album-name"></h2>
+    <button type="button" id="album-rename">Rename</button>
+    <button type="button" id="album-delete" class="danger">Delete the album</button>
+  </div>
+  <section id="memories" class="memories" aria-label="These days in other years" hidden></section>
+  <div id="grid" class="grid"></div>
+  <div id="albums" class="cards" hidden></div>
+  <div id="alike" hidden></div>
+  <p id="empty" class="help" hidden></p>
+</main>
+
+<dialog id="viewer" class="viewer" aria-label="The photo">
+  <div class="stage" id="stage"></div>
+  <p id="viewer-said" class="viewer-said" role="status" aria-live="polite" hidden></p>
+  <div class="viewer-top">
+    <button type="button" id="viewer-close" aria-label="Close">×</button>
+    <span id="viewer-what"></span>
+    <button type="button" id="viewer-favourite" aria-label="Favourite" aria-pressed="false">♡</button>
+    <button type="button" id="viewer-album">Add to an album</button>
+    <button type="button" id="viewer-save">Download</button>
+    <button type="button" id="viewer-trash">Put in the trash</button>
+  </div>
+  <button type="button" id="viewer-before" class="turn before" aria-label="The one before">‹</button>
+  <button type="button" id="viewer-after" class="turn after" aria-label="The one after">›</button>
+</dialog>
+
+<dialog id="importing" class="ask wide" aria-labelledby="import-title">
+  <h2 id="import-title">Import a folder</h2>
+  <p class="help">A folder of this computer, a camera’s card, or an archive of Google Photos (Google Takeout) once unpacked. The folder is not changed, and a photo the account has already is not added twice.</p>
+  <label for="import-folder">Folder</label>
+  <div class="beside"><input id="import-folder" autocomplete="off" autocapitalize="none" spellcheck="false"><button type="button" id="import-pick">Choose</button></div>
+  <label class="choice"><input type="checkbox" id="import-albums"> <span>Make an album of each folder of photos</span></label>
+  <p id="import-said" role="status" aria-live="polite"></p>
+  <progress id="import-bar" aria-label="How far the import is" hidden></progress>
+  <div class="actions"><button type="button" id="import-close">Close</button><button type="button" class="primary" id="import-go" hidden>Import</button></div>
+</dialog>
+
+<dialog id="ask" class="ask" aria-labelledby="ask-title">
+  <form method="dialog" id="ask-form">
+    <h2 id="ask-title"></h2>
+    <div id="ask-list" class="ask-list" hidden></div>
+    <label for="ask-name" id="ask-label">Name of the album</label>
+    <input id="ask-name" autocomplete="off" maxlength="80">
+    <div class="actions"><button type="button" id="ask-no">Cancel</button><button type="submit" class="primary" id="ask-yes">Create</button></div>
+  </form>
+</dialog>
+</body>
+</html>

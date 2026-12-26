@@ -72,6 +72,9 @@
     $('st-shared-give').addEventListener('click', giveFolder);
     $('st-shared-find').addEventListener('click', findShared);
     $('st-g-duplicates').addEventListener('toggle', function () { if ($('st-g-duplicates').open) { duplicates(); } });
+    $('st-g-activity').addEventListener('toggle', function () { if ($('st-g-activity').open) { activity(); } });
+    $('st-activity-days').addEventListener('change', activity);
+    $('st-activity-folder').addEventListener('change', activity);
     $('st-rewind-when').addEventListener('change', rewindDate);
     $('st-rewind-look').addEventListener('click', function () { rewind(false); });
     $('st-rewind-go').addEventListener('click', function () { rewind(true); });

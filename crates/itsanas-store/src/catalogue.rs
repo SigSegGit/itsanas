@@ -48,6 +48,7 @@ use crate::store::Store;
 use crate::vault::Vault;
 use crate::version::{CausalOrder, VersionVector};
 
+pub mod activity;
 mod following;
 pub(crate) mod past;
 pub mod rewind;

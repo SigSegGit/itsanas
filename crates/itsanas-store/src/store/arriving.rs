@@ -13,7 +13,7 @@ use crate::blob::BlobStore;
 use crate::error::Result;
 
 /// What is kept in memory before the disk is asked to have it.
-const AT_ONCE: usize = 4 << 20;
+const AT_ONCE: usize = 16 << 20;
 
 /// How long what arrived is kept off the disk: on a slow line, a crash takes
 /// this much of the way, not a handful.
