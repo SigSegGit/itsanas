@@ -23,7 +23,7 @@ pub const MOST: usize = 500;
 /// Most photos added in one go.
 pub const MOST_AT_ONCE: usize = 2_000;
 /// The longest name, in letters: written, each may take four bytes of a path.
-const LONGEST: usize = 60;
+pub const LONGEST: usize = 60;
 
 /// The start of a photo's content hash: enough to tell it from any other.
 pub type Print = u128;

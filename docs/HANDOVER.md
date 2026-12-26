@@ -20,8 +20,7 @@ above names the next step and `scripts/check-handover.py` keeps it honest;
 whether CI is green and whether a PR is open are facts for `git` and `gh`,
 never for this file.
 
-**State now (2026-12-26).** Older entries are in [HANDOVER-ARCHIVE.md](HANDOVER-ARCHIVE.md):
-history, not instructions.
+**State now (2026-12-26).** Older entries: [HANDOVER-ARCHIVE.md](HANDOVER-ARCHIVE.md).
 
 - **0.1.31 to 0.1.33 (#526 to #529)** are in the archive. `news.txt`'s `[version]` must be the one released.
 - **2026-12-24, 0.1.34, what is new:** a folder or the account back to a date (`catalogue/rewind.rs`,
@@ -33,11 +32,12 @@ history, not instructions.
   (LEDGER.md, §8 33, #532); a host and an account sign what is held, the coordinators ask for places of it drawn at
   random (peer protocol 17), and unused room is kept full (`itsanas-node/src/filling.rs`, #533). No release before Nicolas says so.
 - **2026-12-26, tried for real** on a Raspberry Pi, one then two of three coordinators stopped: news of a lease in minutes
-  (`Contact::again`), chunks written together (`Packs::put_many`), statements a few seconds a call (`vault/held/saying.rs`).
+  (`Contact::again`), chunks written together when they come from others or a file is saved (`store/arriving.rs`), statements a few seconds a call (`vault/held/saying.rs`).
+- **Then, in no release:** the gallery on a computer and an iPhone (`setup/web/photos/`, `media.rs`), a folder or a Google Photos archive brought in (`importing.rs`), who changed what and when (`catalogue/activity.rs`).
 - **Nobody new is looked for yet** (Nicolas, 2026-12-22): "The gate before opening" in §8 32.
 - **Last passes:** the second full audit (three readings of the whole code, 24 defects, 0.1.34) and two red teams on the
   0.1.34 diff, 2026-12-24; two on the several-coordinators and countries diff, 2026-12-25 (twelve defects, then eleven, all fixed), one on what probes prove (seven, six fixed, one accepted),
-  one on reserved room, 2026-12-26 (eleven, all fixed); Rodin on the roadmap, 2026-12-22 (#526). Next: Rodin after ten merged pull requests.
+  one on reserved room (eleven) and one on the gallery and the import (nine), 2026-12-26, all fixed; Rodin on the roadmap, 2026-12-22 (#526). Next: Rodin after ten merged pull requests.
 - **Waits for people:** Nicolas's hand test with a partner's Mac (8.0c). `scripts/kit-day.sh`,
   started on every machine of the day at once (`--away` on the one away from home), runs B, O and
   F between all of them through the account itself and ends in `PASS kit-day`; the partner's page
@@ -70,7 +70,7 @@ history, not instructions.
     (`red_team_a_message_that_changes_its_bytes_changes_the_version`), disk bytes too (§8 17).
   - Merging one of a batch of PRs puts the next in conflict on the counts: keep main's side, run
     `check-counts.py` and `check-wiki.py --write`.
-  - Flaky: `the_space_question_is_answered_by_the_one_rule_every_platform_shares` (real free space).
+  - Flaky: `the_space_question_is_answered_by_the_one_rule_every_platform_shares` (real free space); `red_team_a_slow_line_that_moves_is_not_given_up`, once in 25 under a whole build: the host ended the session at 8 s, cause not found.
   - Worktrees building at once into the one target dir overwrite each other's crate artefacts
     (same hash, different source): a false "no method" or a stale test binary. `touch` the edited
     crate's `lib.rs` before trusting a result.

@@ -18,24 +18,24 @@ use crate::failure::{Answer, Failure};
 use crate::locating;
 use crate::node::Node;
 
-fn usage(what: &str) -> Failure {
+pub(super) fn usage(what: &str) -> Failure {
     Failure::Usage(what.to_owned())
 }
 
 impl Ask {
-    fn field(&self, key: &str) -> Option<&str> {
+    pub(super) fn field(&self, key: &str) -> Option<&str> {
         self.form
             .iter()
             .find(|(name, _)| name == key)
             .map(|(_, value)| value.as_str())
     }
 
-    fn need(&self, key: &str) -> Result<&str, Failure> {
+    pub(super) fn need(&self, key: &str) -> Result<&str, Failure> {
         self.field(key)
             .ok_or_else(|| Failure::Usage(format!("`{key}` is missing")))
     }
 
-    fn is(&self, key: &str) -> bool {
+    pub(super) fn is(&self, key: &str) -> bool {
         self.field(key) == Some("true")
     }
 
@@ -64,6 +64,9 @@ impl Ask {
     /// Do it on `node`, a change of configuration going into `config`, which
     /// is not to be kept when this is refused.
     pub(super) fn answer(&self, node: &Node, config: &mut Config) -> Answer {
+        if let Some(answer) = self.photos(node) {
+            return answer;
+        }
         let now = itsanas_discover::now_unix();
         match self.what.as_str() {
             "places" => {}
@@ -92,6 +95,18 @@ impl Ask {
             "duplicates.remove" => return self.remove_duplicates(node),
             "proof" | "proof.go" => {
                 return Ok(crate::proof::answer(node, self.what == "proof.go")?.to_string());
+            }
+            "activity" => {
+                let days = self.field("days").and_then(|days| days.parse().ok());
+                let folder = self.field("folder").unwrap_or("");
+                let shown = crate::activity::to_json(
+                    node,
+                    folder,
+                    days.unwrap_or(7),
+                    self.utc_offset(),
+                    now,
+                )?;
+                return Ok(shown.to_string());
             }
             "rewind" | "rewind.go" => return self.rewind(node, now),
             "files" => return crate::freeing::files(node, self.field("find").unwrap_or("")),
@@ -154,10 +169,6 @@ impl Ask {
         Ok(())
     }
 
-    /// The copies of one file (`keep`, its path), the shots of one burst
-    /// (`burst`), all of both (`everything`), or the copies of every photo,
-    /// film and recording into the account's trash, the list being the one shown; then
-    /// the list as it now stands.
     /// What changed since `at` in `folder`, or (`rewind.go`) the next stretch of
     /// putting it back: the page asks again until nothing is left to do.
     fn rewind(&self, node: &Node, now: u64) -> Answer {
@@ -170,6 +181,10 @@ impl Ask {
         Ok(crate::rewind::go(node, folder, at, self.is("added"))?.to_string())
     }
 
+    /// The copies of one file (`keep`, its path), the shots of one burst
+    /// (`burst`), all of both (`everything`), or the copies of every photo,
+    /// film and recording into the account's trash, the list being the one shown; then
+    /// the list as it now stands.
     fn remove_duplicates(&self, node: &Node) -> Answer {
         use crate::duplicates::{Which, remove, remove_burst, remove_everything, shown};
         let stamp = self.need("stamp")?;
@@ -472,7 +487,7 @@ impl Ask {
     }
 
     /// `paths`, one a line.
-    fn paths(&self) -> Vec<String> {
+    pub(super) fn paths(&self) -> Vec<String> {
         self.field("paths")
             .unwrap_or_default()
             .lines()

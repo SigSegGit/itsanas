@@ -20,6 +20,7 @@
 // account's devices, the figures a phone shows of its space, the machines to
 // dial. `pub` so the phone's app reaches them through `shell`.
 pub mod account;
+mod activity;
 mod app_mode;
 mod backup;
 mod bench;
@@ -80,6 +81,7 @@ mod email;
 mod fetching;
 mod files;
 mod home_files;
+mod importing;
 mod instances;
 mod joining;
 mod leaving;
@@ -456,22 +458,12 @@ fn command(home: &Path, instance: Option<&str>, command: Command) -> Result<()> 
             from.as_deref(),
             device.as_deref(),
         ),
-        Command::Coordinator {
-            address,
-            device,
-            forget,
-        } => coordinator_setting(&home, address.as_deref(), device.as_deref(), forget),
-        Command::Register {
-            recovery,
-            withdraw_recovery,
-            invite,
-        } => register(&home, recovery, withdraw_recovery, invite.as_deref()),
-        Command::Invite { uses, days } => invite(&home, uses, days),
         Command::Passphrase { recovery } => change_passphrase(&home, recovery),
         Command::Status { brief } => status(&home, brief),
         command @ (Command::Setup { .. }
         | Command::Signout { .. }
         | Command::Signin
+        | Command::Photos
         | Command::Settings { .. }) => setup_command(&home, instance, command),
         command @ (Command::Pause { .. }
         | Command::Resume
@@ -514,12 +506,17 @@ fn command(home: &Path, instance: Option<&str>, command: Command) -> Result<()> 
         | Command::Share { .. }
         | Command::Duplicates { .. }
         | Command::Prove
-        | Command::Rewind { .. }) => across_accounts(&home, command),
-        Command::Listen { address } => listen_on(&home, address.as_deref()),
-        Command::Announce { address, forget } => announce_as(&home, address.as_deref(), forget),
-        Command::Leave { drain_for } => leave(&home, drain_for),
-        Command::Rejoin => rejoin(&home),
-        Command::DeleteAccount { confirm, drain_for } => delete_account(&home, &confirm, drain_for),
+        | Command::Rewind { .. }
+        | Command::Activity { .. }
+        | Command::Import { .. }) => across_accounts(&home, command),
+        command @ (Command::Coordinator { .. }
+        | Command::Register { .. }
+        | Command::Invite { .. }
+        | Command::Leave { .. }
+        | Command::Rejoin
+        | Command::DeleteAccount { .. }
+        | Command::Listen { .. }
+        | Command::Announce { .. }) => in_the_network(&home, command),
         Command::Serve { listen } => serve(&home, listen.as_deref()),
         Command::Daemon(args) => start_daemon(&home, &args),
         Command::Sync {
@@ -539,6 +536,32 @@ fn command(home: &Path, instance: Option<&str>, command: Command) -> Result<()> 
         Command::Doctor { deep } => doctor(&home, deep),
         Command::ConvertPacks => convert_packs(&home),
         Command::Gc { grace } => gc(&home, grace),
+    }
+}
+
+/// The coordinator, where this machine is reached, and whether it and its
+/// account stay.
+fn in_the_network(home: &Path, command: Command) -> Result<()> {
+    match command {
+        Command::Coordinator {
+            address,
+            device,
+            forget,
+        } => coordinator_setting(home, address.as_deref(), device.as_deref(), forget),
+        Command::Register {
+            recovery,
+            withdraw_recovery,
+            invite,
+        } => register(home, recovery, withdraw_recovery, invite.as_deref()),
+        Command::Invite { uses, days } => invite(home, uses, days),
+        Command::Listen { address } => listen_on(home, address.as_deref()),
+        Command::Announce { address, forget } => announce_as(home, address.as_deref(), forget),
+        Command::Leave { drain_for } => leave(home, drain_for),
+        Command::Rejoin => rejoin(home),
+        Command::DeleteAccount { confirm, drain_for } => delete_account(home, &confirm, drain_for),
+        _ => {
+            unreachable!("only the coordinator, a machine's address and its leaving are sent here")
+        }
     }
 }
 
@@ -572,6 +595,13 @@ fn across_accounts(home: &Path, command: Command) -> Result<()> {
         Command::Share { action, json } => sharing::command(home, action.as_ref(), json),
         Command::Prove => proof::command(home),
         Command::Duplicates { json, remove } => duplicates::command(home, json, remove),
+        Command::Activity { folder, days, json } => activity::command(home, &folder, days, json),
+        Command::Import {
+            folder,
+            into,
+            albums,
+            look,
+        } => importing::command(home, &folder, &into, albums, look),
         Command::Rewind {
             when,
             folder,
@@ -594,6 +624,7 @@ fn setup_command(home: &Path, instance: Option<&str>, command: Command) -> Resul
         Command::Signout { .. } => setup::sign::signout(home, instance),
         Command::Signin => setup::sign::signin(home, instance),
         Command::Settings { section } => setup::web::settings(home, instance, section.as_deref()),
+        Command::Photos => setup::web::open_photos(home, instance),
         _ => unreachable!("only setup, signout, signin and settings are sent here"),
     }
 }

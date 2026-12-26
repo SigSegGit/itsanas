@@ -29,6 +29,7 @@ use crate::{
     oplog::LogEntry,
 };
 
+mod arriving;
 mod budget;
 mod housekeeping;
 mod ledger;
@@ -42,6 +43,7 @@ mod set_aside;
 mod sharing;
 mod write;
 
+pub use arriving::Arriving;
 pub use log::SEGMENT_FILL;
 pub use part::Layout;
 pub use peers::Unapplied;

@@ -17,6 +17,8 @@ name = "itsanas"
 path = "src/main.rs"
 
 [dependencies]
+# The photos of the page: a part of a file inside a JSON answer.
+base64 = "0.23.1"
 blake3 = "1.8.7"
 getrandom = "0.4.3"
 clap = { version = "4.5.51", features = ["derive", "env"] }
@@ -41,6 +43,9 @@ rpassword = "7.4.0"
 serde_json = "1.0.145"
 tempfile = "3.23.0"
 zeroize = "1.9.0"
+# What Google Photos gives is .zip files, read without unpacking them: only
+# that compression, in Rust.
+zip = { version = "9.7.3", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 fs4 = { version = "1.1.0", default-features = false }
 
 [features]

@@ -4,7 +4,7 @@ use std::cell::RefCell;
 use std::collections::BTreeSet;
 
 use itsanas_crypto::{ChunkId, DeviceId, UserId};
-use itsanas_store::{Store, Vault};
+use itsanas_store::{Arriving, Store, Vault};
 use itsanas_sync::{ChunkSource, SyncReport};
 
 use crate::{
@@ -19,7 +19,7 @@ use super::pulling::apply_per_chain;
 /// brought back here: a version used to come back only on a machine that
 /// had kept every chunk of it (HANDOVER §8 15). Each chunk is checked as any
 /// chunk is ([`Store::accept_chunk`]) as it comes, so memory stays a few
-/// chunks. Answers whether every chunk is here now.
+/// megabytes. Answers whether every chunk is here now.
 ///
 /// # Errors
 ///
@@ -54,13 +54,16 @@ pub fn fetch_lacking(store: &Store, client: &mut PeerClient, chunks: &[ChunkId])
         .copied()
         .collect();
     let mut whole = true;
-    client.chunks(store.owner(), &lacking, |chunk, sealed| {
+    let mut arriving = Arriving::new(store);
+    let fetched = client.chunks(store.owner(), &lacking, |chunk, sealed| {
         whole &= match sealed {
-            Some(sealed) => store.accept_chunk(chunk, &sealed)?,
+            Some(sealed) => arriving.take(*chunk, sealed)?,
             None => false,
         };
         Ok(())
-    })?;
+    });
+    arriving.finish()?;
+    fetched?;
     Ok(whole)
 }
 

@@ -10,24 +10,24 @@ use std::{
 };
 
 use super::{
-    APP_CSS, APP_JS, CONNECTION_DEADLINE, Context, I18N_JS, ICON_PNG, LEGAL_NOTICE, LEGAL_PRIVACY,
-    LEGAL_TERMS, Mode, READ_TIMEOUT, TEXT,
+    APP_CSS, APP_JS, CONNECTION_DEADLINE, Context, I18N_JS, ICON_PNG, INDEX_HTML, LEGAL_NOTICE,
+    LEGAL_PRIVACY, LEGAL_TERMS, Mode, READ_TIMEOUT, TEXT,
     account_actions::{
         another_account, delete_account, devices_list, remove_account, remove_check, sign_out,
         withdraw_device,
     },
     asked, deletion,
     desktop::{open_folder, pick},
-    duplicates::{duplicates_remove, duplicates_view, proof, rewind},
+    duplicates::{activity, duplicates_remove, duplicates_view, proof, rewind},
     features::Features,
     holdings::holdings_view,
     http::{self, Request, Response},
     json::{self, field, object, quote},
-    lock,
+    lock, media,
     news::{machines_view, news_seen, news_view},
-    ok_json,
+    ok_json, photos,
     places::{name_save, places, places_ask, places_save},
-    preferences::{choose_language, choose_theme, index_html},
+    preferences::{choose_language, choose_theme, page_html},
     rooms::{market_save, market_view, rooms_save, rooms_view},
     settings_actions::{
         autostart_change, autostart_json, copies_save, copies_values, disk_job, files_change, held,
@@ -59,6 +59,8 @@ impl std::io::Read for Deadline<'_> {
     }
 }
 
+const HTML: &str = "text/html; charset=utf-8";
+
 /// Read one request, answer it, close.
 pub(super) fn handle(ctx: &Arc<Context>, mut stream: TcpStream) {
     let until = Instant::now() + CONNECTION_DEADLINE;
@@ -70,6 +72,9 @@ pub(super) fn handle(ctx: &Arc<Context>, mut stream: TcpStream) {
         until,
     });
     let response = match read {
+        Ok(request) if request.path.starts_with("/media/") => {
+            return media::serve(ctx, &request, &mut stream);
+        }
         Ok(request) => route(ctx, &request),
         Err(status) => Response::refuse(
             status,
@@ -103,8 +108,13 @@ pub(super) fn route(ctx: &Arc<Context>, request: &Request) -> Response {
     }
     match (request.method.as_str(), request.path.as_str()) {
         ("GET", "/" | "/index.html") => {
-            Response::new(200, "text/html; charset=utf-8", index_html(ctx, request))
+            Response::new(200, HTML, page_html(ctx, request, INDEX_HTML))
         }
+        ("GET", "/photos") if ctx.backends.features.photos => {
+            Response::new(200, HTML, page_html(ctx, request, photos::HTML))
+        }
+        ("GET", "/photos.css") => Response::new(200, "text/css; charset=utf-8", photos::CSS),
+        ("GET", "/photos.js") => Response::new(200, "text/javascript; charset=utf-8", photos::JS),
         ("GET", "/app.css") => Response::new(200, "text/css; charset=utf-8", APP_CSS),
         ("GET", "/app.js") => Response::new(200, "text/javascript; charset=utf-8", APP_JS),
         ("GET", "/i18n.js") => Response::new(200, "text/javascript; charset=utf-8", I18N_JS),
@@ -170,13 +180,13 @@ pub(super) fn api(ctx: &Arc<Context>, request: &Request) -> Response {
         ("GET", "/api/shared") if ctx.mode == Mode::Settings => shared_view(ctx),
         ("POST", "/api/shared") if ctx.mode == Mode::Settings => shared_save(ctx, request),
         ("POST", "/api/held") if ctx.mode == Mode::Settings => held(ctx, request),
-        ("GET" | "POST", "/api/proof") if ctx.mode == Mode::Settings => {
-            proof(ctx, request.method == "POST")
+        ("GET" | "POST", "/api/proof" | "/api/activity" | "/api/rewind" | "/api/duplicates")
+            if ctx.mode == Mode::Settings =>
+        {
+            about_files(ctx, request)
         }
-        ("POST", "/api/rewind") if ctx.mode == Mode::Settings => rewind(ctx, request),
-        ("GET", "/api/duplicates") if ctx.mode == Mode::Settings => duplicates_view(ctx),
-        ("POST", "/api/duplicates") if ctx.mode == Mode::Settings => {
-            duplicates_remove(ctx, request)
+        ("POST", path) if ctx.mode == Mode::Settings && path.starts_with("/api/photos") => {
+            photos::api(ctx, request)
         }
         ("POST", "/api/signout") if ctx.mode == Mode::Settings => sign_out(ctx),
         ("POST", "/api/disk") if ctx.mode == Mode::Settings => disk_job(ctx, request),
@@ -220,6 +230,18 @@ pub(super) fn api(ctx: &Arc<Context>, request: &Request) -> Response {
     }
 }
 
+/// The sections of Settings about what became of the files.
+fn about_files(ctx: &Context, request: &Request) -> Response {
+    match (request.method.as_str(), request.path.as_str()) {
+        (method, "/api/proof") => proof(ctx, method == "POST"),
+        ("POST", "/api/activity") => activity(ctx, request),
+        ("POST", "/api/rewind") => rewind(ctx, request),
+        ("GET", "/api/duplicates") => duplicates_view(ctx),
+        ("POST", "/api/duplicates") => duplicates_remove(ctx, request),
+        _ => Response::refuse(404, "no such action"),
+    }
+}
+
 /// The refusal for a route whose feature this shell lacks, before the route
 /// runs. The page hides what is missing; this is what makes that more than looks.
 pub(super) fn gate(features: Features, path: &str, request: &Request) -> Option<Response> {
@@ -232,6 +254,13 @@ pub(super) fn gate(features: Features, path: &str, request: &Request) -> Option<
         "/api/forgot" => (
             features.forgot_in_settings,
             "way to replace the keys while the account is open: lock it, then choose I forgot",
+        ),
+        path if path.starts_with("/api/photos/import") => {
+            (features.folder, "folder of this computer to import")
+        }
+        path if path.starts_with("/api/photos") => (
+            features.photos,
+            "photos on this page: the app has a screen of its own for them",
         ),
         "/api/trash" => (
             features.folder,

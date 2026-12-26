@@ -32,6 +32,7 @@ the fingerprint); until the app does, `docs/HANDOVER.md` §8 says where it stand
 | Shared folders · `/api/shared` (a folder given to an account by its name, to edit or to read only; an offer accepted or refused; stopped by either, both keeping their files; what a share waits for, deletes that wait for a yes among it) | ✅ | ✅ | ✅ | ✅ |
 | Space used · `usage` of `/api/state` (what this machine holds for other accounts and for how many, against its pledge; what this account keeps, against what it may; two bars, read without the store; the iPhone draws the same page) | ✅ | ✅ | ✅ | ✅ |
 | Duplicates · `/api/duplicates` (the account's files whose content another holds, the oldest to keep first, and the space removing the copies frees; then forwarded media, screenshots and downloads with their size; then bursts, three shots or more of one folder a second apart, the largest to keep, each with its own button; Remove puts the copies of one file, of every photo, film and recording, or everything at once, in the account's trash, or lets them go here alone on a machine that deletes for itself) | ✅ | ✅ | ✅ | ✅ |
+| What changed · `/api/activity` (which machine added, edited, moved, trashed, restored or deleted what, a line for each folder and day, and a button to that folder as it was just before) | ✅ | ✅ | ✅ | ✅ |
 | Go back to a date · `/api/rewind` (a folder or the whole account as it was: what was edited, deleted, moved and added since, then put back on one press, what was added left alone unless asked, folders shared with another account left alone unless named) | ✅ | ✅ | ✅ | ✅ |
 | Read back from other machines · `/api/proof` (in My machines: how many files the last weekly proof fetched from the others, opened and compared, and a button to do it now) | ✅ | ✅ | ✅ | ✅ |
 | Many files rewritten or gone at once in the synced folder: held, said by the icon and the page, and kept or put back as they were on one answer · `/api/held` | ✅ | ✅ | ✅ | ⬜ a phone sends its folders one way: nothing of the account is written over by them |
@@ -99,6 +100,8 @@ the fingerprint); until the app does, `docs/HANDOVER.md` §8 says where it stand
 | `feature:biometric` | ⬜ not in `Features::DESKTOP`; `Features::THIS_COMPUTER` adds Windows Hello, optional | ⬜ not in `Features::DESKTOP`; `Features::THIS_COMPUTER` adds Touch ID, optional | ⬜ no reader this program can ask | ✅ |
 | Background kept while locked | ⬜ a phone setting: the app's lock is what stops its background | ⬜ a phone setting: the app's lock is what stops its background | ⬜ a phone setting: the app's lock is what stops its background | ✅ |
 | `feature:forgot_in_settings` | ✅ | ✅ | ✅ | ⬜ on a phone the node is open in the app itself and holds the store: "I forgot" is on its Unlock screen, with nothing open |
+| `feature:photos` | ✅ | ✅ | ✅ | ⬜ the phone app has its own gallery, drawn by Android |
+| Import a folder or the `.zip` files of Google Photos, dates, albums and favourites kept, a photo the account has not written twice · `/api/photos/import` | ✅ | ✅ | ✅ | ⬜ a phone sends its photos by itself |
 | `feature:phone_folders` | ⬜ a computer syncs its folder both ways | ⬜ a computer syncs its folder both ways | ⬜ a computer syncs its folder both ways | ✅ |
 | Folders sent by themselves | ⬜ a computer syncs its folder both ways | ⬜ a computer syncs its folder both ways | ⬜ a computer syncs its folder both ways | ✅ |
 | `feature:remove_account` | ✅ | ✅ | ✅ | ✅ |
@@ -106,11 +109,11 @@ the fingerprint); until the app does, `docs/HANDOVER.md` §8 says where it stand
 | `feature:update_check` | ✅ | ✅ | ✅ | ✅ |
 | `feature:metered` | ⬜ a computer has no mobile-data choice to make | ⬜ a computer has no mobile-data choice to make | ⬜ a computer has no mobile-data choice to make | ✅ |
 | Choose several files and share, free or delete them together: on a computer the file manager's own selection in the synced folder; on a phone a long press in the Files screen, then the bar | ✅ | ✅ | ✅ | ✅ |
-| Photos and videos of the whole account, whatever machine brought them, by month, each opened on the whole screen with the next a swipe away; thumbnails made on the phone, sealed, 256 MiB at most (the iPhone lists its photos as files, without this screen yet) | ⬜ the file manager's own gallery view of the synced folder; none in the app | ⬜ the file manager's own gallery view of the synced folder; none in the app | ⬜ the file manager's own gallery view of the synced folder; none in the app | ✅ |
-| Free the phone: old photos and videos leave its own gallery once two other machines prove they hold them, small pictures kept, and one goes back where it was (the iPhone has no Photos screen yet) | ⬜ a computer's folder frees its files by itself (*Free this computer*, or its virtual folder) | ⬜ as on Windows | ⬜ as on Windows | ✅ |
-| Free the phone by itself, under the room the person sets, off until asked for: the oldest photos, none of the last month, proved as by hand (the iPhone has no Photos screen yet) | ⬜ a computer's folder frees its files by itself (*Free this computer*, or its virtual folder) | ⬜ as on Windows | ⬜ as on Windows | ✅ |
-| Photos that look alike, group by group, the largest kept and the others to the trash on the person's word (exact copies and bursts: *Duplicates*, on a computer) | ⬜ the pictures themselves are drawn on the phone alone | ⬜ as on Windows | ⬜ as on Windows | ✅ |
-| Albums and favourites, the same on every device of the account, and the photos of these days in other years; several photos chosen with a long press to add, share or delete together (the iPhone has no Photos screen yet) | ⬜ the pictures themselves are drawn on the phone alone | ⬜ as on Windows | ⬜ as on Windows | ✅ |
+| Photos and videos of the whole account, whatever machine brought them, by month, each opened on the whole screen with the next one key or swipe away; on a computer and an iPhone the page `/photos`, a film played as it is read, a photo saved; small pictures sealed, 256 MiB at most | ✅ | ✅ | ✅ | ✅ |
+| Free the phone: old photos and videos leave its own gallery once two other machines prove they hold them, small pictures kept, and one goes back where it was (the iPhone's own gallery is not touched yet) | ⬜ a computer's folder frees its files by itself (*Free this computer*, or its virtual folder) | ⬜ as on Windows | ⬜ as on Windows | ✅ |
+| Free the phone by itself, under the room the person sets, off until asked for: the oldest photos, none of the last month, proved as by hand (the iPhone's own gallery is not touched yet) | ⬜ a computer's folder frees its files by itself (*Free this computer*, or its virtual folder) | ⬜ as on Windows | ⬜ as on Windows | ✅ |
+| Photos that look alike, group by group, the largest kept and the others to the trash on the person's word (exact copies and bursts: *Duplicates*, on a computer) | ✅ | ✅ | ✅ | ✅ |
+| Albums and favourites, the same on every device of the account, and the photos of these days in other years; several photos chosen to add or delete together | ✅ | ✅ | ✅ | ✅ |
 | At setup, a folder on another disk for other people's copies, the space offered measured on it | ✅ | ✅ | ✅ | ⬜ a phone has one app-private store |
 | An application to open from the system's list of programs, which starts the tray if it is not running and opens Settings | ⬜ the tray starts at logon; setup writes no Start-menu entry | ✅ | ⬜ the tray's autostart entry is hidden from the menu (`NoDisplay`) | ✅ |
 | Share a file out through the system's share sheet, one person or app at a time (no public link), and take in what another app shares: on a computer the synced folder, with the file manager's own Share and drop; on a phone the app's Share button and the system's share target | ✅ | ✅ | ✅ | ✅ |
@@ -161,6 +164,9 @@ app, or it is not done there.
 | `itsanas holdings` | ✅ | ✅ | ✅ | ✅ |
 | `itsanas duplicates` | ✅ | ✅ | ✅ | ✅ |
 | `itsanas rewind` | ✅ | ✅ | ✅ | ✅ |
+| `itsanas activity` | ✅ | ✅ | ✅ | ✅ |
+| `itsanas photos` | ✅ | ✅ | ✅ | ⬜ the phone app has its own gallery, drawn by Android |
+| `itsanas import` | ✅ | ✅ | ✅ | ⬜ a phone sends its photos by itself |
 | `itsanas prove` | ✅ | ✅ | ✅ | ✅ |
 | The way to a machine, and one route through those of the last 24 hours (Settings) | ✅ | ✅ | ✅ | ✅ |
 | What the system refuses the app, where it is needed, with a button to its settings | ⬜ Windows' own refusal is said on the page, with where to change it | ⬜ asks the system for nothing | ⬜ asks the system for nothing | ✅ |

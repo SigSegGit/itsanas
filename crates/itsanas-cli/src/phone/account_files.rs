@@ -152,7 +152,7 @@ pub fn bring_back(node: &Node, path: &str, id: &str) -> Answer {
 
 /// The account's files as a phone lists them, the trash hidden, and whether
 /// they are all known.
-pub(super) fn shown(node: &Node) -> Result<(Vec<Known>, bool), Failure> {
+pub(crate) fn shown(node: &Node) -> Result<(Vec<Known>, bool), Failure> {
     let hidden = purged_trash(node)?;
     let mut listing = itsanas_store::catalogue(&node.store, &node.vault)?;
     listing

@@ -50,7 +50,7 @@
     const every = reply.everything;
     all.hidden = !(every.copies + every.shots);
     all.textContent = t('Do it all: {copies} copies and {shots} shots of bursts, {size}')
-      .replace('{copies}', every.copies).replace('{shots}', every.shots).replace('{size}', gigabytes(every.freed));
+      .replace('{copies}', every.copies).replace('{shots}', every.shots).replace('{size}', sized(every.freed));
     all.onclick = function () {
       const asks = t('The file to keep of each group and the largest shot of each burst stay. Everything else leaves in one go.');
       if (window.confirm(asks + '\n\n' + $('st-duplicates-rule').textContent)) { all.disabled = true; askDuplicates(null, { everything: 'true' }); }
@@ -61,7 +61,7 @@
       : t('What leaves goes to the trash of the account, for every machine, where any of them restores it.');
     media.hidden = !reply.media.copies;
     media.textContent = t('Remove {count} copies of photos, films and recordings: {size}')
-      .replace('{count}', reply.media.copies).replace('{size}', gigabytes(reply.media.freed));
+      .replace('{count}', reply.media.copies).replace('{size}', sized(reply.media.freed));
     media.onclick = function () {
       if (window.confirm(t('The oldest of each stays.') + ' ' + $('st-duplicates-rule').textContent)) {
         askDuplicates(null, {});
@@ -70,7 +70,7 @@
     list.textContent = '';
     reply.groups.forEach(function (group) {
       const item = document.createElement('li');
-      item.textContent = [group.keep, gigabytes(group.size)].concat(group.others.map(function (other) {
+      item.textContent = [group.keep, sized(group.size)].concat(group.others.map(function (other) {
         return t('copy: {path}').replace('{path}', other);
       })).join(' \u00b7 ');
       const button = document.createElement('button');
@@ -91,7 +91,7 @@
     (reply.notTaken || []).forEach(function (total) {
       const item = document.createElement('li');
       item.textContent = [names[total.origin] || total.origin,
-        t('{count} files').replace('{count}', total.files), gigabytes(total.bytes)].join(' \u00b7 ');
+        t('{count} files').replace('{count}', total.files), sized(total.bytes)].join(' \u00b7 ');
       others.appendChild(item);
     });
     if (!others.childNodes.length) {
@@ -104,7 +104,7 @@
     (reply.bursts || []).forEach(function (burst) {
       const item = document.createElement('li');
       item.textContent = [burst.keep,
-        t('{count} shots more').replace('{count}', burst.others.length), gigabytes(burst.freed)].join(' \u00b7 ');
+        t('{count} shots more').replace('{count}', burst.others.length), sized(burst.freed)].join(' \u00b7 ');
       const button = document.createElement('button');
       button.type = 'button';
       button.textContent = t('Keep this one only');
@@ -123,14 +123,14 @@
       bursts.appendChild(item);
     }
     if (gone) {
-      line.textContent = !gone.days ? t('Let go on this machine: {count}, {size}.').replace('{count}', gone.copies).replace('{size}', gigabytes(gone.bytes)) : t('Copies in the trash: {count}, {size}. They leave every machine in {days} days, unless one restores them.')
-        .replace('{count}', gone.copies).replace('{size}', gigabytes(gone.bytes)).replace('{days}', gone.days);
+      line.textContent = !gone.days ? t('Let go on this machine: {count}, {size}.').replace('{count}', gone.copies).replace('{size}', sized(gone.bytes)) : t('Copies in the trash: {count}, {size}. They leave every machine in {days} days, unless one restores them.')
+        .replace('{count}', gone.copies).replace('{size}', sized(gone.bytes)).replace('{days}', gone.days);
       if (gone.left) {
         line.textContent += ' ' + t('Copies left alone: {count}. The file to keep is not on this machine, or the path is too long.').replace('{count}', gone.left);
       }
       return;
     }
     line.textContent = reply.groups.length
-      ? t('Removing the copies frees {size} on a machine that holds them all.').replace('{size}', gigabytes(reply.freed))
+      ? t('Removing the copies frees {size} on a machine that holds them all.').replace('{size}', sized(reply.freed))
       : t('No file of this account has the content of another.');
   }

@@ -32,7 +32,7 @@ row was short by 19, and the coordinator row by 17. The counts live in one place
 now, and `scripts/check-counts.py` reads that place back against the source on
 every push.
 
-**2603 test functions, 28 of them `#[ignore]`d into the slow job, and 1275 of
+**2632 test functions, 28 of them `#[ignore]`d into the slow job, and 1286 of
 them red-team tests that pass when an attack fails.**
 
 **Nothing here should hold data you care about yet**, but the reason has

@@ -282,6 +282,7 @@ function menuModel(brief, intervalLine, label, usage) {
             })
         }));
         items.push(entry('sep', ''));
+        items.push(entry('item', 'Photos...', ['photos']));
         items.push(entry('item', 'Settings...', ['settings']));
         items.push(entry('item', 'Copy this account to a USB key...', ['settings', '--section', 'key']));
         items.push(entry('item', 'Sign out...', ['signout'], { confirm: true }));
@@ -590,7 +591,7 @@ function run(argv) {
     }
 
     function command(argv) {
-        if (argv[0] === 'settings') {
+        if (argv[0] === 'settings' || argv[0] === 'photos') {
             sh(cli(argv) + ' </dev/null >/dev/null 2>&1 &');
         } else if (argv[0] === 'signin') {
             inTerminal(cli(argv));

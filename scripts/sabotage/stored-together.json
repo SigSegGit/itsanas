@@ -12,6 +12,8 @@
     "--lib",
     "--no-fail-fast",
     "--",
+    "waits_for_the_disk",
+    "written_together",
     "together",
     "past_a_chunk",
     "has_not_heard",
@@ -72,6 +74,26 @@
       "file": "crates/itsanas-node/src/filling.rs",
       "live": "        kept.seen = self.now;\n",
       "dead": "        if looks {\n            kept.seen = self.now;\n        }\n"
+    },
+    "a file saved waits for the disk by the handful": {
+      "file": "crates/itsanas-store/src/store/arriving.rs",
+      "live": "const AT_ONCE: usize = 16 << 20;",
+      "dead": "const AT_ONCE: usize = 1;"
+    },
+    "what arrives is not said to be here before it is": {
+      "file": "crates/itsanas-store/src/store/arriving.rs",
+      "live": "        self.handful.store(&self.store.blobs)?;\n",
+      "dead": "        let _ = &self.handful;\n"
+    },
+    "each that arrives is checked": {
+      "file": "crates/itsanas-store/src/store/arriving.rs",
+      "live": "if !self.store.is_the_chunk(&address, &sealed) {",
+      "dead": "if false {"
+    },
+    "the last of a file is written": {
+      "file": "crates/itsanas-store/src/store/write.rs",
+      "live": "            created.extend(handful.store(&self.blobs)?);\n            Ok(done)\n",
+      "dead": "            Ok(done)\n"
     }
   }
 }

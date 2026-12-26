@@ -30,6 +30,9 @@ use crate::failure::{Answer, Failure};
 use crate::node::Node;
 
 mod answers;
+mod photos;
+
+pub(crate) use photos::{PART, part_of};
 
 /// The question waiting, in the node's home.
 pub(crate) const DESK: &str = "desk";
@@ -42,11 +45,17 @@ const ALIVE: &str = "daemon-alive";
 const PATIENCE: Duration = Duration::from_secs(if cfg!(test) { 2 } else { 30 });
 /// How often the daemon looks for a question.
 const LOOK: Duration = Duration::from_millis(400);
+/// How often it looks, and for how long, after one: a page that draws photos
+/// asks many in a row, each waiting for the one before to be taken.
+const LOOK_AGAIN: Duration = Duration::from_millis(15);
+const MORE_COMES: Duration = Duration::from_secs(5);
 /// How long the asker waits for a daemon that does not say it answers; one
 /// of an older version never comes.
 const COMES: Duration = Duration::from_secs(4);
 /// How long it waits for the answer: a withdrawal asks the coordinator.
 const ANSWERS: Duration = Duration::from_secs(90);
+/// What an asker is told past [`ANSWERS`]: it goes on, and its answer is lost.
+pub(crate) const STILL: &str = "ITSaNAS is still doing it: look again in a moment";
 /// The largest question and the largest answer read.
 const MAX_QUESTION: u64 = 1024 * 1024;
 const MAX_ANSWER: u64 = 64 * 1024 * 1024;
@@ -90,7 +99,12 @@ impl Ask {
     fn is_kept_from_the_desk(&self, home: &Path) -> bool {
         let deletes = matches!(
             self.what.as_str(),
-            "trash.purge" | "rules.set" | "traces.set" | "withdraw" | "duplicates.remove"
+            "trash.purge"
+                | "rules.set"
+                | "traces.set"
+                | "withdraw"
+                | "duplicates.remove"
+                | "photos.trash"
         ) || (self.what == "files.change"
             && self
                 .form
@@ -325,9 +339,7 @@ fn listen(reader: BufReader<TcpStream>) -> Answer {
             std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
         )
     {
-        return Err(Failure::Usage(
-            "ITSaNAS is still doing it: look again in a moment".to_owned(),
-        ));
+        return Err(Failure::Usage(STILL.to_owned()));
     }
     let parsed: Value = serde_json::from_str(&answer).unwrap_or_default();
     match (parsed["ok"].as_str(), parsed["refused"].as_str()) {
@@ -354,9 +366,11 @@ pub(crate) fn serve(
     let _ = std::fs::write(node.home.join(STANCE), "answering\n");
     let one_change = Mutex::new(());
     std::thread::scope(|scope| {
+        let mut asked: Option<Instant> = None;
         while !shutdown.load(Ordering::SeqCst) {
             between();
             if let Some(question) = take(&node.home) {
+                asked = Some(Instant::now());
                 let (reload, one_change) = (&reload, &one_change);
                 scope.spawn(move || {
                     if reply(node, &question, one_change) == Some(true) {
@@ -364,7 +378,8 @@ pub(crate) fn serve(
                     }
                 });
             }
-            std::thread::sleep(LOOK);
+            let more = asked.is_some_and(|at| at.elapsed() < MORE_COMES);
+            std::thread::sleep(if more { LOOK_AGAIN } else { LOOK });
         }
     });
     // Back in a moment if it starts again; gone with its `Presence` if not.

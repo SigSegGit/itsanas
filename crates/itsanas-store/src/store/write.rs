@@ -8,7 +8,7 @@ use std::{
 
 use itsanas_crypto::{ChunkId, DeviceId};
 
-use super::{Release, ReleaseReport, Store};
+use super::{Release, ReleaseReport, Store, arriving::Handful};
 use crate::{
     error::{Result, StoreError},
     index::now_unix,
@@ -40,7 +40,7 @@ impl Store {
     /// Chunk, seal and store everything `reader` produces, under `path`.
     ///
     /// **This is the real write path.** Memory use is bounded by the chunker's
-    /// window — about half a megabyte at the default settings — regardless of
+    /// window and the few megabytes written to the disk at once, regardless of
     /// how large the file is. That matters more than it sounds: the deployment
     /// target is a 1 TB array on a Raspberry Pi with a few gigabytes of RAM, and
     /// a design that materialises each file before storing it does not fail
@@ -135,6 +135,7 @@ impl Store {
         // was already here belongs to some other file too, and removing it on
         // the way out would destroy that file.
         let mut created: Vec<ChunkId> = Vec::new();
+        let mut handful = Handful::default();
 
         let streamed = crate::chunker::split_stream(&self.chunker, reader, |chunk| {
             // Hash as we go rather than over a reassembled copy, so the
@@ -152,11 +153,17 @@ impl Store {
             // `seal_chunk` derives the address from the content itself, so the
             // fixed-nonce construction's precondition cannot be violated here.
             let (address, sealed) = self.user.seal_chunk(chunk)?;
-            if self.blobs.put(&address, &sealed)? {
-                created.push(address);
+            handful.add(address, sealed);
+            if handful.is_full(&self.blobs) {
+                created.extend(handful.store(&self.blobs)?);
             }
             chunks.push(address);
             Ok(())
+        });
+        // What is left of a file that is refused is never written.
+        let streamed = streamed.and_then(|done| {
+            created.extend(handful.store(&self.blobs)?);
+            Ok(done)
         });
 
         if let Err(error) = streamed {

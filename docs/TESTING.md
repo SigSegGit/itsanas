@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-18 — 2603 test functions across 55 binaries, 28 of them
-`#[ignore]`d, plus 2 doctests. 1275 are red-team tests.**
+**Last updated: 2026-12-18 — 2632 test functions across 55 binaries, 28 of them
+`#[ignore]`d, plus 2 doctests. 1286 are red-team tests.**
 
-**2392 of the 2603 tests have an entry of their own on this page** — an *entry*,
+**2421 of the 2632 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -158,7 +158,7 @@ guarantee and is not one.
 | `itsanas-wire` unit | 20 |
 | `itsanas-tls` unit | 29 |
 | `itsanas-tls` handshake (`tests/handshake.rs`) | 5 |
-| `itsanas-store` unit | 326 |
+| `itsanas-store` unit | 330 |
 | `itsanas-store` keyed chunking (`tests/keyed_chunking.rs`) | 3 |
 | `itsanas-store` integration (`tests/store/main.rs`) | 64 (1 `#[ignore]`d) |
 | `itsanas-store` packs (`tests/packs.rs`) | 3 |
@@ -186,7 +186,7 @@ guarantee and is not one.
 | `itsanas-folder` many changes at once (`tests/rush.rs`) | 10 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 8 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 668 (2 `#[ignore]`d) |
+| `itsanas-cli` unit | 693 (2 `#[ignore]`d) |
 | `itsanas-android` unit | 34 |
 | `itsanas-ios` unit | 26 |
 | `itsanas-drive` unit | 27 |
@@ -234,8 +234,8 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `ledger` | what several coordinators agree on | 52 |
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
 | `peers-sync` | two nodes over sockets, logs and convergence | 161 |
-| `local-store` | the index, packs, folders, the virtual drive, crash | 123 |
-| `local-control` | setup, secrets, the control socket, the daemon, updates | 418 |
+| `local-store` | the index, packs, folders, the virtual drive, crash | 124 |
+| `local-control` | setup, secrets, the control socket, the daemon, updates | 428 |
 
 Every automated test in ITSaNAS is listed here with the property it establishes.
 The rule this project holds itself to: **if you cannot state in one sentence
@@ -498,13 +498,20 @@ The proxy the tests of a poor network put between two real nodes.
 
 ---
 
-# `itsanas-store` — unit tests (279, plus the 47 vault tests below)
+# `itsanas-store` — unit tests (283, plus the 47 vault tests below)
 
 | Test | What it proves |
 | --- | --- |
 | **`red_team_what_the_store_writes_to_disk_keeps_its_bytes`** | One sample of each type the store writes to its index, its segments and its protected list (`FileEntry`, `Tombstone`, `LogEntry`, `SegmentEnvelope`, `SegmentBody`, `LocalState`, `Reliability`, `Uptime`, the protected map), folded and pinned one row per type and format (`disk_bytes.rs`, §8 17): a format that moves without a reader for the old one is a node that cannot open what it wrote. Sabotaged (two fields of `Reliability` swapped): red. |
 | **`red_team_a_holder_silent_past_the_window_stops_counting_as_a_copy`** | The ledger was optimistic in the one direction that loses data. Repair drained `under_replicated`, which counted **every holder record whatever its age** — so a machine that died six months ago still counted as one of your three copies and repair never fired. The only thing that withdraws those records is a *failed audit*, which needs that machine to answer; a dead one never does. The account believed it had three copies, had one, and nothing said otherwise. |
 | `a_holder_that_keeps_answering_keeps_counting` | The other half, and what stops the window being a data-loss machine of its own: a window that expired live records would re-replicate a healthy fleet's entire content on a schedule. |
+
+## `store/arriving` — chunks taken in by the handful (2)
+
+| Test | What it proves |
+| --- | --- |
+| `a_large_file_waits_for_the_disk_a_few_times_not_once_a_chunk` | A 20 MiB file saved waits for the disk six times at most. Once a chunk, a disk that turns took eight minutes to read in a gigabyte (2026-12-26). Sabotaged (write each chunk alone; forget the last ones): red. |
+| **`red_team_chunks_that_arrive_are_checked_alone_and_written_together`** | `Arriving`, for what a machine fetches: each chunk is checked against its address as it comes, noise under a real address is refused, and all that was taken is on the disk at the end. Sabotaged (take without a check; never write): red each. |
 
 ## `reliability` — remembering that a peer failed (9)
 
@@ -914,6 +921,13 @@ Two machines filling and deleting them apart: `albums` in `phone/`. Plan `script
 | **`red_team_a_version_whose_content_is_gone_is_not_written_back`** | A file whose content of then nobody here holds is left as it is and said, never written as a file that opens nowhere. Sabotaged (`scripts/sabotage/rewind.json`): red. |
 | **`red_team_a_move_half_undone_is_undone_by_the_next_call`** | Cut once the old names are back, going on takes the new ones away all the same. Sabotaged (a file written again since is not counted as gone) |
 | **`red_team_an_edit_not_applied_here_yet_is_seen_to_have_changed`** | An edit made on another machine, here in its log and not applied yet, is a change. Sabotaged (the newer version of the log is not looked at) |
+
+## `activity` — which machine changed what, and when (`catalogue/`) (2)
+
+| Test | What it proves |
+| --- | --- |
+| `a_change_is_told_by_what_was_there_before` | Added, edited, trashed, restored, deleted, added anew: each said once, by the machine that did it first; a file written again as it was is no change. Sabotaged (`scripts/sabotage/photos-page.json`): red. |
+| `a_move_and_the_end_of_the_trash_are_one_line_each` | A move is one line that names both paths, whichever half comes first, twice moved is two, and two machines apart moved nothing; a wait in the trash that ends is a delete, not a file restored. Sabotaged (`scripts/sabotage/photos-page.json`): red. |
 
 ## `peers` — what a replay may mark as applied (`store/`) (1)
 
@@ -1736,7 +1750,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 | **`red_team_the_only_copy_in_a_country_is_not_let_go`** | With copies kept in countries apart, a full host releases one only when its country has another. Sabotaged (`scripts/sabotage/countries.json`): red. |
 | **`red_team_a_choice_of_countries_holds_from_the_pull_that_brings_it`** | A choice made on another machine shuts out a host nobody asked about as soon as it is pulled, and "anywhere" lets it in again. Sabotaged (`scripts/sabotage/countries.json`): red. |
 
-# `itsanas-cli` — unit tests (668)
+# `itsanas-cli` — unit tests (693)
 
 ## `email` — the `itsanas email` command (1)
 
@@ -2526,6 +2540,51 @@ Its other tests are listed here when it is.
 | --- | --- |
 | **`red_team_going_back_leaves_what_is_shared_and_what_is_new`** | The whole account goes back but for the folders shared with another, which go back named, and the files added since, which go when asked; a time before everything is refused. Sabotaged (`scripts/sabotage/rewind.json`): red. |
 | `a_moment_is_how_long_ago_or_a_date` | `2h`, `2026-05-01` and `2026-05-01 14:30` are read; a date that is none, one to come and a word are refused. |
+
+## `activity` — `itsanas activity`, and *What changed* on the page (1)
+
+| Test | What it proves |
+| --- | --- |
+| `what_a_machine_did_in_a_folder_in_a_day_is_one_line` | Seven files added to a folder are one line with their number and five names; a move says from where; a folder named leaves out the others, those whose name only starts the same among them. |
+
+## `photos` — what the photo gallery of the page asks (`desk/`) (5)
+
+| Test | What it proves |
+| --- | --- |
+| `a_film_is_read_part_by_part_and_comes_out_whole` | A film longer than a part is read in parts that make it again, byte for byte. |
+| **`red_team_only_a_jpeg_is_kept_as_a_small_picture_and_only_under_its_name`** | The page may store what it drew under a thumbnail's name; a page of HTML and a name that leads elsewhere are refused. Sabotaged (`scripts/sabotage/photos-page.json`): red. |
+| **`red_team_no_file_but_a_photo_or_a_film_is_read_by_the_gallery`** | A text of the account is neither opened nor read by the gallery's questions. Sabotaged (`scripts/sabotage/photos-page.json`): red. |
+| `a_photo_already_being_fetched_is_not_fetched_twice` | Asked again while it comes, a photo is said to be coming, and comes once. |
+| `looking_at_photos_changes_nothing_a_round_looks_at` | Only an album or a delete has the daemon look at everything again. |
+
+## `import` — a folder, or a Google Photos archive, into the account (10)
+
+| Test | What it proves |
+| --- | --- |
+| `an_archive_of_google_photos_keeps_its_dates_albums_and_favourites` | A photo of a year folder and of an album comes once, on the day it was taken, in its album and favourite; what Google had in its trash does not come; asked again, nothing is written. Sabotaged (`scripts/sabotage/photos-page.json`): red. |
+| `a_folder_keeps_its_shape_and_a_photo_comes_once` | Two files alike that are no photos stay where they were, a photo there twice comes once, hidden and system files do not come. Sabotaged (`scripts/sabotage/photos-page.json`): red. |
+| **`red_team_an_import_reads_no_key_and_follows_no_link`** | The home of a node of this machine, what holds it and the synced folder are refused; a home found inside a folder is left out; a link is not followed; nothing is written under the account's own names. Sabotaged (`scripts/sabotage/photos-page.json`): red. |
+| **`red_team_a_photo_in_the_trash_comes_back_when_it_is_imported`** | A photo whose only copy in the account is in the trash is put back by the import, not said to be there already. Sabotaged (`scripts/sabotage/photos-page.json`): red. |
+| **`red_team_one_bad_file_does_not_stop_the_others`** | A file that cannot be read, a name no machine holds and an album refused are said one by one, and the files after them come in. Sabotaged (`scripts/sabotage/photos-page.json`): red. |
+| `an_import_goes_on_past_a_lost_answer` | What an import did is said again to who asks again, a wait too long is asked again, and a file already in the account asks for no room. Sabotaged (`scripts/sabotage/photos-page.json`): red. |
+| `the_archives_of_google_are_read_where_they_are` | The parts of one export are read together without being unpacked; what lies beside them, and another export when one part was chosen, stay out; a `.zip` that is not Google's is a file like another. Sabotaged (`scripts/sabotage/photos-page.json`): red. |
+| **`red_team_a_name_in_an_archive_leads_nowhere`** | A name in an archive that leads out of it, a link and a hidden file are left out. Sabotaged (`scripts/sabotage/photos-page.json`): red. |
+| `a_photo_finds_the_file_that_speaks_of_it` | The names Google gives, of 2019 to today: with a number, cut short, edited, and the film of a photo that moves. |
+| `a_year_is_no_album` | `Photos from 2019` in three languages is a year; an album of another name is one. |
+
+## `media` and the gallery — a photo given to the page (`setup/web/`) (9)
+
+| Test | What it proves |
+| --- | --- |
+| `a_player_gets_the_part_it_asks_for_and_never_more_than_one` | Each way of asking for a part of a file, past its end included; never more than a part at once. |
+| **`red_team_no_file_of_the_account_is_sent_as_a_page_or_a_script`** | A file is sent as a picture, a film or bytes whatever its name; an SVG and a page are bytes. Sabotaged (`scripts/sabotage/photos-page.json`): red. |
+| **`red_team_a_file_s_name_cannot_write_a_header_of_its_own`** | A name with a line end or a quote is written in a header as `%0D` and `%22`. |
+| `the_first_address_given_goes_when_there_are_too_many` | Two thousand addresses are kept, and the first given goes. |
+| **`red_team_a_photo_s_address_is_given_to_the_page_alone`** | No address without the page's key; another host, another site and another origin are refused the address itself; a path is no address. Sabotaged (`scripts/sabotage/photos-page.json`): red. |
+| **`red_team_a_photo_is_never_cached_nor_taken_for_a_page`** | Whole, in part, past the end and saved, a photo carries the page's security headers and its own type. Sabotaged (`scripts/sabotage/photos-page.json`): red. |
+| `the_gallery_lists_loves_sorts_and_deletes_with_the_daemon_beside` | Listed, drawn, a small picture kept and read back, a favourite, an album, the trash. |
+| `a_gallery_with_no_daemon_says_so_and_asks_for_no_passphrase` | With nothing running, the gallery says so; it does not open the account by itself. |
+| `a_shell_with_a_gallery_of_its_own_is_offered_no_other` | An Android phone is not served this gallery at all. |
 
 ## `proof::tests` — `itsanas prove`: files read back from the other machines, once a week (4)
 

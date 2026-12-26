@@ -123,6 +123,7 @@ pub const REPLICATION_TARGET: usize = 3;
 
 pub use blob::BlobStore;
 pub use bursts::{Burst, bursts};
+pub use catalogue::activity;
 pub use catalogue::rewind::{self, Changed, Rewind, changed_since, go_back};
 pub use catalogue::sample::sample;
 pub use catalogue::{
@@ -143,8 +144,8 @@ pub use oplog::{
 pub use origins::{Origin, OriginTotal, not_taken};
 pub use reliability::{FAILURES_BEFORE_PAUSE, PROBATION_CEILING, Reliability};
 pub use store::{
-    FolderCopy, GcReport, IntegrityReport, Layout, MAX_FILE_SIZE, Place, Release, ReleaseReport,
-    SEGMENT_FILL, Store, StoreStats, Unapplied, WriteBudget,
+    Arriving, FolderCopy, GcReport, IntegrityReport, Layout, MAX_FILE_SIZE, Place, Release,
+    ReleaseReport, SEGMENT_FILL, Store, StoreStats, Unapplied, WriteBudget,
 };
 pub use vault::{DiskCheck, MAX_CHECK_BATCH, Stated, Vault, VaultStats};
 pub use version::{CausalOrder, VersionVector};
