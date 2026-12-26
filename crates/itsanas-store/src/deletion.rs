@@ -615,19 +615,6 @@ pub fn purge_many(store: &Store, vault: &Vault, paths: &[String]) -> crate::Resu
     Ok(removed)
 }
 
-/// The account trash's files whose wait is over.
-///
-/// # Errors
-///
-/// When the store or the vault cannot be read.
-pub fn due_shared(store: &Store, vault: &Vault, now: u64) -> crate::Result<Vec<String>> {
-    Ok(shared(store, vault)?
-        .into_values()
-        .filter(|trashed| trashed.due <= now)
-        .map(|trashed| trashed.path)
-        .collect())
-}
-
 /// Note the account's trash, `path` -> due, for [`noted_shared`].
 ///
 /// # Errors

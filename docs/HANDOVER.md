@@ -20,9 +20,8 @@ above names the next step and `scripts/check-handover.py` keeps it honest;
 whether CI is green and whether a PR is open are facts for `git` and `gh`,
 never for this file.
 
-**State now (2026-12-26).** Older entries: [HANDOVER-ARCHIVE.md](HANDOVER-ARCHIVE.md).
+**State now (2026-12-26).** Older: [HANDOVER-ARCHIVE.md](HANDOVER-ARCHIVE.md). `news.txt`'s `[version]` must be the one released.
 
-- **0.1.31 to 0.1.33 (#526 to #529)** are in the archive. `news.txt`'s `[version]` must be the one released.
 - **2026-12-24, 0.1.34, what is new:** a folder or the account back to a date (`catalogue/rewind.rs`,
   `itsanas rewind`), many files changed or gone at once held until a yes (`itsanas-folder/src/rush.rs`, *Put them
   back* included), a weekly proof that files come back from the other machines (`proof.rs`), the balance of the
@@ -37,7 +36,7 @@ never for this file.
 - **Nobody new is looked for yet** (Nicolas, 2026-12-22): "The gate before opening" in §8 32.
 - **Last passes:** the second full audit (three readings of the whole code, 24 defects, 0.1.34) and two red teams on the
   0.1.34 diff, 2026-12-24; two on the several-coordinators and countries diff, 2026-12-25 (twelve defects, then eleven, all fixed), one on what probes prove (seven, six fixed, one accepted),
-  one on reserved room (eleven) and one on the gallery and the import (nine), 2026-12-26, all fixed; the third audit, of what came since 0.1.34 (ledger, coordinators, what hosts sign, import), 2026-12-26, all fixed; one on the photo library of an iPhone (nine, all fixed), 2026-12-26; Rodin on the roadmap, 2026-12-22 (#526). Next: Rodin after ten merged pull requests.
+  one on reserved room (eleven) and one on the gallery and the import (nine), 2026-12-26, all fixed; the third audit, of what came since 0.1.34 (ledger, coordinators, what hosts sign, import), 2026-12-26, all fixed; one on the photo library of an iPhone (nine, all fixed), 2026-12-26; a full audit by four readers (fourteen defects, thirteen closed and one said in ARCHITECTURE §5, `audit-2.json`) and a red team on its fixes (five, all fixed), 2026-12-26; Rodin on the roadmap, 2026-12-22 (#526). Next: Rodin after ten merged pull requests.
 - **Waits for people:** Nicolas's hand test with a partner's Mac (8.0c). `scripts/kit-day.sh`,
   started on every machine of the day at once (`--away` on the one away from home), runs B, O and
   F between all of them through the account itself and ends in `PASS kit-day`; the partner's page
