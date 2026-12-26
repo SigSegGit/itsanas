@@ -16,9 +16,9 @@
       "dead": "        let held_back = false;"
     },
     "a machine calm again takes chunks before its next round": {
-      "file": "crates/itsanas-cli/src/daemon/pledge.rs",
-      "live": "strained.load(Ordering::Relaxed) && !calm()",
-      "dead": "strained.load(Ordering::Relaxed) && (!calm() || true)"
+      "file": "crates/itsanas-net/src/service/storing.rs",
+      "live": "flag.load(std::sync::atomic::Ordering::Relaxed) && !calm()",
+      "dead": "flag.load(std::sync::atomic::Ordering::Relaxed) && (true || !calm())"
     },
     "io pressure counts as overload": {
       "file": "crates/itsanas-cli/src/daemon/strain.rs",
