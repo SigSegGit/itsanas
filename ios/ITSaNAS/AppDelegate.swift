@@ -20,6 +20,11 @@ enum Shared {
         let files = FileManager.default
         do {
             try files.createDirectory(at: dir, withIntermediateDirectories: true)
+            // In clear until it is in the account: no copy of the phone takes it.
+            var kept = place
+            var values = URLResourceValues()
+            values.isExcludedFromBackup = true
+            try kept.setResourceValues(values)
             try files.copyItem(at: url, to: dir.appendingPathComponent(url.lastPathComponent))
         } catch {
             try? files.removeItem(at: dir)
@@ -39,6 +44,9 @@ enum Shared {
         going.formUnion(free)
         return free
     }
+
+    /// `url` is not to be put in after all.
+    static func drop(_ url: URL) { done(url, isIn: true) }
 
     /// `url` is in the account, and goes; or is not, and waits for the next look.
     static func done(_ url: URL, isIn: Bool) {

@@ -302,24 +302,25 @@ pub fn verified_claimed(
 /// If the coordinator cannot be reached.
 pub fn hosts(node: &Node) -> Result<Vec<(DeviceId, String)>> {
     let mut client = dial(node)?;
-    let known = if client.version() < 4 {
-        Vec::new()
-    } else {
-        holders_elsewhere(node)?
-    };
-    let ask = if known.is_empty() {
-        Request::Hosts
-    } else {
-        Request::HostsAnd {
-            known: known.clone(),
+    let known = holders_elsewhere(node)?;
+    let most = known.len() + itsanas_coord::protocol::MAX_HOSTS_RETURNED;
+    // Asked with nothing to name too: the few others it then tells of are no
+    // stranger's to choose.
+    let mut answer = None;
+    if client.version() >= 4 {
+        answer = client.ask(&Request::HostsAnd { known }).ok();
+        if answer.is_none() {
+            // One built before the question hung up on it.
+            client = dial(node)?;
         }
-    };
-    let Ok(Response::Hosts(list)) = client.ask(&ask) else {
+    }
+    let answer = answer.map_or_else(|| client.ask(&Request::Hosts), Ok);
+    let Ok(Response::Hosts(list)) = answer else {
         return Ok(Vec::new());
     };
     Ok(list
         .into_iter()
-        .take(known.len() + itsanas_coord::protocol::MAX_HOSTS_RETURNED)
+        .take(most)
         .filter(|row| {
             let owner = row.claim.claim.owner;
             owner != node.store.owner()

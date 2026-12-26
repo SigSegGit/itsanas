@@ -411,13 +411,21 @@ fn red_team_a_draft_rewritten_with_its_manifest_is_not_what_was_built() {
     // Built where the key is: no run has it.
     fs::write(r.dir.0.join("ITSaNAS-0.2.0-Android.apk"), b"apk").unwrap();
     let files = r.manifest.files.len() + 1;
-    assert_eq!(check_same_as_built(&r.dir.0, &run.0), Ok(files));
+    assert_eq!(check_same_as_built(&r.dir.0, &run.0, true), Ok(files));
+    // Not built again next: nothing says where that one came from.
+    assert!(check_same_as_built(&r.dir.0, &run.0, false).is_err());
+    let manifest = r.dir.0.join("manifest.txt");
+    let mut another = r.manifest.clone();
+    another.next_key = Some([7; 32]);
+    fs::write(&manifest, another.to_text()).unwrap();
+    assert!(check_same_as_built(&r.dir.0, &run.0, true).is_err());
+    fs::write(&manifest, &r.text).unwrap();
 
     let was = fs::read(r.dir.0.join(setup)).unwrap();
     fs::write(r.dir.0.join(setup), b"another installer").unwrap();
-    assert!(check_same_as_built(&r.dir.0, &run.0).is_err());
+    assert!(check_same_as_built(&r.dir.0, &run.0, true).is_err());
     fs::remove_file(r.dir.0.join(setup)).unwrap();
-    assert!(check_same_as_built(&r.dir.0, &run.0).is_err());
+    assert!(check_same_as_built(&r.dir.0, &run.0, true).is_err());
     fs::write(r.dir.0.join(setup), was).unwrap();
 
     let (_, path) = binary(&r);
@@ -431,9 +439,9 @@ fn red_team_a_draft_rewritten_with_its_manifest_is_not_what_was_built() {
         check_draft(&r.dir.0, "v0.2.0").is_ok(),
         "it agrees with itself"
     );
-    assert!(check_same_as_built(&r.dir.0, &run.0).is_err());
+    assert!(check_same_as_built(&r.dir.0, &run.0, true).is_err());
     let nothing = Scratch::new("nothing");
-    assert!(check_same_as_built(&nothing.0, &nothing.0).is_err());
+    assert!(check_same_as_built(&nothing.0, &nothing.0, true).is_err());
 }
 
 #[test]

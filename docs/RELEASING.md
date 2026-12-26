@@ -83,7 +83,7 @@ the only questions come at the end, after a beep. The steps by hand:
    `manifest.txt` and the manifest's version is the tag's, and prints each
    binary's SHA-256. A draft is writable by anyone with write access to the
    repository, and a manifest rewritten together with the binaries passes that
-   check: it then downloads what the workflow's run for the tag kept (seven
+   check: it then downloads what the workflow's run for the tag kept (thirty
    days) and `itsanas-release same-as-built` refuses unless every file of the
    draft, the Windows installer included, is one of them byte for byte. It then shows the
    draft's version and targets, asks "Sign it and publish it?", asks the passphrase, signs, uploads

@@ -40,7 +40,7 @@ impl PeerService<'_> {
         // count is the same question either way.
         self.store
             .note_draining(&caller, now.saturating_add(seconds), now)?;
-        let chunks = self.store.exposed_by(&caller, now)?;
+        let chunks = self.store.exposed_by(self.vault, &caller, now)?;
         Ok(Response::Exposed { chunks })
     }
 

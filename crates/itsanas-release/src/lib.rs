@@ -449,7 +449,21 @@ pub fn check_draft(dir: &Path, tag: &str) -> Result<Manifest> {
 ///
 /// [`check_draft`] cannot tell a manifest rewritten together with its binaries,
 /// and with nobody comparing what it prints, an unattended release signed it.
-pub fn check_same_as_built(dir: &Path, run: &Path) -> Result<usize> {
+///
+/// `apk_is_ours` says the application in the draft is about to be built again
+/// and replaced: otherwise nothing says where one came from. A line that
+/// changes the key nodes trust is written by no workflow either.
+pub fn check_same_as_built(dir: &Path, run: &Path, apk_is_ours: bool) -> Result<usize> {
+    let path = dir.join("manifest.txt");
+    let text = std::fs::read_to_string(&path)
+        .map_err(|e| ReleaseError::Io(format!("could not read {}: {e}", path.display())))?;
+    let manifest = Manifest::parse(&text)?;
+    if manifest.next_key.is_some() {
+        return Err(ReleaseError::Io(
+            "the draft's manifest names another key to trust, which the workflow never writes"
+                .to_owned(),
+        ));
+    }
     let hashes = |files: Vec<std::path::PathBuf>| -> Result<Vec<(String, [u8; 32])>> {
         let one = |path: std::path::PathBuf| {
             let name = path.file_name().unwrap_or_default().to_string_lossy();
@@ -460,7 +474,7 @@ pub fn check_same_as_built(dir: &Path, run: &Path) -> Result<usize> {
     let mut drafted = files_under(dir, 0)?;
     drafted.retain(|path| {
         let name = path.file_name().unwrap_or_default().to_string_lossy();
-        name.starts_with("ITSaNAS-") && !name.ends_with("-Android.apk")
+        name.starts_with("ITSaNAS-") && !(apk_is_ours && name.ends_with("-Android.apk"))
     });
     let (drafted, built) = (hashes(drafted)?, hashes(files_under(run, 2)?)?);
     for (name, hash) in &drafted {

@@ -54,14 +54,30 @@ final class FilesViewController: UITableViewController, UIDocumentPickerDelegate
     @objc private func takeShared() {
         guard folder.isEmpty else { return }
         for url in Shared.take() {
-            var isIn = false
-            work({
-                try Core.putBeside(url.lastPathComponent, from: url.path)
-                isIn = true
-            }, then: {
-                Shared.done(url, isIn: isIn)
-            })
+            DispatchQueue.global(qos: .userInitiated).async {
+                let outcome = Result { try Core.putBeside(url.lastPathComponent, from: url.path) }
+                DispatchQueue.main.async {
+                    switch outcome {
+                    case .success:
+                        Shared.done(url, isIn: true)
+                        self.reload()
+                    case .failure(let error):
+                        Shared.done(url, isIn: false)
+                        self.offerToDiscard(url, error.localizedDescription)
+                    }
+                }
+            }
         }
+    }
+
+    /// `url` did not go in: it waits, unless the person has done with it.
+    private func offerToDiscard(_ url: URL, _ why: String) {
+        let alert = UIAlertController(title: url.lastPathComponent, message: why, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: NSLocalizedString("Try again later", comment: ""), style: .default))
+        alert.addAction(UIAlertAction(title: NSLocalizedString("Discard", comment: ""), style: .destructive) { _ in
+            Shared.drop(url)
+        })
+        present(alert, animated: true)
     }
 
     /// How far the sending of the library is.

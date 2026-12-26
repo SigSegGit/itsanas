@@ -1,7 +1,9 @@
 //! What a peer told this node about itself: its ledger walked, its pledge
 //! full, its drain, and what its leaving would expose.
 
-use itsanas_crypto::DeviceId;
+use std::collections::BTreeSet;
+
+use itsanas_crypto::{ChunkId, DeviceId};
 
 use super::{
     CHUNK_REFS, DRAINING, HOLDER_COUNTS, HOLDERS, HOLDINGS, Index, LEDGER_REFRESHED,
@@ -138,7 +140,15 @@ impl Index {
     ///
     /// Asked by the draining device about itself only (the service passes the
     /// device its connection proved), so it teaches a stranger nothing.
-    pub fn exposed_by(&self, device: &DeviceId, now: u64) -> Result<u64> {
+    ///
+    /// Of the chunks not on this disk, those of `absent`, the files the account
+    /// has elsewhere alone, count too; the rest are of files it no longer has.
+    pub fn exposed_by(
+        &self,
+        device: &DeviceId,
+        now: u64,
+        absent: &BTreeSet<ChunkId>,
+    ) -> Result<u64> {
         let live_since = now.saturating_sub(holders::LIVE_FOR);
         let txn = self.db.begin_read()?;
         let refs = txn.open_table(CHUNK_REFS)?;
@@ -155,12 +165,8 @@ impl Index {
             let Some((_, chunk)) = holders::split_by_device(key.value()) else {
                 continue;
             };
-            // Zero: no file has it any more. No row at all: a file freed here,
-            // whose only copies are these.
-            if refs
-                .get(chunk.as_bytes().as_slice())?
-                .is_some_and(|count| count.value() == 0)
-            {
+            let here = refs.get(chunk.as_bytes().as_slice())?;
+            if here.is_none_or(|count| count.value() == 0) && !absent.contains(&chunk) {
                 continue;
             }
             let mut elsewhere = false;
@@ -266,6 +272,7 @@ mod tests {
         let (_dir, index) = index();
         let (stays, leaves) = (device(1), device(2));
         index.put_file("film", &entry(&[1])).expect("put");
+        let absent = BTreeSet::from([chunk(1)]);
         for holder in [&stays, &leaves] {
             index
                 .record_holders(&[chunk(1)], holder, 100)
@@ -274,8 +281,11 @@ mod tests {
         for gone in index.release_file("film").expect("release") {
             index.release_chunk(&gone).expect("chunk");
         }
-        assert_eq!(index.exposed_by(&leaves, 100).expect("asked"), 0);
+        assert_eq!(index.exposed_by(&leaves, 100, &absent).expect("asked"), 0);
         index.forget_device(&stays).expect("forget");
-        assert_eq!(index.exposed_by(&leaves, 100).expect("asked"), 1);
+        assert_eq!(index.exposed_by(&leaves, 100, &absent).expect("asked"), 1);
+        // Deleted since, from another machine.
+        let none = BTreeSet::new();
+        assert_eq!(index.exposed_by(&leaves, 100, &none).expect("asked"), 0);
     }
 }

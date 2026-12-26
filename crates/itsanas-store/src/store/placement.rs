@@ -156,13 +156,29 @@ impl Store {
 
     /// Live chunks `device` holds that no other live, non-draining machine
     /// holds. See [`Index::exposed_by`](crate::index::Index::exposed_by).
-    pub fn exposed_by(&self, device: &DeviceId, now: u64) -> Result<u64> {
-        self.index.exposed_by(device, now)
+    pub fn exposed_by(&self, vault: &crate::Vault, device: &DeviceId, now: u64) -> Result<u64> {
+        let files = crate::catalogue(self, vault)?.files;
+        let elsewhere = files
+            .into_iter()
+            .filter(|known| known.presence == crate::Presence::Absent)
+            .map(|known| known.path)
+            .collect();
+        let absent = crate::chunks_for_all(self, vault, &elsewhere)?;
+        self.index.exposed_by(device, now, &absent)
     }
 
     /// Withdraw every record naming `device`, for a peer that has left.
     pub fn forget_device(&self, device: &DeviceId) -> Result<usize> {
         self.index.forget_device(device)
+    }
+
+    /// [`Index::chunks_here_to_challenge`](crate::Index::chunks_here_to_challenge).
+    pub fn chunks_here_to_challenge(
+        &self,
+        device: &DeviceId,
+        cursors: &[crate::AuditCursor],
+    ) -> Result<Vec<ChunkId>> {
+        self.index.chunks_here_to_challenge(device, cursors)
     }
 
     /// Chunks to challenge `holder` on, one drawn per cursor.

@@ -325,8 +325,10 @@ fn red_team_a_request_sent_a_byte_at_a_time_gives_its_place_back() {
 
         let (mut raw, _) = connected().connection.into_parts();
         let began = Instant::now();
-        // A frame of a thousand bytes, or of many more: long either way.
-        let _ = raw.write_all(&[0, 0, 3, 232]);
+        // The length of a message a caller may send, as the wire has it.
+        let whole = itsanas_wire::encode(&vec![0_u8; 1_000]).expect("a frame");
+        raw.write_all(&whole[..whole.len() - 990])
+            .expect("its start");
         while began.elapsed() < limit * 10 {
             if raw.write_all(&[0]).and_then(|()| raw.flush()).is_err() {
                 break;

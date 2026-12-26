@@ -23,13 +23,14 @@
     "red_team_a_host_that_invents_devices_fills_nothing",
     "red_team_a_request_sent_a_byte_at_a_time_gives_its_place_back",
     "red_team_a_strangers_fetches_do_not_lock_the_owner_out",
-    "red_team_the_new_program_is_on_the_disk_before_the_old_one_goes"
+    "red_team_the_new_program_is_on_the_disk_before_the_old_one_goes",
+    "red_team_a_machine_with_little_left_still_has_something_to_ask"
   ],
   "defences": {
     "drain: what was freed counts": {
       "file": "crates/itsanas-store/src/index/peer_notes.rs",
-      "live": "                .is_some_and(|count| count.value() == 0)",
-      "dead": "                .is_none_or(|count| count.value() == 0)"
+      "live": "            if here.is_none_or(|count| count.value() == 0) && !absent.contains(&chunk) {",
+      "dead": "            if here.is_none_or(|count| count.value() == 0) {"
     },
     "proof: it ages": {
       "file": "crates/itsanas-store/src/index/coverage.rs",
@@ -69,17 +70,42 @@
     "server: a request has a time": {
       "file": "crates/itsanas-coord/src/server.rs",
       "live": "        if service.is_a_seat(caller) {\n            time.lift();",
-      "dead": "        if service.is_a_seat(caller) || served < u32::MAX as _ {\n            time.lift();"
+      "dead": "        if caller != device.device_id() {\n            time.lift();"
     },
     "update: the bytes first": {
       "file": "crates/itsanas-cli/src/update.rs",
       "live": "    on_disk(new).map_err(",
-      "dead": "    Ok(()).map_err("
+      "dead": "    Ok::<(), io::Error>(()).map_err("
     },
     "iphone: a free name": {
       "file": "crates/itsanas-cli/src/phone/account_files.rs",
       "live": "        .find(|name| !taken.contains(&name.to_lowercase()));",
       "dead": "        .find(|name| !taken.contains(name) || name.len() < 1 << 20);"
+    },
+    "drain: what was deleted does not": {
+      "file": "crates/itsanas-store/src/index/peer_notes.rs",
+      "live": "            if here.is_none_or(|count| count.value() == 0) && !absent.contains(&chunk) {",
+      "dead": "            if here.is_some_and(|count| count.value() == 0) {"
+    },
+    "audit: what is here is asked about": {
+      "file": "crates/itsanas-net/src/session/audit.rs",
+      "live": "                store.chunks_here_to_challenge(&peer, &cursors)?",
+      "dead": "                drawn"
+    },
+    "escrow: what is refused costs the name nothing": {
+      "file": "crates/itsanas-coord/src/service.rs",
+      "live": "        Ok(allowed && limiter().allow(username, now))",
+      "dead": "        Ok(limiter().allow(username, now) && allowed)"
+    },
+    "release: no application of unknown origin": {
+      "file": "crates/itsanas-release/src/lib.rs",
+      "live": "!(apk_is_ours && name.ends_with(\"-Android.apk\"))",
+      "dead": "!name.ends_with(\"-Android.apk\")"
+    },
+    "release: no other key to trust": {
+      "file": "crates/itsanas-release/src/lib.rs",
+      "live": "    if manifest.next_key.is_some() {",
+      "dead": "    if manifest.files.is_empty() {"
     }
   }
 }

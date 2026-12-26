@@ -274,9 +274,9 @@ fn red_team_a_strangers_fetches_do_not_lock_the_owner_out() {
         let answer = service.handle_from(&request, caller, NOW, &limiter, Instant::now());
         !matches!(answer.expect("answer"), Response::Refused(_))
     };
-    let given = (0..20).filter(|_| ask([198, 51, 100, 1])).count();
+    let given = (0..60).filter(|_| ask([198, 51, 100, 1])).count();
     assert_eq!(given, ESCROW_ATTEMPTS as usize);
     assert!(ask([203, 0, 113, 7]), "the owner, elsewhere, is refused");
     let all = (2..60).map(|n| (0..20).filter(|_| ask([198, 51, 100, n])).count());
-    assert!(all.sum::<usize>() < ESCROW_ATTEMPTS_OF_ALL as usize);
+    assert!(all.sum::<usize>() <= ESCROW_ATTEMPTS_OF_ALL as usize);
 }

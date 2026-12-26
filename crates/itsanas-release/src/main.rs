@@ -81,6 +81,9 @@ enum Command {
         /// The directory holding what `gh run download` brought
         #[arg(long)]
         run: PathBuf,
+        /// The draft's Android application is built again next, and replaced
+        #[arg(long)]
+        apk_next: bool,
     },
     /// Sign a manifest with the key file; writes <manifest>.sig
     Sign {
@@ -114,9 +117,10 @@ fn main() -> ExitCode {
         Command::Keygen { out } => keygen(&out),
         Command::Manifest { version, dir, out } => manifest(&version, &dir, out),
         Command::Check { dir, tag } => check(&dir, &tag),
-        Command::SameAsBuilt { dir, run } => check_same_as_built(&dir, &run).map(|files| {
-            println!("The draft is the {files} files the release workflow built.");
-        }),
+        Command::SameAsBuilt { dir, run, apk_next } => check_same_as_built(&dir, &run, apk_next)
+            .map(|files| {
+                println!("The draft is the {files} files the release workflow built.");
+            }),
         Command::Sign { manifest, key } => sign(&manifest, &key),
         Command::CheckKey { key } => open_key(&key).map(|_| {
             println!("The passphrase opens the release key this checkout trusts.");

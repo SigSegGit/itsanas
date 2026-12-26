@@ -346,11 +346,8 @@ impl<'a> CoordService<'a> {
         now: Instant,
         now_unix: u64,
     ) -> Result<bool> {
-        let allowed = limiter
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .allow(username, now);
-        if !allowed {
+        let limiter = || limiter.lock().unwrap_or_else(PoisonError::into_inner);
+        if !limiter().would_allow(username, now) {
             return Ok(false);
         }
         // By who asks: with one count for a name, whoever knew it spent each
@@ -363,13 +360,16 @@ impl<'a> CoordService<'a> {
                 format!("{username}\n{}", DeviceId::from_bytes(veiled).to_hex())
             }
         };
-        self.directory.count_escrow_attempt(
+        let allowed = self.directory.count_escrow_attempt(
             &asked,
             now_unix,
             self.share_of(ESCROW_ATTEMPTS),
             ESCROW_WINDOW.as_secs(),
             ESCROW_TRACKED,
-        )
+        )?;
+        // Only what the asker's own count let through is the name's: refused
+        // ones spent it for everybody.
+        Ok(allowed && limiter().allow(username, now))
     }
 
     /// Answer one request from `caller`, at wall-clock `now_unix`.

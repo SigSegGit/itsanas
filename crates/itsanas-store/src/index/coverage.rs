@@ -576,7 +576,9 @@ mod tests {
             "`status` counted a draining machine as a copy it is about to lose"
         );
         assert_eq!(
-            index.exposed_by(&device(7), now).unwrap(),
+            index
+                .exposed_by(&device(7), now, &std::collections::BTreeSet::new())
+                .unwrap(),
             1,
             "only chunk 2 rests on the draining machine alone; chunk 1 is on device 8"
         );

@@ -611,3 +611,32 @@ fn red_team_an_audit_answered_away_is_no_failed_audit() {
         );
     });
 }
+
+/// Red team of the second audit: a machine that freed most of its files drew
+/// its questions among what it no longer had, asked none, and a week later no
+/// host proved anything to it: it could free nothing more. Sabotage: draw from
+/// what the host holds alone.
+#[test]
+fn red_team_a_machine_with_little_left_still_has_something_to_ask() {
+    let owner = node(&alice(), 0x61);
+    let host = node(&MasterSecret::from_bytes([0xC3; 32]), 0x62);
+    let entry = owner.store.write_file("left.txt", b"left here").unwrap();
+    let id = host.store.device_id();
+    let gone = (0..2_000_u32).map(|n| {
+        let mut chunk = [0; 32];
+        chunk[..4].copy_from_slice(&n.to_be_bytes().map(|byte| byte.wrapping_mul(151)));
+        itsanas_crypto::ChunkId::from_bytes(chunk)
+    });
+    let gone: Vec<_> = gone.collect();
+    with_server(&host, Pledge::gigabytes(1), |address| {
+        let mut client =
+            PeerClient::connect(address, &owner.device, owner.store.owner(), None).unwrap();
+        session::push(&owner.store, &mut client).unwrap();
+        owner.store.record_holders(&gone, &id).unwrap();
+        let report = session::audit(&owner.store, &mut client, 16).expect("audit");
+        assert_eq!((report.asked, report.confirmed), (1, 1), "{report:?}");
+    });
+    let now = itsanas_store::now_unix();
+    let evidence = owner.store.holder_evidence(&entry.chunks[0], now).unwrap();
+    assert_eq!(evidence.proved, 1);
+}

@@ -191,15 +191,22 @@ try {
     }
     # A manifest rewritten together with its binaries passes `check`: what is
     # signed is what the workflow's run for this tag's commit kept, byte for
-    # byte, the Windows installer included. GitHub keeps a run's files 7 days.
+    # byte, the Windows installer included. GitHub keeps a run's files
+    # 30 days. Nor is anything published that was not looked at.
+    $assets = @(& gh release view $Tag -R $Repo --json assets --jq '.assets[].name')
+    if ($LASTEXITCODE -ne 0) { Stop-Plain "could not list the files of ${Tag}: nothing was signed" }
+    $unknown = @($assets | Where-Object { $_ -notin 'manifest.txt', 'manifest.txt.sig' -and -not (Test-Path -LiteralPath (Join-Path $work $_)) })
+    if ($unknown) { Stop-Plain "the draft $Tag has files no release has ($($unknown -join ', ')): nothing was signed" }
     $commit = & gh api "repos/$Repo/commits/$Tag" --jq .sha
     if ($LASTEXITCODE -ne 0) { Stop-Plain "could not read the commit of ${Tag}: nothing was signed" }
     $run = & gh run list -R $Repo --workflow release.yml --commit $commit --event push --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty'
     if ($LASTEXITCODE -ne 0 -or -not $run) { Stop-Plain "no successful run of the release workflow for ${Tag}: nothing was signed" }
     $built = Join-Path $work 'built'
     & gh run download $run -R $Repo -D $built
-    if ($LASTEXITCODE -ne 0) { Stop-Plain "the files of run $run are not there any more (GitHub keeps them 7 days): run the release workflow again for $Tag; nothing was signed" }
-    Invoke-ReleaseTool @('same-as-built', '--dir', $work, '--run', $built)
+    if ($LASTEXITCODE -ne 0) { Stop-Plain "the files of run $run are not there any more (GitHub keeps them 30 days): delete the draft, then run all the jobs of the release workflow again for $Tag; nothing was signed" }
+    $same = @('same-as-built', '--dir', $work, '--run', $built)
+    if (-not $NoApk) { $same += '--apk-next' }
+    Invoke-ReleaseTool $same
     if ($LASTEXITCODE -ne 0) {
         Stop-Plain "the draft $Tag is not what the workflow built (the reason is just above): do not sign it, nothing was signed"
     }

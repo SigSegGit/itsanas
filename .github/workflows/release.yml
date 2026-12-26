@@ -115,7 +115,7 @@ jobs:
           name: itsanas-${{ matrix.target }}
           path: dist/
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 30
 
   # The clickable Windows installer, around the release's own binary (so an
   # install from it updates itself like one from get.ps1). Inno Setup is on
@@ -144,7 +144,7 @@ jobs:
           name: setup-exe
           path: dist/
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 30
 
   draft:
     name: Draft release with the unsigned manifest

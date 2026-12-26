@@ -4,7 +4,10 @@
 use itsanas_crypto::{ChunkId, DeviceId};
 use redb::ReadableTable;
 
-use super::{DEVICE_PASSED, DEVICE_SEEN, HOLDINGS, Index, PROBES, RELIABILITY, SEEN_STEP};
+use super::{
+    CHUNK_REFS, DEVICE_PASSED, DEVICE_SEEN, HOLDERS, HOLDINGS, Index, PROBES, RELIABILITY,
+    SEEN_STEP,
+};
 use crate::{
     error::Result,
     holders::{self, AuditCursor},
@@ -252,6 +255,39 @@ impl Index {
             }
         }
 
+        Ok(picked)
+    }
+
+    /// Chunks of files here that `device` is recorded to hold, at most one for
+    /// each cursor: what it can be asked about when [`Self::chunks_to_challenge`]
+    /// draws only what is no longer on this disk. A phone that freed its library
+    /// has ten chunks left among twenty thousand, and no host proved anything
+    /// to it any more.
+    pub fn chunks_here_to_challenge(
+        &self,
+        device: &DeviceId,
+        cursors: &[AuditCursor],
+    ) -> Result<Vec<ChunkId>> {
+        // Bounded: a device that holds little of a large account is asked
+        // about what is met, or at the next round.
+        const LOOKED_AT: usize = 64;
+        let txn = self.db.begin_read()?;
+        let refs = txn.open_table(CHUNK_REFS)?;
+        let holders = txn.open_table(HOLDERS)?;
+        let mut picked: Vec<ChunkId> = Vec::with_capacity(cursors.len());
+        for cursor in cursors {
+            let later = refs.range(cursor.as_slice()..)?;
+            let earlier = refs.range(..cursor.as_slice())?;
+            for row in later.chain(earlier).take(LOOKED_AT) {
+                let (chunk, count) = row?;
+                let chunk = ChunkId::from_slice(chunk.value())?;
+                let held = || holders.get(holders::key(&chunk, device).as_slice());
+                if count.value() > 0 && !picked.contains(&chunk) && held()?.is_some() {
+                    picked.push(chunk);
+                    break;
+                }
+            }
+        }
         Ok(picked)
     }
 }
