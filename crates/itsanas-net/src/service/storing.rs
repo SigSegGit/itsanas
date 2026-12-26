@@ -120,11 +120,7 @@ impl PeerService<'_> {
         owner: UserId,
         chunks: &[ChunkId],
     ) -> Result<Response> {
-        let allowed = owner != self.store.owner()
-            && self
-                .owners
-                .is_some_and(|owners| owners.speaks_for(caller, owner));
-        if !allowed {
+        if !self.hosts_for(caller, owner) {
             return Ok(Response::Refused(NOT_YOURS_TO_EVICT.to_owned()));
         }
         // The storing lock, as for a store: a mark lands between a store's
@@ -135,6 +131,66 @@ impl PeerService<'_> {
             .vault
             .mark_evictable(owner, chunks, itsanas_store::now_unix())?;
         Ok(Response::MayEvict { marked })
+    }
+
+    /// Whether `caller` speaks for `owner`, another account than this node's.
+    fn hosts_for(&self, caller: DeviceId, owner: UserId) -> bool {
+        owner != self.store.owner()
+            && self
+                .owners
+                .is_some_and(|owners| owners.speaks_for(caller, owner))
+    }
+
+    /// Sign what is held here for `owner`. Only for an account room is let or
+    /// given to: the record it is made from costs a row a chunk.
+    pub(super) fn held(&self, caller: DeviceId, owner: UserId) -> Result<Response> {
+        let let_to = self
+            .owners
+            .is_some_and(|owners| owners.room_given(caller).bytes > 0);
+        // One whose lease is over still lets go of what filled it.
+        if !self.hosts_for(caller, owner) || !(let_to || self.vault.agreed_held(owner)?.is_some()) {
+            return Ok(Response::Refused(NOT_YOURS_TO_EVICT.to_owned()));
+        }
+        let now = itsanas_store::now_unix();
+        let sign = |held| self.store.sign_held(held);
+        let stated = self
+            .vault
+            .state_held(owner, self.store.device_id(), now, sign)?;
+        Ok(Response::Held {
+            agreed: stated.agreed.map(Box::new),
+            said: stated.said.map(Box::new),
+            reading: stated.reading,
+        })
+    }
+
+    pub(super) fn held_pieces(
+        &self,
+        caller: DeviceId,
+        owner: UserId,
+        epoch: u32,
+        offsets: &[u64],
+    ) -> Result<Response> {
+        if !self.hosts_for(caller, owner) {
+            return Ok(Response::Refused(NOT_YOURS_TO_EVICT.to_owned()));
+        }
+        let pieces = self.vault.prove_held(owner, epoch, offsets)?;
+        Ok(Response::HeldPieces(pieces))
+    }
+
+    /// Take the account's word for what this machine signed, and let go of
+    /// what it leaves out.
+    pub(super) fn agree(
+        &self,
+        caller: DeviceId,
+        agreed: &itsanas_crypto::held::Agreed,
+    ) -> Result<Response> {
+        if !self.hosts_for(caller, agreed.held().owner) {
+            return Ok(Response::Refused(NOT_YOURS_TO_EVICT.to_owned()));
+        }
+        // As for a mark: no chunk is stored between the check and the eviction.
+        let _storing = self.storing_lock();
+        let accepted = self.vault.agree_held(agreed, itsanas_store::now_unix())?;
+        Ok(Response::Stored { accepted })
     }
 
     /// The storing lock, recovered if a panic poisoned it.

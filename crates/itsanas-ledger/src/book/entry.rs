@@ -20,10 +20,6 @@ pub struct Terms {
     /// What of each settlement a host waits for until the lease ends, and
     /// loses if it leaves before.
     pub caution_per_mille: u16,
-    /// What of the price is for the room being set apart, whatever is kept in
-    /// it: owed for the time its machine was there. The rest is for what was
-    /// kept.
-    pub reserved_per_mille: u16,
     /// The least a member may have paid out at once.
     pub least_payout: Amount,
     /// What a token is worth until the cashier says otherwise.
@@ -41,7 +37,6 @@ impl Terms {
             cashier,
             commission_per_mille: 100,
             caution_per_mille: 100,
-            reserved_per_mille: 500,
             // A provider's fixed fee would eat a smaller payment.
             least_payout: 25_000 * super::TOKEN,
             rates: Rates::rehearsed(),
@@ -116,6 +111,11 @@ pub enum Entry {
         /// The most it agrees to have set aside: what it was shown.
         most: Amount,
         renews: bool,
+        /// Where it may go on when its machine fails; anywhere when empty.
+        countries: Vec<Country>,
+        /// The lease of its own this one goes on from, on another machine:
+        /// [`super::Lease::may_move`]. There is one such at most.
+        instead: Option<Hash>,
         nonce: u64,
     },
     /// A member wants room, for `ceiling` a terabyte at most: whoever asks
@@ -142,15 +142,8 @@ pub enum Entry {
     },
     /// Either side, once the time to bid is over.
     Close { want: Hash },
-    /// Either side of a lease: what was stored over a period that is over.
-    Count {
-        lease: Hash,
-        period: u32,
-        /// Mebibytes times seconds.
-        used: u64,
-    },
-    /// Either side, once the other has let [`super::GRACE`] pass: settle
-    /// without it.
+    /// Either side of a lease, once the cashier has let [`super::GRACE`] pass
+    /// without a word of a period: settle it.
     Settle { lease: Hash, period: u32 },
     /// The buyer: whether the lease goes on at its end. The host: whether it
     /// would.
@@ -167,23 +160,21 @@ pub enum Entry {
         until_unix: u64,
     },
     /// Either side: the lease ends now.
-    End { lease: Hash },
-    /// The cashier: how much of `period` the machines of some leases were
-    /// there, by the coordinators' own probes. A lease already settled, or of
-    /// which it was said, is passed over.
+    End {
+        lease: Hash,
+        /// The buyer takes room elsewhere for it to go on.
+        moves: bool,
+    },
+    /// The cashier: how much of `period` the room of some leases was there, by
+    /// the coordinators' own tests. A lease already settled, or of which it
+    /// was said, is passed over.
     There {
         period: u32,
         /// Each lease, and per mille.
         leases: Vec<(Hash, u16)>,
     },
-    /// Either side, while `period` runs: what was stored of it until now. It
-    /// only goes up, and whoever said it cannot say less at the end.
-    SoFar {
-        lease: Hash,
-        period: u32,
-        /// Mebibytes times seconds.
-        used: u64,
-    },
+    /// The cashier: the room of these leases is gone, the tests say.
+    Failed { leases: Vec<Hash> },
 }
 
 /// An entry and who says it.

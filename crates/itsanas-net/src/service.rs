@@ -152,7 +152,11 @@ pub const HOSTING_AWAY: &str = "this machine's hosting disk is away; ask again l
 #[must_use]
 pub fn hosted_owner(request: &Request) -> Option<UserId> {
     match request {
-        Request::StoreChunk { owner, .. } | Request::MayEvict { owner, .. } => Some(*owner),
+        Request::StoreChunk { owner, .. }
+        | Request::MayEvict { owner, .. }
+        | Request::Held { owner }
+        | Request::HeldPieces { owner, .. } => Some(*owner),
+        Request::Agree(agreed) => Some(agreed.held().owner),
         Request::StoreSegment { envelope } => Some(envelope.owner),
         _ => read_owner(request),
     }
@@ -176,11 +180,15 @@ pub const fn read_owner(request: &Request) -> Option<UserId> {
         | Request::Claims { owner } => Some(*owner),
         // Writes, bounded by `Owners::admits` and the pledge; `Dropped`,
         // `Leaving` and `Draining` act on the caller's own records only;
-        // `MayEvict` needs `speaks_for`; the rest name no account.
+        // `MayEvict`, `Held`, `HeldPieces` and `Agree` need `speaks_for`; the rest name no
+        // account.
         Request::StoreChunk { .. }
         | Request::StoreSegment { .. }
         | Request::Dropped { .. }
         | Request::MayEvict { .. }
+        | Request::Held { .. }
+        | Request::Agree(_)
+        | Request::HeldPieces { .. }
         | Request::Hello { .. }
         | Request::WantHosted { .. }
         | Request::Hosted { .. }
@@ -776,6 +784,13 @@ impl<'a> PeerService<'a> {
             }
 
             Request::MayEvict { owner, chunks } => self.may_evict(caller, *owner, chunks),
+            Request::Held { owner } => self.held(caller, *owner),
+            Request::Agree(agreed) => self.agree(caller, agreed),
+            Request::HeldPieces {
+                owner,
+                epoch,
+                offsets,
+            } => self.held_pieces(caller, *owner, *epoch, offsets),
             Request::Claims { owner } => self.claims(caller, *owner),
 
             Request::Hosted { chunks } => self.hosted(caller, chunks),

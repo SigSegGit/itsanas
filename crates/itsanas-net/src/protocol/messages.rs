@@ -1,6 +1,7 @@
 //! The messages themselves: what a node asks, what a peer answers, and
 //! which requests are well-formed enough to act on.
 
+use itsanas_crypto::held::{Agreed, MAX_NOTE, Proof, SaidHeld};
 use itsanas_crypto::{ChunkId, DeviceId, ObjectId, UserId};
 use itsanas_store::SegmentEnvelope;
 use serde::de::{Error as _, SeqAccess, Visitor};
@@ -8,8 +9,8 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 use super::shared::{MAX_SHARED_TEXT, SharedRow, SharedSaid, groups, rows as shared_rows, said};
 use super::{
-    MAX_CLAIM_BYTES, MAX_HAVE_BATCH, MAX_RELAYED_ROW_BYTES, MAX_RELAYED_ROWS, MAX_SEGMENT_BYTES,
-    MAX_SEGMENTS_PER_REQUEST, MIN_PROTOCOL_VERSION,
+    MAX_CLAIM_BYTES, MAX_HAVE_BATCH, MAX_PIECES_ASKED, MAX_RELAYED_ROW_BYTES, MAX_RELAYED_ROWS,
+    MAX_SEGMENT_BYTES, MAX_SEGMENTS_PER_REQUEST, MIN_PROTOCOL_VERSION,
 };
 
 /// What a node asks a peer for.
@@ -311,6 +312,26 @@ pub enum Request {
     ///
     /// Appended last: postcard numbers variants by position.
     SharedTurn,
+    /// "Sign what you hold for `owner`": answered [`Response::Held`] to a
+    /// device that speaks for it.
+    ///
+    /// Appended last: postcard numbers variants by position.
+    Held { owner: UserId },
+    /// What the host signed, signed by the account too: what it lets go of is
+    /// what this leaves out, from now on. [`Response::Stored`] says whether it
+    /// was the host's last word.
+    ///
+    /// Appended last: postcard numbers variants by position.
+    Agree(Box<Agreed>),
+    /// The pieces around `offsets` of what statement `epoch` counts, before
+    /// the account signs it.
+    ///
+    /// Appended last: postcard numbers variants by position.
+    HeldPieces {
+        owner: UserId,
+        epoch: u32,
+        offsets: Vec<u64>,
+    },
 }
 
 /// What a peer answers.
@@ -444,6 +465,21 @@ pub enum Response {
     ///
     /// Appended last: postcard numbers variants by position.
     SharedTurn,
+    /// The answer to [`Request::Held`]: what both signed last, and what the
+    /// host says now when that is no longer it. `reading` while it goes
+    /// through what it had before it was first asked.
+    ///
+    /// Appended last: postcard numbers variants by position.
+    Held {
+        agreed: Option<Box<Agreed>>,
+        said: Option<Box<SaidHeld>>,
+        reading: bool,
+    },
+    /// The answer to [`Request::HeldPieces`], one for each: `None` where the
+    /// host cannot show it.
+    ///
+    /// Appended last: postcard numbers variants by position.
+    HeldPieces(Vec<Option<Proof>>),
 }
 
 /// A list of rows, given up at the first one too many: an empty row is one
@@ -523,6 +559,8 @@ impl Request {
                     && after.as_ref().is_none_or(|at| at.len() <= MAX_SHARED_TEXT)
             }
             Self::SharedRead { path, .. } => path.len() <= MAX_SHARED_TEXT,
+            Self::HeldPieces { offsets, .. } => offsets.len() <= MAX_PIECES_ASKED,
+            Self::Agree(agreed) => agreed.note.len() <= MAX_NOTE,
             Self::StoreSegment { envelope } => envelope.sealed_body.len() <= MAX_SEGMENT_BYTES,
             _ => true,
         }

@@ -1,10 +1,10 @@
 //! Two years of a small network: hosts that are always on, off at night, that
-//! leave or that lie, buyers that count nothing, and the house. What each
-//! earns is what makes it worth being honest, or not.
+//! leave or that lose what they keep, and the house. What each earns is what
+//! makes it worth staying, and what each buyer pays is the price of its room.
 
 use std::fmt::Write as _;
 
-use itsanas_ledger::book::Lease;
+use itsanas_ledger::book::{Lease, Record};
 
 use super::*;
 
@@ -22,17 +22,18 @@ enum Host {
     Evenings,
     /// Always there, and gone in the middle of its third month.
     Leaves,
-    /// There 60 % of the time, and counts the room full all along.
-    Lies,
+    /// Always on, and its disk dies in the middle of its fifth month: the
+    /// tests find it three days after.
+    Loses,
 }
 
-const KINDS: [Host; 4] = [Host::Steady, Host::Evenings, Host::Leaves, Host::Lies];
+const KINDS: [Host; 4] = [Host::Steady, Host::Evenings, Host::Leaves, Host::Loses];
 
 impl Host {
     const fn there(self) -> u16 {
         match self {
-            Self::Steady | Self::Leaves => 990,
-            Self::Evenings | Self::Lies => 600,
+            Self::Steady | Self::Leaves | Self::Loses => 990,
+            Self::Evenings => 600,
         }
     }
 }
@@ -49,12 +50,12 @@ struct Network {
     leases: Vec<(usize, usize, [u8; 32])>,
     /// How many months each was paid for: a lease forgets its first ones.
     months: BTreeMap<[u8; 32], u8>,
-    /// Whether those who lie do.
-    lies: bool,
+    /// The leases that go on from another, elsewhere.
+    moved: usize,
 }
 
 impl Network {
-    fn new(lies: bool) -> Self {
+    fn new() -> Self {
         let cashier = DeviceKeys::from_seed(&SecretBytes::new([200; 32]));
         let member = |n: usize| {
             let mut seed = [1; 32];
@@ -74,7 +75,7 @@ impl Network {
             offers: Vec::new(),
             leases: Vec::new(),
             months: BTreeMap::new(),
-            lies,
+            moved: 0,
         }
     }
 
@@ -118,7 +119,7 @@ impl Network {
         };
         let id = self.say(who, entry, START).unwrap();
         let price = match price {
-            Price::ByUse(price) => price,
+            Price::Asked(price) => price,
             Price::House => 5 * KILO,
         };
         self.offers.push((who, id, price));
@@ -126,8 +127,9 @@ impl Network {
 
     /// A buyer pays for what it wants and takes it of who costs least for the
     /// time it was seen there; the house is always there.
-    fn rent(&mut self, buyer: usize, bytes: u64, now: u64) {
+    fn rent(&mut self, buyer: usize, (bytes, instead): (u64, Option<[u8; 32]>), now: u64) {
         let mut offers = self.offers.clone();
+        offers.retain(|(host, _, _)| self.record(*host).failed == 0);
         offers.sort_by_key(|(host, id, price)| (price * 1000 / u64::from(there_of(*host)), *id));
         let cents = cost(whole(bytes, PERIOD), 6 * KILO) / TOKEN / 10 + 1;
         self.pay(buyer, cents, now);
@@ -139,54 +141,31 @@ impl Network {
                 periods: 1,
                 most: Amount::MAX,
                 renews: true,
+                countries: Vec::new(),
+                instead,
                 nonce: self.nonce,
             };
             if let Ok(id) = self.say(buyer, take, now) {
                 self.leases.push((host, buyer, id));
                 self.months.insert(id, 1);
+                self.moved += usize::from(instead.is_some());
                 return;
             }
         }
     }
 
-    /// What the host and the buyer of a lease each count, when `most` is all
-    /// of the room.
-    fn counted(&self, host: usize, buyer: usize, most: u64) -> [(usize, u64); 2] {
-        let kept = most / 1000 * u64::from(there_of(host)) / 10 * 7;
-        let host_says = match kind_of(host) {
-            Some(Host::Lies) if self.lies => most,
-            _ => kept,
-        };
-        let stingy = self.lies && is_stingy(buyer);
-        [(host, host_says), (buyer, if stingy { 0 } else { kept })]
-    }
-
-    /// The last hour of a lease: each says what it counted, and the buyer pays
-    /// the next month of the same room, if the ledger lets them.
-    fn go_on(&mut self, (host, buyer, id): (usize, usize, [u8; 32])) {
+    /// The last hour of a lease: the buyer pays the next month of the same room.
+    fn go_on(&mut self, (_, buyer, id): (usize, usize, [u8; 32])) {
         let lease = self.lease(&id);
         let now = lease.until_unix - 3_600;
-        let period = period_of(now);
-        let until_now = whole(lease.bytes, PERIOD - 3_600);
-        for (who, used) in self.counted(host, buyer, until_now) {
-            if used > 0 && host != HOUSE {
-                let entry = Entry::SoFar {
-                    lease: id,
-                    period,
-                    used,
-                };
-                self.say(who, entry, now).unwrap();
-            }
-        }
         let entry = Entry::Extend {
             lease: id,
             until_unix: lease.until_unix,
         };
         let cents = lease.rent.ahead(lease.bytes, 1) / TOKEN / 10 + 1;
         self.pay(buyer, cents, now);
-        if self.say(buyer, entry, now).is_ok() {
-            *self.months.get_mut(&id).unwrap() += 1;
-        }
+        self.say(buyer, entry, now).unwrap();
+        *self.months.get_mut(&id).unwrap() += 1;
     }
 
     fn pay(&mut self, buyer: usize, cents: u64, now: u64) {
@@ -201,21 +180,16 @@ impl Network {
         self.paid_in += cents;
     }
 
-    /// What `lease` comes to for `period`, by its two sides and the probes.
-    fn settle(&mut self, (host, buyer, id): (usize, usize, [u8; 32]), period: u32) {
+    /// What `lease` comes to for `period`, by the tests.
+    fn settle(&mut self, (host, _, id): (usize, usize, [u8; 32]), period: u32) {
         let lease = self.lease(&id);
-        if lease.closed || !lease.periods().contains(&period) {
+        if lease.closed
+            || lease.said.iter().any(|said| said.period == period)
+            || !lease.periods().contains(&period)
+        {
             return;
         }
         let now = lease.span(period).0 + 60;
-        for (who, used) in self.counted(host, buyer, lease.most(period)) {
-            let count = Entry::Count {
-                lease: id,
-                period,
-                used,
-            };
-            self.say(who, count, now).unwrap();
-        }
         let said = Entry::There {
             period,
             leases: vec![(id, there_of(host))],
@@ -225,6 +199,11 @@ impl Network {
 
     fn lease(&mut self, id: &[u8; 32]) -> Lease {
         self.read(|book| book.lease(id).unwrap().unwrap())
+    }
+
+    fn record(&mut self, who: usize) -> Record {
+        let who = self.members[who].user_id();
+        self.read(|book| book.record(who).unwrap())
     }
 
     fn has(&mut self, who: usize) -> Amount {
@@ -246,51 +225,74 @@ fn there_of(host: usize) -> u16 {
     kind_of(host).map_or(1000, Host::there)
 }
 
-/// One buyer in four says it kept nothing, whatever it kept.
-const fn is_stingy(buyer: usize) -> bool {
-    buyer.is_multiple_of(4)
+/// What happens in the middle of the month that begins at `begins`: some hosts
+/// leave, or the tests find that they lost what they kept.
+fn halfway(network: &mut Network, begins: u64, kind: Host) {
+    let of = |host: usize| kind_of(host) == Some(kind);
+    let running = network.leases.clone();
+    let now = begins + PERIOD / 2;
+    let mut gone = Vec::new();
+    for (host, _, lease) in running.into_iter().filter(|(host, _, _)| of(*host)) {
+        if network.lease(&lease).closed {
+            continue;
+        }
+        if kind == Host::Leaves {
+            let end = Entry::End {
+                lease,
+                moves: false,
+            };
+            network.say(host, end, now).unwrap();
+            network.settle((host, 0, lease), period_of(begins));
+        } else {
+            gone.push(lease);
+        }
+    }
+    if kind == Host::Leaves {
+        for (host, id, _) in network.offers.clone() {
+            if of(host) {
+                let _ = network.say(host, Entry::Withdraw { id }, now);
+            }
+        }
+    } else {
+        network.cashier(Entry::Failed { leases: gone }, now);
+    }
 }
 
-/// One month: what goes on goes on, who has no room rents some, who leaves
-/// leaves, and all of it is settled.
+/// Whoever has no room rents some, from where its last lease stopped if it was
+/// left without.
+fn seek(network: &mut Network, now: u64) {
+    for buyer in HOSTS..HOUSE {
+        let mut mine = network.leases.clone().into_iter();
+        let last = mine.rfind(|(_, other, _)| *other == buyer);
+        let last = last.map(|(_, _, id)| (id, network.lease(&id)));
+        if last.as_ref().is_some_and(|(_, was)| now < was.until_unix) {
+            continue;
+        }
+        let bytes = TB / 5 * (1 + buyer as u64 % 7);
+        let from = last.filter(|(_, was)| was.may_move(now)).map(|(id, _)| id);
+        network.rent(buyer, (bytes, from), now);
+    }
+}
+
+/// One month: who has no room rents some, who leaves or fails does, what goes
+/// on goes on, and all of it is settled.
 fn month(network: &mut Network, month: u32) {
     let begins = START + u64::from(month) * PERIOD;
-    for buyer in HOSTS..HOUSE {
-        let mine = network.leases.clone().into_iter();
-        let mine: Vec<_> = mine.filter(|(_, other, _)| *other == buyer).collect();
-        let runs = |network: &mut Network| {
-            let mut mine = mine.iter();
-            mine.any(|(_, _, id)| begins < network.lease(id).until_unix)
-        };
-        if !runs(network) {
-            let bytes = TB / 5 * (1 + buyer as u64 % 7);
-            network.rent(buyer, bytes, begins);
-        }
+    seek(network, begins);
+    if let Some(kind) = [(2, Host::Leaves), (4, Host::Loses)]
+        .into_iter()
+        .find_map(|(at, kind)| (at == month).then_some(kind))
+    {
+        halfway(network, begins, kind);
+        seek(network, begins + PERIOD / 2);
     }
     let running = network.leases.clone();
-    if month == 2 {
-        for &(host, _, lease) in &running {
-            if kind_of(host) == Some(Host::Leaves) {
-                let _ = network.say(host, Entry::End { lease }, begins + PERIOD / 2);
-            }
-        }
-        let offers = network.offers.clone();
-        for (host, id, _) in offers {
-            if kind_of(host) == Some(Host::Leaves) {
-                let gone = Entry::Withdraw { id };
-                network.say(host, gone, begins + PERIOD / 2).unwrap();
-            }
-        }
-        network
-            .offers
-            .retain(|(host, _, _)| kind_of(*host) != Some(Host::Leaves));
-    }
-    if month + 1 < MONTHS {
-        for lease in &running {
-            let runs = network.lease(&lease.2);
-            if runs.until_unix == begins + PERIOD && runs.ended_by.is_none() {
-                network.go_on(*lease);
-            }
+    for lease in &running {
+        let runs = network.lease(&lease.2);
+        let last = begins + PERIOD;
+        let more = runs.until_unix < last || month + 1 < MONTHS;
+        if more && !runs.closed && runs.instead.is_none() && runs.until_unix <= last {
+            network.go_on(*lease);
         }
     }
     for lease in running {
@@ -299,13 +301,13 @@ fn month(network: &mut Network, month: u32) {
 }
 
 /// Two years of it, checked to the last thousandth of a token.
-fn two_years(lies: bool) -> Network {
-    let mut network = Network::new(lies);
+fn two_years() -> Network {
+    let mut network = Network::new();
     for host in 0..HOSTS {
         // Who is there less asks less, or nobody would come.
         let asks = 3 * KILO + host as u64 / 4 * 200 * TOKEN;
         let price = asks * u64::from(there_of(host)) * 9 / 10_000;
-        network.offer(host, 2 * TB, Price::ByUse(price));
+        network.offer(host, 2 * TB, Price::Asked(price));
     }
     let tariff = Tariff {
         host: network.members[HOUSE].user_id(),
@@ -327,90 +329,61 @@ fn two_years(lies: bool) -> Network {
     network
 }
 
-/// The months the leases of some lasted, on average, in tenths.
-fn lasted(network: &mut Network, whose: impl Fn(usize, usize) -> bool) -> usize {
-    let mut months = Vec::new();
-    for (host, buyer, id) in network.leases.clone() {
-        if whose(host, buyer) {
-            months.push(usize::from(network.months[&id]));
-        }
-    }
-    months.iter().sum::<usize>() * 10 / months.len()
-}
-
-/// Of a thousand of what the leases of some hosts come to when full, what was
-/// paid.
-fn paid_of_full(network: &mut Network, whose: impl Fn(usize, usize) -> bool) -> u64 {
-    let (mut paid, mut full) = (0, 0);
-    for (host, buyer, id) in network.leases.clone() {
-        let lease = network.lease(&id);
-        if lease.closed && host != HOUSE && whose(host, buyer) {
-            let months = network.months[&id];
-            paid += lease.paid;
-            full += lease.rent.ahead(lease.bytes, months);
-        }
-    }
-    assert!(full > 0);
-    paid * 1000 / full
-}
-
-/// THE ATTACKS, over two years: hosts that are half there, that leave, that
-/// count more than they kept, buyers that count nothing. A host gains nothing
-/// by its lies, a buyer still pays for the room it had set apart, and who
-/// leaves is known for it. Sabotages: pay by the host's count; leave the room
-/// itself out of the price.
+/// Over two years a host earns its price for the time it is there, one that
+/// leaves or loses what it keeps earns no more and is known for it, and every
+/// buyer it left has room elsewhere the same day, once. Sabotages: pay
+/// whatever the tests found; leave a failed host its month.
 #[test]
 fn red_team_two_years_of_a_network_pay_who_is_there_and_nobody_else() {
-    let (mut honest, mut lying) = (two_years(false), two_years(true));
+    let mut network = two_years();
     let mut report = String::new();
+    let mut paid = Vec::new();
     for kind in KINDS {
-        let is = |host| kind_of(host) == Some(kind);
-        let had = [&mut honest, &mut lying].map(|network| {
-            let hosts = (0..HOSTS).filter(|host| is(*host));
-            hosts.map(|host| network.has(host)).sum::<Amount>() / TOKEN
-        });
-        let paid = [&mut honest, &mut lying]
-            .map(|network| paid_of_full(network, |host, buyer| is(host) && !is_stingy(buyer)));
+        let hosts = (0..HOSTS).filter(|host| kind_of(*host) == Some(kind));
+        let had = hosts.map(|host| network.has(host)).sum::<Amount>() / TOKEN;
+        let (mut had_paid, mut full) = (0, 0);
+        for (host, _, id) in network.leases.clone() {
+            if kind_of(host) == Some(kind) {
+                let lease = network.lease(&id);
+                had_paid += lease.paid;
+                full += lease.rent.ahead(lease.bytes, network.months[&id]);
+            }
+        }
+        paid.push(had_paid * 1000 / full);
         let _ = writeln!(
             report,
-            "{kind:?}: {had:?} tokens, {paid:?} of 1000 of the price"
+            "{kind:?}: {had} tokens, {} of 1000 of the price",
+            paid.last().unwrap()
         );
-        // Whether they lie or not, with buyers that do not.
-        assert!(paid[1] <= paid[0], "{report}");
     }
-    for network in [&mut honest, &mut lying] {
-        let stingy = paid_of_full(network, |host, buyer| {
-            kind_of(host) == Some(Host::Steady) && is_stingy(buyer)
-        });
-        let totals = network.read(|book| book.totals().unwrap());
-        let house = network.has(HOUSE) / TOKEN;
-        let _ = writeln!(
-            report,
-            "those who count nothing {stingy} of 1000, house {house}, commission {}, bought {}",
-            totals.pot / TOKEN,
-            totals.supply / TOKEN
-        );
-        assert!(stingy >= 490, "room for nothing: {report}");
-    }
-    let steady = |host: usize| host == HOUSE || kind_of(host) == Some(Host::Steady);
-    let [fair, stingy, liars] = [
-        lasted(&mut lying, |host, buyer| steady(host) && !is_stingy(buyer)),
-        lasted(&mut lying, |host, buyer| host != HOUSE && is_stingy(buyer)),
-        lasted(&mut lying, |host, _| kind_of(host) == Some(Host::Lies)),
-    ];
-    let _ = writeln!(report, "tenths of months: {fair}, {stingy}, {liars}");
+    let totals = network.read(|book| book.totals().unwrap());
+    let house = network.has(HOUSE) / TOKEN;
+    let _ = writeln!(
+        report,
+        "house {house}, commission {}, bought {}, moved {}",
+        totals.pot / TOKEN,
+        totals.supply / TOKEN,
+        network.moved
+    );
     println!("{report}");
-    // Who does not own to what is kept moves all of it, every month.
-    assert!(fair >= 200, "{report}");
-    assert_eq!([stingy, liars], [10, 10], "{report}");
-    let known = |network: &mut Network, who: usize| {
-        let who = network.members[who].user_id();
-        network.read(|book| book.record(who).unwrap())
-    };
-    let left = known(&mut honest, 2);
-    assert!(left.left > 0 && left.kept > 0, "{left:?}");
-    assert_eq!(known(&mut honest, 3).disputed, 0);
-    assert!(known(&mut lying, 3).disputed > 0);
-    let steady = known(&mut honest, 0);
-    assert_eq!(steady.left, 0, "{steady:?}");
+    assert!((980..=990).contains(&paid[0]), "{report}");
+    assert!((590..=600).contains(&paid[1]), "{report}");
+    assert!(paid[2] < 900 && paid[3] < 900, "{report}");
+    for host in 0..HOSTS {
+        let known = network.record(host);
+        let kind = kind_of(host).unwrap();
+        assert_eq!(known.failed > 0, kind == Host::Loses, "{host}: {known:?}");
+        let left = matches!(kind, Host::Leaves | Host::Loses);
+        assert_eq!(known.left > 0, left, "{host}: {known:?}");
+    }
+    // Nobody rents twice, and nobody is left without.
+    let mut open = BTreeMap::<usize, usize>::new();
+    for (_, buyer, id) in network.leases.clone() {
+        let long = network.lease(&id).until_unix >= START + u64::from(MONTHS) * PERIOD;
+        *open.entry(buyer).or_default() += usize::from(long);
+    }
+    let one_each = open.len() == BUYERS && open.values().all(|n| *n == 1);
+    assert!(one_each, "{open:?}");
+    let once = network.leases.len() - BUYERS;
+    assert!(network.moved > 0 && network.moved == once, "{report}");
 }

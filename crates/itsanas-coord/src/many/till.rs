@@ -9,14 +9,15 @@
 //! other it refuses both. What a provider brings goes in the two functions
 //! here, and changes nothing of the ledger, the protocol or the members.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
+use itsanas_crypto::held::{Agreed, Proof};
 use itsanas_crypto::{DeviceId, UserId, message_digest};
-use itsanas_ledger::book::{Amount, BEGUN_A_DAY, CASHES, Currency, LEASES, TOKEN, named};
+use itsanas_ledger::book::{Amount, BEGUN_A_DAY, CASHES, Currency, LEASES, Lease, TOKEN, named};
 use itsanas_ledger::{BookError, Entry, Hash, SignedEntry};
 
 use super::{Chain, Did, Fact, Many};
-use crate::directory::Directory;
+use crate::directory::{Directory, Kept, LOOKED_AT};
 use crate::error::{CoordError, Result};
 
 /// What one rehearsed payment brings at most, in cents.
@@ -34,22 +35,81 @@ const LAST_PROBES: u64 = 3_600;
 const NO_PROVIDER: CoordError =
     CoordError::Rejected("this ledger is no rehearsal, and nobody takes payments for it yet");
 
-/// What the probes found of the machines of leases, for each of their periods
-/// that is over and of which nothing was said.
-pub(crate) fn who_was_there(directory: &Directory, chain: &Chain, now: u64) -> Result<Vec<Entry>> {
-    if chain.terms.reserved_per_mille == 0 {
-        return Ok(Vec::new());
-    }
-    let looked = directory.days_looked()?;
+/// Days looked at in a row without a proof after which a host that is there
+/// has lost what it held.
+const MISSED_THERE: usize = 4;
+
+/// The same for one that is not there either, and for one that was never told
+/// what it holds.
+const MISSED: usize = 7;
+
+fn day_of(unix: u64) -> u32 {
+    crate::service::today(unix)
+}
+
+/// Every lease that is not closed.
+fn leases(directory: &Directory, chain: &Chain) -> Result<Vec<(Hash, Lease)>> {
     let book = directory.book(chain)?;
-    let mut found: BTreeMap<u32, Vec<(Hash, u16)>> = BTreeMap::new();
+    let mut out = Vec::new();
     for (key, _) in directory.book_rows((LEASES, LEASES), usize::MAX)? {
-        let Some(id) = named(&key) else {
-            continue;
-        };
-        let Some(lease) = book.lease(&id)? else {
-            continue;
-        };
+        if let Some(id) = named(&key)
+            && let Some(lease) = book.lease(&id)?
+        {
+            out.push((id, lease));
+        }
+    }
+    Ok(out)
+}
+
+/// What all coordinators saw.
+struct Seen {
+    /// The days any machine was probed.
+    probed: BTreeSet<u32>,
+    /// The days any was probed, or showed what it holds.
+    looked: BTreeSet<u32>,
+    kept: BTreeMap<(DeviceId, UserId), Kept>,
+}
+
+impl Seen {
+    fn read(directory: &Directory) -> Result<Self> {
+        let probed = directory.days_looked()?;
+        let kept = directory.kept_for_buyers()?;
+        let mut looked = probed.clone();
+        looked.extend(kept.values().flat_map(|kept| &kept.proven));
+        Ok(Self {
+            probed,
+            looked,
+            kept,
+        })
+    }
+}
+
+/// How much of the time from `from` to `until` the room of `lease` was there,
+/// per mille: what the probes found, and no more than what its host proved it
+/// holds. `None` when neither says anything.
+fn there_in(
+    directory: &Directory,
+    lease: &Lease,
+    (from, until): (u64, u64),
+    seen: &Seen,
+) -> Result<Option<u16>> {
+    let probed = directory.there_between(lease.device, (from, until), &seen.probed)?;
+    let shown = seen
+        .kept
+        .get(&(lease.device, lease.buyer))
+        .and_then(|kept| kept.share((day_of(from), day_of(until)), &seen.looked));
+    Ok(match (probed, shown) {
+        (Some(probed), Some(shown)) => Some(probed.min(shown)),
+        (one, other) => one.or(other),
+    })
+}
+
+/// What was found of the machines of leases, for each of their periods that is
+/// over and of which nothing was said.
+pub(crate) fn who_was_there(directory: &Directory, chain: &Chain, now: u64) -> Result<Vec<Entry>> {
+    let seen = Seen::read(directory)?;
+    let mut found: BTreeMap<u32, Vec<(Hash, u16)>> = BTreeMap::new();
+    for (id, lease) in leases(directory, chain)? {
         for period in lease.periods() {
             let (ends, lasted) = lease.span(period);
             if now < ends.saturating_add(LAST_PROBES) {
@@ -59,9 +119,7 @@ pub(crate) fn who_was_there(directory: &Directory, chain: &Chain, now: u64) -> R
             if said.is_some_and(|said| said.there.is_some() || said.paid.is_some()) {
                 continue;
             }
-            if let Some(there) =
-                directory.there_between(lease.device, (ends - lasted, ends), &looked)?
-            {
+            if let Some(there) = there_in(directory, &lease, (ends - lasted, ends), &seen)? {
                 found.entry(period).or_default().push((id, there));
             }
         }
@@ -74,6 +132,45 @@ pub(crate) fn who_was_there(directory: &Directory, chain: &Chain, now: u64) -> R
         }));
     }
     Ok(out)
+}
+
+/// The leases whose room is not there any more. Only whole days on which
+/// coordinators looked at somebody count: a host does not pay for theirs.
+pub(crate) fn who_failed(directory: &Directory, chain: &Chain, now: u64) -> Result<Vec<Entry>> {
+    let seen = Seen::read(directory)?;
+    let mut out = Vec::new();
+    for (id, lease) in leases(directory, chain)? {
+        if now >= lease.until_unix {
+            continue;
+        }
+        let found = directory.days_found(lease.device)?;
+        let kept = seen.kept.get(&(lease.device, lease.buyer));
+        let good = if let Some(kept) = kept {
+            kept.proven
+                .last()
+                .map_or(kept.since, |day| kept.since.max(*day))
+        } else {
+            let heard = directory.last_seen(lease.device)?.unwrap_or(0);
+            found.last().map_or(0, |day| *day).max(day_of(heard))
+        };
+        let since = good.max(day_of(lease.from_unix)) + 1;
+        let today = day_of(now);
+        if since >= today {
+            continue;
+        }
+        let missed: Vec<_> = seen.looked.range(since..today).collect();
+        let was_there = missed.iter().filter(|day| found.contains(day)).count();
+        let lost = kept.is_some() && missed.len() >= MISSED_THERE && was_there >= MISSED_THERE - 1;
+        if lost || missed.len() >= MISSED {
+            out.push(id);
+        }
+    }
+    Ok(out
+        .chunks(SAID_AT_ONCE)
+        .map(|leases| Entry::Failed {
+            leases: leases.to_vec(),
+        })
+        .collect())
 }
 
 impl Many<'_> {
@@ -169,7 +266,10 @@ impl Many<'_> {
         if chain.terms.cashier != self.me() {
             return Ok(());
         }
-        for entry in who_was_there(self.directory, &chain, super::now_unix())? {
+        let now = super::now_unix();
+        let mut found = who_failed(self.directory, &chain, now)?;
+        found.extend(who_was_there(self.directory, &chain, now)?);
+        for entry in found {
             match self.book(&chain, entry) {
                 // Settled meanwhile.
                 Ok(_) | Err(CoordError::Ledger(BookError::Refused(_))) => {}
@@ -199,6 +299,69 @@ impl Many<'_> {
             done += 1;
         }
         Ok(done)
+    }
+
+    /// Take what a host and its buyer both signed, if room is let between
+    /// them, and say where to look in it today: nowhere once that was shown.
+    pub(crate) fn watch(&self, agreed: &Agreed, now: u64) -> Result<Vec<u64>> {
+        let held = agreed.held();
+        let chain = self.chain();
+        let book = self.directory.book(&chain)?;
+        let mut lets = false;
+        for id in book.wallet(held.owner)?.leases {
+            let lease = book.lease(&id)?;
+            lets |= lease.is_some_and(|lease| {
+                lease.device == held.device && lease.buyer == held.owner && !lease.closed
+            });
+        }
+        if !lets {
+            return Err(CoordError::Rejected("no room is let between these two"));
+        }
+        if held.bytes == 0
+            || held.at_unix > now.saturating_add(LAST_PROBES)
+            || agreed.verify().is_err()
+        {
+            return Err(CoordError::Rejected("not signed by both, or not yet"));
+        }
+        let today = day_of(now);
+        let looks = self.directory.keep_held(self.me(), agreed, today)?;
+        Ok(if looks {
+            self.looks_at(agreed, today).to_vec()
+        } else {
+            Vec::new()
+        })
+    }
+
+    /// Whether `device` showed all it was asked for today.
+    pub(crate) fn seen_held(
+        &self,
+        device: DeviceId,
+        owner: UserId,
+        proofs: &[Proof],
+        now: u64,
+    ) -> Result<bool> {
+        let today = day_of(now);
+        let looks = |agreed: &Agreed| self.looks_at(agreed, today);
+        self.directory
+            .see_held(self.me(), (device, owner), proofs, (looks, today))
+    }
+
+    /// Where this coordinator looks on `today`: nobody else can tell before it
+    /// says so, and it says the same all day.
+    fn looks_at(&self, agreed: &Agreed, today: u32) -> [u64; LOOKED_AT] {
+        let held = agreed.held();
+        let what = [held.root.as_slice(), held.device.as_bytes()].concat();
+        let what = [what.as_slice(), &today.to_le_bytes()].concat();
+        let drawn = self.keys.sign("itsanas v1 where to look", &what);
+        let drawn = postcard::to_stdvec(&drawn).unwrap_or_default();
+        let mut out = [0; LOOKED_AT];
+        for (at, offset) in (0u8..).zip(&mut out) {
+            let drawn = [drawn.as_slice(), &[at]].concat();
+            let [a, b, c, d, e, f, g, h, ..] =
+                message_digest("itsanas v1 where to look, each", &drawn);
+            *offset = u64::from_le_bytes([a, b, c, d, e, f, g, h]) % held.bytes.max(1);
+        }
+        out
     }
 
     fn book(&self, chain: &Chain, entry: Entry) -> Result<Did> {

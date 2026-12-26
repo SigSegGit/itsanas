@@ -598,6 +598,12 @@ impl Store {
         self.device.device_id()
     }
 
+    /// This device's word for what it holds for another account.
+    #[must_use]
+    pub fn sign_held(&self, held: itsanas_crypto::held::Held) -> itsanas_crypto::held::SaidHeld {
+        held.sign(&self.device)
+    }
+
     /// The tombstone at `path`, if it was deleted.
     pub fn tombstone(&self, path: &str) -> Result<Option<Tombstone>> {
         logical_path::validate(path)?;

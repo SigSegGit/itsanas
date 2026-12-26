@@ -82,14 +82,7 @@ fn red_team_what_the_cashier_gives_comes_from_the_commission() {
     };
     assert!(world.cashier(grant(1, "w"), START).is_err(), "from nothing");
     let after = START + PERIOD;
-    for who in [0, 1] {
-        let count = Entry::Count {
-            lease,
-            period: period_of(START),
-            used: whole(TB, PERIOD),
-        };
-        world.say(who, count, after).unwrap();
-    }
+    world.seen(lease, (period_of(START), 1000), after);
     let pot = world.book().totals().unwrap().pot;
     assert!(pot > KILO / 3, "{pot}");
     assert!(world.cashier(grant(pot + 1, "w"), after).is_err());
@@ -148,9 +141,9 @@ fn the_tariff_goes_down_with_the_size_and_never_the_bill() {
     }
 }
 
-/// The house's room is reserved: it is paid by time, whatever is kept, once
-/// its machine says it was there, with no commission. Sabotages: let anybody
-/// offer at the tariff; pay it though its machine said nothing.
+/// The house's room is paid like any other, for the time it was there, with no
+/// commission. Sabotages: let anybody offer at the tariff; pay it though its
+/// machine was gone.
 #[test]
 fn red_team_room_of_the_house_is_paid_by_time_and_only_if_it_was_there() {
     let mut world = World::new();
@@ -179,21 +172,10 @@ fn red_team_room_of_the_house_is_paid_by_time_and_only_if_it_was_there() {
     let lease = world.say(1, take, START).unwrap();
     assert_eq!(world.free(1), 2 * KILO);
     let first = period_of(START);
-    let count = Entry::Count {
-        lease,
-        period: first,
-        used: 0,
-    };
-    world.say(0, count, START + PERIOD).unwrap();
+    world.seen(lease, (first, 1000), START + PERIOD);
     assert_eq!(world.free(0), 9 * KILO, "the whole month, all of it");
     // Then its machine is gone.
-    let settle = Entry::Settle {
-        lease,
-        period: first + 1,
-    };
-    let ends = START + 2 * PERIOD;
-    assert!(world.say(1, settle.clone(), ends).is_err());
-    world.say(1, settle, ends + GRACE).unwrap();
+    world.seen(lease, (first + 1, 0), START + 2 * PERIOD);
     assert_eq!((world.free(0), world.free(1)), (9 * KILO, 11 * KILO));
 }
 
@@ -218,13 +200,17 @@ fn red_team_who_leaves_a_year_early_pays_the_months_at_their_price() {
     }
     let lease = world.say(1, take, START).unwrap();
     let ends = START + PERIOD;
-    world.say(1, Entry::End { lease }, ends).unwrap();
-    let count = Entry::Count {
-        lease,
-        period: period_of(START),
-        used: 0,
-    };
-    world.say(0, count, ends).unwrap();
+    world
+        .say(
+            1,
+            Entry::End {
+                lease,
+                moves: false,
+            },
+            ends,
+        )
+        .unwrap();
+    world.seen(lease, (period_of(START), 1000), ends);
     assert!(world.book().lease(&lease).unwrap().unwrap().closed);
     assert_eq!((world.free(0), world.free(1)), (5 * KILO, 55 * KILO));
 }

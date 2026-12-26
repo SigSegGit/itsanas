@@ -19,6 +19,7 @@
 //! Registrations, claims and presences are all signed by keys it does not hold,
 //! and the escrow blob is sealed under a passphrase it never sees.
 
+use itsanas_crypto::held::{Agreed, Proof};
 use itsanas_crypto::{DeviceId, UserId};
 use itsanas_ledger::book::{
     Currency, Lease, Move, Offered, Rates, Record, Tariff, Totals, Wallet, Wanted,
@@ -457,6 +458,19 @@ pub enum Request {
         /// How much of it.
         cents: u64,
     },
+
+    /// What a host holds for the account that rents its room, signed by both.
+    /// From either of them.
+    Held(Box<Agreed>),
+
+    /// The caller shows what is at the places [`Response::Look`] told it, in
+    /// what it holds for `owner`.
+    Proved {
+        /// Who rents the room.
+        owner: UserId,
+        /// One for each place.
+        proofs: Vec<Proof>,
+    },
 }
 
 /// An account's side of the accounts of rented room.
@@ -692,6 +706,10 @@ pub enum Response {
 
     /// Where to pay what [`Request::PayIn`] asked for; `None` when it is paid.
     PayIn(Option<String>),
+
+    /// Where to look today in what a [`Request::Held`] told; nowhere once its
+    /// host showed it here.
+    Look(Vec<u64>),
 }
 
 /// How many hosts one [`Request::Hosts`] is told of.
@@ -760,6 +778,8 @@ impl Request {
             Self::Ledger => "ledger",
             Self::Offers => "offers",
             Self::PayIn { .. } => "pay-in",
+            Self::Held(_) => "held",
+            Self::Proved { .. } => "proved",
         }
     }
 }

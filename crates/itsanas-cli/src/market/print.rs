@@ -99,8 +99,8 @@ pub(super) fn lease(row: &Value) -> String {
         row["closed"] == true,
         row["renews"] == true,
     ) {
-        (true, _, true) if row["disagree"] == true => {
-            "running, will not go on: the two sides do not count the same"
+        (true, _, _) if row["moves"] == true => {
+            "running, goes on elsewhere: this machine is not there enough"
         }
         (true, _, true) => "running, goes on at its end",
         (true, _, false) => "running",
@@ -132,7 +132,7 @@ fn known(row: &Value) -> String {
         (of("kept"), "months kept for others"),
         (of("rented"), "months rented"),
         (of("left"), "leases left early"),
-        (of("disputed"), "months disputed"),
+        (of("failed"), "leases failed"),
     ] {
         if count > 0 {
             let _ = write!(out, ", {count} {words}");

@@ -51,11 +51,13 @@ mod chunks;
 mod claims;
 mod disk_check;
 mod eviction;
+mod held;
 mod owners;
 mod rebuild;
 mod segments;
 use disk_check::CursorMemo;
 pub use disk_check::{CHECK_CURSOR_STEP, DiskCheck, MAX_CHECK_BATCH};
+pub use held::Stated;
 pub(crate) use segments::page as segments_page;
 
 /// `owner ‖ device ‖ position` → postcard-encoded [`SegmentEnvelope`].
@@ -202,6 +204,10 @@ const EVICT_QUOTA: TableDefinition<'_, &[u8], (u64, u64)> =
 /// the audit and the owner's own walks have that day to notice. Four batches
 /// of `MAX_HAVE_BATCH`: an honest owner marks at most one batch per host per
 /// round, and only on a host that refused it for room.
+///
+/// Where the account rents room and both signed what is in it, a quarter of
+/// that a day instead: what fills the room must make way for the account's own
+/// chunks as fast as they come.
 pub const MAX_EVICTABLE_PER_DAY: u32 = 4096;
 
 /// Most marked chunks one call to [`Vault::evict_marked`] removes, whatever
@@ -420,6 +426,8 @@ impl Vault {
             let _ = txn.open_table(CLAIMS)?;
             let _ = txn.open_table(CLAIM_SEEN)?;
             let _ = txn.open_table(EVICT_QUOTA)?;
+            let _ = txn.open_table(held::LEAVES)?;
+            let _ = txn.open_table(held::STATEMENTS)?;
         }
         txn.commit()?;
 

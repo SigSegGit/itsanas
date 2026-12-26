@@ -114,6 +114,7 @@ pub(super) fn forget(txn: &WriteTransaction, key: &[u8]) -> Result<()> {
     txn.open_table(super::places::PLACES)?.remove(key)?;
     txn.open_table(super::places::SEEN_IN)?.remove(key)?;
     txn.open_table(PROBED)?.remove(key)?;
+    super::held::forget(txn, key)?;
     Ok(())
 }
 
@@ -274,6 +275,12 @@ impl Directory {
             days.extend(record.iter().flat_map(|row| &row.days).map(|day| day.day));
         }
         Ok(days)
+    }
+
+    /// The days on which `device` was found by a probe.
+    pub(crate) fn days_found(&self, device: DeviceId) -> Result<BTreeSet<u32>> {
+        let days = self.probe_days(device)?.into_iter();
+        Ok(days.filter(|day| day.seen > 0).map(|day| day.day).collect())
     }
 
     fn probe_days(&self, device: DeviceId) -> Result<Vec<ProbeDay>> {

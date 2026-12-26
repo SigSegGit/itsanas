@@ -60,7 +60,8 @@ pub(crate) enum MarketAction {
         size: String,
         #[arg(long, default_value_t = 1)]
         months: u8,
-        /// Go on for as long at the end, until `renew ID off`.
+        /// Go on for as long at the end, on another machine if this one failed,
+        /// until `renew ID off`.
         #[arg(long)]
         renew: bool,
     },
@@ -86,7 +87,7 @@ pub(crate) enum MarketAction {
     Bid { id: String, price: String },
     /// Whether a lease goes on at its end: `on` or `off`.
     Renew { id: String, on: String },
-    /// End a lease now. What was kept until then is paid, the rest comes back.
+    /// End a lease now. The time until then is paid, the rest comes back.
     End { id: String },
     /// Buy tokens for MONEY.
     Buy {
@@ -278,7 +279,7 @@ fn said(wish: &Wish<'_>) -> &'static str {
         "bid" => "Bid. It is yours to keep unless somebody asks less.",
         "renew" if wish.renews => "It goes on at its end, as long as the account holds enough.",
         "renew" => "It stops at its end.",
-        "end" => "Ended. It is settled once both sides have counted; the rest comes back.",
+        "end" => "Ended. The time until now is paid, and the rest comes back within days.",
         _ => "Sold. The money follows once it is paid out.",
     }
 }
@@ -296,7 +297,7 @@ fn entry(
         "offer" => {
             let price = match wish.amount.trim() {
                 "house" => Price::House,
-                _ => Price::ByUse(wish.tokens()?),
+                _ => Price::Asked(wish.tokens()?),
             };
             let days = wish.time.unwrap_or(STANDS);
             Entry::Offer {
@@ -366,7 +367,10 @@ fn entry(
                 turn: lease.map_or(0, |(_, lease)| lease.turn(me)),
             }
         }
-        "end" => Entry::End { lease: lease()? },
+        "end" => Entry::End {
+            lease: lease()?,
+            moves: false,
+        },
         "sell" => Entry::Cash {
             amount: wish.tokens()?,
             currency: wish.currency()?,
@@ -418,12 +422,12 @@ fn taking(
     }
     let (bytes, periods) = (wish.size()?, wish.months()?);
     let rent = match (row.offer.price, &view.tariff) {
-        (Price::ByUse(price), _) => price,
+        (Price::Asked(price), _) => price,
         (Price::House, Some(tariff)) => tariff.a_period(bytes, periods),
         (Price::House, None) => return Err(usage("the house has no tariff any more")),
     };
     let rent = match row.offer.price {
-        Price::ByUse(_) => Rent::ByUse(rent),
+        Price::Asked(_) => Rent::Asked(rent),
         Price::House => Rent::Flat {
             price: rent,
             off: 0,
@@ -436,6 +440,8 @@ fn taking(
         // What was seen is what is paid, whatever changed meanwhile.
         most: rent.ahead(bytes, periods),
         renews: wish.renews,
+        countries: rule.allowed.into_iter().flatten().collect(),
+        instead: None,
         nonce: nonce(&view.wallet),
     })
 }
@@ -474,7 +480,7 @@ fn shown(node: &Node, client: &mut CoordClient, now: u64) -> Result<Value, Failu
     let theirs = || offers.iter().filter(|row| row.offer.host != me);
     let mut priced: Vec<_> = theirs()
         .filter_map(|row| match row.offer.price {
-            Price::ByUse(price) => Some((price, row)),
+            Price::Asked(price) => Some((price, row)),
             Price::House => None,
         })
         .collect();
@@ -521,7 +527,6 @@ fn shown(node: &Node, client: &mut CoordClient, now: u64) -> Result<Value, Failu
         "rehearsal": view.terms.rehearsal,
         "commission": view.terms.commission_per_mille,
         "caution": view.terms.caution_per_mille,
-        "reserved": view.terms.reserved_per_mille,
         "usual": asks.get(asks.len() / 2).map(|price| tokens(*price)),
         "least": tokens(view.terms.least_payout),
         "free": tokens(view.wallet.free),
@@ -572,7 +577,7 @@ fn my_offers(view: &LedgerView, here: DeviceId, now: u64) -> Vec<Value> {
                 "bytes": offer.bytes,
                 "rented": offer.bytes - offer.left.min(offer.bytes),
                 "price": match offer.price {
-                    Price::ByUse(price) => Some(tokens(price)),
+                    Price::Asked(price) => Some(tokens(price)),
                     Price::House => None,
                 },
                 "until": offer.until_unix,
@@ -589,7 +594,7 @@ fn record(record: &Record) -> Value {
         "kept": record.kept,
         "left": record.left,
         "rented": record.rented,
-        "disputed": record.disputed,
+        "failed": record.failed,
     })
 }
 
@@ -634,12 +639,11 @@ fn leases(view: &LedgerView, me: itsanas_crypto::UserId, now: u64) -> Vec<Value>
                 "id": hex(id),
                 "hosting": hosting,
                 "bytes": lease.bytes,
-                "flat": matches!(lease.rent, Rent::Flat { .. }),
                 "month": tokens(lease.rent.ahead(lease.bytes, 1)),
                 "until": lease.until_unix,
                 "runs": now < lease.until_unix,
                 "renews": lease.renews && !lease.declined,
-                "disagree": lease.disagrees(),
+                "moves": lease.renews && lease.falls_short(),
                 "wished": if hosting { !lease.declined } else { lease.renews },
                 "held": tokens(lease.held),
                 "waiting": tokens(lease.caution),

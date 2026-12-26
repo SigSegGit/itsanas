@@ -10,7 +10,7 @@ use redb::{ReadableTable, ReadableTableMetadata};
 use super::{
     CHAIN_BYTES, CHAIN_KEY_LEN, CHUNK_BYTES, CHUNKS, EVICTABLE, MARK_EXPIRES, OWNER_CHUNK_BYTES,
     OWNERS_KEPT_OPEN, TOTALS, Unsure, Vault, chunk_from_key, chunk_key, chunk_range_end,
-    chunk_range_start, eviction::mark_stands, eviction::unmark, fault,
+    chunk_range_start, eviction::mark_stands, eviction::unmark, fault, held::leaf_of_stored,
 };
 use crate::error::{Result, StoreError};
 
@@ -72,7 +72,9 @@ impl Vault {
         // marked is counting this copy, and evicting it later would take a
         // copy the owner believes in.
         let unmarked = unmark(&txn, owner, address)?;
-        if old == Some(size) && !unmarked {
+        // What came newly is what is on disk; the rest is read when asked.
+        let told = leaf_of_stored(&txn, (owner, address), stored.then_some(sealed))?;
+        if old == Some(size) && !unmarked && !told {
             txn.abort()?;
         } else {
             crate::commit(txn)?;

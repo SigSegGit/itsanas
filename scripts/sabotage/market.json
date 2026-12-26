@@ -11,31 +11,6 @@
     "market"
   ],
   "defences": {
-    "count: another machine of the host speaks": {
-      "file": "crates/itsanas-node/src/market.rs",
-      "live": "if hosting && lease.device != me.1 {",
-      "dead": "if hosting && lease.host != me.0 {"
-    },
-    "count: a period not over": {
-      "file": "crates/itsanas-node/src/market.rs",
-      "live": "            if now < ends {\n                break;",
-      "dead": "            if ends == 0 {\n                break;"
-    },
-    "count: the other is late and nobody settles": {
-      "file": "crates/itsanas-node/src/market.rs",
-      "live": "had its time.\n                if overdue {",
-      "dead": "had its time.\n                if overdue && theirs.is_some() {"
-    },
-    "count: a phone that saw little settles it": {
-      "file": "crates/itsanas-node/src/market.rs",
-      "live": "if hosting || agrees || now >= ends.saturating_add(LETS_ANOTHER_SPEAK) {",
-      "dead": "if hosting || agrees || now >= ends {"
-    },
-    "count: two leases each count the whole": {
-      "file": "crates/itsanas-node/src/market.rs",
-      "live": "        left = left.saturating_sub(other.most(period));\n",
-      "dead": "        let _ = other;\n"
-    },
     "room: a lease that ended still gives room": {
       "file": "crates/itsanas-node/src/market.rs",
       "live": "        if !lease.runs(now) {\n            continue;\n        }\n",
@@ -71,11 +46,6 @@
       "live": "    digest.first_chunk().copied().map_or(0, u64::from_le_bytes)\n",
       "dead": "    let _ = digest;\n    std::time::UNIX_EPOCH\n        .elapsed()\n        .map_or(0, |at| u64::try_from(at.as_nanos()).unwrap_or(0))\n"
     },
-    "count: a buyer that saw nothing says so": {
-      "file": "crates/itsanas-node/src/market.rs",
-      "live": "counted.or(hosting.then_some(0))",
-      "dead": "Some(counted.unwrap_or(0))"
-    },
     "entries: what had no answer is forgotten": {
       "file": "crates/itsanas-cli/src/market/asked.rs",
       "live": "(recent && wished == digest(wish)).then_some(entry)",
@@ -90,31 +60,6 @@
       "file": "crates/itsanas-cli/src/market.rs",
       "live": "if rule.allowed.as_ref().is_some_and(BTreeSet::is_empty) {",
       "dead": "if rule.allowed.as_ref().is_some_and(BTreeSet::is_empty) && wish.bytes.is_none() {"
-    },
-    "lease: nobody left to end it": {
-      "file": "crates/itsanas-node/src/market.rs",
-      "live": "                if overdue {\n                    out.push(Entry::Settle { lease: *id, period });\n                }\n                continue;\n            };",
-      "dead": "                continue;\n            };"
-    },
-    "on the way: more than the room until now": {
-      "file": "crates/itsanas-node/src/market.rs",
-      "live": "let used = used.min(until_now);",
-      "dead": "let _ = until_now;"
-    },
-    "on the way: said each hour": {
-      "file": "crates/itsanas-node/src/market.rs",
-      "live": "(lease.most(period) / SO_FAR_TIMES).max(1)",
-      "dead": "1"
-    },
-    "on the way: for another machine of the host": {
-      "file": "crates/itsanas-node/src/market.rs",
-      "live": "!by_use || (hosting && lease.device != me.1)",
-      "dead": "!by_use || (hosting && lease.host != me.0)"
-    },
-    "on the way: of room paid by time": {
-      "file": "crates/itsanas-node/src/market.rs",
-      "live": "lease.closed || !by_use ||",
-      "dead": "lease.closed ||"
     },
     "lost: it stays and pays": {
       "file": "crates/itsanas-node/src/market.rs",
@@ -131,10 +76,60 @@
       "live": "!lease.closed && lease.ended_by.is_none()",
       "dead": "!lease.closed"
     },
-    "unequal: said to go on": {
+    "settle: before the coordinators had their time": {
+      "file": "crates/itsanas-node/src/market.rs",
+      "live": "now >= lease.span(period).0.saturating_add(GRACE)",
+      "dead": "now >= lease.span(period).0"
+    },
+    "settle: again what is paid": {
+      "file": "crates/itsanas-node/src/market.rs",
+      "live": "if !paid && now",
+      "dead": "if now"
+    },
+    "settle: for another machine of the host": {
+      "file": "crates/itsanas-node/src/market.rs",
+      "live": "(hosting && lease.device != me.1)",
+      "dead": "false"
+    },
+    "elsewhere: back to the host that failed": {
+      "file": "crates/itsanas-node/src/market.rs",
+      "live": "row.offer.host != lease.host && ",
+      "dead": ""
+    },
+    "elsewhere: a host that failed others": {
+      "file": "crates/itsanas-node/src/market.rs",
+      "live": "row.record.failed == 0 && ",
+      "dead": ""
+    },
+    "elsewhere: whatever it costs": {
+      "file": "crates/itsanas-node/src/market.rs",
+      "live": "was.saturating_add(was / 4)",
+      "dead": "was.saturating_mul(9)"
+    },
+    "elsewhere: where the buyer wants nothing": {
+      "file": "crates/itsanas-node/src/market.rs",
+      "live": "            lease.countries.is_empty()\n",
+      "dead": "            true || lease.countries.is_empty()\n"
+    },
+    "elsewhere: an offer that ends before": {
+      "file": "crates/itsanas-node/src/market.rs",
+      "live": " && row.offer.until_unix >= ends",
+      "dead": ""
+    },
+    "moves: said to go on there": {
       "file": "crates/itsanas-cli/src/market.rs",
-      "live": "\"disagree\": lease.disagrees(),",
-      "dead": "\"disagree\": false,"
+      "live": "\"moves\": lease.renews && lease.falls_short(),",
+      "dead": "\"moves\": false,"
+    },
+    "phone: makes no way for its photos": {
+      "file": "crates/itsanas-cli/src/rounds.rs",
+      "live": "rented::go_on(node, target, &mut client, &report.push, &|| false)",
+      "dead": "After::Nothing"
+    },
+    "phone: does not go on in the room made": {
+      "file": "crates/itsanas-cli/src/rounds.rs",
+      "live": "if report.push.more || made_room {",
+      "dead": "if report.push.more || (made_room && false) {"
     }
   }
 }

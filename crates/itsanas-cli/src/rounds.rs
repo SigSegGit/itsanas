@@ -6,7 +6,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::time::{Duration, Instant};
 
 use itsanas_crypto::DeviceId;
-use itsanas_node::{Node, contact::Contact};
+use itsanas_node::{Node, contact::Contact, filling::After};
+
+use crate::rented;
 
 /// The machines to talk to: any address typed in, the account's own from the
 /// coordinator, pinned, then the address book's, a parked one through its
@@ -239,7 +241,10 @@ pub fn run_round_within(
                 if report.push.chunks_accepted > 0 {
                     took.insert(device);
                 }
-                if report.push.more {
+                let made_room = scope.moves_content()
+                    && rented::go_on(node, target, &mut client, &report.push, &|| false)
+                        == After::MadeRoom;
+                if report.push.more || made_room {
                     owed.push((target.clone(), device));
                 }
             }

@@ -4,13 +4,14 @@
 use std::collections::BTreeMap;
 use std::net::IpAddr;
 
+use itsanas_crypto::held::Agreed;
 use itsanas_crypto::{DeviceId, UserId};
 use itsanas_ledger::book::{OFFERS, Record, WANTS, Wanted, named, wants_after};
 use itsanas_ledger::{BookError, Hash, Trust};
 
 use super::{CoordService, PRESENCE_TTL};
 use crate::directory::{NO_CHAIN, Pass, SignedRegistration};
-use crate::error::Result;
+use crate::error::{CoordError, Result};
 use crate::invitation::Secret;
 use crate::many::fact::Fact;
 use crate::protocol::{
@@ -143,8 +144,37 @@ impl CoordService<'_> {
                     .pay_in(mine.claim.owner, *currency, *cents)
                     .map_or_else(|error| refused(&error.to_string()), Response::PayIn))
             }
+            Request::Held(agreed) => self.held(agreed, caller, now),
+            Request::Proved { owner, proofs } => {
+                let shown = match self.many {
+                    Some(many) => many.seen_held(caller, *owner, proofs, now)?,
+                    None => false,
+                };
+                Ok(if shown {
+                    Response::Done
+                } else {
+                    refused("that is not what was asked for")
+                })
+            }
             _ => Ok(refused("not a question for several coordinators")),
         }
+    }
+
+    /// What a host holds for a buyer, told by one of the two.
+    fn held(&self, agreed: &Agreed, caller: DeviceId, now: u64) -> Result<Response> {
+        let held = agreed.held();
+        let owner = self.live_claim(caller, now)?.map(|mine| mine.claim.owner);
+        if owner.is_none() || (caller != held.device && owner != Some(held.owner)) {
+            return Ok(refused("only a host or its buyer may say what it holds"));
+        }
+        let Some(many) = self.many else {
+            return Ok(refused("this coordinator keeps no ledger"));
+        };
+        Ok(match many.watch(agreed, now) {
+            Ok(offsets) => Response::Look(offsets),
+            Err(CoordError::Rejected(why)) => refused(why),
+            Err(error) => return Err(error),
+        })
     }
 
     fn to_a_seat(&self, request: &Request, caller: DeviceId) -> Result<Response> {

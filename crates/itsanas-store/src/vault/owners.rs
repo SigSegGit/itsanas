@@ -52,6 +52,7 @@ impl Vault {
         // chunks the index had already lost, and the day's count, which a
         // returning account must not inherit.
         while self.remove_batch(EVICTION_ORDER, &first, &last)? == FORGET_BATCH {}
+        self.forget_held(owner)?;
         let txn = self.db.begin_write()?;
         txn.open_table(EVICT_QUOTA)?
             .remove(owner.as_bytes().as_slice())?;

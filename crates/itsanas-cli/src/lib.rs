@@ -54,6 +54,7 @@ pub mod phone_media;
 mod placing;
 mod portable;
 mod proof;
+mod rented;
 mod rewind;
 pub mod rooms;
 pub mod rounds;

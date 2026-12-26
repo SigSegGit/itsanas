@@ -1,0 +1,66 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-node",
+    "-p",
+    "itsanas-crypto",
+    "--lib",
+    "--",
+    "filling",
+    "filler"
+  ],
+  "defences": {
+    "host: never looked at": {
+      "file": "crates/itsanas-node/src/filling.rs",
+      "live": "if !self.has_it(said.as_ref())? {",
+      "dead": "if false {"
+    },
+    "host: left on one bad answer": {
+      "file": "crates/itsanas-node/src/filling.rs",
+      "live": "kept.short.0 >= SHORT_BEFORE_LEFT",
+      "dead": "kept.short.0 >= 1"
+    },
+    "host: gives nothing and is waited for": {
+      "file": "crates/itsanas-node/src/filling.rs",
+      "live": "now >= kept.silent_since.saturating_add(SIGNS_WITHIN)",
+      "dead": "now == 0"
+    },
+    "host: never forgiven": {
+      "file": "crates/itsanas-node/src/filling.rs",
+      "live": "        kept.silent_since = 0;\n        kept.short",
+      "dead": "        kept.short"
+    },
+    "room: does not make way": {
+      "file": "crates/itsanas-node/src/filling.rs",
+      "live": "let pressed = refused(Refusal::AccountFull) || refused(Refusal::PledgeFull);",
+      "dead": "let pressed = refused(Refusal::Withdrawn);"
+    },
+    "room: left half empty": {
+      "file": "crates/itsanas-node/src/filling.rs",
+      "live": "self.fill(full - holds, fills)?",
+      "dead": "self.fill((full - holds) / 2, fills)?"
+    },
+    "room: filled again though a machine did": {
+      "file": "crates/itsanas-node/src/filling.rs",
+      "live": "self.window = self.filler.read(&agreed.note).unwrap_or_default();",
+      "dead": "self.window = Window::default();"
+    },
+    "filler: the same on two machines": {
+      "file": "crates/itsanas-crypto/src/filler.rs",
+      "live": "kdf::expand(root, machine.as_bytes())",
+      "dead": "kdf::expand(root, &machine.as_bytes()[..0])"
+    },
+    "filler: the oldest go first": {
+      "file": "crates/itsanas-crypto/src/filler.rs",
+      "live": "            rank: word(0),",
+      "dead": "            rank: index,"
+    },
+    "filler: does not begin as a chunk": {
+      "file": "crates/itsanas-crypto/src/filler.rs",
+      "live": "*first = SEAL_VERSION;",
+      "dead": "*first = 0;"
+    }
+  }
+}

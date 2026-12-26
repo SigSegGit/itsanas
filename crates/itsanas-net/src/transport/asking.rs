@@ -1,16 +1,19 @@
 //! One method per request a client puts to a peer, each answering in the
 //! caller's terms and degrading for a peer too old to know the verb.
 
-use itsanas_crypto::{ChunkId, DeviceId, ObjectId, UserId};
-use itsanas_store::SegmentEnvelope;
+use itsanas_crypto::{
+    ChunkId, DeviceId, ObjectId, UserId,
+    held::{Agreed, Held},
+};
+use itsanas_store::{SegmentEnvelope, Stated};
 
 use crate::{
     error::{NetError, Result},
     protocol::{
         Head, PROTOCOL_WITH_APP_MODE, PROTOCOL_WITH_CHUNK_SUMMARY, PROTOCOL_WITH_CLAIMS,
         PROTOCOL_WITH_DRAINING, PROTOCOL_WITH_DROP_NOTICES, PROTOCOL_WITH_EVICTION,
-        PROTOCOL_WITH_LEAVING, PROTOCOL_WITH_PLACES, PROTOCOL_WITH_PRESENCES, PROTOCOL_WITH_ROOM,
-        PROTOCOL_WITH_SUMMARY_ROOT, Request, Response,
+        PROTOCOL_WITH_HELD, PROTOCOL_WITH_LEAVING, PROTOCOL_WITH_PLACES, PROTOCOL_WITH_PRESENCES,
+        PROTOCOL_WITH_ROOM, PROTOCOL_WITH_SUMMARY_ROOT, Request, Response,
     },
 };
 
@@ -331,6 +334,73 @@ impl PeerClient {
             Response::Refused(reason) => Err(NetError::Refused(reason)),
             _ => Err(NetError::UnexpectedResponse {
                 expected: "chunks marked evictable",
+            }),
+        }
+    }
+
+    /// What the peer signs that it holds for `owner`; `None`, having asked
+    /// nothing, of one too old (before [`PROTOCOL_WITH_HELD`]).
+    ///
+    /// # Errors
+    ///
+    /// If it refuses: `owner` has no room there.
+    pub fn held(&mut self, owner: UserId) -> Result<Option<Stated>> {
+        if self.spoken < PROTOCOL_WITH_HELD {
+            return Ok(None);
+        }
+        match self.request(&Request::Held { owner })? {
+            Response::Held {
+                agreed,
+                said,
+                reading,
+            } => Ok(Some(Stated {
+                agreed: agreed.map(|agreed| *agreed),
+                said: said.map(|said| *said),
+                reading,
+            })),
+            Response::Refused(reason) => Err(NetError::Refused(reason)),
+            _ => Err(NetError::UnexpectedResponse {
+                expected: "what is held",
+            }),
+        }
+    }
+
+    /// Whether the peer shows what is at `offsets` of what it said it holds.
+    ///
+    /// # Errors
+    ///
+    /// If it refuses to try.
+    pub fn shows(&mut self, held: &Held, offsets: Vec<u64>) -> Result<bool> {
+        let asked = Request::HeldPieces {
+            owner: held.owner,
+            epoch: held.epoch,
+            offsets: offsets.clone(),
+        };
+        match self.request(&asked)? {
+            Response::HeldPieces(pieces) => Ok(pieces.len() == offsets.len()
+                && pieces.iter().zip(offsets).all(|(piece, offset)| {
+                    piece
+                        .as_ref()
+                        .is_some_and(|piece| piece.proves(held, offset))
+                })),
+            Response::Refused(reason) => Err(NetError::Refused(reason)),
+            _ => Err(NetError::UnexpectedResponse {
+                expected: "pieces of what is held",
+            }),
+        }
+    }
+
+    /// Sign what the peer said it holds: whether it still says so.
+    ///
+    /// # Errors
+    ///
+    /// If it refuses.
+    pub fn agree(&mut self, agreed: &Agreed) -> Result<bool> {
+        match self.request(&Request::Agree(Box::new(agreed.clone())))? {
+            Response::Stored { accepted } => Ok(accepted),
+            Response::Refused(reason) => Err(NetError::Refused(reason)),
+            _ => Err(NetError::UnexpectedResponse {
+                expected: "whether it is agreed",
             }),
         }
     }
