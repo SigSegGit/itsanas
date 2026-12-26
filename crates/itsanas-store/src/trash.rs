@@ -24,6 +24,7 @@
 //! out the lines without one. Up to 0.1.30 no line had a proof; [`prove_all`] gives them one.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write as _;
 use std::path::Path;
 
 use crate::{Known, Store, error::StoreError, vault::Vault};
@@ -213,7 +214,7 @@ fn put_known<'a>(
     }
     let mut text = String::new();
     for (path, holds) in &content {
-        text.push_str(&format!("{}\t{path}\n", holds.to_hex()));
+        let _ = writeln!(text, "{}\t{path}", holds.to_hex());
     }
     // First: a line whose content is not known is the one of an older version.
     crate::whole::replace(store.root(), CONTENT, &text)?;

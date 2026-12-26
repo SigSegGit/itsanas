@@ -8,6 +8,7 @@
 //! counted the days.
 
 use std::collections::BTreeMap;
+use std::fmt::Write as _;
 use std::path::Path;
 
 use super::{Trashed, markers, rules_here};
@@ -31,7 +32,8 @@ fn read(dir: &Path) -> BTreeMap<String, u64> {
 fn write(dir: &Path, seen: &BTreeMap<String, u64>) -> std::io::Result<()> {
     let mut text = String::new();
     for (marker, first) in seen {
-        text.push_str(&format!("{first}\t{marker}\n"));
+        // Writing to a string does not fail.
+        let _ = writeln!(text, "{first}\t{marker}");
     }
     crate::whole::replace(dir, SEEN, &text)
 }

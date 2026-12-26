@@ -50,12 +50,12 @@ fn red_team_a_name_answered_with_another_account_is_given_nothing() {
         let (nas, _) = member(&dir.path().join("nas"), coordinator, "alice", None, None);
         let (bob, _) = member(&dir.path().join("bob"), coordinator, "bob", None, None);
         nas.store.write_file("photos/a.jpg", b"a").expect("write");
-        let shared = || Shares::read(&nas.store, &nas.vault).expect("shares");
+        let agreed = || Shares::read(&nas.store, &nas.vault).expect("shares");
         let code = bob.store.owner().short();
 
         let refused = give(&nas, "photos", "bob#0123456789ab", true).expect_err("another");
         assert!(refused.message().contains(&code), "{}", refused.message());
-        assert_eq!(shared().all().count(), 0);
+        assert_eq!(agreed().all().count(), 0);
 
         // The name was another account's: taken since, or a lie.
         let earlier = Share {
@@ -69,10 +69,10 @@ fn red_team_a_name_answered_with_another_account_is_given_nothing() {
         };
         sharing::agree(&nas.store, &nas.vault, &earlier).expect("agree");
         assert!(give(&nas, "photos", "bob", true).is_err());
-        assert_eq!(shared().standing().count(), 0);
+        assert_eq!(agreed().standing().count(), 0);
         give(&nas, "photos", &format!("bob#{code}"), true).expect("the person said which");
-        let shares = shared();
-        let share = shares.standing().next().expect("a share");
+        let kept = agreed();
+        let share = kept.standing().next().expect("a share");
         assert_eq!((&*share.name, share.account), ("bob", bob.store.owner()));
         let said = to_json(&nas).expect("json");
         assert_eq!(said["shares"][0]["code"], code, "{said}");

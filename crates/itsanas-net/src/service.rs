@@ -398,6 +398,9 @@ pub const NO_BOOK: &str = "this node relays no presences";
 /// knowing to somebody mapping accounts.
 pub const NOT_YOURS: &str = "not a machine of this account, as far as this node knows";
 
+/// The flag of an overloaded machine, and what says it is calm since.
+type Strain<'a> = (&'a std::sync::atomic::AtomicBool, fn() -> bool);
+
 /// Answers peer requests from a node's own store and its vault.
 pub struct PeerService<'a> {
     store: &'a Store,
@@ -421,7 +424,7 @@ pub struct PeerService<'a> {
     /// can no longer hold must stop the chunks, not fail their write).
     disk_room: Option<&'a (dyn Fn() -> Option<u64> + Sync)>,
     /// Up while this machine is overloaded, and whether it is calm since.
-    strained: Option<(&'a std::sync::atomic::AtomicBool, fn() -> bool)>,
+    strained: Option<Strain<'a>>,
     /// The newest protocol this service admits to in `Hello`.
     protocol: u16,
     /// Set to the time a machine of this node's own account last presented a
