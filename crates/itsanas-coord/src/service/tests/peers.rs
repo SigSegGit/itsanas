@@ -316,11 +316,28 @@ fn red_team_a_host_already_holding_is_named_and_neighbours_do_not_hide_the_rest(
     assert_eq!(now[0], hidden);
     assert_eq!(now.iter().filter(|id| **id == hidden).count(), 1);
     assert!(!now.contains(&stranger) && !now.contains(&phone.device_id()));
-    let others = told(&Request::HostsAnd { known: Vec::new() });
-    assert_eq!(others.len(), crate::protocol::MAX_HOSTS_RETURNED);
-    let point = directory.point_for(phone.device_id()).expect("point");
-    let mut after: Vec<_> = ids().collect();
-    after.sort_by_key(|id| (*id < point, *id));
-    assert_eq!(others, after[..crate::protocol::MAX_HOSTS_RETURNED]);
-    assert_ne!(others, first);
+    // Four machines: the point of one may fall beside its own id by chance.
+    for seed in 40..44 {
+        let caller = device(seed);
+        let claim = NodeClaim {
+            owner: me.user_id(),
+            device: caller.device_id(),
+            pledged_bytes: 0,
+            issued_unix: NOW + 1,
+            revoked: false,
+        };
+        directory.claim(&claim.sign(&me), NOW + 1).expect("claim");
+        let asked = Request::HostsAnd { known: Vec::new() };
+        let Response::Hosts(list) = ask(&service, &asked, caller.device_id()) else {
+            panic!("not a list of hosts");
+        };
+        let others: Vec<_> = list
+            .iter()
+            .map(|row| row.presence.presence.device)
+            .collect();
+        let point = directory.point_for(caller.device_id()).expect("point");
+        let mut after: Vec<_> = ids().collect();
+        after.sort_by_key(|id| (*id < point, *id));
+        assert_eq!(others, after[..crate::protocol::MAX_HOSTS_RETURNED]);
+    }
 }
