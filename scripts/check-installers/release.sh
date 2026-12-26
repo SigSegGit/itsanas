@@ -234,13 +234,20 @@ if command -v cargo >/dev/null 2>&1 && cargo build -q -p itsanas-release 2>/dev/
 case "$1 $2" in
     "auth status") exit 0 ;;
     "release download") while [ "$1" != -D ]; do shift; done; cp "$SIGNBED/draft/"* "$2"/ ;;
+    "release view") ls "$SIGNBED/draft"; cat "$SIGNBED/extra" 2>/dev/null || : ;;
+    "api "*) echo 0123456789abcdef ;;
+    "run list") echo 7 ;;
+    "run download") while [ "$1" != -D ]; do shift; done; mkdir -p "$2/itsanas-linux"
+        cp "$SIGNBED/built/"* "$2/itsanas-linux"/ ;;
     "release upload"|"release edit") echo "$*" >> "$SIGNBED/published.log" ;;
     *) exit 1 ;;
 esac
 STUB
     chmod +x "$signbed/stub/cargo" "$signbed/stub/gh"
     touch "$signbed/key"
+    mkdir -p "$signbed/built"
     printf 'linux binary\n' > "$signbed/draft/itsanas-x86_64-unknown-linux-gnu"
+    cp "$signbed/draft/itsanas-x86_64-unknown-linux-gnu" "$signbed/built/"
     "$tool" manifest --version 0.2.0 --dir "$signbed/draft" >/dev/null
     sign_ok=1
     # Without the terminal of whoever runs this check: the question is read
@@ -254,19 +261,31 @@ STUB
     sign_run v0.2.0
     grep -q 'Sign it and publish it?' "$signbed/out" \
         || { bad "sign-release.sh did not reach the question for an untouched draft:"; tail -3 "$signbed/out" | sed 's/^/    /'; sign_ok=0; }
-    for case in flipped tag; do
-        rm -f "$signbed/published.log"
+    cp "$signbed/draft/manifest.txt" "$signbed/manifest.good"
+    # The binary and the manifest rewritten together agree with each other: only
+    # what the workflow's run kept says otherwise. A file no release has is not
+    # downloaded, and would be published unlooked at.
+    for case in flipped tag rewritten extra; do
+        rm -f "$signbed/published.log" "$signbed/extra"
+        cp "$signbed/manifest.good" "$signbed/draft/manifest.txt"
         if [ "$case" = flipped ]; then
             printf 'linux binarY\n' > "$signbed/draft/ITSaNAS-0.2.0-Linux-x64"; tag=v0.2.0
+        elif [ "$case" = rewritten ]; then
+            printf 'linux binarY\n' > "$signbed/draft/ITSaNAS-0.2.0-Linux-x64"; tag=v0.2.0
+            rm "$signbed/draft/manifest.txt"
+            "$tool" manifest --version 0.2.0 --dir "$signbed/draft" >/dev/null
+        elif [ "$case" = extra ]; then
+            printf 'linux binary\n' > "$signbed/draft/ITSaNAS-0.2.0-Linux-x64"; tag=v0.2.0
+            echo 'Install me first.exe' > "$signbed/extra"
         else
             printf 'linux binary\n' > "$signbed/draft/ITSaNAS-0.2.0-Linux-x64"; tag=v0.3.0
         fi
         if sign_run "$tag" || grep -q 'Sign it and publish it?' "$signbed/out" \
             || [ -e "$signbed/published.log" ] || [ -e "$signbed/draft/manifest.txt.sig" ]; then
-            bad "red_team: sign-release.sh went on to sign a draft ($case) that does not match its manifest"; sign_ok=0
+            bad "red_team: sign-release.sh went on to sign a draft ($case) that is not what was built"; sign_ok=0
         fi
     done
-    [ "$sign_ok" -eq 1 ] && say "red_team: sign-release.sh refuses a draft with a binary changed or a version not the tag's, before asking to sign"
+    [ "$sign_ok" -eq 1 ] && say "red_team: sign-release.sh refuses a draft with a binary changed, its manifest rewritten with it or not, a file no release has, or a version not the tag's, before asking to sign"
     rm -rf "$signbed"
 else
     say "cargo is not here; sign-release.sh's draft check was not run"
