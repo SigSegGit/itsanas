@@ -477,6 +477,7 @@ fn red_team_a_host_that_has_not_heard_of_the_lease_is_not_at_fault_yet() {
         begins(&mut two, NOW + HEARD_WITHIN, false),
         "it had its time"
     );
+    assert_eq!(looked(&two.buyer.home, two.host.store.device_id()), None);
     // Rented once the session had begun: `begin` did not see it.
     two.asked.refuses = Some(two.asked.all.lock().unwrap().matches('h').count() + 1);
     let push = PushReport::default();
@@ -485,6 +486,24 @@ fn red_team_a_host_that_has_not_heard_of_the_lease_is_not_at_fault_yet() {
     assert!(begins(&mut two, NOW, true));
     two.days(0..1);
     assert!(two.held() >= ROOM / 4 * 3);
+    // More went there an hour later: what is said to be there was looked at then.
+    let shown = |two: &Two| looked(&two.buyer.home, two.host.store.device_id()).unwrap();
+    let before = shown(&two);
+    two.now = NOW + 3600;
+    let more = PushReport::default();
+    two.speak(|client| {
+        let mut real = real(3).into_iter();
+        let next = || Ok(real.next());
+        client
+            .store_chunks(two.me(), next, |_, _, _| Ok(true))
+            .unwrap();
+        keep_full(&two.buyer, client, &more, &|| true, two.now).unwrap()
+    });
+    let after = shown(&two);
+    assert!(
+        after.held > before.held && after.passed == Some(two.now),
+        "{after:?}"
+    );
 }
 
 /// Sabotage: count the days it was away.

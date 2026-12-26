@@ -75,8 +75,10 @@ struct Kept {
     lets_go: u64,
     /// What the days it failed on weigh, and the last of them.
     failed: (u8, u64),
-    /// When it was last found to hold it.
+    /// When it last passed the look of the day.
     looked: u64,
+    /// When it was last found to hold what it was looked at for.
+    seen: u64,
 }
 
 fn path(home: &Path, host: DeviceId) -> PathBuf {
@@ -126,7 +128,7 @@ pub fn looked(home: &Path, host: DeviceId) -> Option<Looked> {
     let kept = Kept::read(home, host)?;
     Some(Looked {
         held: kept.agreed.map_or(0, |agreed| agreed.held().bytes),
-        passed: Some(kept.looked).filter(|at| *at > 0),
+        passed: Some(kept.seen).filter(|at| *at > 0),
         failed: kept.failed.0 > 0,
     })
 }
@@ -552,6 +554,7 @@ impl Session<'_> {
             );
             return Ok(false);
         }
+        kept.seen = self.now;
         if let Some(said) = &stated.said {
             let note = self.filler.note(self.window);
             let note = note.map_err(|error| NetError::Refused(format!("no note: {error}")))?;
