@@ -22,5 +22,9 @@ final class RollTest: E2eCase {
         }
         back()
         try waitFor("the photos sent are not in the file list") { app.cells["folder:Phone"].exists }
+        // Said sent once they are in the account on this phone: the last of
+        // them are still on their way to the computer, and the end of the test
+        // ends the app.
+        Thread.sleep(forTimeInterval: 30)
     }
 }
