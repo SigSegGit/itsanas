@@ -68,6 +68,12 @@ impl Span {
         Self::leaf("itsanas v1 held chunk", address.to_bytes(), bytes, pieces)
     }
 
+    /// The names it begins and ends with.
+    #[must_use]
+    pub fn ends(&self) -> [[u8; 32]; 2] {
+        [self.first, self.last]
+    }
+
     /// Two that follow each other; `None` when they do not.
     fn join(self, right: Self) -> Option<Self> {
         if self.last >= right.first {

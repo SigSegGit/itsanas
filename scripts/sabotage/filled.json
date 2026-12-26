@@ -130,7 +130,7 @@
       "dead": "self.begun_unix > other.begun_unix || (self.begun_unix < other.begun_unix && self.epoch > other.epoch)"
     },
     "held: nothing is never said": {
-      "file": "crates/itsanas-store/src/vault/held.rs",
+      "file": "crates/itsanas-store/src/vault/held/saying.rs",
       "live": "statement.said = Some(said);",
       "dead": "statement.said = Some(said).filter(|said| said.held.bytes > 0);"
     },
@@ -193,6 +193,26 @@
       "file": "crates/itsanas-store/src/vault/held.rs",
       "live": "offsets.chunks(SOUGHT_AT_ONCE)",
       "dead": "offsets.chunks(SOUGHT_AT_ONCE * 2)"
+    },
+    "held: a call goes on from the last one": {
+      "file": "crates/itsanas-store/src/vault/held/saying.rs",
+      "live": "works.insert(owner, work);",
+      "dead": "drop(work);"
+    },
+    "held: the way goes up past its group": {
+      "file": "crates/itsanas-store/src/vault/held/saying.rs",
+      "live": "way.extend(above);",
+      "dead": "drop(above);"
+    },
+    "held: the tree is where it was left": {
+      "file": "crates/itsanas-store/src/vault/held/saying.rs",
+      "live": "if self.leaves == GROUP {",
+      "dead": "if self.leaves == GROUP + 1 {"
+    },
+    "held: a statement begun is finished": {
+      "file": "crates/itsanas-store/src/vault/held/saying.rs",
+      "live": "statement.last > 0 && statement.said.is_none()",
+      "dead": "statement.last > 0 && statement.said.is_none() && false"
     }
   }
 }

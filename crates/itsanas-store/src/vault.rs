@@ -286,6 +286,8 @@ pub struct Vault {
     chunks_changed: std::sync::atomic::AtomicU64,
     /// Each owner's last summary ([`Self::chunk_summary_at`]).
     summaries: std::sync::Mutex<std::collections::BTreeMap<UserId, chunks::KeptSummary>>,
+    /// Statements being made ([`Self::state_held`]).
+    works: std::sync::Mutex<std::collections::BTreeMap<UserId, held::saying::Work>>,
 }
 
 /// How many owners' chunk stores a vault keeps open: a host holds a few
@@ -428,6 +430,7 @@ impl Vault {
             let _ = txn.open_table(EVICT_QUOTA)?;
             let _ = txn.open_table(held::LEAVES)?;
             let _ = txn.open_table(held::STATEMENTS)?;
+            let _ = txn.open_table(held::saying::GROUPS)?;
         }
         txn.commit()?;
 
@@ -443,6 +446,7 @@ impl Vault {
             stores: std::sync::Mutex::new(std::collections::BTreeMap::new()),
             chunks_changed: std::sync::atomic::AtomicU64::new(0),
             summaries: std::sync::Mutex::new(std::collections::BTreeMap::new()),
+            works: std::sync::Mutex::default(),
         };
         vault.reconcile_chunks_if_needed()?;
         vault.backfill_segment_bytes()?;

@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-18 — 2601 test functions across 55 binaries, 28 of them
-`#[ignore]`d, plus 2 doctests. 1274 are red-team tests.**
+**Last updated: 2026-12-18 — 2603 test functions across 55 binaries, 28 of them
+`#[ignore]`d, plus 2 doctests. 1275 are red-team tests.**
 
-**2392 of the 2601 tests have an entry of their own on this page** — an *entry*,
+**2392 of the 2603 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -158,7 +158,7 @@ guarantee and is not one.
 | `itsanas-wire` unit | 20 |
 | `itsanas-tls` unit | 29 |
 | `itsanas-tls` handshake (`tests/handshake.rs`) | 5 |
-| `itsanas-store` unit | 324 |
+| `itsanas-store` unit | 326 |
 | `itsanas-store` keyed chunking (`tests/keyed_chunking.rs`) | 3 |
 | `itsanas-store` integration (`tests/store/main.rs`) | 64 (1 `#[ignore]`d) |
 | `itsanas-store` packs (`tests/packs.rs`) | 3 |
@@ -229,7 +229,7 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `tls` | handshakes, session limits | 7 |
 | `identity` | keys, accounts, devices, claims, invitations, where the account's machines are | 110 |
 | `coordinator` | directory, presences, accounting, the coordinator as an adversary | 141 |
-| `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 143 |
+| `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 144 |
 | `placement-audit` | where copies go, audits, reliability, release | 72 |
 | `ledger` | what several coordinators agree on | 52 |
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
@@ -498,7 +498,7 @@ The proxy the tests of a poor network put between two real nodes.
 
 ---
 
-# `itsanas-store` — unit tests (279, plus the 45 vault tests below)
+# `itsanas-store` — unit tests (279, plus the 47 vault tests below)
 
 | Test | What it proves |
 | --- | --- |
@@ -1172,7 +1172,7 @@ failure reproduces exactly. `tests/convergence/`, one module per family of scena
 
 ---
 
-# `itsanas-store` — the vault (45 of the store's unit tests)
+# `itsanas-store` — the vault (47 of the store's unit tests)
 
 Storage for *other people's* data. The vault holds no keys and no constructor
 takes one, so these tests are about accepting, serving and accounting — never
