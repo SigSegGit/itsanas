@@ -57,7 +57,7 @@
     },
     "a photo known already does not come again": {
       "file": "crates/itsanas-cli/src/importing.rs",
-      "live": "if gallery::kind(&item.path).is_some() && account.shown.contains(&hash) {",
+      "live": "if gallery::kind(&item.path).is_some() && account.shown.contains_key(&hash) {",
       "dead": "if gallery::kind(&item.path).is_some() && account.shown.is_empty() {"
     },
     "what Google threw away stays out": {
@@ -107,7 +107,7 @@
     },
     "another photo of the name is another photo": {
       "file": "crates/itsanas-cli/src/importing/takeout.rs",
-      "live": "!= Some(itsanas_store::gallery::Kind::Film)",
+      "live": "!= Some(gallery::Kind::Film)",
       "dead": "== None"
     },
     "a move goes back from where it came": {

@@ -19,6 +19,7 @@ mod alike;
 mod deletes;
 mod offload;
 mod photos;
+mod roll;
 mod round;
 pub mod thumbs;
 
@@ -39,6 +40,7 @@ pub use deletes::{
 pub(crate) use offload::provers;
 pub use offload::{PROOFS, offload_candidates, offload_done, offload_prove, offload_read};
 pub use photos::{MOST_FOUND, MOST_READ, bring_here, find, find_over, photos, read_part};
+pub use roll::{roll_free, roll_import, roll_say, roll_set, roll_state, roll_wanted};
 pub use round::{Versions, changes, sync_node, sync_node_within};
 
 /// The round pace chosen for this machine on the Settings slider, from the

@@ -159,6 +159,11 @@ internal fun PhotoView(
                 Act(Icons.Default.Share, R.string.file_share, "photo-share", !busy) {
                     act("could not share it") { send(context, Account.openable(context, current.known)) }
                 }
+                current.moving?.let { film ->
+                    Act(Icons.Default.PlayArrow, R.string.photo_play, "photo-moving", !busy) {
+                        act("could not open it") { share(context, Account.openable(context, film)) }
+                    }
+                }
                 if (current.where == Photo.Where.STORE) {
                     Act(Icons.Default.CloudUpload, R.string.file_free, "photo-free", !busy) {
                         act("could not free it") {
@@ -220,7 +225,7 @@ internal fun PhotoView(
         DeleteDialog(listOf(photo.known), { doomed = null }) {
             doomed = null
             act("could not delete it") {
-                if ("waiting" in Trash.putMany(listOf(photo.path))) complain(context.getString(R.string.delete_waiting))
+                if ("waiting" in Trash.putMany(photo.paths)) complain(context.getString(R.string.delete_waiting))
                 fetched.remove(photo.path)
                 onChanged()
             }

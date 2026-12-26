@@ -30,10 +30,12 @@ pub const MOST_READ: usize = 64 * 1024 * 1024;
 /// phone's folders when it is there.
 ///
 /// Beside them, by their place in that list: the photos of these days some
-/// years ago ([`gallery::memories`]) and the albums.
+/// years ago ([`gallery::memories`]), the albums, and the moving parts of Live
+/// Photos ([`gallery::pair`]), each its path, its size and whether it is here.
 pub fn photos(node: &Node, utc_offset: i64) -> Answer {
     let (files, complete) = shown(node)?;
-    let shots = gallery::gallery(&files, utc_offset);
+    let mut shots = gallery::gallery(&files, utc_offset);
+    let moving = gallery::pair(&mut shots);
     let originals = Originals::of(&node.home);
     let rows: Vec<serde_json::Value> = shots
         .iter()
@@ -45,6 +47,13 @@ pub fn photos(node: &Node, utc_offset: i64) -> Answer {
         "months": gallery::months(&shots),
         "memories": gallery::memories(&shots, now),
         "albums": super::albums::rows(node, &shots)?,
+        "moving": moving
+            .iter()
+            .map(|(at, film)| {
+                let here = film.presence == Presence::Local;
+                serde_json::json!([at, film.path, film.size, u8::from(here)])
+            })
+            .collect::<Vec<_>>(),
         "complete": complete,
     })
     .to_string())

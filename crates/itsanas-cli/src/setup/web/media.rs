@@ -119,7 +119,10 @@ pub(super) fn open(ctx: &Arc<Context>, request: &Request) -> Response {
         .name("photo-open".to_owned())
         .spawn(move || {
             let answer = by_the_daemon(&worker, &asked);
-            if let Err(mpsc::SendError(Err(failure))) = done.send(answer) {
+            // Past the daemon's patience the file is still coming.
+            if let Err(mpsc::SendError(Err(failure))) = done.send(answer)
+                && !failure.message().contains(crate::desk::STILL)
+            {
                 lock(&worker.given).failed(&fetched, failure.message());
             }
         });

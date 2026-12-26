@@ -34,6 +34,7 @@
     const loved = isFavourite(shot);
     $('viewer-favourite').textContent = loved ? '♥' : '♡';
     $('viewer-favourite').setAttribute('aria-pressed', String(loved));
+    $('viewer-play').hidden = !shot.moving;
     $('viewer-before').hidden = place === 0;
     $('viewer-after').hidden = place === row.length - 1;
   }
@@ -76,6 +77,34 @@
     }
   }
 
+  // The three seconds around a Live Photo, over it, then the photo again.
+  async function playMoving() {
+    const shot = row[place];
+    const mine = turn;
+    const url = await addressOf(shot.moving, mine);
+    const stage = $('stage');
+    if (mine !== turn || !url || stage.querySelector('video')) { return; }
+    viewerSays('');
+    const film = document.createElement('video');
+    const still = stage.querySelector('img');
+    const over = function () { film.remove(); if (still) { still.hidden = false; } };
+    film.autoplay = true;
+    film.playsInline = true;
+    film.onplaying = function () { if (still) { still.hidden = true; } };
+    film.onended = over;
+    film.onerror = function () {
+      over();
+      if (mine === turn) { viewerSays(t('This browser cannot show this kind of file. Download it to open it with another program.')); }
+    };
+    film.src = url;
+    stage.append(film);
+  }
+
+  // The files of a photo: with its moving part, when it has one.
+  function filesOf(rows) {
+    return rows.flatMap(function (shot) { return shot.moving ? [shot, shot.moving] : [shot]; });
+  }
+
   function show1(shot, url, stage, mine) {
     const big = document.createElement(shot.film ? 'video' : 'img');
     const ready = function () {
@@ -111,7 +140,7 @@
   // The browser's own download, one after the other.
   async function save(rows) {
     let why = '';
-    for (const shot of rows) {
+    for (const shot of filesOf(rows)) {
       let url = '';
       while (!url) {
         try {
@@ -146,17 +175,15 @@
       ? t('Put this photo in the trash, on every machine of the account?')
       : t('Put these {n} photos in the trash, on every machine of the account?').replace('{n}', rows.length);
     if (!window.confirm(asked)) { return false; }
-    let gone = 0;
     let days = 0;
-    for (const paths of batches(rows)) {
+    for (const paths of batches(filesOf(rows))) {
       const answer = await api('POST', '/api/photos/trash', { paths: paths.join('\n') });
-      gone += answer.gone;
       days = answer.days;
     }
     rows.forEach(function (shot) { chosen.delete(shot.path); });
     await reload();
     tell(t('{n} in the trash: they leave every machine in {days} days, unless one restores them.')
-      .replace('{n}', gone).replace('{days}', days));
+      .replace('{n}', rows.length).replace('{days}', days));
     return true;
   }
 
@@ -186,6 +213,7 @@
       });
     });
     $('viewer-album').addEventListener('click', function () { attempt(function () { return addToAlbum([row[place]]); }); });
+    $('viewer-play').addEventListener('click', function () { attempt(playMoving); });
     $('viewer-save').addEventListener('click', function () { attempt(function () { return save([row[place]]); }); });
     $('viewer-trash').addEventListener('click', function () {
       attempt(async function () {

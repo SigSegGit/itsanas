@@ -43,6 +43,8 @@
     'These days in other years': '往年的这几天',
     'The photo': '照片',
     'The one before': '上一张',
+    'Only the archives of Google are read there: {n} other files and folders beside them stay out.': '这里只读取 Google 的归档：旁边的 {n} 个其他文件和文件夹不会导入。',
+    'Play the Live Photo': '播放实况照片',
     'The one after': '下一张',
     'Name of the album': '相册名称',
     'Create': '创建',

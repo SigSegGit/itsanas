@@ -43,6 +43,8 @@
     'These days in other years': 'Ces jours-ci, d’autres années',
     'The photo': 'La photo',
     'The one before': 'La précédente',
+    'Only the archives of Google are read there: {n} other files and folders beside them stay out.': 'Seules les archives de Google y sont lues : {n} autres fichiers et dossiers à côté n’entrent pas.',
+    'Play the Live Photo': 'Lire la Live Photo',
     'The one after': 'La suivante',
     'Name of the album': 'Nom de l’album',
     'Create': 'Créer',

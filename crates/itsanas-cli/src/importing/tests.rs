@@ -386,3 +386,159 @@ fn red_team_a_name_in_an_archive_leads_nowhere() {
     bring(&node, &path, false);
     assert_eq!(names(&node), ["Downloads/Takeout/a.jpg"]);
 }
+
+/// The photos of a part that does not open are in no other: brought in without
+/// a word, the export would look whole. Sabotage: skip what does not open.
+#[test]
+fn red_team_a_damaged_part_of_an_export_is_said() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let node = node(&dir);
+    let from = dir.path().join("Downloads");
+    let part = |at: u8| from.join(format!("takeout-20260101T000000Z-1-00{at}.zip"));
+    for at in [1, 2] {
+        let name = format!("Takeout/Google Photos/a/IMG_{at}.jpg");
+        zipped(&part(at), &[(&name, "a photo")]);
+    }
+    let whole = std::fs::read(part(2)).expect("read");
+    std::fs::write(part(2), &whole[..whole.len() / 2]).expect("cut");
+    for asked in [from.clone(), part(1), part(2)] {
+        let why = look_at(&node, &asked, "")
+            .expect_err("half of it")
+            .message();
+        assert!(why.contains("1-002.zip is damaged"), "{why}");
+    }
+    // Another broken archive of the folder is nobody's part.
+    std::fs::write(part(2), &whole).expect("whole");
+    put(&from, "game.zip", "not an archive");
+    put(&from, "a.jpg", "beside");
+    let look = look_at(&node, &from, "").expect("look");
+    assert_eq!((&look["files"], &look["beside"]), (&2.into(), &2.into()));
+}
+
+/// A project beside an unpacked export keeps its files and its shape, though
+/// one of them has a title as the small files of Google have. Sabotage: skip
+/// every `.json` of a folder of the archive.
+#[test]
+fn red_team_only_the_small_files_of_google_stay_out() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let node = node(&dir);
+    let from = dir.path().join("Old disk");
+    put(&from, "a/IMG_1.jpg", "photo");
+    put(&from, "a/IMG_1.jpg.json", &google("IMG_1.jpg", SUMMER, ""));
+    put(&from, "a/notes.json", r#"{"k":1}"#);
+    put(&from, "b/IMG_2.jpg", "cut over two archives");
+    put(&from, "Project/config.json", r#"{"title":"x","k":1}"#);
+    put(&from, "Project/readme.txt", "read me");
+    bring(&node, &from, false);
+    let names = names(&node);
+    let with = |part: &str| names.iter().filter(|name| name.contains(part)).count();
+    assert_eq!(names.len(), 5, "{names:?}");
+    assert_eq!(with("/Project/"), 2, "{names:?}");
+    assert_eq!((with("notes.json"), with("IMG_1.jpg.json")), (1, 0));
+    let albums = albums::read(&node.store, &node.vault).expect("albums");
+    let of: Vec<_> = albums.iter().map(|a| &*a.name).collect();
+    assert_eq!(of, ["a", "b"]);
+}
+
+/// The sync goes on beside an import: a photo another machine sent to the same
+/// name since the names were read is not replaced by it. Sabotage: write
+/// whatever came there.
+#[test]
+fn red_team_an_import_does_not_replace_what_came_meanwhile() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let node = node(&dir);
+    let from = dir.path().join("DCIM");
+    put(&from, "a.jpg", "mine");
+    let _one = lock(&ONE);
+    let wanted = Wanted::read(&node, from.to_str().expect("text"), "", false).expect("wanted");
+    let mut under = Under::begin(wanted).expect("begin");
+    let mut account = Account::read(&node).expect("account");
+    node.store
+        .write_file("DCIM/a.jpg", b"theirs, longer")
+        .expect("came");
+    let item = under.plan.items[0].clone();
+    assert!(under.take(&node, &mut account, &item).is_ok());
+    let read = |path: &str| node.store.read_file(path).expect("read");
+    assert_eq!(read("DCIM/a.jpg").expect("there"), b"theirs, longer");
+    assert_eq!(read("DCIM/a (2).jpg").expect("there"), b"mine");
+}
+
+/// A look longer than its asker waits is given when asked again; a deliberate
+/// one after it reads the folder afresh. Sabotage: refuse the second asker; or
+/// look again from nothing.
+#[test]
+fn red_team_a_look_that_lasts_is_not_lost() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let node = node(&dir);
+    let from = dir.path().join("Card");
+    put(&from, "a.jpg", "photo");
+    let _one = lock(&ONE);
+    let folder = from.to_str().expect("text");
+    let wanted = Wanted::read(&node, folder, "", false).expect("wanted");
+    let look = || import(&node, folder, "", (false, false));
+    let mut done = Under::begin(wanted.clone()).expect("begin");
+    done.unheard = true;
+    {
+        let mut busy = lock(&UNDER);
+        *lock(&LOOKING) = Some(wanted);
+        let why = look().expect_err("under way").message();
+        assert!(why.contains(crate::desk::STILL), "{why}");
+        *lock(&LOOKING) = None;
+        let why = look().expect_err("another's").message();
+        assert!(!why.contains(crate::desk::STILL), "{why}");
+        *busy = Some(done);
+    }
+    put(&from, "b.jpg", "since");
+    assert_eq!(look().expect("the one done")["files"], 1);
+    assert_eq!(look().expect("a new one")["files"], 2);
+}
+
+/// What an old card does not give is named, at the look and at the end: it is
+/// about to be wiped. Sabotage: count it with the system files.
+#[cfg(unix)]
+#[test]
+fn red_team_a_folder_that_cannot_be_read_is_named() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let dir = tempfile::tempdir().expect("tempdir");
+    let node = node(&dir);
+    let from = dir.path().join("Card");
+    put(&from, "a.jpg", "photo");
+    put(&from, "bad/b.jpg", "photo");
+    let bad = from.join("bad");
+    let mode = |mode| std::fs::set_permissions(&bad, std::fs::Permissions::from_mode(mode));
+    mode(0).expect("closed");
+    // Root reads it whatever it says.
+    if std::fs::read_dir(&bad).is_ok() {
+        return;
+    }
+    let look = look_at(&node, &from, "").expect("look");
+    let far = bring(&node, &from, false);
+    mode(0o700).expect("open");
+    for said in [look, far] {
+        assert_eq!(said["failed"], 1, "{said}");
+        assert!(said["why"][0].as_str().expect("text").contains("bad"));
+    }
+}
+
+/// The synchronised folder keeps a copy of each file too. Sabotage: count one.
+#[test]
+fn red_team_an_import_counts_the_copy_of_the_synchronised_folder() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut node = node(&dir);
+    let from = dir.path().join("Card");
+    put(&from, "a.jpg", "photo");
+    let wanted = Wanted::read(&node, from.to_str().expect("text"), "", false).expect("wanted");
+    let mut under = Under::begin(wanted).expect("begin");
+    let account = Account::read(&node).expect("account");
+    under.plan.items[0].size = fs4::available_space(&node.home).expect("free") / 10 * 7;
+    under.fits(&node, &account).expect("one copy fits");
+    let synced = dir.path().join("synced");
+    std::fs::create_dir_all(&synced).expect("folder");
+    node.config.folder = Some(synced);
+    node.bound_writes().expect("budget");
+    let why = under
+        .fits(&node, &account)
+        .expect_err("two do not")
+        .message();
+    assert!(why.contains("synchronised folder"), "{why}");
+}

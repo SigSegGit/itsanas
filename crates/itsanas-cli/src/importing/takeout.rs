@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
+use itsanas_store::gallery;
 use serde_json::Value;
 
 use super::found::{Entry, Shelf};
@@ -45,14 +46,30 @@ pub(super) struct Folder {
     pub(super) album: Option<String>,
     /// By the number between brackets, then the name.
     said: BTreeMap<(u32, String), Beside>,
+    /// The small files of Google in it, of no use once read. Another `.json`
+    /// is somebody's file.
+    read: BTreeSet<String>,
 }
 
 /// The folders of an archive.
 #[derive(Debug)]
 pub(super) struct Takeout(BTreeMap<PathBuf, Folder>);
 
-/// Whether `name` is one of the small files, of no use once read.
-pub(super) fn is_beside(name: &str) -> bool {
+/// What Google writes of an album beside its name.
+const OF_AN_ALBUM: [&str; 10] = [
+    "title",
+    "description",
+    "access",
+    "date",
+    "location",
+    "geoData",
+    "enrichments",
+    "sharedAlbumComments",
+    "media",
+    "status",
+];
+
+fn may_be_beside(name: &str) -> bool {
     Path::new(name)
         .extension()
         .is_some_and(|ending| ending.eq_ignore_ascii_case("json"))
@@ -73,7 +90,19 @@ fn numbered(name: &str, ends: bool) -> (u32, String) {
     }
 }
 
+/// The name of the album `said` speaks of, when Google wrote it.
+fn album(said: &Value) -> Option<&str> {
+    let known = |key: &String| OF_AN_ALBUM.contains(&key.as_str());
+    said.as_object()?.keys().all(known).then_some(())?;
+    said["title"].as_str()
+}
+
 impl Folder {
+    /// Whether `name` is one of the small files, read already.
+    pub(super) fn is_read(&self, name: &str) -> bool {
+        self.read.contains(name)
+    }
+
     /// What is said of the photo called `name`.
     pub(super) fn of(&self, name: &str) -> Option<&Beside> {
         let (number, plain) = numbered(name, false);
@@ -87,8 +116,7 @@ impl Folder {
             .or_else(|| {
                 // The film of a photo that moves has the photo's name; another
                 // photo of that name is another photo.
-                if itsanas_store::gallery::kind(&plain) != Some(itsanas_store::gallery::Kind::Film)
-                {
+                if gallery::kind(&plain) != Some(gallery::Kind::Film) {
                     return None;
                 }
                 let (stem, _) = plain.rsplit_once('.')?;
@@ -123,7 +151,7 @@ impl Takeout {
             let mut title = None;
             for file in files {
                 let name = &file.name;
-                if !is_beside(name) {
+                if !may_be_beside(name) {
                     continue;
                 }
                 let Some(said) = read(file, shelf) else {
@@ -132,9 +160,12 @@ impl Takeout {
                 if let Some(beside) = beside(&said) {
                     let name = &name[..name.len() - ".json".len()];
                     folder.said.insert(numbered(name, true), beside);
-                } else if let Some(name) = said["title"].as_str() {
+                } else if let Some(name) = album(&said) {
                     title = Some(name.trim().to_owned());
+                } else {
+                    continue;
                 }
+                folder.read.insert(name.clone());
             }
             if folder.said.is_empty() && title.is_none() {
                 continue;
@@ -150,17 +181,18 @@ impl Takeout {
             return None;
         }
         // An album cut over two archives may have come without its small
-        // files: it is beside those that have them.
+        // files: it is beside those that have them, and holds photos alone.
         let places: BTreeSet<&Path> = folders
             .iter()
             .filter(|(_, folder)| !folder.said.is_empty())
             .filter_map(|(dir, _)| dir.parent())
             .collect();
+        let shots = |files: &[Entry]| files.iter().all(|file| gallery::kind(&file.name).is_some());
         let alone: Vec<PathBuf> = found
-            .keys()
-            .filter(|dir| dir.parent().is_some_and(|dir| places.contains(dir)))
-            .filter(|dir| !folders.contains_key(*dir))
-            .cloned()
+            .iter()
+            .filter(|(dir, _)| dir.parent().is_some_and(|dir| places.contains(dir)))
+            .filter(|(dir, files)| !folders.contains_key(*dir) && shots(files))
+            .map(|(dir, _)| dir.clone())
             .collect();
         for dir in alone {
             let name = dir.file_name().unwrap_or_default().to_string_lossy();
@@ -169,7 +201,7 @@ impl Takeout {
                 dir,
                 Folder {
                     album,
-                    said: BTreeMap::new(),
+                    ..Folder::default()
                 },
             );
         }

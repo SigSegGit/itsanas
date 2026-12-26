@@ -14,7 +14,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError, TryLockError};
 use std::time::{Duration, Instant};
 
 use itsanas_node::config::format_size;
-use itsanas_store::{albums, gallery};
+use itsanas_store::{FolderCopy, albums, gallery};
 use serde_json::{Value, json};
 
 use crate::desk::Ask;
@@ -34,6 +34,9 @@ const STRETCH: Duration = Duration::from_secs(if cfg!(test) { 2 } else { 20 });
 const MOST: usize = 500_000;
 /// How deep folders are followed.
 const DEEPEST: usize = 40;
+/// What an answer takes on its way: a look done this close to the end of the
+/// asker's patience may not have been heard.
+const HEARD_WITHIN: Duration = Duration::from_secs(5);
 /// The files that could not be read, named one by one.
 const NAMED: usize = 20;
 
@@ -61,6 +64,10 @@ struct Plan {
     /// Those Google had in its trash, links, and what a machine keeps for
     /// itself.
     left_out: usize,
+    /// What lies beside the archives of Google, which alone are read.
+    beside: usize,
+    /// The folders and files that could not be read, and why.
+    unread: Vec<String>,
 }
 
 /// What was asked: the folder, where it goes, whether its folders of photos
@@ -84,10 +91,15 @@ struct Under {
     done: usize,
     same: usize,
     failed: Vec<String>,
+    /// Whether the look outlasted who asked for it: asked again, it is given
+    /// and not done again, or a slow disk would never be looked at.
+    unheard: bool,
 }
 
 /// One at a time on a machine: the disk is the same for two.
 static UNDER: Mutex<Option<Under>> = Mutex::new(None);
+/// The folder being looked at.
+static LOOKING: Mutex<Option<Wanted>> = Mutex::new(None);
 /// How far it is, for who asks while one long film is read, or whose last
 /// answer was lost.
 static FAR: Mutex<Option<(Wanted, Value)>> = Mutex::new(None);
@@ -95,17 +107,17 @@ static FAR: Mutex<Option<(Wanted, Value)>> = Mutex::new(None);
 /// The account's files, read once a stretch: read for each file, the import of
 /// a whole life would read them as many times as there are photos.
 #[derive(Default)]
-struct Account {
+pub(crate) struct Account {
     /// What each name holds, and whether it is in the trash.
-    names: HashMap<String, ([u8; 32], bool)>,
-    /// What is out of the trash, whatever its name.
-    shown: HashSet<[u8; 32]>,
+    pub(crate) names: HashMap<String, ([u8; 32], bool)>,
+    /// What is out of the trash, and one of the names it has.
+    pub(crate) shown: HashMap<[u8; 32], String>,
     /// A file of another size is new without being read twice.
-    sizes: HashSet<u64>,
+    pub(crate) sizes: HashSet<u64>,
 }
 
 impl Account {
-    fn read(node: &Node) -> Result<Self, Failure> {
+    pub(crate) fn read(node: &Node) -> Result<Self, Failure> {
         let hidden = crate::phone::purged_trash(node)?;
         let mut account = Self::default();
         for file in itsanas_store::catalogue(&node.store, &node.vault)?.files {
@@ -115,17 +127,17 @@ impl Account {
         Ok(account)
     }
 
-    fn note(&mut self, path: String, size: u64, content: [u8; 32], trashed: bool) {
-        self.names.insert(path, (content, trashed));
+    pub(crate) fn note(&mut self, path: String, size: u64, content: [u8; 32], trashed: bool) {
         self.sizes.insert(size);
         if !trashed {
-            self.shown.insert(content);
+            self.shown.entry(content).or_insert_with(|| path.clone());
         }
+        self.names.insert(path, (content, trashed));
     }
 
     /// Where `content` goes when `path` is asked for: that name, or the same
     /// with a number when another file has it.
-    fn place(&self, path: &str, content: Option<[u8; 32]>) -> Option<Place> {
+    pub(crate) fn place(&self, path: &str, content: Option<[u8; 32]>) -> Option<Place> {
         let slash = path.rfind('/').map_or(0, |at| at + 1);
         let (stem, ending) = match path[slash..].rfind('.') {
             Some(dot) if dot > 0 => path.split_at(slash + dot),
@@ -148,7 +160,7 @@ impl Account {
 }
 
 /// What is at the name a file asks for.
-enum Place {
+pub(crate) enum Place {
     Free(String),
     /// This very file, already.
     There,
@@ -242,6 +254,8 @@ fn plan(wanted: &Wanted, shelf: &mut Shelf) -> Result<Plan, Failure> {
     let mut plan = Plan::default();
     let found = Found::read(&wanted.folder, wanted.archive.as_deref())?;
     plan.left_out = found.left_out;
+    plan.beside = found.beside;
+    plan.unread = found.unread;
     let found = found.folders;
     let google = takeout::Takeout::read(&found, shelf);
     plan.takeout = google.is_some();
@@ -271,7 +285,7 @@ fn plan(wanted: &Wanted, shelf: &mut Shelf) -> Result<Plan, Failure> {
                 dated: false,
             };
             if let Some(said) = said {
-                if takeout::is_beside(name) {
+                if said.is_read(name) {
                     continue;
                 }
                 let beside = said.of(name);
@@ -312,15 +326,17 @@ fn plan(wanted: &Wanted, shelf: &mut Shelf) -> Result<Plan, Failure> {
 impl Under {
     fn begin(wanted: Wanted) -> Result<Self, Failure> {
         let mut shelf = Shelf::default();
+        let begun = Instant::now();
         let plan = plan(&wanted, &mut shelf)?;
         Ok(Self {
+            failed: plan.unread.clone(),
+            unheard: begun.elapsed() + HEARD_WITHIN > crate::desk::ANSWERS,
             wanted,
             plan,
             shelf,
             next: 0,
             done: 0,
             same: 0,
-            failed: Vec::new(),
         })
     }
 
@@ -340,6 +356,9 @@ impl Under {
             "favourites": items.iter().filter(|item| item.favourite).count(),
             "takeout": self.plan.takeout,
             "left_out": self.plan.left_out,
+            "beside": self.plan.beside,
+            "failed": self.failed.len(),
+            "why": self.failed.iter().take(NAMED).collect::<Vec<_>>(),
         })
     }
 
@@ -359,9 +378,9 @@ impl Under {
         let mut into: BTreeMap<Option<String>, BTreeSet<albums::Print>> = BTreeMap::new();
         let mut stopped = Ok(());
         let mut account = Account::read(node)?;
-        self.fits(node, &account)?;
         crate::phone::refresh_old_pledges(node, std::time::SystemTime::now());
         node.bound_writes()?;
+        self.fits(node, &account)?;
         while let Some(item) = self.plan.items.get(self.next).cloned() {
             match self.take(node, &mut account, &item) {
                 Ok(content) => {
@@ -410,13 +429,29 @@ impl Under {
         let new = |item: &&Item| !account.sizes.contains(&item.size);
         let to_go = self.plan.items[self.next..].iter();
         let needed: u64 = to_go.filter(new).map(|item| item.size).sum();
-        let free = fs4::available_space(&node.home).unwrap_or(u64::MAX);
-        if needed < free {
+        let mut free = fs4::available_space(&node.home).unwrap_or(u64::MAX);
+        // The synchronised folder then gets its own copy of each.
+        let budget = node.store.write_budget()?;
+        let twice = match budget.map(|budget| budget.folder_copy) {
+            Some(FolderCopy::SameVolume { .. }) => true,
+            Some(FolderCopy::OtherVolume { room, .. }) => {
+                free = free.min(room);
+                false
+            }
+            _ => false,
+        };
+        let takes = needed.saturating_mul(1 + u64::from(twice));
+        if takes < free {
             return Ok(());
         }
+        let copy = if twice {
+            ", with the copy in the synchronised folder,"
+        } else {
+            ""
+        };
         Err(refuse(format!(
-            "These files take {} and this machine has {} free: import one folder of it at a time.",
-            format_size(needed),
+            "These files{copy} take {} and this machine has {} free: import one folder of it at a time.",
+            format_size(takes),
             format_size(free)
         )))
     }
@@ -440,7 +475,7 @@ impl Under {
                 .map_err(this)?;
             let hash = *read.finalize().as_bytes();
             content = Some(hash);
-            if gallery::kind(&item.path).is_some() && account.shown.contains(&hash) {
+            if gallery::kind(&item.path).is_some() && account.shown.contains_key(&hash) {
                 self.same += 1;
                 return Ok(hash);
             }
@@ -468,9 +503,18 @@ impl Under {
             file: self.shelf.open(&item.source).map_err(this)?,
             broken: None,
         };
-        let written = node.store.write_stream_dated(&path, &mut source, item.made);
-        let entry = match (written, source.broken) {
-            (Ok(entry), _) => entry,
+        let written = node.store.write_stream_new(&path, &mut source, item.made);
+        let broken = source.broken.take();
+        drop(source);
+        let entry = match (written, broken) {
+            (Ok(Some(entry)), _) => entry,
+            // Another machine's came there since the names were read.
+            (Ok(None), _) => {
+                let there = node.store.stat(&path).map_err(Failure::from)?;
+                let (size, content) = there.map_or((0, [0; 32]), |e| (e.size, e.content_hash));
+                account.note(path, size, content, false);
+                return self.take(node, account, item);
+            }
             (Err(_), Some(why)) => return Err(Taking::This(why)),
             (Err(failure), None) => return Err(Taking::All(failure.into())),
         };
@@ -525,16 +569,35 @@ pub(crate) fn import(
             .map(|(_, far)| far)
             .filter(|far| !done || far["left"] == 0)
     };
-    let patience = if go { STRETCH } else { Duration::ZERO };
+    // Asked again while it is being done, a look is waited for.
+    let looking = !go && lock(&LOOKING).as_ref() == Some(&wanted);
+    let patience = if go || looking {
+        STRETCH
+    } else {
+        Duration::ZERO
+    };
     let Some(mut under) = turn(Instant::now() + patience) else {
+        if looking {
+            return Err(refuse(crate::desk::STILL));
+        }
         return go
             .then(|| far(false))
             .flatten()
             .ok_or_else(|| refuse("A folder is being imported already."));
     };
     if !go {
+        if let Some(done) = under
+            .as_mut()
+            .filter(|it| it.unheard && it.wanted == wanted)
+        {
+            done.unheard = false;
+            return Ok(done.look());
+        }
         *lock(&FAR) = None;
-        let begun = Under::begin(wanted)?;
+        *lock(&LOOKING) = Some(wanted.clone());
+        let begun = Under::begin(wanted);
+        *lock(&LOOKING) = None;
+        let begun = begun?;
         let look = begun.look();
         *under = Some(begun);
         return Ok(look);
@@ -588,6 +651,12 @@ pub(crate) fn until_answered<T, E>(
     }
 }
 
+fn not_read(far: &Value) {
+    for why in far["why"].as_array().into_iter().flatten() {
+        println!("  not read: {}", why.as_str().unwrap_or_default());
+    }
+}
+
 pub(crate) fn command(
     home: &Path,
     folder: &Path,
@@ -607,7 +676,7 @@ pub(crate) fn command(
         crate::desk::shown(home, &Ask::new(what, &form))
     };
     let of = |value: &Value, key: &str| value[key].as_u64().unwrap_or(0);
-    let found = ask("photo-import")?;
+    let found = until_answered(|| ask("photo-import"), ToString::to_string)?;
     println!(
         "{} files ({}), {} of them photos and films, {} albums, into {}",
         of(&found, "files"),
@@ -622,7 +691,14 @@ pub(crate) fn command(
             of(&found, "left_out")
         );
     }
+    if of(&found, "beside") > 0 {
+        println!(
+            "  only the archives of Google are read there: {} other files and folders stay out",
+            of(&found, "beside")
+        );
+    }
     if look {
+        not_read(&found);
         return Ok(());
     }
     loop {
@@ -630,9 +706,7 @@ pub(crate) fn command(
         let (done, same, left) = (of(&far, "done"), of(&far, "same"), of(&far, "left"));
         println!("{done} brought in, {same} there already, {left} to go");
         if left == 0 {
-            for why in far["why"].as_array().into_iter().flatten() {
-                println!("  not read: {}", why.as_str().unwrap_or_default());
-            }
+            not_read(&far);
             return Ok(());
         }
     }

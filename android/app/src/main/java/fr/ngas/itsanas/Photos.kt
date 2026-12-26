@@ -24,6 +24,8 @@ data class Photo(
     val key: String,
     /** Where it is in the folders this phone sends, when [where] is [Where.LIBRARY]. */
     val onPhone: String?,
+    /** The three seconds around it, of a Live Photo: a film of its own in the account. */
+    val moving: Known? = null,
 ) {
     /** Where a photo can be read from now. */
     enum class Where { ELSEWHERE, STORE, LIBRARY }
@@ -31,6 +33,9 @@ data class Photo(
     val name: String get() = path.substringAfterLast('/')
 
     val known: Known get() = Known(path, size, taken, where == Where.STORE, onPhone)
+
+    /** Every file it is made of: what deleting it deletes. */
+    val paths: List<String> get() = listOfNotNull(path, moving?.path)
 
     /** The original in the phone's own library, when it is there and its folder still answers. */
     fun original(context: Context): Uri? = onPhone?.let { PhoneFolder.original(context, it) }
@@ -100,6 +105,13 @@ object Photos {
                     "albums" -> each(json) {
                         json.beginArray()
                         albums.add(Shelf(json.nextString(), json.nextString(), 0, places(json)))
+                        json.endArray()
+                    }
+                    "moving" -> each(json) {
+                        json.beginArray()
+                        val at = json.nextInt()
+                        val (path, size) = json.nextString() to json.nextLong()
+                        photos[at] = photos[at].let { it.copy(moving = Known(path, size, it.taken, json.nextInt() == 1, null)) }
                         json.endArray()
                     }
                     "complete" -> complete = json.nextBoolean()

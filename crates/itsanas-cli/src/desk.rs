@@ -53,7 +53,7 @@ const MORE_COMES: Duration = Duration::from_secs(5);
 /// of an older version never comes.
 const COMES: Duration = Duration::from_secs(4);
 /// How long it waits for the answer: a withdrawal asks the coordinator.
-const ANSWERS: Duration = Duration::from_secs(90);
+pub(crate) const ANSWERS: Duration = Duration::from_secs(90);
 /// What an asker is told past [`ANSWERS`]: it goes on, and its answer is lost.
 pub(crate) const STILL: &str = "ITSaNAS is still doing it: look again in a moment";
 /// The largest question and the largest answer read.

@@ -60,6 +60,8 @@
   async function reload() {
     const answer = await api('POST', '/api/photos', { utc: utc() });
     shots = answer.photos.map(shotOf);
+    // A Live Photo is one photo, with the film it is the still of.
+    answer.moving.forEach(function (row) { shots[row[0]].moving = { path: row[1], size: row[2] }; });
     memories = answer.memories;
     albums = answer.albums.map(function (row) { return { id: row[0], name: row[1], of: row[2] }; });
     const there = new Set(shots.map(function (shot) { return shot.path; }));
@@ -71,7 +73,7 @@
 
   function isFavourite(shot) {
     const favourites = albumOf(FAVOURITES);
-    return Boolean(favourites) && favourites.of.some(function (at) { return shots[at] === shot; });
+    return Boolean(favourites) && favourites.of.some(function (at) { return shots[at].path === shot.path; });
   }
 
   // Which shots the view and the words typed leave.

@@ -77,7 +77,36 @@ impl Store {
     ) -> Result<FileEntry> {
         logical_path::validate(path)?;
         let _guard = self.turn()?;
+        self.write_in_turn(path, reader, made)
+    }
 
+    /// [`Self::write_stream_dated`] where no file is: `None`, with nothing read
+    /// of `reader`, when one has come to `path` meanwhile. Written over it, a
+    /// file another machine sent would be replaced as if somebody had edited it.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::write_stream`].
+    pub fn write_stream_new<R: std::io::Read>(
+        &self,
+        path: &str,
+        reader: R,
+        made: Option<u64>,
+    ) -> Result<Option<FileEntry>> {
+        logical_path::validate(path)?;
+        let _guard = self.turn()?;
+        if self.index.get_file(path)?.is_some() {
+            return Ok(None);
+        }
+        self.write_in_turn(path, reader, made).map(Some)
+    }
+
+    fn write_in_turn<R: std::io::Read>(
+        &self,
+        path: &str,
+        reader: R,
+        made: Option<u64>,
+    ) -> Result<FileEntry> {
         let cut = self.cut(path, reader)?;
 
         // Build on whatever this path's history already is: the live entry if
