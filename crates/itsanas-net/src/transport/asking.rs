@@ -28,7 +28,7 @@ use super::client::{Offer, PeerClient};
 /// each, so a peer that writes them while this side is still sending never
 /// waits for them to be read.
 pub const CHUNKS_ON_THE_WAY: usize = 16;
-/// And at most, to a peer that answers within [`QUICK`] all the same: it may
+/// And at most, to a peer that answers within `QUICK` all the same: it may
 /// have a disk that is slow to say it wrote, and writes together what is there.
 pub const MOST_ON_THE_WAY: usize = 64;
 const QUICK: Duration = Duration::from_secs(3);
