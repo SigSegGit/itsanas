@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-26 — 2670 test functions across 55 binaries, 28 of them
-`#[ignore]`d, plus 2 doctests. 1321 are red-team tests.**
+**Last updated: 2026-12-26 — 2676 test functions across 55 binaries, 28 of them
+`#[ignore]`d, plus 2 doctests. 1327 are red-team tests.**
 
-**2442 of the 2670 tests have an entry of their own on this page** — an *entry*,
+**2448 of the 2676 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -158,7 +158,7 @@ guarantee and is not one.
 | `itsanas-wire` unit | 20 |
 | `itsanas-tls` unit | 29 |
 | `itsanas-tls` handshake (`tests/handshake.rs`) | 5 |
-| `itsanas-store` unit | 331 |
+| `itsanas-store` unit | 334 |
 | `itsanas-store` keyed chunking (`tests/keyed_chunking.rs`) | 3 |
 | `itsanas-store` integration (`tests/store/main.rs`) | 64 (1 `#[ignore]`d) |
 | `itsanas-store` packs (`tests/packs.rs`) | 3 |
@@ -186,7 +186,7 @@ guarantee and is not one.
 | `itsanas-folder` many changes at once (`tests/rush.rs`) | 10 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 8 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 713 (2 `#[ignore]`d) |
+| `itsanas-cli` unit | 716 (2 `#[ignore]`d) |
 | `itsanas-android` unit | 34 |
 | `itsanas-ios` unit | 26 |
 | `itsanas-drive` unit | 27 |
@@ -233,7 +233,7 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `placement-audit` | where copies go, audits, reliability, release | 72 |
 | `ledger` | what several coordinators agree on | 59 |
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
-| `peers-sync` | two nodes over sockets, logs and convergence | 161 |
+| `peers-sync` | two nodes over sockets, logs and convergence | 167 |
 | `local-store` | the index, packs, folders, the virtual drive, crash | 124 |
 | `local-control` | setup, secrets, the control socket, the daemon, updates | 447 |
 
@@ -498,7 +498,7 @@ The proxy the tests of a poor network put between two real nodes.
 
 ---
 
-# `itsanas-store` — unit tests (284, plus the 47 vault tests below)
+# `itsanas-store` — unit tests (287, plus the 47 vault tests below)
 
 | Test | What it proves |
 | --- | --- |
@@ -913,6 +913,14 @@ Two machines filling and deleting them apart: `albums` in `phone/`. Plan `script
 | --- | --- |
 | **`red_team_the_logs_are_walked_again_when_they_moved_and_only_then`** | A listing with nothing changed opens no segment; an entry written and not sealed, a segment sealed here and one of a sibling's are each in the next listing. Sabotaged (no walk kept; the kept one answered whatever the logs are): red both times. |
 | **`red_team_a_path_reads_the_same_in_whatever_order_the_logs_come`** | Three histories of one path (an edit of the version that had won a conflict; a file written anew once the trace of its delete was gone; a delete of one of two edits made apart), by three devices in each of their six roles, read in every order: one version keeps the name and the same ones are set aside. Sabotaged (no contest, a version that one set aside had seen, the deletes forgotten): red. |
+
+## `compared::tests` — do two machines show the same files (`catalogue/`) (3)
+
+| Test | What it proves |
+| --- | --- |
+| **`red_team_two_machines_with_the_same_logs_say_the_same`** | Two machines that heard the same say the same of every file, whether its content came or not and whether a delete was applied or waits for the person; while one has something written that the other cannot know, there is nothing to compare. Sabotaged (`scripts/sabotage/compared.json`): red. |
+| **`red_team_a_machine_that_shows_something_else_than_its_logs_is_found`** | A file one machine shows otherwise than the logs both have, or that no log names, is found, named, and laid to that machine. Sabotaged (`scripts/sabotage/compared.json`): red. |
+| **`red_team_a_group_cut_short_names_no_file_it_did_not_reach`** | An answer that stops before the end of a group accuses no file that comes after. Sabotaged (`scripts/sabotage/compared.json`): red. |
 
 ## `rewind` — a folder as it was at a time (`catalogue/`) (4)
 
@@ -1751,7 +1759,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 | **`red_team_the_only_copy_in_a_country_is_not_let_go`** | With copies kept in countries apart, a full host releases one only when its country has another. Sabotaged (`scripts/sabotage/countries.json`): red. |
 | **`red_team_a_choice_of_countries_holds_from_the_pull_that_brings_it`** | A choice made on another machine shuts out a host nobody asked about as soon as it is pulled, and "anywhere" lets it in again. Sabotaged (`scripts/sabotage/countries.json`): red. |
 
-# `itsanas-cli` — unit tests (713)
+# `itsanas-cli` — unit tests (716)
 
 ## `email` — the `itsanas email` command (1)
 
@@ -2620,6 +2628,14 @@ Its other tests are listed here when it is.
 | **`red_team_a_copy_that_is_not_given_back_is_said_and_no_longer_counted`** | A machine recorded as holding a file it does not give is found out: the file is said, its copy there no longer counts, so it is made again, and the file it does give is left alone. No name of a file is written on the disk. Sabotaged (`scripts/sabotage/proof.json`): red. |
 | **`red_team_a_machine_that_is_off_loses_nothing_in_a_proof`** | A machine that does not answer proves nothing: no file is said lost, no copy stops counting, and the last proof stays the one shown. Sabotaged (`scripts/sabotage/proof.json`): red. |
 | **`red_team_a_spoiled_copy_never_counts_again_on_the_word_of_its_machine`** | A piece the other machine holds spoiled is no copy, and does not become one again because that machine goes on saying it holds it; one it lost is sent again at once. Sabotaged (nothing noted as given up) |
+
+## `agreement::tests` — `itsanas compare`: each machine of the account asked once a day whether it shows the same files (3)
+
+| Test | What it proves |
+| --- | --- |
+| **`red_team_a_file_two_machines_show_otherwise_is_named_once_confirmed`** | Two machines that show the same are not asked again within the day; a file one shows otherwise is looked at again an hour later and only then said, by name, with which machine is wrong. Sabotaged (`scripts/sabotage/compared.json`): red. |
+| **`red_team_only_a_machine_of_the_account_is_told_what_it_holds`** | A machine revoked, or whose logs end elsewhere, learns nothing of what the account holds, and one revoked is not asked. Sabotaged (`scripts/sabotage/compared.json`): red. |
+| **`red_team_a_machine_that_is_ahead_is_not_taken_for_one_that_lost_files`** | Something written on one machine alone, sealed or not, is no difference: nothing is noted, and it is looked at again at the next session. |
 
 ## `shared_folders` — two daemons of two accounts, a line that is cut (`daemon/`) (2)
 

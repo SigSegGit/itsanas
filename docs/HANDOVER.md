@@ -33,7 +33,7 @@ never for this file.
   random (peer protocol 17), and unused room is kept full (`itsanas-node/src/filling.rs`, #533). No release before Nicolas says so.
 - **2026-12-26, tried for real** on a Raspberry Pi, one then two of three coordinators stopped: news of a lease in minutes
   (`Contact::again`), chunks written together when they come from others or a file is saved (`store/arriving.rs`), statements a few seconds a call (`vault/held/saying.rs`).
-- **Then, in no release:** the gallery on a computer and an iPhone (`setup/web/photos/`, `media.rs`), the library of an iPhone (`phone/roll.rs`), a folder or a Google Photos archive brought in (`importing.rs`), who changed what and when (`catalogue/activity.rs`).
+- **Then, in no release:** the gallery on a computer and an iPhone (`setup/web/photos/`, `media.rs`), the library of an iPhone (`phone/roll.rs`), a folder or a Google Photos archive brought in (`importing.rs`), who changed what and when (`catalogue/activity.rs`), each machine asked daily whether it shows the same files (`agreement.rs`, `itsanas compare`).
 - **Nobody new is looked for yet** (Nicolas, 2026-12-22): "The gate before opening" in §8 32.
 - **Last passes:** the second full audit (three readings of the whole code, 24 defects, 0.1.34) and two red teams on the
   0.1.34 diff, 2026-12-24; two on the several-coordinators and countries diff, 2026-12-25 (twelve defects, then eleven, all fixed), one on what probes prove (seven, six fixed, one accepted),
@@ -812,7 +812,7 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
     count starts at the next); (b) ✅ an ageing test (`daemon/ageing`, the year by hand before a release):
     eleven defects fixed, and a machine restored in the middle of it since 2026-12-23
     (`whole-restore.json`: one session reads whole logs, nothing applied before); (c) thirty days of
-    the real fleet with that comparison every night, on accounts kept for their age and never reset, made with old releases, on the permanent machines and one that comes
+    the real fleet with that comparison (built 2026-12-26: `agreement.rs`, daily, in `status` and on the page), on accounts kept for their age and never reset, made with old releases, on the permanent machines and one that comes
     and goes; (d) a whole restore from nothing by somebody else than the owner. New features wait behind.
 
 31. 🟨 **Room between accounts** (ECONOMICS §6b; `itsanas room`, Settings, `/api/rooms`). Built

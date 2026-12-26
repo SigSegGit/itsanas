@@ -146,6 +146,8 @@ SURFACES = [
         'itsanas-store/src/conflict.rs',
         'itsanas-store/src/catalogue/past/tests.rs',
         'itsanas-store/src/catalogue/rewind.rs',
+        'itsanas-store/src/catalogue/compared/',
+        'itsanas-cli/src/agreement/',
         'itsanas-store/src/sharing/',
         'itsanas-node/src/sharing/',
         'itsanas-cli/src/sharing/',
