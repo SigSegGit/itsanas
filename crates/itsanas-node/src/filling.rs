@@ -35,6 +35,11 @@ use crate::node::Node;
 const FAILED: u8 = 3;
 const BROKE: u8 = 1;
 
+/// How long a host may go on saying that it cannot tell who asks: no
+/// coordinator answers it for a day or two, and one that says so for ever is
+/// paid for room it may not have.
+const UNKNOWN_FOR: u64 = 5 * DAY;
+
 /// With that much in a row, it is left. Only days it was reached on count: a
 /// machine that is away is judged by the coordinators.
 const LEFT_AT: u8 = 9;
@@ -80,6 +85,8 @@ struct Kept {
     looked: u64,
     /// When it was last found to hold what it was looked at for.
     seen: u64,
+    /// Since when it says that it cannot tell who asks; 0 when it does not.
+    unknown: u64,
 }
 
 fn path(home: &Path, host: DeviceId) -> PathBuf {
@@ -94,6 +101,20 @@ impl Kept {
 
     fn write(&self, home: &Path, host: DeviceId) -> Result<()> {
         crate::files::replace_quick(&path(home, host), postcard::to_stdvec(self)?)
+    }
+
+    /// The host said at `now` that it cannot tell who asks.
+    fn not_known(&mut self, now: u64) {
+        if self.unknown == 0 {
+            self.unknown = now;
+        }
+        if now.saturating_sub(self.unknown) >= UNKNOWN_FOR {
+            self.fail(
+                FAILED,
+                now,
+                "the machine says for days that it cannot tell who asks",
+            );
+        }
     }
 
     /// The host failed at `now`, by `weight`: once a day.
@@ -279,6 +300,7 @@ pub fn keep_full(
         // It could not have this machine's claim confirmed lately, as when no
         // coordinator answers it: they ask it for proofs themselves.
         Err(NodeError::Net(NetError::Refused(why))) if room > 0 && why == NOT_YOURS_TO_EVICT => {
+            kept.not_known(now);
             After::Nothing
         }
         Err(NodeError::Net(NetError::Refused(why))) if room > 0 => {
@@ -394,6 +416,7 @@ impl Session<'_> {
             kept.fail(FAILED, self.now, &why);
         } else if good {
             kept.failed = (0, 0);
+            kept.unknown = 0;
         }
         if after == After::MadeRoom {
             // It is worth offering again before the hour is over.

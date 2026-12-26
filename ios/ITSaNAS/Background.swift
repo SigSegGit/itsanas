@@ -14,6 +14,22 @@ enum Background {
     /// the first one closes.
     private static var running = false
 
+    /// Whether iOS took back the time it gave, said from one thread to another.
+    private final class Expired {
+        private let lock = NSLock()
+        private var over = false
+        var already: Bool {
+            lock.lock()
+            defer { lock.unlock() }
+            return over
+        }
+        func now() {
+            lock.lock()
+            over = true
+            lock.unlock()
+        }
+    }
+
     /// Before launching ends, or iOS refuses the identifiers. Once per process.
     static func register() {
         for identifier in [refresh, processing] {
@@ -40,20 +56,25 @@ enum Background {
         }
         running = true
         var finished = false
+        let expired = Expired()
         let finish = { (success: Bool) in
             guard !finished else { return }
             finished = true
             task.setTaskCompleted(success: success)
         }
-        task.expirationHandler = { DispatchQueue.main.async {
-            Roll.shared.stop()
-            finish(false)
-        } }
+        task.expirationHandler = {
+            // At once: the round that is under way may end before the main queue runs.
+            expired.now()
+            DispatchQueue.main.async {
+                Roll.shared.stop()
+                finish(false)
+            }
+        }
         onNetworkKnown { metered in
             let metadataOnly = task.identifier == refresh || metered
             DispatchQueue.global(qos: .utility).async {
                 let outcome = Result { try Core.backgroundPass(metadataOnly: metadataOnly) }
-                if !metadataOnly, case .success = outcome { Roll.shared.sendAndWait() }
+                if !metadataOnly, !expired.already, case .success = outcome { Roll.shared.sendAndWait() }
                 // What the hand test reads from the PC (docs/IOS.md): no secret, a round's counts.
                 NSLog("ITSaNAS background %@: %@", task.identifier, String(describing: outcome))
                 DispatchQueue.main.async {

@@ -37,7 +37,7 @@ never for this file.
 - **Nobody new is looked for yet** (Nicolas, 2026-12-22): "The gate before opening" in §8 32.
 - **Last passes:** the second full audit (three readings of the whole code, 24 defects, 0.1.34) and two red teams on the
   0.1.34 diff, 2026-12-24; two on the several-coordinators and countries diff, 2026-12-25 (twelve defects, then eleven, all fixed), one on what probes prove (seven, six fixed, one accepted),
-  one on reserved room (eleven) and one on the gallery and the import (nine), 2026-12-26, all fixed; the third audit, of what came since 0.1.34 (ledger, coordinators, what hosts sign, import), 2026-12-26, all fixed; Rodin on the roadmap, 2026-12-22 (#526). Next: Rodin after ten merged pull requests.
+  one on reserved room (eleven) and one on the gallery and the import (nine), 2026-12-26, all fixed; the third audit, of what came since 0.1.34 (ledger, coordinators, what hosts sign, import), 2026-12-26, all fixed; one on the photo library of an iPhone (nine, all fixed), 2026-12-26; Rodin on the roadmap, 2026-12-22 (#526). Next: Rodin after ten merged pull requests.
 - **Waits for people:** Nicolas's hand test with a partner's Mac (8.0c). `scripts/kit-day.sh`,
   started on every machine of the day at once (`--away` on the one away from home), runs B, O and
   F between all of them through the account itself and ends in `PASS kit-day`; the partner's page

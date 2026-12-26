@@ -26,7 +26,10 @@ final class Roll {
 
     /// One sending or one freeing, told to stop from another thread.
     private final class Pass {
+        /// Whether it frees the iPhone, which the page says how far it is of.
+        let frees: Bool
         private let lock = NSLock()
+        init(frees: Bool) { self.frees = frees }
         private var ended = false
         var stopped: Bool {
             lock.lock()
@@ -70,8 +73,12 @@ final class Roll {
 
     func stop() {
         lock.lock()
-        current?.stop()
+        let running = current
+        running?.stop()
         lock.unlock()
+        // Before the account closes: nothing can be said after, and the page
+        // would wait for ever for what no longer runs.
+        if running?.frees ?? false { Core.rollSay(["free": ["state": "stopped"]]) }
     }
 
     /// A pass that may run now; with `over`, in place of the one that does.
@@ -82,7 +89,7 @@ final class Roll {
             guard over else { return nil }
             running.stop()
         }
-        let pass = Pass()
+        let pass = Pass(frees: over)
         current = pass
         return pass
     }
@@ -108,7 +115,7 @@ final class Roll {
             PHPhotoLibrary.requestAuthorization(for: .readWrite) { _ in
                 self.sayAccess()
                 self.queue.async {
-                    self.awake(true)
+                    self.awake(true, onBattery: true)
                     self.free(pass, months: Int(value) ?? 12)
                     self.awake(false)
                     self.end(pass)
@@ -123,13 +130,14 @@ final class Roll {
         }
     }
 
-    /// On a charger the screen stays on, or iOS ends the pass a minute in.
-    private func awake(_ on: Bool) {
+    /// On a charger the screen stays on, or iOS ends the pass a minute in; and
+    /// for what the person asked and waits for, `onBattery` as well.
+    private func awake(_ on: Bool, onBattery: Bool = false) {
         DispatchQueue.main.async {
             UIDevice.current.isBatteryMonitoringEnabled = true
             let state = UIDevice.current.batteryState
             let charging = state == .charging || state == .full
-            UIApplication.shared.isIdleTimerDisabled = on && charging
+            UIApplication.shared.isIdleTimerDisabled = on && (charging || onBattery)
         }
     }
 
@@ -188,10 +196,11 @@ final class Roll {
     /// Which resources of a photo are its files, and what each is called: the
     /// original by its own name, the film of a Live Photo by the photo's, so
     /// that the two stay together, and an edited version beside the original.
-    /// What iOS keeps to undo an edit is no file of a person's.
+    /// What iOS keeps to undo an edit is no file of a person's. None when the
+    /// photo itself is not there: its film alone is not that photo.
     static func files(_ resources: [(type: PHAssetResourceType, name: String)]) -> [(index: Int, name: String)] {
-        let main = resources.first { [.photo, .video].contains($0.type) } ?? resources.first
-        let stem = ((main?.name ?? "IMG") as NSString).deletingPathExtension
+        guard let main = resources.first(where: { [.photo, .video].contains($0.type) }) else { return [] }
+        let stem = (main.name as NSString).deletingPathExtension
         var taken: Set<String> = []
         var files: [(index: Int, name: String)] = []
         for (index, resource) in resources.enumerated() {
@@ -315,6 +324,11 @@ final class Roll {
 
     /// Why nothing goes for now, or nil.
     private func waits() -> String? {
+        if isMetered() { return "wifi" }
+        return Roll.hasRoom() ? nil : "room"
+    }
+
+    private func isMetered() -> Bool {
         let known = DispatchSemaphore(value: 0)
         var metered = true
         Background.onNetworkKnown { expensive in
@@ -322,8 +336,7 @@ final class Roll {
             known.signal()
         }
         _ = known.wait(timeout: .now() + 5)
-        if metered { return "wifi" }
-        return Roll.hasRoom() ? nil : "room"
+        return metered
     }
 
     private static func hasRoom() -> Bool {
@@ -465,10 +478,16 @@ final class Roll {
     /// Erase from the library what was taken more than `months` ago and that
     /// two other machines prove, now, to hold whole. iOS asks the person once.
     private func free(_ pass: Pass, months: Int) {
-        let say = { (said: [String: Any]) in Core.rollSay(["free": said]) }
+        // Once stopped, `stop` has said so, and nothing is to be said over it.
+        let say = { (said: [String: Any]) in if !pass.stopped { Core.rollSay(["free": said]) } }
         do {
-            guard sayAccess() else { return say([:]) }
+            guard sayAccess() else { return say(["state": "stopped"]) }
+            // The originals of an iPhone short of room come from iCloud.
+            if isMetered() { return say(["state": "wifi"]) }
             say(["state": "reading", "done": 0, "of": 0])
+            // What was deleted from the account on another machine is not to be
+            // taken for a copy.
+            _ = try Core.sync()
             let before = months == 0
                 ? Date().addingTimeInterval(86_400)
                 : Calendar.current.date(byAdding: .month, value: -months, to: Date()) ?? .distantPast
@@ -485,7 +504,7 @@ final class Roll {
             // As it is now: a photo edited since it was read stays.
             let assets = Roll.assets(sure.map(\.id))
             let gone = sure.filter { photo in assets[photo.id].map(Roll.modified) == photo.modified }
-            if pass.stopped { return say([:]) }
+            if pass.stopped { return }
             if !gone.isEmpty {
                 let erased = gone.compactMap { assets[$0.id] }
                 do {
@@ -512,7 +531,7 @@ final class Roll {
         defer { _ = try? FileManager.default.removeItem(at: Roll.emptied()) }
         var sure: [Ready] = []
         var rest = ready[...]
-        while !rest.isEmpty, !pass.stopped {
+        while !rest.isEmpty, !pass.stopped, !isMetered() {
             let assets = Roll.assets(rest.prefix(Roll.batchPhotos).map(\.id))
             let folder = try Roll.emptied()
             var read: [Ready] = []

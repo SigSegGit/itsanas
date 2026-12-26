@@ -50,13 +50,19 @@ pub fn photos(node: &Node, utc_offset: i64) -> Answer {
         "moving": moving
             .iter()
             .map(|(at, film)| {
-                let here = film.presence == Presence::Local;
-                serde_json::json!([at, film.path, film.size, u8::from(here)])
+                let (path, size, here) = moving_row(film);
+                serde_json::json!([at, path, size, here])
             })
             .collect::<Vec<_>>(),
         "complete": complete,
     })
     .to_string())
+}
+
+/// The film of a Live Photo: its path, its size, and 1 when it is here.
+pub(super) fn moving_row(film: &Known) -> (&str, u64, u8) {
+    let here = film.presence == Presence::Local;
+    (&film.path, film.size, u8::from(here))
 }
 
 pub(super) fn shot_row(

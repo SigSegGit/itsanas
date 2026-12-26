@@ -129,6 +129,13 @@ impl Account {
 
     pub(crate) fn note(&mut self, path: String, size: u64, content: [u8; 32], trashed: bool) {
         self.sizes.insert(size);
+        // Written over: what it held is no longer there.
+        if let Some((before, _)) = self.names.get(&path)
+            && *before != content
+            && self.shown.get(before) == Some(&path)
+        {
+            self.shown.remove(before);
+        }
         if !trashed {
             self.shown.entry(content).or_insert_with(|| path.clone());
         }

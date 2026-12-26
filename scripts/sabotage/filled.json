@@ -243,6 +243,16 @@
       "file": "crates/itsanas-node/src/filling.rs",
       "live": "if self.over && self.window.bytes == 0 {\n            return",
       "dead": "if self.window.bytes == 0 {\n            return"
+    },
+    "a host that never knows who asks is left": {
+      "file": "crates/itsanas-node/src/filling.rs",
+      "live": ">= UNKNOWN_FOR {",
+      "dead": ">= UNKNOWN_FOR && now == 0 {"
+    },
+    "days long past are not counted": {
+      "file": "crates/itsanas-node/src/filling.rs",
+      "live": "            kept.unknown = 0;\n",
+      "dead": ""
     }
   }
 }

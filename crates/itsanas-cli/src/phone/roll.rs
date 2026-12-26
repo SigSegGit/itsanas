@@ -360,7 +360,12 @@ pub fn roll_import(node: &Node, batch: &str) -> Answer {
             Ok(files) => {
                 imported += 1;
                 lines.push_str(&line(photo, &files));
-                paths.extend(files.into_iter().map(|file| file.path));
+                paths.extend(files.iter().map(|file| file.path.clone()));
+                // The next of this batch writes over none of its files.
+                let modified = photo.modified;
+                taking
+                    .before
+                    .insert(photo.id.clone(), Sent { modified, files });
             }
             Err((why, is_full)) => {
                 refused.get_or_insert(why);
@@ -586,7 +591,12 @@ pub fn roll_free(node: &Node, before: u64, listing: &str) -> Answer {
         let known: Option<Vec<_>> = sent
             .files
             .iter()
-            .map(|sent| files.get(&sent.path))
+            // The account's file is another one since.
+            .map(|sent| {
+                files
+                    .get(&sent.path)
+                    .filter(|file| file.content_hash == sent.content)
+            })
             .collect();
         let Some(known) = known.filter(|known| !known.is_empty() && photo.created < before) else {
             continue;

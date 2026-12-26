@@ -183,6 +183,16 @@ impl Two {
         }
     }
 
+    /// The machine is asked on `day`, and says it cannot tell who asks: it
+    /// knows of the room.
+    fn is_not_known(&mut self, day: u64) {
+        let times = self.asked.all.lock().unwrap().matches('h').count();
+        self.asked.refuses = Some(times + 1);
+        self.now = NOW + day * DAY;
+        let (quiet, now) = (PushReport::default(), self.now);
+        self.speak(|client| keep_full(&self.buyer, client, &quiet, &|| true, now).unwrap());
+    }
+
     fn kept(&self) -> Kept {
         Kept::read(&self.buyer.home, self.host.store.device_id()).unwrap()
     }
@@ -632,15 +642,30 @@ fn red_team_a_host_no_coordinator_answers_is_not_left() {
     let mut two = Two::new();
     two.days(0..1);
     for day in 1..5 {
-        let times = two.asked.all.lock().unwrap().matches('h').count();
-        two.asked.refuses = Some(times + 1);
-        two.now = NOW + day * DAY;
-        let quiet = PushReport::default();
-        let now = two.now;
-        // Asked for the first time, it knows of the room and not of who asks.
-        two.speak(|client| keep_full(&two.buyer, client, &quiet, &|| true, now).unwrap());
+        two.is_not_known(day);
     }
     assert_eq!(two.kept().failed, (0, 0));
+    two.asked.refuses = None;
+    two.days(5..6);
+    for day in 6..11 {
+        two.is_not_known(day);
+    }
+    assert_eq!(two.kept().failed, (0, 0), "days long past were counted");
+}
+
+/// THE ATTACK: a host paid for room it does not have answers every question
+/// with the words of one no coordinator reaches. Sabotage: believe it for ever.
+#[test]
+fn red_team_a_host_that_never_knows_who_asks_is_left() {
+    let mut two = Two::new();
+    let host = two.host.store.device_id();
+    // The first day the lease is news to it.
+    for day in 0..8 {
+        two.is_not_known(day);
+        assert!(!gave_up(&two.buyer.home, host), "left on day {day}");
+    }
+    two.is_not_known(8);
+    assert!(gave_up(&two.buyer.home, host));
 }
 
 /// The lease ended, and the host lets no room any more: what filled it is let

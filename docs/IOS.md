@@ -90,7 +90,7 @@ application is open and in the time iOS gives it closed, and waits when the othe
 what was sent yet or when the phone has little room left.
 
 *Free this iPhone* offers what was sent, has not changed since and is older than the age chosen. The
-application reads each photo again, and it is erased only when its bytes are the account's file as it
+application runs a round first, over Wi-Fi alone as for sending, reads each photo again, and it is erased only when its bytes are the account's file as it
 is now and two other machines have just proved every chunk of it; iOS then asks the person, and keeps it in
 *Recently Deleted*. Deleting a photo on the iPhone never deletes it from the account.
 
