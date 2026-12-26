@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-18 — 2592 test functions across 55 binaries, 28 of them
-`#[ignore]`d, plus 2 doctests. 1267 are red-team tests.**
+**Last updated: 2026-12-18 — 2596 test functions across 55 binaries, 28 of them
+`#[ignore]`d, plus 2 doctests. 1271 are red-team tests.**
 
-**2387 of the 2592 tests have an entry of their own on this page** — an *entry*,
+**2387 of the 2596 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -158,7 +158,7 @@ guarantee and is not one.
 | `itsanas-wire` unit | 20 |
 | `itsanas-tls` unit | 29 |
 | `itsanas-tls` handshake (`tests/handshake.rs`) | 5 |
-| `itsanas-store` unit | 322 |
+| `itsanas-store` unit | 323 |
 | `itsanas-store` keyed chunking (`tests/keyed_chunking.rs`) | 3 |
 | `itsanas-store` integration (`tests/store/main.rs`) | 64 (1 `#[ignore]`d) |
 | `itsanas-store` packs (`tests/packs.rs`) | 3 |
@@ -190,7 +190,7 @@ guarantee and is not one.
 | `itsanas-android` unit | 34 |
 | `itsanas-ios` unit | 26 |
 | `itsanas-drive` unit | 27 |
-| `itsanas-node` unit | 327 |
+| `itsanas-node` unit | 330 |
 | `itsanas-node` away-from-home (`tests/away_from_home.rs`) | 6 |
 | `itsanas-node` says-what-is-wrong (`tests/says_what_is_wrong.rs`) | 4 |
 | `itsanas-node` five devices (`tests/five_devices.rs`) | 4 |
@@ -227,9 +227,9 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | --- | --- | --- |
 | `wire` | peer and coordinator framing, versions, verb numbering | 14 |
 | `tls` | handshakes, session limits | 7 |
-| `identity` | keys, accounts, devices, claims, invitations, where the account's machines are | 109 |
+| `identity` | keys, accounts, devices, claims, invitations, where the account's machines are | 110 |
 | `coordinator` | directory, presences, accounting, the coordinator as an adversary | 141 |
-| `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 137 |
+| `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 140 |
 | `placement-audit` | where copies go, audits, reliability, release | 72 |
 | `ledger` | what several coordinators agree on | 52 |
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
@@ -498,7 +498,7 @@ The proxy the tests of a poor network put between two real nodes.
 
 ---
 
-# `itsanas-store` — unit tests (279, plus the 42 vault tests below)
+# `itsanas-store` — unit tests (279, plus the 43 vault tests below)
 
 | Test | What it proves |
 | --- | --- |
@@ -1172,7 +1172,7 @@ failure reproduces exactly. `tests/convergence/`, one module per family of scena
 
 ---
 
-# `itsanas-store` — the vault (43 of the store's unit tests)
+# `itsanas-store` — the vault (44 of the store's unit tests)
 
 Storage for *other people's* data. The vault holds no keys and no constructor
 takes one, so these tests are about accepting, serving and accounting — never
@@ -3066,7 +3066,7 @@ swapping the same two files back and forth.
 | `smallest_first_keeps_the_most_files_and_oldest_first_keeps_the_archive` | Same account, same budget, three orders, three different answers — which is the point. A device that ignored the setting would give the same answer to all three. |
 | `an_empty_choice_asks_for_nothing` | No work invented from an empty listing. |
 
-# `itsanas-node` — a node on disk (355)
+# `itsanas-node` — a node on disk (358)
 
 `src/`. Keystore, configuration, and the one sync round that honours what a
 device was told to keep. It lived inside the command-line binary until the
@@ -3239,7 +3239,7 @@ anything.
 
 ---
 
-## `contact` — when the coordinator is dialled at all, and never this node for another device (8)
+## `contact` — when the coordinator is dialled at all, and never this node for another device (9)
 
 §8 0o phase 2a. A round used to dial the coordinator every time, 288
 connections a day per node whatever happened. Now it publishes at start, when
@@ -3497,7 +3497,7 @@ contradicted; and what goes beyond what proof earns comes out of one share,
 | **`red_team_an_account_cannot_withdraw_the_device_of_another`** | A withdrawal signed by an account that does not hold the device changes nothing. Sabotaged (`scripts/sabotage/audit-0-1-34.json`): red. |
 | **`red_team_a_withdrawal_outlives_the_account_the_device_joined_next`** | A device withdrawn from an account, then claimed by another, stays withdrawn from the first. Sabotaged (`left` not kept) |
 
-## `service` — the book as the peer service asks it (6)
+## `service` — the book as the peer service asks it (7)
 
 `src/owners/service.rs`.
 
