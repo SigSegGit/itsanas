@@ -70,7 +70,7 @@ never for this file.
     (`red_team_a_message_that_changes_its_bytes_changes_the_version`), disk bytes too (§8 17).
   - Merging one of a batch of PRs puts the next in conflict on the counts: keep main's side, run
     `check-counts.py` and `check-wiki.py --write`.
-  - Flaky: `the_space_question_is_answered_by_the_one_rule_every_platform_shares` (real free space).
+  - Flaky: `the_space_question_is_answered_by_the_one_rule_every_platform_shares` (real free space); `a_slow_line_that_moves_is_not_given_up`, once in 25 under a whole build: the host ended the session at 8 s, cause not found.
   - Worktrees building at once into the one target dir overwrite each other's crate artefacts
     (same hash, different source): a false "no method" or a stale test binary. `touch` the edited
     crate's `lib.rs` before trusting a result.
