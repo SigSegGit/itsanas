@@ -117,7 +117,7 @@ pub(crate) fn who_was_there(directory: &Directory, chain: &Chain, now: u64) -> R
                 break;
             }
             let said = lease.said.iter().find(|said| said.period == period);
-            if said.is_some_and(|said| said.there.is_some() || said.paid.is_some()) {
+            if said.is_some_and(|said| said.paid.is_some()) {
                 continue;
             }
             if let Some(there) = there_in(directory, &lease, (ends - lasted, ends), &seen)? {
