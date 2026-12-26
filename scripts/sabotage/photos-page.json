@@ -139,7 +139,7 @@
     "a damaged part of an export is said": {
       "file": "crates/itsanas-cli/src/importing/found.rs",
       "live": "Err(_) => broken.push(path),",
-      "dead": "Err(_) => broken.truncate(0),"
+      "dead": "Err(_) => broken.extend(Some(path).filter(|_| false)),"
     },
     "only the small files of google stay out": {
       "file": "crates/itsanas-cli/src/importing/takeout.rs",
