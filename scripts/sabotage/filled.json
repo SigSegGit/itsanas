@@ -140,9 +140,9 @@
       "dead": "Ok(false && !leaf.is_done(agreed)\n"
     },
     "seen: of an earlier lease": {
-      "file": "crates/itsanas-coord/src/directory/held.rs",
-      "live": "self.last_day().saturating_add(BEFORE) >= from",
-      "dead": "self.last_day().saturating_add(BEFORE) >= from || true"
+      "file": "crates/itsanas-coord/src/many/till.rs",
+      "live": "    kept.last_day() >= day_of(lease.from_unix)\n",
+      "dead": "    kept.last_day() >= day_of(lease.from_unix) || true\n"
     },
     "seen: asked for another statement": {
       "file": "crates/itsanas-coord/src/many/till.rs",
@@ -253,6 +253,16 @@
       "file": "crates/itsanas-node/src/filling.rs",
       "live": "            kept.unknown = 0;\n",
       "dead": ""
+    },
+    "fill: a busy machine is one with no room": {
+      "file": "crates/itsanas-node/src/filling.rs",
+      "live": "        if stopped == Some(Refusal::Busy) && short {",
+      "dead": "        if stopped == Some(Refusal::Busy) && short && kept.sent == u64::MAX {"
+    },
+    "fill: busy for ever": {
+      "file": "crates/itsanas-node/src/filling.rs",
+      "live": "kept.waits(self.now, \"the machine says for days that it is overloaded\");",
+      "dead": "kept.unknown = 0;"
     }
   }
 }

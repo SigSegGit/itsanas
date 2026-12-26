@@ -39,8 +39,8 @@
     },
     "a host that is off waits": {
       "file": "crates/itsanas-cli/src/rounds.rs",
-      "live": "            self.missed.host_missed(device, Instant::now());\n",
-      "dead": "            let _ = device;\n"
+      "live": "            self.missed.host_missed(device, address, Instant::now());\n",
+      "dead": "            let _ = (device, address);\n"
     },
     "no host past the time given to sending": {
       "file": "crates/itsanas-cli/src/rounds.rs",

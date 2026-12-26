@@ -35,6 +35,11 @@ use crate::{
 /// text makes every deployed client report a full host as a hostile one.
 pub const PLEDGE_EXHAUSTED: &str = "pledged capacity exhausted";
 
+/// What a host answers while its machine is overloaded: it has the room, and
+/// takes what is offered once it is calm. Read back as
+/// [`crate::transport::Refusal::Busy`].
+pub const OVERLOADED: &str = "this machine is overloaded for now";
+
 /// What a host answers an account past what its pledge earns there (§8 1c),
 /// followed by the figures, for the operator's log.
 ///

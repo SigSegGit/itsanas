@@ -98,10 +98,14 @@ fn send_all(owner: &Node, address: std::net::SocketAddr, paid: &BTreeSet<DeviceI
     let mut pass = Pass::new([0x77; 32], itsanas_store::now_unix());
     let mut client = dial(address, owner);
     let mut sent = 0;
+    // A pass that never ends fails here, and does not hang.
+    let turns = std::cell::Cell::new(0);
+    let goes_on = || turns.replace(turns.get() + 1) < 5_000;
     for _ in 0..20 {
         let what = (&mut pass, &mut sent);
-        send(&owner.store, &mut client, (None, paid), what, &|| true).expect("sent");
+        send(&owner.store, &mut client, (None, paid), what, &goes_on).expect("sent");
     }
+    assert!(turns.get() < 5_000, "sent again and again");
     sent
 }
 

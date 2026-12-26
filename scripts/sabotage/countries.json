@@ -92,8 +92,8 @@
     },
     "address: a VPN is believed at once": {
       "file": "crates/itsanas-coord/src/directory/places.rs",
-      "live": "                _ => Seen {\n                    next: Some((country, now)),\n                    ..was\n                },",
-      "dead": "                _ => Seen {\n                    country,\n                    next: None,\n                },"
+      "live": "                    next: Some((country, now)),\n                    ..was\n",
+      "dead": "                    country,\n                    next: None,\n                    ..was\n"
     },
     "clock: said whatever the address": {
       "file": "crates/itsanas-node/src/config/country.rs",

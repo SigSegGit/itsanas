@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-26 — 2759 test functions across 55 binaries, 28 of them
-`#[ignore]`d, plus 2 doctests. 1407 are red-team tests.**
+**Last updated: 2026-12-26 — 2761 test functions across 55 binaries, 28 of them
+`#[ignore]`d, plus 2 doctests. 1409 are red-team tests.**
 
-**2482 of the 2759 tests have an entry of their own on this page** — an *entry*,
+**2482 of the 2761 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -186,11 +186,11 @@ guarantee and is not one.
 | `itsanas-folder` many changes at once (`tests/rush.rs`) | 11 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 8 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 726 (2 `#[ignore]`d) |
+| `itsanas-cli` unit | 727 (2 `#[ignore]`d) |
 | `itsanas-android` unit | 34 |
 | `itsanas-ios` unit | 27 |
 | `itsanas-drive` unit | 28 |
-| `itsanas-node` unit | 340 |
+| `itsanas-node` unit | 341 |
 | `itsanas-node` away-from-home (`tests/away_from_home.rs`) | 6 |
 | `itsanas-node` says-what-is-wrong (`tests/says_what_is_wrong.rs`) | 4 |
 | `itsanas-node` five devices (`tests/five_devices.rs`) | 4 |
@@ -229,7 +229,7 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `tls` | handshakes, session limits | 7 |
 | `identity` | keys, accounts, devices, claims, invitations, where the account's machines are | 110 |
 | `coordinator` | directory, presences, accounting, the coordinator as an adversary | 153 |
-| `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 158 |
+| `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 160 |
 | `placement-audit` | where copies go, audits, reliability, release | 74 |
 | `ledger` | what several coordinators agree on | 91 |
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
@@ -1777,7 +1777,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 | **`red_team_the_only_copy_in_a_country_is_not_let_go`** | With copies kept in countries apart, a full host releases one only when its country has another. Sabotaged (`scripts/sabotage/countries.json`): red. |
 | **`red_team_a_choice_of_countries_holds_from_the_pull_that_brings_it`** | A choice made on another machine shuts out a host nobody asked about as soon as it is pulled, and "anywhere" lets it in again. Sabotaged (`scripts/sabotage/countries.json`): red. |
 
-# `itsanas-cli` — unit tests (726)
+# `itsanas-cli` — unit tests (727)
 
 ## `email` — the `itsanas email` command (1)
 
@@ -3198,7 +3198,7 @@ swapping the same two files back and forth.
 | `smallest_first_keeps_the_most_files_and_oldest_first_keeps_the_archive` | Same account, same budget, three orders, three different answers — which is the point. A device that ignored the setting would give the same answer to all three. |
 | `an_empty_choice_asks_for_nothing` | No work invented from an empty listing. |
 
-# `itsanas-node` — a node on disk (368)
+# `itsanas-node` — a node on disk (369)
 
 `src/`. Keystore, configuration, and the one sync round that honours what a
 device was told to keep. It lived inside the command-line binary until the

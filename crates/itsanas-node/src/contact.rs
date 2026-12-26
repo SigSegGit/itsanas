@@ -310,9 +310,9 @@ pub struct Contact {
     answered_after: BTreeMap<DeviceId, (u32, u64)>,
     /// Hosts of other accounts the coordinator named that answered nowhere
     /// when last dialled: their misses in a row, and the instant before which
-    /// they are not dialled ([`Self::introduced_due`]). At most
+    /// they are not dialled there ([`Self::introduced_due`]). At most
     /// [`MAX_DEVICES`]; not kept on disk, as `quiet` is not.
-    host_quiet: BTreeMap<DeviceId, (u32, Instant)>,
+    host_quiet: BTreeMap<DeviceId, (u32, Instant, String)>,
     /// The longest chain each machine of the account signed in a presence a
     /// sibling relayed this round ([`Self::relayed`]), for the store to keep
     /// ([`Self::take_relayed_heads`]): how a machine learns how long the

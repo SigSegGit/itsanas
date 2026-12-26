@@ -88,8 +88,7 @@ impl Seen {
 /// the same two: a host whose buyer has sent it nothing yet has nothing to
 /// show.
 fn is_of(kept: &Kept, lease: &Lease) -> bool {
-    let begun = day_of(lease.from_unix);
-    kept.is_of(begun) && kept.last_day() >= begun
+    kept.last_day() >= day_of(lease.from_unix)
 }
 
 /// How much of the time from `from` to `until` the room of `lease` was there,

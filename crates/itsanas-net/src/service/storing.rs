@@ -9,8 +9,8 @@ use crate::{
 };
 
 use super::{
-    ACCOUNT_FULL, HOST_STORAGE_FAILING, NO_ROOM_KNOWN, NOT_YOURS_TO_EVICT, PLEDGE_EXHAUSTED,
-    PeerService, SEGMENT_REJECTED,
+    ACCOUNT_FULL, HOST_STORAGE_FAILING, NO_ROOM_KNOWN, NOT_YOURS_TO_EVICT, OVERLOADED,
+    PLEDGE_EXHAUSTED, PeerService, SEGMENT_REJECTED,
 };
 
 impl PeerService<'_> {
@@ -35,10 +35,13 @@ impl PeerService<'_> {
         let refused = if self.is_ours(caller, envelope.owner) {
             self.would_exceed_disk(size)
         } else {
-            self.is_overloaded() || self.would_exceed_pledge(size)?
+            self.would_exceed_pledge(size)?
         };
         if refused {
             return Ok(Response::Refused(PLEDGE_EXHAUSTED.to_owned()));
+        }
+        if self.is_overloaded() && !self.is_ours(caller, envelope.owner) {
+            return Ok(Response::Refused(OVERLOADED.to_owned()));
         }
         if let Some(refusal) = self.refused_for_owner(caller, envelope.owner, size) {
             return Ok(refusal);
@@ -69,6 +72,9 @@ impl PeerService<'_> {
         let _storing = self.storing_lock();
         if self.has_no_room(caller, owner, sealed.len())? {
             return Ok(Response::Refused(PLEDGE_EXHAUSTED.to_owned()));
+        }
+        if self.is_overloaded() && !self.is_ours(caller, owner) {
+            return Ok(Response::Refused(OVERLOADED.to_owned()));
         }
         if let Some(refusal) = self.refused_for_owner(caller, owner, sealed.len()) {
             // The account's share here is spent. If the owner marked
@@ -277,7 +283,7 @@ impl PeerService<'_> {
     /// Whether `incoming` bytes of `owner` from `caller` are too many now.
     fn has_no_room(&self, caller: DeviceId, owner: UserId, incoming: usize) -> Result<bool> {
         if !self.is_ours(caller, owner) {
-            return Ok(self.is_overloaded() || self.would_exceed_pledge(incoming)?);
+            return self.would_exceed_pledge(incoming);
         }
         let past_the_limit = match self.own_limit {
             None => false,

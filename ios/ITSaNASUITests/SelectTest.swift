@@ -22,8 +22,12 @@ final class SelectTest: E2eCase {
             sheet.exists || app.alerts.count > 0
         }
         if app.alerts.count > 0 { try fail("fetching two files was refused") }
+        // iOS writes how many it was given a moment after the sheet is there, and
+        // nothing of the application begins so.
+        let two = NSPredicate(format: "label BEGINSWITH '2 ' OR label CONTAINS '1 more'")
+        let said = app.descendants(matching: .any).matching(two).firstMatch
         XCTAssertTrue(
-            sheet.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '2'")).count > 0,
-            "the sheet does not say it was given two")
+            said.waitForExistence(timeout: 30),
+            "the sheet does not say it was given two: \(app.debugDescription)")
     }
 }

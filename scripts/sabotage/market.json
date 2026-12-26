@@ -59,7 +59,7 @@
     "want: nowhere is said as anywhere": {
       "file": "crates/itsanas-cli/src/market.rs",
       "live": "if rule.allowed.as_ref().is_some_and(BTreeSet::is_empty) {",
-      "dead": "if rule.allowed.as_ref().is_some_and(BTreeSet::is_empty) && wish.bytes.is_none() {"
+      "dead": "if rule.allowed.as_ref().is_some_and(BTreeSet::is_empty) && now_unix() == 0 {"
     },
     "lost: it stays and pays": {
       "file": "crates/itsanas-node/src/market.rs",

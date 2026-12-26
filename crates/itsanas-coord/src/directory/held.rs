@@ -74,11 +74,6 @@ impl Kept {
             .map_or(self.since, |day| self.since.max(*day))
     }
 
-    /// Whether it says something of a lease that began on day `from`.
-    pub(crate) fn is_of(&self, from: u32) -> bool {
-        self.last_day().saturating_add(BEFORE) >= from
-    }
-
     /// How many of the days `looked` from `from` to `until` it proved what it
     /// holds, per mille, two missed being nobody's fault; `None` when no whole
     /// day of it was looked at.

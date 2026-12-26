@@ -309,7 +309,8 @@ fn taken(
     len: u64,
     offer: Offer,
 ) -> Result<bool> {
-    let pledge_full = matches!(offer, Offer::Refused(Refusal::PledgeFull));
+    // A busy machine is passed over for an hour as a full one is.
+    let pledge_full = matches!(offer, Offer::Refused(Refusal::PledgeFull | Refusal::Busy));
     // Placed: an account whose share is spent is as full as a host whose
     // pledge is, for this account. Offering on would send every byte to
     // be refused, and §E needs to know it happened.

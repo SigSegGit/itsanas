@@ -349,6 +349,10 @@ fn red_team_a_good_copy_is_not_let_go_of_for_a_damaged_one() {
     assert_eq!(host.vault.get_chunk(mine, &chunk).unwrap(), None);
     // The disk spoils the one kept; a sibling sends a good one again.
     host.store.blobs().damage(&chunk).unwrap();
+    // Its name still reads, over bytes that no longer do.
+    assert!(!host.store.has_chunk(&chunk));
+    host.store.blobs().put(&chunk, &sealed[1..]).unwrap();
+    assert!(host.store.has_chunk(&chunk));
     host.vault.put_chunk(mine, &chunk, &sealed).unwrap();
     sends("two.jpg", 2);
     crate::session::drain_vault(&host.store, &host.vault).unwrap();

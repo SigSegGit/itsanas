@@ -21,6 +21,8 @@ struct Two {
     room: u64,
     now: u64,
     asked: Asked,
+    /// Its machine is overloaded.
+    strained: bool,
 }
 
 /// What the host was asked, in order: `s` to store a chunk, `h` what it holds.
@@ -108,6 +110,7 @@ impl Two {
             room: ROOM,
             now: NOW,
             asked: Asked::default(),
+            strained: false,
         };
         two.rents(NOW + 90 * DAY, NOW + 90 * DAY);
         two
@@ -147,8 +150,10 @@ impl Two {
             room: self.room,
             asked: &self.asked,
         };
+        let strained = AtomicBool::new(self.strained);
         let service = PeerService::new(&self.host.store, &self.host.vault, Pledge::gigabytes(1))
-            .with_owners(&lets);
+            .with_owners(&lets)
+            .hosting_when_calm(&strained, || false);
         let shutdown = AtomicBool::new(false);
         std::thread::scope(|scope| {
             scope.spawn(|| {
@@ -373,6 +378,24 @@ fn red_team_a_host_that_takes_little_of_its_room_is_left() {
     two.days(0..3);
     assert!(two.agreed().is_some_and(|it| it.held().bytes <= ROOM / 4));
     assert!(two.gave_up());
+}
+
+/// Overloaded for some days, a host has the room and takes nothing for now: it
+/// is not one that lets room it does not have. For ever, it is. Sabotages:
+/// take it for one with no room; believe it for ever.
+#[test]
+fn red_team_a_host_busy_for_some_days_is_not_left() {
+    let mut two = Two::new();
+    two.strained = true;
+    two.days(0..5);
+    assert_eq!(two.kept().failed, (0, 0), "busy is taken for full");
+    two.strained = false;
+    two.days(5..6);
+    assert!(two.held() >= ROOM / 4 * 3);
+    let mut two = Two::new();
+    two.strained = true;
+    two.days(0..8);
+    assert!(two.gave_up(), "paid for ever for room it never gives");
 }
 
 /// THE ATTACK: a host says it still reads what it had, and is paid meanwhile.

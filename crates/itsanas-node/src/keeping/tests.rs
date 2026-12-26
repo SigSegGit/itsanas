@@ -654,8 +654,8 @@ fn red_team_a_phone_set_up_again_does_not_keep_a_limited_machine_busy() {
     for turn in 0..2 {
         let drained = drain(&small, &keeping);
         assert_eq!(
-            (drained.adopted, drained.conflicted),
-            (0, 0),
+            (drained.adopted, drained.conflicted, drained.deferred),
+            (0, 0, 0),
             "turn {turn}: the vault"
         );
         note_a_second_holder(&small);

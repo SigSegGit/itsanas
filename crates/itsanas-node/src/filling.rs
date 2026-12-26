@@ -103,17 +103,14 @@ impl Kept {
         crate::files::replace_quick(&path(home, host), postcard::to_stdvec(self)?)
     }
 
-    /// The host said at `now` that it cannot tell who asks.
-    fn not_known(&mut self, now: u64) {
+    /// The host said at `now` why it takes nothing for the moment, which is
+    /// `why` once it has said so for days.
+    fn waits(&mut self, now: u64, why: &str) {
         if self.unknown == 0 {
             self.unknown = now;
         }
         if now.saturating_sub(self.unknown) >= UNKNOWN_FOR {
-            self.fail(
-                FAILED,
-                now,
-                "the machine says for days that it cannot tell who asks",
-            );
+            self.fail(FAILED, now, why);
         }
     }
 
@@ -300,7 +297,10 @@ pub fn keep_full(
         // It could not have this machine's claim confirmed lately, as when no
         // coordinator answers it: they ask it for proofs themselves.
         Err(NodeError::Net(NetError::Refused(why))) if room > 0 && why == NOT_YOURS_TO_EVICT => {
-            kept.not_known(now);
+            kept.waits(
+                now,
+                "the machine says for days that it cannot tell who asks",
+            );
             After::Nothing
         }
         Err(NodeError::Net(NetError::Refused(why))) if room > 0 => {
@@ -414,7 +414,9 @@ impl Session<'_> {
         }
         let short = holds(&stated, kept) + slack(room) / 4 < full;
         let good = self.sign(kept, &stated)?;
-        if let Some(why) = stopped.filter(|_| short) {
+        if stopped == Some(Refusal::Busy) && short {
+            kept.waits(self.now, "the machine says for days that it is overloaded");
+        } else if let Some(why) = stopped.filter(|_| short) {
             let why = format!("the machine takes no more ({why:?})");
             kept.fail(FAILED, self.now, &why);
         } else if good {

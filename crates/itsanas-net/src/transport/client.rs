@@ -39,6 +39,11 @@ pub enum Offer {
 pub enum Refusal {
     /// It has no room left under its pledge, or pledged nothing.
     PledgeFull,
+    /// It has room, and its machine is overloaded for now (`OVERLOADED`).
+    ///
+    /// Kept apart from [`Self::PledgeFull`], which it first read as: a machine
+    /// busy for an hour was taken for one that lets room it does not have.
+    Busy,
     /// A segment that does not verify or does not follow its chain: the one
     /// kind that says what was sent is wrong (`SEGMENT_REJECTED`).
     Rejected,
@@ -100,8 +105,9 @@ impl Offer {
 
 impl Refusal {
     /// Every kind, once.
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::PledgeFull,
+        Self::Busy,
         Self::Rejected,
         Self::AccountFull,
         Self::Unconfirmed,
@@ -123,8 +129,8 @@ impl Refusal {
     fn from_text(reason: &str) -> Self {
         use crate::service::{
             ACCOUNT_FULL, CONTRADICTED, DAILY_SHARE, HOST_STORAGE_FAILING, HOSTING_AWAY,
-            PLEDGE_EXHAUSTED, SEGMENT_REJECTED, UNCONFIRMED, UNPROVEN_FULL, UPDATE_REQUIRED,
-            WITHDRAWN,
+            OVERLOADED, PLEDGE_EXHAUSTED, SEGMENT_REJECTED, UNCONFIRMED, UNPROVEN_FULL,
+            UPDATE_REQUIRED, WITHDRAWN,
         };
         // Prefixes, where a host appends figures or the store's words for
         // the operator's log; equality where the text is the whole answer.
@@ -135,6 +141,7 @@ impl Refusal {
         ];
         let exact = [
             (PLEDGE_EXHAUSTED, Self::PledgeFull),
+            (OVERLOADED, Self::Busy),
             (UNCONFIRMED, Self::Unconfirmed),
             (WITHDRAWN, Self::Withdrawn),
             (CONTRADICTED, Self::Contradicted),
@@ -547,6 +554,7 @@ mod tests {
             Refusal::UpdateRequired
         );
         assert_eq!(kind(crate::service::HOSTING_AWAY), Refusal::Away);
+        assert_eq!(kind(crate::service::OVERLOADED), Refusal::Busy);
         assert_eq!(
             kind(crate::service::HOST_STORAGE_FAILING),
             Refusal::HostFailing

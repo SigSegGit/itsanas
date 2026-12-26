@@ -11,13 +11,13 @@
   "defences": {
     "own: the pledge is asked of a sibling": {
       "file": "crates/itsanas-net/src/service/storing.rs",
-      "live": "        if !self.is_ours(caller, owner) {\n            return Ok(self.is",
-      "dead": "        if caller != self.store.device_id() {\n            return Ok(self.is"
+      "live": "        if !self.is_ours(caller, owner) {\n            return self.would",
+      "dead": "        if caller != self.store.device_id() {\n            return self.would"
     },
     "own: a stranger passes for a sibling": {
       "file": "crates/itsanas-net/src/service/storing.rs",
-      "live": "        if !self.is_ours(caller, owner) {\n            return Ok(self.is",
-      "dead": "        if owner != self.store.owner() {\n            return Ok(self.is"
+      "live": "        if !self.is_ours(caller, owner) {\n            return self.would",
+      "dead": "        if owner != self.store.owner() {\n            return self.would"
     },
     "own: past what it keeps": {
       "file": "crates/itsanas-net/src/service/storing.rs",
