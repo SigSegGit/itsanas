@@ -1,0 +1,61 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-store",
+    "-p",
+    "itsanas-net",
+    "-p",
+    "itsanas-node",
+    "--all-features",
+    "--lib",
+    "--no-fail-fast",
+    "--",
+    "together",
+    "past_a_chunk",
+    "has_not_heard"
+  ],
+  "defences": {
+    "the disk is waited for once": {
+      "file": "crates/itsanas-store/src/blob.rs",
+      "live": "Some(packs) => packs.put_many(chunks),",
+      "dead": "Some(packs) => chunks.iter().map(|(name, sealed)| packs.put(name, sealed)).collect(),"
+    },
+    "an address named twice is kept once": {
+      "file": "crates/itsanas-store/src/pack.rs",
+      "live": "&& news.insert(**address);",
+      "dead": "&& (news.insert(**address) || true);"
+    },
+    "all of them have to fit": {
+      "file": "crates/itsanas-net/src/service/storing.rs",
+      "live": "chunks.iter().map(|(_, sealed)| sealed.len()).sum()",
+      "dead": "chunks.iter().take(1).map(|(_, sealed)| sealed.len()).sum()"
+    },
+    "each is for the account it names": {
+      "file": "crates/itsanas-net/src/service/storing.rs",
+      "live": "*whose.get_or_insert(*owner) != *owner",
+      "dead": "whose.get_or_insert(*owner) != whose.as_ref().unwrap_or(owner)"
+    },
+    "each is asked what it is alone": {
+      "file": "crates/itsanas-net/src/service/storing.rs",
+      "live": "self.refused_before_reading(request, caller).is_some()",
+      "dead": "(false && self.refused_before_reading(request, caller).is_some())"
+    },
+    "what was read past them is answered": {
+      "file": "crates/itsanas-net/src/transport/ahead.rs",
+      "live": "self.0 = Some(other);",
+      "dead": "drop(other);"
+    },
+    "so many at once": {
+      "file": "crates/itsanas-net/src/transport/ahead.rs",
+      "live": "together.len() < STORED_AT_ONCE && ",
+      "dead": ""
+    },
+    "rented during the session is news": {
+      "file": "crates/itsanas-node/src/filling.rs",
+      "live": "Err(NodeError::Net(NetError::Refused(_))) if !known && is_news(node, host, now) => {",
+      "dead": "Err(NodeError::Net(NetError::Refused(_))) if false => {"
+    }
+  }
+}

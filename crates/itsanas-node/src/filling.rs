@@ -265,6 +265,10 @@ pub fn keep_full(
     let fills: &dyn Fn() -> bool = if known { fills } else { &|| false };
     let after = match session.run(&mut kept, room, push, fills) {
         Ok(after) => after,
+        // Rented while this session was under way.
+        Err(NodeError::Net(NetError::Refused(_))) if !known && is_news(node, host, now) => {
+            return Ok(After::Nothing);
+        }
         Err(NodeError::Net(NetError::Refused(why))) if room > 0 => {
             let why = format!("the machine does not sign what it holds ({why})");
             kept.fail(FAILED, now, &why);

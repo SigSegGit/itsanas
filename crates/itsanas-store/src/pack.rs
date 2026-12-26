@@ -126,6 +126,8 @@ thread_local! {
     /// How many times this thread really opened a pack index (a database and
     /// a replay), not handed back one already open.
     pub(crate) static OPENED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// How many times this thread waited for a pack to be on the disk.
+    pub(crate) static SYNCED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 impl Packs {
@@ -278,18 +280,40 @@ impl Packs {
 
     /// Append `sealed` under `address`; `false` when already present.
     pub fn put(&self, address: &ChunkId, sealed: &[u8]) -> Result<bool> {
-        let len = u32::try_from(sealed.len())
-            .ok()
-            .filter(|&len| len <= MAX_RECORD)
-            .ok_or_else(|| StoreError::Corrupt("a chunk too large for a pack record".to_owned()))?;
+        Ok(self.put_many(&[(address, sealed)])? == [true])
+    }
+
+    /// Append each of `chunks` that is not there yet, waiting for the disk
+    /// once: which were new, in order.
+    pub fn put_many(&self, chunks: &[(&ChunkId, &[u8])]) -> Result<Vec<bool>> {
         let mut current = self
             .current
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         // Checked under the writer's lock, so two puts of one address cannot
         // both append.
-        if self.place(address)?.is_some() {
-            return Ok(false);
+        let mut news = std::collections::BTreeSet::new();
+        let mut taken = Vec::with_capacity(chunks.len());
+        let mut records = Vec::new();
+        let mut places = Vec::new();
+        for (address, sealed) in chunks {
+            let len = u32::try_from(sealed.len())
+                .ok()
+                .filter(|&len| len <= MAX_RECORD)
+                .ok_or_else(|| {
+                    StoreError::Corrupt("a chunk too large for a pack record".to_owned())
+                })?;
+            let new = self.place(address)?.is_none() && news.insert(**address);
+            taken.push(new);
+            if new {
+                records.extend_from_slice(address.as_bytes());
+                records.extend_from_slice(&len.to_le_bytes());
+                places.push((*address, records.len() as u64, len));
+                records.extend_from_slice(sealed);
+            }
+        }
+        if places.is_empty() {
+            return Ok(taken);
         }
         if current.1 >= PACK_TARGET {
             *current = (current.0 + 1, 0);
@@ -311,48 +335,47 @@ impl Packs {
         // the mark past them.
         let torn = end > start;
         let start = end.max(start);
-        let mut record = Vec::with_capacity(sealed.len() + HEADER_LEN);
-        record.extend_from_slice(address.as_bytes());
-        record.extend_from_slice(&len.to_le_bytes());
-        record.extend_from_slice(sealed);
-        file.write_all(&record)
+        #[cfg(test)]
+        SYNCED.with(|synced| synced.set(synced.get() + 1));
+        file.write_all(&records)
             .and_then(|()| file.sync_data())
             .map_err(|error| StoreError::io(path.clone(), error))?;
-        current.1 = start + record.len() as u64;
+        current.1 = start + records.len() as u64;
 
-        let place = Place {
-            pack,
-            offset: start + HEADER,
-            len,
-        };
-        // The record is on the disk; its row need not be yet. A row is only
-        // waited for every so often, and the replay at open rebuilds those
-        // a crash took: two waits per chunk made packs slower than files.
-        let durable = {
-            let mut pending = self
-                .pending
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            pending.0 += 1;
-            pending.1 += u64::from(len);
-            let due = torn || pending.0 >= DURABLE_EVERY_PUTS || pending.1 >= DURABLE_EVERY_BYTES;
-            if due {
-                *pending = (0, 0);
-            }
-            due
-        };
+        // The records are on the disk; their rows need not be yet. A row is
+        // only waited for every so often, and the replay at open rebuilds
+        // those a crash took: two waits per chunk made packs slower than files.
+        let durable = self.is_due(places.iter().map(|place| place.2)) || torn;
         let mut txn = self.db.begin_write()?;
         if !durable {
             txn.set_durability(redb::Durability::None);
         }
-        {
-            Self::index_record(&txn, address, place)?;
-            if durable {
-                Self::write_mark(&txn, pack, current.1)?;
-            }
+        for (address, at, len) in places {
+            let offset = start + at;
+            Self::index_record(&txn, address, Place { pack, offset, len })?;
+        }
+        if durable {
+            Self::write_mark(&txn, pack, current.1)?;
         }
         txn.commit()?;
-        Ok(true)
+        Ok(taken)
+    }
+
+    /// Count records of `lengths` as put: whether a durable commit is due.
+    fn is_due(&self, lengths: impl Iterator<Item = u32>) -> bool {
+        let mut pending = self
+            .pending
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        for len in lengths {
+            pending.0 += 1;
+            pending.1 += u64::from(len);
+        }
+        let due = pending.0 >= DURABLE_EVERY_PUTS || pending.1 >= DURABLE_EVERY_BYTES;
+        if due {
+            *pending = (0, 0);
+        }
+        due
     }
 
     fn index_record(txn: &redb::WriteTransaction, address: &ChunkId, place: Place) -> Result<()> {

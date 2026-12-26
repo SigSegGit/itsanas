@@ -435,7 +435,8 @@ fn red_team_a_host_is_asked_nothing_between_real_chunks_and_filler() {
         keep_full(&two.buyer, client, &push, &|| true, NOW).unwrap();
     });
     let asked = two.asked.all.lock().unwrap().clone();
-    assert!(asked.matches('s').count() > 20, "{asked}");
+    // Those that came together were asked for once.
+    assert!(asked.contains("ss"), "{asked}");
     assert_eq!(
         asked.trim_end_matches('h').matches('h').count(),
         1,
@@ -476,6 +477,11 @@ fn red_team_a_host_that_has_not_heard_of_the_lease_is_not_at_fault_yet() {
         begins(&mut two, NOW + HEARD_WITHIN, false),
         "it had its time"
     );
+    // Rented once the session had begun: `begin` did not see it.
+    two.asked.refuses = Some(two.asked.all.lock().unwrap().matches('h').count() + 1);
+    two.now = NOW;
+    two.keep_full(&PushReport::default());
+    assert!(!path(&two.buyer.home, two.host.store.device_id()).exists());
     assert!(begins(&mut two, NOW, true));
     two.days(0..1);
     assert!(two.held() >= ROOM / 4 * 3);

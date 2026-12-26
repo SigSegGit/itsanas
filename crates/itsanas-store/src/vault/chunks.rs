@@ -28,6 +28,36 @@ pub(super) struct KeptSummary {
     digests: Vec<crate::summary::Digest>,
 }
 
+/// In `txn`: a chunk of `size` bytes is on disk, `fresh` if it came just now.
+/// Whether that changed anything.
+fn index_stored(
+    txn: &redb::WriteTransaction,
+    (owner, address): (UserId, &ChunkId),
+    size: u64,
+    fresh: Option<&[u8]>,
+) -> Result<bool> {
+    let old = txn
+        .open_table(CHUNKS)?
+        .insert(chunk_key(owner, address).as_slice(), size)?
+        .map(|old| old.value());
+    let mut totals = txn.open_table(TOTALS)?;
+    let total = totals.get(CHUNK_BYTES)?.map_or(0, |total| total.value());
+    let total = total.saturating_sub(old.unwrap_or(0)).saturating_add(size);
+    totals.insert(CHUNK_BYTES, total)?;
+    let mut per_owner = txn.open_table(OWNER_CHUNK_BYTES)?;
+    let key = owner.as_bytes().as_slice();
+    let mine = per_owner.get(key)?.map_or(0, |total| total.value());
+    let mine = mine.saturating_sub(old.unwrap_or(0)).saturating_add(size);
+    per_owner.insert(key, mine)?;
+    // Stored again, so wanted again: an owner that re-sends a chunk it
+    // marked is counting this copy, and evicting it later would take a
+    // copy the owner believes in.
+    let unmarked = unmark(txn, owner, address)?;
+    // What came newly is what is on disk; the rest is read when asked.
+    let told = leaf_of_stored(txn, (owner, address), fresh)?;
+    Ok(old != Some(size) || unmarked || told)
+}
+
 impl Vault {
     // ---------------------------------------------------------------- chunks
 
@@ -37,60 +67,60 @@ impl Vault {
     /// validated — see the module docs for why that is not a gap at this layer.
     /// Other bytes than this machine signed for at `address` are not taken.
     pub fn put_chunk(&self, owner: UserId, address: &ChunkId, sealed: &[u8]) -> Result<bool> {
+        Ok(self.put_chunks(owner, &[(address, sealed)])? == [true])
+    }
+
+    /// [`Self::put_chunk`] for each of `chunks`, waiting for the disk as often
+    /// as for one: on a disk that takes a tenth of a second to say it wrote,
+    /// a host took in six chunks a second whatever the line carried (seen on
+    /// a Raspberry Pi with a USB disk, 2026-12-26). All are there, or an error.
+    pub fn put_chunks(&self, owner: UserId, chunks: &[(&ChunkId, &[u8])]) -> Result<Vec<bool>> {
         let _writing = self.chunk_writes();
-        if is_another(&self.db, (owner, address), sealed)? {
-            return Ok(false);
+        let mut ours = Vec::with_capacity(chunks.len());
+        for (address, sealed) in chunks {
+            ours.push(!is_another(&self.db, (owner, address), sealed)?);
+        }
+        let mut wanted = ours.iter();
+        let mut chunks = chunks.to_vec();
+        chunks.retain(|_| wanted.next() == Some(&true));
+        if chunks.is_empty() {
+            return Ok(ours);
         }
         let unsure = Unsure::arm(&self.suspect);
         let blobs = self.blobs_for(owner)?;
-        let stored = blobs.put(address, sealed)?;
+        let stored = blobs.put_many(&chunks)?;
         fault("after the blob")?;
-        // The size on disk, not `sealed.len()`: a re-put of a held address
-        // keeps the old file, and indexing the new length would let a peer
-        // store 8 MiB, re-offer the address with 1 byte, and have the total
-        // forget the difference -- over and over, past the pledge.
-        let size = blobs
-            .size_of(address)?
-            .ok_or_else(|| StoreError::Corrupt("a chunk just written is not on disk".to_owned()))?;
         // Indexed whether or not it was new: a blob present without its index
         // row is exactly the state that makes a reconciliation disagree for
         // ever. But committed only if that changed something: a commit is
         // some 24 KB whatever it holds, and a peer re-offering a chunk held
         // here at its size did so in the first rounds after a start.
         let txn = self.db.begin_write()?;
-        let old;
-        {
-            old = txn
-                .open_table(CHUNKS)?
-                .insert(chunk_key(owner, address).as_slice(), size)?
-                .map(|old| old.value());
-            let mut totals = txn.open_table(TOTALS)?;
-            let total = totals.get(CHUNK_BYTES)?.map_or(0, |total| total.value());
-            let total = total.saturating_sub(old.unwrap_or(0)).saturating_add(size);
-            totals.insert(CHUNK_BYTES, total)?;
-            let mut per_owner = txn.open_table(OWNER_CHUNK_BYTES)?;
-            let key = owner.as_bytes().as_slice();
-            let mine = per_owner.get(key)?.map_or(0, |total| total.value());
-            per_owner.insert(
-                key,
-                mine.saturating_sub(old.unwrap_or(0)).saturating_add(size),
-            )?;
+        let mut changed = false;
+        for ((address, sealed), stored) in chunks.iter().zip(&stored) {
+            // The size on disk, not `sealed.len()`: a re-put of a held address
+            // keeps the old file, and indexing the new length would let a peer
+            // store 8 MiB, re-offer the address with 1 byte, and have the total
+            // forget the difference -- over and over, past the pledge.
+            let size = blobs.size_of(address)?.ok_or_else(|| {
+                StoreError::Corrupt("a chunk just written is not on disk".to_owned())
+            })?;
+            let fresh = stored.then_some(*sealed);
+            changed |= index_stored(&txn, (owner, address), size, fresh)?;
         }
-        // Stored again, so wanted again: an owner that re-sends a chunk it
-        // marked is counting this copy, and evicting it later would take a
-        // copy the owner believes in.
-        let unmarked = unmark(&txn, owner, address)?;
-        // What came newly is what is on disk; the rest is read when asked.
-        let told = leaf_of_stored(&txn, (owner, address), stored.then_some(sealed))?;
-        if old == Some(size) && !unmarked && !told {
-            txn.abort()?;
-        } else {
+        if changed {
             crate::commit(txn)?;
             // One more here, or one wanted again.
             self.chunks_moved();
+        } else {
+            txn.abort()?;
         }
         unsure.defuse();
-        Ok(stored)
+        let mut stored = stored.into_iter();
+        Ok(ours
+            .into_iter()
+            .map(|ours| ours && stored.next() == Some(true))
+            .collect())
     }
 
     /// Serve a sealed chunk.
@@ -420,6 +450,36 @@ mod tests {
             before,
             "asked again with nothing changed, the vault was read again"
         );
+    }
+
+    /// THE ATTACK: a batch names one address twice with other bytes, and one
+    /// that is held, so that the total says less than the disk holds. And what
+    /// it is for: the disk is waited for once. Sabotages: wait for each; take
+    /// an address named twice twice.
+    #[test]
+    fn red_team_chunks_that_came_together_are_written_once_and_counted_once() {
+        use crate::pack::SYNCED;
+        let (_dir, vault) = vault();
+        let owner = keys(1).user_id();
+        let id = |byte| ChunkId::from_bytes([byte; 32]);
+        vault.put_chunk(owner, &id(1), &[1; 900]).expect("put");
+        let (a, b, c) = (id(1), id(2), id(3));
+        let batch: [(&ChunkId, &[u8]); 4] = [
+            (&a, &[9; 5]),
+            (&b, &[2; 700]),
+            (&b, &[7; 9_000]),
+            (&c, &[3; 40]),
+        ];
+        let (commits, synced) = (crate::commits(), SYNCED.get());
+        let new = vault.put_chunks(owner, &batch).expect("put");
+        assert_eq!(new, [false, true, false, true]);
+        assert_eq!(crate::commits() - commits, 1);
+        assert_eq!(SYNCED.get() - synced, 1);
+        assert_eq!(vault.held_bytes_for(owner).expect("held"), 900 + 700 + 40);
+        assert_total_is_the_walk(&vault, "after a batch");
+        for (address, bytes) in [(&a, vec![1; 900]), (&b, vec![2; 700]), (&c, vec![3; 40])] {
+            assert_eq!(vault.get_chunk(owner, address).expect("get"), Some(bytes));
+        }
     }
 
     #[test]
