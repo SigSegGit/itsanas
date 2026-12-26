@@ -563,3 +563,71 @@ fn red_team_a_phone_is_told_whether_its_background_keeps_the_passphrase() {
     let refused = iphone.api("POST", "/api/host", "name=background-key&value=on");
     assert_eq!(refused.status, 403, "{}", refused.body);
 }
+
+/// An iPhone whose library is half sent.
+#[derive(Default)]
+struct WithLibrary(Mutex<Vec<(String, String)>>);
+
+impl Host for WithLibrary {
+    fn event(&self, name: &str, value: &str) {
+        let mut heard = self.0.lock().expect("lock");
+        heard.push((name.to_owned(), value.to_owned()));
+    }
+    fn value(&self, name: &str) -> Option<String> {
+        (name == "roll").then(|| {
+            r#"{"access":"some","on":true,"total":3120,"sent":1204,"held":false,"refused":null,"waits":"wifi","unread":2,"free":{"state":"done","freed":212,"bytes":1840000000,"kept":3,"waiting":40,"more":0}}"#.to_owned()
+        })
+    }
+}
+
+/// The switch and the freeing reach the iPhone as the page said them, and no
+/// other shell. Sabotage: take any number of months, or offer it to a computer.
+#[test]
+fn red_team_the_library_of_an_iphone_is_sent_and_freed_as_the_page_says() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let home = dir.path().join("node");
+    crate::test_fixtures::fake_node(&home, "alice", None);
+    let told = Arc::new(WithLibrary::default());
+    let host = Arc::clone(&told);
+    let phone = Page::start_with(&home, dir.path(), Mode::Settings, &Seen::default(), |b| {
+        b.features = Features::IPHONE;
+        b.phone = true;
+        b.host = host;
+    });
+    for (body, status) in [
+        ("name=roll&value=on", 200),
+        ("name=roll&value=yes", 400),
+        ("name=roll-free&value=6", 200),
+        ("name=roll-free&value=-1", 400),
+        ("name=roll-free", 400),
+        ("name=roll-allow", 200),
+    ] {
+        let reply = phone.api("POST", "/api/host", body);
+        assert_eq!(reply.status, status, "{body}: {}", reply.body);
+    }
+    let heard = told.0.lock().expect("lock").clone();
+    let heard: Vec<_> = heard
+        .iter()
+        .map(|(n, v)| (n.as_str(), v.as_str()))
+        .collect();
+    assert_eq!(
+        heard,
+        [("roll", "on"), ("roll-free", "6"), ("roll-allow", "")],
+        "the iPhone heard something else than what was pressed"
+    );
+    let state = phone.api("GET", "/api/state", "").body;
+    assert!(
+        state.contains("3120"),
+        "the page is not told how far it is: {state}"
+    );
+    drop(phone);
+    for features in [Features::PHONE, Features::DESKTOP] {
+        let other = Page::start_with(&home, dir.path(), Mode::Settings, &Seen::default(), |b| {
+            b.features = features;
+        });
+        for body in ["name=roll&value=on", "name=roll-free&value=0"] {
+            let reply = other.api("POST", "/api/host", body);
+            assert_eq!(reply.status, 403, "{body}: {}", reply.body);
+        }
+    }
+}

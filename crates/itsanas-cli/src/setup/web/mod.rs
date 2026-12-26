@@ -117,6 +117,7 @@ const APP_JS: &str = concat!(
     include_str!("app/countries.js"),
     include_str!("app/places.js"),
     include_str!("app/upkeep.js"),
+    include_str!("app/roll.js"),
     include_str!("app/holdings.js"),
     include_str!("app/rooms.js"),
     include_str!("app/market.js"),

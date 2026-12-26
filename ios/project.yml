@@ -41,6 +41,9 @@ targets:
         UIRequiresFullScreen: true
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         NSFaceIDUsageDescription: Unlock your ITSaNAS account with your face.
+        NSPhotoLibraryUsageDescription: To send your photos and films to your ITSaNAS account, and to erase from this iPhone those you ask it to.
+        # The choice of photos is changed in Settings, not asked again at each launch.
+        PHPhotoLibraryPreventAutomaticLimitedAccessAlert: true
         UIBackgroundModes: [fetch, processing]
         BGTaskSchedulerPermittedIdentifiers:
           - fr.ngas.itsanas.refresh
@@ -72,6 +75,7 @@ targets:
         Debug:
           "LIBRARY_SEARCH_PATHS[sdk=iphonesimulator*]": $(SRCROOT)/../target/aarch64-apple-ios-sim/debug
     dependencies:
+      - sdk: Photos.framework
       - sdk: Security.framework
       - sdk: SystemConfiguration.framework
       - sdk: WebKit.framework

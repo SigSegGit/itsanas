@@ -43,6 +43,18 @@ bool itsanas_finger_needed(void);
 bool itsanas_finger_matches(const char *state);
 char *itsanas_background_pass(const char *home, bool metadata_only);
 
+/* The photo library: crates/itsanas-cli/src/phone/roll.rs says each JSON. */
+char *itsanas_roll_wanted(const char *listing);
+char *itsanas_roll_import(const char *batch);
+char *itsanas_roll_say(const char *said);
+char *itsanas_roll_state(void);
+/* before: seconds since 1970. */
+char *itsanas_roll_free(uint64_t before, const char *listing);
+char *itsanas_offload_read(const char *path, const char *source);
+char *itsanas_offload_prove(void);
+/* A JSON list of paths. */
+char *itsanas_offload_done(const char *paths);
+
 char *itsanas_page_start(const char *home, const char *mode, bool biometric);
 char *itsanas_page_stop(void);
 char *itsanas_next_request(void);

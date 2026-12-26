@@ -36,9 +36,10 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use itsanas_cli::phone::{
-    bring_back, get_file, list_at, network_in, one_round, open_into, passphrase_rule, put_file,
-    rename, status_of, sync_node, trash_delete, trash_list, trash_put, trash_restore_in,
-    use_coordinator, versions_of,
+    bring_back, get_file, list_at, network_in, offload_done, offload_prove, offload_read,
+    one_round, open_into, passphrase_rule, put_file, rename, roll_free, roll_import, roll_say,
+    roll_state, roll_wanted, status_of, sync_node, trash_delete, trash_list, trash_put,
+    trash_restore_in, use_coordinator, versions_of,
 };
 use itsanas_cli::shell::{
     Answer, Backends, Failure, Features, Held, Mode, Network, SecretPrompt, Server, Stop,
@@ -411,6 +412,88 @@ fn background_pass(
     let _ = trash_list(&node);
     let round = one_round(|| sync_node(&node, metadata_only, now))?;
     Ok(serde_json::json!({ "ran": true, "round": round }).to_string())
+}
+
+// ------------------------------------------------------------ the library
+
+/// Which photos of the library, listed as [`roll_wanted`] says, the app should
+/// copy next.
+#[unsafe(no_mangle)]
+pub extern "C" fn itsanas_roll_wanted(listing: *const c_char) -> *mut c_char {
+    let listing = c::text(listing, "the library");
+    answer(move || {
+        let listing = listing?;
+        with_node(|node| roll_wanted(node, &listing))
+    })
+}
+
+/// Put what the app copied out of the library into the account ([`roll_import`]).
+/// Between two rounds: a round has the folder's records open too.
+#[unsafe(no_mangle)]
+pub extern "C" fn itsanas_roll_import(batch: *const c_char) -> *mut c_char {
+    let batch = c::text(batch, "the photos");
+    answer(move || {
+        let batch = batch?;
+        one_round(|| with_node(|node| roll_import(node, &batch)))
+    })
+}
+
+/// What the settings page is to say of the library ([`roll_say`]).
+#[unsafe(no_mangle)]
+pub extern "C" fn itsanas_roll_say(said: *const c_char) -> *mut c_char {
+    let said = c::text(said, "what to say");
+    answer(move || {
+        let said = said?;
+        with_node(|node| roll_say(node, &said))
+    })
+}
+
+/// Whether the library is sent, and how far it is ([`roll_state`]).
+#[unsafe(no_mangle)]
+pub extern "C" fn itsanas_roll_state() -> *mut c_char {
+    answer(|| with_node(|node| Ok(roll_state(node))))
+}
+
+/// The photos taken before `before` that could leave the library ([`roll_free`]).
+#[unsafe(no_mangle)]
+pub extern "C" fn itsanas_roll_free(before: u64, listing: *const c_char) -> *mut c_char {
+    let listing = c::text(listing, "the library");
+    answer(move || {
+        let listing = listing?;
+        with_node(|node| roll_free(node, before, &listing))
+    })
+}
+
+/// Read an original again, from the copy at `source`, for the next
+/// [`itsanas_offload_prove`].
+#[unsafe(no_mangle)]
+pub extern "C" fn itsanas_offload_read(path: *const c_char, source: *const c_char) -> *mut c_char {
+    let path = c::text(path, "the path");
+    let source = c::text(source, "the source");
+    answer(move || {
+        let (path, source) = (path?, source?);
+        let original = std::fs::File::open(&source)
+            .map_err(|error| Failure::Usage(format!("the photo could not be read: {error}")))?;
+        with_node(|node| offload_read(node, &path, original))
+    })
+}
+
+/// What the other machines prove, now, of the originals read.
+#[unsafe(no_mangle)]
+pub extern "C" fn itsanas_offload_prove() -> *mut c_char {
+    answer(|| with_node(offload_prove))
+}
+
+/// The app erased these photos of the account, a JSON list of paths, from the
+/// library.
+#[unsafe(no_mangle)]
+pub extern "C" fn itsanas_offload_done(paths: *const c_char) -> *mut c_char {
+    let paths = c::text(paths, "the paths");
+    answer(move || {
+        let paths: Vec<String> = serde_json::from_str(&paths?)
+            .map_err(|error| Failure::Usage(format!("not a list of paths: {error}")))?;
+        with_node(|node| offload_done(node, &paths))
+    })
 }
 
 // -------------------------------------------------------------------- page

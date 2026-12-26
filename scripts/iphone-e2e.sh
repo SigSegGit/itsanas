@@ -99,6 +99,20 @@ daemon=$!
 pids="$pids $daemon"
 wait_port "$desk_port" || { cat "$out/computer.log" >&2; echo "the computer did not serve" >&2; exit 1; }
 
+# RollTest: a picture nobody else has, in the simulator's library.
+python3 - "$work/ours.png" <<'EOF'
+import os, struct, sys, zlib
+side = 64
+def chunk(kind, data):
+    return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+rows = b"".join(b"\0" + os.urandom(side * 3) for _ in range(side))
+with open(sys.argv[1], "wb") as out:
+    out.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", side, side, 8, 2, 0, 0, 0))
+              + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+EOF
+xcrun simctl bootstatus "$simulator" -b >/dev/null
+xcrun simctl addmedia "$simulator" "$work/ours.png"
+
 echo "== the hand test, on $simulator"
 # TEST_RUNNER_X reaches the UI tests as X. The phone names the coordinator,
 # not 127.0.0.1: a member's coordinator is never a loopback literal.
@@ -157,6 +171,17 @@ if [ "$status" = 0 ] && [ -z "$only" ]; then
     fi
     if ! printf '%s\n' "$listing" | grep -q 'from-computer.txt'; then
         echo "from-computer.txt left the computer, and nobody deleted it" >&2
+        status=1
+    fi
+    ours=no
+    while IFS= read -r photo; do
+        [ -n "$photo" ] || continue
+        desk get "$photo" "$work/photo" >/dev/null 2>&1 || true
+        if cmp -s "$work/photo" "$work/ours.png"; then ours=yes; fi
+        rm -f "$work/photo"
+    done <<<"$(printf '%s\n' "$listing" | grep -oE 'Phone/iPhone.*' || true)"
+    if [ "$ours" = no ]; then
+        echo "the picture put in the phone's library is not on the computer as it was" >&2
         status=1
     fi
 fi

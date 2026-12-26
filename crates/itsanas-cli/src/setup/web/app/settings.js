@@ -357,6 +357,7 @@
       phoneMedia(state.host);
       permissions(state.host);
       upkeep(state.host);
+      roll(state.host);
       await renderHosting();
       return state;
     } catch (e) {

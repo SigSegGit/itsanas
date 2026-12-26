@@ -104,6 +104,32 @@ enum Core {
         try object(itsanas_background_pass(home, metadataOnly))
     }
 
+    // The photo library (Roll.swift; crates/itsanas-cli/src/phone/roll.rs).
+
+    private static func json(_ value: Any) throws -> String {
+        String(decoding: try JSONSerialization.data(withJSONObject: value), as: UTF8.self)
+    }
+    static func rollWanted(_ photos: [[Any]]) throws -> [String: Any] {
+        try object(itsanas_roll_wanted(json(["photos": photos])))
+    }
+    static func rollImport(_ batch: [[String: Any]]) throws -> [String: Any] {
+        try object(itsanas_roll_import(json(batch)))
+    }
+    static func rollSay(_ said: [String: Any]) { _ = try? take(itsanas_roll_say(json(said))) }
+    static func rollState() throws -> [String: Any] { try object(itsanas_roll_state()) }
+    static func rollFree(before: Date, _ photos: [[Any]]) throws -> [String: Any] {
+        let seconds = UInt64(max(0, before.timeIntervalSince1970))
+        return try object(itsanas_roll_free(seconds, json(["photos": photos])))
+    }
+    static func offloadRead(_ path: String, from source: String) throws {
+        _ = try take(itsanas_offload_read(path, source))
+    }
+    /// The paths two other machines just proved they hold whole.
+    static func offloadProve() throws -> Set<String> {
+        Set(try object(itsanas_offload_prove())["proved"] as? [String] ?? [])
+    }
+    static func offloadDone(_ paths: [String]) throws { _ = try take(itsanas_offload_done(json(paths))) }
+
     static func passphraseRule() throws -> [String: Any] { try object(itsanas_passphrase_rule()) }
 
     /// Whether this iPhone has a finger or a face enrolled to unlock with.

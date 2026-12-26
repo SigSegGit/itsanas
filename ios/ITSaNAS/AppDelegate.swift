@@ -56,6 +56,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
     /// Off the main thread, in the time iOS grants: closing waits for a round
     /// to end, and iOS ends an app whose main thread waits about 5 s here.
     func applicationDidEnterBackground(_ application: UIApplication) {
+        Roll.shared.stop()
         Core.pageStop()
         Background.schedule()
         var grant = UIBackgroundTaskIdentifier.invalid

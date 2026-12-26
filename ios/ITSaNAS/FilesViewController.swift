@@ -45,6 +45,8 @@ final class FilesViewController: UITableViewController, UIDocumentPickerDelegate
         if folder.isEmpty {
             NotificationCenter.default.addObserver(
                 self, selector: #selector(takeShared), name: Shared.arrived, object: nil)
+            NotificationCenter.default.addObserver(
+                self, selector: #selector(rollMoved), name: Roll.moved, object: nil)
         }
     }
 
@@ -58,6 +60,13 @@ final class FilesViewController: UITableViewController, UIDocumentPickerDelegate
                 try? FileManager.default.removeItem(at: url)
             })
         }
+    }
+
+    /// How far the sending of the library is.
+    @objc private func rollMoved(_ news: Notification) {
+        guard let line = news.object as? String else { return }
+        tell(line)
+        reload()
     }
 
     private func tell(_ text: String) {
@@ -135,6 +144,11 @@ final class FilesViewController: UITableViewController, UIDocumentPickerDelegate
         super.viewWillAppear(animated)
         reload()
         takeShared()
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        if folder.isEmpty { Roll.shared.start() }
     }
 
     @objc private func add() {

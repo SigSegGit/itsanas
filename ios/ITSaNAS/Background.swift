@@ -45,11 +45,15 @@ enum Background {
             finished = true
             task.setTaskCompleted(success: success)
         }
-        task.expirationHandler = { DispatchQueue.main.async { finish(false) } }
+        task.expirationHandler = { DispatchQueue.main.async {
+            Roll.shared.stop()
+            finish(false)
+        } }
         onNetworkKnown { metered in
             let metadataOnly = task.identifier == refresh || metered
             DispatchQueue.global(qos: .utility).async {
                 let outcome = Result { try Core.backgroundPass(metadataOnly: metadataOnly) }
+                if !metadataOnly, case .success = outcome { Roll.shared.sendAndWait() }
                 // What the hand test reads from the PC (docs/IOS.md): no secret, a round's counts.
                 NSLog("ITSaNAS background %@: %@", task.identifier, String(describing: outcome))
                 DispatchQueue.main.async {
@@ -63,7 +67,8 @@ enum Background {
         }
     }
 
-    private static func onNetworkKnown(_ body: @escaping (Bool) -> Void) {
+    /// Whether the network is metered, once iOS says.
+    static func onNetworkKnown(_ body: @escaping (Bool) -> Void) {
         let monitor = NWPathMonitor()
         monitor.pathUpdateHandler = { path in
             monitor.pathUpdateHandler = nil
