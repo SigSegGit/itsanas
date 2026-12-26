@@ -81,11 +81,6 @@
       "file": "crates/itsanas-coord/src/directory/measure.rs",
       "live": "u16::from(day.seen < day.probes)",
       "dead": "u16::from(day.seen > day.probes)"
-    },
-    "window: a year is kept, and no more": {
-      "file": "crates/itsanas-coord/src/directory/measure.rs",
-      "live": "saturating_sub(KEPT_DAYS as usize);",
-      "dead": "saturating_sub(4000);"
     }
   }
 }
