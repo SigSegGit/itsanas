@@ -7,7 +7,9 @@
 //! since; and nothing it counts is let go of before the owner signed another
 //! ([`Vault::agree_held`]).
 
-use itsanas_crypto::held::{Agreed, Held, Proof, SaidHeld, Span, Tree, pieces_of};
+use itsanas_crypto::held::{
+    Agreed, Held, Proof, SOUGHT_AT_ONCE, SaidHeld, Span, Step, Tree, pieces_of,
+};
 use itsanas_crypto::{ChunkId, DeviceId, UserId};
 use redb::{ReadableTable, TableDefinition};
 use serde::{Deserialize, Serialize};
@@ -99,6 +101,10 @@ pub struct Stated {
     /// Whether chunks are still to be read: ask again.
     pub reading: bool,
 }
+
+/// The chunk that holds a byte looked for: its address, where in it that byte
+/// is, and the way up from the chunk.
+type Found = (ChunkId, u64, Vec<Step>);
 
 fn read<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> Result<T> {
     postcard::from_bytes(bytes)
@@ -315,7 +321,7 @@ impl Vault {
             statement.said = None;
         })?;
         let epoch = statement.last;
-        let (whole, _) = self.climb_leaves(owner, epoch, u64::MAX)?;
+        let (whole, _) = self.climb_leaves(owner, epoch, &[])?;
         // Said of nothing too: signed, it is what lets go of the last chunks.
         let (root, bytes) = whole.map_or(([0; 32], 0), |whole| (whole.hash, whole.bytes));
         let said = sign(Held {
@@ -380,18 +386,16 @@ impl Vault {
         if !known {
             return Ok(vec![None; offsets.len()]);
         }
-        offsets
-            .iter()
-            .map(|offset| {
-                let (_, Some((address, inside, among))) =
-                    self.climb_leaves(owner, epoch, *offset)?
-                else {
-                    return Ok(None);
-                };
-                let chunk = self.get_chunk(owner, &address).ok().flatten();
-                Ok(chunk.and_then(|chunk| Proof::new(address, &chunk, inside, among)))
-            })
-            .collect()
+        let mut proofs = Vec::with_capacity(offsets.len());
+        for offsets in offsets.chunks(SOUGHT_AT_ONCE) {
+            let (_, found) = self.climb_leaves(owner, epoch, offsets)?;
+            proofs.extend(found.into_iter().map(|found| {
+                let (address, inside, among) = found?;
+                let chunk = self.get_chunk(owner, &address).ok().flatten()?;
+                Proof::new(address, &chunk, inside, among)
+            }));
+        }
+        Ok(proofs)
     }
 
     /// Forget what was said to `owner`: it rents nothing here any more, and
@@ -412,22 +416,18 @@ impl Vault {
         Ok(())
     }
 
-    /// The tree of statement `epoch`, and the chunk that holds the byte at
-    /// `seek`: its address, where in it, and the way up.
-    #[expect(clippy::type_complexity, reason = "one caller each side")]
+    /// The tree of statement `epoch`, and the chunk that holds each of the
+    /// bytes at `seek`. One pass for all of them: it reads every leaf.
     fn climb_leaves(
         &self,
         owner: UserId,
         epoch: u32,
-        seek: u64,
-    ) -> Result<(
-        Option<Span>,
-        Option<(ChunkId, u64, Vec<itsanas_crypto::held::Step>)>,
-    )> {
+        seek: &[u64],
+    ) -> Result<(Option<Span>, Vec<Option<Found>>)> {
         let txn = self.db.begin_read()?;
         let leaves = txn.open_table(LEAVES)?;
         let mut tree = Tree::seeking(seek);
-        let mut hit = None;
+        let mut hits = vec![None; seek.len()];
         for row in
             leaves.range(chunk_range_start(owner).as_slice()..=chunk_range_end(owner).as_slice())?
         {
@@ -436,16 +436,19 @@ impl Vault {
             let Some(address) = chunk_from_key(key.value()).filter(|_| leaf.in_at(epoch)) else {
                 continue;
             };
-            if let Some(inside) = tree.push(Span::chunk(&address, leaf.bytes, &leaf.pieces)) {
-                hit = Some((address, inside));
+            for (which, inside) in tree.push(Span::chunk(&address, leaf.bytes, &leaf.pieces)) {
+                hits[which] = Some((address, inside));
             }
         }
-        Ok(tree.finish().map_or((None, None), |(whole, way)| {
-            (
-                Some(whole),
-                hit.map(|(address, inside)| (address, inside, way)),
-            )
-        }))
+        let Some((whole, ways)) = tree.finish() else {
+            return Ok((None, vec![None; seek.len()]));
+        };
+        let found = hits
+            .into_iter()
+            .zip(ways)
+            .map(|(hit, way)| hit.map(|(address, inside)| (address, inside, way)))
+            .collect();
+        Ok((Some(whole), found))
     }
 
     /// Where the leaves and the chunks held differ, up to one commit's worth:
@@ -812,5 +815,28 @@ mod tests {
         assert_eq!(leaf.turns, [7]);
         leaf.settle(8);
         assert_eq!(leaf.turns, [7]);
+    }
+
+    /// Many places are looked at in one pass, in any order and several in one
+    /// chunk, and each gets its own way up. Sabotages: give one the way of
+    /// another; answer for the first ones only.
+    #[test]
+    fn red_team_many_places_at_once_are_each_proven() {
+        let (_dir, vault) = vault();
+        let owner = keys(1).user_id();
+        for byte in 1..=7 {
+            let chunk_bytes = vec![byte; 9_000 * usize::from(byte)];
+            vault.put_chunk(owner, &chunk(byte), &chunk_bytes).unwrap();
+        }
+        let held = agree(&vault, 1, NOW);
+        let mut offsets: Vec<u64> = (0..held.bytes).rev().step_by(1_500).collect();
+        assert!(offsets.len() > 2 * super::SOUGHT_AT_ONCE);
+        offsets.insert(3, held.bytes);
+        let proofs = vault.prove_held(owner, held.epoch, &offsets).unwrap();
+        assert_eq!(proofs.len(), offsets.len());
+        for (which, (proof, offset)) in proofs.iter().zip(&offsets).enumerate() {
+            let shown = proof.as_ref().is_some_and(|it| it.proves(&held, *offset));
+            assert_eq!(shown, which != 3, "at {offset}");
+        }
     }
 }

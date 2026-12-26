@@ -18,7 +18,10 @@
     "filler",
     "held",
     "chain",
-    "many"
+    "many",
+    "called_for",
+    "looked_for_once",
+    "many_places"
   ],
   "defences": {
     "host: never looked at": {
@@ -180,6 +183,16 @@
       "file": "crates/itsanas-net/src/service/storing.rs",
       "live": "        if !self.hosts_for(caller, owner) {\n            return Ok(Response::Refused(NOT_YOURS_TO_EVICT.to_owned()));\n        }\n        if !(let_to",
       "dead": "        if !self.hosts_for(caller, owner) && let_to {\n            return Ok(Response::Refused(NOT_YOURS_TO_EVICT.to_owned()));\n        }\n        if !(let_to"
+    },
+    "held: each place has its own way up": {
+      "file": "crates/itsanas-crypto/src/held.rs",
+      "live": "                if left.2 >> which & 1 == 1 {",
+      "dead": "                if left.2 != 0 {"
+    },
+    "held: every place asked for is answered": {
+      "file": "crates/itsanas-store/src/vault/held.rs",
+      "live": "offsets.chunks(SOUGHT_AT_ONCE)",
+      "dead": "offsets.chunks(SOUGHT_AT_ONCE * 2)"
     }
   }
 }
