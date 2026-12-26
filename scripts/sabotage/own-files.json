@@ -1,0 +1,43 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-net",
+    "--lib",
+    "--",
+    "service::tests::storing::"
+  ],
+  "defences": {
+    "own: the pledge is asked of a sibling": {
+      "file": "crates/itsanas-net/src/service/storing.rs",
+      "live": "        if !self.is_ours(caller, owner) {\n            return Ok(self.is",
+      "dead": "        if caller != self.store.device_id() {\n            return Ok(self.is"
+    },
+    "own: a stranger passes for a sibling": {
+      "file": "crates/itsanas-net/src/service/storing.rs",
+      "live": "        if !self.is_ours(caller, owner) {\n            return Ok(self.is",
+      "dead": "        if owner != self.store.owner() {\n            return Ok(self.is"
+    },
+    "own: past what it keeps": {
+      "file": "crates/itsanas-net/src/service/storing.rs",
+      "live": "> limit.max(self.pledge.bytes)",
+      "dead": "> limit.saturating_mul(100)"
+    },
+    "own: kept twice": {
+      "file": "crates/itsanas-net/src/session/pulling.rs",
+      "live": "        keep_once(store, vault)?;\n",
+      "dead": "        let _ = keep_once;\n"
+    },
+    "own: a damaged copy counts": {
+      "file": "crates/itsanas-store/src/store/log.rs",
+      "live": "                && let Ok(Some(sealed)) = self.blobs.get(chunk)\n                && self.is_the_chunk(chunk, &sealed)\n",
+      "dead": ""
+    },
+    "own: counted among what is lent": {
+      "file": "crates/itsanas-net/src/service/storing.rs",
+      "live": "saturating_sub(own)",
+      "dead": "saturating_sub(own.min(0))"
+    }
+  }
+}

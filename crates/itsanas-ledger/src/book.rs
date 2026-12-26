@@ -4,32 +4,42 @@
 //! money came in (`till`); it offers room at a price, takes room somebody
 //! offers, or asks for room and has it from whoever asks least (`offers`).
 //! Taking sets the whole price aside at once, so a host is never owed what is
-//! not there. What is rented is the room, whatever is kept in it: after each
+//! not there. The same room is taken in several places at once, each of another
+//! member, or not at all ([`Terms::copies`]). What is rented is the room, whatever is kept in it: after each
 //! period the cashier says how much of the time it was there, and that much of
 //! the price is paid. Nobody says how much was stored, to the other side or
 //! here. What is left comes back when the lease ends (`leases`).
+//!
+//! A host keeps to what it agreed: it sets aside what it loses if it leaves
+//! or loses the room (`stakes`). That, and the rent not served, pay for the
+//! same copy elsewhere (`breaks`), so the buyer pays nothing more, and nobody
+//! else ever does.
 //!
 //! Tokens only move between a member and the lease it holds, and between a
 //! member and the cashier. There is no message to send some to another member.
 //!
 //! Whole numbers throughout, rounded down at each settlement: every
 //! coordinator reaches the same sums. The tokens there are are at all times
-//! what members have, plus the pot of the commission ([`Totals`]).
+//! what members have, what waits for a copy to be had elsewhere, plus the pot of
+//! the commission ([`Totals`]).
 
 use itsanas_crypto::UserId;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
 use crate::block::Hash;
 
+mod breaks;
 mod entry;
 mod leases;
 mod offers;
+mod stakes;
 mod till;
 mod tokens;
 
-pub use entry::{BookError, By, Entry, SignedEntry, Terms};
-pub use leases::{EXTENDS_WITHIN, Lease, MOVES_WITHIN, Record, Rent, Said, cost, period_of};
+pub use entry::{BookError, By, Entry, Fit, SignedEntry, Terms};
+pub use leases::{EXTENDS_WITHIN, Ended, Lease, Record, Rent, Said, cost, period_of};
 pub use offers::{ANSWER, BIDS_FOR, Best, LATEST, Offered, Wanted};
+pub use stakes::{Backs, stake};
 pub use till::{Cash, MAX_CENTS};
 pub use tokens::{
     Amount, Band, Currency, MAX_BANDS, Money, Posted, Price, Rate, Rates, TB, TOKEN, Tariff, Totals,
@@ -58,6 +68,8 @@ pub const BEGUN_A_DAY: u16 = 64;
 pub const KEPT_CLOSED: usize = 24;
 /// Movements it can still look at.
 pub const KEPT_MOVES: usize = 40;
+/// In how many places the same room is taken at once, at most.
+pub const MAX_COPIES: u8 = 4;
 /// The least room one lease takes: a gigabyte.
 pub const LEAST_BYTES: u64 = 1_000_000_000;
 /// The most: a petabyte.
@@ -121,7 +133,8 @@ pub struct Wallet {
     pub free: Amount,
     /// Set aside for the room they took or want.
     pub held: Amount,
-    /// Earned, and theirs once the leases it comes from end as agreed.
+    /// What they lose if they leave the leases they host, or lose the room:
+    /// theirs again as the time agreed goes by.
     pub caution: Amount,
     /// Asked for, not yet paid out.
     pub leaving: Amount,
@@ -135,6 +148,9 @@ pub struct Wallet {
     pub cashes: Vec<Hash>,
     /// The last day it began something, and how many times.
     pub begun: (u32, u16),
+    /// It left leases at these prices, that were to run until then: it lets
+    /// nothing for more before.
+    pub capped: Vec<(Amount, u64)>,
 }
 
 impl Wallet {
@@ -178,8 +194,10 @@ pub enum Moved {
     /// Back from what was set aside, or from a payment that failed.
     Returned,
     Earned,
-    /// What a host waited for: its own, or its buyer's if it left.
+    /// What a host had at stake, its own again.
     Caution,
+    /// What a host lost for having left.
+    Lost,
 }
 
 /// One line of what a member's account went through.
@@ -280,6 +298,15 @@ impl<R: Rows> Book<'_, R> {
         Ok(self.read(&key(MOVES, user.as_bytes()))?.unwrap_or_default())
     }
 
+    /// How many leases `wallet` has, or would have once what it wants is had.
+    fn open_of(&self, wallet: &Wallet) -> Result<usize> {
+        let mut open = wallet.leases.len();
+        for id in &wallet.wants {
+            open += self.want(id)?.map_or(0, |want| usize::from(want.copies));
+        }
+        Ok(open)
+    }
+
     fn note(&mut self, user: UserId, at_unix: u64, what: Moved, amount: Amount) -> Result<()> {
         let mut moves = self.moves(user)?;
         moves.push(Move {
@@ -312,7 +339,7 @@ impl<R: Rows> Book<'_, R> {
             By::Cashier(device) if device != self.terms.cashier => {
                 no("only the cashier says what was paid")
             }
-            By::Cashier(_) => self.cashier_says(&signed.entry, now),
+            By::Cashier(_) => self.cashier_says(signed.id(&self.chain), &signed.entry, now),
             By::Member(user) => {
                 let id = signed.id(&self.chain);
                 self.member_says(id, user, &signed.entry, now)
@@ -320,7 +347,7 @@ impl<R: Rows> Book<'_, R> {
         }
     }
 
-    fn cashier_says(&mut self, entry: &Entry, now: u64) -> Result<()> {
+    fn cashier_says(&mut self, id: Hash, entry: &Entry, now: u64) -> Result<()> {
         match entry {
             Entry::Deposit {
                 to,
@@ -343,6 +370,9 @@ impl<R: Rows> Book<'_, R> {
             } => self.grant(*to, *amount, reference, now),
             Entry::There { period, leases } => self.there(*period, leases, now),
             Entry::Failed { leases } => self.failed(leases, now),
+            Entry::Replace { lease, offer } => self.replace(id, lease, offer, now),
+            Entry::Lapse { leases } => self.lapse(leases, now),
+            Entry::Extend { lease, until_unix } => self.extend(lease, None, *until_unix, now),
             _ => no("the cashier says only what is of the till"),
         }
     }
@@ -356,8 +386,13 @@ impl<R: Rows> Book<'_, R> {
             Entry::Bid { want, offer, price } => self.bid(want, (user, *offer, *price), now),
             Entry::Close { want } => self.close(want, user, now),
             Entry::Settle { lease, period } => self.settle_late(lease, user, *period, now),
-            Entry::Renew { lease, on, turn } => self.renew(lease, user, (*on, *turn), now),
-            Entry::Extend { lease, until_unix } => self.extend(lease, user, *until_unix, now),
+            Entry::Renew {
+                lease,
+                on,
+                agreed,
+                turn,
+            } => self.renew(lease, user, (*on, *agreed, *turn), now),
+            Entry::Extend { lease, until_unix } => self.extend(lease, Some(user), *until_unix, now),
             Entry::End { lease, moves } => self.end(lease, user, *moves, now),
             Entry::Cash {
                 amount, currency, ..
@@ -369,6 +404,8 @@ impl<R: Rows> Book<'_, R> {
             | Entry::Tariff { .. }
             | Entry::There { .. }
             | Entry::Failed { .. }
+            | Entry::Replace { .. }
+            | Entry::Lapse { .. }
             | Entry::Grant { .. } => no("only the cashier says that"),
         }
     }

@@ -173,10 +173,15 @@ fn red_team_room_of_the_house_is_paid_by_time_and_only_if_it_was_there() {
     assert_eq!(world.free(1), 2 * KILO);
     let first = period_of(START);
     world.seen(lease, (first, 1000), START + PERIOD);
-    assert_eq!(world.free(0), 9 * KILO, "the whole month, all of it");
+    // The whole month, all of it: a quarter of the next is what it has at stake.
+    let has = |world: &World| world.book().wallet(world.members[0].user_id()).unwrap();
+    let quarter = 2_250 * TOKEN;
+    assert_eq!(has(&world).caution, quarter);
+    assert_eq!(world.free(0), 9 * KILO - quarter);
     // Then its machine is gone.
     world.seen(lease, (first + 1, 0), START + 2 * PERIOD);
-    assert_eq!((world.free(0), world.free(1)), (9 * KILO, 11 * KILO));
+    assert_eq!((has(&world).caution, world.free(1)), (0, 11 * KILO));
+    assert_eq!(world.free(0), 9 * KILO - quarter);
 }
 
 /// THE ATTACK: pay a year ahead for its price, and leave after a month.

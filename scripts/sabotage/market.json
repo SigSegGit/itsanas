@@ -27,9 +27,9 @@
       "dead": "*whose.entry(lease.host).or_default() |= false;"
     },
     "take: a machine outside the countries": {
-      "file": "crates/itsanas-cli/src/market.rs",
-      "live": "if !rule.admits(country_of(row), row.place.seen) {",
-      "dead": "if !rule.admits(country_of(row), row.place.seen) && wish.id.is_empty() {"
+      "file": "crates/itsanas-coord/src/choosing.rs",
+      "live": "        && is_placed(sought.fit, country_of(row, sought.now), row.place.seen);",
+      "dead": "        && sought.now > 0;"
     },
     "phone: its round is not held to the countries": {
       "file": "crates/itsanas-cli/src/phone/round.rs",
@@ -73,7 +73,7 @@
     },
     "lost: it says so twice": {
       "file": "crates/itsanas-node/src/market.rs",
-      "live": "!lease.closed && lease.ended_by.is_none()",
+      "live": "!lease.closed && lease.ended.is_none()",
       "dead": "!lease.closed"
     },
     "settle: before the coordinators had their time": {
@@ -91,36 +91,6 @@
       "live": "(hosting && lease.device != me.1)",
       "dead": "false"
     },
-    "elsewhere: back to the host that failed": {
-      "file": "crates/itsanas-node/src/market.rs",
-      "live": "row.offer.host != lease.host && ",
-      "dead": ""
-    },
-    "elsewhere: a host that failed others": {
-      "file": "crates/itsanas-node/src/market.rs",
-      "live": "row.record.failed == 0 && ",
-      "dead": ""
-    },
-    "elsewhere: whatever it costs": {
-      "file": "crates/itsanas-node/src/market.rs",
-      "live": "was.saturating_add(was / 4)",
-      "dead": "was.saturating_mul(9)"
-    },
-    "elsewhere: where the buyer wants nothing": {
-      "file": "crates/itsanas-node/src/market.rs",
-      "live": "            lease.countries.is_empty()\n",
-      "dead": "            true || lease.countries.is_empty()\n"
-    },
-    "elsewhere: an offer that ends before": {
-      "file": "crates/itsanas-node/src/market.rs",
-      "live": " && row.offer.until_unix >= ends",
-      "dead": ""
-    },
-    "moves: said to go on there": {
-      "file": "crates/itsanas-cli/src/market.rs",
-      "live": "\"moves\": lease.renews && lease.falls_short(),",
-      "dead": "\"moves\": false,"
-    },
     "phone: makes no way for its photos": {
       "file": "crates/itsanas-cli/src/rounds.rs",
       "live": "rented::go_on(node, target, &mut client, &report.push, &|| false)",
@@ -135,6 +105,41 @@
       "file": "crates/itsanas-cli/src/rounds.rs",
       "live": "if !made_room && (",
       "dead": "if (!made_room || true) && ("
+    },
+    "rent: more than was shown": {
+      "file": "crates/itsanas-cli/src/market.rs",
+      "live": "    if most > wish.tokens()? {",
+      "dead": "    if most > wish.tokens()?.saturating_mul(9) {"
+    },
+    "rent: at a price nobody agreed to": {
+      "file": "crates/itsanas-cli/src/market.rs",
+      "live": "    if wish.amount.trim().is_empty() {\n        return",
+      "dead": "    if wish.amount == \"-\" {\n        return"
+    },
+    "rent: the price of the machine there now": {
+      "file": "crates/itsanas-cli/src/market.rs",
+      "live": "                sum(|it| it.pays)\n",
+      "dead": "                sum(Lease::a_period)\n"
+    },
+    "rent: one copy passes for two": {
+      "file": "crates/itsanas-cli/src/market.rs",
+      "live": "\"missing\": if running.is_empty() && !looks { 0 } else { missing },",
+      "dead": "\"missing\": 0,"
+    },
+    "stake: bound before it is told": {
+      "file": "crates/itsanas-cli/src/market.rs",
+      "live": "    if !wish.sure\n        && let",
+      "dead": "    if !wish.sure && now == 0\n        && let"
+    },
+    "rent: the price of one copy when one is lost": {
+      "file": "crates/itsanas-cli/src/market.rs",
+      "live": "            \"month\": tokens(if missing > 0 {",
+      "dead": "            \"month\": tokens(if missing > 9 {"
+    },
+    "moves: the price of each copy": {
+      "file": "crates/itsanas-cli/src/market.rs",
+      "live": "if (*at, *what) == (line.at_unix, line.what) => {",
+      "dead": "if (*at, *what) == (line.at_unix, line.what) && *at == 0 => {"
     }
   }
 }

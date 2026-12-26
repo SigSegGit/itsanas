@@ -47,8 +47,27 @@ fn compare() -> Request {
 /// written inline and called "every variant" while omitting four of them —
 /// a test that overstates its coverage is worse than a missing one, because
 /// it answers the question nobody asks again.
+fn newest() -> [Request; 4] {
+    [
+        compare(),
+        Request::HaveSpares {
+            owner: user(),
+            addresses: vec![ChunkId::from_bytes([1; 32])],
+        },
+        Request::StoreSpare {
+            owner: user(),
+            address: ChunkId::from_bytes([1; 32]),
+            sealed: vec![1],
+        },
+        Request::Spare {
+            owner: user(),
+            address: ChunkId::from_bytes([1; 32]),
+        },
+    ]
+}
+
 fn one_of_each() -> Vec<Request> {
-    vec![
+    let mut out = vec![
         Request::Hello {
             protocol: PROTOCOL_VERSION,
             device: device(),
@@ -145,8 +164,9 @@ fn one_of_each() -> Vec<Request> {
             epoch: 3,
             offsets: vec![300],
         },
-        compare(),
-    ]
+    ];
+    out.extend(newest());
+    out
 }
 
 /// Fails to compile when a request variant is added.
@@ -192,6 +212,7 @@ fn every_variant_is_in_the_round_trip_list(request: &Request) {
         Request::Agree(_) => {}
         Request::HeldPieces { .. } => {}
         Request::Compare { .. } => {}
+        Request::HaveSpares { .. } | Request::StoreSpare { .. } | Request::Spare { .. } => {}
     }
 }
 
@@ -343,7 +364,7 @@ const WIRE_BY_VERSION: &[(u16, u64)] = &[
     (14, 6_498_716_855_919_846_782),
     (15, 13_055_896_022_007_802_964),
     (16, 94_705_221_777_303_076),
-    (17, 10_464_850_669_194_517_990),
+    (17, 9_277_033_106_733_221_622),
 ];
 
 #[test]
@@ -493,6 +514,9 @@ fn request_number(request: &Request) -> u8 {
         Request::Agree(_) => 29,
         Request::HeldPieces { .. } => 30,
         Request::Compare { .. } => 31,
+        Request::HaveSpares { .. } => 32,
+        Request::StoreSpare { .. } => 33,
+        Request::Spare { .. } => 34,
     }
 }
 

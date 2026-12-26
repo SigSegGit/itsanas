@@ -29,6 +29,11 @@ fn red_team_the_reserve_holds_the_pledge_and_never_the_owners_last_space() {
         "the reserve grew into the space kept free for the machine's owner"
     );
     assert_eq!(
+        super::reserve_with(at, 1_000_000, 0, 1_000, small).unwrap(),
+        39_000,
+        "others took the last space, and the reserve gave none back"
+    );
+    assert_eq!(
         super::reserve_with(at, 100_000, 100_000, u64::MAX, small).unwrap(),
         0
     );

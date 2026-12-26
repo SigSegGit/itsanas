@@ -79,7 +79,7 @@ pub(super) fn hosts_nobody(node: &Node) -> bool {
 pub(super) fn peer_service<'a>(
     node: &'a Node,
     board: &'a SharedBoard,
-    disk_room: &'a (dyn Fn() -> Option<u64> + Sync),
+    rooms: &'a Rooms<'a>,
 ) -> PeerService<'a> {
     PeerService::new(
         &node.store,
@@ -90,7 +90,9 @@ pub(super) fn peer_service<'a>(
     )
     .with_relay(board)
     .with_places(node)
-    .with_disk_room(disk_room)
+    .with_disk_room(&rooms.disk)
+    .keeping_spares(&local(node).spares, &rooms.spares)
+    .keeping_of_its_own(node.config.keeping().budget)
     // The last round said it is overloaded, and the next may be an hour away:
     // calm now, it hosts now.
     .hosting_when_calm(&local(node).strained, super::strain::calm_now)
@@ -157,6 +159,12 @@ pub(super) struct Local {
     pub(super) round_asked: AtomicBool,
     /// The sessions that were cut, to take up again ([`super::retrying`]).
     pub(super) retries: std::sync::Mutex<super::retrying::Retries>,
+    /// The copies nobody counts on that this machine keeps, and the day and
+    /// bytes of those it sent others ([`crate::spares`]).
+    pub(super) spares: itsanas_store::spares::Spares,
+    pub(super) spared: std::sync::Mutex<(u64, u64)>,
+    /// This run's link is paid by what goes through it.
+    pub(super) metered: AtomicBool,
     /// This run is stopping: what ends a session under way
     /// ([`super::shutdown::mirror`]).
     pub(super) stopping: AtomicBool,
@@ -199,6 +207,9 @@ pub(super) fn local(node: &Node) -> &'static Local {
             asked: AtomicBool::new(false),
             round_asked: AtomicBool::new(false),
             retries: std::sync::Mutex::default(),
+            spares: itsanas_store::spares::Spares::default(),
+            metered: AtomicBool::new(false),
+            spared: std::sync::Mutex::default(),
             stopping: AtomicBool::new(false),
         }))
     })
@@ -286,6 +297,50 @@ pub(super) fn check_standing(node: &Node) {
     }
 }
 
+/// What there is room for, asked per offer.
+pub(super) struct Rooms<'a> {
+    disk: Box<dyn Fn() -> Option<u64> + Sync + 'a>,
+    spares: Box<dyn Fn() -> (u64, u64) + Sync + 'a>,
+}
+
+pub(super) fn rooms(node: &Node) -> Rooms<'_> {
+    Rooms {
+        disk: Box::new(disk_room(node)),
+        spares: Box::new(|| (spare_room(node), spare_intake(node))),
+    }
+}
+
+/// How much of it may come in before the next round: of what is really free,
+/// without what the reserve file holds back, and nothing on a metered link.
+fn spare_intake(node: &Node) -> u64 {
+    use itsanas_node::pledges::{RESERVE, RESERVE_INTAKE};
+    if local(node).metered.load(Ordering::Relaxed) {
+        return 0;
+    }
+    let free = fs4::available_space(node.vault_dir()).unwrap_or(0);
+    free.saturating_sub(RESERVE + RESERVE_INTAKE / 2)
+}
+
+/// How much copies nobody counts on may take at present: what is promised to
+/// others and not used by them, as far as the disk goes with some left for its
+/// owner. None on a machine that hosts nobody now.
+pub(super) fn spare_room(node: &Node) -> u64 {
+    let vault = node.vault_dir();
+    if hosts_nobody(node)
+        || cfg!(any(target_os = "android", target_os = "ios"))
+        || local(node).answers_only.load(Ordering::Relaxed)
+        || !vault_present(&vault)
+    {
+        return 0;
+    }
+    let held = node.held_for_others().unwrap_or(u64::MAX);
+    let promised = node.config.pledge_bytes.saturating_sub(held);
+    let free = fs4::available_space(&vault).unwrap_or(0);
+    let free = free.saturating_add(itsanas_node::pledges::reserved(&vault));
+    let left = (fs4::total_space(&vault).unwrap_or(0) / 20).max(1 << 30);
+    promised.min(free.saturating_sub(left))
+}
+
 /// What the disk can still take beyond the reserve, read per offer.
 /// No room at all while the vault's marker is missing: a NAS that dropped
 /// while the daemon runs leaves an empty local mount point, and chunks written
@@ -338,6 +393,9 @@ pub(super) fn keepable_pledge(node: &Node) -> u64 {
 /// it away. A failure is said and changes nothing else.
 pub(super) fn hold_the_pledge(node: &Node) {
     let dir = node.vault_dir();
+    let spares = &local(node).spares;
+    spares.expire(itsanas_discover::now_unix());
+    spares.leave(spare_room(node));
     if !node.config.reserve || !vault_present(&dir) {
         itsanas_node::pledges::unreserve(&dir);
         return;
@@ -355,10 +413,17 @@ pub(super) fn hold_the_pledge(node: &Node) {
     }
 }
 
+/// What one round takes in for another account at most, about.
+const TAKEN_IN_A_ROUND: u64 = 256 << 20;
+
 pub(super) fn take_on_hosting(node: &Node, peer: &str, client: &mut PeerClient) {
     if local(node).strained.load(Ordering::Relaxed) {
         return;
     }
+    // What it takes in now is counted on: the spare copies leave it room.
+    local(node)
+        .spares
+        .leave(spare_room(node).saturating_sub(TAKEN_IN_A_ROUND));
     let pledge = Pledge::bytes(keepable_pledge(node));
     let bound: (&dyn itsanas_net::Owners, &itsanas_store::Store) = (owners(node), &node.store);
     match session::host_for_bounded(&node.vault, client, pledge, Some(bound)) {
@@ -421,6 +486,11 @@ pub(super) fn forget_deleted(node: &Node, shutdown: &AtomicBool) {
     }
     DELETED_CHECKED.store(now, Ordering::Relaxed);
     let mut owners = node.vault.owners().unwrap_or_default();
+    for owner in local(node).spares.owners() {
+        if !owners.contains(&owner) {
+            owners.push(owner);
+        }
+    }
     let me = node.store.owner();
     if !owners.contains(&me) {
         owners.push(me);
@@ -440,6 +510,7 @@ pub(super) fn forget_deleted(node: &Node, shutdown: &AtomicBool) {
             shutdown.store(true, Ordering::SeqCst);
             continue;
         }
+        local(node).spares.forget(owner);
         match node.vault.forget_owner(owner) {
             Ok((chunks, segments)) => println!(
                 "an account this machine kept data for was deleted: freed {chunks} chunk(s) \
@@ -570,6 +641,20 @@ mod tests {
             "chunks were still accepted into a vault whose disk dropped: they would land on \
              the system disk and vanish under the mount when it returns"
         );
+    }
+
+    /// THE ATTACK: copies nobody counts on come in over a phone's connection.
+    /// Those there stay. Sabotage: look at the disk alone.
+    #[test]
+    fn red_team_no_spare_copy_comes_in_on_a_metered_link() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (node, _) =
+            Node::create(&dir.path().join("me"), "a passphrase", "camille").expect("node");
+        assert_ne!(spare_intake(&node), 0);
+        let room = spare_room(&node);
+        local(&node).metered.store(true, Ordering::Relaxed);
+        assert_eq!(spare_intake(&node), 0);
+        assert_eq!(spare_room(&node) == 0, room == 0, "those there go");
     }
 
     /// What it is sent for another account waits until it is calm; what a

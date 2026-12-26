@@ -216,8 +216,8 @@
     },
     "proof: a name taken for its bytes": {
       "file": "crates/itsanas-node/src/filling.rs",
-      "live": "Ok(opens.is_ok_and(|plain| user.chunk_id(&plain) == address) && proof.is_of(&sealed))",
-      "dead": "Ok(opens.is_ok_and(|plain| user.chunk_id(&plain) == address) || proof.is_of(&sealed))"
+      "live": "        Ok(is_whole(&sealed) && proof.is_of(&sealed))",
+      "dead": "        Ok(is_whole(&sealed) || proof.is_of(&sealed))"
     },
     "proof: chunks of another machine made up": {
       "file": "crates/itsanas-node/src/filling.rs",

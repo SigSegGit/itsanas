@@ -492,7 +492,6 @@ pub fn pull_scoped(
         return Ok(report);
     }
 
-    let peer = client.peer_device();
     let (outcome, served) = if scope.moves_content() {
         let source = RemoteChunks {
             client: RefCell::new(client),
@@ -519,9 +518,7 @@ pub fn pull_scoped(
     // the merge that asked for them then went wrong, and throwing that away
     // because of an unrelated failure would leave the ledger understating
     // replication — which is the direction that hides a real shortage.
-    if !served.is_empty() {
-        store.record_holders(&served, &peer)?;
-    }
+    super::fetching::note_served(store, client, &served)?;
 
     let mut report = outcome.map_err(|error| NetError::Refused(error.to_string()))?;
     report.segments_read = read;
@@ -619,7 +616,21 @@ pub fn drain_vault_without(
     report.note_refused(&refused);
 
     note_finished((store, vault), &outstanding, &report, &refused)?;
+    if report.changed_anything() {
+        keep_once(store, vault)?;
+    }
     Ok(report)
+}
+
+/// Let the vault go of what the store has too, of this account: what a sibling
+/// pushed is here in the files it made, and served from there. Kept in both, a
+/// phone's library took twice its size on the computer it went to.
+fn keep_once(store: &Store, vault: &Vault) -> Result<()> {
+    let owner = store.owner();
+    for some in vault.chunks_for(owner)?.chunks(64) {
+        store.with_those_kept(some, |kept| vault.remove_chunks(owner, kept).map(drop))?;
+    }
+    Ok(())
 }
 
 /// Serves chunks out of the local vault.

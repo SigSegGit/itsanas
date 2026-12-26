@@ -215,14 +215,44 @@ fn probes_numbered() -> Numbered {
     )
 }
 
+fn a_want(
+    user: itsanas_crypto::UserId,
+    device: itsanas_crypto::DeviceId,
+) -> itsanas_ledger::book::Wanted {
+    use itsanas_ledger::book::{Best, Wanted};
+
+    Wanted {
+        buyer: user,
+        copies: 2,
+        bytes: 1,
+        periods: 2,
+        ceiling: 3,
+        fit: itsanas_ledger::book::Fit {
+            countries: vec!["PT".parse().unwrap()],
+            apart: true,
+            least_there: 9,
+        },
+        renews: true,
+        closes_unix: 4,
+        latest_unix: 5,
+        held: 6,
+        best: vec![Best {
+            host: user,
+            device,
+            offer: [8; 32],
+            price: 7,
+            caution: 8,
+        }],
+    }
+}
+
 /// One of each thing a member is shown of the ledger.
 fn a_ledger(
     owner: &itsanas_crypto::UserKeys,
     device: itsanas_crypto::DeviceId,
 ) -> (crate::protocol::LedgerView, itsanas_ledger::book::Offered) {
     use itsanas_ledger::book::{
-        Band, Best, Lease, Move, Moved, Offered, Price, Rate, Rates, Rent, Said, Tariff, Totals,
-        Wallet, Wanted,
+        Band, Lease, Move, Moved, Offered, Price, Rate, Rates, Rent, Said, Tariff, Totals, Wallet,
     };
 
     let user = owner.user_id();
@@ -240,6 +270,8 @@ fn a_ledger(
     let rates = Rates { eur: par, usd: par };
     let lease = Lease {
         offer: [8; 32],
+        set: [7; 32],
+        copies: 2,
         host: user,
         device,
         buyer: user,
@@ -247,8 +279,14 @@ fn a_ledger(
         rent: Rent::Flat { price: 4, off: 1 },
         from_unix: 1,
         until_unix: 2,
+        agreed_end: 3,
         held: 3,
+        backed: 4,
         caution: 4,
+        stake: 5,
+        pays: 6,
+        paid_before: Some((7, 8)),
+        agreed: 7,
         paid: 5,
         first: 6,
         said: vec![Said {
@@ -258,38 +296,30 @@ fn a_ledger(
         }],
         ahead: 12,
         renews: true,
-        countries: vec!["PT".parse().unwrap()],
+        fit: itsanas_ledger::book::Fit {
+            countries: vec!["PT".parse().unwrap()],
+            apart: true,
+            least_there: 9,
+        },
         declined: false,
         turns: (1, 2),
-        ended_by: Some(user),
+        ended: Some(itsanas_ledger::book::Ended {
+            by: user,
+            sought: true,
+        }),
         owes: 10,
         instead: Some([7; 32]),
         closed: false,
     };
-    let want = Wanted {
-        buyer: user,
-        bytes: 1,
-        periods: 2,
-        ceiling: 3,
-        countries: ["PT".parse().unwrap()].into(),
-        least_there: 9,
-        renews: true,
-        closes_unix: 4,
-        latest_unix: 5,
-        held: 6,
-        best: Some(Best {
-            host: user,
-            device,
-            offer: [8; 32],
-            price: 7,
-        }),
-    };
+    let want = a_want(user, device);
     let view = crate::protocol::LedgerView {
         chain: [9; 32],
         terms: itsanas_ledger::Terms {
             cashier: device,
             commission_per_mille: 100,
-            caution_per_mille: 100,
+            stake_per_mille: 100,
+            unbacked: 5,
+            copies: 2,
             rates,
             least_payout: 1,
             rehearsal: true,
@@ -304,6 +334,16 @@ fn a_ledger(
         wallet: Wallet::default(),
         offers: vec![([8; 32], offer.clone())],
         leases: vec![([7; 32], lease)],
+        spots: vec![crate::protocol::Spot {
+            place: PlaceRow {
+                device,
+                said: None,
+                seen: None,
+            },
+            networks: vec![[5; 8]],
+        }],
+        ending: vec![[7; 32]],
+        backs: itsanas_ledger::book::Backs::default(),
         wants: vec![([6; 32], want)],
         moves: vec![Move {
             at_unix: 1,
@@ -346,10 +386,26 @@ fn hosts_and() -> Request {
     }
 }
 
+fn listed(offer: itsanas_ledger::book::Offered, place: PlaceRow, year: Year) -> OfferRow {
+    OfferRow {
+        id: [8; 32],
+        offer,
+        place,
+        networks: vec![[6; 8]],
+        there: Some(990),
+        year,
+        record: Record::default(),
+        backs: itsanas_ledger::book::Backs {
+            free: 1,
+            unbacked: 2,
+        },
+    }
+}
+
 fn many_numbered() -> Numbered {
     use crate::many::Say;
     use crate::place::Place;
-    use crate::protocol::{OfferRow, PlaceRow};
+    use crate::protocol::PlaceRow;
     use itsanas_crypto::{DeviceKeys, MasterSecret, SecretBytes, UserKeys};
     use itsanas_ledger::{Entry, Seat, SignedEntry, book::Record};
 
@@ -426,14 +482,7 @@ fn many_numbered() -> Numbered {
             (
                 22,
                 Response::Offers {
-                    offers: vec![OfferRow {
-                        id: [8; 32],
-                        offer,
-                        place: row,
-                        there: Some(990),
-                        year,
-                        record: Record::default(),
-                    }],
+                    offers: vec![listed(offer, row, year)],
                     wants: vec![(view.wants[0].0, view.wants[0].1.clone(), Record::default())],
                 },
             ),
@@ -564,7 +613,7 @@ const WIRE_BY_VERSION: &[(u16, u64)] = &[
     (1, 3_629_543_649_988_875_695),
     (2, 16_060_752_457_061_024_134),
     (3, 14_136_529_597_289_200_563),
-    (4, 6_035_562_173_828_410_890),
+    (4, 14_969_018_138_575_348_074),
 ];
 
 #[test]

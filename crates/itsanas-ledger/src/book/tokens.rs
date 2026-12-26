@@ -175,6 +175,8 @@ pub struct Totals {
     pub leaving: Amount,
     /// The commission, less what was granted out of it.
     pub pot: Amount,
+    /// Lost by hosts that left, for their copies to be had elsewhere.
+    pub backed: Amount,
     pub eur: Money,
     pub usd: Money,
 }
@@ -216,7 +218,7 @@ impl Totals {
 pub enum Price {
     /// For a terabyte over a period.
     Asked(Amount),
-    /// The house's own room, at its [`Tariff`]: reserved, and paid by time.
+    /// The house's own room, at its [`Tariff`]: paid by time.
     House,
 }
 
@@ -227,7 +229,8 @@ pub struct Band {
     pub price: Amount,
 }
 
-/// The fixed prices of the house: each further terabyte costs the same or
+/// The fixed prices of the house, for as many copies as room is rented in at
+/// least: each further terabyte costs the same or
 /// less, and a year ahead less still.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Tariff {
@@ -254,7 +257,14 @@ impl Tariff {
             && self.year_off_per_mille <= 500
     }
 
-    /// What `bytes` cost for each of `periods` paid ahead.
+    /// What one of the `copies` it is the price of costs, of [`Self::a_period`].
+    #[must_use]
+    pub fn a_place(&self, bytes: u64, periods: u8, copies: u8) -> Amount {
+        self.a_period(bytes, periods) / u64::from(copies.max(1))
+    }
+
+    /// What `bytes` cost, all copies together, for each of `periods` paid
+    /// ahead.
     #[must_use]
     pub fn a_period(&self, bytes: u64, periods: u8) -> Amount {
         let ends = self.bands.iter().skip(1).map(|band| band.from);

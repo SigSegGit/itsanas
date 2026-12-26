@@ -12,8 +12,8 @@
   "defences": {
     "an overloaded machine offers no room to host": {
       "file": "crates/itsanas-net/src/service/storing.rs",
-      "live": "        let held_back = !self.is_ours(caller, owner) && self.is_overloaded();",
-      "dead": "        let held_back = false;"
+      "live": "return Ok(self.is_overloaded() || self.would_exceed_pledge(incoming)?);",
+      "dead": "return self.would_exceed_pledge(incoming);"
     },
     "a machine calm again takes chunks before its next round": {
       "file": "crates/itsanas-net/src/service/storing.rs",
@@ -62,8 +62,8 @@
     },
     "an overloaded machine takes the files of its own account": {
       "file": "crates/itsanas-net/src/service/storing.rs",
-      "live": "        let held_back = !self.is_ours(caller, owner) && self.is_overloaded();",
-      "dead": "        let held_back = self.is_overloaded();"
+      "live": "        let past_the_limit = match self.own_limit {",
+      "dead": "        let past_the_limit = self.is_overloaded() || match self.own_limit {"
     }
   }
 }

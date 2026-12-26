@@ -188,7 +188,15 @@ impl Node {
             .fold(0u64, |total, known| total.saturating_add(known.size));
         // `ok()`, not `unwrap_or(0)`: a disk that is really full reads 0, and
         // that is when the bound matters most -- it must not read as unknown.
-        let free = fs4::available_space(&self.home).ok();
+        // What is set aside for the pledge is in what the pledge takes away.
+        let set_aside = if same_volume(&self.home, &self.vault_dir()).unwrap_or(true) {
+            crate::pledges::reserved(&self.vault_dir())
+        } else {
+            0
+        };
+        let free = fs4::available_space(&self.home)
+            .ok()
+            .map(|free| free.saturating_add(set_aside));
         let held = self.held_for_others()?;
         let local = self.store.local_bytes()?;
         // Published every time the bound is set (each round, each write), so a
@@ -226,7 +234,9 @@ impl Node {
                 held,
                 own: local,
                 alone: 0,
-                free: fs4::available_space(self.vault_dir()).ok(),
+                free: fs4::available_space(self.vault_dir())
+                    .ok()
+                    .map(|free| free.saturating_add(crate::pledges::reserved(&self.vault_dir()))),
             },
             itsanas_store::now_unix(),
         );
@@ -474,6 +484,29 @@ mod tests {
             JOINING_ALLOWANCE,
             "a node pledging nothing must still have the joining allowance, as `keep` does"
         );
+    }
+
+    /// What fills the promised room, spare copies or the reserve, is in the
+    /// promise already: it takes nothing more from the files of the owner.
+    /// Sabotage: count the free space without it.
+    #[test]
+    fn red_team_what_fills_the_promised_room_takes_nothing_from_the_owner() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path().join("node");
+        let (mut node, _) = Node::create(&home, PASSPHRASE, "nicolas").unwrap();
+        let free = fs4::available_space(&home).unwrap();
+        node.config.pledge_bytes = free / 2;
+        let ceiling = || {
+            node.bound_writes().unwrap();
+            let budget = node.store.write_budget().unwrap().unwrap();
+            budget.local_ceiling.unwrap()
+        };
+        let before = ceiling();
+        let spares = node.vault_dir().join("spares");
+        std::fs::create_dir_all(&spares).unwrap();
+        std::fs::write(spares.join("bytes"), (free / 4).to_string()).unwrap();
+        // The disk is that of this computer, and moves a little by itself.
+        assert!(ceiling() > before + free / 8, "taken from the owner twice");
     }
 
     /// A phone keeping a sliver of an account knows the rest only from the

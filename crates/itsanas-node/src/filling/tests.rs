@@ -116,7 +116,7 @@ impl Two {
     /// The lease ends at `until`, as was `known` then.
     fn rents(&self, until: u64, known: u64) {
         let line = format!(
-            "at {known}\n{} {} {} {} {ROOM} {NOW} {until}\n",
+            "at {known}\n{} {} {} {} {ROOM} {NOW} {until} 1\n",
             market::hex(&[1; 32]),
             self.host.store.owner().to_hex(),
             self.host.store.device_id().to_hex(),

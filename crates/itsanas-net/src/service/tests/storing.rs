@@ -258,6 +258,127 @@ fn red_team_pledge_zero_takes_the_accounts_log_from_a_member_only() {
     );
 }
 
+/// A computer that lends nothing has its owner's files all the same: those of a
+/// phone it cannot dial came as names alone (Nicolas, 2026-12-26). One with a
+/// limit takes up to it, and what came is kept once. Sabotages: ask the pledge
+/// of a sibling; do not look at the limit; keep it in the vault too.
+#[test]
+fn red_team_a_machine_that_lends_nothing_takes_its_own_accounts_files_once() {
+    let host = node(&alice(), 43);
+    let (phone, stranger) = (
+        node(&alice(), 44),
+        node(&MasterSecret::from_bytes([0xC8; 32]), 45),
+    );
+    for (name, seed) in [("one.jpg", 1), ("two.jpg", 2)] {
+        phone.store.write_file(name, &vec![seed; 50_000]).unwrap();
+    }
+    let envelope = phone.store.flush_segment().unwrap().unwrap();
+    let sibling = phone.store.device_id();
+    host.store.admit_member(&sibling, false).unwrap();
+    let chunks: Vec<_> = phone
+        .store
+        .entries()
+        .unwrap()
+        .into_iter()
+        .flat_map(|(_, entry)| entry.chunks)
+        .collect();
+    assert_eq!(chunks.len(), 2, "one chunk a file");
+    let offer = |chunk: &itsanas_crypto::ChunkId| Request::StoreChunk {
+        owner: host.store.owner(),
+        address: *chunk,
+        sealed: phone.store.blobs().get(chunk).unwrap().unwrap(),
+    };
+    let takes = |service: &PeerService<'_>, chunk, from| {
+        let answer = service.handle(&offer(chunk), from).unwrap();
+        matches!(answer, Response::Stored { .. })
+    };
+    let service = PeerService::new(&host.store, &host.vault, Pledge::NONE);
+    assert!(!takes(&service, &chunks[0], stranger.store.device_id()));
+    let limited =
+        PeerService::new(&host.store, &host.vault, Pledge::NONE).keeping_of_its_own(Some(60_000));
+    assert!(takes(&limited, &chunks[0], sibling));
+    assert!(!takes(&limited, &chunks[1], sibling), "past what it keeps");
+    assert!(
+        takes(&service, &chunks[1], sibling),
+        "it lends nothing, and refused its owner's file"
+    );
+
+    let log = Request::StoreSegment {
+        envelope: Box::new(envelope),
+    };
+    service.handle(&log, sibling).unwrap();
+    crate::session::drain_vault(&host.store, &host.vault).unwrap();
+    assert_eq!(
+        host.store.read_file("one.jpg").unwrap().unwrap(),
+        vec![1; 50_000]
+    );
+    assert_eq!(
+        host.store.read_file("two.jpg").unwrap().unwrap(),
+        vec![2; 50_000]
+    );
+    assert_eq!(host.vault.chunks_for(host.store.owner()).unwrap(), []);
+    let ask = Request::Chunk {
+        owner: host.store.owner(),
+        address: chunks[0],
+    };
+    let served = super::service(&host).handle_from_test(&ask).unwrap();
+    assert!(matches!(served, Response::Chunk(Some(_))), "{served:?}");
+}
+
+/// A copy here that no longer reads is not the one to count on: the good one a
+/// sibling sent stays. Sabotage: ask whether it is there, and not look at it.
+#[test]
+fn red_team_a_good_copy_is_not_let_go_of_for_a_damaged_one() {
+    let (host, phone) = (node(&alice(), 46), node(&alice(), 47));
+    let sibling = phone.store.device_id();
+    host.store.admit_member(&sibling, false).unwrap();
+    let service = PeerService::new(&host.store, &host.vault, Pledge::NONE);
+    let mine = host.store.owner();
+    let sends = |name: &str, seed: u8| {
+        phone.store.write_file(name, &vec![seed; 50_000]).unwrap();
+        let envelope = Box::new(phone.store.flush_segment().unwrap().unwrap());
+        let chunk = phone.store.stat(name).unwrap().unwrap().chunks[0];
+        let sealed = phone.store.blobs().get(&chunk).unwrap().unwrap();
+        host.vault.put_chunk(mine, &chunk, &sealed).unwrap();
+        let log = Request::StoreSegment { envelope };
+        service.handle(&log, sibling).unwrap();
+        (chunk, sealed)
+    };
+    let (chunk, sealed) = sends("one.jpg", 1);
+    crate::session::drain_vault(&host.store, &host.vault).unwrap();
+    assert_eq!(host.vault.get_chunk(mine, &chunk).unwrap(), None);
+    // The disk spoils the one kept; a sibling sends a good one again.
+    host.store.blobs().damage(&chunk).unwrap();
+    host.vault.put_chunk(mine, &chunk, &sealed).unwrap();
+    sends("two.jpg", 2);
+    crate::session::drain_vault(&host.store, &host.vault).unwrap();
+    assert_eq!(host.vault.get_chunk(mine, &chunk).unwrap(), Some(sealed));
+}
+
+/// What this account's own machines keep here is no room taken from those it is
+/// lent to. Sabotage: count it in the pledge.
+#[test]
+fn red_team_ones_own_files_take_no_room_from_guests() {
+    let host = node(&alice(), 48);
+    let guest = UserKeys::derive(&MasterSecret::from_bytes([0xC9; 32]));
+    let owner = host.store.owner();
+    let own = itsanas_crypto::ChunkId::from_bytes([1; 32]);
+    host.vault.put_chunk(owner, &own, &vec![1; 90_000]).unwrap();
+    let pledge = Pledge::bytes(100_000);
+    let service = PeerService::new(&host.store, &host.vault, pledge);
+    let takes = |byte: u8, len: usize| {
+        let request = Request::StoreChunk {
+            owner: guest.user_id(),
+            address: itsanas_crypto::ChunkId::from_bytes([byte; 32]),
+            sealed: vec![byte; len],
+        };
+        let answer = service.handle_from_test(&request).unwrap();
+        matches!(answer, Response::Stored { .. })
+    };
+    assert!(takes(2, 60_000), "the room lent is taken by its owner");
+    assert!(!takes(3, 60_000), "past the pledge");
+}
+
 /// A signed segment of `guest`'s whose sealed body is about `bytes` long.
 fn large_segment(
     guest: &UserKeys,

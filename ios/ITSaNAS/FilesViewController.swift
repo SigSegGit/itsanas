@@ -22,10 +22,17 @@ final class FilesViewController: UITableViewController, UIDocumentPickerDelegate
     override func viewDidLoad() {
         super.viewDidLoad()
         title = folder.isEmpty ? "ITSaNAS" : (folder as NSString).lastPathComponent
-        navigationItem.rightBarButtonItems = [
-            named(UIBarButtonItem(barButtonSystemItem: .add, target: self, action: #selector(add)), "files-add"),
-            named(UIBarButtonItem(barButtonSystemItem: .refresh, target: self, action: #selector(sync)), "files-sync"),
+        tableView.allowsMultipleSelectionDuringEditing = true
+        toolbarItems = [
+            named(UIBarButtonItem(barButtonSystemItem: .action, target: self, action: #selector(shareChosen)), "files-share"),
+            UIBarButtonItem(barButtonSystemItem: .flexibleSpace, target: nil, action: nil),
+            named(UIBarButtonItem(
+                title: NSLocalizedString("Free up", comment: ""), style: .plain,
+                target: self, action: #selector(freeChosen)), "files-free"),
+            UIBarButtonItem(barButtonSystemItem: .flexibleSpace, target: nil, action: nil),
+            named(UIBarButtonItem(barButtonSystemItem: .trash, target: self, action: #selector(trashChosen)), "files-trash-chosen"),
         ]
+        choosing(false)
         if folder.isEmpty {
             navigationItem.leftBarButtonItems = [
                 named(UIBarButtonItem(
@@ -169,8 +176,101 @@ final class FilesViewController: UITableViewController, UIDocumentPickerDelegate
         if folder.isEmpty { Roll.shared.start() }
     }
 
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        if tableView.isEditing { choosing(false) }
+    }
+
+    /// Several files to share or put in the trash together, or one at a time.
+    private func choosing(_ on: Bool) {
+        tableView.setEditing(on, animated: true)
+        navigationController?.setToolbarHidden(!on, animated: true)
+        navigationItem.rightBarButtonItems = on ? [
+            named(UIBarButtonItem(barButtonSystemItem: .done, target: self, action: #selector(choose)), "files-done"),
+        ] : [
+            named(UIBarButtonItem(barButtonSystemItem: .add, target: self, action: #selector(add)), "files-add"),
+            named(UIBarButtonItem(barButtonSystemItem: .refresh, target: self, action: #selector(sync)), "files-sync"),
+            named(UIBarButtonItem(
+                title: NSLocalizedString("Select", comment: ""), style: .plain,
+                target: self, action: #selector(choose)), "files-select"),
+        ]
+        showChosen()
+    }
+
+    @objc private func choose() { choosing(!tableView.isEditing) }
+
+    private func showChosen() {
+        let some = !chosen.isEmpty
+        toolbarItems?.forEach { $0.isEnabled = some }
+    }
+
+    /// The paths chosen, in the order of the list.
+    private var chosen: [String] {
+        (tableView.indexPathsForSelectedRows ?? []).sorted()
+            .filter { $0.row >= folders.count && $0.row - folders.count < files.count }
+            .compactMap { files[$0.row - folders.count]["path"] as? String }
+    }
+
+    @objc private func shareChosen() {
+        let paths = chosen
+        choosing(false)
+        share(paths, from: tableView)
+    }
+
+    /// Those that may not go yet are said together, each reason once.
+    @objc private func freeChosen() {
+        let paths = chosen
+        choosing(false)
+        var said: [String] = []
+        work({
+            for path in paths {
+                let line = try Core.release(path)["said"] as? String ?? ""
+                if !line.isEmpty && !said.contains(line) { said.append(line) }
+            }
+        }, then: {
+            if !said.isEmpty { self.tell(said.joined(separator: "\n")) }
+        })
+    }
+
+    @objc private func trashChosen() {
+        let paths = chosen
+        choosing(false)
+        work { for path in paths { try Core.trashPut(path) } }
+    }
+
+    /// Fetch `paths` and hand them to whatever the person picks. Each in a
+    /// folder of its own: two of one name are two files, and one that could not
+    /// be fetched is not the one of that name shared before it. In clear, so
+    /// they go once they were handed over.
+    private func share(_ paths: [String], from view: UIView) {
+        guard !paths.isEmpty else { return }
+        let place = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        var out: [URL] = []
+        work({
+            for (number, path) in paths.enumerated() {
+                let dir = place.appendingPathComponent(String(number), isDirectory: true)
+                try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                let file = dir.appendingPathComponent((path as NSString).lastPathComponent)
+                try Core.get(path, to: file.path)
+                out.append(file)
+            }
+        }, then: {
+            guard out.count == paths.count else {
+                try? FileManager.default.removeItem(at: place)
+                return
+            }
+            let sheet = UIActivityViewController(activityItems: out, applicationActivities: nil)
+            sheet.popoverPresentationController?.sourceView = view
+            sheet.completionWithItemsHandler = { _, _, _, _ in
+                try? FileManager.default.removeItem(at: place)
+            }
+            self.present(sheet, animated: true)
+        })
+    }
+
     @objc private func add() {
         let picker = UIDocumentPickerViewController(forOpeningContentTypes: [UTType.item], asCopy: true)
+        picker.allowsMultipleSelection = true
         picker.delegate = self
         present(picker, animated: true)
     }
@@ -202,7 +302,24 @@ final class FilesViewController: UITableViewController, UIDocumentPickerDelegate
         return cell
     }
 
+    /// A folder is opened, not chosen.
+    override func tableView(_ tableView: UITableView, canEditRowAt indexPath: IndexPath) -> Bool {
+        indexPath.row >= folders.count
+    }
+
+    override func tableView(_ tableView: UITableView, willSelectRowAt indexPath: IndexPath) -> IndexPath? {
+        tableView.isEditing && indexPath.row < folders.count ? nil : indexPath
+    }
+
+    override func tableView(_ tableView: UITableView, didDeselectRowAt indexPath: IndexPath) {
+        showChosen()
+    }
+
     override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+        if tableView.isEditing {
+            showChosen()
+            return
+        }
         tableView.deselectRow(at: indexPath, animated: true)
         if indexPath.row < folders.count {
             let path = folders[indexPath.row]["path"] as? String ?? ""
@@ -210,13 +327,7 @@ final class FilesViewController: UITableViewController, UIDocumentPickerDelegate
             return
         }
         let path = files[indexPath.row - folders.count]["path"] as? String ?? ""
-        let out = FileManager.default.temporaryDirectory.appendingPathComponent((path as NSString).lastPathComponent)
-        work({ try Core.get(path, to: out.path) }, then: {
-            guard FileManager.default.fileExists(atPath: out.path) else { return }
-            let share = UIActivityViewController(activityItems: [out], applicationActivities: nil)
-            share.popoverPresentationController?.sourceView = tableView.cellForRow(at: indexPath)
-            self.present(share, animated: true)
-        })
+        share([path], from: tableView.cellForRow(at: indexPath) ?? tableView)
     }
 
     override func tableView(

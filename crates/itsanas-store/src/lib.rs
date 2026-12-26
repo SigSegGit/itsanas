@@ -74,6 +74,7 @@ pub mod rooms;
 pub mod search;
 pub mod sending;
 pub mod sharing;
+pub mod spares;
 pub mod store;
 pub mod summary;
 pub mod traces;

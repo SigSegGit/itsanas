@@ -127,7 +127,7 @@
       "dead": ""
     },
     "list: one account fills it": {
-      "file": "crates/itsanas-coord/src/service/among.rs",
+      "file": "crates/itsanas-coord/src/directory/market.rs",
       "live": "    *count <= LISTED_OF_ONE\n",
       "dead": "    *count <= OFFERS_SCANNED + LISTED_OF_ONE\n"
     },
@@ -143,8 +143,8 @@
     },
     "bid: from a machine nobody looked for": {
       "file": "crates/itsanas-coord/src/directory/chain.rs",
-      "live": "if measure.lower_bound().unwrap_or(0) < want.least_there {",
-      "dead": "if measure.lower_bound().is_some_and(|there| there < want.least_there) {"
+      "live": "if measure.lower_bound().unwrap_or(0) < want.fit.least_there {",
+      "dead": "if measure.lower_bound().is_some_and(|there| there < want.fit.least_there) {"
     },
     "there: said before the last probes": {
       "file": "crates/itsanas-coord/src/many/till.rs",
@@ -233,8 +233,8 @@
     },
     "chain: a lease goes on with somebody cut off": {
       "file": "crates/itsanas-coord/src/directory/chain.rs",
-      "live": "lease.map_or_else(Vec::new, |lease| vec![lease.host, lease.buyer])",
-      "dead": "lease.map_or_else(Vec::new, |_| Vec::new())"
+      "live": "                out.extend(lease.into_iter().flat_map(|it| [it.host, it.buyer]));",
+      "dead": "                let _ = lease;"
     },
     "chain: an account deleted with a lease": {
       "file": "crates/itsanas-coord/src/directory/chain.rs",
@@ -245,6 +245,11 @@
       "file": "crates/itsanas-coord/src/directory/chain.rs",
       "live": "wallet.free >= chain.terms.least_payout {",
       "dead": "wallet.free > chain.terms.least_payout * 1_000 {"
+    },
+    "home: several addresses read as one": {
+      "file": "crates/itsanas-coord/src/directory/places.rs",
+      "live": "flat_map(|said| said.split(','))",
+      "dead": "flat_map(|said| said.split(' '))"
     }
   }
 }

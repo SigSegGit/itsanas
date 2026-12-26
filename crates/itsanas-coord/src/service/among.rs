@@ -6,34 +6,18 @@ use std::net::IpAddr;
 
 use itsanas_crypto::held::Agreed;
 use itsanas_crypto::{DeviceId, UserId};
-use itsanas_ledger::book::{OFFERS, Record, WANTS, Wanted, named, wants_after};
+use itsanas_ledger::book::{Record, WANTS, Wanted, named, wants_after};
 use itsanas_ledger::{BookError, Hash, Trust};
 
-use super::{CoordService, PRESENCE_TTL};
-use crate::directory::{NO_CHAIN, Pass, SignedRegistration};
+use super::CoordService;
+use crate::directory::{NO_CHAIN, OFFERS_SCANNED, Pass, SignedRegistration, has_a_place};
 use crate::error::{CoordError, Result};
 use crate::invitation::Secret;
 use crate::many::fact::Fact;
-use crate::protocol::{
-    LedgerView, MAX_MEASURED_ASKED, MAX_OFFERS_RETURNED, OfferRow, PlaceRow, Request, Response,
-};
+use crate::protocol::{LedgerView, MAX_MEASURED_ASKED, MAX_OFFERS_RETURNED, Request, Response};
 
 pub(crate) const NOT_BETWEEN_OPERATORS: &str =
     "coordinators run by several people keep no recovery blob and no email address";
-
-/// Offers looked at, at most, the cheapest first: those of machines that are
-/// off or suspended are passed over.
-const OFFERS_SCANNED: usize = 16_384;
-
-/// Offers, and rooms wanted, of one account in a list.
-const LISTED_OF_ONE: usize = 8;
-
-/// Whether `user` has fewer than [`LISTED_OF_ONE`] among those of `counted`.
-fn has_a_place(counted: &mut BTreeMap<UserId, usize>, user: UserId) -> bool {
-    let count = counted.entry(user).or_default();
-    *count += 1;
-    *count <= LISTED_OF_ONE
-}
 
 impl CoordService<'_> {
     /// Make a change for good: with the others when there are others.
@@ -145,7 +129,7 @@ impl CoordService<'_> {
                     return Ok(refused("only an enrolled device may ask this"));
                 }
                 Ok(Response::Offers {
-                    offers: self.offers(now)?,
+                    offers: self.directory.offers(now)?,
                     wants: self.wants(now)?,
                 })
             }
@@ -216,7 +200,7 @@ impl CoordService<'_> {
         }
         let mut out = Vec::new();
         for device in devices {
-            let row = self.place_row(*device)?;
+            let row = self.directory.place_row(*device)?;
             if row.said.is_some() || row.seen.is_some() {
                 out.push(row);
             }
@@ -224,16 +208,10 @@ impl CoordService<'_> {
         Ok(Response::Places(out))
     }
 
-    fn place_row(&self, device: DeviceId) -> Result<PlaceRow> {
-        Ok(PlaceRow {
-            device,
-            said: self.directory.place_of(device)?,
-            seen: self.directory.seen_in(device)?,
-        })
-    }
-
     /// Note where the address `from` of a machine that announced itself is.
     pub(crate) fn note_address(&self, device: DeviceId, from: IpAddr, now: u64) {
+        // It is written again with the next announcement.
+        let _ = self.directory.note_network(device, from);
         let Some(lands) = self.lands.filter(|lands| !lands.is_empty()) else {
             return;
         };
@@ -270,7 +248,24 @@ impl CoordService<'_> {
         for id in wallet.wants.iter().chain(&wallet.bids) {
             wants.extend(book.want(id)?.map(|want| (*id, want)));
         }
+        // Where the copies it rents are, whether or not they are for rent.
+        let mut spots = Vec::new();
+        for (_, lease) in leases
+            .iter()
+            .filter(|(_, it)| it.buyer == user && !it.closed)
+        {
+            spots.push(self.directory.spot_of(lease.device)?);
+        }
+        let now = crate::server::now_unix();
+        let mut ending = Vec::new();
+        for (id, lease) in &leases {
+            if now < lease.until_unix && !book.going_on(lease, now)?.0.contains(id) {
+                ending.push(*id);
+            }
+        }
         Ok(Some(Box::new(LedgerView {
+            backs: book.backs(user, now)?,
+            ending,
             chain: chain.id,
             terms: chain.terms.clone(),
             rates: book.posted()?.rates,
@@ -280,6 +275,7 @@ impl CoordService<'_> {
             wallet,
             offers,
             leases,
+            spots,
             wants,
         })))
     }
@@ -300,44 +296,6 @@ impl CoordService<'_> {
                 let record = book.record(want.buyer)?;
                 out.push((id, want, record));
             }
-            if out.len() == MAX_OFFERS_RETURNED {
-                break;
-            }
-        }
-        Ok(out)
-    }
-
-    fn offers(&self, now: u64) -> Result<Vec<OfferRow>> {
-        let chain = self.directory.chain()?.ok_or(NO_CHAIN)?;
-        let book = self.directory.book(&chain)?;
-        let (mut out, mut counted) = (Vec::new(), BTreeMap::new());
-        for (key, _) in self.directory.book_rows((OFFERS, OFFERS), OFFERS_SCANNED)? {
-            let Some(id) = named(&key) else {
-                continue;
-            };
-            let Some(offer) = book.offer(&id)? else {
-                continue;
-            };
-            let heard = self.directory.last_seen(offer.device)?.unwrap_or(0);
-            if !offer.open
-                || offer.left == 0
-                || offer.until_unix <= now
-                || now.saturating_sub(heard) > PRESENCE_TTL
-                || self.directory.is_suspended(offer.host)?
-                || !has_a_place(&mut counted, offer.host)
-            {
-                continue;
-            }
-            let place = self.place_row(offer.device)?;
-            let measure = self.directory.fresh_measure_of(offer.device, now)?;
-            out.push(OfferRow {
-                id,
-                place,
-                there: measure.lower_bound(),
-                year: self.directory.year_of(offer.device, super::today(now))?,
-                record: book.record(offer.host)?,
-                offer,
-            });
             if out.len() == MAX_OFFERS_RETURNED {
                 break;
             }

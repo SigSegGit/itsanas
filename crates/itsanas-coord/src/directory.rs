@@ -65,11 +65,14 @@ mod expiry;
 mod feed;
 mod held;
 mod invitations;
+mod market;
 mod measure;
 mod pass;
 mod places;
 mod presence;
 mod snapshot;
+
+pub(crate) use market::{OFFERS_SCANNED, has_a_place};
 
 pub use chain::{Chain, FACTS_KEPT_FOR, Founding, Outcome};
 pub(crate) use chain::{NO_CHAIN, OUT_OF_TURN};

@@ -77,8 +77,8 @@
     },
     "apart: a second copy in a country": {
       "file": "crates/itsanas-net/src/placement.rs",
-      "live": "if self.doubles(peer, &evaluation.holders) {",
-      "dead": "if self.doubles(peer, &[]) {"
+      "live": "&& self.doubles(peer, &evaluation.holders) {",
+      "dead": "&& self.doubles(peer, &[]) {"
     },
     "country: any two letters": {
       "file": "crates/itsanas-placement/src/country.rs",
@@ -102,8 +102,8 @@
     },
     "address: the first one is believed at once": {
       "file": "crates/itsanas-coord/src/directory/places.rs",
-      "live": "        let was = held.unwrap_or_default();\n",
-      "dead": "        let was = held.unwrap_or(Seen {\n            country,\n            next: None,\n        });\n"
+      "live": "        let was = held.unwrap_or_default();\n        let seen = if",
+      "dead": "        let was = held.unwrap_or(Seen {\n            country,\n            ..Seen::default()\n        });\n        let seen = if"
     },
     "release: the only copy in a country": {
       "file": "crates/itsanas-net/src/placement.rs",

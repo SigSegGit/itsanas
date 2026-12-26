@@ -43,6 +43,7 @@ impl PeerService<'_> {
         if let Some(refusal) = self.refused_for_owner(caller, envelope.owner, size) {
             return Ok(refusal);
         }
+        self.make_room(size);
         // A rejected segment is the peer's problem, not ours: refuse it
         // and say why, rather than failing the connection.
         //
@@ -66,8 +67,7 @@ impl PeerService<'_> {
         sealed: &[u8],
     ) -> Result<Response> {
         let _storing = self.storing_lock();
-        let held_back = !self.is_ours(caller, owner) && self.is_overloaded();
-        if held_back || self.would_exceed_pledge(sealed.len())? {
+        if self.has_no_room(caller, owner, sealed.len())? {
             return Ok(Response::Refused(PLEDGE_EXHAUSTED.to_owned()));
         }
         if let Some(refusal) = self.refused_for_owner(caller, owner, sealed.len()) {
@@ -100,6 +100,7 @@ impl PeerService<'_> {
                 return Ok(refusal);
             }
         }
+        self.make_room(sealed.len());
         // A disk that fails is this host's problem: said so, rather than
         // dropping the connection the sender's whole round runs on.
         if self.vault.put_chunk(owner, address, sealed).is_err() {
@@ -155,12 +156,12 @@ impl PeerService<'_> {
         };
         let _storing = self.storing_lock();
         let bytes = chunks.iter().map(|(_, sealed)| sealed.len()).sum();
-        if !self.is_ours(caller, owner) && self.is_overloaded()
-            || self.would_exceed_pledge(bytes)?
+        if self.has_no_room(caller, owner, bytes)?
             || self.refused_for_owner(caller, owner, bytes).is_some()
         {
             return Ok(None);
         }
+        self.make_room(bytes);
         let answer = match self.vault.put_chunks(owner, &chunks) {
             Ok(_) => Response::Stored { accepted: true },
             Err(_) => Response::Refused(HOST_STORAGE_FAILING.to_owned()),
@@ -196,7 +197,7 @@ impl PeerService<'_> {
     }
 
     /// Whether `caller` speaks for `owner`, another account than this node's.
-    fn hosts_for(&self, caller: DeviceId, owner: UserId) -> bool {
+    pub(super) fn hosts_for(&self, caller: DeviceId, owner: UserId) -> bool {
         owner != self.store.owner()
             && self
                 .owners
@@ -273,6 +274,23 @@ impl PeerService<'_> {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
+    /// Whether `incoming` bytes of `owner` from `caller` are too many now.
+    fn has_no_room(&self, caller: DeviceId, owner: UserId, incoming: usize) -> Result<bool> {
+        if !self.is_ours(caller, owner) {
+            return Ok(self.is_overloaded() || self.would_exceed_pledge(incoming)?);
+        }
+        let past_the_limit = match self.own_limit {
+            None => false,
+            Some(limit) => {
+                self.vault
+                    .held_bytes_for(owner)?
+                    .saturating_add(incoming as u64)
+                    > limit.max(self.pledge.bytes)
+            }
+        };
+        Ok(past_the_limit || self.would_exceed_disk(incoming))
+    }
+
     /// Whether `caller` is a machine of this node's own account, sending what
     /// is `owner`'s, its own.
     fn is_ours(&self, caller: DeviceId, owner: UserId) -> bool {
@@ -280,7 +298,7 @@ impl PeerService<'_> {
     }
 
     /// Whether this machine hosts nothing for now ([`PeerService::hosting_when_calm`]).
-    fn is_overloaded(&self) -> bool {
+    pub(super) fn is_overloaded(&self) -> bool {
         self.strained
             .is_some_and(|(flag, calm)| flag.load(std::sync::atomic::Ordering::Relaxed) && !calm())
     }
@@ -299,7 +317,10 @@ impl PeerService<'_> {
         if self.would_exceed_disk(incoming) {
             return Ok(true);
         }
-        let held = self.vault.held_bytes()?;
+        // What is of this account is no lending: it would leave no room for
+        // those it is lent to.
+        let own = self.vault.held_bytes_for(self.store.owner())?;
+        let held = self.vault.held_bytes()?.saturating_sub(own);
         Ok(held.saturating_add(incoming as u64) > self.pledge.bytes)
     }
 }

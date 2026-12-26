@@ -489,8 +489,13 @@ fn red_team_a_host_cannot_answer_a_repair_request_with_rubbish() {
         with_server(&liar, Pledge::gigabytes(1), |address| {
             let mut client = PeerClient::connect(address, &owner.device, owner.store.owner(), None)
                 .expect("dial");
-            let report = session::repair(&owner.store, &mut client, session::REPAIR_SCAN_PER_ROUND)
-                .expect("repair");
+            let report = session::repair(
+                &owner.store,
+                &mut client,
+                session::REPAIR_SCAN_PER_ROUND,
+                false,
+            )
+            .expect("repair");
             assert_eq!(
                 report.restored, 0,
                 "rubbish was accepted as a repaired chunk"
