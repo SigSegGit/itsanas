@@ -108,6 +108,29 @@ pub(crate) fn gave_up(home: &Path, host: DeviceId) -> bool {
     Kept::read(home, host).is_some_and(|kept| kept.failed.0 >= LEFT_AT)
 }
 
+/// What this account's looks at the room it rents on a machine came to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Looked {
+    /// What both signed that the machine holds.
+    pub held: u64,
+    /// When places of it drawn at random were last there, all of them.
+    pub passed: Option<u64>,
+    /// Whether it failed since.
+    pub failed: bool,
+}
+
+/// What is known of the room rented on `host`; `None` before anything was
+/// sent there.
+#[must_use]
+pub fn looked(home: &Path, host: DeviceId) -> Option<Looked> {
+    let kept = Kept::read(home, host)?;
+    Some(Looked {
+        held: kept.agreed.map_or(0, |agreed| agreed.held().bytes),
+        passed: Some(kept.looked).filter(|at| *at > 0),
+        failed: kept.failed.0 > 0,
+    })
+}
+
 /// What of `room` is left free for the account's own chunks to arrive in.
 fn slack(room: u64) -> u64 {
     (room / 64).max(64 << 20).min(room / 8)

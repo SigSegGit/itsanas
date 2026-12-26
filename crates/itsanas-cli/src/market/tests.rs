@@ -118,7 +118,8 @@ fn red_team_a_phone_sends_its_photos_to_room_a_computer_filled() {
         do_it(&nas, "offer", "", Some(GB), "20000");
         let shown = do_it(&bob, "buy", "", None, "50");
         let offer = shown["others"][0]["id"].as_str().expect("offered");
-        do_it(&bob, "take", offer, Some(GB), "");
+        let shown = do_it(&bob, "take", offer, Some(GB), "");
+        assert!(shown["leases"][0]["looked"]["passed"].is_null(), "{shown}");
         to_json(&nas, now_unix()).expect("the host hears of it");
         // The least that can be rented takes too long to fill for a test: both
         // sides read a smaller lease.
@@ -148,6 +149,8 @@ fn red_team_a_phone_sends_its_photos_to_room_a_computer_filled() {
             crate::rented::go_on(&bob, "nas", &mut client, &quiet, &|| true);
         });
         assert!(held() >= 26 * MB, "filled with {}", held());
+        let looked = itsanas_node::filling::looked(&bob.home, nas.store.device_id());
+        assert_eq!(looked.map(|it| it.held), Some(held()));
 
         write(&bob, 12_000_000);
         // In one round, as the phone's own job runs it.
@@ -162,6 +165,13 @@ fn red_team_a_phone_sends_its_photos_to_room_a_computer_filled() {
         let there = |chunk| nas.vault.has_chunk(bob.store.owner(), chunk).expect("read");
         let missing = entry.chunks.iter().filter(|chunk| !there(chunk)).count();
         assert_eq!(missing, 0, "of {}", entry.chunks.len());
+
+        let shown = to_json(&bob, now_unix()).expect("shown");
+        let looked = &shown["leases"][0]["looked"];
+        assert!(looked["passed"].as_u64().is_some(), "{looked}");
+        assert_eq!(looked["failed"], false, "{looked}");
+        let its_own = to_json(&nas, now_unix()).expect("shown");
+        assert!(its_own["leases"][0]["looked"].is_null(), "not its room");
     });
 }
 
@@ -310,12 +320,12 @@ fn a_lease_on_a_machine_that_is_too_seldom_there_is_said_to_move() {
         let view = market::ledger(bob, &mut client).expect("read");
         let mut view = view.expect("a ledger");
         let said = |view: &LedgerView| {
-            let shown = leases(view, bob.store.owner(), now);
+            let shown = leases(view, (&bob.home, bob.store.owner()), now);
             (shown[0]["moves"] == true, print::lease(&shown[0]))
         };
         view.leases[0].1.renews = true;
         let (moves, words) = said(&view);
-        assert!(!moves && words.ends_with("goes on at its end"), "{words}");
+        assert!(!moves && words.contains("goes on at its end"), "{words}");
         let lease = &mut view.leases[0].1;
         let period = lease.periods().next().expect("a period");
         lease.said.push(itsanas_ledger::book::Said {

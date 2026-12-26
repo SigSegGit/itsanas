@@ -539,7 +539,7 @@ fn shown(node: &Node, client: &mut CoordClient, now: u64) -> Result<Value, Failu
         "reserve": reserve,
         "plans": plans(house, view.tariff.as_ref()),
         "offers": my_offers(&view, node.store.device_id(), now),
-        "leases": leases(&view, me, now),
+        "leases": leases(&view, (&node.home, me), now),
         "others": others,
         "wants": wanted(view.wants.iter().map(|(id, want)| (id, want, None)), me),
         "wanted": wanted(others_want(&wants, me), me),
@@ -630,18 +630,27 @@ fn wanted<'a>(wants: impl Iterator<Item = Asked<'a>>, me: itsanas_crypto::UserId
         .collect()
 }
 
-fn leases(view: &LedgerView, me: itsanas_crypto::UserId, now: u64) -> Vec<Value> {
+fn leases(view: &LedgerView, (home, me): (&Path, itsanas_crypto::UserId), now: u64) -> Vec<Value> {
     view.leases
         .iter()
         .map(|(id, lease)| {
             let hosting = lease.host == me;
+            let runs = now < lease.until_unix;
+            let looked = (runs && !hosting).then(|| {
+                let looked = itsanas_node::filling::looked(home, lease.device);
+                looked.map_or_else(
+                    || json!({"held": 0, "passed": null, "failed": false}),
+                    |it| json!({"held": it.held, "passed": it.passed, "failed": it.failed}),
+                )
+            });
             json!({
                 "id": hex(id),
                 "hosting": hosting,
                 "bytes": lease.bytes,
                 "month": tokens(lease.rent.ahead(lease.bytes, 1)),
                 "until": lease.until_unix,
-                "runs": now < lease.until_unix,
+                "runs": runs,
+                "looked": looked,
                 "renews": lease.renews && !lease.declined,
                 "moves": lease.renews && lease.falls_short(),
                 "wished": if hosting { !lease.declined } else { lease.renews },
