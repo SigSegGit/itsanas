@@ -10,28 +10,36 @@ use std::{
 use itsanas_tls::Socket;
 use itsanas_wire::{Connection, StreamError};
 
-use super::{CHUNKS_ON_THE_WAY, IO_TIMEOUT, timed_out};
+use super::{IO_TIMEOUT, MOST_ON_THE_WAY, timed_out};
 use crate::{error::Result, protocol::Request};
 
 /// Chunks a peer sent that are written together: half of what it has on the
 /// way, so that more comes while they are.
-const STORED_AT_ONCE: usize = CHUNKS_ON_THE_WAY / 2;
+const STORED_AT_ONCE: usize = MOST_ON_THE_WAY / 2;
 /// And how many bytes, at most one chunk past it.
 const STORED_AT_ONCE_BYTES: usize = 2 << 20;
-/// How long the next chunk may keep those before it waiting.
+/// How long the next chunk may keep those before it waiting: longer once the
+/// disk was seen to take its time, and never more than this part of it.
 const COMES_WITHIN: Duration = Duration::from_millis(2);
+const OF_A_WRITE: u32 = 8;
+/// However long that was.
+const WAITED_FOR: Duration = Duration::from_millis(50);
 
 /// What was read past the request being answered: the next one, or how the
 /// line ended.
 #[derive(Default)]
-pub(super) struct Ahead(Option<std::result::Result<Option<Request>, StreamError>>);
+pub(super) struct Ahead {
+    next: Option<std::result::Result<Option<Request>, StreamError>>,
+    /// How long the last ones took to be written.
+    pub(super) took: Duration,
+}
 
 impl Ahead {
     pub(super) fn next<S: Read + Write>(
         &mut self,
         connection: &mut Connection<S>,
     ) -> Result<Option<Request>> {
-        let next = self.0.take();
+        let next = self.next.take();
         Ok(next.unwrap_or_else(|| connection.receive())?)
     }
 
@@ -50,7 +58,8 @@ impl Ahead {
         if bytes.is_none() {
             return Ok(together);
         }
-        connection.stream().set_read_timeout(Some(COMES_WITHIN))?;
+        let within = (self.took / OF_A_WRITE).clamp(COMES_WITHIN, WAITED_FOR);
+        connection.stream().set_read_timeout(Some(within))?;
         while together.len() < STORED_AT_ONCE && bytes < Some(STORED_AT_ONCE_BYTES) {
             match connection.receive::<Request>() {
                 Err(StreamError::Io(error)) if timed_out(&error) => break,
@@ -59,7 +68,7 @@ impl Ahead {
                     together.push(next);
                 }
                 other => {
-                    self.0 = Some(other);
+                    self.next = Some(other);
                     break;
                 }
             }

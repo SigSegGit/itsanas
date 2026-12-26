@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-18 — 2600 test functions across 55 binaries, 28 of them
+**Last updated: 2026-12-18 — 2601 test functions across 55 binaries, 28 of them
 `#[ignore]`d, plus 2 doctests. 1274 are red-team tests.**
 
-**2391 of the 2600 tests have an entry of their own on this page** — an *entry*,
+**2392 of the 2601 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -166,7 +166,7 @@ guarantee and is not one.
 | `itsanas-sync` convergence (`tests/convergence/main.rs`) | 41 |
 | `itsanas-sync` deletion rules (`tests/deletion.rs`) | 12 |
 | `itsanas-sync` replay from nothing (`tests/replay.rs`) | 4 |
-| `itsanas-net` unit | 95 |
+| `itsanas-net` unit | 96 |
 | `itsanas-net` two-node (`tests/two_nodes/main.rs`) | 112 (1 `#[ignore]`d) |
 | `itsanas-net` relay (`tests/relay.rs`) | 7 |
 | `itsanas-net` eviction (`tests/eviction.rs`) | 4 |
@@ -1227,7 +1227,7 @@ about reading.
 | **`red_team_a_rebuild_in_batches_agrees_with_the_disk_across_every_boundary`** | The rebuild after an unclean exit streams the index in batches instead of one map; stale rows must be removed in every batch, not only the first, and the total must agree with the disk across each batch boundary. Sabotaged by stopping stale removal after the first batch. |
 | `the_disk_check_keeps_every_row_whose_blob_is_there` | A healthy disk loses nothing to the check: every row examined, none removed, the summary unchanged. |
 
-# `itsanas-net` — unit tests (95)
+# `itsanas-net` — unit tests (96)
 
 ## `protocol` — storage challenges and the version gates (4)
 
@@ -1318,6 +1318,7 @@ about reading.
 | **`red_team_chunks_taken_together_are_bound_as_one_by_one`** | Chunks written together (`PeerService::handle_all`) pass what each would alone: past the room only what fits is kept, one naming another account is refused, and a machine away from its disk refuses all. Sabotaged (the first's size only; the first's account for all; not asked before reading): red each. |
 | **`red_team_what_is_read_past_a_chunk_is_answered_next_and_never_lost`** | The server reads on behind a chunk to write several together (`transport/ahead.rs`): another request, or how the line ended, is kept and comes next; a group has at most `STORED_AT_ONCE` chunks and stops past `STORED_AT_ONCE_BYTES`. Sabotaged (drop what was read past; no end to how many): red each. |
 | `a_chunk_that_is_slow_to_come_does_not_hold_those_before_it` | Half a chunk behind a whole one: the whole one is answered, the half is not lost. |
+| `more_goes_at_once_only_to_a_peer_that_answers_quickly` | `paced`: up to 64 chunks on the way while each is taken within three seconds, sixteen when it takes six. Sabotaged (no end; as many on a slow line): red each. |
 | **`red_team_permission_to_evict_is_refused_from_another_account_a_stranger_and_with_no_bound`** | `MayEvict` is honoured only from a caller the `Owners` gate confirms speaks for `owner`; another account's device, an unconfirmed one, and a host with no gate are refused. |
 | **`red_team_a_summary_root_is_the_root_of_the_summary_it_stands_for`** | `SummaryRoot` (protocol 12) answers the root of exactly what `ChunkSummary` would, for a hosted account with a marked chunk and for the host's own: an owner whose root matches re-stamps copies without asking, so a root over another set would have it count copies the host no longer has. Sabotaged (the store's summary for every owner; a constant): red each. |
 | **`red_team_a_marked_chunk_is_answered_missing_and_left_out_of_the_summary`** | A chunk its owner released reads as absent to that owner's next audit and summary, so the owner does not count it. |
@@ -1356,7 +1357,7 @@ After a large message, which the system takes at once and sends at the line's pa
 |---|---|
 | **`red_team_a_line_that_breaks_while_asked_says_so_and_loses_no_answer_read`** | A request that cannot be sent ends it with the reason the line gave, after every answer that came to those sent before it, whether or not one of these is missing; one unanswered on a line that holds ends it after those that came. Sabotaged (the reason not looked at first): red. |
 
-## `asking` — what a peer's answer to the owner's question may be (`transport/`) (3)
+## `asking` — what a peer's answer to the owner's question may be (`transport/`) (4)
 
 | Test | What it proves |
 | --- | --- |
@@ -1514,7 +1515,7 @@ Real stores, real chunking, real sealing, real signatures, real TCP.
 | **`red_team_a_change_asks_only_about_what_the_peer_has_not_confirmed`** | Listing a named bucket whole cost 2.1 MB per bucket at a terabyte, so one saved photograph cost 2.1 MB a peer and the 100 MB/day budget bought three megabytes of change a day. After a full round, a new file must ask about exactly its own new chunks, though confirmed chunks share their buckets (the fixture asserts they do). Red when the freshness filter is removed, and when a bucket's range starts past its first chunk. |
 | **`red_team_a_chunk_the_peer_silently_dropped_is_found_by_the_next_full_walk`** | What narrowing gives up, and its bound: a narrowed round does not ask about a chunk the peer confirmed recently and then threw away in silence; the full walk, due every `REFRESH_AFTER` (inside `LIVE_FOR`), must, and puts it back. Red when the freshness filter reaches the full walk -- the drop would then go unseen by the sweep for good. |
 | **`red_team_a_full_peer_is_not_sent_what_it_refused_round_after_round`** | A refusal leaves no holder record, so a host with a smaller pledge was asked about every chunk it lacked and sent each one's bytes, refused, every round -- the unheld remainder of a terabyte every five minutes against a phone. Asserts the round stops at the first refusal, the next round sends nothing and asks only about what the host is recorded as holding, and after `FULL_RETRY` one round probes again. Red when any of the four is removed: the in-round stop, the remembered refusal, the record filter, the retry. |
-| `a_push_has_several_chunks_on_the_way_and_finds_out_with_one` | One chunk goes first, then one more for each taken, up to `CHUNKS_ON_THE_WAY`; each answer is told of its own chunk, and the connection answers the next question in step. Sabotaged (one at a time; all at once from the start): red both. |
+| `a_push_has_several_chunks_on_the_way_and_finds_out_with_one` | One chunk goes first, then one more for each taken, up to `CHUNKS_ON_THE_WAY` (`MOST_ON_THE_WAY` while the answers come quickly); each answer is told of its own chunk, and the connection answers the next question in step. Sabotaged (one at a time; all at once from the start): red both. |
 | **`red_team_half_a_library_sent_is_its_last_photos_whole_not_half_of_each`** | A host with room for part of a library holds the last photos whole, and neither the oldest nor the film. Sent by chunk id, half a library on the other side was no photo at all. Sabotaged (the walk by id alone): red. |
 | **`red_team_a_backlog_longer_than_a_session_leaves_time_for_the_rest_of_the_round`** | The host hung up at `PEER_SESSION_BUDGET` in the middle of a long sending: the round failed, the machine read as not reached, and what it had was never asked for. With no time left for chunks the log still goes, the pull still runs, the report says `more`, and the next push sends every chunk, so a walk cut short is not noted as done. Sabotaged (`backlog.json`): red. |
 | **`red_team_a_batch_stops_in_the_middle_and_the_next_session_goes_on_from_there`** | A batch is up to a thousand chunks, minutes on a slow line: the time is looked at between two chunks. A walk cut short keeps when it began, so the next session asks only what was not heard since, and a long account's walk ends. Sabotaged (`backlog.json`): red. |

@@ -8,7 +8,7 @@
     },
     "several chunks are on the way at once": {
       "file": "crates/itsanas-net/src/transport/asking.rs",
-      "live": "most = (most + 1).min(CHUNKS_ON_THE_WAY);",
+      "live": "most = paced(most, sent.elapsed());",
       "dead": "most = (most + 1).min(1);"
     },
     "a full peer is found out with one chunk": {

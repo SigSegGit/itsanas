@@ -49,7 +49,7 @@ pub use session::{
     refresh, round, round_scoped,
 };
 pub use transport::{
-    CHUNKS_ON_THE_WAY, IO_TIMEOUT, Offer, PEER_SESSION_BUDGET, PeerClient, PeerServer,
-    PossessionTest, Refusal, SENDING_BUDGET,
+    CHUNKS_ON_THE_WAY, IO_TIMEOUT, MOST_ON_THE_WAY, Offer, PEER_SESSION_BUDGET, PeerClient,
+    PeerServer, PossessionTest, Refusal, SENDING_BUDGET,
 };
 pub use wire::{FrameReader, MAX_FRAME_LEN, WIRE_VERSION};

@@ -6,7 +6,7 @@ use std::io::{Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
 
 use super::*;
-use itsanas_net::CHUNKS_ON_THE_WAY;
+use itsanas_net::{CHUNKS_ON_THE_WAY, MOST_ON_THE_WAY};
 
 /// Sabotage: wait for each answer (`most` stays 1), or send without bound.
 #[test]
@@ -66,10 +66,10 @@ fn a_push_has_several_chunks_on_the_way_and_finds_out_with_one() {
         Some(1),
         "more than one chunk was sent before the peer took any: a full one is sent them all"
     );
-    assert_eq!(
-        most.get(),
-        CHUNKS_ON_THE_WAY,
-        "chunks wait for a round trip each"
+    assert!(
+        (CHUNKS_ON_THE_WAY..=MOST_ON_THE_WAY).contains(&most.get()),
+        "{} on the way: chunks wait for a round trip each, or have no bound",
+        most.get()
     );
 }
 

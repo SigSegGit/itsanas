@@ -14,7 +14,8 @@
     "--",
     "together",
     "past_a_chunk",
-    "has_not_heard"
+    "has_not_heard",
+    "answers_quickly"
   ],
   "defences": {
     "the disk is waited for once": {
@@ -44,7 +45,7 @@
     },
     "what was read past them is answered": {
       "file": "crates/itsanas-net/src/transport/ahead.rs",
-      "live": "self.0 = Some(other);",
+      "live": "self.next = Some(other);",
       "dead": "drop(other);"
     },
     "so many at once": {
@@ -56,6 +57,16 @@
       "file": "crates/itsanas-node/src/filling.rs",
       "live": "Err(NodeError::Net(NetError::Refused(_))) if !known && is_news(node, host, now) => {",
       "dead": "Err(NodeError::Net(NetError::Refused(_))) if false => {"
+    },
+    "not without end": {
+      "file": "crates/itsanas-net/src/transport/asking.rs",
+      "live": "after < QUICK && most < MOST_ON_THE_WAY",
+      "dead": "after < QUICK"
+    },
+    "fewer on a slow line": {
+      "file": "crates/itsanas-net/src/transport/asking.rs",
+      "live": "after >= QUICK * 2 && most > CHUNKS_ON_THE_WAY",
+      "dead": "after >= QUICK * 2 && most > MOST_ON_THE_WAY"
     }
   }
 }

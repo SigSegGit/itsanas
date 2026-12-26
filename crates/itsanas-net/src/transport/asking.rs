@@ -1,6 +1,8 @@
 //! One method per request a client puts to a peer, each answering in the
 //! caller's terms and degrading for a peer too old to know the verb.
 
+use std::time::{Duration, Instant};
+
 use itsanas_crypto::{
     ChunkId, DeviceId, ObjectId, UserId,
     held::{Agreed, Held, Proof},
@@ -26,6 +28,22 @@ use super::client::{Offer, PeerClient};
 /// each, so a peer that writes them while this side is still sending never
 /// waits for them to be read.
 pub const CHUNKS_ON_THE_WAY: usize = 16;
+/// And at most, to a peer that answers within [`QUICK`] all the same: it may
+/// have a disk that is slow to say it wrote, and writes together what is there.
+pub const MOST_ON_THE_WAY: usize = 64;
+const QUICK: Duration = Duration::from_secs(3);
+
+/// How many chunks go at once, once one of `most` was taken `after` it was
+/// sent. A slow line has no more on it than before: they would be lost with it.
+fn paced(most: usize, after: Duration) -> usize {
+    if most < CHUNKS_ON_THE_WAY || (after < QUICK && most < MOST_ON_THE_WAY) {
+        most + 1
+    } else if after >= QUICK * 2 && most > CHUNKS_ON_THE_WAY {
+        most - 1
+    } else {
+        most
+    }
+}
 
 impl PeerClient {
     /// Send a request and wait for its response.
@@ -564,7 +582,8 @@ impl PeerClient {
     /// One chunk a round trip is 64 KiB each: at 50 ms, about a megabyte a
     /// second whatever the line carries. The peer answers in the order it is
     /// asked, so nothing is new to it. One goes first, and one more is let on
-    /// the way for each taken, up to [`CHUNKS_ON_THE_WAY`]: a peer that is full
+    /// the way for each taken, up to [`CHUNKS_ON_THE_WAY`], or
+    /// [`MOST_ON_THE_WAY`] while the answers come quickly: a peer that is full
     /// is sent one chunk to find out, as before.
     ///
     /// Once `heard` answers `false` no further chunk is sent. Those on the way
@@ -589,19 +608,19 @@ impl PeerClient {
                     more = false;
                     break;
                 };
-                on_the_way.push_back((address, sealed.len() as u64));
+                on_the_way.push_back((address, sealed.len() as u64, Instant::now()));
                 self.connection.ask(&Request::StoreChunk {
                     owner,
                     address,
                     sealed,
                 })?;
             }
-            let Some((address, length)) = on_the_way.pop_front() else {
+            let Some((address, length, sent)) = on_the_way.pop_front() else {
                 return Ok(());
             };
             let offer = Offer::from_response(self.connection.answer()?)?;
             if matches!(offer, Offer::Taken) {
-                most = (most + 1).min(CHUNKS_ON_THE_WAY);
+                most = paced(most, sent.elapsed());
             }
             more &= heard(address, length, offer)?;
         }
@@ -790,6 +809,19 @@ mod tests {
         );
         drop(client);
         peer.join().unwrap();
+    }
+
+    /// Sabotages: no end to it; as many on a slow line.
+    #[test]
+    fn more_goes_at_once_only_to_a_peer_that_answers_quickly() {
+        let after = |start, seconds| {
+            let after = Duration::from_secs(seconds);
+            (0..200).fold(start, |most, _| paced(most, after))
+        };
+        assert_eq!(after(1, 0), MOST_ON_THE_WAY);
+        assert_eq!(after(1, 60), CHUNKS_ON_THE_WAY);
+        assert_eq!(after(40, 4), 40, "neither quick nor slow");
+        assert_eq!(after(MOST_ON_THE_WAY, 60), CHUNKS_ON_THE_WAY);
     }
 
     #[test]

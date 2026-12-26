@@ -555,7 +555,10 @@ fn answer<S: Socket>(
         super::shared::take_turn(connection, peer, service)?;
     } else {
         let requests = ahead.with_those_behind(connection, request)?;
-        for answer in service.handle_all(&requests, peer)? {
+        let began = Instant::now();
+        let answers = service.handle_all(&requests, peer)?;
+        ahead.took = began.elapsed();
+        for answer in answers {
             connection.send(&answer)?;
         }
     }
