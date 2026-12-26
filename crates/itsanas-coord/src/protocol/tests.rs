@@ -234,6 +234,7 @@ fn a_ledger(
         price: Price::Asked(3),
         until_unix: 7,
         open: true,
+        failed: false,
     };
     let par = Rate { sell: 2, buy: 1 };
     let rates = Rates { eur: par, usd: par };
@@ -554,7 +555,7 @@ const WIRE_BY_VERSION: &[(u16, u64)] = &[
     (1, 3_629_543_649_988_875_695),
     (2, 16_060_752_457_061_024_134),
     (3, 14_136_529_597_289_200_563),
-    (4, 1_983_474_123_210_913_219),
+    (4, 397_174_853_373_641_155),
 ];
 
 #[test]

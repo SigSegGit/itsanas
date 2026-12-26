@@ -505,9 +505,11 @@ fn serve_one(
                 .lock()
                 .is_ok_and(|mut names| names.allow(from, asked_at))
         };
+        // An account that begins stays at every coordinator for good.
+        let counted = is_a_question(&request) || service.begins_an_account(&request);
         let mut response = if matches!(request, Request::CheckMe) {
             answer_check_me(service, caller, device, probes, in_flight)
-        } else if is_a_question(&request) && !spend(names) {
+        } else if counted && !spend(names) {
             Response::Refused(TOO_MANY_NAME_QUESTIONS.to_owned())
         } else {
             // Locked inside, by an escrow fetch alone, and for its count in
@@ -524,14 +526,10 @@ fn serve_one(
             service.note_address(caller, from, now_unix());
         }
 
-        // A registration is counted only when refused: the refusal is what
-        // tells a name is taken or retired, and a household's machines
+        // Another registration is counted only when refused: the refusal is
+        // what tells a name is taken or retired, and a household's machines
         // refreshing their own entry behind one address must never run out.
-        if about_a_name
-            && !is_a_question(&request)
-            && matches!(response, Response::Refused(_))
-            && !spend(names)
-        {
+        if about_a_name && !counted && matches!(response, Response::Refused(_)) && !spend(names) {
             response = Response::Refused(TOO_MANY_NAME_QUESTIONS.to_owned());
         }
 

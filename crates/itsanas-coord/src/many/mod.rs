@@ -49,8 +49,9 @@ const FACT_BYTES: usize = 64 * 1024;
 /// How often the cashier looks for machines of leases to say something of.
 const LOOKS_EVERY: Duration = Duration::from_secs(3_600);
 
-/// Enrolments of one account an hour at one coordinator. Each is a block, and
-/// its mark stays for good at all of them.
+/// What one account changes an hour at one coordinator, of each kind: machines
+/// enrolled, where they are, its own entry. Each is a block, and its mark
+/// stays for good at all of them.
 const ENROLLED_AN_HOUR: u32 = 60;
 const HOUR: Duration = Duration::from_secs(3_600);
 
@@ -103,7 +104,7 @@ struct State {
     said: BTreeMap<(DeviceId, bool), Said>,
     /// The state each joining coordinator is reading, part by part.
     copies: BTreeMap<DeviceId, (Instant, Vec<u8>)>,
-    /// How often each account enrols machines here.
+    /// How often each account changes something here ([`Many::counted`]).
     enrolled: EscrowLimiter,
 }
 
@@ -167,8 +168,12 @@ impl Judge for Bench<'_> {
 
     fn accepts(&mut self, block: &Block) -> bool {
         let at = block.header.at_unix;
-        at >= self.chain.at_unix
-            && at.abs_diff(now_unix().max(self.chain.at_unix)) <= CLOCKS_WITHIN
+        let (now, last) = (now_unix(), self.chain.at_unix);
+        // Ahead of this clock and not of the last block, or one of them would
+        // take the ledger into next month a little at a time.
+        at >= last
+            && at.saturating_add(CLOCKS_WITHIN) >= now
+            && at <= now.saturating_add(CLOCKS_WITHIN).max(last)
             && block.facts.iter().all(|bytes| {
                 Fact::decode(bytes)
                     .is_some_and(|fact| fact.genuine(&self.chain.id, &self.chain.seats, at).is_ok())
@@ -275,15 +280,12 @@ impl<'a> Many<'a> {
         if let Did::Nothing = self.tried(&state.chain, fact)? {
             return Ok(Did::Nothing);
         }
-        if let Fact::Claim(signed) = fact
-            && !signed.claim.revoked
+        if let Some(what) = self.counted(fact)?
+            && !state.enrolled.allow(&what, Instant::now())
         {
-            let owner = signed.claim.owner.to_hex();
-            if !state.enrolled.allow(&owner, Instant::now()) {
-                return Err(CoordError::Rejected(
-                    "too many enrolments by this account; try again in an hour",
-                ));
-            }
+            return Err(CoordError::Rejected(
+                "too many changes by this account; try again in an hour",
+            ));
         }
         let since = state.chain.height;
         if state.pool.len() >= POOL && !state.pool.contains_key(&id) {
@@ -312,6 +314,23 @@ impl<'a> Many<'a> {
         }
     }
 
+    /// What `fact` counts as, when nothing else bounds how many there are: the
+    /// book counts its own, an account is deleted once, and one that begins is
+    /// counted by address ([`crate::server`]).
+    fn counted(&self, fact: &Fact) -> Result<Option<String>> {
+        Ok(match fact {
+            Fact::Claim(signed) if !signed.claim.revoked => {
+                Some(format!("machine {}", signed.claim.owner.to_hex()))
+            }
+            Fact::Register(signed, _) => Some(format!("entry {}", signed.registration.user.id)),
+            Fact::Place(signed) => {
+                let claim = self.directory.claim_for(signed.place.device)?;
+                claim.map(|claim| format!("place {}", claim.claim.owner.to_hex()))
+            }
+            _ => None,
+        })
+    }
+
     /// Whether `fact` is genuine, by this coordinator's clock.
     fn would(chain: &Chain, fact: &Fact) -> Result<()> {
         fact.genuine(&chain.id, &chain.seats, now_unix().max(chain.at_unix))
@@ -326,7 +345,7 @@ impl<'a> Many<'a> {
                 .would_book(chain, entry, now)
                 .map(|()| Did::Changed),
             Fact::Order(_) => Ok(Did::Changed),
-            fact => fact.apply(self.directory, chain.admission(), (now, Pass::Try)),
+            fact => self.directory.apply_in(chain, fact, (now, Pass::Try)),
         }
     }
 

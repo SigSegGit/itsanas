@@ -527,6 +527,7 @@ mod tests {
                 price: Price::Asked(price * TOKEN),
                 until_unix: START + 99 * PERIOD,
                 open: true,
+                failed: false,
             },
             place: itsanas_coord::protocol::PlaceRow {
                 device: device(host),

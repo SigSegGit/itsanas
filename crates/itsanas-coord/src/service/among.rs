@@ -53,12 +53,28 @@ impl CoordService<'_> {
         self.many.is_some_and(|many| many.knows(device))
     }
 
+    /// Whether `request` registers an account not known yet.
+    pub(crate) fn begins_an_account(&self, request: &Request) -> bool {
+        let signed = match request {
+            Request::Register(signed) => signed,
+            Request::RegisterInvited { registration, .. } => registration,
+            _ => return false,
+        };
+        let known = self.directory.account_of(signed.registration.user.id);
+        known.is_ok_and(|account| account.is_none())
+    }
+
     /// Whether this coordinator is the one to probe `device`: with several,
-    /// each host is measured by one of those that are up.
+    /// each host is measured by one of those that are up. Run by several people
+    /// they do not take each other's word for it: each measures them all, and
+    /// the cashier pays by what it found itself.
     pub(crate) fn probes(&self, device: DeviceId) -> bool {
         let Some(many) = self.many else {
             return true;
         };
+        if self.is_between_operators() {
+            return true;
+        }
         let there = many.there();
         let turn = u64::from_le_bytes(std::array::from_fn(|i| device.as_bytes()[i]));
         let count = u64::try_from(there.len()).unwrap_or(1).max(1);

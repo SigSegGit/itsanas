@@ -182,3 +182,34 @@ fn red_team_a_bid_is_for_a_price_and_with_room_that_is_there() {
     assert!(world.book().lease(&id).unwrap().is_none());
     assert!(world.free(1) > free + 3 * KILO && left(&world, 3) == TB);
 }
+
+/// A machine found without the room it let wins nothing with what is left of
+/// the same room. Sabotage: look at the end of the offer alone.
+#[test]
+fn red_team_room_found_missing_wins_no_bid() {
+    let mut world = World::new();
+    world.pay_in(1, 20 * KILO);
+    world.nonce += 1;
+    let offer = Entry::Offer {
+        device: world.cashier.device_id(),
+        bytes: 2 * TB,
+        price: Price::Asked(4 * KILO),
+        until_unix: START + 13 * PERIOD,
+        nonce: world.nonce,
+    };
+    let offer = world.say(0, offer, START).unwrap();
+    let take = world.take(offer, TB, 1);
+    let lease = world.say(1, take, START).unwrap();
+    let ask = want(&mut world);
+    let id = world.say(1, ask, START).unwrap();
+    world.say(0, bid(offer, id, KILO), START).unwrap();
+    let failed = Entry::Failed {
+        leases: vec![lease],
+    };
+    world.cashier(failed, START + 60).unwrap();
+    let over = START + HOUR;
+    world.say(1, Entry::Close { want: id }, over).unwrap();
+    assert!(world.book().lease(&id).unwrap().is_none(), "it won");
+    assert_eq!(world.free(1), 20 * KILO);
+    assert!(world.book().offer(&offer).unwrap().is_none(), "still kept");
+}

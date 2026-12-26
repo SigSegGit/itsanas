@@ -398,6 +398,11 @@ fn red_team_a_name_is_free_at_every_coordinator_or_at_none() {
 
 /// `bo` rents room of `ana` on machine 11 from `start` on.
 fn rented_room(site: &Alone, start: u64) -> itsanas_ledger::Hash {
+    rented_as(site, start, false)
+}
+
+/// The same, which `renews` or not.
+fn rented_as(site: &Alone, start: u64, renews: bool) -> itsanas_ledger::Hash {
     use itsanas_ledger::book::{Amount, Currency, PERIOD, Price};
 
     let (ana, bo) = (user(1), user(2));
@@ -437,12 +442,96 @@ fn rented_room(site: &Alone, start: u64) -> itsanas_ledger::Hash {
         bytes: 5_000_000_000,
         periods: 2,
         most: Amount::MAX,
-        renews: false,
+        renews,
         nonce: 1,
         countries: Vec::new(),
         instead: None,
     };
     say(&bo, take)
+}
+
+/// THE ATTACK: an account cut off, or that leaves, goes on taking what others
+/// set aside. Sabotages: let a lease go on with somebody suspended; delete an
+/// account whatever it owes or is owed.
+#[test]
+fn red_team_nothing_goes_on_with_somebody_cut_off_and_nobody_leaves_a_lease_behind() {
+    use itsanas_ledger::book::{Currency, PERIOD};
+
+    let site = Alone::new(&[device(1)], Trust::OneOperator);
+    let lease = rented_as(&site, NOW, true);
+    let at = NOW + 2 * PERIOD - 60;
+    let chain = || site.directory.chain().unwrap().unwrap();
+    let id = chain().id;
+    let (ana, bo) = (user(1), user(2));
+    let until_unix = NOW + 2 * PERIOD;
+    let extend = SignedEntry::member(&id, &bo, Entry::Extend { lease, until_unix });
+    let goes_on = || site.directory.would_book(&chain(), &extend, at);
+    let obeyed = |serial, what| {
+        let order = Order { serial, what }.sign(&id, &device(1));
+        site.add(at, &[Fact::Order(Box::new(order))]);
+    };
+    goes_on().unwrap();
+    for (turn, side) in (0..).zip([&ana, &bo]) {
+        obeyed(2 * turn, What::Suspend(side.user_id()));
+        assert!(goes_on().is_err(), "side {turn} is cut off");
+        obeyed(2 * turn + 1, What::Unsuspend(side.user_id()));
+    }
+    goes_on().unwrap();
+
+    let leaves = |who: &UserKeys, name: &str| {
+        let gone = Deletion {
+            user: who.user_id(),
+            username: name.to_owned(),
+            at_unix: at,
+        };
+        let fact = Fact::Delete(Box::new(gone.sign(who)));
+        let tried = site.directory.apply_in(&chain(), &fact, (at, Pass::Try));
+        site.add(at, &[fact]);
+        let gone = site.directory.account_of(who.user_id()).unwrap().is_none();
+        assert_eq!(tried.is_ok(), gone, "{name}: said {tried:?}");
+        gone
+    };
+    assert!(!leaves(&ana, "ana"), "its buyer is left with nothing");
+    assert!(!leaves(&bo, "bo"));
+    let cleo = user(3);
+    site.add(at, &[register(&cleo, "cleo")]);
+    let deposit = Entry::Deposit {
+        to: cleo.user_id(),
+        currency: Currency::Eur,
+        cents: 10_000,
+        reference: "y".to_owned(),
+    };
+    let deposit = SignedEntry::cashier(&id, &site.keys, deposit);
+    site.add(at, &[Fact::Book(Box::new(deposit))]);
+    assert!(!leaves(&cleo, "cleo"), "with a hundred euros");
+    site.add(at, &[register(&user(4), "dan")]);
+    assert!(leaves(&user(4), "dan"));
+}
+
+/// A recovery blob given to a coordinator that was cut off outlives the state
+/// it then takes from another. Sabotages: begin its feed again; take the
+/// other's word on who may recover.
+#[test]
+fn red_team_a_state_taken_loses_nothing_said_here_meanwhile() {
+    let (first, second) = pair();
+    let ana = user(1).user_id();
+    let there = &second.directory;
+    there.put_escrow(ana, b"sealed").unwrap();
+    there.set_escrow_enabled(ana, true).unwrap();
+    first.add(NOW + 1, &[register(&user(2), "bo")]);
+    let state = first.directory.snapshot().unwrap();
+    there.install(&state, second.keys.device_id()).unwrap();
+    assert_eq!(
+        there.escrow("ana").unwrap().as_deref(),
+        Some(b"sealed".as_slice())
+    );
+    pass(&second, &first, Trust::OneOperator);
+    let blob = first.directory.escrow("ana").unwrap();
+    assert_eq!(
+        blob.as_deref(),
+        Some(b"sealed".as_slice()),
+        "nobody else has it"
+    );
 }
 
 /// A month of probes on both sides of what a lease is paid by. Sabotages: say

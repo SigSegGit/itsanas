@@ -136,13 +136,16 @@ impl Fact {
         postcard::to_stdvec(self).unwrap_or_default()
     }
 
-    /// The fact in `bytes`, if they are one and nothing more.
+    /// The fact in `bytes`, if they are one, nothing more, and written the one
+    /// way it is: written another, it would be another fact to whoever looks
+    /// for what was already done.
     #[must_use]
     pub fn decode(bytes: &[u8]) -> Option<Self> {
         match postcard::take_from_bytes(bytes) {
             Ok((fact, [])) => Some(fact),
             _ => None,
         }
+        .filter(|fact: &Self| fact.encode() == bytes)
     }
 
     /// Whether who it names signed it: what a coordinator checks of a fact
