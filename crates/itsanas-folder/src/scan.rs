@@ -45,6 +45,20 @@ const IGNORED_PREFIXES: [&str; 2] = ["~$", ".~lock"];
 /// `Old.tmp` holds files somebody keeps.
 const IGNORED_SUFFIXES: [&str; 4] = [".tmp", ".crdownload", ".part", ".partial"];
 
+/// Folders a system keeps at the root of a disk, most of them closed to any
+/// other account, in lower case; and what the bin of a Linux desktop starts with.
+const SYSTEM_FOLDERS: [&str; 8] = [
+    "lost+found",
+    "system volume information",
+    "$recycle.bin",
+    ".trashes",
+    ".spotlight-v100",
+    ".fseventsd",
+    ".temporaryitems",
+    ".documentrevisions-v100",
+];
+const DESKTOP_BIN: &str = ".trash-";
+
 /// What the filesystem says about one file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DiskFile {
@@ -58,7 +72,8 @@ pub struct DiskFile {
 #[must_use]
 pub fn is_ignored(path: &str) -> bool {
     let (folders, name) = path.rsplit_once('/').unwrap_or(("", path));
-    if folders.split('/').any(is_never_synced) || is_never_synced(name) {
+    let top = folders.split('/').next().unwrap_or_default();
+    if folders.split('/').any(is_never_synced) || is_never_synced(name) || is_the_systems(top) {
         return true;
     }
     let name = name.to_ascii_lowercase();
@@ -66,6 +81,12 @@ pub fn is_ignored(path: &str) -> bool {
         .iter()
         .any(|prefix| name.starts_with(prefix))
         || IGNORED_SUFFIXES.iter().any(|suffix| name.ends_with(suffix))
+}
+
+/// Whether a folder of this name, at the top of the synced one, is the system's.
+fn is_the_systems(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    SYSTEM_FOLDERS.contains(&name.as_str()) || name.starts_with(DESKTOP_BIN)
 }
 
 /// Whether nothing of this name is synced, a file or a folder.
@@ -170,29 +191,113 @@ pub fn to_logical(root: &Path, file: &Path) -> Option<String> {
 ///
 /// Symlinks are skipped — see the module documentation for why that is a
 /// security property rather than a limitation.
+///
+/// # Errors
+///
+/// When any directory cannot be read: this answer cannot say it is not whole.
 pub fn scan(root: &Path) -> Result<BTreeMap<String, DiskFile>> {
-    scan_with_refused(root).map(|(found, _)| found)
+    let mut scanned = scan_with_refused(root)?;
+    match scanned.unread.pop() {
+        Some((_, error)) => Err(error),
+        None => Ok(scanned.found),
+    }
 }
 
-/// What a scan found, and the files whose names no machine of the account
-/// could hold, each with why: `(path, reason)`.
-pub type Scanned = (BTreeMap<String, DiskFile>, Vec<(String, String)>);
+/// What a scan found, and what it did not look at.
+#[derive(Debug, Default)]
+pub struct Scanned {
+    pub found: BTreeMap<String, DiskFile>,
+    /// The files whose names no machine of the account could hold, each with
+    /// why: `(path, reason)`.
+    pub refused: Vec<(String, String)>,
+    /// What could not be read under the root, a directory most often.
+    pub unread: Vec<(String, FolderError)>,
+    /// The links, which are not followed.
+    pub links: Vec<String>,
+}
 
-/// [`scan`], also naming the files it leaves out for their names alone.
+impl Scanned {
+    /// What this scan says nothing of; `folds` when the disk takes two names
+    /// that differ by case alone for one.
+    pub(crate) fn unseen(self, folds: bool) -> Unseen {
+        let mut roots: BTreeMap<String, Option<(String, String)>> = BTreeMap::new();
+        let key = |path: &str| {
+            if folds {
+                path.to_lowercase()
+            } else {
+                path.to_owned()
+            }
+        };
+        for path in self.links {
+            let why = "is a link, which is not followed: the files the account has there are left as they are";
+            roots.insert(key(&path), Some((path, why.to_owned())));
+        }
+        let mut said = Vec::new();
+        for (path, error) in self.unread {
+            let why = format!(
+                "could not be looked into, so nothing in it is synced, or taken for deleted ({error})"
+            );
+            roots.insert(key(&path), None);
+            said.push((path, why));
+        }
+        Unseen { roots, folds, said }
+    }
+}
+
+/// What a pass leaves alone, not having looked at it: an absence there says
+/// nothing.
+#[derive(Debug)]
+pub(crate) struct Unseen {
+    /// Each with what is said of it once it hides a file, when it is not already.
+    roots: BTreeMap<String, Option<(String, String)>>,
+    folds: bool,
+    said: Vec<(String, String)>,
+}
+
+impl Unseen {
+    /// Whether `path` is one of them or under one.
+    pub(crate) fn hides(&mut self, path: &str) -> bool {
+        if self.roots.is_empty() {
+            return false;
+        }
+        let folded = self.folds.then(|| path.to_lowercase());
+        let path = folded.as_deref().unwrap_or(path);
+        let ends = path.match_indices('/').map(|(at, _)| at);
+        for end in ends.chain([path.len()]) {
+            if let Some(why) = self.roots.get_mut(&path[..end]) {
+                self.said.extend(why.take());
+                return true;
+            }
+        }
+        false
+    }
+
+    /// What to say of them: what could not be read, and the links in place of
+    /// files of the account.
+    pub(crate) fn said(self) -> Vec<(String, String)> {
+        self.said
+    }
+}
+
+/// [`scan`], also naming the files it leaves out for their names alone, and what
+/// it could not read.
 ///
 /// `notes.` and `CON.txt` written on Linux were left out of the account with
 /// nothing said, on the fleet's Pi on 2026-12-01 (test N, whose pass asks that
 /// a refusal be said, naming the file). Ignored names (`Thumbs.db`, `~$`
 /// files) are not refusals: nobody meant them to sync.
+///
+/// # Errors
+///
+/// When `root` itself is not there or cannot be read.
 pub fn scan_with_refused(root: &Path) -> Result<Scanned> {
     if !root.is_dir() {
         return Err(FolderError::NoFolder(root.to_owned()));
     }
 
-    let mut found = BTreeMap::new();
-    let mut refused = Vec::new();
-    walk(root, root, &mut found, &mut refused)?;
-    Ok((found, refused))
+    let mut scanned = Scanned::default();
+    walk(root, root, &mut scanned)?;
+    Ok(scanned)
 }
 
 /// Why `file` under `root` cannot be in the account, when its name is the
@@ -222,14 +327,20 @@ fn refused_name(root: &Path, file: &Path) -> Option<(String, String)> {
     }
 }
 
-fn walk(
-    root: &Path,
-    directory: &Path,
-    out: &mut BTreeMap<String, DiskFile>,
-    refused: &mut Vec<(String, String)>,
-) -> Result<()> {
+/// Read `directory`. Its own error is the caller's; one of a directory in it is
+/// written down, and the rest goes on.
+fn walk(root: &Path, directory: &Path, scanned: &mut Scanned) -> Result<()> {
     let entries = std::fs::read_dir(directory)
         .map_err(|error| FolderError::io(directory.to_owned(), error))?;
+    let shown = |path: &Path| {
+        let relative = path.strip_prefix(root).unwrap_or(path);
+        let shown = relative.to_string_lossy().into_owned();
+        if cfg!(windows) {
+            shown.replace('\\', "/")
+        } else {
+            shown
+        }
+    };
 
     for entry in entries {
         let entry = entry.map_err(|error| FolderError::io(directory.to_owned(), error))?;
@@ -245,23 +356,32 @@ fn walk(
             // Vanished between listing and stat. A folder people use is a
             // moving target; that is not an error.
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
-            Err(error) => return Err(FolderError::io(path, error)),
+            Err(error) => {
+                let unread = (shown(&path), FolderError::io(path, error));
+                scanned.unread.push(unread);
+                continue;
+            }
         };
 
         if metadata.is_symlink() {
+            scanned.links.push(shown(&path));
             continue;
         }
 
         if metadata.is_dir() {
-            if path.file_name().and_then(|n| n.to_str()) == Some(STAGING_DIR) {
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            if name == STAGING_DIR || (directory == root && is_the_systems(&name)) {
                 continue;
             }
-            walk(root, &path, out, refused)?;
+            if let Err(error) = walk(root, &path, scanned) {
+                scanned.unread.push((shown(&path), error));
+            }
             continue;
         }
 
         let Some(logical) = to_logical(root, &path) else {
-            refused.extend(refused_name(root, &path));
+            scanned.refused.extend(refused_name(root, &path));
             continue;
         };
 
@@ -271,7 +391,7 @@ fn walk(
             .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
             .map_or(0, |since| since.as_secs());
 
-        out.insert(
+        scanned.found.insert(
             logical,
             DiskFile {
                 size: metadata.len(),
@@ -429,6 +549,24 @@ mod tests {
         assert_eq!(found.keys().collect::<Vec<_>>(), vec!["real.txt"]);
     }
 
+    /// A synced folder at the root of a disk: what the system keeps there is
+    /// nobody's to sync, a recycle bin least of all, and is not even opened,
+    /// most of it being closed to a daemon. Elsewhere the names are ordinary.
+    /// Sabotage: look for these names nowhere.
+    #[test]
+    fn red_team_what_a_system_keeps_at_the_root_of_a_disk_is_not_synced() {
+        let dir = folder();
+        for kept in ["lost+found", "$Recycle.Bin", ".Trash-1000", ".Trashes"] {
+            write(dir.path(), &format!("{kept}/x.txt"), b"x");
+            assert!(is_ignored(&format!("{kept}/x.txt")), "{kept}");
+        }
+        write(dir.path(), "tools/lost+found/a.txt", b"a");
+        assert_eq!(
+            scan(dir.path()).unwrap().into_keys().collect::<Vec<_>>(),
+            ["tools/lost+found/a.txt"]
+        );
+    }
+
     #[test]
     fn an_empty_folder_scans_to_nothing_rather_than_failing() {
         let dir = folder();
@@ -556,10 +694,11 @@ mod tests {
             let dir = folder();
             write(dir.path(), "notes.", b"x");
             write(dir.path(), "fine.txt", b"y");
-            let (found, refused) = scan_with_refused(dir.path()).unwrap();
-            assert_eq!(found.keys().collect::<Vec<_>>(), vec!["fine.txt"]);
+            let scanned = scan_with_refused(dir.path()).unwrap();
+            assert_eq!(scanned.found.keys().collect::<Vec<_>>(), vec!["fine.txt"]);
             assert_eq!(
-                refused
+                scanned
+                    .refused
                     .iter()
                     .map(|(path, _)| path.as_str())
                     .collect::<Vec<_>>(),

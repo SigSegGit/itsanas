@@ -286,6 +286,46 @@ mod tests {
         );
     }
 
+    /// A computer alone in its account, that only keeps what others store in
+    /// the room it lets, read cut off for ever; one with other machines must
+    /// not read well because a guest comes while they no longer do. Sabotages:
+    /// count no guest; count them on any machine.
+    #[test]
+    fn red_team_a_guest_is_a_contact_of_a_machine_that_is_alone_and_of_no_other() {
+        use itsanas_net::{PeerService, Pledge, Request};
+        let host = host();
+        let seen = std::sync::atomic::AtomicU64::new(0);
+        let guest = account(0x0A);
+        let given = itsanas_net::Room {
+            bytes: 500,
+            ..itsanas_net::Room::default()
+        };
+        let room = [(guest.user_id(), (given, 500))];
+        host.book.give(room.into(), itsanas_store::now_unix());
+        crate::owners::tests::present(&host, &guest, 0x33, 0);
+        let comes = |seed: u8, account: &UserKeys| {
+            seen.store(0, std::sync::atomic::Ordering::Relaxed);
+            PeerService::new(&host.store, &host.vault, Pledge::gigabytes(1))
+                .with_owners(&host.book)
+                .noting_siblings(&seen)
+                .handle(
+                    &Request::Claim {
+                        claim: claim(account, seed, 0, false),
+                    },
+                    device(seed),
+                )
+                .unwrap();
+            seen.load(std::sync::atomic::Ordering::Relaxed) > 0
+        };
+        assert!(!comes(0x32, &account(0x0C)), "given no room");
+        assert!(comes(0x33, &guest), "alone, it reads cut off for ever");
+        assert!(comes(0x31, &account(0x01)), "a sibling");
+        assert!(
+            !comes(0x33, &guest),
+            "its siblings are gone, and it reads well"
+        );
+    }
+
     #[test]
     fn red_team_nobody_but_the_account_reads_what_a_host_holds_for_it() {
         // ROADMAP, "reads are not scoped to the account": anyone who knew a

@@ -21,6 +21,7 @@ use crate::daemon::{
     pledge::{check_standing, peer_service, refresh_rooms, rooms},
     reconciling::look_at,
     round::sync_once,
+    snapshot::Outage,
 };
 use crate::node::Node;
 use crate::testing::{PASSPHRASE, coordinator_keys};
@@ -371,7 +372,7 @@ fn meet(from: &Machine, to: &Machine, cut: Option<u64>, moves: PolicyScope) {
     let (client, server) = (from.node(), to.node());
     println!("{} meets {}, cut {cut:?}", from.name(), to.name());
     refresh_rooms(server, false).expect("rooms");
-    check_standing(server);
+    check_standing(server, &mut Outage::new());
     let board = SharedBoard::default();
     let room = rooms(server);
     let service = peer_service(server, &board, &room);

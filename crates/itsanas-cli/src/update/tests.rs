@@ -914,6 +914,28 @@ fn a_key_keeps_each_program_under_the_name_its_launchers_pick() {
     assert_eq!(std::fs::read_dir(key.path()).expect("key").count(), 1);
 }
 
+/// A key pulled out once "written" was said held empty programs beside a
+/// VERSION that vouched for them. Each program is on the key before it has its
+/// name, and the names before the end. Sabotage: rename without waiting.
+#[test]
+fn red_team_a_keys_programs_are_on_it_before_they_are_said_written() {
+    let world = World::new();
+    let key = tempfile::tempdir().expect("key");
+    super::ON_DISK.take();
+    world
+        .updater()
+        .release_binaries(key.path())
+        .expect("programs");
+    let local = itsanas_release::program_name(TARGET);
+    assert_eq!(
+        super::ON_DISK.take(),
+        [
+            key.path().join(format!("{local}.part")),
+            key.path().to_owned()
+        ]
+    );
+}
+
 /// What every unit test fetches from is a closed local port, whatever is
 /// published: the latest manifest, which a real release server always has,
 /// does not arrive. Sabotage: `releases()` on the real server.

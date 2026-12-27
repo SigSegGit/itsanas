@@ -104,6 +104,39 @@ final class CoreTests: XCTestCase {
         XCTAssertNil(Roll.Ready(["id": "B", "modified": 1, "files": [String: String]()]), "a photo sent nowhere could be erased")
     }
 
+    /// A film picked with + was written from the picker's own copy: the app
+    /// ended first, and it was nowhere. Sabotage: `done` lets it go whatever
+    /// became of it; or `keep` writes no path.
+    func testRedTeamAPickedFileWaitsWithItsPathUntilItIsInTheAccount() throws {
+        let name = UUID().uuidString + ".txt"
+        let picked = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+        try Data("a film".utf8).write(to: picked)
+        defer { try? FileManager.default.removeItem(at: picked) }
+        func taken() -> URL? {
+            let all = Shared.take()
+            all.filter { $0.lastPathComponent != name }.forEach { Shared.done($0, isIn: false) }
+            return all.first { $0.lastPathComponent == name }
+        }
+        XCTAssertTrue(Shared.keep(picked, as: "trips/2026/" + name))
+        let first = try XCTUnwrap(taken(), "a picked file was not kept")
+        XCTAssertTrue(Shared.isNew(first))
+        XCTAssertNil(taken(), "the same file goes in twice at once")
+        Shared.done(first, isIn: false)
+        let again = try XCTUnwrap(taken(), "a picked file that did not go in is lost")
+        XCTAssertEqual(Shared.path(of: again), "trips/2026/" + name, "it would go in somewhere else")
+        XCTAssertFalse(Shared.isNew(again), "days later it would replace what is newer")
+        XCTAssertEqual(Shared.beside("a/Notes.txt", taken: ["a/notes.txt", "a/Notes (2).txt"]), "a/Notes (3).txt")
+        XCTAssertEqual(Shared.beside("a/b", taken: ["b"]), "a/b")
+        Shared.done(again, isIn: true)
+        XCTAssertNil(taken(), "a file in the account stays in clear on the iPhone")
+        XCTAssertNil(Shared.path(of: again), "and its name too")
+
+        XCTAssertTrue(Shared.keep(picked))
+        let shared = try XCTUnwrap(taken())
+        XCTAssertNil(Shared.path(of: shared), "a shared file would replace one of the account")
+        Shared.done(shared, isIn: true)
+    }
+
     func testNothingIsListedWithNoAccountOpen() {
         Core.close()
         XCTAssertThrowsError(try Core.listAt(""), "a closed account answered a listing")

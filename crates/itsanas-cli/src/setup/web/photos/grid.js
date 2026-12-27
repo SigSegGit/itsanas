@@ -293,6 +293,7 @@
     $('grid').hidden = !grid;
     $('albums').hidden = !cards;
     $('alike').hidden = view !== 'alike';
+    leaveGone();
     $('find').hidden = !grid;
     $('album-head').hidden = !openAlbum;
     drawn.forEach(function (element) { element.remove(); });

@@ -39,7 +39,6 @@ fn main() {
 
 #[cfg(windows)]
 mod windows {
-    use std::collections::HashMap;
     use std::io::{self, Write};
     use std::path::{Path, PathBuf};
     use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
@@ -47,8 +46,10 @@ mod windows {
     use std::time::{Duration, Instant};
 
     use itsanas_drive::folder::{Folder, files};
-    use itsanas_drive::writes::{self, Change, Deletions, Settling, Target};
-    use itsanas_drive::{Entry, Known, listing, logical, projfs};
+    use itsanas_drive::keeper::Keeper;
+    use itsanas_drive::served::{Content, Left, Served, file_in, refused_folder};
+    use itsanas_drive::writes::Change;
+    use itsanas_drive::{Entry, Known, listing, logical, names, projfs};
     use itsanas_node::Node;
 
     /// Everything the account knows, as the projection needs it.
@@ -61,10 +62,6 @@ mod windows {
         fetching: Mutex<()>,
     }
 
-    /// How many times a change is tried: a file an editor still holds open
-    /// refuses a read for a moment, and one that always refuses is reported.
-    const TRIES: u32 = 5;
-
     fn now() -> u64 {
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -74,59 +71,23 @@ mod windows {
     /// Apply what the folder reports, once each path has gone quiet. Its own
     /// thread: the callback must not wait for a file to be read and stored.
     fn keep_changes(changes: &Receiver<Change>, folder: &Folder) {
-        let mut settling = Settling::default();
-        let mut deletions = Deletions::default();
-        let mut tries: HashMap<Change, u32> = HashMap::new();
+        let mut keeper = Keeper::default();
         loop {
             match changes.recv_timeout(Duration::from_secs(1)) {
-                Ok(change) => settling.push(change, now()),
+                Ok(change) => keeper.push(change, now()),
                 Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => return,
             }
-            for change in settling.due(now()) {
-                let known = match folder.known() {
-                    Ok(known) => known,
-                    Err(error) => {
-                        println!("could not read the account: {error}");
-                        continue;
-                    }
-                };
-                let count = writes::deleted_by(&change, &known);
-                let is_rename = matches!(change, Change::Renamed { .. });
-                if !is_rename && !deletions.allow(count, known.len(), now()) {
-                    println!(
-                        "refused: {change:?} would make too many deletions in an hour. The \
-                         account keeps these files; stop this program if that is not you."
-                    );
-                    continue;
-                }
-                match writes::apply(&change, &known, folder) {
-                    Ok(()) => {
-                        tries.remove(&change);
-                        // Said only of what went in: a scratch file was not kept.
-                        if !matches!(&change, Change::Written(p) if !writes::may_keep(p)) {
-                            println!("kept: {change:?}");
-                        }
-                    }
-                    Err(error) => {
-                        let attempts = tries.entry(change.clone()).or_insert(0);
-                        *attempts += 1;
-                        if *attempts < TRIES && writes::worth_retrying(&error) {
-                            settling.push(change, now());
-                        } else {
-                            println!("NOT KEPT in your account: {change:?}: {error}");
-                            tries.remove(&change);
-                        }
-                    }
-                }
-            }
+            keeper.turn(folder, now(), |line| println!("{line}"));
         }
     }
 
     impl Account {
-        fn entries(&self, directory: &str) -> Vec<Entry> {
-            let files = files(&self.node).unwrap_or_default();
-            listing(
+        fn entries(&self, directory: &str) -> io::Result<Vec<Entry>> {
+            // An error is said to Windows: an empty folder in its place reads as
+            // files gone.
+            let files = files(&self.node)?;
+            Ok(listing(
                 files.iter().map(|file| Known {
                     path: &file.path,
                     size: file.size,
@@ -134,7 +95,21 @@ mod windows {
                     here: file.here,
                 }),
                 directory,
-            )
+            ))
+        }
+
+        /// The account's name for what Windows calls `path`, and the content it
+        /// has there.
+        fn at(&self, path: &str) -> io::Result<(String, Option<Content>)> {
+            if let Some(content) = self.folder.now_at(path)? {
+                return Ok((path.to_owned(), Some(content)));
+            }
+            let files = files(&self.node)?;
+            let known = files.iter().map(|file| file.path.as_str());
+            match names::find(known, path) {
+                Some(other) => Ok((other.to_owned(), self.folder.now_at(other)?)),
+                None => Ok((path.to_owned(), None)),
+            }
         }
 
         /// The bytes of one file, fetching it first if this machine does not
@@ -248,7 +223,7 @@ mod windows {
 
         fn list(&self, directory: &str) -> io::Result<Vec<projfs::Info>> {
             let directory = logical(directory);
-            Ok(self.entries(&directory).iter().map(to_info).collect())
+            Ok(self.entries(&directory)?.iter().map(to_info).collect())
         }
 
         fn stat(&self, path: &str) -> io::Result<projfs::Info> {
@@ -261,21 +236,21 @@ mod windows {
 
             // Before the listing, or a file changed between the two would be
             // taken for the one shown.
-            let content = self.folder.now_at(&wanted)?;
+            let (path, content) = self.at(&wanted)?;
             let info = self
-                .entries(&parent)
+                .entries(&parent)?
                 .iter()
-                .find(|entry| entry.name() == name)
+                .find(|entry| names::same(entry.name(), &name))
                 .map(to_info)
                 .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, wanted.clone()))?;
             if let Some(content) = content {
-                self.folder.served().is(&wanted, content);
+                self.folder.served().is(&path, content);
             }
             Ok(info)
         }
 
         fn read(&self, path: &str, offset: u64, into: &mut [u8]) -> io::Result<usize> {
-            let wanted = logical(path);
+            let (wanted, _) = self.at(&logical(path))?;
             // Its size, and perhaps a part of it, was given of another version.
             if self.folder.has_changed(&wanted)? {
                 self.folder.look_again();
@@ -298,11 +273,72 @@ mod windows {
         }
     }
 
+    /// What happened in the folder while nobody was there to hear of it.
+    fn catch_up(
+        mount: &projfs::Mount<Account>,
+        folder: &Arc<Folder>,
+        hidden: Vec<String>,
+        left: Vec<Left>,
+        changes: Sender<Change>,
+    ) {
+        // Deleted here a moment before the program stopped, and not in the
+        // account: shown again, or they are gone from this machine alone.
+        for path in hidden {
+            if let Err(error) = mount.forget(&path, false) {
+                println!("{path} is in your account and could not be shown again: {error}");
+            }
+        }
+        // Its own thread: reading what was saved can take minutes.
+        let folder = Arc::clone(folder);
+        std::thread::spawn(move || match folder.unsaid(&left) {
+            Ok(unsaid) => {
+                for change in unsaid {
+                    let _ = changes.send(change);
+                }
+            }
+            Err(error) => println!("could not look for what was saved before: {error}"),
+        });
+    }
+
+    /// How many files of the account Windows has no name for, and does not show.
+    fn unnamed(node: &Node) -> usize {
+        let files = files(node).unwrap_or_default();
+        let fits = |path: &str| itsanas_folder::scan::fits(path, true);
+        files.iter().filter(|file| !fits(&file.path)).count()
+    }
+
+    fn say_shown(node: &Node, at: &Path) {
+        println!("showing your account at {}", at.display());
+        println!("  every file is listed; opening one that is not here downloads it");
+        println!("  a file saved, renamed or deleted here is, on every machine");
+        let unnamed = unnamed(node);
+        if unnamed > 0 {
+            println!(
+                "  {unnamed} are not: Windows takes none of : * ? \" < > | in a name. They stay in your account"
+            );
+        }
+        if node.config.peers.is_empty() {
+            println!("  no machine is configured, so nothing can be downloaded yet");
+        }
+        println!();
+        println!("Ctrl-C to stop showing it.");
+        let _ = io::stdout().flush();
+    }
+
+    const HELP: &str = "itsanas-drive [--home <dir>] [--interval <seconds>] [--bring-in] <folder>\n\n\
+Shows the whole account at <folder>. Files that are not on this\n\
+machine appear with their name, size and date, and download when\n\
+opened. A file saved, renamed or deleted here is, on every machine.\n\
+Syncs while it is showing, so the daemon must not be running.\n\
+The folder is an empty one, or the one shown before: with --bring-in,\n\
+the files another one holds go into the account.";
+
     pub fn run() -> Result<(), String> {
         let mut args = std::env::args().skip(1);
         let mut home: Option<PathBuf> = None;
         let mut at: Option<PathBuf> = None;
         let mut interval = 300u64;
+        let mut bring_in = false;
 
         while let Some(argument) = args.next() {
             match argument.as_str() {
@@ -313,14 +349,9 @@ mod windows {
                         .and_then(|value| value.parse().ok())
                         .unwrap_or(300);
                 }
+                "--bring-in" => bring_in = true,
                 "-h" | "--help" => {
-                    println!(
-                        "itsanas-drive [--home <dir>] [--interval <seconds>] <folder>\n\n\
-                         Shows the whole account at <folder>. Files that are not on this\n\
-                         machine appear with their name, size and date, and download when\n\
-                         opened. A file saved, renamed or deleted here is, on every machine.\n\
-                         Syncs while it is showing, so the daemon must not be running."
-                    );
+                    println!("{HELP}");
                     return Ok(());
                 }
                 other => at = Some(PathBuf::from(other)),
@@ -346,7 +377,21 @@ mod windows {
         let keeping = node.config.keeping();
         let node = Arc::new(node);
 
+        // Before Windows is told to ask this program: what was saved while nobody
+        // was there to hear of it.
+        let (left, unread) = projfs::left_in(&at);
+        for (path, error) in unread {
+            println!("could not look into {path}: {error}");
+        }
+
+        // Asked first: they would go to every machine of the account.
+        let known = Served::knows(&file_in(&home), &at);
+        if let Some(refused) = refused_folder(known, left.len(), bring_in) {
+            return Err(refused);
+        }
+
         let (changes, reported) = channel();
+        let late = changes.clone();
         let (look, asked) = channel();
         let folder = Arc::new(Folder::new(at.clone(), Arc::clone(&node), look));
         let account = Account {
@@ -358,6 +403,7 @@ mod windows {
         let keeper = Arc::clone(&folder);
         std::thread::spawn(move || keep_changes(&reported, &keeper));
 
+        let hidden = projfs::hidden_in(&at, &folder.shown());
         let mount = projfs::mount(&at, account).map_err(|why| {
             format!(
                 "{why}.\n  \
@@ -367,15 +413,9 @@ mod windows {
             )
         })?;
 
-        println!("showing your account at {}", at.display());
-        println!("  every file is listed; opening one that is not here downloads it");
-        println!("  a file saved, renamed or deleted here is, on every machine");
-        if node.config.peers.is_empty() {
-            println!("  no machine is configured, so nothing can be downloaded yet");
-        }
-        println!();
-        println!("Ctrl-C to stop showing it.");
-        let _ = io::stdout().flush();
+        catch_up(&mount, &folder, hidden, left, late);
+
+        say_shown(&node, &at);
 
         loop {
             // Until the next round, and first for what changed while nothing ran.

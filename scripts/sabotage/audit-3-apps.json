@@ -1,0 +1,71 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-cli",
+    "-p",
+    "itsanas-android",
+    "-p",
+    "itsanas-ios",
+    "--lib",
+    "--no-fail-fast",
+    "--",
+    "page_runs::",
+    "screens::",
+    "red_team_no_alert_of_the_iphone",
+    "red_team_a_file_picked_on_an_iphone"
+  ],
+  "defences": {
+    "what a request came to stays on its line": {
+      "file": "crates/itsanas-cli/src/setup/web/app/settings.js",
+      "live": "      if (line.textContent === wait) { line.textContent = ''; }\n",
+      "dead": "      line.textContent = '';\n"
+    },
+    "what a window came to outlives the trash read again": {
+      "file": "crates/itsanas-cli/src/setup/web/app/trash.js",
+      "live": "      return trash(null, [], line.textContent);\n",
+      "dead": "      return trash(null, []);\n"
+    },
+    "a group of photos alike follows its photos": {
+      "file": "crates/itsanas-cli/src/setup/web/photos/grid.js",
+      "live": "    leaveGone();\n",
+      "dead": ""
+    },
+    "never a whole group of photos alike": {
+      "file": "crates/itsanas-cli/src/setup/web/photos/alike.js",
+      "live": "      away.disabled = n === 0 || n === rows.length;\n",
+      "dead": "      away.disabled = n === 0;\n"
+    },
+    "a screen left is no failure": {
+      "file": "android/app/src/main/java/fr/ngas/itsanas/FilesScreen.kt",
+      "live": "        what()\n    } catch (left: CancellationException) {\n        throw left\n    } catch (error: Throwable) {",
+      "dead": "        what()\n    } catch (error: Throwable) {"
+    },
+    "leaving during a fingerprint does not turn it off": {
+      "file": "android/app/src/main/java/fr/ngas/itsanas/MainActivity.kt",
+      "live": "                                if (error is CancellationException) throw error\n                                // What",
+      "dead": "                                // What"
+    },
+    "a file is chosen without a gesture": {
+      "file": "android/app/src/main/java/fr/ngas/itsanas/FileRows.kt",
+      "live": "                onLongClick(choose) { onChoose(); true }\n",
+      "dead": ""
+    },
+    "an alert is presented by the screen in front": {
+      "file": "ios/ITSaNAS/Saying.swift",
+      "live": "        (AppDelegate.front ?? self).presentWhenFree(alert)\n",
+      "dead": "        presentWhenFree(alert)\n"
+    },
+    "no screen presents an alert by itself": {
+      "file": "ios/ITSaNAS/VersionsViewController.swift",
+      "live": "{ self.say(error.localizedDescription, about: path) }",
+      "dead": "{ self.present(UIAlertController(), animated: true) }"
+    },
+    "a picked file is kept first": {
+      "file": "ios/ITSaNAS/FilesViewController.swift",
+      "live": "            if Shared.keep(url, as: path) { continue }\n",
+      "dead": ""
+    }
+  }
+}

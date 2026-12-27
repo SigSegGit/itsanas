@@ -141,12 +141,12 @@ impl Wish<'_> {
 
     /// The size, if this machine offers as much space besides what of it is
     /// for rent already.
-    fn size_here(&self, node: &Node, view: &LedgerView) -> Result<u64, Failure> {
+    fn size_here(&self, node: &Node, view: &LedgerView, now: u64) -> Result<u64, Failure> {
         let bytes = self.size()?;
         let here = view.offers.iter().map(|(_, offer)| offer);
         let here = here.filter(|offer| offer.device == node.store.device_id());
         let for_rent = |offer: &Offered| {
-            if offer.open {
+            if offer.open && now < offer.until_unix {
                 offer.bytes
             } else {
                 offer.bytes - offer.left
@@ -203,7 +203,8 @@ pub(crate) fn change(node: &Node, wish: &Wish<'_>, now: u64) -> Result<Value, Fa
         return Ok(shown);
     }
     asked::keep(&node.home, (wish, now), &entry);
-    let done = market::say(node, &mut client, &view.chain, entry);
+    let done = market::say(node, &mut client, &view.chain, entry.clone())
+        .or_else(|why| take_place(node, &mut client, &view.chain, &entry).ok_or(why));
     if asked::is_settled(&done) {
         asked::forget(&node.home);
     }
@@ -331,7 +332,7 @@ fn entry(
             let days = wish.time.unwrap_or(STANDS);
             Entry::Offer {
                 device: node.store.device_id(),
-                bytes: wish.size_here(node, view)?,
+                bytes: wish.size_here(node, view, now)?,
                 price,
                 // To the end of a day: the same offer again is the same.
                 until_unix: (now / DAY + 1).saturating_add(days).saturating_mul(DAY),
@@ -378,6 +379,7 @@ fn entry(
                     ))
                 })?,
                 price: wish.tokens()?,
+                instead: None,
             }
         }
         "renew" => {
@@ -706,6 +708,31 @@ fn lacks(view: &LedgerView, offer: &Offered) -> Option<Amount> {
     (!bears).then(|| needs - view.backs.free)
 }
 
+/// A bid refused for a neighbour's: made in the place of each in turn, if it asks
+/// less than one of them.
+fn take_place(node: &Node, client: &mut CoordClient, chain: &Hash, bid: &Entry) -> Option<()> {
+    let Entry::Bid {
+        want, offer, price, ..
+    } = *bid
+    else {
+        return None;
+    };
+    let me = node.store.owner();
+    let wants = market::offers(client).ok()?.1;
+    let (_, wanted, _) = wants.into_iter().find(|(id, _, _)| *id == want)?;
+    let hosts = wanted.best.iter().map(|best| Some(best.host));
+    let mut less = hosts.filter(|host| wanted.under(me, *host).is_some_and(|under| price <= under));
+    less.find_map(|instead| {
+        let entry = Entry::Bid {
+            want,
+            offer,
+            price,
+            instead,
+        };
+        market::say(node, client, chain, entry).ok()
+    })
+}
+
 fn my_offers(view: &LedgerView, here: DeviceId, now: u64) -> Vec<Value> {
     let offers = view.offers.iter();
     offers
@@ -768,7 +795,7 @@ fn wanted<'a>(wants: impl Iterator<Item = Asked<'a>>, me: itsanas_crypto::UserId
                 "bids": want.best.len(),
                 "best": its_own.or(dearest).filter(|_| want.buyer != me).map(|best| tokens(best.price)),
                 "leading": its_own.is_some(),
-                "under": want.under(me).map(tokens),
+                "under": want.under(me, None).map(tokens),
                 "countries": want.fit.countries.iter().map(ToString::to_string).collect::<Vec<_>>(),
                 "least": want.fit.least_there,
                 "record": buyer.map(record),
@@ -811,7 +838,10 @@ fn rents(view: &LedgerView, (home, me): (&Path, itsanas_crypto::UserId), now: u6
     }
     let rent = |set: &Hash| {
         let all: Vec<_> = mine().filter(|(_, lease)| lease.set == *set).collect();
-        let running: Vec<_> = all.iter().filter(|(_, it)| now < it.until_unix).collect();
+        // One that goes on elsewhere already, its successor beside it, is not
+        // a copy more: counted, it was the price of three for two.
+        let runs = |it: &Lease| now < it.until_unix && it.instead.is_none();
+        let running: Vec<_> = all.iter().filter(|(_, it)| runs(it)).collect();
         let open = || all.iter().find(|(_, it)| !it.closed);
         let shown = running
             .first()
@@ -857,7 +887,8 @@ fn rents(view: &LedgerView, (home, me): (&Path, itsanas_crypto::UserId), now: u6
             "wished": lease.renews,
             "stops": if lease.renews { stops } else { 0 },
             "renews": lease.renews,
-            "looks": looks || (lease.renews && missing > 0),
+            // Of which nothing runs any more, a rent does not come back.
+            "looks": looks || (lease.renews && missing > 0 && !running.is_empty()),
             "closed": all.iter().all(|(_, it)| it.closed),
             "places": places.collect::<Vec<_>>(),
         }))

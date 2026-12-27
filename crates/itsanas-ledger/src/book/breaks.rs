@@ -216,7 +216,14 @@ impl<R: Rows> Book<'_, R> {
             fit: &before.fit,
         };
         let mut lease = self.lease_of(offer, &draft, now)?;
+        let doubted = sought.paid && before.ended.is_some_and(|ended| ended.by == before.buyer);
+        if doubted {
+            // The year goes on, and what cutting it short costs with it.
+            lease.owes_house = before.owed_again(before.until_unix);
+        }
+        let of_a_year = doubted && matches!(before.rent, Rent::Flat { off, .. } if off > 0);
         if sought.paid
+            && !of_a_year
             && let Rent::Flat { off, .. } = &mut lease.rent
         {
             // Its buyer bought no year of the house: the cashier put it there.

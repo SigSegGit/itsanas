@@ -1,9 +1,12 @@
 use super::*;
 use crate::portable::{CMD, make_with};
 
-const NAMES: [&str; 2] = [
+const NAMES: [&str; 5] = [
     "itsanas-x86_64-pc-windows-msvc.exe",
     "itsanas-aarch64-apple-darwin",
+    "itsanas-x86_64-apple-darwin",
+    "itsanas-x86_64-unknown-linux-gnu",
+    "itsanas-aarch64-unknown-linux-gnu",
 ];
 
 fn version(text: &str) -> Version {
@@ -244,6 +247,61 @@ fn red_team_a_drive_file_of_any_size_is_not_read() {
     std::fs::remove_file(&path).expect("removed");
     std::fs::create_dir(&path).expect("not a file");
     assert_eq!(small(&path, u64::MAX), None);
+}
+
+/// A key pulled out before its programs were written holds a right VERSION and
+/// an empty program: "Already up to date." was said, for ever. Sabotage:
+/// believe VERSION alone.
+#[test]
+fn red_team_a_drive_with_an_empty_or_missing_program_is_repaired() {
+    let drive = tempfile::tempdir().expect("drive");
+    let root = copy(drive.path(), "0.2.0");
+    let places = [drive.path().to_owned()];
+    let state = || state_of(&root, version("0.2.0"), None);
+    let mac = root.join("bin").join(NAMES[1]);
+    std::fs::write(&mac, "").expect("emptied");
+    assert_eq!(state(), State::Behind(Some(version("0.2.0"))));
+    std::fs::remove_file(&mac).expect("removed");
+    assert_eq!(state(), State::Behind(Some(version("0.2.0"))));
+    let said = update_at(&places, version("0.2.0"), programs("new")).expect("said");
+    assert!(said.contains("Updated."), "{said}");
+    assert_eq!(program(&root), "new");
+    assert_eq!(state(), State::Current);
+}
+
+/// On a drive Linux lets no program run from, the launcher runs a copy in the
+/// temporary folder: `update` then updated that copy, said it was installed,
+/// and left the drive as it was. The copy is the drive's; a computer's own
+/// program asked with the drive's home says which way works. Sabotage: know
+/// the drive by where the program is alone.
+#[test]
+fn red_team_a_drives_program_run_from_the_temporary_folder_updates_the_drive() {
+    let drive = tempfile::tempdir().expect("drive");
+    let root = copy(drive.path(), "0.1.1");
+    let home = root.join("home");
+    let temporary = tempfile::Builder::new()
+        .prefix("itsanas-portable.")
+        .tempdir()
+        .expect("temporary");
+    let ran = temporary.path().join(NAMES[3]);
+    let of = |exe: &Path, home: &Path| drive_of(exe, Some(home));
+    assert_eq!(of(&ran, &home).expect("the drive's"), Some(root.clone()));
+    assert_eq!(
+        of(&root.join("bin").join(NAMES[3]), &home).expect("in place"),
+        Some(root.clone())
+    );
+    let computers = drive.path().join("bin").join("itsanas");
+    let refused = of(&computers, &home).expect_err("updated the computer for the drive");
+    assert!(
+        refused.to_string().contains("portable --update"),
+        "{refused}"
+    );
+    // An account of the computer's own is no drive.
+    let own = drive.path().join(".itsanas");
+    assert_eq!(of(&computers, &own).expect("the computer's"), None);
+    assert_eq!(drive_of(&ran, None).expect("no home"), None);
+    // The name the launcher gives the folder is the one looked for.
+    assert!(crate::portable::SH.contains("/itsanas-portable.XXXXXX"));
 }
 
 /// An update that stopped after the first program is offered again: that one

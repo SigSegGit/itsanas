@@ -1,21 +1,26 @@
 import UIKit
 
-/// Files shared into the app, waiting for the account to be open: each in a
-/// folder of its own, two of one name being two files, and there until it is in
-/// the account, whatever ends the app before.
+/// Files shared into the app, or picked with +, waiting for the account to be
+/// open: each in a folder of its own, two of one name being two files, and there
+/// until it is in the account, whatever ends the app before.
 enum Shared {
     static let arrived = Notification.Name("fr.ngas.itsanas.shared")
 
     /// Those being put in now.
     private static var going: Set<URL> = []
+    /// The folders of those just picked, not tried yet.
+    private static var justPicked: Set<String> = []
+    /// One after the other: two of one name are written in the order picked.
+    static let queue = DispatchQueue(label: "fr.ngas.itsanas.shared", qos: .userInitiated)
 
     private static var place: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("shared", isDirectory: true)
     }
 
-    /// Copy `url` among them; false when it cannot be.
-    static func keep(_ url: URL) -> Bool {
+    /// Copy `url` among them; false when it cannot be. A picked one goes in as
+    /// `path`, written beside its folder.
+    static func keep(_ url: URL, as path: String? = nil) -> Bool {
         let dir = place.appendingPathComponent(UUID().uuidString, isDirectory: true)
         let files = FileManager.default
         do {
@@ -25,12 +30,44 @@ enum Shared {
             var values = URLResourceValues()
             values.isExcludedFromBackup = true
             try kept.setResourceValues(values)
+            // First: without it, a picked file would go in as a shared one.
+            try path?.write(toFile: note(dir), atomically: true, encoding: .utf8)
             try files.copyItem(at: url, to: dir.appendingPathComponent(url.lastPathComponent))
+            if path != nil { justPicked.insert(dir.lastPathComponent) }
         } catch {
             try? files.removeItem(at: dir)
+            try? files.removeItem(atPath: note(dir))
             return false
         }
         return true
+    }
+
+    /// Where the path of the file in `dir` is written.
+    private static func note(_ dir: URL) -> String { dir.path + ".path" }
+
+    /// The path `url` was picked for; nil for one another app shared.
+    static func path(of url: URL) -> String? {
+        try? String(contentsOfFile: note(url.deletingLastPathComponent()), encoding: .utf8)
+    }
+
+    /// Whether `url` was picked a moment ago. One that waited since may be older
+    /// than what the account has under its path by now.
+    static func isNew(_ url: URL) -> Bool {
+        justPicked.contains(url.deletingLastPathComponent().lastPathComponent)
+    }
+
+    /// `path`, or beside it when `taken` has it.
+    static func beside(_ path: String, taken: [String]) -> String {
+        let known = Set(taken.map { $0.lowercased() })
+        let whole = path as NSString
+        let end = whole.pathExtension.isEmpty ? "" : "." + whole.pathExtension
+        var free = path
+        var number = 2
+        while known.contains(free.lowercased()) {
+            free = "\(whole.deletingPathExtension) (\(number))\(end)"
+            number += 1
+        }
+        return free
     }
 
     /// Those no one took yet, now taken: each is told of by `done`.
@@ -51,7 +88,11 @@ enum Shared {
     /// `url` is in the account, and goes; or is not, and waits for the next look.
     static func done(_ url: URL, isIn: Bool) {
         going.remove(url)
-        if isIn { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        justPicked.remove(url.deletingLastPathComponent().lastPathComponent)
+        guard isIn else { return }
+        let dir = url.deletingLastPathComponent()
+        try? FileManager.default.removeItem(at: dir)
+        try? FileManager.default.removeItem(atPath: note(dir))
     }
 }
 
@@ -88,6 +129,12 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         guard Shared.keep(url) else { return false }
         NotificationCenter.default.post(name: Shared.arrived, object: nil)
         return true
+    }
+
+    /// The screen the person sees.
+    static var front: UIViewController? {
+        let app = UIApplication.shared.delegate as? AppDelegate
+        return (app?.window?.rootViewController as? UINavigationController)?.topViewController
     }
 
     /// Create an account, or unlock the one on this phone.

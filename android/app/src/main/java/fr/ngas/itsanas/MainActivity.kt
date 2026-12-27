@@ -197,6 +197,7 @@ private fun App(shared: (Int) -> List<Uri>) {
                 }
             }
         } catch (error: Throwable) {
+            if (error is CancellationException) throw error
             complaint = error.message
             Screen.Locked
         }
@@ -315,6 +316,7 @@ private fun App(shared: (Int) -> List<Uri>) {
                     }
                 }
             } catch (error: Throwable) {
+                if (error is CancellationException) throw error
                 complaint = error.message
                 screen = Screen.Locked
             }
@@ -352,6 +354,7 @@ private fun App(shared: (Int) -> List<Uri>) {
                                 Background.opened(context)
                                 Screen.Ready
                             } catch (error: Throwable) {
+                                if (error is CancellationException) throw error
                                 // What the fingerprint holds opened nothing: the passphrase
                                 // was changed since. Typing it works; asking again never would.
                                 Biometric.disable(context)
@@ -384,13 +387,7 @@ private fun App(shared: (Int) -> List<Uri>) {
                     incoming,
                     onTaken = { taken += 1; incoming = incoming.drop(1) },
                     onSettings = {
-                        scope.launch {
-                            try {
-                                screen = page("settings")
-                            } catch (error: Throwable) {
-                                complaint = error.message
-                            }
-                        }
+                        scope.launch { orSay({ complaint = it }, "unknown failure") { screen = page("settings") } }
                     },
                 ) { complaint = it }
                 // Offered once, after the passphrase was typed and worked.

@@ -11,8 +11,8 @@ contract.
 <!-- ITSANAS-STATE
 NEXT: 8.32
 TITLE: The gate before opening: aged accounts on the fleet, the ageing test, the second audit (§8 32)
-WRITTEN-AT: 2026-12-26
-BASE: e4668b4c
+WRITTEN-AT: 2026-12-27
+BASE: 8c2dc585
 -->
 
 Read this section, then §8. Nothing else is needed to continue. The block
@@ -20,22 +20,18 @@ above names the next step and `scripts/check-handover.py` keeps it honest;
 whether CI is green and whether a PR is open are facts for `git` and `gh`,
 never for this file.
 
-**State now (2026-12-26).** Older: [HANDOVER-ARCHIVE.md](HANDOVER-ARCHIVE.md). `news.txt`'s `[version]` must be the one released.
+**State now (2026-12-27).** Older: [HANDOVER-ARCHIVE.md](HANDOVER-ARCHIVE.md). `news.txt`'s `[version]` must be the one released.
 
-- **2026-12-24, 0.1.34, what is new:** a folder or the account back to a date (`catalogue/rewind.rs`,
-  `itsanas rewind`), many files changed or gone at once held until a yes (`itsanas-folder/src/rush.rs`, *Put them
-  back* included), a weekly proof that files come back from the other machines (`proof.rs`), the balance of the
-  account (§8 22 (c), (d)), the phone that frees itself, and the 24 defects a third reading of the whole code found:
-  among them the virtual drive on Windows, which had never sent an edit made in it (`itsanas-drive/src/folder.rs`).
 - **2026-12-25, in no release:** several coordinators over one ledger, and the countries copies may be in
   (LEDGER.md, §8 33, #532); a host and an account sign what is held, the coordinators ask for places of it drawn at
   random (peer protocol 17), and unused room is kept full (`itsanas-node/src/filling.rs`, #533). No release before Nicolas says so.
 - **2026-12-26, tried for real** on a Raspberry Pi, one then two of three coordinators stopped: news of a lease in minutes
   (`Contact::again`), chunks written together when they come from others or a file is saved (`store/arriving.rs`), statements a few seconds a call (`vault/held/saying.rs`).
 - **Then, in no release:** the gallery on a computer and an iPhone (`setup/web/photos/`, `media.rs`), the library of an iPhone (`phone/roll.rs`), a folder or a Google Photos archive brought in (`importing.rs`), who changed what and when (`catalogue/activity.rs`), each machine asked daily whether it shows the same files (`agreement.rs`, `itsanas compare`), a computer that pledges nothing that takes its own account's files all the same, kept once (`PeerService::keeping_of_its_own`, `keep_once`; Nicolas, 2026-12-26), several files at once on the iPhone (`SelectTest`). The ledger went on (`itsanas-ledger/src/book/`, `many/keeping.rs`). Nobody new is looked for yet: §8 32.
+- **2026-12-27, in no release:** a night on real machines and four readers of what was read least found 33 defects, all fixed (`audit-3*.json`): a backup cut short is finished or restored (`backup.rs`), a name changed by case alone renames (`itsanas-folder/src/spelling.rs`), a folder that cannot be read hides nothing else (`scan.rs`), an edit made while the virtual drive was stopped goes out (`itsanas-drive/src/keeper.rs`), the program the services run is updated with the one on the path.
 - **Last passes:** the second full audit (three readings of the whole code, 24 defects, 0.1.34) and two red teams on the
   0.1.34 diff, 2026-12-24; two on the several-coordinators and countries diff, 2026-12-25 (twelve defects, then eleven, all fixed), one on what probes prove (seven, six fixed, one accepted),
-  one on reserved room (eleven) and one on the gallery and the import (nine), 2026-12-26, all fixed; the third audit, of what came since 0.1.34 (ledger, coordinators, what hosts sign, import), 2026-12-26, all fixed; one on the photo library of an iPhone (nine, all fixed), 2026-12-26; one on copies with two members (ten), four readers on the rules of a host's word before they were written and three on their code (fifteen), 2026-12-26, all fixed; a full audit in two halves, four readers each (25 defects: 23 closed, one said in ARCHITECTURE §5, one in §9; `audit-2.json`, `audit-2b.json`) and a red team on its fixes (five, all fixed), 2026-12-26; Rodin on the roadmap, 2026-12-22 (#526). Next: Rodin after ten merged pull requests.
+  one on reserved room (eleven) and one on the gallery and the import (nine), 2026-12-26, all fixed; the third audit, of what came since 0.1.34 (ledger, coordinators, what hosts sign, import), 2026-12-26, all fixed; one on the photo library of an iPhone (nine, all fixed), 2026-12-26; one on copies with two members (ten), four readers on the rules of a host's word before they were written and three on their code (fifteen), 2026-12-26, all fixed; a full audit in two halves, four readers each (25 defects: 23 closed, one said in ARCHITECTURE §5, one in §9; `audit-2.json`, `audit-2b.json`) and a red team on its fixes (five, all fixed), 2026-12-26; a third one of what was read least, four readers (33, all fixed), 2026-12-27; Rodin on the roadmap, 2026-12-22 (#526). Next: Rodin after ten merged pull requests.
 - **Waits for people:** Nicolas's hand test with a partner's Mac (8.0c). `scripts/kit-day.sh`,
   started on every machine of the day at once (`--away` on the one away from home), runs B, O and
   F between all of them through the account itself and ends in `PASS kit-day`; the partner's page
@@ -864,7 +860,7 @@ on 2026-11-27".
   over a frame keeps that old end of the chain (2026-12-17); the Unix-only tests of owner-only
   modes (node home and keystore, recovery words) run in CI only.
 - **A name Windows cannot hold** is refused on a Windows folder since 2026-11-23, with the file
-  kept in the account. Left: the virtual drive (ProjFS) presents such names unchecked.
+  kept in the account; the virtual drive leaves it out of its listing and says how many.
 - **Tail truncation** is caught since 2026-11-18 (`Presence::head`). Not covered: a machine that
   never read a presence of the device (no coordinator and no sibling met); the length a presence
   carries is at most an hour old.

@@ -12,6 +12,7 @@ use itsanas_ledger::book::{
 mod attacks;
 mod bids;
 mod copies;
+mod drawn;
 mod renewed;
 mod there;
 mod tokens;
@@ -292,36 +293,6 @@ impl World {
         self.cashier(entry, at).unwrap();
     }
 
-    /// What only the cashier does, at random.
-    fn till(&mut self, next: &mut impl FnMut(u64) -> u64, (who, step): (usize, u64), now: u64) {
-        let to = self.members[who].user_id();
-        let currency = Currency::ALL[usize::try_from(next(2)).unwrap()];
-        let most = u32::try_from(900 + next(200)).unwrap();
-        let entry = match next(4) {
-            0 => Entry::Rate {
-                currency,
-                rate: Rate {
-                    sell: most,
-                    buy: most - u32::try_from(next(60)).unwrap(),
-                },
-                turn: 0,
-            },
-            1 => Entry::Deposit {
-                to,
-                currency,
-                cents: 1 + next(9_000),
-                reference: format!("d{step}"),
-            },
-            2 => self.random_there(next, now),
-            _ => Entry::Grant {
-                to,
-                amount: next(KILO),
-                reference: format!("g{step}"),
-            },
-        };
-        let _ = self.cashier(entry, now);
-    }
-
     /// A usual price, and hosts that lose something by leaving.
     fn with_stakes(&mut self) {
         self.terms.stake_per_mille = 250;
@@ -336,39 +307,6 @@ impl World {
         };
         let entry = Entry::Tariff { tariff, turn: 0 };
         self.cashier(entry, START).unwrap();
-    }
-
-    /// Room lost, had elsewhere or looked for in vain, whatever is true.
-    fn random_loss(
-        &mut self,
-        next: &mut impl FnMut(u64) -> u64,
-        ids: &[[u8; 32]],
-        now: u64,
-    ) -> Option<[u8; 32]> {
-        let mut any = || ids[usize::try_from(next(ids.len() as u64)).unwrap()];
-        let (lease, offer) = (any(), any());
-        let leases = vec![lease];
-        let entry = match next(4) {
-            0 => Entry::Failed { leases },
-            1 => Entry::Lapse { leases },
-            _ => Entry::Replace { lease, offer },
-        };
-        self.cashier(entry, now).ok()
-    }
-
-    /// How much of a period some leases were there, whatever is true.
-    fn random_there(&self, next: &mut impl FnMut(u64) -> u64, now: u64) -> Entry {
-        let ago = u32::try_from(next(3)).unwrap();
-        let rows = self.rows.range(LEASES.to_vec()..);
-        let running = rows.take_while(|(key, _)| key.starts_with(LEASES));
-        let leases = running.map(|(key, _)| {
-            let there = u16::try_from(next(1001)).unwrap();
-            (named(key).unwrap(), there)
-        });
-        Entry::There {
-            leases: leases.collect(),
-            period: period_of(now).saturating_sub(ago),
-        }
     }
 
     fn take(&mut self, offer: [u8; 32], bytes: u64, periods: u8) -> Entry {
@@ -391,32 +329,12 @@ fn rented_backed(leases: &[itsanas_ledger::book::Lease], me: itsanas_crypto::Use
     mine.map(|lease| lease.backed).sum()
 }
 
-/// One to three of the last named, which are offers or not.
-fn some_of(next: &mut impl FnMut(u64) -> u64, ids: &[[u8; 32]]) -> Vec<[u8; 32]> {
-    let any =
-        |next: &mut dyn FnMut(u64) -> u64| ids[usize::try_from(next(ids.len() as u64)).unwrap()];
-    (0..=next(3).min(2)).map(|_| any(next)).collect()
-}
-
 const fn renewed(lease: [u8; 32], on: bool, turn: u32) -> Entry {
     Entry::Renew {
         lease,
         on,
         agreed: 0,
         turn,
-    }
-}
-
-fn random_want(next: &mut impl FnMut(u64) -> u64, (now, step): (u64, u64)) -> Entry {
-    Entry::Want {
-        copies: 1 + u8::try_from(next(3)).unwrap(),
-        bytes: TB / (1 + next(20)),
-        periods: u8::try_from(next(4)).unwrap(),
-        ceiling: next(9) * KILO + next(1000),
-        fit: Fit::default(),
-        closes_unix: now + next(2 * 86_400),
-        renews: next(2) == 0,
-        nonce: step,
     }
 }
 
@@ -580,111 +498,6 @@ fn red_team_a_payment_out_is_made_once_or_given_back_once() {
     }
     assert!(world.cashier(Entry::Unpaid { cash }, START).is_err());
     assert_eq!(world.free(1), 0);
-}
-
-/// Thousands of entries, sensible or not: after each, every cent is where the
-/// sums say (`World::put`). Sabotage: round a settlement up.
-#[test]
-fn red_team_no_sequence_of_entries_makes_or_loses_money() {
-    let mut world = World::new();
-    world.with_stakes();
-    let mut random = 0x9E37_79B9_7F4A_7C15_u64;
-    let mut next = move |below: u64| {
-        random ^= random << 13;
-        random ^= random >> 7;
-        random ^= random << 17;
-        random % below
-    };
-    let (mut ids, mut now, mut taken) = (vec![[0u8; 32]], START, 0);
-    for step in 0..4000 {
-        now += next(PERIOD / 20);
-        let who = usize::try_from(next(4)).unwrap();
-        let id = ids[usize::try_from(next(ids.len() as u64)).unwrap()];
-        let period = period_of(now).saturating_sub(u32::try_from(next(3)).unwrap());
-        let entry = match next(20) {
-            0 => Entry::Offer {
-                device: world.cashier.device_id(),
-                bytes: TB * (1 + next(4)),
-                price: Price::Asked(next(9) * KILO + next(1000)),
-                until_unix: now + PERIOD * (1 + next(13)),
-                nonce: step,
-            },
-            1 | 2 => Entry::Take {
-                offers: some_of(&mut next, &ids),
-                bytes: TB / (1 + next(20)),
-                periods: u8::try_from(next(5)).unwrap(),
-                most: Amount::MAX,
-                renews: next(2) == 0,
-                fit: Fit::default(),
-                nonce: step,
-            },
-            3..=6 => Entry::Settle { lease: id, period },
-            7 => {
-                ids.extend(world.random_loss(&mut next, &ids, now));
-                continue;
-            }
-            8 => Entry::End {
-                lease: id,
-                moves: next(2) == 0,
-            },
-            9 => Entry::Cash {
-                amount: next(60) * KILO + next(1000),
-                currency: Currency::ALL[usize::try_from(next(2)).unwrap()],
-                nonce: step,
-            },
-            10 => Entry::Withdraw { id },
-            11 => random_want(&mut next, (now, step)),
-            12 | 13 => {
-                let want = world.book().want(&id).unwrap();
-                let me = world.members[who].user_id();
-                let under = want.and_then(|want| want.under(me)).unwrap_or(0);
-                let offers = world.book().wallet(me).unwrap().offers;
-                let at = usize::try_from(next(offers.len().max(1) as u64)).unwrap();
-                Entry::Bid {
-                    want: id,
-                    offer: offers.get(at).copied().unwrap_or(id),
-                    price: under.saturating_sub(next(1000)),
-                }
-            }
-            14 | 15 => Entry::Close { want: id },
-            16 => Entry::Renew {
-                lease: id,
-                on: next(4) != 0,
-                agreed: next(2) * next(30) * KILO,
-                turn: 0,
-            },
-            17 => Entry::Extend {
-                lease: id,
-                until_unix: 0,
-            },
-            18 => {
-                world.till(&mut next, (who, step), now);
-                continue;
-            }
-            _ => {
-                world.pay_in(who, 1 + next(90 * KILO));
-                let paid = Entry::Paid {
-                    cash: id,
-                    reference: format!("o{step}"),
-                };
-                let _ = world.cashier(paid, now);
-                continue;
-            }
-        };
-        let lease = matches!(entry, Entry::Take { .. } | Entry::Close { .. });
-        if let Ok(id) = world.say(who, entry, now) {
-            taken += usize::from(lease);
-            ids.push(id);
-            if ids.len() > 24 {
-                ids.remove(0);
-            }
-        }
-    }
-    let totals = world.book().totals().unwrap();
-    assert!(
-        taken > 30 && totals.pot > 0 && totals.eur.paid_out > 0,
-        "{taken}: {totals:?}"
-    );
 }
 
 /// THE ATTACK: a member adds entries all day, each kept by every coordinator

@@ -1,0 +1,134 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-ledger",
+    "-p",
+    "itsanas-coord",
+    "-p",
+    "itsanas-node",
+    "-p",
+    "itsanas-cli",
+    "--lib",
+    "--test",
+    "book",
+    "--",
+    "red_team_a_refusal_that_passes",
+    "red_team_a_machine_met_every_round",
+    "red_team_a_silent_daemon_is_stale",
+    "red_team_a_contact_dated",
+    "red_team_a_coordinator_that_did_not",
+    "red_team_a_file_two_machines_show",
+    "red_team_room_nobody_ever",
+    "red_team_a_buyer_is_shown",
+    "red_team_what_is_asked_again",
+    "red_team_all_of_an_offer",
+    "red_team_who_bids_first",
+    "red_team_a_year_cut_short",
+    "red_team_a_backup_keeps_what",
+    "red_team_a_backup_whose_list"
+  ],
+  "defences": {
+    "audit 3: a refusal is a line that is back": {
+      "file": "crates/itsanas-cli/src/daemon/round.rs",
+      "live": "    if may_pass(&report.push) {\n",
+      "dead": "    if may_pass(&report.push) && report.push.more {\n"
+    },
+    "audit 3: a machine is missed by the coordinator's list alone": {
+      "file": "crates/itsanas-cli/src/unseen.rs",
+      "live": "met.map_or(silent, |met| met.min(silent))",
+      "dead": "met.map_or(silent, |met| met.max(silent))"
+    },
+    "audit 3: a long round reads as stuck": {
+      "file": "crates/itsanas-cli/src/status.rs",
+      "live": "every.saturating_mul(2).max(LONG_ROUND)",
+      "dead": "every.saturating_mul(2).max(LONG_ROUND / 1000)"
+    },
+    "audit 3: a shortfall keeps a date to come": {
+      "file": "crates/itsanas-cli/src/safety.rs",
+      "live": "since.min(now)",
+      "dead": "since.max(now.min(since))"
+    },
+    "audit 3: a coordinator away is asked at every round": {
+      "file": "crates/itsanas-cli/src/daemon/snapshot.rs",
+      "live": "self.again.is_some_and(|at| now < at)",
+      "dead": "self.again.is_some_and(|at| at < now)"
+    },
+    "audit 3: a difference is said for ever": {
+      "file": "crates/itsanas-cli/src/agreement.rs",
+      "live": "now.saturating_sub(found.at) <= itsanas_store::holders::LIVE_FOR",
+      "dead": "now.saturating_sub(found.at) <= itsanas_store::holders::LIVE_FOR * 99"
+    },
+    "audit 3: a rent that is over begins the count again": {
+      "file": "crates/itsanas-node/src/market.rs",
+      "live": "            if !of(lease.device) {\n",
+      "dead": "            if !of(lease.device) || lease.closed || now > 0 {\n"
+    },
+    "audit 3: a copy had elsewhere counts twice": {
+      "file": "crates/itsanas-cli/src/market.rs",
+      "live": "now < it.until_unix && it.instead.is_none();",
+      "dead": "now < it.until_unix && it.instead != Some([0; 32]);"
+    },
+    "audit 3: a rent that is over is looked for": {
+      "file": "crates/itsanas-cli/src/market.rs",
+      "live": "(lease.renews && missing > 0 && !running.is_empty())",
+      "dead": "(lease.renews && missing > 0 && running.len() < 99)"
+    },
+    "audit 3: an offer that is over takes room": {
+      "file": "crates/itsanas-cli/src/market.rs",
+      "live": "if offer.open && now < offer.until_unix {",
+      "dead": "if offer.open && now < u64::MAX {"
+    },
+    "audit 3: what is enough is rounded down": {
+      "file": "crates/itsanas-coord/src/directory/market.rs",
+      "live": "        backs.free = most;\n",
+      "dead": "        backs.free = most - most / 5;\n"
+    },
+    "audit 3: the first to bid bars its neighbours": {
+      "file": "crates/itsanas-coord/src/directory/chain.rs",
+      "live": "Some(*at) != replaced",
+      "dead": "Some(*at) != replaced || replaced.is_some()"
+    },
+    "audit 3: a year moved is a year forgiven": {
+      "file": "crates/itsanas-ledger/src/book/breaks.rs",
+      "live": "            lease.owes_house = before.owed_again(before.until_unix);\n",
+      "dead": "            lease.owes_house = before.owed_again(before.from_unix);\n"
+    },
+    "audit 3: a copy moved pays a year's price for months": {
+      "file": "crates/itsanas-ledger/src/book/breaks.rs",
+      "live": "matches!(before.rent, Rent::Flat { off, .. } if off > 0)",
+      "dead": "matches!(before.rent, Rent::Flat { off, .. } if off > 0 && off < 1)"
+    },
+    "audit 3: a year that is over is asked again": {
+      "file": "crates/itsanas-ledger/src/book/breaks.rs",
+      "live": "let doubted = sought.paid && before",
+      "dead": "let doubted = before"
+    },
+    "audit 3: a bid cannot name the one it replaces": {
+      "file": "crates/itsanas-ledger/src/book/offers.rs",
+      "live": "of(host).or_else(|| instead.and_then(of))",
+      "dead": "of(host).or_else(|| instead.filter(|_| self.best.is_empty()).and_then(of))"
+    },
+    "audit 3: a list is what this machine knows": {
+      "file": "crates/itsanas-cli/src/backup.rs",
+      "live": "        if goes_on && theirs.len() > mine.len() {\n",
+      "dead": "        if goes_on && theirs.len() > mine.len() + 99 {\n"
+    },
+    "audit 3: pruned with changes nobody here heard": {
+      "file": "crates/itsanas-cli/src/backup.rs",
+      "live": "    if others == 0 && !unread {\n",
+      "dead": "    if others < 99 && !unread {\n"
+    },
+    "audit 3: a second restore begins at the beginning": {
+      "file": "crates/itsanas-cli/src/backup.rs",
+      "live": ".map_or(chain.len(), |at| at + 1),",
+      "dead": ".map_or(chain.len(), |at| at * 0),"
+    },
+    "audit 3: a copy is known by its list alone": {
+      "file": "crates/itsanas-cli/src/backup.rs",
+      "live": "            && !is_ours(node, dir) =>\n",
+      "dead": "            && (!is_ours(node, dir) || dir.exists()) =>\n"
+    }
+  }
+}

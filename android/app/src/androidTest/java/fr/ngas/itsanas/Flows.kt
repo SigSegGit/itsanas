@@ -4,6 +4,8 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.click as tap
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.percentOffset
 import androidx.compose.ui.test.performTouchInput
@@ -231,8 +233,12 @@ object Flows {
         rows[0].performTouchInput { longClick(percentOffset(0.1f, 0.5f)) }
         compose.waitUntil(10_000) { compose.onAllNodesWithTag("files-chosen").fetchSemanticsNodes().isNotEmpty() }
         rows[1].performTouchInput { tap(percentOffset(0.1f, 0.5f)) }
-        compose.waitUntil(10_000) { compose.onAllNodesWithTag("file-chosen").fetchSemanticsNodes().size == 2 }
+        compose.waitUntil(10_000) { rowsChosen(compose) == 2 }
     }
+
+    /** How many rows of the Files screen say they are selected. */
+    fun rowsChosen(compose: ComposeTestRule): Int =
+        compose.onAllNodes(hasTestTag("file-row") and isSelected()).fetchSemanticsNodes().size
 
     /** The words typed into the recovery screen, which checks them as they come. */
     fun typeRecovery(compose: ComposeTestRule, phrase: String) {

@@ -30,6 +30,8 @@ import org.json.JSONObject
  * (`deletion.rs`), set per machine in Settings, Trash (HANDOVER §8 13).
  */
 object Trash {
+    private const val DAY = 24 * 60 * 60L
+
     /**
      * `kind`: shared (the account's trash), here, waiting (to confirm), protected.
      * `onPhone`: where a file that left its folder was, under its own name.
@@ -89,7 +91,7 @@ object Trash {
         return List(trashed.length()) { index ->
             val row = trashed.getJSONObject(index)
             val kind = row.optString("kind", "here")
-            Row(row.getString("path"), (row.getLong("due") - now) / (24 * 60 * 60), kind)
+            Row(row.getString("path"), (row.getLong("due") - now + DAY - 1) / DAY, kind)
         } + List(left.length()) { index ->
             Row(left.getString(index), null, onPhone = answer.getJSONArray("left_on_phone").getString(index))
         }

@@ -79,7 +79,6 @@
     <string name="files_add">添加文件</string>
     <string name="file_open">打开</string>
     <string name="file_share">分享</string>
-    <string name="file_chosen">已选择</string>
     <string name="files_chosen">已选择 %1$d 个</string>
     <string name="files_choose_none">清除选择</string>
     <string name="files_share_chosen">分享所选文件</string>

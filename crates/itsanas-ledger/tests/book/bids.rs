@@ -26,7 +26,12 @@ fn offers(world: &mut World) -> [[u8; 32]; 4] {
 }
 
 const fn bid(offer: [u8; 32], want: [u8; 32], price: Amount) -> Entry {
-    Entry::Bid { want, offer, price }
+    Entry::Bid {
+        want,
+        offer,
+        price,
+        instead: None,
+    }
 }
 
 /// Sabotages: close before the time; keep the first bid; take a bid that is no
@@ -97,7 +102,7 @@ fn red_team_a_bid_at_the_last_second_leaves_time_to_answer_and_not_for_ever() {
         let entry = bid(
             offers[who],
             id,
-            want.under(world.members[who].user_id()).unwrap(),
+            want.under(world.members[who].user_id(), None).unwrap(),
         );
         if world.say(who, entry, at).is_err() {
             break;

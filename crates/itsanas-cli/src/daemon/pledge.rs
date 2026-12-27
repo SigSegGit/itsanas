@@ -12,6 +12,8 @@ use itsanas_crypto::DeviceId;
 use itsanas_net::{PeerClient, PeerService, Pledge, session};
 use itsanas_node::contact::SharedBoard;
 
+use super::snapshot::Outage;
+
 use crate::{config::format_size, coordinator, node::Node};
 
 /// Say what a device short of room did with this round.
@@ -165,6 +167,9 @@ pub(super) struct Local {
     pub(super) spared: std::sync::Mutex<(u64, u64)>,
     /// This run's link is paid by what goes through it.
     pub(super) metered: AtomicBool,
+    /// When it was last said that other accounts' devices wait for the
+    /// coordinator ([`check_standing`]).
+    standing_said: std::sync::Mutex<Option<Instant>>,
     /// This run is stopping: what ends a session under way
     /// ([`super::shutdown::mirror`]).
     pub(super) stopping: AtomicBool,
@@ -210,6 +215,7 @@ pub(super) fn local(node: &Node) -> &'static Local {
             spares: itsanas_store::spares::Spares::default(),
             metered: AtomicBool::new(false),
             spared: std::sync::Mutex::default(),
+            standing_said: std::sync::Mutex::new(None),
             stopping: AtomicBool::new(false),
         }))
     })
@@ -250,8 +256,7 @@ pub(crate) fn refresh_rooms(node: &Node, asked: bool) -> crate::error::Result<()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     if asked || known.as_ref().is_none_or(|(read_at, _)| *read_at != heads) {
         let rooms = itsanas_store::rooms::Rooms::read(&node.store, &node.vault)?;
-        let from = known.as_ref().map(|(_, rooms)| &rooms.from);
-        if (from != Some(&rooms.from)) | crate::sharing::refresh_accounts(node)? {
+        if crate::sharing::refresh_accounts(node)? {
             note_new_machines(node);
         }
         *known = Some((heads, rooms));
@@ -266,37 +271,54 @@ pub(crate) fn refresh_rooms(node: &Node, asked: bool) -> crate::error::Result<()
 }
 
 /// Ask the coordinator about the devices whose confirmation is ageing or
-/// missing (§8 1c (ii)). Said only when it changes something: a withdrawal,
-/// or a coordinator that would not answer while devices waited.
-pub(super) fn check_standing(node: &Node) {
-    match coordinator::standing(node, owners(node)) {
-        Ok(report) => {
-            if report.unpinned {
-                println!(
-                    "coordinator: not pinned, so its word about other accounts' devices is not \
-                     taken and they store nothing here; pin it with \
-                     `itsanas coordinator <host:port> --device <id>`"
-                );
+/// missing (§8 1c (ii)), unless it just did not answer: `outage` says when it
+/// is asked again, and what of it. The rest is said when it changes something.
+pub(super) fn check_standing(node: &Node, outage: &mut Outage) {
+    if outage.waits(Instant::now()) {
+        return;
+    }
+    let report = match coordinator::standing(node, owners(node)) {
+        Ok(report) => report,
+        Err(error) => {
+            if let Some(line) = outage.failed(&error.to_string(), Instant::now()) {
+                println!("{line}");
             }
-            if report.withdrawn > 0 {
-                println!(
-                    "coordinator: {} device(s) presenting here were withdrawn by their account; \
-                     they store nothing here",
-                    report.withdrawn
-                );
-            }
-            if report.unanswered > 0 {
-                println!(
-                    "coordinator: did not answer for {} device(s) of other accounts; until it \
-                     does they store nothing here",
-                    report.unanswered
-                );
-            }
+            return;
         }
-        Err(error) => println!(
-            "coordinator: could not confirm the devices of other accounts ({error}); \
-             until it can they store nothing here"
-        ),
+    };
+    if report.live + report.withdrawn + report.unenrolled > 0
+        && let Some(line) = outage.succeeded(Instant::now())
+    {
+        println!("{line}");
+    }
+    if report.withdrawn > 0 {
+        println!(
+            "coordinator: {} device(s) presenting here were withdrawn by their account; \
+             they store nothing here",
+            report.withdrawn
+        );
+    }
+    let mut said = local(node)
+        .standing_said
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if !(report.unpinned || report.unanswered > 0) {
+        *said = None;
+    } else if super::round::refusal_due(*said, Instant::now()) {
+        *said = Some(Instant::now());
+        if report.unpinned {
+            println!(
+                "coordinator: not pinned, so its word about other accounts' devices is not \
+                 taken and they store nothing here; pin it with \
+                 `itsanas coordinator <host:port> --device <id>`"
+            );
+        } else {
+            println!(
+                "coordinator: did not answer for {} device(s) of other accounts; until it \
+                 does they store nothing here",
+                report.unanswered
+            );
+        }
     }
 }
 

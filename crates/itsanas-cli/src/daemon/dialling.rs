@@ -475,6 +475,43 @@ mod tests {
         });
     }
 
+    /// A computer whose copies were all at a host read "NOT SYNCED" after six
+    /// quiet hours, though the host proved what it keeps at every round (tried
+    /// overnight, 2026-12-27). Sabotage: count only what the round moved.
+    #[test]
+    fn red_team_a_host_with_nothing_new_to_take_is_still_a_contact() {
+        crate::testing::with_directory(|coordinator, _| {
+            let dir = tempfile::tempdir().expect("tempdir");
+            let (host, phrase) =
+                crate::testing::phone(&dir.path().join("host"), coordinator, "camille", None);
+            let at = &dir.path().join("me");
+            let (me, _) = crate::testing::phone(at, coordinator, "camille", Some(&phrase));
+            me.store.write_file("notes", b"a line").expect("write");
+            let shutdown = AtomicBool::new(false);
+            let site = Dialling {
+                node: &me,
+                shutdown: &shutdown,
+                scope: PolicyScope::Everything,
+            };
+            crate::testing::serving(&host, |at| {
+                let round = || {
+                    let host = host.store.device_id();
+                    site.sync(&at.to_string(), None, host, false)
+                        .expect("answered")
+                        .earned_trust
+                };
+                assert!(round(), "the host took the file");
+                round();
+                assert!(round(), "a host met at every round reads as nobody reached");
+                // Too much to do to ask it for a proof.
+                super::super::pledge::local(&me)
+                    .strained
+                    .store(true, Ordering::Relaxed);
+                assert!(round(), "overloaded, it reads cut off");
+            });
+        });
+    }
+
     /// Who found on the LAN counts as a contact for `isolated`. A stranger
     /// that only authenticated does not: its key cost nothing, and a laptop
     /// on a café LAN would read green all week with nothing of its account

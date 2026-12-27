@@ -60,19 +60,24 @@ fn red_team_a_file_two_machines_show_otherwise_is_named_once_confirmed() {
         look(now + EVERY);
         let first = state(here);
         assert_eq!((first[0].files, first[0].seen, first[0].here), (1, 1, 0));
-        assert_eq!(lines(here), "", "said before it was confirmed");
-        assert_eq!(to_json(here)[0]["confirmed"], false);
+        assert_eq!(lines(here, now), "", "said before it was confirmed");
+        assert_eq!(to_json(here, now)[0]["confirmed"], false);
         look(now + EVERY + AGAIN - 1);
         assert_eq!(state(here), first);
         look(now + EVERY + AGAIN);
-        let said = lines(here);
+        let said = lines(here, now);
         assert!(
             said.contains("1 file(s)") && said.contains("a.txt"),
             "{said}"
         );
         assert!(said.contains("as its logs have them"), "{said}");
-        assert_eq!(to_json(here)[0]["confirmed"], true);
+        assert_eq!(to_json(here, now)[0]["confirmed"], true);
         assert_eq!(same_line(here, now), "");
+        // The other machine is in a drawer since: what it showed then is not
+        // what heads the status for ever.
+        let later = now + 2 * EVERY + itsanas_store::holders::LIVE_FOR;
+        assert_eq!(lines(here, later), "");
+        assert_eq!(to_json(here, later), json!([]));
         // Known and said: once a day is enough, which reads every log.
         let confirmed = state(here);
         look(now + EVERY + 3 * AGAIN);

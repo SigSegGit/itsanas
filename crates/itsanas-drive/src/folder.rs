@@ -13,8 +13,9 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use itsanas_node::Node;
 use itsanas_store::Presence;
 
-use crate::served::{Content, Forgotten, Served, file_in, sets_aside};
-use crate::writes::{self, Target};
+use crate::names;
+use crate::served::{Content, Forgotten, Left, Served, file_in, sets_aside};
+use crate::writes::{self, Change, Target};
 
 /// One file of the account.
 #[derive(Debug)]
@@ -159,6 +160,63 @@ impl Folder {
         }
     }
 
+    /// The files of the account Windows was given, and that nobody deleted here.
+    #[must_use]
+    pub fn shown(&self) -> Vec<String> {
+        let Ok(files) = files(&self.node) else {
+            return Vec::new();
+        };
+        let served = self.served();
+        let shown = files.into_iter().map(|file| file.path);
+        shown.filter(|path| served.is_shown(path)).collect()
+    }
+
+    /// The saves the account never heard of, `left` being what was on the disk
+    /// when this program started: made while it was not running, or too shortly
+    /// before it stopped. One changed on another machine as well goes in as any
+    /// other save does, and both are kept ([`sets_aside`]). A file no longer
+    /// there says nothing.
+    ///
+    /// # Errors
+    ///
+    /// If the account cannot be read.
+    pub fn unsaid(&self, left: &[Left]) -> io::Result<Vec<Change>> {
+        let known = self.known()?;
+        let mut unsaid = Vec::new();
+        for Left {
+            path: disk,
+            written,
+        } in left
+        {
+            // Taken away since, for having been deleted on another machine.
+            let there = std::fs::symlink_metadata(self.root.join(disk));
+            if there.is_err_and(|error| error.kind() == io::ErrorKind::NotFound) {
+                continue;
+            }
+            let path = names::placed(&known, disk);
+            if !written {
+                // As it was given, and not read here, which would download it.
+                // Under a name nobody gave it, it was renamed at the last moment.
+                if !self.served().is_shown(&path) && !known.contains(&path) {
+                    unsaid.push(Change::Written(disk.clone()));
+                }
+                continue;
+            }
+            if let Ok(content) = self.on_disk(disk) {
+                if self.served().base(&path) == Some(content) {
+                    continue;
+                }
+                if self.now_at(&path)? == Some(content) {
+                    self.served().is(&path, content);
+                    continue;
+                }
+            }
+            // One that does not open now is asked for again by whoever applies it.
+            unsaid.push(Change::Written(disk.clone()));
+        }
+        Ok(unsaid)
+    }
+
     fn on_disk(&self, path: &str) -> io::Result<Content> {
         content_of(std::fs::File::open(self.root.join(path))?)
     }
@@ -194,20 +252,18 @@ impl Folder {
         // would hide it on every machine.
         itsanas_store::trash::take_out(node.store.root(), path)?;
         itsanas_store::deletion::restore_shared_known(&node.store, path)
-            .map_err(io::Error::other)?;
-        node.store
-            .flush_segment()
             .map_err(io::Error::other)
             .map(|_| ())
     }
 
-    /// One file, never a directory or a link ([`writes::files_to_keep`]).
-    fn keep_file(&self, path: &str) -> io::Result<()> {
+    /// The file the disk has at `disk`, kept as `path`: never a directory or a
+    /// link ([`writes::files_to_keep`]).
+    fn keep_file(&self, disk: &str, path: &str) -> io::Result<()> {
         let staged = self
             .node
             .home
             .join(format!("drive-staged-{}", std::process::id()));
-        std::fs::copy(self.root.join(path), &staged)?;
+        std::fs::copy(self.root.join(disk), &staged)?;
         let kept = (|| {
             let saved = content_of(std::fs::File::open(&staged)?)?;
             self.set_aside(path, saved)?;
@@ -234,10 +290,24 @@ impl Target for Folder {
     }
 
     fn keep(&self, path: &str) -> io::Result<()> {
-        for file in writes::files_to_keep(&self.root, path)? {
-            self.keep_file(&file)?;
+        let known = self.known()?;
+        let (files, unread) = writes::files_to_keep(&self.root, path);
+        // One that cannot be read must not cost the folder it came with: all are
+        // tried, and the first refusal is what is said.
+        let mut refused = None;
+        for file in files {
+            let kept = self.keep_file(&file, &names::placed(&known, &file));
+            refused = refused.or(kept.err().map(|error| (file, error)));
         }
-        Ok(())
+        match refused.or_else(|| unread.into_iter().next()) {
+            Some((file, error)) => Err(io::Error::new(error.kind(), format!("{file}: {error}"))),
+            None => Ok(()),
+        }
+    }
+
+    fn seal(&self) -> io::Result<()> {
+        let sealed = self.node.store.flush_segment();
+        sealed.map_err(io::Error::other).map(|_| ())
     }
 
     fn is_folder(&self, path: &str) -> bool {
@@ -449,5 +519,128 @@ mod tests {
         drop(served);
         assert!(home.folder.has_changed("open").expect("read"));
         assert!(!home.folder.has_changed("same").expect("read"));
+    }
+
+    /// Third audit, 2026-12-27: Windows lets a file of the drive be saved while
+    /// this program is not running, and what was saved then stayed on this disk
+    /// alone. Looked at as it starts: the saves go in, another machine's edit
+    /// is kept beside, and nothing else is written again. Sabotage: `unsaid`
+    /// goes by the files it was given alone.
+    #[test]
+    fn red_team_a_save_made_while_the_drive_was_stopped_reaches_the_account() {
+        let home = home();
+        for path in ["same", "saved", "both", "again", "deleted", "elsewhere"] {
+            home.save(path, "one");
+        }
+        let Home { dir, node, folder } = home;
+        drop(folder);
+        let root = dir.path().join("folder");
+        std::fs::create_dir(root.join("new")).expect("folder");
+        for path in ["saved", "both", "new/a.txt", "new/~$a.docx"] {
+            std::fs::write(root.join(path), "saved here").expect("save");
+        }
+        std::fs::remove_file(root.join("deleted")).expect("delete");
+        std::fs::write(root.join("again"), "the same edit").expect("save");
+        let (look, _) = std::sync::mpsc::channel();
+        let folder = Folder::new(root.clone(), Arc::clone(&node), look);
+        let home = Home { dir, node, folder };
+        home.elsewhere("both", "saved elsewhere");
+        home.elsewhere("elsewhere", "saved elsewhere");
+        home.elsewhere("again", "the same edit");
+
+        let (found, unread) = writes::files_to_keep(&root, "");
+        assert!(unread.is_empty(), "{unread:?}");
+        // One renamed as the program stopped, and one as it was given.
+        std::fs::write(root.join("renamed"), "given").expect("rename");
+        let as_given = ["renamed", "elsewhere"];
+        let mut found: Vec<Left> = found
+            .into_iter()
+            .chain(["renamed".to_owned()])
+            .map(|path| Left {
+                written: !as_given.contains(&path.as_str()),
+                path,
+            })
+            .collect();
+        found.sort_by(|one, other| one.path.cmp(&other.path));
+        let mut unsaid = home.folder.unsaid(&found).expect("look");
+        unsaid.sort_by_key(|change| format!("{change:?}"));
+        let written = |path: &str| Change::Written(path.to_owned());
+        assert_eq!(
+            unsaid,
+            ["both", "new/a.txt", "renamed", "saved"].map(written)
+        );
+        for change in &unsaid {
+            let known = home.folder.known().expect("known");
+            writes::apply(change, &known, &home.folder).expect("apply");
+        }
+
+        let mut account = home.account();
+        for (path, content) in [
+            ("same", "one"),
+            ("saved", "saved here"),
+            ("both", "saved here"),
+            ("new/a.txt", "saved here"),
+            ("again", "the same edit"),
+            ("renamed", "given"),
+            ("elsewhere", "saved elsewhere"),
+            ("deleted", "one"),
+        ] {
+            assert_eq!(account.remove(path).as_deref(), Some(content), "{path}");
+        }
+        let beside: Vec<String> = account.into_values().collect();
+        assert_eq!(beside, ["saved elsewhere"], "kept beside, once");
+        let again = home.folder.unsaid(&found).expect("look");
+        assert!(again.is_empty(), "said twice: {again:?}");
+        // Deleted elsewhere, and gone from here before it was looked at.
+        home.folder.served().forget("saved");
+        std::fs::remove_file(root.join("saved")).expect("dropped");
+        assert_eq!(home.folder.unsaid(&found).expect("look"), []);
+    }
+
+    /// Files copied in by the thousand went one segment of the log each, which
+    /// every machine fetches and reads. Sabotage: seal at each file.
+    #[test]
+    fn red_team_files_saved_together_are_one_segment_of_the_log() {
+        let home = home();
+        let mut keeper = crate::keeper::Keeper::default();
+        for n in 0..9 {
+            let name = format!("{n}.txt");
+            std::fs::write(home.dir.path().join("folder").join(&name), "x").expect("save");
+            keeper.push(Change::Written(name), 0);
+        }
+        let before = home.node.store.segments().expect("log").len();
+        keeper.turn(&home.folder, 60, drop);
+        assert_eq!(home.account().len(), 9);
+        let after = home.node.store.segments().expect("log").len();
+        assert_eq!(after - before, 1);
+    }
+
+    /// A folder moved into the drive with one file another program holds: the
+    /// others were left out with it. Sabotage: stop at the first that fails.
+    #[test]
+    fn red_team_one_file_that_cannot_be_kept_does_not_cost_the_others() {
+        let home = home();
+        let root = home.dir.path().join("folder");
+        std::fs::create_dir(root.join("in")).expect("folder");
+        for name in ["a.txt", "held.txt", "z.txt"] {
+            std::fs::write(root.join("in").join(name), "in").expect("save");
+        }
+        let held = root.join("in/held.txt");
+        #[cfg(windows)]
+        let _held = {
+            use std::os::windows::fs::OpenOptionsExt;
+            let mut open = std::fs::File::options();
+            open.write(true).share_mode(0).open(&held).expect("held")
+        };
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let closed = std::fs::Permissions::from_mode(0o000);
+            std::fs::set_permissions(&held, closed).expect("closed");
+        }
+        let error = home.folder.keep("in").expect_err("one was refused");
+        assert!(error.to_string().contains("in/held.txt"), "{error}");
+        let kept: Vec<String> = home.account().into_keys().collect();
+        assert_eq!(kept, ["in/a.txt", "in/z.txt"]);
     }
 }

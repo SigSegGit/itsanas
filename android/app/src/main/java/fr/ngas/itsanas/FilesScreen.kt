@@ -4,11 +4,13 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -60,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
@@ -133,15 +136,19 @@ internal fun Files(
         }
     }
 
-    fun open(folder: String) {
+    // What the person asked for; [bar]: the line under the title moves meanwhile.
+    fun act(otherwise: String, bar: Boolean = false, what: suspend () -> Unit) {
         scope.launch {
+            if (bar) busy = true
             try {
-                refresh(folder)
-            } catch (error: Throwable) {
-                complain(error.message ?: "could not read the account")
+                orSay(complain, otherwise, what)
+            } finally {
+                if (bar) busy = false
             }
         }
     }
+
+    fun open(folder: String) = act("could not read the account") { refresh(folder) }
 
     // Back climbs the folders before it leaves the application.
     BackHandler(level.at.isNotEmpty() && !searching) { open(level.at.substringBeforeLast('/', "")) }
@@ -167,7 +174,7 @@ internal fun Files(
     }
 
     LaunchedEffect(Unit) {
-        try {
+        orSay(complain, "could not read the account") {
             refresh()
             // Anything shared into the application on this launch goes in
             // straight away: the person already chose, and asking again is a
@@ -175,7 +182,7 @@ internal fun Files(
             val added = shared.count { uri ->
                 // Taken first, and seen through if the person leaves meanwhile:
                 // this screen drawn again goes on with the next one.
-                ensureActive()
+                currentCoroutineContext().ensureActive()
                 withContext(NonCancellable) {
                     // Words are offered again until they are in: this app has the only copy.
                     val words = uri.scheme == "file"
@@ -188,10 +195,6 @@ internal fun Files(
                 snackbar.showSnackbar(context.getString(R.string.files_added, added))
                 syncOnce()
             }
-        } catch (left: CancellationException) {
-            throw left
-        } catch (error: Throwable) {
-            complain(error.message ?: "could not read the account")
         }
     }
 
@@ -207,19 +210,10 @@ internal fun Files(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        scope.launch {
-            busy = true
-            try {
-                Account.add(context, uri, nameOf(context, uri), folder = level.at)
-                refresh()
-                syncOnce()
-            } catch (left: CancellationException) {
-                throw left
-            } catch (error: Throwable) {
-                complain(error.message ?: "could not add that file")
-            } finally {
-                busy = false
-            }
+        act("could not add that file", bar = true) {
+            Account.add(context, uri, nameOf(context, uri), folder = level.at)
+            refresh()
+            syncOnce()
         }
     }
 
@@ -295,16 +289,7 @@ internal fun Files(
                     ) {
                         Icon(Icons.Default.Folder, stringResource(R.string.phone_folder_choose))
                     }
-                    IconButton({
-                        scope.launch {
-                            busy = true
-                            try {
-                                syncOnce(asked = true)
-                            } finally {
-                                busy = false
-                            }
-                        }
-                    }) { Icon(Icons.Default.Refresh, stringResource(R.string.files_sync)) }
+                    IconButton({ act("the round failed", bar = true) { syncOnce(asked = true) } }) { Icon(Icons.Default.Refresh, stringResource(R.string.files_sync)) }
                     IconButton(onSettings, Modifier.testTag("files-settings")) {
                         Icon(Icons.Default.Settings, stringResource(R.string.files_settings))
                     }
@@ -323,8 +308,9 @@ internal fun Files(
             }
             // The keyboard is open: what was found has the room.
             if (!searching) status?.let { Notices(it, folderLine, importing) }
-            if (busy) {
-                LinearProgressIndicator(Modifier.fillMaxWidth().padding(8.dp))
+            // Its room is kept: a row that moves as a finger comes down is another.
+            Box(Modifier.fillMaxWidth().height(12.dp).padding(4.dp)) {
+                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             }
             if (deleting > 0) {
                 Text(
@@ -382,18 +368,14 @@ internal fun Files(
                     onNone = { chosen = emptySet() },
                     onFree = {
                         val picked = files.filter { it.path in chosen && it.here }
-                        scope.launch {
-                            try {
-                                // One at a time, as the row's button: each kept while no other machine holds it.
-                                val freed = withContext(Dispatchers.IO) {
-                                    picked.count { org.json.JSONObject(Native.release(it.path)).optBoolean("freed") }
-                                }
-                                chosen = emptySet()
-                                refresh()
-                                snackbar.showSnackbar(context.getString(R.string.files_freed, freed, picked.size - freed))
-                            } catch (error: Throwable) {
-                                complain(error.message ?: "could not free them")
+                        act("could not free them") {
+                            // One at a time, as the row's button: each kept while no other machine holds it.
+                            val freed = withContext(Dispatchers.IO) {
+                                picked.count { org.json.JSONObject(Native.release(it.path)).optBoolean("freed") }
                             }
+                            chosen = emptySet()
+                            refresh()
+                            snackbar.showSnackbar(context.getString(R.string.files_freed, freed, picked.size - freed))
                         }
                     },
                     onDelete = { confirmDelete = files.filter { it.path in chosen } },
@@ -401,17 +383,10 @@ internal fun Files(
                     onVersions = files.singleOrNull { it.path in chosen }?.let { one -> { versionsOf = one } },
                 ) {
                     val picked = files.filter { it.path in chosen }
-                    scope.launch {
-                        busy = true
-                        try {
-                            sendAll(context, picked.map { Account.openable(context, it) })
-                            chosen = emptySet()
-                            refresh()
-                        } catch (error: Throwable) {
-                            complain(error.message ?: "could not share them")
-                        } finally {
-                            busy = false
-                        }
+                    act("could not share them", bar = true) {
+                        sendAll(context, picked.map { Account.openable(context, it) })
+                        chosen = emptySet()
+                        refresh()
                     }
                 }
             }
@@ -427,42 +402,23 @@ internal fun Files(
                         selecting = chosen.isNotEmpty(),
                         onChoose = { chosen = if (file.path in chosen) chosen - file.path else chosen + file.path },
                         onOpen = {
-                            scope.launch {
-                                busy = true
-                                try {
-                                    val ready = Account.openable(context, file)
-                                    share(context, ready)
-                                    refresh()
-                                } catch (error: Throwable) {
-                                    complain(error.message ?: "could not open it")
-                                } finally {
-                                    busy = false
-                                }
+                            act("could not open it", bar = true) {
+                                share(context, Account.openable(context, file))
+                                refresh()
                             }
                         },
                         onShare = {
-                            scope.launch {
-                                busy = true
-                                try {
-                                    send(context, Account.openable(context, file))
-                                    refresh()
-                                } catch (error: Throwable) {
-                                    complain(error.message ?: "could not share it")
-                                } finally {
-                                    busy = false
-                                }
+                            act("could not share it", bar = true) {
+                                send(context, Account.openable(context, file))
+                                refresh()
                             }
                         },
                         onDelete = { confirmDelete = listOf(file) },
                         onFree = {
-                            scope.launch {
-                                try {
-                                    val answer = withContext(Dispatchers.IO) { org.json.JSONObject(Native.release(file.path)) }
-                                    refresh()
-                                    snackbar.showSnackbar(answer.getString("said"))
-                                } catch (error: Throwable) {
-                                    complain(error.message ?: "could not free it")
-                                }
+                            act("could not free it") {
+                                val answer = withContext(Dispatchers.IO) { org.json.JSONObject(Native.release(file.path)) }
+                                refresh()
+                                snackbar.showSnackbar(answer.getString("said"))
                             }
                         },
                         folder = if (searching) file.path.substringBeforeLast('/', "") else "",
@@ -482,14 +438,10 @@ internal fun Files(
             onClose = { versionsOf = null },
             onBack = { id ->
                 versionsOf = null
-                scope.launch {
-                    try {
-                        withContext(Dispatchers.IO) { Native.bringBack(file.path, id) }
-                        chosen = emptySet()
-                        refresh()
-                    } catch (error: Throwable) {
-                        complain(error.message ?: "could not bring it back")
-                    }
+                act("could not bring it back") {
+                    withContext(Dispatchers.IO) { Native.bringBack(file.path, id) }
+                    chosen = emptySet()
+                    refresh()
                 }
             },
         )
@@ -516,14 +468,10 @@ internal fun Files(
                     onClick = {
                         val to = name.trim()
                         renaming = null
-                        scope.launch {
-                            try {
-                                withContext(Dispatchers.IO) { Native.rename(file.path, to) }
-                                chosen = emptySet()
-                                refresh()
-                            } catch (error: Throwable) {
-                                complain(error.message ?: "could not rename it")
-                            }
+                        act("could not rename it") {
+                            withContext(Dispatchers.IO) { Native.rename(file.path, to) }
+                            chosen = emptySet()
+                            refresh()
                         }
                     },
                 ) { Text(stringResource(R.string.rename_confirm)) }
@@ -535,23 +483,33 @@ internal fun Files(
     confirmDelete.takeIf { it.isNotEmpty() }?.let { doomed ->
         DeleteDialog(doomed, { confirmDelete = emptyList() }) {
             confirmDelete = emptyList()
-            scope.launch {
-                try {
-                    // Every file goes in one call, then one word if any waits.
-                    deleting = doomed.size
-                    val became = try {
-                        Trash.putMany(doomed.map { it.path })
-                    } finally {
-                        deleting = 0
-                    }
-                    chosen = chosen - doomed.map { it.path }.toSet()
-                    if ("waiting" in became) complain(context.getString(R.string.delete_waiting))
-                    refresh()
-                } catch (error: Throwable) {
-                    complain(error.message ?: "could not delete it")
+            act("could not delete it") {
+                // Every file goes in one call, then one word if any waits.
+                deleting = doomed.size
+                val became = try {
+                    Trash.putMany(doomed.map { it.path })
+                } finally {
+                    deleting = 0
                 }
+                chosen = chosen - doomed.map { it.path }.toSet()
+                if ("waiting" in became) complain(context.getString(R.string.delete_waiting))
+                refresh()
             }
         }
+    }
+}
+
+/**
+ * [what], and why it failed. A screen left ends it the same way, often once the work
+ * itself is done: that one is not said, over the next screen, as a failure.
+ */
+internal suspend fun orSay(complain: (String) -> Unit, otherwise: String, what: suspend () -> Unit) {
+    try {
+        what()
+    } catch (left: CancellationException) {
+        throw left
+    } catch (error: Throwable) {
+        complain(error.message ?: otherwise)
     }
 }
 

@@ -2,11 +2,17 @@ package fr.ngas.itsanas
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.concurrent.CountDownLatch
 
 /**
  * The phone's pacing decisions, as pure functions: when the background
@@ -16,6 +22,29 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class PaceTest {
     private val hour = 60 * 60 * 1000L
+
+    /**
+     * A screen left while its work goes on in the core: the work ends, the screen's
+     * coroutine with it, and nothing is said over the next screen. A failure is.
+     */
+    @Test
+    fun red_team_a_screen_left_during_a_delete_says_no_failure() = runBlocking {
+        val said = mutableListOf<String>()
+        val begun = CompletableDeferred<Unit>()
+        val held = CountDownLatch(1)
+        val screen = launch(Dispatchers.Default) {
+            orSay({ said += it }, "could not delete it") {
+                withContext(Dispatchers.IO) { begun.complete(Unit); held.await() }
+            }
+        }
+        begun.await()
+        screen.cancel()
+        held.countDown()
+        screen.join()
+        assertEquals("a delete that worked is said to have failed", emptyList<String>(), said)
+        orSay({ said += it }, "could not delete it") { error("no account is open") }
+        assertEquals(listOf("no account is open"), said)
+    }
 
     /** A last round in the future (the clock set back) is due, not days away. */
     @Test

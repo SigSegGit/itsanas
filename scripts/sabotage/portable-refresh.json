@@ -33,8 +33,8 @@
     },
     "refresh: old launchers count as current": {
       "file": "crates/itsanas-cli/src/portable/refresh.rs",
-      "live": " && launchers_current(root, own) => State::Current",
-      "dead": " || true => State::Current"
+      "live": " && launchers_current(root, own) && programs_there(root) =>",
+      "dead": " && programs_there(root) =>"
     },
     "refresh: half the programs stay on the drive": {
       "file": "crates/itsanas-cli/src/portable/refresh.rs",

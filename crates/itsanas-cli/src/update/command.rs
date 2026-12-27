@@ -17,7 +17,7 @@ use super::{
     releases,
 };
 use crate::{
-    error::{CliError, Result},
+    error::{CliError, Result, io_at},
     node::Node,
     setup::ServiceControl,
 };
@@ -33,14 +33,16 @@ pub(crate) fn said_plainly() -> bool {
 /// `itsanas update [--check]`. With `plain`, an index of
 /// [`crate::news::LANGUAGES`]: one sentence in that language, for a tray to
 /// show, in place of the lines a terminal gets.
-pub(crate) fn command(check_only: bool, plain: Option<usize>) -> Result<()> {
+/// `home` is the one the command was given: a drive's, when its launcher runs
+/// the program from elsewhere.
+pub(crate) fn command(check_only: bool, plain: Option<usize>, home: Option<&Path>) -> Result<()> {
     let curl = releases();
     let updater = Updater::of_this_build(&curl)?;
     forget_the_old_program(&updater.exe);
     if check_only {
         return look(&updater);
     }
-    let drive = crate::portable::refresh::copy_of(&updater.exe);
+    let drive = crate::portable::refresh::drive_of(&updater.exe, home)?;
     if let Some(root) = &drive {
         crate::portable::refresh::not_in_use(root)?;
     }
@@ -71,7 +73,7 @@ pub(crate) fn command(check_only: bool, plain: Option<usize>) -> Result<()> {
         if let Some(root) = &drive {
             return crate::portable::refresh::finish(root, &updater.exe).map(|()| true);
         }
-        Ok(restart_every_node(&version.to_string(), only_behind, &say))
+        Ok(restart_every_node(&updater.exe, version, only_behind, &say))
     };
     let (state, done) = press(&updater, progress, &say, &mut restart, &wait);
     if let Some(lang) = plain {
@@ -104,7 +106,8 @@ pub(crate) fn installed(lang: usize) -> Result<()> {
     let running = Version::running();
     let progress = Progress::start(homes);
     progress.restarting(running);
-    let back = restart_every_node(&running.to_string(), true, &|_| {});
+    let exe = std::env::current_exe().map_err(io_at(Path::new("<this program>")))?;
+    let back = restart_every_node(&exe, running, true, &|_| {});
     let state = progress.end(if back {
         Step::Done
     } else {
@@ -214,8 +217,26 @@ fn look(updater: &Updater<'_>) -> Result<()> {
 /// daemons on the old version (hand test, 2026-10-22), and it said they
 /// had restarted. Each daemon is now asked directly (`lifecycle.rs`), and
 /// the line printed is what its store's lock showed.
-fn restart_every_node(version: &str, only_behind: bool, say: &dyn Fn(&str)) -> bool {
-    let mut all_back = true;
+/// `exe` is the program just installed; the services may run another file, put
+/// there by `setup`, which is brought first.
+fn restart_every_node(exe: &Path, version: Version, only_behind: bool, say: &dyn Fn(&str)) -> bool {
+    use crate::setup::service::{bring_service_program, service_program, version_of};
+    let theirs = service_program();
+    let mut all_back = match bring_service_program(exe, &theirs, version, &version_of) {
+        Ok(brought) => {
+            if brought {
+                say(&format!("{} is {version} too", theirs.display()));
+            }
+            true
+        }
+        Err(error) => {
+            say(&format!(
+                "the services run {}, which could not be brought to {version}: {error}",
+                theirs.display()
+            ));
+            false
+        }
+    };
     for (name, home) in crate::config::node_homes(&crate::config::user_home()) {
         let _ = std::fs::remove_file(home.join(NOTICE_FILE));
         // `node_homes` names the default node "(unnamed)": its service has no
@@ -225,10 +246,7 @@ fn restart_every_node(version: &str, only_behind: bool, say: &dyn Fn(&str)) -> b
         if let Some(said) = service.refresh_windows_wrapper() {
             say(&format!("{name}: {said}"));
         }
-        if let Some(said) = std::env::current_exe()
-            .ok()
-            .and_then(|exe| service.refresh_mac_app(&exe))
-        {
+        if let Some(said) = service.refresh_mac_app(exe) {
             say(&format!("{name}: {said}"));
         }
         if only_behind && !runs_behind(&home) {
@@ -236,9 +254,25 @@ fn restart_every_node(version: &str, only_behind: bool, say: &dyn Fn(&str)) -> b
             continue;
         }
         let outcome = crate::lifecycle::restart_and_wait(&home);
-        let said = restart_line(&name, &home, version, outcome, &service, &mut || {
+        let since = itsanas_discover::now_unix();
+        let to = version.to_string();
+        let said = restart_line(&name, &home, &to, outcome, &service, &mut || {
             crate::lifecycle::wait_for_comeback(&home)
         });
+        let old = if outcome == crate::lifecycle::Restarted::Yes {
+            came_back_on(&home, version, since, crate::lifecycle::COMEBACK)
+        } else {
+            None
+        };
+        if let Some(old) = old {
+            say(&format!(
+                "{name}: started again on {old}, not {version}: its service runs another \
+                 program than {}; `itsanas setup` puts this one there",
+                exe.display()
+            ));
+            all_back = false;
+            continue;
+        }
         say(&said);
         all_back &= match outcome {
             crate::lifecycle::Restarted::WasNotRunning => true,
@@ -288,6 +322,28 @@ fn daemon_version(home: &Path) -> Option<Version> {
     let mut words = text.lines().next()?.split_whitespace();
     words.find(|word| *word == "version")?;
     Version::parse(words.next()?).ok()
+}
+
+/// The version older than `version` that the daemon of `home`, back since
+/// `since`, says it is in the status it writes; `None` when it is `version`,
+/// or has written nothing within `limit`.
+pub(crate) fn came_back_on(
+    home: &Path,
+    version: Version,
+    since: u64,
+    limit: Duration,
+) -> Option<Version> {
+    let written = || {
+        let text = std::fs::read_to_string(home.join(crate::node::SNAPSHOT)).ok()?;
+        let at = text.split_whitespace().nth(1)?.parse::<u64>().ok()?;
+        Some((at, daemon_version(home)?))
+    };
+    let mut on = None;
+    crate::setup::wait_until(limit, || {
+        on = written().filter(|(at, on)| *at >= since || *on >= version);
+        on.is_some()
+    });
+    on.map(|(_, on)| on).filter(|on| *on < version)
 }
 
 /// What `update` says of one node after asking it to restart, and the one

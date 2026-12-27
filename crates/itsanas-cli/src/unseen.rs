@@ -30,13 +30,20 @@ type Silences = Vec<(DeviceId, u64)>;
 /// one has heard from for more than [`UNSEEN_AFTER`] at `now`, with how long,
 /// in seconds, the longest first: those up to [`RESTING_AFTER`], then those
 /// past it. One the coordinator never heard is left out: there is no date to
-/// age.
-pub(crate) fn silences(listed: &[Listed], at: u64, me: DeviceId, now: u64) -> (Silences, Silences) {
+/// age. `met` is when this machine last met one.
+fn silences(
+    (listed, at): (&[Listed], u64),
+    me: DeviceId,
+    met: impl Fn(&DeviceId) -> Option<u64>,
+    now: u64,
+) -> (Silences, Silences) {
     let mut found: Silences = listed
         .iter()
         .filter(|row| row.device != me)
         .filter_map(|row| {
             let silent = row.silent_for?.saturating_add(now.saturating_sub(at));
+            let met = met(&row.device).map(|met| now.saturating_sub(met));
+            let silent = met.map_or(silent, |met| met.min(silent));
             (silent > UNSEEN_AFTER).then_some((row.device, silent))
         })
         .collect();
@@ -51,13 +58,15 @@ pub(crate) fn silences(listed: &[Listed], at: u64, me: DeviceId, now: u64) -> (S
 /// icon orange.
 #[cfg(test)]
 fn unseen(listed: &[Listed], at: u64, me: DeviceId, now: u64) -> Silences {
-    silences(listed, at, me, now).0
+    silences((listed, at), me, |_| None, now).0
 }
 
-/// [`silences`], from what the last round kept for `node`.
+/// [`silences`], from what the last round kept for `node`, and whom it met
+/// itself: the list is as old as the last word of the coordinator.
 fn silences_of_node(node: &Node, now: u64) -> (Silences, Silences) {
+    let met = |device: &DeviceId| node.store.last_seen(device).ok().flatten();
     Node::listed_machines(&node.home).map_or_else(Default::default, |(listed, at)| {
-        silences(&listed, at, node.store.device_id(), now)
+        silences((&listed, at), node.store.device_id(), met, now)
     })
 }
 
@@ -202,6 +211,27 @@ mod tests {
         );
     }
 
+    /// The coordinator away for two days, every machine was said not seen,
+    /// though each was met at every round. Sabotage: go by its list alone.
+    #[test]
+    fn red_team_a_machine_met_every_round_is_not_missed_for_the_coordinators_silence() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (node, _) = Node::create(dir.path(), "a passphrase", "camille").expect("node");
+        let now = itsanas_discover::now_unix();
+        let twin = itsanas_coord::protocol::EnrolledDevice {
+            device: id(1),
+            pledged_bytes: 0,
+            silent_for: Some(60),
+            address: None,
+        };
+        let long_ago = now - UNSEEN_AFTER - 3600;
+        node.remember_listed(&[twin], long_ago).expect("listed");
+        assert!(lines(&node, now).contains("not seen for"));
+        node.store.note_seen_at(&id(1), now - 60).expect("met");
+        assert_eq!(lines(&node, now), "", "met a minute ago");
+        assert_eq!(of_node(&node, now), []);
+    }
+
     /// THE ATTACK: old installs of the account, silent for weeks, keep every
     /// icon orange for ever, and orange comes to mean nothing. Past a week a
     /// machine is resting: not in the icon's word, named in one calm line
@@ -216,7 +246,7 @@ mod tests {
             row(3, Some(UNSEEN_AFTER + 1)),
             row(4, Some(RESTING_AFTER)),
         ];
-        let (missed, resting) = silences(&listed, now, id(9), now);
+        let (missed, resting) = silences((&listed, now), id(9), |_| None, now);
         assert_eq!(
             missed,
             vec![(id(4), RESTING_AFTER), (id(3), UNSEEN_AFTER + 1)],

@@ -35,7 +35,7 @@ final class VersionsViewController: UITableViewController {
                     self.versions = versions
                     self.tableView.reloadData()
                 case .failure(let error):
-                    self.show(error.localizedDescription)
+                    if self.isInFront { self.say(error.localizedDescription) }
                 }
             }
         }
@@ -81,15 +81,9 @@ final class VersionsViewController: UITableViewController {
             }
             DispatchQueue.main.async {
                 self.busy = false
-                if case .failure(let error) = outcome { self.show(error.localizedDescription) }
+                if case .failure(let error) = outcome { self.say(error.localizedDescription, about: path) }
                 self.reload()
             }
         }
-    }
-
-    private func show(_ message: String) {
-        let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "OK", style: .default))
-        present(alert, animated: true)
     }
 }

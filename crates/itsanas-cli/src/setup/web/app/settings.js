@@ -217,15 +217,17 @@
   }
 
   // A request that may take a while: said at once on its own line, and its card
-  // takes no second press meanwhile. What it returns puts back what was enabled.
+  // takes no second press meanwhile. What it returns puts back what was enabled,
+  // and leaves what was written since: some write the answer before they are done.
   function busy(line) {
     const card = line.closest('section') || line.parentElement;
     const off = Array.from(card.querySelectorAll('button')).filter(function (b) { return !b.disabled; });
     off.forEach(function (b) { b.disabled = true; });
-    line.textContent = t('One moment…');
+    const wait = t('One moment…');
+    line.textContent = wait;
     return function () {
       off.forEach(function (b) { b.disabled = false; });
-      line.textContent = '';
+      if (line.textContent === wait) { line.textContent = ''; }
     };
   }
 
@@ -327,7 +329,7 @@
       const label = document.createElement('span');
       const words = [folder.name];
       if (folder.files) {
-        words.push(t('{count} files').replace('{count}', folder.files), folder.bytes < 1e9 ? Math.ceil(folder.bytes / 1e6) + ' MB' : gigabytes(folder.bytes));
+        words.push(t('{count} files').replace('{count}', folder.files), folder.bytes < 1e9 ? Math.ceil(folder.bytes / 1e6) + ' ' + t('MB') : gigabytes(folder.bytes));
       }
       if (folder.origin) { words.push(names[folder.origin] || folder.origin); }
       label.textContent = words.join(' \u00b7 ') + ' ';

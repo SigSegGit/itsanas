@@ -32,6 +32,7 @@ mod texts;
 pub(crate) use self::passphrase_file::{
     fits_service_file, launchd_disabled, read_passphrase_file, write_passphrase_file,
 };
+pub(crate) use self::refresh::{bring_service_program, service_program, version_of};
 pub(crate) use self::texts::{
     autostart_desktop, launchd_daemon_plist, launchd_menubar_plist, ps_quote, systemd_unit,
     windows_task_refresh_script, windows_task_script, windows_tray_script, windows_wrapper,
@@ -315,8 +316,8 @@ fn failed(what: &str) -> impl FnOnce(String) -> CliError + '_ {
 
 /// Copy this program to where the service runs it, unless it already is it.
 ///
-/// Through a temporary name and a rename, as `macos.sh` does: a daemon that is
-/// running keeps its old file, and nothing ever runs half a copy.
+/// A daemon that is running keeps its old file, and nothing ever runs half a
+/// copy.
 fn install_program(bin_dir: &Path, name: &str) -> Result<PathBuf> {
     let target = bin_dir.join(name);
     let current = std::env::current_exe().map_err(io_at(Path::new("<this program>")))?;
@@ -328,9 +329,7 @@ fn install_program(bin_dir: &Path, name: &str) -> Result<PathBuf> {
         return Ok(target);
     }
     std::fs::create_dir_all(bin_dir).map_err(io_at(bin_dir))?;
-    let pending = bin_dir.join(format!(".{name}.new"));
-    std::fs::copy(&current, &pending).map_err(io_at(&pending))?;
-    std::fs::rename(&pending, &target).map_err(io_at(&target))?;
+    refresh::put_program(&current, &target)?;
     Ok(target)
 }
 

@@ -615,3 +615,70 @@ fn red_team_a_release_iphone_build_cannot_be_pointed_at_another_coordinator() {
         "a refused pin still moved the phone off the official coordinator"
     );
 }
+
+/// Every Swift file of the application, by name.
+fn swift() -> Vec<(String, String)> {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ios/ITSaNAS");
+    let read: Vec<(String, String)> = std::fs::read_dir(&dir)
+        .expect("the application's sources")
+        .map(|entry| entry.expect("entry").path())
+        .filter(|path| path.extension().is_some_and(|kind| kind == "swift"))
+        .map(|path| {
+            let name = path.file_name().expect("name").to_string_lossy();
+            let text = std::fs::read_to_string(&path).expect("Swift");
+            (name.into_owned(), text)
+        })
+        .collect();
+    assert!(read.len() > 8, "the sources were not found: {dir:?}");
+    read
+}
+
+/// iOS drops an alert without a word when the screen that presents it was
+/// left, is not shown yet, or still closes another: a delete that failed, or a
+/// page that could not open, looked done. One function presents them, on the
+/// screen in front. Sabotage: `present(alert` from a screen itself.
+#[test]
+fn red_team_no_alert_of_the_iphone_is_lost_with_its_screen() {
+    let sources = swift();
+    for (name, text) in &sources {
+        let own = text.matches(" present(").count() + text.matches(".present(").count();
+        let picker = text.matches(" present(picker, ").count();
+        let one = usize::from(name == "Saying.swift");
+        assert_eq!(
+            own,
+            picker + one,
+            "{name} presents what iOS may drop unseen"
+        );
+    }
+    let saying = sources.iter().find(|(name, _)| name == "Saying.swift");
+    assert!(
+        saying.is_some_and(
+            |(_, text)| text.contains("(AppDelegate.front ?? self).presentWhenFree(alert)")
+        ),
+        "a failure is said on the screen that asked, which may have been left"
+    );
+}
+
+/// A film picked with + was written from the picker's own copy: iOS ended the
+/// application first, and nobody was told it never went in. It waits where a
+/// file another application shares does, and goes only once it is in the
+/// account. Sabotage: put it in without keeping it.
+#[test]
+fn red_team_a_file_picked_on_an_iphone_is_kept_until_it_is_in_the_account() {
+    let sources = swift();
+    let files = sources
+        .iter()
+        .find(|(name, _)| name == "FilesViewController.swift");
+    let (_, text) = files.expect("the Files screen");
+    let picked = text
+        .split("didPickDocumentsAt urls: [URL]) {")
+        .nth(1)
+        .and_then(|rest| rest.split("\n    }\n").next())
+        .expect("what a picked file does");
+    let kept = picked.find("if Shared.keep(url, as: path) { continue }");
+    let put = picked.find("Core.put(");
+    assert!(
+        kept.is_some() && kept < put && picked.contains("name: Shared.arrived"),
+        "a picked file is written from a copy that ends with the application"
+    );
+}

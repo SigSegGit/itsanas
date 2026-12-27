@@ -41,7 +41,7 @@
     const said = [];
     if (free.freed) {
       said.push(t('{n} left this iPhone, {bytes}.').replace('{n}', free.freed)
-        .replace('{bytes}', free.bytes < 1e9 ? Math.ceil(free.bytes / 1e6) + ' MB' : gigabytes(free.bytes)));
+        .replace('{bytes}', free.bytes < 1e9 ? Math.ceil(free.bytes / 1e6) + ' ' + t('MB') : gigabytes(free.bytes)));
     } else if (free.refused) {
       said.push(t('Nothing was erased.'));
     } else {

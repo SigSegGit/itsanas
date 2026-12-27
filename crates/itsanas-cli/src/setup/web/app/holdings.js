@@ -1,7 +1,7 @@
 
   // Which machine holds what, for whom (/api/holdings). Read when the section
   // opens, never on a timer: it walks what this machine holds.
-  function gigabytes(bytes) { return (bytes / 1e9).toFixed(1) + ' GB'; }
+  function gigabytes(bytes) { return decimals(bytes / 1e9, 1) + ' ' + t('GB'); }
   function holdingLine(words) {
     const item = document.createElement('li');
     item.textContent = words.join(' \u00b7 ');
@@ -18,7 +18,7 @@
       } else { words.push(t('not counted')); }
     }
     if (typeof machine.onPerMille === 'number') {
-      words.push(t('on {percent} % of the last {days} days').replace('{percent}', (machine.onPerMille / 10).toFixed(1)).replace('{days}', machine.onDays));
+      words.push(t('on {percent} % of the last {days} days').replace('{percent}', decimals(machine.onPerMille / 10, 1)).replace('{days}', machine.onDays));
     }
     if (machine.pledged !== null && machine.pledged !== undefined) {
       words.push(t('pledges {size}').replace('{size}', gigabytes(machine.pledged)));

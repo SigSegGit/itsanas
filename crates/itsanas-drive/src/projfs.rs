@@ -59,7 +59,8 @@ use std::sync::Mutex;
 
 use projfs_sys as sys;
 
-use crate::served::Forgotten;
+use crate::names::shown;
+use crate::served::{Forgotten, Left};
 use crate::writes::{Event, change_of};
 
 /// One entry as Windows wants to hear about it.
@@ -201,6 +202,9 @@ impl std::fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
+/// What Windows answers of a folder marked before.
+const REPARSE_POINT_ENCOUNTERED: u32 = 4395;
+
 /// Show `source` at `at`, until the returned mount is dropped.
 ///
 /// # Errors
@@ -238,7 +242,8 @@ pub fn mount<S: Source + 'static>(at: &Path, source: S) -> Result<Mount<S>, Erro
     let marked = unsafe {
         sys::PrjMarkDirectoryAsPlaceholder(root.as_ptr(), ptr::null(), ptr::null(), &raw const guid)
     };
-    if marked != 0 {
+    // Marked already: the folder this program showed before it stopped.
+    if marked != 0 && marked != from_win32(REPARSE_POINT_ENCOUNTERED) {
         // Nothing has been handed to Windows yet, so the state is ours to free.
         // SAFETY: `state` came from `Box::into_raw` above and has not escaped.
         drop(unsafe { Box::from_raw(state) });
@@ -291,6 +296,11 @@ const DIRTY_DATA: u32 = 0x2;
 const TOMBSTONE: u32 = 0x4;
 const READ_ONLY: u32 = 0x20;
 
+/// `PRJ_FILE_STATE`, two of its bits: a file with its own content, no longer the
+/// one it was given, and one deleted here, which Windows hides.
+const STATE_FULL: u32 = 0x8;
+const STATE_TOMBSTONE: u32 = 0x10;
+
 #[link(name = "ProjectedFSLib")]
 unsafe extern "C" {
     fn PrjDeleteFile(
@@ -299,6 +309,38 @@ unsafe extern "C" {
         flags: u32,
         cause: *mut u32,
     ) -> sys::HRESULT;
+
+    fn PrjGetOnDiskFileState(path: sys::PCWSTR, state: *mut u32) -> sys::HRESULT;
+}
+
+/// What the disk itself has of the file at `path` under `root`; nothing where it
+/// has none. Asked before [`mount`]: while it runs, asking is opening, and a
+/// file never opened gets a place on the disk.
+fn state_of(root: &Path, path: &str) -> u32 {
+    let name = wide(root.join(path.replace('/', "\\")).as_os_str());
+    let mut state = 0;
+    // SAFETY: `name` is NUL-terminated and outlives the call with `state`.
+    let hr = unsafe { PrjGetOnDiskFileState(name.as_ptr(), &raw mut state) };
+    if hr == 0 { state } else { 0 }
+}
+
+/// The files the disk has under `root` before it is shown again, and what could
+/// not be looked into.
+#[must_use]
+pub fn left_in(root: &Path) -> (Vec<Left>, Vec<(String, io::Error)>) {
+    let (files, unread) = crate::writes::files_to_keep(root, "");
+    let left = files.into_iter().map(|path| Left {
+        written: state_of(root, &path) & STATE_FULL != 0,
+        path,
+    });
+    (left.collect(), unread)
+}
+
+/// Those of `paths` that were deleted under `root`, which Windows hides.
+#[must_use]
+pub fn hidden_in(root: &Path, paths: &[String]) -> Vec<String> {
+    let hidden = |path: &&String| state_of(root, path) & STATE_TOMBSTONE != 0;
+    paths.iter().filter(hidden).cloned().collect()
 }
 
 impl<S: Source> Mount<S> {
@@ -442,7 +484,7 @@ impl<S: Source> Bind<S> {
     unsafe extern "C" fn get_enum(
         data: *const sys::PRJ_CALLBACK_DATA,
         id: *const sys::GUID,
-        _pattern: sys::PCWSTR,
+        pattern: sys::PCWSTR,
         handle: sys::PRJ_DIR_ENTRY_BUFFER_HANDLE,
     ) -> sys::HRESULT {
         guard(|| {
@@ -462,7 +504,15 @@ impl<S: Source> Bind<S> {
             let mut cursors = lock(&state.cursors);
             let cursor = cursors.get_mut(&key).ok_or(io::ErrorKind::InvalidData)?;
             if cursor.is_none() || restart {
-                *cursor = Some(state.source.list(&directory)?.into_iter().peekable());
+                let asked = |name: &str| {
+                    let name = wide(std::ffi::OsStr::new(name));
+                    // SAFETY: `name` is NUL-terminated and outlives the call, and
+                    // `pattern` is Windows's own for this callback, or null.
+                    pattern.is_null()
+                        || unsafe { sys::PrjFileNameMatch(name.as_ptr(), pattern) } != 0
+                };
+                let list = shown(state.source.list(&directory)?, |one| &one.name, asked);
+                *cursor = Some(list.into_iter().peekable());
             }
             let Some(cursor) = cursor.as_mut() else {
                 return Ok(());
@@ -496,6 +546,11 @@ impl<S: Source> Bind<S> {
             // SAFETY: the caller's contract.
             let data = unsafe { data.as_ref() }.ok_or(io::ErrorKind::InvalidData)?;
             let entry = state.source.stat(&path)?;
+            // Under the account's own name, whatever the case it was asked in: a
+            // file saved goes back under the name it has here.
+            let folder = path.rsplit_once('\\').map_or("", |(folder, _)| folder);
+            let name = Path::new(folder).join(&entry.name);
+            let name = wide(name.as_os_str());
 
             // SAFETY: `PRJ_PLACEHOLDER_INFO` is a plain-old-data struct of
             // integers, arrays and a union of integers, for which an all-zero
@@ -504,13 +559,13 @@ impl<S: Source> Bind<S> {
             info.FileBasicInfo = basic_info(&entry);
             let size = u32::try_from(size_of_val(&info)).unwrap_or(u32::MAX);
 
-            // SAFETY: the context and the file name are Windows's own, valid
-            // for this callback; `info` is initialised above and `size` is its
-            // real size.
+            // SAFETY: the context is Windows's own, valid for this callback;
+            // `name` is NUL-terminated and outlives the call; `info` is
+            // initialised above and `size` is its real size.
             let hr = unsafe {
                 sys::PrjWritePlaceholderInfo(
                     data.NamespaceVirtualizationContext,
-                    data.FilePathName,
+                    name.as_ptr(),
                     &raw const info,
                     size,
                 )

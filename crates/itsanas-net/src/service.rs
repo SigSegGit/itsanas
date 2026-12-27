@@ -446,8 +446,8 @@ pub struct PeerService<'a> {
     strained: Option<Strain<'a>>,
     /// The newest protocol this service admits to in `Hello`.
     protocol: u16,
-    /// Set to the time a machine of this node's own account last presented a
-    /// claim here ([`Self::noting_siblings`]).
+    /// Set to the time a machine of this node's own account, or of one it gives
+    /// room to, last presented a claim here ([`Self::noting_siblings`]).
     sibling_seen: Option<&'a std::sync::atomic::AtomicU64>,
     /// Whether this node runs in application mode now, as the daemon keeps
     /// it ([`Self::in_app_mode`]); absent, it does not.
@@ -567,9 +567,8 @@ impl<'a> PeerService<'a> {
         self
     }
 
-    /// Bound what this host stores per account by `owners` (§8 1c). Without
-    /// it only the host's own pledge applies, as before.
-    /// Note in `seen` when a live machine of this node's own account presents
+    /// Note in `seen` when a live machine of this node's own account, or of one
+    /// this node gives room to, presents
     /// its claim here: a contact it made, which a stranger cannot (the claim
     /// is signed with the account's key). A public machine the others only
     /// dial in to read `isolated` though they reached it at every round.

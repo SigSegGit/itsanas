@@ -768,7 +768,11 @@ fn take_up(
     }
     let now = Instant::now();
     let sought = pledge::owners(node).room_sought(|| contact.again(now));
-    if outage.ask_again(now) || sought {
+    let again = outage.ask_again(now);
+    if again {
+        check_standing(node, outage);
+    }
+    if again || sought {
         publish(node, shutdown, contact, bound, outage);
         board.replace(contact.board());
     }
@@ -797,7 +801,7 @@ fn paused_round(
 ) {
     publish(node, shutdown, contact, bound, outage);
     if !shutdown.load(Ordering::Relaxed) {
-        check_standing(node);
+        check_standing(node, outage);
     }
 }
 

@@ -35,6 +35,8 @@ impl Seen {
             Ok(metadata) if metadata.is_symlink() || metadata.is_dir() => Ok(None),
             Ok(metadata) => Ok(Some(Self::of(&metadata))),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            // Under what is a file now, where a folder was.
+            Err(error) if error.kind() == std::io::ErrorKind::NotADirectory => Ok(None),
             Err(error) => Err(FolderError::io(real.to_owned(), error)),
         }
     }

@@ -429,7 +429,7 @@ pub(crate) fn answer(node: &Node, go: bool) -> Result<Value> {
     } else {
         Proof::last(&node.home).to_json()
     };
-    said["compared"] = crate::agreement::to_json(node);
+    said["compared"] = crate::agreement::to_json(node, itsanas_discover::now_unix());
     Ok(said)
 }
 

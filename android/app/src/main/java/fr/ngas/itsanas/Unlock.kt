@@ -50,10 +50,10 @@ internal fun Unlock(onOpen: () -> Unit, complain: (String) -> Unit) {
                 busy = true
                 scope.launch {
                     try {
-                        Account.unlock(context, passphrase)
-                        onOpen()
-                    } catch (error: Throwable) {
-                        complain(error.message ?: "unknown failure")
+                        orSay(complain, "unknown failure") {
+                            Account.unlock(context, passphrase)
+                            onOpen()
+                        }
                     } finally {
                         busy = false
                     }
@@ -67,20 +67,20 @@ internal fun Unlock(onOpen: () -> Unit, complain: (String) -> Unit) {
                 busy = true
                 scope.launch {
                     try {
-                        // The 24 words and a new passphrase, asked on the app's own screens.
-                        withContext(Dispatchers.IO) {
-                            Native.forgot(Vault.home(context).absolutePath)
+                        orSay(complain, "unknown failure") {
+                            // The 24 words and a new passphrase, asked on the app's own screens.
+                            withContext(Dispatchers.IO) {
+                                Native.forgot(Vault.home(context).absolutePath)
+                            }
+                            // The old passphrase behind a fingerprint is stale now.
+                            Biometric.disable(context)
+                            // Typed and not kept, when the background may have no copy.
+                            val chosen = Vault.current(context)
+                            if (chosen != null) {
+                                Account.unlock(context, chosen)
+                                onOpen()
+                            }
                         }
-                        // The old passphrase behind a fingerprint is stale now.
-                        Biometric.disable(context)
-                        // Typed and not kept, when the background may have no copy.
-                        val chosen = Vault.current(context)
-                        if (chosen != null) {
-                            Account.unlock(context, chosen)
-                            onOpen()
-                        }
-                    } catch (error: Throwable) {
-                        complain(error.message ?: "unknown failure")
                     } finally {
                         busy = false
                     }

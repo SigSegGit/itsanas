@@ -319,7 +319,8 @@ impl Store {
 
     /// Whether `sealed` is the chunk `address` names, and one this account
     /// could have made.
-    pub(super) fn is_the_chunk(&self, address: &ChunkId, sealed: &[u8]) -> bool {
+    #[must_use]
+    pub fn is_the_chunk(&self, address: &ChunkId, sealed: &[u8]) -> bool {
         // Length first, because it is free and decryption is not. The chunker
         // never emits more than its maximum, so anything larger is bogus by
         // construction — and the wire allows eight megabytes a frame, so a

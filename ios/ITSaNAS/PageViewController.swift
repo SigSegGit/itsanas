@@ -31,7 +31,7 @@ final class PageViewController: UIViewController, WKUIDelegate {
         do {
             web.load(URLRequest(url: try Core.pageStart(mode: mode)))
         } catch {
-            show(error.localizedDescription)
+            say(error.localizedDescription)
         }
         poll = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in self?.look() }
     }
@@ -80,13 +80,13 @@ final class PageViewController: UIViewController, WKUIDelegate {
         alert.addAction(UIAlertAction(title: "OK", style: .default) { _ in
             self.ask(id, steps.question, nil, secure: false)
         })
-        present(alert, animated: true)
+        presentWhenFree(alert)
     }
 
     private func event(_ args: [String]) {
         // The page's end, leaving the account, or removing it: this screen goes.
         if args.first == "biometric_failed" {
-            show(NSLocalizedString("Touch ID could not be turned on. Unlock with your passphrase once, then try again.", comment: ""))
+            say(NSLocalizedString("Touch ID could not be turned on. Unlock with your passphrase once, then try again.", comment: ""))
             return
         }
         if let name = args.first, name.hasPrefix("roll") {
@@ -122,7 +122,7 @@ final class PageViewController: UIViewController, WKUIDelegate {
             Core.reply(id, alert.textFields?.first?.text ?? "")
             self.asking = false
         })
-        present(alert, animated: true)
+        presentWhenFree(alert)
     }
 
     private func tell(_ id: UInt64, _ title: String, _ text: String) {
@@ -132,7 +132,7 @@ final class PageViewController: UIViewController, WKUIDelegate {
             Core.reply(id, "")
             self.asking = false
         })
-        present(alert, animated: true)
+        presentWhenFree(alert)
     }
 
     /// A link to another site (a map, the licence) opens in the browser: a web
@@ -152,8 +152,8 @@ final class PageViewController: UIViewController, WKUIDelegate {
         _ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
         initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void
     ) {
-        // Something already on screen (a question of the engine): no.
-        guard presentedViewController == nil else {
+        // Something already on screen (a question of the engine), or this page gone: no.
+        guard presentedViewController == nil, view.window != nil else {
             completionHandler(false)
             return
         }
@@ -162,12 +162,6 @@ final class PageViewController: UIViewController, WKUIDelegate {
             completionHandler(false)
         })
         alert.addAction(UIAlertAction(title: "OK", style: .default) { _ in completionHandler(true) })
-        present(alert, animated: true)
-    }
-
-    private func show(_ message: String) {
-        let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "OK", style: .default))
-        present(alert, animated: true)
+        presentWhenFree(alert)
     }
 }

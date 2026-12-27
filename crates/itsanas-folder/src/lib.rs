@@ -36,6 +36,7 @@ mod renames;
 mod report;
 mod rush;
 pub mod scan;
+mod spelling;
 mod steady;
 pub mod watch;
 
@@ -57,6 +58,7 @@ pub use scan::{DiskFile, STAGING_DIR};
 pub use watch::{Change, Watcher};
 
 use renames::{Contents, pair_renames};
+use spelling::Recased;
 
 /// Whether a pass may write the deletions it found.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -75,6 +77,22 @@ struct Pass {
     hold_deletions: bool,
     /// What this machine does with a file deleted from disk.
     rules: deletion::Rules,
+    /// As [`Views::account`].
+    account: Option<BTreeSet<String>>,
+}
+
+/// What a pass goes by: the disk, the account and the ledger, without what this
+/// machine could not look into.
+struct Views {
+    on_disk: BTreeMap<String, DiskFile>,
+    ledger: Vec<(String, LocalState)>,
+    /// Every path any of the three knows about. Missing one would mean never
+    /// noticing a file that exists in only one place, which is exactly the
+    /// interesting case.
+    paths: BTreeSet<String>,
+    /// The names the account has, where the disk takes two that differ by case
+    /// alone for one.
+    account: Option<BTreeSet<String>>,
 }
 
 /// A directory kept in step with a store.
@@ -143,24 +161,13 @@ impl Folder {
         let mut report = ReconcileReport::default();
         let now = itsanas_store::now_unix();
 
-        let (on_disk, refused) = scan::scan_with_refused(&self.root)?;
-        report.refused = refused;
-        // Before anything is written: is this directory the folder, or is it a
-        // mount point with nothing mounted on it?
-        self.check_storage(store, &on_disk, deletions)?;
-        let in_store = store.entries()?;
-        let ledger = store.local_states()?;
-
-        // Every path any of the three views knows about. Missing one would mean
-        // never noticing a file that exists in only one place — which is
-        // exactly the interesting case.
-        let mut paths: BTreeSet<String> = BTreeSet::new();
-        paths.extend(on_disk.keys().cloned());
-        paths.extend(in_store.iter().map(|(path, _)| path.clone()));
-        paths.extend(ledger.iter().map(|(path, _)| path.clone()));
-        if cfg!(any(windows, target_os = "macos")) {
-            skip_case_twins(&mut paths, &on_disk, &ledger, &mut report);
-        }
+        let (views, recased) = self.look(store, deletions, &mut report)?;
+        let Views {
+            on_disk,
+            ledger,
+            paths,
+            account,
+        } = views;
 
         // Decided once for the whole pass, before anything is written: a
         // guard applied file by file would let the first half of an accident
@@ -201,6 +208,7 @@ impl Folder {
             differing,
             hold_deletions: hold.is_some(),
             rules: deletion::rules_known_here(store)?,
+            account,
         };
         let mut contents = Contents::default();
         let taken_out = absent::taken_out(&on_disk, &ledger);
@@ -258,6 +266,7 @@ impl Folder {
             }
         }
         self.pair_moves(store, &contents, &mut report)?;
+        recased.say(&mut report);
         if answer.is_none() {
             self.remember(store, &report, &on_disk, &ledger, now)?;
         }
@@ -269,6 +278,59 @@ impl Folder {
         scan::hide(&self.root);
 
         Ok(report)
+    }
+
+    /// Read the three views a pass compares, each file under one name.
+    fn look(
+        &self,
+        store: &Store,
+        deletions: Deletions,
+        report: &mut ReconcileReport,
+    ) -> Result<(Views, Recased)> {
+        let mut scanned = scan::scan_with_refused(&self.root)?;
+        report.refused = std::mem::take(&mut scanned.refused);
+        // Before anything is written: is this directory the folder, or is it a
+        // mount point with nothing mounted on it?
+        self.check_storage(store, &scanned.found, deletions)?;
+        Self::finish_renaming(store)?;
+        let folds = self.folds_case();
+        let mut on_disk = std::mem::take(&mut scanned.found);
+        let mut in_store = store.entries()?;
+        let mut ledger = store.local_states()?;
+        let mut unseen = scanned.unseen(folds);
+        on_disk.retain(|path, _| !unseen.hides(path));
+        in_store.retain(|(path, _)| !unseen.hides(path));
+        ledger.retain(|(path, _)| !unseen.hides(path));
+
+        let mut recased = Recased::default();
+        if folds {
+            recased = self.one_spelling(store, &mut on_disk, &in_store, &ledger, &mut |path| {
+                unseen.hides(path)
+            })?;
+            if recased.any() {
+                in_store = store.entries()?;
+                ledger = store.local_states()?;
+                in_store.retain(|(path, _)| !unseen.hides(path));
+                ledger.retain(|(path, _)| !unseen.hides(path));
+            }
+        }
+        report.failed.extend(unseen.said());
+
+        let mut paths: BTreeSet<String> = on_disk.keys().cloned().collect();
+        paths.extend(ledger.iter().map(|(path, _)| path.clone()));
+        let names = in_store.into_iter().map(|(path, _)| path);
+        let account: BTreeSet<String> = names.collect();
+        paths.extend(account.iter().cloned());
+        let mut views = Views {
+            on_disk,
+            ledger,
+            paths,
+            account: folds.then_some(account),
+        };
+        if folds {
+            self.skip_case_twins(store, &mut views, report)?;
+        }
+        Ok((views, recased))
     }
 
     /// [`trash::take_out_changed`], by what the store has now.
@@ -404,6 +466,9 @@ impl Folder {
                     report.still_writing.push(path.to_owned());
                     return Ok(());
                 }
+                if let Some(account) = &how.account {
+                    self.settle(store, path, account);
+                }
                 report.exported.push(path.to_owned());
                 contents.came_elsewhere.push((path.to_owned(), wanted));
             }
@@ -431,6 +496,9 @@ impl Folder {
                     return Ok(());
                 };
                 let (sibling, took) = self.keep_both(store, path, &real, disk, wanted)?;
+                if let Some(account) = &how.account {
+                    self.settle(store, &sibling, account);
+                }
                 report.kept_both.push((path.to_owned(), sibling));
                 if !took {
                     report.still_writing.push(path.to_owned());
@@ -439,42 +507,5 @@ impl Folder {
         }
 
         Ok(())
-    }
-}
-
-/// On a disk that folds case, `IMG.JPG` and `img.jpg` from a machine that
-/// keeps them apart are one file here. Reconciled both, the second spelling
-/// reads as the first one edited, and this machine rewrites it for the whole
-/// account. So one spelling is kept here (the one on the disk, else one this
-/// folder already synced, else the first) and the others are left in the
-/// account untouched and reported: no export, no copy, no delete read from
-/// their absence.
-fn skip_case_twins(
-    paths: &mut BTreeSet<String>,
-    on_disk: &BTreeMap<String, DiskFile>,
-    ledger: &[(String, LocalState)],
-    report: &mut ReconcileReport,
-) {
-    let mut groups: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    for path in paths.iter() {
-        groups
-            .entry(path.to_lowercase())
-            .or_default()
-            .push(path.clone());
-    }
-    let synced = |path: &str| ledger.iter().any(|(known, _)| known == path);
-    for group in groups.into_values().filter(|group| group.len() > 1) {
-        let kept = group
-            .iter()
-            .position(|path| on_disk.contains_key(path))
-            .or_else(|| group.iter().position(|path| synced(path)))
-            .unwrap_or(0);
-        for (index, twin) in group.into_iter().enumerate() {
-            if index != kept {
-                paths.remove(&twin);
-                let why = "differs only in case from another file, and this disk cannot hold both; it stays in the account";
-                report.failed.push((twin, why.to_owned()));
-            }
-        }
     }
 }

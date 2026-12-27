@@ -233,7 +233,7 @@
     $('pledge').max = String(max);
     if (parseInt($('pledge').value, 10) > max) { $('pledge').value = String(max); }
     $('pledge-slider').value = $('pledge').value;
-    $('space-free').textContent = t('Free on that disk:') + ' ' + max + ' GB';
+    $('space-free').textContent = t('Free on that disk:') + ' ' + max + ' ' + t('GB');
     showEarns();
   }
 

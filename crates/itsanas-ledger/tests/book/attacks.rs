@@ -491,7 +491,16 @@ fn red_team_a_bid_stands_on_what_its_host_would_lose() {
     let offers = who.map(|who| offer(&mut world, who, 4 * KILO, START).unwrap());
     let bid = |world: &mut World, at: usize, price| {
         let offer = offers[at];
-        world.say(who[at], Entry::Bid { want, offer, price }, START)
+        world.say(
+            who[at],
+            Entry::Bid {
+                want,
+                offer,
+                price,
+                instead: None,
+            },
+            START,
+        )
     };
     let staked = |world: &World, at: usize| 100 * KILO - world.free(who[at]);
     bid(&mut world, 0, KILO / 10).unwrap();
@@ -650,22 +659,62 @@ fn red_team_a_year_cut_short_costs_its_months_however_it_is_said() {
         world
     };
     let at = START + 6 * PERIOD;
-    let spent = [false, true].map(|doubts| {
+    // Whether it doubts them, whether they are had elsewhere, and for how many
+    // months it goes on then.
+    let ways = [
+        (false, false, 0),
+        (true, false, 0),
+        (true, true, 0),
+        (false, false, 2),
+        (true, true, 2),
+    ];
+    let spent = ways.map(|(doubts, moved, later)| {
         let mut world = yearly();
         let places = [90, 91].map(|machine| house(&mut world, machine));
+        let others = [92, 93].map(|machine| house(&mut world, machine));
         let id = rent(&mut world, places, 12).unwrap();
         let end = |lease, moves| Entry::End { lease, moves };
         settle_all(&mut world, 6);
+        let mut last = id;
         if doubts {
-            for (_, id) in copies(&world, at) {
+            for ((_, id), other) in copies(&world, at).into_iter().zip(others) {
                 world.say(1, end(id, true), at).unwrap();
+                if moved {
+                    last = replaced(&mut world, id, other, at).unwrap();
+                }
             }
         }
-        world.say(1, end(id, false), at).unwrap();
+        settle_all(&mut world, 6 + later);
+        let at = at + u64::from(later) * PERIOD;
+        world.say(1, end(last, false), at).unwrap();
         100 * KILO - world.free(1)
     });
     assert_eq!(spent[0], spent[1]);
+    assert!(spent[0].abs_diff(spent[2]) < 10, "{spent:?}");
+    assert!(spent[3].abs_diff(spent[4]) < 10, "{spent:?}");
     assert!(spent[0] >= 2 * 6 * 2_500 * TOKEN - 100, "{spent:?}");
+
+    // The year over, one copy lapsed and is had again for the next: what the
+    // first year came to is not asked in the second.
+    let mut world = yearly();
+    let places = [90, 91].map(|machine| house(&mut world, machine));
+    let other = house(&mut world, 92);
+    let id = rent(&mut world, places, 12).unwrap();
+    settle_all(&mut world, 6);
+    let doubt = Entry::End {
+        lease: id,
+        moves: true,
+    };
+    world.say(1, doubt, at).unwrap();
+    let last = START + 12 * PERIOD - DAY / 2;
+    let (_, twin) = copies(&world, last)[0];
+    let extend = Entry::Extend {
+        lease: twin,
+        until_unix: 0,
+    };
+    world.cashier(extend, last).unwrap();
+    let next = replaced(&mut world, id, other, last).unwrap();
+    assert_eq!(lease(&world, &next).owes_house, 0, "asked for again");
 
     let mut world = yearly();
     let places = [0, 2].map(|who| offer(&mut world, who, KILO, START).unwrap());
@@ -710,7 +759,16 @@ fn red_team_no_bid_made_before_gets_round_the_cap() {
         let offer = offer(&mut world, who, KILO, START).unwrap();
         let price = 3 * KILO;
         world
-            .say(who, Entry::Bid { want, offer, price }, START)
+            .say(
+                who,
+                Entry::Bid {
+                    want,
+                    offer,
+                    price,
+                    instead: None,
+                },
+                START,
+            )
             .unwrap();
     }
     let leave = Entry::End {

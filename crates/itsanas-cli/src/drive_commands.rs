@@ -52,7 +52,7 @@ pub(crate) fn backup_command(home: &Path, action: BackupAction) -> Result<()> {
     };
     match action {
         BackupAction::Export { dir, prune } => {
-            let moved = backup::export_with(&node, &dir, prune)?;
+            let moved = backup::export_with(&node, &dir, prune, &|_| false)?;
             println!(
                 "{}",
                 backup::export_summary(&moved, &dir.display().to_string())
@@ -506,10 +506,220 @@ mod tests {
             "the refreshed copy lost its marker"
         );
 
-        let third = crate::backup::export_with(&laptop, &copy, true).expect("pruned");
+        let third = crate::backup::export_with(&laptop, &copy, true, &|_| false).expect("pruned");
         assert_eq!(third.pruned, second.stale, "{third:?}");
         assert!(!gone.exists(), "--prune left the chunk no file uses");
         assert!(crate::backup::export_summary(&third, "the drawer").contains("deleted (--prune)"));
+    }
+
+    /// A laptop with one file and its 24 words, and a new machine of the same
+    /// account to restore onto.
+    fn laptop_and_words(base: &std::path::Path) -> (itsanas_node::Node, String) {
+        let (laptop, phrase) =
+            itsanas_node::Node::create(&base.join("laptop"), "a passphrase", "camille")
+                .expect("create");
+        laptop
+            .store
+            .write_file("plan.txt", b"the first file")
+            .expect("write");
+        laptop.store.flush_segment().expect("flush");
+        (laptop, phrase.as_str().to_owned())
+    }
+
+    fn rebuilt(base: &std::path::Path, name: &str, words: &str) -> itsanas_node::Node {
+        itsanas_node::Node::restore(&base.join(name), "a passphrase", "camille", words)
+            .expect("recover from the words")
+    }
+
+    fn reads(node: &itsanas_node::Node, path: &str) -> Option<Vec<u8>> {
+        node.store.read_file(path).ok().flatten()
+    }
+
+    /// The disk filled up or was pulled out in the middle of a refresh: the
+    /// copy was refused by the restore and by the next export, with every
+    /// chunk still on it. A refresh cut short now leaves the copy before it
+    /// whole, and one an older version left without its marker, or a first
+    /// export cut short, is taken up again and restored as far as it goes.
+    /// Sabotage: take the marker down before a refresh; or know a copy by its
+    /// marker alone.
+    #[test]
+    fn red_team_a_backup_cut_short_is_finished_by_the_next_and_restored_meanwhile() {
+        let base = tempfile::tempdir().expect("temp dir");
+        let (laptop, words) = laptop_and_words(base.path());
+        let copy = base.path().join("drawer");
+        crate::backup::export(&laptop, &copy).expect("first copy");
+
+        // A directory where a new chunk goes: the refresh stops there.
+        let new = laptop.store.write_file("new.txt", b"written since");
+        let new = new.expect("write").chunks[0].to_hex();
+        laptop.store.flush_segment().expect("flush");
+        let in_the_way = copy.join("chunks").join(&new);
+        std::fs::create_dir(&in_the_way).expect("in the way");
+        crate::backup::export(&laptop, &copy).expect_err("a refresh that cannot write");
+        let first = rebuilt(base.path(), "first", &words);
+        let (moved, _) = crate::backup::restore(&first, &copy).expect("the copy before it");
+        assert!(!moved.unfinished, "{moved:?}");
+        assert_eq!(
+            reads(&first, "plan.txt").as_deref(),
+            Some(&b"the first file"[..])
+        );
+        std::fs::remove_dir(&in_the_way).expect("out of the way");
+
+        // As an older version left it, then as a first export leaves it.
+        for left in ["", "itsanas-backup.unfinished"] {
+            std::fs::remove_file(copy.join(crate::backup::MARKER)).expect("marker");
+            if !left.is_empty() {
+                std::fs::write(copy.join(left), laptop.store.owner().to_hex()).expect("begun");
+            }
+            let stranger_home = base.path().join(format!("stranger{left}"));
+            let (stranger, _) =
+                itsanas_node::Node::create(&stranger_home, "a passphrase", "mallory")
+                    .expect("create");
+            assert!(
+                crate::backup::export(&stranger, &copy).is_err(),
+                "taken over"
+            );
+            assert!(
+                crate::backup::restore(&stranger, &copy).is_err(),
+                "handed over"
+            );
+            let part = rebuilt(base.path(), &format!("part{left}"), &words);
+            let (moved, report) = crate::backup::restore(&part, &copy).expect("what is there");
+            assert!(moved.unfinished, "{moved:?}");
+            let said = crate::backup::restore_summary(&moved, &report, "the drawer");
+            assert!(said.contains("never finished"), "{said}");
+            assert_eq!(
+                reads(&part, "plan.txt").as_deref(),
+                Some(&b"the first file"[..])
+            );
+
+            crate::backup::export(&laptop, &copy).expect("taken up again");
+            assert!(
+                !copy.join("itsanas-backup.unfinished").exists(),
+                "left behind"
+            );
+            let whole = rebuilt(base.path(), &format!("whole{left}"), &words);
+            let (moved, _) = crate::backup::restore(&whole, &copy).expect("restore");
+            assert!(!moved.unfinished, "{moved:?}");
+            assert_eq!(
+                reads(&whole, "new.txt").as_deref(),
+                Some(&b"written since"[..])
+            );
+        }
+    }
+
+    /// A laptop wrote its backup and died: another machine of the account, that
+    /// never heard its last changes, refreshed the same disk with the short list
+    /// it had, and they were nowhere any more. They stay, whoever writes the
+    /// copy, and nothing is pruned meanwhile; stopped at once, the copy is as it
+    /// was. Sabotages: list what this machine knows; prune all the same.
+    #[test]
+    fn red_team_a_backup_keeps_what_the_machine_that_refreshes_it_never_heard() {
+        let base = tempfile::tempdir().expect("temp dir");
+        let (laptop, words) = laptop_and_words(base.path());
+        laptop
+            .store
+            .write_file("more.txt", b"the second file")
+            .expect("write");
+        laptop.store.flush_segment().expect("flush");
+        let copy = base.path().join("drawer");
+        crate::backup::export(&laptop, &copy).expect("first copy");
+
+        let other = rebuilt(base.path(), "other", &words);
+        other
+            .store
+            .write_file("own.txt", b"its own")
+            .expect("write");
+        other.store.flush_segment().expect("flush");
+        let refresh = |stops| crate::backup::export_with(&other, &copy, true, stops);
+        refresh(&|_| true).expect_err("stopped");
+        let moved = refresh(&|_| false).expect("refresh");
+        assert_eq!((moved.others, moved.pruned), (2, 0), "{moved:?}");
+        let said = crate::backup::export_summary(&moved, "the drawer");
+        assert!(said.contains("not received"), "{said}");
+
+        let node = rebuilt(base.path(), "node", &words);
+        // Twice: the second time from where the first got to.
+        for _ in 0..2 {
+            crate::backup::restore(&node, &copy).expect("restore");
+            for (path, holds) in [
+                ("plan.txt", "the first file"),
+                ("more.txt", "the second file"),
+                ("own.txt", "its own"),
+            ] {
+                assert_eq!(reads(&node, path).as_deref(), Some(holds.as_bytes()));
+            }
+        }
+    }
+
+    /// The version before took the marker down, then wrote the list in place:
+    /// pulled out there, a copy said nothing of whose it is, and was refused by
+    /// both, every chunk still on it. Sabotage: go by the marker and the list.
+    #[test]
+    fn red_team_a_backup_whose_list_was_cut_is_known_by_its_chunks() {
+        let base = tempfile::tempdir().expect("temp dir");
+        let (laptop, words) = laptop_and_words(base.path());
+        let copy = base.path().join("drawer");
+        crate::backup::export(&laptop, &copy).expect("first copy");
+        std::fs::remove_file(copy.join(crate::backup::MARKER)).expect("marker");
+        std::fs::write(copy.join("segments.bin"), b"").expect("cut");
+        let (stranger, _) =
+            itsanas_node::Node::create(&base.path().join("mallory"), "a passphrase", "mallory")
+                .expect("create");
+        assert!(
+            crate::backup::export(&stranger, &copy).is_err(),
+            "taken over"
+        );
+        let node = rebuilt(base.path(), "node", &words);
+        let refused = crate::backup::restore(&node, &copy).expect_err("no list");
+        assert!(refused.to_string().contains("writes it again"), "{refused}");
+
+        let moved = crate::backup::export(&laptop, &copy).expect("taken up again");
+        assert!(moved.kept > 0 && moved.chunks == 0, "{moved:?}");
+        crate::backup::restore(&node, &copy).expect("restore");
+        assert_eq!(
+            reads(&node, "plan.txt").as_deref(),
+            Some(&b"the first file"[..])
+        );
+    }
+
+    /// A key pulled out before the system had written it all left chunk files
+    /// of the right name, empty or full of zeros, that every later refresh
+    /// counted as good and the restore passed over without a word. A refresh
+    /// writes them again, and a restore counts and says what it refused.
+    /// Sabotage: keep a chunk because its file is there; or count nothing.
+    #[test]
+    fn red_team_a_damaged_chunk_of_a_backup_is_said_at_restore_and_repaired_at_refresh() {
+        let base = tempfile::tempdir().expect("temp dir");
+        let (laptop, words) = laptop_and_words(base.path());
+        let copy = base.path().join("drawer");
+        crate::backup::export(&laptop, &copy).expect("first copy");
+        let chunk = std::fs::read_dir(copy.join("chunks"))
+            .expect("chunks")
+            .next()
+            .expect("one")
+            .expect("entry")
+            .path();
+        let good = std::fs::read(&chunk).expect("chunk");
+        for (n, damaged) in [Vec::new(), vec![0; good.len()]].into_iter().enumerate() {
+            std::fs::write(&chunk, damaged).expect("damaged");
+            let node = rebuilt(base.path(), &format!("before{n}"), &words);
+            let (moved, report) = crate::backup::restore(&node, &copy).expect("restore");
+            assert_eq!(moved.refused, 1, "{moved:?}");
+            let said = crate::backup::restore_summary(&moved, &report, "the drawer");
+            assert!(said.contains("1 chunks are damaged"), "{said}");
+
+            let again = crate::backup::export(&laptop, &copy).expect("refresh");
+            assert_eq!((again.repaired, again.chunks), (1, 1), "{again:?}");
+            let node = rebuilt(base.path(), &format!("after{n}"), &words);
+            let (moved, _) = crate::backup::restore(&node, &copy).expect("restore");
+            assert_eq!(moved.refused, 0, "{moved:?}");
+            assert_eq!(
+                reads(&node, "plan.txt").as_deref(),
+                Some(&b"the first file"[..])
+            );
+        }
+        assert_eq!(std::fs::read(&chunk).expect("chunk"), good);
     }
 
     #[test]
