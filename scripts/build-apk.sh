@@ -45,7 +45,10 @@ find android/app/src/main/jniLibs -name 'lib*-*.so' -delete
 # rejects the upload. `release` means two different things depending on whether
 # this machine holds the release key, and silence about that is how somebody
 # ships a debug-signed build believing otherwise.
-if [ -f "$here/android/keystore.properties" ]; then
+if [ ! -f "$here/android/keystore.properties" ] && [ -n "${ITSANAS_PUBLISH:-}" ]; then
+    echo "android/keystore.properties is absent here, so this APK would be signed with a key no phone has: publish from the checkout that holds it" >&2
+    exit 1
+elif [ -f "$here/android/keystore.properties" ]; then
     echo "== signing with the release key named in android/keystore.properties"
 else
     echo "== NO release key on this machine: android/keystore.properties is absent."

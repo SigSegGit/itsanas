@@ -105,3 +105,28 @@ fn red_team_a_file_is_chosen_without_a_gesture() {
         "another row takes a long press: hold it to this too"
     );
 }
+
+/// The recovery words shown over Unlock lifted its protection from captures as
+/// they left; copied, they stayed in the clipboard, the application told nothing
+/// of it from the background; and a release made where the key is not was signed
+/// with another, which every phone refuses. Sabotages: lift it at the first that
+/// leaves; clear only what can be read; build it all the same.
+#[test]
+fn red_team_words_are_not_left_in_sight_nor_a_release_signed_with_another_key() {
+    let sources = kotlin();
+    let (_, fields) = sources
+        .iter()
+        .find(|(name, _)| name.ends_with("Fields.kt"))
+        .expect("Fields.kt");
+    assert!(fields.contains("if (left == 0) window.clearFlags("));
+    assert!(fields.contains("if (description == null || description.label"));
+    let scripts = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts");
+    let read = |name: &str| std::fs::read_to_string(scripts.join(name)).expect("script");
+    let build = read("build-apk.sh");
+    let refused = build
+        .find("${ITSANAS_PUBLISH:-}")
+        .expect("the key is asked");
+    let builds = build.find("assemble${variant^}").expect("the build");
+    assert!(refused < builds, "found out after the build");
+    assert!(read("sign-release.ps1").contains("$env:ITSANAS_PUBLISH = '1'"));
+}

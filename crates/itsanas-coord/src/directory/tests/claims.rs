@@ -422,4 +422,19 @@ fn red_team_withdrawals_of_devices_never_claimed_are_bounded() {
     assert_eq!(taken, 256);
     let real = directory.claim(&signed(&owner, 1, NOW + 1, true), NOW + 1);
     assert!(real.expect("the withdrawal of a machine claimed here"));
+    // Nor by claiming each first, however long it goes on.
+    let enrols = |n: u16| {
+        let mut id = [0xBB; 32];
+        id[..2].copy_from_slice(&n.to_le_bytes());
+        let claim = |revoked| NodeClaim {
+            owner: owner.user_id(),
+            device: itsanas_crypto::DeviceId::from_bytes(id),
+            pledged_bytes: 0,
+            issued_unix: NOW + u64::from(revoked),
+            revoked,
+        };
+        let enrolled = directory.claim(&claim(false).sign(&owner), NOW).is_ok();
+        enrolled && directory.claim(&claim(true).sign(&owner), NOW + 1).is_ok()
+    };
+    assert_eq!((0..900).filter(|n| enrols(*n)).count(), 1024 - 257);
 }

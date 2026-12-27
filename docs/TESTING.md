@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-26 — 2814 test functions across 57 binaries, 28 of them
-`#[ignore]`d, plus 2 doctests. 1458 are red-team tests.**
+**Last updated: 2026-12-26 — 2816 test functions across 57 binaries, 28 of them
+`#[ignore]`d, plus 2 doctests. 1460 are red-team tests.**
 
-**2530 of the 2814 tests have an entry of their own on this page** — an *entry*,
+**2532 of the 2816 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -175,7 +175,7 @@ guarantee and is not one.
 | `itsanas-ledger` unit | 5 |
 | `itsanas-ledger` agreement (`tests/agreement.rs`) | 10 |
 | `itsanas-ledger` book (`tests/book/main.rs`) | 63 |
-| `itsanas-coord` unit | 234 (1 `#[ignore]`d) |
+| `itsanas-coord` unit | 235 (1 `#[ignore]`d) |
 | `itsanas-coord` integration (`tests/coordinator/main.rs`) | 42 |
 | `itsanas-coordinator` unit | 7 |
 | `itsanas-coordinator` crash (`tests/crash.rs`) | 2 |
@@ -189,7 +189,7 @@ guarantee and is not one.
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 8 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
 | `itsanas-cli` unit | 744 (2 `#[ignore]`d) |
-| `itsanas-android` unit | 36 |
+| `itsanas-android` unit | 37 |
 | `itsanas-ios` unit | 29 |
 | `itsanas-drive` unit | 40 |
 | `itsanas-node` unit | 344 |
@@ -230,14 +230,14 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `wire` | peer and coordinator framing, versions, verb numbering | 14 |
 | `tls` | handshakes, session limits | 7 |
 | `identity` | keys, accounts, devices, claims, invitations, where the account's machines are | 110 |
-| `coordinator` | directory, presences, accounting, the coordinator as an adversary | 156 |
+| `coordinator` | directory, presences, accounting, the coordinator as an adversary | 157 |
 | `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 162 |
 | `placement-audit` | where copies go, audits, reliability, release | 74 |
 | `ledger` | what several coordinators agree on | 93 |
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
 | `peers-sync` | two nodes over sockets, logs and convergence | 181 |
 | `local-store` | the index, packs, folders, the virtual drive, crash | 141 |
-| `local-control` | setup, secrets, the control socket, the daemon, updates | 487 |
+| `local-control` | setup, secrets, the control socket, the daemon, updates | 488 |
 
 Every automated test in ITSaNAS is listed here with the property it establishes.
 The rule this project holds itself to: **if you cannot state in one sentence
@@ -3854,7 +3854,7 @@ Asking a machine where it is, now (`places/asks.rs`, tests in
 | `sizes_format_readably` / `formatting_never_panics_at_the_extremes` | Output is legible at every magnitude. |
 | **`a_quoted_price_parses_back_to_no_less_than_the_price`** | A refusal names the pledge that would make a request legal and the command that sets it. `format_size` floors to a tenth, so at 30/70 the price of 31 GiB (72.33 GiB) read "72.3 GiB" and pledging exactly that was refused again; and the suggested `--pledge 93.0 GiB` never parsed at all. The quote is now a whole unit rounded up, and this checks it reads back as no less at every remainder — and pins `73G`, the figure the documents use. |
 
-# `itsanas-android` — the JNI boundary (36)
+# `itsanas-android` — the JNI boundary (37)
 
 `src/lib.rs` (the entry points), `src/pace.rs` (the plan), `src/whereabouts.rs` (where the phone is, and whether it was asked), `src/folder.rs`, `src/update.rs`, `src/tests.rs` and
 `src/tests/`. The only crate that relaxes the unsafe lint, and the only one whose
@@ -3910,6 +3910,7 @@ from a host over a real socket, and one of them opened.
 | **`every_kotlin_native_call_has_its_rust_entry_point_and_back`** | Reads `Native.kt` and `lib.rs`: every `external fun` has its `Java_fr_ngas_itsanas_Native_*` and back. A name on one side only compiles on both and fails on the phone at the first tap with `UnsatisfiedLinkError`, and no CI job runs the app. Sabotaged by renaming `withdrawDevice`'s export: red. |
 | **`red_team_leaving_a_screen_is_no_failure`** | Reads the Kotlin: whatever catches `Throwable` lets the end of a screen that was left through, or a delete that worked is said, over the next screen, to have failed. `PaceTest.red_team_a_screen_left_during_a_delete_says_no_failure` runs it on the emulator with the work held. Sabotaged (`scripts/sabotage/audit-3-apps.json`): red. |
 | **`red_team_a_file_is_chosen_without_a_gesture`** | Reads the Kotlin: the row with a long press says so to TalkBack, and whether it is selected; `RenameTest` chooses its file that way. Sabotaged (`scripts/sabotage/audit-3-apps.json`): red. |
+| **`red_team_words_are_not_left_in_sight_nor_a_release_signed_with_another_key`** | Read in the sources: the last screen of secrets lifts the protection from captures and not the first, the words are cleared from a clipboard the application is told nothing of, and `build-apk.sh` refuses to publish without the key of the published ones. Sabotaged (each undone): red. |
 | **`red_team_what_has_no_room_is_not_asked_for_and_is_said`** | A file larger than the room the account has is not copied out of the phone, the smaller one after it is, and the answer names what was left out. Sabotaged (`scripts/sabotage/audit-0-1-34-cli.json`): red. |
 
 # `itsanas-ios` — the C boundary (29)
@@ -5037,7 +5038,7 @@ test is a simulated one, with messages lost, late and lying.
 
 Work not released; its tests are listed here when it is.
 
-# `itsanas-coord` — several coordinators, one directory (58)
+# `itsanas-coord` — several coordinators, one directory (59)
 
 ## `directory/chain` — the directory as the blocks say it (`directory/chain/tests.rs`) (12)
 
@@ -5047,6 +5048,7 @@ Work not released; its tests are listed here when it is.
 | **`red_team_a_block_without_enough_seals_is_not_taken`** | With three seats, a block one of them sealed changes nothing; with two, it is applied. Sabotaged (`scripts/sabotage/many-coordinators.json`: a block without enough seals): red. |
 | `a_members_facts_leave_the_chain_and_it_still_checks` | Once an account is deleted and `FACTS_KEPT_FOR` has passed, its name is no longer in the blocks kept, and their headers and seals still hold. |
 | **`red_team_between_operators_one_alone_orders_nothing`** | With four operators an account is suspended when three asked for it, not one or two. Sabotaged (`scripts/sabotage/many-coordinators.json`: one operator alone decides): red. |
+| **`red_team_a_coordinator_that_only_follows_can_be_sent_away`** | One let in and not voting yet is told nothing more once dismissed; nothing took it out before. Sabotaged (left awaited): red. |
 | `an_order_is_not_obeyed_twice` | An order already obeyed, sent again after another one lifted it, does nothing. Sabotaged (`scripts/sabotage/many-coordinators.json`: the same one obeyed twice): red. |
 | `the_latest_word_of_two_coordinators_stays_at_both` | Of two addresses said to two coordinators the later stays at both, a sealed blob and its withdrawal follow, and nothing is told twice. |
 | **`red_team_another_operator_makes_nothing_up_about_a_member`** | From another operator only what the member signed is taken: not a room it declared, not a sealed blob. Sabotaged (`scripts/sabotage/many-coordinators.json`: another operator says what no member signed): red. |

@@ -181,9 +181,14 @@ struct InventoryArgs {
 fn suspend_or_lift(directory: &Directory, name: &str, lift: bool) -> Result<(), String> {
     let account = directory
         .account(name)
-        .map_err(|error| format!("could not read {name:?}: {error}"))?
-        .ok_or_else(|| format!("no account is registered as {name:?}"))?;
-    let user = account.user.id;
+        .map_err(|error| format!("could not read {name:?}: {error}"))?;
+    // By its id as well: one forgotten since has no name, and stays suspended.
+    let user = account
+        .map(|account| account.user.id)
+        .or_else(|| name.parse().ok());
+    let user = user.ok_or_else(|| {
+        format!("no account is registered as {name:?}; one that was forgotten goes by its id")
+    })?;
     if chain::suspend(directory, user, lift)? {
         let what = if lift { "lifted" } else { "suspended" };
         println!(

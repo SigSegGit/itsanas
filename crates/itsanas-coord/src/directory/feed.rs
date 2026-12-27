@@ -338,7 +338,11 @@ impl Directory {
             // One from far ahead would never be written over again.
             let ms = row.stamp.ms.min(now_ms().saturating_add(CLOCKS_WITHIN_MS));
             let new = Stamp { ms, ..row.stamp };
-            if stamp_of(&txn, row.kind, &row.key)?.is_some_and(|held| held >= new) {
+            // Nor does one written here while this clock was ahead keep out
+            // what the others say since it was put right.
+            let sound = now_ms().saturating_add(CLOCKS_WITHIN_MS);
+            let held = stamp_of(&txn, row.kind, &row.key)?;
+            if held.is_some_and(|held| held.ms <= sound && held >= new) {
                 continue;
             }
             if take_row(&txn, row, trust)? {

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
@@ -59,6 +60,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -308,8 +310,9 @@ internal fun Files(
             }
             // The keyboard is open: what was found has the room.
             if (!searching) status?.let { Notices(it, folderLine, importing) }
-            // Its room is kept: a row that moves as a finger comes down is another.
-            Box(Modifier.fillMaxWidth().height(12.dp).padding(4.dp)) {
+            // Over what follows, and with no room of its own: a row that moves as a
+            // finger comes down is another, and a small screen shows one less.
+            Box(Modifier.fillMaxWidth().zIndex(1f).height(0.dp).wrapContentHeight(Alignment.Top, unbounded = true)) {
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             }
             if (deleting > 0) {

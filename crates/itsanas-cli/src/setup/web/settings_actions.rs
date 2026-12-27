@@ -123,6 +123,11 @@ pub(super) fn host_setting(ctx: &Context, request: &Request) -> Response {
         return Response::refuse(400, "the value is on or off");
     };
     ctx.backends.host.event(name, value);
+    // As it is now: a computer has asked the person by then, who may have said
+    // no; a phone, which is told apart by its mobile data, asks after.
+    let is = ctx.backends.host.value(name);
+    let is = is.filter(|_| name == "biometric" && !features.metered);
+    let value = is.as_deref().unwrap_or(value);
     ok_json(object(&[("name", quote(name)), ("value", quote(value))]))
 }
 

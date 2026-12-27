@@ -601,6 +601,14 @@ impl Directory {
                 chain.awaited.retain(|held| !seats.holds(held.device));
                 Ok(Did::Changed)
             }
+            What::Dismiss(device) => {
+                let before = chain.awaited.len();
+                chain.awaited.retain(|held| held.device != *device);
+                if chain.awaited.len() == before {
+                    return Err(CoordError::Rejected("no such coordinator follows"));
+                }
+                Ok(Did::Changed)
+            }
             What::InviteOnly(only) => {
                 chain.invite_only = *only;
                 Ok(Did::Changed)

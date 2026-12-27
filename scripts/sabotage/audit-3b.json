@@ -1,0 +1,36 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-coord",
+    "--lib",
+    "--",
+    "red_team_a_row_from_the_future",
+    "red_team_withdrawals_of_devices_never",
+    "red_team_a_verified_address_names",
+    "red_team_a_coordinator_that_only_follows"
+  ],
+  "defences": {
+    "audit 3b: a row of an hour ahead keeps out the rest": {
+      "file": "crates/itsanas-coord/src/directory/feed.rs",
+      "live": "held.is_some_and(|held| held.ms <= sound && held >= new)",
+      "dead": "held.is_some_and(|held| held.ms <= sound.max(held.ms) && held >= new)"
+    },
+    "audit 3b: machines enrolled and withdrawn without end": {
+      "file": "crates/itsanas-coord/src/directory/claims.rs",
+      "live": "signed.claim.owner)? >= MAX_WITHDRAWN {",
+      "dead": "signed.claim.owner)? >= MAX_WITHDRAWN * 99 {"
+    },
+    "audit 3b: who has an address is told to who asks": {
+      "file": "crates/itsanas-coord/src/service/email.rs",
+      "live": "                Ok(()) => Response::Done,\n                Err(_) => Response::Refused(HELD.to_owned()),\n",
+      "dead": "                Ok(()) => Response::Refused(String::new()),\n                Err(_) => Response::Refused(HELD.to_owned()),\n"
+    },
+    "audit 3b: a coordinator dismissed still follows": {
+      "file": "crates/itsanas-coord/src/directory/chain.rs",
+      "live": "chain.awaited.retain(|held| held.device != *device);\n                if",
+      "dead": "chain.awaited.retain(|held| held.device != *device || !held.address.is_empty());\n                if"
+    }
+  }
+}

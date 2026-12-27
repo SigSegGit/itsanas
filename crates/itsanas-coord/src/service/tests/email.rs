@@ -337,11 +337,13 @@ fn red_team_a_verified_address_names_one_account() {
     let again = Request::BindEmail {
         address: Some("OWNER@mail.example".to_owned()),
     };
+    // Not said to who asks, or a list of addresses is tried on it.
     let answer = ask_at(&service, &again, second, NOW + 120);
-    assert!(
-        matches!(answer, Response::Refused(_)),
-        "a second account took a verified address: {answer:?}"
-    );
+    assert_eq!(answer, Response::Done);
+    let mail = receiver.try_recv().expect("said to its owner");
+    assert!(!mail.text.contains("code is"), "{}", mail.text);
+    let bound = directory.email_of(user(67).user_id()).unwrap();
+    assert_eq!(bound, None, "a second account took a verified address");
 }
 
 /// THE ATTACK: an account types somebody's address before its owner does,

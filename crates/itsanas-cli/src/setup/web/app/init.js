@@ -152,7 +152,9 @@
       const box = $(pair[0]);
       box.checked = state.host[pair[1]] === 'on';
       box.addEventListener('change', function () {
-        api('POST', '/api/host', { name: pair[1], value: box.checked ? 'on' : 'off' }).catch(function (e) { say(e.message); });
+        api('POST', '/api/host', { name: pair[1], value: box.checked ? 'on' : 'off' }).then(function (now) {
+          box.checked = now.value === 'on';
+        }).catch(function (e) { say(e.message); });
       });
     });
     phoneFolders(state.host);

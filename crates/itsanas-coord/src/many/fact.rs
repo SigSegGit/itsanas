@@ -44,6 +44,8 @@ pub enum What {
     InviteOnly(bool),
     /// Which of the coordinators that vote takes the payments.
     Cashier(DeviceId),
+    /// One that follows does no more: it was let in by mistake, or stolen.
+    Dismiss(DeviceId),
 }
 
 impl std::fmt::Display for What {
@@ -61,6 +63,7 @@ impl std::fmt::Display for What {
             Self::InviteOnly(true) => f.write_str("only who is invited may join"),
             Self::InviteOnly(false) => f.write_str("anybody may join"),
             Self::Cashier(device) => write!(f, "{device} takes the payments"),
+            Self::Dismiss(device) => write!(f, "{device} is told nothing any more"),
         }
     }
 }

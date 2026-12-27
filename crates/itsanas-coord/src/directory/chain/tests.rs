@@ -210,6 +210,24 @@ fn red_team_between_operators_one_alone_orders_nothing() {
     }
 }
 
+/// A coordinator let in by mistake, or stolen since, read every account for
+/// good: nothing took one that only follows out. Sabotage: leave it awaited.
+#[test]
+fn red_team_a_coordinator_that_only_follows_can_be_sent_away() {
+    let site = Alone::new(&[device(1)], Trust::OneOperator);
+    let id = site.directory.chain().unwrap().unwrap().id;
+    let seat = Seat {
+        device: device(9).device_id(),
+        address: "192.0.2.9:9".to_owned(),
+    };
+    let ordered = |serial, what| {
+        let order = Order { serial, what }.sign(&id, &device(1));
+        site.add(NOW, &[Fact::Order(Box::new(order))]).awaited.len()
+    };
+    assert_eq!(ordered(0, What::Await(seat.clone())), 1);
+    assert_eq!(ordered(1, What::Dismiss(seat.device)), 0);
+}
+
 #[test]
 fn an_order_is_not_obeyed_twice() {
     let alone = Alone::new(&[device(1)], Trust::OneOperator);

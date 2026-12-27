@@ -491,13 +491,22 @@ impl<'a> Many<'a> {
             let next = filed.first().cloned().or_else(|| self.promotion());
             if let Some(what) = next {
                 let done = self.order(&what);
+                // It never will be, here: kept, it would be done the day this
+                // one votes, whatever was decided since.
+                let votes = self.state().chain.seats.holds(self.keys.device_id());
+                let never = !votes && matches!(done, Err(CoordError::Rejected(_)));
                 match &done {
+                    Err(CoordError::Rejected(_)) if never => say(format!(
+                        "not ordered, and forgotten: this coordinator follows and does not vote; ask it of one that does: {what}"
+                    )),
                     Err(CoordError::Rejected(_)) => {}
                     Ok(_) => say(format!("done: {what}")),
                     Err(error) => say(format!("not ordered, {error}: {what:?}")),
                 }
                 // Done, or refused by all of them: anything else is tried again.
-                if !filed.is_empty() && matches!(done, Ok(_) | Err(CoordError::Transport(_))) {
+                if !filed.is_empty()
+                    && (never || matches!(done, Ok(_) | Err(CoordError::Transport(_))))
+                {
                     filed.remove(0);
                     if let Err(error) = self.directory.keep_orders(&filed) {
                         say(format!("the orders left cannot be written: {error}"));

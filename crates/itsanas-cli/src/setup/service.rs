@@ -642,7 +642,18 @@ impl ServiceControl for Platform {
                 if held {
                     return Ok(());
                 }
-                tool("schtasks", &["/Run", "/TN", &self.names.task]).map(|_| ())
+                // Windows runs no task that is turned off: on for the start, then
+                // off again, which ends nothing that runs. As on a Mac.
+                let off = self.autostart() == Some(false);
+                let turn = |on: &str| tool("schtasks", &["/Change", "/TN", &self.names.task, on]);
+                if off {
+                    let _ = turn("/ENABLE");
+                }
+                let ran = tool("schtasks", &["/Run", "/TN", &self.names.task]).map(|_| ());
+                if off {
+                    let _ = turn("/DISABLE");
+                }
+                ran
             }
             "macos" => {
                 let domain = Self::gui_domain()?;
