@@ -6,6 +6,8 @@
   const SOME = 3;
   const LOOKS = 60;
   let looking = false;
+  // The groups on the page, each told which photos are still there.
+  let groupsDrawn = [];
 
   function lookOf(pixels, size) {
     const across = SQUARES + 1;
@@ -86,6 +88,7 @@
   function drawAlike(groups, more) {
     const place = $('alike');
     place.replaceChildren();
+    groupsDrawn = [];
     if (!groups.length) {
       if (more) { return; }
       const none = document.createElement('p');
@@ -96,6 +99,13 @@
     }
     groups.forEach(function (rows) { place.append(groupOf(rows.map(knownShot))); });
     drawPictures();
+  }
+
+  // A photo can leave by the viewer or another view: its group goes on without
+  // it, or its button would send away the last one of the shot.
+  function leaveGone() {
+    const there = new Set(shots.map(function (shot) { return shot.path; }));
+    groupsDrawn.forEach(function (group) { group.left(there); });
   }
 
   // The gallery's own, which knows of a photo's moving part.
@@ -115,9 +125,14 @@
     const count = function () {
       const n = rows.length - kept.size;
       away.textContent = t('Put {n} in the trash').replace('{n}', n);
-      away.disabled = n === 0;
+      // Never the whole group: photos deleted with all those like them are lost, not sorted.
+      away.disabled = n === 0 || n === rows.length;
     };
-    rows.forEach(function (shot, at) { shotsBox.append(alikeShot(rows, shot, at, kept, count)); });
+    const drawShots = function () {
+      shotsBox.replaceChildren();
+      rows.forEach(function (shot) { shotsBox.append(alikeShot(rows, shot, kept, count)); });
+    };
+    drawShots();
     count();
     away.addEventListener('click', function () {
       attempt(async function () {
@@ -138,10 +153,20 @@
     actions.className = 'actions';
     actions.append(away, all);
     box.append(shotsBox, actions);
+    groupsDrawn.push({ left: function (there) {
+      const rest = rows.filter(function (shot) { return there.has(shot.path); });
+      if (rest.length === rows.length) { return; }
+      if (rest.length < 2) { box.remove(); return; }
+      rows.splice(0, rows.length, ...rest);
+      kept.forEach(function (path) { if (!there.has(path)) { kept.delete(path); } });
+      if (!kept.size) { kept.add(rows[0].path); }
+      drawShots();
+      count();
+    } });
     return box;
   }
 
-  function alikeShot(rows, shot, at, kept, count) {
+  function alikeShot(rows, shot, kept, count) {
     const figure = document.createElement('figure');
     const box = document.createElement('div');
     box.className = 'cell still';
@@ -150,7 +175,7 @@
     see.className = 'see';
     see.setAttribute('aria-label', nameOf(shot));
     see.append(picture(shot));
-    see.addEventListener('click', function () { openViewer(rows, at); });
+    see.addEventListener('click', function () { openViewer(rows, rows.indexOf(shot)); });
     box.append(see);
     const label = document.createElement('label');
     label.className = 'choice';

@@ -131,8 +131,8 @@ object Offload {
         try {
             free(context, photos, enough, late)
         } catch (error: Throwable) {
-            failure = error
             if (error is CancellationException) throw error
+            failure = error
         } finally {
             state.value = state.value.copy(running = false, failure = failure?.let { it.message ?: it.toString() })
         }

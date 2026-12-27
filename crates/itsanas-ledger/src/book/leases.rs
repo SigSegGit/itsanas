@@ -137,6 +137,9 @@ pub struct Lease {
     pub ended: Option<Ended>,
     /// What the buyer owes for having ended a year before its time.
     pub owes: Amount,
+    /// What it would owe the house for the months it had there, of the same
+    /// year, before it had the copy moved here.
+    pub owes_house: Amount,
     /// The lease this copy goes on in.
     pub instead: Option<Hash>,
     pub closed: bool,
@@ -183,6 +186,7 @@ impl Lease {
             turns: (0, 0),
             ended: None,
             owes: 0,
+            owes_house: 0,
             instead: None,
             closed: false,
         }
@@ -264,6 +268,11 @@ impl Lease {
     /// for a year with this host.
     #[must_use]
     pub fn owed_again(&self, at: u64) -> Amount {
+        self.owed_here(at).saturating_add(self.owes_house)
+    }
+
+    /// The part of it for the time with this host.
+    fn owed_here(&self, at: u64) -> Amount {
         let Rent::Flat { off, .. } = self.rent else {
             return 0;
         };
@@ -635,6 +644,8 @@ impl<R: Rows> Book<'_, R> {
         lease.paid_before = Some((lease.agreed_end, lease.pays));
         (lease.until_unix, lease.agreed_end) = (ends, ends);
         lease.pays = lease.a_period();
+        // The year it was for is served.
+        lease.owes_house = 0;
         lease.stake = self.terms.stake(lease.pays, self.usual(lease.bytes)?);
         Ok(lease)
     }
@@ -732,11 +743,18 @@ impl<R: Rows> Book<'_, R> {
         let mut buyer = self.wallet(lease.buyer)?;
         buyer.held = take(buyer.held, owes)?;
         self.write(&key(WALLET, lease.buyer.as_bytes()), &buyer)?;
-        let mut host = self.wallet(lease.host)?;
-        host.free = add(host.free, owes)?;
-        self.write(&key(WALLET, lease.host.as_bytes()), &host)?;
         self.note(lease.buyer, now, Moved::Rent, owes)?;
-        self.note(lease.host, now, Moved::Earned, owes)
+        let here = lease.owed_here(lease.until_unix).min(owes);
+        let house = self.tariff()?.map_or(lease.host, |tariff| tariff.host);
+        for (to, owed) in [(lease.host, here), (house, owes - here)] {
+            if owed > 0 {
+                let mut host = self.wallet(to)?;
+                host.free = add(host.free, owed)?;
+                self.write(&key(WALLET, to.as_bytes()), &host)?;
+                self.note(to, now, Moved::Earned, owed)?;
+            }
+        }
+        Ok(())
     }
 
     pub(super) fn end(&mut self, id: &Hash, user: UserId, moves: bool, now: u64) -> Result<()> {

@@ -360,6 +360,11 @@ impl Setup<'_> {
                 "no background service asked for, so no file needs the passphrase".to_owned(),
             );
         }
+        if super::unlock::is_on(&self.home) {
+            return State::Done(
+                "the passphrase kept for the service is protected by this system".to_owned(),
+            );
+        }
         match self.service.stored_passphrase() {
             // Opened, not merely present: a file left from before
             // `itsanas passphrase` changed it starts a daemon that cannot
@@ -373,6 +378,16 @@ impl Setup<'_> {
 
     pub(super) fn apply_secret(&mut self) -> Result<String> {
         let passphrase = self.passphrase(Step::Secret)?;
+        if super::unlock::was_on(&self.home) {
+            // In clear beside what sealed it, the seal would protect nothing.
+            return super::unlock::seal_again(
+                &self.home,
+                &passphrase,
+                super::unlock::platform_gate,
+            )
+            .map(|()| "protected by this system again".to_owned())
+            .map_err(CliError::Usage);
+        }
         self.service.store_passphrase(&passphrase)
     }
 
@@ -684,9 +699,15 @@ impl Setup<'_> {
                     .to_owned(),
             ));
         }
+        // Turned off by the person, it stays so: only a first install says.
+        let was = self.service.installed().then(|| self.service.autostart());
         let said = self.service.install(self.answers.tray)?;
         self.service.set_autostart(true)?;
         self.service.start()?;
+        if was.flatten() == Some(false) {
+            // After the start: Windows starts no task that is turned off.
+            self.service.set_autostart(false)?;
+        }
         self.started_service = true;
         // A phone has no daemon: the app opens the node itself once setup is
         // over, so nothing can hold the store yet and waiting only fails.

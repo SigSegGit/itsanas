@@ -70,9 +70,9 @@ done
 # powershell.exe 5.1, which reads a file without one as the ANSI code page,
 # so one typographic quote in a string is a parse error nobody sees.
 shopt -s nullglob
-KIT_PS=(scripts/*.ps1 scripts/fleet/*.ps1)
+KIT_PS=(scripts/*.ps1 scripts/fleet/*.ps1 scripts/check-installers/*.ps1)
 shopt -u nullglob
-for script in scripts/acceptance.ps1 scripts/fleet/*.ps1; do
+for script in scripts/acceptance.ps1 scripts/fleet/*.ps1 scripts/check-installers/*.ps1; do
     [ "$(head -c3 "$script" | od -An -tx1 | tr -d ' ')" = efbbbf ] && continue
     if LC_ALL=C grep -q '[^ -~[:space:]]' "$script"; then
         bad "$script has a byte outside ASCII and no BOM, which powershell.exe 5.1 misreads: $(LC_ALL=C grep -n '[^ -~[:space:]]' "$script" | head -1 | cut -c1-80)"

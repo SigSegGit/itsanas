@@ -71,11 +71,14 @@ pub(crate) fn forgot(
             ));
         }
     }
+    let sealed = super::unlock::is_on(home) || super::unlock::was_on(home);
     let result = replace(home, &config, &words, &passphrase, old_device);
     if managed {
-        if result.is_ok() {
-            // The new passphrase, where the service reads it: the old one opens
-            // nothing now.
+        // The new passphrase, where the service reads it: the old one opens
+        // nothing now. Protected as the old one was, or, that refused, in clear.
+        let gate = super::unlock::platform_gate;
+        let again = || super::unlock::seal_again(home, &passphrase, gate).is_ok();
+        if result.is_ok() && !(sealed && again()) {
             let _ = service.store_passphrase(&passphrase);
         }
         let _ = service.start();

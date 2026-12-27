@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-26 — 2764 test functions across 55 binaries, 28 of them
-`#[ignore]`d, plus 2 doctests. 1412 are red-team tests.**
+**Last updated: 2026-12-26 — 2816 test functions across 57 binaries, 28 of them
+`#[ignore]`d, plus 2 doctests. 1460 are red-team tests.**
 
-**2482 of the 2764 tests have an entry of their own on this page** — an *entry*,
+**2532 of the 2816 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -158,7 +158,7 @@ guarantee and is not one.
 | `itsanas-wire` unit | 20 |
 | `itsanas-tls` unit | 29 |
 | `itsanas-tls` handshake (`tests/handshake.rs`) | 5 |
-| `itsanas-store` unit | 343 |
+| `itsanas-store` unit | 344 |
 | `itsanas-store` keyed chunking (`tests/keyed_chunking.rs`) | 3 |
 | `itsanas-store` integration (`tests/store/main.rs`) | 64 (1 `#[ignore]`d) |
 | `itsanas-store` packs (`tests/packs.rs`) | 3 |
@@ -175,22 +175,24 @@ guarantee and is not one.
 | `itsanas-ledger` unit | 5 |
 | `itsanas-ledger` agreement (`tests/agreement.rs`) | 10 |
 | `itsanas-ledger` book (`tests/book/main.rs`) | 63 |
-| `itsanas-coord` unit | 231 (1 `#[ignore]`d) |
+| `itsanas-coord` unit | 235 (1 `#[ignore]`d) |
 | `itsanas-coord` integration (`tests/coordinator/main.rs`) | 42 |
 | `itsanas-coordinator` unit | 7 |
 | `itsanas-coordinator` crash (`tests/crash.rs`) | 2 |
 | `itsanas-discover` unit | 52 |
 | `itsanas-policy` unit | 33 |
-| `itsanas-folder` unit | 41 |
+| `itsanas-folder` unit | 44 |
 | `itsanas-folder` integration (`tests/folder.rs`) | 33 |
 | `itsanas-folder` many changes at once (`tests/rush.rs`) | 11 |
+| `itsanas-folder` names that differ by case (`tests/case.rs`) | 6 |
+| `itsanas-folder` what cannot be read (`tests/unreadable.rs`) | 4 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 8 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 728 (2 `#[ignore]`d) |
-| `itsanas-android` unit | 34 |
-| `itsanas-ios` unit | 27 |
-| `itsanas-drive` unit | 28 |
-| `itsanas-node` unit | 343 |
+| `itsanas-cli` unit | 744 (2 `#[ignore]`d) |
+| `itsanas-android` unit | 37 |
+| `itsanas-ios` unit | 29 |
+| `itsanas-drive` unit | 40 |
+| `itsanas-node` unit | 344 |
 | `itsanas-node` away-from-home (`tests/away_from_home.rs`) | 6 |
 | `itsanas-node` says-what-is-wrong (`tests/says_what_is_wrong.rs`) | 4 |
 | `itsanas-node` five devices (`tests/five_devices.rs`) | 4 |
@@ -228,14 +230,14 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `wire` | peer and coordinator framing, versions, verb numbering | 14 |
 | `tls` | handshakes, session limits | 7 |
 | `identity` | keys, accounts, devices, claims, invitations, where the account's machines are | 110 |
-| `coordinator` | directory, presences, accounting, the coordinator as an adversary | 153 |
-| `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 161 |
+| `coordinator` | directory, presences, accounting, the coordinator as an adversary | 157 |
+| `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 162 |
 | `placement-audit` | where copies go, audits, reliability, release | 74 |
 | `ledger` | what several coordinators agree on | 93 |
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
 | `peers-sync` | two nodes over sockets, logs and convergence | 181 |
-| `local-store` | the index, packs, folders, the virtual drive, crash | 128 |
-| `local-control` | setup, secrets, the control socket, the daemon, updates | 458 |
+| `local-store` | the index, packs, folders, the virtual drive, crash | 141 |
+| `local-control` | setup, secrets, the control socket, the daemon, updates | 488 |
 
 Every automated test in ITSaNAS is listed here with the property it establishes.
 The rule this project holds itself to: **if you cannot state in one sentence
@@ -333,7 +335,7 @@ checks had already gone wrong:
 | `check-fleet.sh` | A fleet agent that runs what a leaked key asks: 21 requests (`;`, `$(...)`, backquotes, a pipe, `..`, an option, a file the kit did not write, the test account's own home, an unknown account, a shell, an empty or 300-character request) must be refused with exit 64 and leave the folder as it was, and past `MAX_FILES` a write is refused. And a fleet run that cannot fail: each scenario of `scripts/fleet/run.sh` run once where it passes and once where it must not (a machine whose daemon runs another build, a file that never arrives, a canary readable in another account's home, a daemon ten intervals late, one machine alone). Sabotaged three ways (any file name accepted, a wait that always passes, a stale snapshot ignored): red each time. And that `fleet.yml` runs on a schedule or by hand only, every job in the `fleet` environment, and that no other workflow reads a fleet secret (sabotaged: a `pull_request` trigger, another environment: red). Where pwsh is installed, also that `scripts/fleet/agent.ps1` refuses the same 18 requests and leaves the folder as it was, and that `acceptance.ps1` and `acceptance.sh` agree: each finds the other's write by its code, the Windows kit fails a code no file has, a canary planted on Windows has the digest `run.sh` works out. Both agents refuse a second request while one holds the lock (held shared, so an agent taking a shared lock itself shows; sabotaged: the refusal removed, a share mode other than none: red). And `scripts/fleet/setup.ps1` run on a profile laid out as the laptop's (a space in its path, a home emptied by `clean`, the passphrase file, another key and an older line of this one in the keys file), twice: `agent.json` names the two nodes and the test folder, the other key is untouched, the CI key is there once behind `restrict,command=`, and that line, run by `sh -c` as sshd runs it, reaches the installed agent, which refuses `sh` and writes through the kit it copied; an RSA key or a key with a quote in it, a profile whose path holds a `%` (which cmd.exe would expand in the forced command), and a profile without a test node, are refused with the keys file unchanged (sabotaged: the keystore test, the replace of an older line, the quotes round the path, the key pattern, the path guard, the test-node check: red each time). And a SKIP nobody planned turns FAIL on its seventh night in a row (six still SKIP, a PASS between restarts the count, a row in `scripts/fleet/planned-skips` stays SKIP eight nights and names its item), and every planned skip names an item still under "Waiting on Nicolas" in HANDOVER §0 (sabotaged four ways: the FAIL dropped, the count never cleared, the plan ignored, the item check skipped: red each time). docs/FLEET-CI.md. |
 | `check-fleet-member.sh` (run by `check-fleet.sh`) | Fake-binary lifecycle tests verify that fresh startup withdraws only valid saved Fleet IDs before registration, preserves the state file when registration fails, withdraws only a newly registered ID on later initialization failure or TERM, never withdraws a restored device, and leaves unrelated account devices untouched. And that the daemon's lines the member prints to the run's log, which is public, carry no address: a fake daemon logs IPv4 and IPv6 peers, bracketed and bare, and `member.sh stop` must print `<addr>` and none of them (red before the filter in `member.sh`: the last lines printed a home's address on 2026-12-07). |
 | `check-wired.py` | A `pub fn` with no call site. Four mechanisms were designed, implemented, tested, documented and wired to nothing. |
-| `check-installers.sh` | An installer that does not parse, uses bash syntax while claiming POSIX, is missing from `install/README.md`, demands a Rust version Cargo.toml does not, writes a systemd `ReadWritePaths` without the leading dash that lets a unit start before the path exists, cannot be re-run over the coordinator binary it installed (the copy step is cut out of `coordinator.sh` and run against a file that is already its destination, and against an older one it must still replace), or cannot undo itself — every entry point is *run* with `--clean` and has to reach the uninstaller's dry run. A grep for the flag would have passed on all three ways that delegation breaks: a missing sibling, a case arm that shifts and falls through, and a script that never had the arm at all. Two instances are provisioned with `provision.sh --instance` in a throwaway HOME (a stub `itsanas`, a `systemctl` that only logs), `b` is cleaned with `--purge-account`, and `a`'s home, passphrase file, enablement and the shared unit template must survive while nothing stops or disables `itsanas@a` (HANDOVER §8 0i; sabotaged by globbing `*.environment` and by disabling `itsanas@*`, red both times). The tray's logon shortcut (§8 0f): the shortcut's name and arguments are read out of `provision.ps1` as written and evaluated for two instances and the default node -- each must run the installed script through `conhost --headless` with its own `-Instance`, under a name of its own -- then `clean.ps1 -Instance zz-check-b -Yes` runs against a throwaway Startup folder holding all three and must remove b's alone (sabotaged by dropping `-Instance`, by globbing `ITSaNAS tray*.lnk` in the clean, and by one name for every node; red all three times). The PATH line (§8 3e): the `path-line` block must be identical in `linux.sh` and `macos.sh`, and is run in a throwaway HOME under zsh -- two installs leave one marked line in `~/.zprofile` without gluing it onto a last line that has no newline, `clean.sh --yes` removes that line and leaves the person's untouched, and a Debian `~/.profile` that already puts `$HOME/.local/bin` on the PATH gets no second entry (sabotaged by dropping the duplicate check, by a clean that keeps the line, by dropping the Debian check, and by editing one copy of the block; red all four times). Red-team pass on the release batch: `tray-autostart.sh` refuses an `ITSANAS_BIN` holding a newline or `%` and writes no `.desktop` entry (sabotaged by dropping the pattern: red); `get.ps1` puts the old `itsanas.exe` back when the new one cannot be renamed in (a mocked `Rename-Item` throws; sabotaged by dropping the restore: red), and on Windows adds to the user PATH in a throwaway HKCU key keeping `%USERPROFILE%` and REG_EXPAND_SZ (sabotaged by writing it expanded as REG_SZ: red); `sign-release.sh`, against a fake `gh` and the checkout's `itsanas-release`, reaches the signing question for an untouched draft and stops before it, with nothing uploaded or published, for a draft with a binary byte changed or a manifest version that is not the tag's (sabotaged by skipping `check`: red). The signing question (hand test, 2026-10-22: twice an empty answer, a keypress made during `release.ps1`'s wait or after a previous run's `pause`, stopped the release): `sign-release.sh`'s `confirm()` runs with its terminal swapped for a file and must ask again on an empty line, saying "type y to sign and publish, n to stop", three times at most (empty, empty, y signs; three empty lines stop; n stops at once); `sign-release.ps1`'s `Confirm-Yes` must call `FlushInputBuffer()` before its first `Read-Host`, and where `pwsh` is (the CI runner) runs with `Read-Host` and `Write-Host` stood in for, to the same four cases. Sabotaged by hand (the sh empty-line arm removed; the PowerShell flush removed): red both times. And every `scripts/*.ps1` and `scripts/fleet/*.ps1` parses, and what the night run executes with `powershell.exe` 5.1 (`acceptance.ps1`, `scripts/fleet/*.ps1`) is ASCII or carries a BOM, since 5.1 reads a file without one as the ANSI code page (sabotaged: a non-ASCII comment in `agent.ps1`: red). The Mac's menu-bar item and application (hand report, 2026-12-07: a Mac showed no ITSaNAS anywhere): `tray-autostart.sh install` bootstraps the menu-bar item at once against a `launchctl` that logs, writes `ITSaNAS.app` and `ITSaNAS-b.app`, and opening `ITSaNAS-b.app` kickstarts its item and runs `itsanas --instance b settings`; red team: an `ITSANAS_BIN` holding a `'` (`macos.sh --prefix "Nico's apps"`) still gives a launcher that runs it; `clean.sh --instance b` removes `ITSaNAS-b.app` alone and `clean.sh --yes` the rest; red team: a `~/Applications/ITSaNAS.app` that is the person's survives install and clean. Sabotaged by hand (no bootstrap; no kickstart; every bundle taken for ours; a quote left unescaped; the clean removing a bundle with `rm -f`): red all five times. The three trays draw the same menu for `isolated` and `unwritable` too: `isolated 30 25200` is orange, says "not synced with any machine for 7 h" and what to check, and notifies once, not again while it lasts; `unwritable 30` is orange and points at `itsanas status` (sabotaged: the macOS tray without the case; the Linux one notifying at every poll: red both times). The space lines: what `itsanas space --brief` says (two lines, one, or none) is drawn as status entries right under the state, the same on the three trays (sabotaged: the Windows tray without the lines: red). |
+| `check-installers.sh` | An installer that does not parse, uses bash syntax while claiming POSIX, is missing from `install/README.md`, demands a Rust version Cargo.toml does not, writes a systemd `ReadWritePaths` without the leading dash that lets a unit start before the path exists, cannot be re-run over the coordinator binary it installed (the copy step is cut out of `coordinator.sh` and run against a file that is already its destination, and against an older one it must still replace), or cannot undo itself — every entry point is *run* with `--clean` and has to reach the uninstaller's dry run. A grep for the flag would have passed on all three ways that delegation breaks: a missing sibling, a case arm that shifts and falls through, and a script that never had the arm at all. Two instances are provisioned with `provision.sh --instance` in a throwaway HOME (a stub `itsanas`, a `systemctl` that only logs), `b` is cleaned with `--purge-account`, and `a`'s home, passphrase file, enablement and the shared unit template must survive while nothing stops or disables `itsanas@a` (HANDOVER §8 0i; sabotaged by globbing `*.environment` and by disabling `itsanas@*`, red both times). The tray's logon shortcut (§8 0f): the shortcut's name and arguments are read out of `provision.ps1` as written and evaluated for two instances and the default node -- each must run the installed script through `conhost --headless` with its own `-Instance`, under a name of its own -- then `clean.ps1 -Instance zz-check-b -Yes` runs against a throwaway Startup folder holding all three and must remove b's alone (sabotaged by dropping `-Instance`, by globbing `ITSaNAS tray*.lnk` in the clean, and by one name for every node; red all three times). The PATH line (§8 3e): the `path-line` block must be identical in `linux.sh` and `macos.sh`, and is run in a throwaway HOME under zsh -- two installs leave one marked line in `~/.zprofile` without gluing it onto a last line that has no newline, `clean.sh --yes` removes that line and leaves the person's untouched, and a Debian `~/.profile` that already puts `$HOME/.local/bin` on the PATH gets no second entry (sabotaged by dropping the duplicate check, by a clean that keeps the line, by dropping the Debian check, and by editing one copy of the block; red all four times). Red-team pass on the release batch: `tray-autostart.sh` refuses an `ITSANAS_BIN` holding a newline or `%` and writes no `.desktop` entry (sabotaged by dropping the pattern: red); `get.ps1` puts the old `itsanas.exe` back when the new one cannot be renamed in (a mocked `Rename-Item` throws; sabotaged by dropping the restore: red), and on Windows adds to the user PATH in a throwaway HKCU key keeping `%USERPROFILE%` and REG_EXPAND_SZ (sabotaged by writing it expanded as REG_SZ: red); `sign-release.sh`, against a fake `gh` and the checkout's `itsanas-release`, reaches the signing question for an untouched draft and stops before it, with nothing uploaded or published, for a draft with a binary byte changed or a manifest version that is not the tag's (sabotaged by skipping `check`: red). The signing question (hand test, 2026-10-22: twice an empty answer, a keypress made during `release.ps1`'s wait or after a previous run's `pause`, stopped the release): `sign-release.sh`'s `confirm()` runs with its terminal swapped for a file and must ask again on an empty line, saying "type y to sign and publish, n to stop", three times at most (empty, empty, y signs; three empty lines stop; n stops at once); `sign-release.ps1`'s `Confirm-Yes` must call `FlushInputBuffer()` before its first `Read-Host`, and where `pwsh` is (the CI runner) runs with `Read-Host` and `Write-Host` stood in for, to the same four cases. Sabotaged by hand (the sh empty-line arm removed; the PowerShell flush removed): red both times. And every `scripts/*.ps1` and `scripts/fleet/*.ps1` parses, and what the night run executes with `powershell.exe` 5.1 (`acceptance.ps1`, `scripts/fleet/*.ps1`) is ASCII or carries a BOM, since 5.1 reads a file without one as the ANSI code page (sabotaged: a non-ASCII comment in `agent.ps1`: red). The Mac's menu-bar item and application (hand report, 2026-12-07: a Mac showed no ITSaNAS anywhere): `tray-autostart.sh install` bootstraps the menu-bar item at once against a `launchctl` that logs, writes `ITSaNAS.app` and `ITSaNAS-b.app`, and opening `ITSaNAS-b.app` kickstarts its item and runs `itsanas --instance b settings`; red team: an `ITSANAS_BIN` holding a `'` (`macos.sh --prefix "Nico's apps"`) still gives a launcher that runs it; `clean.sh --instance b` removes `ITSaNAS-b.app` alone and `clean.sh --yes` the rest; red team: a `~/Applications/ITSaNAS.app` that is the person's survives install and clean. Sabotaged by hand (no bootstrap; no kickstart; every bundle taken for ours; a quote left unescaped; the clean removing a bundle with `rm -f`): red all five times. The three trays draw the same menu for `isolated` and `unwritable` too: `isolated 30 25200` is orange, says "not synced with any machine for 7 h" and what to check, and notifies once, not again while it lasts; `unwritable 30` is orange and points at `itsanas status` (sabotaged: the macOS tray without the case; the Linux one notifying at every poll: red both times). The space lines: what `itsanas space --brief` says (two lines, one, or none) is drawn as status entries right under the state, the same on the three trays (sabotaged: the Windows tray without the lines: red). The coordinator's nightly update (`nightly.sh`), by systemd and by docker, with stand-ins for cargo, docker and systemctl against a throwaway repository: a commit whose build failed one night is built the next though the checkout moved no more, then nothing is built until something new. Accents (`accents.sh`, `accents.ps1`, in Windows PowerShell 5.1 and PowerShell 7): `provision.ps1` writes a passphrase with accents so that both PowerShells and the program read it back, and one that does not read back never replaces the file that works; `clean.ps1 -PurgeFolder` plans the removal of a folder named with an accent and names one it leaves; the sentence `get.ps1` shows after an update keeps its accents in a window of code page 850, which it leaves as it was. Sabotaged (`scripts/sabotage/audit-3-ship.json`: seven defences): red each. |
 
 The workflow also runs **daily on a schedule, in full**, so a newly published
 advisory against a dependency -- or a new rustc, or a new runner image --
@@ -498,7 +500,7 @@ The proxy the tests of a poor network put between two real nodes.
 
 ---
 
-# `itsanas-store` — unit tests (295, plus the 48 vault tests below)
+# `itsanas-store` — unit tests (296, plus the 48 vault tests below)
 
 | Test | What it proves |
 | --- | --- |
@@ -902,11 +904,12 @@ Two machines filling and deleting them apart: `albums` in `phone/`. Plan `script
 | **`red_team_only_the_content_said_is_written_and_never_over_a_newer_edit`** | Other bytes than the content said leave no file and no chunk; an edit made since the folder was read is not written over. Sabotaged (the content not looked at): red. |
 | `what_was_here_is_kept_beside_once` | The version that gives way is kept beside the file, and the second time writes nothing. |
 
-## `whole` — a small file replaced whole (2)
+## `whole` — small files replaced whole (3)
 
 | Test | What it proves |
 | --- | --- |
 | `a_sweep_takes_what_another_process_left_and_nothing_else` | A write cut short by another process is removed at the next start; a file of this process, or one somebody named alike, stays. |
+| `many_files_are_written_whole_and_one_that_fails_is_said` | `replace_many` waits for the disk with eight files at a time: twenty are whole under their names, one whose place is taken makes the call fail, and nothing is left beside them. Sabotaged (`scripts/sabotage/audit-3-ship.json`: only the first share's answer read): red. |
 | `a_directory_that_cannot_be_synced_is_no_failed_write` | A filesystem with no sync of a directory does not make a write that is in place read as failed; any other error still does. Sabotaged (`trash-records.json`): red. |
 
 ## `walk` — the last walk of the logs, kept (`catalogue/`) (2)
@@ -1777,7 +1780,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 | **`red_team_the_only_copy_in_a_country_is_not_let_go`** | With copies kept in countries apart, a full host releases one only when its country has another. Sabotaged (`scripts/sabotage/countries.json`): red. |
 | **`red_team_a_choice_of_countries_holds_from_the_pull_that_brings_it`** | A choice made on another machine shuts out a host nobody asked about as soon as it is pulled, and "anywhere" lets it in again. Sabotaged (`scripts/sabotage/countries.json`): red. |
 
-# `itsanas-cli` — unit tests (728)
+# `itsanas-cli` — unit tests (744)
 
 ## `email` — the `itsanas email` command (1)
 
@@ -1951,6 +1954,7 @@ with `scripts/sabotage.py`: every defence below turned its test red.
 | **`red_team_a_download_whose_hash_differs_is_refused`** | A binary swapped on the server after signing (same size, one bit) is "not the file that was signed". Sabotaged (download not checked): red. |
 | **`red_team_a_truncated_update_is_never_put_in_place`** | Half the binary is "incomplete", never put in place: half a program is a machine that no longer starts. Sabotaged (as above): red. |
 | `a_key_keeps_each_program_under_the_name_its_launchers_pick` | A portable key keeps each system's program as `itsanas-<target>`, the name its launchers pick, though the release calls it `ITSaNAS-<version>-<platform>`. Sabotaged (the release's name kept): red. |
+| **`red_team_a_keys_programs_are_on_it_before_they_are_said_written`** | `release_binaries` waits for the disk with each program before it has its name, then with the folder: a key pulled out once the copy is said written holds no empty program. Sabotaged (`scripts/sabotage/audit-3-ship.json`: named without waiting): red. |
 | **`red_team_a_build_not_installed_from_a_release_never_updates_itself`** | A program whose bytes are not its own version's released binary (built from source) refuses to update; one running under a cargo `target/` directory does not even look. Sabotaged (origin check removed; target/ test removed): red both. The same test also holds `check()` to the same answer: a source build is told `NotFromRelease`, not "update available" it will then refuse every day, while a release install still hears `Available` (sabotaged: `Available` on error, red). |
 | **`red_team_a_network_drop_never_calls_a_release_install_a_source_build`** | `check` fetches the manifest twice: the newest, then the running version's own, to learn whether this program is that release. When the second fetch fails for want of a network, the check fails "could not check for an update", to be retried; it used to answer `NotFromRelease`, telling a release install it never updates itself. Only a 404 (the server answering that there is no such release) means not-from-release. Sabotaged by treating every fetch error as missing: red. |
 | **`red_team_a_machine_that_cannot_reach_github_updates_from_the_mirror`** | GitHub does not answer (a network in China), the copy under `releases/` on the coordinator's host does: the update is found and installed from it, signature and hashes checked as from GitHub. With GitHub as the only source the machine stayed on its release for ever. Sabotaged (only the first source tried): red. |
@@ -1963,6 +1967,7 @@ with `scripts/sabotage.py`: every defence below turned its test red.
 | `the_environment_turns_the_daily_look_off_in_a_container` | `ITSANAS_UPDATES=off` (set by the client image) wins over the node's setting; a word that is not a setting changes nothing; an unreadable configuration falls back to `notify`; on a portable copy `auto` is `notify`, since its next start offers the whole drive's update. The fleet's containers looked every day with no curl and logged a failure each time. Sabotaged (the environment ignored): red. |
 | `the_daily_look_follows_the_setting` | `off` makes no request and clears the notice; `notify` writes the version `status` shows and installs nothing; `auto` installs and clears the notice. |
 | **`red_team_a_node_left_stopped_by_an_update_has_its_service_started`** | After `itsanas update`, a daemon that stopped for its restart and that nothing started again within a minute has its service started by `update` (`schtasks /Run`, `systemctl --user start`, launchd's bootstrap: `ServiceControl::start`, as `signin` does), which then watches it come back and says that it started it; a failed start, a node that does not come back, or no service installed each say so and name `signin`; any other outcome leaves the service alone. One of three laptop daemons stayed down after 0.1.10 to 0.1.11 (hand test, 2026-10-22). Against a stand-in service. Sabotaged (no `start()`): red. |
+| **`red_team_a_daemon_back_on_the_old_version_is_not_said_updated`** | `update/tests/pressed.rs`: after a restart, the status the daemon writes since it came back says which version it is; an older one is reported with the program its service does not run, and a status of before the restart is not read. Sabotaged (`scripts/sabotage/audit-3-ship.json`: the restart believed): red. |
 | `the_release_size_is_the_signed_manifests_sum` | `copy-to-key` counts the room the programs need from the running version's signed manifest, its sizes added up; a manifest signed by another key gives no figure. |
 | `unit_tests_reach_no_release_server_whatever_is_published` | A unit build's release source is a closed local port: the latest manifest, which the real server always has, does not arrive, whatever version is published. Sabotaged (`releases()` on the real server): red. |
 | **`red_team_an_update_cut_at_each_step_says_so_and_the_next_press_ends_it`** | `update/tests/pressed.rs`: the connection cut before the list, after it and half way through the program, and a full disk: the program in place is whole, the page reads the right reason and offers "Try again", and the next press installs. A node that stayed down after the install is seen to by the next press, though nothing is newer. Sabotaged (every reason the same; nobody restarted when up to date): red. |
@@ -2037,6 +2042,8 @@ tested: no window was opened by a test.
 | **`red_team_a_program_of_the_persons_named_itsanas_is_never_replaced_or_removed`** | A bundle at `~/Applications/ITSaNAS.app` whose `Info.plist` does not name `net.itsanas.app` is left as it was by setup, by update and by removal. Sabotaged (every bundle taken for ours): red. |
 | `an_update_gives_a_mac_with_a_menu_bar_item_its_app_and_no_other` | `update` writes the application only where the node's menu-bar item is installed (a server, `--no-service`, gets none), rewrites it when the program moved, leaves an up-to-date one alone, and removal takes it away. Sabotaged (the condition inverted): red. |
 | `the_stop_file_is_the_wrappers_and_a_start_lifts_it` | `Paths::stop_flag` names `%LOCALAPPDATA%\itsanas\stopped-NAME`, the path the wrapper reads. `hold_stopped(true)`, used by `stop()`, creates it with its folder. `hold_stopped(false)`, used by `start()` and uninstall, removes it, and a missing file is not an error. |
+| **`red_team_a_program_that_runs_is_replaced_by_the_one_that_sets_up`** | `setup` run from a newer download while the program it replaces runs (a real process holds it): the new one takes its place, and nothing is left beside it. Sabotaged (`scripts/sabotage/audit-3-ship.json`: renamed over it): red on Windows. |
+| **`red_team_the_program_the_services_run_follows_the_one_updated`** | Installed under a prefix, the program updated is not the copy the services run: that copy is brought to the same version when it is older or answers nothing, never taken back, and never made where there is none. Sabotaged (`scripts/sabotage/audit-3-ship.json`: nothing brought; a newer one replaced): red each. |
 
 ## `launchd` — a Mac's service started again (3)
 
@@ -2118,6 +2125,8 @@ and 375 px (no horizontal scroll), which CI does not run.
 | **`machines_typed_on_the_page_are_kept_listed_and_forgotten`** | `/api/peers` adds an address to the node's file and lists it, refuses a parked `relay:` machine, forgets it, and is refused to a shell without Advanced. |
 | **`a_setup_that_stopped_at_the_device_limit_says_so_to_the_page`** | A failed run whose refusal names the device limit carries `atCap`, which opens the devices under the failure; any other refusal does not. |
 | **`red_team_another_account_never_takes_the_home_of_one_already_here`** | "Set up another account" (POST /api/another) refuses the name of an account already on this computer (409) and a name that is no instance name (400), and accepts a free one; Sabotaged (existing-home check dropped): red. |
+| **`red_team_what_a_request_came_to_stays_on_the_page`** | Going back to a date, files read back, the activity and the duplicates: what each came to, and why it was refused, is still on its line once the request is over. The page's own functions run under Node over a stub of the browser; without Node, only the script's text is held. Sabotaged (`scripts/sabotage/audit-3-apps.json`): red. |
+| **`red_team_a_delete_refused_in_its_window_is_said_after_the_trash_is_read_again`** | A delete for good refused in its window is said under the trash, which is read again just after. The page's own functions run under Node over a stub of the browser; without Node, only the script's text is held. Sabotaged (`scripts/sabotage/audit-3-apps.json`): red. |
 | **`red_team_a_rebinding_host_with_the_right_token_is_refused`** | GET /api/state and POST /api/quit under Host evil.example:PORT with the valid token are 403, and the server keeps serving; Sabotaged (Host check dropped): red. |
 | `a_foreign_host_is_refused_before_anything_is_served` | A rebinding name, another port, no port, a localhost-prefixed name, no Host and two Host headers all get 403 for the page itself; 127.0.0.1:PORT and localhost:PORT get 200; Sabotaged (Host check dropped): red. |
 | `the_api_refuses_a_missing_or_wrong_token` | /api/state, /api/plan and /api/run with no token, a token one digit off, or the right token beside a wrong one are 403; the right token is 200; Sabotaged (token check forced true): red. |
@@ -2276,6 +2285,8 @@ and a drive on a real port, are the owner's hand test.
 | **`red_team_an_update_never_writes_through_a_link_on_the_drive`** (unix) | A link at `bin/VERSION`, at a program, at a launcher or at the README is refused and what it points at is unchanged; a copy that is itself behind a link is not one of the drive's. |
 | **`red_team_a_drive_file_of_any_size_is_not_read`** | A launcher on the drive larger than it can be, or that is no plain file, is not opened: the copy is behind. Sabotaged (the size not looked at): red. |
 | `an_update_that_stopped_half_way_is_offered_again` | The drive's window offers its own version when the other programs are older, and a newer release when its window found one; nothing otherwise. |
+| **`red_team_a_drive_with_an_empty_or_missing_program_is_repaired`** | A copy whose VERSION is right and one of whose programs is empty or missing is behind, and the update writes it again. Sabotaged (`scripts/sabotage/audit-3-ship.json`: VERSION believed alone): red. |
+| **`red_team_a_drives_program_run_from_the_temporary_folder_updates_the_drive`** | The Linux launcher of a drive that lets no program run starts a copy from the temporary folder: with the drive's home, that copy is the drive's, so `update` updates the drive. A computer's own program given the drive's home is refused and names `itsanas portable --update`. Sabotaged (`scripts/sabotage/audit-3-ship.json`: the drive known by where the program is alone): red. |
 | `the_windows_launcher_is_replaced_under_itself_only_when_it_can_be` | The drive's own program replaces `ITSaNAS.cmd` only when the one on the drive was written for it; a computer always may, and the drive is the same one whatever path names it. Every line of the launcher that starts the program also leaves the file by a label. |
 | `the_windows_launcher_survives_being_replaced_while_it_runs` (windows) | Run for real with a stand-in that replaces the launcher and ends with 75, for texts 0 to 40 lines longer: the new one starts the program again and ends with its code. |
 | `a_program_on_a_drive_knows_its_copy_and_an_installed_one_has_none` | A program in `bin/` beside a portable home belongs to that copy, any other to none; Enter, `y`, `o` and their words accept the update, anything else does not. |
@@ -2364,7 +2375,7 @@ MVP.md test L: the snapshot's first line carries `copies HAVE of WANT [since T]`
 | **`red_team_a_node_never_safe_is_exposed_from_its_first_round`** | A node whose files are on its disk only is exposed from its **first** round, and still on its second: no grace for a node that was never safe, which is the person who installs it, drops files in and leaves. Nothing stored is no question. Sabotaged (a grace from a missing previous header; a new `since` every round): red. |
 | **`red_team_a_save_on_a_safe_account_is_unsaid_for_the_grace_and_said_after`** | Safe, then a save: `since` is set and the shortfall is unsaid for `GRACE_INTERVALS` (2) rounds, keeps its age across rounds, is said after, and clears when the copies are back. Sabotaged (a new `since` each round): red. |
 | **`red_team_a_node_that_never_reached_anybody_turns_isolated`** | The review of #345: a node with nothing stored (no `copies`, never `exposed`) that no round ever reached anybody from -- a Mac with an empty folder behind a firewall, or a header from before `reached` -- read green for good. `reached_words` writes `reached never since T` on the first snapshot with no contact, keeps T at the next, and `isolated_for` ages it: `isolated` at six hours; a contact then replaces it with `reached T`. Sabotaged (the wait restarted at every snapshot; `isolated_for` reading only `reached T`): red, both. |
-| **`red_team_a_contact_dated_in_the_future_is_not_kept`** | The review of #345: the larger value wins at every write, so a `reached` stamped with a clock a day ahead (a resumed VM, a dead RTC) stayed for good and the machine read healthy cut off that whole day. A contact later than now, carried or this process's own, and a wait dated later, are dropped; a real past contact is kept. Sabotaged (no filter): red. |
+| **`red_team_a_contact_dated_in_the_future_is_not_kept`** | The review of #345: the larger value wins at every write, so a `reached` stamped with a clock a day ahead (a resumed VM, a dead RTC) stayed for good and the machine read healthy cut off that whole day. A contact later than now, carried or this process's own, and a wait dated later, are dropped; a real past contact is kept. Sabotaged (no filter): red. The same for the date a shortfall of copies began at: a file on this machine alone was drawn green until that day. |
 
 ## `file_tree` — an account's flat paths, read one folder at a time (8)
 
@@ -2640,6 +2651,7 @@ Its other tests are listed here when it is.
 | `the_gallery_lists_loves_sorts_and_deletes_with_the_daemon_beside` | Listed, drawn, a small picture kept and read back, a favourite, an album, the trash. |
 | `a_gallery_with_no_daemon_says_so_and_asks_for_no_passphrase` | With nothing running, the gallery says so; it does not open the account by itself. |
 | `a_shell_with_a_gallery_of_its_own_is_offered_no_other` | An Android phone is not served this gallery at all. |
+| **`red_team_a_group_whose_kept_photo_was_deleted_does_not_send_the_last_one`** | Of two photos alike, the kept one deleted from the viewer takes the group off the page, and the other stays; of three, another is kept; a group with nothing kept cannot be sent away. The page's own functions run under Node over a stub of the browser; without Node, only the script's text is held. Sabotaged (`scripts/sabotage/audit-3-apps.json`): red. |
 
 ## `proof::tests` — `itsanas prove`: files read back from the other machines, once a week (4)
 
@@ -2833,10 +2845,11 @@ Through the daemon's own loop at an interval of an hour, over `itsanas_testkit::
 | **`red_team_convert_packs_while_the_service_runs_stops_the_run_and_waits_for_the_store`** | `itsanas convert-packs` handed to the daemon stops its run with the job left for `start_daemon`, as a vault move, since packs cannot be written beside an open store; converted once the store is closed, the store is in packs. Sabotaged (the daemon reports it done and converts nothing): red. |
 | **`red_team_the_file_commands_work_while_the_daemon_holds_the_store`** | `itsanas put`, `ls`, `get`, `rm`, `trash` (list, rules, days, restore) and `rm --now` run while a node holds the store, as the service always does: each is handed to the daemon's job loop, `get` gives back what `put` stored and `rm` leaves the account without the file. They refused to start before. Sabotaged (the daemon refuses file jobs): red. |
 
-## `dialling` — whom a round dials, in which order, through which relay, and when it stops (11)
+## `dialling` — whom a round dials, in which order, through which relay, and when it stops (12)
 
 | Test | What it proves |
 | --- | --- |
+| **`red_team_a_host_with_nothing_new_to_take_is_still_a_contact`** | A round with nothing to send, whose host proved what it keeps, counts as a contact: a computer whose copies were all well read "NOT SYNCED" after six quiet hours. Sabotaged (only what moved counted): red. |
 | **`red_team_the_dialling_adapter_is_pinned_on_the_device_and_halts_on_a_pause`** | The adapter `dial_book` is tested through, run against a real serving machine: a round with the device expected at the address runs, one expecting another device there does not; a pause written on disk and a shutdown halt it. Sabotaged (no device pinned; the pause not read): red. |
 | **`red_team_a_stranger_that_only_answered_is_no_contact`** | The review of #345: every machine a round completed with stamped the contact, rationed LAN strangers included, whose identity costs nothing -- a laptop on a café LAN read green all week with nothing of its account synced. `counts_as_contact`: the account's own machine (beacon tag), a host confirmed before, or one that earned trust this round; not a stranger that only authenticated. Configured peers and the coordinator's listed machines count as they are. Sabotaged (every machine counts): red. Its use in `one_round`'s LAN loop is the two `tests/route.rs` rows on the contact. |
 | **`red_team_a_relay_address_with_no_known_relay_is_never_dialled`** | `dial_book` (the decisions of `dial_listed`) over a scripted `DialSite`: a book address `relay:<id>` whose relay the book does not hold is skipped, not dialled as a string that is no address (a timeout every round); the machine beside it is dialled. Sabotage: the `continue` removed (red). |
@@ -2854,9 +2867,9 @@ Through the daemon's own loop at an interval of an hour, over `itsanas_testkit::
 | Test | What it proves |
 | --- | --- |
 | `the_drain_says_a_new_refused_chain_at_once_and_the_same_one_once_a_window` | `drain_refusal_due`: the first refusal at the drain is said, the same refused set five minutes later is not (the forged segment stays in the vault and every loop drains it again), the same set after `OUTAGE_QUIET` is, and a different device, or one more chain past the names, is said at once. Keyed on one fixed label, a second forged chain pushed five minutes after the first went unsaid for the rest of the half hour; the drain's slot is now its own, apart from the peer labels of `REFUSALS_REPORTED`. Sabotaged (the devices not compared; the count not compared): red both times. |
-| **`red_team_a_refusal_that_passes_is_tried_again_before_an_hour_and_a_full_host_is_not`** | A host that could not ask its coordinator, or whose disk was away, is offered again after a minute; a full one is not. In application mode the next full round is an hour away. Sabotaged (`bad-network-daemon.json`): red. |
+| **`red_team_a_refusal_that_passes_is_tried_again_before_an_hour_and_a_full_host_is_not`** | A host that could not ask its coordinator, or whose disk was away, is offered again after a minute; a full one is not. In application mode the next full round is an hour away. Sabotaged (`bad-network-daemon.json`): red. Refused again it waits twice as long and asks for no round: rounds followed each other two seconds apart. |
 
-## `snapshot` — the snapshot the icon and status read: contact, failures, the vault, its version and pace (13)
+## `snapshot` — the snapshot the icon and status read: contact, failures, the vault, its version and pace (14)
 
 | Test | What it proves |
 | --- | --- |
@@ -2873,6 +2886,7 @@ Through the daemon's own loop at an interval of an hour, over `itsanas_testkit::
 | `the_snapshot_says_which_version_wrote_it_and_still_reads_as_before` | The snapshot's first line ends `version <the running daemon's version>`, after the words every reader parses (`brief_status` reads `snapshot <t> every <s>` in that order, `snapshot_counts` the stamp and the file count): an `update` that restarted nothing left three laptop daemons on 0.1.8 (hand test, 2026-10-22), and the fleet run's V row compares this across machines. Sabotaged (no version; the version before `every`): red both. |
 | **`red_team_a_coordinator_out_of_reach_is_said_once_and_so_is_its_return`** | One line for an outage, in plain words before the detail, one each half hour after, one when it is back, and a new outage is said again. Sabotaged (`bad-network-daemon.json`): red. |
 | **`red_team_a_coordinator_out_of_reach_is_asked_again_before_the_next_round`** | 30, 90, 210 s after and so on, and from 30 s again once it answered. Sabotaged (`bad-network-daemon.json`): red. |
+| **`red_team_a_coordinator_that_did_not_answer_is_not_asked_at_every_round`** | A host that must confirm the machines of other accounts, its coordinator taking the connection and hanging up: asked once and not at each of twelve rounds, and said once. Sabotaged (asked whatever came of the last time; `audit-3.json`): red. |
 
 ## `parking` — parking on a relay, a router port that reaches another machine, and never parking on itself (9)
 
@@ -2950,11 +2964,15 @@ output of `install/provision.sh`, which pipes `status` into `head` itself.
 | **`a_prefix_that_names_no_device_is_refused_rather_than_invented`** | `itsanas device forget` accepts the short device id the logs print. A revocation is a signed record the coordinator files and honours, so one written against an identifier nobody holds would be silent, permanent and impossible to notice. Five strings that name no device must all be refused. |
 | `the_short_form_the_logs_print_is_enough_to_name_a_device` | The other half: a unique prefix resolves, and one shared by two devices refuses rather than picking one. |
 
-## `drive_commands` — `backup`, `portable`, `copy-to-key` and `vault`: writing to another drive, a vault moved (8)
+## `drive_commands` — `backup`, `portable`, `copy-to-key` and `vault`: writing to another drive, a vault moved (12)
 
 | Test | What it proves |
 |---|---|
 | **`red_team_a_backup_is_refreshed_in_place_and_deletes_only_when_pruned`** | `backup export` into a directory holding this account's earlier copy refreshes it: only the chunks it lacks are written, a chunk no file uses any more stays unless `--prune`, the copy is dated (`written`) and keeps its marker, and the summary says what it kept, left out and deleted. A directory of other files is still refused. Sabotaged (deleting without `--prune`; rewriting every chunk): red each. |
+| **`red_team_a_backup_cut_short_is_finished_by_the_next_and_restored_meanwhile`** | A refresh that stops half way leaves the copy before it whole: a restore reads it as finished. A copy with no marker, as an older version left one cut short, or marked as begun, as a first export leaves it, is restored as far as it goes and said to be unfinished, refused to another account, and finished by the next export. Sabotaged (`scripts/sabotage/audit-3-ship.json`: the marker taken down before a refresh; a copy known by its marker alone): red each. |
+| **`red_team_a_backup_keeps_what_the_machine_that_refreshes_it_never_heard`** | A laptop writes its backup and dies; another machine of the account, that never got its last changes, refreshes the same disk, asking to prune: the changes stay in it, nothing is pruned, and it is said. Stopped at once, the copy is as it was. Restored twice on one machine, the second goes on from the first. Sabotaged (its own list written; pruned all the same; the second begun at the beginning): red. |
+| **`red_team_a_backup_whose_list_was_cut_is_known_by_its_chunks`** | As the version before left it when pulled out: no marker and an empty list, every chunk there. An export takes it up again and writes no chunk; another account's is refused. Sabotaged (known by the marker and the list alone): red. |
+| **`red_team_a_damaged_chunk_of_a_backup_is_said_at_restore_and_repaired_at_refresh`** | A chunk file emptied, then filled with zeros, as a key pulled out before the system had written it leaves one: a restore counts it and says it, the next export writes it again byte for byte, and the restore after that brings the file back. Sabotaged (`scripts/sabotage/audit-3-ship.json`: kept because its file is there; a refusal not counted): red each. |
 | **`red_team_moving_a_vault_copies_checks_switches_and_keeps_the_original`** | `itsanas vault NEW --move`: the copy holds what the original held, the node uses it from then on, the original stays until deleted by hand, no staging copy is left (the vault is closed before copying: Windows will not read a locked database, found by CI); a target that holds anything is refused and nothing switches (the early check only spares a copy: the final rename refuses an occupied target and the staging copy is removed). |
 | **`red_team_a_cold_copy_rebuilds_the_account_on_a_new_device_and_nowhere_else`** | `itsanas backup export` then `restore` on a machine recovered from the 24 words, with no peer: the file comes back, the old device admitted to the roster from the copy's claims; another account's node refuses the copy and gets nothing; a chunk swapped on the backup disk is refused, not kept; an export never overwrites a backup. |
 | **`red_team_setting_the_vault_never_adopts_a_foreign_directory`** | `itsanas vault PATH` refuses a directory holding other files and another device's vault, saves nothing then, and marks an empty new one that the next open uses. Sabotaged (emptiness check off): red. |
@@ -3083,11 +3101,11 @@ output of `install/provision.sh`, which pipes `status` into `head` itself.
 | **`an_age_never_reads_as_fresher_than_it_is`** | With the daemon running, `itsanas status` prints a snapshot rather than refusing, and the header says how old it is. That number decides whether the reader trusts what follows, so every boundary rounds *down* -- towards admitting the snapshot is older. The case that matters is the last one: a daemon that died three days ago must not leave something that reads as current. |
 | **`red_team_a_stopped_node_is_never_reported_as_a_running_one`** | `status` prints the snapshot in two different situations — the daemon is holding the store, or nothing is running and this is what a stopped node last said, possibly last week. One sentence for both would make "this node is running" a claim the command cannot support, and that sentence is what a reader uses to decide whether to trust the numbers under it. |
 | **`red_team_a_running_node_is_reported_with_its_age_and_no_passphrase`** | The other half of `an_age_never_reads_as_fresher_than_it_is`: that one checks the arithmetic, this one checks the arm is reachable at all. `snapshot_status` takes a path and nothing else, so it *cannot* prompt -- the guarantee is structural rather than a promise. A regression here is a node whose health is unreadable without the passphrase. |
-| **`red_team_a_silent_daemon_is_stale_never_healthy`** | `itsanas status --brief` is what the Windows tray draws: `healthy` only while a daemon holds the store and its snapshot (now stamped with its interval) is within two intervals; three intervals old is `stale`, no daemon `stopped`, after `leave` `departed`, a pledge the disk can no longer hold `short` (orange). A green icon over a hung daemon is the failure a tray exists to prevent (HANDOVER §8 f). Sabotaged (age check off; pledge check off): red. |
+| **`red_team_a_silent_daemon_is_stale_never_healthy`** | `itsanas status --brief` is what the Windows tray draws: `healthy` only while a daemon holds the store and its snapshot (now stamped with its interval) is within two intervals; three intervals old is `stale`, no daemon `stopped`, after `leave` `departed`, a pledge the disk can no longer hold `short` (orange). A green icon over a hung daemon is the failure a tray exists to prevent (HANDOVER §8 f). Sabotaged (age check off; pledge check off): red. Two whole sessions late at least, whatever the interval: a large file being sent is no daemon that hangs. |
 | `a_snapshot_without_a_stamp_is_printed_but_not_dated` | A snapshot written by an older version has no time on its first line. Printing it is right; inventing an age for it is not, because the age is the only thing telling a reader whether to trust the numbers under it. |
 | `a_node_that_has_never_synced_says_so_rather_than_printing_nothing` | A node whose daemon has not finished a round yet has no snapshot. Succeeding with empty output would read as a healthy node with nothing to report, which is the opposite of the truth. |
 
-## `unseen` — a machine of the account unheard for over 30 hours (3)
+## `unseen` — a machine of the account unheard for over 30 hours (4)
 
 `crates/itsanas-cli/src/unseen.rs`.
 
@@ -3095,6 +3113,7 @@ output of `install/provision.sh`, which pipes `status` into `head` itself.
 |---|---|
 | `a_machine_long_unheard_is_found_and_this_one_never_is` | From the list the last round kept: a machine silent for more than `SILENT_AFTER` (30 h; a phone on mobile data rounds once a day), counting the list's own age, is said, longest first, with `status`'s line ("not seen for 25 h: its files since then are not backed up here") and the header's ` unseen SECONDS MACHINE`; this machine, one heard within the day and one never heard are not. Sabotaged (the list's age dropped): red. |
 | **`red_team_a_machine_resting_past_a_week_no_longer_turns_the_icon_orange`** | Past `RESTING_AFTER` (`LIVE_FOR`, a week) a machine is resting: it leaves the icon's ` unseen` word, and `status` names it in one calm line, "resting for over a week: ... One gone for good: itsanas device forget ID"; one silent for under a week is still said and still turns the icon orange. Before, six old installs of one account kept every icon orange for 26 days (field report 2026-12-18). Sabotaged (no partition on `RESTING_AFTER`; the line never written): red. |
+| **`red_team_a_machine_met_every_round_is_not_missed_for_the_coordinators_silence`** | The list of machines is two days old, for want of a coordinator: one of them this node met a minute ago is neither named by `status` nor by the icon. Sabotaged (the list alone; `audit-3.json`): red. |
 | **`red_team_a_machine_long_unseen_is_never_drawn_green`** | A fresh snapshot with `unseen 110000 MACHINE` is `unseen 60 110000 MACHINE`, orange on every tray with the machine named, never `healthy`. Before, a phone the system had not let run for days left the laptop green. Sabotaged (the `unseen` arm dropped): red. |
 
 ## `steering` — steering the daemon: `pause`, `resume`, `sync-now`, `interval`, `app` (3)
@@ -3198,7 +3217,7 @@ swapping the same two files back and forth.
 | `smallest_first_keeps_the_most_files_and_oldest_first_keeps_the_archive` | Same account, same budget, three orders, three different answers — which is the point. A device that ignored the setting would give the same answer to all three. |
 | `an_empty_choice_asks_for_nothing` | No work invented from an empty listing. |
 
-# `itsanas-node` — a node on disk (371)
+# `itsanas-node` — a node on disk (372)
 
 `src/`. Keystore, configuration, and the one sync round that honours what a
 device was told to keep. It lived inside the command-line binary until the
@@ -3630,7 +3649,7 @@ contradicted; and what goes beyond what proof earns comes out of one share,
 | **`red_team_a_withdrawal_outlives_the_account_the_device_joined_next`** | A device withdrawn from an account, then claimed by another, stays withdrawn from the first. Sabotaged (`left` not kept) |
 | **`red_team_withdrawals_of_made_up_accounts_do_not_grow_the_book`** | Withdrawals signed by accounts made up for it stop being written once the book is full; that of a machine met here still is. Sabotaged (`scripts/sabotage/audit-2.json`): red. |
 
-## `service` — the book as the peer service asks it (7)
+## `service` — the book as the peer service asks it (8)
 
 `src/owners/service.rs`.
 
@@ -3640,6 +3659,7 @@ contradicted; and what goes beyond what proof earns comes out of one share,
 | **`red_team_a_host_hands_an_account_its_roster_and_nobody_else`** | `Request::Claims` returns the claims a host kept for an account only to a device that presented a claim for that account; one that presented nothing, or another account's, gets an empty answer. |
 | **`red_team_a_claim_presented_again_unchanged_is_not_written_again`** | The idle bench of 2026-10-27, 84 KB a round: every connection re-signs the device's claim, and the host rewrote the copy it keeps for the account's siblings, a commit per peer per round. Through the real `PeerService` and `ClaimBook`: the same claim re-dated by five minutes is not written again; a new pledge is; one a whole `KEEP_CLAIM_STEP` (15 min) later is; an older one never replaces a newer one, whatever it says. 84 to 60 KB a round on the bench, the level of a daemon with no peer. Sabotaged (the service ignoring `Owners::adds_nothing`; the pledge ignored; no step; older claims let through): red each, with its own message. |
 | **`red_team_a_sibling_presenting_here_is_a_contact_and_a_stranger_is_not`** | A machine of the account presenting its claim to the listener is noted as a contact, so a public machine the others dial in to does not read `isolated`; another account's device presenting is not. Sabotaged (nothing noted): red. |
+| **`red_team_a_guest_is_a_contact_of_a_machine_that_is_alone_and_of_no_other`** | A computer alone in its account that only keeps what others store in the room given them read cut off for ever: the visit of one of them is a contact there. Not on a machine that has siblings, which would read well once they no longer come. Sabotaged (no guest counted; one counted anywhere): red. |
 | **`red_team_a_sibling_presenting_here_joins_the_roster_and_a_stranger_does_not`** | A machine only ever pushed to learns its siblings from the claims they present; another account's device presenting here joins nothing. |
 | **`red_team_only_a_confirmed_device_of_the_account_speaks_for_it`** | The `MayEvict` gate: only a confirmed device of the account speaks for it. |
 
@@ -3834,7 +3854,7 @@ Asking a machine where it is, now (`places/asks.rs`, tests in
 | `sizes_format_readably` / `formatting_never_panics_at_the_extremes` | Output is legible at every magnitude. |
 | **`a_quoted_price_parses_back_to_no_less_than_the_price`** | A refusal names the pledge that would make a request legal and the command that sets it. `format_size` floors to a tenth, so at 30/70 the price of 31 GiB (72.33 GiB) read "72.3 GiB" and pledging exactly that was refused again; and the suggested `--pledge 93.0 GiB` never parsed at all. The quote is now a whole unit rounded up, and this checks it reads back as no less at every remainder — and pins `73G`, the figure the documents use. |
 
-# `itsanas-android` — the JNI boundary (34)
+# `itsanas-android` — the JNI boundary (37)
 
 `src/lib.rs` (the entry points), `src/pace.rs` (the plan), `src/whereabouts.rs` (where the phone is, and whether it was asked), `src/folder.rs`, `src/update.rs`, `src/tests.rs` and
 `src/tests/`. The only crate that relaxes the unsafe lint, and the only one whose
@@ -3888,9 +3908,12 @@ from a host over a real socket, and one of them opened.
 | **`red_team_files_written_by_a_phone_that_logged_out_reach_the_next_login`** | Why withdrawing a phone is safe: it writes a file, pushes it to a real sibling and logs out; a new login dialling that sibling lists the file and reads it. The check before the logout says `onlyHere` 0, after its own round, so nobody is warned for nothing. Sabotaged twice (the new login asks the host for no claims: its roster refuses the old phone's chain, and the file is listed and cannot be read; coverage read before the round): red. |
 | `a_phone_with_no_machine_is_told_its_files_are_only_here` | `logoutCheck` with nobody to reach says every piece is only here, and closes nothing. |
 | **`every_kotlin_native_call_has_its_rust_entry_point_and_back`** | Reads `Native.kt` and `lib.rs`: every `external fun` has its `Java_fr_ngas_itsanas_Native_*` and back. A name on one side only compiles on both and fails on the phone at the first tap with `UnsatisfiedLinkError`, and no CI job runs the app. Sabotaged by renaming `withdrawDevice`'s export: red. |
+| **`red_team_leaving_a_screen_is_no_failure`** | Reads the Kotlin: whatever catches `Throwable` lets the end of a screen that was left through, or a delete that worked is said, over the next screen, to have failed. `PaceTest.red_team_a_screen_left_during_a_delete_says_no_failure` runs it on the emulator with the work held. Sabotaged (`scripts/sabotage/audit-3-apps.json`): red. |
+| **`red_team_a_file_is_chosen_without_a_gesture`** | Reads the Kotlin: the row with a long press says so to TalkBack, and whether it is selected; `RenameTest` chooses its file that way. Sabotaged (`scripts/sabotage/audit-3-apps.json`): red. |
+| **`red_team_words_are_not_left_in_sight_nor_a_release_signed_with_another_key`** | Read in the sources: the last screen of secrets lifts the protection from captures and not the first, the words are cleared from a clipboard the application is told nothing of, and `build-apk.sh` refuses to publish without the key of the published ones. Sabotaged (each undone): red. |
 | **`red_team_what_has_no_room_is_not_asked_for_and_is_said`** | A file larger than the room the account has is not copied out of the phone, the smaller one after it is, and the answer names what was left out. Sabotaged (`scripts/sabotage/audit-0-1-34-cli.json`): red. |
 
-# `itsanas-ios` — the C boundary (27)
+# `itsanas-ios` — the C boundary (29)
 
 `src/lib.rs`, `src/host.rs`, `src/c.rs`. The iPhone's twin of `itsanas-android`:
 what both phones ask the core is `itsanas_cli::phone`, and the `itsanas-android`
@@ -3920,6 +3943,8 @@ and a screenshot in `result.xcresult`.
 | `RollTest.testTheLibraryGoesToTheAccountOnceTurnedOn` | *Photos of this iPhone* turned on in Settings, iOS asked and answered: the simulator's photos are sent, and the script finds them on the computer under `Phone`. |
 | `SelectTest.testTwoFilesAreSharedTogether` | Select, two files chosen, Share: nothing can be shared before one is chosen, and the system's sheet is given both. |
 | **`red_team_a_file_shared_on_an_iphone_replaces_none_of_the_account`** | A file shared into the iPhone's app goes in beside the one of the same name, whatever its case, and two of one name shared together are two files. Sabotaged (`scripts/sabotage/audit-2b.json`): red. |
+| **`red_team_no_alert_of_the_iphone_is_lost_with_its_screen`** | Reads the Swift: one function presents every alert, on the screen in front, once nothing else is on it. iOS drops one presented by a screen that was left, without a word. Sabotaged (`scripts/sabotage/audit-3-apps.json`): red. |
+| **`red_team_a_file_picked_on_an_iphone_is_kept_until_it_is_in_the_account`** | Reads the Swift: a file picked with + is kept with the path it was picked for before it is written; `CoreTests.testRedTeamAPickedFileWaitsWithItsPathUntilItIsInTheAccount` runs the keeping on the simulator. Sabotaged (`scripts/sabotage/audit-3-apps.json`): red. |
 
 The UI tests run on the Mac job only, so their sabotages cannot be plans in
 `scripts/sabotage/` (that job runs on Linux): the core's side of them is the
@@ -3955,7 +3980,7 @@ below, and the app's side is read in the Mac job's log.
 | **`red_team_a_close_waits_for_the_round_that_holds_the_store`** | A close asked during a round answers once the store is let go, so the next opening finds it free. Sabotaged (`ios.json`): red. |
 | **`red_team_a_close_outlasts_a_round_longer_than_its_wait`** | A round longer than one wait: the close waits again and the account ends closed, where it gave up and nobody heard it. Sabotaged (`ios.json`, one wait): red. |
 
-# `itsanas-drive` — the account as a folder (28)
+# `itsanas-drive` — the account as a folder (40)
 
 Two files, and they are tested for two different reasons.
 
@@ -4004,6 +4029,11 @@ an account several machines hold.
 | **`red_team_a_read_past_the_end_serves_nothing_rather_than_zeros`** | The same fault at its extreme: an offset past the content fills nothing at all. Padding would hand back a block of zeros that reads as a legitimate hole in a sparse file. |
 | **`red_team_a_rename_to_a_scratch_name_deletes_nothing`** | Renaming `report.docx` to `~WRL0002.tmp` removes and copies nothing in the account, and the following rename of `~WRL0001.tmp` to `report.docx` only keeps `report.docx`. |
 | **`red_team_a_link_moved_into_the_drive_is_not_followed`** | `files_to_keep` returns no file for a directory junction (Windows, `mklink /J`) or symlink (Unix) pointing at a folder holding `secret.txt`, while a real folder under the root still yields its file. |
+| **`red_team_what_windows_calls_otherwise_is_still_the_accounts_file`** | A file or folder Windows reports in another case than the account's is the account's: a save, rename or deletion of `Photos` covers `photos`, and of two files that differ by case only the one shown is touched. Sabotaged (`scripts/sabotage/audit-3-disk.json`): red. |
+| **`red_team_folders_windows_takes_for_one_show_what_is_in_both`** | `Photos/a.jpg` and `photos/b.jpg` are in the one folder Windows shows, and of two names it takes for one, one is listed. Sabotaged (`scripts/sabotage/audit-3-disk.json`): red. |
+| **`red_team_windows_is_given_the_names_it_asks_for_in_its_own_order`** | A directory is given to ProjFS filtered by the pattern asked for, in its case-insensitive order, without the names Windows cannot hold: `dir *.pdf` lists the PDFs, a missing file does not exist, a file on the disk is listed once. Sabotaged (`scripts/sabotage/audit-3-disk.json`): red. |
+| `names_go_in_the_order_windows_lists_them` | Files and folders together, case left out, `ß` and `ı` not taken for `SS` and `I`. |
+| `a_name_is_found_whatever_its_case_and_a_new_one_goes_in_the_same_folder` | The very spelling first, then another; a new file goes in the folder as the account spells it. |
 
 ## `folder` and `served` — a drive that follows the account, and the edits saved in it (5)
 
@@ -4014,6 +4044,13 @@ an account several machines hold.
 | **`red_team_a_save_over_what_nobody_here_saw_sets_it_aside`** | A save over a version this machine never showed sets that version aside. Sabotaged (`scripts/sabotage/drive.json`): red. |
 | **`red_team_what_windows_was_given_is_known_after_a_restart`** | The version of each file Windows was given is known after the drive restarts. Sabotaged (`scripts/sabotage/drive.json`): red. |
 | **`red_team_a_file_renamed_before_its_save_was_read_keeps_the_save`** | A file saved then renamed, or a folder made then renamed, before the drive read the save: the account has the save, under the new name. Sabotaged (`scripts/sabotage/audit-2.json`): red. |
+| **`red_team_a_save_made_while_the_drive_was_stopped_reaches_the_account`** | Files saved, made or renamed while the drive is not running reach the account when it starts; one changed on another machine too is kept beside; a file deleted meanwhile stays in the account. Sabotaged (`scripts/sabotage/audit-3-disk.json`): red. |
+| **`red_team_one_file_that_cannot_be_kept_does_not_cost_the_others`** | A folder moved in with one file another program holds: the others are kept, and the refused one is named. Sabotaged (`scripts/sabotage/audit-3-disk.json`): red. |
+| **`red_team_files_saved_together_are_one_segment_of_the_log`** | Nine files saved together are one segment, not nine that every machine fetches. Sabotaged (sealed at each): red. |
+| **`red_team_a_folder_is_known_however_it_is_typed_and_another_is_asked_about`** | The drive's folder typed with a separator at its end or through another is the one shown before, or old files came back over newer ones; a folder that holds files and was never shown is refused without `--bring-in`. Sabotaged (what was typed compared; any folder begun on): red. |
+| **`red_team_a_save_is_not_dropped_when_the_account_cannot_be_read`** | Changes due while the account cannot be read wait and are applied in order. Sabotaged (`scripts/sabotage/audit-3-disk.json`): red. |
+| **`red_team_a_rename_tried_again_does_not_come_after_the_save_that_followed`** | A rename refused for a moment is tried again before the save that came after it, which it would undo. Sabotaged (`scripts/sabotage/audit-3-disk.json`): red. |
+| `a_file_that_always_refuses_is_said_after_a_few_tries` | Five tries, then one line that names it. |
 
 # `itsanas-placement` — unit tests (87)
 
@@ -4185,7 +4222,7 @@ Six bands of time zones, said by each machine of itself: a preference, never a f
 | `a_silent_unproven_or_absent_host_is_no_different_band` | A host that says no band, or that never passed an audit, covers none; one of another band not seen lately is not waited for. |
 | `a_copy_the_choice_is_kept_by_is_not_one_to_let_go` | The only copy of a band is needed while its loss would leave fewer bands than asked; a doubled one is not. |
 
-# `itsanas-folder` — unit tests (41)
+# `itsanas-folder` — unit tests (44)
 
 ## `steady` — a file taken while it is still being written (1)
 
@@ -4214,11 +4251,12 @@ destructive if wrong.
 | **`no_input_combination_panics_or_is_undecided`** | All 27 shapes of the problem are decided. |
 | `a_new_local_file_is_imported` / `an_edited_local_file_is_imported` / `a_file_the_user_deleted_is_removed_from_the_store` / `a_remote_edit_is_written_out` / `a_remotely_deleted_file_is_removed_from_disk` / `two_different_edits_keep_both` / `both_sides_deleting_agrees` / `nothing_to_do_when_all_three_agree` | The ordinary cases. |
 
-## `scan` — reading the folder safely (15)
+## `scan` — reading the folder safely (16)
 
 | Test | What it proves |
 | --- | --- |
 | **`red_team_a_folder_named_like_a_scratch_file_is_synced`** | `photos.partial/a.jpg` and `Old.TMP/b/c.txt` are imported; `film.part` in the first is not, nor anything under a `Thumbs.db`. Sabotaged (a folder held to the rules of a file): red. |
+| **`red_team_what_a_system_keeps_at_the_root_of_a_disk_is_not_synced`** | `lost+found`, `$Recycle.Bin`, `.Trash-1000` and the like at the top of the folder are neither synced nor opened; the same names deeper are ordinary. Sabotaged (`scripts/sabotage/audit-3-disk.json`): red. |
 | **`red_team_a_name_windows_cannot_hold_is_never_written_into_a_hidden_stream`** | A file another system names with one of `: * ? " < > |` is not written on Windows (`NotOnThisSystem`, the file stays in the account and the rest of the folder goes on): `12:30 notes.txt` from Linux or a Mac would have gone, unseen, into an NTFS stream of a file `12` (red team, 2026-11-23). Sabotaged (`fits` always true): red. |
 | **`a_logical_path_can_never_escape_the_folder`** | Traversal, absolute paths, drive letters and Windows device names all refused. These strings arrive in a peer's log, so a path that escaped would let a peer write anywhere on the disk. |
 | **`red_team_a_name_the_account_cannot_hold_is_said_not_dropped`** | A file on disk whose name the account refuses (`notes.`, `CON.txt`, a control character) is named with why by `scan_with_refused`; an ignored name (`Thumbs.db`, `~$` files) is not. On the fleet's Pi on 2026-12-01 (test N) both names were left out of the account and nothing said so. Sabotaged (`refused_name` answers `None`): red. |
@@ -4228,6 +4266,13 @@ destructive if wrong.
 | **`nested_directories_become_slash_separated_logical_paths`** | Backslashes must not leak into logical paths, or one file has two names on two machines. |
 | `round_tripping_a_path_through_the_filesystem_and_back_is_stable` | The mapping is a genuine round trip. |
 | Others | Flat scans, empty folders, missing folders, sizes and mtimes, paths outside the root. |
+
+## `spelling` — names that differ by case alone (2)
+
+| Test | What it proves |
+| --- | --- |
+| **`red_team_a_renaming_by_case_cut_half_way_ends_in_one_file`** | Windows or macOS. A renaming by case stopped at each of its steps ends, one pass later, in one file under the new name, on the disk and in the account. Sabotaged (`scripts/sabotage/audit-3-disk.json`): red. |
+| **`red_team_a_renaming_heard_of_and_cut_deletes_nothing`** | Windows or macOS. The same for one that came from another machine. Sabotaged (`scripts/sabotage/audit-3-disk.json`): red. |
 
 ## `report` — what a pass says (1)
 
@@ -4433,6 +4478,26 @@ hostile *host*, and a hostile host is somebody who joined.
 | `an_invitation_good_for_nothing_is_refused_rather_than_stored` | Zero uses, or an expiry before the issue date. Neither can admit anybody, so storing them fills the directory with rows that exist only to be rejected. |
 
 ---
+
+# `itsanas-folder` — names that differ by case alone (`tests/case.rs`) (6)
+
+| Test | What it proves |
+|---|---|
+| **`red_team_a_name_changed_by_case_alone_doubles_nothing`** | Windows or macOS. A file, a folder and one of three hundred files renamed by case alone are renamed in the account: one path each, the date kept, a save made at the same time taken in, no deletion held. Sabotaged (`scripts/sabotage/audit-3-disk.json`): red. |
+| **`red_team_a_folder_spelled_two_ways_elsewhere_doubles_nothing`** | Windows or macOS. `Photos/a.jpg` and `photos/b.jpg` from another machine stay two paths of the account, and what is edited or deleted here is so under its own name, after a restart too. Sabotaged (`scripts/sabotage/audit-3-disk.json`): red. |
+| **`red_team_a_name_changed_by_case_elsewhere_is_not_changed_back`** | Windows or macOS. A folder renamed by case on another machine is so here at the next pass, its files never leaving the disk, with an unsynced file in it too. Sabotaged (`scripts/sabotage/audit-3-disk.json`): red. |
+| **`red_team_two_files_that_differ_by_case_alone_are_not_made_one`** | Windows or macOS. Two files under `IMG.jpg` and `img.jpg` both stay, when the one here takes the other's name and when a new one is made here. Sabotaged (`scripts/sabotage/audit-3-disk.json`): red. |
+| **`red_team_a_folder_brought_in_another_case_is_the_accounts`** | Windows or macOS. A machine that joins with a folder it already has, in another case, puts nothing in the account twice. Sabotaged (`scripts/sabotage/audit-3-disk.json`): red. |
+| **`red_team_a_file_deleted_elsewhere_does_not_come_back_by_its_case`** | Windows or macOS. A file deleted on another machine and renamed by case here meanwhile is deleted. Sabotaged (`scripts/sabotage/audit-3-disk.json`): red. |
+
+# `itsanas-folder` — what this machine cannot look into (`tests/unreadable.rs`) (4)
+
+| Test | What it proves |
+|---|---|
+| **`red_team_a_directory_that_cannot_be_read_stops_nothing_and_deletes_nothing`** | A directory this machine may not list is named in the report; the rest of the folder syncs, and nothing under it is deleted, held or written. Sabotaged (`scripts/sabotage/audit-3-disk.json`): red. |
+| **`red_team_a_link_in_place_of_a_folder_deletes_nothing_and_leads_nowhere`** | A link or junction left in place of a synced folder: its files stay in the account when what it leads to is away, and none is written through it. Sabotaged (`scripts/sabotage/audit-3-disk.json`): red. |
+| **`red_team_a_folder_replaced_by_a_file_and_back_is_followed`** | A folder replaced by a file of its name, then the reverse: what went goes and what came comes. Sabotaged (`scripts/sabotage/audit-3-disk.json`): red. |
+| **`red_team_a_spelling_is_not_forgotten_while_its_folder_cannot_be_read`** | On a disk that takes `Photos` and `photos` for one, the folder closed for one pass: its files keep the names the account has. Sabotaged (what was not looked at forgotten): red. |
 
 # `itsanas-folder` — many files rewritten or gone at once (`tests/rush.rs`) (11)
 
@@ -4923,11 +4988,12 @@ Three messages only: the code that verifies an address, the code a recovery need
 | `only_a_mailable_shape_is_taken` | `plausible_address` takes `a@b.example` and a plus-tagged dotted one, and refuses an empty string, a missing domain or local part, two `@`, a space, an empty label, a trailing dot, a newline, and one longer than `MAX_WIRE_EMAIL`. |
 | `a_code_is_eight_digits` | Fifty fresh codes are each eight ASCII digits. |
 
-# `itsanas-coord` — binding an address, and recovering with a mailed code (`service/tests/email.rs`) (9)
+# `itsanas-coord` — binding an address, and recovering with a mailed code (`service/tests/email.rs`) (10)
 
 | Test | What it proves |
 | --- | --- |
 | **`red_team_a_verified_address_keeps_the_container_from_a_passphrase_alone`** | Before an address, `GetEscrow` returns the real container. Once the address is verified, a request with no code and one with a code nobody mailed get something else (a decoy); a stranger's `AskRecovery` for the name mails the code to the bound address; that code with the name opens the real container once, and a second use does not. |
+| **`red_team_a_stranger_who_spends_the_days_mails_keeps_nobody_out`** | Somebody who knows a name spends its recovery mails of the day: when its owner asks, nothing is mailed and the last code sent works for another quarter-hour. Sabotaged (left to its own quarter-hour): red. |
 | **`red_team_a_recovery_code_dies_after_its_tries_and_its_quarter_hour`** | After `CODE_TRIES` wrong guesses even the right code is `Refused`; a fresh code, used after `CODE_LIFETIME_SECS` and a second, opens nothing. |
 | **`red_team_asking_a_code_says_nothing_of_the_name_and_mails_nothing_without_an_address`** | `AskRecovery` answers `Done` for a real name, an unknown name and an over-long one alike, and mails nothing for an account with no address; with no address, `RecoverEscrow` with an empty code still gives the container, as before. |
 | **`red_team_an_address_is_verified_by_its_code_only`** | After `BindEmail` the status is unverified; a wrong code, and the right code given by a device of another account, are `Refused`; the code from the owner's device verifies it; a stranger with no claim can neither bind nor read the status. |
@@ -4972,7 +5038,7 @@ test is a simulated one, with messages lost, late and lying.
 
 Work not released; its tests are listed here when it is.
 
-# `itsanas-coord` — several coordinators, one directory (56)
+# `itsanas-coord` — several coordinators, one directory (59)
 
 ## `directory/chain` — the directory as the blocks say it (`directory/chain/tests.rs`) (12)
 
@@ -4982,6 +5048,7 @@ Work not released; its tests are listed here when it is.
 | **`red_team_a_block_without_enough_seals_is_not_taken`** | With three seats, a block one of them sealed changes nothing; with two, it is applied. Sabotaged (`scripts/sabotage/many-coordinators.json`: a block without enough seals): red. |
 | `a_members_facts_leave_the_chain_and_it_still_checks` | Once an account is deleted and `FACTS_KEPT_FOR` has passed, its name is no longer in the blocks kept, and their headers and seals still hold. |
 | **`red_team_between_operators_one_alone_orders_nothing`** | With four operators an account is suspended when three asked for it, not one or two. Sabotaged (`scripts/sabotage/many-coordinators.json`: one operator alone decides): red. |
+| **`red_team_a_coordinator_that_only_follows_can_be_sent_away`** | One let in and not voting yet is told nothing more once dismissed; nothing took it out before. Sabotaged (left awaited): red. |
 | `an_order_is_not_obeyed_twice` | An order already obeyed, sent again after another one lifted it, does nothing. Sabotaged (`scripts/sabotage/many-coordinators.json`: the same one obeyed twice): red. |
 | `the_latest_word_of_two_coordinators_stays_at_both` | Of two addresses said to two coordinators the later stays at both, a sealed blob and its withdrawal follow, and nothing is told twice. |
 | **`red_team_another_operator_makes_nothing_up_about_a_member`** | From another operator only what the member signed is taken: not a room it declared, not a sealed blob. Sabotaged (`scripts/sabotage/many-coordinators.json`: another operator says what no member signed): red. |

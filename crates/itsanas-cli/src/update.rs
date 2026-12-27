@@ -57,7 +57,17 @@ pub(crate) mod gesture;
 pub(crate) use command::{command, installed, said_plainly};
 pub(crate) use download::Curl;
 #[cfg(test)]
-pub(crate) use {command::restart_line, download::curl_command};
+pub(crate) use {
+    command::{came_back_on, restart_line},
+    download::curl_command,
+};
+
+// What `on_disk` was asked for, by the test that runs.
+#[cfg(test)]
+thread_local! {
+    pub(crate) static ON_DISK: std::cell::RefCell<Vec<PathBuf>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
 
 /// After a look that failed: an hour, and up to one more.
 const AGAIN_AFTER: Duration = Duration::from_secs(3600);
@@ -475,8 +485,12 @@ impl<'a> Updater<'a> {
                 .and_then(|()| entry.check_file(&partial).map_err(|e| refused(&e)))
                 .and_then(|()| make_executable(&partial))
                 .and_then(|()| {
+                    // Before it has the name: a key is pulled out as soon as
+                    // the copy is said written.
                     let final_path = dir.join(&local);
-                    std::fs::rename(&partial, &final_path).map_err(io_at(&final_path))
+                    on_disk(&partial)
+                        .and_then(|()| std::fs::rename(&partial, &final_path))
+                        .map_err(io_at(&final_path))
                 });
             if let Err(error) = checked {
                 let _ = std::fs::remove_file(&partial);
@@ -484,6 +498,8 @@ impl<'a> Updater<'a> {
             }
             names.push(local);
         }
+        // Not every drive has such a wait; the programs are on it either way.
+        let _ = on_disk(dir);
         Ok(names)
     }
 
@@ -673,6 +689,8 @@ pub(crate) fn replace(
 
 /// Have the disk hold what was written at `path`, a file or a directory.
 pub(crate) fn on_disk(path: &Path) -> io::Result<()> {
+    #[cfg(test)]
+    ON_DISK.with_borrow_mut(|asked| asked.push(path.to_owned()));
     if !path.is_dir() {
         // For writing: Windows flushes no other handle.
         return std::fs::OpenOptions::new()

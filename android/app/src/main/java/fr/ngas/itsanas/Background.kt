@@ -18,6 +18,7 @@ import androidx.work.OutOfQuotaPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.concurrent.TimeUnit
 
@@ -179,6 +180,7 @@ class Wake : BroadcastReceiver() {
                     Background.now(app)
                 }
             } catch (error: Throwable) {
+                if (error is CancellationException) throw error
                 android.util.Log.w("itsanas", "wake: ${error.message}")
             } finally {
                 pending.finish()

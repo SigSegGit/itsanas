@@ -65,7 +65,7 @@
     $('st-remove-reached').hidden = reply.reached > 0;
     $('st-remove-held').hidden = !(reply.heldForOthers > 0);
     $('st-remove-held').textContent = t('This machine keeps {size} for other members. They re-place it from their own copies.')
-      .replace('{size}', (reply.heldForOthers / 1e9).toFixed(1) + ' GB');
+      .replace('{size}', gigabytes(reply.heldForOthers));
     $('st-remove-name-box').hidden = !only;
     $('st-remove-name-label').textContent = t('Type {name} to remove it anyway').replace('{name}', reply.username);
     $('st-remove-name').value = '';

@@ -25,6 +25,13 @@ pub struct Served {
     log: Option<std::fs::File>,
 }
 
+/// Whether two ways to write a folder are of one: `C:\ITSaNAS` was typed
+/// `c:\itsanas\`, and all that was known of it was forgotten.
+fn is_one_folder(one: &Path, other: &Path) -> bool {
+    let real = |path: &Path| path.canonicalize().ok();
+    one == other || real(one).is_some_and(|one| Some(one) == real(other))
+}
+
 impl Served {
     /// What was given to the folder at `root`, as `file` says. One that speaks
     /// of another folder says nothing of this one.
@@ -33,7 +40,9 @@ impl Served {
         let head = format!("folder {}", root.display());
         let mut given = BTreeMap::new();
         if let Ok(text) = std::fs::read_to_string(file)
-            && let Some(lines) = text.strip_prefix(&format!("{head}\n"))
+            && let Some((first, lines)) = text.split_once('\n')
+            && let Some(noted) = first.strip_prefix("folder ")
+            && is_one_folder(Path::new(noted), root)
         {
             for (hash, path) in lines.lines().filter_map(|line| line.split_once(' ')) {
                 match blake3::Hash::from_hex(hash) {
@@ -45,6 +54,17 @@ impl Served {
         let mut served = Self { given, log: None };
         served.log = served.rewrite(file, &head).ok();
         served
+    }
+
+    /// Whether anything is known of the folder at `root`: what is in it
+    /// otherwise was put there by somebody who never saw the account in it.
+    #[must_use]
+    pub fn knows(file: &Path, root: &Path) -> bool {
+        std::fs::read_to_string(file).is_ok_and(|text| {
+            let first = text.lines().next().unwrap_or_default();
+            let noted = first.strip_prefix("folder ");
+            noted.is_some_and(|noted| is_one_folder(Path::new(noted), root))
+        })
     }
 
     fn rewrite(&self, file: &Path, head: &str) -> std::io::Result<std::fs::File> {
@@ -100,6 +120,12 @@ impl Served {
         self.given.get(path).copied()
     }
 
+    /// Whether the file at `path` was given to Windows, and not deleted here.
+    #[must_use]
+    pub fn is_shown(&self, path: &str) -> bool {
+        self.base(path).is_some_and(|given| given != GONE)
+    }
+
     /// The paths Windows holds otherwise than the account has them `now`.
     #[must_use]
     pub fn stale(&self, now: &BTreeMap<String, Content>) -> Vec<(String, Content)> {
@@ -125,10 +151,29 @@ pub fn sets_aside(base: Option<Content>, now: Option<Content>, saved: Content) -
     now.is_some_and(|now| Some(now) != base && now != saved)
 }
 
+/// Why the drive does not begin on a folder that holds `files` already, when it
+/// never showed the account there and nobody said they are to go in.
+#[must_use]
+pub fn refused_folder(known: bool, files: usize, bring_in: bool) -> Option<String> {
+    (!known && files > 0 && !bring_in).then(|| {
+        format!(
+            "this folder holds {files} file(s) already, and your account was never shown there. Give an empty folder, or --bring-in for those files to go into your account, on every machine"
+        )
+    })
+}
+
 /// Where the list is kept in the home of a node.
 #[must_use]
 pub fn file_in(home: &Path) -> PathBuf {
     home.join("drive.served")
+}
+
+/// A file on the disk when this program starts.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Left {
+    pub path: String,
+    /// Whether somebody wrote it. Otherwise it is as it was given.
+    pub written: bool,
 }
 
 /// What forgetting a file at Windows found.
@@ -185,5 +230,26 @@ mod tests {
         }
         let elsewhere = Served::open(&file, &dir.path().join("another"));
         assert_eq!(elsewhere.base("d.txt"), None, "said of another folder");
+    }
+
+    /// The drive's folder typed another way, or started on the person's own
+    /// documents: what was known was forgotten and old files came back over
+    /// newer ones; and all there was went to every machine, unasked. Sabotages:
+    /// compare what was typed; begin on any folder.
+    #[test]
+    fn red_team_a_folder_is_known_however_it_is_typed_and_another_is_asked_about() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (file, root) = (dir.path().join("list"), dir.path().join("folder"));
+        std::fs::create_dir_all(root.join("in")).expect("folder");
+        Served::open(&file, &root).is("a.txt", OLD);
+        for typed in [root.join("in").join(".."), root.join("")] {
+            assert!(Served::knows(&file, &typed), "{typed:?}");
+            assert_eq!(Served::open(&file, &typed).base("a.txt"), Some(OLD));
+        }
+        assert!(!Served::knows(&file, &root.join("in")));
+        assert_eq!(refused_folder(true, 9, false), None, "shown before");
+        assert_eq!(refused_folder(false, 0, false), None, "empty");
+        assert_eq!(refused_folder(false, 9, true), None, "asked for");
+        assert!(refused_folder(false, 9, false).is_some(), "sent unasked");
     }
 }

@@ -246,9 +246,15 @@ pub fn refresh(node: &Node, client: &mut CoordClient, now: u64) -> Result<()> {
 /// the account signed what is there: a copy nobody ever made.
 fn never_met(home: &Path, view: &LedgerView, me: UserId, now: u64) -> BTreeSet<DeviceId> {
     let mut out = BTreeSet::new();
-    for (id, lease) in view.leases.iter().filter(|(_, lease)| lease.buyer == me) {
-        if now >= lease.until_unix {
-            crate::meeting::forget(home, lease.device);
+    let mine = || view.leases.iter().filter(|(_, lease)| lease.buyer == me);
+    let runs = |lease: &Lease| now < lease.until_unix;
+    let of = |device| mine().any(|(_, lease)| lease.device == device && runs(lease));
+    for (id, lease) in mine() {
+        if !runs(lease) {
+            // Rented there again since, its days are those of the new one.
+            if !of(lease.device) {
+                crate::meeting::forget(home, lease.device);
+            }
             continue;
         }
         crate::meeting::count(home, lease.device, now);
@@ -416,6 +422,7 @@ mod tests {
             turns: (0, 0),
             ended: None,
             owes: 0,
+            owes_house: 0,
             instead: None,
             closed: false,
         }
@@ -574,12 +581,16 @@ mod tests {
     /// THE ATTACK: a host is there for the coordinators and not for who pays
     /// it: its copy is nowhere, and is paid for. Left, once it is sure, unless
     /// another machine of the account keeps files there. Sabotages: wait for
-    /// ever; look at this machine alone.
+    /// ever; look at this machine alone; begin again for a lease that is over.
     #[test]
     fn red_team_room_nobody_ever_reaches_is_not_paid_for_ever() {
         let dir = tempfile::tempdir().unwrap();
         let day = |n: u64| START + n * 86_400;
-        let mut view = a_view(vec![([1; 32], lease(8, START))]);
+        let before = Lease {
+            until_unix: START - 1,
+            ..lease(8, START - PERIOD)
+        };
+        let mut view = a_view(vec![([1; 32], lease(8, START)), ([2; 32], before)]);
         let unmet = |view: &LedgerView, n| never_met(dir.path(), view, user(2), day(n));
         for n in 0..10 {
             assert!(unmet(&view, n).is_empty(), "day {n}");

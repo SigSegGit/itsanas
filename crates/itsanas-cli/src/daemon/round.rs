@@ -153,7 +153,7 @@ pub(super) fn one_round(
     // coordinator before they store (§8 1c (ii)). After the contact above, so
     // a coordinator that just answered is the one asked.
     if !shutdown.load(Ordering::Relaxed) {
-        check_standing(node);
+        check_standing(node, outage);
     }
 
     place_copies(node, shutdown, contact, interval);
@@ -485,7 +485,8 @@ pub(super) fn sync_once(
     // `None` in `everyone`, which is the push as it always was.
     let placement = crate::placing::current();
     let mut pushed = None;
-    let wire = rented::begin(node, peer, &mut client, wire);
+    let asked = wire;
+    let wire = rented::begin(node, peer, &mut client, asked);
     let earned_trust = match crate::keeping::round_placed(
         &node.store,
         &node.vault,
@@ -496,14 +497,17 @@ pub(super) fn sync_once(
     ) {
         Ok((report, keeping)) => {
             session_went_well(node, &link, &report);
-            report_round(peer, &report);
+            // One that has not heard of the room yet refuses, and that was said.
+            report_round(peer, &report, wire == asked);
             go_on(node, &report);
             note_for_the_window(node, answered, wire, Some(&report));
             report_keeping(peer, &keeping);
             // A quiet round is the common case. Saying so every five minutes
             // would fill a journal with nothing and train the operator to
             // ignore it.
-            let earned = report.peer_earned_trust();
+            // Nor is it a silence: a host that keeps something of ours was
+            // met, though there was nothing to send it.
+            let earned = report.peer_earned_trust() || keeps_ours(node, &answered);
             pushed = wire.moves_content().then_some(report.push);
             earned
         }
@@ -566,6 +570,14 @@ pub(super) fn sync_once(
     })
 }
 
+/// Whether `device` holds something of this account's, as far as its answers so
+/// far tell: an audit withdraws what it could not answer for.
+fn keeps_ours(node: &Node, device: &DeviceId) -> bool {
+    node.store
+        .bytes_held_by(device)
+        .is_ok_and(|bytes| bytes > 0)
+}
+
 /// How long one session sends what fills rented room: a file saved meanwhile
 /// waits for it.
 const FILLS_FOR: Duration = Duration::from_secs(30);
@@ -596,15 +608,18 @@ fn was_cut(node: &Node, link: &Link, client: &PeerClient, why: &str) {
 /// machine's network: a round, for the address it may have changed.
 fn session_went_well(node: &Node, link: &Link, report: &session::RoundReport) {
     let now = Instant::now();
+    if may_pass(&report.push) {
+        // The line is up and that changes nothing: tried less and less often,
+        // and no reason for a round, which would meet the same refusal.
+        retries(node).refused(link, now);
+        return;
+    }
     let (was_cut, all_were) = retries(node).went_well(link, now);
     if was_cut {
         println!("{}: reachable again", link.address);
     }
     if all_were {
         super::note_round(node);
-    }
-    if may_pass(&report.push) {
-        retries(node).refused(link, now);
     }
 }
 
@@ -737,7 +752,7 @@ pub(crate) fn refusal_due(previous: Option<Instant>, now: Instant) -> bool {
 /// saying, and it used to be silent because it changed nothing. Repeats are
 /// held back by [`refusal_due`]; a round without refusals resets it, so a peer
 /// that starts refusing again is reported at once.
-pub(super) fn report_round(peer: &str, report: &session::RoundReport) {
+pub(super) fn report_round(peer: &str, report: &session::RoundReport, refusals: bool) {
     if report.changed_anything() {
         println!(
             "{peer}: sent {} ({} chunks, {} segments), received {} files, {} conflicts{}",
@@ -766,7 +781,7 @@ pub(super) fn report_round(peer: &str, report: &session::RoundReport) {
     let Ok(mut reported) = REFUSALS_REPORTED.lock() else {
         return;
     };
-    match crate::describe_refusal(&report.push) {
+    match crate::describe_refusal(&report.push).filter(|_| refusals) {
         Some(refused) => {
             let now = Instant::now();
             if refusal_due(reported.get(peer).copied(), now) {
@@ -888,7 +903,8 @@ mod tests {
         );
     }
 
-    /// Sabotage: leave a refusal that passes to the next round.
+    /// Sabotages: leave a refusal that passes to the next round; take a line
+    /// that refuses again for one that is back.
     #[test]
     fn red_team_a_refusal_that_passes_is_tried_again_before_an_hour_and_a_full_host_is_not() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -909,7 +925,10 @@ mod tests {
             })
         };
         assert_eq!(due_after(Some(itsanas_net::Refusal::Unconfirmed)), Some(1));
-        assert_eq!(due_after(Some(itsanas_net::Refusal::Away)), Some(1));
+        // Refused again, it waits longer, and asks for no round, which would be
+        // refused as well: they followed each other two seconds apart.
+        assert_eq!(due_after(Some(itsanas_net::Refusal::Away)), Some(2));
+        assert!(!local(&node).round_asked.load(Ordering::SeqCst));
         assert_eq!(due_after(Some(itsanas_net::Refusal::PledgeFull)), None);
         assert_eq!(due_after(None), None);
     }

@@ -1,11 +1,11 @@
 package fr.ngas.itsanas
 
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
-import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
-import androidx.compose.ui.test.performTouchInput
 import androidx.test.espresso.intent.Intents
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.After
@@ -32,7 +32,8 @@ class RenameTest {
     fun a_chosen_file_renamed_into_a_folder_leaves_its_old_name() {
         Flows.createAccount(compose, Flows.freshName())
         Flows.addFile(compose, "draft.txt")
-        compose.onAllNodesWithTag("file-row")[0].performTouchInput { longClick(percentOffset(0.1f, 0.5f)) }
+        // As TalkBack does it, which makes no gesture: what the row says it can do.
+        compose.onAllNodesWithTag("file-row")[0].performSemanticsAction(SemanticsActions.OnLongClick)
         Flows.waitTag(compose, "files-rename-chosen", "one file chosen offers no Rename", 10)
         Flows.click(compose, "files-rename-chosen")
         Flows.waitTag(compose, "rename-name", "Rename asked for no new name", 10)

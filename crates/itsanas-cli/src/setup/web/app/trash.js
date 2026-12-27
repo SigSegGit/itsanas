@@ -175,7 +175,8 @@
       .map(function (box) { return box.value; });
   }
 
-  async function trash(action, paths) {
+  // `came`: what a window asked just before came to, said under the list.
+  async function trash(action, paths, came) {
     const line = $('st-trash-said');
     const list = $('st-trash');
     line.textContent = '';
@@ -195,7 +196,7 @@
     if (reply.started) {
       line.textContent = t('A window asks who you are.');
       await followJob(line);
-      return trash(null, []);
+      return trash(null, [], line.textContent);
     }
     list.textContent = '';
     $('st-trash-delete').hidden = !reply.trashed.length;
@@ -230,7 +231,7 @@
       item.appendChild(restore);
       list.appendChild(item);
     });
-    line.textContent = said(reply.said || '');
+    line.textContent = came || said(reply.said || '');
   }
 
   // ------------------------------------------------- files on this machine

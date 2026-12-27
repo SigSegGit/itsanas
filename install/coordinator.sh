@@ -493,16 +493,20 @@ UNIT
 # Written by install/coordinator.sh --auto-update.
 set -eu
 as_owner() { runuser -u $OWNER -- env HOME='$OWNER_HOME' sh -c "cd '$CHECKOUT' && \$1"; }
-before=\$(as_owner 'git rev-parse HEAD')
+# The commit whose program is in place, written last: a night whose build
+# failed is made up the next one, though the checkout moves no more.
+installed='$CHECKOUT/target/release/itsanas-coordinator.installed'
 as_owner 'git fetch --quiet origin main && git merge --ff-only --quiet origin/main'
 after=\$(as_owner 'git rev-parse HEAD')
-[ "\$before" != "\$after" ] || [ ! -x '$CHECKOUT/target/release/itsanas-coordinator' ] || exit 0
+[ "\$(as_owner "cat '\$installed' 2>/dev/null" || true)" != "\$after" ] || exit 0
 as_owner '. "$OWNER_HOME/.cargo/env" 2>/dev/null; cargo build --release --quiet -p itsanas-coordinator'
-cmp -s '$CHECKOUT/target/release/itsanas-coordinator' $BIN_DST && exit 0
-install -m 0755 '$CHECKOUT/target/release/itsanas-coordinator' $BIN_DST.new
-mv -f $BIN_DST.new $BIN_DST
-systemctl restart itsanas-coordinator
-echo "itsanas-coordinator updated to \$after"
+if ! cmp -s '$CHECKOUT/target/release/itsanas-coordinator' $BIN_DST; then
+    install -m 0755 '$CHECKOUT/target/release/itsanas-coordinator' $BIN_DST.new
+    mv -f $BIN_DST.new $BIN_DST
+    systemctl restart itsanas-coordinator
+    echo "itsanas-coordinator updated to \$after"
+fi
+as_owner "echo \$after > '\$installed'"
 UPDATE
         chmod 0755 /usr/local/sbin/itsanas-coordinator-update
         # printf, not a heredoc: check-installers.sh reads the main unit as the

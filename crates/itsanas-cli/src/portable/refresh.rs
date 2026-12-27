@@ -76,6 +76,36 @@ pub(crate) fn copy_of(exe: &Path) -> Option<PathBuf> {
     (bin.file_name()? == "bin" && is_portable(&root.join("home"))).then(|| root.to_owned())
 }
 
+/// The folder in the temporary one where the launcher for Linux and the Mac
+/// puts the program of a drive that lets none run.
+const RUN_FROM: &str = "itsanas-portable.";
+
+/// The copy `itsanas update` is asked for, by the program `exe` on `home`: the
+/// one it runs from, or was taken from to run.
+///
+/// # Errors
+///
+/// The home of a drive given to a program that is not the drive's.
+pub(crate) fn drive_of(exe: &Path, home: Option<&Path>) -> Result<Option<PathBuf>> {
+    if let Some(root) = copy_of(exe) {
+        return Ok(Some(root));
+    }
+    let Some(root) = home.filter(|home| is_portable(home)).and_then(Path::parent) else {
+        return Ok(None);
+    };
+    let taken = exe
+        .parent()
+        .and_then(Path::file_name)
+        .is_some_and(|dir| dir.to_string_lossy().starts_with(RUN_FROM));
+    if taken {
+        return Ok(Some(root.to_owned()));
+    }
+    Err(CliError::Usage(format!(
+        "this home is on a drive, and this program is the computer's: `itsanas portable --update \"{}\"` updates the drive, `itsanas update` without `--home` this computer",
+        root.display()
+    )))
+}
+
 /// The copy this program runs from.
 fn own_copy() -> Option<PathBuf> {
     copy_of(&std::env::current_exe().ok()?)
@@ -155,12 +185,25 @@ fn state_of(root: &Path, running: Version, own: Option<&Path>) -> State {
     }
     match version_of(root) {
         Some(version) if version > running => State::Newer(version),
-        Some(version) if version == running && launchers_current(root, own) => State::Current,
+        Some(version)
+            if version == running && launchers_current(root, own) && programs_there(root) =>
+        {
+            State::Current
+        }
         _ if crate::daemon_holds(&home) => State::InUse,
         // The drive's own program updates itself, so it runs.
         _ if !own.is_some_and(|own| same(own, root)) && program_runs(root) => State::InUse,
         version => State::Behind(version),
     }
+}
+
+/// Whether every system's program is there with something in it: a drive pulled
+/// out too soon kept a VERSION that is right beside empty programs.
+fn programs_there(root: &Path) -> bool {
+    itsanas_release::TARGETS.iter().all(|target| {
+        let program = root.join("bin").join(itsanas_release::program_name(target));
+        std::fs::symlink_metadata(program).is_ok_and(|meta| meta.is_file() && meta.len() > 0)
+    })
 }
 
 /// Whether the launchers on the drive are this version's, but for one this
@@ -364,7 +407,11 @@ fn to_offer(root: &Path, home: &Path, running: Version) -> Option<Version> {
 /// before the passphrase, so that is typed once.
 pub(crate) fn offered(home: &Path) -> bool {
     use std::io::IsTerminal as _;
-    let Some(root) = own_copy().filter(|root| same(&root.join("home"), home)) else {
+    let Some(root) = std::env::current_exe()
+        .ok()
+        .and_then(|exe| drive_of(&exe, Some(home)).ok().flatten())
+        .filter(|root| same(&root.join("home"), home))
+    else {
         return false;
     };
     let Some(version) = to_offer(&root, home, Version::running()) else {
@@ -383,7 +430,7 @@ pub(crate) fn offered(home: &Path) -> bool {
     }
     // Gone first: a release withdrawn since would be offered at every start.
     let _ = std::fs::remove_file(home.join(crate::update::NOTICE_FILE));
-    match crate::update::command(false, None) {
+    match crate::update::command(false, None, Some(home)) {
         Ok(()) => true,
         Err(error) => {
             eprintln!("itsanas: {error}");

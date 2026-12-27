@@ -85,6 +85,8 @@
 // Windows alone opens it, and its tests run everywhere.
 #[cfg(any(windows, test))]
 pub mod folder;
+pub mod keeper;
+pub mod names;
 #[cfg(windows)]
 pub mod projfs;
 pub mod served;
@@ -139,27 +141,26 @@ pub struct Known<'a> {
 ///
 /// Directories first, then files, both sorted, so two machines showing the same
 /// account show it the same way round.
+///
+/// Windows takes `Photos` and `photos` for one folder, so what is in either is
+/// in both here, and of two names it takes for one the first is shown: it could
+/// open no other.
 #[must_use]
 pub fn listing<'a>(files: impl IntoIterator<Item = Known<'a>>, directory: &str) -> Vec<Entry> {
-    let prefix = if directory.is_empty() {
-        String::new()
-    } else {
-        format!("{}/", directory.trim_end_matches('/'))
-    };
-
+    let directory = directory.trim_end_matches('/');
     let mut directories: BTreeSet<String> = BTreeSet::new();
     let mut entries: Vec<Entry> = Vec::new();
 
     for file in files {
-        let Some(rest) = file.path.strip_prefix(prefix.as_str()) else {
+        let Some(rest) = names::rest_under(file.path, directory).filter(|rest| !rest.is_empty())
+        else {
             continue;
         };
-        if rest.is_empty() {
-            continue;
-        }
 
         if let Some((directory, _)) = rest.split_once('/') {
-            directories.insert(directory.to_owned());
+            if !directories.contains(directory) {
+                directories.insert(directory.to_owned());
+            }
             continue;
         }
 
@@ -174,6 +175,19 @@ pub fn listing<'a>(files: impl IntoIterator<Item = Known<'a>>, directory: &str) 
     entries.sort();
     let mut out: Vec<Entry> = directories.into_iter().map(Entry::Directory).collect();
     out.extend(entries);
+    // Side by side, the first of them first: the sort is stable.
+    let mut order: Vec<usize> = (0..out.len()).collect();
+    order.sort_by(|one, other| names::order(out[*one].name(), out[*other].name()));
+    let twins: BTreeSet<usize> = order
+        .windows(2)
+        .filter(|two| names::same(out[two[0]].name(), out[two[1]].name()))
+        .map(|two| two[1])
+        .collect();
+    let mut at = 0;
+    out.retain(|_| {
+        at += 1;
+        !twins.contains(&(at - 1))
+    });
     out
 }
 
@@ -266,6 +280,28 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["one.jpg"]
         );
+    }
+
+    /// Third audit, 2026-12-27: `photos/b.jpg` could not be reached beside
+    /// `Photos/a.jpg`, one folder to Windows, which listed the two names and
+    /// opened the first for both. Sabotage: compare the folder as it is spelled.
+    #[test]
+    fn red_team_folders_windows_takes_for_one_show_what_is_in_both() {
+        let files = [
+            file("IMG.jpg"),
+            file("Photos/a.jpg"),
+            file("img.jpg"),
+            file("photos/b.jpg"),
+        ];
+        let named = |directory: &str| {
+            let list = listing(files, directory);
+            let names = list.iter().map(|entry| entry.name().to_owned());
+            names.collect::<Vec<_>>()
+        };
+        assert_eq!(named(""), ["Photos", "IMG.jpg"]);
+        for spelled in ["Photos", "photos", "PHOTOS"] {
+            assert_eq!(named(spelled), ["a.jpg", "b.jpg"], "{spelled}");
+        }
     }
 
     #[test]

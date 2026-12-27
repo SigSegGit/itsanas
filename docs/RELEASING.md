@@ -166,6 +166,8 @@ by a normal user) installs a systemd timer that, each night, fast-forwards the
 checkout to `origin/main`, rebuilds `itsanas-coordinator` as that user, and
 restarts the service only if the binary changed
 (`itsanas-coordinator-update.timer`, `journalctl -u itsanas-coordinator-update`).
+A build that failed is made up the next night, moved checkout or not. A
+checkout set up before that needs the command above once more to have it.
 A local commit or a rewritten `main` stops it rather than being merged.
 `install/clean.sh` removes the timer with the service.
 

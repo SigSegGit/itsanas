@@ -158,6 +158,9 @@ pub enum Entry {
         want: Hash,
         offer: Hash,
         price: Amount,
+        /// The member whose bid it takes the place of, when that is not the
+        /// dearest: one that keeps it out, being in the same country.
+        instead: Option<UserId>,
     },
     /// Either side, once the time to bid is over.
     Close { want: Hash },

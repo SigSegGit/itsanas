@@ -84,7 +84,7 @@ class ShareTest {
         rows[0].performTouchInput { longClick(percentOffset(0.1f, 0.5f)) }
         compose.waitUntil(10_000) { compose.onAllNodesWithTag("files-share-chosen").fetchSemanticsNodes().isNotEmpty() }
         rows[1].performTouchInput { click(percentOffset(0.1f, 0.5f)) }
-        compose.waitUntil(10_000) { compose.onAllNodesWithTag("file-chosen").fetchSemanticsNodes().size == 2 }
+        compose.waitUntil(10_000) { Flows.rowsChosen(compose) == 2 }
         Flows.click(compose, "files-share-chosen")
         compose.waitUntil(30_000) { Intents.getIntents().any { it.action == Intent.ACTION_CHOOSER } }
         val chooser = Intents.getIntents().last { it.action == Intent.ACTION_CHOOSER }

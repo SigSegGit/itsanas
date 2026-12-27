@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.core.content.FileProvider
+import kotlinx.coroutines.CancellationException
 
 /** The name a picked document has, or something usable if it will not say. */
 internal fun nameOf(context: android.content.Context, uri: Uri): String {
@@ -27,6 +28,7 @@ internal suspend fun addShared(context: android.content.Context, uri: Uri, compl
         if (uri.scheme == "file") uri.path?.let { java.io.File(it).delete() }
         true
     } catch (error: Throwable) {
+        if (error is CancellationException) throw error
         complain(error.message ?: "could not add that file")
         false
     }

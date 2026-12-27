@@ -111,14 +111,22 @@ impl CoordService<'_> {
                 "Your code is {code}. Type it where ITSaNAS asks for it; it works for 15 minutes.\n\nOnce this address is verified, recovering the account from its passphrase also needs a code sent here. The 24 words never need one.\n\nIf you did not ask for it, ignore this message: nothing is bound without the code."
             ),
         };
-        if self
+        // Said to whoever reads that mail and to nobody else: a refusal here told
+        // any member which addresses of a list have an account.
+        let taken = self
             .directory
             .owner_of_email(&address.to_lowercase())?
-            .is_some_and(|other| other != owner)
-        {
-            return Ok(Response::Refused(
-                "this address is another account's; each address names one account".to_owned(),
-            ));
+            .is_some_and(|other| other != owner);
+        if taken {
+            let mail = Mail {
+                to: address.to_owned(),
+                subject: "ITSaNAS: this address is in use".to_owned(),
+                text: "Another ITSaNAS account asked to use this address, which is already an account's: each address names one. Nothing changed. If it was you, let the address go in the first account, or give another.".to_owned(),
+            };
+            return Ok(match outbox.send(Purpose::Verify, owner, mail, now_unix) {
+                Ok(()) => Response::Done,
+                Err(_) => Response::Refused(HELD.to_owned()),
+            });
         }
         // Mailed first, bound after: a code held by the budget must not
         // replace the one already in the member's inbox.
@@ -155,6 +163,10 @@ impl CoordService<'_> {
         // not replace one that was.
         if outbox.send(Purpose::Recover, owner, mail, now_unix).is_ok() {
             self.directory.set_recovery_code(owner, &code, now_unix)?;
+        } else {
+            // Whoever knows the name spends the day's mails: its owner, every
+            // machine lost, has the last code in the inbox, and it works.
+            self.directory.renew_recovery_code(owner, now_unix)?;
         }
         Ok(())
     }

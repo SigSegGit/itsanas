@@ -383,7 +383,12 @@ impl<R: Rows> Book<'_, R> {
             Entry::Withdraw { id } => self.withdraw(id, user, now),
             Entry::Take { .. } => self.take(id, user, entry, now),
             Entry::Want { .. } => self.ask_for(id, user, entry, now),
-            Entry::Bid { want, offer, price } => self.bid(want, (user, *offer, *price), now),
+            Entry::Bid {
+                want,
+                offer,
+                price,
+                instead,
+            } => self.bid(want, (user, *offer, *price), *instead, now),
             Entry::Close { want } => self.close(want, user, now),
             Entry::Settle { lease, period } => self.settle_late(lease, user, *period, now),
             Entry::Renew {

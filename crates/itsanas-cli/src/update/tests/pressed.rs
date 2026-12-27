@@ -130,6 +130,28 @@ fn red_team_an_update_cut_at_each_step_says_so_and_the_next_press_ends_it() {
     assert_eq!(restarted, [(version("0.2.0"), true)]);
 }
 
+/// The service ran another copy of the program than the one updated: its
+/// daemon came back on the old version, "restarted on" the new one was said,
+/// and the update was offered for ever. What the daemon wrote since it came
+/// back decides, not a status of before. Sabotage: believe the restart.
+#[test]
+fn red_team_a_daemon_back_on_the_old_version_is_not_said_updated() {
+    let home = tempfile::tempdir().expect("home");
+    let told = |at: u64, on: &str| {
+        let line = format!("snapshot {at} every 300 version {on} copies 1/2\nyour content");
+        std::fs::write(home.path().join(crate::node::SNAPSHOT), line).expect("status");
+    };
+    let limit = std::time::Duration::from_millis(300);
+    let back = || super::super::came_back_on(home.path(), version("0.2.0"), 1_000, limit);
+    assert_eq!(back(), None, "nothing written yet");
+    told(1_005, "0.1.0");
+    assert_eq!(back(), Some(version("0.1.0")), "said updated");
+    told(990, "0.1.0");
+    assert_eq!(back(), None, "read a status of before the restart");
+    told(1_005, "0.2.0");
+    assert_eq!(back(), None);
+}
+
 /// The version in place, its node down, and no network at the next press: the
 /// person read "try again when the connection is back" and the node stayed
 /// down, which no connection was needed for (a Mac, 2026-12-24). Sabotage: end

@@ -237,7 +237,10 @@ try {
             (Join-Path $gitRoot '..\..\bin\bash.exe')
         ) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
         if (-not $gitBash) { Stop-Plain 'Git Bash (bash.exe of Git for Windows) was not found: install Git for Windows, or pass -NoApk' }
-        & $gitBash ((Join-Path $checkout 'scripts/build-apk.sh').Replace('\', '/')) release
+        # Refused without the key of the published ones, which a worktree has not.
+        $env:ITSANAS_PUBLISH = '1'
+        try { & $gitBash ((Join-Path $checkout 'scripts/build-apk.sh').Replace('\', '/')) release }
+        finally { Remove-Item Env:ITSANAS_PUBLISH }
         if ($LASTEXITCODE -ne 0) { Stop-Plain 'the Android application did not build (the reason is just above): fix it, or pass -NoApk; nothing was signed' }
         $apk = Join-Path $checkout 'android/app/build/outputs/apk/release/app-release.apk'
         # One file, named for the program, the platform and the version: the

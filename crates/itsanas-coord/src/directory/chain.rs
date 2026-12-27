@@ -487,7 +487,13 @@ impl Directory {
     /// bid is made and not again in a block: where a machine is travels beside
     /// the ledger, so coordinators may not know the same at the same block.
     fn is_as_wanted(&self, chain: &Chain, entry: &SignedEntry, now: u64) -> Result<()> {
-        let Entry::Bid { want, offer, .. } = &entry.entry else {
+        let Entry::Bid {
+            want,
+            offer,
+            instead,
+            ..
+        } = &entry.entry
+        else {
             return Ok(());
         };
         let book = self.book(chain)?;
@@ -501,7 +507,12 @@ impl Directory {
                 .place_of(device)?
                 .and_then(|signed| signed.place.country))
         };
-        for best in want.best.iter().filter(|best| best.host != offered.host) {
+        // The bid it takes the place of, which it may name, bars nothing:
+        // whoever came first in each country would keep everybody there from
+        // asking less.
+        let replaced = want.replaced(offered.host, *instead);
+        let stay = want.best.iter().enumerate();
+        for (_, best) in stay.filter(|(at, _)| Some(*at) != replaced) {
             let its_own = country(best.device)?;
             if want.fit.apart && (its_own.is_none() || its_own == country(offered.device)?) {
                 return Err(CoordError::Rejected(
@@ -588,6 +599,14 @@ impl Directory {
                 chain.seats = seats;
                 let seats = &chain.seats;
                 chain.awaited.retain(|held| !seats.holds(held.device));
+                Ok(Did::Changed)
+            }
+            What::Dismiss(device) => {
+                let before = chain.awaited.len();
+                chain.awaited.retain(|held| held.device != *device);
+                if chain.awaited.len() == before {
+                    return Err(CoordError::Rejected("no such coordinator follows"));
+                }
                 Ok(Did::Changed)
             }
             What::InviteOnly(only) => {

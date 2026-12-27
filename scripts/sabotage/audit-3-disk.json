@@ -1,0 +1,162 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-j",
+    "6",
+    "-p",
+    "itsanas-folder",
+    "-p",
+    "itsanas-drive",
+    "--no-fail-fast",
+    "--",
+    "red_team_a_name_changed_by_case_alone_doubles_nothing",
+    "red_team_a_folder_spelled_two_ways_elsewhere_doubles_nothing",
+    "red_team_a_name_changed_by_case_elsewhere_is_not_changed_back",
+    "red_team_two_files_that_differ_by_case_alone_are_not_made_one",
+    "red_team_a_folder_brought_in_another_case_is_the_accounts",
+    "red_team_a_file_deleted_elsewhere_does_not_come_back_by_its_case",
+    "red_team_a_directory_that_cannot_be_read_stops_nothing_and_deletes_nothing",
+    "red_team_a_link_in_place_of_a_folder_deletes_nothing_and_leads_nowhere",
+    "red_team_a_folder_replaced_by_a_file_and_back_is_followed",
+    "red_team_a_renaming_by_case_cut_half_way_ends_in_one_file",
+    "red_team_a_renaming_heard_of_and_cut_deletes_nothing",
+    "red_team_what_a_system_keeps_at_the_root_of_a_disk_is_not_synced",
+    "red_team_a_save_is_not_dropped_when_the_account_cannot_be_read",
+    "red_team_a_rename_tried_again_does_not_come_after_the_save_that_followed",
+    "red_team_folders_windows_takes_for_one_show_what_is_in_both",
+    "red_team_windows_is_given_the_names_it_asks_for_in_its_own_order",
+    "red_team_a_save_made_while_the_drive_was_stopped_reaches_the_account",
+    "red_team_one_file_that_cannot_be_kept_does_not_cost_the_others",
+    "red_team_what_windows_calls_otherwise_is_still_the_accounts_file",
+    "red_team_what_windows_calls",
+    "red_team_a_folder_is_known_however",
+    "red_team_files_saved_together",
+    "red_team_a_spelling_is_not_forgotten"
+  ],
+  "defences": {
+    "case: a name changed here is a new file": {
+      "file": "crates/itsanas-folder/src/spelling.rs",
+      "live": "                Met::RenamedHere(path)\n            } else {",
+      "dead": "                return Ok(None);\n            } else {",
+      "only": "win"
+    },
+    "case: the disk's own spelling is not noted": {
+      "file": "crates/itsanas-folder/src/spelling.rs",
+      "live": "            let _ = Spelling::note(store.root(), path, &spelled);",
+      "dead": "            let _ = (Spelling::note, store);",
+      "only": "win"
+    },
+    "case: a folder renamed elsewhere keeps its old name here": {
+      "file": "crates/itsanas-folder/src/spelling.rs",
+      "live": "            if account.contains(&from)\n",
+      "dead": "            if !from.is_empty()\n                || account.contains(&from)\n",
+      "only": "win"
+    },
+    "case: any other spelling is the same file": {
+      "file": "crates/itsanas-folder/src/spelling.rs",
+      "live": ".is_some_and(|e| e.content_hash == hash)",
+      "dead": ".is_some_and(|e| e.content_hash == hash || e.size > 0)",
+      "only": "win"
+    },
+    "case: the account's file in another case is taken in again": {
+      "file": "crates/itsanas-folder/src/spelling.rs",
+      "live": "        Ok(alike.map(|path| Met::IsNew((*path).to_owned())))",
+      "dead": "        Ok(alike.and(None))",
+      "only": "win"
+    },
+    "case: a file deleted elsewhere comes back": {
+      "file": "crates/itsanas-folder/src/spelling.rs",
+      "live": "                && names.held.contains_key(path)\n",
+      "dead": "                && !path.is_empty()\n",
+      "only": "win"
+    },
+    "case: a renaming cut short is not ended": {
+      "file": "crates/itsanas-folder/src/spelling.rs",
+      "live": "            carry(store, old, new)?;\n        }\n        spelling.renaming.clear();",
+      "dead": "            let _ = (old, new);\n        }\n        spelling.renaming.clear();",
+      "only": "win"
+    },
+    "unread: a directory is left out unsaid": {
+      "file": "crates/itsanas-folder/src/scan.rs",
+      "live": "            if let Err(error) = walk(root, &path, scanned) {\n                scanned.unread.push((shown(&path), error));\n            }",
+      "dead": "            let _ = walk(root, &path, scanned);"
+    },
+    "unread: a link is left out unsaid": {
+      "file": "crates/itsanas-folder/src/scan.rs",
+      "live": "            scanned.links.push(shown(&path));\n",
+      "dead": ""
+    },
+    "unread: a folder is a file": {
+      "file": "crates/itsanas-folder/src/disk.rs",
+      "live": "metadata.is_symlink() || metadata.is_dir()",
+      "dead": "metadata.is_symlink()"
+    },
+    "root of a disk: the recycle bin is synced": {
+      "file": "crates/itsanas-folder/src/scan.rs",
+      "live": "is_never_synced(name) || is_the_systems(top)",
+      "dead": "is_never_synced(name) || top.is_empty() && is_the_systems(top)"
+    },
+    "drive: a save made while stopped is left": {
+      "file": "crates/itsanas-drive/src/folder.rs",
+      "live": "            // One that does not open now is asked for again by whoever applies it.\n            unsaid",
+      "dead": "            // One that does not open now is asked for again by whoever applies it.\n            Vec::new()"
+    },
+    "drive: one file refused costs the others": {
+      "file": "crates/itsanas-drive/src/folder.rs",
+      "live": "            refused = refused.or(kept.err().map(|error| (file, error)));",
+      "dead": "            refused = Some((file, kept?)).and(refused);"
+    },
+    "drive: a change is dropped when the account is busy": {
+      "file": "crates/itsanas-drive/src/keeper.rs",
+      "live": "                    again.push(change);\n                    break;",
+      "dead": "                    drop(change);\n                    break;"
+    },
+    "drive: two spellings of a folder show one": {
+      "file": "crates/itsanas-drive/src/lib.rs",
+      "live": "names::rest_under(file.path, directory).filter(|rest| !rest.is_empty())",
+      "dead": "names::rest_under(file.path, directory)\n                .filter(|rest| !rest.is_empty() && file.path.starts_with(directory))"
+    },
+    "drive: Windows is given every name": {
+      "file": "crates/itsanas-drive/src/names.rs",
+      "live": "itsanas_folder::scan::fits(name(one), true) && asked(name(one))",
+      "dead": "itsanas_folder::scan::fits(name(one), true) || asked(name(one))"
+    },
+    "drive: a rename takes half of the folder": {
+      "file": "crates/itsanas-drive/src/writes.rs",
+      "live": "Some((file, rest_under(file, path)?))",
+      "dead": "Some((file, rest_under(file, path).filter(|_| file.starts_with(path))?))"
+    },
+    "drive: a rename tried again undoes the save after it": {
+      "file": "crates/itsanas-drive/src/keeper.rs",
+      "live": "if !is_write {",
+      "dead": "if !is_write && again.is_empty() {"
+    },
+    "disk 3: a hidden twin is put over the file shown": {
+      "file": "crates/itsanas-drive/src/writes.rs",
+      "live": "all.filter(|(_, rest)| shown.insert(key(rest))).collect()",
+      "dead": "all.filter(|(_, rest)| shown.insert(key(rest)) || !rest.is_empty()).collect()"
+    },
+    "disk 3: the folder is what was typed": {
+      "file": "crates/itsanas-drive/src/served.rs",
+      "live": "    one == other || real(one)",
+      "dead": "    one == other || real(one).filter(|_| false)"
+    },
+    "disk 3: any folder goes into the account": {
+      "file": "crates/itsanas-drive/src/served.rs",
+      "live": "(!known && files > 0 && !bring_in)",
+      "dead": "(!known && files > 99 && !bring_in)"
+    },
+    "disk 3: a segment for each file": {
+      "file": "crates/itsanas-drive/src/keeper.rs",
+      "live": "                    wrote |= is_write;\n",
+      "dead": "                    wrote |= is_write;\n                    let _ = target.seal();\n"
+    },
+    "disk 3: a spelling not looked at is forgotten": {
+      "file": "crates/itsanas-folder/src/spelling.rs",
+      "live": "|| hidden(path)",
+      "dead": "|| (hidden(path) && path.is_empty())",
+      "only": "win"
+    }
+  }
+}

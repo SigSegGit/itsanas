@@ -37,6 +37,10 @@ pub(crate) fn listen_line(node: &Node, listening: Option<&str>) -> String {
 
 /// The text `itsanas status` prints, built rather than printed.
 ///
+/// A round that sends a large file writes no snapshot meanwhile: two whole
+/// sessions late, whatever the interval, a daemon is not stuck.
+const LONG_ROUND: u64 = 2 * itsanas_net::transport::PEER_SESSION_BUDGET.as_secs();
+
 /// Separated from the command so the daemon can write the same text to a
 /// snapshot after every round. The store allows one writer, so with the daemon
 /// up `status` cannot open it -- and answering "the node is busy" to somebody
@@ -53,7 +57,7 @@ pub(crate) fn render_status(node: &Node, listening: Option<&str>) -> Result<Stri
 /// (`unseen.rs`), then a shared folder that waits for a person.
 fn asks_a_look(node: &Node) -> String {
     crate::unseen::lines(node, itsanas_discover::now_unix())
-        + &crate::agreement::lines(node)
+        + &crate::agreement::lines(node, itsanas_discover::now_unix())
         + &crate::sharing::status_lines(node)
 }
 
@@ -322,7 +326,7 @@ pub(crate) fn brief_status(home: &Path, running: bool, now: u64) -> String {
         // Another disk holds this identity: nothing written here reaches
         // anybody, whatever else is true. Red, before every other word.
         format!("twin {age}")
-    } else if age > every.saturating_mul(2) {
+    } else if age > every.saturating_mul(2).max(LONG_ROUND) {
         format!("stale {age}")
     } else {
         // A control file nobody can read is not "healthy": the daemon is
@@ -510,6 +514,13 @@ mod tests {
             "a node that cannot keep its pledge showed green in the tray"
         );
         std::fs::remove_file(home.join(itsanas_node::pledges::STATE_FILE)).expect("remove");
+        // Half a film into sending it, at a pace of a minute.
+        std::fs::write(
+            home.join(SNAPSHOT),
+            format!("snapshot {} every 60\n  files 3\n", now - 280),
+        )
+        .expect("snapshot");
+        assert_eq!(brief_status(&home, true, now), "healthy 280");
         write(now - 3 * 300);
         assert_eq!(
             brief_status(&home, true, now),

@@ -146,6 +146,11 @@ impl Outage {
         })
     }
 
+    /// Whether it did not answer lately, and is not to be asked before a while.
+    pub(super) fn waits(&self, now: Instant) -> bool {
+        self.again.is_some_and(|at| now < at)
+    }
+
     /// Whether to ask it again now; once for each failure.
     pub(super) fn ask_again(&mut self, now: Instant) -> bool {
         self.again.take_if(|at| *at <= now).is_some()
@@ -311,6 +316,47 @@ mod tests {
     use itsanas_crypto::DeviceId;
 
     use super::super::pledge::probe_vault;
+
+    /// A coordinator away for two days was dialled again at every round for the
+    /// devices of other accounts, and a line said so each time. Sabotage: ask
+    /// it whatever came of the last time.
+    #[test]
+    fn red_team_a_coordinator_that_did_not_answer_is_not_asked_at_every_round() {
+        let away = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        away.set_nonblocking(true).expect("nonblocking");
+        let at = away.local_addr().expect("bound");
+        let asked = || std::iter::from_fn(|| away.accept().ok()).count();
+        let dir = tempfile::tempdir().expect("tempdir");
+        let node = |name: &str| crate::testing::phone(&dir.path().join(name), at, name, None).0;
+        let (mut host, guest) = (node("host"), node("guest"));
+        host.config.coordinator_device = Some(guest.store.device_id().to_hex());
+        let claim = guest.claim_bytes(itsanas_discover::now_unix());
+        let device = guest.store.device_id();
+        let book = super::super::pledge::owners(&host);
+        let done = std::sync::atomic::AtomicBool::new(false);
+        std::thread::scope(|scope| {
+            // It takes the connection and hangs up.
+            let counted = scope.spawn(|| {
+                let mut count = Vec::new();
+                while !done.load(Ordering::Relaxed) {
+                    count.push(asked());
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                count.push(asked());
+                count.iter().sum::<usize>()
+            });
+            let _ = book.take(device, &claim, &host.vault);
+            let mut outage = Outage::new();
+            for _ in 0..12 {
+                super::super::pledge::check_standing(&host, &mut outage);
+            }
+            done.store(true, Ordering::Relaxed);
+            // Each time it is asked, more than one connection may be tried.
+            let counted = counted.join().expect("counted");
+            assert!((1..12).contains(&counted), "asked {counted} times");
+            assert!(outage.waits(Instant::now()));
+        });
+    }
 
     /// Sabotage: wait for the round, an hour away in application mode.
     #[test]

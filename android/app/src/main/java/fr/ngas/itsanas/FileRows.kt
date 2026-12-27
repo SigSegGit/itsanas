@@ -37,6 +37,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
@@ -96,6 +100,7 @@ internal fun FileRow(
     /** Where it is, for a list that is not one folder's. */
     folder: String = "",
 ) {
+    val choose = stringResource(R.string.photo_pick)
     Card(
         Modifier
             .fillMaxWidth()
@@ -104,6 +109,14 @@ internal fun FileRow(
             // A long press chooses the file; once one is chosen, a tap chooses or drops another.
             .pointerInput(selecting) {
                 detectTapGestures(onLongPress = { onChoose() }, onTap = { if (selecting) onChoose() })
+            }
+            // The same without a finger: TalkBack does only what a row says it can.
+            .semantics(mergeDescendants = true) {
+                onLongClick(choose) { onChoose(); true }
+                if (selecting) {
+                    selected = chosen
+                    onClick(choose) { onChoose(); true }
+                }
             },
         colors = if (chosen) {
             CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
@@ -118,8 +131,9 @@ internal fun FileRow(
             if (chosen) {
                 Icon(
                     Icons.Default.CheckCircle,
-                    stringResource(R.string.file_chosen),
-                    Modifier.padding(end = 8.dp).testTag("file-chosen"),
+                    // The row says it is selected.
+                    null,
+                    Modifier.padding(end = 8.dp),
                 )
             }
             Column(Modifier.weight(1f)) {

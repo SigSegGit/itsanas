@@ -24,14 +24,26 @@ pub(crate) fn has_a_place(counted: &mut BTreeMap<UserId, usize>, user: UserId) -
 }
 
 /// What the host of `offer` has behind it: no more than what all of it
-/// needs for a year, since what it has beyond is nobody's business.
-fn shown_backs<R: Rows>(book: &Book<'_, R>, offer: &Offered, now: u64) -> Result<Backs> {
+/// needs for a year, since what it has beyond is nobody's business, and nearly
+/// what it has below that when it is shown to `members`.
+fn shown_backs<R: Rows>(
+    book: &Book<'_, R>,
+    offer: &Offered,
+    (now, members): (u64, bool),
+) -> Result<Backs> {
     let mut backs = book.backs(offer.host, now)?;
     let asks = offer.asks();
     let price = asks.map_or(0, |price| Rent::Asked(price).ahead(offer.left, 1));
     let usual = book.usual(offer.left)?;
     let most = stake(price, usual, book.terms.stake_per_mille);
-    backs.free = backs.free.min(most.saturating_mul(12));
+    let most = most.saturating_mul(12);
+    if backs.free >= most {
+        // Rounded as well, it would be less than what it has all of.
+        backs.free = most;
+    } else if members {
+        let low = backs.free.checked_ilog2().unwrap_or(0).saturating_sub(5);
+        backs.free = backs.free >> low << low;
+    }
     backs.unbacked = backs.unbacked.min(offer.left);
     Ok(backs)
 }
@@ -67,19 +79,16 @@ impl Directory {
     /// The room for rent at `now`, as members are shown it: the cheapest first,
     /// of which something stands behind the price.
     pub fn offers(&self, now: u64) -> Result<Vec<OfferRow>> {
-        let mut rows = self.offered(now, MAX_OFFERS_RETURNED)?;
-        for row in &mut rows {
-            // About as much: how much exactly is its host's own business.
-            let free = row.backs.free;
-            let low = free.checked_ilog2().unwrap_or(0).saturating_sub(2);
-            row.backs.free = free >> low << low;
-        }
-        Ok(rows)
+        self.listed((now, true), MAX_OFFERS_RETURNED)
     }
 
     /// The first `most` offers of machines that are on, of members in good
     /// standing, that are not on their word alone.
     pub(crate) fn offered(&self, now: u64, most: usize) -> Result<Vec<OfferRow>> {
+        self.listed((now, false), most)
+    }
+
+    fn listed(&self, (now, members): (u64, bool), most: usize) -> Result<Vec<OfferRow>> {
         let mut of_one_home: BTreeMap<[u8; 8], usize> = BTreeMap::new();
         let chain = self
             .chain()?
@@ -115,7 +124,7 @@ impl Directory {
                     continue;
                 }
             }
-            let backs = shown_backs(&book, &offer, now)?;
+            let backs = shown_backs(&book, &offer, (now, members))?;
             if !bears_a_little(&book, &offer, &backs)? {
                 continue;
             }

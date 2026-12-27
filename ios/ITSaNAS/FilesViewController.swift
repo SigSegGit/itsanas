@@ -57,19 +57,42 @@ final class FilesViewController: UITableViewController, UIDocumentPickerDelegate
         }
     }
 
-    /// What another app shared goes in at the top of the account, as on Android.
+    /// What another app shared goes in at the top of the account, as on Android;
+    /// what was picked with +, where it was picked for.
     @objc private func takeShared() {
-        guard folder.isEmpty else { return }
+        // Not a screen taken away when the app was left, which its work still holds.
+        guard folder.isEmpty, navigationController != nil else { return }
         for url in Shared.take() {
-            DispatchQueue.global(qos: .userInitiated).async {
-                let outcome = Result { try Core.putBeside(url.lastPathComponent, from: url.path) }
+            let path = Shared.path(of: url)
+            let isNew = Shared.isNew(url)
+            Shared.queue.async {
+                let outcome: Result<Void, Error> = Result {
+                    if let path = path, isNew {
+                        try Core.put(path, from: url.path)
+                    } else if let path = path {
+                        // It waited: what is there now may be newer.
+                        let level = try Core.listAt((path as NSString).deletingLastPathComponent)
+                        let files = level["files"] as? [[String: Any]] ?? []
+                        let taken = files.compactMap { $0["path"] as? String }
+                        try Core.put(Shared.beside(path, taken: taken), from: url.path)
+                    } else {
+                        try Core.putBeside(url.lastPathComponent, from: url.path)
+                    }
+                }
                 DispatchQueue.main.async {
                     switch outcome {
                     case .success:
                         Shared.done(url, isIn: true)
                         self.reload()
+                        // The folder it was picked in, over this one.
+                        if !self.isInFront { (AppDelegate.front as? FilesViewController)?.reload() }
                     case .failure(let error):
                         Shared.done(url, isIn: false)
+                        guard self.navigationController != nil else {
+                            // Tried again by the screen that took this one's place, if there is one.
+                            NotificationCenter.default.post(name: Shared.arrived, object: nil)
+                            return
+                        }
                         self.offerToDiscard(url, error.localizedDescription)
                     }
                 }
@@ -84,7 +107,7 @@ final class FilesViewController: UITableViewController, UIDocumentPickerDelegate
         alert.addAction(UIAlertAction(title: NSLocalizedString("Discard", comment: ""), style: .destructive) { _ in
             Shared.drop(url)
         })
-        present(alert, animated: true)
+        (AppDelegate.front ?? self).presentWhenFree(alert)
     }
 
     /// How far the sending of the library is.
@@ -123,18 +146,25 @@ final class FilesViewController: UITableViewController, UIDocumentPickerDelegate
                     self.files = level["files"] as? [[String: Any]] ?? []
                     self.tableView.reloadData()
                 case .failure(let error):
-                    self.show(error.localizedDescription)
+                    if self.isInFront { self.say(error.localizedDescription) }
                 }
             }
         }
     }
 
-    /// Off the main thread: a round dials machines and can take a while.
-    private func work(_ body: @escaping () throws -> Void, then: @escaping () -> Void = {}) {
+    /// Off the main thread: a round dials machines and can take a while. What
+    /// went wrong is said wherever the person is by then, with the file it is
+    /// `about`; or, with `onlyHere`, not once this screen was left.
+    private func work(
+        about: String? = nil, onlyHere: Bool = false,
+        _ body: @escaping () throws -> Void, then: @escaping () -> Void = {}
+    ) {
         DispatchQueue.global(qos: .userInitiated).async {
             let outcome = Result { try body() }
             DispatchQueue.main.async {
-                if case .failure(let error) = outcome { self.show(error.localizedDescription) }
+                if case .failure(let error) = outcome, self.isInFront || !onlyHere {
+                    self.say(error.localizedDescription, about: about)
+                }
                 then()
                 self.reload()
             }
@@ -143,7 +173,7 @@ final class FilesViewController: UITableViewController, UIDocumentPickerDelegate
 
     @objc private func sync() {
         var answer: [String: Any] = [:]
-        work({ answer = try Core.sync() }, then: {
+        work(onlyHere: true, { answer = try Core.sync() }, then: {
             if let line = Core.changesLine(answer) { self.tell(line) }
         })
     }
@@ -152,7 +182,7 @@ final class FilesViewController: UITableViewController, UIDocumentPickerDelegate
     /// they hold the file; the core says which, and why.
     private func free(_ path: String) {
         var said = ""
-        work({ said = try Core.release(path)["said"] as? String ?? "" }, then: {
+        work(about: path, { said = try Core.release(path)["said"] as? String ?? "" }, then: {
             if !said.isEmpty { self.tell(said) }
         })
     }
@@ -246,7 +276,7 @@ final class FilesViewController: UITableViewController, UIDocumentPickerDelegate
         guard !paths.isEmpty else { return }
         let place = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         var out: [URL] = []
-        work({
+        work(onlyHere: true, {
             for (number, path) in paths.enumerated() {
                 let dir = place.appendingPathComponent(String(number), isDirectory: true)
                 try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -255,7 +285,7 @@ final class FilesViewController: UITableViewController, UIDocumentPickerDelegate
                 out.append(file)
             }
         }, then: {
-            guard out.count == paths.count else {
+            guard out.count == paths.count, self.isInFront else {
                 try? FileManager.default.removeItem(at: place)
                 return
             }
@@ -264,7 +294,7 @@ final class FilesViewController: UITableViewController, UIDocumentPickerDelegate
             sheet.completionWithItemsHandler = { _, _, _, _ in
                 try? FileManager.default.removeItem(at: place)
             }
-            self.present(sheet, animated: true)
+            self.presentWhenFree(sheet)
         })
     }
 
@@ -276,10 +306,15 @@ final class FilesViewController: UITableViewController, UIDocumentPickerDelegate
     }
 
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        // Kept first, as what another app shares: iOS may end the app before a
+        // large one is in the account.
         for url in urls {
             let path = folder.isEmpty ? url.lastPathComponent : folder + "/" + url.lastPathComponent
-            work { try Core.put(path, from: url.path) }
+            if Shared.keep(url, as: path) { continue }
+            // No room for a copy of ours: put in from the picker's.
+            work(about: path) { try Core.put(path, from: url.path) }
         }
+        NotificationCenter.default.post(name: Shared.arrived, object: nil)
     }
 
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
@@ -337,7 +372,7 @@ final class FilesViewController: UITableViewController, UIDocumentPickerDelegate
         let file = files[indexPath.row - folders.count]
         let path = file["path"] as? String ?? ""
         let delete = UIContextualAction(style: .destructive, title: NSLocalizedString("Delete", comment: "")) { _, _, done in
-            self.work { try Core.trashPut(path) }
+            self.work(about: path) { try Core.trashPut(path) }
             done(true)
         }
         let rename = UIContextualAction(style: .normal, title: NSLocalizedString("Rename", comment: "")) { _, _, done in
@@ -377,17 +412,11 @@ final class FilesViewController: UITableViewController, UIDocumentPickerDelegate
             // A round straight after: the rename is for every machine, and
             // iOS may not run a background one for hours. A round that fails
             // (no machine up) is not the rename failing; the next one carries it.
-            self.work {
+            self.work(about: path) {
                 try Core.rename(path, to: to)
                 _ = try? Core.sync()
             }
         })
-        present(alert, animated: true)
-    }
-
-    private func show(_ message: String) {
-        let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "OK", style: .default))
-        present(alert, animated: true)
+        presentWhenFree(alert)
     }
 }

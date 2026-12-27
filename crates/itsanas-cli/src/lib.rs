@@ -413,7 +413,7 @@ fn update_command(cli: &Cli, args: &cli::UpdateArgs) -> Result<()> {
         print!("{}", update::gesture::brief(&home?, now, language));
         return Ok(());
     }
-    update::command(args.check, asked.map(|_| language))
+    update::command(args.check, asked.map(|_| language), home.as_deref().ok())
 }
 
 fn dispatch() -> Result<()> {

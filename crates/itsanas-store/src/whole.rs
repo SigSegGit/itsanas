@@ -30,13 +30,76 @@ pub fn replace_quick(dir: &Path, name: &str, bytes: impl AsRef<[u8]>) -> Result<
     write(dir, name, bytes.as_ref(), false)
 }
 
+/// How many files [`replace_many`] waits for the disk with at once: a disk
+/// writes the files several ask for together in about the time of one.
+const TOGETHER: usize = 8;
+
+/// [`replace`] for many files of `dir`, each on the disk before its name shows
+/// it; 3,000 files of 64 KiB take less than half the time of one by one.
+///
+/// # Errors
+///
+/// As [`replace`]: a file named before the one that failed is in place, whole.
+pub fn replace_many(dir: &Path, files: &[(String, Vec<u8>)]) -> Result<()> {
+    if files.is_empty() {
+        return Ok(());
+    }
+    std::fs::create_dir_all(dir)?;
+    let share = files.len().div_ceil(TOGETHER);
+    std::thread::scope(|scope| {
+        let working: Vec<_> = files
+            .chunks(share)
+            .map(|files| {
+                scope.spawn(move || {
+                    files
+                        .iter()
+                        .try_for_each(|(name, bytes)| put(dir, name, bytes, true))
+                })
+            })
+            .collect();
+        // Every one is waited for, whichever fails.
+        let ended: Vec<Result<()>> = working
+            .into_iter()
+            .map(|thread| {
+                thread
+                    .join()
+                    .unwrap_or_else(|_| Err(std::io::Error::other("a write ended half way")))
+            })
+            .collect();
+        ended.into_iter().collect::<Result<()>>()
+    })?;
+    named(dir)
+}
+
 fn write(dir: &Path, name: &str, bytes: &[u8], synced: bool) -> Result<()> {
+    std::fs::create_dir_all(dir)?;
+    put(dir, name, bytes, synced)?;
+    if synced { named(dir) } else { Ok(()) }
+}
+
+/// Have the disk hold the names in `dir`: a rename is in the directory, which
+/// Unix syncs apart.
+#[cfg(unix)]
+fn named(dir: &Path) -> Result<()> {
+    settled(std::fs::File::open(dir).and_then(|dir| dir.sync_all()))
+}
+
+#[cfg(not(unix))]
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "the same signature as the Unix one"
+)]
+const fn named(_dir: &Path) -> Result<()> {
+    Ok(())
+}
+
+/// Write one file beside its place and rename it in.
+fn put(dir: &Path, name: &str, bytes: &[u8], synced: bool) -> Result<()> {
     // A name of its own per write: two writers sharing one temporary name
     // each renamed it, and the second found nothing to rename (phone e2e,
     // 2026-12-06, once the phone's calls stopped waiting for each other).
     static WRITES: AtomicU64 = AtomicU64::new(0);
     let n = WRITES.fetch_add(1, Ordering::Relaxed);
-    std::fs::create_dir_all(dir)?;
     let pending = dir.join(format!("{name}.{}-{n}.{PENDING}", std::process::id()));
     let written = (|| {
         let mut file = std::fs::File::create(&pending)?;
@@ -49,14 +112,8 @@ fn write(dir: &Path, name: &str, bytes: &[u8], synced: bool) -> Result<()> {
     })();
     if written.is_err() {
         let _ = std::fs::remove_file(&pending);
-        return written;
     }
-    // The rename itself is in the directory, which Unix syncs apart.
-    #[cfg(unix)]
-    if synced {
-        settled(std::fs::File::open(dir).and_then(|dir| dir.sync_all()))?;
-    }
-    Ok(())
+    written
 }
 
 /// What a sync of the directory after the rename came to. Some network and
@@ -107,6 +164,25 @@ mod tests {
         }
         assert!(settled(Err(Error::from(ErrorKind::StorageFull))).is_err());
         assert!(settled(Ok(())).is_ok());
+    }
+
+    /// More files than are waited for together, one of which cannot be put in
+    /// place: it is said, the others are whole, and nothing is left beside
+    /// them. Sabotage: answer with the first of the shares.
+    #[test]
+    fn many_files_are_written_whole_and_one_that_fails_is_said() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut files: Vec<(String, Vec<u8>)> =
+            (0..20_u8).map(|n| (format!("f{n}"), vec![n; 9])).collect();
+        replace_many(dir.path(), &files).unwrap();
+        replace_many(dir.path(), &[]).unwrap();
+        for (name, bytes) in &files {
+            assert_eq!(&std::fs::read(dir.path().join(name)).unwrap(), bytes);
+        }
+        std::fs::create_dir(dir.path().join("taken")).unwrap();
+        files.push(("taken".to_owned(), Vec::new()));
+        assert!(replace_many(dir.path(), &files).is_err());
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 21);
     }
 
     #[test]

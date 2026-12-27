@@ -475,6 +475,36 @@ fn red_team_a_buyer_is_shown_its_own_price_and_what_comes_after() {
         );
         assert_eq!(none[0]["runs"], false);
         assert!(words.contains("no copy at present"), "{words}");
+        // Both are over, for want of tokens: nobody looks for anything.
+        let still = view.clone();
+        for (_, lease) in &mut view.leases {
+            (lease.closed, lease.ended, lease.until_unix) = (true, None, 1);
+        }
+        assert_eq!(shown(&view).1[0]["looks"], false, "looked for, for ever");
+        view = still;
+        // Its host stops at its end: the copy already goes on elsewhere, and
+        // is not one more.
+        let lease = view.leases[0].1.clone();
+        let one = |instead, until_unix| Lease {
+            instead,
+            until_unix,
+            closed: false,
+            copies: 1,
+            agreed: lease.a_period(),
+            ..lease.clone()
+        };
+        let far = now_unix() + 86_400;
+        view.leases = vec![
+            ([1; 32], one(Some([2; 32]), far)),
+            ([2; 32], one(None, far)),
+        ];
+        view.ending = [[1; 32]].into();
+        let (_, one) = shown(&view);
+        assert_eq!(one[0]["month"], tokens(lease.pays), "three copies for two");
+        assert_eq!(
+            (&one[0]["next"], &one[0]["stops"]),
+            (&Value::Null, &0.into())
+        );
         // Two copies set aside by one word are one line, and one sum.
         let line = view.moves[0];
         view.moves = vec![line, line];
@@ -531,6 +561,12 @@ fn red_team_what_is_asked_again_for_want_of_an_answer_is_done_once() {
         }
         let refused = change(&nas, &wish, now).expect_err("6 GB of 5");
         assert!(refused.message().contains("for rent already"));
+        let view = market::ledger(&nas, &mut client).expect("read");
+        let view = view.expect("a ledger");
+        let ends = view.offers.iter().map(|(_, offer)| offer.until_unix);
+        let ends = ends.max().expect("offers");
+        let again = wish.size_here(&nas, &view, ends);
+        assert!(again.is_ok(), "an offer that is over takes room for ever");
 
         let nowhere = Rule {
             allowed: Some(std::collections::BTreeSet::new()),

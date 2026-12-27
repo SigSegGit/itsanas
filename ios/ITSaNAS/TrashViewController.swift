@@ -43,7 +43,7 @@ final class TrashViewController: UITableViewController {
                     self.confirm = list["confirm"] as? Bool ?? true
                     self.tableView.reloadData()
                 case .failure(let error):
-                    self.show(error.localizedDescription)
+                    if self.isInFront { self.say(error.localizedDescription) }
                 }
             }
         }
@@ -89,7 +89,7 @@ final class TrashViewController: UITableViewController {
                 self.tableView.deleteRows(at: [IndexPath(row: at, section: 0)], with: .automatic)
             }
             done(true)
-            self.act { try Core.trashRestore(file) }
+            self.act(about: file) { try Core.trashRestore(file) }
         }
         let delete = UIContextualAction(style: .destructive, title: NSLocalizedString("Delete", comment: "")) { _, _, done in
             self.deleteForGood([file])
@@ -103,7 +103,7 @@ final class TrashViewController: UITableViewController {
     private func deleteForGood(_ files: [String]) {
         let go = {
             self.proveIdentity {
-                self.act { for file in files { try Core.trashDelete(file) } }
+                self.act(about: files.count == 1 ? files[0] : nil) { for file in files { try Core.trashDelete(file) } }
             }
         }
         guard confirm else { return go() }
@@ -113,7 +113,7 @@ final class TrashViewController: UITableViewController {
             preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: NSLocalizedString("Back", comment: ""), style: .cancel))
         alert.addAction(UIAlertAction(title: NSLocalizedString("Delete", comment: ""), style: .destructive) { _ in go() })
-        present(alert, animated: true)
+        presentWhenFree(alert)
     }
 
     /// The phone's own lock (Face ID, Touch ID, passcode) when it has one, the
@@ -125,7 +125,7 @@ final class TrashViewController: UITableViewController {
         if context.canEvaluatePolicy(.deviceOwnerAuthentication, error: nil) {
             context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) { success, _ in
                 DispatchQueue.main.async {
-                    if success { proved() } else { self.show(NSLocalizedString("Not confirmed: nothing was deleted.", comment: "")) }
+                    if success { proved() } else { self.say(NSLocalizedString("Not confirmed: nothing was deleted.", comment: "")) }
                 }
             }
             return
@@ -142,14 +142,14 @@ final class TrashViewController: UITableViewController {
             DispatchQueue.global(qos: .userInitiated).async {
                 let right = (try? Core.open(passphrase: typed)) != nil
                 DispatchQueue.main.async {
-                    if right { proved() } else { self.show(NSLocalizedString("Not confirmed: nothing was deleted.", comment: "")) }
+                    if right { proved() } else { self.say(NSLocalizedString("Not confirmed: nothing was deleted.", comment: "")) }
                 }
             }
         })
         presentWhenFree(alert)
     }
 
-    private func act(_ body: @escaping () throws -> Void) {
+    private func act(about: String? = nil, _ body: @escaping () throws -> Void) {
         DispatchQueue.global(qos: .userInitiated).async {
             let outcome = Result { try body() }
             DispatchQueue.main.async {
@@ -157,30 +157,10 @@ final class TrashViewController: UITableViewController {
                     // An alert shown while a swipe action closes can be lost:
                     // the log keeps what failed (scripts/iphone-e2e.sh prints it).
                     NSLog("ITSaNAS trash: %@", error.localizedDescription)
-                    self.show(error.localizedDescription)
+                    self.say(error.localizedDescription, about: about)
                 }
                 self.reload()
             }
         }
-    }
-
-    /// Present `shown` once nothing else is: an alert presented while the
-    /// one before it is still closing is dropped without a word, and "who is
-    /// there" comes right after "are you sure" (the hand test's step 3,
-    /// 2026-11-17: the delete asked nothing and deleted nothing).
-    private func presentWhenFree(_ shown: UIViewController, tries: Int = 25) {
-        if presentedViewController == nil || tries == 0 {
-            present(shown, animated: true)
-            return
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-            self.presentWhenFree(shown, tries: tries - 1)
-        }
-    }
-
-    private func show(_ message: String) {
-        let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "OK", style: .default))
-        presentWhenFree(alert)
     }
 }

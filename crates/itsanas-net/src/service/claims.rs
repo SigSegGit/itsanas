@@ -51,14 +51,18 @@ impl PeerService<'_> {
                         // ever pushed to learns its siblings here.
                         if owner == self.store.owner() {
                             let _ = self.store.admit_member(&caller, false);
-                            if let Some(seen) = self.sibling_seen
-                                && self.store.is_member(&caller).unwrap_or(false)
-                            {
-                                seen.fetch_max(
-                                    itsanas_store::now_unix(),
-                                    std::sync::atomic::Ordering::Relaxed,
-                                );
-                            }
+                        }
+                        // Or, on the only machine of its account, one that
+                        // keeps things in its room: with others, that they
+                        // come says nothing of whether those still do.
+                        if let Some(seen) = self.sibling_seen
+                            && (self.store.is_member(&caller).unwrap_or(false)
+                                || (self.is_alone() && owners.room_given(caller).bytes > 0))
+                        {
+                            seen.fetch_max(
+                                itsanas_store::now_unix(),
+                                std::sync::atomic::Ordering::Relaxed,
+                            );
                         }
                     }
                     self.claim_answer()
@@ -66,6 +70,13 @@ impl PeerService<'_> {
                 Err(why) => Response::Refused(why),
             },
         }
+    }
+
+    /// Whether the account has no machine but this one.
+    fn is_alone(&self) -> bool {
+        let here = self.store.device_id();
+        let members = self.store.members();
+        members.is_ok_and(|all| all.iter().all(|device| *device == here))
     }
 
     /// A claim taken: this host's own in return, so the caller can bound

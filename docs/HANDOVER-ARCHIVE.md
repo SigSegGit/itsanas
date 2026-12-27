@@ -11,6 +11,14 @@ both.
 
 ---
 
+## Moved from §0, 2026-12-27
+
+- **2026-12-24, 0.1.34, what is new:** a folder or the account back to a date (`catalogue/rewind.rs`,
+  `itsanas rewind`), many files changed or gone at once held until a yes (`itsanas-folder/src/rush.rs`, *Put them
+  back* included), a weekly proof that files come back from the other machines (`proof.rs`), the balance of the
+  account (§8 22 (c), (d)), the phone that frees itself, and the 24 defects a third reading of the whole code found:
+  among them the virtual drive on Windows, which had never sent an edit made in it (`itsanas-drive/src/folder.rs`).
+
 ## 2026-12-24 — 0.1.33, from §0
 
 - **2026-12-24, 0.1.33, what is new:** the phone freed once two machines prove (`phone/offload.rs`),

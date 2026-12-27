@@ -4,14 +4,34 @@
     "test",
     "-p",
     "itsanas-node",
+    "-p",
+    "itsanas-cli",
     "--lib",
-    "red_team_a_sibling_presenting_here_is_a_contact"
+    "--",
+    "red_team_a_sibling_presenting_here_is_a_contact",
+    "red_team_a_host_with_nothing_new",
+    "red_team_a_guest_is_a_contact"
   ],
   "defences": {
     "isolated: a sibling dialling in is no contact": {
       "file": "crates/itsanas-net/src/service/claims.rs",
-      "live": "                                seen.fetch_max(\n",
-      "dead": "                                seen.fetch_min(\n"
+      "live": "                            seen.fetch_max(\n",
+      "dead": "                            seen.fetch_min(\n"
+    },
+    "isolated: a tenant dialling in is no contact": {
+      "file": "crates/itsanas-net/src/service/claims.rs",
+      "live": "self.is_alone() && owners.room_given(caller).bytes > 0",
+      "dead": "self.is_alone() && owners.room_given(caller).bytes == u64::MAX"
+    },
+    "isolated: a host that proved what it keeps is no contact": {
+      "file": "crates/itsanas-cli/src/daemon/round.rs",
+      "live": "is_ok_and(|bytes| bytes > 0)",
+      "dead": "is_ok_and(|bytes| bytes == u64::MAX)"
+    },
+    "isolated: a guest is a contact of any machine": {
+      "file": "crates/itsanas-net/src/service/claims.rs",
+      "live": "self.is_alone() && owners",
+      "dead": "(self.is_alone() || caller != self.store.device_id()) && owners"
     }
   }
 }

@@ -128,6 +128,39 @@ fn red_team_a_verified_address_keeps_the_container_from_a_passphrase_alone() {
     assert_ne!(escrow(&service, &with_code), real, "a code opened twice");
 }
 
+/// THE ATTACK: somebody who knows a name asks for its recovery mails just after
+/// midnight, every day: the owner, every machine lost, asked in vain. The last
+/// code mailed works again when they ask. Sabotage: leave it to its quarter-hour.
+#[test]
+fn red_team_a_stranger_who_spends_the_days_mails_keeps_nobody_out() {
+    let directory = directory();
+    let (name, caller) = member_with_escrow(&directory, 63);
+    let (outbox, receiver) = Outbox::new();
+    let service = CoordService::new(&directory).with_outbox(&outbox);
+    let midnight = (NOW / 86_400 + 1) * 86_400;
+    bind_and_verify(&service, caller, &receiver);
+    let asks = |at| {
+        let ask = Request::AskRecovery {
+            username: name.clone(),
+        };
+        let answer = ask_at(&service, &ask, device(98).device_id(), at);
+        assert_eq!(answer, Response::Done);
+    };
+    let mut code = String::new();
+    for minute in 0..9 {
+        asks(midnight + minute * 61);
+        if let Ok(mail) = receiver.try_recv() {
+            code = digits_of(&mail);
+        }
+    }
+    let evening = midnight + 20 * 3600;
+    let owner = user(63).user_id();
+    let check = |at| directory.take_recovery_code(owner, &code, at).unwrap();
+    asks(evening);
+    assert!(receiver.try_recv().is_err(), "the day's mails are spent");
+    assert_ne!(check(evening), crate::directory::CodeCheck::Refused);
+}
+
 #[test]
 fn red_team_a_recovery_code_dies_after_its_tries_and_its_quarter_hour() {
     let directory = directory();
@@ -304,11 +337,13 @@ fn red_team_a_verified_address_names_one_account() {
     let again = Request::BindEmail {
         address: Some("OWNER@mail.example".to_owned()),
     };
+    // Not said to who asks, or a list of addresses is tried on it.
     let answer = ask_at(&service, &again, second, NOW + 120);
-    assert!(
-        matches!(answer, Response::Refused(_)),
-        "a second account took a verified address: {answer:?}"
-    );
+    assert_eq!(answer, Response::Done);
+    let mail = receiver.try_recv().expect("said to its owner");
+    assert!(!mail.text.contains("code is"), "{}", mail.text);
+    let bound = directory.email_of(user(67).user_id()).unwrap();
+    assert_eq!(bound, None, "a second account took a verified address");
 }
 
 /// THE ATTACK: an account types somebody's address before its owner does,

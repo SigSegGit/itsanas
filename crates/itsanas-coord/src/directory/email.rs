@@ -213,6 +213,37 @@ impl Directory {
         Ok(())
     }
 
+    /// Have the last recovery code of `owner` work for as long again, with the
+    /// tries it has left: no more mail may be sent today, and its owner has it.
+    ///
+    /// # Errors
+    ///
+    /// The database's.
+    pub fn renew_recovery_code(&self, owner: UserId, now: u64) -> Result<()> {
+        let txn = self.db.begin_write()?;
+        {
+            let mut codes = txn.open_table(RECOVERY_CODES)?;
+            let Some(mut pending) = codes
+                .get(owner.as_bytes().as_slice())?
+                .map(|row| postcard::from_bytes::<Pending>(row.value()))
+                .transpose()?
+            else {
+                return Ok(());
+            };
+            // Of the day, no longer: one from months ago is in an old message.
+            if pending.expires_unix.saturating_add(24 * 3600) < now {
+                return Ok(());
+            }
+            let until = now.saturating_add(CODE_LIFETIME_SECS);
+            pending.expires_unix = pending.expires_unix.max(until);
+            let row = postcard::to_stdvec(&pending)?;
+            codes.insert(owner.as_bytes().as_slice(), row.as_slice())?;
+        }
+        mark(&txn, Kind::Recovery, owner.as_bytes())?;
+        txn.commit()?;
+        Ok(())
+    }
+
     /// Spend the recovery code of `owner` if `code` is it.
     ///
     /// # Errors

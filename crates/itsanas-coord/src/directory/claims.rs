@@ -16,6 +16,10 @@ use crate::{
 /// never claimed here is refused; that of one claimed here never is.
 const MAX_WITHDRAWN_UNSEEN: usize = 256;
 
+/// Devices an account has withdrawn past which it enrols no more: each stays on
+/// file for good, and all are read at the next one, everybody waiting.
+const MAX_WITHDRAWN: usize = 1024;
+
 impl Directory {
     /// Record a device claim, if it is newer than what is held.
     ///
@@ -74,6 +78,11 @@ impl Directory {
                         limit: MAX_DEVICES_PER_ACCOUNT,
                         devices: named(&live),
                     });
+                }
+                if withdrawn_in(&index, &claims, signed.claim.owner)? >= MAX_WITHDRAWN {
+                    return Err(CoordError::Rejected(
+                        "this account withdrew too many devices to enrol another",
+                    ));
                 }
             }
 

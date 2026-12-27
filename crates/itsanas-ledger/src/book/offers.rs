@@ -106,10 +106,12 @@ pub struct Wanted {
 }
 
 impl Wanted {
-    /// The bid that the next one of `host` takes the place of: its own, or the
-    /// dearest once there are as many as wanted.
-    fn replaced(&self, host: UserId) -> Option<usize> {
-        let its_own = self.best.iter().position(|best| best.host == host);
+    /// The bid that the next one of `host` takes the place of: its own, the one
+    /// of `instead`, or the dearest once there are as many as wanted.
+    #[must_use]
+    pub fn replaced(&self, host: UserId, instead: Option<UserId>) -> Option<usize> {
+        let of = |host| self.best.iter().position(|best| best.host == host);
+        let its_own = of(host).or_else(|| instead.and_then(of));
         let full = self.best.len() >= usize::from(self.copies);
         let dearest = || (0..self.best.len()).max_by_key(|at| self.best[*at].price);
         its_own.or_else(|| full.then(dearest).flatten())
@@ -118,8 +120,8 @@ impl Wanted {
     /// The most the next bid of `host` may ask: a hundredth under the one it
     /// takes the place of.
     #[must_use]
-    pub fn under(&self, host: UserId) -> Option<Amount> {
-        match self.replaced(host).map(|at| self.best[at].price) {
+    pub fn under(&self, host: UserId, instead: Option<UserId>) -> Option<Amount> {
+        match self.replaced(host, instead).map(|at| self.best[at].price) {
             None => Some(self.ceiling),
             Some(price) => price.checked_sub((price / 100).max(1)),
         }
@@ -477,6 +479,7 @@ impl<R: Rows> Book<'_, R> {
         &mut self,
         id: &Hash,
         (host, offer, price): (UserId, Hash, Amount),
+        instead: Option<UserId>,
         now: u64,
     ) -> Result<()> {
         let Some(mut want) = self.want(id)? else {
@@ -488,10 +491,10 @@ impl<R: Rows> Book<'_, R> {
         if now >= want.closes_unix {
             return no("the time to bid is over");
         }
-        if price < LEAST_PRICE || want.under(host).is_none_or(|under| price > under) {
+        if price < LEAST_PRICE || want.under(host, instead).is_none_or(|under| price > under) {
             return no("somebody asks as little, or it is over what is offered");
         }
-        if let Some(at) = want.replaced(host) {
+        if let Some(at) = want.replaced(host, instead) {
             let before = want.best.remove(at);
             let mut wallet = self.wallet(before.host)?;
             wallet.bids.retain(|bid| bid != id);

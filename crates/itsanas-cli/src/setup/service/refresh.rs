@@ -5,9 +5,15 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use itsanas_release::Version;
+
 use super::{
-    MENUBAR_JS, Platform, TRAY_ICO, TRAY_PS1, TRAY_PY, run_powershell, tool,
+    MENUBAR_JS, Paths, Platform, TRAY_ICO, TRAY_PS1, TRAY_PY, run_powershell, tool,
     windows_task_refresh_script, windows_wrapper,
+};
+use crate::{
+    error::{Result, io_at},
+    update,
 };
 
 /// Rewrite `path` with `text` when it exists and says something else;
@@ -29,6 +35,67 @@ fn refresh_file(path: &Path, text: &[u8]) -> std::io::Result<bool> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
         Err(error) => Err(error),
     }
+}
+
+/// Put a copy of `program` at `target`, on the disk before it has the name.
+/// One that runs there is moved aside: Windows lets nobody rename over it.
+pub(super) fn put_program(program: &Path, target: &Path) -> Result<()> {
+    let pending = target.with_file_name(".itsanas.new");
+    std::fs::copy(program, &pending).map_err(io_at(&pending))?;
+    let rename = |from: &Path, to: &Path| std::fs::rename(from, to);
+    let put = if target.exists() {
+        update::replace(target, &pending, &mut { rename }, &mut update::on_disk)
+    } else {
+        update::on_disk(&pending)
+            .and_then(|()| rename(&pending, target))
+            .map_err(io_at(target))
+    };
+    if put.is_err() {
+        let _ = std::fs::remove_file(&pending);
+    }
+    put
+}
+
+/// Where this machine's services have their program, one for every account.
+pub(crate) fn service_program() -> PathBuf {
+    let bin_dir = Paths::of_this_machine().bin_dir(std::env::consts::OS);
+    bin_dir.join(format!("itsanas{}", std::env::consts::EXE_SUFFIX))
+}
+
+/// The version `program` answers it is.
+pub(crate) fn version_of(program: &Path) -> Option<Version> {
+    let mut command = std::process::Command::new(program);
+    command.arg("--version").stdin(std::process::Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt as _;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    let said = command.output().ok()?.stdout;
+    let said = String::from_utf8(said).ok()?;
+    Version::parse(said.split_whitespace().nth(1)?).ok()
+}
+
+/// Bring the program the services run, `theirs`, to `version`, which `exe` is:
+/// installed under a prefix, that one is another file, which `setup` made a
+/// copy of. Only one that is there and is older, as `says` reads it, or that
+/// answers nothing. Whether it was brought.
+pub(crate) fn bring_service_program(
+    exe: &Path,
+    theirs: &Path,
+    version: Version,
+    says: &dyn Fn(&Path) -> Option<Version>,
+) -> Result<bool> {
+    let one = exe
+        .canonicalize()
+        .ok()
+        .zip(theirs.canonicalize().ok())
+        .is_none_or(|(exe, theirs)| exe == theirs);
+    if one || says(theirs).is_some_and(|on| on >= version) {
+        return Ok(false);
+    }
+    put_program(exe, theirs).map(|()| true)
 }
 
 /// What `pgrep` looks for: a page or an update the menu bar may have started.
@@ -200,6 +267,80 @@ mod tests {
                 assert!(!service.refresh_icon_script(), "written at every start");
             }
         }
+    }
+
+    /// A second account set up from a newer download, while the daemon of the
+    /// first runs the program to replace: Windows refuses a rename over it,
+    /// and that account was left without a service. Sabotage: rename over it.
+    #[test]
+    fn red_team_a_program_that_runs_is_replaced_by_the_one_that_sets_up() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let target = dir
+            .path()
+            .join(format!("itsanas{}", std::env::consts::EXE_SUFFIX));
+        let newer = dir.path().join("downloaded");
+        std::fs::write(&newer, "the newer program").expect("newer");
+        put_program(&newer, &target).expect("where there was none");
+        assert_eq!(std::fs::read(&target).expect("there"), b"the newer program");
+
+        let real = if cfg!(windows) {
+            Path::new(&std::env::var("SystemRoot").expect("Windows")).join("System32/cmd.exe")
+        } else {
+            PathBuf::from("/bin/cat")
+        };
+        std::fs::copy(real, &target).expect("a program");
+        // Waits for its input to end. Another test's child may still hold the
+        // copy open for writing on Linux.
+        let mut running = (0..50)
+            .find_map(|_| {
+                let started = std::process::Command::new(&target)
+                    .stdin(std::process::Stdio::piped())
+                    .stdout(std::process::Stdio::null())
+                    .spawn();
+                if started.is_err() {
+                    std::thread::sleep(Duration::from_millis(100));
+                }
+                started.ok()
+            })
+            .expect("started");
+        let put = put_program(&newer, &target);
+        let ended = running.try_wait().expect("asked");
+        drop(running.stdin.take());
+        let _ = running.wait();
+        put.expect("put in place");
+        assert_eq!(ended, None, "it was not running");
+        assert_eq!(std::fs::read(&target).expect("there"), b"the newer program");
+        assert!(!dir.path().join(".itsanas.new").exists(), "left behind");
+    }
+
+    /// Installed under a prefix, the program that is updated is not the one
+    /// the services run: that one stayed as it was and the update said it was
+    /// installed and running. It is brought too, never taken back, and never
+    /// made where there is none. Sabotage: bring nothing; or whatever its
+    /// version.
+    #[test]
+    fn red_team_the_program_the_services_run_follows_the_one_updated() {
+        let version = |text: &str| Version::parse(text).expect("version");
+        let dir = tempfile::tempdir().expect("temp dir");
+        let updated = dir.path().join("prefix");
+        let theirs = dir.path().join("services");
+        std::fs::write(&updated, "0.2.0").expect("updated");
+        let says = |at: &Path| Version::parse(&std::fs::read_to_string(at).ok()?).ok();
+        let bring = |exe: &Path| {
+            bring_service_program(exe, &theirs, version("0.2.0"), &says).expect("brought")
+        };
+        assert!(!bring(&updated) && !theirs.exists(), "made for no service");
+        // An older one, and one a power cut left empty.
+        for before in ["0.1.0", ""] {
+            std::fs::write(&theirs, before).expect("theirs");
+            assert!(bring(&updated), "{before:?} was left behind");
+            assert_eq!(says(&theirs), Some(version("0.2.0")));
+        }
+        std::fs::write(&theirs, "0.3.0").expect("newer");
+        assert!(!bring(&updated), "taken back");
+        assert_eq!(says(&theirs), Some(version("0.3.0")));
+        std::fs::write(&theirs, "0.1.0").expect("theirs");
+        assert!(!bring(&theirs), "its own copy");
     }
 
     #[test]

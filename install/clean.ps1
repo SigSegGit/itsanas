@@ -94,32 +94,42 @@ if ($PurgeFolder -and -not $PurgeAccount) {
 }
 
 # The synced folder of a node, for -PurgeFolder: its config's `folder = `
-# line, and only a directory holding the marker, so a config pointing at a
-# home directory or a drive root never empties it.
+# line. Only a directory holding the marker is removed (Test-SyncedFolder), so
+# a config pointing at a home directory or a drive root never empties it.
 function Get-SyncedFolder([string]$nodeHome) {
     if (-not $PurgeFolder) { return $null }
     $config = Join-Path $nodeHome 'config'
     if (-not (Test-Path -LiteralPath $config)) { return $null }
-    $line = Get-Content -LiteralPath $config | Where-Object { $_.StartsWith('folder = ') } | Select-Object -First 1
+    # The program writes it in UTF-8 without a mark, which Windows PowerShell
+    # 5.1 would read as ANSI: a folder with an accent was never found.
+    $line = Get-Content -LiteralPath $config -Encoding UTF8 | Where-Object { $_.StartsWith('folder = ') } | Select-Object -First 1
     if (-not $line) { return $null }
-    $folder = $line.Substring(9)
-    if (Test-Path -LiteralPath (Join-Path $folder '.itsanas-folder')) { return $folder }
-    return $null
+    return $line.Substring(9)
+}
+
+function Test-SyncedFolder([string]$folder) {
+    return (Test-Path -LiteralPath (Join-Path $folder '.itsanas-folder'))
 }
 
 function Show-FolderPlan([string]$nodeHome) {
     if (-not $PurgeFolder) { return }
     $folder = Get-SyncedFolder $nodeHome
-    if ($folder) { Plan "REMOVE $folder - the synced folder and every file in it, on this machine" }
-    else { Plan "no synced folder of this node to remove (none set, or no .itsanas-folder marker in it)" }
+    if (-not $folder) { Plan "no synced folder is set for this node" }
+    elseif (Test-SyncedFolder $folder) { Plan "REMOVE $folder - the synced folder and every file in it, on this machine" }
+    else { Plan "keep $folder - it is gone, or holds no .itsanas-folder marker: remove it yourself if it is yours" }
 }
 
 function Remove-SyncedFolder([string]$nodeHome) {
     $folder = Get-SyncedFolder $nodeHome
-    if ($folder) {
-        Remove-Item -LiteralPath $folder -Recurse -Force -ErrorAction SilentlyContinue
-        Write-Host "synced folder removed: $folder"
+    if (-not $folder) { return }
+    if (-not (Test-SyncedFolder $folder)) {
+        # The config that names it goes with the account: said while it is known.
+        Write-Warning "$folder was left: it is gone, or holds no .itsanas-folder marker. Remove it yourself if it is yours."
+        return
     }
+    Remove-Item -LiteralPath $folder -Recurse -Force -ErrorAction SilentlyContinue
+    if (Test-Path -LiteralPath $folder) { Write-Warning "$folder could not be removed whole: files are left in it" }
+    else { Write-Host "synced folder removed: $folder" }
 }
 
 $taskName = 'ITSaNAS'

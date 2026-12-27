@@ -148,8 +148,8 @@
     },
     "bids: a dearer one wins": {
       "file": "crates/itsanas-ledger/src/book/offers.rs",
-      "live": "want.under(host).is_none_or(|under| price > under) {",
-      "dead": "want.under(host).is_none_or(|under| price > under && now == 0) {"
+      "live": "want.under(host, instead).is_none_or(|under| price > under) {",
+      "dead": "want.under(host, instead).is_none_or(|under| price > under && now == 0) {"
     },
     "bids: closed while others may bid": {
       "file": "crates/itsanas-ledger/src/book/offers.rs",

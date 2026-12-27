@@ -250,19 +250,21 @@ fn line(machine: &str, found: &Found) -> String {
     )
 }
 
-/// The last comparison with each machine of the account, by name.
-fn last(node: &Node) -> Vec<(String, Found)> {
+/// The last comparison with each machine of the account, by name. One not met
+/// since for so long that it is resting says nothing of today's files.
+fn last(node: &Node, now: u64) -> Vec<(String, Found)> {
+    let fresh = |found: &Found| now.saturating_sub(found.at) <= itsanas_store::holders::LIVE_FOR;
     read(&node.home)
         .into_iter()
-        .filter(|(device, _)| is_ours(node, device))
+        .filter(|(device, found)| fresh(found) && is_ours(node, device))
         .filter_map(|(device, found)| Some((node.machine_name(&device.parse().ok()?), found)))
         .collect()
 }
 
 /// What `status` opens with: a line for each machine that shows something else.
-pub(crate) fn lines(node: &Node) -> String {
+pub(crate) fn lines(node: &Node, now: u64) -> String {
     let mut out = String::new();
-    for (machine, found) in last(node) {
+    for (machine, found) in last(node, now) {
         if found.is_confirmed() {
             let _ = writeln!(out, "{}\n", line(&machine, &found));
         }
@@ -272,7 +274,7 @@ pub(crate) fn lines(node: &Node) -> String {
 
 /// The line of `status` that says which machines show the same files.
 pub(crate) fn same_line(node: &Node, now: u64) -> String {
-    let same: Vec<(String, Found)> = last(node)
+    let same: Vec<(String, Found)> = last(node, now)
         .into_iter()
         .filter(|(_, found)| found.files == 0)
         .collect();
@@ -285,8 +287,8 @@ pub(crate) fn same_line(node: &Node, now: u64) -> String {
 }
 
 /// The same for the page.
-pub(crate) fn to_json(node: &Node) -> Value {
-    let rows = last(node).into_iter();
+pub(crate) fn to_json(node: &Node, now: u64) -> Value {
+    let rows = last(node, now).into_iter();
     rows.map(|(machine, found)| {
         let mut row = found.to_json();
         row["machine"] = json!(machine);

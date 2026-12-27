@@ -57,17 +57,30 @@ private tailrec fun Context.activity(): Activity? = when (this) {
     else -> null
 }
 
+/** How many screens of secrets each window shows: one may be over another. */
+private val secrets = java.util.WeakHashMap<android.view.Window, Int>()
+
 /**
  * No screenshot, no screen recording and no Recents thumbnail while a secret is
- * on screen. A screen of secrets calls this once; the flag is lifted when it
- * leaves, so Files is not locked down for good.
+ * on screen. A screen of secrets calls this once; the flag is lifted when the
+ * last one leaves, so Files is not locked down for good, nor Unlock left open by
+ * the words shown over it.
  */
 @Composable
 fun SecureScreen() {
     val window = LocalContext.current.activity()?.window
     DisposableEffect(window) {
-        window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        onDispose { window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
+        if (window != null) {
+            secrets[window] = (secrets[window] ?: 0) + 1
+            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+        onDispose {
+            if (window != null) {
+                val left = (secrets[window] ?: 1) - 1
+                secrets[window] = left
+                if (left == 0) window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            }
+        }
     }
 }
 
@@ -161,10 +174,11 @@ fun copyWords(context: Context, words: String) {
     }
     clipboard.setPrimaryClip(clip)
     handler.postDelayed({
-        // By the label: from Android 10 an app in the background reads no clip, and
-        // the person is in another app, pasting. Something copied since has its own.
-        val ours = runCatching { clipboard.primaryClipDescription?.label == "ITSaNAS" }.getOrDefault(false)
-        if (ours) {
+        // Something copied since has another label, when it can be read: from
+        // Android 10 an app in the background is told nothing, and the person is in
+        // another one, pasting. Not known, it is cleared: these words are the account.
+        val description = runCatching { clipboard.primaryClipDescription }.getOrNull()
+        if (description == null || description.label == "ITSaNAS") {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 clipboard.clearPrimaryClip()
             } else {

@@ -275,3 +275,85 @@ fn red_team_nothing_goes_on_with_somebody_cut_off() {
     let hosts: Vec<_> = after.iter().map(|lease| lease.host).collect();
     assert_eq!(hosts, [user(2).user_id()], "a year more with it");
 }
+
+/// What stood behind an offer was shown rounded down: all of it for a year, or
+/// nearly all it could bear, could be had of nobody. Sabotage: round what is
+/// enough.
+#[test]
+fn red_team_all_of_an_offer_can_be_chosen_for_as_long_as_there_is() {
+    let rented = Rented::new();
+    let chain = rented.site.directory.chain().unwrap().unwrap();
+    let book = rented.site.directory.book(&chain).unwrap();
+    let tariff = book.tariff().unwrap();
+    let offers = rented.site.directory.offers(NOW).unwrap();
+    let fit = Fit::default();
+    let sought = crate::choosing::Sought {
+        me: user(6).user_id(),
+        bytes: 100 * GB,
+        periods: 12,
+        copies: 2,
+        fit: &fit,
+        terms: &chain.terms,
+        tariff: tariff.as_ref(),
+        within: None,
+        with: None,
+        but: None,
+        beside: &[],
+        now: NOW,
+    };
+    let chosen = crate::choosing::choose(&offers, &sought).expect("nobody");
+    let mut names = chosen.names();
+    names.sort_unstable();
+    let mut cheapest = rented.offers[..2].to_vec();
+    cheapest.sort_unstable();
+    assert_eq!(names, cheapest);
+}
+
+/// THE ATTACK: bid first from every address, or country, at the most there is:
+/// nobody else there may ask less, and the price stays. Sabotage: keep a bid
+/// apart from the one it takes the place of.
+#[test]
+fn red_team_who_bids_first_keeps_no_neighbour_from_asking_less() {
+    let rented = Rented::new();
+    for (who, ip) in [(1, "9.9.9.9"), (2, "8.8.8.8"), (3, "8.8.8.8")] {
+        let machine = device(10 + who).device_id();
+        let ip = ip.parse().unwrap();
+        rented.site.directory.note_network(machine, ip).unwrap();
+    }
+    let want = Entry::Want {
+        copies: 2,
+        bytes: 10 * GB,
+        periods: 1,
+        ceiling: 5_000 * TOKEN,
+        fit: Fit::default(),
+        closes_unix: NOW + 86_400,
+        renews: false,
+        nonce: 1,
+    };
+    let want = rented.member(NOW, 6, want);
+    let bid = |who: u8, price: Amount, instead: Option<u8>| Entry::Bid {
+        want,
+        offer: rented.offers[usize::from(who) - 1],
+        price: price * TOKEN,
+        instead: instead.map(|who| user(who).user_id()),
+    };
+    let taken = |who: u8, price, instead| {
+        let chain = rented.site.directory.chain().unwrap().unwrap();
+        let entry = bid(who, price, instead);
+        let signed = SignedEntry::member(&rented.chain, &user(who), entry);
+        rented.site.directory.would_book(&chain, &signed, NOW + 60)
+    };
+    rented.member(NOW, 2, bid(2, 4_900, None));
+    assert!(taken(3, 2_500, None).is_err(), "two copies at one address");
+    assert!(taken(3, 2_500, Some(2)).is_ok(), "the first there");
+    assert!(
+        taken(3, 4_890, Some(2)).is_err(),
+        "for next to nothing less"
+    );
+    rented.member(NOW, 1, bid(1, 5_000, None));
+    assert!(taken(3, 2_500, None).is_err(), "beside the one it is near");
+    assert!(
+        taken(3, 2_500, Some(2)).is_ok(),
+        "one just under the dearest"
+    );
+}

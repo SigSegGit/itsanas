@@ -1,0 +1,105 @@
+{
+  "command": [
+    "bash",
+    "-c",
+    "cargo test --all-features -j 6 -p itsanas-store -p itsanas-cli --lib -- red_team_a_backup_cut_short red_team_a_damaged_chunk_of_a_backup many_files_are_written_whole red_team_a_program_that_runs_is_replaced red_team_the_program_the_services_run red_team_a_daemon_back_on_the_old red_team_a_keys_programs_are_on_it red_team_a_drive_with_an_empty red_team_a_drives_program_run_from; rust=$?; CHECK_INSTALLERS_PARTS='nightly accents' bash scripts/check-installers.sh; [ $? -eq 0 ] && [ $rust -eq 0 ]"
+  ],
+  "defences": {
+    "backup: the marker goes before a refresh": {
+      "file": "crates/itsanas-cli/src/backup.rs",
+      "live": "    whole::sweep(dir);\n",
+      "dead": "    whole::sweep(dir);\n    let _ = std::fs::remove_file(dir.join(MARKER));\n"
+    },
+    "backup: a copy is known by its marker alone": {
+      "file": "crates/itsanas-cli/src/backup.rs",
+      "live": "        .map(|owner| (owner, false))",
+      "dead": "        .filter(|_| false)\n        .map(|owner| (owner, false))"
+    },
+    "backup: a chunk is kept because its file is there": {
+      "file": "crates/itsanas-cli/src/backup.rs",
+      "live": "is_ok_and(|sealed| is_it(&sealed))",
+      "dead": "is_ok()"
+    },
+    "backup: a refused chunk is not counted": {
+      "file": "crates/itsanas-cli/src/backup.rs",
+      "live": "        } else {\n            moved.refused += 1;",
+      "dead": "        } else {\n            moved.refused += 0;"
+    },
+    "whole: only the first share's answer is read": {
+      "file": "crates/itsanas-store/src/whole.rs",
+      "live": "ended.into_iter().collect::<Result<()>>()",
+      "dead": "ended.into_iter().next().unwrap_or(Ok(()))"
+    },
+    "setup: a program that runs is renamed over": {
+      "file": "crates/itsanas-cli/src/setup/service/refresh.rs",
+      "live": "    let put = if target.exists() {",
+      "dead": "    let put = if target.as_os_str().is_empty() {",
+      "only": "win"
+    },
+    "update: the services' program stays behind": {
+      "file": "crates/itsanas-cli/src/setup/service/refresh.rs",
+      "live": "    put_program(exe, theirs).map(|()| true)",
+      "dead": "    Ok(exe == theirs)"
+    },
+    "update: the services' program is taken back": {
+      "file": "crates/itsanas-cli/src/setup/service/refresh.rs",
+      "live": ".is_some_and(|on| on >= version)",
+      "dead": ".is_some_and(|on| on == version)"
+    },
+    "update: a restart is believed": {
+      "file": "crates/itsanas-cli/src/update/command.rs",
+      "live": "on.map(|(_, on)| on).filter(|on| *on < version)",
+      "dead": "on.map(|(_, on)| on).filter(|on| *on > version)"
+    },
+    "drive: a program has its name before its bytes are there": {
+      "file": "crates/itsanas-cli/src/update.rs",
+      "live": "                    on_disk(&partial)\n",
+      "dead": "                    Ok::<(), io::Error>(())\n"
+    },
+    "drive: VERSION is believed alone": {
+      "file": "crates/itsanas-cli/src/portable/refresh.rs",
+      "live": " && programs_there(root) =>",
+      "dead": " =>"
+    },
+    "drive: known by where the program is alone": {
+      "file": "crates/itsanas-cli/src/portable/refresh.rs",
+      "live": "    if taken {",
+      "dead": "    if taken && exe == root {"
+    },
+    "provision: written in ASCII": {
+      "file": "install/provision.ps1",
+      "live": "(New-Object System.Text.UTF8Encoding $mark)",
+      "dead": "([System.Text.Encoding]::ASCII)"
+    },
+    "provision: moved before it is read back": {
+      "file": "install/provision.ps1",
+      "live": "    if ($lockedDown -and $held) {",
+      "dead": "    if ($lockedDown) {"
+    },
+    "clean: the configuration read as ANSI": {
+      "file": "install/clean.ps1",
+      "live": "$config -Encoding UTF8 |",
+      "dead": "$config |"
+    },
+    "clean: a folder left is not named": {
+      "file": "install/clean.ps1",
+      "live": "    else { Plan \"keep $folder - it is gone",
+      "dead": "    else { Plan \"keep it - it is gone"
+    },
+    "get: the answer read in the window's code page": {
+      "file": "install/get.ps1",
+      "live": "    try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false } catch { }\n",
+      "dead": ""
+    },
+    "nightly: the checkout's commit is taken for the installed one": {
+      "file": "install/coordinator.sh",
+      "live": "[ \"\\$(as_owner \"cat '\\$installed' 2>/dev/null\" || true)\" != \"\\$after\" ] || exit 0",
+      "dead": "[ ! -x $BIN_DST ] || exit 0"
+    },
+    "nightly: docker, the same": {
+      "file": "install/docker/update.sh",
+      "live": "docker compose -f install/docker/compose.yml up -d --build\ngit rev-parse HEAD > \"$installed\"",
+      "dead": "git rev-parse HEAD > \"$installed\"\ndocker compose -f install/docker/compose.yml up -d --build"
+    }
+  }
+}

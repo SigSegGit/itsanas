@@ -222,6 +222,7 @@ fn red_team_two_members_win_or_nobody_does() {
         want,
         offer: offers[at],
         price,
+        instead: None,
     };
     world.say(0, bid(0, 3 * KILO), START).unwrap();
     world.say(0, bid(0, 2 * KILO), START).unwrap();
@@ -241,6 +242,7 @@ fn red_team_two_members_win_or_nobody_does() {
         want,
         offer: offers[at],
         price,
+        instead: None,
     };
     world.say(0, bid(0, KILO), START).unwrap();
     // There is room for a second, at the price of the ceiling.

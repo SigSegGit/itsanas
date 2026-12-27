@@ -114,11 +114,16 @@
   // that every text of the page has a French entry.
   function N(text) { return text; }
 
+  // `0,7` in French and `0.7` in English.
+  function decimals(value, digits) {
+    return value.toLocaleString(document.documentElement.lang, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  }
+
   function sized(bytes) {
     const units = [N('B'), N('KB'), N('MB'), N('GB')];
     let at = 0;
     while (bytes >= 1000 && at < units.length - 1) { bytes /= 1000; at += 1; }
-    return bytes.toFixed(at > 1 ? 1 : 0) + ' ' + t(units[at]);
+    return decimals(bytes, at > 1 ? 1 : 0) + ' ' + t(units[at]);
   }
 
   // What the server says, line by line: its fixed sentences are in i18n.js,

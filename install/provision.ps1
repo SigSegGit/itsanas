@@ -133,6 +133,14 @@ function Die {
     exit 1
 }
 
+# The passphrase file as `itsanas setup` writes it: UTF-8, with a mark when it
+# holds an accent, or Windows PowerShell reads it back in the ANSI code page.
+# Into a file that is there, which keeps its permissions.
+function Write-PassphraseText([string] $Path, [string] $Text) {
+    $mark = $Text -match '[^\x00-\x7F]'
+    [System.IO.File]::WriteAllText($Path, $Text, (New-Object System.Text.UTF8Encoding $mark))
+}
+
 # SHA-256 without `Get-FileHash`.
 #
 # `Get-FileHash` lives in Microsoft.PowerShell.Utility and is normally
@@ -477,10 +485,15 @@ if (-not $NoTask) {
         $aclError = $_.Exception.Message
     }
 
-    Set-Content -LiteralPath $pending -Value $passphrase -NoNewline -Encoding ascii
+    # Read back before it takes the place of the one that works.
+    $held = $false
+    try {
+        Write-PassphraseText $pending $passphrase
+        $held = (Get-Content -LiteralPath $pending -Raw -ErrorAction Stop) -ceq $passphrase
+    } catch { }
 
     $inPlace = $false
-    if ($lockedDown) {
+    if ($lockedDown -and $held) {
         try {
             Move-Item -LiteralPath $pending -Destination $secretFile -Force -ErrorAction Stop
             $inPlace = $true
@@ -496,7 +509,7 @@ if (-not $NoTask) {
     $stored = ''
     try { $stored = (Get-Content -LiteralPath $secretFile -Raw -ErrorAction Stop) } catch { }
 
-    if ($inPlace -and $stored -eq $passphrase) {
+    if ($inPlace -and $stored -ceq $passphrase) {
         Write-Ok "$secretFile (readable only by $env:USERNAME)"
         Write-Info 'Anything running as you can read that file. That is the trade a'
         Write-Info 'background service makes; it is not a default this script hid.'
@@ -505,13 +518,19 @@ if (-not $NoTask) {
         Write-Warn "could not replace $secretFile"
         if (-not $lockedDown) {
             Write-Info "Its permissions could not be set: $aclError"
+        } elseif (-not $held) {
+            Write-Info 'What was written beside it does not read back as the passphrase given.'
         } elseif ($moveError) {
             Write-Info "It could not be moved into place: $moveError"
             Write-Info 'That usually means the existing file was created by an elevated'
             Write-Info 'run and this session cannot replace it.'
         }
-        Write-Info 'The file you already had has been left alone, so the daemon keeps'
-        Write-Info 'whatever passphrase it was working with.'
+        if ($inPlace) {
+            Write-Info 'It was replaced, and does not read back as the passphrase given.'
+        } else {
+            Write-Info 'The file you already had has been left alone, so the daemon keeps'
+            Write-Info 'whatever passphrase it was working with.'
+        }
         Write-Info ''
         Write-Info 'To repair it, as administrator:'
         Write-Info "  Remove-Item `"$secretFile`""

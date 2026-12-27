@@ -22,6 +22,7 @@
 //! All of this is here and not in `projfs.rs` because it can be tested on any
 //! system, with no driver.
 
+use crate::names::{find, key, placed, rest_under};
 use itsanas_folder::DELETIONS_ALWAYS_ALLOWED;
 use std::io;
 use std::path::Path;
@@ -79,35 +80,49 @@ pub fn may_keep(path: &str) -> bool {
 }
 
 /// The files a written `path` under `root` stands for: itself, or every file
-/// under it when it is a directory, scratch files left out.
+/// under it when it is a directory, the root for an empty one, scratch files
+/// left out. With them, what of it could not be read, which hides none of the
+/// rest.
 ///
 /// A link is never followed, as `itsanas-folder`'s scan never follows one: a
 /// junction to the profile moved into the drive would upload `.ssh`. On
 /// Windows `is_symlink` covers junctions too, and not the reparse points
 /// `ProjFS` puts on its own placeholders.
-///
-/// # Errors
-///
-/// Whatever the disk answered.
-pub fn files_to_keep(root: &Path, path: &str) -> io::Result<Vec<String>> {
+#[must_use]
+pub fn files_to_keep(root: &Path, path: &str) -> (Vec<String>, Vec<(String, io::Error)>) {
+    let (mut files, mut unread) = (Vec::new(), Vec::new());
+    gather(root, path, &mut files, &mut unread);
+    (files, unread)
+}
+
+fn gather(root: &Path, path: &str, files: &mut Vec<String>, unread: &mut Vec<(String, io::Error)>) {
     let real = root.join(path);
-    let metadata = std::fs::symlink_metadata(&real)?;
-    if metadata.is_symlink() {
-        return Ok(Vec::new());
-    }
-    if !metadata.is_dir() {
-        return Ok(vec![path.to_owned()]);
-    }
-    let mut files = Vec::new();
-    for entry in std::fs::read_dir(&real)? {
-        let entry = entry?;
-        let child = format!("{path}/{}", entry.file_name().to_string_lossy());
-        // A folder is judged by the files in it: `Old.tmp` is no scratch file.
-        if entry.file_type()?.is_dir() || may_keep(&child) {
-            files.extend(files_to_keep(root, &child)?);
+    let looked = std::fs::symlink_metadata(&real).and_then(|metadata| {
+        if metadata.is_symlink() {
+            return Ok(());
         }
+        if !metadata.is_dir() {
+            files.push(path.to_owned());
+            return Ok(());
+        }
+        for entry in std::fs::read_dir(&real)? {
+            let entry = entry?;
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let child = if path.is_empty() {
+                name
+            } else {
+                format!("{path}/{name}")
+            };
+            // A folder is judged by the files in it: `Old.tmp` is no scratch file.
+            if entry.file_type()?.is_dir() || may_keep(&child) {
+                gather(root, &child, files, unread);
+            }
+        }
+        Ok(())
+    });
+    if let Err(error) = looked {
+        unread.push((path.to_owned(), error));
     }
-    Ok(files)
 }
 
 /// Changes waiting for their path to go quiet, in the order they happened.
@@ -134,6 +149,13 @@ impl Settling {
         self.waiting.push((change, now));
         self.waiting
             .extend(moved.into_iter().map(|change| (change, now)));
+    }
+
+    /// Have `changes`, which could not be applied, wait again ahead of all that
+    /// came after them.
+    pub fn put_back(&mut self, changes: Vec<Change>, now: u64) {
+        let again = changes.into_iter().map(|change| (change, now));
+        self.waiting.splice(0..0, again);
     }
 
     /// The changes whose time has come. Only from the front: a rename applied
@@ -192,6 +214,14 @@ pub trait Target {
     ///
     /// When it cannot be read or the account will not take it.
     fn keep(&self, path: &str) -> io::Result<()>;
+    /// Have what was kept go to the other machines, all in one segment of the log.
+    ///
+    /// # Errors
+    ///
+    /// When the account cannot be written.
+    fn seal(&self) -> io::Result<()> {
+        Ok(())
+    }
     /// Whether `path` is a folder on the disk, whose files each have their own
     /// name to be judged by.
     fn is_folder(&self, path: &str) -> bool;
@@ -228,13 +258,27 @@ fn is_or_under(candidate: &str, path: &str) -> bool {
         .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
 }
 
+/// The files of the account Windows means by `path`, the file there or all
+/// those of a folder, each with what is left of its name after it. Windows takes
+/// two spellings for one, so a folder is every folder it shows as one, while of
+/// two files it can only be the one it shows, in two such folders as well.
+fn meant<'a>(known: &'a [String], path: &str) -> Vec<(&'a String, &'a str)> {
+    if let Some(one) = find(known.iter().map(String::as_str), path) {
+        let one = known.iter().find(|file| *file == one);
+        return one.map(|one| (one, "")).into_iter().collect();
+    }
+    let mut shown = std::collections::BTreeSet::new();
+    let under = |file: &'a String| Some((file, rest_under(file, path)?));
+    let all = known.iter().filter_map(under);
+    all.filter(|(_, rest)| shown.insert(key(rest))).collect()
+}
+
 /// How many of the account's files a change would delete.
 #[must_use]
 pub fn deleted_by(change: &Change, known: &[String]) -> usize {
     match change {
         Change::Written(_) => 0,
-        Change::Deleted(path) => known.iter().filter(|k| is_or_under(k, path)).count(),
-        Change::Renamed { from, .. } => known.iter().filter(|k| is_or_under(k, from)).count(),
+        Change::Deleted(path) | Change::Renamed { from: path, .. } => meant(known, path).len(),
     }
 }
 
@@ -251,25 +295,34 @@ pub fn apply(change: &Change, known: &[String], target: &impl Target) -> io::Res
             }
         }
         Change::Deleted(path) => {
-            let gone: Vec<String> = known
-                .iter()
-                .filter(|k| is_or_under(k, path))
-                .cloned()
-                .collect();
+            let gone = meant(known, path).into_iter().map(|(file, _)| file.clone());
+            let gone: Vec<String> = gone.collect();
             if !gone.is_empty() {
                 target.remove(&gone)?;
             }
         }
         Change::Renamed { from, to } => {
-            let moved: Vec<&String> = known.iter().filter(|k| is_or_under(k, from)).collect();
+            let moved = meant(known, from);
             // Not in the account: an editor's scratch file becoming the real
             // one, which is how Office saves. The bytes are on the disk.
             if moved.is_empty() && (may_keep(to) || target.is_folder(to)) {
                 target.keep(to)?;
             }
+            let others: Vec<String> = known
+                .iter()
+                .filter(|file| !moved.iter().any(|(one, _)| one == file))
+                .cloned()
+                .collect();
             let pairs: Vec<(String, String)> = moved
                 .into_iter()
-                .map(|file| (file.clone(), format!("{to}{}", &file[from.len()..])))
+                .map(|(file, rest)| {
+                    let new = if rest.is_empty() {
+                        placed(&others, to)
+                    } else {
+                        placed(&others, &format!("{to}/{rest}"))
+                    };
+                    (file.clone(), new)
+                })
                 // Renamed to a scratch name (Word's save, or a program renaming
                 // everything to .tmp): the account keeps it under its old name.
                 .filter(|(_, new)| may_keep(new))
@@ -595,14 +648,15 @@ mod tests {
         let made = std::os::unix::fs::symlink(&private, root.join("link")).is_ok();
         assert!(made, "the fixture could not make a link");
 
-        let followed = files_to_keep(&root, "link").unwrap();
-        let docs = files_to_keep(&root, "docs").unwrap();
+        let (followed, _) = files_to_keep(&root, "link");
+        let (docs, unread) = files_to_keep(&root, "docs");
         let _ = std::fs::remove_dir_all(&base);
         assert!(
             followed.is_empty(),
             "a link moved into the drive uploaded what it points at: {followed:?}"
         );
         assert_eq!(docs, ["docs/a.txt"], "a real folder must still be kept");
+        assert!(unread.is_empty(), "{unread:?}");
     }
 
     /// All in one call each, a scratch file left where it is. Sabotage: one
@@ -627,6 +681,51 @@ mod tests {
         assert_eq!(
             account.log.borrow().as_slice(),
             ["remove a/1 a/sub/2 a/x.tmp"]
+        );
+    }
+
+    /// Third audit, 2026-12-27: Windows has one `Photos` where the account has
+    /// two, and may say `NOTES.TXT` of `notes.txt`: read as it is spelled, a
+    /// save made a second file and a rename left half of the folder. Of two
+    /// files it takes for one, the other is never touched. Sabotage: compare
+    /// the names as they are spelled in `meant`, or `placed`.
+    #[test]
+    fn red_team_what_windows_calls_otherwise_is_still_the_accounts_file() {
+        let files = known(&["Photos/a", "photos/b", "IMG.jpg", "img.jpg", "notes.txt"]);
+        let done = |change: &Change| {
+            let account = Account::default();
+            apply(change, &files, &account).unwrap();
+            account.log.into_inner()
+        };
+        let renamed = |from: &str, to: &str| Change::Renamed {
+            from: from.to_owned(),
+            to: to.to_owned(),
+        };
+        let deleted = |path: &str| Change::Deleted(path.to_owned());
+        assert_eq!(done(&deleted("Photos")), ["remove Photos/a photos/b"]);
+        assert_eq!(done(&deleted("IMG.jpg")), ["remove IMG.jpg"]);
+        assert_eq!(done(&deleted("img.jpg")), ["remove img.jpg"]);
+        assert_eq!(done(&deleted("NOTES.TXT")), ["remove notes.txt"]);
+        let trip = "rename Photos/a>trip/a photos/b>trip/b";
+        assert_eq!(done(&renamed("Photos", "trip")), [trip]);
+        // One of the two is not shown here: it is not put over the other.
+        let twins = known(&["Photos/a", "photos/A"]);
+        let account = Account::default();
+        apply(&renamed("Photos", "trip"), &twins, &account).unwrap();
+        assert_eq!(account.log.into_inner(), ["rename Photos/a>trip/a"]);
+        assert_eq!(
+            done(&renamed("NOTES.TXT", "Notes.txt")),
+            ["rename notes.txt>Notes.txt"],
+            "a name changed by case alone"
+        );
+        assert_eq!(
+            done(&renamed("IMG.jpg", "NOTES.txt")),
+            ["rename IMG.jpg>notes.txt"],
+            "the file it replaced is a second one"
+        );
+        assert_eq!(
+            done(&renamed("notes.txt", "PHOTOS/n")),
+            ["rename notes.txt>Photos/n"]
         );
     }
 }

@@ -216,6 +216,17 @@ function Add-ToUserPath {
     if (($env:Path -split ';') -notcontains $BinDir) { $env:Path = "$env:Path;$BinDir" }
 }
 
+function Read-Utf8 {
+    param([scriptblock] $Run)
+    # The program answers in UTF-8. PowerShell reads an answer in the code page
+    # of the window, which on a French or Chinese Windows garbles it. The
+    # window is the person's own: put back as it was. One that has no console
+    # refuses, and has nothing to put back.
+    $was = [Console]::OutputEncoding
+    try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false } catch { }
+    try { & $Run } finally { try { [Console]::OutputEncoding = $was } catch { } }
+}
+
 function Install-ITSaNAS {
     # Set here, not at the top of the file: under `irm | iex` the top of the
     # file is the person's own session, and these would outlive the install.
@@ -254,7 +265,7 @@ function Install-ITSaNAS {
     Write-Host ''
     # Over an older version that has accounts here: nothing to set up, and its
     # service still runs the program before. Restarted, and what is new shown.
-    $said = & { $ErrorActionPreference = 'Continue'; & $exe update --installed --lang (Get-UICulture).TwoLetterISOLanguageName 2>$null }
+    $said = Read-Utf8 { $ErrorActionPreference = 'Continue'; & $exe update --installed --lang (Get-UICulture).TwoLetterISOLanguageName 2>$null }
     if ($LASTEXITCODE -eq 0) {
         Write-Host $said
         Start-Process -FilePath $exe -ArgumentList 'settings', '--section', 'news' -WindowStyle Hidden

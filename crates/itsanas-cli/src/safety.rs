@@ -86,7 +86,8 @@ impl Copies {
             // Safe last round and short now: a write on its way out.
             Some(before) if before.met() => Some(now),
             // Already short: the shortfall keeps the age it had, grace or none.
-            Some(before) => before.since,
+            // Dated by a clock that was ahead, it would never come of age.
+            Some(before) => before.since.map(|since| since.min(now)),
             // Nothing known before (a first round, an older header): no grace.
             None => None,
         };
@@ -569,6 +570,16 @@ mod tests {
             own,
             format!(" reached never since {now}"),
             "this process's own contact, stamped before the clock went back, was kept"
+        );
+        let short = Copies {
+            have: 0,
+            want: 2,
+            since: Some(ahead),
+        };
+        let short = Copies::this_round(0, 2, true, Some(short), now).expect("stored");
+        assert!(
+            short.exposed(now + 600, 300),
+            "a file on this machine alone is drawn green until the day its clock was at"
         );
         let waiting = reached_words(None, &header(&format!(" reached never since {ahead}")), now);
         assert_eq!(waiting, format!(" reached never since {now}"));

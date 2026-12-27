@@ -806,6 +806,7 @@ fn red_team_a_bid_comes_from_the_country_wanted() {
                 want: id,
                 offer,
                 price: 4_000 * TOKEN,
+                instead: None,
             };
             let entry = SignedEntry::member(&chain, who, entry);
             second.ask(&device(*machine), &Request::Book(Box::new(entry)))
@@ -876,6 +877,7 @@ fn red_team_a_bid_comes_from_a_machine_that_was_there_as_wanted() {
                 want: id,
                 offer,
                 price: 4_000 * TOKEN,
+                instead: None,
             };
             let entry = SignedEntry::member(&chain, who, entry);
             site.ask(&device(*machine), &Request::Book(Box::new(entry)))

@@ -279,6 +279,29 @@ impl Store {
         Ok(entry)
     }
 
+    /// The file at `from` is at `to`: the same content and date, nothing read or
+    /// chunked again. Stopped half-way, done again it is ended. False, with
+    /// nothing done, when `to` holds another content or neither is here.
+    ///
+    /// # Errors
+    ///
+    /// When a path is not valid or the index cannot be read or written.
+    pub fn rename_held(&self, from: &str, to: &str) -> Result<bool> {
+        let there = self.stat(to)?;
+        let Some(entry) = self.stat(from)? else {
+            return Ok(there.is_some());
+        };
+        match there {
+            Some(there) if there.content_hash != entry.content_hash => return Ok(false),
+            Some(_) => {}
+            None => {
+                self.place(to, &entry, true, None)?;
+            }
+        }
+        self.remove_file(from)?;
+        Ok(true)
+    }
+
     /// Delete a file, leaving a tombstone behind and in the log.
     pub fn remove_file(&self, path: &str) -> Result<bool> {
         logical_path::validate(path)?;

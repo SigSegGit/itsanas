@@ -52,6 +52,37 @@ const NEEDS_THE_PERSON: &str = concat!(
     "protection off, restart ITSaNAS first"
 );
 
+/// Write a backup where `job` says, saying how far it is: a first one takes
+/// hours, and a stop is heard meanwhile.
+fn export(node: &Node, job: &crate::jobs::Job, shutdown: &AtomicBool) -> Result<String, String> {
+    use crate::jobs::{self, State};
+    let target = job.path.display().to_string();
+    jobs::report(
+        &node.home,
+        job.id,
+        State::Running,
+        &format!("writing a backup to {target}"),
+    );
+    let whole = node.store.live_chunk_count().unwrap_or(0);
+    let said = std::cell::Cell::new(std::time::Instant::now());
+    let stops = |done: u64| {
+        if said.get().elapsed() >= std::time::Duration::from_secs(5) {
+            said.set(std::time::Instant::now());
+            let far = format!("writing a backup to {target}: {done} of {whole} chunks");
+            jobs::report(&node.home, job.id, State::Running, &far);
+        }
+        super::shutdown::halted(node, shutdown)
+    };
+    crate::backup::export_with(node, &job.path, false, &stops)
+        .map(|moved| {
+            crate::backup::export_summary(&moved, &target)
+                + &crate::drives::warning_for(&job.path, "the backup")
+                    .map(|warning| format!(". Note: {warning}"))
+                    .unwrap_or_default()
+        })
+        .map_err(|error| error.to_string())
+}
+
 /// Do the disk job waiting in the home, if any (`jobs.rs`). An export or a
 /// restore runs here, on the open node; a move stops this run, as a disk
 /// that went away does, and `start_daemon` does it with the node closed.
@@ -93,22 +124,7 @@ pub(super) fn run_disk_job(node: &Node, shutdown: &AtomicBool) {
             shutdown.store(true, Ordering::SeqCst);
             return;
         }
-        Kind::Export => {
-            jobs::report(
-                &node.home,
-                job.id,
-                State::Running,
-                &format!("writing a backup to {target}"),
-            );
-            crate::backup::export(node, &job.path)
-                .map(|moved| {
-                    crate::backup::export_summary(&moved, &target)
-                        + &crate::drives::warning_for(&job.path, "the backup")
-                            .map(|warning| format!(". Note: {warning}"))
-                            .unwrap_or_default()
-                })
-                .map_err(|error| error.to_string())
-        }
+        Kind::Export => export(node, &job, shutdown),
         Kind::List
         | Kind::Put
         | Kind::Get

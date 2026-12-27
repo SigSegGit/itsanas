@@ -99,4 +99,16 @@ fn red_team_a_row_from_the_future_does_not_stay_for_ever() {
     let minutes = now_ms() + 2 * CLOCKS_WITHIN_MS;
     told(&directory, minutes, Some(&seen("b:2", NOW + 60)));
     assert_eq!(address(&directory).as_deref(), Some("b:2"));
+    // Its own, written an hour ahead of the others before its clock was put
+    // right: what they say since is heard.
+    let txn = directory.db.begin_write().unwrap();
+    let hour = Stamp {
+        ms: now_ms() + 3_600_000,
+        seat: DeviceId::from_bytes([1; 32]),
+    };
+    let key = seen("b:2", NOW).presence.device.to_bytes();
+    stamp(&txn, Kind::Presence, &key, hour).unwrap();
+    txn.commit().unwrap();
+    told(&directory, now_ms(), Some(&seen("c:3", NOW + 90)));
+    assert_eq!(address(&directory).as_deref(), Some("c:3"), "for an hour");
 }

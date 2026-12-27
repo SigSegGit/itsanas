@@ -4,7 +4,7 @@
 
 use itsanas_coord::Directory;
 use itsanas_coord::many::fact::What;
-use itsanas_crypto::DeviceId;
+use itsanas_crypto::{DeviceId, UserId};
 use itsanas_ledger::Entry;
 use itsanas_ledger::book::{Amount, Band, Currency, Rate, TB, TOKEN, Tariff};
 
@@ -39,6 +39,12 @@ pub(crate) struct TillArgs {
 impl TillArgs {
     /// File what was asked; `false` when nothing was.
     pub(crate) fn run(&self, directory: &Directory) -> Result<bool, String> {
+        let named = |who: &str| {
+            let account = || directory.account(who).ok().flatten();
+            who.parse()
+                .ok()
+                .or_else(|| account().map(|account| account.user.id))
+        };
         let entry = if let Some(device) = &self.cashier {
             let device: DeviceId = device
                 .parse()
@@ -53,11 +59,15 @@ impl TillArgs {
         } else if let Some(text) = &self.rate {
             rate(text).ok_or_else(|| format!("{text:?} is not like EUR=0.001/0.00095"))?
         } else if let Some(text) = &self.tariff {
-            tariff(text, self.year_off_per_mille).ok_or_else(|| {
-                format!("{text:?} is not like USER@5000, or USER@0:5000,1:4500 with each size larger and no dearer")
+            tariff(text, self.year_off_per_mille, &named).ok_or_else(|| {
+                format!("{text:?} is not like USER@5000, or USER@0:5000,1:4500 with each size larger and no dearer, and USER the name or the id of a member")
             })?
         } else if let Some(text) = &self.grant {
-            grant(text).ok_or_else(|| format!("{text:?} is not like USER=500/welcome"))?
+            grant(text, &named).ok_or_else(|| {
+                format!(
+                    "{text:?} is not like USER=500/welcome, USER the name or the id of a member"
+                )
+            })?
         } else {
             return Ok(false);
         };
@@ -101,7 +111,10 @@ fn rate(text: &str) -> Option<Entry> {
     })
 }
 
-fn tariff(text: &str, year_off_per_mille: u16) -> Option<Entry> {
+/// Who a member is, by name or by id.
+type Named<'a> = &'a dyn Fn(&str) -> Option<UserId>;
+
+fn tariff(text: &str, year_off_per_mille: u16, named: Named<'_>) -> Option<Entry> {
     let (host, bands) = text.split_once('@')?;
     let bands = bands.split(',').map(|band| {
         // A price alone is for any size.
@@ -112,7 +125,7 @@ fn tariff(text: &str, year_off_per_mille: u16) -> Option<Entry> {
         })
     });
     let tariff = Tariff {
-        host: host.trim().parse().ok()?,
+        host: named(host.trim())?,
         bands: bands.collect::<Option<Vec<_>>>()?,
         year_off_per_mille,
     };
@@ -122,14 +135,14 @@ fn tariff(text: &str, year_off_per_mille: u16) -> Option<Entry> {
     })
 }
 
-fn grant(text: &str) -> Option<Entry> {
+fn grant(text: &str, named: Named<'_>) -> Option<Entry> {
     let (to, rest) = text.split_once('=')?;
     let (amount, reference) = rest.split_once('/')?;
     if reference.trim().is_empty() {
         return None;
     }
     Some(Entry::Grant {
-        to: to.trim().parse().ok()?,
+        to: named(to.trim())?,
         amount: whole_tokens(amount).filter(|amount| *amount > 0)?,
         reference: format!("grant {}", reference.trim()),
     })
@@ -143,6 +156,7 @@ mod tests {
     fn red_team_the_till_is_told_only_what_reads_as_a_rate_a_tariff_or_a_gift() {
         let user = itsanas_crypto::UserId::from_bytes([7; 32]);
         let id = user.to_hex();
+        let named = |who: &str| who.parse().ok().or_else(|| (who == "ana").then_some(user));
         let said = rate("eur=0.001/0.00095");
         let sound = Rate {
             sell: 1_000,
@@ -166,13 +180,14 @@ mod tests {
         ] {
             assert_eq!(rate(wrong), None, "{wrong}");
         }
-        let Some(Entry::Tariff { tariff: said, .. }) = tariff(&format!("{id}@0:5000,1:4500"), 150)
+        let Some(Entry::Tariff { tariff: said, .. }) = tariff("ana@0:5000,1:4500", 150, &named)
         else {
             panic!("no tariff");
         };
         assert_eq!((said.host, said.bands[1].from), (user, TB));
         assert_eq!(said.a_period(TB, 1), 5_000 * TOKEN);
-        let Some(Entry::Tariff { tariff: plain, .. }) = tariff(&format!("{id}@5000"), 0) else {
+        let Some(Entry::Tariff { tariff: plain, .. }) = tariff(&format!("{id}@5000"), 0, &named)
+        else {
             panic!("no tariff");
         };
         assert_eq!(plain.a_period(30 * TB, 1), 150_000 * TOKEN);
@@ -184,11 +199,17 @@ mod tests {
             "ID@",
             "ID@5000,4000",
         ] {
-            assert_eq!(tariff(&wrong.replace("ID", &id), 150), None, "{wrong}");
+            assert_eq!(
+                tariff(&wrong.replace("ID", &id), 150, &named),
+                None,
+                "{wrong}"
+            );
         }
-        assert!(grant(&format!("{id}=500/welcome")).is_some());
+        let given = grant(&format!("{id}=500/welcome"), &named);
+        assert!(given.is_some());
+        assert_eq!(grant("ana=500/welcome", &named), given);
         for wrong in ["ID=500", "ID=0/x", "ID=500/", "x=500/y"] {
-            assert_eq!(grant(&wrong.replace("ID", &id)), None, "{wrong}");
+            assert_eq!(grant(&wrong.replace("ID", &id), &named), None, "{wrong}");
         }
     }
 }

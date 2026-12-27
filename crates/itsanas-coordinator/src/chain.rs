@@ -191,10 +191,15 @@ fn remove(directory: &Directory, gone: &str) -> Result<(), String> {
         .parse()
         .map_err(|_| format!("{gone:?} is not a device id"))?;
     let chain = chain_of(directory)?.ok_or("this coordinator is alone")?;
+    if chain.awaited.iter().any(|seat| seat.device == gone) {
+        file(directory, What::Dismiss(gone))?;
+        println!("{gone} is told nothing more, once this coordinator runs again");
+        return Ok(());
+    }
     let mut left = chain.seats.all().to_vec();
     left.retain(|seat| seat.device != gone);
     if left.len() == chain.seats.all().len() {
-        return Err(format!("{gone} is not one of the coordinators that vote"));
+        return Err(format!("{gone} is not one of the coordinators"));
     }
     if chain.terms.cashier == gone {
         return Err("that one keeps the till: move it first, with --cashier".to_owned());
