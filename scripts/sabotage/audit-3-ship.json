@@ -33,7 +33,8 @@
     "setup: a program that runs is renamed over": {
       "file": "crates/itsanas-cli/src/setup/service/refresh.rs",
       "live": "    let put = if target.exists() {",
-      "dead": "    let put = if target.as_os_str().is_empty() {"
+      "dead": "    let put = if target.as_os_str().is_empty() {",
+      "only": "win"
     },
     "update: the services' program stays behind": {
       "file": "crates/itsanas-cli/src/setup/service/refresh.rs",

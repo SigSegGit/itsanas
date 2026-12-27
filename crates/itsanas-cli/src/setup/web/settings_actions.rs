@@ -24,7 +24,14 @@ const MONTHS: [&str; 4] = ["0", "1", "6", "12"];
 
 /// The rows of a phone's list of what its background needs that have a button,
 /// by the names `Upkeep.kt` and `app/upkeep.js` give them.
-const UPKEEP: [&str; 5] = ["battery", "autostart", "maker", "unused", "recents"];
+const UPKEEP: [&str; 6] = [
+    "restricted",
+    "battery",
+    "autostart",
+    "maker",
+    "unused",
+    "recents",
+];
 
 /// A setting only the shell can keep (the fingerprint, mobile data): the page
 /// says it, the shell is told. Refused where the shell has no such thing.

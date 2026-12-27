@@ -172,6 +172,16 @@ pub(crate) fn run(inputs: &Inputs<'_>) -> Report {
     Report { findings }
 }
 
+/// The words of [`crate::brief_status`] that mean the daemon does not work.
+const NOT_RUNNING: [&str; 6] = [
+    "stopped",
+    "unknown",
+    "stale",
+    "departed",
+    "twin",
+    "signed-out",
+];
+
 fn daemon_health(inputs: &Inputs<'_>, started: Instant) -> Finding {
     const WHAT: &str = "the daemon is healthy";
     if inputs.phone {
@@ -183,13 +193,11 @@ fn daemon_health(inputs: &Inputs<'_>, started: Instant) -> Finding {
     let last = loop {
         let running = itsanas_store::Store::is_locked(Node::store_path(inputs.home));
         let state = crate::brief_status(inputs.home, running, itsanas_discover::now_unix());
-        // `exposed` is a running daemon whose account has too few copies
-        // elsewhere yet -- every first machine of an account, by definition.
-        // The daemon is healthy; the copies are said by the icon and `status`.
-        if state.starts_with("healthy")
-            || state.starts_with("paused")
-            || state.starts_with("exposed")
-        {
+        // The other words are of the account or of a disk, by a daemon that
+        // runs: too few copies elsewhere yet, as every first machine has, or
+        // another machine off for two days. The icon and `status` say them.
+        let word = state.split(' ').next().unwrap_or_default();
+        if !NOT_RUNNING.contains(&word) {
             return Finding::passed(WHAT, state);
         }
         if started.elapsed() >= inputs.deadline {
@@ -500,6 +508,24 @@ mod tests {
         };
         let found = daemon_health(&inputs, Instant::now());
         assert_eq!(found.verdict, Verdict::Passed, "{found:?}");
+        // Another machine off for two days: a coordinator changed in Settings
+        // was said not saved. Unlike a daemon that writes nothing any more.
+        let now = itsanas_discover::now_unix();
+        for (words, verdict) in [
+            (
+                format!("{now} every 300 version 0.1.13 copies 2 of 2 unseen 200000 =twin"),
+                Verdict::Passed,
+            ),
+            (
+                format!("{} every 300 version 0.1.13", now - 9_000),
+                Verdict::Failed,
+            ),
+        ] {
+            let text = format!("snapshot {words}\n  files 1\n");
+            std::fs::write(home.join(crate::node::SNAPSHOT), text).expect("snapshot");
+            let found = daemon_health(&inputs, Instant::now());
+            assert_eq!(found.verdict, verdict, "{found:?}");
+        }
     }
 
     /// A daemon that counts the folder's files into the snapshot each

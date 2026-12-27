@@ -169,6 +169,11 @@ def main():
     failures = 0
 
     for name, defence in plan['defences'].items():
+        # A test that is only built on one system proves nothing on another.
+        only = defence.get('only')
+        if only and not sys.platform.startswith(only):
+            print('%-40s not here: its test runs on %s' % (name, only))
+            continue
         red, problem = verify(name, defence, command, root)
         if problem:
             print('%-40s REFUSED: %s' % (name, problem))

@@ -14,13 +14,14 @@ if command -v cygpath >/dev/null 2>&1; then
     accents_root=$(cygpath -w "$accents")
     accents_repo=$(cygpath -w "$accents_repo")
 fi
+# What it says is kept in ASCII: 5.1 speaks the window's code page.
 accents_ran=
 for shell in powershell.exe pwsh; do
     # 5.1 from WSL would be given paths it cannot read.
     [ "$shell" = pwsh ] || command -v cygpath >/dev/null 2>&1 || continue
     command -v "$shell" >/dev/null 2>&1 || continue
     accents_ran="$accents_ran $shell"
-    out=$($shell -NoProfile -ExecutionPolicy Bypass -File scripts/check-installers/accents.ps1 -Repo "$accents_repo" -Root "$accents_root" 2>&1 </dev/null | tr -d '\r')
+    out=$($shell -NoProfile -ExecutionPolicy Bypass -File scripts/check-installers/accents.ps1 -Repo "$accents_repo" -Root "$accents_root" 2>&1 </dev/null | LC_ALL=C tr -cd '\n -~')
     if [ "$out" = checked ]; then
         say "red_team: accents survive provision.ps1, clean.ps1 and get.ps1 in $shell"
     else

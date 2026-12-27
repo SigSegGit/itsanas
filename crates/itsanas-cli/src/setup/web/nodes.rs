@@ -194,12 +194,17 @@ impl Nodes for Opened {
                 })
                 .flatten()
         };
-        let passphrase = match service.stored_passphrase().or_else(sealed) {
-            Some(stored) => stored,
-            None => (self.prompt)()?.passphrase(&sign::account_purpose(
-                &self.home,
-                "to look at this account",
-            ))?,
+        let purpose = sign::account_purpose(&self.home, "to look at this account");
+        let typed = || -> Result<_, Failure> { Ok((self.prompt)()?.passphrase(&purpose)?) };
+        let kept = service.stored_passphrase().or_else(sealed);
+        let passphrase = match kept.map_or_else(typed, Ok) {
+            Ok(passphrase) => passphrase,
+            // Its window closed: nothing was changed, and the service runs again.
+            Err(refused) => {
+                drop(held);
+                self.release();
+                return Err(refused);
+            }
         };
         match Node::open(&self.home, &passphrase) {
             Ok(node) => {

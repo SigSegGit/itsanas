@@ -38,37 +38,44 @@
     "case: a name changed here is a new file": {
       "file": "crates/itsanas-folder/src/spelling.rs",
       "live": "                Met::RenamedHere(path)\n            } else {",
-      "dead": "                return Ok(None);\n            } else {"
+      "dead": "                return Ok(None);\n            } else {",
+      "only": "win"
     },
     "case: the disk's own spelling is not noted": {
       "file": "crates/itsanas-folder/src/spelling.rs",
       "live": "            let _ = Spelling::note(store.root(), path, &spelled);",
-      "dead": "            let _ = (Spelling::note, store);"
+      "dead": "            let _ = (Spelling::note, store);",
+      "only": "win"
     },
     "case: a folder renamed elsewhere keeps its old name here": {
       "file": "crates/itsanas-folder/src/spelling.rs",
       "live": "            if account.contains(&from)\n",
-      "dead": "            if !from.is_empty()\n                || account.contains(&from)\n"
+      "dead": "            if !from.is_empty()\n                || account.contains(&from)\n",
+      "only": "win"
     },
     "case: any other spelling is the same file": {
       "file": "crates/itsanas-folder/src/spelling.rs",
       "live": ".is_some_and(|e| e.content_hash == hash)",
-      "dead": ".is_some_and(|e| e.content_hash == hash || e.size > 0)"
+      "dead": ".is_some_and(|e| e.content_hash == hash || e.size > 0)",
+      "only": "win"
     },
     "case: the account's file in another case is taken in again": {
       "file": "crates/itsanas-folder/src/spelling.rs",
       "live": "        Ok(alike.map(|path| Met::IsNew((*path).to_owned())))",
-      "dead": "        Ok(alike.and(None))"
+      "dead": "        Ok(alike.and(None))",
+      "only": "win"
     },
     "case: a file deleted elsewhere comes back": {
       "file": "crates/itsanas-folder/src/spelling.rs",
       "live": "                && names.held.contains_key(path)\n",
-      "dead": "                && !path.is_empty()\n"
+      "dead": "                && !path.is_empty()\n",
+      "only": "win"
     },
     "case: a renaming cut short is not ended": {
       "file": "crates/itsanas-folder/src/spelling.rs",
       "live": "            carry(store, old, new)?;\n        }\n        spelling.renaming.clear();",
-      "dead": "            let _ = (old, new);\n        }\n        spelling.renaming.clear();"
+      "dead": "            let _ = (old, new);\n        }\n        spelling.renaming.clear();",
+      "only": "win"
     },
     "unread: a directory is left out unsaid": {
       "file": "crates/itsanas-folder/src/scan.rs",
@@ -148,7 +155,8 @@
     "disk 3: a spelling not looked at is forgotten": {
       "file": "crates/itsanas-folder/src/spelling.rs",
       "live": "|| hidden(path)",
-      "dead": "|| (hidden(path) && path.is_empty())"
+      "dead": "|| (hidden(path) && path.is_empty())",
+      "only": "win"
     }
   }
 }

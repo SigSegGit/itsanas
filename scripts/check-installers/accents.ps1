@@ -69,7 +69,7 @@ function Get-Plan {
 }
 $plan = Get-Plan
 if (-not $plan.Contains("REMOVE $synced ")) { "clean.ps1 -PurgeFolder does not find a folder with an accent: $plan" }
-Remove-Item -LiteralPath (Join-Path $synced '.itsanas-folder')
+Remove-Item -Force -LiteralPath (Join-Path $synced '.itsanas-folder')
 $plan = Get-Plan
 if ($plan.Contains("REMOVE $synced ") -or -not $plan.Contains($synced)) { "clean.ps1 -PurgeFolder does not name the folder it leaves: $plan" }
 

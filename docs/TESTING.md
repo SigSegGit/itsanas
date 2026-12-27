@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-26 — 2813 test functions across 57 binaries, 28 of them
-`#[ignore]`d, plus 2 doctests. 1457 are red-team tests.**
+**Last updated: 2026-12-26 — 2814 test functions across 57 binaries, 28 of them
+`#[ignore]`d, plus 2 doctests. 1458 are red-team tests.**
 
-**2529 of the 2813 tests have an entry of their own on this page** — an *entry*,
+**2530 of the 2814 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -175,7 +175,7 @@ guarantee and is not one.
 | `itsanas-ledger` unit | 5 |
 | `itsanas-ledger` agreement (`tests/agreement.rs`) | 10 |
 | `itsanas-ledger` book (`tests/book/main.rs`) | 63 |
-| `itsanas-coord` unit | 233 (1 `#[ignore]`d) |
+| `itsanas-coord` unit | 234 (1 `#[ignore]`d) |
 | `itsanas-coord` integration (`tests/coordinator/main.rs`) | 42 |
 | `itsanas-coordinator` unit | 7 |
 | `itsanas-coordinator` crash (`tests/crash.rs`) | 2 |
@@ -230,7 +230,7 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `wire` | peer and coordinator framing, versions, verb numbering | 14 |
 | `tls` | handshakes, session limits | 7 |
 | `identity` | keys, accounts, devices, claims, invitations, where the account's machines are | 110 |
-| `coordinator` | directory, presences, accounting, the coordinator as an adversary | 155 |
+| `coordinator` | directory, presences, accounting, the coordinator as an adversary | 156 |
 | `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 162 |
 | `placement-audit` | where copies go, audits, reliability, release | 74 |
 | `ledger` | what several coordinators agree on | 93 |
@@ -4987,11 +4987,12 @@ Three messages only: the code that verifies an address, the code a recovery need
 | `only_a_mailable_shape_is_taken` | `plausible_address` takes `a@b.example` and a plus-tagged dotted one, and refuses an empty string, a missing domain or local part, two `@`, a space, an empty label, a trailing dot, a newline, and one longer than `MAX_WIRE_EMAIL`. |
 | `a_code_is_eight_digits` | Fifty fresh codes are each eight ASCII digits. |
 
-# `itsanas-coord` — binding an address, and recovering with a mailed code (`service/tests/email.rs`) (9)
+# `itsanas-coord` — binding an address, and recovering with a mailed code (`service/tests/email.rs`) (10)
 
 | Test | What it proves |
 | --- | --- |
 | **`red_team_a_verified_address_keeps_the_container_from_a_passphrase_alone`** | Before an address, `GetEscrow` returns the real container. Once the address is verified, a request with no code and one with a code nobody mailed get something else (a decoy); a stranger's `AskRecovery` for the name mails the code to the bound address; that code with the name opens the real container once, and a second use does not. |
+| **`red_team_a_stranger_who_spends_the_days_mails_keeps_nobody_out`** | Somebody who knows a name spends its recovery mails of the day: when its owner asks, nothing is mailed and the last code sent works for another quarter-hour. Sabotaged (left to its own quarter-hour): red. |
 | **`red_team_a_recovery_code_dies_after_its_tries_and_its_quarter_hour`** | After `CODE_TRIES` wrong guesses even the right code is `Refused`; a fresh code, used after `CODE_LIFETIME_SECS` and a second, opens nothing. |
 | **`red_team_asking_a_code_says_nothing_of_the_name_and_mails_nothing_without_an_address`** | `AskRecovery` answers `Done` for a real name, an unknown name and an over-long one alike, and mails nothing for an account with no address; with no address, `RecoverEscrow` with an empty code still gives the container, as before. |
 | **`red_team_an_address_is_verified_by_its_code_only`** | After `BindEmail` the status is unverified; a wrong code, and the right code given by a device of another account, are `Refused`; the code from the owner's device verifies it; a stranger with no claim can neither bind nor read the status. |

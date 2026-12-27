@@ -155,6 +155,10 @@ impl CoordService<'_> {
         // not replace one that was.
         if outbox.send(Purpose::Recover, owner, mail, now_unix).is_ok() {
             self.directory.set_recovery_code(owner, &code, now_unix)?;
+        } else {
+            // Whoever knows the name spends the day's mails: its owner, every
+            // machine lost, has the last code in the inbox, and it works.
+            self.directory.renew_recovery_code(owner, now_unix)?;
         }
         Ok(())
     }

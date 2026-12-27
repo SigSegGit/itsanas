@@ -27,7 +27,8 @@
     "red_team_who_bids_first",
     "red_team_a_year_cut_short",
     "red_team_a_backup_keeps_what",
-    "red_team_a_backup_whose_list"
+    "red_team_a_backup_whose_list",
+    "red_team_a_stranger_who_spends"
   ],
   "defences": {
     "audit 3: a refusal is a line that is back": {
@@ -129,6 +130,11 @@
       "file": "crates/itsanas-cli/src/backup.rs",
       "live": "            && !is_ours(node, dir) =>\n",
       "dead": "            && (!is_ours(node, dir) || dir.exists()) =>\n"
+    },
+    "audit 3: the last code mailed is not renewed": {
+      "file": "crates/itsanas-coord/src/service/email.rs",
+      "live": "            self.directory.renew_recovery_code(owner, now_unix)?;\n",
+      "dead": "            self.directory.renew_recovery_code(owner, 0)?;\n"
     }
   }
 }
