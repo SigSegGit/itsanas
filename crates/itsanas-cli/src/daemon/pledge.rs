@@ -256,8 +256,11 @@ pub(crate) fn refresh_rooms(node: &Node, asked: bool) -> crate::error::Result<()
         }
         *known = Some((heads, rooms));
     }
-    if let Some((_, rooms)) = known.as_ref() {
-        node.apply_rooms(rooms, &local.owners)?;
+    // By a file of the account, or by a lease, which may be the cashier's word.
+    if let Some((_, rooms)) = known.as_ref()
+        && node.apply_rooms(rooms, &local.owners)?
+    {
+        note_new_machines(node);
     }
     Ok(())
 }

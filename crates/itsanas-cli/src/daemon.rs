@@ -92,7 +92,7 @@ mod snapshot;
 mod strain;
 
 #[cfg(test)]
-pub(crate) use self::dialling::age_the_list;
+pub(crate) use self::dialling::{age_the_list, is_listed};
 pub(crate) use self::dialling::{ask_where_they_are, hosts_met, introduced};
 pub(crate) use self::disk_work::take_pending_move;
 pub(crate) use self::pledge::{claim_book, note_new_machines, refresh_rooms};

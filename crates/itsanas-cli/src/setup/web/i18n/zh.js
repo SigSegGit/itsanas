@@ -752,6 +752,7 @@
     '{size} found there on {when}': '{when} 在那里核实到 {size}',
     'not looked at yet': '尚未检查',
     'failed since': '此后一次检查未通过',
+    'days this computer has not reached it: {count}': '此电脑未能连接到它的天数：{count}',
     'Stop at the end': '到期停止',
     'Let it go on': '允许继续',
     'End it now': '立即结束',

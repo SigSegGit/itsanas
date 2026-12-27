@@ -134,6 +134,12 @@ pub(crate) fn ask_where_they_are(node: &Node) {
     }
 }
 
+/// Whether the next round goes by the last list.
+#[cfg(test)]
+pub(crate) fn is_listed(node: &Node) -> bool {
+    local(node).introduced.lock().expect("lock").is_some()
+}
+
 /// The last list is ten minutes old.
 #[cfg(test)]
 pub(crate) fn age_the_list(node: &Node) {

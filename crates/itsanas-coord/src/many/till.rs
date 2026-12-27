@@ -43,7 +43,7 @@ const MISSED_THERE: usize = 4;
 /// what it holds.
 const MISSED: usize = 7;
 
-fn day_of(unix: u64) -> u32 {
+pub(crate) fn day_of(unix: u64) -> u32 {
     crate::service::today(unix)
 }
 

@@ -121,8 +121,8 @@ COVERAGE_CLAIM = re.compile(
 # here rather than in prose. It may go down. Raising it means editing the file
 # whose purpose is to stop you, which is the amount of friction the decision
 # deserves -- not none, and not a refusal.
-# 279: 152 tests of work that is not released, listed when it is.
-UNCATALOGUED_CEILING = 279
+# 282: 155 tests of work that is not released, listed when it is.
+UNCATALOGUED_CEILING = 282
 
 # A row is `crate` then a human label, then a cell that is a number and
 # optionally how many of them are ignored. The label carries the source file in

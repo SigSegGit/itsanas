@@ -97,6 +97,7 @@ SURFACES = [
         'itsanas-store/src/spares.rs',
         'itsanas-node/src/rooms.rs',
         'itsanas-node/src/filling/',
+        'itsanas-node/src/meeting.rs',
         'itsanas-crypto/src/filler.rs',
         'itsanas-crypto/src/held.rs',
         'itsanas-node/src/rooms/',

@@ -30,6 +30,7 @@ mod files;
 pub mod filling;
 pub mod keeping;
 pub mod market;
+pub mod meeting;
 pub mod node;
 pub mod owners;
 pub mod places;

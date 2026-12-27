@@ -246,6 +246,17 @@ fn a_want(
     }
 }
 
+fn a_spot(device: itsanas_crypto::DeviceId) -> crate::protocol::Spot {
+    crate::protocol::Spot {
+        place: PlaceRow {
+            device,
+            said: None,
+            seen: None,
+        },
+        networks: vec![[5; 8]],
+    }
+}
+
 /// One of each thing a member is shown of the ledger.
 fn a_ledger(
     owner: &itsanas_crypto::UserKeys,
@@ -334,15 +345,9 @@ fn a_ledger(
         wallet: Wallet::default(),
         offers: vec![([8; 32], offer.clone())],
         leases: vec![([7; 32], lease)],
-        spots: vec![crate::protocol::Spot {
-            place: PlaceRow {
-                device,
-                said: None,
-                seen: None,
-            },
-            networks: vec![[5; 8]],
-        }],
+        spots: vec![a_spot(device)],
         ending: vec![[7; 32]],
+        signed: vec![[8; 32]],
         backs: itsanas_ledger::book::Backs::default(),
         wants: vec![([6; 32], want)],
         moves: vec![Move {
@@ -613,7 +618,7 @@ const WIRE_BY_VERSION: &[(u16, u64)] = &[
     (1, 3_629_543_649_988_875_695),
     (2, 16_060_752_457_061_024_134),
     (3, 14_136_529_597_289_200_563),
-    (4, 14_969_018_138_575_348_074),
+    (4, 8_344_660_717_905_694_807),
 ];
 
 #[test]

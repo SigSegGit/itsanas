@@ -80,6 +80,7 @@
     '{size} found there on {when}': '{size} trouvés sur place le {when}',
     'not looked at yet': 'pas encore contrôlée',
     'failed since': 'a échoué à un contrôle depuis',
+    'days this computer has not reached it: {count}': 'jours sans que cet ordinateur ait pu la joindre : {count}',
     'Stop at the end': 'Arrêter à la fin',
     'Let it go on': 'Laisser continuer',
     'End it now': 'Y mettre fin maintenant',

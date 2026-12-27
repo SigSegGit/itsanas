@@ -831,10 +831,12 @@ fn rents(view: &LedgerView, (home, me): (&Path, itsanas_crypto::UserId), now: u6
         });
         let places = running.iter().map(|(_, it)| {
             let looked = itsanas_node::filling::looked(home, it.device);
-            looked.map_or_else(
+            let mut place = looked.map_or_else(
                 || json!({"held": 0, "passed": null, "failed": false}),
                 |it| json!({"held": it.held, "passed": it.passed, "failed": it.failed}),
-            )
+            );
+            place["missed"] = itsanas_node::meeting::missed(home, it.device).into();
+            place
         });
         Some(json!({
             "id": hex(id),
@@ -868,13 +870,22 @@ fn rents(view: &LedgerView, (home, me): (&Path, itsanas_crypto::UserId), now: u6
 fn moves(view: &LedgerView) -> Vec<Value> {
     let mut lines: Vec<(u64, Moved, Amount)> = Vec::new();
     for line in view.moves.iter().rev() {
-        match lines.last_mut() {
-            Some((at, what, sum)) if (*at, *what) == (line.at_unix, line.what) => {
-                *sum = sum.saturating_add(line.amount);
+        let last = lines.last_mut().filter(|last| last.0 == line.at_unix);
+        match (last, line.what) {
+            (Some((_, what, sum)), of) if *what == of => *sum = sum.saturating_add(line.amount),
+            // A copy that goes on elsewhere: what comes back is set aside again.
+            (Some((_, what, sum)), Moved::SetAside | Moved::Returned)
+                if matches!(what, Moved::SetAside | Moved::Returned) =>
+            {
+                if line.amount > *sum {
+                    *what = line.what;
+                }
+                *sum = sum.abs_diff(line.amount);
             }
             _ => lines.push((line.at_unix, line.what, line.amount)),
         }
     }
+    lines.retain(|(_, _, amount)| *amount > 0);
     let told = |(at, what, amount)| {
         let (what, comes) = match what {
             Moved::Bought => ("bought", true),

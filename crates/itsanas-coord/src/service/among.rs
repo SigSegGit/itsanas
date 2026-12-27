@@ -14,6 +14,7 @@ use crate::directory::{NO_CHAIN, OFFERS_SCANNED, Pass, SignedRegistration, has_a
 use crate::error::{CoordError, Result};
 use crate::invitation::Secret;
 use crate::many::fact::Fact;
+use crate::many::till::day_of;
 use crate::protocol::{LedgerView, MAX_MEASURED_ASKED, MAX_OFFERS_RETURNED, Request, Response};
 
 pub(crate) const NOT_BETWEEN_OPERATORS: &str =
@@ -257,15 +258,23 @@ impl CoordService<'_> {
             spots.push(self.directory.spot_of(lease.device)?);
         }
         let now = crate::server::now_unix();
-        let mut ending = Vec::new();
+        let (mut ending, mut signed) = (Vec::new(), Vec::new());
         for (id, lease) in &leases {
             if now < lease.until_unix && !book.going_on(lease, now)?.0.contains(id) {
                 ending.push(*id);
+            }
+            let (pair, begun) = ((lease.device, user), day_of(lease.from_unix));
+            if now < lease.until_unix
+                && lease.buyer == user
+                && self.directory.is_signed(pair, begun, &chain.seats)?
+            {
+                signed.push(*id);
             }
         }
         Ok(Some(Box::new(LedgerView {
             backs: book.backs(user, now)?,
             ending,
+            signed,
             chain: chain.id,
             terms: chain.terms.clone(),
             rates: book.posted()?.rates,

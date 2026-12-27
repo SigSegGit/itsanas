@@ -220,6 +220,23 @@ impl Directory {
         Ok(out)
     }
 
+    /// Whether `device` and a machine of `owner` signed what it holds, as one of
+    /// `seats` knows since day `from`.
+    pub(crate) fn is_signed(
+        &self,
+        (device, owner): (DeviceId, UserId),
+        from: u32,
+        seats: &itsanas_ledger::Seats,
+    ) -> Result<bool> {
+        for seat in seats.all() {
+            let row = self.watched(&name(device, owner, seat.device))?;
+            if row.is_some_and(|row| row.last_day() >= from) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     /// Forget what nobody proved for longer than days are kept: that room is
     /// rented no more.
     pub(crate) fn expire_held(&self, today: u32) -> Result<()> {

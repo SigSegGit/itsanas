@@ -204,7 +204,11 @@ pub fn refresh(node: &Node, client: &mut CoordClient, now: u64) -> Result<()> {
         return Ok(());
     };
     let me = (node.store.owner(), node.store.device_id());
+    let unmet = never_met(&node.home, &view, me.0, now);
     let lost = to_leave(&view.leases, me.0, |device| {
+        if unmet.contains(device) {
+            return true;
+        }
         // Hours of rounds, none passed: what it was given is gone.
         let record = node.store.reliability(device).unwrap_or_default();
         record.paused && record.consecutive_failures >= PROBATION_CEILING
@@ -213,7 +217,7 @@ pub fn refresh(node: &Node, client: &mut CoordClient, now: u64) -> Result<()> {
     for lease in &lost {
         println!(
             concat!(
-                "rented room: the machine of lease {} no longer has what it was given. ",
+                "rented room: the machine of lease {} no longer has what it was given, or was never reached. ",
                 "That copy ends there. Another machine is looked for, for the time that was paid."
             ),
             &hex(lease)[..8]
@@ -236,6 +240,23 @@ pub fn refresh(node: &Node, client: &mut CoordClient, now: u64) -> Result<()> {
         ledger(node, client)?;
     }
     crate::filling::tell(node, client, now)
+}
+
+/// The machines `me` rents on that this one never reaches, and on which none of
+/// the account signed what is there: a copy nobody ever made.
+fn never_met(home: &Path, view: &LedgerView, me: UserId, now: u64) -> BTreeSet<DeviceId> {
+    let mut out = BTreeSet::new();
+    for (id, lease) in view.leases.iter().filter(|(_, lease)| lease.buyer == me) {
+        if now >= lease.until_unix {
+            crate::meeting::forget(home, lease.device);
+            continue;
+        }
+        crate::meeting::count(home, lease.device, now);
+        if !view.signed.contains(id) && crate::meeting::never_met(home, lease.device) {
+            out.insert(lease.device);
+        }
+    }
+    out
 }
 
 /// The machines this account rents room on, and how many of them each chunk is
@@ -345,6 +366,25 @@ mod tests {
         DeviceId::from_bytes([seed; 32])
     }
 
+    fn a_view(leases: Vec<(Hash, Lease)>) -> LedgerView {
+        LedgerView {
+            chain: [0; 32],
+            terms: itsanas_ledger::Terms::rehearsed(device(3)),
+            rates: itsanas_ledger::book::Rates::rehearsed(),
+            tariff: None,
+            totals: itsanas_ledger::book::Totals::default(),
+            wallet: itsanas_ledger::book::Wallet::default(),
+            offers: Vec::new(),
+            leases,
+            spots: Vec::new(),
+            ending: Vec::new(),
+            signed: Vec::new(),
+            backs: itsanas_ledger::book::Backs::default(),
+            wants: Vec::new(),
+            moves: Vec::new(),
+        }
+    }
+
     /// Account 2 rents `gigabytes` on machine 1 of account 1.
     fn lease(gigabytes: u64, from: u64) -> Lease {
         Lease {
@@ -387,21 +427,7 @@ mod tests {
     fn red_team_a_machine_goes_on_with_what_the_account_asked_and_nothing_else() {
         let mut once = lease(8, START);
         let ends = once.until_unix;
-        let mut view = LedgerView {
-            chain: [0; 32],
-            terms: itsanas_ledger::Terms::rehearsed(device(3)),
-            rates: itsanas_ledger::book::Rates::rehearsed(),
-            tariff: None,
-            totals: itsanas_ledger::book::Totals::default(),
-            wallet: itsanas_ledger::book::Wallet::default(),
-            offers: Vec::new(),
-            leases: vec![([1; 32], once.clone())],
-            spots: Vec::new(),
-            ending: Vec::new(),
-            backs: itsanas_ledger::book::Backs::default(),
-            wants: Vec::new(),
-            moves: Vec::new(),
-        };
+        let mut view = a_view(vec![([1; 32], once.clone())]);
         let buyer = (user(2), device(5));
         let last = ends - EXTENDS_WITHIN;
         assert_eq!(to_carry_on(&view, buyer, last), [], "nobody asked");
@@ -543,5 +569,26 @@ mod tests {
             ..free
         };
         assert_eq!(room(Some(ended), START), (8 * GB, 9 * GB));
+    }
+
+    /// THE ATTACK: a host is there for the coordinators and not for who pays
+    /// it: its copy is nowhere, and is paid for. Left, once it is sure, unless
+    /// another machine of the account keeps files there. Sabotages: wait for
+    /// ever; look at this machine alone.
+    #[test]
+    fn red_team_room_nobody_ever_reaches_is_not_paid_for_ever() {
+        let dir = tempfile::tempdir().unwrap();
+        let day = |n: u64| START + n * 86_400;
+        let mut view = a_view(vec![([1; 32], lease(8, START))]);
+        let unmet = |view: &LedgerView, n| never_met(dir.path(), view, user(2), day(n));
+        for n in 0..10 {
+            assert!(unmet(&view, n).is_empty(), "day {n}");
+        }
+        assert_eq!(unmet(&view, 10), BTreeSet::from([device(1)]));
+        view.signed = vec![[1; 32]];
+        assert!(unmet(&view, 11).is_empty(), "another machine is there");
+        view.signed.clear();
+        crate::meeting::met(dir.path(), device(1), day(11));
+        assert!(unmet(&view, 12).is_empty());
     }
 }

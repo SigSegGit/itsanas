@@ -505,6 +505,8 @@ pub struct LedgerView {
     pub spots: Vec<Spot>,
     /// Those whose host, as things are, does not keep them past their end.
     pub ending: Vec<Hash>,
+    /// Those it rents whose host and one of its machines signed what is there.
+    pub signed: Vec<Hash>,
     /// What the account has to back room with.
     pub backs: Backs,
     /// The room it wants, and that others want where it asks least.

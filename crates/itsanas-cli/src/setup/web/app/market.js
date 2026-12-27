@@ -43,6 +43,7 @@
     const words = [looked.passed ? t('{size} found there on {when}').replace('{size}', space(looked.held)).replace('{when}', hour(looked.passed))
       : t('not looked at yet')];
     if (looked.failed) { words.push(t('failed since')); }
+    if (looked.missed) { words.push(t('days this computer has not reached it: {count}').replace('{count}', looked.missed)); }
     return words;
   }
   function perMonth(price) { return t('{price} for 1 TB a month').replace('{price}', tokens(price)); }

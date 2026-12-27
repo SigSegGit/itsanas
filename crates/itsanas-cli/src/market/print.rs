@@ -219,7 +219,11 @@ fn looked(looked: &Value) -> String {
     } else {
         ""
     };
-    passed + failed
+    let missed = match looked["missed"].as_u64() {
+        None | Some(0) => String::new(),
+        Some(days) => format!(", days this machine has not reached it: {days}"),
+    };
+    passed + failed + &missed
 }
 
 /// Per mille as per cent.

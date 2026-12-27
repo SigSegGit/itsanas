@@ -8,7 +8,8 @@
     "itsanas-cli",
     "--lib",
     "--",
-    "market"
+    "market",
+    "meeting"
   ],
   "defences": {
     "room: a lease that ended still gives room": {
@@ -138,8 +139,33 @@
     },
     "moves: the price of each copy": {
       "file": "crates/itsanas-cli/src/market.rs",
-      "live": "if (*at, *what) == (line.at_unix, line.what) => {",
-      "dead": "if (*at, *what) == (line.at_unix, line.what) && *at == 0 => {"
+      "live": "(Some((_, what, sum)), of) if *what == of => *",
+      "dead": "(Some((_, what, sum)), of) if *what == of && line.at_unix == 0 => *"
+    },
+    "moves: the price of the copy that moves": {
+      "file": "crates/itsanas-cli/src/market.rs",
+      "live": "                *sum = sum.abs_diff(line.amount);",
+      "dead": "                *sum = sum.saturating_add(line.amount);"
+    },
+    "met: waited for for ever": {
+      "file": "crates/itsanas-node/src/meeting.rs",
+      "live": "    missed(home, host) >= LEFT_AFTER",
+      "dead": "    missed(home, host) >= 9 * LEFT_AFTER"
+    },
+    "met: days it was off count": {
+      "file": "crates/itsanas-node/src/meeting.rs",
+      "live": "        missed + 1\n",
+      "dead": "        missed + u32::try_from(today - counted).unwrap_or(u32::MAX)\n"
+    },
+    "met: another machine of the account is there": {
+      "file": "crates/itsanas-node/src/market.rs",
+      "live": "!view.signed.contains(id) && ",
+      "dead": "(!view.signed.contains(id) || now > 0) && "
+    },
+    "rented: dialled an hour later": {
+      "file": "crates/itsanas-cli/src/daemon/pledge.rs",
+      "live": "        && node.apply_rooms(rooms, &local.owners)?\n    {\n        note_new_machines(node);\n    }",
+      "dead": "        && node.apply_rooms(rooms, &local.owners)?\n    {\n        let _ = &local;\n    }"
     }
   }
 }

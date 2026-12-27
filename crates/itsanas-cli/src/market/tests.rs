@@ -327,6 +327,33 @@ fn renting(body: impl FnOnce(&Node, &Node, &PeerServer, &dyn Fn() -> u64)) {
     });
 }
 
+/// The cashier moved a copy to another machine while the daemon ran: it is
+/// dialled in the next round, not once the hourly list is read again (seen on
+/// two real machines, 2026-12-26). Sabotage: look anew only when a file of the
+/// account says it.
+#[test]
+fn red_team_a_machine_rented_meanwhile_is_dialled_at_once() {
+    renting(|bob, nas, _, _| {
+        let device = nas.store.device_id();
+        let dials = || {
+            crate::daemon::refresh_rooms(bob, false).expect("rooms");
+            itsanas_node::rooms::sources(&bob.home).contains(&nas.store.owner())
+                && !crate::daemon::is_listed(bob)
+        };
+        let leases = bob.home.join("leases");
+        let rented = std::fs::read_to_string(&leases).expect("leases");
+        std::fs::remove_file(&leases).expect("before it was rented");
+        assert!(!dials());
+        crate::daemon::introduced(bob);
+        assert!(crate::daemon::is_listed(bob));
+        std::fs::write(&leases, rented).expect("rented");
+        assert!(dials(), "it waits for the hour to be over");
+        let next = crate::daemon::introduced(bob);
+        assert!(next.iter().any(|(at, _)| *at == device));
+        assert!(!dials(), "asked again at every round");
+    });
+}
+
 fn only(node: &Node, list: &str) {
     let rule = Rule {
         allowed: Some(itsanas_placement::country::parse_list(list).expect("a list")),
@@ -454,6 +481,11 @@ fn red_team_a_buyer_is_shown_its_own_price_and_what_comes_after() {
         let told = moves(&view);
         assert_eq!(told.len(), 1, "the price of each copy");
         assert_eq!(told[0]["amount"], tokens(2 * line.amount));
+        // One copy goes on elsewhere at the same price: nothing moved.
+        let [back, aside] = [Moved::Returned, Moved::SetAside]
+            .map(|what| itsanas_ledger::book::Move { what, ..line });
+        view.moves = vec![back, aside];
+        assert_eq!(moves(&view), Vec::<Value>::new(), "the price of a copy");
     });
 }
 
