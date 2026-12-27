@@ -91,7 +91,9 @@ mod shutdown;
 mod snapshot;
 mod strain;
 
-pub(crate) use self::dialling::{hosts_met, introduced};
+#[cfg(test)]
+pub(crate) use self::dialling::{age_the_list, is_listed};
+pub(crate) use self::dialling::{ask_where_they_are, hosts_met, introduced};
 pub(crate) use self::disk_work::take_pending_move;
 pub(crate) use self::pledge::{claim_book, note_new_machines, refresh_rooms};
 #[cfg(test)]
@@ -120,7 +122,7 @@ use self::{
     disk_work::between_rounds,
     pace::PassPace,
     parking::open_the_router_port,
-    pledge::{check_disks, check_standing, disk_room, local, peer_service, probe_vault},
+    pledge::{check_disks, check_standing, local, peer_service, probe_vault, rooms},
     reachability::{
         Reach, bind_lan, bind_listener, check_reachable, enrol_once, note_inbound, publish,
     },
@@ -301,6 +303,7 @@ pub fn run(
     local(node)
         .answers_only
         .store(!node.config.contribute, Ordering::Relaxed);
+    local(node).metered.store(metered, Ordering::Relaxed);
 
     println!("itsanas daemon");
     println!("  serving   {bound}");
@@ -454,8 +457,11 @@ fn serve_and_round(node: &Node, server: &PeerServer, lan: Option<&Lan>, beat: Be
     // others are (`Request::Presences`). The round owns the book; the listener
     // answers from the copy each round leaves here.
     let board = SharedBoard::default();
-    let disk_room = disk_room(node);
-    let service = peer_service(node, &board, &disk_room);
+    // Those of this run's vault: the last one's may have moved, or be away.
+    let vault = (!node.away).then(|| node.vault_dir());
+    local(node).spares.keep_in(vault.as_deref());
+    let rooms = rooms(node);
+    let service = peer_service(node, &board, &rooms);
 
     let neighbourhood = Neighbourhood::new();
 
@@ -540,6 +546,7 @@ fn serve_and_round(node: &Node, server: &PeerServer, lan: Option<&Lan>, beat: Be
             &board,
         );
     });
+    local(node).spares.keep_in(None);
     self::shutdown::stopped(node);
 }
 

@@ -340,6 +340,32 @@ impl Store {
         self.blobs.contains(address)
     }
 
+    /// Have `done` told which of `chunks` this store keeps for a file: whole,
+    /// looked at now, and nothing takes them away before it returns.
+    ///
+    /// # Errors
+    ///
+    /// When the index cannot be read, or `done` fails.
+    pub fn with_those_kept(
+        &self,
+        chunks: &[ChunkId],
+        done: impl FnOnce(&[ChunkId]) -> Result<()>,
+    ) -> Result<()> {
+        let _writing = self.writing()?;
+        let mut kept = Vec::new();
+        for chunk in chunks.iter().filter(|chunk| self.has_chunk(chunk)) {
+            let live = self.index.live_chunk_near(chunk)? == Some(*chunk);
+            if live
+                && !self.is_letting_go(chunk)
+                && let Ok(Some(sealed)) = self.blobs.get(chunk)
+                && self.is_the_chunk(chunk, &sealed)
+            {
+                kept.push(*chunk);
+            }
+        }
+        done(&kept)
+    }
+
     /// The most recent segment this device wrote, if any.
     pub fn head_segment(&self) -> Result<Option<ObjectId>> {
         self.index.head_segment()

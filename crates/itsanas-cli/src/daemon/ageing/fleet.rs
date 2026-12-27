@@ -18,7 +18,7 @@ use itsanas_policy::Scope as PolicyScope;
 use super::model::{Content, Model};
 use crate::daemon::{
     pace::PassPace,
-    pledge::{check_standing, disk_room, peer_service, refresh_rooms},
+    pledge::{check_standing, peer_service, refresh_rooms, rooms},
     reconciling::look_at,
     round::sync_once,
 };
@@ -373,7 +373,7 @@ fn meet(from: &Machine, to: &Machine, cut: Option<u64>, moves: PolicyScope) {
     refresh_rooms(server, false).expect("rooms");
     check_standing(server);
     let board = SharedBoard::default();
-    let room = disk_room(server);
+    let room = rooms(server);
     let service = peer_service(server, &board, &room);
     let door = to.door.local_addr().expect("address");
     let shutdown = AtomicBool::new(false);

@@ -121,6 +121,9 @@ pub struct HostChoice<'a> {
     /// The privileged hosts of a machine in application mode, tried first;
     /// empty otherwise.
     pub preferred: BTreeSet<DeviceId>,
+    /// Those whose room the account pays for, and how many of them each chunk
+    /// is to be at.
+    pub paid: (BTreeSet<DeviceId>, usize),
 }
 
 impl HostChoice<'_> {
@@ -177,7 +180,8 @@ pub fn begin_round(
                 let mut placement = placement
                     .with_tier(hosts.tier)
                     .with_place(hosts.copies_where, hosts.band)
-                    .with_preferred(hosts.preferred.clone());
+                    .with_preferred(hosts.preferred.clone())
+                    .with_paid(hosts.paid.0.clone(), hosts.paid.1);
                 if hosts.chosen() {
                     let reported = (hosts.reported)(&placement.hosts());
                     placement = placement.with_reported(reported);
@@ -548,6 +552,7 @@ mod tests {
             band: None,
             reported: &reported,
             preferred: BTreeSet::new(),
+            paid: (BTreeSet::new(), 0),
         };
         let cheapest = choice(HostTier::Cheapest, CopiesWhere::Anywhere);
         let placed = begin_round(

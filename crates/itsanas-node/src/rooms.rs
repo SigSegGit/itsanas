@@ -221,12 +221,13 @@ impl Node {
 
     /// Hand `book` what the account gives, as `rooms` says it, keep whom it
     /// takes from where a session reads it, and forget what the machines of an
-    /// account it takes no more from had said.
+    /// account it takes no more from had said. Whether whom it takes from
+    /// changed: their machines are to be dialled now.
     ///
     /// # Errors
     ///
     /// If the vault cannot be read, or the home written.
-    pub fn apply_rooms(&self, rooms: &Rooms, book: &ClaimBook) -> crate::Result<()> {
+    pub fn apply_rooms(&self, rooms: &Rooms, book: &ClaimBook) -> crate::Result<bool> {
         let now = itsanas_store::now_unix();
         let mut given = BTreeMap::new();
         for room in &rooms.given {
@@ -265,13 +266,14 @@ impl Node {
             let _ = writeln!(from, "{sign}{account}");
         }
         let path = self.home.join(FROM);
-        if std::fs::read_to_string(&path).unwrap_or_default() != from {
+        let changed = std::fs::read_to_string(&path).unwrap_or_default() != from;
+        if changed {
             crate::files::replace_quick(&path, from)?;
         }
         let mut rows = heard(&self.home);
         rows.retain(|row| whose.get(&row.account) == Some(&true));
         keep(&self.home, &rows);
-        Ok(())
+        Ok(changed)
     }
 }
 

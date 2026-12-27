@@ -1,5 +1,7 @@
 //! The country each device says it is in, and the one its address is seen in.
 
+use std::net::{IpAddr, SocketAddr};
+
 use itsanas_crypto::DeviceId;
 use itsanas_ledger::Country;
 use redb::TableDefinition;
@@ -36,6 +38,8 @@ struct Seen {
     country: Option<Country>,
     /// Another its address was in since, and from when.
     next: Option<(Option<Country>, u64)>,
+    /// The network it last called from, veiled.
+    network: Option<[u8; 8]>,
 }
 
 impl Directory {
@@ -100,6 +104,65 @@ impl Directory {
         Ok(said.map(|said| said.signed))
     }
 
+    /// The networks `device` is on, told from others and never named: the one
+    /// this coordinator saw it call from, and those it says it is reached at.
+    /// Two machines of one home are gone together, whoever they belong to.
+    pub fn networks_of(&self, device: DeviceId) -> Result<Vec<[u8; 8]>> {
+        let mut out: Vec<[u8; 8]> = self.seen_network(device)?.into_iter().collect();
+        let said = self.presence_of(device)?.map(|said| said.presence.address);
+        for address in said.iter().flat_map(|said| said.split(',')) {
+            let at = address.trim().parse::<SocketAddr>().ok();
+            let network = at.map(|at| self.network(at.ip())).transpose()?.flatten();
+            out.extend(network.filter(|network| !out.contains(network)));
+        }
+        Ok(out)
+    }
+
+    /// The network this coordinator last saw `device` call from.
+    pub fn seen_network(&self, device: DeviceId) -> Result<Option<[u8; 8]>> {
+        let seen: Option<Seen> = self.read_place(SEEN_IN, device)?;
+        Ok(seen.and_then(|seen| seen.network))
+    }
+
+    /// What `ip` is known by: `None` for one that is not of the internet, or
+    /// is a carrier's or an overlay's own.
+    fn network(&self, ip: IpAddr) -> Result<Option<[u8; 8]>> {
+        if itsanas_tls::reach::is_private_ip(ip) {
+            return Ok(None);
+        }
+        let known = match ip.to_canonical() {
+            IpAddr::V4(ip) => ip.octets().to_vec(),
+            // What one home is given of them.
+            IpAddr::V6(ip) => ip.octets()[..7].to_vec(),
+        };
+        Ok(self.veiled(&known)?.first_chunk().copied())
+    }
+
+    /// `device` called from `ip`.
+    pub fn note_network(&self, device: DeviceId, ip: IpAddr) -> Result<()> {
+        let held: Option<Seen> = self.read_place(SEEN_IN, device)?;
+        let was = held.unwrap_or_default();
+        let seen = Seen {
+            network: self.network(ip)?,
+            ..was
+        };
+        if seen == was {
+            return Ok(());
+        }
+        self.keep_seen(device, seen)
+    }
+
+    fn keep_seen(&self, device: DeviceId, seen: Seen) -> Result<()> {
+        let txn = self.db.begin_write()?;
+        txn.open_table(SEEN_IN)?.insert(
+            device.as_bytes().as_slice(),
+            postcard::to_stdvec(&seen)?.as_slice(),
+        )?;
+        mark(&txn, Kind::Seen, device.as_bytes())?;
+        txn.commit()?;
+        Ok(())
+    }
+
     /// The country the address of `device` has been in for [`SETTLED_AFTER`].
     pub fn seen_in(&self, device: DeviceId) -> Result<Option<Country>> {
         let seen: Option<Seen> = self.read_place(SEEN_IN, device)?;
@@ -126,6 +189,7 @@ impl Directory {
                         Seen {
                             country,
                             next: None,
+                            ..was
                         }
                     }
                 }
@@ -138,14 +202,7 @@ impl Directory {
         if held == Some(seen) {
             return Ok(());
         }
-        let txn = self.db.begin_write()?;
-        txn.open_table(SEEN_IN)?.insert(
-            device.as_bytes().as_slice(),
-            postcard::to_stdvec(&seen)?.as_slice(),
-        )?;
-        mark(&txn, Kind::Seen, device.as_bytes())?;
-        txn.commit()?;
-        Ok(())
+        self.keep_seen(device, seen)
     }
 }
 

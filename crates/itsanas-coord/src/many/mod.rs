@@ -15,6 +15,7 @@
 //! open direction between two of them is enough.
 
 pub mod fact;
+pub(crate) mod keeping;
 mod link;
 pub mod till;
 
@@ -48,6 +49,11 @@ const FACT_BYTES: usize = 64 * 1024;
 
 /// How often the cashier looks for machines of leases to say something of.
 const LOOKS_EVERY: Duration = Duration::from_secs(3_600);
+
+/// How often it looks whether a rent is to go on, or a copy to be had elsewhere:
+/// so long after something new was said, and in any case.
+const KEEPS_WITHIN: Duration = Duration::from_secs(60);
+const KEEPS_EVERY: Duration = Duration::from_secs(600);
 
 /// What one account changes an hour at one coordinator, of each kind: machines
 /// enrolled, where they are, its own entry. Each is a block, and its mark
@@ -480,6 +486,7 @@ impl<'a> Many<'a> {
         let mut paid_at = None;
         // Not before the machines had the time to announce themselves again.
         let mut looked = Instant::now();
+        let (mut kept, mut kept_at) = (Instant::now(), None);
         while !stop.load(Ordering::Relaxed) {
             let next = filed.first().cloned().or_else(|| self.promotion());
             if let Some(what) = next {
@@ -509,6 +516,14 @@ impl<'a> Many<'a> {
                 if let Err(error) = self.say_who_was_there() {
                     say(format!("not said who was there: {error}"));
                 }
+            }
+            let since = kept.elapsed();
+            if since >= KEEPS_EVERY || (since >= KEEPS_WITHIN && kept_at != Some(height)) {
+                if let Err(error) = self.keep_leases() {
+                    say(format!("the leases are not looked after: {error}"));
+                }
+                // What it said itself is news to nobody.
+                (kept, kept_at) = (Instant::now(), Some(self.state().chain.height));
             }
             let state = self.state();
             drop(

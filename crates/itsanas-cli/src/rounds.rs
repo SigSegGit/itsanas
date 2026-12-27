@@ -356,7 +356,10 @@ pub(crate) fn meet_hosts(
             keeping += 1;
             prove(node, host, device);
         }
-        crate::daemon::hosts_met(node).answered(device, holds || one.earned > 0);
+        crate::daemon::hosts_met(node).answered((device, &host.0), holds || one.earned > 0);
+        if one.reached == 0 {
+            crate::daemon::ask_where_they_are(node);
+        }
         totals.adopted += one.adopted;
         totals.sent = totals.sent.saturating_add(one.sent);
         totals.released += one.released;
@@ -386,12 +389,12 @@ impl HostsMet {
         self.missed.introduced_due(hosts, Instant::now())
     }
 
-    fn answered(&mut self, device: DeviceId, useful: bool) {
+    fn answered(&mut self, (device, address): (DeviceId, &str), useful: bool) {
         if useful {
             self.missed
                 .round_reached(&BTreeSet::from([device]), Instant::now());
         } else {
-            self.missed.host_missed(device, Instant::now());
+            self.missed.host_missed(device, address, Instant::now());
         }
     }
 

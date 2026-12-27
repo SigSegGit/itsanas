@@ -19,6 +19,7 @@
 //! agree to store.
 
 use itsanas_crypto::{DeviceId, UserId};
+use itsanas_store::spares::Spares;
 use itsanas_store::{Store, Vault};
 
 use crate::{
@@ -33,6 +34,11 @@ use crate::{
 /// say "that host has no room" rather than "that host said no". Changing the
 /// text makes every deployed client report a full host as a hostile one.
 pub const PLEDGE_EXHAUSTED: &str = "pledged capacity exhausted";
+
+/// What a host answers while its machine is overloaded: it has the room, and
+/// takes what is offered once it is calm. Read back as
+/// [`crate::transport::Refusal::Busy`].
+pub const OVERLOADED: &str = "this machine is overloaded for now";
 
 /// What a host answers an account past what its pledge earns there (§8 1c),
 /// followed by the figures, for the operator's log.
@@ -153,6 +159,7 @@ pub const HOSTING_AWAY: &str = "this machine's hosting disk is away; ask again l
 pub fn hosted_owner(request: &Request) -> Option<UserId> {
     match request {
         Request::StoreChunk { owner, .. }
+        | Request::StoreSpare { owner, .. }
         | Request::MayEvict { owner, .. }
         | Request::Held { owner }
         | Request::HeldPieces { owner, .. } => Some(*owner),
@@ -174,6 +181,8 @@ pub const fn read_owner(request: &Request) -> Option<UserId> {
         | Request::Segments { owner, .. }
         | Request::Chunk { owner, .. }
         | Request::HaveChunks { owner, .. }
+        | Request::HaveSpares { owner, .. }
+        | Request::Spare { owner, .. }
         | Request::ChunkSummary { owner }
         | Request::SummaryRoot { owner }
         | Request::Challenge { owner, .. }
@@ -183,6 +192,7 @@ pub const fn read_owner(request: &Request) -> Option<UserId> {
         // `MayEvict`, `Held`, `HeldPieces` and `Agree` need `speaks_for`; the rest name no
         // account.
         Request::StoreChunk { .. }
+        | Request::StoreSpare { .. }
         | Request::StoreSegment { .. }
         | Request::Dropped { .. }
         | Request::MayEvict { .. }
@@ -401,6 +411,9 @@ pub const NOT_YOURS: &str = "not a machine of this account, as far as this node 
 /// The flag of an overloaded machine, and what says it is calm since.
 type Strain<'a> = (&'a std::sync::atomic::AtomicBool, fn() -> bool);
 
+/// How much room spare copies may take, and how much of it may come in now.
+pub type RoomNow<'a> = dyn Fn() -> (u64, u64) + Sync + 'a;
+
 /// Answers peer requests from a node's own store and its vault.
 pub struct PeerService<'a> {
     store: &'a Store,
@@ -423,6 +436,12 @@ pub struct PeerService<'a> {
     /// What the disk can still take, when the host knows (a pledge the disk
     /// can no longer hold must stop the chunks, not fail their write).
     disk_room: Option<&'a (dyn Fn() -> Option<u64> + Sync)>,
+    /// The copies beyond those anybody counts on, and the room there is for
+    /// them at present ([`Self::keeping_spares`]).
+    spares: Option<(&'a Spares, &'a RoomNow<'a>)>,
+    /// The most this machine keeps of its own account, when it has a limit
+    /// ([`Self::keeping_of_its_own`]).
+    own_limit: Option<u64>,
     /// Up while this machine is overloaded, and whether it is calm since.
     strained: Option<Strain<'a>>,
     /// The newest protocol this service admits to in `Hello`.
@@ -468,6 +487,8 @@ impl<'a> PeerService<'a> {
             away: false,
             own_claim: None,
             disk_room: None,
+            spares: None,
+            own_limit: None,
             strained: None,
             protocol: PROTOCOL_VERSION,
             sibling_seen: None,
@@ -508,6 +529,26 @@ impl<'a> PeerService<'a> {
     #[must_use]
     pub fn with_disk_room(mut self, room: &'a (dyn Fn() -> Option<u64> + Sync)) -> Self {
         self.disk_room = Some(room);
+        self
+    }
+
+    /// Keep copies nobody counts on in `spares`, in the room promised and not
+    /// used: `room` says how much there is, and how much of it may be taken in
+    /// now. What is counted on
+    /// takes it back first.
+    #[must_use]
+    pub fn keeping_spares(mut self, spares: &'a Spares, room: &'a RoomNow<'a>) -> Self {
+        self.spares = Some((spares, room));
+        self
+    }
+
+    /// Take at most `limit` of what the machines of this account send, on one
+    /// that keeps a part of it. The pledge says nothing of it: that is room for
+    /// others, and a computer that lends none still has its owner's files,
+    /// those of a phone it cannot dial among them (Nicolas, 2026-12-26).
+    #[must_use]
+    pub const fn keeping_of_its_own(mut self, limit: Option<u64>) -> Self {
+        self.own_limit = limit;
         self
     }
 
@@ -832,6 +873,13 @@ impl<'a> PeerService<'a> {
             Request::Claims { owner } => self.claims(caller, *owner),
 
             Request::Hosted { chunks } => self.hosted(caller, chunks),
+            Request::HaveSpares { owner, addresses } => Ok(self.missing_spares(*owner, addresses)),
+            Request::StoreSpare {
+                owner,
+                address,
+                sealed,
+            } => self.store_spare(caller, (*owner, address), sealed),
+            Request::Spare { owner, address } => Ok(self.spare(*owner, address)),
         }
     }
 }
@@ -840,6 +888,7 @@ mod claims;
 mod holders;
 mod serving;
 pub mod shared;
+mod spares;
 mod storing;
 
 #[cfg(test)]

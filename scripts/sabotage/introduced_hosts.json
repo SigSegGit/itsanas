@@ -10,13 +10,18 @@
   "defences": {
     "introduced hosts: the wait after a miss is ignored": {
       "file": "crates/itsanas-node/src/contact/relay.rs",
-      "live": "                    .is_none_or(|(_, until)| now >= *until)\n",
-      "dead": "                    .is_none_or(|_| true)\n"
+      "live": "now >= *until || at != address",
+      "dead": "now >= *until || at != address || true"
     },
     "introduced hosts: an answer does not end the wait": {
       "file": "crates/itsanas-node/src/contact.rs",
       "live": "        self.host_quiet\n            .retain(|device, _| !reached.contains(device));\n",
       "dead": "        // an answer does not end the wait\n"
+    },
+    "introduced hosts: one that moved waits as before": {
+      "file": "crates/itsanas-node/src/contact/relay.rs",
+      "live": "now >= *until || at != address",
+      "dead": "now >= *until || (at != address && false)"
     }
   }
 }

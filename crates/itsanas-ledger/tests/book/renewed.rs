@@ -37,7 +37,7 @@ fn red_team_a_lease_goes_on_only_in_its_last_days_and_while_both_would() {
     let last = ends - EXTENDS_WITHIN;
     assert!(world.say(0, extend.clone(), last - 1).is_err(), "early");
     assert!(world.say(2, extend.clone(), last).is_err(), "a stranger");
-    let renew = |on| Entry::Renew { lease, on, turn: 0 };
+    let renew = |on| renewed(lease, on, 0);
     world.say(0, renew(false), last).unwrap();
     assert!(world.say(1, extend.clone(), last).is_err(), "declined");
     world.say(0, renew(true), last).unwrap();
@@ -75,7 +75,7 @@ fn red_team_a_lease_is_not_talked_about_without_end() {
         let mut taken = 0;
         while taken <= u32::from(BEGUN_A_DAY) {
             let on = taken % 2 == 0;
-            let entry = Entry::Renew { lease, on, turn: 0 };
+            let entry = renewed(lease, on, 0);
             if world.say(who, entry, at).is_err() {
                 break;
             }
@@ -106,49 +106,46 @@ fn a_lease_that_goes_on_for_years_keeps_its_last_months() {
     assert!(kept.paid > 143 * KILO, "{} paid in all", kept.paid);
 }
 
-/// What a host waits for is its own at the end of the lease, and its buyer's
+/// What a host has at stake is its own at the end of the lease, and no more
 /// when it leaves before or is gone at the end. Sabotages: give it to the host
 /// whoever ends the lease; give it back though the host was gone.
 #[test]
-fn red_team_a_host_that_leaves_loses_what_it_waited_for() {
+fn red_team_a_host_that_leaves_loses_what_it_had_at_stake() {
     // Who ends the lease in its second month, or nobody, and whether the host
-    // is still there then: what member 0 has at the end is its month whole.
-    for (ended_by, there, whole_rent) in [
+    // is still there then.
+    for (ended_by, there, keeps_it) in [
         (None, true, true),
         (Some(1), true, true),
         (Some(0), true, false),
         (None, false, false),
     ] {
         let mut world = World::new();
-        world.terms.caution_per_mille = 200;
+        world.terms.stake_per_mille = 250;
         world.pay_in(1, 8 * KILO);
+        world.pay_in(0, 2 * KILO);
         let lease = rent(&mut world, 2, false);
         let first = period_of(START);
         counted(&mut world, lease, first, START + PERIOD);
         let wallet = |world: &World| world.book().wallet(world.members[0].user_id()).unwrap();
-        let waits = wallet(&world).caution;
-        assert!((700 * TOKEN..=720 * TOKEN).contains(&waits), "{waits}");
+        let stake = wallet(&world).caution;
+        assert!((KILO - 9..=KILO).contains(&stake), "{stake}");
         let free = world.free(0);
         let mut at = START + 2 * PERIOD;
         if let Some(who) = ended_by {
             at = START + PERIOD + 60;
-            world
-                .say(
-                    who,
-                    Entry::End {
-                        lease,
-                        moves: false,
-                    },
-                    at,
-                )
-                .unwrap();
+            let end = Entry::End {
+                lease,
+                moves: false,
+            };
+            world.say(who, end, at).unwrap();
         }
         let found = if there { 1000 } else { 0 };
-        world.seen(lease, (first + 1, found), at);
-        assert!(world.book().lease(&lease).unwrap().unwrap().closed);
+        if ended_by != Some(0) {
+            world.seen(lease, (first + 1, found), at);
+            assert!(world.book().lease(&lease).unwrap().unwrap().closed);
+        }
         assert_eq!(wallet(&world).caution, 0);
-        let has_it = world.free(0) >= free + waits;
-        assert_eq!(has_it, whole_rent, "{ended_by:?} {there}");
+        assert_eq!(world.free(0) >= free + stake, keeps_it, "{ended_by:?}");
     }
 }
 
@@ -164,7 +161,7 @@ fn red_team_what_is_said_of_a_lease_or_a_rate_is_said_in_its_turn() {
     let mut said = Vec::new();
     for on in [false, true, false] {
         let turn = u32::try_from(said.len()).unwrap();
-        let entry = Entry::Renew { lease, on, turn };
+        let entry = renewed(lease, on, turn);
         let signed = SignedEntry::member(&CHAIN, &world.members[me], entry);
         world.put(&signed, START).unwrap();
         assert!(!said.contains(&signed.id(&CHAIN)), "one with an older");
@@ -173,11 +170,7 @@ fn red_team_what_is_said_of_a_lease_or_a_rate_is_said_in_its_turn() {
         let kept = world.book().lease(&lease).unwrap().unwrap();
         assert_eq!(kept.renews, on);
     }
-    let on = Entry::Renew {
-        lease,
-        on: true,
-        turn: 0,
-    };
+    let on = renewed(lease, true, 0);
     world.say(me, on, START).unwrap();
     let last = START + PERIOD - 60;
     let from = |until_unix| Entry::Extend { lease, until_unix };

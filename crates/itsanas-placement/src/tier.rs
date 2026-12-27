@@ -61,6 +61,16 @@ pub const TIERS: [(HostTier, &str); 6] = [
 ];
 
 impl HostTier {
+    /// How much of the time a host has to be there, per mille; zero when
+    /// nothing is asked.
+    #[must_use]
+    pub const fn least(self) -> PerMille {
+        match self {
+            Self::AtLeast(level) => level,
+            Self::Cheapest | Self::Best => 0,
+        }
+    }
+
     /// The word for this level in the configuration.
     #[must_use]
     pub fn name(self) -> &'static str {

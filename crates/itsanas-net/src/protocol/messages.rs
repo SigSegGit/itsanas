@@ -343,6 +343,28 @@ pub enum Request {
     ///
     /// Appended last: postcard numbers variants by position.
     Compare { logs: [u8; 32], group: Option<u8> },
+    /// Which of `addresses` of `owner` are not among the spare copies here
+    /// ([`itsanas_store::spares`]): answered [`Response::Missing`].
+    ///
+    /// Appended last: postcard numbers variants by position.
+    HaveSpares {
+        owner: UserId,
+        addresses: Vec<ChunkId>,
+    },
+    /// A copy more than anybody counts on: kept while there is room for it, and
+    /// dropped without a word.
+    ///
+    /// Appended last: postcard numbers variants by position.
+    StoreSpare {
+        owner: UserId,
+        address: ChunkId,
+        sealed: Vec<u8>,
+    },
+    /// A spare copy, if it is still there: [`Response::Chunk`]. Asked apart
+    /// from [`Request::Chunk`], whose answer makes a holder of who gives it.
+    ///
+    /// Appended last: postcard numbers variants by position.
+    Spare { owner: UserId, address: ChunkId },
 }
 
 /// What a peer answers.
@@ -573,7 +595,7 @@ impl Request {
             | Self::Hosted { chunks, .. }
             | Self::MayEvict { chunks, .. } => !chunks.is_empty() && chunks.len() <= MAX_HAVE_BATCH,
             Self::Claim { claim } => !claim.is_empty() && claim.len() <= MAX_CLAIM_BYTES,
-            Self::HaveChunks { addresses, .. } => {
+            Self::HaveChunks { addresses, .. } | Self::HaveSpares { addresses, .. } => {
                 !addresses.is_empty() && addresses.len() <= MAX_HAVE_BATCH
             }
             Self::Places { rows } => bounded_rows(rows),

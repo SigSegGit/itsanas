@@ -14,8 +14,8 @@
   "defences": {
     "an application account places on its privileged hosts first": {
       "file": "crates/itsanas-net/src/placement.rs",
-      "live": "        ranked.sort_by_key(|host| !self.preferred.contains(&host.device));",
-      "dead": "        ranked.sort_by_key(|host| self.preferred.is_empty() && host.own);"
+      "live": "!(self.preferred.contains(&host.device) || self.paid.0.contains(&host.device))",
+      "dead": "!self.paid.0.contains(&host.device)"
     },
     "a relay address where another device answers is not dialled again": {
       "file": "crates/itsanas-cli/src/daemon/parking.rs",

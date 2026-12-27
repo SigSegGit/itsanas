@@ -198,6 +198,56 @@ fn red_team_an_application_account_places_on_its_privileged_hosts_first() {
     );
 }
 
+/// Two free hosts hold a chunk, and room is rented on two more: both have it
+/// as well, and neither is told to let go of it. Sabotages: leave it at those
+/// that have it; count a free copy as a paid one; let go of a paid one.
+#[test]
+fn red_team_room_that_is_paid_for_holds_two_copies_whatever_others_hold() {
+    let now = now_unix();
+    let me = node(0xA3, 1);
+    let chunk = write(&me, "notes/paid.bin", 17, 64 << 10)[0];
+    let (free, paid) = ([0x81, 0x82].map(fake), [0x83, 0x84, 0x85].map(fake));
+    let mut accounts = BTreeMap::new();
+    for (at, device) in (0u8..).zip(free.iter().chain(&paid)) {
+        proven(&me.store, device, now);
+        accounts.insert(*device, user(0x90 + at));
+    }
+    let hold = |device: &itsanas_crypto::DeviceId| {
+        me.store.record_holders_at(&[chunk], device, now).unwrap();
+    };
+    free.iter().for_each(hold);
+    let rented = |hosts: &[itsanas_crypto::DeviceId]| {
+        placement(&me, &accounts, now).with_paid(hosts.iter().copied().collect(), 2)
+    };
+    let look = |placement: &itsanas_net::placement::Placement| {
+        placement.evaluate(&me.store, &chunk).unwrap()
+    };
+    assert!(look(&rented(&[])).settled());
+    let both = look(&rented(&paid[..2]));
+    assert!(!both.settled(), "{both:?}");
+    let wanted: BTreeSet<_> = both.want.hosts.into_iter().collect();
+    assert_eq!(wanted, paid[..2].iter().copied().collect());
+    hold(&paid[0]);
+    let one = look(&rented(&paid[..2]));
+    assert_eq!(
+        one.want.hosts,
+        [paid[1]],
+        "a free copy passes for a paid one"
+    );
+    hold(&paid[1]);
+    // Rented in more places: two of them are enough for each chunk.
+    let all = rented(&paid);
+    assert!(look(&all).settled());
+    let leaves = all.release_choice(&me.store, &chunk).unwrap();
+    assert!(
+        leaves.is_none_or(|host| !paid.contains(&host)),
+        "{leaves:?}"
+    );
+    // Paid for in three, it is in three.
+    let three = placement(&me, &accounts, now).with_paid(paid.into_iter().collect(), 3);
+    assert_eq!(look(&three).want.hosts, [paid[2]]);
+}
+
 #[test]
 fn copies_asked_for_in_two_bands_get_one_in_the_second_and_then_are_left_alone() {
     // Two proven hosts of one band hold the chunk: it is safe, and nothing

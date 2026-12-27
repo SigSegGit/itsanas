@@ -166,8 +166,13 @@ fn a_disk_that_quietly_lost_a_block_gets_it_back_from_a_host() {
         with_server(&host, Pledge::gigabytes(1), |address| {
             let mut client = PeerClient::connect(address, &owner.device, owner.store.owner(), None)
                 .expect("dial");
-            let report = session::repair(&owner.store, &mut client, session::REPAIR_SCAN_PER_ROUND)
-                .expect("repair");
+            let report = session::repair(
+                &owner.store,
+                &mut client,
+                session::REPAIR_SCAN_PER_ROUND,
+                false,
+            )
+            .expect("repair");
             restored += report.restored;
         });
         if restored > 0 {
@@ -232,8 +237,13 @@ fn red_team_a_stranger_is_not_told_which_chunks_this_node_has_lost() {
         with_server(&stranger, Pledge::gigabytes(1), |address| {
             let mut client = PeerClient::connect(address, &owner.device, owner.store.owner(), None)
                 .expect("dial");
-            let report = session::repair(&owner.store, &mut client, session::REPAIR_SCAN_PER_ROUND)
-                .expect("repair");
+            let report = session::repair(
+                &owner.store,
+                &mut client,
+                session::REPAIR_SCAN_PER_ROUND,
+                false,
+            )
+            .expect("repair");
             assert_eq!(
                 report.asked, 0,
                 concat!(
@@ -252,8 +262,13 @@ fn red_team_a_stranger_is_not_told_which_chunks_this_node_has_lost() {
         with_server(&holder, Pledge::gigabytes(1), |address| {
             let mut client = PeerClient::connect(address, &owner.device, owner.store.owner(), None)
                 .expect("dial");
-            let report = session::repair(&owner.store, &mut client, session::REPAIR_SCAN_PER_ROUND)
-                .expect("repair");
+            let report = session::repair(
+                &owner.store,
+                &mut client,
+                session::REPAIR_SCAN_PER_ROUND,
+                false,
+            )
+            .expect("repair");
             restored += report.restored;
         });
         if restored == 3 {
@@ -312,7 +327,7 @@ fn what_doctor_finds_is_what_repair_fixes_first() {
     with_server(&host, Pledge::gigabytes(1), |address| {
         let mut client =
             PeerClient::connect(address, &owner.device, owner.store.owner(), None).expect("dial");
-        let report = session::repair(&owner.store, &mut client, 0).expect("repair");
+        let report = session::repair(&owner.store, &mut client, 0, false).expect("repair");
         assert_eq!(
             report.restored, 1,
             "a loss doctor had already found was not repaired in the next round"

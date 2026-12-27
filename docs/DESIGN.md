@@ -1420,8 +1420,8 @@ enforced and is not. A node's directory holds three things:
 
 | | Bounded by |
 | --- | --- |
-| your own content | `keep` |
-| sealed data held for other people, and your own devices' content pushed to it | `pledge` |
+| your own content, and what your own devices push to it | `keep` |
+| sealed data held for other people | `pledge` |
 | your own account's log, pushed by a member of its roster | the free disk only |
 | the databases: the index, and the vault's | nothing |
 
@@ -1516,8 +1516,8 @@ being in the phone's library (`phone_folder::sent`), and a round with a freed
 file still here, claimed by enough machines for it to go, challenges the peer and releases, with no limit set too; at most
 a thousand are tried a round, another part every five minutes
 (`red_team_a_freed_file_leaves_a_device_with_no_limit_once_proved_elsewhere`).
-The vault's own copy is hosting, counted in `pledge` and not in
-`keep` (§11.1), so letting go does not shrink it.
+What a sibling pushed waits in the vault until the store has it, and leaves the
+vault then (`keep_once`): one content is on a disk once.
 
 Two consequences worth stating rather than discovering:
 

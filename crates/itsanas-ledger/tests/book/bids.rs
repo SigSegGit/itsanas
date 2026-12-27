@@ -9,11 +9,11 @@ const HOUR: u64 = 3_600;
 fn want(world: &mut World) -> Entry {
     world.nonce += 1;
     Entry::Want {
+        copies: 1,
         bytes: TB,
         periods: 1,
         ceiling: 4 * KILO,
-        countries: Vec::new(),
-        least_there: 0,
+        fit: Fit::default(),
         closes_unix: START + HOUR,
         renews: false,
         nonce: world.nonce,
@@ -94,7 +94,11 @@ fn red_team_a_bid_at_the_last_second_leaves_time_to_answer_and_not_for_ever() {
             at = want.closes_unix - 1;
         }
         let who = [0, 2][turn % 2];
-        let entry = bid(offers[who], id, want.under().unwrap());
+        let entry = bid(
+            offers[who],
+            id,
+            want.under(world.members[who].user_id()).unwrap(),
+        );
         if world.say(who, entry, at).is_err() {
             break;
         }
@@ -210,6 +214,51 @@ fn red_team_room_found_missing_wins_no_bid() {
     let over = START + HOUR;
     world.say(1, Entry::Close { want: id }, over).unwrap();
     assert!(world.book().lease(&id).unwrap().is_none(), "it won");
-    assert_eq!(world.free(1), 20 * KILO);
     assert!(world.book().offer(&offer).unwrap().is_none(), "still kept");
+    let end = Entry::End {
+        lease,
+        moves: false,
+    };
+    world.say(1, end, over).unwrap();
+    assert_eq!(world.free(1), 20 * KILO);
+}
+
+/// THE ATTACK: somebody with nothing bids the usual price on all there is, wins
+/// it all, and each ends with nothing for its buyer. What it may keep with
+/// nothing at stake is counted as it bids. Sabotage: count what it keeps alone.
+#[test]
+fn red_team_a_newcomer_does_not_bid_for_more_than_it_may_keep() {
+    let mut world = World::new();
+    world.terms.stake_per_mille = 250;
+    world.terms.unbacked = TB;
+    let host = world.members[3].user_id();
+    let bands = vec![Band {
+        from: 0,
+        price: 2 * KILO,
+    }];
+    let tariff = Tariff {
+        host,
+        bands,
+        year_off_per_mille: 0,
+    };
+    let tariff = Entry::Tariff { tariff, turn: 0 };
+    world.cashier(tariff, START).unwrap();
+    world.pay_in(1, 8 * KILO);
+    let wants = [(); 2].map(|()| {
+        let ask = want(&mut world);
+        world.say(1, ask, START).unwrap()
+    });
+    // Two terabytes to let, and one may be had with nothing behind it.
+    let offers = [(); 2].map(|()| world.offer_of(0, 13));
+    let bids = |world: &mut World, at: usize| {
+        let entry = bid(offers[at], wants[at], 3 * KILO);
+        world.say(0, entry, START + 60)
+    };
+    bids(&mut world, 0).unwrap();
+    assert!(bids(&mut world, 1).is_err(), "for more than it may keep");
+    world
+        .say(0, Entry::Close { want: wants[0] }, START + 2 * HOUR)
+        .unwrap();
+    let lease = world.book().lease(&wants[0]).unwrap();
+    assert!(lease.is_some(), "its own bid counts against it");
 }

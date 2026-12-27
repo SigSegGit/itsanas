@@ -1,0 +1,90 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-net",
+    "-p",
+    "itsanas-store",
+    "--",
+    "spare",
+    "let_go_of"
+  ],
+  "defences": {
+    "bounds: nothing is counted of the day": {
+      "file": "crates/itsanas-store/src/spares.rs",
+      "live": "            || today + more > bounds.a_day\n",
+      "dead": ""
+    },
+    "bounds: nothing is counted of one": {
+      "file": "crates/itsanas-store/src/spares.rs",
+      "live": "            || of_one + more > bounds.of_one\n",
+      "dead": ""
+    },
+    "bounds: no end to the room": {
+      "file": "crates/itsanas-store/src/spares.rs",
+      "live": "        if bytes + more > bounds.room\n            || ",
+      "dead": "        if "
+    },
+    "leave: the newest go first": {
+      "file": "crates/itsanas-store/src/spares.rs",
+      "live": "        kept.generations.retain_mut(|oldest| {\n            if bytes <= room {",
+      "dead": "        kept.generations.reverse();\n        kept.generations.retain_mut(|oldest| {\n            if bytes <= room {"
+    },
+    "leave: kept past their time": {
+      "file": "crates/itsanas-store/src/spares.rs",
+      "live": "now.saturating_sub(it.since) >= KEPT_FOR",
+      "dead": "now.saturating_sub(it.since) >= 9 * KEPT_FOR"
+    },
+    "sent of what has one copy": {
+      "file": "crates/itsanas-net/src/session/spares.rs",
+      "live": "const ENOUGH: usize = 2;",
+      "dead": "const ENOUGH: usize = 1;"
+    },
+    "sent where it is paid for": {
+      "file": "crates/itsanas-net/src/session/spares.rs",
+      "live": "        && !paid.contains(peer)\n",
+      "dead": "        && paid.len() < 99\n"
+    },
+    "sent again and again": {
+      "file": "crates/itsanas-net/src/session/spares.rs",
+      "live": "            _ if self.wrapped => self.over = true,",
+      "dead": "            _ if self.wrapped => (self.wrapped, self.at) = (false, self.from),"
+    },
+    "taken of anybody": {
+      "file": "crates/itsanas-net/src/service/spares.rs",
+      "live": "if !self.hosts_for(caller, owner) || self.is_overloaded() {",
+      "dead": "if self.is_overloaded() {"
+    },
+    "no room is made": {
+      "file": "crates/itsanas-net/src/service/spares.rs",
+      "live": "            spares.leave(room().0.saturating_sub(incoming as u64));",
+      "dead": "            let _ = (room, incoming);"
+    },
+    "read: asked where copies are counted alone": {
+      "file": "crates/itsanas-net/src/session/repair.rs",
+      "live": "            if !(nobody && had_spares) {",
+      "dead": "            if !(nobody && had_spares) || report.lost > 0 {"
+    },
+    "counted: whoever serves holds": {
+      "file": "crates/itsanas-net/src/session/fetching.rs",
+      "live": "        kept.retain(|chunk| !missing.contains(chunk));\n",
+      "dead": "        let _ = &missing;\n        kept.retain(|_| true);\n"
+    },
+    "read: only when nobody is written down": {
+      "file": "crates/itsanas-net/src/session/repair.rs",
+      "live": "holders.iter().all(|holder| holder.confirmed_unix < live)",
+      "dead": "holders.iter().all(|holder| holder.confirmed_unix < live * 0)"
+    },
+    "read: one question for each chunk": {
+      "file": "crates/itsanas-net/src/transport/asking.rs",
+      "live": "            self.no_spares = out.is_empty() && missing.len() == some.len();\n",
+      "dead": ""
+    },
+    "vault: those of before": {
+      "file": "crates/itsanas-store/src/spares.rs",
+      "live": "        *kept = Kept::default();\n        let Some(root)",
+      "dead": "        let Some(root)"
+    }
+  }
+}

@@ -81,8 +81,8 @@ pub struct PushReport {
     /// Offers the peer refused, chunks and segments together.
     ///
     /// Counted apart from "not accepted", which also covers a segment the peer
-    /// already had. A host with pledge 0 refuses everything, its own account's
-    /// log included, and the round used to print `sent 0 B, 0 segments` -- the
+    /// already had. A host with pledge 0 refuses everything of another
+    /// account, and the round used to print `sent 0 B, 0 segments` -- the
     /// line for "there was nothing to send". The acceptance bench failed E, F
     /// and G that way until every node pledged, and nothing said why.
     pub refused: usize,
@@ -236,8 +236,9 @@ impl ChunkSource for RemoteChunks<'_> {
 
         if fetched.is_some() {
             self.served.borrow_mut().push(*address);
+            return Ok(fetched);
         }
-        Ok(fetched)
+        spare_of(&self.client, owner, address)
     }
 
     fn fetch_each(
@@ -261,11 +262,15 @@ fn fetch_ahead(
 ) -> itsanas_sync::Result<()> {
     // The store's own failure, kept as it is: told from a peer's.
     let mut failed = None;
+    let mut absent = Vec::new();
     let fetched = client
         .borrow_mut()
         .chunks(owner, addresses, |address, sealed| {
             if sealed.is_some() {
                 served.borrow_mut().push(*address);
+            } else {
+                absent.push(*address);
+                return Ok(());
             }
             taken(address, sealed).map_err(|error| {
                 let said = crate::NetError::Refused(error.to_string());
@@ -273,10 +278,37 @@ fn fetch_ahead(
                 said
             })
         });
-    match failed {
-        Some(error) => Err(error),
-        None => fetched.map_err(|error| itsanas_sync::SyncError::Source(error.to_string())),
+    if let Some(error) = failed {
+        return Err(error);
     }
+    fetched.map_err(|error| itsanas_sync::SyncError::Source(error.to_string()))?;
+    let there = client.borrow_mut().spares_among(owner, &absent);
+    let there = there.map_err(|error| itsanas_sync::SyncError::Source(error.to_string()))?;
+    let there: BTreeSet<ChunkId> = there.into_iter().collect();
+    for address in absent {
+        let spare = if there.contains(&address) {
+            spare_of(client, owner, &address)?
+        } else {
+            None
+        };
+        taken(&address, spare)?;
+    }
+    Ok(())
+}
+
+/// The spare copy of `address` the peer may have: it makes no holder of it.
+fn spare_of(
+    client: &RefCell<&mut PeerClient>,
+    owner: UserId,
+    address: &ChunkId,
+) -> itsanas_sync::Result<Option<Vec<u8>>> {
+    let mut client = client.borrow_mut();
+    let spare = match client.spares_among(owner, std::slice::from_ref(address)) {
+        Ok(there) if there.is_empty() => Ok(None),
+        Ok(_) => client.spare(owner, *address),
+        Err(error) => Err(error),
+    };
+    spare.map_err(|error| itsanas_sync::SyncError::Source(error.to_string()))
 }
 
 /// How much of a round to do.
@@ -360,6 +392,7 @@ mod host_for;
 mod pulling;
 mod pushing;
 mod repair;
+pub mod spares;
 mod sweep;
 
 pub use audit::{AuditReport, CHALLENGES_PER_ROUND, audit};

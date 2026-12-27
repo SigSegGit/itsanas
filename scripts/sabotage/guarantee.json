@@ -1,0 +1,147 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-ledger",
+    "--test",
+    "book",
+    "--",
+    "attacks::",
+    "there::",
+    "renewed::",
+    "bids::"
+  ],
+  "defences": {
+    "stake: nothing is asked for a price nobody can hold": {
+      "file": "crates/itsanas-ledger/src/book/stakes.rs",
+      "live": "    elsewhere.saturating_sub(price).max(least)",
+      "dead": "    let _ = elsewhere;\n    least"
+    },
+    "stake: on its word at any price": {
+      "file": "crates/itsanas-ledger/src/book/stakes.rs",
+      "live": "        self.free >= needs || (fair && self.unbacked >= bytes)",
+      "dead": "        self.free >= needs || self.unbacked >= bytes || fair"
+    },
+    "stake: a newcomer keeps nothing": {
+      "file": "crates/itsanas-ledger/src/book/stakes.rs",
+      "live": "        self.free >= needs || (fair && self.unbacked >= bytes)",
+      "dead": "        let _ = (fair, bytes);\n        self.free >= needs"
+    },
+    "lost: the buyer has what its host lost": {
+      "file": "crates/itsanas-ledger/src/book/breaks.rs",
+      "live": "        totals.backed = take(totals.backed, spare)?;\n        totals.pot = add(totals.pot, spare)?;",
+      "dead": "        totals.pot = add(totals.pot, spare)?;"
+    },
+    "lost: the host has it back": {
+      "file": "crates/itsanas-ledger/src/book/breaks.rs",
+      "live": "        let lost_by_host = std::mem::take(&mut lease.caution);",
+      "dead": "        let lost_by_host = lease.caution / 2;\n        lease.caution -= lost_by_host;"
+    },
+    "lost: a member says who has it next": {
+      "file": "crates/itsanas-ledger/src/book.rs",
+      "live": "            Entry::Withdraw { id } => self.withdraw(id, user, now),",
+      "dead": "            Entry::Replace { lease, offer } => self.replace(id, lease, offer, now),\n            Entry::Withdraw { id } => self.withdraw(id, user, now),"
+    },
+    "lost: back to the host that left": {
+      "file": "crates/itsanas-ledger/src/book/breaks.rs",
+      "live": "if !lease.is_apart(&before) || !others",
+      "dead": "if !others"
+    },
+    "lost: with the member that has the other": {
+      "file": "crates/itsanas-ledger/src/book/breaks.rs",
+      "live": "!others.all(|(_, other)| lease.is_apart(other))",
+      "dead": "others.next().is_some_and(|_| false)"
+    },
+    "lost: at any cost": {
+      "file": "crates/itsanas-ledger/src/book/breaks.rs",
+      "live": "        if cost > sought.most {\n            return no(\"it costs more than there is for it\");\n        }\n",
+      "dead": "        let cost = cost.min(sought.most);\n"
+    },
+    "lost: forgotten at the end of what was paid": {
+      "file": "crates/itsanas-ledger/src/book/breaks.rs",
+      "live": "        if !lease.renews || !near {",
+      "dead": "        if !lease.renews || !near || lease.ended.is_some() {"
+    },
+    "lost: looked for though its buyer stops": {
+      "file": "crates/itsanas-ledger/src/book/breaks.rs",
+      "live": "        if !lease.renews || !near {",
+      "dead": "        if !near {"
+    },
+    "cap: lets dearer at once": {
+      "file": "crates/itsanas-ledger/src/book/stakes.rs",
+      "live": "        if self.cap(now).is_some_and(|cap| price > cap) {",
+      "dead": "        if self.cap(now).is_some_and(|cap| price > cap) && now == 0 {"
+    },
+    "cap: a bid made before": {
+      "file": "crates/itsanas-ledger/src/book/offers.rs",
+      "live": "            had &= self.wallet(best.host)?.may_ask(best.price, now).is_ok();\n",
+      "dead": ""
+    },
+    "cap: its dearer offers stay": {
+      "file": "crates/itsanas-ledger/src/book/breaks.rs",
+      "live": "                && offered.asks().is_some_and(|asked| asked > price)\n",
+      "dead": "                && offered.asks().is_some_and(|asked| asked > price && now == 0)\n"
+    },
+    "doubt: its word costs the host its stake": {
+      "file": "crates/itsanas-ledger/src/book/leases.rs",
+      "live": "                self.ended_by_buyer((id, named), true, now)",
+      "dead": "                self.broken(id, named, false, now)"
+    },
+    "doubt: what the host earned goes to the next": {
+      "file": "crates/itsanas-ledger/src/book/breaks.rs",
+      "live": "            rest.held -= held;\n",
+      "dead": "            rest.held -= held * (now & 1);\n"
+    },
+    "month: paid from both as they come": {
+      "file": "crates/itsanas-ledger/src/book/leases.rs",
+      "live": "        let share = u64::try_from(share).unwrap_or(u64::MAX).min(amount);",
+      "dead": "        let all = u128::from(self.held) + u128::from(self.backed);\n        let _ = share;\n        let share = u128::from(amount) * u128::from(self.held) / all.max(1);\n        let share = u64::try_from(share).unwrap_or(u64::MAX).min(amount);"
+    },
+    "renewal: past what was agreed to": {
+      "file": "crates/itsanas-ledger/src/book/leases.rs",
+      "live": "it.renews && costs <= it.agreed && self",
+      "dead": "it.renews && self"
+    },
+    "year: doubted, it costs nothing": {
+      "file": "crates/itsanas-ledger/src/book/breaks.rs",
+      "live": "if ended.by == lease.buyer && lease.instead.is_none() {",
+      "dead": "if false {"
+    },
+    "bid: on its word": {
+      "file": "crates/itsanas-ledger/src/book/offers.rs",
+      "live": "        let Some(caution) = self.may_bid(&want, (host, price), now)? else {",
+      "dead": "        let Some(caution) = self.may_bid(&want, (host, price), now)?.or(Some(0)) else {"
+    },
+    "bid: outbid and still bound": {
+      "file": "crates/itsanas-ledger/src/book/offers.rs",
+      "live": "            wallet.caution = take(wallet.caution, before.caution)?;\n            wallet.free = add(wallet.free, before.caution)?;\n",
+      "dead": ""
+    },
+    "over: it comes back by itself": {
+      "file": "crates/itsanas-ledger/src/book/breaks.rs",
+      "live": "        if on == 0 {\n            return Ok(None);\n        }\n",
+      "dead": ""
+    },
+    "renewal: the first to go takes what its twin costs": {
+      "file": "crates/itsanas-ledger/src/book/breaks.rs",
+      "live": "lease.agreed.saturating_sub(spent)",
+      "dead": "lease.agreed.saturating_sub(spent & (lease.agreed_end >> 63))"
+    },
+    "renewal: the running month at the new price": {
+      "file": "crates/itsanas-ledger/src/book/leases.rs",
+      "live": "        lease.paid_before = Some((lease.agreed_end, lease.pays));\n",
+      "dead": ""
+    },
+    "house: a year nobody bought": {
+      "file": "crates/itsanas-ledger/src/book/breaks.rs",
+      "live": "            *off = 0;\n",
+      "dead": "            *off += 0;\n"
+    },
+    "bids: what it bids is not counted": {
+      "file": "crates/itsanas-ledger/src/book/stakes.rs",
+      "live": "                taken = taken.saturating_add(want.bytes);\n",
+      "dead": "                taken = taken.saturating_add(0);\n"
+    }
+  }
+}

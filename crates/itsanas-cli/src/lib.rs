@@ -91,6 +91,7 @@ mod ports;
 mod refusals;
 mod registration;
 mod space;
+mod spares;
 mod status;
 mod steering;
 mod syncing;

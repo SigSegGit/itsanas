@@ -32,10 +32,10 @@ never for this file.
   random (peer protocol 17), and unused room is kept full (`itsanas-node/src/filling.rs`, #533). No release before Nicolas says so.
 - **2026-12-26, tried for real** on a Raspberry Pi, one then two of three coordinators stopped: news of a lease in minutes
   (`Contact::again`), chunks written together when they come from others or a file is saved (`store/arriving.rs`), statements a few seconds a call (`vault/held/saying.rs`).
-- **Then, in no release:** the gallery on a computer and an iPhone (`setup/web/photos/`, `media.rs`), the library of an iPhone (`phone/roll.rs`), a folder or a Google Photos archive brought in (`importing.rs`), who changed what and when (`catalogue/activity.rs`), each machine asked daily whether it shows the same files (`agreement.rs`, `itsanas compare`). Nobody new is looked for yet: §8 32.
+- **Then, in no release:** the gallery on a computer and an iPhone (`setup/web/photos/`, `media.rs`), the library of an iPhone (`phone/roll.rs`), a folder or a Google Photos archive brought in (`importing.rs`), who changed what and when (`catalogue/activity.rs`), each machine asked daily whether it shows the same files (`agreement.rs`, `itsanas compare`), a computer that pledges nothing that takes its own account's files all the same, kept once (`PeerService::keeping_of_its_own`, `keep_once`; Nicolas, 2026-12-26), several files at once on the iPhone (`SelectTest`). The ledger went on (`itsanas-ledger/src/book/`, `many/keeping.rs`). Nobody new is looked for yet: §8 32.
 - **Last passes:** the second full audit (three readings of the whole code, 24 defects, 0.1.34) and two red teams on the
   0.1.34 diff, 2026-12-24; two on the several-coordinators and countries diff, 2026-12-25 (twelve defects, then eleven, all fixed), one on what probes prove (seven, six fixed, one accepted),
-  one on reserved room (eleven) and one on the gallery and the import (nine), 2026-12-26, all fixed; the third audit, of what came since 0.1.34 (ledger, coordinators, what hosts sign, import), 2026-12-26, all fixed; one on the photo library of an iPhone (nine, all fixed), 2026-12-26; a full audit in two halves, four readers each (25 defects: 23 closed, one said in ARCHITECTURE §5, one in §9; `audit-2.json`, `audit-2b.json`) and a red team on its fixes (five, all fixed), 2026-12-26; Rodin on the roadmap, 2026-12-22 (#526). Next: Rodin after ten merged pull requests.
+  one on reserved room (eleven) and one on the gallery and the import (nine), 2026-12-26, all fixed; the third audit, of what came since 0.1.34 (ledger, coordinators, what hosts sign, import), 2026-12-26, all fixed; one on the photo library of an iPhone (nine, all fixed), 2026-12-26; one on copies with two members (ten), four readers on the rules of a host's word before they were written and three on their code (fifteen), 2026-12-26, all fixed; a full audit in two halves, four readers each (25 defects: 23 closed, one said in ARCHITECTURE §5, one in §9; `audit-2.json`, `audit-2b.json`) and a red team on its fixes (five, all fixed), 2026-12-26; Rodin on the roadmap, 2026-12-22 (#526). Next: Rodin after ten merged pull requests.
 - **Waits for people:** Nicolas's hand test with a partner's Mac (8.0c). `scripts/kit-day.sh`,
   started on every machine of the day at once (`--away` on the one away from home), runs B, O and
   F between all of them through the account itself and ends in `PASS kit-day`; the partner's page
@@ -749,8 +749,8 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
 14. 🟨 **Sharing, both ways, as a storage app does** (asked by Nicolas, 2026-11-16: never a public
     link to thousands). Android shares out and takes in (`ShareTest`, by hand on the S25); the
     iPhone is an "Open in" and share-sheet target (`CFBundleDocumentTypes`). **Left:** the
-    iPhone's share target is compiled by CI only, run by no test; the iPhone shares one file at a
-    time.
+    iPhone's share target is compiled by CI only, run by no test (several files out at once since
+    2026-12-26, `SelectTest`).
 
 13. 🟨 **What a delete does, machine by machine** (asked by Nicolas, 2026-11-12). Each machine has
     its rules, and the account a default that a new machine follows (`itsanas_store::deletion`):

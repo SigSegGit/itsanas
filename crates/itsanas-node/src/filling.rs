@@ -103,17 +103,14 @@ impl Kept {
         crate::files::replace_quick(&path(home, host), postcard::to_stdvec(self)?)
     }
 
-    /// The host said at `now` that it cannot tell who asks.
-    fn not_known(&mut self, now: u64) {
+    /// The host said at `now` why it takes nothing for the moment, which is
+    /// `why` once it has said so for days.
+    fn waits(&mut self, now: u64, why: &str) {
         if self.unknown == 0 {
             self.unknown = now;
         }
         if now.saturating_sub(self.unknown) >= UNKNOWN_FOR {
-            self.fail(
-                FAILED,
-                now,
-                "the machine says for days that it cannot tell who asks",
-            );
+            self.fail(FAILED, now, why);
         }
     }
 
@@ -300,7 +297,10 @@ pub fn keep_full(
         // It could not have this machine's claim confirmed lately, as when no
         // coordinator answers it: they ask it for proofs themselves.
         Err(NodeError::Net(NetError::Refused(why))) if room > 0 && why == NOT_YOURS_TO_EVICT => {
-            kept.not_known(now);
+            kept.waits(
+                now,
+                "the machine says for days that it cannot tell who asks",
+            );
             After::Nothing
         }
         Err(NodeError::Net(NetError::Refused(why))) if room > 0 => {
@@ -324,7 +324,10 @@ pub fn keep_full(
             After::Nothing
         }
         Err(error) => {
-            kept.fail(BROKE, now, "the machine was lost before it signed");
+            // This machine's own disk or home failing says nothing of the host.
+            if matches!(&error, NodeError::Net(error) if !matches!(error, NetError::Store(_))) {
+                kept.fail(BROKE, now, "the machine was lost before it signed");
+            }
             kept.write(&node.home, host)?;
             return Err(error);
         }
@@ -411,7 +414,9 @@ impl Session<'_> {
         }
         let short = holds(&stated, kept) + slack(room) / 4 < full;
         let good = self.sign(kept, &stated)?;
-        if let Some(why) = stopped.filter(|_| short) {
+        if stopped == Some(Refusal::Busy) && short {
+            kept.waits(self.now, "the machine says for days that it is overloaded");
+        } else if let Some(why) = stopped.filter(|_| short) {
             let why = format!("the machine takes no more ({why:?})");
             kept.fail(FAILED, self.now, &why);
         } else if good {
@@ -496,6 +501,9 @@ impl Session<'_> {
         };
         kept.agreed = Some(agreed.clone());
         (kept.told, kept.lets_go) = (false, 0);
+        // Another machine of the account looked at it since, and signed: what
+        // failed here was between these two.
+        kept.failed = (0, 0);
     }
 
     /// Which filler is there, for the account's other machines; nothing once
@@ -678,15 +686,21 @@ impl Session<'_> {
             let blank = self.filler.blank(index, &self.window.shape);
             return Ok(proof.is_of(&self.filler.make(&blank)));
         }
-        if let Some(sealed) = self.node.store.blobs().get(&address)? {
+        let user = &self.node.user;
+        let is_whole = |sealed: &[u8]| {
+            let opens = user.open_chunk(&address, sealed);
+            opens.is_ok_and(|plain| user.chunk_id(&plain) == address)
+        };
+        // One this machine's own disk spoilt is no measure of the host's.
+        if let Ok(Some(sealed)) = self.node.store.blobs().get(&address)
+            && (proof.is_of(&sealed) || is_whole(&sealed))
+        {
             return Ok(proof.is_of(&sealed));
         }
         let Some(sealed) = self.client.chunk(self.me(), address)? else {
             return Ok(false);
         };
-        let user = &self.node.user;
-        let opens = user.open_chunk(&address, &sealed);
-        Ok(opens.is_ok_and(|plain| user.chunk_id(&plain) == address) && proof.is_of(&sealed))
+        Ok(is_whole(&sealed) && proof.is_of(&sealed))
     }
 }
 

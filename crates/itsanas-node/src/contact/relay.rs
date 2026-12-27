@@ -74,10 +74,10 @@ impl Contact {
     ) -> Vec<(DeviceId, String)> {
         introduced
             .into_iter()
-            .filter(|(device, _)| {
+            .filter(|(device, address)| {
                 self.host_quiet
                     .get(device)
-                    .is_none_or(|(_, until)| now >= *until)
+                    .is_none_or(|(_, until, at)| now >= *until || at != address)
             })
             .collect()
     }
@@ -85,18 +85,23 @@ impl Contact {
     /// Record that a host of another account the coordinator named did not
     /// answer: it waits [`QUIET_AFTER_MISS`] before its next dial, doubled at
     /// each miss in a row up to [`QUIET_AT_MOST`], as the account's own
-    /// machines do. Any answer from it ends the wait ([`Self::round_reached`]).
+    /// machines do. Any answer from it ends the wait ([`Self::round_reached`]),
+    /// and so does another address: it was not dialled there.
     ///
     /// [`QUIET_AFTER_MISS`]: super::QUIET_AFTER_MISS
     /// [`QUIET_AT_MOST`]: super::QUIET_AT_MOST
-    pub fn host_missed(&mut self, device: DeviceId, now: Instant) {
+    pub fn host_missed(&mut self, device: DeviceId, address: &str, now: Instant) {
         if !self.host_quiet.contains_key(&device) && self.host_quiet.len() >= MAX_DEVICES {
-            self.host_quiet.retain(|_, (_, until)| *until > now);
+            self.host_quiet.retain(|_, (_, until, _)| *until > now);
             if self.host_quiet.len() >= MAX_DEVICES {
                 return;
             }
         }
-        let (misses, until) = self.host_quiet.entry(device).or_insert((0, now));
+        let new = || (0, now, address.to_owned());
+        let (misses, until, at) = self.host_quiet.entry(device).or_insert_with(new);
+        if at != address {
+            (*misses, *at) = (0, address.to_owned());
+        }
         *misses = misses.saturating_add(1);
         *until = now + quiet_for(*misses);
     }
@@ -518,7 +523,7 @@ mod tests {
         while now < end {
             if !contact.introduced_due(named.clone(), now).is_empty() {
                 dials += 1;
-                contact.host_missed(host, now);
+                contact.host_missed(host, &named[0].1, now);
             }
             contact.round_reached(&BTreeSet::new(), now);
             now += every;
@@ -543,7 +548,7 @@ mod tests {
         let minute = Duration::from_secs(60);
         let mut contact = Contact::new();
         for missed in 0..20 {
-            contact.host_missed(host, start + minute * missed);
+            contact.host_missed(host, &named[0].1, start + minute * missed);
         }
         assert!(
             contact
@@ -551,6 +556,10 @@ mod tests {
                 .is_empty(),
             "a host that missed twenty times in a row was due a minute later"
         );
+        // Restarted elsewhere, it is dialled there at once.
+        let moved = vec![(host, "203.0.113.10:9797".to_owned())];
+        let at = start + minute * 20;
+        assert_eq!(contact.introduced_due(moved.clone(), at), moved);
         contact.round_reached(&BTreeSet::from([host]), start + minute * 20);
         assert_eq!(
             contact.introduced_due(named.clone(), start + minute * 20 + Duration::from_secs(30)),

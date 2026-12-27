@@ -1,5 +1,6 @@
 //! The coordinator: a notice board that holds no keys and no data.
 pub mod accounting;
+pub mod choosing;
 pub mod claim;
 pub mod directory;
 pub mod error;

@@ -74,11 +74,6 @@ impl Kept {
             .map_or(self.since, |day| self.since.max(*day))
     }
 
-    /// Whether it says something of a lease that began on day `from`.
-    pub(crate) fn is_of(&self, from: u32) -> bool {
-        self.last_day().saturating_add(BEFORE) >= from
-    }
-
     /// How many of the days `looked` from `from` to `until` it proved what it
     /// holds, per mille, two missed being nobody's fault; `None` when no whole
     /// day of it was looked at.
@@ -223,6 +218,23 @@ impl Directory {
             kept.proven.extend(row.proven);
         }
         Ok(out)
+    }
+
+    /// Whether `device` and a machine of `owner` signed what it holds, as one of
+    /// `seats` knows since day `from`.
+    pub(crate) fn is_signed(
+        &self,
+        (device, owner): (DeviceId, UserId),
+        from: u32,
+        seats: &itsanas_ledger::Seats,
+    ) -> Result<bool> {
+        for seat in seats.all() {
+            let row = self.watched(&name(device, owner, seat.device))?;
+            if row.is_some_and(|row| row.last_day() >= from) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     /// Forget what nobody proved for longer than days are kept: that room is

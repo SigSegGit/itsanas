@@ -11,10 +11,17 @@ use crate::node::Node;
 /// Learn what `client`'s machine, `peer`, holds in room rented there, before
 /// anything is sent to it: what of `wire` it is sent now.
 pub(crate) fn begin(node: &Node, peer: &str, client: &mut PeerClient, wire: Scope) -> Scope {
+    let (host, now) = (client.peer_device(), itsanas_store::now_unix());
+    if itsanas_node::market::paid_hosts(node, now)
+        .0
+        .contains(&host)
+    {
+        itsanas_node::meeting::met(&node.home, host, now);
+    }
     if !wire.moves_content() {
         return wire;
     }
-    match filling::begin(node, client, itsanas_store::now_unix()) {
+    match filling::begin(node, client, now) {
         Ok(true) => wire,
         Ok(false) => {
             println!("{peer}: it has not heard yet of the room rented there");

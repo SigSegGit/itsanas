@@ -63,6 +63,7 @@
     $('st-g-rooms').addEventListener('toggle', function () { if ($('st-g-rooms').open) { rooms(); market(); } });
     $('st-market-offer').addEventListener('click', offerRoom);
     $('st-market-want').addEventListener('click', askForRoom);
+    $('st-market-ask').addEventListener('click', function () { askPrice({}); });
     ['st-market-amount', 'st-market-sold', 'st-market-currency'].forEach(function (id) { $(id).addEventListener('input', showWorth); });
     $('st-market-in').addEventListener('click', payIn);
     $('st-market-out').addEventListener('click', cashOut);

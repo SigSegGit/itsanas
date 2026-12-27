@@ -101,7 +101,9 @@ pub fn host_for_bounded(
     let mut taken = Vec::new();
 
     for address in wanted {
-        if vault.has_chunk(owner, &address)? {
+        // One its owner may do without is no copy to say it has: taken again, it
+        // is one.
+        if vault.has_chunk(owner, &address)? && !vault.is_evictable(owner, &address)? {
             report.already_held += 1;
             // Still worth telling them: a holder they have forgotten about is
             // a copy they think they do not have.

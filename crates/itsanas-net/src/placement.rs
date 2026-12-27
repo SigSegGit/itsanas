@@ -118,6 +118,9 @@ pub struct Placement {
     /// Hosts that answer in application mode, for an account in it: tried
     /// first among those the level ranks alike (§8 00 (ii)).
     preferred: BTreeSet<DeviceId>,
+    /// Hosts whose room is paid for, and how many of them each chunk goes to,
+    /// whatever others hold for nothing.
+    paid: (BTreeSet<DeviceId>, usize),
     now: u64,
     /// Roster order per chunk, for this round (see [`RANKING_MEMO`]).
     ranking: Mutex<HashMap<ChunkId, Vec<DeviceId>>>,
@@ -138,8 +141,9 @@ pub struct Evaluation {
     pub remote: usize,
     /// Every device whose record still counts for this chunk, sorted.
     pub holders: Vec<DeviceId>,
-    /// A host among [`Evaluation::want`] brings a band the member asked for:
-    /// the chunk may be safe without it, and waits for it all the same.
+    /// A host among [`Evaluation::want`] brings a band the member asked for,
+    /// or room it pays for: the chunk may be safe without it, and waits for it
+    /// all the same.
     pub band_missing: bool,
 }
 
@@ -252,6 +256,7 @@ impl Placement {
             reported: Reported::default(),
             apart: fence.apart(),
             preferred: BTreeSet::new(),
+            paid: (BTreeSet::new(), 0),
             now,
             ranking: Mutex::new(HashMap::new()),
             pulled: Mutex::new(BTreeSet::new()),
@@ -277,7 +282,7 @@ impl Placement {
 
     /// Whether a copy on `peer` would be a second one in its country, for an
     /// account that wants none.
-    fn doubles(&self, peer: &DeviceId, holders: &[DeviceId]) -> bool {
+    pub(crate) fn doubles(&self, peer: &DeviceId, holders: &[DeviceId]) -> bool {
         self.apart.as_ref().is_some_and(|countries| {
             countries.get(peer).is_none_or(|country| {
                 holders
@@ -345,6 +350,26 @@ impl Placement {
     pub fn with_preferred(mut self, preferred: BTreeSet<DeviceId>) -> Self {
         self.preferred = preferred;
         self
+    }
+
+    /// The same placement, with the hosts whose room this account pays for, and
+    /// in how many of them it pays for each chunk to be.
+    #[must_use]
+    pub fn with_paid(mut self, paid: BTreeSet<DeviceId>, copies: usize) -> Self {
+        self.paid = (paid, copies);
+        self
+    }
+
+    /// Whether the copy of `host` is one of those that room is paid for, and
+    /// there are no more of them than wanted.
+    fn is_paid_for(&self, host: &DeviceId, holdings: &[Holding<'_>]) -> bool {
+        self.paid.0.contains(host) && self.paid_among(holdings) <= self.paid.1
+    }
+
+    /// How many of `holdings` are paid for.
+    fn paid_among(&self, holdings: &[Holding<'_>]) -> usize {
+        let paid = |held: &&Holding<'_>| self.paid.0.contains(&held.device);
+        holdings.iter().filter(paid).count()
     }
 
     /// The roster's hosts, in device order: whose measure to ask about.
@@ -415,7 +440,7 @@ impl Placement {
         if self.is_placed(peer) && !self.is_eligible(peer) {
             return false;
         }
-        if self.doubles(peer, &evaluation.holders) {
+        if !self.paid.0.contains(peer) && self.doubles(peer, &evaluation.holders) {
             return false;
         }
         let wants = evaluation.want.hosts.contains(peer);
@@ -515,6 +540,7 @@ impl Placement {
                         .copies_where
                         .needs(&strict, leaving, &self.reported.bands)
                         && !self.is_alone_there(leaving, &strict)
+                        && !self.is_paid_for(leaving, &strict)
                 }),
         )
     }
@@ -573,7 +599,9 @@ impl Placement {
         self.tier
             .order(&mut ranked, now_hour, &self.reported.observed);
         // Stable: the level's order holds within each side.
-        ranked.sort_by_key(|host| !self.preferred.contains(&host.device));
+        ranked.sort_by_key(|host| {
+            !(self.preferred.contains(&host.device) || self.paid.0.contains(&host.device))
+        });
         self.keep_apart(&holdings, &mut ranked);
         let new_bands =
             self.copies_where
@@ -589,6 +617,19 @@ impl Placement {
                 wanted.hosts.push(host.device);
             }
             band_missing |= wanted.hosts.contains(&host.device);
+        }
+        // What was paid for, though others hold as many copies for nothing, and
+        // in the same country: those paid for were chosen apart. A host that is
+        // full is not in what is ranked.
+        let missing = self.paid.1.saturating_sub(self.paid_among(&holdings));
+        let paid = self.ranked(chunk).into_iter().filter(|host| {
+            self.paid.0.contains(host) && !holdings.iter().any(|held| held.device == *host)
+        });
+        for host in paid.take(missing) {
+            if !wanted.hosts.contains(&host) {
+                wanted.hosts.push(host);
+            }
+            band_missing = true;
         }
         let mut holders: Vec<DeviceId> = holdings.iter().map(|held| held.device).collect();
         holders.sort_unstable();

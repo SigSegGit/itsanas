@@ -65,7 +65,8 @@ pub(super) fn dial_introduced(
             }
         } else {
             // Off, or gone: the coordinator keeps its address a week.
-            contact.host_missed(device, Instant::now());
+            contact.host_missed(device, &address, Instant::now());
+            ask_where_they_are(node);
         }
     }
     in_touch
@@ -112,6 +113,40 @@ pub(crate) fn introduced(node: &Node) -> Vec<(DeviceId, String)> {
     kept.as_ref()
         .map(|(_, list)| list.clone())
         .unwrap_or_default()
+}
+
+/// How long after the last list a host that did not answer has it asked again:
+/// its address may have changed, and it would wait for the hour to be over.
+const ASKED_AFTER_A_MISS: Duration = Duration::from_secs(600);
+
+/// A host did not answer where the last list says it is.
+pub(crate) fn ask_where_they_are(node: &Node) {
+    let mut kept = local(node)
+        .introduced
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    // The list itself stays: the coordinator may not answer.
+    if let Some((asked, _)) = kept.as_mut()
+        && asked.elapsed() >= ASKED_AFTER_A_MISS
+        && let Some(before) = asked.checked_sub(INTRODUCED_FOR)
+    {
+        *asked = before;
+    }
+}
+
+/// Whether the next round goes by the last list.
+#[cfg(test)]
+pub(crate) fn is_listed(node: &Node) -> bool {
+    local(node).introduced.lock().expect("lock").is_some()
+}
+
+/// The last list is ten minutes old.
+#[cfg(test)]
+pub(crate) fn age_the_list(node: &Node) {
+    let mut kept = local(node).introduced.lock().expect("lock");
+    if let Some((asked, _)) = kept.as_mut() {
+        *asked = asked.checked_sub(ASKED_AFTER_A_MISS).expect("long ago");
+    }
 }
 
 /// What this machine remembers of the hosts a phone's rounds met.

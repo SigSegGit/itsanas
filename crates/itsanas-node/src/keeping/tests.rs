@@ -409,8 +409,11 @@ fn red_team_a_file_let_go_does_not_come_back_from_this_machines_own_vault() {
     assert_eq!(listing.files.len(), 3);
     assert_eq!(drain(&small, &keeping).deferred, 0);
 
-    // The limit lifted, they come back.
-    assert_eq!(drain(&small, &Keeping::everything()).adopted, 2);
+    // The limit lifted, they come back: the empty one at once, the other from a
+    // machine that has it, since what was here was kept once and let go.
+    assert_eq!(drain(&small, &Keeping::everything()).adopted, 1);
+    sync(&small, &big, &Keeping::everything());
+    assert_eq!(small.store.list().expect("list").len(), 3);
 }
 
 /// A machine with a limit read the account's whole history at every round with
@@ -651,8 +654,8 @@ fn red_team_a_phone_set_up_again_does_not_keep_a_limited_machine_busy() {
     for turn in 0..2 {
         let drained = drain(&small, &keeping);
         assert_eq!(
-            (drained.adopted, drained.conflicted),
-            (0, 0),
+            (drained.adopted, drained.conflicted, drained.deferred),
+            (0, 0, 0),
             "turn {turn}: the vault"
         );
         note_a_second_holder(&small);

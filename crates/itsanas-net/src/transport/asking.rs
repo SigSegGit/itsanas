@@ -15,8 +15,8 @@ use crate::{
         Head, PROTOCOL_WITH_APP_MODE, PROTOCOL_WITH_CHUNK_SUMMARY, PROTOCOL_WITH_CLAIMS,
         PROTOCOL_WITH_COMPARING, PROTOCOL_WITH_DRAINING, PROTOCOL_WITH_DROP_NOTICES,
         PROTOCOL_WITH_EVICTION, PROTOCOL_WITH_HELD, PROTOCOL_WITH_LEAVING, PROTOCOL_WITH_PLACES,
-        PROTOCOL_WITH_PRESENCES, PROTOCOL_WITH_ROOM, PROTOCOL_WITH_SUMMARY_ROOT, Request, Response,
-        shared::GROUPS,
+        PROTOCOL_WITH_PRESENCES, PROTOCOL_WITH_ROOM, PROTOCOL_WITH_SPARES,
+        PROTOCOL_WITH_SUMMARY_ROOT, Request, Response, shared::GROUPS,
     },
 };
 
@@ -596,6 +596,82 @@ impl PeerClient {
             _ => Err(NetError::UnexpectedResponse {
                 expected: "missing chunks",
             }),
+        }
+    }
+
+    /// Which of `addresses` the peer has no spare copy of; `None` when it keeps
+    /// none ([`crate::protocol::Request::HaveSpares`]).
+    pub fn missing_spares(
+        &mut self,
+        owner: UserId,
+        addresses: Vec<ChunkId>,
+    ) -> Result<Option<Vec<ChunkId>>> {
+        if self.spoken < PROTOCOL_WITH_SPARES {
+            return Ok(None);
+        }
+        let asked: std::collections::BTreeSet<ChunkId> = addresses.iter().copied().collect();
+        match self.request(&Request::HaveSpares { owner, addresses })? {
+            Response::Missing(mut missing) => {
+                missing.retain(|chunk| asked.contains(chunk));
+                Ok(Some(missing))
+            }
+            Response::Refused(_) => Ok(None),
+            _ => Err(NetError::UnexpectedResponse {
+                expected: "missing spares",
+            }),
+        }
+    }
+
+    /// Offer one copy more; whether it was taken.
+    pub fn store_spare(
+        &mut self,
+        owner: UserId,
+        address: ChunkId,
+        sealed: Vec<u8>,
+    ) -> Result<bool> {
+        match self.request(&Request::StoreSpare {
+            owner,
+            address,
+            sealed,
+        })? {
+            Response::Stored { .. } => Ok(true),
+            Response::Refused(_) => Ok(false),
+            _ => Err(NetError::UnexpectedResponse {
+                expected: "whether it was taken",
+            }),
+        }
+    }
+
+    /// Of `absent`, those the peer has a spare copy of. One that has none is
+    /// not asked again in this session: a file a machine lacks is thousands of
+    /// chunks, and a question each would be all a session does.
+    pub fn spares_among(&mut self, owner: UserId, absent: &[ChunkId]) -> Result<Vec<ChunkId>> {
+        let mut out = Vec::new();
+        for some in absent.chunks(crate::protocol::MAX_HAVE_BATCH) {
+            if self.no_spares {
+                break;
+            }
+            let Some(missing) = self.missing_spares(owner, some.to_vec())? else {
+                self.no_spares = true;
+                break;
+            };
+            let missing: std::collections::BTreeSet<_> = missing.into_iter().collect();
+            self.no_spares = out.is_empty() && missing.len() == some.len();
+            out.extend(some.iter().filter(|chunk| !missing.contains(chunk)));
+        }
+        Ok(out)
+    }
+
+    /// The spare copy of `address`, if the peer still has one. It is no holder
+    /// for it: it may let go of it at any time.
+    pub fn spare(&mut self, owner: UserId, address: ChunkId) -> Result<Option<Vec<u8>>> {
+        if self.spoken < PROTOCOL_WITH_SPARES {
+            return Ok(None);
+        }
+        match self.request(&Request::Spare { owner, address })? {
+            Response::Chunk(chunk) => Ok(chunk),
+            Response::Refused(_) => Ok(None),
+            _ => Err(NetError::UnexpectedResponse { expected: "chunk" }),
         }
     }
 

@@ -1,0 +1,124 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-coord",
+    "--lib",
+    "--",
+    "choosing::",
+    "chain::tests::keeping"
+  ],
+  "defences": {
+    "choose: two of one person": {
+      "file": "crates/itsanas-coord/src/choosing.rs",
+      "live": "(self.host != other.host || (self.house && other.house))\n            && ",
+      "dead": "(self.host != other.host || (self.house == other.house))\n            && "
+    },
+    "choose: two of one home": {
+      "file": "crates/itsanas-coord/src/choosing.rs",
+      "live": "            && !self.shares_a_home(other)\n",
+      "dead": ""
+    },
+    "choose: the cheapest first, whatever goes with it": {
+      "file": "crates/itsanas-coord/src/choosing.rs",
+      "live": "        if best.as_ref().is_some_and(|(least, _)| *least <= weight) {",
+      "dead": "        if best.is_some() {"
+    },
+    "choose: too seldom there": {
+      "file": "crates/itsanas-coord/src/choosing.rs",
+      "live": "row.there.is_some_and(|there| there >= least)",
+      "dead": "row.there.is_some()"
+    },
+    "choose: room of its own": {
+      "file": "crates/itsanas-coord/src/choosing.rs",
+      "live": "        && offer.host != sought.me\n",
+      "dead": ""
+    },
+    "choose: too little left": {
+      "file": "crates/itsanas-coord/src/choosing.rs",
+      "live": "        && offer.left >= bytes\n",
+      "dead": ""
+    },
+    "choose: an offer that ends before": {
+      "file": "crates/itsanas-coord/src/choosing.rs",
+      "live": "        && offer.until_unix >= ends\n",
+      "dead": ""
+    },
+    "choose: a host that failed others": {
+      "file": "crates/itsanas-coord/src/choosing.rs",
+      "live": "        && (house || row.record.failed == 0)\n",
+      "dead": ""
+    },
+    "choose: two in one country": {
+      "file": "crates/itsanas-coord/src/choosing.rs",
+      "live": "(known && self.country != other.country)",
+      "dead": "known"
+    },
+    "choose: a country nobody knows is another": {
+      "file": "crates/itsanas-coord/src/choosing.rs",
+      "live": "(known && self.country != other.country)",
+      "dead": "self.country != other.country"
+    },
+    "choose: one home hides the others": {
+      "file": "crates/itsanas-coord/src/choosing.rs",
+      "live": "            && alike(&|other| other.shares_a_home(spot))\n",
+      "dead": ""
+    },
+    "choose: a price nothing stands behind": {
+      "file": "crates/itsanas-coord/src/choosing.rs",
+      "live": "    (fits && bears && affords).then_some(costs)",
+      "dead": "    let _ = bears;\n    (fits && affords).then_some(costs)"
+    },
+    "keeps: any machine for a lost copy": {
+      "file": "crates/itsanas-coord/src/many/keeping.rs",
+      "live": "                fit: &lease.fit,",
+      "dead": "                fit: &itsanas_ledger::book::Fit::default(),"
+    },
+    "keeps: twice": {
+      "file": "crates/itsanas-coord/src/many/keeping.rs",
+      "live": "        let Some(sought) = book.sought(id, lease, now)? else {",
+      "dead": "        if lease.ended.is_some() {\n            out.push(Entry::Replace { lease: *id, offer: *id });\n        }\n        let Some(sought) = book.sought(id, lease, now)? else {"
+    },
+    "keeps: looks for ever": {
+      "file": "crates/itsanas-coord/src/many/keeping.rs",
+      "live": "            lapsed.push(*id);\n",
+      "dead": "            let _ = &mut lapsed;\n"
+    },
+    "keeps: goes on with somebody cut off": {
+      "file": "crates/itsanas-coord/src/many/keeping.rs",
+      "live": "            && !directory.is_suspended(lease.host)?\n",
+      "dead": ""
+    },
+    "chain: the cashier goes on with somebody cut off": {
+      "file": "crates/itsanas-coord/src/directory/chain.rs",
+      "live": "            return self.are_in_good_standing(&self.sides(chain, &entry.entry)?);",
+      "dead": "            return Ok(());"
+    },
+    "list: what stands on nothing": {
+      "file": "crates/itsanas-coord/src/directory/market.rs",
+      "live": "            if !bears_a_little(&book, &offer, &backs)? {",
+      "dead": "            if !bears_a_little(&book, &offer, &backs)? && now == 0 {"
+    },
+    "list: a machine is where it says": {
+      "file": "crates/itsanas-coord/src/directory/market.rs",
+      "live": "            if let Some(network) = self.seen_network(offer.device)? {",
+      "dead": "            if let Some(network) = self.networks_of(offer.device)?.into_iter().last() {"
+    },
+    "choose: the house is judged as a member": {
+      "file": "crates/itsanas-coord/src/choosing.rs",
+      "live": "(house || row.record.failed == 0)",
+      "dead": "(row.record.failed == 0)"
+    },
+    "choose: the house is one machine": {
+      "file": "crates/itsanas-coord/src/choosing.rs",
+      "live": "!(house && device != offer.device)",
+      "dead": "device == device"
+    },
+    "keeps: goes on in no order": {
+      "file": "crates/itsanas-coord/src/many/keeping.rs",
+      "live": "            && book.going_on(lease, now)?.0.contains(id)\n",
+      "dead": ""
+    }
+  }
+}

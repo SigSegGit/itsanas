@@ -303,6 +303,7 @@ fn place_copies(node: &Node, shutdown: &AtomicBool, contact: &Contact, interval:
             band: node.config.zone.band(),
             reported: &reported,
             preferred: preferred_hosts(node),
+            paid: itsanas_node::market::paid_hosts(node, itsanas_discover::now_unix()),
         },
         &node.store,
         own,
@@ -361,7 +362,13 @@ pub(crate) fn hold_to_account(node: &Node, peer: &str, client: &mut PeerClient) 
     // the live chunks examined, a handful of chunks asked for. The peer is
     // doing this for free, and a node that lost a whole disk wants a restore,
     // not a repair.
-    match session::repair(&node.store, client, session::REPAIR_SCAN_PER_ROUND) {
+    let had_spares = crate::spares::were_sent(&node.home, client.peer_device());
+    match session::repair(
+        &node.store,
+        client,
+        session::REPAIR_SCAN_PER_ROUND,
+        had_spares,
+    ) {
         Ok(report) if report.changed_anything() => {
             if report.restored > 0 {
                 println!(
@@ -528,6 +535,8 @@ pub(super) fn sync_once(
             if rented::go_on(node, peer, &mut client, pushed, &fills) != After::Nothing {
                 // There is more to do there, and no need to wait for it.
                 super::note_written(node);
+            } else if !pushed.more && !client.is_broken() {
+                crate::spares::go_on(node, peer, &mut client, &local(node).spared, &fills);
             }
         }
     }

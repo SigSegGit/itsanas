@@ -1,0 +1,34 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-net",
+    "--test",
+    "placement",
+    "--",
+    "paid_for"
+  ],
+  "defences": {
+    "paid: left to those who hold for nothing": {
+      "file": "crates/itsanas-net/src/placement.rs",
+      "live": "            band_missing = true;\n        }\n        let mut holders",
+      "dead": "        }\n        wanted.hosts.clear();\n        let mut holders"
+    },
+    "paid: a free copy counts": {
+      "file": "crates/itsanas-net/src/placement.rs",
+      "live": "let paid = |held: &&Holding<'_>| self.paid.0.contains(&held.device);",
+      "dead": "let paid = |held: &&Holding<'_>| !self.paid.0.is_empty() && !held.own;"
+    },
+    "paid: a paid copy is let go of": {
+      "file": "crates/itsanas-net/src/placement.rs",
+      "live": "&& self.paid_among(holdings) <= self.paid.1",
+      "dead": "&& self.paid_among(holdings) > 99"
+    },
+    "paid: two are enough whatever was paid": {
+      "file": "crates/itsanas-net/src/placement.rs",
+      "live": "self.paid = (paid, copies);",
+      "dead": "self.paid = (paid, copies.min(2));"
+    }
+  }
+}

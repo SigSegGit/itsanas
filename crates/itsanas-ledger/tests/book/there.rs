@@ -145,141 +145,86 @@ fn red_team_a_host_that_leaves_is_known_for_it() {
         let said = there(first + month, &[(lease, found)]);
         world.cashier(said, ends).unwrap();
     }
-    let ends = START + 2 * PERIOD + 60;
-    let end = Entry::End {
-        lease,
-        moves: false,
+    let lapse = Entry::Lapse {
+        leases: vec![lease],
     };
-    world.say(0, end, ends).unwrap();
-    world
-        .cashier(there(first + 2, &[(lease, 1000)]), ends)
-        .unwrap();
+    world.cashier(lapse, START + 3 * PERIOD).unwrap();
     let record = |who: usize| {
         let who = world.members[who].user_id();
         world.book().record(who).unwrap()
     };
     let (host, buyer) = (record(0), record(1));
     assert_eq!((host.kept, host.left, host.failed), (1, 1, 0));
-    assert_eq!((buyer.rented, buyer.left, buyer.failed), (3, 0, 0));
+    assert_eq!((buyer.rented, buyer.left, buyer.failed), (2, 0, 0));
     assert_eq!(running(&world), None, "listed though it is closed");
 }
 
-/// Room found missing: the month it is lost in is not paid, what the host
-/// waited for is its buyer's, and nobody else falls for the same offer.
-/// Sabotages: pay the month it was lost in; leave the host what it waited for;
-/// leave its offer on the list.
+/// Room found missing: the month it is lost in is not paid, what the host had
+/// at stake is no more its own, and nobody else falls for the same offer.
+/// Sabotages: pay the month it was lost in; leave the host what it had at
+/// stake; leave its offer on the list.
 #[test]
 fn red_team_a_host_that_lost_the_room_is_not_paid_and_offers_it_no_more() {
     let mut world = World::new();
-    world.terms.caution_per_mille = 200;
+    world.terms.stake_per_mille = 250;
+    world.pay_in(0, 10 * KILO);
     let (lease, offer) = rented(&mut world, 3);
     let first = period_of(START);
     let ends = START + PERIOD;
     world.cashier(there(first, &[(lease, 1000)]), ends).unwrap();
     let had = world.free(0);
-    let waits = world
-        .book()
-        .wallet(world.members[0].user_id())
-        .unwrap()
-        .caution;
-    assert!(waits > 0);
+    let kept = world.book().lease(&lease).unwrap().unwrap();
+    // A quarter of the price of the two months left.
+    assert!(
+        (2 * KILO - 9..=2 * KILO).contains(&kept.caution),
+        "{kept:?}"
+    );
     let failed = Entry::Failed {
         leases: vec![[9; 32], lease],
     };
     let at = ends + 20 * 86_400;
     world.cashier(failed.clone(), at).unwrap();
     assert!(world.cashier(failed, at).is_err(), "twice");
-    let kept = world.book().lease(&lease).unwrap().unwrap();
-    assert!(kept.closed, "{kept:?}");
     assert_eq!(world.free(0), had);
-    // All of the price but the one month kept, and what the host waited for.
-    let month = kept.paid;
-    assert_eq!(world.free(1), 100 * KILO - month + waits);
-    let host = world.book().record(world.members[0].user_id()).unwrap();
-    assert_eq!((host.kept, host.left, host.failed), (1, 1, 1));
     assert!(world.book().offer(&offer).unwrap().is_none());
-}
-
-/// THE ATTACK: every machine of the account sees that its room is gone, and
-/// each takes some elsewhere; or one does it for a lease that goes on well.
-/// Sabotages: let a second one go on from the same lease; go on elsewhere from
-/// one that is not over, from another account's, or in more room.
-#[test]
-fn red_team_a_lease_goes_on_elsewhere_once_and_only_when_it_is_over() {
-    let mut world = World::new();
-    let (lease, _) = rented(&mut world, 2);
-    let other = world.offer_of(2, 13);
-    let elsewhere = |world: &mut World, bytes| {
-        let mut take = world.take(other, bytes, 1);
-        if let Entry::Take { instead, .. } = &mut take {
-            *instead = Some(lease);
-        }
-        take
-    };
-    let half = TB / 2;
-    let early = elsewhere(&mut world, half);
-    assert!(world.say(1, early, START).is_err(), "it still runs");
-    let failed = Entry::Failed {
+    let lapse = Entry::Lapse {
         leases: vec![lease],
     };
-    world.cashier(failed, START + 60).unwrap();
-    world.pay_in(3, 100 * KILO);
-    let theirs = elsewhere(&mut world, half);
-    assert!(world.say(3, theirs, START + 60).is_err(), "a stranger");
-    let mut take = elsewhere(&mut world, half);
-    if let Entry::Take { renews, .. } = &mut take {
-        *renews = true;
-    }
-    let next = world.say(1, take, START + 60).unwrap();
+    world.cashier(lapse, START + 3 * PERIOD).unwrap();
+    // All of its price but the one month kept is the buyer's again.
     let kept = world.book().lease(&lease).unwrap().unwrap();
-    assert_eq!(kept.instead, Some(next));
-    let again = elsewhere(&mut world, half);
-    assert!(world.say(1, again, START + 60).is_err(), "taken twice");
-    // That one is lost too: it goes on in no more than it had.
-    let failed = Entry::Failed { leases: vec![next] };
-    world.cashier(failed, START + 120).unwrap();
-    let third = world.offer_of(3, 13);
-    for (bytes, goes_on) in [(half + KILO, false), (half, true)] {
-        let mut take = world.take(third, bytes, 1);
-        if let Entry::Take { instead, .. } = &mut take {
-            *instead = Some(next);
-        }
-        assert_eq!(world.say(1, take, START + 120).is_ok(), goes_on);
-    }
+    assert!(kept.closed && world.free(1) == 100 * KILO - kept.paid);
+    let host = world.book().record(world.members[0].user_id()).unwrap();
+    assert_eq!((host.kept, host.left, host.failed), (1, 1, 1));
 }
 
-/// Who ends a lease by hand wants no other; who leaves a failing machine does.
-/// Sabotage: go on whoever ended it and why.
+/// Room that was away most of a month is no copy to count on: its host is
+/// taken for one that left, whatever it says of it. Sabotages: go on whatever
+/// the tests found; conclude of a day.
 #[test]
-fn red_team_a_lease_its_buyer_ended_goes_on_nowhere_unless_it_moves() {
-    for moves in [false, true] {
-        let mut world = World::new();
-        let (lease, _) = rented(&mut world, 2);
-        world
-            .say(1, Entry::End { lease, moves }, START + 60)
-            .unwrap();
-        let kept = world.book().lease(&lease).unwrap().unwrap();
-        assert_eq!(kept.may_move(START + 60), moves);
-        assert!(!kept.may_move(START + 60 + MOVES_WITHIN), "long over");
-    }
-}
-
-/// Room that was away most of a month is not paid again, by the machine of
-/// either side. Sabotage: go on whatever the tests found.
-#[test]
-fn red_team_a_lease_whose_room_is_mostly_away_does_not_go_on() {
+fn red_team_a_host_mostly_away_is_one_that_left() {
     for (found, goes_on) in [(499, false), (500, true)] {
         let mut world = World::new();
         let (lease, _) = rented(&mut world, 2);
         let said = there(period_of(START), &[(lease, found)]);
         world.cashier(said, START + PERIOD).unwrap();
+        let kept = world.book().lease(&lease).unwrap().unwrap();
+        assert_eq!(kept.ended.is_none(), goes_on, "{found}");
         let last = START + 2 * PERIOD - 60;
         let extend = Entry::Extend {
             lease,
             until_unix: 0,
         };
         assert_eq!(world.say(0, extend, last).is_ok(), goes_on);
-        let kept = world.book().lease(&lease).unwrap().unwrap();
-        assert_eq!(kept.may_move(last), !goes_on);
     }
+    // Rented in the last week of a month, it was off two days of it.
+    let mut world = World::new();
+    world.pay_in(1, 100 * KILO);
+    let offer = world.offer();
+    let take = world.take(offer, TB, 2);
+    let lease = world.say(1, take, START + PERIOD - 7 * 86_400).unwrap();
+    let said = there(period_of(START), &[(lease, 200)]);
+    world.cashier(said, START + PERIOD).unwrap();
+    let kept = world.book().lease(&lease).unwrap().unwrap();
+    assert!(kept.ended.is_none());
 }

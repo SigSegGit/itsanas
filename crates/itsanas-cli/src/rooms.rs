@@ -655,6 +655,38 @@ mod tests {
         });
     }
 
+    /// A host restarts elsewhere: once it did not answer, the coordinator is
+    /// asked where it is again, and the list stays meanwhile. Sabotage: wait
+    /// for the hour to be over.
+    #[test]
+    fn red_team_a_host_that_moved_is_asked_for_again() {
+        with_directory(|coordinator, _| {
+            let dir = tempfile::tempdir().expect("tempdir");
+            let door = PeerServer::bind("127.0.0.1:0").expect("bind");
+            let nas = &dir.path().join("nas");
+            let (nas, _) = member(nas, coordinator, "alice", None, Some(&door));
+            let (bob, _) = member(&dir.path().join("bob"), coordinator, "bob", None, None);
+            take_from(&bob, "alice").expect("take");
+            crate::daemon::refresh_rooms(&bob, false).expect("rooms");
+            let before = crate::daemon::introduced(&bob);
+            assert_eq!(before.len(), 1);
+            let elsewhere = PeerServer::bind("127.0.0.1:0").expect("bind");
+            let at = elsewhere.local_addr().expect("bound").to_string();
+            itsanas_node::coordinator::announce(&nas, &at, itsanas_discover::now_unix())
+                .expect("announce");
+            crate::daemon::ask_where_they_are(&bob);
+            assert_eq!(
+                crate::daemon::introduced(&bob),
+                before,
+                "asked every minute"
+            );
+            crate::daemon::age_the_list(&bob);
+            assert_eq!(crate::daemon::introduced(&bob), before, "asked for nothing");
+            crate::daemon::ask_where_they_are(&bob);
+            assert_ne!(crate::daemon::introduced(&bob), before);
+        });
+    }
+
     /// Another account's word sends this machine to no private network it is
     /// not on, nor to itself. Sabotage: dial what the presence says.
     #[test]

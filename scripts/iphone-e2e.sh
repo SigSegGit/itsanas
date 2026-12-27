@@ -76,11 +76,8 @@ must desk coordinator "127.0.0.1:$port" --device "$device"
 must desk listen "127.0.0.1:$desk_port"
 # What the phone deletes for good leaves this computer at once, not in 30 days.
 must desk trash days 0
-# Room for what the phone sends: a computer that pledges nothing keeps none of
-# its account's files (FIRST-STEPS.md), and RollTest's photos never reached this
-# one. That it takes the account's log all the same, the phone's deletes among
-# it, is `red_team_a_computer_that_pledges_nothing_still_takes_its_phones_delete`.
-must desk pledge 1G
+# It pledges nothing, as a new computer does, and has its account's files all
+# the same: RollTest's photos reach it.
 printf 'written on a computer\n' >"$work/from-computer.txt"
 printf 'to be deleted from the phone\n' >"$work/to-trash.txt"
 must desk put from-computer.txt "$work/from-computer.txt"

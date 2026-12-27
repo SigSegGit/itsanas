@@ -536,10 +536,17 @@ pub const RESERVE_FILE: &str = "reserved-space";
 /// machine's own writes.
 pub const RESERVE_INTAKE: u64 = 1 << 30;
 
-/// The bytes `dir`'s reserve file holds now: space promised, free to the
-/// pledge, which every check of free space against it counts back in.
+/// The bytes set aside in `dir` for what is promised and not yet held: the
+/// reserve file, and the spare copies kept there meanwhile, which go as soon as
+/// the room is wanted ([`itsanas_store::spares`]). Free to the pledge: every
+/// check of free space against it counts them back in.
 #[must_use]
 pub fn reserved(dir: &Path) -> u64 {
+    held_back(dir).saturating_add(itsanas_store::spares::bytes_in(dir))
+}
+
+/// The size of `dir`'s reserve file.
+fn held_back(dir: &Path) -> u64 {
     std::fs::metadata(dir.join(RESERVE_FILE)).map_or(0, |meta| meta.len())
 }
 
@@ -570,10 +577,14 @@ fn reserve_with(
 ) -> std::io::Result<u64> {
     use fs4::FileExt as _;
     let path = dir.join(RESERVE_FILE);
-    let current = reserved(dir);
-    let room = current.saturating_add(free.saturating_sub(kept));
+    let current = held_back(dir);
+    // It gives back what is kept free, too, when others took it.
+    let room = current.saturating_add(free).saturating_sub(kept);
+    // Spare copies hold some of it already.
+    let spares = itsanas_store::spares::bytes_in(dir);
     let size = pledged
         .saturating_sub(held)
+        .saturating_sub(spares)
         .saturating_sub(intake)
         .min(room);
     if size == 0 {
