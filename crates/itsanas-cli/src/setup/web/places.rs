@@ -90,8 +90,8 @@ pub(super) fn places_save(ctx: &Context, request: &Request) -> Response {
         // Outside the node: the system may be asking the person.
         let read = locating::read_now();
         response = node_call(ctx, |node| {
-            let trouble =
-                locating::take(node, read).map_err(|why| Failure::Usage(why.to_string()))?;
+            let trouble = locating::take(node, node.config.locate, read)
+                .map_err(|why| Failure::Usage(why.to_string()))?;
             let mut reply = locating::list(node)?;
             reply["trouble"] = trouble.into();
             Ok(reply.to_string())

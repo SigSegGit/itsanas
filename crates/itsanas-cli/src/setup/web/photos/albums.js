@@ -33,7 +33,7 @@
     });
     albums.forEach(function (album) {
       if (album.id === FAVOURITES) { return; }
-      place.append(card(shots[album.of[0]], album.name, album.of.length, function () {
+      place.append(card(shots[album.of[0]], album.name + (sharedLine(album) ? ' ⇄' : ''), album.of.length, function () {
         openAlbum = album.id;
         window.scrollTo(0, 0);
         draw();
@@ -70,7 +70,7 @@
   }
 
   async function addToAlbum(rows) {
-    const there = albums.filter(function (album) { return album.id !== FAVOURITES; });
+    const there = albums.filter(function (album) { return album.id !== FAVOURITES && mayAdd(album); });
     const answer = await askName(t('Add to an album'), t('Create'), '', there);
     if (!answer) { return; }
     const isNew = typeof answer === 'string';
@@ -95,7 +95,8 @@
     });
     $('album-delete').addEventListener('click', function () {
       attempt(async function () {
-        if (!window.confirm(t('Delete this album? Its photos stay where they are.'))) { return; }
+        const isShared = sharedLine(albumOf(openAlbum)) !== '';
+        if (!window.confirm(isShared ? t('Delete this album? It is shared no more; you both keep the photos you have.') : t('Delete this album? Its photos stay where they are.'))) { return; }
         await change({ do: 'delete', id: openAlbum }, []);
         openAlbum = '';
         await reload();

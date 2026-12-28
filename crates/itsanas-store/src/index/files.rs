@@ -109,43 +109,42 @@ impl Index {
     /// caller is asking for a state, not performing a transaction, and "it was
     /// already not here" is that state.
     pub fn release_file(&self, path: &str) -> Result<Vec<ChunkId>> {
+        self.release_files(&[path])
+    }
+
+    /// [`Self::release_file`] for each of `paths`, all of them or none.
+    pub(crate) fn release_files(&self, paths: &[&str]) -> Result<Vec<ChunkId>> {
         let mut local_bytes = self.lock_local_bytes()?;
         let txn = self.db.begin_write()?;
-        let newly_unreferenced;
-        let dropped_size;
+        let mut newly_unreferenced = Vec::new();
+        let mut dropped_size: u64 = 0;
 
         {
             let mut files = txn.open_table(FILES)?;
             let mut refs = txn.open_table(CHUNK_REFS)?;
             let mut unreferenced = txn.open_table(UNREFERENCED)?;
+            let mut short = placement::ShortQueue::open(&txn)?;
 
-            let previous: Option<FileEntry> = match files.get(path)? {
-                Some(value) => Some(postcard::from_bytes(value.value())?),
-                None => None,
-            };
-            dropped_size = previous.as_ref().map_or(0, |previous| previous.size);
-
-            newly_unreferenced = match previous {
-                None => Vec::new(),
-                Some(previous) => {
-                    let mut delta: BTreeMap<[u8; 32], i64> = BTreeMap::new();
-                    for chunk in &previous.chunks {
-                        *delta.entry(chunk.to_bytes()).or_default() -= 1;
-                    }
-
-                    let dropped = Self::apply_reference_delta(
-                        &mut refs,
-                        &mut unreferenced,
-                        &mut placement::ShortQueue::open(&txn)?,
-                        &delta,
-                    )?;
-                    files.remove(path)?;
-                    // The file is still in the account's logs, and only there:
-                    // they are replayed whole to bring it back.
-                    txn.open_table(APPLIED)?.retain(|_, _| false)?;
-                    dropped
+            for path in paths {
+                let previous: FileEntry = match files.remove(*path)? {
+                    Some(value) => postcard::from_bytes(value.value())?,
+                    None => continue,
+                };
+                dropped_size = dropped_size.saturating_add(previous.size);
+                let mut delta: BTreeMap<[u8; 32], i64> = BTreeMap::new();
+                for chunk in &previous.chunks {
+                    *delta.entry(chunk.to_bytes()).or_default() -= 1;
                 }
-            };
+                newly_unreferenced.extend(Self::apply_reference_delta(
+                    &mut refs,
+                    &mut unreferenced,
+                    &mut short,
+                    &delta,
+                )?);
+                // The file is still in the account's logs, and only there:
+                // they are replayed whole to bring it back.
+                txn.open_table(APPLIED)?.retain(|_, _| false)?;
+            }
         }
 
         txn.commit()?;
@@ -349,6 +348,20 @@ impl Index {
                 break;
             }
             out.push(key.value().to_owned());
+        }
+        Ok(out)
+    }
+
+    /// The paths here that have the name of a conflict copy, no entry decoded.
+    pub(crate) fn copies(&self) -> Result<Vec<String>> {
+        let txn = self.db.begin_read()?;
+        let files = txn.open_table(FILES)?;
+        let mut out = Vec::new();
+        for row in files.iter()? {
+            let (key, _) = row?;
+            if crate::conflict::is_sibling(key.value()) {
+                out.push(key.value().to_owned());
+            }
         }
         Ok(out)
     }

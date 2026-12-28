@@ -703,7 +703,7 @@ fn fill(node: &Node, name: Option<&str>, photos: &BTreeSet<albums::Print>) -> Re
     let photos: Vec<_> = photos.iter().copied().collect();
     for some in photos.chunks(albums::MOST_AT_ONCE) {
         let some = some.iter().copied().collect();
-        albums::add(&node.store, &node.vault, &id, &some)?;
+        crate::sharing::albums::add(node, &id, &some)?;
     }
     Ok(())
 }

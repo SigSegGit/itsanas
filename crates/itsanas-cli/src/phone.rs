@@ -21,6 +21,7 @@ mod offload;
 mod photos;
 mod roll;
 mod round;
+mod sharing;
 pub mod thumbs;
 #[cfg(test)]
 mod withdrawn;
@@ -44,6 +45,7 @@ pub use offload::{PROOFS, offload_candidates, offload_done, offload_prove, offlo
 pub use photos::{MOST_FOUND, MOST_READ, bring_here, find, find_over, photos, read_part};
 pub use roll::{roll_free, roll_import, roll_say, roll_set, roll_state, roll_wanted};
 pub use round::{Versions, changes, sync_node, sync_node_within};
+pub use sharing::shared;
 
 /// The round pace chosen for this machine on the Settings slider, from the
 /// control file of `home`, held at its floors: what a phone gives the policy as
@@ -207,6 +209,7 @@ pub fn status_of(node: &Node) -> Answer {
     // The wait starts here too: a phone whose scheduled sync never runs would
     // otherwise have no date to age from, and read as fine for ever.
     crate::note_phone_contact(&node.home, false, itsanas_discover::now_unix());
+    let (unseen, resting) = crate::unseen::of_phone(node, itsanas_discover::now_unix());
 
     Ok(serde_json::json!({
         "username": node.config.username,
@@ -236,6 +239,9 @@ pub fn status_of(node: &Node) -> Answer {
         "pledgeShort": itsanas_node::pledges::short_of_pledge(&node.home),
         "lowDisk": itsanas_node::pledges::low_on_disk(&node.home),
         "silentFor": crate::phone_silence(&node.home, itsanas_discover::now_unix()),
+        "unseen": unseen,
+        "resting": resting,
+        "unread": crate::coming::unread(node)?,
     })
     .to_string())
 }

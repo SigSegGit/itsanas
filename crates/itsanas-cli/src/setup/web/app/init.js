@@ -67,10 +67,12 @@
     ['st-market-amount', 'st-market-sold', 'st-market-currency'].forEach(function (id) { $(id).addEventListener('input', showWorth); });
     $('st-market-in').addEventListener('click', payIn);
     $('st-market-out').addEventListener('click', cashOut);
+    initInvite(state);
     $('st-rooms-give').addEventListener('click', giveRoom);
     $('st-rooms-take').addEventListener('click', takeRoom);
     $('st-g-shared').addEventListener('toggle', function () { if ($('st-g-shared').open) { shared(); } });
     $('st-shared-give').addEventListener('click', giveFolder);
+    setupEmail();
     $('st-shared-find').addEventListener('click', findShared);
     $('st-g-duplicates').addEventListener('toggle', function () { if ($('st-g-duplicates').open) { duplicates(); } });
     $('st-g-activity').addEventListener('toggle', function () { if ($('st-g-activity').open) { activity(); } });
@@ -89,6 +91,7 @@
     document.querySelectorAll('input[name="disk-use"]').forEach(function (box) {
       box.addEventListener('change', function () { diskUse(box.value); });
     });
+    $('st-send-go').addEventListener('click', sendFiles);
     $('st-files-show').addEventListener('click', function () { files(null, ''); });
     let typed = 0;
     $('st-files-filter').addEventListener('input', function () {

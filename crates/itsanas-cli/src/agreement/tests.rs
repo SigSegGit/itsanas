@@ -119,3 +119,35 @@ fn red_team_a_machine_that_is_ahead_is_not_taken_for_one_that_lost_files() {
         assert_eq!(state(here).len(), 0);
     });
 }
+
+/// Past the groups that are read there may be more files, and the count says so
+/// in the terminal and to the page; with few it is the count. Sabotage: give
+/// the count alone.
+#[test]
+fn red_team_a_count_that_stopped_early_says_at_least() {
+    two(|here, there, at| {
+        let show = |name: &str| {
+            let mut entry = here.store.stat("a.txt").expect("stat").expect("a file");
+            entry.chunks.clear();
+            let nothing = itsanas_store::VersionVector::new();
+            let shown = there.store.adopt(&[(name, &nothing, &entry)]);
+            assert!(shown.expect("adopt"));
+        };
+        let look = || {
+            look(here, &mut dial(here, at))
+                .expect("asked")
+                .expect("said")
+        };
+        show("one.txt");
+        let few = look();
+        assert_eq!((few.files, few.more), (1, false));
+        assert!(line("PC", &few).starts_with("1 file(s)"));
+        for file in 0..60 {
+            show(&format!("{file}.txt"));
+        }
+        let many = look();
+        assert!(many.more && many.files < 61, "{many:?}");
+        assert!(line("PC", &many).starts_with("at least "));
+        assert!(Found::of(&many.to_json()).more, "forgotten in the home");
+    });
+}

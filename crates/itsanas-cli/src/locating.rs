@@ -3,17 +3,15 @@
 //! it is. What is kept, who reads it and why no trail is left:
 //! [`itsanas_node::places`].
 
-use std::path::Path;
-
-use itsanas_node::config::Locate;
+use itsanas_node::config::{Config, Locate};
 use itsanas_node::places::Place;
 use serde_json::{Value, json};
 
 use crate::cli::LocateAction;
 use crate::error::{CliError, Result};
 use crate::node::Node;
-use crate::opening::open;
 use crate::status::describe_age;
+use crate::terminal::{say, say_on};
 
 pub(crate) mod ask;
 pub(crate) mod route;
@@ -25,37 +23,37 @@ pub const SYSTEM_KNOWS: bool = cfg!(any(windows, target_os = "android"));
 /// How far ahead of this clock a date may be before it is called wrong.
 const CLOCK_SLACK: u64 = 5 * 60;
 
-pub(crate) fn locate_command(home: &Path, action: Option<&LocateAction>) -> Result<()> {
-    let mut node = open(home)?;
+/// `itsanas locate`; a choice goes into `config`, for the caller to keep.
+pub(crate) fn on(node: &Node, config: &mut Config, action: Option<&LocateAction>) -> Result<()> {
     match action {
         None => {}
         Some(LocateAction::Off) => {
-            node.choose_locate(Locate::Off)?;
-            println!("This machine says nothing of where it is any more.");
-            println!("The others forget it as each is next reached.");
+            choose(node, config, Locate::Off)?;
+            say!("This machine says nothing of where it is any more.");
+            say!("The others forget it as each is next reached.");
             return Ok(());
         }
-        Some(LocateAction::Approximate) => choose(&mut node, Locate::Approximate)?,
-        Some(LocateAction::Exact) => choose(&mut node, Locate::Exact)?,
+        Some(LocateAction::Approximate) => choose(node, config, Locate::Approximate)?,
+        Some(LocateAction::Exact) => choose(node, config, Locate::Exact)?,
         Some(LocateAction::At {
             latitude,
             longitude,
-        }) => write(&node, *latitude, *longitude)?,
+        }) => write(node, config.locate, *latitude, *longitude)?,
         Some(LocateAction::Auto) => {
             node.place_typed(None)?;
-            read_for(&node)?;
+            read_for(node, config.locate)?;
         }
-        Some(LocateAction::Answer { switch }) => ask::answer(&mut node, switch == "on")?,
+        Some(LocateAction::Answer { switch }) => ask::answer(config, switch == "on")?,
         Some(LocateAction::Ask { machine }) => {
-            let asked = ask::ask(&node, machine)?;
-            println!(
+            let asked = ask::ask(node, machine)?;
+            say!(
                 "Asked {} where it is. {}",
                 node.machine_name(&asked),
                 ask::ASKED
             );
         }
     }
-    print!("{}", listing(&node)?);
+    say_on!("{}", listing(node, config)?);
     Ok(())
 }
 
@@ -109,17 +107,19 @@ pub(crate) fn find(node: &Node, typed: &str, myself: bool) -> Result<itsanas_cry
     crate::device_command::resolve_device(typed, &listed)
 }
 
-fn choose(node: &mut Node, choice: Locate) -> Result<()> {
-    node.choose_locate(choice)?;
-    read_for(node)
+fn choose(node: &Node, config: &mut Config, choice: Locate) -> Result<()> {
+    let before = std::mem::replace(&mut config.locate, choice);
+    node.place_follows(before, choice)?;
+    read_for(node, choice)
 }
 
 /// What the system says, now, or the sentence why it says nothing.
-fn read_for(node: &Node) -> Result<()> {
-    if wants_reading(node)?
-        && let Some(why) = take(node, read_now())?
+fn read_for(node: &Node, choice: Locate) -> Result<()> {
+    if choice != Locate::Off
+        && !has_typed(node)?
+        && let Some(why) = take(node, choice, read_now())?
     {
-        println!("{why}");
+        say!("{why}");
     }
     Ok(())
 }
@@ -144,11 +144,12 @@ pub(crate) fn read_now() -> std::result::Result<Place, String> {
 /// Keep what [`read_now`] answered, or hand back why it answered nothing.
 pub(crate) fn take(
     node: &Node,
+    choice: Locate,
     read: std::result::Result<Place, String>,
 ) -> Result<Option<String>> {
     match read {
         Ok(place) => {
-            node.place_read(place, itsanas_discover::now_unix())?;
+            node.place_read_under(choice, place, itsanas_discover::now_unix())?;
             Ok(None)
         }
         Err(why) => Ok(Some(why)),
@@ -164,8 +165,8 @@ fn has_typed(node: &Node) -> Result<bool> {
 }
 
 /// A position a person wrote, as of now.
-pub(crate) fn write(node: &Node, latitude: f64, longitude: f64) -> Result<()> {
-    if node.config.locate == Locate::Off {
+pub(crate) fn write(node: &Node, choice: Locate, latitude: f64, longitude: f64) -> Result<()> {
+    if choice == Locate::Off {
         return Err(CliError::Usage(
             "this machine says nothing of where it is: choose approximate or exact first"
                 .to_owned(),
@@ -178,7 +179,7 @@ pub(crate) fn write(node: &Node, latitude: f64, longitude: f64) -> Result<()> {
                 .to_owned(),
         )
         })?;
-    node.place_typed(Some(place))?;
+    node.place_typed_under(choice, Some(place))?;
     Ok(())
 }
 
@@ -236,6 +237,14 @@ impl Said {
 ///
 /// If the positions or the roster cannot be read.
 pub fn list(node: &Node) -> std::result::Result<Value, crate::failure::Failure> {
+    list_as(node, &node.config)
+}
+
+/// [`list`], this machine's choice being the one `config` says.
+pub(crate) fn list_as(
+    node: &Node,
+    config: &Config,
+) -> std::result::Result<Value, crate::failure::Failure> {
     let now = itsanas_discover::now_unix();
     let me = node.store.device_id();
     let places: std::collections::BTreeMap<_, _> = node.places()?.into_iter().collect();
@@ -267,7 +276,7 @@ pub fn list(node: &Node) -> std::result::Result<Value, crate::failure::Failure> 
         let said = if place.is_some() {
             Said::Given
         } else if device == me {
-            if node.config.locate == Locate::Off {
+            if config.locate == Locate::Off {
                 Said::Off
             } else {
                 Said::Waiting
@@ -289,8 +298,8 @@ pub fn list(node: &Node) -> std::result::Result<Value, crate::failure::Failure> 
         }));
     }
     Ok(json!({
-        "choice": node.config.locate.name(),
-        "answer": node.config.answer_locate,
+        "choice": config.locate.name(),
+        "answer": config.answer_locate,
         "automatic": SYSTEM_KNOWS,
         "machines": machines,
         "route": route::of(places.into_values(), now, route::HERE),
@@ -298,18 +307,14 @@ pub fn list(node: &Node) -> std::result::Result<Value, crate::failure::Failure> 
 }
 
 /// [`list`] for a terminal.
-fn listing(node: &Node) -> Result<String> {
+fn listing(node: &Node, config: &Config) -> Result<String> {
     use std::fmt::Write as _;
     let now = itsanas_discover::now_unix();
-    let listed = list(node).map_err(|failure| CliError::Usage(failure.message()))?;
+    let listed = list_as(node, config).map_err(|failure| CliError::Usage(failure.message()))?;
     let mut out = format!(
         "This machine gives its position: {}\nIt answers when another of your machines asks where it is: {}\n",
-        node.config.locate.name(),
-        if node.config.answer_locate {
-            "on"
-        } else {
-            "off"
-        }
+        config.locate.name(),
+        if config.answer_locate { "on" } else { "off" }
     );
     for machine in listed["machines"].as_array().into_iter().flatten() {
         if let Some(name) = machine["name"].as_str() {
@@ -465,16 +470,22 @@ mod tests {
     #[test]
     fn a_position_is_written_only_once_the_choice_is_made_and_is_shown_with_its_age() {
         let (_dir, mut node) = machine();
-        assert!(write(&node, 45.764, 4.8357).is_err(), "off, and taken");
         assert!(
-            listing(&node)
+            write(&node, node.config.locate, 45.764, 4.8357).is_err(),
+            "off, and taken"
+        );
+        assert!(
+            listing(&node, &node.config)
                 .expect("list")
                 .contains("gives no position: its choice is off")
         );
         node.choose_locate(Locate::Exact).expect("choose");
-        assert!(write(&node, 91.0, 0.0).is_err(), "a point off the Earth");
-        write(&node, 45.764, -4.8357).expect("write");
-        let said = listing(&node).expect("list");
+        assert!(
+            write(&node, node.config.locate, 91.0, 0.0).is_err(),
+            "a point off the Earth"
+        );
+        write(&node, node.config.locate, 45.764, -4.8357).expect("write");
+        let said = listing(&node, &node.config).expect("list");
         assert!(
             said.contains("45.76400, -4.83570  written by hand  just now  (this machine)"),
             "{said}"
@@ -546,7 +557,7 @@ mod tests {
         laptop.choose_locate(Locate::Exact).expect("choose");
         let all = said(&laptop);
         assert_eq!(of(&laptop, &all), "waiting", "on, and no position yet");
-        let text = listing(&laptop).expect("list");
+        let text = listing(&laptop, &laptop.config).expect("list");
         for phrase in [
             "no position yet: waiting for the first one",
             "gives no position: its choice is off",
@@ -568,7 +579,7 @@ mod tests {
             tomorrow,
         )
         .expect("read");
-        let said = listing(&node).expect("list");
+        let said = listing(&node, &node.config).expect("list");
         assert!(said.contains("within 31 m  dated in the future"), "{said}");
     }
 }

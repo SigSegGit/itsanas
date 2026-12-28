@@ -26,6 +26,8 @@ data class Photo(
     val onPhone: String?,
     /** The three seconds around it, of a Live Photo: a film of its own in the account. */
     val moving: Known? = null,
+    /** The copies shared albums hold of it, at other paths. */
+    val also: List<String> = emptyList(),
 ) {
     /** Where a photo can be read from now. */
     enum class Where { ELSEWHERE, STORE, LIBRARY }
@@ -35,7 +37,7 @@ data class Photo(
     val known: Known get() = Known(path, size, taken, where == Where.STORE, onPhone)
 
     /** Every file it is made of: what deleting it deletes. */
-    val paths: List<String> get() = listOfNotNull(path, moving?.path)
+    val paths: List<String> get() = listOfNotNull(path, moving?.path) + also
 
     /** The same photo with [film] as its moving part, which has its date. */
     fun with(film: Known) = copy(moving = film.copy(modifiedUnix = taken))
@@ -88,6 +90,7 @@ object Photos {
         val albums = ArrayList<Shelf>()
         // By the photo's place, which may be read before the photos.
         val moving = ArrayList<Pair<Int, Known>>()
+        val also = ArrayList<Pair<Int, List<String>>>()
         var complete = true
         JsonReader(StringReader(answer)).use { json ->
             json.beginObject()
@@ -109,12 +112,21 @@ object Photos {
                     }
                     "albums" -> each(json) {
                         json.beginArray()
-                        albums.add(Shelf(json.nextString(), json.nextString(), 0, places(json)))
+                        val album = Shelf(json.nextString(), json.nextString(), 0, places(json))
+                        albums.add(if (json.hasNext()) shared(album, json) else album)
                         json.endArray()
                     }
                     "moving" -> each(json) {
                         json.beginArray()
                         moving.add(json.nextInt() to Known(json.nextString(), json.nextLong(), 0, json.nextInt() == 1, null))
+                        json.endArray()
+                    }
+                    "also" -> each(json) {
+                        json.beginArray()
+                        val at = json.nextInt()
+                        val paths = ArrayList<String>()
+                        each(json) { paths.add(json.nextString()) }
+                        also.add(at to paths)
                         json.endArray()
                     }
                     "complete" -> complete = json.nextBoolean()
@@ -124,6 +136,7 @@ object Photos {
             json.endObject()
         }
         for ((at, film) in moving) photos[at] = photos[at].with(film)
+        for ((at, paths) in also) photos[at] = photos[at].copy(also = paths)
         return Library(photos, months, complete, memories + albums)
     }
 
@@ -131,6 +144,32 @@ object Photos {
         json.beginArray()
         while (json.hasNext()) row()
         json.endArray()
+    }
+
+    /** [album] with who it is shared with: `{"with":[{...}],"add":true}`. */
+    private fun shared(album: Shelf, json: JsonReader): Shelf {
+        val with = ArrayList<Shelf.With>()
+        var add = true
+        json.beginObject()
+        while (json.hasNext()) when (json.nextName()) {
+            "with" -> each(json) {
+                var one = Shelf.With("", "", gives = true, mayEdit = false)
+                json.beginObject()
+                while (json.hasNext()) when (json.nextName()) {
+                    "id" -> one = one.copy(id = json.nextString())
+                    "name" -> one = one.copy(name = json.nextString())
+                    "gives" -> one = one.copy(gives = json.nextBoolean())
+                    "may_edit" -> one = one.copy(mayEdit = json.nextBoolean())
+                    else -> json.skipValue()
+                }
+                json.endObject()
+                with.add(one)
+            }
+            "add" -> add = json.nextBoolean()
+            else -> json.skipValue()
+        }
+        json.endObject()
+        return album.copy(with = with, add = add)
     }
 
     private fun places(json: JsonReader): List<Int> {

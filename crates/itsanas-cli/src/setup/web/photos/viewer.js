@@ -174,9 +174,11 @@
     const asked = rows.length === 1
       ? t('Put this photo in the trash, on every machine of the account?')
       : t('Put these {n} photos in the trash, on every machine of the account?').replace('{n}', rows.length);
-    if (!window.confirm(asked)) { return false; }
+    const copies = rows.flatMap(function (shot) { return shot.also || []; });
+    if (!window.confirm(copies.length ? asked + '\n' + t('It also leaves the shared albums it is in, for the people you share them with.') : asked)) { return false; }
     let days = 0;
-    for (const paths of batches(filesOf(rows))) {
+    const all = filesOf(rows).concat(copies.map(function (path) { return { path: path }; }));
+    for (const paths of batches(all)) {
       const answer = await api('POST', '/api/photos/trash', { paths: paths.join('\n') });
       days = answer.days;
     }

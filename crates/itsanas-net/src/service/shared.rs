@@ -47,8 +47,9 @@ impl<F: FnMut(&Request) -> Result<Response>> Asks for F {
 /// What this node's account shares with others: a trait for the reason
 /// [`crate::service::Owners`] is one.
 pub trait Shares: Sync {
-    /// Answer one of the requests about shared folders ([`is_shared`]), from a
-    /// confirmed device of `account`.
+    /// Answer one of the requests about shared folders ([`is_shared`]), or an
+    /// invitation shown ([`Request::Invited`]), from a confirmed device of
+    /// `account`.
     fn answer(&self, account: UserId, request: &Request) -> Response;
 
     /// The peer, a confirmed device of `account`, answers questions for a

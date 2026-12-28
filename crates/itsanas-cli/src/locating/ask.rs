@@ -3,7 +3,7 @@
 //! Settings button, and the daemon reading past `SPACING` once when it was
 //! asked. Who may ask and what an ask is: [`itsanas_node::places::asks`].
 
-use itsanas_node::config::Locate;
+use itsanas_node::config::{Config, Locate};
 
 use crate::error::{CliError, Result};
 use crate::node::Node;
@@ -34,11 +34,11 @@ pub(crate) fn ask(node: &Node, typed: &str) -> Result<itsanas_crypto::DeviceId> 
 
 /// Whether this machine answers when another asks where it is. Only while
 /// it says where it is at all.
-pub(crate) fn answer(node: &mut Node, on: bool) -> Result<()> {
-    if on && node.config.locate == Locate::Off {
+pub(crate) fn answer(config: &mut Config, on: bool) -> Result<()> {
+    if on && config.locate == Locate::Off {
         return Err(CliError::Usage(CHOOSE_FIRST.to_owned()));
     }
-    node.choose_answer_locate(on)?;
+    config.answer_locate = on;
     Ok(())
 }
 

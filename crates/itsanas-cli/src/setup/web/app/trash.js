@@ -259,6 +259,26 @@
   // The list asked for last: an answer that comes after it is an older one.
   let filesAsked = 0;
 
+  function filesTicked() {
+    return Array.from($('st-files').querySelectorAll('input'))
+      .filter(function (tick) { return tick.checked; }).map(function (tick) { return tick.value; });
+  }
+
+  // The files ticked go to another account, as a small folder made for them.
+  async function sendFiles() {
+    const line = $('st-files-said');
+    const name = $('st-send-name').value.trim();
+    const paths = filesTicked();
+    if (!name) { line.textContent = t('Type the name of their account first.'); return; }
+    const done = busy(line);
+    try {
+      showShared(await api('POST', '/api/shared', { action: 'files', paths: paths.join('\n'), name: name }));
+    } catch (e) { done(); line.textContent = e.message; return; }
+    done();
+    await files(null, '');
+    line.textContent = t('Offered to {name}. It is copied into their account once they accept.').replace('{name}', name);
+  }
+
   async function files(action, path, more) {
     const mine = ++filesAsked;
     const find = $('st-files-filter').value.trim();
@@ -272,8 +292,15 @@
     done();
     if (mine !== filesAsked) { return; }
     list.textContent = '';
+    $('st-send').hidden = true;
     reply.files.forEach(function (row) {
       const item = document.createElement('li');
+      const tick = document.createElement('input');
+      tick.type = 'checkbox';
+      tick.value = row.path;
+      tick.setAttribute('aria-label', t('Choose') + ' ' + row.path);
+      tick.addEventListener('change', function () { $('st-send').hidden = !filesTicked().length; });
+      item.appendChild(tick);
       const label = document.createElement('span');
       label.textContent = row.path + ' \u00b7 ' + row.size + ' \u00b7 ' + (row.freed ? t('freed here') : row.here ? t('here') : t('not here'));
       item.appendChild(label);

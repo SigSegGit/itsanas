@@ -503,6 +503,63 @@ phones included, then dial the giver's.
 What it does not do: reserve the room (a host already full refuses the account
 it gave some to), or give a giver its space back at a date.
 
+### Inviting somebody with room, in one link ✅ **built**
+
+`itsanas invite --room 200G [--for WORD] [--days N]`, or Settings, "Invite
+somebody", makes a message to send to one person: what it is, where to install
+it, and a link, `itsanas://join#...`, also drawn as a QR code. Who receives it
+pastes the message in setup ("I was invited", or `itsanas setup --invitation
+TEXT`, or `invitation` in an answers file) or opens the link on a phone, is told
+who invites and what they give, says yes, and is asked a name, a passphrase and a
+folder: no address, no code. An account that exists uses it in Settings, or with
+`itsanas invite --accept TEXT`; `-` for the text asks for it, and leaves it in no
+history.
+
+The link says: a version, the coordinator's address and device id, the code of an
+invitation to that coordinator, the inviter's account and name, the room, its end,
+a secret of 32 bytes, and a checksum. It is letters and digits of one case, so
+spaces, line breaks and quote marks added by a messaging program change nothing
+(`red_team_an_invitation_survives_what_messaging_programs_do_to_it`), and a link
+cut or altered is refused, never read as another
+(`red_team_a_damaged_or_hostile_link_is_refused_and_never_read_as_another`). What
+follows `#` is sent to no server, and no web site is involved.
+
+- **What it says is checked before it is shown as true.** The coordinator it names,
+  which must be the device it names, is asked whose the inviter's name is
+  (`red_team_a_false_invitation_leaves_no_account_behind`). A network that is not the
+  usual one is named, with the advice to go on only for somebody known. An account
+  or an app that uses another network changes nothing and does not contact it
+  (`red_team_an_invitation_that_does_not_fit_changes_nothing_and_calls_nobody`).
+- **The inviter's account keeps the hash of the secret, never the secret**, in
+  empty files whose paths say it, under `.itsanas/invitations/`: the bytes, until
+  when, for whom, then who used it, then that it is over. Every machine of the
+  account honours it.
+- **The secret is shown at the rounds** (`Request::Invited`, peer protocol 18) by the
+  account invited to a machine of the inviter, until one takes it; then it is
+  forgotten. Until then it is a file of that account, sealed like the rest, so a
+  second machine or a restore goes on with it. During setup, before there is an
+  account, the message is in a private file of the home. A machine at protocol 17
+  is not asked, and Settings says that it runs an older version
+  (`an_older_machine_of_the_inviter_leaves_the_invitation_waiting`). Only a device
+  the coordinator confirmed is answered
+  (`red_team_a_device_nobody_confirmed_uses_no_invitation`).
+- **One use, one account.** Forwarded to a group, the first account has the room, the
+  others are told no; the inviter sees who joined and ends the room with one button
+  (`red_team_an_invitation_gives_its_room_once_and_says_no_the_same_way_to_all`). Two
+  accounts that use it at two machines apart end with the earlier of them on every
+  machine
+  (`red_team_two_accounts_that_use_one_invitation_apart_end_with_one_of_them_everywhere`);
+  the list names the other.
+- **A refusal does not say why**: wrong, used, over and taken back read the same. Ten
+  wrong secrets in ten minutes, and an account is not looked at until they pass
+  (`red_team_guessing_at_an_invitation_stops_being_looked_at`).
+- **Taken back, it gives no room.** The code for the coordinator inside it is another
+  thing: a coordinator has no request that withdraws one, so until its end it still
+  admits one account, which has no room from the inviter.
+
+At most 32 invitations wait at once. The message is shown when it is made and kept
+nowhere: lost, it is taken back and another is made.
+
 ### At a price, in test credits 🟨 **counted and shown, nothing more**
 
 `itsanas room give NAME SIZE --price N` writes a price in **test credits** a

@@ -13,6 +13,7 @@
 mod account_pages;
 mod desktop_programs;
 mod door;
+mod inviting;
 mod languages;
 mod layout;
 mod names;

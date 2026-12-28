@@ -9,7 +9,8 @@ pub(super) fn shared_view(ctx: &Context) -> Response {
 }
 
 /// `POST /api/shared`: `action` is `give` (`folder`, `name`, `rights`: `edit`
-/// or `read`), `from` (`name`), or `accept`, `refuse`, `stop` or `delete`
+/// or `read`), `album` (`album`, `name`, `can_add`), `files` (`paths`, one a
+/// line, and `name`), `from` (`name`), or `accept`, `refuse`, `stop` or `delete`
 /// (`id`, and `count`, the number of deletes the page showed).
 pub(super) fn shared_save(ctx: &Context, request: &Request) -> Response {
     match parse_form(&request.body) {

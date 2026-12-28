@@ -36,8 +36,8 @@
     },
     "two albums do not share a name": {
       "file": "crates/itsanas-store/src/albums.rs",
-      "live": ".any(|album| album.id != id && same(&album.name, &name))",
-      "dead": ".any(|album| album.id != id && album.name == name)"
+      "live": "        .any(|album| album.id != id && same(&album.name, &name))",
+      "dead": "        .any(|album| album.id != id && album.name == name)"
     },
     "a photo is known by its content": {
       "file": "crates/itsanas-cli/src/phone/albums.rs",

@@ -6,6 +6,10 @@
 //!
 //! A photo is known by its content: renamed or moved, it stays in its albums;
 //! taken back from the trash, it is in them again; edited, it is another photo.
+//!
+//! An album shared with another account is a folder: `@<folder>` under the album
+//! says which, and its photos are the files there. A release that does not know
+//! that word passes over it.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -14,6 +18,11 @@ use crate::{Result, StoreError, catalogue, store::Store, vault::Vault};
 
 /// `<album>/=<name>=`, and `<album>/<photo>` for each of its photos.
 const PREFIX: &str = ".itsanas/album/";
+
+/// Under an album, before the folder that holds its photos.
+const LINK: char = '@';
+/// Under the album of a folder ([`of_folder`]): a person wants none for it.
+const HIDDEN: &str = "-";
 
 /// The album of the favourites: always there, and without a name of its own.
 pub const FAVOURITES: &str = "favourites";
@@ -42,6 +51,8 @@ pub struct Album {
     /// Empty for the favourites.
     pub name: String,
     pub photos: BTreeSet<Print>,
+    /// The folder of the account that holds its photos, once it was shared.
+    pub folder: Option<String>,
 }
 
 /// The account's albums by name, the favourites first when there are any.
@@ -56,6 +67,7 @@ pub fn read(store: &Store, vault: &Vault) -> Result<Vec<Album>> {
 fn among(listed: &[String]) -> Vec<Album> {
     let mut names: BTreeMap<&str, String> = BTreeMap::new();
     let mut photos: BTreeMap<&str, BTreeSet<Print>> = BTreeMap::new();
+    let mut folders: BTreeMap<&str, &str> = BTreeMap::new();
     for path in listed {
         let Some((id, word)) = path
             .strip_prefix(PREFIX)
@@ -73,6 +85,10 @@ fn among(listed: &[String]) -> Vec<Album> {
             if name < *kept {
                 *kept = name;
             }
+        } else if let Some(folder) = word.strip_prefix(LINK) {
+            // As for two names.
+            let kept = folders.entry(id).or_insert(folder);
+            *kept = folder.min(kept);
         } else if word.len() == 32
             && let Ok(photo) = Print::from_str_radix(word, 16)
         {
@@ -88,6 +104,7 @@ fn among(listed: &[String]) -> Vec<Album> {
             id: id.to_owned(),
             name,
             photos: photos.get(id).cloned().unwrap_or_default(),
+            folder: folders.get(id).map(|folder| (*folder).to_owned()),
         })
         .collect();
     albums.sort_by_cached_key(|album| (album.name.to_lowercase(), album.id.clone()));
@@ -96,6 +113,7 @@ fn among(listed: &[String]) -> Vec<Album> {
             id: FAVOURITES.to_owned(),
             name: String::new(),
             photos: starred,
+            folder: None,
         };
         albums.insert(0, starred);
     }
@@ -201,6 +219,69 @@ pub fn take_out(store: &Store, vault: &Vault, id: &str, photos: &BTreeSet<Print>
     let gone = catalogue::remove_known_many(store, vault, paths.iter().map(String::as_str))?;
     store.flush_segment()?;
     Ok(gone)
+}
+
+/// The photos of the album `id` are the files of `folder` from now on.
+///
+/// # Errors
+///
+/// When there is no such album, and when the store cannot be written.
+pub fn link(store: &Store, vault: &Vault, id: &str, folder: &str) -> Result<()> {
+    named(&read(store, vault)?, id)?;
+    catalogue::choose(store, vault, &format!("{PREFIX}{id}/{LINK}"), folder)
+}
+
+/// Which album a shared folder is by itself, without one that says it holds
+/// its photos there: the same on every machine.
+#[must_use]
+pub fn of_folder(folder: &str) -> String {
+    let seed = format!("itsanas album of the folder {folder}");
+    blake3::hash(seed.as_bytes()).to_hex()[..16].to_owned()
+}
+
+/// Give the album a shared folder is by itself a name of its own.
+///
+/// # Errors
+///
+/// As [`rename`].
+pub fn name_folder(store: &Store, vault: &Vault, folder: &str, name: &str) -> Result<()> {
+    let (id, name) = (of_folder(folder), tidy(name)?);
+    let mut others = read(store, vault)?.into_iter();
+    if others.any(|album| album.id != id && same(&album.name, &name)) {
+        return Err(refused(&name, "another album has that name"));
+    }
+    call(store, vault, &id, &name)?;
+    catalogue::choose(store, vault, &format!("{PREFIX}{id}/{LINK}"), folder)
+}
+
+/// Show no album for `folder`, or show it again. The files stay.
+///
+/// # Errors
+///
+/// When the store cannot be written.
+pub fn hide_folder(store: &Store, vault: &Vault, folder: &str, hidden: bool) -> Result<()> {
+    let id = of_folder(folder);
+    if hidden {
+        clear(store, vault, &id)?;
+        return catalogue::choose(store, vault, &format!("{PREFIX}{id}/"), HIDDEN);
+    }
+    catalogue::remove_known(store, vault, &format!("{PREFIX}{id}/{HIDDEN}"))?;
+    store.flush_segment()?;
+    Ok(())
+}
+
+/// The albums of folders ([`of_folder`]) a person deleted.
+///
+/// # Errors
+///
+/// When the store or the vault cannot be read.
+pub fn hidden(store: &Store, vault: &Vault) -> Result<BTreeSet<String>> {
+    let listed = catalogue::reserved_under(store, vault, PREFIX)?;
+    let id = |path: &String| {
+        let (id, word) = path.strip_prefix(PREFIX)?.split_once('/')?;
+        (word == HIDDEN).then(|| id.to_owned())
+    };
+    Ok(listed.iter().filter_map(id).collect())
 }
 
 fn place(id: &str, photo: Print) -> String {
@@ -321,5 +402,10 @@ mod tests {
         ];
         let read = among(&odd.map(|rest| format!("{PREFIX}{rest}")));
         assert!(read.iter().all(|album| album.photos.is_empty()), "{read:?}");
+        // Linked twice apart, every machine reads the same folder.
+        let linked = ["x/=a=", "x/@Albums/b", "x/@Albums/a", "y/-", "y/@Albums/c"];
+        let read = among(&linked.map(|rest| format!("{PREFIX}{rest}")));
+        assert_eq!(read.len(), 1, "{read:?}");
+        assert_eq!(read[0].folder.as_deref(), Some("Albums/a"));
     }
 }

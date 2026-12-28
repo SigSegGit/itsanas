@@ -27,9 +27,15 @@ the fingerprint); until the app does, `docs/HANDOVER.md` §8 says where it stand
 | Where my machines are · `/api/places` (the choice of this machine, the list of the account's, a position by hand, a map on a tap) | ✅ | ✅ | ✅ | ✅ |
 | Who holds what · `/api/holdings` (what this machine holds for each account, other nodes promising on its disk, the machines holding this account and what they pledge) | ✅ | ✅ | ✅ | ✅ |
 | Room between accounts · `/api/rooms` (room given to an account by its name, on each machine that offers space, with what is used of it here; room taken from another account, and how much more this one may keep; a price in test credits, what the month comes to on each side, and the months that ended) | ✅ | ✅ | ✅ | ✅ |
+| Invite somebody · `/api/invite` (room for them, whom it is for, how many days; then a message ready to send, its link as a QR code; the list: waiting, joined as whom, ended, with a button that takes it back or ends the room; how much of what the machines offer is given already) | ✅ | ✅ | ✅ | ✅ |
+| Use an invitation · `/api/invited` (in Settings for an account that exists, and "I was invited" first in setup: who invites and what they give is said, and nothing is done before a yes) | ✅ | ✅ | ✅ | ✅ |
+| An invitation's link opens the app (`itsanas://join`), from a message or a QR code read by the camera | ⬜ pasted in the page | ⬜ pasted in the page | ⬜ pasted in the page | ✅ |
 | Room for rent, not released · `/api/market` (hidden where no ledger is kept) | ✅ | ✅ | ✅ | ✅ |
 | Copies of your files: anywhere, in one's own country or in the countries picked, never two in one country, how sure the country of a host must be, and the country this machine says it is in · `/api/copies` | ✅ | ✅ | ✅ | ✅ |
 | Shared folders · `/api/shared` (a folder given to an account by its name, to edit or to read only; an offer accepted or refused; stopped by either, both keeping their files; what a share waits for, deletes that wait for a yes among it) | ✅ | ✅ | ✅ | ✅ |
+| An album shared with another account, to look at or to add to, said to be shared and with whom; stopped by either, both keeping the photos (`itsanas share album`, the page, Android's album bar; the iPhone draws the page) | ✅ | ✅ | ✅ | ✅ |
+| Files chosen and sent to a member of the network, as a small shared folder made for them (`itsanas share files`, the page, the bar of the files chosen on Android and on an iPhone) | ✅ | ✅ | ✅ | ✅ |
+| What another account offers, heard by one machine and said on all of them, accepted or refused in one tap | ✅ | ✅ | ✅ | ✅ |
 | Space used · `usage` of `/api/state` (what this machine holds for other accounts and for how many, against its pledge; what this account keeps, against what it may; two bars, read without the store; the iPhone draws the same page) | ✅ | ✅ | ✅ | ✅ |
 | Duplicates · `/api/duplicates` (the account's files whose content another holds, the oldest to keep first, and the space removing the copies frees; then forwarded media, screenshots and downloads with their size; then bursts, three shots or more of one folder a second apart, the largest to keep, each with its own button; Remove puts the copies of one file, of every photo, film and recording, or everything at once, in the account's trash, or lets them go here alone on a machine that deletes for itself) | ✅ | ✅ | ✅ | ✅ |
 | What changed · `/api/activity` (which machine added, edited, moved, trashed, restored or deleted what, a line for each folder and day, and a button to that folder as it was just before) | ✅ | ✅ | ✅ | ✅ |
@@ -52,7 +58,9 @@ the fingerprint); until the app does, `docs/HANDOVER.md` §8 says where it stand
 | My machines · `/api/machines` (each by its name, when it was last heard from, its version and whether it waits for an update, what it gives, keeps and has free, whether it is silent or its disk nearly full, the account's sum, and whether the files are safe; `itsanas status` says the same) | ✅ | ✅ | ✅ | ✅ |
 | Welcome · `/api/state` · `/api/plan` · `/api/run` · `/api/quit` | ✅ | ✅ | ✅ | ✅ |
 | A promise to others broken, at the top of Settings with what to do (lower the pledge to what fits), and notified when it starts and every 12 hours (the tray icon; on a phone, a notification of its own) | ✅ | ✅ | ✅ | ✅ |
-| A machine of the account unheard for over 30 hours (`SILENT_AFTER`): named in `itsanas status`, "its files since then are not backed up here", and the tray orange (`unseen`); past a week, resting: one calm line, not orange | ✅ | ✅ | ✅ | ⬜ the phone draws no tray and says nothing of it yet; it is to read the same `SILENT_AFTER` |
+| A machine of the account unheard for over 30 hours (`SILENT_AFTER`): named in `itsanas status`, "its files since then are not backed up here", and the tray orange (`unseen`); past a week, resting: one calm line, not orange | ✅ | ✅ | ✅ | ✅ |
+| The same said in one quiet notification when the silence starts, and not again for that silence | ⬜ the tray is orange | ⬜ the menu bar icon is orange | ⬜ the tray is orange | ✅ |
+| Parts of the account's history still to be read on a new machine, counted in its status | ✅ | ✅ | ✅ | ✅ |
 | The tray menu says what this machine holds for others, for how many accounts, of its pledge, and what the account keeps of what it may (`itsanas space --brief`) | ✅ | ✅ | ✅ | ⬜ the phone draws no tray; its Settings page shows the same figures |
 | Work with the app closed: what the system must allow, one row at a time (the battery setting "Restricted" and the standby bucket among them), and how often it ran (`upkeep` on `/api/host`) | ⬜ a computer runs its daemon | ⬜ a computer runs its daemon | ⬜ a computer runs its daemon | ✅ |
 | What no other machine holds yet, in bytes, and how long sending it takes (`leftBytes`, `leftSeconds` of `status_of`), with "Send now" beside it | ⬜ `itsanas status` counts the chunks only here | ⬜ `itsanas status` counts the chunks only here | ⬜ `itsanas status` counts the chunks only here | ✅ |
@@ -70,8 +78,9 @@ the fingerprint); until the app does, `docs/HANDOVER.md` §8 says where it stand
 | Copy this account to a USB key · `/api/keys` · `/api/copy-to-key` | ✅ | ✅ | ✅ | ⬜ a phone cannot write a program for another system onto a key |
 | Appearance · `/api/theme` | ✅ | ✅ | ✅ | ✅ |
 | Security · `/api/host` · `/api/forgot` · `/api/words` · `/api/passphrase` | ✅ | ✅ | ✅ | ✅ |
+| Email address · `/api/email` (bound with the code mailed there, or removed, once the person proved who they are) | ✅ | ✅ | ✅ | ✅ |
 | Devices of this account · `/api/devices` · `/api/withdraw` | ✅ | ✅ | ✅ | ✅ |
-| Files on this machine, searched by the words of their name (accents, case and order ignored) · `/api/files` | ✅ | ✅ | ✅ | ⬜ a phone has its Files screen, drawn by the app: the same search on Android, none on the iPhone yet |
+| Files on this machine, searched by the words of their name (accents, case and order ignored) · `/api/files` | ✅ | ✅ | ✅ | ⬜ a phone has its Files screen, drawn by the app, with the same search on Android and on an iPhone |
 | Start at login · `/api/autostart` | ✅ | ✅ | ✅ | ⬜ a phone's system starts the app; it has no service to switch |
 | Trash · `/api/trash` | ✅ | ✅ | ✅ | ⬜ a phone has its trash on its Files screen, drawn by the app |
 | What a delete does, per machine or for the account · `/api/deletion` | ✅ | ✅ | ✅ | ✅ |
@@ -101,6 +110,7 @@ the fingerprint); until the app does, `docs/HANDOVER.md` §8 says where it stand
 | Background kept while locked | ⬜ a phone setting: the app's lock is what stops its background | ⬜ a phone setting: the app's lock is what stops its background | ⬜ a phone setting: the app's lock is what stops its background | ✅ |
 | `feature:forgot_in_settings` | ✅ | ✅ | ✅ | ⬜ on a phone the node is open in the app itself and holds the store: "I forgot" is on its Unlock screen, with nothing open |
 | `feature:photos` | ✅ | ✅ | ✅ | ⬜ the phone app has its own gallery, drawn by Android |
+| `feature:share` | ⬜ a computer copies the message, then pastes it anywhere | ⬜ a computer copies the message, then pastes it anywhere | ⬜ a computer copies the message, then pastes it anywhere | ✅ |
 | Import a folder or the `.zip` files of Google Photos, dates, albums and favourites kept, a photo the account has not written twice · `/api/photos/import` | ✅ | ✅ | ✅ | ⬜ a phone sends its photos by itself |
 | `feature:roll` | ⬜ a computer's photos are files of its folder | ⬜ a computer's photos are files of its folder | ⬜ a computer's photos are files of its folder | ⬜ on an iPhone alone: an Android phone's photos are in folders, sent as *Folders sent by themselves* says |
 | Photos of this iPhone: its library sent to the account by itself over Wi-Fi, and what two other machines prove they hold erased from it when the person asks (an Android phone has the two rows *Free the phone*, and its folders) | ⬜ a computer's photos are files of its folder | ⬜ a computer's photos are files of its folder | ⬜ a computer's photos are files of its folder | ⬜ on an iPhone alone: an Android phone's photos are in folders, sent as *Folders sent by themselves* says |
@@ -173,7 +183,7 @@ app, or it is not done there.
 | `itsanas compare` | ✅ | ✅ | ✅ | ✅ |
 | The way to a machine, and one route through those of the last 24 hours (Settings) | ✅ | ✅ | ✅ | ✅ |
 | What the system refuses the app, where it is needed, with a button to its settings | ⬜ Windows' own refusal is said on the page, with where to change it | ⬜ asks the system for nothing | ⬜ asks the system for nothing | ✅ |
-| `itsanas email` | ✅ | ✅ | ✅ | ⬜ the phone app asks no address yet |
+| `itsanas email` | ✅ | ✅ | ✅ | ⬜ a phone has no terminal: its Settings page has *Email address* |
 | `itsanas portable` | ✅ | ✅ | ✅ | ⬜ a phone cannot write a program for another system onto a drive |
 | `itsanas copy-to-key` | ✅ | ✅ | ✅ | ⬜ a phone cannot write a program for another system onto a key |
 | `itsanas folder` | ✅ | ✅ | ✅ | ⬜ a phone picks its folder in the app, under Files |
@@ -191,7 +201,7 @@ app, or it is not done there.
 | `itsanas daemon` | ✅ | ✅ | ✅ | ✅ |
 | `itsanas sync` | ✅ | ✅ | ✅ | ✅ |
 | `itsanas coordinator` | ✅ | ✅ | ✅ | ⬜ a phone is built for one network |
-| `itsanas invite` | ✅ | ✅ | ✅ | ⬜ terminal only: a phone uses an invitation, it does not make one |
+| `itsanas invite` | ✅ | ✅ | ✅ | ✅ |
 | `itsanas register` | ✅ | ✅ | ✅ | ✅ |
 | `itsanas peer` | ✅ | ✅ | ✅ | ✅ |
 | `itsanas update` | ✅ | ✅ | ✅ | ✅ |

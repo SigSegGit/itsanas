@@ -3,10 +3,14 @@
 //! and what a session with the other account's machines does
 //! (`docs/SHARED-FOLDERS.md`).
 
+pub(crate) mod albums;
+pub(crate) mod offered;
+
 use std::fmt::Write as _;
 use std::path::Path;
 use std::time::Instant;
 
+use clap::Subcommand;
 use itsanas_coord::claim::SignedClaim;
 use itsanas_crypto::{DeviceId, UserId};
 use itsanas_net::PeerClient;
@@ -17,10 +21,60 @@ use itsanas_node::sharing::{Limits, TURN, place_for};
 use itsanas_store::sharing::{self, MAX_SHARES, Share, ShareId, Shares, Side};
 use serde_json::{Value, json};
 
-use crate::cli::ShareAction;
 use crate::desk::Ask;
 use crate::failure::Failure;
 use crate::node::Node;
+
+/// What `itsanas share` does; with none, it shows the folders shared.
+#[derive(Debug, Subcommand)]
+pub(crate) enum ShareAction {
+    /// Share FOLDER, a folder of the account, with another account. Every
+    /// file in it, now and later, is copied into theirs; it counts in both.
+    Give {
+        folder: String,
+        /// The other account's name.
+        #[arg(long)]
+        with: String,
+        /// They receive what changes, and what they change stays with them.
+        #[arg(long)]
+        read_only: bool,
+    },
+    /// Share the album NAME with another account. They get a copy of their own
+    /// of its photos, now and later, that stopping does not take back.
+    Album {
+        name: String,
+        /// The other account's name.
+        #[arg(long)]
+        with: String,
+        /// They may put photos in it, and take some out.
+        #[arg(long)]
+        can_add: bool,
+    },
+    /// Send files or folders of the account to another account, which gets a
+    /// copy of its own.
+    Files {
+        #[arg(required = true)]
+        paths: Vec<String>,
+        /// The other account's name.
+        #[arg(long)]
+        with: String,
+        /// What to call them there, instead of the first one's name.
+        #[arg(long)]
+        name: Option<String>,
+    },
+    /// Look for a folder the account NAME shares with you, when it does not
+    /// show by itself.
+    From { name: String },
+    /// Take a folder offered to you, by its id or the start of it.
+    Accept { id: String },
+    /// Refuse it: nothing is copied.
+    Refuse { id: String },
+    /// Share a folder no more. Both accounts keep the files they have.
+    Stop { id: String },
+    /// Let through the deletes that wait, because many came at once: the files
+    /// go to your trash.
+    Delete { id: String },
+}
 
 fn usage(what: impl Into<String>) -> Failure {
     Failure::Usage(what.into())
@@ -36,7 +90,6 @@ fn usage(what: impl Into<String>) -> Failure {
 /// If nobody has that name, or the folder cannot be shared.
 pub fn give(node: &Node, folder: &str, name: &str, may_edit: bool) -> Result<String, Failure> {
     let folder = folder.trim().trim_matches('/');
-    let (name, code) = coordinator::named(name);
     let shares = Shares::read(&node.store, &node.vault)?;
     if let Some(why) = shares.refuses(folder, Side::Gives) {
         return Err(usage(why));
@@ -44,16 +97,68 @@ pub fn give(node: &Node, folder: &str, name: &str, may_edit: bool) -> Result<Str
     if !holds_files(node, folder)? {
         return Err(usage(format!("the account has no folder {folder:?}")));
     }
+    let to = member_named(node, name, &shares)?;
+    offer(node, &shares, folder, &to, may_edit)
+}
+
+/// The account called `name` and that name alone, to share something with.
+fn member_named(node: &Node, name: &str, shares: &Shares) -> Result<(UserId, String), Failure> {
+    let (name, code) = coordinator::named(name);
     let account = coordinator::find_member(node, &typed(name, code))?.0;
+    if account == node.store.owner() {
+        return Err(usage(
+            "this is your own account: your machines have it already",
+        ));
+    }
     let earlier = shares.all().map(|share| (&*share.name, share.account));
     same_account(name, account, code, earlier)?;
-    let known = shares.standing().find(|share| {
+    Ok((account, name.to_owned()))
+}
+
+/// Whether `folder` is shared with `account` now.
+fn given<'a>(shares: &'a Shares, folder: &str, account: UserId) -> Option<&'a Share> {
+    shares.standing().find(|share| {
         share.side == Side::Gives && share.account == account && share.folder == folder
-    });
-    if known.is_none() && shares.standing().count() >= MAX_SHARES {
+    })
+}
+
+fn room_for_one(shares: &Shares) -> Result<(), Failure> {
+    if shares.standing().count() >= MAX_SHARES {
         return Err(usage(format!(
             "{MAX_SHARES} folders are shared at most: stop one first"
         )));
+    }
+    Ok(())
+}
+
+/// The id of the next share of `folder` with `account`: the same on every
+/// machine of the account, and nobody else's to guess.
+fn next_id(node: &Node, shares: &Shares, folder: &str, account: UserId) -> ShareId {
+    let id = |turn: usize| {
+        let named = format!("itsanas share {turn} {account} {folder}");
+        let mut id = [0; 16];
+        id.copy_from_slice(&node.user.chunk_id(named.as_bytes()).as_bytes()[..16]);
+        ShareId::from_bytes(id)
+    };
+    let mut turn = 0;
+    while shares.get(id(turn)).is_some() {
+        turn += 1;
+    }
+    id(turn)
+}
+
+/// Offer `folder`, which may be shared, to an account found already.
+fn offer(
+    node: &Node,
+    shares: &Shares,
+    folder: &str,
+    (account, name): &(UserId, String),
+    may_edit: bool,
+) -> Result<String, Failure> {
+    let account = *account;
+    let known = given(shares, folder, account);
+    if known.is_none() {
+        room_for_one(shares)?;
     }
     let widened = known.filter(|share| may_edit && !share.may_edit);
     if let Some(before) = widened {
@@ -65,10 +170,10 @@ pub fn give(node: &Node, folder: &str, name: &str, may_edit: bool) -> Result<Str
     }
     let same = known.filter(|_| widened.is_none());
     let share = Share {
-        id: same.map_or_else(ShareId::random, |share| Ok(share.id))?,
+        id: same.map_or_else(|| next_id(node, shares, folder, account), |share| share.id),
         side: Side::Gives,
         account,
-        name: name.to_owned(),
+        name: name.clone(),
         folder: folder.to_owned(),
         may_edit,
         stands: true,
@@ -168,6 +273,11 @@ pub fn look_at(node: &Node, name: &str, now: u64) -> Result<String, Failure> {
 /// The offers not answered yet.
 fn offers(node: &Node, shares: &Shares) -> Vec<Offer> {
     let mut offers = Notes::load(&node.home).offers;
+    for told in offered::told(node) {
+        if offers.iter().all(|offer| offer.share != told.share) {
+            offers.push(told);
+        }
+    }
     offers.retain(|offer| shares.get(offer.share).is_none());
     offers
 }
@@ -197,10 +307,8 @@ pub fn answer(node: &Node, id: &str, accept: bool) -> Result<String, Failure> {
     let Some(offer) = offers.into_iter().find(|offer| offer.share == id) else {
         return Err(usage("it is not offered any more"));
     };
-    if accept && shares.standing().count() >= MAX_SHARES {
-        return Err(usage(format!(
-            "{MAX_SHARES} folders are shared at most: stop one first"
-        )));
+    if accept {
+        room_for_one(&shares)?;
     }
     let folder = if accept {
         free_place(node, &shares, &offer)?
@@ -217,6 +325,12 @@ pub fn answer(node: &Node, id: &str, accept: bool) -> Result<String, Failure> {
         stands: accept,
     };
     sharing::agree(&node.store, &node.vault, &share)?;
+    sharing::tell_offered(&node.store, &node.vault, id, None)?;
+    if accept {
+        // An album deleted when it was shared before is one again.
+        let folder = &share.folder;
+        itsanas_store::albums::hide_folder(&node.store, &node.vault, folder, false)?;
+    }
     chosen(node)?;
     Ok(if accept {
         format!(
@@ -485,6 +599,22 @@ pub(crate) fn command(
             ("folder", folder),
             ("name", with),
             ("rights", if *read_only { "read" } else { "edit" }),
+        ]),
+        Some(ShareAction::Album {
+            name,
+            with,
+            can_add,
+        }) => save(&[
+            ("action", "album"),
+            ("album", name),
+            ("name", with),
+            ("can_add", if *can_add { "true" } else { "false" }),
+        ]),
+        Some(ShareAction::Files { paths, with, name }) => save(&[
+            ("action", "files"),
+            ("paths", &paths.join("\n")),
+            ("name", with),
+            ("title", name.as_deref().unwrap_or_default()),
         ]),
         Some(ShareAction::From { name }) => save(&[("action", "from"), ("name", name)]),
         Some(ShareAction::Accept { id }) => save(&[("action", "accept"), ("id", id)]),

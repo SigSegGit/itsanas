@@ -131,6 +131,8 @@ object Host {
                 "folder-line" -> PhoneFolder.setLine(c, value == "on")
                 "folder-stop" -> PhoneFolder.stop(c, value)
                 "pace" -> Front.wake()
+                "invitation" -> Invited.answered()
+                "share" -> sendText(c, value)
                 // Here, not on a screen: it must be done whatever is drawn.
                 "signedOut" -> Thumbs.forget(c)
                 "removed", "account_removed" -> {
@@ -162,6 +164,7 @@ object Host {
             "folders" -> PhoneFolder.json(c)
             "media" -> PhoneMedia.json(c)
             "folder-line" -> if (PhoneFolder.lineOn(c)) "on" else "off"
+            "invitation" -> Invited.link
             else -> null
         }
     }

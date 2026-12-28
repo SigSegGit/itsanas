@@ -251,28 +251,38 @@ fn moment(text: &str, now: u64) -> Option<u64> {
         .filter(|at| *at < now)
 }
 
-pub(crate) fn command(
-    home: &Path,
-    when: &str,
-    folder: &str,
-    apply: bool,
-    added: bool,
-) -> crate::error::Result<()> {
-    let refused = |failure: Failure| crate::error::CliError::Usage(failure.message());
-    let at = moment(when, itsanas_store::now_unix()).ok_or_else(|| {
+fn at(when: &str) -> crate::error::Result<u64> {
+    moment(when, itsanas_store::now_unix()).ok_or_else(|| {
         crate::error::CliError::Usage(format!(
             "`{when}` is no moment in the past: say 30m, 2h or 3d, or a date such as `2026-05-31 14:00`, UTC"
         ))
-    })?;
-    let node = crate::opening::open(home)?;
-    if !apply {
-        let look = look(&node, folder, at).map_err(refused)?;
-        print!("{}", render(&look, away(&node, &look.changes.changed)));
-        return Ok(());
-    }
+    })
+}
+
+/// `itsanas rewind WHEN FOLDER`: what going back would do.
+pub(crate) fn preview(node: &Node, when: &str, folder: &str) -> crate::error::Result<()> {
+    let look = look(node, folder, at(when)?)
+        .map_err(|failure| crate::error::CliError::Usage(failure.message()))?;
+    crate::terminal::say_on!("{}", render(&look, away(node, &look.changes.changed)));
+    Ok(())
+}
+
+/// `itsanas rewind WHEN FOLDER --apply`, a stretch at a time, each by the
+/// daemon while one holds the store.
+pub(crate) fn apply(
+    home: &Path,
+    when: &str,
+    folder: &str,
+    added: bool,
+) -> crate::error::Result<()> {
+    let at = at(when)?.to_string();
+    let added = added.to_string();
+    let form = [("at", &*at), ("folder", folder), ("added", &*added)];
+    let ask = crate::desk::Ask::new("rewind.go", &form);
+    let mut opened = None;
     let (mut back, mut trashed) = (0, 0);
     loop {
-        let done = go(&node, folder, at, added).map_err(refused)?;
+        let done = crate::desk::shown_on(home, &mut opened, &ask)?;
         let of = |key: &str| done[key].as_u64().unwrap_or(0);
         back += of("back");
         trashed += of("trashed");

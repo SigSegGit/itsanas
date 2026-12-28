@@ -10,6 +10,7 @@ import android.text.format.Formatter
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import kotlinx.coroutines.CancellationException
+import org.json.JSONArray
 import org.json.JSONObject
 
 /**
@@ -28,6 +29,12 @@ object Notices {
     /** Photos left this phone by themselves, as the person set: quiet. */
     private const val FREED = "freed"
 
+    /** A machine of the account gone quiet: quiet too. */
+    private const val QUIET = "silences"
+
+    /** What another account offers to share: quiet too. */
+    private const val OFFERS = "offers"
+
     /** Up to 0.1.28: the notification shown while syncing, and its channel. */
     private const val SYNC = "sync"
     private const val SYNCING = 1
@@ -37,6 +44,8 @@ object Notices {
     const val TRANSFER_ID = 5
     internal const val UPDATE = 6
     private const val ROOM = 7
+    internal const val SILENT = 8
+    internal const val OFFERED = 9
 
     fun prepare(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
@@ -53,6 +62,12 @@ object Notices {
         )
         manager.createNotificationChannel(
             NotificationChannel(FREED, context.getString(R.string.freed_channel), NotificationManager.IMPORTANCE_LOW),
+        )
+        manager.createNotificationChannel(
+            NotificationChannel(QUIET, context.getString(R.string.silent_channel), NotificationManager.IMPORTANCE_LOW),
+        )
+        manager.createNotificationChannel(
+            NotificationChannel(OFFERS, context.getString(R.string.offer_channel), NotificationManager.IMPORTANCE_LOW),
         )
     }
 
@@ -95,27 +110,41 @@ object Notices {
     }
 
     /**
-     * A promise to others this phone no longer keeps: when it starts and every
-     * 12 hours while it lasts (the core decides, `phone/alerts.rs`). The line
-     * on the Files screen alone went unseen.
+     * What the core has to say now (`phone/alerts.rs`): a promise to others this phone no
+     * longer keeps, when it starts and every 12 hours while it lasts, the line on the Files
+     * screen alone having gone unseen; and, once each, a machine of the account gone quiet and
+     * what another account offers.
      */
     fun alert(context: Context) {
         // Asking the core counts as having said it.
         if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
-        val kind = try {
-            val answer = JSONObject(Native.alertDue())
-            if (answer.isNull("alert")) return else answer.getString("alert")
+        val answer = try {
+            JSONObject(Native.alertDue())
         } catch (error: Throwable) {
             if (error is CancellationException) throw error
             return
         }
-        val text = when (kind) {
+        silent(context, Answers.strings(answer.optJSONArray("silent") ?: JSONArray()))
+        offered(context, Members.offers(answer.optJSONArray("offers") ?: JSONArray()))
+        val text = when (answer.optString("alert")) {
             "unwritable" -> R.string.vault_refuses
             "short" -> R.string.pledge_short
             "lowdisk" -> R.string.alert_low_disk
             else -> return
         }
         say(context, ALERT, context.getString(R.string.alert_title), context.getString(text))
+    }
+
+    internal fun silent(context: Context, machines: List<String>) {
+        if (machines.isEmpty()) return
+        val title = context.getString(R.string.silent_title, machines.joinToString(", "))
+        say(context, SILENT, title, context.getString(R.string.silent_text), QUIET)
+    }
+
+    internal fun offered(context: Context, offers: List<Offer>) {
+        if (offers.isEmpty()) return
+        val lines = offers.joinToString("\n") { context.getString(R.string.offer_line, it.name, it.folder) }
+        say(context, OFFERED, lines, context.getString(R.string.offer_text), OFFERS)
     }
 
     /** At most once a day: the process died with the passphrase out of reach. */

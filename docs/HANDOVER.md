@@ -12,7 +12,7 @@ contract.
 NEXT: 8.32
 TITLE: The gate before opening: aged accounts on the fleet, the ageing test, the second audit (§8 32)
 WRITTEN-AT: 2026-12-28
-BASE: 479f6ded
+BASE: f4d70946
 -->
 
 Read this section, then §8. Nothing else is needed to continue. The block
@@ -22,12 +22,17 @@ never for this file.
 
 **State now (2026-12-28).** Older: [HANDOVER-ARCHIVE.md](HANDOVER-ARCHIVE.md). `news.txt`'s `[version]` must be the one released.
 
-- **0.1.35 carries the three entries below** (0.1.34 was prepared and never published). 2026-12-25 and 26: several coordinators over one ledger, countries, signed holdings and probes (peer protocol 17), the gallery on every device, imports, who changed what, `itsanas compare`: detail in the archive.
-- **2026-12-27:** a night on real machines and four readers of what was read least found 33 defects, all fixed (`audit-3*.json`): a backup cut short is finished or restored (`backup.rs`), a name changed by case alone renames (`itsanas-folder/src/spelling.rs`), a folder that cannot be read hides nothing else (`scan.rs`), an edit made while the virtual drive was stopped goes out (`itsanas-drive/src/keeper.rs`), the program the services run is updated with the one on the path.
-- **2026-12-27, evening:** a fourth reading (sync core, first hour, sharing and photos: 15 defects), then two hostile readers on its fixes (eight more, `scripts/sabotage/audit-4-*.json`): a store reopened after a disk that was full, a chunk spoilt on this disk asked for elsewhere (`store/damaged.rs`), a machine put back to an older image that takes back its own log (`store/own_log.rs`; only one that met nobody for a week waits before it seals: the acceptance script caught every start waiting), what waits written in a backup (`catalogue/waiting.rs`), a new device that takes over what the one it replaces held (`catalogue/taking_over.rs`), an archive of Google Photos in parts. `sign-release.ps1 -CheckOnly -Tag vX` tries a release up to the key.
+- **0.1.35 is published (2026-12-28, #539) and on the fleet.** 0.1.36 is built and not published: signing is done from
+  Nicolas's computer.
+- **2026-12-28, 0.1.36, what is new:** the conflict copies an older version left in no log are settled by each machine
+  (`catalogue/leftovers.rs`); commands typed in a terminal are answered by the daemon beside its round (`terminal.rs`);
+  somebody invited with room in one link, peer protocol 18 (`invited.rs`, `promises.rs`); albums and chosen files shared
+  with another account (`sharing/albums.rs`); silent machines said on phones, file search on the iPhone, the email
+  address on the page. Plans `scripts/sabotage/{core,invite,albums}-36.json`. `measuring.rs` measures a large account;
+  a replay that streams the logs instead of holding them is not written (§9, first replay).
 - **Last passes:** the second full audit (three readings of the whole code, 24 defects, 0.1.34) and two red teams on the
   0.1.34 diff, 2026-12-24; two on the several-coordinators and countries diff, 2026-12-25 (twelve defects, then eleven, all fixed), one on what probes prove (seven, six fixed, one accepted),
-  one on reserved room (eleven) and one on the gallery and the import (nine), 2026-12-26, all fixed; the third audit, of what came since 0.1.34 (ledger, coordinators, what hosts sign, import), 2026-12-26, all fixed; one on the photo library of an iPhone (nine, all fixed), 2026-12-26; one on copies with two members (ten), four readers on the rules of a host's word before they were written and three on their code (fifteen), 2026-12-26, all fixed; a full audit in two halves, four readers each (25 defects: 23 closed, one said in ARCHITECTURE §5, one in §9; `audit-2.json`, `audit-2b.json`) and a red team on its fixes (five, all fixed), 2026-12-26; a third one of what was read least, four readers (33, all fixed), 2026-12-27; Rodin on the roadmap, 2026-12-22 (#526). Next: Rodin after ten merged pull requests.
+  one on reserved room (eleven) and one on the gallery and the import (nine), 2026-12-26, all fixed; the third audit, of what came since 0.1.34 (ledger, coordinators, what hosts sign, import), 2026-12-26, all fixed; one on the photo library of an iPhone (nine, all fixed), 2026-12-26; one on copies with two members (ten), four readers on the rules of a host's word before they were written and three on their code (fifteen), 2026-12-26, all fixed; a full audit in two halves, four readers each (25 defects: 23 closed, one said in ARCHITECTURE §5, one in §9; `audit-2.json`, `audit-2b.json`) and a red team on its fixes (five, all fixed), 2026-12-26; a third one of what was read least, four readers (33, all fixed), 2026-12-27; Rodin on the roadmap, 2026-12-22 (#526). Two red teams on the 0.1.36 diff, 2026-12-28 (fifteen defects: thirteen fixed, two in §9). Next: Rodin after ten merged pull requests.
 - **Waits for people:** Nicolas's hand test with a partner's Mac (8.0c). `scripts/kit-day.sh`,
   started on every machine of the day at once (`--away` on the one away from home), runs B, O and
   F between all of them through the account itself and ends in `PASS kit-day`; the partner's page
@@ -828,7 +833,10 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
   session; a change to who holds what has all copies counted again (50 MB at 40 000 chunks): a long upload.
 - **Left open by the second audit (2026-12-26):** machines letting go of one file one after the
   other can leave one copy, not two; a name freed here, deleted and written anew while off, stays freed.
-  With the passphrase sealed, a program that writes in the home can still have a folder shared through the desk.
+  With the passphrase sealed, a program that writes in the home can still have a folder shared, or an invitation made or ended, through the desk: it reads and deletes
+  no file of the account, and asking who is there each time would stop the daemon (red team of 0.1.36).
+- **Left open by the red team of 0.1.36:** an offer told by a machine that is then lost, and withdrawn
+  since, stays in the list until somebody declines it.
 - **Left open by the red teams of 0.1.34:** in a folder shared by two accounts, a delete made by a machine
   whose clock is late can come back, the file being newer than it: nothing is lost, and it is deleted again.
 - **Left open by the update work of 2026-12-23:** a machine on 0.1.26 or older cannot read a release's

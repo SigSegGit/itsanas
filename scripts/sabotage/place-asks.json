@@ -40,8 +40,8 @@
     },
     "a written position answers as it is": {
       "file": "crates/itsanas-node/src/places/asks.rs",
-      "live": "        if typed {\n            self.say_place(true, |before| before)?;",
-      "dead": "        if typed && false {\n            self.say_place(true, |before| before)?;"
+      "live": "        if typed {\n            self.say_place_under(",
+      "dead": "        if typed && false {\n            self.say_place_under("
     },
     "an ask expires": {
       "file": "crates/itsanas-node/src/places/asks.rs",

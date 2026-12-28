@@ -48,6 +48,8 @@ mod lifecycle;
 pub mod locating;
 pub mod machines;
 mod market;
+#[cfg(test)]
+mod measuring;
 mod natpmp;
 pub mod news;
 pub mod phone;
@@ -85,10 +87,12 @@ mod files;
 mod home_files;
 mod importing;
 mod instances;
+mod inviting;
 mod joining;
 mod leaving;
 mod opening;
 mod ports;
+mod qr;
 mod refusals;
 mod registration;
 mod space;
@@ -96,6 +100,7 @@ mod spares;
 mod status;
 mod steering;
 mod syncing;
+mod terminal;
 #[cfg(test)]
 mod test_fixtures;
 mod unseen;
@@ -116,8 +121,7 @@ use files::{
 };
 use instances::{instances_report, migrate};
 use joining::{
-    change_passphrase, check_passphrase, init, login, phrase_grid, recover_from_coordinator,
-    whoami, words,
+    change_passphrase, check_passphrase, init, login, phrase_grid, recover_from_coordinator, words,
 };
 use leaving::{delete_account, leave, record_departure, refuse_if_departed, rejoin};
 #[cfg(test)]
@@ -130,15 +134,13 @@ use refusals::{
     ChainSource, describe_no_room, describe_refusal, describe_refused_chains, describe_taken_back,
 };
 use registration::{
-    announce_as, apply_coordinator, coordinator_setting, invite, register, register_and_announce,
+    announce_as, apply_coordinator, coordinator_setting, register, register_and_announce,
     register_only,
 };
-use space::{keep, pledge, set_pledge_counting, space};
+use space::set_pledge_counting;
 use status::{brief_status, free_for_pledge, render_status_and_copies, status};
 use steering::{steer, steer_said};
-use syncing::{
-    account_targets, add_peer, connect_peer, forget_peer, peer, serve, start_daemon, sync,
-};
+use syncing::{account_targets, add_peer, connect_peer, forget_peer, serve, start_daemon, sync};
 
 // The node itself -- keystore, configuration, and the round that honours what
 // this device keeps -- lives in `itsanas-node`, because the Android shell needs
@@ -446,8 +448,17 @@ fn shown_news(cli: &Cli, base: &Path) -> Option<String> {
     (name != "(unnamed)").then_some(name)
 }
 
-/// The command, on the node at `home`.
+/// The command, on the node at `home`: by its daemon when it can.
 fn command(home: &Path, instance: Option<&str>, command: Command) -> Result<()> {
+    let typed = terminal::typed(&command);
+    match terminal::command(home, command, &typed) {
+        Ok(done) => done,
+        Err(command) => own_command(home, instance, command),
+    }
+}
+
+/// A command `terminal` does not know.
+fn own_command(home: &Path, instance: Option<&str>, command: Command) -> Result<()> {
     let home = home.to_owned();
     match command {
         Command::Init { username } => init(&home, &username),
@@ -480,7 +491,6 @@ fn command(home: &Path, instance: Option<&str>, command: Command) -> Result<()> 
         | Command::Update(_)
         | Command::Bench { .. }
         | Command::Portable { .. } => unreachable!("answered before a home is resolved"),
-        Command::Whoami => whoami(&home),
         Command::CheckPassphrase => check_passphrase(&home),
         Command::Ls { find } => list(&home, &find.join(" ")),
         Command::Put { path, source } => put(&home, &path, &source),
@@ -499,25 +509,21 @@ fn command(home: &Path, instance: Option<&str>, command: Command) -> Result<()> 
         Command::Email { action } => email_command(&home, action),
         command @ (Command::CopyToKey { .. } | Command::Vault { .. }) => to_a_drive(&home, command),
         Command::Scan { deep } => scan(&home, deep),
-        command @ (Command::Space { .. } | Command::Keep { .. } | Command::Pledge { .. }) => {
-            space_command(&home, command)
+        Command::Space { .. } => {
+            usage::print_brief(&home);
+            Ok(())
         }
         Command::Device { what } => device(&home, &what),
-        Command::Locate { action } => locating::locate_command(&home, action.as_ref()),
-        command @ (Command::Holdings { .. }
-        | Command::Room { .. }
+        command @ (Command::Room { .. }
         | Command::Market { .. }
         | Command::Country { .. }
         | Command::Share { .. }
-        | Command::Duplicates { .. }
-        | Command::Prove
-        | Command::Compare
         | Command::Rewind { .. }
         | Command::Activity { .. }
         | Command::Import { .. }) => across_accounts(&home, command),
         command @ (Command::Coordinator { .. }
         | Command::Register { .. }
-        | Command::Invite { .. }
+        | Command::Invite(_)
         | Command::Leave { .. }
         | Command::Rejoin
         | Command::DeleteAccount { .. }
@@ -537,11 +543,19 @@ fn command(home: &Path, instance: Option<&str>, command: Command) -> Result<()> 
                 session::Scope::Everything
             },
         ),
-        Command::Peer { action } => peer(&home, action),
         Command::Words => words(&home),
         Command::Doctor { deep } => doctor(&home, deep),
         Command::ConvertPacks => convert_packs(&home),
         Command::Gc { grace } => gc(&home, grace),
+        Command::Whoami
+        | Command::Holdings { .. }
+        | Command::Prove
+        | Command::Compare
+        | Command::Duplicates { .. }
+        | Command::Locate { .. }
+        | Command::Peer { .. }
+        | Command::Keep { .. }
+        | Command::Pledge { .. } => unreachable!("done by `terminal::command`"),
     }
 }
 
@@ -559,7 +573,7 @@ fn in_the_network(home: &Path, command: Command) -> Result<()> {
             withdraw_recovery,
             invite,
         } => register(home, recovery, withdraw_recovery, invite.as_deref()),
-        Command::Invite { uses, days } => invite(home, uses, days),
+        Command::Invite(args) => inviting::command(home, &args),
         Command::Listen { address } => listen_on(home, address.as_deref()),
         Command::Announce { address, forget } => announce_as(home, address.as_deref(), forget),
         Command::Leave { drain_for } => leave(home, drain_for),
@@ -571,37 +585,14 @@ fn in_the_network(home: &Path, command: Command) -> Result<()> {
     }
 }
 
-/// What this machine offers and keeps: `space`, `keep` and `pledge`.
-fn space_command(home: &Path, command: Command) -> Result<()> {
-    match command {
-        Command::Space { brief: true, .. } => {
-            usage::print_brief(home);
-            Ok(())
-        }
-        Command::Space {
-            pledge,
-            keep,
-            apply,
-            ..
-        } => space(home, pledge.as_deref(), keep.as_deref(), apply),
-        Command::Keep { size, order, only } => keep(home, size.as_deref(), order.as_deref(), &only),
-        Command::Pledge { size } => pledge(home, &size),
-        _ => unreachable!("only space, keep and pledge are sent here"),
-    }
-}
-
 /// Who holds what, the room between accounts and the duplicates: one section of
 /// Settings each.
 fn across_accounts(home: &Path, command: Command) -> Result<()> {
     match command {
-        Command::Holdings { path, json } => holdings::command(home, path.as_deref(), json),
         Command::Room { action } => rooms::command(home, action.as_ref()),
         Command::Market { action } => market::command(home, action.as_ref()),
         Command::Country(args) => countries::command(home, &args),
         Command::Share { action, json } => sharing::command(home, action.as_ref(), json),
-        Command::Prove => proof::command(home),
-        Command::Compare => agreement::command(home),
-        Command::Duplicates { json, remove } => duplicates::command(home, json, remove),
         Command::Activity { folder, days, json } => activity::command(home, &folder, days, json),
         Command::Import {
             folder,
@@ -612,9 +603,9 @@ fn across_accounts(home: &Path, command: Command) -> Result<()> {
         Command::Rewind {
             when,
             folder,
-            apply,
             added_too,
-        } => rewind::command(home, &when, &folder, apply, added_too),
+            ..
+        } => rewind::apply(home, &when, &folder, added_too),
         _ => unreachable!("only the sections of Settings about files and accounts are sent here"),
     }
 }
@@ -627,7 +618,11 @@ fn setup_command(home: &Path, instance: Option<&str>, command: Command) -> Resul
             text,
             answers,
             phrase_file,
-        } => setup::command(home, instance, text, answers.as_deref(), phrase_file),
+            invitation,
+        } => {
+            let answers = answers.as_deref();
+            setup::command(home, instance, text, answers, phrase_file, invitation)
+        }
         Command::Signout { .. } => setup::sign::signout(home, instance),
         Command::Signin => setup::sign::signin(home, instance),
         Command::Settings { section } => setup::web::settings(home, instance, section.as_deref()),

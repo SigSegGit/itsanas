@@ -27,6 +27,7 @@
 
 pub(crate) mod answers;
 pub(crate) mod forgot;
+mod invited;
 pub(crate) mod keys;
 pub(crate) mod secrets;
 pub(crate) mod service;
@@ -236,7 +237,7 @@ impl<'a> Setup<'a> {
     ) -> Self {
         Self {
             home: home.to_owned(),
-            answers,
+            answers: invited::follow(home, answers),
             prompt,
             service,
             events,
@@ -567,10 +568,11 @@ pub(crate) fn command(
     text: bool,
     answers_file: Option<&Path>,
     phrase_file: Option<PathBuf>,
+    invitation: Option<String>,
 ) -> Result<()> {
     if answers_file.is_none() && !text {
         if web::desktop_here() {
-            return web::wizard(home, instance);
+            return web::wizard(home, instance, invitation);
         }
         println!(
             "No desktop here (an SSH session, or no display): asking in this terminal instead. \
@@ -578,6 +580,7 @@ pub(crate) fn command(
         );
         println!();
     }
+    let invitation = invitation.as_deref().map(answers::pasted).transpose()?;
     let platform = service::Platform::of_this_machine(home, instance);
     if answers_file.is_none() && crate::node::Node::exists(home) {
         // Said before any question, so a person re-running setup sees that
@@ -600,9 +603,10 @@ pub(crate) fn command(
             })?;
             let mut answers = answers::parse(&text, &crate::config::user_home())?;
             answers.instance = instance.map(str::to_owned);
+            answers.invitation = invitation.or(answers.invitation);
             answers
         }
-        None => answers::ask_in_terminal(home, instance)?,
+        None => answers::ask_in_terminal(home, instance, invitation)?,
     };
     let mut prompt: Box<dyn SecretPrompt> = if answers_file.is_some() {
         Box::new(secrets::Unattended { phrase_file })

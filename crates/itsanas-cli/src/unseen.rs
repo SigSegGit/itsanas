@@ -75,6 +75,53 @@ pub(crate) fn of_node(node: &Node, now: u64) -> Silences {
     silences_of_node(node, now).0
 }
 
+/// What a phone's screen says: each machine missed, by its name and for how
+/// long, and the names of those resting.
+pub(crate) fn of_phone(node: &Node, now: u64) -> (Vec<(String, u64)>, Vec<String>) {
+    let (missed, resting) = silences_of_node(node, now);
+    let name = |device: &DeviceId| node.machine_name(device);
+    (
+        missed
+            .iter()
+            .map(|(one, for_)| (name(one), *for_))
+            .collect(),
+        resting.iter().map(|(one, _)| name(one)).collect(),
+    )
+}
+
+/// The machines whose silence was said on this phone, one id a line.
+const SAID: &str = "silences-said";
+
+/// The machines missed since this phone last said so, by name: each silence is
+/// said once, when it starts, and never again however long it lasts. One heard
+/// again is forgotten, so that its next silence is said.
+pub(crate) fn silences_due(node: &Node, now: u64) -> Vec<String> {
+    // Nothing listed is nothing known, not everybody heard.
+    if Node::listed_machines(&node.home).is_none() {
+        return Vec::new();
+    }
+    let (missed, resting) = silences_of_node(node, now);
+    let before = std::fs::read_to_string(node.home.join(SAID)).unwrap_or_default();
+    let was_said = |device: &DeviceId| before.lines().any(|line| line == device.to_hex());
+    let new: Vec<DeviceId> = missed
+        .iter()
+        .map(|(device, _)| *device)
+        .filter(|device| !was_said(device))
+        .collect();
+    let silent = missed.iter().chain(&resting).map(|(device, _)| device);
+    let text: String = silent
+        .filter(|device| was_said(device) || new.contains(device))
+        .map(|device| device.to_hex() + "\n")
+        .collect();
+    // Not kept, it would be said at every round.
+    if text != before
+        && itsanas_store::whole::replace_quick(&node.home, SAID, text.as_bytes()).is_err()
+    {
+        return Vec::new();
+    }
+    new.iter().map(|device| node.machine_name(device)).collect()
+}
+
 /// What `status` says of one: which machine, for how long, and what it means.
 pub(crate) fn line(machine: &str, silent: u64) -> String {
     format!(
@@ -209,6 +256,51 @@ mod tests {
             in_header(&named),
             Some((found[0].1, "unseen twin PC".to_owned()))
         );
+    }
+
+    /// THE NAGGING: a phone says a computer is silent at every round, until its
+    /// person turns the notices off and misses the one that matters. Once for a
+    /// silence, once more for the next one, nothing for a machine resting since
+    /// before. Sabotages: say it each time; forget it once it rests.
+    #[test]
+    fn red_team_a_phone_says_a_silence_once_when_it_starts_and_the_next_one_too() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (node, _) = Node::create(dir.path(), "a passphrase", "camille").expect("node");
+        let start = itsanas_discover::now_unix();
+        let heard = |now: u64, silent: u64| {
+            let rows = [(1, silent), (2, 3 * RESTING_AFTER)].map(|(byte, silent)| {
+                itsanas_coord::protocol::EnrolledDevice {
+                    device: id(byte),
+                    pledged_bytes: 0,
+                    silent_for: Some(silent),
+                    address: None,
+                }
+            });
+            node.remember_listed(&rows, now).expect("listed");
+        };
+        assert!(
+            silences_due(&node, start).is_empty(),
+            "nothing is known yet"
+        );
+        heard(start, 60);
+        assert!(silences_due(&node, start).is_empty(), "resting, and said");
+        let gone = start + UNSEEN_AFTER;
+        assert_eq!(silences_due(&node, gone), [node.machine_name(&id(1))]);
+        for later in [600, 3 * 86_400, 2 * RESTING_AFTER] {
+            heard(start + later, later);
+            let said = silences_due(&node, gone + later);
+            assert!(said.is_empty(), "said again after {later} s: {said:?}");
+        }
+        let (missed, resting) = of_phone(&node, gone + 2 * RESTING_AFTER);
+        assert_eq!((missed.len(), resting.len()), (0, 2));
+        // This phone's clock was days ahead, and is put right.
+        heard(start + 600, 600);
+        let said = silences_due(&node, gone + 600);
+        assert!(said.is_empty(), "said again by a clock put right: {said:?}");
+        let back = start + 3 * RESTING_AFTER;
+        heard(back, 60);
+        assert_eq!(silences_due(&node, back).len(), 0);
+        assert_eq!(silences_due(&node, back + UNSEEN_AFTER).len(), 1);
     }
 
     /// The coordinator away for two days, every machine was said not seen,

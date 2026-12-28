@@ -44,6 +44,7 @@ mod deletion;
 mod features;
 pub(crate) mod hosting;
 mod http;
+mod inviting;
 mod json;
 mod media;
 mod news;
@@ -58,6 +59,7 @@ mod account_actions;
 mod backends;
 pub(crate) mod desktop;
 mod duplicates;
+mod email;
 mod holdings;
 mod places;
 mod preferences;
@@ -120,8 +122,10 @@ const APP_JS: &str = concat!(
     include_str!("app/roll.js"),
     include_str!("app/holdings.js"),
     include_str!("app/rooms.js"),
+    include_str!("app/invite.js"),
     include_str!("app/market.js"),
     include_str!("app/sharing.js"),
+    include_str!("app/email.js"),
     include_str!("app/usage.js"),
     include_str!("app/duplicates.js"),
     include_str!("app/activity.js"),
@@ -138,9 +142,11 @@ const I18N_JS: &str = concat!(
     include_str!("i18n/fr.js"),
     include_str!("i18n/fr-history.js"),
     include_str!("i18n/fr-photos.js"),
+    include_str!("i18n/fr-invite.js"),
     include_str!("i18n/fr-market.js"),
     include_str!("i18n/zh.js"),
     include_str!("i18n/zh-history.js"),
+    include_str!("i18n/zh-invite.js"),
     include_str!("i18n/zh-photos.js"),
 );
 /// The project's icon (docs/assets), in the header and as the favicon.
@@ -512,19 +518,28 @@ fn asked_after_proof(
     (name, waiting, purpose): (&'static str, &'static str, &'static str),
 ) -> Response {
     match told(ctx, asks).as_deref() {
-        Ok("true") => start_boxed(
-            ctx,
-            name,
-            waiting,
-            Box::new(move |worker, prompt, _| {
-                super::keys::prove_identity(&worker.home, prompt, purpose)?;
-                told(worker, &what.saying())
-                    .map_err(|failure| crate::error::CliError::Usage(failure.message()))
-            }),
-        ),
+        Ok("true") => after_proof(ctx, what, (name, waiting, purpose)),
         Ok(_) => asked(ctx, &what),
         Err(failure) => Response::refuse(409, &failure.message()),
     }
+}
+
+/// The job [`asked_after_proof`] starts.
+fn after_proof(
+    ctx: &Arc<Context>,
+    what: Ask,
+    (name, waiting, purpose): (&'static str, &'static str, &'static str),
+) -> Response {
+    start_boxed(
+        ctx,
+        name,
+        waiting,
+        Box::new(move |worker, prompt, _| {
+            super::keys::prove_identity(&worker.home, prompt, purpose)?;
+            told(worker, &what.saying())
+                .map_err(|failure| crate::error::CliError::Usage(failure.message()))
+        }),
+    )
 }
 
 /// [`node_call`]'s work, for a caller that answers in its own way (a job).

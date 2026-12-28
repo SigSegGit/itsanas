@@ -70,8 +70,8 @@
     },
     "duplicates: shared folders apart": {
       "file": "crates/itsanas-cli/src/duplicates.rs",
-      "live": "            && !apart.iter().any(|place| file.path.starts_with(place))",
-      "dead": "            && apart.len() < usize::MAX"
+      "live": "            && !shelves.is_apart(&file.path)",
+      "dead": "            && usize::from(shelves.is_apart(&file.path)) < 2"
     },
     "folder: another folder, nothing seen in it": {
       "file": "crates/itsanas-cli/src/files.rs",

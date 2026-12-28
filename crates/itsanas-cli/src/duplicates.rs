@@ -9,7 +9,6 @@
 //! machine restores them until their days are over, and never the file kept.
 
 use std::fmt::Write as _;
-use std::path::Path;
 
 use itsanas_node::config::format_size;
 use itsanas_store::{Burst, Duplicate, Known, OriginTotal, Presence, deletion};
@@ -17,6 +16,7 @@ use serde_json::{Value, json};
 
 use crate::failure::Failure;
 use crate::node::Node;
+use crate::terminal::{say, say_on};
 
 /// What sorting would act on: the exact duplicates and what is not the
 /// owner's own.
@@ -51,19 +51,16 @@ fn sorting(files: &[Known]) -> Sorting {
 /// The account's files but those in a trash: one of them kept as the original
 /// would leave with its copies. Nor those of a folder shared with another
 /// account: deleted there, a copy leaves theirs too, and kept there alone, it
-/// is theirs to delete.
+/// is theirs to delete. Nor those of a shared album, or of one that was.
 fn shown_files(node: &Node) -> Result<Vec<Known>, Failure> {
     let mut files = itsanas_store::catalogue(&node.store, &node.vault)?.files;
     let here = itsanas_store::trash::list(&crate::trash::record_dir(&node.home));
     let shared = deletion::shared(&node.store, &node.vault)?;
-    let apart: Vec<String> = itsanas_store::sharing::Shares::read(&node.store, &node.vault)?
-        .standing()
-        .map(|share| format!("{}/", share.folder))
-        .collect();
+    let shelves = crate::sharing::albums::Shelves::of(node, &files)?;
     files.retain(|file| {
         !here.contains_key(&file.path)
             && !shared.contains_key(&file.path)
-            && !apart.iter().any(|place| file.path.starts_with(place))
+            && !shelves.is_apart(&file.path)
     });
     if here_only(node)? {
         // Let go here already: the other machines still have it, and this one
@@ -500,23 +497,22 @@ pub enum Remove {
     Everything,
 }
 
-pub(crate) fn command(home: &Path, json: bool, take: Option<Remove>) -> crate::error::Result<()> {
-    let node = crate::opening::open(home)?;
+pub(crate) fn on(node: &Node, json: bool, take: Option<Remove>) -> crate::error::Result<()> {
     let refused = |failure: Failure| crate::error::CliError::Usage(failure.message());
     if let Some(take) = take {
         let done = match take {
-            Remove::Media => remove(&node, Which::Media, None),
-            Remove::All => remove(&node, Which::All, None),
-            Remove::Everything => remove_everything(&node, None),
+            Remove::Media => remove(node, Which::Media, None),
+            Remove::All => remove(node, Which::All, None),
+            Remove::Everything => remove_everything(node, None),
         };
-        println!("{}", done.map_err(refused)?);
+        say!("{}", done.map_err(refused)?);
         return Ok(());
     }
-    let found = duplicates(&node).map_err(refused)?;
+    let found = duplicates(node).map_err(refused)?;
     if json {
-        println!("{}", to_json(&found));
+        say!("{}", to_json(&found));
     } else {
-        print!("{}", render(&found));
+        say_on!("{}", render(&found));
     }
     Ok(())
 }

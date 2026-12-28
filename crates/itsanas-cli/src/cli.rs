@@ -129,34 +129,6 @@ pub(crate) enum RoomAction {
     Leave { name: String },
 }
 
-/// What `itsanas share` does; with none, it shows the folders shared.
-#[derive(Debug, Subcommand)]
-pub(crate) enum ShareAction {
-    /// Share FOLDER, a folder of the account, with another account. Every
-    /// file in it, now and later, is copied into theirs; it counts in both.
-    Give {
-        folder: String,
-        /// The other account's name.
-        #[arg(long)]
-        with: String,
-        /// They receive what changes, and what they change stays with them.
-        #[arg(long)]
-        read_only: bool,
-    },
-    /// Look for a folder the account NAME shares with you, when it does not
-    /// show by itself.
-    From { name: String },
-    /// Take a folder offered to you, by its id or the start of it.
-    Accept { id: String },
-    /// Refuse it: nothing is copied.
-    Refuse { id: String },
-    /// Share a folder no more. Both accounts keep the files they have.
-    Stop { id: String },
-    /// Let through the deletes that wait, because many came at once: the files
-    /// go to your trash.
-    Delete { id: String },
-}
-
 /// What `itsanas email` does; with none, it shows the address bound.
 #[derive(Debug, Subcommand)]
 pub(crate) enum EmailAction {
@@ -241,6 +213,10 @@ pub(crate) enum Command {
         /// With --answers and an account to join: the 24 words, from this file.
         #[arg(long, requires = "answers")]
         phrase_file: Option<PathBuf>,
+        /// The invitation somebody sent you, the whole message or its link, or
+        /// `-` to paste it when asked, which leaves it in no history.
+        #[arg(long, value_name = "TEXT")]
+        invitation: Option<String>,
     },
     /// Stop this machine's background service and forget its passphrase.
     ///
@@ -479,7 +455,7 @@ pub(crate) enum Command {
     /// the folders shared and offered.
     Share {
         #[command(subcommand)]
-        action: Option<ShareAction>,
+        action: Option<crate::sharing::ShareAction>,
         /// Print JSON instead of text.
         #[arg(long)]
         json: bool,
@@ -806,15 +782,9 @@ pub(crate) enum Command {
     ///
     /// Prints a code, once. It is not stored anywhere: send it to the person
     /// joining by whatever means you would have used anyway, and if it is lost,
-    /// issue another.
-    Invite {
-        /// How many accounts it may admit. One unless you say otherwise.
-        #[arg(long, default_value_t = 1)]
-        uses: u32,
-        /// How many days it stays valid.
-        #[arg(long, default_value_t = 7)]
-        days: u64,
-    },
+    /// issue another. With `--room 200G`, a whole message to send instead: who
+    /// receives it has the room as soon as it joined.
+    Invite(crate::inviting::InviteArgs),
     /// Register this account and device with the configured coordinator.
     Register {
         /// Also lodge a recovery container sealed under this machine's passphrase.

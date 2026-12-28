@@ -257,3 +257,201 @@ fn red_team_the_files_kept_follow_the_offer_that_earns_them() {
         "{seen}"
     );
 }
+
+/// "I was invited", read, said yes to: the name is then asked of the network
+/// the invitation names, the account is a new one, and what starts the setup
+/// carries the message and no coordinator or code of the page's own. Before the
+/// yes nothing of it is used. Sabotage: count the invitation as soon as it is
+/// read.
+#[test]
+fn red_team_an_invitation_counts_in_setup_only_after_a_yes() {
+    let Some(ran) = run(
+        super::APP_JS,
+        r"
+        const seen = { state: 'ok', name: 'alice', bytes: 2e11, until: 2e9, coordinator: 'c.example:1', official: false };
+        answers = function (path) { return path === '/api/invited' ? seen : path === '/api/name' ? { taken: 'no' } : {}; };
+        $('coordinator').value = 'usual.example:1';
+        $('invite').value = 'code';
+        initInvited({ host: {} });
+        $('invited-text').value = 'the message';
+        $('invited-look').click();
+        await settled();
+        const before = setupForm();
+        const said = $('invited-said').textContent;
+        $('username').value = 'bob';
+        $('invited-go').click();
+        await checkName();
+        const name = asked.filter(function (one) { return one.path === '/api/name'; }).pop().form;
+        const after = setupForm();
+        const hidden = [$('account-kind').hidden, $('coordinator-row').hidden, $('invite-row').hidden];
+        seen.state = 'stranger';
+        $('invited-look').click();
+        await settled();
+        const stranger = [$('invited-said').textContent, $('invited-yes').hidden];
+        $('invited-no').click();
+        print({ before: before, said: said, name: name, after: after, hidden: hidden, stranger: stranger, left: setupForm() });
+        ",
+    ) else {
+        return;
+    };
+    let said = ran["said"].as_str().expect("said");
+    assert!(
+        said.contains("alice invites you") && said.contains("c.example:1"),
+        "who invites, and another network than the usual one, are not said: {said}"
+    );
+    for (when, form) in [
+        ("before a yes", &ran["before"]),
+        ("after a no", &ran["left"]),
+    ] {
+        assert!(form.get("invitation").is_none(), "used {when}: {form}");
+        assert_eq!(form["coordinator"], "usual.example:1", "{when}");
+    }
+    let after = &ran["after"];
+    assert_eq!(after["invitation"], "the message");
+    assert_eq!(
+        (&after["account"], &after["username"]),
+        (&"new".into(), &"bob".into())
+    );
+    assert!(after.get("coordinator").is_none() && after.get("invite").is_none());
+    assert_eq!(ran["name"]["invitation"], "the message");
+    assert_eq!(ran["hidden"], serde_json::json!([true, true, true]));
+    assert_eq!(
+        ran["stranger"][1], true,
+        "a false invitation can be said yes to"
+    );
+}
+
+/// A link opened while Settings is on screen behind another app is read and
+/// shown once, and takes nothing before a yes. Sabotage: accept it as it comes.
+#[test]
+fn red_team_a_link_opened_over_settings_takes_nothing_before_a_yes() {
+    let Some(ran) = run(
+        super::APP_JS,
+        r"
+        const back = [];
+        document.addEventListener = function (name, run) { if (name === 'visibilitychange') { back.push(run); } };
+        const list = { invitations: [], offered: 0, given: 0, promised: 0, showing: [], made: null };
+        let link = null;
+        answers = function (path) {
+          return path === '/api/state' ? { host: { invitation: link } }
+            : path === '/api/invited' ? { state: 'ok', name: 'alice', bytes: 1e9, until: 2e9, official: true } : list; };
+        initInvite({ host: {} });
+        const shown = async function () { back.forEach(function (run) { run(); }); await settled(); };
+        await shown();
+        const none = $('st-invited-text').value;
+        link = 'itsanas://join#ABC';
+        await shown();
+        await shown();
+        const count = function (path) { return asked.filter(function (one) { return one.path === path && one.method === 'POST'; }).length; };
+        const before = [count('/api/invited'), count('/api/invite'), $('st-invited-yes').hidden, $('st-invited-said').textContent];
+        $('st-invited-go').click();
+        await settled();
+        print({ none: none, before: before, after: count('/api/invite'), answered: count('/api/host') });
+        ",
+    ) else {
+        return;
+    };
+    assert!(ran["none"].as_str().is_none_or(str::is_empty), "{ran}");
+    let before = &ran["before"];
+    assert_eq!((&before[0], &before[1]), (&1.into(), &0.into()), "{ran}");
+    assert_eq!(before[2], false, "{ran}");
+    assert!(before[3].as_str().expect("said").contains("alice"), "{ran}");
+    assert_eq!((&ran["after"], &ran["answered"]), (&1.into(), &1.into()));
+}
+
+/// The message holds what a person with nothing needs, the link last and whole,
+/// in the language of the page; and who joined is drawn, with the button that
+/// ends it. A name is written as it is: `$&` in one is not a pattern. Sabotage:
+/// leave the link out of the message.
+#[test]
+fn an_invitation_made_is_a_message_ready_to_send() {
+    let Some(ran) = run(
+        super::APP_JS,
+        r"
+        globalThis.DOMParser = function () { return { parseFromString: function () { return { documentElement: element('svg') }; } }; };
+        document.importNode = function (node) { return node; };
+        const list = { invitations: [
+          { id: 'a', word: 'Bob', bytes: 1e9, until: 2e9, state: 'joined', name: 'bo$&b', others: ['eve'] },
+          { id: 'b', word: '', bytes: 1e9, until: 2e9, state: 'waiting', name: null, others: [] },
+          { id: 'c', word: '', bytes: 1e9, until: 2e9, state: 'back', name: null, others: [] }],
+          offered: 1e12, given: 1e9, promised: 1e9, showing: [{ name: 'zoe', bytes: 1e9, older: true }],
+          made: { link: 'itsanas://join#ABC', qr: '<svg/>', name: 'alice', bytes: 2e11, until: 2e9, install: 'the page', command: 'the command' } };
+        answers = function () { return list; };
+        await invitations({ action: 'new' }, 'Ready');
+        const rows = $('st-invite-list').children.map(function (row) {
+          return row.textContent + row.children.map(function (one) { return one.textContent; }).join('|'); });
+        print({ message: $('st-invite-text').textContent, rows: rows, drawn: $('st-invite-qr').children.length,
+          showing: $('st-invited-list').children.length });
+        ",
+    ) else {
+        return;
+    };
+    let message = ran["message"].as_str().expect("a message");
+    assert!(message.ends_with("\nitsanas://join#ABC"), "{message}");
+    for part in ["alice", "the page", "the command"] {
+        assert!(message.contains(part), "{part} is missing: {message}");
+    }
+    let row = |at: usize| ran["rows"][at].as_str().expect("a row").to_owned();
+    assert!(row(0).contains("bo$&b") && row(0).contains("eve") && row(0).contains("Give no more"));
+    assert!(row(1).contains("Take back"));
+    assert!(!row(2).contains("Take back"));
+    assert_eq!((&ran["drawn"], &ran["showing"]), (&1.into(), &1.into()));
+}
+
+/// THE LOSS: a photo put in the trash comes back at once, as the copy its
+/// shared album holds; or the person is not told that others lose it too. An
+/// album to look at offers no change, and what is offered is answered in one
+/// click. Sabotage: send the paths shown alone.
+#[test]
+fn red_team_a_photo_deleted_in_the_gallery_leaves_its_shared_album_and_says_so() {
+    let js = super::super::photos::JS;
+    assert!(
+        js.contains("filesOf(rows).concat(copies"),
+        "the copy of a shared album stays"
+    );
+    let Some(seen) = run(
+        js,
+        r"
+        drawInSight = function () { /* nothing is in sight */ };
+        const said = [];
+        globalThis.confirm = function (text) { said.push(text); return true; };
+        const lisbon = { with: [{ id: 'aa', name: 'bob', gives: true, may_edit: true }], add: true };
+        const rome = { with: [{ id: 'bb', name: 'carol', gives: false, may_edit: false }], add: false };
+        answers = function (path) {
+          if (path === '/api/photos') {
+            return { photos: [['a.jpg', 1, 0, 1, 0, 'k'], ['b.jpg', 1, 0, 1, 0, 'l']], moving: [], memories: [],
+              albums: [['x', 'Lisbon', [0], lisbon], ['y', 'Rome', [1], rome]], also: [[0, ['Albums/Lisbon/a.jpg']]] };
+          }
+          if (path === '/api/photos/trash') { return { gone: 2, days: 30 }; }
+          return { offers: [], shares: [], said: '' };
+        };
+        await reload();
+        await discard([shots[0]]);
+        await discard([shots[1]]);
+        const sent = asked.filter(function (one) { return one.path === '/api/photos/trash'; }).map(function (one) { return one.form.paths; });
+        openAlbum = 'x'; draw();
+        const lisbonShows = [$('album-shared').textContent, $('album-share').hidden, $('album-stop').hidden];
+        openAlbum = 'y'; draw();
+        const romeShows = [$('album-shared').textContent, $('album-share').hidden, $('chosen-out').hidden];
+        drawOffers({ offers: [{ id: 'cc', name: 'dave', folder: 'Oslo' }] });
+        $('offers').querySelector('button').click();
+        await settled();
+        print({ said: said, sent: sent, lisbon: lisbonShows, rome: romeShows, last: asked[asked.length - 1].form, left: $('offers').hidden });
+        ",
+    ) else {
+        return;
+    };
+    let sent = serde_json::json!(["a.jpg\nAlbums/Lisbon/a.jpg", "b.jpg"]);
+    assert_eq!(seen["sent"], sent, "{seen}");
+    let told = |at: usize| seen["said"][at].as_str().unwrap_or_default().to_owned();
+    assert!(told(0).contains("shared albums") && !told(1).contains("shared albums"));
+    let lisbon = serde_json::json!(["Shared with bob, who can add photos.", false, false]);
+    assert_eq!(seen["lisbon"], lisbon);
+    let rome = serde_json::json!(["From carol, to look at.", true, true]);
+    assert_eq!(seen["rome"], rome);
+    assert_eq!(
+        seen["last"],
+        serde_json::json!({ "action": "accept", "id": "cc" })
+    );
+    assert_eq!(seen["left"], true);
+}

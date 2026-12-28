@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PhonelinkErase
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.PlayArrow
@@ -50,6 +51,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -87,6 +91,9 @@ import kotlinx.coroutines.withContext
 
 /** What the menu of the photos opens. */
 private enum class Tool { OFFLOAD, ALIKE }
+
+/** What goes to another account: the album looked at, or the photos chosen. */
+private enum class Giving { ALBUM, PHOTOS }
 
 /** The two ways to look at the account. */
 enum class HomeView {
@@ -189,6 +196,9 @@ internal fun PhotosScreen(
     val picked = remember { mutableStateListOf<String>() }
     var adding by remember { mutableStateOf(false) }
     var doomed by remember { mutableStateOf(emptyList<Photo>()) }
+    // What the name of another account is asked for.
+    var giving by remember { mutableStateOf<Giving?>(null) }
+    val snackbar = remember { SnackbarHostState() }
 
     val shelf = library?.shelf?.firstOrNull { it.id == within }
     val shown = remember(library, within) { if (library != null && shelf != null) library.of(shelf) else library }
@@ -232,6 +242,7 @@ internal fun PhotosScreen(
 
     Box(Modifier.fillMaxSize()) {
         Scaffold(
+            snackbarHost = { SnackbarHost(snackbar) { Snackbar(it, Modifier.testTag("photos-told")) } },
             bottomBar = { if (shelf == null && picked.isEmpty()) bottomBar() },
             topBar = {
                 when {
@@ -245,6 +256,7 @@ internal fun PhotosScreen(
                             val photos = library?.photos.orEmpty().filter { it.path in picked }
                             withPicked { sendAll(context, photos.map { Account.openable(context, it.known) }) }
                         },
+                        onSend = { giving = Giving.PHOTOS },
                         onTakeOut = { withPicked { paths -> Albums.remove(shelf!!.id, paths) } },
                         onDelete = {
                             scope.launch {
@@ -261,6 +273,8 @@ internal fun PhotosScreen(
                             within = null
                             act { Albums.delete(shelf.id) }
                         },
+                        onShare = { giving = Giving.ALBUM },
+                        onStop = { act { shelf.with.forEach { Members.stop(it.id) } } },
                     )
                     else -> PhotosBar(
                         library,
@@ -273,6 +287,18 @@ internal fun PhotosScreen(
         ) { padding ->
             Column(Modifier.padding(padding).fillMaxSize()) {
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(8.dp))
+                if (shelf == null) {
+                    Offers(library, { scope.launch { snackbar.showSnackbar(it) } }, complain) {
+                        round(context)
+                        load()
+                    }
+                } else if (shelf.with.isNotEmpty()) {
+                    Text(
+                        withWhom(shelf),
+                        Modifier.padding(horizontal = 16.dp, vertical = 4.dp).testTag("album-with"),
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
                 when {
                     shown == null -> Centred { CircularProgressIndicator() }
                     shown.photos.isEmpty() -> Centred {
@@ -327,7 +353,7 @@ internal fun PhotosScreen(
 
     if (adding) {
         AlbumDialog(
-            library?.shelf.orEmpty().filter { it.album },
+            library?.shelf.orEmpty().filter { it.album && it.add },
             onAlbum = { id ->
                 adding = false
                 withPicked { Albums.add(id, it) }
@@ -339,8 +365,24 @@ internal fun PhotosScreen(
             onClose = { adding = false },
         )
     }
+    giving?.let { what ->
+        val ofAlbum = what == Giving.ALBUM
+        GiveDialog(
+            if (ofAlbum) stringResource(R.string.album_share_title, shelf?.name.orEmpty()) else stringResource(R.string.member_send),
+            ofAlbum,
+            onGive = { name, canAdd ->
+                giving = null
+                val offer: suspend (List<String>) -> Unit = { paths ->
+                    if (ofAlbum) Members.album(shelf!!.id, name, canAdd) else Members.files(paths, name)
+                    scope.launch { snackbar.showSnackbar(context.getString(R.string.give_offered, name)) }
+                }
+                if (ofAlbum) act { offer(emptyList()) } else withPicked(offer)
+            },
+            onClose = { giving = null },
+        )
+    }
     if (doomed.isNotEmpty()) {
-        DeleteDialog(doomed.map { it.known }, { doomed = emptyList() }) {
+        DeleteDialog(doomed.map { it.known }, { doomed = emptyList() }, doomed.any { it.also.isNotEmpty() }) {
             val paths = doomed.flatMap { it.paths }
             doomed = emptyList()
             withPicked {
@@ -402,7 +444,14 @@ private fun PhotosBar(library: Library?, onSync: () -> Unit, onSettings: () -> U
 /** Over an album, the favourites or the days of another year. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ShelfBar(shelf: Shelf, onBack: () -> Unit, onRename: (String) -> Unit, onDelete: () -> Unit) {
+private fun ShelfBar(
+    shelf: Shelf,
+    onBack: () -> Unit,
+    onRename: (String) -> Unit,
+    onDelete: () -> Unit,
+    onShare: () -> Unit,
+    onStop: () -> Unit,
+) {
     var menu by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
     TopAppBar(
@@ -417,6 +466,26 @@ private fun ShelfBar(shelf: Shelf, onBack: () -> Unit, onRename: (String) -> Uni
                 IconButton({ menu = true }, Modifier.testTag("album-menu")) {
                     Icon(Icons.Default.MoreVert, stringResource(R.string.album_menu))
                     DropdownMenu(menu, { menu = false }) {
+                        if (shelf.mine && shelf.photos.isNotEmpty()) {
+                            DropdownMenuItem(
+                                { Text(stringResource(R.string.album_share)) },
+                                {
+                                    menu = false
+                                    onShare()
+                                },
+                                Modifier.testTag("album-share"),
+                            )
+                        }
+                        if (shelf.with.isNotEmpty()) {
+                            DropdownMenuItem(
+                                { Text(stringResource(R.string.album_stop)) },
+                                {
+                                    menu = false
+                                    onStop()
+                                },
+                                Modifier.testTag("album-stop"),
+                            )
+                        }
                         DropdownMenuItem(
                             { Text(stringResource(R.string.album_rename)) },
                             {
@@ -459,6 +528,7 @@ private fun PickedBar(
     onStar: () -> Unit,
     onAlbum: () -> Unit,
     onShare: () -> Unit,
+    onSend: () -> Unit,
     onTakeOut: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -471,10 +541,11 @@ private fun PickedBar(
         actions = {
             if (shelf?.id != Albums.FAVOURITES) Do(Icons.Default.Star, R.string.photo_star, "picked-star", onStar)
             Do(Icons.Default.AddPhotoAlternate, R.string.album_add, "picked-album", onAlbum)
-            if (shelf != null && shelf.years == 0) {
+            if (shelf != null && shelf.years == 0 && shelf.add) {
                 Do(Icons.Default.RemoveCircleOutline, R.string.album_take_out, "picked-out", onTakeOut)
             }
             Do(Icons.Default.Share, R.string.file_share, "picked-share", onShare)
+            Do(Icons.Default.PersonAdd, R.string.member_send, "picked-send", onSend)
             Do(Icons.Default.Delete, R.string.file_delete, "picked-delete", onDelete)
         },
     )

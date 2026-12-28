@@ -19,15 +19,19 @@ pub(crate) struct Coming {
 impl Coming {
     pub(crate) fn of(node: &Node, listing: &itsanas_store::catalogue::Catalogue) -> Result<Self> {
         let local = |file: &&itsanas_store::catalogue::Known| file.presence == Presence::Local;
-        let rest = node
-            .store
-            .still_reading(&node.vault, itsanas_store::now_unix())?;
         Ok(Self {
             known: listing.files.len(),
             here: listing.files.iter().filter(local).count(),
-            unread: rest.iter().map(|(_, have, said)| said - have).sum(),
+            unread: unread(node)?,
         })
     }
+}
+
+/// How many parts of the account's logs are still to come.
+pub(crate) fn unread(node: &Node) -> std::result::Result<u64, itsanas_store::StoreError> {
+    let now = itsanas_store::now_unix();
+    let rest = node.store.still_reading(&node.vault, now)?;
+    Ok(rest.iter().map(|(_, have, said)| said - have).sum())
 }
 
 /// The count of `files` here as `status` has it, and what is still to come.

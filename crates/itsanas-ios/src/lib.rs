@@ -36,10 +36,10 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use itsanas_cli::phone::{
-    bring_back, get_file, list_at, network_in, offload_done, offload_prove, offload_read,
-    one_round, open_into, passphrase_rule, put_beside, put_file, rename, roll_free, roll_import,
-    roll_say, roll_state, roll_wanted, status_of, sync_node, trash_delete, trash_list, trash_put,
-    trash_restore_in, use_coordinator, versions_of,
+    bring_back, find, find_over, get_file, list_at, network_in, offload_done, offload_prove,
+    offload_read, one_round, open_into, passphrase_rule, put_beside, put_file, rename, roll_free,
+    roll_import, roll_say, roll_state, roll_wanted, shared, status_of, sync_node, trash_delete,
+    trash_list, trash_put, trash_restore_in, use_coordinator, versions_of,
 };
 use itsanas_cli::shell::{
     Answer, Backends, Failure, Features, Held, Mode, Network, SecretPrompt, Server, Stop,
@@ -245,6 +245,34 @@ pub extern "C" fn itsanas_list_at(folder: *const c_char) -> *mut c_char {
     answer(move || {
         let folder = folder?;
         with_node(|node| list_at(node, &folder))
+    })
+}
+
+/// The files that every one of some words names ([`find`]): the account is
+/// listed when `again` says so, not at each letter.
+#[unsafe(no_mangle)]
+pub extern "C" fn itsanas_find(asked: *const c_char, again: bool) -> *mut c_char {
+    let asked = c::text(asked, "the words");
+    answer(move || {
+        let asked = asked?;
+        with_node(|node| find(node, &asked, again))
+    })
+}
+
+/// The search is over: what it kept in memory goes ([`find_over`]).
+#[unsafe(no_mangle)]
+pub extern "C" fn itsanas_find_over() {
+    find_over();
+}
+
+/// What the person does with a folder or files shared between accounts, as
+/// JSON ([`shared`]).
+#[unsafe(no_mangle)]
+pub extern "C" fn itsanas_shared(asked: *const c_char) -> *mut c_char {
+    let asked = c::text(asked, "the share");
+    answer(move || {
+        let asked = asked?;
+        with_node(|node| shared(node, &asked))
     })
 }
 
@@ -582,6 +610,13 @@ fn stop_page() {
     if let Some(stop) = stop {
         stop.stop();
     }
+}
+
+/// The app was opened with `link`: whether it can be an invitation, which the
+/// next page then shows.
+#[unsafe(no_mangle)]
+pub extern "C" fn itsanas_invited(link: *const c_char) -> bool {
+    c::text(link, "the link").is_ok_and(|link| host::invited(&link))
 }
 
 /// The person left the page: the engine stops and the port closes.

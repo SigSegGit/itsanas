@@ -2,9 +2,10 @@
 //! the same files? Asked only when the logs of the two end at the same place,
 //! where nothing but a loss, or a log read otherwise there, tells them apart.
 //!
-//! Nothing is put right by itself: which of the two is wrong is said, and the
-//! files are named. A difference counts once a second comparison, an hour
-//! later, still finds it.
+//! Which of the two is wrong is said, and the files are named. A difference
+//! counts once a second comparison, an hour later, still finds it. Nothing is
+//! put right on its word: the one difference a machine settles, it finds in its
+//! own logs ([`itsanas_store::settle_leftovers`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -16,6 +17,7 @@ use itsanas_store::compared;
 use serde_json::{Value, json};
 
 use crate::node::Node;
+use crate::terminal::say;
 
 /// Where the last comparison with each machine is kept, in the home.
 const FILE: &str = "agreement.state";
@@ -28,6 +30,13 @@ const GROUPS_READ: usize = 8;
 /// How many files are named.
 const NAMED: usize = 5;
 
+/// Said after the differences `itsanas compare` finds.
+const WHAT_TO_DO: &str = concat!(
+    "nothing was changed. A file named with `.conflict-` that an older version left is ",
+    "settled within a day by a machine that runs this version. For another file, open it ",
+    "on both machines and save the right one again: every machine then has that one."
+);
+
 /// What the last comparison with one machine found.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Found {
@@ -39,6 +48,8 @@ pub(crate) struct Found {
     pub(crate) seen: u64,
     /// How many of them this machine shows otherwise than its own logs.
     pub(crate) here: u64,
+    /// Whether there may be more: not all that differs was read.
+    pub(crate) more: bool,
     /// The first few.
     pub(crate) names: Vec<String>,
 }
@@ -47,7 +58,7 @@ impl Found {
     fn to_json(&self) -> Value {
         json!({
             "at": self.at, "files": self.files, "seen": self.seen,
-            "here": self.here, "names": self.names,
+            "here": self.here, "more": self.more, "names": self.names,
         })
     }
 
@@ -59,6 +70,7 @@ impl Found {
             files: number("files"),
             seen: number("seen"),
             here: number("here"),
+            more: row["more"].as_bool().unwrap_or(false),
             names: names
                 .filter_map(|name| Some(name.as_str()?.to_owned()))
                 .take(NAMED)
@@ -150,15 +162,14 @@ fn note(node: &Node, device: &DeviceId, found: Found, now: u64) -> Found {
 }
 
 /// `itsanas compare`: each machine of the account that answers, now.
-pub(crate) fn command(home: &Path) -> crate::error::Result<()> {
-    let node = crate::opening::open(home)?;
+pub(crate) fn on(node: &Node) -> crate::error::Result<()> {
     let mut met = BTreeSet::from([node.store.device_id()]);
     let mut differ = false;
-    for (target, pinned) in crate::rounds::targets(&node) {
+    for (target, pinned) in crate::rounds::targets(node) {
         if pinned.is_some_and(|device| met.contains(&device)) {
             continue;
         }
-        let Ok(mut client) = crate::rounds::connect(&node, &target, pinned) else {
+        let Ok(mut client) = crate::rounds::connect(node, &target, pinned) else {
             continue;
         };
         let device = client.peer_device();
@@ -168,25 +179,23 @@ pub(crate) fn command(home: &Path) -> crate::error::Result<()> {
         let now = itsanas_discover::now_unix();
         let _ = node.introduce(&mut client, now);
         let machine = node.machine_name(&device);
-        let Some(found) = look(&node, &mut client)? else {
-            println!("{machine}: not at the same point; the next round brings both there.");
+        let Some(found) = look(node, &mut client)? else {
+            say!("{machine}: not at the same point; the next round brings both there.");
             continue;
         };
-        let found = note(&node, &device, found, now);
+        let found = note(node, &device, found, now);
         if found.files == 0 {
-            println!("{machine}: the same files.");
+            say!("{machine}: the same files.");
         } else {
             differ = true;
-            println!("{}", line(&machine, &found));
+            say!("{}", line(&machine, &found));
         }
     }
     if met.len() == 1 {
-        println!("None of your other machines answered.");
+        say!("None of your other machines answered.");
     }
     if differ {
-        return Err(crate::error::CliError::Usage(
-            "`itsanas doctor` on the machine that is wrong says what it no longer has.".to_owned(),
-        ));
+        return Err(crate::error::CliError::Usage(WHAT_TO_DO.to_owned()));
     }
     Ok(())
 }
@@ -213,15 +222,19 @@ fn look(node: &Node, client: &mut PeerClient) -> itsanas_net::Result<Option<Foun
     };
     let mine = said.groups();
     let mut found = Found::default();
-    let differ = (0..=u8::MAX).filter(|group| {
-        let at = usize::from(*group);
-        mine.get(at) != theirs.groups.get(at)
-    });
-    for group in differ.take(GROUPS_READ) {
+    let differ: Vec<u8> = (0..=u8::MAX)
+        .filter(|group| {
+            let at = usize::from(*group);
+            mine.get(at) != theirs.groups.get(at)
+        })
+        .collect();
+    found.more = differ.len() > GROUPS_READ;
+    for group in differ.into_iter().take(GROUPS_READ) {
         let Some(theirs) = client.compare(logs, Some(group))? else {
             return Ok(None);
         };
         let cut = theirs.rows.len() >= MAX_COMPARED;
+        found.more |= cut;
         for path in said.other_than(group.into(), &theirs.rows, cut) {
             found.files += 1;
             found.here += u64::from(said.is_aside(&path));
@@ -243,8 +256,9 @@ fn line(machine: &str, found: &Found) -> String {
     } else {
         "each is wrong about some"
     };
+    let count = if found.more { "at least " } else { "" };
     format!(
-        "{} file(s) are not the same here and on {machine}, though both have the same history ({which}): {}",
+        "{count}{} file(s) are not the same here and on {machine}, though both have the same history ({which}): {}",
         found.files,
         found.names.join(", ")
     )

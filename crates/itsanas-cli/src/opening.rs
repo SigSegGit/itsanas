@@ -286,7 +286,7 @@ pub(crate) fn hand_to_daemon(home: &Path, kind: jobs::Kind, path: &Path) -> Resu
 
 /// Ask the running daemon for a job and wait for what it says. What it does
 /// on the way goes to standard error: standard output carries the answer,
-/// which for `ls` and `get` is the listing or the file.
+/// which for `ls` and `trash` is the text it prints.
 pub(crate) fn ask_daemon(
     home: &Path,
     kind: jobs::Kind,
@@ -297,12 +297,46 @@ pub(crate) fn ask_daemon(
         path: path.to_owned(),
         source,
     })?;
-    let id = jobs::ask_named(home, kind, &wanted, name).map_err(CliError::Usage)?;
-    let said = answered(home, kind, id);
-    if said.is_err() && jobs::is_output(home, &wanted) {
+    let output = jobs::is_output(home, &wanted);
+    let said = match at_the_desk(home, kind, &wanted, name) {
+        Some(said) => said,
+        None => jobs::ask_named(home, kind, &wanted, name)
+            .map_err(CliError::Usage)
+            .and_then(|id| answered(home, kind, id))
+            .and_then(|said| match kind {
+                jobs::Kind::List | jobs::Kind::Trash => crate::taken_output(&wanted)
+                    .map(|text| String::from_utf8_lossy(&text).into_owned()),
+                _ => Ok(said),
+            }),
+    };
+    if said.is_err() && output {
         let _ = std::fs::remove_file(&wanted);
     }
     said
+}
+
+/// A file command, done beside the round. `None` for other work, and when the
+/// daemon does not know the question or still reads its data: nothing was
+/// done, and a job waits for it.
+fn at_the_desk(
+    home: &Path,
+    kind: jobs::Kind,
+    path: &Path,
+    name: Option<&str>,
+) -> Option<Result<String>> {
+    if !crate::desk::alive(home) || crate::desk::starts(home) {
+        return None;
+    }
+    let ask = crate::desk::Ask::of_job(kind, path, name)?;
+    let to_terminal = matches!(kind, jobs::Kind::Get) && jobs::is_output(home, path);
+    if to_terminal && let Err(source) = jobs::private_file(path) {
+        return Some(Err(CliError::Io {
+            path: path.to_owned(),
+            source,
+        }));
+    }
+    let answer = crate::desk::ask_known(home, &ask)?;
+    Some(answer.map_err(|failure| CliError::Usage(failure.message())))
 }
 
 /// Wait for what the daemon says of the job `id`.

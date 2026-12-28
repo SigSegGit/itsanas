@@ -22,6 +22,10 @@
 //!
 //! One job at a time: a second is refused while the first is waiting.
 //!
+//! A file command is asked at the desk first (`desk.rs`, the question `file`),
+//! which answers during a round; it comes here for a daemon that does not
+//! know that question, or that still reads its data.
+//!
 //! Since 2026-11-17 the file commands go the same way while the daemon runs
 //! (`itsanas ls`, `put`, `get`, `rm`), which refused before (HANDOVER §9, "One
 //! process per node"): the account path travels as `name`, a listing or a
@@ -114,7 +118,7 @@ impl Kind {
 }
 
 impl Kind {
-    const fn name(self) -> &'static str {
+    pub(crate) const fn name(self) -> &'static str {
         match self {
             Self::MoveVault { same_disk: false } => "move-vault",
             Self::MoveVault { same_disk: true } => "move-vault-same-disk",
@@ -134,7 +138,7 @@ impl Kind {
         }
     }
 
-    fn parse(name: &str) -> Option<Self> {
+    pub(crate) fn parse(name: &str) -> Option<Self> {
         Some(match name {
             "move-vault" => Self::MoveVault { same_disk: false },
             "move-vault-same-disk" => Self::MoveVault { same_disk: true },
@@ -164,6 +168,19 @@ pub struct Job {
     pub path: PathBuf,
     /// The file in the account a file command is about.
     pub name: Option<String>,
+}
+
+impl Job {
+    /// Whether a file command may change a file of the account or of here.
+    pub(crate) fn changes(&self) -> bool {
+        let name = self.name.as_deref().unwrap_or_default();
+        match self.kind {
+            Kind::List | Kind::Get => false,
+            Kind::Versions => name.contains(crate::files::TAB),
+            Kind::Trash => !matches!(name, "list" | "rules" | "traces"),
+            _ => true,
+        }
+    }
 }
 
 /// Whether the daemon must not do this on a file's word: with the passphrase
@@ -251,7 +268,47 @@ pub(crate) fn private_file(path: &Path) -> std::io::Result<std::fs::File> {
 /// Whether `path` is where the daemon answers a terminal, and not a file the
 /// person named.
 pub(crate) fn is_output(home: &Path, path: &Path) -> bool {
-    std::path::absolute(home.join(JOB_OUTPUT)).is_ok_and(|output| output == path)
+    let named = path.file_name().and_then(std::ffi::OsStr::to_str);
+    named.is_some_and(|name| name.starts_with(JOB_OUTPUT))
+        && std::path::absolute(home).is_ok_and(|home| path.parent() == Some(&home))
+}
+
+/// Whether `path` is one of the files, in clear, through which a terminal and
+/// the daemon hand each other what `get` and `put -` carry.
+fn is_ours(home: &Path, path: &Path) -> bool {
+    let named = path.file_name().and_then(std::ffi::OsStr::to_str);
+    is_output(home, path)
+        || (named.is_some_and(|name| name.starts_with(JOB_INPUT))
+            && std::path::absolute(home).is_ok_and(|home| path.parent() == Some(&home)))
+}
+
+/// Remove `path` when it is one of these: its terminal is gone and nobody will.
+pub(crate) fn clear_ours(home: &Path, path: &Path) {
+    if is_ours(home, path) {
+        let _ = std::fs::remove_file(path);
+    }
+}
+
+/// How long nothing is written in one of these before its terminal is taken
+/// for gone: longer than any waits.
+const LEFT_FOR: std::time::Duration = std::time::Duration::from_secs(2 * 60 * 60);
+
+/// Remove those a terminal that was interrupted left, but `now`, in use.
+pub(crate) fn clear_old(home: &Path, now: &Path) {
+    let there = std::fs::read_dir(home).into_iter().flatten().flatten();
+    for left in there.filter(|left| left.path() != now) {
+        let written = left.metadata().and_then(|data| data.modified());
+        let is_old = written.is_ok_and(|at| at.elapsed().is_ok_and(|since| since > LEFT_FOR));
+        if is_old && let Ok(path) = std::path::absolute(left.path()) {
+            clear_ours(home, &path);
+        }
+    }
+}
+
+/// Where this terminal's own `of` ([`JOB_OUTPUT`], [`JOB_INPUT`]) is: two
+/// that ask at once share no file.
+pub(crate) fn mine(home: &Path, of: &str) -> PathBuf {
+    home.join(format!("{of}-{}", std::process::id()))
 }
 
 fn read_capped(path: &Path) -> std::io::Result<Option<String>> {
@@ -381,8 +438,13 @@ pub fn take(home: &Path) -> Option<Result<Job, String>> {
 /// another daemon runs, which may be writing it.
 pub fn clear_stale(home: &Path) {
     if !home.join(JOB).exists() && !crate::daemon_holds(home) {
-        for left in [JOB_OUTPUT, JOB_INPUT] {
-            let _ = std::fs::remove_file(home.join(left));
+        let there = std::fs::read_dir(home).into_iter().flatten().flatten();
+        for left in there {
+            let name = left.file_name();
+            let name = name.to_string_lossy();
+            if name.starts_with(JOB_OUTPUT) || name.starts_with(JOB_INPUT) {
+                let _ = std::fs::remove_file(left.path());
+            }
         }
     }
     if let Some(report) = result(home).filter(|report| report.state == State::Running) {

@@ -46,6 +46,46 @@ pub(crate) fn email_command(home: &Path, action: Option<EmailAction>) -> Result<
     }
 }
 
+/// The address for the page: `address` or null, whether it is `verified`, and
+/// what was `said`.
+fn to_json(node: &itsanas_node::Node, said: &str) -> crate::failure::Answer {
+    let status = coordinator::email_status(node)?;
+    let verified = status.as_ref().is_some_and(|status| status.verified);
+    let address = status.map(|status| status.address);
+    Ok(serde_json::json!({ "address": address, "verified": verified, "said": said }).to_string())
+}
+
+/// What Settings asks: `email` alone looks, `email.set` binds `typed`,
+/// `email.confirm` gives back the code `typed`, `email.remove` unbinds. The
+/// sentence alone when `saying`.
+pub(crate) fn answer(
+    node: &itsanas_node::Node,
+    what: &str,
+    typed: &str,
+    saying: bool,
+) -> crate::failure::Answer {
+    let typed = typed.trim();
+    let said = match what {
+        "email.set" => {
+            coordinator::bind_email(node, Some(typed))?;
+            "A code was mailed there. Type it below within 15 minutes."
+        }
+        "email.confirm" => {
+            coordinator::confirm_email(node, typed)?;
+            "Address verified."
+        }
+        "email.remove" => {
+            coordinator::bind_email(node, None)?;
+            "No address any more: a recovery from the passphrase needs no mailed code."
+        }
+        _ => "",
+    };
+    if saying {
+        return Ok(said.to_owned());
+    }
+    to_json(node, said)
+}
+
 fn show(home: &Path) -> Result<()> {
     let node = open(home)?;
     match coordinator::email_status(&node)? {
@@ -154,5 +194,45 @@ mod tests {
             crate::Cli::try_parse_from(["itsanas", "email", "remind", "a@b.example"]).is_err(),
             "a reminder names the coordinator: a machine with no account has none configured"
         );
+    }
+}
+
+#[cfg(test)]
+mod page {
+    use serde_json::Value;
+
+    use crate::desk::Ask;
+    use crate::testing::{member, with_mail};
+
+    /// The page binds an address with the code mailed there, and says what is
+    /// so; a wrong code verifies nothing. Sabotage: say it verified as soon as
+    /// it is bound.
+    #[test]
+    fn an_address_is_bound_by_the_page_once_its_code_comes_back() {
+        with_mail(|coordinator, mails| {
+            let dir = tempfile::tempdir().expect("tempdir");
+            let (node, _) = member(&dir.path().join("a"), coordinator, "alice", None, None);
+            let ask = |what: &str, typed: &str| {
+                let mut config = node.config.clone();
+                let answer =
+                    Ask::new(what, &[("typed", typed)]).answer_for_tests(&node, &mut config);
+                answer.map(|text| serde_json::from_str::<Value>(&text).expect("json"))
+            };
+            assert_eq!(ask("email", "").expect("look")["address"], Value::Null);
+            let bound = ask("email.set", " me@mail.example ").expect("bind");
+            assert_eq!(
+                (&bound["address"], &bound["verified"]),
+                (&"me@mail.example".into(), &false.into())
+            );
+            assert!(ask("email.confirm", "00000000").is_err());
+            let mail = mails.try_recv().expect("a mail").text;
+            let at = mail.find("code is ").expect("a code") + "code is ".len();
+            let done = ask("email.confirm", &mail[at..at + 8]).expect("confirm");
+            assert_eq!(done["verified"], true, "{done}");
+            assert_eq!(
+                ask("email.remove", "").expect("remove")["address"],
+                Value::Null
+            );
+        });
     }
 }

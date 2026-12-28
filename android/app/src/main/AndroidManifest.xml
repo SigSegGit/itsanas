@@ -97,6 +97,22 @@
             </intent-filter>
         </activity>
 
+        <!-- Join.kt: an invitation's link, from a message or a QR code. It
+             only shows it: the person says yes in the page. -->
+        <activity
+            android:name=".Join"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="itsanas" android:host="join" />
+            </intent-filter>
+        </activity>
+
         <!-- Background.kt: the alarm, the phone's start, an update of the app.
              Not exported: the system reaches it all the same. -->
         <receiver

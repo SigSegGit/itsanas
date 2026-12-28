@@ -7,7 +7,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use crate::opening::{NEW_PASSPHRASE_ENV, PASSPHRASE_ENV, open, passphrase};
+use crate::opening::{NEW_PASSPHRASE_ENV, PASSPHRASE_ENV, passphrase};
 use crate::ports::settle_listen_port;
 use crate::{coordinator, node, setup};
 use crate::{
@@ -358,12 +358,6 @@ pub(crate) fn check_passphrase(home: &Path) -> Result<()> {
     }
     let identity = itsanas_node::node::Identity::open(home, &passphrase(false)?)?;
     println!("passphrase accepted for {}", identity.config.username);
-    Ok(())
-}
-
-pub(crate) fn whoami(home: &Path) -> Result<()> {
-    let node = open(home)?;
-    println!("{}", node.store.owner());
     Ok(())
 }
 

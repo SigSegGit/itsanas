@@ -103,8 +103,11 @@ pub fn took(node: &Node) -> (bool, Vec<String>) {
 
 impl Answers for Node {
     fn answer(&self, account: UserId, request: &Request) -> Response {
-        self.answer_shared(account, request)
-            .unwrap_or_else(|_| Response::Refused(HOST_STORAGE_FAILING.to_owned()))
+        let answer = match request {
+            Request::Invited { secret, name } => self.take_invited(account, secret, name),
+            _ => self.answer_shared(account, request),
+        };
+        answer.unwrap_or_else(|_| Response::Refused(HOST_STORAGE_FAILING.to_owned()))
     }
 
     fn turn(&self, account: UserId, ask: &mut dyn Asks) {

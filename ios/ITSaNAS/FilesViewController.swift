@@ -3,14 +3,20 @@ import UniformTypeIdentifiers
 
 /// One folder of the account: open a subfolder, fetch a file and share or
 /// save it, add a file from the Files app, free one up, run a round, open
-/// Settings.
-final class FilesViewController: UITableViewController, UIDocumentPickerDelegate {
+/// Settings. The top one searches the whole account.
+final class FilesViewController: UITableViewController, UIDocumentPickerDelegate, UISearchResultsUpdating {
     private let folder: String
     private var folders: [[String: Any]] = []
     private var files: [[String: Any]] = []
     /// What the last round or Free up said, above the list: a line, not an
     /// alert, so it never stands between a person and the next tap.
     private let told = UILabel()
+    /// What stays true meanwhile, under it: a machine gone quiet.
+    private let standing = UILabel()
+    /// The words searched, empty when none; what they found is `files`.
+    private var asked = ""
+    /// The list asked for last: an answer that comes after it is an older one.
+    private var listing = 0
 
     init(folder: String) {
         self.folder = folder
@@ -25,6 +31,10 @@ final class FilesViewController: UITableViewController, UIDocumentPickerDelegate
         tableView.allowsMultipleSelectionDuringEditing = true
         toolbarItems = [
             named(UIBarButtonItem(barButtonSystemItem: .action, target: self, action: #selector(shareChosen)), "files-share"),
+            UIBarButtonItem(barButtonSystemItem: .flexibleSpace, target: nil, action: nil),
+            named(UIBarButtonItem(
+                title: NSLocalizedString("Send to a member", comment: ""), style: .plain,
+                target: self, action: #selector(sendChosen)), "files-send"),
             UIBarButtonItem(barButtonSystemItem: .flexibleSpace, target: nil, action: nil),
             named(UIBarButtonItem(
                 title: NSLocalizedString("Free up", comment: ""), style: .plain,
@@ -46,10 +56,21 @@ final class FilesViewController: UITableViewController, UIDocumentPickerDelegate
         }
         tableView.accessibilityIdentifier = "files"
         tableView.register(UITableViewCell.self, forCellReuseIdentifier: "entry")
-        told.numberOfLines = 0
-        told.font = .preferredFont(forTextStyle: .footnote)
-        told.accessibilityIdentifier = "files-told"
+        for (label, identifier) in [(told, "files-told"), (standing, "files-standing")] {
+            label.numberOfLines = 0
+            label.font = .preferredFont(forTextStyle: .footnote)
+            label.accessibilityIdentifier = identifier
+        }
         if folder.isEmpty {
+            let search = UISearchController(searchResultsController: nil)
+            search.searchResultsUpdater = self
+            search.obscuresBackgroundDuringPresentation = false
+            search.searchBar.placeholder = NSLocalizedString("Search the whole account", comment: "")
+            search.searchBar.autocapitalizationType = .none
+            search.searchBar.searchTextField.accessibilityIdentifier = "files-search"
+            navigationItem.searchController = search
+            navigationItem.hidesSearchBarWhenScrolling = false
+            definesPresentationContext = true
             NotificationCenter.default.addObserver(
                 self, selector: #selector(takeShared), name: Shared.arrived, object: nil)
             NotificationCenter.default.addObserver(
@@ -119,12 +140,108 @@ final class FilesViewController: UITableViewController, UIDocumentPickerDelegate
 
     private func tell(_ text: String) {
         told.text = text
+        layOutHeader()
+    }
+
+    private func layOutHeader() {
         let width = tableView.bounds.width - 32
-        let height = told.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
-        let header = UIView(frame: CGRect(x: 0, y: 0, width: tableView.bounds.width, height: height + 16))
-        told.frame = CGRect(x: 16, y: 8, width: width, height: height)
-        header.addSubview(told)
-        tableView.tableHeaderView = header
+        let header = UIView()
+        var below: CGFloat = 0
+        for label in [told, standing] where !(label.text ?? "").isEmpty {
+            let height = label.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
+            label.frame = CGRect(x: 16, y: below + 8, width: width, height: height)
+            header.addSubview(label)
+            below += height + 16
+        }
+        header.frame = CGRect(x: 0, y: 0, width: tableView.bounds.width, height: below)
+        tableView.tableHeaderView = below > 0 ? header : nil
+    }
+
+    // ------------------------------------------------------------- search
+
+    /// As the person types: the last letters only, once they pause.
+    func updateSearchResults(for search: UISearchController) {
+        let words = (search.searchBar.text ?? "").trimmingCharacters(in: .whitespaces)
+        guard words != asked else { return }
+        let isFirst = asked.isEmpty
+        asked = words
+        if tableView.isEditing { choosing(false) }
+        guard !words.isEmpty else {
+            DispatchQueue.global(qos: .userInitiated).async { Core.findOver() }
+            reload()
+            return
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            if self.asked == words { self.list(again: isFirst || self.listed != .found) }
+        }
+    }
+
+    // --------------------------------------------- shared with a member
+
+    @objc private func sendChosen() {
+        let paths = chosen
+        choosing(false)
+        guard !paths.isEmpty else { return }
+        let alert = UIAlertController(
+            title: NSLocalizedString("Send to a member", comment: ""),
+            message: NSLocalizedString("They will have a copy of their own in their account. Stopping later takes nothing back.", comment: ""),
+            preferredStyle: .alert)
+        alert.addTextField { field in
+            field.placeholder = NSLocalizedString("Their account name", comment: "")
+            field.accessibilityIdentifier = "give-name"
+            field.autocapitalizationType = .none
+            field.autocorrectionType = .no
+        }
+        alert.addAction(UIAlertAction(title: NSLocalizedString("Cancel", comment: ""), style: .cancel))
+        alert.addAction(UIAlertAction(title: NSLocalizedString("Offer", comment: ""), style: .default) { _ in
+            let name = alert.textFields?.first?.text?.trimmingCharacters(in: .whitespaces) ?? ""
+            guard !name.isEmpty else { return }
+            var isSent = false
+            self.work({
+                _ = try Core.shared(["do": "files", "paths": paths, "name": name])
+                isSent = true
+            }, then: {
+                guard isSent else { return }
+                let line = NSLocalizedString("Offered to %@. It is copied into their account once they accept.", comment: "")
+                self.tell(String(format: line, name))
+            })
+        })
+        presentWhenFree(alert)
+    }
+
+    /// What another account offers, once each: accepted or refused in one tap.
+    /// One left for later is in Settings, and over the photos.
+    private func ask(_ offer: [String: Any]) {
+        guard let id = offer["id"] as? String else { return }
+        let line = NSLocalizedString("%1$@ shares %2$@ with you", comment: "")
+        let alert = UIAlertController(
+            title: String(format: line, offer["name"] as? String ?? "", offer["folder"] as? String ?? ""),
+            message: nil, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: NSLocalizedString("Later", comment: ""), style: .cancel))
+        alert.addAction(UIAlertAction(title: NSLocalizedString("Refuse", comment: ""), style: .default) { _ in
+            self.work { _ = try Core.shared(["do": "refuse", "id": id]) }
+        })
+        alert.addAction(UIAlertAction(title: NSLocalizedString("Accept", comment: ""), style: .default) { _ in
+            self.work {
+                _ = try Core.shared(["do": "accept", "id": id])
+                // No machine up is not the accept failing: the next round has it.
+                _ = try? Core.sync()
+            }
+        })
+        presentWhenFree(alert)
+    }
+
+    /// What the account has to say, once its files are on the screen.
+    private func look() {
+        DispatchQueue.global(qos: .utility).async {
+            let lines = (try? Core.status()).map(Core.standingLines) ?? []
+            let offers = (try? Core.shared(["do": "fresh"]))?["offers"] as? [[String: Any]] ?? []
+            DispatchQueue.main.async {
+                self.standing.text = lines.joined(separator: "\n")
+                self.layOutHeader()
+                offers.forEach(self.ask)
+            }
+        }
     }
 
     /// What the UI tests (ios/ITSaNASUITests) tap.
@@ -136,12 +253,26 @@ final class FilesViewController: UITableViewController, UIDocumentPickerDelegate
     /// Off the main thread: the listing reads the disk, and a large account
     /// would hold the screen while it is read.
     private func reload() {
+        list(again: true)
+        if folder.isEmpty { look() }
+    }
+
+    private enum Listed { case folder, found }
+    private var listed = Listed.folder
+
+    /// The folder, or what the words asked find in the whole account.
+    private func list(again: Bool) {
         let folder = self.folder
+        let words = asked
+        listing += 1
+        let mine = listing
         DispatchQueue.global(qos: .userInitiated).async {
-            let listed = Result { try Core.listAt(folder) }
+            let read = Result { try words.isEmpty ? Core.listAt(folder) : Core.find(words, again: again) }
             DispatchQueue.main.async {
-                switch listed {
+                guard mine == self.listing else { return }
+                switch read {
                 case .success(let level):
+                    self.listed = words.isEmpty ? .folder : .found
                     self.folders = level["folders"] as? [[String: Any]] ?? []
                     self.files = level["files"] as? [[String: Any]] ?? []
                     self.tableView.reloadData()
@@ -204,6 +335,14 @@ final class FilesViewController: UITableViewController, UIDocumentPickerDelegate
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         if folder.isEmpty { Roll.shared.start() }
+        showInvitation()
+    }
+
+    /// Settings opens on an invitation the app was opened with, once.
+    func showInvitation() {
+        guard Core.invitationIsNew, view.window != nil else { return }
+        Core.invitationIsNew = false
+        settings()
     }
 
     override func viewWillDisappear(_ animated: Bool) {
@@ -342,7 +481,9 @@ final class FilesViewController: UITableViewController, UIDocumentPickerDelegate
             let file = files[indexPath.row - folders.count]
             let name = ((file["path"] as? String ?? "") as NSString).lastPathComponent
             let here = file["here"] as? Bool ?? false
-            cell.textLabel?.text = here ? name : name + " ☁︎"
+            // Found anywhere, it says where it is.
+            let place = asked.isEmpty ? "" : ((file["path"] as? String ?? "") as NSString).deletingLastPathComponent
+            cell.textLabel?.text = (here ? name : name + " ☁︎") + (place.isEmpty ? "" : " · " + place)
             cell.accessibilityIdentifier = "file:" + name
         }
         return cell

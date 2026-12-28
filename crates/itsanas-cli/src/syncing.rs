@@ -12,8 +12,9 @@ use crate::drive_commands::move_vault;
 use crate::leaving::{departure_refusal, refuse_if_departed};
 use crate::opening::{PASSPHRASE_ENV, open, passphrase};
 use crate::refusals::{deferred_note, describe_refusal};
+use crate::terminal::say;
 use crate::{
-    config::format_size,
+    config::{Config, format_size},
     error::{CliError, Result},
     node::Node,
 };
@@ -389,50 +390,45 @@ pub(crate) fn forget_peer(config: &mut crate::config::Config, address: &str) -> 
     format!("removed {address}")
 }
 
-pub(crate) fn peer(home: &Path, action: PeerAction) -> Result<()> {
-    let mut node = open(home)?;
-
+pub(crate) fn peer(node: &Node, config: &mut Config, action: PeerAction) -> Result<()> {
     match action {
         PeerAction::Add { address } => {
-            println!("{}", add_peer(&mut node.config, &address)?);
-            node.save_config()?;
+            say!("{}", add_peer(config, &address)?);
         }
         PeerAction::Find { username } => {
-            let (user, found) = coordinator::find_member(&node, &username)?;
-            println!("{username} is {user}");
+            let (user, found) = coordinator::find_member(node, &username)?;
+            say!("{username} is {user}");
 
             if found.is_empty() {
-                println!("  ...and has published no address. They have registered but");
-                println!("  no machine of theirs has announced itself yet.");
+                say!("  ...and has published no address. They have registered but");
+                say!("  no machine of theirs has announced itself yet.");
                 return Ok(());
             }
 
             let mut added = 0;
             for (device, address) in found {
-                if node.config.peers.contains(&address) {
-                    println!("  {device}  {address}  (already configured)");
+                if config.peers.contains(&address) {
+                    say!("  {device}  {address}  (already configured)");
                 } else {
-                    node.config.peers.push(address.clone());
+                    config.peers.push(address.clone());
                     added += 1;
-                    println!("  {device}  {address}");
+                    say!("  {device}  {address}");
                 }
             }
 
             if added > 0 {
-                node.save_config()?;
-                println!("added {added} address(es)");
+                say!("added {added} address(es)");
             }
         }
         PeerAction::Remove { address } => {
-            println!("{}", forget_peer(&mut node.config, &address));
-            node.save_config()?;
+            say!("{}", forget_peer(config, &address));
         }
         PeerAction::List => {
-            if node.config.peers.is_empty() {
-                println!("(no peers configured)");
+            if config.peers.is_empty() {
+                say!("(no peers configured)");
             }
-            for peer in &node.config.peers {
-                println!("{peer}");
+            for peer in &config.peers {
+                say!("{peer}");
             }
         }
     }

@@ -49,6 +49,22 @@ pub(super) fn host_setting(ctx: &Context, request: &Request) -> Response {
         ctx.backends.host.event(name, "check");
         return ok_json(object(&[("name", quote(name))]));
     }
+    // An invitation the app was opened with is answered: it is not offered again.
+    if field(&form, "name") == Some("invitation") {
+        ctx.backends.host.event("invitation", "answered");
+        return ok_json(object(&[("name", quote("invitation"))]));
+    }
+    // A message to send, by the system's own sheet: who receives it is chosen
+    // there.
+    if field(&form, "name") == Some("share") {
+        if let Some(refusal) = Features::refuse(features.share, "sheet to send a message") {
+            return refusal;
+        }
+        ctx.backends
+            .host
+            .event("share", field(&form, "value").unwrap_or_default());
+        return ok_json(object(&[("name", quote("share"))]));
+    }
     // Folders: the shell opens the system's picker, at the folder named if one
     // is, stops one it named, or asks for the library's permission.
     if let Some(name @ ("folder-add" | "folder-stop" | "media-ask")) = field(&form, "name") {

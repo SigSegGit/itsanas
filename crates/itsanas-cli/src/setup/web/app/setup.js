@@ -58,6 +58,7 @@
   // Null until one is chosen: a preselected answer made a new account for a
   // person who meant to join their own (Nicolas, 2026-10-14).
   function accountKind() {
+    if (invited) { return 'new'; }
     const chosen = document.querySelector('input[name="account"]:checked');
     return chosen ? chosen.value : null;
   }
@@ -77,7 +78,7 @@
       // A fresh answer, never the last one the timer fetched: a quick Next
       // would otherwise go on with the answer to a name since changed.
       await checkName();
-      const asked = Boolean($('coordinator').value.trim());
+      const asked = Boolean(invited || $('coordinator').value.trim());
       if (nameInvalid) {
         say(nameInvalid);
         $('username').focus();
@@ -117,7 +118,7 @@
 
   async function checkName() {
     const username = $('username').value.trim();
-    const coordinator = $('coordinator').value.trim();
+    const coordinator = invited ? invited.seen.coordinator : $('coordinator').value.trim();
     const line = $('username-check');
     nameTaken = 'unknown';
     nameInvalid = '';
@@ -126,7 +127,9 @@
     $('continue-name-row').hidden = true;
     if (!username || done.account) { return; }
     try {
-      const reply = await api('POST', '/api/name', { username: username, coordinator: coordinator, account: accountKind() || '' });
+      const form = { username: username, coordinator: coordinator, account: accountKind() || '' };
+      if (invited) { form.invitation = invited.text; }
+      const reply = await api('POST', '/api/name', form);
       if (username !== $('username').value.trim()) { return; }
       nameTaken = reply.taken;
       nameInvalid = reply.invalid || '';
@@ -315,7 +318,8 @@
         form.recover_from = $('coordinator').value.trim();
       }
     }
-    ['coordinator', 'invite', 'folder', 'vault'].forEach(function (id) {
+    if (invited) { form.invitation = invited.text; }
+    (invited ? ['folder', 'vault'] : ['coordinator', 'invite', 'folder', 'vault']).forEach(function (id) {
       const value = $(id).value.trim();
       if (value) { form[id] = value; }
     });
@@ -505,6 +509,7 @@
     $('folder').value = state.defaults.folder_now || state.defaults.folder;
     $('coordinator').value = state.defaults.coordinator;
     setupSpace(state.defaults);
+    initInvited(state);
     $('username').addEventListener('input', nameChanged);
     $('username-retry').addEventListener('click', checkName);
     $('coordinator').addEventListener('change', nameChanged);

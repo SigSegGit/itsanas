@@ -699,8 +699,13 @@ pub(crate) fn present_claim(node: &Node, peer: &str, client: &mut PeerClient) {
             // which is the only way a machine behind a router learns one it
             // dials and that never dials it.
             siblings.push(theirs.clone());
-            if let Err(error) = node.ask_room(client, &theirs, itsanas_discover::now_unix()) {
-                println!("{peer}: could not ask what room it gives ({error})");
+            match node.ask_room(client, &theirs, itsanas_discover::now_unix()) {
+                Ok(true) => {
+                    println!("{peer}: the invitation is taken, its account gives room here");
+                    super::note_round(node);
+                }
+                Ok(false) => {}
+                Err(error) => println!("{peer}: could not ask what room it gives ({error})"),
             }
             if let Err(why) = owners(node).take(client.peer_device(), &theirs, &node.vault) {
                 println!("{peer}: its own claim does not check out ({why}); not hosting for it");

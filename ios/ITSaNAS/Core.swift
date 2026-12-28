@@ -63,6 +63,11 @@ enum Core {
 
     static func close() { _ = try? take(itsanas_close()) }
     static func listAt(_ folder: String) throws -> [String: Any] { try object(itsanas_list_at(folder)) }
+    /// The files that every word of `asked` names, the account listed `again`.
+    static func find(_ asked: String, again: Bool) throws -> [String: Any] { try object(itsanas_find(asked, again)) }
+    static func findOver() { itsanas_find_over() }
+    /// What accounts share (crates/itsanas-cli/src/phone/sharing.rs).
+    static func shared(_ asked: [String: Any]) throws -> [String: Any] { try object(itsanas_shared(json(asked))) }
     static func get(_ path: String, to destination: String) throws { _ = try take(itsanas_get(path, destination)) }
     static func put(_ path: String, from source: String) throws { _ = try take(itsanas_put(path, source)) }
     /// At the top of the account, under a name no file has.
@@ -107,6 +112,28 @@ enum Core {
                 + ": " + names.joined(separator: ", ") + more
         }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    /// The account's machines that went quiet, those resting, and what of its
+    /// history is still to come: Android's lines, from the same `status`.
+    static func standingLines(_ status: [String: Any]) -> [String] {
+        var lines = (status["unseen"] as? [[Any]] ?? []).compactMap { row -> String? in
+            guard row.count == 2, let name = row[0] as? String, let seconds = row[1] as? Int else { return nil }
+            let isHours = seconds < 48 * 3600
+            let line = isHours
+                ? NSLocalizedString("%@: not seen for %d h. Its files since then are on that machine alone. Is it on, and online?", comment: "")
+                : NSLocalizedString("%@: not seen for %d days. Its files since then are on that machine alone. Is it on, and online?", comment: "")
+            return String(format: line, name, isHours ? seconds / 3600 : seconds / 86400)
+        }
+        if let unread = status["unread"] as? Int, unread > 0 {
+            let line = NSLocalizedString("Parts of the account's history still to come: %d. Some files may be missing here until then.", comment: "")
+            lines.append(String(format: line, unread))
+        }
+        if let resting = status["resting"] as? [String], !resting.isEmpty {
+            let line = NSLocalizedString("Resting for over a week: %@", comment: "")
+            lines.append(String(format: line, resting.joined(separator: ", ")))
+        }
+        return lines
     }
     static func status() throws -> [String: Any] { try object(itsanas_status()) }
     static func backgroundPass(metadataOnly: Bool) throws -> [String: Any] {
@@ -178,6 +205,16 @@ enum Core {
         let text = try take(itsanas_page_start(home, mode, biometricAvailable))
         guard let url = URL(string: text) else { throw CoreError(message: "the page gave no address") }
         return url
+    }
+
+    /// The app was opened with an invitation's link, not shown yet.
+    static var invitationIsNew = false
+
+    /// Keep the link of an invitation for the page to show; false for another.
+    static func invited(_ link: String) -> Bool {
+        guard itsanas_invited(link) else { return false }
+        invitationIsNew = true
+        return true
     }
 
     static func pageStop() { _ = try? take(itsanas_page_stop()) }

@@ -222,7 +222,7 @@ internal fun PhotoView(
 
     details?.let { Details(it) { details = null } }
     doomed?.let { photo ->
-        DeleteDialog(listOf(photo.known), { doomed = null }) {
+        DeleteDialog(listOf(photo.known), { doomed = null }, photo.also.isNotEmpty()) {
             doomed = null
             act("could not delete it") {
                 if ("waiting" in Trash.putMany(photo.paths)) complain(context.getString(R.string.delete_waiting))

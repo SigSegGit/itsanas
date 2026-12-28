@@ -243,10 +243,19 @@ impl Node {
     ///
     /// If the file cannot be read or written.
     pub fn place_read(&self, place: Place, now: u64) -> Result<bool> {
+        self.place_read_under(self.config.locate, place, now)
+    }
+
+    /// [`Node::place_read`] under `choice`, just made and not yet in force.
+    ///
+    /// # Errors
+    ///
+    /// As [`Node::place_read`].
+    pub fn place_read_under(&self, choice: Locate, place: Place, now: u64) -> Result<bool> {
         let fixed_unix = place.fixed_unix.min(now);
         let asked = self.unanswered(now)?;
         let spacing = if asked.is_some() { 0 } else { SPACING };
-        let told = self.say_place(asked.is_some(), |before| match before {
+        let told = self.say_place_under(choice, asked.is_some(), |before| match before {
             Some(had)
                 if had.typed
                     || (had.fixed_unix <= now
@@ -273,7 +282,16 @@ impl Node {
     ///
     /// If the file cannot be read or written.
     pub fn place_typed(&self, place: Option<Place>) -> Result<bool> {
-        self.say_place(false, |_| {
+        self.place_typed_under(self.config.locate, place)
+    }
+
+    /// [`Node::place_typed`] under `choice`, just made and not yet in force.
+    ///
+    /// # Errors
+    ///
+    /// As [`Node::place_typed`].
+    pub fn place_typed_under(&self, choice: Locate, place: Option<Place>) -> Result<bool> {
+        self.say_place_under(choice, false, |_| {
             place.map(|place| Place {
                 typed: true,
                 ..place
@@ -337,14 +355,6 @@ impl Node {
     /// Replace this machine's own row by what `next` makes of its position,
     /// under the choice made here, if that says anything new or (`force`)
     /// to answer an ask.
-    fn say_place(
-        &self,
-        force: bool,
-        next: impl FnOnce(Option<Place>) -> Option<Place>,
-    ) -> Result<bool> {
-        self.say_place_under(self.config.locate, force, next)
-    }
-
     fn say_place_under(
         &self,
         choice: Locate,
@@ -380,7 +390,7 @@ impl Node {
     pub fn place_rows(&self) -> Result<Vec<Vec<u8>>> {
         // The choice as it is now: one turned off in the file by hand, or
         // whose erasing was cut short, gives no position.
-        self.say_place(false, |before| before)?;
+        self.say_place_under(self.config.locate, false, |before| before)?;
         let mut rows: Vec<Vec<u8>> = {
             let _one = WRITING.lock().unwrap_or_else(PoisonError::into_inner);
             self.known_places()?

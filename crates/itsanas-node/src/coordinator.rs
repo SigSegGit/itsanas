@@ -43,8 +43,8 @@ mod round;
 
 pub use account::{
     accepted_deletions, account_pledge, cap_named, decode_secret, delete_account, deleted_among,
-    depart, encode_secret, ensure_enrolled, invitation_needed, invite, name_owner, name_taken,
-    register_with, room_for, username_refusal,
+    depart, encode_secret, ensure_enrolled, invitation_needed, invite, name_owner, name_owner_at,
+    name_taken, register_with, room_for, to_join, username_refusal,
 };
 pub use claims::{
     STANDING_PER_ROUND, StandingReport, asker, forget_device, pinned, standing, withdraw_device,
@@ -111,6 +111,44 @@ pub fn mark_registered(node: &Node) {
     if let Some(address) = &node.config.coordinator {
         let _ = std::fs::write(node.home.join(REGISTERED), address);
     }
+}
+
+/// Whether the coordinator `device`, at `address`, is the one `config` uses or
+/// one that answers for it.
+#[must_use]
+pub fn answers_for(config: &crate::config::Config, address: &str, device: DeviceId) -> bool {
+    let known = config.coordinator.as_deref().and_then(pinned_for);
+    if known.is_some_and(|known| known == device.to_hex()) {
+        return true;
+    }
+    // The order they are tried in changes nothing here.
+    many::to_try(config, device).is_ok_and(|places| {
+        places.iter().any(|(at, expect)| match expect {
+            Some(expect) => *expect == device,
+            None => at == address,
+        })
+    })
+}
+
+/// Where the coordinator `device` answers as far as this machine knows by
+/// itself: as `config` says, or the official one's own name. `None` for one it
+/// never heard of.
+#[must_use]
+pub fn known_address(config: Option<&crate::config::Config>, device: DeviceId) -> Option<String> {
+    let official =
+        |address: &str| pinned_for(address).is_some_and(|pinned| pinned == device.to_hex());
+    if let Some(config) = config {
+        let own = config.coordinator.as_ref().filter(|at| official(at));
+        let places = many::to_try(config, device).unwrap_or_default();
+        let place = places
+            .into_iter()
+            .find(|(_, expect)| *expect == Some(device))
+            .map(|(at, _)| at);
+        if let Some(known) = own.cloned().or(place) {
+            return Some(known);
+        }
+    }
+    official(DEFAULT_COORDINATOR).then(|| DEFAULT_COORDINATOR.to_owned())
 }
 
 /// Open a connection to the node's configured coordinator.

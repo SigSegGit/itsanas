@@ -188,6 +188,7 @@ pub(super) fn state_json(ctx: &Context) -> String {
                     "media",
                     "permissions",
                     "roll",
+                    "invitation",
                 ]
                 .map(|name| {
                     let mut value = ctx.backends.host.value(name);
@@ -429,6 +430,9 @@ pub(super) fn check_name(ctx: &Context, request: &Request) -> Response {
         Ok(form) => form,
         Err(why) => return Response::refuse(400, &why),
     };
+    if let (Some(username), Some(text)) = (field(&form, "username"), field(&form, "invitation")) {
+        return ok_json(name_there(ctx, username, text));
+    }
     let fixed = ctx
         .backends
         .fixed_coordinator
@@ -454,6 +458,27 @@ pub(super) fn check_name(ctx: &Context, request: &Request) -> Response {
         .then(|| (ctx.backends.pledge)(coordinator, username))
         .flatten();
     ok_json(name_json(answer, None, other))
+}
+
+/// The same where the invitation `text` leads, asked of the machine it names.
+fn name_there(ctx: &Context, username: &str, text: &str) -> String {
+    if let Some(why) = crate::coordinator::username_refusal(username) {
+        return name_json("unknown", Some(&why), None);
+    }
+    let only = ctx.backends.fixed_coordinator.as_ref();
+    let taken = crate::inviting::is_for(text, only)
+        .ok()
+        .and_then(|()| itsanas_node::invited::Invitation::read(text).ok())
+        .and_then(|read| {
+            let device = Some(read.device);
+            itsanas_node::coordinator::name_owner_at(&read.coordinator, device, username).ok()
+        });
+    let answer = match taken {
+        Some(Some(_)) => "yes",
+        Some(None) => "no",
+        None => "unknown",
+    };
+    name_json(answer, None, None)
 }
 
 /// `taken` is `yes`, `no` or `unknown`; `invalid` says why no coordinator would

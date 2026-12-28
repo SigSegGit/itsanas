@@ -15,6 +15,7 @@
     setupLanguage();
     setupViewer();
     setupAlbums();
+    setupSharing();
     setupImport();
     document.querySelectorAll('#views button').forEach(function (button) {
       button.addEventListener('click', function () { setView(button.dataset.view); });

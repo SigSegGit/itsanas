@@ -65,6 +65,13 @@ pub(super) fn answers_from_form(
         None => answers.coordinator = field(form, "coordinator").map(str::to_owned),
     }
     answers.invite = field(form, "invite").map(str::to_owned);
+    if mode == Mode::Setup {
+        answers.invitation = field(form, "invitation").map(str::to_owned);
+        if let (Some(text), Some(_)) = (&answers.invitation, &shell.fixed_coordinator) {
+            let only = shell.fixed_coordinator.as_ref();
+            crate::inviting::is_for(text, only).map_err(|failure| failure.message())?;
+        }
+    }
     answers.pledge = field(form, "pledge")
         .map(|text| parse_size(text).map_err(|error| error.to_string()))
         .transpose()?;
@@ -133,6 +140,7 @@ pub(super) fn start_run(ctx: &Arc<Context>, request: &Request) -> Response {
 }
 
 pub(super) fn run_engine(ctx: &Context, answers: Answers) {
+    let invited = answers.invitation.is_some();
     let service = (ctx.backends.service)();
     let outcome = match (ctx.backends.prompt)() {
         Ok(mut prompt) => {
@@ -150,6 +158,11 @@ pub(super) fn run_engine(ctx: &Context, answers: Answers) {
         }
         Err(error) => Err(error.to_string()),
     };
+    // The home holds the invitation from its first step on: the link the app was
+    // opened with is not offered again.
+    if invited && crate::node::Node::exists(&ctx.home) {
+        ctx.backends.host.event("invitation", "answered");
+    }
     // A language or a theme chosen before the home existed is kept now that it does.
     if let Some(language) = *lock(&ctx.language) {
         save_language(&ctx.home, language);

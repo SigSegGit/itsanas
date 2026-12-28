@@ -110,6 +110,7 @@ object E2e {
         // Host outlives a test: a question left waiting would be read as the next
         // test's, whose engine then replaces it with other words.
         Host.cancelAll()
+        Invited.answered()
         val end = System.nanoTime() + 5_000_000_000L
         while (Host.current != null && System.nanoTime() < end) Thread.sleep(50)
         runCatching { Native.close() }

@@ -70,6 +70,8 @@ main.gallery {
 .card .count { margin-left: 6px; color: var(--muted); font-size: 0.9rem; }
 .cards { display: flex; flex-wrap: wrap; gap: 20px; }
 .album-head { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+.offers { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); padding: 0 12px; margin-bottom: 12px; }
+.offers button { min-height: 40px; margin-right: 8px; }
 .album-head h2 { margin: 0 auto 0 4px; }
 
 .group { border-bottom: 1px solid var(--line); padding: 12px 0; }

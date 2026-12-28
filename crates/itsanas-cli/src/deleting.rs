@@ -420,29 +420,24 @@ fn in_parts(words: &[String], room: usize) -> Vec<String> {
 /// `itsanas trash` handed to a running daemon that holds the store
 /// (`jobs.rs`); what it printed.
 fn handed(home: &std::path::Path, said: &str) -> Result<String, Failure> {
-    let output = home.join(crate::jobs::JOB_OUTPUT);
+    let output = crate::jobs::mine(home, crate::jobs::JOB_OUTPUT);
     crate::ask_daemon(home, crate::jobs::Kind::Trash, &output, Some(said))
-        .map_err(|error| usage(error.to_string()))?;
-    let text = crate::taken_output(&output).map_err(|error| usage(error.to_string()))?;
-    Ok(String::from_utf8_lossy(&text).into_owned())
+        .map_err(|error| usage(error.to_string()))
 }
 
 /// A trash command the daemon was handed, done on the node it holds; what
-/// it prints goes into the job's path.
+/// it prints.
 ///
 /// # Errors
 ///
 /// What the command says when it fails.
-pub(crate) fn trash_job(node: &Node, job: &crate::jobs::Job) -> Result<String, String> {
+pub(crate) fn trash_text(node: &Node, job: &crate::jobs::Job) -> Result<String, String> {
     use clap::Parser as _;
     let words = job.name.as_deref().unwrap_or_default().split('\t');
     let action = Words::try_parse_from(std::iter::once("trash").chain(words))
         .map_err(|error| error.to_string())?
         .action;
-    let text = run_on(node, action).map_err(|failure| failure.message())?;
-    std::fs::write(&job.path, text)
-        .map(|()| String::new())
-        .map_err(|error| format!("could not write {}: {error}", job.path.display()))
+    run_on(node, action).map_err(|failure| failure.message())
 }
 
 fn changed(node: &Node, all: bool, change: impl FnOnce(&mut Rules)) -> Result<String, Failure> {

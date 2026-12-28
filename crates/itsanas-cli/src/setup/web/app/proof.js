@@ -44,7 +44,8 @@
     const wrong = rows.filter(function (one) { return one.confirmed; });
     const same = rows.filter(function (one) { return !one.files; });
     const words = wrong.map(function (one) {
-      return t('{n} files are not the same here and on {machine}: {names}.')
+      return (one.more ? t('At least {n} files are not the same here and on {machine}: {names}.')
+        : t('{n} files are not the same here and on {machine}: {names}.'))
         .replace('{n}', one.files).replace('{machine}', one.machine).replace('{names}', one.names.join(', '));
     });
     if (same.length) {

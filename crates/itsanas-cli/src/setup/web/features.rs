@@ -62,6 +62,8 @@ pub struct Features {
     pub update_check: bool,
     /// The photo gallery of this server: an Android phone draws its own.
     pub photos: bool,
+    /// The system's own sheet to send a text to somebody.
+    pub share: bool,
 }
 
 impl Features {
@@ -85,6 +87,7 @@ impl Features {
         hosting: true,
         update_check: true,
         photos: true,
+        share: false,
     };
 
     /// A phone: its files are in the app, its loop runs when the policy says, and it has the one
@@ -108,6 +111,7 @@ impl Features {
         hosting: true,
         update_check: true,
         photos: false,
+        share: true,
     };
 
     /// An iPhone: a phone that cannot serve anybody in the background, is
@@ -127,7 +131,7 @@ impl Features {
 
     /// Every feature, by the name the page uses.
     #[must_use]
-    pub const fn all(self) -> [(&'static str, bool); 18] {
+    pub const fn all(self) -> [(&'static str, bool); 19] {
         [
             ("folder", self.folder),
             ("background_choice", self.background_choice),
@@ -147,6 +151,7 @@ impl Features {
             ("hosting", self.hosting),
             ("update_check", self.update_check),
             ("photos", self.photos),
+            ("share", self.share),
         ]
     }
 
@@ -170,7 +175,8 @@ pub trait Host: Send + Sync {
     fn event(&self, name: &str, value: &str);
     /// What the shell holds for a setting it owns (`biometric`, `metered`):
     /// `on` or `off`, or `None` when it does not say. `folders` is the list of
-    /// the phone's folders, as JSON, and `roll` how far an iPhone's library is.
+    /// the phone's folders, as JSON, `roll` how far an iPhone's library is, and
+    /// `invitation` the link this program was opened with, not answered yet.
     fn value(&self, _name: &str) -> Option<String> {
         None
     }
@@ -213,6 +219,8 @@ fn start_update(home: &std::path::Path) -> std::io::Result<()> {
 pub struct ComputerUnlock {
     pub home: std::path::PathBuf,
     pub instance: Option<String>,
+    /// What `itsanas setup --invitation` was given.
+    pub invitation: Option<String>,
 }
 
 impl ComputerUnlock {
@@ -267,6 +275,9 @@ impl Host for ComputerUnlock {
     }
 
     fn value(&self, name: &str) -> Option<String> {
+        if name == "invitation" {
+            return self.invitation.clone();
+        }
         (name == "biometric").then(|| {
             if crate::setup::unlock::is_on(&self.home) {
                 "on"
@@ -316,7 +327,7 @@ mod tests {
             }
             let phone_only = matches!(
                 name,
-                "keep_question" | "biometric" | "metered" | "phone_folders"
+                "keep_question" | "biometric" | "metered" | "phone_folders" | "share"
             );
             assert_eq!(on_phone, phone_only, "{name} on a phone");
             assert_eq!(on_desktop, !phone_only, "{name} on a desktop");

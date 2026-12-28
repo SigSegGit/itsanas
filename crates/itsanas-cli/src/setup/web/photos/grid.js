@@ -63,7 +63,9 @@
     // A Live Photo is one photo, with the film it is the still of.
     answer.moving.forEach(function (row) { shots[row[0]].moving = { path: row[1], size: row[2] }; });
     memories = answer.memories;
-    albums = answer.albums.map(function (row) { return { id: row[0], name: row[1], of: row[2] }; });
+    albums = answer.albums.map(function (row) { return { id: row[0], name: row[1], of: row[2], shared: row[3] }; });
+    // The copies a shared album holds: they go with the photo, never alone.
+    (answer.also || []).forEach(function (row) { shots[row[0]].also = row[1]; });
     const there = new Set(shots.map(function (shot) { return shot.path; }));
     chosen.forEach(function (path) { if (!there.has(path)) { chosen.delete(path); } });
     draw();
@@ -241,7 +243,7 @@
     document.body.classList.toggle('choosing', chosen.size > 0);
     $('chosen').hidden = chosen.size === 0;
     $('chosen-count').textContent = t('{n} chosen').replace('{n}', chosen.size);
-    $('chosen-out').hidden = !openAlbum;
+    $('chosen-out').hidden = !openAlbum || !mayAdd(albumOf(openAlbum));
     drawn.forEach(function (element, path) {
       const tick = element.querySelector('input');
       if (!tick) { return; }
@@ -302,6 +304,7 @@
     if (cards) { drawAlbums(); }
     if (openAlbum) { $('album-name').textContent = (albumOf(openAlbum) || { name: '' }).name; }
     if (grid) { chooseShown(); layOut(); } else { shown = []; lines = []; }
+    drawSharing();
     drawJump();
     $('empty').hidden = !grid || shown.length > 0;
     $('empty').textContent = $('empty').hidden ? '' : emptyText();

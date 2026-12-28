@@ -34,6 +34,7 @@ mod budget;
 mod damaged;
 mod housekeeping;
 mod ledger;
+mod leftovers;
 mod letting_go;
 mod log;
 mod own_log;
@@ -95,6 +96,9 @@ pub struct Store {
     leaving: letting_go::Leaving,
     /// The last walk of the account's logs ([`catalogue`](mod@crate::catalogue)).
     walked: crate::catalogue::Kept,
+    /// When the copies no log names are next looked for
+    /// ([`crate::settle_leftovers`]).
+    leftovers: AtomicU64,
     /// The last history of the shared folders ([`crate::sharing`]).
     shared: crate::catalogue::past::Kept,
 }
@@ -327,6 +331,7 @@ impl Store {
             releases: AtomicU64::new(0),
             leaving: letting_go::Leaving::default(),
             walked: crate::catalogue::Kept::default(),
+            leftovers: AtomicU64::new(0),
             shared: crate::catalogue::past::Kept::default(),
         };
         store.look_at_recovered()?;

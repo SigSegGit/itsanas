@@ -19,6 +19,7 @@
 //! coordinator = "coord.example:9800"
 //! coordinator_device = "ab12..." # its device id: `itsanas-coordinator --identity`
 //! invite = "CODE"                # the first registration on an invite-only coordinator
+//! invitation = "itsanas://join#..."  # instead of the three above: what somebody sent you
 //! pledge = "10G"                 # space offered to others
 //! announce = "home.example:9801" # only where a forward or IPv6 reaches this machine
 //! service = true                 # install and start the background service
@@ -98,6 +99,9 @@ pub(crate) struct Answers {
     pub(crate) coordinator: Option<String>,
     pub(crate) coordinator_device: Option<String>,
     pub(crate) invite: Option<String>,
+    /// The text somebody sent to invite this person: it names the coordinator,
+    /// its device and the code, which are then not asked.
+    pub(crate) invitation: Option<String>,
     pub(crate) pledge: Option<u64>,
     /// Where other people's copies go, when not in this machine's home: the
     /// disk the space offered is measured on. `None` keeps the node's.
@@ -129,6 +133,7 @@ impl Default for Answers {
             coordinator: None,
             coordinator_device: None,
             invite: None,
+            invitation: None,
             pledge: None,
             vault: None,
             keep: Keep::Unchanged,
@@ -240,6 +245,7 @@ pub(crate) fn parse(text: &str, base: &Path) -> Result<Answers> {
             ("coordinator", Value::Text(v)) => answers.coordinator = Some(v),
             ("coordinator_device", Value::Text(v)) => answers.coordinator_device = Some(v),
             ("invite", Value::Text(v)) => answers.invite = Some(v),
+            ("invitation", Value::Text(v)) => answers.invitation = Some(v),
             ("pledge", Value::Text(v)) => answers.pledge = Some(parse_size(&v)?),
             ("vault", Value::Text(v)) => answers.vault = Some(expand(&v, base)),
             ("announce", Value::Text(v)) => answers.announce = Some(v),
@@ -257,7 +263,8 @@ pub(crate) fn parse(text: &str, base: &Path) -> Result<Answers> {
             ("verify_seconds", _) => return Err(wrong("a number of seconds")),
             (
                 "instance" | "folder" | "account" | "username" | "from" | "coordinator"
-                | "coordinator_device" | "invite" | "pledge" | "announce" | "updates",
+                | "coordinator_device" | "invite" | "invitation" | "pledge" | "announce"
+                | "updates",
                 _,
             ) => return Err(wrong("\"text\"")),
             (other, _) => {
@@ -265,6 +272,19 @@ pub(crate) fn parse(text: &str, base: &Path) -> Result<Answers> {
                     "answers, line {number}: unknown key `{other}`"
                 )));
             }
+        }
+    }
+    if let Some(text) = &answers.invitation {
+        itsanas_node::invited::Invitation::read(text)
+            .map_err(|why| CliError::Usage(format!("answers: invitation: {why}")))?;
+        if answers.coordinator.is_some()
+            || answers.coordinator_device.is_some()
+            || answers.invite.is_some()
+        {
+            return Err(CliError::Usage(
+                "answers: an invitation names the coordinator and its code: leave `coordinator`, `coordinator_device` and `invite` out"
+                    .to_owned(),
+            ));
         }
     }
     // Checked here, before anything is written: the coordinator refuses the
@@ -340,6 +360,80 @@ fn yes(text: &str) -> bool {
     )
 }
 
+/// The invitation somebody sent, when there is one: what it says is told, and
+/// it counts only after a yes. A message pasted whole is several lines.
+fn ask_invitation(given: Option<String>) -> Result<Option<String>> {
+    let mut given = given;
+    loop {
+        let text = match given.take() {
+            Some(text) => text,
+            None => paste(|| {
+                ask(
+                    "If somebody invited you, paste their message or its link (Enter if not)",
+                    None,
+                )
+            })?,
+        };
+        if text.trim().is_empty() {
+            return Ok(None);
+        }
+        match crate::inviting::told(&text, itsanas_discover::now_unix()) {
+            Ok(said) => {
+                println!("  {said}");
+                if yes(&ask("Go on with this invitation? (y/n)", Some("y"))?) {
+                    return Ok(Some(text));
+                }
+            }
+            Err(why) => println!("  {}", why.message()),
+        }
+    }
+}
+
+/// `given`, or the invitation pasted now for a `-`: on the command line, a
+/// secret stays in the shell's history and shows in the list of programs.
+///
+/// # Errors
+///
+/// If this terminal cannot be read.
+pub(crate) fn pasted(given: &str) -> Result<String> {
+    if given.trim() == "-" {
+        return paste(|| ask("Paste the message you were sent", None));
+    }
+    Ok(given.to_owned())
+}
+
+/// Lines of `next` until they hold a whole invitation, or two are empty.
+fn paste(mut next: impl FnMut() -> Result<String>) -> Result<String> {
+    let mut text = next()?;
+    if text.is_empty() {
+        return Ok(text);
+    }
+    let mut empty = 0;
+    while empty < 2 && itsanas_node::invited::Invitation::read(&text).is_err() {
+        let line = {
+            let mut line = String::new();
+            let read = std::io::stdin().lock().read_line(&mut line);
+            if !matches!(read, Ok(count) if count > 0) {
+                break;
+            }
+            line
+        };
+        empty = if line.trim().is_empty() { empty + 1 } else { 0 };
+        text.push('\n');
+        text.push_str(line.trim_end());
+    }
+    Ok(text)
+}
+
+fn ask_username() -> Result<String> {
+    loop {
+        let name = ask("Your account name", None)?;
+        if !name.is_empty() {
+            return Ok(name);
+        }
+    }
+}
+
 /// The account's questions, only when this machine has none.
 fn ask_account() -> Result<Account> {
     let kind = loop {
@@ -352,12 +446,7 @@ fn ask_account() -> Result<Account> {
         }
         println!("  new or join, please.");
     };
-    let username = loop {
-        let name = ask("Your account name", None)?;
-        if !name.is_empty() {
-            break name;
-        }
-    };
+    let username = ask_username()?;
     if kind == "new" {
         return Ok(Account::New { username });
     }
@@ -376,7 +465,11 @@ fn ask_account() -> Result<Account> {
 
 /// The questions for what this machine does not have yet, and only those:
 /// asking again for a setting already made is the opposite of resilient.
-pub(crate) fn ask_in_terminal(home: &Path, instance: Option<&str>) -> Result<Answers> {
+pub(crate) fn ask_in_terminal(
+    home: &Path,
+    instance: Option<&str>,
+    invitation: Option<String>,
+) -> Result<Answers> {
     let mut answers = Answers {
         instance: instance.map(str::to_owned),
         ..Answers::default()
@@ -385,8 +478,18 @@ pub(crate) fn ask_in_terminal(home: &Path, instance: Option<&str>) -> Result<Ans
     let exists = Node::exists(home);
     println!("Setting up ITSaNAS on this machine. Press Enter to take what is in [brackets].");
     println!();
+    let alone = config.as_ref().is_none_or(|c| c.coordinator.is_none());
+    if invitation.is_some() || alone {
+        answers.invitation = ask_invitation(invitation)?;
+    }
     if !exists {
-        answers.account = Some(ask_account()?);
+        answers.account = Some(if answers.invitation.is_some() {
+            Account::New {
+                username: ask_username()?,
+            }
+        } else {
+            ask_account()?
+        });
     }
     let base = crate::config::user_home();
     if config.as_ref().and_then(|c| c.folder.as_ref()).is_none() {
@@ -398,12 +501,7 @@ pub(crate) fn ask_in_terminal(home: &Path, instance: Option<&str>) -> Result<Ans
         answers.folder = Some(expand(&folder, &base));
     }
     let joined_from = matches!(&answers.account, Some(Account::Join { from: Some(_), .. }));
-    if config
-        .as_ref()
-        .and_then(|c| c.coordinator.as_ref())
-        .is_none()
-        && !joined_from
-    {
+    if alone && answers.invitation.is_none() && !joined_from {
         answers.coordinator = optional(ask(
             "A coordinator, host:port, to reach your machines on other networks (Enter for none)",
             None,

@@ -87,7 +87,11 @@ object Native {
 
     external fun status(): String
 
-    /** `{"alert": "unwritable" | "short" | "lowdisk" | null}`: what to notify now. */
+    /**
+     * What to notify now, each said once by this answer and not again: `alert`, "unwritable",
+     * "short", "lowdisk" or null; `silent`, the names of machines just gone quiet; `offers`,
+     * what other accounts just offered (`phone/alerts.rs`).
+     */
     external fun alertDue(): String
 
     /** JSON: whether the signed release offers a newer APK (see [Updater]). */
@@ -151,6 +155,12 @@ object Native {
      * `{"id":"...","changed":2}`.
      */
     external fun album(asked: String): String
+
+    /**
+     * What the person does with what accounts share, as JSON (`phone/sharing.rs`); answers
+     * every share and offer, and what was `said`.
+     */
+    external fun shared(asked: String): String
 
     /**
      * The photos that look alike: `{"groups":[[row,...],...],"unseen":[row,...]}`, rows as
@@ -292,6 +302,12 @@ data class Status(
     val pledgeShort: Boolean,
     val lowDisk: Long?,
     val silentFor: Long?,
+    /** The account's machines nobody has heard for over a day, each with for how long. */
+    val unseen: List<Pair<String, Long>>,
+    /** Those unheard for over a week: no trouble, a machine that rests. */
+    val resting: List<String>,
+    /** Parts of the account's history still to come to this phone. */
+    val unread: Long,
 )
 
 /** Parsing, kept next to the calls it belongs to rather than spread about. */
@@ -354,8 +370,14 @@ object Answers {
             pledgeShort = o.optBoolean("pledgeShort"),
             lowDisk = if (o.isNull("lowDisk")) null else o.getLong("lowDisk"),
             silentFor = if (o.isNull("silentFor")) null else o.getLong("silentFor"),
+            unseen = pairs(o.optJSONArray("unseen") ?: JSONArray()),
+            resting = strings(o.optJSONArray("resting") ?: JSONArray()),
+            unread = o.optLong("unread"),
         )
     }
+
+    private fun pairs(array: JSONArray): List<Pair<String, Long>> =
+        (0 until array.length()).map { array.getJSONArray(it) }.map { it.getString(0) to it.getLong(1) }
 
     fun strings(array: JSONArray): List<String> =
         (0 until array.length()).map { array.getString(it) }

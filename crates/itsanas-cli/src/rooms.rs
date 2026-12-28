@@ -87,7 +87,7 @@ pub fn give(
 }
 
 /// Hold to a choice just made, and carry it to the others.
-fn chosen(node: &Node) -> Result<(), Failure> {
+pub(crate) fn chosen(node: &Node) -> Result<(), Failure> {
     crate::daemon::refresh_rooms(node, true).map_err(|error| usage(error.to_string()))?;
     crate::daemon::note_round(node);
     Ok(())

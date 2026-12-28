@@ -47,6 +47,7 @@ zeroize = "1.9.0"
 # that compression, in Rust.
 zip = { version = "9.7.3", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 fs4 = { version = "1.1.0", default-features = false }
+qrcodegen = "1.8.0"
 
 [features]
 # The in-process coordinator and serving machine of `testing`, for a shell
