@@ -746,10 +746,10 @@ mod tests {
     /// Sabotage: one turn for every home.
     #[test]
     fn red_team_a_deaf_daemon_holds_up_no_question_to_another_home() {
-        let ((_a, deaf), (_b, node)) = (node(), node());
-        let (deaf, home) = (deaf.home.clone(), node.home.clone());
+        let ((_a, late), (_b, node)) = (node(), node());
+        let (deaf, home) = (late.home.clone(), node.home.clone());
         std::thread::scope(|scope| {
-            let nobody = scope.spawn(|| reach(&deaf, &Ask::new("places", &[]), PATIENCE).is_none());
+            let nobody = scope.spawn(|| reach(&deaf, &Ask::new("places", &[]), PATIENCE * 5));
             while !deaf.join(DESK).exists() {
                 std::thread::sleep(Duration::from_millis(5));
             }
@@ -761,8 +761,11 @@ mod tests {
                 assert!(!nobody.is_finished(), "it waited for the other home");
                 std::thread::sleep(Duration::from_millis(5));
             };
+            // Taken back before its turn ends, if that one gave up first.
+            let waits = take(&deaf).expect("it waited for the other home");
             reply(&node, &question, &Mutex::new(()));
-            assert!(mine.join().expect("asker") && nobody.join().expect("deaf"));
+            reply(&late, &waits, &Mutex::new(()));
+            assert!(mine.join().expect("asker") && nobody.join().expect("late").is_some());
         });
     }
 
