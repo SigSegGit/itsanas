@@ -113,6 +113,37 @@ fn red_team_an_offer_keeps_its_name_and_a_session_looks_up_one() {
     assert_eq!(looked.get(), 2, "looked up again and again");
 }
 
+/// An offer another machine of the account told it of, withdrawn since: the first
+/// that hears so takes it out for all. THE ATTACK: an account says that the offer
+/// of another one ended. Sabotages: leave it; take it out on anybody's word.
+#[test]
+fn red_team_an_offer_withdrawn_goes_for_every_machine_and_only_by_who_made_it() {
+    let bob = machine(2, 21);
+    let (store, vault) = (&bob.node.store, &bob.node.vault);
+    let told = Share {
+        id: ShareId::from_bytes([1; 16]),
+        side: Side::Takes,
+        account: id_of(1),
+        name: "user1".to_owned(),
+        folder: "trip".to_owned(),
+        may_edit: false,
+        stands: true,
+    };
+    sharing::tell_offered(store, vault, told.id, Some(&told)).expect("tell");
+    let ended = SharedSaid {
+        state: SharedState::Ended,
+        ..offer(1, "user1", false)
+    };
+    let left_after = |account: UserId| {
+        let mut ask = |_: &Request| Ok(Response::SharedOffers(vec![ended.clone()]));
+        bob.node
+            .take_shared(account, &mut ask, &Limits::now(&honest));
+        sharing::offered(store, vault).expect("offered").len()
+    };
+    assert_eq!(left_after(id_of(3)), 1, "ended by another account");
+    assert_eq!(left_after(id_of(1)), 0, "it stays for the other machines");
+}
+
 /// More deletes than one session takes files: all are counted before one goes,
 /// and a yes is for the number shown. Sabotages: count those of one session;
 /// let through more than were shown.

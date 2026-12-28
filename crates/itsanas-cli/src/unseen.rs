@@ -75,6 +75,15 @@ pub(crate) fn of_node(node: &Node, now: u64) -> Silences {
     silences_of_node(node, now).0
 }
 
+/// The machines nobody has heard for more than `long` seconds.
+pub(crate) fn silent_for(node: &Node, now: u64, long: u64) -> Vec<DeviceId> {
+    let (missed, resting) = silences_of_node(node, now);
+    let all = missed.into_iter().chain(resting);
+    all.filter(|(_, silent)| *silent > long)
+        .map(|(device, _)| device)
+        .collect()
+}
+
 /// What a phone's screen says: each machine missed, by its name and for how
 /// long, and the names of those resting.
 pub(crate) fn of_phone(node: &Node, now: u64) -> (Vec<(String, u64)>, Vec<String>) {

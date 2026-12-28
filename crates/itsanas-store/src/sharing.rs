@@ -8,7 +8,7 @@
 
 pub mod rule;
 
-use itsanas_crypto::UserId;
+use itsanas_crypto::{DeviceId, UserId};
 
 use crate::{Result, catalogue, deletion, error::StoreError, path, store::Store, vault::Vault};
 
@@ -307,23 +307,25 @@ impl Shares {
 }
 
 /// What others offer this account and one of its machines heard: each a share
-/// it has not taken, its folder the name it has there.
+/// it has not taken, its folder the name it has there, and the machine that said
+/// so.
 ///
 /// # Errors
 ///
 /// When the store or the vault cannot be read.
-pub fn offered(store: &Store, vault: &Vault) -> Result<Vec<Share>> {
+pub fn offered(store: &Store, vault: &Vault) -> Result<Vec<(Share, DeviceId)>> {
     let listed = catalogue::reserved_under(store, vault, OFFERED)?;
-    let mut offers: Vec<Share> = Vec::new();
-    for path in &listed {
+    let listed = listed.into_iter().collect();
+    let mut offers: Vec<(Share, DeviceId)> = Vec::new();
+    for (path, entry) in catalogue::entries_for(store, vault, &listed)? {
         let offer = path
             .strip_prefix(OFFERED)
             .and_then(|rest| Share::parse(Side::Takes, rest));
         let Some(offer) = offer else { continue };
-        if let Some(known) = offers.iter_mut().find(|known| known.id == offer.id) {
-            known.may_edit &= offer.may_edit;
+        if let Some(known) = offers.iter_mut().find(|(known, _)| known.id == offer.id) {
+            known.0.may_edit &= offer.may_edit;
         } else if offers.len() < MAX_OFFERED {
-            offers.push(offer);
+            offers.push((offer, entry.authorship().0));
         }
     }
     Ok(offers)

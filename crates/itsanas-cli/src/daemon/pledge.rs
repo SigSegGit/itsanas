@@ -263,6 +263,7 @@ pub(crate) fn refresh_rooms(node: &Node, asked: bool) -> crate::error::Result<()
         // What another machine put in a shared album. Not done is not lost:
         // it is asked again when a log moves.
         let _ = crate::sharing::albums::settle(node);
+        let _ = crate::sharing::offered::forget_lost(node);
     }
     crate::sharing::offered::tell(node, itsanas_store::now_unix())?;
     // By a file of the account, or by a lease, which may be the cashier's word.

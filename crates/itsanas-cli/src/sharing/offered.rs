@@ -9,6 +9,7 @@ use std::collections::BTreeSet;
 use std::fmt::Write as _;
 use std::path::Path;
 
+use itsanas_crypto::DeviceId;
 use itsanas_node::sharing::notes::{Notes, Offer};
 use itsanas_store::sharing::{self, Share, ShareId, Shares, Side};
 use serde_json::{Value, json};
@@ -24,10 +25,21 @@ const SEEN: &str = "shared-seen";
 /// writes no more than that here.
 const MOST_A_DAY: usize = 16;
 const DAY: u64 = 86_400;
+/// How long the machine that told of an offer may be silent before it is shown
+/// no more, in seconds: that machine alone would hear it was withdrawn.
+const LOST_AFTER: u64 = 30 * DAY;
 
-/// What the account's machines were told of.
-pub(super) fn told(node: &Node) -> Vec<Offer> {
+/// What the account's machines were told of, but by one that is lost: it would
+/// stay for ever, withdrawn or not.
+pub(super) fn told(node: &Node, now: u64) -> Vec<Offer> {
     let offers = sharing::offered(&node.store, &node.vault).unwrap_or_default();
+    if offers.is_empty() {
+        return Vec::new();
+    }
+    let silent = crate::unseen::silent_for(node, now, LOST_AFTER);
+    let is_lost = |teller: &DeviceId| {
+        silent.contains(teller) || node.store.is_revoked(teller).unwrap_or(false)
+    };
     let offer = |share: Share| Offer {
         share: share.id,
         account: share.account,
@@ -35,7 +47,22 @@ pub(super) fn told(node: &Node) -> Vec<Offer> {
         folder: share.folder,
         may_edit: share.may_edit,
     };
-    offers.into_iter().map(offer).collect()
+    let offers = offers.into_iter().filter(|(_, teller)| !is_lost(teller));
+    offers.map(|(share, _)| offer(share)).collect()
+}
+
+/// Take out of the account what a withdrawn machine told of offers.
+///
+/// # Errors
+///
+/// When the store cannot be read or written.
+pub(crate) fn forget_lost(node: &Node) -> itsanas_node::Result<()> {
+    for (share, teller) in sharing::offered(&node.store, &node.vault)? {
+        if node.store.is_revoked(&teller)? {
+            sharing::tell_offered(&node.store, &node.vault, share.id, None)?;
+        }
+    }
+    Ok(())
 }
 
 fn keep(home: &Path, file: &str, text: &str) -> itsanas_node::Result<()> {
