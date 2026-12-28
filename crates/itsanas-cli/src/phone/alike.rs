@@ -9,7 +9,7 @@
 //! the thumbnails: they go with the account, nothing sends them, and an edited
 //! photo has another.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use itsanas_node::Node;
 use itsanas_store::catalogue::{Known, Presence};
@@ -20,6 +20,7 @@ use super::account_files::shown;
 use super::photos::shot_row;
 use super::thumbs;
 use crate::phone_folder::Originals;
+use crate::sharing::albums::Shelves;
 use crate::shell::{Answer, Failure};
 
 /// The file they are in, in the node's home.
@@ -150,6 +151,11 @@ fn compared(shot: &Shot<'_>) -> bool {
 /// When the account cannot be read.
 pub fn alike(node: &Node, utc_offset: i64) -> Answer {
     let (files, complete) = shown(node)?;
+    // Deleted, a photo an album shares leaves the other account too: it is
+    // never one to clear out.
+    let shelves = Shelves::of(node, &files)?;
+    let there = files.iter().filter(|file| shelves.is_apart(&file.path));
+    let shared: HashSet<[u8; 32]> = there.map(|file| file.content_hash).collect();
     let mut shots = gallery::gallery(&files, utc_offset);
     let moving = gallery::pair(&mut shots);
     let moving: HashMap<&str, &Known> = moving
@@ -160,7 +166,8 @@ pub fn alike(node: &Node, utc_offset: i64) -> Answer {
     let originals = Originals::of(&node.home);
     let mut seen = Vec::new();
     let mut unseen = Vec::new();
-    for shot in shots.iter().filter(|shot| compared(shot)) {
+    let asked = |shot: &&Shot<'_>| compared(shot) && !shared.contains(&shot.file.content_hash);
+    for shot in shots.iter().filter(asked) {
         let key = thumbs::key(node, &shot.file.content_hash);
         match looks.looks.get(&key) {
             Some(look) => {

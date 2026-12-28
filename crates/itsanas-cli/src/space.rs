@@ -1,30 +1,27 @@
 //! What this machine gives and keeps: `space`, `keep` and `pledge`.
 
-use std::path::Path;
-
-use crate::opening::open;
 use crate::status::free_for_pledge;
+use crate::terminal::{say, say_on};
 use crate::{
-    config::{format_size, parse_size},
+    config::{Config, format_size, parse_size},
     error::{CliError, Result},
     node::Node,
 };
 
 pub(crate) fn keep(
-    home: &Path,
+    node: &Node,
+    config: &mut Config,
     size: Option<&str>,
     order: Option<&str>,
     only: &[String],
 ) -> Result<()> {
-    let mut node = open(home)?;
-
     if size.is_none() && order.is_none() && only.is_empty() {
-        report_keeping_settings(&node);
+        report_keeping_settings(config);
         return Ok(());
     }
 
     if let Some(order) = order {
-        node.config.keep_order = crate::config::parse_order(order).ok_or_else(|| {
+        config.keep_order = crate::config::parse_order(order).ok_or_else(|| {
             CliError::Usage(format!(
                 "unknown order {order:?}. Try newest, oldest or smallest."
             ))
@@ -36,7 +33,7 @@ pub(crate) fn keep(
     // file by hand, and a filter that can only ever grow is one that quietly
     // stops filtering.
     if !only.is_empty() {
-        node.config.keep_only = if only.iter().any(|prefix| prefix == "all") {
+        config.keep_only = if only.iter().any(|prefix| prefix == "all") {
             Vec::new()
         } else {
             only.to_vec()
@@ -45,7 +42,7 @@ pub(crate) fn keep(
 
     if let Some(size) = size {
         if size.eq_ignore_ascii_case("all") || size.eq_ignore_ascii_case("none") {
-            node.config.keep_bytes = None;
+            config.keep_bytes = None;
         } else {
             let bytes = parse_size(size)?;
 
@@ -57,15 +54,14 @@ pub(crate) fn keep(
             // then told it was never theirs to set -- with the data already on
             // the machine. Refused here, with the number that would make it
             // legal.
-            Node::check_split(&node.config, node.config.pledge_bytes, Some(bytes))
+            Node::check_split(config, config.pledge_bytes, Some(bytes))
                 .map_err(|refusal| CliError::Usage(refusal.to_string()))?;
 
-            node.config.keep_bytes = Some(bytes);
+            config.keep_bytes = Some(bytes);
         }
     }
 
-    node.save_config()?;
-    report_keeping_settings(&node);
+    report_keeping_settings(config);
 
     // The consequence nobody would guess from the command they just typed.
     //
@@ -80,12 +76,12 @@ pub(crate) fn keep(
     //
     // `keep` and `folder` arm independently, so the destructive combination can
     // be reached without either command mentioning it. This is the mention.
-    if node.config.folder.is_some() && node.config.keep_bytes.is_some() {
-        println!();
-        println!("  This machine syncs a folder, so a limit smaller than the account");
-        println!("  will REMOVE files from it. They stay in the account and");
-        println!("  `itsanas get <path>` brings one back, but they leave the folder.");
-        println!("  `itsanas keep all` undoes the limit.");
+    if config.folder.is_some() && config.keep_bytes.is_some() {
+        say!();
+        say!("  This machine syncs a folder, so a limit smaller than the account");
+        say!("  will REMOVE files from it. They stay in the account and");
+        say!("  `itsanas get <path>` brings one back, but they leave the folder.");
+        say!("  `itsanas keep all` undoes the limit.");
     }
 
     // Said plainly rather than dressed up. A device over its limit comes back
@@ -94,14 +90,14 @@ pub(crate) fn keep(
     // one of which has said so about that very chunk. Until then, the device
     // stays over its limit and says so.
     let held = node.store.stats()?.bytes_on_disk;
-    if let Some(limit) = node.config.keep_bytes
+    if let Some(limit) = config.keep_bytes
         && held > limit
     {
-        println!(
+        say!(
             "  {} is stored now, over that limit. The next sync lets go of what",
             format_size(held)
         );
-        println!("  the order ranks lowest, keeping anything no other machine holds.");
+        say!("  the order ranks lowest, keeping anything no other machine holds.");
     }
 
     Ok(())
@@ -112,19 +108,19 @@ pub(crate) fn keep(
 /// One function rather than a line at each call site, because the three
 /// settings answer one question and a device that printed only the one just
 /// changed would keep leaving out the one that explains the result.
-pub(crate) fn report_keeping_settings(node: &Node) {
-    match node.config.keep_bytes {
-        Some(bytes) => println!(
+pub(crate) fn report_keeping_settings(config: &Config) {
+    match config.keep_bytes {
+        Some(bytes) => say!(
             "keeping at most {} of your own data here",
             format_size(bytes)
         ),
-        None => println!("keeping all of your own data here (`itsanas keep 2G` to limit it)"),
+        None => say!("keeping all of your own data here (`itsanas keep 2G` to limit it)"),
     }
 
-    if node.config.keep_bytes.is_some() {
-        println!(
+    if config.keep_bytes.is_some() {
+        say!(
             "  when it does not all fit: {} first",
-            match node.config.keep_order {
+            match config.keep_order {
                 itsanas_policy::keeping::Order::Newest => "most recently changed",
                 itsanas_policy::keeping::Order::Oldest => "least recently changed",
                 itsanas_policy::keeping::Order::Smallest => "smallest",
@@ -132,12 +128,12 @@ pub(crate) fn report_keeping_settings(node: &Node) {
         );
     }
 
-    if node.config.keep_only.is_empty() {
+    if config.keep_only.is_empty() {
         return;
     }
-    println!("  only these paths:");
-    for prefix in &node.config.keep_only {
-        println!("    {prefix}");
+    say!("  only these paths:");
+    for prefix in &config.keep_only {
+        say!("    {prefix}");
     }
 }
 
@@ -155,33 +151,23 @@ pub(crate) fn report_keeping_settings(node: &Node) {
 /// Every installer asks this program rather than reimplementing the arithmetic
 /// in shell, PowerShell and again in the Android settings screen. Three copies
 /// of a rule is three answers to one question.
-pub(crate) fn space(
-    home: &Path,
-    pledge: Option<&str>,
-    keep: Option<&str>,
-    apply: bool,
-) -> Result<()> {
-    space_on(&mut open(home)?, pledge, keep, apply)
-}
-
-/// [`space`] on a node already open, so a test reaches it without a
-/// passphrase prompt.
 pub(crate) fn space_on(
-    node: &mut Node,
+    node: &Node,
+    config: &mut Config,
     pledge: Option<&str>,
     keep: Option<&str>,
     apply: bool,
 ) -> Result<()> {
-    let split = node.config.split;
+    let split = config.split;
 
     let wanted_pledge = match pledge {
         Some(size) => parse_size(size)?,
-        None => node.config.pledge_bytes,
+        None => config.pledge_bytes,
     };
     let wanted_keep = match keep {
         Some(size) if size.eq_ignore_ascii_case("all") => None,
         Some(size) => Some(parse_size(size)?),
-        None => node.config.keep_bytes,
+        None => config.keep_bytes,
     };
 
     // Free space where this node actually lives, not on some default drive: a
@@ -192,29 +178,29 @@ pub(crate) fn space_on(
     let held = node.store.stats()?.bytes_on_disk;
     let hosted = node.held_for_others()?;
 
-    println!("this machine");
-    println!("  node at         {}", node.home.display());
+    say!("this machine");
+    say!("  node at         {}", node.home.display());
     if free == 0 {
-        println!("  free space      unknown (the filesystem would not say)");
+        say!("  free space      unknown (the filesystem would not say)");
     } else {
-        println!("  free space      {}", format_size(free));
+        say!("  free space      {}", format_size(free));
     }
-    println!("  your data here  {}", format_size(held));
-    println!("  held for others {}", format_size(hosted));
+    say!("  your data here  {}", format_size(held));
+    say!("  held for others {}", format_size(hosted));
     // What the last round wrote: it may lag the live figure above.
-    print!("{}", crate::usage::indented(&node.home));
+    say_on!("{}", crate::usage::indented(&node.home));
 
     let earned = split.room_earned(wanted_pledge);
-    println!();
-    println!("the bargain");
-    println!("  you offer       {}", format_size(wanted_pledge));
-    println!(
+    say!();
+    say!("the bargain");
+    say!("  you offer       {}", format_size(wanted_pledge));
+    say!(
         "  that earns you  {} (a {split} split: {} of your own for every {} you lend)",
         format_size(earned),
         split.own,
         split.network
     );
-    println!(
+    say!(
         "  first {} days    at least {}, whatever you pledge",
         itsanas_coord::accounting::JOINING_PERIOD_SECONDS / 86_400,
         format_size(itsanas_coord::accounting::JOINING_ALLOWANCE)
@@ -241,7 +227,7 @@ pub(crate) fn space_on(
         ));
     }
 
-    if let Err(refusal) = Node::check_split(&node.config, wanted_pledge, wanted_keep) {
+    if let Err(refusal) = Node::check_split(config, wanted_pledge, wanted_keep) {
         refusals.push(format!(
             "keeping {} needs {} pledged; you are offering {}",
             format_size(refusal.keep),
@@ -258,26 +244,26 @@ pub(crate) fn space_on(
         refusals.push(refusal);
     }
 
-    println!();
+    say!();
     if refusals.is_empty() {
         match wanted_keep {
-            Some(keep) => println!(
+            Some(keep) => say!(
                 "keeping {} of your own here is within both limits",
                 format_size(keep)
             ),
-            None => println!("keeping all of your own data here is within both limits"),
+            None => say!("keeping all of your own data here is within both limits"),
         }
     } else {
-        println!("that does not fit:");
+        say!("that does not fit:");
         for refusal in &refusals {
-            println!("  {refusal}");
+            say!("  {refusal}");
         }
     }
 
     if !apply {
         if pledge.is_some() || keep.is_some() {
-            println!();
-            println!("Nothing was changed. Add `--apply` to set these.");
+            say!();
+            say!("Nothing was changed. Add `--apply` to set these.");
         }
         return Ok(());
     }
@@ -288,34 +274,30 @@ pub(crate) fn space_on(
         ));
     }
 
-    node.config.pledge_bytes = wanted_pledge;
-    node.config.keep_bytes = wanted_keep;
-    node.save_config()?;
+    config.pledge_bytes = wanted_pledge;
+    config.keep_bytes = wanted_keep;
     publish_pledge(node, wanted_pledge, held_for_others);
-    println!();
-    println!("set.");
+    say!();
+    say!("set.");
     Ok(())
 }
 
-pub(crate) fn pledge(home: &Path, size: &str) -> Result<()> {
+/// `itsanas pledge`: the room offered to others.
+pub(crate) fn pledge(node: &Node, config: &mut Config, size: &str) -> Result<()> {
     let bytes = parse_size(size)?;
-    let mut node = open(home)?;
-    if let Some(warning) = set_pledge(&mut node, bytes)? {
-        println!("warning: {warning}");
+    if let Some(warning) = pledge_into(node, config, bytes, 0)? {
+        say!("warning: {warning}");
     }
-    println!("pledged {} to the network", format_size(bytes));
+    publish_pledge(node, bytes, node.held_for_others()?);
+    say!("pledged {} to the network", format_size(bytes));
     Ok(())
 }
 
-/// Set this node's pledge to `bytes`, or refuse and leave the file as it was.
-/// The warning, when there is one, is for the caller to say.
-pub(crate) fn set_pledge(node: &mut Node, bytes: u64) -> Result<Option<String>> {
-    set_pledge_counting(node, bytes, 0)
-}
-
-/// [`set_pledge`], judging what this machine may keep against `bytes` plus
-/// `others`, the pledges of the account's other machines: a phone earns on the
-/// whole account, a computer on its own pledge (`others` is 0).
+/// Set this node's pledge to `bytes`, or refuse and leave the file as it was,
+/// judging what this machine may keep against `bytes` plus `others`, the
+/// pledges of the account's other machines: a phone earns on the whole account,
+/// a computer on its own pledge (`others` is 0). The warning, when there is
+/// one, is for the caller to say.
 pub(crate) fn set_pledge_counting(
     node: &mut Node,
     bytes: u64,
@@ -404,13 +386,13 @@ pub(crate) fn publish_pledge(node: &Node, bytes: u64, held: u64) {
 
 #[cfg(test)]
 mod tests {
-    use super::set_pledge;
+    use super::set_pledge_counting;
     use super::space_on;
     use crate::test_fixtures::fake_node;
 
     /// `itsanas pledge` lowered under what `keep` needs is refused and the
     /// node file is left as it was. Sabotage: drop the `check_split` call in
-    /// `set_pledge` -- the 1 MiB pledge is then saved beside a 20 GiB keep.
+    /// `pledge_into` -- the 1 MiB pledge is then saved beside a 20 GiB keep.
     #[test]
     fn red_team_pledge_under_what_keep_needs_is_refused_and_saves_nothing() {
         const GIB: u64 = 1024 * 1024 * 1024;
@@ -424,7 +406,7 @@ mod tests {
         let path = itsanas_node::Node::config_path(&home);
         let before = std::fs::read(&path).expect("config");
 
-        let refused = set_pledge(&mut node, 1024 * 1024);
+        let refused = set_pledge_counting(&mut node, 1024 * 1024, 0);
         assert!(
             refused
                 .as_ref()
@@ -442,7 +424,7 @@ mod tests {
         // Not a setter that refuses everything: with no limit to earn, the
         // same pledge goes through.
         node.config.keep_bytes = None;
-        set_pledge(&mut node, 1024 * 1024).expect("a small pledge with no keep");
+        set_pledge_counting(&mut node, 1024 * 1024, 0).expect("a small pledge with no keep");
     }
 
     /// `space --pledge X --apply` is how the installers pledge
@@ -477,7 +459,8 @@ mod tests {
         let path = itsanas_node::Node::config_path(&home);
         let before = std::fs::read(&path).expect("config");
 
-        let refused = space_on(&mut node, Some("1M"), None, true);
+        let mut config = node.config.clone();
+        let refused = space_on(&node, &mut config, Some("1M"), None, true);
         assert!(
             refused.is_err(),
             "space --apply promised a disk another node on it had already promised: the \
@@ -488,9 +471,9 @@ mod tests {
             before,
             "a refused space --apply still rewrote the node file"
         );
-        assert_eq!(node.config.pledge_bytes, 0, "refused, yet set in memory");
+        assert_eq!(config, node.config, "refused, yet set in memory");
         // One rule for both commands: neither is the way around the other.
-        let pledge = set_pledge(&mut node, MIB);
+        let pledge = set_pledge_counting(&mut node, MIB, 0);
         assert!(
             pledge
                 .as_ref()
@@ -502,8 +485,9 @@ mod tests {
         // node's promise is on the disk for the next setup at once, not at
         // its daemon's next round.
         std::fs::remove_file(&promised).expect("remove");
-        space_on(&mut node, Some("1M"), None, true).expect("a small pledge on a free disk");
-        assert_eq!(node.config.pledge_bytes, MIB);
+        space_on(&node, &mut config, Some("1M"), None, true)
+            .expect("a small pledge on a free disk");
+        assert_eq!(config.pledge_bytes, MIB);
         let published = itsanas_node::pledges::own(&home).map(|promise| promise.pledge);
         assert_eq!(
             published,

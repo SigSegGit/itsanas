@@ -28,6 +28,7 @@ pub mod coordinator;
 pub mod error;
 mod files;
 pub mod filling;
+pub mod invited;
 pub mod keeping;
 pub mod market;
 pub mod meeting;

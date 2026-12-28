@@ -54,6 +54,11 @@ targets:
         # Files the app saves can be seen in the Files app.
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
+        # The link of an invitation (AppDelegate.invited).
+        CFBundleURLTypes:
+          - CFBundleURLName: fr.ngas.itsanas.join
+            CFBundleTypeRole: Viewer
+            CFBundleURLSchemes: [itsanas]
         # Any file another app shares or opens in ITSaNAS ("Open in", the
         # share sheet) comes into the account. Alternate: never the default
         # app for a kind of file.

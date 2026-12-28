@@ -97,6 +97,7 @@ impl Setup<'_> {
     // -- Account --------------------------------------------------------------
 
     pub(super) fn account_state(&self) -> Result<State> {
+        self.invitation_fits()?;
         if !Node::exists(&self.home) {
             return Ok(State::Todo);
         }
@@ -138,6 +139,7 @@ impl Setup<'_> {
                 crate::config::other_user_home().as_deref(),
             )?;
         }
+        let invitation = self.checked_invitation()?;
         // A taken name is refused here, before a key is written: learnt at the
         // registration step instead, it left a whole account on this disk
         // under a name the network would never give it.
@@ -151,7 +153,11 @@ impl Setup<'_> {
             }
             // No next step without a positive check: a name nobody could be asked
             // about is not a free name, and a key made under it is made for good.
-            match (self.name_check)(&address, username) {
+            let taken = match &invitation {
+                Some(invitation) => Self::taken_there(invitation, username),
+                None => (self.name_check)(&address, username),
+            };
+            match taken {
                 Ok(false) => {}
                 Ok(true) => {
                     return Err(CliError::Usage(format!(
@@ -179,6 +185,7 @@ impl Setup<'_> {
                 from: Some(address),
             } => self.join_from_coordinator(username, address)?,
         };
+        self.leave_invitation()?;
         Ok(format!(
             "account {:?} on this machine, as device {}",
             account.username(),
@@ -442,7 +449,8 @@ impl Setup<'_> {
         };
         let registered = crate::registered_with(&self.home);
         Ok(
-            if config.coordinator.as_deref() == Some(wanted.as_str())
+            if self.answers.invitation.is_none()
+                && config.coordinator.as_deref() == Some(wanted.as_str())
                 && device_kept
                 && announce_kept
                 && registered.as_deref() == Some(wanted.as_str())
@@ -480,13 +488,16 @@ impl Setup<'_> {
                     crate::devices::remember(node.store.device_id(), named);
                 }
             })?;
+        let room = self.take_invitation(&node)?;
         // An account removed from here with the network down frees its place now.
         crate::account::withdraw_pending(&node, itsanas_discover::now_unix());
         Ok(match published {
             Ok(address) => {
-                format!("registered with {wanted}; this machine is published at {address}")
+                format!("registered with {wanted}; this machine is published at {address}{room}")
             }
-            Err(why) => format!("registered with {wanted}; no address could be published: {why}"),
+            Err(why) => {
+                format!("registered with {wanted}{room}; no address could be published: {why}")
+            }
         })
     }
 

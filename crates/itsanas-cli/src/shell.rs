@@ -25,6 +25,8 @@ pub use crate::rounds::{
     Limits, NO_MACHINE_YET, RoundTotals, run_round, run_round_within, targets,
 };
 pub use crate::setup::forgot::Forgotten;
+/// What the link of an invitation begins with.
+pub use itsanas_node::invited::text::LINK as INVITATION;
 
 /// Recover the passphrase of the account at `home` from its 24 words, asked
 /// through `prompt`: the one setup step a locked phone needs before any node

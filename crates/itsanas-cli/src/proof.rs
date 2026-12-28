@@ -21,6 +21,7 @@ use serde_json::{Value, json};
 
 use crate::error::Result;
 use crate::node::Node;
+use crate::terminal::say;
 
 /// Where the last proof is kept, in the home. It names no file.
 const FILE: &str = "proof.state";
@@ -439,12 +440,12 @@ pub(crate) fn answer(node: &Node, go: bool) -> Result<Value> {
     Ok(said)
 }
 
-pub(crate) fn command(home: &Path) -> Result<()> {
-    let node = crate::opening::open(home)?;
-    let proof = prove(&node, &|| false)?;
-    println!("{}", proof.describe());
+/// `itsanas prove`: a few files read back now.
+pub(crate) fn on(node: &Node) -> Result<()> {
+    let proof = prove(node, &|| false)?;
+    say!("{}", proof.describe());
     for name in &proof.names {
-        println!("  not given back: {name}");
+        say!("  not given back: {name}");
     }
     if proof.gone > 0 {
         return Err(crate::error::CliError::Usage(

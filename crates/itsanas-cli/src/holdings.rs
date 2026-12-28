@@ -15,7 +15,6 @@
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
-use std::path::Path;
 
 use itsanas_crypto::DeviceId;
 use itsanas_node::config::format_size;
@@ -358,12 +357,11 @@ pub fn of_file(node: &Node, path: &str) -> Result<Value, Failure> {
 }
 
 /// `itsanas holdings [PATH] [--json]`.
-pub(crate) fn command(home: &Path, path: Option<&str>, json: bool) -> crate::error::Result<()> {
-    let node = crate::opening::open(home)?;
+pub(crate) fn on(node: &Node, path: Option<&str>, json: bool) -> crate::error::Result<()> {
     let now = itsanas_discover::now_unix();
-    let text = view_text(&node, path, json, now)
+    let text = view_text(node, path, json, now)
         .map_err(|failure| crate::error::CliError::Usage(failure.message()))?;
-    println!("{}", text.trim_end());
+    crate::terminal::say!("{}", text.trim_end());
     Ok(())
 }
 

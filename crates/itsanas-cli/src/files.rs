@@ -9,6 +9,7 @@ use itsanas_net::session;
 use crate::opening::{ask_daemon, daemon_holds, open};
 use crate::refusals::{describe_left_out, name_devices};
 use crate::syncing::{account_targets, connect_peer};
+use crate::terminal::say;
 use crate::{
     config::format_size,
     error::{CliError, Result},
@@ -17,11 +18,11 @@ use crate::{
 use crate::{deleting, fetching, freeing, jobs, trash};
 
 pub(crate) fn list(home: &Path, find: &str) -> Result<()> {
-    let output = home.join(jobs::JOB_OUTPUT);
+    let output = jobs::mine(home, jobs::JOB_OUTPUT);
     let asked = (!find.trim().is_empty()).then_some(find);
     match open_or_hand(home, jobs::Kind::List, &output, asked)? {
         Ok(node) => print!("{}", listing(&node, find)?),
-        Err(_) => print!("{}", String::from_utf8_lossy(&taken_output(&output)?)),
+        Err(said) => print!("{said}"),
     }
     Ok(())
 }
@@ -160,7 +161,7 @@ pub(crate) fn put(home: &Path, path: &str, source: &std::path::Path) -> Result<(
     if daemon_holds(home) {
         // The daemon cannot read this terminal: what it says waits in the home.
         let handed = if stdin {
-            let input = home.join(jobs::JOB_INPUT);
+            let input = jobs::mine(home, jobs::JOB_INPUT);
             jobs::private_file(&input)
                 .and_then(|mut file| std::io::copy(&mut std::io::stdin().lock(), &mut file))
                 .map_err(|error| CliError::Io {
@@ -304,7 +305,7 @@ pub(crate) fn get(home: &Path, path: &str, destination: Option<&std::path::Path>
         path: PathBuf::from("<stdout>"),
         source,
     };
-    let output = home.join(jobs::JOB_OUTPUT);
+    let output = jobs::mine(home, jobs::JOB_OUTPUT);
     let node = match open_or_hand(
         home,
         jobs::Kind::Get,
@@ -511,6 +512,18 @@ pub(crate) fn remove_in(node: &Node, path: &str, now: bool) -> Result<String> {
     )
 }
 
+/// A file command asked at the desk, done on the node the daemon holds: what
+/// it says, the whole text for `ls` and `trash`.
+pub(crate) fn file_text(node: &Node, job: &jobs::Job) -> std::result::Result<String, String> {
+    match job.kind {
+        jobs::Kind::List => {
+            listing(node, job.name.as_deref().unwrap_or("")).map_err(|error| error.to_string())
+        }
+        jobs::Kind::Trash => deleting::trash_text(node, job),
+        _ => file_job(node, job),
+    }
+}
+
 /// A file command the daemon was handed (`jobs.rs`), done on the node it
 /// holds; what it says.
 pub(crate) fn file_job(node: &Node, job: &jobs::Job) -> std::result::Result<String, String> {
@@ -520,17 +533,15 @@ pub(crate) fn file_job(node: &Node, job: &jobs::Job) -> std::result::Result<Stri
             .ok_or_else(|| "a file command came with no file name".to_owned())
     };
     let done = match job.kind {
-        jobs::Kind::List => listing(node, job.name.as_deref().unwrap_or("")).and_then(|text| {
-            std::fs::write(&job.path, text).map_err(|source| CliError::Io {
-                path: job.path.clone(),
-                source,
-            })
-        }),
-        jobs::Kind::Put => return put_into(node, name()?, &job.path).map_err(|e| e.to_string()),
-        jobs::Kind::Get => return get_into(node, name()?, &job.path).map_err(|e| e.to_string()),
-        jobs::Kind::Remove { now } => {
-            return remove_in(node, name()?, now).map_err(|e| e.to_string());
+        jobs::Kind::List | jobs::Kind::Trash => {
+            let text = file_text(node, job)?;
+            return std::fs::write(&job.path, text)
+                .map(|()| String::new())
+                .map_err(|error| format!("could not write {}: {error}", job.path.display()));
         }
+        jobs::Kind::Put => put_into(node, name()?, &job.path),
+        jobs::Kind::Get => get_into(node, name()?, &job.path),
+        jobs::Kind::Remove { now } => remove_in(node, name()?, now),
         jobs::Kind::Free { keep } => return free_in(node, name()?, keep),
         jobs::Kind::Versions => {
             let named = name()?;
@@ -544,18 +555,17 @@ pub(crate) fn file_job(node: &Node, job: &jobs::Job) -> std::result::Result<Stri
                 ),
                 None => (named, None),
             };
-            return versions_in(node, path, restore).map_err(|e| e.to_string());
+            versions_in(node, path, restore)
         }
         jobs::Kind::Move => {
             let (from, to) = name()?
                 .split_once(TAB)
                 .ok_or_else(|| "a rename came without its new name".to_owned())?;
-            return rename_in(node, from, to).map_err(|e| e.to_string());
+            rename_in(node, from, to)
         }
-        _ => return deleting::trash_job(node, job),
+        _ => return Err(crate::desk::UNKNOWN.to_owned()),
     };
-    done.map(|()| String::new())
-        .map_err(|error| error.to_string())
+    done.map_err(|error| error.to_string())
 }
 
 /// What `get` says when there is no machine to ask.
@@ -583,12 +593,11 @@ pub(crate) fn trash_command(home: &Path, action: Option<deleting::TrashAction>) 
 pub(crate) fn folder(home: &Path, path: Option<&Path>, confirm: bool, undo: bool) -> Result<()> {
     let mut node = open(home)?;
 
-    let Some(path) = path else {
+    if path.is_none() {
+        folder_of(&node, &mut node.config.clone(), None)?;
         let Some(configured) = node.config.folder.clone() else {
-            println!("(no folder configured — `itsanas folder <path>`)");
             return Ok(());
         };
-        println!("{}", configured.display());
 
         if confirm {
             // Only here, and only because somebody typed it: this is the one
@@ -620,11 +629,30 @@ pub(crate) fn folder(home: &Path, path: Option<&Path>, confirm: bool, undo: bool
             crate::daemon::reconciling::reconcile_once(&node, &folder, false);
         }
         return Ok(());
-    };
+    }
+    let mut config = node.config.clone();
+    folder_of(&node, &mut config, path)?;
+    node.config = config;
+    node.save_config()
+}
 
-    let (absolute, first_pass) = set_folder(&mut node, path)?;
-    println!("synced folder set to {}", absolute.display());
-    println!("{first_pass}");
+/// Say which folder is synced, or sync `path` from now on; what
+/// `itsanas folder` says.
+pub(crate) fn folder_of(
+    node: &Node,
+    config: &mut crate::config::Config,
+    path: Option<&Path>,
+) -> Result<()> {
+    let Some(path) = path else {
+        match &config.folder {
+            Some(folder) => say!("{}", folder.display()),
+            None => say!("(no folder configured — `itsanas folder <path>`)"),
+        }
+        return Ok(());
+    };
+    let (absolute, first_pass) = folder_into(node, config, path)?;
+    say!("synced folder set to {}", absolute.display());
+    say!("{first_pass}");
     Ok(())
 }
 

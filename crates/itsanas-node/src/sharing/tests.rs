@@ -5,6 +5,7 @@ mod attacks;
 mod bounds;
 mod disk;
 mod drawn;
+mod invited;
 mod moving;
 
 use std::collections::BTreeMap;

@@ -260,7 +260,11 @@ pub(crate) fn refresh_rooms(node: &Node, asked: bool) -> crate::error::Result<()
             note_new_machines(node);
         }
         *known = Some((heads, rooms));
+        // What another machine put in a shared album. Not done is not lost:
+        // it is asked again when a log moves.
+        let _ = crate::sharing::albums::settle(node);
     }
+    crate::sharing::offered::tell(node, itsanas_store::now_unix())?;
     // By a file of the account, or by a lease, which may be the cashier's word.
     if let Some((_, rooms)) = known.as_ref()
         && node.apply_rooms(rooms, &local.owners)?

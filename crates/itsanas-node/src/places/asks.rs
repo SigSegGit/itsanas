@@ -204,7 +204,7 @@ impl Node {
             .iter()
             .any(|(device, place)| *device == me && place.typed);
         if typed {
-            self.say_place(true, |before| before)?;
+            self.say_place_under(self.config.locate, true, |before| before)?;
             self.ask_served(ask, now)?;
         }
         Ok(())

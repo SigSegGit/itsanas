@@ -556,3 +556,75 @@ fn red_team_a_copy_left_out_by_a_limit_is_settled_all_the_same() {
     hears_all(store);
     assert_eq!(listed(), ["mine.txt"], "it came back with a replay");
 }
+
+/// The copies a version before 0.1.34 left in two machines and in no log, once
+/// each settled its own at the same moment: every machine ends with the same
+/// files through the whole engine, a log read again brings none back, and what
+/// only a copy held is everywhere. Sabotage: name a copy without its version.
+#[test]
+fn red_team_leftover_copies_settled_on_two_machines_at_once_converge() {
+    let mut swarm = swarm();
+    swarm.set_online(VM, false);
+    let mut copies = Vec::new();
+    for (path, texts) in [
+        ("alike.txt", ["the same", "the same"]),
+        ("apart.txt", ["laptop", "pi"]),
+        ("deleted.txt", ["laptop's", "pi's"]),
+    ] {
+        let mut wrote: Vec<_> = [LAPTOP, PI]
+            .into_iter()
+            .zip(texts)
+            .map(|(machine, text)| {
+                let store = swarm.device(machine).store();
+                store.write_file(path, text.as_bytes()).unwrap()
+            })
+            .collect();
+        // The one that wins the path first.
+        wrote.sort_by_key(|entry| std::cmp::Reverse(entry.author));
+        copies.push((path, wrote));
+    }
+    swarm.publish_all().unwrap();
+    // Each has the other's content, then what the old version made of the two.
+    let loser = usize::from(copies[0].1[1].author == swarm.device(PI).store().device_id());
+    for machine in [LAPTOP, PI] {
+        swarm.device(machine).sync().unwrap();
+        let store = swarm.device(machine).store();
+        for (path, wrote) in &copies {
+            let (author, sequence) = wrote[1].authorship();
+            let copy = conflict::sibling_path(path, author, sequence);
+            for (at, entry) in [(*path, &wrote[0]), (copy.as_str(), &wrote[1])] {
+                let seen = store.version_at(at).unwrap();
+                store.adopt(&[(at, &seen, entry)]).unwrap();
+            }
+            store.forget_set_aside_for_testing(path).unwrap();
+        }
+    }
+    // Deleted over the version at the path alone, by the one whose own lost.
+    let losing = swarm.device(loser);
+    losing.remove("deleted.txt").unwrap();
+    swarm.publish_all().unwrap();
+
+    let directory = tempfile::tempdir().unwrap();
+    let vault = itsanas_store::Vault::open(directory.path()).unwrap();
+    swarm.cloud().with(|cloud| {
+        for segment in cloud.segments() {
+            vault.put_segment(segment).unwrap();
+        }
+    });
+    let now = itsanas_store::now_unix();
+    for machine in [LAPTOP, PI] {
+        let store = swarm.device(machine).store();
+        let done = itsanas_store::settle_leftovers(store, &vault, now).unwrap();
+        assert_eq!((done.let_go, done.named), (1, 1), "machine {machine}");
+    }
+    swarm.set_online(VM, true);
+    swarm.settle_and_check().unwrap();
+    let listing = swarm.agreed_listing().unwrap();
+    assert_eq!(listing.len(), 4, "{listing:?}");
+    let held = listing
+        .iter()
+        .find(|path| path.starts_with("deleted.conflict-"));
+    let held = swarm.device(VM).read(held.expect("the copy")).unwrap();
+    let texts = [b"laptop's".as_slice(), b"pi's"];
+    assert_eq!(held.as_deref(), Some(texts[loser]));
+}

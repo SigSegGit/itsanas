@@ -18,6 +18,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -175,7 +176,7 @@ internal fun FileRow(
 
 /** What a delete asks, in the words of this phone's rules: one file named, several counted. */
 @Composable
-internal fun DeleteDialog(files: List<Known>, onKeep: () -> Unit, onDelete: () -> Unit) {
+internal fun DeleteDialog(files: List<Known>, onKeep: () -> Unit, shared: Boolean = false, onDelete: () -> Unit) {
     AlertDialog(
         onDismissRequest = onKeep,
         title = {
@@ -190,7 +191,7 @@ internal fun DeleteDialog(files: List<Known>, onKeep: () -> Unit, onDelete: () -
         text = {
             val rules = Trash.rules
             Text(
-                when (rules.mode) {
+                (if (shared) stringResource(R.string.delete_shared) + "\n\n" else "") + when (rules.mode) {
                     "direct" -> stringResource(R.string.delete_body_direct)
                     "local" -> stringResource(R.string.delete_body_local)
                     else -> stringResource(R.string.delete_body, rules.days)
@@ -266,6 +267,7 @@ internal fun ChosenBar(
     onDelete: () -> Unit,
     onRename: (() -> Unit)?,
     onVersions: (() -> Unit)?,
+    onSend: () -> Unit,
     onShare: () -> Unit,
 ) {
     Row(
@@ -282,6 +284,9 @@ internal fun ChosenBar(
         )
         IconButton(onShare, Modifier.testTag("files-share-chosen")) {
             Icon(Icons.Default.Share, stringResource(R.string.files_share_chosen))
+        }
+        IconButton(onSend, Modifier.testTag("files-send-chosen")) {
+            Icon(Icons.Default.PersonAdd, stringResource(R.string.member_send))
         }
         // One file chosen: it can take a new name, which moves it too.
         if (onRename != null) {

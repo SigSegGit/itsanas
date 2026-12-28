@@ -19,9 +19,11 @@ use super::{
     asked, deletion,
     desktop::{open_folder, pick},
     duplicates::{activity, duplicates_remove, duplicates_view, proof, rewind},
+    email,
     features::Features,
     holdings::holdings_view,
     http::{self, Request, Response},
+    inviting,
     json::{self, field, object, quote},
     lock, media,
     news::{machines_view, news_seen, news_view},
@@ -177,6 +179,7 @@ pub(super) fn api(ctx: &Arc<Context>, request: &Request) -> Response {
         ("POST", "/api/market") if ctx.mode == Mode::Settings => market_save(ctx, request),
         ("GET", "/api/rooms") if ctx.mode == Mode::Settings => rooms_view(ctx),
         ("POST", "/api/rooms") if ctx.mode == Mode::Settings => rooms_save(ctx, request),
+        (_, "/api/invite" | "/api/invited") => inviting::api(ctx, request),
         ("GET", "/api/shared") if ctx.mode == Mode::Settings => shared_view(ctx),
         ("POST", "/api/shared") if ctx.mode == Mode::Settings => shared_save(ctx, request),
         ("POST", "/api/held") if ctx.mode == Mode::Settings => held(ctx, request),
@@ -205,6 +208,7 @@ pub(super) fn api(ctx: &Arc<Context>, request: &Request) -> Response {
         ("GET", "/api/remove") if ctx.mode == Mode::Settings => remove_check(ctx),
         ("POST", "/api/remove") if ctx.mode == Mode::Settings => remove_account(ctx, request),
         ("POST", "/api/delete") if ctx.mode == Mode::Settings => delete_account(ctx, request),
+        ("GET" | "POST", "/api/email") if ctx.mode == Mode::Settings => email::api(ctx, request),
         (_, "/api/trash" | "/api/deletion" | "/api/traces") if ctx.mode == Mode::Settings => {
             deletion::api(ctx, request)
         }

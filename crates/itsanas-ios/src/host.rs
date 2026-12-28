@@ -254,6 +254,25 @@ impl ServiceControl for PhoneService {
     }
 }
 
+/// The link of an invitation the app was opened with, until it is answered.
+static INVITED: Mutex<Option<String>> = Mutex::new(None);
+/// An invitation is under 500 letters.
+const LONGEST_LINK: usize = 4096;
+
+/// Keep `link` to be shown: whether it can be an invitation. Anybody can write
+/// one: the page asks before anything is done with it.
+pub(crate) fn invited(link: &str) -> bool {
+    let start = itsanas_cli::shell::INVITATION;
+    let begins = link
+        .get(..start.len())
+        .is_some_and(|head| head.eq_ignore_ascii_case(start));
+    let is_one = begins && link.len() <= LONGEST_LINK;
+    if is_one {
+        *INVITED.lock().unwrap_or_else(PoisonError::into_inner) = Some(link.to_owned());
+    }
+    is_one
+}
+
 /// What the app is told of the page's changes.
 #[derive(Debug, Default)]
 pub(crate) struct PhoneHost;
@@ -268,6 +287,10 @@ impl Host for PhoneHost {
         if name == "roll" {
             let _ = crate::with_node(|node| itsanas_cli::phone::roll_set(node, value == "on"));
         }
+        if name == "invitation" {
+            *INVITED.lock().unwrap_or_else(PoisonError::into_inner) = None;
+            return;
+        }
         tell("event", &[name, value]);
     }
 
@@ -275,6 +298,10 @@ impl Host for PhoneHost {
         match name {
             "biometric" => Some(if keychain::guarded() { "on" } else { "off" }.to_owned()),
             "roll" => crate::with_node(|node| Ok(itsanas_cli::phone::roll_state(node))).ok(),
+            "invitation" => INVITED
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .clone(),
             _ => None,
         }
     }
@@ -315,6 +342,37 @@ pub(crate) mod tests {
             "chosen words",
             "the passphrase typed is not the one the account is made with"
         );
+    }
+
+    /// Any web page and any app can open a link: what is no invitation is not
+    /// kept, what is one is only shown, and it is offered until answered.
+    /// Sabotage: keep whatever comes.
+    #[test]
+    fn red_team_a_link_that_opens_the_app_is_shown_and_does_nothing() {
+        let _turn = SERIAL.lock().unwrap_or_else(PoisonError::into_inner);
+        PhoneHost.event("invitation", "answered");
+        drain();
+        for link in [
+            "",
+            "itsanas://pay#AB",
+            "file:///etc/passwd",
+            "https://join#A",
+        ] {
+            assert!(!invited(link), "{link}");
+        }
+        assert!(!invited(&format!(
+            "itsanas://join#{}",
+            "A".repeat(LONGEST_LINK)
+        )));
+        assert_eq!(PhoneHost.value("invitation"), None);
+        assert!(invited("itsanas://join#ABC") && invited("ITSANAS://JOIN#ABD"));
+        assert_eq!(next_request(), "{}", "the app was told to do something");
+        for _ in 0..2 {
+            let kept = PhoneHost.value("invitation");
+            assert_eq!(kept.as_deref(), Some("ITSANAS://JOIN#ABD"));
+        }
+        PhoneHost.event("invitation", "answered");
+        assert_eq!(PhoneHost.value("invitation"), None, "offered for ever");
     }
 
     #[test]

@@ -203,6 +203,14 @@ private fun App(shared: (Int) -> List<Uri>) {
         }
     }
 
+    // A link somebody sent opens Settings on it, once the account is open. With
+    // no account, the setup page reads it.
+    LaunchedEffect(screen, Invited.isNew) {
+        if (screen != Screen.Ready || !Invited.isNew) return@LaunchedEffect
+        Invited.shown()
+        orSay({ complaint = it }, "unknown failure") { screen = page("settings") }
+    }
+
     // Asked for by the Settings page, which has no picker of its own.
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
         if (tree == null) return@rememberLauncherForActivityResult

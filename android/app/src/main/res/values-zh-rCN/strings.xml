@@ -265,4 +265,33 @@
     <string name="photo_star">加入收藏</string>
     <string name="photo_unstar">取消收藏</string>
     <string name="photo_pick">选择</string>
+
+    <string name="member_send">发送给成员</string>
+    <string name="album_share">与成员共享</string>
+    <string name="album_share_title">共享相册 %1$s</string>
+    <string name="album_stop">停止共享，双方保留照片</string>
+    <string name="album_with_add">与 %1$s 共享，对方可以添加照片。</string>
+    <string name="album_with">与 %1$s 共享，对方只能查看。</string>
+    <string name="album_from_add">来自 %1$s。你们都可以添加照片。</string>
+    <string name="album_from">来自 %1$s，只能查看。</string>
+    <string name="give_name">对方的账户名</string>
+    <string name="give_add">对方可以添加和移除照片</string>
+    <string name="give_note">对方的账户中会有自己的一份副本。以后停止共享不会收回任何内容。</string>
+    <string name="give_yes">提供</string>
+    <string name="give_offered">已提供给 %1$s。对方接受后会复制到其账户中。</string>
+    <string name="offer_channel">与您共享</string>
+    <string name="offer_line">%1$s 与您共享 %2$s</string>
+    <string name="offer_text">打开 ITSaNAS 以接受或拒绝。</string>
+    <string name="offer_accept">接受</string>
+    <string name="offer_refuse">拒绝</string>
+    <string name="offer_accepted">已接受，马上就到。</string>
+    <string name="offer_refused">已拒绝。没有复制任何内容。</string>
+    <string name="delete_shared">它也会从所在的共享相册中移除，与您共享的人也看不到了。</string>
+    <string name="silent_channel">设备长时间无响应</string>
+    <string name="silent_title">%1$s：超过一天没有消息</string>
+    <string name="silent_text">它的新文件没有其他副本。它开机并联网了吗？</string>
+    <string name="unseen_hours">%1$s：已有 %2$d 小时没有消息。此后的文件只在那台设备上。它开机并联网了吗？</string>
+    <string name="unseen_days">%1$s：已有 %2$d 天没有消息。此后的文件只在那台设备上。它开机并联网了吗？</string>
+    <string name="resting">已休息超过一周：%1$s</string>
+    <string name="unread_parts">账户历史中尚待到达的部分：%1$d。在此之前这里可能缺少一些文件。</string>
 </resources>

@@ -301,8 +301,13 @@ pub(super) fn pin_folder(os: &str, folder: &Path) -> std::result::Result<String,
 }
 
 /// `itsanas setup` on a desktop.
-pub(crate) fn wizard(home: &Path, instance: Option<&str>) -> Result<()> {
-    if open(home, instance, Mode::Setup, |url| url)? {
+pub(crate) fn wizard(
+    home: &Path,
+    instance: Option<&str>,
+    invitation: Option<String>,
+) -> Result<()> {
+    let backends = Backends::of_this_machine(home, instance, invitation);
+    if open(home, instance, Mode::Setup, backends, |url| url)? {
         println!("This machine is set up. `itsanas settings` changes it later.");
         Ok(())
     } else {
@@ -320,7 +325,8 @@ pub(crate) fn settings(home: &Path, instance: Option<&str>, section: Option<&str
         return Err(CliError::NoNode(home.to_path_buf()));
     }
     let at = |url| section_url(url, section);
-    open(home, instance, Mode::Settings, at).map(|_| ())
+    let backends = Backends::of_this_machine(home, instance, None);
+    open(home, instance, Mode::Settings, backends, at).map(|_| ())
 }
 
 /// `itsanas photos`: the gallery, on the server Settings has.
@@ -329,7 +335,8 @@ pub(crate) fn photos(home: &Path, instance: Option<&str>) -> Result<()> {
         return Err(CliError::NoNode(home.to_path_buf()));
     }
     let at = |url: String| url.replacen("/#", "/photos#", 1);
-    open(home, instance, Mode::Settings, at).map(|_| ())
+    let backends = Backends::of_this_machine(home, instance, None);
+    open(home, instance, Mode::Settings, backends, at).map(|_| ())
 }
 
 /// The page's address, opened at `section`: inside the one fragment an
@@ -345,15 +352,10 @@ pub(super) fn open(
     home: &Path,
     instance: Option<&str>,
     mode: Mode,
+    backends: Backends,
     at: impl FnOnce(String) -> String,
 ) -> Result<bool> {
-    let server = Server::bind(
-        home,
-        instance,
-        mode,
-        &crate::config::user_home(),
-        Backends::of_this_machine(home, instance),
-    )?;
+    let server = Server::bind(home, instance, mode, &crate::config::user_home(), backends)?;
     let url = at(server.url());
     if desktop_here() {
         println!("Opening ITSaNAS in your browser.");

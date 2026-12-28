@@ -7,6 +7,7 @@ use itsanas_crypto::DeviceId;
 use crate::cli::DeviceCommand;
 use crate::opening::open;
 use crate::status::describe_age;
+use crate::terminal::say;
 use crate::{config, coordinator};
 use crate::{
     error::{CliError, Result},
@@ -14,12 +15,12 @@ use crate::{
 };
 
 pub(crate) fn device(home: &Path, what: &DeviceCommand) -> Result<()> {
-    if let DeviceCommand::Name { device, name } = what {
-        return call(home, device, name);
-    }
+    let device = match what {
+        DeviceCommand::Name { device, name } => return call(home, device, name),
+        DeviceCommand::List => return list(&open(home)?),
+        DeviceCommand::Forget { device } => device,
+    };
     let node = open(home)?;
-    let mine = node.store.device_id();
-
     // A full id needs no listing, and a machine that is not enrolled is
     // refused one. Asking first locked an account out for good: five machines
     // lost or reinstalled, the five slots held by their old ids, and the new
@@ -27,71 +28,72 @@ pub(crate) fn device(home: &Path, what: &DeviceCommand) -> Result<()> {
     // and refused `forget` for want of being enrolled (found by
     // `itsanas-redteam`). The coordinator takes a withdrawal signed by the
     // account from any connection, so nothing here needs to be enrolled.
-    if let DeviceCommand::Forget { device } = what
-        && let Ok(wanted) = device.parse::<DeviceId>()
-    {
+    if let Ok(wanted) = device.parse::<DeviceId>() {
         return withdraw(&node, wanted);
     }
+    withdraw(&node, resolve_device(device, &enrolled_or_seen(&node)?.1)?)
+}
 
-    // Every enrolled device where the coordinator can say so, and the
-    // reachable ones where it is too old to. The reachable list leaves out a
-    // machine silent for a week, which is the lost laptop somebody came here
-    // to find, so falling back is said out loud rather than done quietly.
-    let enrolled = coordinator::enrolled(&node)?;
-    let listed: Vec<(DeviceId, String)> = if let Some(list) = &enrolled {
+type Listed = Vec<(DeviceId, String)>;
+
+/// Every enrolled device where the coordinator can say so, and the reachable
+/// ones where it is too old to. The reachable list leaves out a machine silent
+/// for a week, which is the lost laptop somebody came here to find, so falling
+/// back is said out loud rather than done quietly.
+fn enrolled_or_seen(
+    node: &Node,
+) -> Result<(Option<Vec<itsanas_coord::protocol::EnrolledDevice>>, Listed)> {
+    let enrolled = coordinator::enrolled(node)?;
+    let listed = if let Some(list) = &enrolled {
         list.iter()
             .map(|entry| (entry.device, entry.address.clone().unwrap_or_default()))
             .collect()
     } else {
-        println!(
+        say!(
             "this coordinator cannot list devices that have gone quiet (it is older than this \
              client, or the connection dropped); showing only those seen in the last week."
         );
-        coordinator::devices(&node, node.store.owner())?
+        coordinator::devices(node, node.store.owner())?
     };
+    Ok((enrolled, listed))
+}
 
-    let names = node.machine_names()?;
-    match what {
-        DeviceCommand::List => {
-            if listed.is_empty() {
-                println!("the coordinator lists no devices for this account");
-                return Ok(());
-            }
-            match &enrolled {
-                Some(list) => {
-                    for entry in by_silence(list) {
-                        let name = names
-                            .get(&entry.device)
-                            .map_or_else(String::new, |name| format!("{name}  "));
-                        println!("{name}{}", describe_enrolled(entry, entry.device == mine));
-                    }
-                    // The coordinator stops at this many. Saying so is the
-                    // difference between "the machine is not enrolled" and
-                    // "the machine is past the end of the list".
-                    if list.len() >= itsanas_coord::protocol::MAX_PEERS_RETURNED {
-                        println!(
-                            "(the coordinator lists at most {} devices; there may be more, silent longest)",
-                            itsanas_coord::protocol::MAX_PEERS_RETURNED
-                        );
-                    }
-                }
-                None => {
-                    for (device, address) in &listed {
-                        let here = if *device == mine {
-                            "  (this machine)"
-                        } else {
-                            ""
-                        };
-                        println!("{device}  {address}{here}");
-                    }
-                }
-            }
-            Ok(())
-        }
-
-        DeviceCommand::Forget { device } => withdraw(&node, resolve_device(device, &listed)?),
-        DeviceCommand::Name { device, name } => call(home, device, name),
+/// `itsanas device list`.
+pub(crate) fn list(node: &Node) -> Result<()> {
+    let mine = node.store.device_id();
+    let (enrolled, listed) = enrolled_or_seen(node)?;
+    if listed.is_empty() {
+        say!("the coordinator lists no devices for this account");
+        return Ok(());
     }
+    let Some(list) = &enrolled else {
+        for (device, address) in &listed {
+            let here = if *device == mine {
+                "  (this machine)"
+            } else {
+                ""
+            };
+            say!("{device}  {address}{here}");
+        }
+        return Ok(());
+    };
+    let names = node.machine_names()?;
+    for entry in by_silence(list) {
+        let name = names
+            .get(&entry.device)
+            .map_or_else(String::new, |name| format!("{name}  "));
+        say!("{name}{}", describe_enrolled(entry, entry.device == mine));
+    }
+    // The coordinator stops at this many. Saying so is the difference between
+    // "the machine is not enrolled" and "the machine is past the end of the
+    // list".
+    if list.len() >= itsanas_coord::protocol::MAX_PEERS_RETURNED {
+        say!(
+            "(the coordinator lists at most {} devices; there may be more, silent longest)",
+            itsanas_coord::protocol::MAX_PEERS_RETURNED
+        );
+    }
+    Ok(())
 }
 
 /// `itsanas device name`: the running daemon does it, or this process where

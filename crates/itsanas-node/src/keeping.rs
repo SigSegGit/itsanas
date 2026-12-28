@@ -199,8 +199,24 @@ pub fn drain(store: &Store, vault: &Vault, keeping: &Keeping) -> Result<itsanas_
         choose_here(store, vault, keeping)?.left
     };
     let report = session::drain_vault_without(store, vault, &left)?;
-    itsanas_store::follow_edits(store, vault)?;
+    put_right(store, vault)?;
     Ok(report)
+}
+
+/// What a device puts right by itself of what the logs read here say: a rename
+/// follows the edit it did not know of, and the conflict copies an older
+/// version left in no log are settled. After every round and every look at the
+/// vault, which is where a phone does its own.
+fn put_right(store: &Store, vault: &Vault) -> Result<()> {
+    itsanas_store::follow_edits(store, vault)?;
+    let done = itsanas_store::settle_leftovers(store, vault, itsanas_store::now_unix())?;
+    if done != itsanas_store::Leftovers::default() {
+        println!(
+            "conflict copies of an older version: {} let go of, their files holding the same or a later version; {} kept, for every machine to have",
+            done.let_go, done.named
+        );
+    }
+    Ok(())
 }
 
 /// One round against `client`, honouring what this device was told to keep.
@@ -238,7 +254,7 @@ pub fn round_placed(
 ) -> Result<(session::RoundReport, KeepingReport)> {
     let done = push_and_pull(store, vault, keeping, client, scope, placement)?;
     // On what this round read. What it writes goes out with the next one.
-    itsanas_store::follow_edits(store, vault)?;
+    put_right(store, vault)?;
     Ok(done)
 }
 

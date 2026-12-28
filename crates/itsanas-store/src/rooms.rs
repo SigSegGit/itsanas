@@ -12,7 +12,7 @@
 
 use itsanas_crypto::UserId;
 
-use crate::{Result, catalogue, store::Store, vault::Vault};
+use crate::{Result, catalogue, promises, store::Store, vault::Vault};
 
 /// Where what the account gives lives:
 /// `<account>/<bytes>+<until>+<price>+<most>+<name>`.
@@ -81,7 +81,7 @@ impl Rooms {
 
     /// Two choices made apart for one account read as the smaller, and as the
     /// one that ends first.
-    fn among(listed: &[String]) -> Self {
+    pub(crate) fn among(listed: &[String]) -> Self {
         let mut rooms = Self::default();
         for path in listed {
             if let Some(given) = path.strip_prefix(GIVEN).and_then(parse_given) {
@@ -106,7 +106,36 @@ impl Rooms {
                 }
             }
         }
+        for promise in promises::among(listed) {
+            for used in &promise.uses {
+                let has = promise.joined() == Some(used);
+                rooms.promised(used, if has { promise.bytes } else { 0 }, promise.bytes);
+            }
+        }
         rooms
+    }
+
+    /// `used` has `bytes` by an invitation that promised `most`: the larger
+    /// of it and what it is given by name, on the terms of the larger.
+    fn promised(&mut self, used: &promises::Use, bytes: u64, most: u64) {
+        let found = self.given.iter().position(|kept| kept.to == used.account);
+        if let Some(kept) = found.map(|at| &mut self.given[at]) {
+            kept.most = kept.most.max(most);
+            if bytes > 0 && bytes >= kept.bytes {
+                kept.bytes = bytes;
+                kept.until = None;
+                kept.price = 0;
+            }
+        } else if bytes == 0 || self.giving().count() < MAX_GIVEN {
+            self.given.push(Given {
+                to: used.account,
+                name: used.name.clone(),
+                bytes,
+                until: None,
+                price: 0,
+                most,
+            });
+        }
     }
 
     /// What is given now.
@@ -147,8 +176,8 @@ fn parse_source(rest: &str) -> Option<Source> {
     })
 }
 
-/// Give `given`, in place of what was given to the same account; no bytes end
-/// it.
+/// Give `given`, in place of what was given to the same account, by name or
+/// by an invitation; no bytes end it.
 ///
 /// # Errors
 ///
@@ -162,7 +191,16 @@ pub fn give(store: &Store, vault: &Vault, given: &Given) -> Result<()> {
         given.most.max(given.bytes),
         given.name
     );
-    catalogue::choose(store, vault, &format!("{GIVEN}{}/", given.to), &word)
+    catalogue::choose(store, vault, &format!("{GIVEN}{}/", given.to), &word)?;
+    for promise in promises::read(store, vault)? {
+        if promise
+            .joined()
+            .is_some_and(|used| used.account == given.to)
+        {
+            promises::end(store, &promise)?;
+        }
+    }
+    Ok(())
 }
 
 /// Take room from `source`, or no more when it is left.

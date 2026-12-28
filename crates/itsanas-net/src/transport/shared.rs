@@ -12,7 +12,7 @@ use itsanas_wire::Connection;
 
 use crate::{
     error::{NetError, Result},
-    protocol::{PROTOCOL_WITH_SHARED_FOLDERS, Request, Response},
+    protocol::{PROTOCOL_WITH_INVITED, PROTOCOL_WITH_SHARED_FOLDERS, Request, Response},
     service::{
         PeerService,
         shared::{Asks, NOT_SHARED, Shares, is_shared},
@@ -94,6 +94,27 @@ pub(super) fn take_turn<S: Read + Write>(
 }
 
 impl PeerClient {
+    /// Show the secret of an invitation this peer's account made: whether this
+    /// account, which goes by `name`, has the room it promises. `None` from a
+    /// peer too old to be asked.
+    ///
+    /// # Errors
+    ///
+    /// If the peer refuses to say, or the line is lost.
+    pub fn show_invitation(&mut self, secret: [u8; 32], name: &str) -> Result<Option<bool>> {
+        if self.spoken < PROTOCOL_WITH_INVITED {
+            return Ok(None);
+        }
+        let name = name.to_owned();
+        match self.request(&Request::Invited { secret, name })? {
+            Response::Stored { accepted } => Ok(Some(accepted)),
+            Response::Refused(reason) => Err(NetError::Refused(reason)),
+            _ => Err(NetError::UnexpectedResponse {
+                expected: "whether the invitation is taken",
+            }),
+        }
+    }
+
     /// Whether this peer knows of shared folders.
     #[must_use]
     pub const fn knows_shared_folders(&self) -> bool {

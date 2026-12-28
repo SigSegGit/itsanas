@@ -123,11 +123,21 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
     func application(
         _ app: UIApplication, open url: URL, options: [UIApplication.OpenURLOptionsKey: Any] = [:]
     ) -> Bool {
+        if url.scheme?.lowercased() == "itsanas" { return AppDelegate.invited(url) }
         guard url.isFileURL else { return false }
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         guard Shared.keep(url) else { return false }
         NotificationCenter.default.post(name: Shared.arrived, object: nil)
+        return true
+    }
+
+    /// An invitation, from a message or a QR code. Anybody can write one: the
+    /// page shows it and asks before anything is done.
+    private static func invited(_ url: URL) -> Bool {
+        guard Core.invited(url.absoluteString) else { return false }
+        (front as? PageViewController)?.showInvitation()
+        (front as? FilesViewController)?.showInvitation()
         return true
     }
 

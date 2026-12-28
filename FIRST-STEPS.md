@@ -128,6 +128,14 @@ ITSaNAS also asks your home router to open its port by itself (UPnP), so most
 homes need no port forwarding; a machine whose router refuses still syncs by
 calling out.
 
+**Somebody invited you?** Install ITSaNAS, choose **I was invited** on the first
+page and paste the whole message they sent, or open its link on a phone that has
+the app. It says who invites you and what they give; after your yes it asks a name,
+a passphrase and a folder, and no address or code. In a terminal:
+`itsanas setup --invitation 'THE MESSAGE'`. To invite somebody yourself: Settings,
+**Invite somebody**. Send the message to one person: the first account that uses it
+has the room, and the list there says which.
+
 **A second account on the same computer** (somebody else in the family, or a
 test account) is a second *instance*: `itsanas setup --instance NAME`. It has
 its own folder, its own port, its own background service and its own icon

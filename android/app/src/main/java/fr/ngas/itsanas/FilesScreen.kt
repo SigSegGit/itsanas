@@ -94,6 +94,10 @@ internal fun Files(
     var renaming by remember { mutableStateOf<Known?>(null) }
     var versionsOf by remember { mutableStateOf<Known?>(null) }
     var trashOpen by remember { mutableStateOf(false) }
+    // The files to send to another member, once their account is named.
+    var giving by remember { mutableStateOf(emptyList<String>()) }
+    // Counted up when the offers of others may have changed.
+    var looked by remember { mutableStateOf(0) }
     // The words searched, and what they found: shown in the place of the folder.
     var asked by remember { mutableStateOf("") }
     var found by remember { mutableStateOf<Found?>(null) }
@@ -111,6 +115,7 @@ internal fun Files(
         val listed = if (asked.isNotBlank()) found?.files.orEmpty() else level.files
         chosen = chosen.filter { path -> listed.any { it.path == path } }.toSet()
         status = Account.status()
+        looked++
         // What a delete does here, before the person deletes anything.
         runCatching { Trash.readRules() }
     }
@@ -309,7 +314,10 @@ internal fun Files(
                 SearchField(asked) { asked = it }
             }
             // The keyboard is open: what was found has the room.
-            if (!searching) status?.let { Notices(it, folderLine, importing) }
+            if (!searching) {
+                Offers(looked, { scope.launch { snackbar.showSnackbar(it) } }, complain) { syncOnce() }
+                status?.let { Notices(it, folderLine, importing) }
+            }
             // Over what follows, and with no room of its own: a row that moves as a
             // finger comes down is another, and a small screen shows one less.
             Box(Modifier.fillMaxWidth().zIndex(1f).height(0.dp).wrapContentHeight(Alignment.Top, unbounded = true)) {
@@ -384,6 +392,7 @@ internal fun Files(
                     onDelete = { confirmDelete = files.filter { it.path in chosen } },
                     onRename = files.singleOrNull { it.path in chosen }?.let { one -> { renaming = one } },
                     onVersions = files.singleOrNull { it.path in chosen }?.let { one -> { versionsOf = one } },
+                    onSend = { giving = files.map { it.path }.filter { it in chosen } },
                 ) {
                     val picked = files.filter { it.path in chosen }
                     act("could not share them", bar = true) {
@@ -433,6 +442,24 @@ internal fun Files(
 
     if (trashOpen) {
         TrashDialog({ trashOpen = false }, { refresh() }, { complain(it) })
+    }
+
+    if (giving.isNotEmpty()) {
+        GiveDialog(
+            stringResource(R.string.member_send),
+            ofAlbum = false,
+            onGive = { name, _ ->
+                val paths = giving
+                giving = emptyList()
+                act("could not send them", bar = true) {
+                    Members.files(paths, name)
+                    chosen = emptySet()
+                    refresh()
+                    snackbar.showSnackbar(context.getString(R.string.give_offered, name))
+                }
+            },
+            onClose = { giving = emptyList() },
+        )
     }
 
     versionsOf?.let { file ->
@@ -657,6 +684,32 @@ private fun Notices(status: Status, folderLine: String?, importing: PhoneFolder.
                 Modifier.fillMaxWidth().padding(16.dp).testTag("not-synced"),
             )
         }
+    }
+    status.unseen.forEach { (machine, seconds) ->
+        Surface(color = MaterialTheme.colorScheme.tertiaryContainer) {
+            Text(
+                if (seconds < 48 * 3600) {
+                    stringResource(R.string.unseen_hours, machine, seconds / 3600)
+                } else {
+                    stringResource(R.string.unseen_days, machine, seconds / 86400)
+                },
+                Modifier.fillMaxWidth().padding(16.dp).testTag("unseen"),
+            )
+        }
+    }
+    status.takeIf { it.unread > 0 }?.let {
+        Text(
+            stringResource(R.string.unread_parts, it.unread),
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).testTag("unread"),
+            style = MaterialTheme.typography.labelSmall,
+        )
+    }
+    status.takeIf { it.resting.isNotEmpty() }?.let {
+        Text(
+            stringResource(R.string.resting, it.resting.joinToString(", ")),
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).testTag("resting"),
+            style = MaterialTheme.typography.labelSmall,
+        )
     }
     status.takeIf { it.failing > 0 }?.let {
         Surface(color = MaterialTheme.colorScheme.tertiaryContainer) {

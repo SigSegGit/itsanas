@@ -36,6 +36,13 @@ final class PageViewController: UIViewController, WKUIDelegate {
         poll = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in self?.look() }
     }
 
+    /// The page as it was opened did not know of the invitation that just came:
+    /// it reads it anew. The app was left since, so nothing was typed in it.
+    func showInvitation() {
+        Core.invitationIsNew = false
+        web.reload()
+    }
+
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
         if isMovingFromParent {
@@ -91,6 +98,11 @@ final class PageViewController: UIViewController, WKUIDelegate {
         }
         if let name = args.first, name.hasPrefix("roll") {
             Roll.shared.asked(name, args.count > 1 ? args[1] : "")
+            return
+        }
+        if args.first == "share", args.count > 1 {
+            let sheet = UIActivityViewController(activityItems: [args[1]], applicationActivities: nil)
+            presentWhenFree(sheet)
             return
         }
         guard let name = args.first, ["closed", "signedOut", "account_removed", "removed"].contains(name)

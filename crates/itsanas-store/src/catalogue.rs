@@ -52,6 +52,7 @@ pub mod activity;
 pub mod compared;
 pub(crate) mod dating;
 mod following;
+mod leftovers;
 pub(crate) mod past;
 pub mod rewind;
 pub mod sample;
@@ -60,6 +61,7 @@ pub mod waiting;
 mod walk;
 
 pub use following::follow_edits;
+pub use leftovers::{Leftovers, settle_leftovers};
 pub(crate) use walk::Kept;
 use walk::{Latest, Walk, each_body, walk_vault};
 
@@ -435,6 +437,9 @@ pub fn versions(store: &Store, vault: &Vault, path: &str) -> Result<Vec<Version>
         &mut found,
     )?;
     found.sort_by_key(|version| std::cmp::Reverse(version.recorded_unix));
+    // Two machines that named the same copy wrote one version of it.
+    let mut seen = std::collections::BTreeSet::new();
+    found.retain(|version| seen.insert(version.id()));
     let is = |now: &VersionVector| found.iter().position(|one| one.entry.version == *now);
     let now = match &held {
         // The same content written apart on two machines is one file, whose

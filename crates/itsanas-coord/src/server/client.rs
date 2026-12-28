@@ -127,6 +127,8 @@ pub struct CoordClient {
     /// which is the only sensible thing to announce when a node is configured
     /// to listen on every interface. See `itsanas-cli`'s `reachable_address`.
     local: SocketAddr,
+    /// The device that answered, as the handshake proved.
+    peer: DeviceId,
     /// The version agreed with this coordinator ([`crate::protocol::agreed`]).
     version: u16,
 }
@@ -190,11 +192,11 @@ impl CoordClient {
         let Authenticated { peer, connection } =
             connect_within(&config, device, stream, expect, IO_TIMEOUT)
                 .map_err(|error| CoordError::Transport(format!("handshake failed: {error}")))?;
-        let _ = peer;
 
         let mut client = Self {
             connection,
             local,
+            peer,
             version: COORD_VERSION,
         };
         client.version = agree(|request| client.ask(request))?;
@@ -206,6 +208,12 @@ impl CoordClient {
     #[must_use]
     pub const fn version(&self) -> u16 {
         self.version
+    }
+
+    /// The device that answered.
+    #[must_use]
+    pub const fn peer_device(&self) -> DeviceId {
+        self.peer
     }
 
     /// Which of this machine's addresses reached the coordinator.

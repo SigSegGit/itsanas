@@ -215,6 +215,7 @@ pub const fn read_owner(request: &Request) -> Option<UserId> {
         | Request::SharedList { .. }
         | Request::SharedRead { .. }
         | Request::SharedTurn
+        | Request::Invited { .. }
         | Request::Places { .. }
         // Answered about this node's own account, to its own machines.
         | Request::Compare { .. }
@@ -859,9 +860,10 @@ impl<'a> PeerService<'a> {
             // The transport takes these first; here, a relayed session asks.
             Request::Park | Request::Splice { .. } => Ok(not_relayed()),
             Request::SharedTurn => Ok(Response::Refused(shared::NOT_SHARED.to_owned())),
-            Request::SharedOffers | Request::SharedList { .. } | Request::SharedRead { .. } => {
-                Ok(self.shared(caller, request))
-            }
+            Request::SharedOffers
+            | Request::SharedList { .. }
+            | Request::SharedRead { .. }
+            | Request::Invited { .. } => Ok(self.shared(caller, request)),
 
             Request::MayEvict { owner, chunks } => self.may_evict(caller, *owner, chunks),
             Request::Held { owner } => self.held(caller, *owner),

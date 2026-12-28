@@ -1,35 +1,43 @@
-//! Albums as a phone makes and shows them ([`itsanas_store::albums`]).
+//! Albums as a phone makes and shows them ([`itsanas_store::albums`]), those
+//! that are a folder shared with another account among them
+//! ([`crate::sharing::albums`]).
 
 use std::collections::BTreeSet;
 
 use itsanas_node::Node;
+use itsanas_store::catalogue::Known;
 use itsanas_store::{albums, gallery};
 use serde_json::{Value, json};
 
 use super::account_files::shown;
+use crate::sharing::albums::{self as shared, Shelves};
 use crate::shell::{Answer, Failure};
 
-/// One row an album: its name, what it is called, and which of `shots` it has.
-pub(super) fn rows(node: &Node, shots: &[gallery::Shot<'_>]) -> Result<Vec<Value>, Failure> {
-    let albums = albums::read(&node.store, &node.vault)?;
-    if albums.is_empty() {
-        return Ok(Vec::new());
+/// One row an album: its name, what it is called, which of `shots` it has, and
+/// for one that is a folder who it is shared with and whether photos may be
+/// put in it. `files` are the account's, every copy among them.
+pub(super) fn rows(shelves: &Shelves, files: &[Known], shots: &[gallery::Shot<'_>]) -> Vec<Value> {
+    if shelves.all.is_empty() {
+        return Vec::new();
     }
     let prints: Vec<albums::Print> = shots
         .iter()
         .map(|shot| albums::print(&shot.file.content_hash))
         .collect();
-    Ok(albums
-        .iter()
-        .map(|album| {
-            let of: Vec<usize> = (0..prints.len())
-                .filter(|at| album.photos.contains(&prints[*at]))
-                .collect();
-            json!([album.id, album.name, of])
-        })
+    let row = |shelf: &shared::Shelf| {
+        let photos = Shelves::photos(shelf, files);
+        let of: Vec<usize> = (0..prints.len())
+            .filter(|at| photos.contains(&prints[*at]))
+            .collect();
+        let mut row = vec![json!(shelf.id), json!(shelf.name), json!(of)];
+        row.extend(shelves.told(shelf));
+        Value::from(row)
+    };
+    let rows = shelves.all.iter().map(row);
+    rows
         // The favourites are shown while there is one.
         .filter(|row| row[0] != albums::FAVOURITES || row[2] != json!([]))
-        .collect())
+        .collect()
 }
 
 /// What the person does to an album, as JSON: `do` is `create` (`name`,
@@ -44,24 +52,24 @@ pub fn album(node: &Node, asked: &str) -> Answer {
         "create" => {
             let photos = prints(node, &asked)?;
             let id = albums::create(store, vault, word("name"))?;
-            let added = albums::add(store, vault, &id, &photos)?;
+            let added = shared::add(node, &id, &photos)?;
             (id, added)
         }
         "rename" => {
-            albums::rename(store, vault, id, word("name"))?;
+            shared::rename(node, id, word("name"))?;
             (id.to_owned(), 0)
         }
         "delete" => {
-            albums::delete(store, vault, id)?;
+            shared::delete(node, id)?;
             (id.to_owned(), 0)
         }
         "add" => {
             let photos = prints(node, &asked)?;
-            (id.to_owned(), albums::add(store, vault, id, &photos)?)
+            (id.to_owned(), shared::add(node, id, &photos)?)
         }
         "remove" => {
             let photos = prints(node, &asked)?;
-            (id.to_owned(), albums::take_out(store, vault, id, &photos)?)
+            (id.to_owned(), shared::take_out(node, id, &photos)?)
         }
         other => return Err(Failure::Usage(format!("no {other} for an album"))),
     };

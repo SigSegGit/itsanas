@@ -11,6 +11,7 @@ use itsanas_store::{Layout, gallery, search::Names};
 use super::account_files::shown;
 use super::thumbs;
 use crate::phone_folder::Originals;
+use crate::sharing::albums::Shelves;
 use crate::shell::{Answer, Failure, NO_MACHINE_YET};
 
 /// The most files a search answers with; past it, how many there are is said.
@@ -30,13 +31,26 @@ pub const MOST_READ: usize = 64 * 1024 * 1024;
 /// phone's folders when it is there.
 ///
 /// Beside them, by their place in that list: the photos of these days some
-/// years ago ([`gallery::memories`]), the albums, and the moving parts of Live
+/// years ago ([`gallery::memories`]), the albums, the copies a shared album
+/// holds of a photo shown at another path (`also`: to delete the photo is to
+/// delete them), and the moving parts of Live
 /// Photos ([`gallery::pair`]), each its path, its size and whether it is here.
 pub fn photos(node: &Node, utc_offset: i64) -> Answer {
     let (files, complete) = shown(node)?;
-    let mut shots = gallery::gallery(&files, utc_offset);
+    let shelves = Shelves::of(node, &files)?;
+    let (once, copies) = shelves.once(files.clone());
+    let mut shots = gallery::gallery(&once, utc_offset);
     let moving = gallery::pair(&mut shots);
     let originals = Originals::of(&node.home);
+    let also = shots.iter().enumerate().filter_map(|(at, shot)| {
+        let film = moving.get(&at).map(|film| &film.content_hash);
+        let contents = std::iter::once(&shot.file.content_hash).chain(film);
+        let paths: Vec<&String> = contents
+            .filter_map(|one| copies.get(one))
+            .flatten()
+            .collect();
+        (!paths.is_empty()).then(|| serde_json::json!([at, paths]))
+    });
     let rows: Vec<serde_json::Value> = shots
         .iter()
         .map(|shot| shot_row(node, shot, &originals))
@@ -46,7 +60,8 @@ pub fn photos(node: &Node, utc_offset: i64) -> Answer {
         "photos": rows,
         "months": gallery::months(&shots),
         "memories": gallery::memories(&shots, now),
-        "albums": super::albums::rows(node, &shots)?,
+        "albums": super::albums::rows(&shelves, &files, &shots),
+        "also": also.collect::<Vec<_>>(),
         "moving": moving
             .iter()
             .map(|(at, film)| {

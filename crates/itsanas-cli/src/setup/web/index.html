@@ -50,6 +50,14 @@
         <p id="another-said" class="help" role="status" aria-live="polite"></p>
         <p class="help">To remove the account already here instead, use Remove this machine in its icon near the clock, then run this setup again.</p>
       </div>
+      <details id="invited">
+        <summary>I was invited</summary>
+        <label for="invited-text">Paste the whole message you were sent, or its link</label>
+        <input id="invited-text" spellcheck="false" autocapitalize="none" autocomplete="off">
+        <div class="actions"><button type="button" id="invited-look">Read this invitation</button></div>
+        <p id="invited-said" class="said" role="status" aria-live="polite"></p>
+        <div id="invited-yes" class="actions" hidden><button type="button" class="primary" id="invited-go">Yes, go on with it</button><button type="button" id="invited-no">No, leave it</button></div>
+      </details>
       <div class="actions"><button type="button" class="primary" data-next>Start</button></div>
     </section>
 
@@ -58,8 +66,9 @@
       <h1 tabindex="-1">Your account</h1>
       <p class="done-note" data-done-for="account" hidden></p>
       <div id="account-questions">
-        <p class="lead">Is this your first machine with ITSaNAS?</p>
-        <fieldset>
+        <p id="account-invited" class="notice" hidden></p>
+        <p class="lead" id="account-lead">Is this your first machine with ITSaNAS?</p>
+        <fieldset id="account-kind">
           <legend>Account</legend>
           <label class="choice"><input type="radio" name="account" value="join"> No, I already have an account</label>
           <label class="choice"><input type="radio" name="account" value="new"> Yes, create a new account</label>
@@ -117,9 +126,11 @@
       <p class="done-note" data-done-for="registration" hidden></p>
       <details>
         <summary>Advanced</summary>
+        <div id="invite-row">
         <label for="invite">Invitation code (only for a private network that asks for one)</label>
         <input id="invite" name="invite" spellcheck="false" autocapitalize="none" autocomplete="off">
-        <div data-feature="advanced">
+        </div>
+        <div data-feature="advanced" id="coordinator-row">
         <label for="coordinator">Coordinator address</label>
         <input id="coordinator" name="coordinator" spellcheck="false" autocapitalize="none" aria-describedby="coordinator-help">
         <p id="coordinator-help" class="help">Leave it as it is unless you run your own network. Empty: only machines on this home network find each other.</p>
@@ -461,6 +472,12 @@
           <input id="st-files-filter" type="search" autocomplete="off">
         </div>
         <ul id="st-files" class="devices"></ul>
+        <div id="st-send" class="controls" hidden>
+          <label for="st-send-name">Send the ticked files to a member: their account name</label>
+          <input id="st-send-name" autocomplete="off" autocapitalize="none" spellcheck="false">
+          <button type="button" id="st-send-go">Send</button>
+          <p class="help">They will have a copy of their own in their account. Stopping later takes nothing back.</p>
+        </div>
         <p id="st-files-said" class="said" role="status" aria-live="polite"></p>
       </section>
 
@@ -726,6 +743,42 @@
       </section>
       </details>
 
+      <details class="group" id="st-g-invite">
+        <summary><span class="group-title">Invite somebody</span> <span class="group-help">Give room to somebody who has no ITSaNAS yet: they install it, open one link and have it.</span></summary>
+      <section class="card" id="st-invite-card" aria-labelledby="st-h-invite">
+        <h2 id="st-h-invite" tabindex="-1">Invite somebody</h2>
+        <p class="help">Each of your machines that offers space keeps up to this much for them, sealed: you cannot read it. A file takes its place on two machines.</p>
+        <p id="st-invite-given" class="help"></p>
+        <label for="st-invite-gb">Room for them, in GB</label>
+        <input id="st-invite-gb" inputmode="numeric" autocomplete="off">
+        <label for="st-invite-word">Whom it is for (only you read it)</label>
+        <input id="st-invite-word" autocomplete="off" maxlength="60">
+        <label for="st-invite-days">For how many days the link works</label>
+        <input id="st-invite-days" inputmode="numeric" autocomplete="off" value="7">
+        <div class="controls"><button type="button" class="primary" id="st-invite-go">Make the invitation</button></div>
+        <p id="st-invite-said" class="said" role="status" aria-live="polite"></p>
+        <div id="st-invite-made" hidden>
+          <p>Send this message to one person. The first account that uses the link has the room: the list below says which, and you can end it.</p>
+          <div id="st-invite-qr" class="qr" role="img" aria-label="The link, as a QR code to scan with a phone that has ITSaNAS"></div>
+          <p id="st-invite-text" class="message" role="group" aria-label="The message to send"></p>
+          <div class="controls"><button type="button" class="primary" id="st-invite-share" data-feature="share">Send the message</button><button type="button" id="st-invite-copy">Copy the message</button></div>
+          <p class="help">It is shown now and kept nowhere: lost, take it back and make another.</p>
+        </div>
+        <h3>Your invitations</h3>
+        <ul id="st-invite-list" class="devices"></ul>
+      </section>
+      <section class="card" id="st-invited-card" aria-labelledby="st-h-invited">
+        <h2 id="st-h-invited" tabindex="-1">Use an invitation</h2>
+        <p class="help">Somebody sent you one, and you have an account already: it takes the room they give.</p>
+        <ul id="st-invited-list" class="devices"></ul>
+        <label for="st-invited-text">Paste the whole message you were sent, or its link</label>
+        <input id="st-invited-text" spellcheck="false" autocapitalize="none" autocomplete="off">
+        <div class="controls"><button type="button" id="st-invited-look">Read this invitation</button></div>
+        <p id="st-invited-said" class="said" role="status" aria-live="polite"></p>
+        <div id="st-invited-yes" class="controls" hidden><button type="button" class="primary" id="st-invited-go">Yes, take this room</button><button type="button" id="st-invited-no">No, leave it</button></div>
+      </section>
+      </details>
+
       <details class="group" id="st-g-rooms">
         <summary><span class="group-title">Room between accounts</span> <span class="group-help">Keep the copies of somebody who has no space to offer, or have yours kept by somebody who does.</span></summary>
       <section class="card" id="st-rooms-card" aria-labelledby="st-h-rooms">
@@ -895,6 +948,19 @@
           <div class="controls"><button type="button" id="st-forgot">Replace my keys with my 24 words</button></div>
           <p id="st-forgot-said" class="said" role="status" aria-live="polite"></p>
         </div>
+      </section>
+
+      <section class="card" aria-labelledby="st-h-email">
+        <h2 id="st-h-email">Email address</h2>
+        <p class="help">Once verified, getting this account back from its passphrase also needs a code mailed there. Your 24 words never need one, and any machine of the account can remove the address.</p>
+        <p id="st-email-now"></p>
+        <label for="st-email">The address</label>
+        <div class="controls"><input id="st-email" type="email" autocomplete="email" autocapitalize="none" spellcheck="false"><button type="button" id="st-email-set">Mail me a code</button><button type="button" id="st-email-remove" hidden>Remove the address</button></div>
+        <div id="st-email-code-box" hidden>
+          <label for="st-email-code">The code mailed there</label>
+          <div class="controls"><input id="st-email-code" class="short" autocomplete="one-time-code" autocapitalize="none" spellcheck="false"><button type="button" id="st-email-confirm">Confirm</button></div>
+        </div>
+        <p id="st-email-said" class="said" role="status" aria-live="polite"></p>
       </section>
 
       <section class="card" aria-labelledby="st-h-devices">

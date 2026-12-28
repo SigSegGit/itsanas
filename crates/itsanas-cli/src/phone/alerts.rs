@@ -53,9 +53,17 @@ pub(crate) fn due(home: &Path, now: u64, kind: Option<&str>) -> Option<String> {
     Some(kind.to_owned())
 }
 
-/// `{"alert": KIND | null}`: what the phone's service puts in a notification.
+/// What the phone's service puts in notifications, each said once here and so
+/// not again: `alert`, a kind of trouble or null; `silent`, the machines of the
+/// account unheard since the last time; `offers`, the folders other accounts
+/// offer since then.
 pub fn alert_due(node: &Node, now: u64) -> Answer {
-    Ok(serde_json::json!({ "alert": due(&node.home, now, kind(node)) }).to_string())
+    Ok(serde_json::json!({
+        "alert": due(&node.home, now, kind(node)),
+        "silent": crate::unseen::silences_due(node, now),
+        "offers": crate::sharing::offered::fresh(node)?,
+    })
+    .to_string())
 }
 
 #[cfg(test)]

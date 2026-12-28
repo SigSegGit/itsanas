@@ -47,7 +47,7 @@ fn compare() -> Request {
 /// written inline and called "every variant" while omitting four of them —
 /// a test that overstates its coverage is worse than a missing one, because
 /// it answers the question nobody asks again.
-fn newest() -> [Request; 4] {
+fn newest() -> [Request; 5] {
     [
         compare(),
         Request::HaveSpares {
@@ -62,6 +62,10 @@ fn newest() -> [Request; 4] {
         Request::Spare {
             owner: user(),
             address: ChunkId::from_bytes([1; 32]),
+        },
+        Request::Invited {
+            secret: [9; 32],
+            name: "camille".to_owned(),
         },
     ]
 }
@@ -213,6 +217,7 @@ fn every_variant_is_in_the_round_trip_list(request: &Request) {
         Request::HeldPieces { .. } => {}
         Request::Compare { .. } => {}
         Request::HaveSpares { .. } | Request::StoreSpare { .. } | Request::Spare { .. } => {}
+        Request::Invited { .. } => {}
     }
 }
 
@@ -365,6 +370,7 @@ const WIRE_BY_VERSION: &[(u16, u64)] = &[
     (15, 13_055_896_022_007_802_964),
     (16, 94_705_221_777_303_076),
     (17, 9_277_033_106_733_221_622),
+    (18, 10_859_127_287_996_329_821),
 ];
 
 #[test]
@@ -517,6 +523,7 @@ fn request_number(request: &Request) -> u8 {
         Request::HaveSpares { .. } => 32,
         Request::StoreSpare { .. } => 33,
         Request::Spare { .. } => 34,
+        Request::Invited { .. } => 35,
     }
 }
 

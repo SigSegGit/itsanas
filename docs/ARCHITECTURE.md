@@ -154,7 +154,29 @@ the two are the same, a figure for each of 256 groups of paths, then the paths
 of the groups that differ (`Request::Compare`, peer protocol 17, answered to a
 machine of the account alone). A difference found again an hour later is said by
 name in `status`, on the page and by `itsanas compare`, with the machine that no
-longer shows what its own logs say. Nothing is put right by itself.
+longer shows what its own logs say. When more groups differ than the eight that
+are read, the count is said to be "at least". Nothing is put right on the word of
+another machine.
+
+One difference a machine puts right by itself, from its own logs. A version
+before 0.1.34 set aside the version of a file that lost its name even when both
+held the same, and wrote it nowhere: the copy stayed in the index of the machines
+that had met both logs, and no other ever listed it. Once after a start and once
+a day, after a round or a look at its vault (a phone's rounds are the same code),
+a machine looks for files that have the name of a conflict copy and that no log
+names (`settle_leftovers`):
+
+| What the copy holds | What becomes of it |
+| --- | --- |
+| The same as its file | Let go of here, as today's rule makes one file of the two; a machine that had the copy alone keeps the content under the file's name |
+| A version its file came after, with no other content ever written apart from it | Let go of here: it is one of the versions of the file |
+| Anything else: its file is deleted, in the trash, or was edited over another version | Put in the log at the version it has, so it is a file of every machine; two machines that do it at once write the same |
+
+Letting go writes nothing in the log. The plain copy leaves the synced folder on
+the next pass as any file a machine lets go of, which is no delete and does not
+count towards the many deletes a pass holds. While a log is not all here, or for
+a copy in the trash, nothing is judged. Tests: `red_team_copies_no_log_names_...`
+and its neighbours, `red_team_hundreds_of_leftover_copies_leave_the_folder_...`.
 
 ### 3.4 Conflicts
 

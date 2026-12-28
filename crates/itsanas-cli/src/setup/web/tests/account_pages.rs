@@ -824,3 +824,38 @@ fn red_team_settings_shows_pledge_used_and_own_used_while_the_daemon_holds_the_s
     assert!(super::INDEX_HTML.contains("id=\"st-usage\""));
     assert!(super::APP_JS.contains("showUsage(settings.usage)"));
 }
+
+/// THE ATTACK: whoever is at a page left open binds an address of their own,
+/// and the passphrase alone gets the account back no more. The window asks who
+/// is there first, and nothing is mailed to somebody who does not know it.
+/// Sabotage: bind it as it is asked.
+#[test]
+fn red_team_an_email_address_is_bound_only_by_who_proves_who_they_are() {
+    crate::testing::with_mail(|coordinator, mails| {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let home = dir.path().join("node");
+        // Its passphrase is not the one the person of these tests types.
+        drop(crate::testing::member(
+            &home,
+            coordinator,
+            "alice",
+            None,
+            None,
+        ));
+        let page = Page::start(&home, dir.path(), Mode::Settings, &Seen::default());
+        let nothing = page.api("POST", "/api/email", "action=set&typed=nobody");
+        assert_eq!(nothing.status, 400, "{}", nothing.body);
+        let asked = page.api("POST", "/api/email", "action=set&typed=me%40mail.example");
+        assert!(asked.body.contains("started"), "{}", asked.body);
+        let mut state = String::new();
+        for _ in 0..200 {
+            state = page.api("GET", "/api/state", "").body;
+            if !state.contains("\"phase\":\"running\"") {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        assert!(state.contains("\"phase\":\"failed\""), "{state}");
+        assert!(mails.try_recv().is_err(), "a code was mailed");
+    });
+}

@@ -29,11 +29,44 @@ What it costs is said where the share is made: the folder counts in both account
    every machine and phone of each sees it as any folder.
 4. *Stop*, by either: both keep what they have, and it no longer moves.
 
+## An album, or a few files
+
+The same shared folder, made by the app. Nothing else moves data, and the other account may run a
+version that knows no album: it has a shared folder like any other.
+
+- **An album** shared for the first time becomes the folder `Albums/<name>/`: each photo is named there
+  a second time and its content stored once. From then on what the folder holds is what the album
+  shows. A photo added is a file added there; taken out, that copy goes to the trash on both sides and
+  the photo stays wherever else the account has it. The other person sees an album of the same name by
+  itself, and what they add is in it, when they were given to add.
+- `itsanas share album NAME --with ACCOUNT [--can-add]`; on the page and on Android from the album's
+  own bar; the iPhone draws the page. The favourites are not shared, nor an album with no photo.
+- **Files** go as a small folder made for them, `Sent/<account>/<first file>`, to read only:
+  `itsanas share files PATH... --with ACCOUNT`, or *Send to a member* on files chosen in the Trash and
+  Files page, on Android and on an iPhone. The same files sent twice to one person are one folder.
+- **Before it is made it says**: the other person will have a copy of their own, and stopping takes
+  nothing back.
+- **A photo is shown once** in the gallery, though the album holds a second name of it. To delete it
+  there deletes the album's copy too, and the question says so. *Duplicates*, *Alike* and *Free the
+  phone* leave out what an album or a folder shares.
+- An album holds the photo it was given: the person's own, edited afterwards, is another photo; one
+  edited inside the album is edited for both. A new name is this account's alone, the folder keeps its
+  own.
+- An older version on the same account, or a second machine, puts photos in the album one by one as it
+  always did: a machine that knows shared albums moves them into the folder at its next round.
+- Stopped, by either, or deleted: both keep the photos they have.
+
+**An offer reaches every machine of the account.** A phone answers no call, so the machine that hears
+of an offer writes it in the account (`.itsanas/shared-offered/`), sixteen a day at most, and any
+machine answers it. Android says it in one quiet notification, once, and shows it over the photos and
+the files with *Accept* and *Refuse*; an iPhone asks when its Files screen opens.
+
 ## How it is said
 
 Agreements are files of the account, read by all its machines, as `itsanas_store::rooms` does:
-`.itsanas/shared-given/…` and `.itsanas/shared-with/…`. One row a share: an id drawn at random, the
-other account (id and name), the folder's path here, the rights, and whether it stands. Both sides
+`.itsanas/shared-given/…` and `.itsanas/shared-with/…`. One row a share: an id only this
+account can work out, from its key, the folder and the other account, so that two of its machines that
+share one folder at once make one share (a version up to 0.1.35 draws it at random), the other account (id and name), the folder's path here, the rights, and whether it stands. Both sides
 must stand for anything to move. Two machines that say different things at once: the end wins, then
 "only read". The rights may be made less under the same id; to let change what was given to read is a
 new share, which the other accepts again, because the giver would then read what they put there. An id that ended never stands again; sharing the folder anew is a new share, which goes

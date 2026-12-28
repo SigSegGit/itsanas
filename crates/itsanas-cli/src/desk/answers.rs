@@ -23,7 +23,11 @@ pub(super) fn usage(what: &str) -> Failure {
 }
 
 impl Ask {
-    pub(super) fn field(&self, key: &str) -> Option<&str> {
+    pub(crate) fn what(&self) -> &str {
+        &self.what
+    }
+
+    pub(crate) fn field(&self, key: &str) -> Option<&str> {
         self.form
             .iter()
             .find(|(name, _)| name == key)
@@ -85,9 +89,16 @@ impl Ask {
             "machines" => return Ok(crate::machines::to_json(node, now)?.to_string()),
             "rooms" => return Ok(crate::rooms::to_json(node, now)?.to_string()),
             "rooms.save" => return self.save_rooms(node, now),
+            "invitations" | "invitations.save" | "invited" => {
+                return crate::inviting::answer(node, self, now);
+            }
             "market" => return Ok(crate::market::to_json(node, now)?.to_string()),
             "market.save" => return self.save_market(node, now),
             "shared" => return Ok(crate::sharing::to_json(node)?.to_string()),
+            "email" | "email.set" | "email.confirm" | "email.remove" => {
+                let typed = self.field("typed").unwrap_or_default();
+                return crate::email::answer(node, &self.what, typed, self.is("said"));
+            }
             "shared.save" => return self.save_shared(node, now),
             "duplicates" => {
                 return Ok(crate::duplicates::shown(node)?.to_string());
@@ -126,13 +137,15 @@ impl Ask {
             "machine.save" => return self.save_machine(node, config),
             "hosting.save" => return self.save_hosting(node, config),
             "keep" => return self.save_keep(node, config),
+            "terminal" => return crate::terminal::answer(node, config, self.need("words")?),
+            "file" => {
+                let job = self.job().ok_or_else(|| usage(super::UNKNOWN))?;
+                return crate::files::file_text(node, &job).map_err(Failure::Usage);
+            }
             _ => return self.deletion(node),
         }
-        let mut shown = locating::list(node)?;
         // As just chosen: the run that reads it starts in a moment.
-        shown["choice"] = config.locate.name().into();
-        shown["answer"] = config.answer_locate.into();
-        Ok(shown.to_string())
+        Ok(locating::list_as(node, config)?.to_string())
     }
 
     /// Everything is checked before anything is done: a refused form moves no
@@ -158,7 +171,7 @@ impl Ask {
             _ => None,
         };
         if let Some((lat, lon)) = point {
-            locating::write(node, lat, lon)?;
+            locating::write(node, next.locate, lat, lon)?;
         } else if self.field("by") == Some("system") {
             node.place_typed(None)?;
         }
@@ -327,6 +340,14 @@ impl Ask {
                 };
                 crate::sharing::give(node, self.need("folder")?, self.need("name")?, may_edit)?
             }
+            "album" => {
+                let album = self.need("album")?;
+                crate::sharing::albums::share(node, album, self.need("name")?, self.is("can_add"))?
+            }
+            "files" => {
+                let title = self.field("title").unwrap_or("");
+                crate::sharing::albums::send(node, &self.paths(), self.need("name")?, title)?
+            }
             "from" => crate::sharing::look_at(node, self.need("name")?, now)?,
             "accept" => crate::sharing::answer(node, id()?, true)?,
             "refuse" => crate::sharing::answer(node, id()?, false)?,
@@ -409,7 +430,7 @@ impl Ask {
 
     /// A whole number of GB, in bytes; `None` when the field is empty or not
     /// there.
-    fn gigabytes(&self, key: &str) -> Result<Option<u64>, Failure> {
+    pub(crate) fn gigabytes(&self, key: &str) -> Result<Option<u64>, Failure> {
         match self.field(key).map(str::trim) {
             None | Some("") => Ok(None),
             Some(text) => text
@@ -484,7 +505,7 @@ impl Ask {
                     deleting::rules_json(node)
                 })
             }
-            _ => Err(usage("this version of ITSaNAS does not know that request")),
+            _ => Err(usage(super::UNKNOWN)),
         }
     }
 

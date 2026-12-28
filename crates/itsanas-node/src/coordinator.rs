@@ -43,8 +43,8 @@ mod round;
 
 pub use account::{
     accepted_deletions, account_pledge, cap_named, decode_secret, delete_account, deleted_among,
-    depart, encode_secret, ensure_enrolled, invitation_needed, invite, name_owner, name_taken,
-    register_with, room_for, username_refusal,
+    depart, encode_secret, ensure_enrolled, invitation_needed, invite, name_owner, name_owner_at,
+    name_taken, register_with, room_for, to_join, username_refusal,
 };
 pub use claims::{
     STANDING_PER_ROUND, StandingReport, asker, forget_device, pinned, standing, withdraw_device,
@@ -111,6 +111,23 @@ pub fn mark_registered(node: &Node) {
     if let Some(address) = &node.config.coordinator {
         let _ = std::fs::write(node.home.join(REGISTERED), address);
     }
+}
+
+/// Whether the coordinator `device`, at `address`, is the one `config` uses or
+/// one that answers for it.
+#[must_use]
+pub fn answers_for(config: &crate::config::Config, address: &str, device: DeviceId) -> bool {
+    let known = config.coordinator.as_deref().and_then(pinned_for);
+    if known.is_some_and(|known| known == device.to_hex()) {
+        return true;
+    }
+    // The order they are tried in changes nothing here.
+    many::to_try(config, device).is_ok_and(|places| {
+        places.iter().any(|(at, expect)| match expect {
+            Some(expect) => *expect == device,
+            None => at == address,
+        })
+    })
 }
 
 /// Open a connection to the node's configured coordinator.

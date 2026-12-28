@@ -1,0 +1,94 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-j",
+    "5",
+    "-p",
+    "itsanas-cli",
+    "--lib",
+    "--",
+    "red_team_a_shared_album_is",
+    "red_team_an_album_shared_no_more",
+    "red_team_an_album_to_look_at",
+    "red_team_two_machines_that_share",
+    "red_team_a_photo_deleted_or_edited",
+    "red_team_files_sent_keep",
+    "red_team_an_offer_heard",
+    "red_team_a_phone_says_a_silence",
+    "red_team_an_email_address_is_bound",
+    "red_team_a_photo_deleted_in_the_gallery"
+  ],
+  "defences": {
+    "albums 36: a photo taken out leaves everywhere": {
+      "file": "crates/itsanas-cli/src/sharing/albums.rs",
+      "live": "        .into_iter()\n        .filter(|file| file.path.starts_with(&place))\n",
+      "dead": "        .into_iter()\n        .filter(|file| !place.is_empty() && !file.path.is_empty())\n"
+    },
+    "albums 36: a shared photo is shown twice": {
+      "file": "crates/itsanas-cli/src/sharing/albums.rs",
+      "live": "!own.insert(file.content_hash)",
+      "dead": "!own.insert(file.content_hash) && file.path.is_empty()"
+    },
+    "albums 36: an album deleted goes on being shared": {
+      "file": "crates/itsanas-cli/src/sharing/albums.rs",
+      "live": "    for share in &ended {",
+      "dead": "    for share in ended.iter().take(0) {"
+    },
+    "albums 36: an album to look at is changed": {
+      "file": "crates/itsanas-cli/src/sharing/albums.rs",
+      "live": "from.filter(|share| !share.may_edit)",
+      "dead": "from.filter(|share| !share.may_edit && share.name.is_empty())"
+    },
+    "albums 36: a shared folder is a duplicate": {
+      "file": "crates/itsanas-cli/src/duplicates.rs",
+      "live": "            && !shelves.is_apart(&file.path)",
+      "dead": "            && (!shelves.is_apart(&file.path) || !file.path.is_empty())"
+    },
+    "albums 36: each machine draws its own share": {
+      "file": "crates/itsanas-cli/src/sharing.rs",
+      "live": "format!(\"itsanas share {turn} {account} {folder}\")",
+      "dead": "format!(\"itsanas share {turn} {account} {folder} {:?}\", node.home)"
+    },
+    "albums 36: what an older machine adds stays unseen": {
+      "file": "crates/itsanas-cli/src/sharing/albums.rs",
+      "live": "    if !albums.iter().any(waits) {",
+      "dead": "    if !albums.iter().any(waits) || !albums.is_empty() {"
+    },
+    "albums 36: a shared album holds only what was picked": {
+      "file": "crates/itsanas-cli/src/sharing/albums.rs",
+      "live": "photos.extend(there.map(|file| albums::print(&file.content_hash)));",
+      "dead": "photos.extend(there.take(0).map(|file| albums::print(&file.content_hash)));"
+    },
+    "albums 36: two files of one name are one": {
+      "file": "crates/itsanas-cli/src/sharing/albums.rs",
+      "live": "format!(\"{stem} ({code})\")",
+      "dead": "format!(\"{stem}{}\", &code[..0])"
+    },
+    "albums 36: offers without end are told": {
+      "file": "crates/itsanas-cli/src/sharing/offered.rs",
+      "live": "told.today += 1;",
+      "dead": "told.today += 0;"
+    },
+    "albums 36: a silence is said at every round": {
+      "file": "crates/itsanas-cli/src/unseen.rs",
+      "live": ".filter(|device| !was_said(device))",
+      "dead": ".filter(|device| !was_said(device) || now > 0)"
+    },
+    "albums 36: a silence is forgotten once it rests": {
+      "file": "crates/itsanas-cli/src/unseen.rs",
+      "live": "missed.iter().chain(&resting).map",
+      "dead": "missed.iter().chain(&resting[..0]).map"
+    },
+    "albums 36: an address is bound by whoever is there": {
+      "file": "crates/itsanas-cli/src/setup/web/email.rs",
+      "live": "    after_proof(\n        ctx,",
+      "dead": "    if !typed.is_empty() {\n        return asked(ctx, &Ask::new(what, &[(\"typed\", &typed)]));\n    }\n    after_proof(\n        ctx,"
+    },
+    "albums 36: a photo deleted stays in its shared album": {
+      "file": "crates/itsanas-cli/src/setup/web/photos/viewer.js",
+      "live": "rows.flatMap(function (shot) { return shot.also || []; })",
+      "dead": "rows.flatMap(function (shot) { return shot.none || []; })"
+    }
+  }
+}

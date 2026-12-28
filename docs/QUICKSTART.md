@@ -283,6 +283,8 @@ itsanas email set you@example.org     # mails a code; type it when asked
 itsanas email                         # the address, and whether it is verified
 ```
 
+The same is in Settings, *Email address*, on a computer and on a phone.
+
 Once the address is verified, a recovery from the passphrase also needs a code
 mailed there: `itsanas login --from` asks the coordinator to send it and then
 asks you for it (`ITSANAS_EMAIL_CODE` holds it where there is no terminal). A
@@ -371,6 +373,22 @@ itsanas compare           # asks each other machine whether it shows the same fi
 itsanas gc                # reclaims deleted and overwritten chunks
 ```
 
+While the background service runs, it answers these commands itself, beside its
+rounds, without being stopped and without asking the passphrase: `ls`, `put`,
+`get`, `mv`, `rm`, `free`, `versions`, `trash`, `whoami`, `holdings`,
+`duplicates`, `activity`, `rewind`, `prove`, `compare`, `space`, `keep`,
+`pledge`, `peer`, `device list`, `device name`, `locate`, `country`, `room`,
+`market`, `share`, `import`, and `folder` to see or choose the synced folder.
+With the passphrase sealed by the system, `rm --now`, what `trash` deletes or
+keeps less, and `duplicates --remove` ask for it. `status` reads what the last
+round wrote, and moving the vault, a backup and `convert-packs` are handed to
+the service.
+
+The others stop the service, ask the passphrase and start the service again:
+`sync` (`sync-now` asks the service for a round instead), `folder --confirm` and
+`--undo`, `scan`, `device forget`, `email`, `invite`, `register`, `coordinator`,
+`listen`, `announce`, `leave`, `rejoin`, `delete-account`, `doctor` and `gc`.
+
 If a peer has ever failed a storage challenge, `status` says so:
 
 ```text
@@ -439,6 +457,18 @@ Send it to whoever is joining. They run:
 Good for one account, for 7 day(s).
 It is not stored anywhere. Lose it and issue another.
 ```
+
+To send somebody everything at once, with room on your machines for their copies:
+
+```bash
+itsanas invite --room 200G --for "my sister"
+```
+
+It prints a message with a link, and the link as a QR code. They install ITSaNAS,
+choose "I was invited" and paste the message, or open the link on their phone: no
+address and no code to type. `itsanas invite --list` says who joined, and
+`itsanas invite --back 1` takes the first of the list back, or ends the room it
+gave. How it works: [`ECONOMICS.md`](ECONOMICS.md) §6b.
 
 `--uses` and `--days` change those two numbers. The code is printed once and
 nowhere else: the coordinator only ever holds its hash, so somebody who steals

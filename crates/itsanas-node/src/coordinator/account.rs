@@ -27,8 +27,21 @@ use crate::{NodeError, NodeError as CliError, Result};
 ///
 /// If the coordinator cannot be reached, or answers with something else.
 pub fn name_owner(address: &str, username: &str) -> Result<Option<UserId>> {
-    let keys = DeviceKeys::generate().map_err(|error| CliError::Usage(error.to_string()))?;
     let expect = pinned_for(address).map(parse_device).transpose()?;
+    name_owner_at(address, expect, username)
+}
+
+/// [`name_owner`], at a coordinator that must be the device `expect`.
+///
+/// # Errors
+///
+/// As [`name_owner`], or if another machine answers.
+pub fn name_owner_at(
+    address: &str,
+    expect: Option<DeviceId>,
+    username: &str,
+) -> Result<Option<UserId>> {
+    let keys = DeviceKeys::generate().map_err(|error| CliError::Usage(error.to_string()))?;
     let mut client = CoordClient::connect(address, &keys, expect)
         .map_err(|error| CliError::Usage(format!("{address}: {error}")))?;
     match client.ask(&Request::Lookup {
@@ -125,6 +138,23 @@ pub fn invite(node: &Node, uses: u32, validity: u64, now: u64) -> Result<Secret>
         Response::Done => Ok(secret),
         Response::Refused(why) => Err(CliError::Usage(why)),
         other => Err(CliError::Usage(format!("unexpected answer: {other:?}"))),
+    }
+}
+
+/// The coordinator somebody invited is to use, and the device that answers
+/// there: the one configured, or the one that answers now when none is pinned.
+///
+/// # Errors
+///
+/// If no coordinator is configured, or one not pinned does not answer.
+pub fn to_join(node: &Node) -> Result<(String, DeviceId)> {
+    let address = node.config.coordinator.clone().ok_or_else(|| {
+        CliError::Usage("no coordinator configured; run `itsanas coordinator <host:port>`".into())
+    })?;
+    let pinned = node.config.coordinator_device.as_deref();
+    match pinned.or_else(|| pinned_for(&address)) {
+        Some(device) => Ok((address, parse_device(device)?)),
+        None => Ok((address, dial(node)?.peer_device())),
     }
 }
 

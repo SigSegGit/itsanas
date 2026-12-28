@@ -28,6 +28,7 @@ pub(super) const JS: &str = concat!(
     include_str!("photos/pictures.js"),
     include_str!("photos/viewer.js"),
     include_str!("photos/albums.js"),
+    include_str!("photos/sharing.js"),
     include_str!("photos/alike.js"),
     include_str!("photos/importing.js"),
     include_str!("photos/start.js"),

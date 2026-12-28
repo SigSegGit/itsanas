@@ -365,6 +365,12 @@ pub enum Request {
     ///
     /// Appended last: postcard numbers variants by position.
     Spare { owner: UserId, address: ChunkId },
+    /// The secret of an invitation, shown for the room it promises the
+    /// caller's account ([`Response::Stored`]: whether it has it now). `name`
+    /// is what that account goes by, which the host checks.
+    ///
+    /// Appended last: postcard numbers variants by position.
+    Invited { secret: [u8; 32], name: String },
 }
 
 /// What a peer answers.
@@ -604,6 +610,7 @@ impl Request {
                     && after.as_ref().is_none_or(|at| at.len() <= MAX_SHARED_TEXT)
             }
             Self::SharedRead { path, .. } => path.len() <= MAX_SHARED_TEXT,
+            Self::Invited { name, .. } => name.len() <= MAX_SHARED_TEXT,
             Self::HeldPieces { offsets, .. } => offsets.len() <= MAX_PIECES_ASKED,
             Self::Agree(agreed) => agreed.note.len() <= MAX_NOTE,
             Self::StoreSegment { envelope } => envelope.sealed_body.len() <= MAX_SEGMENT_BYTES,

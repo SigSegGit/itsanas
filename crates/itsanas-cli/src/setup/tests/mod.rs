@@ -9,6 +9,7 @@
 //! concern's tests are a module of their own.
 
 mod accounts;
+mod invited;
 mod machine_choices;
 mod passphrase;
 mod service_home;

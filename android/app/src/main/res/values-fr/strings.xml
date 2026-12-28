@@ -269,4 +269,33 @@
     <string name="photo_star">Ajouter aux favoris</string>
     <string name="photo_unstar">Retirer des favoris</string>
     <string name="photo_pick">Choisir</string>
+
+    <string name="member_send">Envoyer à un membre</string>
+    <string name="album_share">Partager avec un membre</string>
+    <string name="album_share_title">Partager l’album %1$s</string>
+    <string name="album_stop">Ne plus partager, chacun garde les photos</string>
+    <string name="album_with_add">Partagé avec %1$s, qui peut ajouter des photos.</string>
+    <string name="album_with">Partagé avec %1$s, pour regarder.</string>
+    <string name="album_from_add">De %1$s. Vous pouvez tous deux ajouter des photos.</string>
+    <string name="album_from">De %1$s, pour regarder.</string>
+    <string name="give_name">Le nom de son compte</string>
+    <string name="give_add">Cette personne peut ajouter des photos et en retirer</string>
+    <string name="give_note">Cette personne aura sa propre copie dans son compte. Arrêter plus tard ne reprend rien.</string>
+    <string name="give_yes">Proposer</string>
+    <string name="give_offered">Proposé à %1$s. La copie dans son compte se fait dès son accord.</string>
+    <string name="offer_channel">Partagé avec vous</string>
+    <string name="offer_line">%1$s partage %2$s avec vous</string>
+    <string name="offer_text">Ouvrez ITSaNAS pour accepter ou refuser.</string>
+    <string name="offer_accept">Accepter</string>
+    <string name="offer_refuse">Refuser</string>
+    <string name="offer_accepted">Accepté. Cela arrive dans un moment.</string>
+    <string name="offer_refused">Refusé. Rien n’a été copié.</string>
+    <string name="delete_shared">Elle quitte aussi les albums partagés où elle se trouve, chez les personnes avec qui vous les partagez.</string>
+    <string name="silent_channel">Une machine silencieuse</string>
+    <string name="silent_title">%1$s : pas de nouvelles depuis plus d’un jour</string>
+    <string name="silent_text">Ses nouveaux fichiers ne sont copiés nulle part ailleurs. Est-elle allumée et en ligne ?</string>
+    <string name="unseen_hours">%1$s : pas de nouvelles depuis %2$d h. Ses fichiers depuis lors ne sont que sur cette machine. Est-elle allumée et en ligne ?</string>
+    <string name="unseen_days">%1$s : pas de nouvelles depuis %2$d jours. Ses fichiers depuis lors ne sont que sur cette machine. Est-elle allumée et en ligne ?</string>
+    <string name="resting">Au repos depuis plus d’une semaine : %1$s</string>
+    <string name="unread_parts">Parties de l\'historique du compte encore à venir : %1$d. D\'ici là, des fichiers peuvent manquer ici.</string>
 </resources>

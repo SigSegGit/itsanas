@@ -727,6 +727,13 @@ fn steer(node: &Node, steering: &mut Steering) {
     if local(node).written.swap(false, Ordering::SeqCst) | took {
         steering.changed_here(Instant::now());
     }
+    for name in itsanas_node::invited::joined(node) {
+        println!("{name} used your invitation and has the room it promised");
+        if let Err(error) = refresh_rooms(node, true) {
+            println!("the room this machine gives could not be read ({error})");
+        }
+        steering.changed_here(Instant::now());
+    }
     let round_asked = local(node).round_asked.swap(false, Ordering::SeqCst);
     if crate::locating::ask::answer_asked(node) || round_asked {
         steering.round_soon();

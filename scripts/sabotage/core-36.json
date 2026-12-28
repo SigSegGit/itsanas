@@ -1,0 +1,106 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-j",
+    "5",
+    "-p",
+    "itsanas-store",
+    "-p",
+    "itsanas-sync",
+    "-p",
+    "itsanas-folder",
+    "-p",
+    "itsanas-cli",
+    "--all-features",
+    "--lib",
+    "--test",
+    "convergence",
+    "--test",
+    "leftovers",
+    "--",
+    "leftovers::tests",
+    "red_team_leftover_copies",
+    "red_team_hundreds_of_leftover",
+    "red_team_a_count_that_stopped",
+    "terminal::tests",
+    "red_team_a_sealed_account_deletes_nothing"
+  ],
+  "defences": {
+    "copies no log names are looked for": {
+      "file": "crates/itsanas-store/src/catalogue/leftovers.rs",
+      "live": "    if copies.is_empty() {",
+      "dead": "    if copies.is_empty() || now > 0 {"
+    },
+    "what a copy alone holds is never let go of": {
+      "file": "crates/itsanas-store/src/catalogue/leftovers.rs",
+      "live": "        } else {\n            judged.alone.push((copy, entry));\n        }\n    }\n    let lost",
+      "dead": "        } else {\n            judged.over.push((copy, entry));\n        }\n    }\n    let lost"
+    },
+    "the copy of an earlier version goes": {
+      "file": "crates/itsanas-store/src/catalogue/leftovers.rs",
+      "live": "        if lost.contains(&copy) {",
+      "dead": "        if lost.contains(&copy) || !copy.is_empty() {"
+    },
+    "a file edited over another version keeps its copy": {
+      "file": "crates/itsanas-store/src/catalogue/leftovers.rs",
+      "live": "                        apart.push(one.copy.clone());",
+      "dead": "                        let _ = &mut apart;"
+    },
+    "no copy is judged by a log cut short": {
+      "file": "crates/itsanas-store/src/catalogue/leftovers.rs",
+      "live": "let all_here = walk.complete && store.behind(vault)?.is_empty();",
+      "dead": "let all_here = walk.complete;"
+    },
+    "a machine with the copy alone keeps the content": {
+      "file": "crates/itsanas-store/src/catalogue/leftovers.rs",
+      "live": "alike(file, entry)) && keep_from_here(store, vault, path)?",
+      "dead": "alike(file, entry))"
+    },
+    "a named copy keeps its version": {
+      "file": "crates/itsanas-store/src/store/leftovers.rs",
+      "live": "                let operation = Operation::Upsert { path, entry };",
+      "dead": "                let mut entry = entry;\n                entry.version = entry.version.advanced(self.device_id(), self.index.next_sequence()?);\n                let operation = Operation::Upsert { path, entry };"
+    },
+    "what leaves is no delete in the log": {
+      "file": "crates/itsanas-store/src/store/leftovers.rs",
+      "live": "            self.index.release_files(&gone)?;",
+      "dead": "            for copy in &gone {\n                let seen = self.version_at(copy)?;\n                self.announce(self.index.next_sequence()?, now_unix(), Operation::Remove { path: (*copy).to_owned(), version: seen })?;\n            }\n            self.index.release_files(&gone)?;"
+    },
+    "a count that stopped says at least": {
+      "file": "crates/itsanas-cli/src/agreement.rs",
+      "live": "    found.more = differ.len() > GROUPS_READ;",
+      "dead": "    found.more = false;"
+    },
+    "a file command is asked at the desk": {
+      "file": "crates/itsanas-cli/src/opening.rs",
+      "live": "    if !crate::desk::alive(home) || crate::desk::starts(home) {",
+      "dead": "    if !home.as_os_str().is_empty() {"
+    },
+    "the daemon says what the command printed": {
+      "file": "crates/itsanas-cli/src/terminal.rs",
+      "live": "            let _ = kept.write_fmt(said);",
+      "dead": "            let _ = kept.write_str(said.as_str().unwrap_or(\"\"));"
+    },
+    "a refused command keeps nothing it began": {
+      "file": "crates/itsanas-cli/src/terminal.rs",
+      "live": "    if failed.is_none() {\n        *config = next;",
+      "dead": "    if failed.is_none() || words.is_ascii() {\n        *config = next;"
+    },
+    "only the commands named are done": {
+      "file": "crates/itsanas-cli/src/terminal.rs",
+      "live": "            undo: false,\n        } => Some(true),\n        _ => None,",
+      "dead": "            undo: false,\n        } => Some(true),\n        _ => Some(false),"
+    },
+    "duplicates are not removed on a file's word": {
+      "file": "crates/itsanas-cli/src/desk.rs",
+      "live": "self.words().is_some_and(crate::terminal::needs_the_person);",
+      "dead": "self.words().is_some_and(|words| words.is_empty());"
+    },
+    "a sealed account's file commands wait for the person": {
+      "file": "crates/itsanas-cli/src/desk.rs",
+      "live": "            return crate::jobs::needs_the_person(home, job.kind, job.name.as_deref());",
+      "dead": "            return job.id > 0;"
+    }
+  }
+}

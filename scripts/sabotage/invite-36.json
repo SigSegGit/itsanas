@@ -1,0 +1,140 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-store",
+    "-p",
+    "itsanas-node",
+    "-p",
+    "itsanas-cli",
+    "-p",
+    "itsanas-ios",
+    "--lib",
+    "--",
+    "red_team_one_invitation_used",
+    "red_team_the_word_saying",
+    "red_team_an_invitation",
+    "red_team_a_damaged_or_hostile",
+    "red_team_room_ended_is_not_given_again_by_the_invitation",
+    "red_team_two_accounts_that_use",
+    "red_team_guessing_at",
+    "red_team_a_device_nobody",
+    "somebody_whose_name",
+    "red_team_a_message_alone",
+    "red_team_a_false_invitation",
+    "red_team_a_link_"
+  ],
+  "defences": {
+    "invite: the earliest has it on every machine": {
+      "file": "crates/itsanas-store/src/promises.rs",
+      "live": "            uses.sort_unstable();\n",
+      "dead": "            uses.rotate_left(0);\n"
+    },
+    "invite: a word is a path every machine holds": {
+      "file": "crates/itsanas-store/src/promises.rs",
+      "live": "'/' | '\\\\' => '-',",
+      "dead": "'/' | '\\\\' => c,"
+    },
+    "invite: what is between the letters is left out": {
+      "file": "crates/itsanas-node/src/invited/text.rs",
+      "live": ".find(u8::is_ascii_alphanumeric)",
+      "dead": ".next()"
+    },
+    "invite: the sum is checked": {
+      "file": "crates/itsanas-node/src/invited/text.rs",
+      "live": "if sum(framed) != *said {",
+      "dead": "if sum(framed) != *said && length > MAX_BODY {"
+    },
+    "invite: one use": {
+      "file": "crates/itsanas-node/src/invited.rs",
+      "live": "if promise.waits(now) {",
+      "dead": "if !promise.over && now < promise.until {"
+    },
+    "invite: its end": {
+      "file": "crates/itsanas-node/src/invited.rs",
+      "live": "let all = promises::read(&self.store, &self.vault)?;",
+      "dead": "let (now, all) = (now.min(0), promises::read(&self.store, &self.vault)?);"
+    },
+    "invite: guesses are counted": {
+      "file": "crates/itsanas-node/src/invited.rs",
+      "live": "*tries < TRIES)",
+      "dead": "*tries < TRIES * 99)"
+    },
+    "invite: a name is checked": {
+      "file": "crates/itsanas-node/src/invited.rs",
+      "live": "is_ok_and(|(owner, _)| owner == account)",
+      "dead": "is_ok_and(|(owner, _)| owner == account) || !name.is_empty()"
+    },
+    "invite: room ended is ended for its invitation": {
+      "file": "crates/itsanas-store/src/rooms.rs",
+      "live": "            promises::end(store, &promise)?;\n",
+      "dead": "            let _ = &promise;\n"
+    },
+    "invite: one account of two has the room": {
+      "file": "crates/itsanas-store/src/rooms.rs",
+      "live": "let has = promise.joined() == Some(used);",
+      "dead": "let has = !promise.over;"
+    },
+    "invite: a device is confirmed": {
+      "file": "crates/itsanas-net/src/service/shared.rs",
+      "live": "self.owners?.confirmed_again(caller)?",
+      "dead": "self.owners?.presented_for(caller)?"
+    },
+    "invite: the secret is shown at the rounds": {
+      "file": "crates/itsanas-node/src/rooms.rs",
+      "live": "let taken = self.show_invited(client, claim.owner, now)?;",
+      "dead": "let taken = now == 0 && self.show_invited(client, claim.owner, now)?;"
+    },
+    "invite: another network is not called": {
+      "file": "crates/itsanas-cli/src/inviting.rs",
+      "live": "} else if reader.is_elsewhere(&read) {",
+      "dead": "} else if invited::inviter_is_known(&read).is_err() && reader.is_elsewhere(&read) {"
+    },
+    "invite: those that wait are bounded": {
+      "file": "crates/itsanas-cli/src/inviting.rs",
+      "live": ".count() >= MAX_WAITING {",
+      "dead": ".count() >= MAX_WAITING * 9 {"
+    },
+    "invite: a setup cut goes on with it": {
+      "file": "crates/itsanas-cli/src/setup/steps.rs",
+      "live": "        self.leave_invitation()?;\n",
+      "dead": ""
+    },
+    "invite: who invites is asked before the account": {
+      "file": "crates/itsanas-cli/src/setup/steps.rs",
+      "live": "let invitation = self.checked_invitation()?;",
+      "dead": "let invitation = None::<itsanas_node::invited::Invitation>;"
+    },
+    "invite: an account keeps its network": {
+      "file": "crates/itsanas-cli/src/setup/steps.rs",
+      "live": "        self.invitation_fits()?;\n",
+      "dead": ""
+    },
+    "invite: a phone joins its own network": {
+      "file": "crates/itsanas-cli/src/setup/web/setup_run.rs",
+      "live": "crate::inviting::is_for(text, only).map_err(|failure| failure.message())?;",
+      "dead": "let _ = crate::inviting::is_for(text, only);"
+    },
+    "invite: a link used is not offered again": {
+      "file": "crates/itsanas-cli/src/setup/web/setup_run.rs",
+      "live": "if invited && crate::node::Node::exists(&ctx.home) {",
+      "dead": "if invited && !crate::node::Node::exists(&ctx.home) {"
+    },
+    "invite: setup waits for a yes": {
+      "file": "crates/itsanas-cli/src/setup/web/app/invite.js",
+      "live": "read = await readInvitation(field, $('invited-said'), $('invited-yes')); };",
+      "dead": "read = await readInvitation(field, $('invited-said'), $('invited-yes')); invited = read; };"
+    },
+    "invite: settings waits for a yes": {
+      "file": "crates/itsanas-cli/src/setup/web/app/invite.js",
+      "live": "      look();\n      $('st-invited-card').scrollIntoView();",
+      "dead": "      look().then(function () { $('st-invited-go').click(); });"
+    },
+    "invite: another link is not kept by an iPhone": {
+      "file": "crates/itsanas-ios/src/host.rs",
+      "live": "let is_one = begins && link.len() <= LONGEST_LINK;",
+      "dead": "let is_one = begins || !link.is_empty();"
+    }
+  }
+}

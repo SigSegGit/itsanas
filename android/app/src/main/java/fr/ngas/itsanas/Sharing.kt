@@ -95,6 +95,14 @@ internal fun sendAll(context: android.content.Context, files: List<java.io.File>
     context.startActivity(Intent.createChooser(intent, context.getString(R.string.files_chosen, files.size)))
 }
 
+/** Words to send, an invitation: the person picks to whom in the system's own sheet. */
+internal fun sendText(context: android.content.Context, text: String) {
+    val intent = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+    runCatching {
+        context.startActivity(Intent.createChooser(intent, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+}
+
 /** The system's "send this file" intent: one person or app at a time, never a public link. */
 private fun sending(context: android.content.Context, file: java.io.File): Intent {
     val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)

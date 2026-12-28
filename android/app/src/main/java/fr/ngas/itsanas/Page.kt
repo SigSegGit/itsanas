@@ -14,6 +14,7 @@ import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -126,6 +127,15 @@ private fun PageView(url: String, onLeave: () -> Unit, modifier: Modifier) {
             }
         },
     )
+
+    // An invitation's link opened over this page: it looks for one when it comes
+    // back to the front, which it does not when it never left it.
+    LaunchedEffect(Invited.isNew, view) {
+        val shown = view ?: return@LaunchedEffect
+        if (!Invited.isNew) return@LaunchedEffect
+        Invited.shown()
+        shown.evaluateJavascript("document.dispatchEvent(new Event('visibilitychange'))", null)
+    }
 
     DisposableEffect(Unit) {
         onDispose {

@@ -53,9 +53,24 @@ import org.json.JSONObject
  * Some of the library under one name: an album, the favourites, or these days [years]
  * ago. [photos] are places in [Library.photos].
  */
-data class Shelf(val id: String, val name: String, val years: Int, val photos: List<Int>) {
+data class Shelf(
+    val id: String,
+    val name: String,
+    val years: Int,
+    val photos: List<Int>,
+    /** Who an album is shared with, or comes from. */
+    val with: List<With> = emptyList(),
+    /** Whether photos may be put in it, and taken out. */
+    val add: Boolean = true,
+) {
+    /** One share: with whom, whether this account [gives] it, whether the other side may add. */
+    data class With(val id: String, val name: String, val gives: Boolean, val mayEdit: Boolean)
+
     /** Made and named by the person. */
     val album: Boolean get() = years == 0 && id != Albums.FAVOURITES
+
+    /** An album that came from somebody else is theirs to give. */
+    val mine: Boolean get() = with.all { it.gives }
 
     companion object {
         const val YEARS = "years:"
@@ -110,7 +125,8 @@ internal fun Shelves(library: Library, onOpen: (Shelf) -> Unit) {
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    pluralStringResource(R.plurals.photos_count, shelf.photos.size, shelf.photos.size),
+                    pluralStringResource(R.plurals.photos_count, shelf.photos.size, shelf.photos.size) +
+                        if (shelf.with.isEmpty()) "" else " ⇄",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,

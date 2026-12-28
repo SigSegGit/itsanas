@@ -49,6 +49,20 @@ pub fn admitting<T>(admission: Admission, body: impl FnOnce(SocketAddr, &Directo
     answering(&server, &directory, admission, body)
 }
 
+/// [`with_directory`], by a coordinator that mails: what it sends comes here.
+pub fn with_mail<T>(
+    body: impl FnOnce(SocketAddr, &std::sync::mpsc::Receiver<itsanas_coord::mail::Mail>) -> T,
+) -> T {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let directory = Directory::open(dir.path().join("directory.redb")).expect("directory");
+    let (outbox, mails) = itsanas_coord::mail::Outbox::new();
+    let server = CoordServer::bind("127.0.0.1:0").expect("bind");
+    let server = server.with_outbox(outbox);
+    answering(&server, &directory, Admission::Open, |at, _| {
+        body(at, &mails)
+    })
+}
+
 /// [`with_directory`], by a coordinator that keeps a ledger of rented room, a
 /// rehearsal, and takes its payments. Room is rented in one place there.
 pub fn with_ledger<T>(body: impl FnOnce(SocketAddr, &Directory) -> T) -> T {

@@ -40,6 +40,18 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(said, "7 new: a.jpg, b.txt, … · 1 changed: c.txt")
     }
 
+    /// A machine gone quiet was said on a computer alone.
+    func testAMachineGoneQuietIsALineAndNothingIsSaidWhenAllIsWell() {
+        XCTAssertEqual(Core.standingLines(["unseen": [[Any]](), "resting": [String](), "unread": 0]), [])
+        let quiet: [[Any]] = [["pi", 126_000], ["mac", 260_000]]
+        let lines = Core.standingLines(["unseen": quiet, "resting": ["old"], "unread": 3])
+        XCTAssertEqual(lines.count, 4, "\(lines)")
+        XCTAssertTrue(lines[0].hasPrefix("pi: not seen for 35 h"), lines[0])
+        XCTAssertTrue(lines[1].hasPrefix("mac: not seen for 3 days"), lines[1])
+        XCTAssertTrue(lines[2].contains(": 3."), lines[2])
+        XCTAssertEqual(lines[3], "Resting for over a week: old")
+    }
+
     func testThePassphraseRuleComesFromTheCore() throws {
         let rule = try Core.passphraseRule()
         XCTAssertNotNil(rule["min"] as? Int, "the app would state no minimum: \(rule)")
@@ -60,6 +72,20 @@ final class CoreTests: XCTestCase {
     func testABackgroundPassWithNothingRememberedDoesNothing() throws {
         Core.close()
         XCTAssertEqual(try Core.backgroundPass(metadataOnly: true)["ran"] as? Bool, false)
+    }
+
+    /// The link of an invitation opens the app, which keeps it for the page to
+    /// show; any other link is not kept.
+    func testRedTeamOnlyAnInvitationsLinkIsKeptForThePage() throws {
+        let declared = Bundle(for: AppDelegate.self).object(forInfoDictionaryKey: "CFBundleURLTypes") as? [[String: Any]]
+        XCTAssertEqual(declared?.first?["CFBundleURLSchemes"] as? [String], ["itsanas"], "a tapped link opens nothing")
+        defer { Core.invitationIsNew = false }
+        for link in ["itsanas://pay#ABC", "https://example.org/#itsanas://join#ABC", ""] {
+            XCTAssertFalse(Core.invited(link), link)
+        }
+        XCTAssertFalse(Core.invitationIsNew)
+        XCTAssertTrue(Core.invited("itsanas://join#ABC"))
+        XCTAssertTrue(Core.invitationIsNew)
     }
 
     /// Creating an account on the iPhone asked for words 3, 11 and 19 and

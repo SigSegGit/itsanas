@@ -59,8 +59,8 @@
     },
     "jobs: an interrupted get stays in clear": {
       "file": "crates/itsanas-cli/src/jobs.rs",
-      "live": "            let _ = std::fs::remove_file(home.join(left));\n",
-      "dead": "            let _ = left;\n"
+      "live": "                let _ = std::fs::remove_file(left.path());\n",
+      "dead": "                let _ = left;\n"
     },
     "name: no round is asked": {
       "file": "crates/itsanas-cli/src/locating.rs",

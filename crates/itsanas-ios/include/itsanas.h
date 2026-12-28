@@ -27,6 +27,11 @@ char *itsanas_open_remembered(const char *home);
 char *itsanas_close(void);
 
 char *itsanas_list_at(const char *folder);
+/* Listed again when `again`; at each letter it would be waited for. */
+char *itsanas_find(const char *asked, bool again);
+void itsanas_find_over(void);
+/* crates/itsanas-cli/src/phone/sharing.rs says the JSON. */
+char *itsanas_shared(const char *asked);
 char *itsanas_get(const char *path, const char *destination);
 char *itsanas_release(const char *path);
 char *itsanas_put(const char *path, const char *source);
@@ -41,6 +46,8 @@ char *itsanas_bring_back(const char *path, const char *id);
 char *itsanas_sync(bool metadata_only);
 char *itsanas_status(void);
 bool itsanas_finger_needed(void);
+/* A link the app was opened with; true when the page is to show it. */
+bool itsanas_invited(const char *link);
 bool itsanas_finger_matches(const char *state);
 char *itsanas_background_pass(const char *home, bool metadata_only);
 

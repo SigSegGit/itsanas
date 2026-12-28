@@ -41,7 +41,7 @@
     },
     "off is the choice as it is now": {
       "file": "crates/itsanas-node/src/places.rs",
-      "live": "        // The choice as it is now: one turned off in the file by hand, or\n        // whose erasing was cut short, gives no position.\n        self.say_place(false, |before| before)?;\n",
+      "live": "        // The choice as it is now: one turned off in the file by hand, or\n        // whose erasing was cut short, gives no position.\n        self.say_place_under(self.config.locate, false, |before| before)?;\n",
       "dead": ""
     },
     "a withdrawn machine is shown no more": {
@@ -61,7 +61,7 @@
     },
     "nothing is written while the choice is off": {
       "file": "crates/itsanas-cli/src/locating.rs",
-      "live": "    if node.config.locate == Locate::Off {\n        return Err",
+      "live": "    if choice == Locate::Off {\n        return Err",
       "dead": "    if false {\n        return Err"
     },
     "a date in the future is called wrong": {

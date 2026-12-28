@@ -166,7 +166,10 @@ impl Node {
     /// Ask the machine at the other end of `client` what room it gives, when
     /// `claim`, its own as it presented it, is of an account room is taken
     /// from. Checked against that account's key: a coordinator that names a
-    /// machine of its own for another account's is not listened to.
+    /// machine of its own for another account's is not listened to. It is shown
+    /// first what its account's invitation gave this one to show
+    /// ([`crate::invited`]): whether it took one, for the room it then gives
+    /// is known at the next session.
     ///
     /// # Errors
     ///
@@ -176,13 +179,13 @@ impl Node {
         client: &mut itsanas_net::PeerClient,
         claim: &[u8],
         now: u64,
-    ) -> crate::Result<()> {
+    ) -> crate::Result<bool> {
         let from = sources(&self.home);
         if from.is_empty() {
-            return Ok(());
+            return Ok(false);
         }
         let Ok(signed) = postcard::from_bytes::<itsanas_coord::claim::SignedClaim>(claim) else {
-            return Ok(());
+            return Ok(false);
         };
         let claim = &signed.claim;
         if claim.device != client.peer_device()
@@ -190,8 +193,9 @@ impl Node {
             || signed.verify_origin().is_err()
             || !from.contains(&claim.owner)
         {
-            return Ok(());
+            return Ok(false);
         }
+        let taken = self.show_invited(client, claim.owner, now)?;
         // Never more than the machine offers to everybody, as its account signed.
         let mut room = client.room_given()?;
         room.bytes = room.bytes.min(claim.pledged_bytes);
@@ -201,7 +205,7 @@ impl Node {
             let proved = self.store.bytes_held_by(&claim.device).unwrap_or(0);
             (proved, self.answered(&claim.device, now))
         });
-        Ok(())
+        Ok(taken)
     }
 
     /// The part of the time `device` answered, in thousandths. Too little seen

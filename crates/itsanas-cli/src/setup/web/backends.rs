@@ -138,7 +138,11 @@ impl Backends {
         self
     }
 
-    pub(super) fn of_this_machine(home: &Path, instance: Option<&str>) -> Self {
+    pub(super) fn of_this_machine(
+        home: &Path,
+        instance: Option<&str>,
+        invitation: Option<String>,
+    ) -> Self {
         let native_prompt = || -> MakePrompt {
             Box::new(|| {
                 let prompt: Box<dyn SecretPrompt> =
@@ -194,6 +198,7 @@ impl Backends {
             host: Arc::new(super::features::ComputerUnlock {
                 home: home.to_owned(),
                 instance: instance.map(str::to_owned),
+                invitation,
             }),
         }
     }

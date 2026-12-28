@@ -27,6 +27,7 @@ use itsanas_node::config::Config;
 use serde_json::{Value, json};
 
 use crate::failure::{Answer, Failure};
+use crate::jobs::{Job, Kind};
 use crate::node::Node;
 
 mod answers;
@@ -56,6 +57,10 @@ const COMES: Duration = Duration::from_secs(4);
 pub(crate) const ANSWERS: Duration = Duration::from_secs(90);
 /// What an asker is told past [`ANSWERS`]: it goes on, and its answer is lost.
 pub(crate) const STILL: &str = "ITSaNAS is still doing it: look again in a moment";
+/// How long a terminal waits, which stops waiting when its person says so.
+const TERMINAL_WAITS: Duration = Duration::from_secs(60 * 60);
+/// What a daemon says to a question of a later version.
+pub(crate) const UNKNOWN: &str = "this version of ITSaNAS does not know that request";
 /// The largest question and the largest answer read.
 const MAX_QUESTION: u64 = 1024 * 1024;
 const MAX_ANSWER: u64 = 64 * 1024 * 1024;
@@ -92,11 +97,15 @@ impl Ask {
     }
 
     /// Whether the desk must not do this here. With the passphrase sealed, what
-    /// deletes for good, keeps less or disconnects a machine asks the person
+    /// deletes for good, keeps less, disconnects a machine or changes what a
+    /// recovery asks for asks the person
     /// in the system's own window; a program that writes one file in the home
     /// must not get it done without them. With the passphrase in the service's
     /// file, whoever writes in the home can read that too.
     fn is_kept_from_the_desk(&self, home: &Path) -> bool {
+        if let Some(job) = self.job() {
+            return crate::jobs::needs_the_person(home, job.kind, job.name.as_deref());
+        }
         let deletes = matches!(
             self.what.as_str(),
             "trash.purge"
@@ -105,11 +114,14 @@ impl Ask {
                 | "withdraw"
                 | "duplicates.remove"
                 | "photos.trash"
+                | "email.set"
+                | "email.remove"
         ) || (self.what == "files.change"
             && self
                 .form
                 .iter()
-                .any(|(key, value)| key == "action" && value == "everywhere"));
+                .any(|(key, value)| key == "action" && value == "everywhere"))
+            || self.words().is_some_and(crate::terminal::needs_the_person);
         deletes && crate::setup::unlock::needs_the_person(home)
     }
 
@@ -118,9 +130,51 @@ impl Ask {
     /// change (`*.asks`): each would make the loop read the whole account
     /// again, and on a phone wait for the round to end.
     pub(crate) fn changes(&self) -> bool {
+        if let Some(job) = self.job() {
+            return job.changes();
+        }
+        if let Some(words) = self.words() {
+            return crate::terminal::changes(words);
+        }
         match self.what.split_once('.') {
             Some((_, act)) => act != "asks",
             None => matches!(self.what.as_str(), "keep" | "withdraw"),
+        }
+    }
+
+    /// Whether this may change the configuration: one at a time.
+    fn sets(&self) -> bool {
+        self.what.contains(".save")
+            || matches!(&*self.what, "keep" | "peers.change")
+            || self.words().is_some_and(crate::terminal::sets)
+    }
+
+    /// The words of a command typed in a terminal ([`crate::terminal`]).
+    fn words(&self) -> Option<&str> {
+        self.field("words").filter(|_| self.what == "terminal")
+    }
+
+    /// A file command, asked here at once rather than between two rounds.
+    pub(crate) fn of_job(kind: Kind, path: &Path, name: Option<&str>) -> Option<Self> {
+        let mut form = vec![("kind", kind.name()), ("path", path.to_str()?)];
+        form.extend(name.map(|name| ("name", name)));
+        kind.is_file_command().then(|| Self::new("file", &form))
+    }
+
+    fn job(&self) -> Option<Job> {
+        let kind = Kind::parse(self.field("kind")?)?;
+        (self.what == "file" && kind.is_file_command()).then_some(Job {
+            id: 0,
+            kind,
+            path: crate::jobs::check_path(Path::new(self.field("path")?)).ok()?,
+            name: self.field("name").map(str::to_owned),
+        })
+    }
+
+    fn waits(&self) -> Duration {
+        match self.what.as_str() {
+            "file" | "terminal" => TERMINAL_WAITS,
+            _ => ANSWERS,
         }
     }
 
@@ -205,9 +259,25 @@ impl Drop for Presence {
 ///
 /// If it is refused, or the store cannot be opened.
 pub(crate) fn shown(home: &Path, asked: &Ask) -> crate::error::Result<Value> {
-    let answered = match ask(home, asked) {
-        Some(answer) => answer,
-        None => asked.on(&mut crate::opening::open(home)?),
+    shown_on(home, &mut None, asked)
+}
+
+/// [`shown`], for a command that asks several times: the store it had to open
+/// stays open in `opened`.
+pub(crate) fn shown_on(
+    home: &Path,
+    opened: &mut Option<Node>,
+    asked: &Ask,
+) -> crate::error::Result<Value> {
+    let by_daemon = if opened.is_none() {
+        ask(home, asked)
+    } else {
+        None
+    };
+    let answered = match (by_daemon, opened) {
+        (Some(answer), _) => answer,
+        (None, Some(node)) => asked.on(node),
+        (None, none) => asked.on(none.insert(crate::opening::open(home)?)),
     };
     let text = answered.map_err(|failure| crate::error::CliError::Usage(failure.message()))?;
     serde_json::from_str(&text).map_err(|error| crate::error::CliError::Usage(error.to_string()))
@@ -253,6 +323,18 @@ fn word() -> Option<String> {
         let _ = write!(text, "{byte:02x}");
         text
     }))
+}
+
+/// [`ask`], for a question the versions before this one do not know: `None`
+/// too when the daemon is one of those.
+pub(crate) fn ask_known(home: &Path, what: &Ask) -> Option<Answer> {
+    ask(home, what)
+        .filter(|answer| !matches!(answer, Err(Failure::Usage(why)) if why.as_str() == UNKNOWN))
+}
+
+/// Whether the daemon of `home` reads its data and answers nobody yet.
+pub(crate) fn starts(home: &Path) -> bool {
+    stance(home) == Some(Stance::Starting)
 }
 
 /// Ask the daemon that holds the store of `home`. `None` when there is none,
@@ -306,7 +388,7 @@ fn reach(home: &Path, what: &Ask, patience: Duration) -> Option<BufReader<TcpStr
         };
         // Anything on this computer can connect; only what read the file
         // knows the word.
-        if let Some(stream) = hear(stream, &said) {
+        if let Some(stream) = hear(stream, &said, what.waits()) {
             return Some(stream);
         }
     }
@@ -319,14 +401,14 @@ fn reach(home: &Path, what: &Ask, patience: Duration) -> Option<BufReader<TcpStr
 
 /// Whether what connected knows the word; if so it is told to go on, and from
 /// here the question is the daemon's to do, and no one else's.
-fn hear(mut stream: TcpStream, said: &str) -> Option<BufReader<TcpStream>> {
+fn hear(mut stream: TcpStream, said: &str, waits: Duration) -> Option<BufReader<TcpStream>> {
     stream.set_nonblocking(false).ok()?;
     stream.set_read_timeout(Some(Duration::from_secs(2))).ok()?;
     let mut reader = BufReader::new(stream.try_clone().ok()?);
     let mut first = String::new();
     let read = reader.by_ref().take(64).read_line(&mut first);
     read.ok().filter(|_| first.trim_end() == said)?;
-    stream.set_read_timeout(Some(ANSWERS)).ok()?;
+    stream.set_read_timeout(Some(waits)).ok()?;
     stream.write_all(b"go\n").ok()?;
     Some(reader)
 }
@@ -431,7 +513,8 @@ fn reply(node: &Node, question: &Value, one_change: &Mutex<()>) -> Option<bool> 
 /// whether the run must start again on it. One change at a time, each starting from the file the one
 /// before it kept; a look waits for none.
 fn carry_out(node: &Node, ask: &Ask, one_change: &Mutex<()>) -> Result<(String, bool), Failure> {
-    let _one = (ask.what.contains(".save") || matches!(&*ask.what, "keep" | "peers.change"))
+    let _one = ask
+        .sets()
         .then(|| one_change.lock().unwrap_or_else(PoisonError::into_inner));
     let path = Node::config_path(&node.home);
     let before = Config::load(&path)?;
@@ -583,7 +666,16 @@ mod tests {
         let asks = ["trash.purge", "rules.set", "traces.set", "withdraw"].map(|w| Ask::new(w, &[]));
         assert!(!everywhere.is_kept_from_the_desk(&node.home));
         std::fs::write(node.home.join("passphrase.sealed"), "sealed").expect("seal");
-        for ask in asks.iter().chain([&everywhere]) {
+        let typed = json!(["duplicates", "--remove", "all"]).to_string();
+        let typed = Ask::new("terminal", &[("words", &typed)]);
+        let job = |kind, name| Ask::of_job(kind, &node.home, Some(name)).expect("a question");
+        let jobs = [
+            job(Kind::Remove { now: true }, "a"),
+            job(Kind::Trash, "delete\t--\ta"),
+            job(Kind::Trash, "days\t0"),
+        ];
+        let deletes = asks.iter().chain([&everywhere, &typed]).chain(&jobs);
+        for ask in deletes {
             let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("bind");
             let port = listener.local_addr().expect("address").port();
             let question = json!({ "port": port, "word": "w", "ask": ask.to_json() });
@@ -655,7 +747,10 @@ mod tests {
             let _ = stream.write_all(b"guess\n{\"ok\":\"{}\"}");
         });
         let (stream, _) = listener.accept().expect("accept");
-        assert!(hear(stream, "the word").is_none(), "a forger was believed");
+        assert!(
+            hear(stream, "the word", ANSWERS).is_none(),
+            "a forger was believed"
+        );
         forger.join().expect("forger");
     }
 }

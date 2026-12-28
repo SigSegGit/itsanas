@@ -45,6 +45,7 @@ function element(tag) {
   own.click = function () { if (!own.disabled) { own.fire('click'); } };
   own.setAttribute = function (name, value) { own[name] = value; };
   own.getAttribute = function (name) { return own[name]; };
+  own.hasAttribute = function (name) { return own[name] !== undefined; };
   own.getBoundingClientRect = function () { return { top: 0 }; };
   own.showModal = function () { own.open = true; };
   own.close = function () { own.open = false; };

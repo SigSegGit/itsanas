@@ -23,14 +23,26 @@ const GIVEN: &str = ".itsanas/shared-given/";
 /// are here.
 const WITH: &str = ".itsanas/shared-with/";
 
+/// What others offer and nobody of this account answered yet, the same way.
+const OFFERED: &str = ".itsanas/shared-offered/";
+
 /// The folder of the account that holds what others share with it.
 pub const SHARED_WITH_ME: &str = "Shared";
+
+/// The folder that holds the photos of the albums this account shares.
+pub const ALBUMS: &str = "Albums";
+/// The folder that holds what this account chose to send, under who it is for.
+pub const SENT: &str = "Sent";
+
+/// Most offers of others read at once.
+pub const MAX_OFFERED: usize = 64;
 
 /// Most folders shared at once, both ways together: each is listed at every
 /// session with the other account.
 pub const MAX_SHARES: usize = 32;
 
-/// What names one share, drawn when the folder is given.
+/// What names one share, drawn when the folder is given from the account's own
+/// key, so that two of its machines that give one folder at once give it once.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ShareId([u8; 16]);
 
@@ -292,6 +304,53 @@ impl Shares {
             }
         })
     }
+}
+
+/// What others offer this account and one of its machines heard: each a share
+/// it has not taken, its folder the name it has there.
+///
+/// # Errors
+///
+/// When the store or the vault cannot be read.
+pub fn offered(store: &Store, vault: &Vault) -> Result<Vec<Share>> {
+    let listed = catalogue::reserved_under(store, vault, OFFERED)?;
+    let mut offers: Vec<Share> = Vec::new();
+    for path in &listed {
+        let offer = path
+            .strip_prefix(OFFERED)
+            .and_then(|rest| Share::parse(Side::Takes, rest));
+        let Some(offer) = offer else { continue };
+        if let Some(known) = offers.iter_mut().find(|known| known.id == offer.id) {
+            known.may_edit &= offer.may_edit;
+        } else if offers.len() < MAX_OFFERED {
+            offers.push(offer);
+        }
+    }
+    Ok(offers)
+}
+
+/// Tell the account's other machines of `offer`, or, without one, that the
+/// share `id` is offered no more.
+///
+/// # Errors
+///
+/// As [`agree`].
+pub fn tell_offered(
+    store: &Store,
+    vault: &Vault,
+    id: ShareId,
+    offer: Option<&Share>,
+) -> Result<()> {
+    let prefix = format!("{OFFERED}{id}/");
+    if let Some(offer) = offer {
+        let word = offer.word();
+        path::validate(&format!("{prefix}{word}"))?;
+        return catalogue::choose(store, vault, &prefix, &word);
+    }
+    let said = catalogue::reserved_under(store, vault, &prefix)?;
+    catalogue::remove_known_many(store, vault, said.iter().map(String::as_str))?;
+    store.flush_segment()?;
+    Ok(())
 }
 
 /// Write `share` as this side's only word on it.
