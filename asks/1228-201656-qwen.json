@@ -1,0 +1,9 @@
+{
+ "files": [
+  "scripts/check-messages.py"
+ ],
+ "prompt": "In two short lines: what does this script enforce?",
+ "most": 100,
+ "kind": "qwen",
+ "commit": "f4d70946090c65b619963b1a8c7ad4f235956d84"
+}
