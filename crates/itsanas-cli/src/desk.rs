@@ -364,10 +364,9 @@ pub(crate) fn ask(home: &Path, what: &Ask) -> Option<Answer> {
 
 /// Leave the question and wait for the daemon to come and carry it out.
 fn reach(home: &Path, what: &Ask, patience: Duration) -> Option<BufReader<TcpStream>> {
-    // The file holds one question. Let go of once the daemon has taken it, so
-    // a long answer holds up no other.
-    static ASKING: Mutex<()> = Mutex::new(());
-    let _one = ASKING.lock().unwrap_or_else(PoisonError::into_inner);
+    // The file holds one question, of this program or another. Let go of once
+    // the daemon has taken it, so a long answer holds up no other; and of this
+    // home alone, so a daemon that is deaf holds up no question to another's.
     let turn = std::fs::File::create(home.join(TURN)).ok()?;
     let until = Instant::now() + patience;
     while FileExt::try_lock(&turn).is_err() {
@@ -741,6 +740,30 @@ mod tests {
         let heard = listen(BufReader::new(stream));
         answers.join().expect("answered");
         assert_eq!(heard.map(|text| text.len()).ok(), Some(long));
+    }
+
+    /// A daemon that does not come holds up no question to another home's.
+    /// Sabotage: one turn for every home.
+    #[test]
+    fn red_team_a_deaf_daemon_holds_up_no_question_to_another_home() {
+        let ((_a, deaf), (_b, node)) = (node(), node());
+        let (deaf, home) = (deaf.home.clone(), node.home.clone());
+        std::thread::scope(|scope| {
+            let nobody = scope.spawn(|| reach(&deaf, &Ask::new("places", &[]), PATIENCE).is_none());
+            while !deaf.join(DESK).exists() {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            let mine = scope.spawn(|| reach(&home, &Ask::new("places", &[]), PATIENCE).is_some());
+            let question = loop {
+                if let Some(question) = take(&home) {
+                    break question;
+                }
+                assert!(!nobody.is_finished(), "it waited for the other home");
+                std::thread::sleep(Duration::from_millis(5));
+            };
+            reply(&node, &question, &Mutex::new(()));
+            assert!(mine.join().expect("asker") && nobody.join().expect("deaf"));
+        });
     }
 
     /// Another program's question waits: this one is left after it, and not in
