@@ -25,7 +25,10 @@ import time
 
 
 def git(*args, text=None, env=None):
-    done = subprocess.run(["git", *args], input=text, capture_output=True, encoding="utf-8",
+    """Without git's background upkeep, which can hold this program for minutes."""
+    line = ["git", "-c", "maintenance.auto=false", "-c", "gc.auto=0",
+            "-c", "http.lowSpeedLimit=100", "-c", "http.lowSpeedTime=20", *args]
+    done = subprocess.run(line, input=text, capture_output=True, encoding="utf-8",
                           env=dict(os.environ, **(env or {})), check=False)
     if done.returncode:
         raise SystemExit(f"git {args[0]}: {done.stderr.strip()[-400:]}")
@@ -75,6 +78,17 @@ def wait(ids, minutes):
 
 
 def push(name, body):
+    """One more file on relay/ask; again from the new tip if someone else asked meanwhile."""
+    for turn in range(5):
+        try:
+            return push_once(name, body)
+        except SystemExit:
+            if turn == 4:
+                raise
+            time.sleep(1 + turn)
+
+
+def push_once(name, body):
     """One more file on relay/ask, without touching this checkout."""
     fetch("ask")
     index = os.path.join(git("rev-parse", "--absolute-git-dir"), "relay-index")
