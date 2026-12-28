@@ -1,0 +1,9 @@
+{
+ "plans": [
+  "invite-36",
+  "albums-36",
+  "core-36"
+ ],
+ "kind": "sabotage",
+ "commit": "f34c65876639c72d04364faccc93a333e178e416"
+}
