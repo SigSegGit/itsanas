@@ -53,7 +53,7 @@
     "replay: a stranger's chain is read": {
       "file": "crates/itsanas-store/src/store/peers.rs",
       "live": "                found.unrostered += 1;\n",
-      "dead": "                found.unrostered += 1;\n                chains.push((device, u64::MAX));\n"
+      "dead": "                found.unrostered += 1;\n                found.chains.push((device, length));\n"
     },
     "replay: a limited machine replays every round": {
       "file": "crates/itsanas-node/src/keeping.rs",
