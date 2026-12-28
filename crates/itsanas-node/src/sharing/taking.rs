@@ -341,7 +341,8 @@ impl Node {
         }
         // The machine that told the others of it may never be back.
         if !withdrawn.is_empty() {
-            for (offer, _) in sharing::offered(&self.store, &self.vault)? {
+            for told in sharing::offered(&self.store, &self.vault)? {
+                let offer = told.share;
                 if offer.account == account && withdrawn.contains(&offer.id) {
                     sharing::tell_offered(&self.store, &self.vault, offer.id, None)?;
                 }

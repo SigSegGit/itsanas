@@ -287,7 +287,9 @@ The same is in Settings, *Email address*, on a computer and on a phone.
 
 Once the address is verified, a recovery from the passphrase also needs a code
 mailed there: `itsanas login --from` asks the coordinator to send it and then
-asks you for it (`ITSANAS_EMAIL_CODE` holds it where there is no terminal). A
+asks you for it (`ITSANAS_EMAIL_CODE` holds it where there is no terminal). The
+setup page of a computer and of a phone has a button that has it mailed, and a
+box for it, beside the choice to recover from the network's copy. A
 mistyped passphrase is then asked again, with no new code. The 24 words never
 need one. Lose that mailbox and only the 24 words, or another
 machine of the account (`itsanas email remove`), get you back in. A forgotten

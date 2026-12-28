@@ -505,14 +505,6 @@ pub(crate) fn ask_in_terminal(
         )?;
         answers.folder = Some(expand(&folder, &base));
     }
-    if let Some(Account::Join {
-        username,
-        from: Some(at),
-    }) = &answers.account
-    {
-        let code = crate::email::recovery_code(at, super::pinned_for(at), username)?;
-        answers.mailed_code = Some(code);
-    }
     let joined_from = matches!(&answers.account, Some(Account::Join { from: Some(_), .. }));
     if alone && answers.invitation.is_none() && !joined_from {
         answers.coordinator = optional(ask(
@@ -540,6 +532,15 @@ pub(crate) fn ask_in_terminal(
         Some("y"),
     )?);
     answers.tray = answers.service;
+    // Last: a code lasts minutes, and the questions above may take longer.
+    if let Some(Account::Join {
+        username,
+        from: Some(at),
+    }) = &answers.account
+    {
+        let code = crate::email::recovery_code(at, super::pinned_for(at), username)?;
+        answers.mailed_code = Some(code);
+    }
     Ok(answers)
 }
 

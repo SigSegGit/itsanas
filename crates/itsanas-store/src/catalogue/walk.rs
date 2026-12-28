@@ -507,6 +507,8 @@ mod tests {
         assert_eq!(walk_vault(&here, &vault).expect("walk").latest.len(), 2);
         drop(first);
         assert!(!is_kept(), "a large listing stays in memory");
+        let offers = || drop(crate::sharing::offered(&here, &vault).expect("offers"));
+        assert_eq!(made(&offers), 1, "read once for each part of a question");
 
         MOST.set(KEPT_BYTES);
         drop(here.hold_listing());

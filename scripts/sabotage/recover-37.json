@@ -23,7 +23,8 @@
     "red_team_an_offer_withdrawn",
     "red_team_a_chain_that_fails_near",
     "this_devices_own_chain",
-    "withdraw"
+    "withdraw",
+    "red_team_a_device_withdrawn_while"
   ],
   "defences": {
     "37: a mailed code is passed on": {
@@ -83,8 +84,8 @@
     },
     "37: what a withdrawn machine told goes": {
       "file": "crates/itsanas-cli/src/sharing/offered.rs",
-      "live": "if node.store.is_revoked(&teller)?",
-      "dead": "if false && node.store.is_revoked(&teller)?"
+      "live": "now.saturating_sub(one.at) > LOST_AFTER",
+      "dead": "now.saturating_sub(one.at) > LOST_AFTER * 99"
     },
     "37: an offer withdrawn goes for all": {
       "file": "crates/itsanas-node/src/sharing/taking.rs",
@@ -111,10 +112,20 @@
       "live": "Some(error) if device == mine => return",
       "dead": "Some(error) if device == mine && refused.len() > 99 => return"
     },
-    "37: a withdrawn device's log is read to its end": {
+    "37: an offer heard here too is said again": {
+      "file": "crates/itsanas-cli/src/sharing/offered.rs",
+      "live": "shares.get(id).is_none() && heard",
+      "dead": "shares.get(id).is_some() && heard"
+    },
+    "37: offers read the logs once": {
+      "file": "crates/itsanas-store/src/sharing.rs",
+      "live": "    let _listing = store.hold_listing();\n",
+      "dead": ""
+    },
+    "37: a device withdrawn meanwhile is asked about again": {
       "file": "crates/itsanas-net/src/session/pulling.rs",
-      "live": "visit(envelope) && left > 0",
-      "dead": "visit(envelope) && left < u64::MAX"
+      "live": "store.admitted(vault, &device)?.min(length)",
+      "dead": "store.admitted(vault, &device)?.max(length)"
     }
   }
 }

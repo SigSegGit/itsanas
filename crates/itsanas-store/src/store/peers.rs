@@ -225,9 +225,10 @@ impl Store {
             if device == mine {
                 continue;
             }
-            if self.admitted(vault, &device)? > 0 {
+            let admitted = self.admitted(vault, &device)?;
+            if admitted > 0 {
                 outstanding |= self.index.applied_head(&device)? != Some(last);
-                found.chains.push((device, length));
+                found.chains.push((device, length.min(admitted)));
                 found.upto.insert(device, last);
             } else {
                 found.unrostered += 1;

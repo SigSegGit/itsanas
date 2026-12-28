@@ -450,13 +450,21 @@ pub(super) fn apply_per_chain(
             continue;
         }
         let refusal = match chain {
-            Chain::InVault(vault, length) => checked.take(store, device, |visit| {
-                let mut left = length;
-                vault.each_segment(store.owner(), device, |envelope| {
-                    left = left.saturating_sub(1);
-                    visit(envelope) && left > 0
-                })
-            })?,
+            Chain::InVault(vault, length) => {
+                // Asked again: the device may have been withdrawn since these
+                // were counted, while the logs before it were read.
+                let mut left = store.admitted(vault, &device)?.min(length);
+                if left == 0 {
+                    unrostered += 1;
+                    continue;
+                }
+                checked.take(store, device, |visit| {
+                    vault.each_segment(store.owner(), device, |envelope| {
+                        left -= 1;
+                        visit(envelope) && left > 0
+                    })
+                })?
+            }
             Chain::Came(mut chain) => {
                 // A withdrawn device's stops where it was withdrawn.
                 if !store.cut_at_its_end(&device, &mut chain)? {
@@ -930,5 +938,46 @@ mod tests {
             "a round that never replays this device's own chain failed or refused on it \
              ({pulled:?}, {refused:?}): every pull would stop on a chain it does not read"
         );
+    }
+
+    /// THE ATTACK: a stolen machine is withdrawn while a replay reads the logs
+    /// before its own, counted already. Sabotage: read as many as were counted.
+    #[test]
+    fn red_team_a_device_withdrawn_while_a_replay_reads_is_not_applied() {
+        use itsanas_crypto::{DeviceKeys, MasterSecret, SecretBytes, UserKeys};
+
+        let dir = tempfile::tempdir().expect("temp dir");
+        let open = |name: &str, seed: u8| {
+            Store::open_for_testing(
+                dir.path().join(name),
+                UserKeys::derive(&MasterSecret::from_bytes([0xBC; 32])),
+                DeviceKeys::from_seed(&SecretBytes::new([seed; 32])),
+                itsanas_store::ChunkerConfig::default(),
+            )
+            .expect("store")
+        };
+        let (here, stolen) = (open("here", 0xBD), open("stolen", 0xBE));
+        let thief = stolen.device_id();
+        let vault = Vault::open(dir.path().join("vault")).expect("vault");
+        here.admit_member(&here.device_id(), false).expect("roster");
+        here.admit_member(&thief, false).expect("roster");
+        let seal = |name: &str| {
+            stolen.write_file(name, b"").expect("write");
+            let segment = stolen.flush_segment().expect("flush").expect("one");
+            vault.put_segment(&segment).expect("put");
+        };
+        seal("before.txt");
+        here.withdraw(Some(&vault), &thief, &[], 1, true)
+            .expect("withdraw");
+        seal("after.txt");
+        let counted = Chains {
+            vault: &vault,
+            here: vec![(thief, 2)],
+            came: Vec::new(),
+        };
+        let mut refused = BTreeSet::new();
+        let source = itsanas_sync::EmptySource;
+        apply_per_chain(&here, counted, &source, &mut refused, Replay::OthersOnly).expect("replay");
+        assert_eq!(here.list().expect("list"), ["before.txt"]);
     }
 }

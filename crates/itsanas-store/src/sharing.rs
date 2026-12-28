@@ -306,26 +306,43 @@ impl Shares {
     }
 }
 
-/// What others offer this account and one of its machines heard: each a share
-/// it has not taken, its folder the name it has there, and the machine that said
-/// so.
+/// What another account offers, as machines of this one told each other.
+#[derive(Clone, Debug)]
+pub struct Told {
+    /// A share this account has not taken, its folder the name it has there.
+    pub share: Share,
+    /// The machines whose word it is.
+    pub tellers: Vec<DeviceId>,
+    /// When the last of them said so, by its clock.
+    pub at: u64,
+}
+
+/// What others offer this account and one of its machines heard.
 ///
 /// # Errors
 ///
 /// When the store or the vault cannot be read.
-pub fn offered(store: &Store, vault: &Vault) -> Result<Vec<(Share, DeviceId)>> {
+pub fn offered(store: &Store, vault: &Vault) -> Result<Vec<Told>> {
+    let _listing = store.hold_listing();
     let listed = catalogue::reserved_under(store, vault, OFFERED)?;
     let listed = listed.into_iter().collect();
-    let mut offers: Vec<(Share, DeviceId)> = Vec::new();
+    let mut offers: Vec<Told> = Vec::new();
     for (path, entry) in catalogue::entries_for(store, vault, &listed)? {
         let offer = path
             .strip_prefix(OFFERED)
             .and_then(|rest| Share::parse(Side::Takes, rest));
-        let Some(offer) = offer else { continue };
-        if let Some(known) = offers.iter_mut().find(|(known, _)| known.id == offer.id) {
-            known.0.may_edit &= offer.may_edit;
+        let Some(share) = offer else { continue };
+        let (teller, at) = (entry.authorship().0, entry.modified_unix);
+        if let Some(known) = offers.iter_mut().find(|known| known.share.id == share.id) {
+            known.share.may_edit &= share.may_edit;
+            known.tellers.push(teller);
+            known.at = known.at.max(at);
         } else if offers.len() < MAX_OFFERED {
-            offers.push((offer, entry.authorship().0));
+            offers.push(Told {
+                share,
+                tellers: vec![teller],
+                at,
+            });
         }
     }
     Ok(offers)

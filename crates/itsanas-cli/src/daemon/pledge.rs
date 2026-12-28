@@ -255,6 +255,7 @@ pub(crate) fn refresh_rooms(node: &Node, asked: bool) -> crate::error::Result<()
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     if asked || known.as_ref().is_none_or(|(read_at, _)| *read_at != heads) {
+        let _listing = node.store.hold_listing();
         let rooms = itsanas_store::rooms::Rooms::read(&node.store, &node.vault)?;
         if crate::sharing::refresh_accounts(node)? {
             note_new_machines(node);
@@ -263,7 +264,7 @@ pub(crate) fn refresh_rooms(node: &Node, asked: bool) -> crate::error::Result<()
         // What another machine put in a shared album. Not done is not lost:
         // it is asked again when a log moves.
         let _ = crate::sharing::albums::settle(node);
-        let _ = crate::sharing::offered::forget_lost(node);
+        let _ = crate::sharing::offered::forget_lost(node, itsanas_store::now_unix());
     }
     crate::sharing::offered::tell(node, itsanas_store::now_unix())?;
     // By a file of the account, or by a lease, which may be the cashier's word.

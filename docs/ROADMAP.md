@@ -32,7 +32,7 @@ row was short by 19, and the coordinator row by 17. The counts live in one place
 now, and `scripts/check-counts.py` reads that place back against the source on
 every push.
 
-**2973 test functions, 29 of them `#[ignore]`d into the slow job, and 1603 of
+**2981 test functions, 29 of them `#[ignore]`d into the slow job, and 1611 of
 them red-team tests that pass when an attack fails.**
 
 **Nothing here should hold data you care about yet**, but the reason has
@@ -1551,8 +1551,21 @@ Windows laptop; the process holds 32 MB before):
 | A round's replay | 3.6 s, 227 MB | 3.5 s, 168 MB |
 | The next round's, one file left out | 3.6 s, 227 MB | 0.001 s, 108 MB |
 
-What is left: the first replay after a change still reads every chain whole and
-opens each segment twice, and opening a file that is not here replays every log
+Since 2026-12-28 a replay reads the logs one segment at a time, each checked and
+opened once, and a question about an account past the bound walks the logs once
+however many times it asks for the listing (`Store::hold_listing`). Same
+measurement, 20,000 segments, on a Linux virtual machine; and 60,000 files in
+segments of 50 (`measuring.rs`):
+
+| | Before | After |
+| --- | --- | --- |
+| A round's replay, 20,000 segments | 4.5 s, 148 MB at most | 2.8 s, 144 MB at most |
+| The photos of 60,000 files | 4.8 s | 0.9 s |
+| Its duplicates | 3.6 s | 0.7 s |
+| Its status | 4.2 s | 1.7 s |
+
+What is left: a replay holds every entry of the logs, opened, until the last is
+applied, which is most of its memory; and opening a file that is not here replays every log
 once for each machine asked.
 
 ---

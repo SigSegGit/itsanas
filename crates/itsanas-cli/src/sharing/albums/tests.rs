@@ -549,7 +549,8 @@ fn red_team_an_offer_heard_by_one_machine_shows_on_the_phone_once_and_costs_litt
 /// An offer the machine that heard it told the others of, and then that machine
 /// is lost: withdrawn, or silent for a month. The others show it no more, and
 /// the word a withdrawn one left goes from the account. Sabotages: show it
-/// whoever told it; show what a machine silent for a month told; leave its word.
+/// whoever told it; show what a machine silent for a month told; leave its word;
+/// say again nothing of what this machine heard too.
 #[test]
 fn red_team_an_offer_told_by_a_machine_that_is_lost_does_not_stay_for_ever() {
     with_directory(|coordinator, _| {
@@ -561,6 +562,13 @@ fn red_team_an_offer_told_by_a_machine_that_is_lost_does_not_stay_for_ever() {
         two.meet(1);
         let now = itsanas_store::now_unix();
         offered::tell(&two.bob, now).expect("tell");
+        let mut other = sharing::offered(&two.bob.store, &two.bob.vault).expect("offered")[0]
+            .share
+            .clone();
+        other.id = sharing::ShareId::from_bytes([7; 16]);
+        "Rome".clone_into(&mut other.folder);
+        sharing::tell_offered(&two.bob.store, &two.bob.vault, other.id, Some(&other))
+            .expect("tell");
         let phrase = two.bob.user.master().to_recovery_phrase().expect("phrase");
         let home = two.dir.path().join("phone");
         let (phone, _) = member(&home, coordinator, "bob", Some(&phrase), None);
@@ -574,20 +582,32 @@ fn red_team_an_offer_told_by_a_machine_that_is_lost_does_not_stay_for_ever() {
         };
         phone.remember_listed(&[row], now).expect("listed");
         let shown = |days: u64| offered::told(&phone, now + days * 86_400).len();
-        assert_eq!(shown(0), 1);
-        assert_eq!(shown(20), 1, "a machine off for a holiday");
+        assert_eq!(shown(0), 2);
+        assert_eq!(shown(20), 2, "a machine off for a holiday");
         assert_eq!(shown(40), 0, "told by a machine silent for a month");
-        offered::forget_lost(&phone).expect("forget");
-        assert_eq!(shown(0), 1, "it came back");
+        offered::forget_lost(&phone, now).expect("forget");
+        assert_eq!(shown(0), 2, "it came back");
 
         phone
             .store
             .withdraw(Some(&phone.vault), &teller, &[], now, true)
             .expect("withdraw");
         assert_eq!(shown(0), 0, "told by a machine that was withdrawn");
-        offered::forget_lost(&phone).expect("forget");
-        let left = sharing::offered(&phone.store, &phone.vault).expect("offered");
-        assert!(left.is_empty(), "its word stays in the account");
+        let left = || sharing::offered(&phone.store, &phone.vault).expect("offered");
+        offered::forget_lost(&phone, now).expect("forget");
+        assert_eq!(left().len(), 2, "no time for another machine to say it");
+        // This one heard one of the two itself.
+        let mut notes = itsanas_node::sharing::notes::Notes::load(&two.bob.home);
+        notes.states.clear();
+        notes.save(&phone.home).expect("save");
+        offered::forget_lost(&phone, now).expect("forget");
+        assert_eq!(shown(0), 1, "an offer that stands is lost with one machine");
+        offered::forget_lost(&phone, now + 31 * 86_400).expect("forget");
+        assert_eq!(
+            left().len(),
+            1,
+            "a lost machine's word stays in the account"
+        );
     });
 }
 

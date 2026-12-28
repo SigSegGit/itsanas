@@ -29,17 +29,20 @@ const DAY: u64 = 86_400;
 /// no more, in seconds: that machine alone would hear it was withdrawn.
 const LOST_AFTER: u64 = 30 * DAY;
 
-/// What the account's machines were told of, but by one that is lost: it would
-/// stay for ever, withdrawn or not.
+/// Which machines are lost: withdrawn, or silent for [`LOST_AFTER`].
+fn lost(node: &Node, now: u64) -> impl Fn(&DeviceId) -> bool + '_ {
+    let silent = crate::unseen::silent_for(node, now, LOST_AFTER);
+    move |teller| silent.contains(teller) || node.store.is_revoked(teller).unwrap_or(false)
+}
+
+/// What the account's machines were told of, but by those that are lost: it
+/// would stay for ever, withdrawn or not.
 pub(super) fn told(node: &Node, now: u64) -> Vec<Offer> {
     let offers = sharing::offered(&node.store, &node.vault).unwrap_or_default();
     if offers.is_empty() {
         return Vec::new();
     }
-    let silent = crate::unseen::silent_for(node, now, LOST_AFTER);
-    let is_lost = |teller: &DeviceId| {
-        silent.contains(teller) || node.store.is_revoked(teller).unwrap_or(false)
-    };
+    let is_lost = lost(node, now);
     let offer = |share: Share| Offer {
         share: share.id,
         account: share.account,
@@ -47,19 +50,41 @@ pub(super) fn told(node: &Node, now: u64) -> Vec<Offer> {
         folder: share.folder,
         may_edit: share.may_edit,
     };
-    let offers = offers.into_iter().filter(|(_, teller)| !is_lost(teller));
-    offers.map(|(share, _)| offer(share)).collect()
+    let offers = offers
+        .into_iter()
+        .filter(|one| !one.tellers.iter().all(&is_lost));
+    offers.map(|one| offer(one.share)).collect()
 }
 
-/// Take out of the account what a withdrawn machine told of offers.
+/// Settle what machines now lost told of offers: said again by this one if it
+/// heard the offer too, and gone from the account once a withdrawn machine's
+/// word is a month old, which leaves the others time to say it again.
 ///
 /// # Errors
 ///
 /// When the store cannot be read or written.
-pub(crate) fn forget_lost(node: &Node) -> itsanas_node::Result<()> {
-    for (share, teller) in sharing::offered(&node.store, &node.vault)? {
-        if node.store.is_revoked(&teller)? {
-            sharing::tell_offered(&node.store, &node.vault, share.id, None)?;
+pub(crate) fn forget_lost(node: &Node, now: u64) -> itsanas_node::Result<()> {
+    let offers = sharing::offered(&node.store, &node.vault)?;
+    if offers.is_empty() {
+        return Ok(());
+    }
+    let heard = Notes::load(&node.home).offers;
+    let shares = Shares::read(&node.store, &node.vault)?;
+    let is_lost = lost(node, now);
+    for one in offers {
+        let id = one.share.id;
+        if !one.tellers.iter().all(&is_lost) {
+            continue;
+        }
+        if shares.get(id).is_none() && heard.iter().any(|offer| offer.share == id) {
+            sharing::tell_offered(&node.store, &node.vault, id, Some(&one.share))?;
+        } else if now.saturating_sub(one.at) > LOST_AFTER
+            && one
+                .tellers
+                .iter()
+                .all(|teller| node.store.is_revoked(teller).unwrap_or(false))
+        {
+            sharing::tell_offered(&node.store, &node.vault, id, None)?;
         }
     }
     Ok(())
