@@ -1,0 +1,14 @@
+{
+ "crates": [
+  "itsanas-crypto"
+ ],
+ "tests": [
+  "relay_probe"
+ ],
+ "files": [
+  "crates/itsanas-crypto/src/ids.rs"
+ ],
+ "prompt": "Add one unit test named relay_probe_hex_is_twice_as_long in the tests module: the to_hex() of a ChunkId is 2 * ID_LEN characters, all lowercase hexadecimal.",
+ "kind": "draft",
+ "commit": "f4d70946090c65b619963b1a8c7ad4f235956d84"
+}
