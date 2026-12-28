@@ -28,7 +28,9 @@ never for this file.
   (`session/pulling.rs`, `itsanas-sync/src/history.rs`); the listing of a large account is made once a question, not once
   a use (`Store::hold_listing`); the setup page asks the code mailed to the account's address (§8 21 b), and a phone
   recovers from its own network only; an offer of a lost machine goes (`sharing/offered.rs`). Plan
-  `scripts/sabotage/recover-37.json`, figures in ROADMAP M11.
+  `scripts/sabotage/recover-37.json`, figures in ROADMAP M11. On computers: what is left to send with its time
+  (`left_to_send.rs`, the pace read from two snapshots), one notice when a machine goes silent, and the entry in
+  the list of programs, which the tray makes once (`menu-37.json`).
 - **Last passes:** the second full audit (three readings of the whole code, 24 defects, 0.1.34) and two red teams on the
   0.1.34 diff, 2026-12-24; two on the several-coordinators and countries diff, 2026-12-25 (twelve defects, then eleven, all fixed), one on what probes prove (seven, six fixed, one accepted),
   one on reserved room (eleven) and one on the gallery and the import (nine), 2026-12-26, all fixed; the third audit, of what came since 0.1.34 (ledger, coordinators, what hosts sign, import), 2026-12-26, all fixed; one on the photo library of an iPhone (nine, all fixed), 2026-12-26; one on copies with two members (ten), four readers on the rules of a host's word before they were written and three on their code (fifteen), 2026-12-26, all fixed; a full audit in two halves, four readers each (25 defects: 23 closed, one said in ARCHITECTURE §5, one in §9; `audit-2.json`, `audit-2b.json`) and a red team on its fixes (five, all fixed), 2026-12-26; a third one of what was read least, four readers (33, all fixed), 2026-12-27; Rodin on the roadmap, 2026-12-22 (#526). Two red teams on the 0.1.36 diff, 2026-12-28 (fifteen defects: thirteen fixed, two in §9), one on the 0.1.37 diff (four, all fixed). Next: Rodin after ten merged pull requests.

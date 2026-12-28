@@ -49,6 +49,8 @@ var LOW_DISK_ADVICE = 'Free some room: writes fail when the disk is full.';
 var SHORT_ADVICE = 'Free some room on this disk, or lower the pledge in Settings.';
 var UNWRITABLE_ADVICE = 'Check this disk: itsanas status says why, and Settings says what to do.';
 var REMIND_AFTER = 43200;
+// One machine silent: said once, quietly, not again while it stays silent.
+var UNSEEN_ADVICE = 'Turn it on, or check that it is online.';
 var ISOLATED_ADVICE = "Check that this machine is online, and that the account's other machines are on.";
 
 var COLOURS = {
@@ -176,7 +178,13 @@ function stateWords(brief) {
 // becomes exposed, again only if it loses a copy. A menu bar item just
 // started has no previous, so a person logging in is told once. The same
 // for a node that reaches nobody: once, when it starts.
-function notice(previous, brief, label, saidAgo) {
+function notice(previous, brief, label, saidAgo, silenceSaid) {
+    // One machine silent: said once, whatever the reminder below says.
+    var unseen = unseenOf(brief);
+    if (unseen !== null) {
+        if (unseen[1] === silenceSaid) { return null; }
+        return label + ': ' + stateWords(brief) + '. ' + UNSEEN_ADVICE;
+    }
     // Still wrong 12 hours after it was said: said again.
     if ((saidAgo || 0) >= REMIND_AFTER) { previous = ''; }
     var held = heldOf(brief);
@@ -214,6 +222,14 @@ function notice(previous, brief, label, saidAgo) {
     if (before !== null && before[0] <= now[0]) { return null; }
     if (now[0] === 0) { return label + ': your files are only on this machine. ' + EXPOSED_ADVICE; }
     return label + ': your files are not safe yet, ' + now[0] + ' of ' + now[1] + ' copies elsewhere. ' + EXPOSED_ADVICE;
+}
+
+// The machine whose silence was said, once `brief` was told: forgotten when
+// all is well again, kept through a pause or a sleep of this one.
+function silenceAfter(brief, silenceSaid) {
+    var unseen = unseenOf(brief);
+    if (unseen !== null) { return unseen[1]; }
+    return splitBrief(brief)[0] === 'healthy' ? '' : silenceSaid;
 }
 
 function colour(state, brief) {
@@ -381,7 +397,7 @@ function parseArguments(argv) {
 function describeMain(argv) {
     var parsed = parseArguments(argv);
     var label = labelFor(parsed.instance);
-    var said = notice(parsed.previous, parsed.brief, label, parsed.saidAgo);
+    var said = notice(parsed.previous, parsed.brief, label, parsed.saidAgo, silenceAfter(parsed.previous, ''));
     var updated = updateNotice(parsed.previousUpdate, parsed.update);
     var lines = ['icon ' + colour(splitBrief(parsed.brief)[0], parsed.brief)]
         .concat(said ? ['notice ' + said] : [])
@@ -491,6 +507,7 @@ function run(argv) {
     var target;
 
     var lastBrief = '';
+    var silenceSaid = '';
     var lastSaidAt = 0;
     var usage = '';
     var polls = 0;
@@ -519,7 +536,8 @@ function run(argv) {
         statusItem.button.toolTip = [label + ': ' + stateWords(brief) + formatAge(split[1])]
             .concat(usageLines(usage)).join('\n');
         var now = Math.floor(Date.now() / 1000);
-        var said = notice(lastBrief, brief, label, now - lastSaidAt);
+        var said = notice(lastBrief, brief, label, now - lastSaidAt, silenceSaid);
+        silenceSaid = silenceAfter(brief, silenceSaid);
         // No answer is no news: the next one would tell the same alert again.
         if (brief) { lastBrief = brief; }
         if (said) { shell.displayNotification(said, { withTitle: 'ITSaNAS' }); lastSaidAt = now; }

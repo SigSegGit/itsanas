@@ -54,16 +54,16 @@ the fingerprint); until the app does, `docs/HANDOVER.md` §8 says where it stand
 | The synced folder, and what a new version does · `/api/machine` | ✅ | ✅ | ✅ | ⬜ a phone syncs the folders its app names, and its system installs updates |
 | Update (the version that is ready, one button that installs it and restarts, how far it is, why it stopped and "Try again"; in the tray's menu too, `itsanas update --brief`) | ✅ | ✅ | ✅ | ✅ |
 | What is new · `/api/news` (a few lines once after an update, every version missed; again from About; on the phone a window of the app) | ✅ | ✅ | ✅ | ✅ |
-| A version ready, said with the app closed: a quiet notification, once a version, asked for once a day | ⬜ the tray's menu says it | ⬜ the tray's menu says it | ⬜ the tray's menu says it | ✅ |
+| A version ready, said with the app closed: a quiet notification, once a version, asked for once a day | ✅ | ✅ | ✅ | ✅ |
 | My machines · `/api/machines` (each by its name, when it was last heard from, its version and whether it waits for an update, what it gives, keeps and has free, whether it is silent or its disk nearly full, the account's sum, and whether the files are safe; `itsanas status` says the same) | ✅ | ✅ | ✅ | ✅ |
 | Welcome · `/api/state` · `/api/plan` · `/api/run` · `/api/quit` | ✅ | ✅ | ✅ | ✅ |
 | A promise to others broken, at the top of Settings with what to do (lower the pledge to what fits), and notified when it starts and every 12 hours (the tray icon; on a phone, a notification of its own) | ✅ | ✅ | ✅ | ✅ |
 | A machine of the account unheard for over 30 hours (`SILENT_AFTER`): named in `itsanas status`, "its files since then are not backed up here", and the tray orange (`unseen`); past a week, resting: one calm line, not orange | ✅ | ✅ | ✅ | ✅ |
-| The same said in one quiet notification when the silence starts, and not again for that silence | ⬜ the tray is orange | ⬜ the menu bar icon is orange | ⬜ the tray is orange | ✅ |
+| The same said in one quiet notification when the silence starts, and not again for that silence | ✅ | ✅ | ✅ | ✅ |
 | Parts of the account's history still to be read on a new machine, counted in its status | ✅ | ✅ | ✅ | ✅ |
 | The tray menu says what this machine holds for others, for how many accounts, of its pledge, and what the account keeps of what it may (`itsanas space --brief`) | ✅ | ✅ | ✅ | ⬜ the phone draws no tray; its Settings page shows the same figures |
 | Work with the app closed: what the system must allow, one row at a time (the battery setting "Restricted" and the standby bucket among them), and how often it ran (`upkeep` on `/api/host`) | ⬜ a computer runs its daemon | ⬜ a computer runs its daemon | ⬜ a computer runs its daemon | ✅ |
-| What no other machine holds yet, in bytes, and how long sending it takes (`leftBytes`, `leftSeconds` of `status_of`), with "Send now" beside it | ⬜ `itsanas status` counts the chunks only here | ⬜ `itsanas status` counts the chunks only here | ⬜ `itsanas status` counts the chunks only here | ✅ |
+| What no other machine holds yet, in bytes, and how long sending it takes (`leftBytes`, `leftSeconds` of `status_of` on a phone; `itsanas status` and the top of Settings on a computer) | ✅ | ✅ | ✅ | ✅ |
 | Your account · `/api/name` · `/api/suggest` (existing account first, a positive check before a new one) | ✅ | ✅ | ✅ | ✅ |
 | The space slider in Settings · `/api/space-default` | ⬜ a computer types the space | ⬜ a computer types the space | ⬜ a computer types the space | ✅ |
 | Your folder and your space · `/api/free` | ✅ | ✅ | ✅ | ⬜ a phone picks its folder in the app, under Files |
@@ -128,7 +128,7 @@ the fingerprint); until the app does, `docs/HANDOVER.md` §8 says where it stand
 | Photos that look alike, group by group, the largest kept and the others to the trash on the person's word (exact copies and bursts: *Duplicates*, on a computer) | ✅ | ✅ | ✅ | ✅ |
 | Albums and favourites, the same on every device of the account, and the photos of these days in other years; several photos chosen to add or delete together | ✅ | ✅ | ✅ | ✅ |
 | At setup, a folder on another disk for other people's copies, the space offered measured on it | ✅ | ✅ | ✅ | ⬜ a phone has one app-private store |
-| An application to open from the system's list of programs, which starts the tray if it is not running and opens Settings | ⬜ the tray starts at logon; setup writes no Start-menu entry | ✅ | ⬜ the tray's autostart entry is hidden from the menu (`NoDisplay`) | ✅ |
+| An application to open from the system's list of programs, which starts the tray if it is not running and opens Settings | ✅ | ✅ | ✅ | ✅ |
 | Share a file out through the system's share sheet, one person or app at a time (no public link), and take in what another app shares: on a computer the synced folder, with the file manager's own Share and drop; on a phone the app's Share button and the system's share target | ✅ | ✅ | ✅ | ✅ |
 
 ## The commands

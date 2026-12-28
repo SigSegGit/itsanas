@@ -621,6 +621,13 @@ is installed. A bundle whose `Info.plist` does not name `net.itsanas.app` is
 another program, never replaced or removed. To add it to a Mac already set up,
 with the program as it is, from a checkout:
 `sh scripts/tray-autostart.sh install [NAME]`.
+On Windows and Linux the icon, the first time it starts, adds "ITSaNAS
+settings" to the Start menu (`ITSaNAS settings (NAME).lnk` for an instance) or
+to the desktop's list of programs
+(`~/.local/share/applications/itsanas-settings[-NAME].desktop`). Opening it
+opens Settings and starts that node's icon if it is not running. Delete the
+entry and it stays deleted: a mark named `app-entry[-NAME]` remembers that it
+was made. The clean scripts and "Remove this machine..." take both away.
 `clean.sh --instance NAME` removes only that node's autostart; `clean.sh --yes`
 removes all of them. **Neither has run on a real Mac or Linux desktop yet**:
 only their parse checks and printed menus run in `check-installers.sh`.

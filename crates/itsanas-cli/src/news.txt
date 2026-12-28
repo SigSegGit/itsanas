@@ -11,14 +11,20 @@ en Getting an account back with its passphrase works from the setup page of a ph
 en With many files, the photos, the doubles and the status show up several times faster.
 en A new or restored machine reads your account's history in less time.
 en A folder offered to you by somebody who changed their mind no longer stays in the list.
+en A computer says how much is still to be sent to another machine, and about how long it takes.
+en ITSaNAS is in the Start menu, and the icon tells you once when one of your machines goes silent.
 fr Retrouvez un compte par sa phrase de passe sur un téléphone aussi, avec le code reçu par e-mail.
 fr Avec beaucoup de fichiers, les photos, les doublons et l’état s’affichent plusieurs fois plus vite.
 fr Une machine neuve ou restaurée lit l’historique de votre compte en moins de temps.
 fr Un dossier proposé par quelqu’un qui a changé d’avis ne reste plus dans la liste.
+fr Un ordinateur dit ce qu’il reste à envoyer sur une autre machine, et en combien de temps environ.
+fr ITSaNAS est dans le menu Démarrer, et l’icône vous dit une fois quand une de vos machines ne répond plus.
 zh 现在也可以在手机的设置页面上，用密码短语和发送到您邮箱的验证码找回账户。
 zh 文件很多时，照片、重复文件和状态的显示速度快了好几倍。
 zh 新机器或恢复的机器读取账户历史所需的时间更短。
 zh 对方改变主意后，之前向您提供的文件夹不会再留在列表中。
+zh 电脑会显示还有多少内容尚待发送到其他设备，以及大约需要多长时间。
+zh ITSaNAS 已加入开始菜单；您的某台设备失去联系时，图标会提醒您一次。
 
 [0.1.36]
 en Invite somebody and give them room on your machines with one link or one code to scan, and nothing else to type.

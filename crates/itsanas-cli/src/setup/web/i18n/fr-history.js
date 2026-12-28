@@ -1,4 +1,12 @@
     // The French table goes on: who changed what, and what new keys kept.
+    'Still to send to another machine: {size}':
+      'Reste à envoyer sur une autre machine : {size}',
+    'Still to send to another machine: {size}, about {n} min at the present pace':
+      'Reste à envoyer sur une autre machine : {size}, environ {n} min au rythme actuel',
+    'Still to send to another machine: {size}, about {n} h at the present pace':
+      'Reste à envoyer sur une autre machine : {size}, environ {n} h au rythme actuel',
+    'Still to send to another machine: {size}, about {n} days at the present pace':
+      'Reste à envoyer sur une autre machine : {size}, environ {n} jours au rythme actuel',
     'What changed': 'Ce qui a changé',
     'Email address': 'Adresse e-mail',
     'Once verified, getting this account back from its passphrase also needs a code mailed there. Your 24 words never need one, and any machine of the account can remove the address.': 'Une fois vérifiée, retrouver ce compte avec sa phrase de passe demande aussi un code envoyé à cette adresse. Vos 24 mots n’en demandent jamais, et toute machine du compte peut retirer l’adresse.',

@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-28 — 2982 test functions across 58 binaries, 29 of them
-`#[ignore]`d, plus 2 doctests. 1612 are red-team tests.**
+**Last updated: 2026-12-28 — 2984 test functions across 58 binaries, 29 of them
+`#[ignore]`d, plus 2 doctests. 1614 are red-team tests.**
 
-**2698 of the 2982 tests have an entry of their own on this page** — an *entry*,
+**2700 of the 2984 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -189,7 +189,7 @@ guarantee and is not one.
 | `itsanas-folder` copies no log names (`tests/leftovers.rs`) | 1 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 8 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 837 (3 `#[ignore]`d) |
+| `itsanas-cli` unit | 839 (3 `#[ignore]`d) |
 | `itsanas-android` unit | 38 |
 | `itsanas-ios` unit | 30 |
 | `itsanas-drive` unit | 41 |
@@ -238,7 +238,7 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
 | `peers-sync` | two nodes over sockets, logs and convergence | 245 |
 | `local-store` | the index, packs, folders, the virtual drive, crash | 148 |
-| `local-control` | setup, secrets, the control socket, the daemon, updates | 558 |
+| `local-control` | setup, secrets, the control socket, the daemon, updates | 560 |
 
 Every automated test in ITSaNAS is listed here with the property it establishes.
 The rule this project holds itself to: **if you cannot state in one sentence
@@ -1852,7 +1852,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 | **`red_team_the_only_copy_in_a_country_is_not_let_go`** | With copies kept in countries apart, a full host releases one only when its country has another. Sabotaged (`scripts/sabotage/countries.json`): red. |
 | **`red_team_a_choice_of_countries_holds_from_the_pull_that_brings_it`** | A choice made on another machine shuts out a host nobody asked about as soon as it is pulled, and "anywhere" lets it in again. Sabotaged (`scripts/sabotage/countries.json`): red. |
 
-# `itsanas-cli` — unit tests (837)
+# `itsanas-cli` — unit tests (839)
 
 ## `email` — the `itsanas email` command (1)
 
@@ -2145,7 +2145,7 @@ tested: no window was opened by a test.
 | `the_secret_window_is_the_platforms_own_or_the_terminal` | The backend choice is the platform's own window when there is a desktop and the terminal otherwise (an SSH session included), and gives a clear error naming what to install when there is neither. |
 | **`red_team_words_saved_over_an_open_file_are_the_owners_alone`** | On Unix, `save_words` writing the 24 words over an existing 0644 file leaves it with no group or other permission bits and holding exactly the phrase. |
 
-## `service` — the background service under the installers' names, brought up to date by `update` (2)
+## `service` — the background service under the installers' names, brought up to date by `update` (3)
 
 | Test | What it proves |
 | --- | --- |
@@ -2155,6 +2155,7 @@ tested: no window was opened by a test.
 | **`red_team_a_program_of_the_persons_named_itsanas_is_never_replaced_or_removed`** | A bundle at `~/Applications/ITSaNAS.app` whose `Info.plist` does not name `net.itsanas.app` is left as it was by setup, by update and by removal. Sabotaged (every bundle taken for ours): red. |
 | `an_update_gives_a_mac_with_a_menu_bar_item_its_app_and_no_other` | `update` writes the application only where the node's menu-bar item is installed (a server, `--no-service`, gets none), rewrites it when the program moved, leaves an up-to-date one alone, and removal takes it away. Sabotaged (the condition inverted): red. |
 | `the_stop_file_is_the_wrappers_and_a_start_lifts_it` | `Paths::stop_flag` names `%LOCALAPPDATA%\itsanas\stopped-NAME`, the path the wrapper reads. `hold_stopped(true)`, used by `stop()`, creates it with its folder. `hold_stopped(false)`, used by `start()` and uninstall, removes it, and a missing file is not an error. |
+| **`red_team_a_start_menu_entry_a_person_deleted_stays_deleted`** | Windows: the tray's own script makes "ITSaNAS settings (tester).lnk", which opens that node's settings; deleted by a person, it is not made again. Sabotaged (`menu-37.json`): red. |
 | **`red_team_a_program_that_runs_is_replaced_by_the_one_that_sets_up`** | `setup` run from a newer download while the program it replaces runs (a real process holds it): the new one takes its place, and nothing is left beside it. Sabotaged (`scripts/sabotage/audit-3-ship.json`: renamed over it): red on Windows. |
 | **`red_team_the_program_the_services_run_follows_the_one_updated`** | Installed under a prefix, the program updated is not the copy the services run: that copy is brought to the same version when it is older or answers nothing, never taken back, and never made where there is none. Sabotaged (`scripts/sabotage/audit-3-ship.json`: nothing brought; a newer one replaced): red each. |
 
@@ -2539,7 +2540,7 @@ MVP.md test L: the snapshot's first line carries `copies HAVE of WANT [since T]`
 | `more_photos_than_the_account_can_take_is_said_before_they_are_added` | Settings compares the owner's own folders, not what was received, with the room the account had when its writes were last bounded, and says nothing when they fit or nobody knows. Sabotaged both ways (`backlog.json`): red. |
 | `an_answer_that_is_not_one_offers_nothing` | What the application says and is not a list of folders is nothing to offer, not a page that does not open. |
 
-## `left_to_send` — what no other machine holds yet (2)
+## `left_to_send` — what no other machine holds yet (3)
 
 `crates/itsanas-cli/src/left_to_send.rs`. Plan: `scripts/sabotage/backlog.json`.
 
@@ -2547,6 +2548,7 @@ MVP.md test L: the snapshot's first line carries `copies HAVE of WANT [since T]`
 |---|---|
 | `what_is_left_is_said_with_a_time_only_from_a_recent_pace` | The bytes no other machine holds, and the time they take at the pace of the last sending; no time from a pace two hours old, from the future or of zero. Sabotaged (`backlog.json`): red. |
 | **`red_team_not_safe_is_said_when_it_lasts_and_never_hidden_on_a_new_account`** | A file added to an account that had its copies reads as on its way for ten minutes, then as not safe; on an account that never had them, or whose clock went back, not safe is said at once. Sabotaged (`phone-lists.json`, three ways): red. |
+| **`red_team_a_computer_reads_its_pace_from_what_the_last_snapshot_had_left`** | The snapshot's first line carries what is on no other machine and the wait; the next one takes its pace from how much less is left. More left than before is no pace, a machine's name that holds the word `left` is not read, and nothing left writes nothing. Sabotaged (`menu-37.json`): red. |
 
 ## `photos` — the Photos screen's list, and a file read or found from a phone (`phone/`) (3)
 

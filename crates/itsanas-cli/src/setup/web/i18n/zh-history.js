@@ -1,4 +1,12 @@
     // The Chinese table goes on: who changed what, and what new keys kept.
+    'Still to send to another machine: {size}':
+      '尚待发送到其他设备：{size}',
+    'Still to send to another machine: {size}, about {n} min at the present pace':
+      '尚待发送到其他设备：{size}，按目前速度约需 {n} 分钟',
+    'Still to send to another machine: {size}, about {n} h at the present pace':
+      '尚待发送到其他设备：{size}，按目前速度约需 {n} 小时',
+    'Still to send to another machine: {size}, about {n} days at the present pace':
+      '尚待发送到其他设备：{size}，按目前速度约需 {n} 天',
     'What changed': '更改记录',
     'Email address': '电子邮件地址',
     'Once verified, getting this account back from its passphrase also needs a code mailed there. Your 24 words never need one, and any machine of the account can remove the address.': '验证后，用密码短语找回此账户还需要发送到该地址的验证码。您的 24 个单词永远不需要验证码，账户的任何机器都可以移除该地址。',

@@ -1,0 +1,29 @@
+{
+  "command": [
+    "bash",
+    "-c",
+    "CHECK_INSTALLERS_PARTS=trays bash scripts/check-installers.sh"
+  ],
+  "defences": {
+    "py: one silence, one notice": {
+      "file": "scripts/itsanas-tray.py",
+      "live": "        if unseen[1] == silence_said:\n            return None\n",
+      "dead": ""
+    },
+    "js: one silence, one notice": {
+      "file": "scripts/itsanas-menubar.js",
+      "live": "        if (unseen[1] === silenceSaid) { return null; }\n",
+      "dead": ""
+    },
+    "ps1: one silence, one notice": {
+      "file": "scripts/itsanas-tray.ps1",
+      "live": "        if ($unseen[1] -ceq $SilenceSaid) { return $null }\n",
+      "dead": ""
+    },
+    "clean.sh takes the entry of its instance": {
+      "file": "install/clean.sh",
+      "live": "    for file in \"$ENTRY_DIR/itsanas-settings${1:+-$1}.desktop\"",
+      "dead": "    for file in \"$ENTRY_DIR/itsanas-none\""
+    }
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-cli",
+    "--lib",
+    "--",
+    "red_team_a_computer_reads_its_pace",
+    "red_team_a_start_menu_entry"
+  ],
+  "defences": {
+    "a pace only when less is left": {
+      "file": "crates/itsanas-cli/src/left_to_send.rs",
+      "live": "            && before > self.bytes\n",
+      "dead": "            && before != self.bytes\n"
+    },
+    "the pace is kept for the next snapshot": {
+      "file": "crates/itsanas-cli/src/left_to_send.rs",
+      "live": "            note_rate(home, (before - self.bytes) / (now - then), now);",
+      "dead": "            let _ = (home, now - then);"
+    },
+    "nothing left writes nothing": {
+      "file": "crates/itsanas-cli/src/left_to_send.rs",
+      "live": "        if self.bytes == 0 {\n            return String::new();\n        }\n        let seconds",
+      "dead": "        let seconds"
+    }
+  }
+}

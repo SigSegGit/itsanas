@@ -43,7 +43,12 @@ param(
     # With -Describe: what `itsanas update --brief` would have said, now and at
     # the poll before.
     [string]$Update = '',
-    [string]$PreviousUpdate = ''
+    [string]$PreviousUpdate = '',
+    # What the Start-menu entry runs: open the settings, start the icon if it
+    # does not run, and end.
+    [switch]$Open,
+    # Make the Start-menu entry and end: for the tests.
+    [switch]$EntryOnly
 )
 
 $ErrorActionPreference = 'Stop'
@@ -71,6 +76,8 @@ $lowDiskAdvice = "Free some room: writes fail when the disk is full."
 $shortAdvice = "Free some room on this disk, or lower the pledge in Settings."
 $unwritableAdvice = "Check this disk: itsanas status says why, and Settings says what to do."
 $remindAfter = 43200
+# One machine silent: said once, quietly, not again while it stays silent.
+$unseenAdvice = "Turn it on, or check that it is online."
 $isolatedAdvice = "Check that this machine is online, and that the account's other machines are on."
 
 # ---------------------------------------------------------------- the model
@@ -177,7 +184,13 @@ function Get-StateWords([string]$Brief) {
 # becomes exposed, again only if it loses a copy. An icon just started has no
 # previous brief, so a person logging on is told once. The same for a node
 # that reaches nobody: once, when it starts.
-function Get-Notice([string]$Before, [string]$Brief, [string]$Label, [int64]$SaidAgo = 0) {
+function Get-Notice([string]$Before, [string]$Brief, [string]$Label, [int64]$SaidAgo = 0, [string]$SilenceSaid = '') {
+    # One machine silent: said once, whatever the reminder below says.
+    $unseen = Get-Unseen $Brief
+    if ($null -ne $unseen) {
+        if ($unseen[1] -ceq $SilenceSaid) { return $null }
+        return "${Label}: $(Get-StateWords $Brief). $unseenAdvice"
+    }
     # Still wrong 12 hours after it was said: said again.
     if ($SaidAgo -ge $remindAfter) { $Before = '' }
     $held = Get-Held $Brief
@@ -323,6 +336,15 @@ function Get-UpdateNotice([string]$Before, [string]$Text) {
     return $lines[2]
 }
 
+# The machine whose silence was said, once $Brief was told: forgotten when all
+# is well again, kept through a pause or a sleep of this one.
+function Get-SilenceSaid([string]$Brief, [string]$SilenceSaid) {
+    $unseen = Get-Unseen $Brief
+    if ($null -ne $unseen) { return $unseen[1] }
+    if ((Split-Brief $Brief)[0] -eq 'healthy') { return '' }
+    return $SilenceSaid
+}
+
 function Get-CliArguments([string[]]$Arguments) {
     $all = @()
     if ($Instance) { $all += @('--instance', $Instance) }
@@ -350,7 +372,7 @@ function Write-Menu($Entries, [string]$Indent) {
 if ($PSBoundParameters.ContainsKey('Describe')) {
     $state, $age = Split-Brief $Describe
     "icon $(Get-Colour $state $Describe)"
-    $said = Get-Notice $Previous $Describe $label $SaidAgo
+    $said = Get-Notice $Previous $Describe $label $SaidAgo (Get-SilenceSaid $Previous '')
     if ($said) { "notice $said" }
     $said = Get-UpdateNotice $PreviousUpdate $Update
     if ($said) { "notice $said" }
@@ -368,6 +390,48 @@ $log = Join-Path $env:LOCALAPPDATA "itsanas\daemon$suffix.log"
 $exe = Join-Path $PSScriptRoot 'itsanas.exe'
 if (-not (Test-Path -LiteralPath $exe)) { $exe = Join-Path $env:LOCALAPPDATA 'Programs\itsanas\bin\itsanas.exe' }
 if (-not (Test-Path -LiteralPath $exe)) { $exe = 'itsanas' }
+
+# This node's entry in the Start menu, once: an entry a person deleted stays
+# deleted (the mark), and one already there stays as it is. clean.ps1 and
+# `itsanas leave` remove both. ITSANAS_PROGRAMS_DIR is for the tests only.
+function New-StartEntry {
+    $state = Join-Path $env:LOCALAPPDATA 'itsanas'
+    $mark = Join-Path $state "app-entry$suffix"
+    $programs = if ($env:ITSANAS_PROGRAMS_DIR) { $env:ITSANAS_PROGRAMS_DIR } else { [Environment]::GetFolderPath('Programs') }
+    if (-not $programs -or (Test-Path -LiteralPath $mark)) { return }
+    try {
+        $path = Join-Path $programs $(if ($Instance) { "ITSaNAS settings ($Instance).lnk" } else { 'ITSaNAS settings.lnk' })
+        if (-not (Test-Path -LiteralPath $path)) {
+            $link = (New-Object -ComObject WScript.Shell).CreateShortcut($path)
+            $link.TargetPath = Join-Path $env:windir 'System32\conhost.exe'
+            $link.Arguments = "$(Get-TrayArguments) -Open"
+            $link.WorkingDirectory = $PSScriptRoot
+            $link.Description = 'Opens the settings of ITSaNAS on this machine'
+            $ico = Join-Path $PSScriptRoot 'itsanas.ico'
+            if (Test-Path -LiteralPath $ico) { $link.IconLocation = $ico }
+            $link.Save()
+        }
+        New-Item -ItemType Directory -Force -Path $state | Out-Null
+        New-Item -ItemType File -Force -Path $mark | Out-Null
+    } catch { }
+}
+
+# How this node's icon is started, the same words as its Startup shortcut.
+function Get-TrayArguments {
+    $words = "--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$PSCommandPath`""
+    if ($Instance) { $words += " -Instance $Instance" }
+    return $words
+}
+
+if ($EntryOnly) { New-StartEntry; exit 0 }
+if ($Open) {
+    Start-Process -FilePath $exe -ArgumentList (Get-CliArguments @('settings')) -WindowStyle Hidden
+    $mine = '*"' + $PSCommandPath + '"' + $(if ($Instance) { " -Instance $Instance" })
+    $runs = Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -like $mine }
+    if (-not $runs) { Start-Process conhost.exe -ArgumentList (Get-TrayArguments) -WindowStyle Hidden }
+    exit 0
+}
+New-StartEntry
 
 function Invoke-Itsanas([string[]]$Arguments) {
     # @(...): with no -Instance a one-word command comes back from the function
@@ -497,6 +561,7 @@ function Test-Reading {
 
 $script:lastBrief = ''
 $script:lastSaidAt = 0
+$script:silenceSaid = ''
 
 # A Windows toast, kept in the notification centre: a balloon is not, and with
 # "Do not disturb" on it was never seen at all (2026-12-01, a node with no
@@ -530,9 +595,7 @@ function Show-Update {
 # An update brought another version of this icon: it takes over.
 function Test-OwnUpdate {
     if ($script:watched -or (Get-Item -LiteralPath $PSCommandPath).LastWriteTimeUtc -eq $startedAs) { return }
-    $again = "--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$PSCommandPath`""
-    if ($Instance) { $again += " -Instance $Instance" }
-    Start-Process conhost.exe -ArgumentList $again -WindowStyle Hidden
+    Start-Process conhost.exe -ArgumentList (Get-TrayArguments) -WindowStyle Hidden
     $icon.Visible = $false
     [System.Windows.Forms.Application]::Exit()
 }
@@ -552,7 +615,8 @@ function Update-Icon {
     }
     $icon.Text = $text
     $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
-    $said = Get-Notice $script:lastBrief $brief $label ($now - $script:lastSaidAt)
+    $said = Get-Notice $script:lastBrief $brief $label ($now - $script:lastSaidAt) $script:silenceSaid
+    $script:silenceSaid = Get-SilenceSaid $brief $script:silenceSaid
     # No answer (a command ended for being late) is no news: taken for a state,
     # the next answer told the same alert again.
     if ($brief) { $script:lastBrief = $brief }

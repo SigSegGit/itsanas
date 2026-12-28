@@ -272,7 +272,7 @@ pub fn phone_silence(home: &std::path::Path, now: u64) -> Option<u64> {
 }
 
 /// The number that follows `word` on a header.
-fn number_after(header: &str, word: &str) -> Option<u64> {
+pub(crate) fn number_after(header: &str, word: &str) -> Option<u64> {
     let words: Vec<&str> = header.split_whitespace().collect();
     let at = words.iter().position(|candidate| *candidate == word)?;
     words.get(at + 1)?.parse().ok()

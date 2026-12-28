@@ -278,6 +278,22 @@ fn several_homes(home: &Path) -> bool {
         .is_some_and(|base| itsanas_node::config::node_homes(base).len() > 1)
 }
 
+/// What is on no other machine yet, `[bytes, seconds or null]`, as the last
+/// snapshot of a daemon that runs says it.
+fn left_json(home: &Path, running: bool) -> String {
+    let said = running
+        .then(|| std::fs::read_to_string(home.join(itsanas_node::node::SNAPSHOT)).ok())
+        .flatten()
+        .and_then(|text| crate::left_to_send::in_header(text.lines().next()?));
+    said.map_or_else(
+        || "null".to_owned(),
+        |(bytes, seconds)| {
+            let seconds = seconds.map_or_else(|| "null".to_owned(), |s| s.to_string());
+            format!("[{bytes},{seconds}]")
+        },
+    )
+}
+
 /// The files of the folder waiting for an answer, a few of them named.
 fn held_json(home: &Path) -> String {
     let held = itsanas_folder::Held::read(&Node::store_path(home));
@@ -309,6 +325,7 @@ pub(super) fn settings_json(home: &Path) -> String {
             quote(brief.split_whitespace().next().unwrap_or("unknown")),
         ),
         ("status_age", status_age(&brief)),
+        ("left", left_json(home, running)),
         ("held", held_json(home)),
         (
             "undoing",

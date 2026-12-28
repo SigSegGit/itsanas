@@ -50,7 +50,7 @@ const LONG_ROUND: u64 = 2 * itsanas_net::transport::PEER_SESSION_BUDGET.as_secs(
 /// `listening` is where the daemon writing the snapshot really listens, and
 /// `None` from `status` itself, which runs no listener.
 pub(crate) fn render_status(node: &Node, listening: Option<&str>) -> Result<String> {
-    render_status_and_copies(node, listening, None).map(|(text, _)| text)
+    render_status_and_copies(node, listening, None).map(|(text, ..)| text)
 }
 
 /// What comes first: a machine of the account unheard for over 30 hours
@@ -71,13 +71,13 @@ fn read_back_line(node: &Node) -> String {
     format!("  read back {age}: {}\n", proof.describe())
 }
 
-/// [`render_status`], and the copies its coverage counted, for the snapshot's
-/// first line (`safety.rs`): counted once a round, not twice.
+/// [`render_status`], and the copies its coverage counted and what is left to
+/// send, for the snapshot's first line: counted once a round, not twice.
 pub(crate) fn render_status_and_copies(
     node: &Node,
     listening: Option<&str>,
     unwritable: Option<&str>,
-) -> Result<(String, Option<safety::Copies>)> {
+) -> Result<(String, Option<safety::Copies>, crate::left_to_send::Left)> {
     let _listing = node.store.hold_listing();
     let mut out = asks_a_look(node);
 
@@ -139,7 +139,7 @@ pub(crate) fn render_status_and_copies(
     // to leave unanswered: does this data exist anywhere other than this disk?
     // A count of files says nothing about that.
     w!();
-    let copies = coverage_report(node, &mut out)?;
+    let (copies, left) = coverage_report(node, &mut out, store.bytes_on_disk)?;
     w!("  placements     {} recorded", store.holder_records);
 
     report_unreliable_peers(node, &mut out)?;
@@ -200,7 +200,7 @@ pub(crate) fn render_status_and_copies(
         }
     }
 
-    Ok((out, copies))
+    Ok((out, copies, left))
 }
 
 /// How long ago, in words, for a reader who wants to know whether to trust it.
@@ -780,14 +780,15 @@ mod tests {
              room it cannot give"
         );
 
-        let (text, _) = super::render_status_and_copies(&node, None, Some("Read-only file system"))
-            .expect("render");
+        let (text, ..) =
+            super::render_status_and_copies(&node, None, Some("Read-only file system"))
+                .expect("render");
         assert!(
             text.contains("  CANNOT KEEP    the vault at ")
                 && text.contains(" cannot be written (Read-only file system)"),
             "`status` of a node whose vault cannot be written does not say so:\n{text}"
         );
-        let (fine, _) = super::render_status_and_copies(&node, None, None).expect("render");
+        let (fine, ..) = super::render_status_and_copies(&node, None, None).expect("render");
         assert!(!fine.contains("CANNOT KEEP"), "{fine}");
     }
 

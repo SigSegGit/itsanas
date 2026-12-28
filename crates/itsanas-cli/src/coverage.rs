@@ -7,6 +7,7 @@ use itsanas_store::REPLICATION_TARGET;
 
 use crate::SAFE_COPIES;
 use crate::device_command::unplug_words;
+use crate::left_to_send::Left;
 use crate::safety;
 use crate::status::describe_age;
 use crate::{config::format_size, error::Result, node::Node};
@@ -237,8 +238,13 @@ pub(crate) fn chunks_not_here(node: &Node) -> Result<usize> {
 
 /// Written to the end of `status`, and returns the copies it counted for the
 /// snapshot's first line (`since` is the daemon's to decide, from the
-/// previous header); none when nothing is stored.
-pub(crate) fn coverage_report(node: &Node, status: &mut String) -> Result<Option<safety::Copies>> {
+/// previous header), none when nothing is stored, and what is on no other
+/// machine yet among the `on_disk` bytes kept here.
+pub(crate) fn coverage_report(
+    node: &Node,
+    status: &mut String,
+    on_disk: u64,
+) -> Result<(Option<safety::Copies>, Left)> {
     let mut out = String::new();
     macro_rules! w {
         () => {{ let _ = writeln!(out); }};
@@ -269,7 +275,9 @@ pub(crate) fn coverage_report(node: &Node, status: &mut String) -> Result<Option
     // account with almost everything on three machines and one chunk on none
     // has no complete copy at all -- and an average would report that as
     // "nearly three" and read as comfortable.
-    let coverage = node.store.coverage(itsanas_discover::now_unix())?;
+    let now = itsanas_discover::now_unix();
+    let coverage = node.store.coverage(now)?;
+    let left = crate::left_to_send::left(&node.home, &coverage, on_disk, now);
     if coverage.live_chunks == 0 {
         w!("  nothing stored yet");
     } else {
@@ -332,6 +340,7 @@ pub(crate) fn coverage_report(node: &Node, status: &mut String) -> Result<Option
             );
             w!("                 run `itsanas sync`, or add a peer, to spread it");
         }
+        out.push_str(&left.line());
 
         // How much of the reassurance above is memory rather than observation.
         // A holder record says a device once acknowledged a chunk; it says
@@ -357,7 +366,7 @@ pub(crate) fn coverage_report(node: &Node, status: &mut String) -> Result<Option
         since: None,
     });
     status.push_str(&out);
-    Ok(copies)
+    Ok((copies, left))
 }
 
 #[cfg(test)]
