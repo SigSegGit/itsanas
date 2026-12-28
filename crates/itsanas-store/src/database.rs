@@ -7,11 +7,18 @@
 //! file left open by a crash or a power cut is checked whole on the next open,
 //! which on a large store takes long enough to look like a hang unless
 //! something says why.
+//!
+//! And redb never uses a file again once one write, read or flush of it has
+//! failed: a disk full for a minute is an index that refuses everything until
+//! the program opens it again. Which ones did is noted here, for whoever runs
+//! the node to open it again ([`broken_under`]).
 
-use std::path::Path;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, PoisonError};
 
-use redb::{Builder, Database, DatabaseError};
+use redb::{Builder, Database, DatabaseError, StorageBackend};
 
 #[cfg(any(test, feature = "testing"))]
 pub mod reads;
@@ -28,10 +35,84 @@ pub(crate) const CACHE_BYTES: usize = 32 * 1024 * 1024;
 pub(crate) fn open_db(path: &Path) -> Result<Database, DatabaseError> {
     let builder = builder(path, |line| eprintln!("{line}"));
     #[cfg(any(test, feature = "testing"))]
-    let opened = builder.create_with_backend(reads::Counted::open(path)?);
+    let file = reads::Counted::open(path)?;
     #[cfg(not(any(test, feature = "testing")))]
-    let opened = builder.create(path);
-    opened
+    let file = opened(path)?;
+    // Its lock is taken: no other opening of it is left to have failed.
+    broken().remove(path);
+    builder.create_with_backend(Watched {
+        file,
+        path: path.to_owned(),
+    })
+}
+
+/// The file at `path` as redb opens it, locked.
+fn opened(path: &Path) -> Result<redb::backends::FileBackend, DatabaseError> {
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(path)
+        .map_err(redb::StorageError::from)?;
+    redb::backends::FileBackend::new(file)
+}
+
+/// The databases the disk failed, and what it said.
+static BROKEN: Mutex<BTreeMap<PathBuf, String>> = Mutex::new(BTreeMap::new());
+
+fn broken() -> std::sync::MutexGuard<'static, BTreeMap<PathBuf, String>> {
+    BROKEN.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// A database under `root` that the disk failed since it was opened, and what
+/// the disk said: it refuses everything until the node is opened again.
+#[must_use]
+pub fn broken_under(root: &Path) -> Option<(PathBuf, String)> {
+    broken()
+        .iter()
+        .find(|(path, _)| path.starts_with(root))
+        .map(|(path, why)| (path.clone(), why.clone()))
+}
+
+/// The file of a database, its failures noted ([`broken_under`]).
+#[derive(Debug)]
+struct Watched<F> {
+    file: F,
+    path: PathBuf,
+}
+
+impl<F> Watched<F> {
+    fn noted<T>(&self, done: std::io::Result<T>) -> std::io::Result<T> {
+        if let Err(error) = &done {
+            broken()
+                .entry(self.path.clone())
+                .or_insert_with(|| error.to_string());
+        }
+        done
+    }
+}
+
+impl<F: StorageBackend> StorageBackend for Watched<F> {
+    fn len(&self) -> std::io::Result<u64> {
+        self.noted(self.file.len())
+    }
+
+    fn read(&self, offset: u64, len: usize) -> std::io::Result<Vec<u8>> {
+        self.noted(self.file.read(offset, len))
+    }
+
+    fn set_len(&self, len: u64) -> std::io::Result<()> {
+        self.noted(self.file.set_len(len))
+    }
+
+    fn sync_data(&self, eventual: bool) -> std::io::Result<()> {
+        self.noted(self.file.sync_data(eventual))
+    }
+
+    fn write(&self, offset: u64, data: &[u8]) -> std::io::Result<()> {
+        self.noted(self.file.write(offset, data))
+    }
 }
 
 /// The settings [`open_db`] opens with; `say` hears the line about a repair,
@@ -59,9 +140,9 @@ pub(crate) fn builder(path: &Path, say: impl Fn(&str) + 'static) -> Builder {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::{Arc, Mutex};
+    use std::sync::Arc;
 
-    use redb::{StorageBackend, TableDefinition};
+    use redb::TableDefinition;
 
     use super::*;
 
@@ -126,6 +207,37 @@ mod tests {
             .insert(1, 2)
             .expect("insert");
         txn.commit().expect("commit");
+    }
+
+    /// A disk full for a minute: redb refuses that file until it is opened
+    /// again, room or not, and the index is named as such meanwhile. Opened
+    /// again it has all that was committed. Sabotage: note no failure.
+    #[test]
+    fn red_team_a_database_the_disk_failed_is_named_until_it_is_opened_again() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("index.redb");
+        let db = open_db(&path).expect("open");
+        write_one(&db);
+        assert_eq!(broken_under(dir.path()), None);
+
+        reads::refuse_writes(dir.path(), true);
+        let txn = db.begin_write().expect("write");
+        txn.open_table(TABLE)
+            .expect("table")
+            .insert(3, 4)
+            .expect("insert");
+        assert!(txn.commit().is_err(), "a full disk took the commit");
+        reads::refuse_writes(dir.path(), false);
+
+        assert!(db.begin_write().is_err(), "redb goes on by itself now");
+        let (named, _) = broken_under(dir.path()).expect("nobody would open it again");
+        assert_eq!(named, path);
+        assert_eq!(broken_under(&dir.path().join("vault")), None);
+
+        drop(db);
+        let db = open_db(&path).expect("open again");
+        assert_eq!(broken_under(dir.path()), None, "named for ever");
+        write_one(&db);
     }
 
     /// A database left open by a crash says, once, that it is checked on the

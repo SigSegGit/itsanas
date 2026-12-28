@@ -238,13 +238,22 @@ impl Store {
         self.index.most_at_risk(target, now)
     }
 
-    /// How many complete copies exist on other machines.
+    /// How many complete copies exist on other machines. None while a file here
+    /// waits to be in a sealed log: its pieces may be elsewhere, and nobody but
+    /// this machine can say which file they are. Such a file counts as only here.
     ///
     /// # Errors
     ///
     /// If the index cannot be read.
     pub fn coverage(&self, now: u64) -> Result<Coverage> {
-        self.index.coverage(now)
+        let mut coverage = self.index.coverage(now)?;
+        let waiting = self.files_waiting()?;
+        if waiting > 0 {
+            coverage.complete_elsewhere = 0;
+            coverage.claimed_elsewhere = 0;
+            coverage.only_here = coverage.only_here.max(waiting);
+        }
+        Ok(coverage)
     }
 
     /// Every machine recorded as holding some of this account. See

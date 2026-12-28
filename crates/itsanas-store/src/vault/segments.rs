@@ -5,15 +5,16 @@ use itsanas_crypto::{DeviceId, ObjectId, UserId};
 use redb::ReadableTable;
 
 use super::{
-    CHAIN_BYTES, CHAIN_KEY_LEN, CHAIN_LENGTHS, HEADS, SEGMENTS, Vault, chain_key, segment_key,
+    CAME, CHAIN_BYTES, CHAIN_KEY_LEN, CHAIN_LENGTHS, HEADS, SEGMENTS, Vault, chain_key, segment_key,
 };
 use crate::{
     error::{Result, StoreError},
     oplog::SegmentEnvelope,
 };
 
-/// Put `envelope` at the end of its chain; false when it is that end already.
-fn put_in(txn: &redb::WriteTransaction, envelope: &SegmentEnvelope) -> Result<bool> {
+/// Put `envelope`, come at `now`, at the end of its chain; false when it is
+/// that end already.
+fn put_in(txn: &redb::WriteTransaction, envelope: &SegmentEnvelope, now: u64) -> Result<bool> {
     let encoded = envelope.encode()?;
     let key = chain_key(envelope.owner, envelope.device);
     let mut segments = txn.open_table(SEGMENTS)?;
@@ -39,15 +40,35 @@ fn put_in(txn: &redb::WriteTransaction, envelope: &SegmentEnvelope) -> Result<bo
                 .map_or_else(|| "none".to_owned(), |id| id.short()),
         });
     }
-    segments.insert(
-        segment_key(envelope.owner, envelope.device, length).as_slice(),
-        encoded.as_slice(),
-    )?;
+    let at = segment_key(envelope.owner, envelope.device, length);
+    segments.insert(at.as_slice(), encoded.as_slice())?;
+    note_came(txn, envelope, &at, now)?;
     lengths.insert(key.as_slice(), length + 1)?;
     let so_far = chain_bytes.get(key.as_slice())?.map_or(0, |v| v.value());
     chain_bytes.insert(key.as_slice(), so_far.saturating_add(encoded.len() as u64))?;
     heads.insert(key.as_slice(), envelope.segment_id.as_bytes().as_slice())?;
     Ok(true)
+}
+
+/// Note that `envelope`, at the key `at`, came at `now`, unless the one before
+/// it did too.
+fn note_came(
+    txn: &redb::WriteTransaction,
+    envelope: &SegmentEnvelope,
+    at: &[u8],
+    now: u64,
+) -> Result<()> {
+    let mut came = txn.open_table(CAME)?;
+    let first = segment_key(envelope.owner, envelope.device, 0);
+    let before = came
+        .range(first.as_slice()..at)?
+        .next_back()
+        .transpose()?
+        .map(|(_, when)| when.value());
+    if before != Some(now) {
+        came.insert(at, now)?;
+    }
+    Ok(())
 }
 
 /// The segments of `rows`, one chain oldest first: past the one named `after`
@@ -126,6 +147,7 @@ impl Vault {
         &self,
         envelopes: &[SegmentEnvelope],
     ) -> Result<(usize, Option<(usize, StoreError)>)> {
+        let now = crate::now_unix();
         let txn = self.db.begin_write()?;
         let mut stored = 0;
         let mut refused = None;
@@ -135,7 +157,7 @@ impl Vault {
             // someone's device.
             let put = envelope
                 .verify_signature()
-                .and_then(|()| put_in(&txn, envelope));
+                .and_then(|()| put_in(&txn, envelope, now));
             match put {
                 Ok(new) => stored += usize::from(new),
                 Err(
@@ -216,6 +238,54 @@ impl Vault {
         Ok(())
     }
 
+    /// The segment at `position`, counted from 0, of one device's chain.
+    ///
+    /// # Errors
+    ///
+    /// If the vault cannot be read.
+    pub fn segment_at(
+        &self,
+        owner: UserId,
+        device: DeviceId,
+        position: u64,
+    ) -> Result<Option<ObjectId>> {
+        let txn = self.db.begin_read()?;
+        let key = segment_key(owner, device, position);
+        let Some(row) = txn.open_table(SEGMENTS)?.get(key.as_slice())? else {
+            return Ok(None);
+        };
+        // The envelope's first field, as in `page`.
+        Ok(Some(postcard::take_from_bytes(row.value())?.0))
+    }
+
+    /// How many segments of one device's chain, from its start, had come by
+    /// `then`; all of them when nothing says one came later.
+    ///
+    /// # Errors
+    ///
+    /// If the vault cannot be read.
+    pub fn length_as_of(&self, owner: UserId, device: DeviceId, then: u64) -> Result<u64> {
+        let txn = self.db.begin_read()?;
+        let (first, last) = (
+            segment_key(owner, device, 0),
+            segment_key(owner, device, u64::MAX),
+        );
+        for row in txn
+            .open_table(CAME)?
+            .range(first.as_slice()..=last.as_slice())?
+        {
+            let (at, came) = row?;
+            if came.value() > then {
+                let position = at.value().get(CHAIN_KEY_LEN..);
+                let position = position.and_then(|tail| tail.try_into().ok());
+                return Ok(position.map_or(0, u64::from_be_bytes));
+            }
+        }
+        let lengths = txn.open_table(CHAIN_LENGTHS)?;
+        let length = lengths.get(chain_key(owner, device).as_slice())?;
+        Ok(length.map_or(0, |length| length.value()))
+    }
+
     /// Chain tips held for one owner, across all their devices.
     pub fn heads_for(&self, owner: UserId) -> Result<Vec<(DeviceId, ObjectId, u64)>> {
         let txn = self.db.begin_read()?;
@@ -246,6 +316,35 @@ impl Vault {
 mod tests {
     use super::super::tests::*;
     use super::*;
+
+    /// What came after a date is told from what had come by then, one device's
+    /// chain at a time. Sabotage: count the whole chain whatever the date.
+    #[test]
+    fn a_vault_says_how_much_of_a_log_had_come_by_a_date() {
+        let (_dir, vault) = vault();
+        let (user, first, other) = (keys(1), device(1), device(2));
+        let owner = user.user_id();
+        let mut previous = None;
+        for (at, now) in [(1, 100), (2, 100), (3, 200)] {
+            let one = segment(&user, &first, previous, at);
+            previous = Some(one.segment_id);
+            let txn = vault.db.begin_write().unwrap();
+            assert!(put_in(&txn, &one, now).unwrap());
+            txn.commit().unwrap();
+        }
+        let of = |device: &itsanas_crypto::DeviceKeys, then| {
+            let length = vault.length_as_of(owner, device.device_id(), then);
+            length.unwrap()
+        };
+        assert_eq!(
+            [99, 100, 199, 200].map(|then| of(&first, then)),
+            [0, 2, 2, 3]
+        );
+        assert_eq!(of(&other, 200), 0);
+        vault.forget_owner(owner).unwrap();
+        vault.put_segment(&segment(&user, &first, None, 1)).unwrap();
+        assert_eq!(of(&first, 200), 0, "the dates of a forgotten log are kept");
+    }
 
     #[test]
     fn a_segment_with_a_bad_signature_is_refused_before_it_is_stored() {

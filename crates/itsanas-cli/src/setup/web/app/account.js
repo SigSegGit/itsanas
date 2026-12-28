@@ -84,7 +84,7 @@
     }
     $('st-remove-sure').hidden = true;
     line.textContent = t('This account is removed from this machine.') +
-      (reply.withdrawn ? '' : ' ' + t('This machine could not tell the network. It will be done at your next login.'));
+      (reply.withdrawn ? '' : ' ' + t('This machine could not tell the network, and still counts among your devices. Disconnect it from another of your machines, in Settings, Devices of this account. Otherwise it is done when this account is next set up here.'));
   }
 
   async function deleteGo() {

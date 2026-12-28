@@ -174,26 +174,26 @@ impl Originals {
     }
 }
 
-/// How many files of the account the store does not hold: those the phone's own
-/// library does (sent, let go of, in the folders at the last walk and of the
-/// size sent), then the others.
+/// The files a person is shown: how many are on this phone, in the store or in
+/// its own library, and how many are not. Neither those in the trash nor the
+/// notes the account keeps for itself: the title said eleven over three, one
+/// more at each file deleted.
 ///
 /// # Errors
 ///
 /// When the store or the vault cannot be read.
-pub fn not_in_store(node: &itsanas_node::Node) -> Result<(u64, u64), Failure> {
+pub fn counted(node: &itsanas_node::Node) -> Result<(u64, u64), Failure> {
     let originals = Originals::of(&node.home);
-    let (mut library, mut absent) = (0, 0);
-    for known in itsanas_store::catalogue(&node.store, &node.vault)?.files {
-        if known.presence == itsanas_store::Presence::Absent {
-            if originals.holding(&known).is_some() {
-                library += 1;
-            } else {
-                absent += 1;
-            }
+    let (mut here, mut absent) = (0, 0);
+    for known in crate::phone::account_files::shown(node)?.0 {
+        let local = known.presence == itsanas_store::Presence::Local;
+        if local || originals.holding(&known).is_some() {
+            here += 1;
+        } else {
+            absent += 1;
         }
     }
-    Ok((library, absent))
+    Ok((here, absent))
 }
 
 /// The name under `Phone/` for a folder newly chosen, called `called` on the
@@ -276,7 +276,7 @@ pub fn imported(home: &Path, file: &FolderFile) -> std::io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{FolderFile, imported, name_for, not_in_store, sent, wanted};
+    use super::{FolderFile, counted, imported, name_for, sent, wanted};
     use itsanas_node::Node;
 
     /// A first run takes days on a phone. Sabotage: no sort, as the folder
@@ -412,10 +412,16 @@ mod tests {
         let listed = [file("Camera/a.jpg", 3, 1), file("Camera/b.jpg", 3, 1)];
         crate::trash::note_listing(&node.home, &listed).expect("listing");
         assert_eq!(
-            not_in_store(&node).expect("count"),
+            counted(&node).expect("count"),
             (1, 3),
             "only a.jpg is on the phone as the account has it"
         );
+        // One added, then deleted: it is in the trash, with a note of it that is
+        // the account's own, and neither is a file here.
+        node.store.write_file("new.txt", b"new").expect("write");
+        assert_eq!(counted(&node).expect("count"), (2, 3));
+        crate::phone::trash_put(&node, "new.txt", 30).expect("trash");
+        assert_eq!(counted(&node).expect("count"), (1, 3), "one more, deleted");
         let listed = crate::phone::photos(&node, 0).expect("photos");
         let listed: serde_json::Value = serde_json::from_str(&listed).expect("json");
         let mut held: Vec<_> = listed["photos"]
@@ -460,7 +466,7 @@ mod tests {
         let read = |answer: crate::shell::Answer| -> serde_json::Value {
             serde_json::from_str(&answer.expect("listed")).expect("json")
         };
-        let (_, absent) = not_in_store(&node).expect("count");
+        let (_, absent) = counted(&node).expect("count");
         let root = read(crate::phone::list_at(&node, ""));
         assert_eq!(
             (root["folders"][0]["notHere"].as_u64(), absent),

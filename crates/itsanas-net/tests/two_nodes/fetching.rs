@@ -239,6 +239,35 @@ fn a_file_this_device_made_and_released_can_be_fetched_back_from_a_host() {
     );
 }
 
+/// A file this machine only lists is given another name while its log waits to be
+/// compared: it opens under that name all the same, what waits being read with
+/// the log. Sabotage: read what is sealed alone.
+#[test]
+fn red_team_a_file_renamed_while_the_log_waits_opens_under_its_new_name() {
+    let laptop = node(&alice(), 0x71);
+    let phone = node(&alice(), 0x72);
+    laptop.store.write_file("old.txt", b"the content").unwrap();
+    laptop.store.flush_segment().unwrap();
+    pull_listing(&phone, &laptop);
+    phone.store.hold_log();
+    let done =
+        itsanas_store::rename_known(&phone.store, &phone.vault, "old.txt", "new.txt").unwrap();
+    assert_eq!(done, itsanas_store::Renamed::Moved(1));
+    assert!(phone.store.log_waits().unwrap());
+
+    let wanted = itsanas_store::chunks_for(&phone.store, &phone.vault, "new.txt").unwrap();
+    let wanted = wanted.expect("listed").into_iter().collect();
+    with_server(&laptop, Pledge::gigabytes(1), |address| {
+        let mut client =
+            PeerClient::connect(address, &phone.device, phone.store.owner(), None).unwrap();
+        session::fetch_only(&phone.store, &phone.vault, &mut client, &wanted).unwrap();
+    });
+    let read = |path| phone.store.read_file(path).unwrap();
+    assert_eq!(read("new.txt").as_deref(), Some(&b"the content"[..]));
+    assert_eq!(read("old.txt"), None);
+    assert!(phone.store.segments().unwrap().is_empty(), "sealed alone");
+}
+
 #[test]
 fn a_second_push_offers_nothing_and_says_so() {
     // Found by reading three machines' daemon logs after an upgrade: "sent

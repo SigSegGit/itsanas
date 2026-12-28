@@ -168,7 +168,8 @@ fn red_team_a_phone_finishes_setup_with_no_daemon_to_wait_for() {
 }
 
 /// A keep is judged against what the machine earns: a computer on its own pledge,
-/// a phone on the account's whole (the owner's other machines lend too).
+/// a phone on the account's whole (the owner's other machines lend too), and what
+/// is more than that is lowered there.
 /// Sabotage: drop the `others` in `apply_pledge`; drop the keep from the pair.
 #[test]
 fn red_team_a_keep_above_what_is_earned_is_refused_and_a_phone_earns_on_the_whole_account() {
@@ -198,15 +199,16 @@ fn red_team_a_keep_above_what_is_earned_is_refused_and_a_phone_earns_on_the_whol
             .keep_bytes
     };
 
-    // 30 / 70 of 100 GiB is 42 and some: 43 is more than the account earns.
-    assert_eq!(attempt(true, Keep::Budget(43 * GIB)), Some(Step::Pledge));
-    assert_eq!(kept(), None, "a refused keep was written all the same");
-    assert_eq!(attempt(true, Keep::Budget(42 * GIB)), None);
-    assert_eq!(
-        kept(),
-        Some(42 * GIB),
-        "the keep a phone earns was not written"
-    );
+    // 30 / 70 of 100 GiB is 42 and some: 43 is more than the account earns, and
+    // a phone, whose page proposed it, keeps what is earned.
+    for asked in [43, 42] {
+        assert_eq!(attempt(true, Keep::Budget(asked * GIB)), None);
+        assert_eq!(
+            kept(),
+            Some(42 * GIB),
+            "a phone asked to keep {asked} GiB does not keep what it earns"
+        );
+    }
     // A computer earns on its own pledge, which is 0 here: the joining allowance
     // (10 GiB) and nothing of what the account's other machines lend.
     assert_eq!(

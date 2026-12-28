@@ -49,6 +49,11 @@ pub(super) fn stop(shutdown: &AtomicBool) {
     shutdown.store(true, Ordering::SeqCst);
 }
 
+/// Whether somebody asked this process to end.
+pub(super) fn stop_was_asked() -> bool {
+    STOP_ASKED.load(Ordering::SeqCst)
+}
+
 /// Whether the run that just returned stopped for the vault's disk; clears
 /// the stop so the next run starts. A Ctrl-C during the pause still wins.
 pub(crate) fn resume_after_vault_pause() -> bool {
@@ -150,6 +155,7 @@ pub(super) fn halt(node: &Node) -> itsanas_net::transport::Halt {
 pub(super) fn mirror(node: &Node, shutdown: &AtomicBool, over: &AtomicBool) {
     let stopping = &super::pledge::local(node).stopping;
     loop {
+        super::failed_disk::stops(node, shutdown);
         // Looked at first: the loop may end between two looks, stop included.
         let last = over.load(Ordering::SeqCst);
         let stop = shutdown.load(Ordering::SeqCst);

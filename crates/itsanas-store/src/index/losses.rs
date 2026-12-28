@@ -1,13 +1,13 @@
 //! The loss queue: chunks this node's files need whose bytes are not on this
 //! disk, written by `doctor` and the repair scan, drained by repair.
 
-use std::sync::atomic::Ordering;
+use std::{collections::BTreeSet, sync::atomic::Ordering};
 
 use itsanas_crypto::ChunkId;
 use redb::{ReadableTable, ReadableTableMetadata};
 
-use super::{Index, LOSSES};
-use crate::error::Result;
+use super::{FILES, Index, LOSSES};
+use crate::{error::Result, oplog::FileEntry};
 
 impl Index {
     /// Record that `chunk` is referenced but its bytes are not on this disk.
@@ -122,6 +122,27 @@ impl Index {
                 if out.len() == limit {
                     return Ok(out);
                 }
+            }
+        }
+        Ok(out)
+    }
+
+    /// The files some chunks of which are lost, and which.
+    pub fn files_with_losses(&self) -> Result<Vec<(String, BTreeSet<ChunkId>)>> {
+        let txn = self.db.begin_read()?;
+        let losses = txn.open_table(LOSSES)?;
+        let mut out = Vec::new();
+        for row in txn.open_table(FILES)?.iter()? {
+            let (path, entry) = row?;
+            let entry: FileEntry = postcard::from_bytes(entry.value())?;
+            let mut lost = BTreeSet::new();
+            for chunk in entry.chunks {
+                if losses.get(chunk.as_bytes().as_slice())?.is_some() {
+                    lost.insert(chunk);
+                }
+            }
+            if !lost.is_empty() {
+                out.push((path.value().to_owned(), lost));
             }
         }
         Ok(out)

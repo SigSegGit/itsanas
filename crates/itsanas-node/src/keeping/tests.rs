@@ -916,6 +916,7 @@ fn a_file_held_by_the_hosts_of_others_goes_on_what_they_proved() {
     use itsanas_store::Release;
     let one = machine(&MasterSecret::from_bytes([0x5F; 32]), 88);
     let entry = one.store.write_file("film.mov", b"bytes").expect("write");
+    one.store.flush_segment().expect("flush");
     for seed in [0xEE, 0xEF] {
         let holder = DeviceKeys::from_seed(&SecretBytes::new([seed; 32])).device_id();
         one.store
@@ -958,4 +959,27 @@ fn red_team_a_new_file_comes_to_a_name_freed_here_before_it() {
     sync(&laptop, &desk, &Keeping::default());
     let read = laptop.store.read_file("report.pdf").expect("read");
     assert_eq!(read.as_deref(), Some(&b"another one"[..]));
+}
+
+/// A machine with a limit whose disk was put back to an older image: what it
+/// deleted since is deleted here again, though it has nothing to fetch.
+/// Sabotage: call it applied when the others' logs are.
+#[test]
+fn red_team_a_limited_machine_applies_the_log_it_took_back() {
+    let master = MasterSecret::from_bytes([0x5E; 32]);
+    let (big, before) = (machine(&master, 82), machine(&master, 83));
+    let image = machine(&master, 83);
+    let sealed = || before.store.flush_segment().unwrap().unwrap();
+    before.store.write_file("old.txt", b"old").unwrap();
+    let first = sealed();
+    sync(&before, &big, &tight());
+    assert!(image.store.take_own_log(&[first]).unwrap());
+    sync(&image, &big, &tight());
+    assert_eq!(image.store.list().unwrap(), ["old.txt"]);
+
+    before.store.remove_file("old.txt").unwrap();
+    assert!(image.store.take_own_log(&[sealed()]).unwrap());
+    sync(&image, &big, &tight());
+    assert!(image.store.list().unwrap().is_empty(), "deleted, and here");
+    assert!(!image.store.own_log_unread().unwrap());
 }

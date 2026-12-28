@@ -17,6 +17,9 @@ use crate::{
     error::{NodeError, Result},
 };
 
+/// Longer without any contact, and a disk may be an image put back.
+const SILENT_FOR: u64 = 7 * 86_400;
+
 impl Node {
     /// Create a node from a fresh identity.
     ///
@@ -174,6 +177,32 @@ impl Node {
         Self::open_as(home, passphrase, true)
     }
 
+    /// This node with its databases closed and opened again, on the keys it
+    /// already has: what one the disk failed needs before it takes a write
+    /// ([`itsanas_store::broken_under`]), where no supervisor starts the program
+    /// again and nobody is there to type a passphrase.
+    ///
+    /// # Errors
+    ///
+    /// As [`Node::open`], whose passphrase it does not need.
+    pub fn reopened(self) -> Result<Self> {
+        let Self {
+            home,
+            config,
+            store,
+            vault,
+            secrets,
+            away,
+            ..
+        } = self;
+        // Their files are locked until they are closed.
+        drop((store, vault));
+        let known: NodeSecrets = postcard::from_bytes(&secrets)?;
+        let master = MasterSecret::from_bytes(known.master);
+        let device = DeviceKeys::from_seed(&SecretBytes::new(known.device_seed));
+        Self::assemble_as(&home, config, &master, &device, secrets.to_vec(), away)
+    }
+
     fn open_as(home: &Path, passphrase: &str, away: bool) -> Result<Self> {
         let keystore_path = Self::keystore_path(home);
         let bytes = match std::fs::read(&keystore_path) {
@@ -241,6 +270,16 @@ impl Node {
             user,
             DeviceKeys::from_seed(&device.seed()),
         )?;
+        // A disk that met nobody for a week may be one put back to an older
+        // image. Held at every start, a machine that is only dialled kept its new
+        // files for an hour each time (acceptance script, 2026-12-28).
+        let now = itsanas_store::index::now_unix();
+        if store
+            .last_contact()?
+            .is_some_and(|at| now.saturating_sub(at) > SILENT_FOR)
+        {
+            store.hold_log();
+        }
         store.set_write_budget(Some(WriteBudget {
             allowed: Self::account_allowed(home, &config),
             elsewhere: 0,
@@ -258,7 +297,7 @@ impl Node {
         // claim of this account names is not applied here (HANDOVER §10 7).
         store.admit_member(&device.device_id(), false)?;
 
-        Ok(Self {
+        let node = Self {
             home: home.to_owned(),
             config,
             store,
@@ -267,7 +306,10 @@ impl Node {
             user: UserKeys::derive(master),
             secrets: zeroize::Zeroizing::new(secrets),
             away,
-        })
+        };
+        // Tried again at the next opening: nothing here waits for it.
+        let _ = node.settle_withdrawals();
+        Ok(node)
     }
 
     /// Re-seal this machine's keystore under a new passphrase.
@@ -533,6 +575,41 @@ mod tests {
             assert!(
                 Identity::recovery_phrase(&home, &legacy).is_ok(),
                 "a member with a {name} passphrase cannot get their words back"
+            );
+        }
+    }
+
+    /// What is written goes at once, after a restart too: only a machine that met
+    /// nobody for a week may be a disk put back, and compares its log first.
+    /// Sabotages: hold at every start; hold at none.
+    #[test]
+    fn red_team_only_a_machine_long_silent_waits_to_compare_its_log() {
+        let dir = tempfile::tempdir().unwrap();
+        let (node, _) = Node::create(&dir.path().join("node"), PASSPHRASE, "camille").unwrap();
+        let home = node.home.clone();
+        let other = DeviceKeys::from_seed(&SecretBytes::new([7; 32])).device_id();
+        node.store.admit_member(&other, false).unwrap();
+        drop(node);
+
+        let now = itsanas_store::index::now_unix();
+        for (met, waits) in [
+            (None, false),
+            (Some(now), false),
+            (Some(now - 8 * 86_400), true),
+        ] {
+            let node = Node::open(&home, PASSPHRASE).unwrap();
+            if let Some(at) = met {
+                node.store.note_seen_at(&other, at).unwrap();
+            }
+            drop(node);
+            let node = Node::open(&home, PASSPHRASE).unwrap();
+            node.store
+                .write_file("file", format!("{met:?}").as_bytes())
+                .unwrap();
+            assert_eq!(
+                node.store.flush_segment().unwrap().is_none(),
+                waits,
+                "{met:?}"
             );
         }
     }

@@ -128,7 +128,10 @@ impl ClaimBook {
             // whoever hands it over: a sibling passes it on to the hosts it
             // meets (`Node::introduce`), so a host learns it without a
             // coordinator, and the withdrawn device's old claim stays refused.
-            return Err(self.withdrawn(&mut book, claim, bytes));
+            let why = self.withdrawn(&mut book, claim, bytes);
+            drop(book);
+            hand_on(claim, bytes, vault);
+            return Err(why);
         }
         if claim.device != caller {
             return Err("the claim is for another device than the one connected".to_owned());
@@ -320,6 +323,23 @@ impl ClaimBook {
                 }
             }
             _ => Verdict::Unenrolled,
+        }
+    }
+}
+
+/// Keep in `vault` a withdrawal that says where the log ends, in place of the
+/// claim kept of that device: this host hands it to the account's next machine,
+/// which would take the withdrawn one for a member. One of a device this host
+/// keeps nothing of is not kept, nor one that says no more.
+fn hand_on(claim: &itsanas_coord::claim::NodeClaim, bytes: &[u8], vault: &Vault) {
+    use crate::node::withdrawal::ends_in;
+    if let Ok(Some((owner, kept))) = vault.kept_claim(claim.device)
+        && owner == claim.owner
+    {
+        let known = ends_in(&kept);
+        if ends_in(bytes).iter().any(|end| !known.contains(end)) {
+            // Failing costs that machine a round: its siblings say it too.
+            let _ = vault.keep_claim(claim.device, owner, bytes);
         }
     }
 }

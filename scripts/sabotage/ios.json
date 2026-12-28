@@ -9,7 +9,7 @@
   "defences": {
     "ios: a round holds the node lock": {
       "file": "crates/itsanas-cli/src/phone.rs",
-      "live": "    let node = crate::account::lock(slot)?.clone().ok_or(Failure::Closed)?;\n    body(&node)\n",
+      "live": "    let node = node_in(slot)?;\n    body(&node)\n",
       "dead": "    let guard = crate::account::lock(slot)?;\n    body(guard.as_ref().ok_or(Failure::Closed)?)\n"
     },
     "ios: a close does not wait for a round": {

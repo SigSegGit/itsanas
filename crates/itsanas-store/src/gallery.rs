@@ -80,32 +80,51 @@ const MOVING_MOST: u64 = 30 * 1024 * 1024;
 /// How many seconds apart a photo and its moving part may be dated.
 const MOVING_WITHIN: i64 = 60;
 
+/// The same for a film whose ending is not `.mov`: Google gives it the date of
+/// the photo, where a camera that numbers photos and films alike dates a film
+/// of its own by its end.
+const GIVEN_WITHIN: i64 = 2;
+
+/// What an iPhone's photo that moves is, beside such a film.
+const MOVING_STILLS: [&str; 4] = ["heic", "heif", "jpg", "jpeg"];
+
 /// Take the moving part of each Live Photo out of `shots`: the photo is one
 /// shot, and its film is not one more. Gives which of the shots left has one,
 /// and the film.
 ///
 /// An iPhone gives both files one name, `IMG_0001.HEIC` and `IMG_0001.MOV`, in
-/// one folder and of one moment.
+/// one folder and of one moment. Out of Google Photos the film is often
+/// `IMG_0001.MP4`.
 #[must_use]
 pub fn pair<'a>(shots: &mut Vec<Shot<'a>>) -> BTreeMap<usize, &'a Known> {
     fn stem(path: &str) -> &str {
         path.rsplit_once('.').map_or(path, |(stem, _)| stem)
     }
-    let mut films: HashMap<&str, (&'a Known, i64)> = shots
-        .iter()
-        .filter(|shot| {
-            let path = shot.file.path.as_bytes();
-            let ending = path.len().checked_sub(4).map(|at| &path[at..]);
-            shot.file.size <= MOVING_MOST
-                && ending.is_some_and(|ending| ending.eq_ignore_ascii_case(b".mov"))
-        })
-        .map(|shot| (stem(&shot.file.path), (shot.file, shot.taken)))
-        .collect();
+    fn ends(path: &str, among: &[&str]) -> bool {
+        let ending = path.rsplit_once('.').map_or("", |(_, ending)| ending);
+        among.iter().any(|one| ending.eq_ignore_ascii_case(one))
+    }
+    let of_an_iphone = |film: &Known| ends(&film.path, &["mov"]);
+    let mut films: HashMap<&str, (&'a Known, i64)> = HashMap::new();
+    for shot in shots.iter().filter(|shot| shot.kind == Kind::Film) {
+        let name = stem(&shot.file.path);
+        // With one of each ending, the iPhone's own is the photo's.
+        if shot.file.size <= MOVING_MOST && (of_an_iphone(shot.file) || !films.contains_key(name)) {
+            films.insert(name, (shot.file, shot.taken));
+        }
+    }
     let mut taken = HashSet::new();
     let mut of_photo = HashMap::new();
     for shot in shots.iter().filter(|shot| shot.kind == Kind::Photo) {
         let film = films.get(stem(&shot.file.path));
-        if film.is_some_and(|(_, at)| (at - shot.taken).abs() <= MOVING_WITHIN)
+        let is_its_own = |(film, at): &(&Known, i64)| {
+            if of_an_iphone(film) {
+                (at - shot.taken).abs() <= MOVING_WITHIN
+            } else {
+                ends(&shot.file.path, &MOVING_STILLS) && (at - shot.taken).abs() <= GIVEN_WITHIN
+            }
+        };
+        if film.is_some_and(is_its_own)
             && let Some((film, _)) = films.remove(stem(&shot.file.path))
         {
             taken.insert(film.path.as_str());
@@ -380,8 +399,6 @@ mod tests {
         );
     }
 
-    /// Sabotage: no limit to how near the day is; or the screenshots with the
-    /// photos.
     /// Sabotage: pair by name alone; or leave the film in the list.
     #[test]
     fn red_team_only_the_moving_part_of_a_photo_leaves_the_list() {
@@ -408,6 +425,40 @@ mod tests {
         assert_eq!(film.path, "a/IMG_1.MOV");
     }
 
+    /// Google gives the film of an iPhone's photo as `.MP4`, dated as the photo.
+    /// A camera that numbers photos and films alike makes two items of them: a
+    /// drawing, or a film begun seconds later, is not the photo's. Sabotages:
+    /// `.mov` alone; a minute for every ending.
+    #[test]
+    fn red_team_the_film_of_a_photo_is_its_own_whatever_its_ending() {
+        let film = |path: &str, at: u64| Known {
+            size: 3_000_000,
+            ..file(path, at)
+        };
+        let files = [
+            file("a/IMG_1.HEIC", 1_000_000),
+            film("a/IMG_1.MP4", 1_000_000),
+            file("a/IMG_2.jpg", 1_000_000),
+            film("a/IMG_2.m4v", 1_000_001),
+            // Both came, from the iPhone and from Google.
+            file("a/IMG_3.HEIC", 1_000_000),
+            film("a/IMG_3.MOV", 1_000_010),
+            film("a/IMG_3.MP4", 1_000_000),
+            file("a/DJI_4.JPG", 1_000_000),
+            film("a/DJI_4.MP4", 1_000_020),
+            file("a/IMG_5.png", 1_000_000),
+            film("a/IMG_5.mp4", 1_000_000),
+        ];
+        let mut shots = gallery(&files, 0);
+        let moving = pair(&mut shots);
+        let mut paired: Vec<&str> = moving.values().map(|film| film.path.as_str()).collect();
+        paired.sort_unstable();
+        assert_eq!(paired, ["a/IMG_1.MP4", "a/IMG_2.m4v", "a/IMG_3.MOV"]);
+        assert_eq!(shots.len(), files.len() - 3);
+    }
+
+    /// Sabotage: no limit to how near the day is; or the screenshots with the
+    /// photos.
     #[test]
     fn the_memories_are_of_these_days_of_other_years() {
         let day = |year, month, day| days(year, month, day) * DAY + 43_200;

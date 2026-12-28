@@ -46,8 +46,8 @@ pub fn logs_now(store: &Store, vault: &Vault) -> Result<Option<[u8; 32]>> {
         return Ok(None);
     }
     let me = store.device_id();
-    let mut ends: BTreeMap<_, _> = vault
-        .heads_for(store.owner())?
+    let mut ends: BTreeMap<_, _> = store
+        .log_ends(vault)?
         .into_iter()
         .map(|(device, head, length)| (device, (head, length)))
         .collect();

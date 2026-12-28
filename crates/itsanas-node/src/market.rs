@@ -258,7 +258,12 @@ fn never_met(home: &Path, view: &LedgerView, me: UserId, now: u64) -> BTreeSet<D
             continue;
         }
         crate::meeting::count(home, lease.device, now);
-        if !view.signed.contains(id) && crate::meeting::never_met(home, lease.device) {
+        let others = mine().any(|(_, other)| {
+            other.device != lease.device
+                && runs(other)
+                && crate::meeting::was_met(home, other.device)
+        });
+        if !view.signed.contains(id) && crate::meeting::never_met(home, lease.device, others) {
             out.insert(lease.device);
         }
     }
@@ -601,5 +606,16 @@ mod tests {
         view.signed.clear();
         crate::meeting::met(dir.path(), device(1), day(11));
         assert!(unmet(&view, 12).is_empty());
+        // Another it reaches, and one it never did: two days are enough.
+        let beside = Lease {
+            device: device(9),
+            ..lease(8, day(12))
+        };
+        view.leases.push(([9; 32], beside));
+        for n in 12..14 {
+            assert!(unmet(&view, n).is_empty(), "day {n}");
+            crate::meeting::met(dir.path(), device(1), day(n));
+        }
+        assert_eq!(unmet(&view, 14), BTreeSet::from([device(9)]));
     }
 }

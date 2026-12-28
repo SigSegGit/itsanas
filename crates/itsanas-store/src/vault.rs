@@ -91,6 +91,9 @@ const CHAIN_LENGTHS: TableDefinition<'_, &[u8], u64> = TableDefinition::new("vau
 const CHAIN_BYTES: TableDefinition<'_, &[u8], u64> = TableDefinition::new("vault_chain_bytes");
 /// `owner ‖ device` → the most recent segment id held.
 const HEADS: TableDefinition<'_, &[u8], &[u8]> = TableDefinition::new("vault_heads");
+/// Where in a chain a run of segments that came in one second begins: the key
+/// of the first of them, and when. A chain from before has none for its start.
+const CAME: TableDefinition<'_, &[u8], u64> = TableDefinition::new("vault_segments_came");
 
 /// Which chunks this vault holds, keyed by `owner ‖ chunk`.
 ///
@@ -417,6 +420,7 @@ impl Vault {
             let _ = txn.open_table(CHAIN_LENGTHS)?;
             let _ = txn.open_table(CHAIN_BYTES)?;
             let _ = txn.open_table(HEADS)?;
+            let _ = txn.open_table(CAME)?;
             let _ = txn.open_table(CHUNKS)?;
             let _ = txn.open_table(TOTALS)?;
             let _ = txn.open_table(OWNER_CHUNK_BYTES)?;

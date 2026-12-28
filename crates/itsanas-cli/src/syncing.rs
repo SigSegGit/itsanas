@@ -96,6 +96,7 @@ fn run_until_stopped(
     // does, with no service manager needed to restart it.
     // Asked now: once the drive is gone, so is the file that says so.
     let portable = crate::portable::is_portable(home);
+    let began = std::time::Instant::now();
     let mut ran = false;
     loop {
         if !Node::exists(home) {
@@ -129,6 +130,10 @@ fn run_until_stopped(
             !args.no_discovery,
         )?;
         if !daemon::resume_after_vault_pause() {
+            if daemon::failed_disk::why(&node).is_some() {
+                let room = &daemon::failed_disk::has_room;
+                daemon::failed_disk::wait_then_restart(&node, began, room);
+            }
             return Ok(());
         }
         if let Some(job) = daemon::take_pending_move() {
@@ -273,6 +278,9 @@ pub(crate) fn sync(home: &Path, address: Option<&str>, scope: session::Scope) ->
                     report.pull.conflicted,
                     deferred_note(&report.pull)
                 );
+                if let Some(said) = crate::describe_taken_back(&report.push) {
+                    println!("  {said}");
+                }
                 if wire.moves_content() {
                     rented::go_on(&node, target, &mut client, &report.push, &|| false);
                 }

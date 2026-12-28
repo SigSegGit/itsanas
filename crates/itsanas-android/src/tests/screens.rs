@@ -130,3 +130,34 @@ fn red_team_words_are_not_left_in_sight_nor_a_release_signed_with_another_key() 
     assert!(refused < builds, "found out after the build");
     assert!(read("sign-release.ps1").contains("$env:ITSANAS_PUBLISH = '1'"));
 }
+
+/// The policy says why in English, and the Files screen showed it as it came to
+/// a person who reads French. Sabotage: show what it says.
+#[test]
+fn red_team_why_a_round_moved_nothing_is_said_in_the_phones_language() {
+    use itsanas_policy::{Attention, Conditions, Network, Power, Settings, plan};
+    let sources = kotlin();
+    let files = sources
+        .iter()
+        .find(|(name, _)| name.ends_with("FilesScreen.kt"));
+    let (_, screen) = files.expect("FilesScreen.kt");
+    assert!(!screen.contains("?: plan.because)\n"), "said as it came");
+    for network in [Network::None, Network::Metered, Network::Unmetered] {
+        for content_on_metered in [false, true] {
+            let conditions = Conditions {
+                network,
+                power: Power::Charging,
+                attention: Attention::Foreground,
+            };
+            let settings = Settings {
+                content_on_metered,
+                ..Settings::default()
+            };
+            let why = plan(conditions, settings).because;
+            assert!(
+                screen.contains(&format!("\"{why}\" -> R.string.why_")),
+                "{why}"
+            );
+        }
+    }
+}

@@ -86,11 +86,6 @@
       "live": "if older && trust == Trust::SeveralOperators {",
       "dead": "if older && trust == Trust::OneOperator {"
     },
-    "feed: a stamp kept as it came": {
-      "file": "crates/itsanas-coord/src/directory/feed.rs",
-      "live": "row.stamp.ms.min(now_ms().saturating_add(CLOCKS_WITHIN_MS))",
-      "dead": "row.stamp.ms"
-    },
     "pool: what was not looked at is kept": {
       "file": "crates/itsanas-coord/src/many/link.rs",
       "live": "is_some_and(|fact| Self::would(&state.chain, &fact).is_ok())",

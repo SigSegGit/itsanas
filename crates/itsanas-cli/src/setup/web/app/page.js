@@ -127,8 +127,15 @@
   }
 
   // What the server says, line by line: its fixed sentences are in i18n.js,
-  // the rest (a path, a name, a time) stays as it came.
-  function said(text) { return String(text).split('\n').map(function (line) { return t(line); }).join('\n'); }
+  // the rest (a path, a name, a time) stays as it came, also at the end of a
+  // sentence ("Files: 3").
+  function said(text) {
+    return String(text).split('\n').map(function (line) {
+      const cut = line.indexOf(': ') + 1;
+      const known = cut > 0 && !dict[line] && dict[line.slice(0, cut)];
+      return known ? phoneWords(known) + line.slice(cut) : t(line);
+    }).join('\n');
+  }
 
   // A text set by the script, kept in English so a change of language
   // translates it again.

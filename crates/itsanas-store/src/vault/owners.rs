@@ -5,7 +5,7 @@ use itsanas_crypto::UserId;
 use redb::{ReadableTable, TableDefinition};
 
 use super::{
-    CHAIN_BYTES, CHAIN_KEY_LEN, CHAIN_LENGTHS, EVICT_QUOTA, EVICTABLE, EVICTION_ORDER, HEADS,
+    CAME, CHAIN_BYTES, CHAIN_KEY_LEN, CHAIN_LENGTHS, EVICT_QUOTA, EVICTABLE, EVICTION_ORDER, HEADS,
     SEGMENTS, Vault, VaultStats,
 };
 use crate::error::{Result, StoreError};
@@ -45,7 +45,7 @@ impl Vault {
             }
         }
         while self.remove_batch(HEADS, &first, &last)? == FORGET_BATCH {}
-        for definition in [CHAIN_LENGTHS, CHAIN_BYTES, EVICTABLE] {
+        for definition in [CHAIN_LENGTHS, CHAIN_BYTES, EVICTABLE, CAME] {
             while self.remove_batch(definition, &first, &last)? == FORGET_BATCH {}
         }
         // The chunks took their marks with them; what is left is marks on

@@ -4,6 +4,7 @@
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use itsanas_crypto::ChunkId;
 use itsanas_store::Store;
@@ -17,6 +18,10 @@ const DIR: &str = "shared-parts";
 /// What comes before the sealed bytes of a piece: the address it was sealed
 /// under.
 const HEAD: usize = 32;
+
+/// How long the pieces of a file no machine gives any more are kept: the one
+/// that has the rest of it may be off for days.
+const KEPT_FOR: Duration = Duration::from_secs(14 * 24 * 60 * 60);
 
 /// The pieces of one file, a chunk of the other account's each.
 pub(super) struct Parts<'a> {
@@ -33,12 +38,37 @@ fn share_dir(home: &Path, share: ShareId) -> PathBuf {
     home.join(DIR).join(share.to_string())
 }
 
-/// Let go of what is left of the files of `share`.
-pub(super) fn forget(home: &Path, share: ShareId) {
-    let dir = share_dir(home, share);
-    if dir.exists() {
-        let _ = std::fs::remove_dir_all(dir);
+fn file_dir(home: &Path, share: ShareId, content: &[u8; 32], of: u32) -> PathBuf {
+    let name = blake3::Hash::from_bytes(*content).to_hex();
+    share_dir(home, share).join(format!("{name}-{of}"))
+}
+
+/// Let go of the pieces of one file of `share`.
+pub(super) fn forget(home: &Path, share: ShareId, content: &[u8; 32], of: u32) {
+    let _ = std::fs::remove_dir_all(file_dir(home, share, content, of));
+    // Only when it holds nothing more.
+    let _ = std::fs::remove_dir(share_dir(home, share));
+}
+
+/// Let go of the pieces of the files of `share` that are `held` whole, and of
+/// those nothing was added to for long.
+pub(super) fn tidy(home: &Path, share: ShareId, held: impl Fn(&[u8; 32]) -> bool) {
+    let of_share = share_dir(home, share);
+    let Ok(dirs) = std::fs::read_dir(&of_share) else {
+        return;
+    };
+    for dir in dirs.flatten() {
+        let name = dir.file_name();
+        let content = (name.to_str())
+            .and_then(|name| name.split('-').next())
+            .and_then(|name| blake3::Hash::from_hex(name).ok());
+        let old = (dir.metadata().and_then(|about| about.modified()))
+            .is_ok_and(|at| at.elapsed().is_ok_and(|age| age > KEPT_FOR));
+        if old || content.is_none_or(|content| held(content.as_bytes())) {
+            let _ = std::fs::remove_dir_all(dir.path());
+        }
     }
+    let _ = std::fs::remove_dir(of_share);
 }
 
 /// Let go of the pieces of every share `stands` does not hold for.
@@ -70,12 +100,9 @@ impl<'a> Parts<'a> {
         content: &[u8; 32],
         of: u32,
     ) -> Result<Self> {
-        let name = blake3::Hash::from_bytes(*content).to_hex();
-        let dir = share_dir(home, share).join(format!("{name}-{of}"));
-        std::fs::create_dir_all(&dir).map_err(io(&dir))?;
         let mut parts = Self {
             store,
-            dir,
+            dir: file_dir(home, share, content, of),
             next: 0,
             of,
             bytes: 0,
@@ -98,6 +125,9 @@ impl<'a> Parts<'a> {
     pub fn put(&mut self, bytes: &[u8]) -> Result<()> {
         let (address, sealed) = self.store.seal_piece(bytes)?;
         let whole = [address.as_bytes(), sealed.as_slice()].concat();
+        if self.next == 0 {
+            std::fs::create_dir_all(&self.dir).map_err(io(&self.dir))?;
+        }
         crate::files::replace_quick(&self.dir.join(self.next.to_string()), whole)?;
         self.bytes += bytes.len() as u64;
         self.next += 1;
@@ -118,11 +148,6 @@ impl<'a> Parts<'a> {
         };
         let address = ChunkId::from_bytes(*address);
         Ok(self.store.open_piece(&address, sealed).ok())
-    }
-
-    /// Let go of them.
-    pub fn done(self) {
-        let _ = std::fs::remove_dir_all(&self.dir);
     }
 
     /// The file, one piece in memory at a time.

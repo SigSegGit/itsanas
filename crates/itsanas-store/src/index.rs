@@ -30,6 +30,7 @@ mod files;
 mod kept;
 mod ledger;
 mod losses;
+mod own_log;
 mod peer_notes;
 mod placement;
 mod renamed;
@@ -39,9 +40,11 @@ mod shares;
 mod upgrade;
 
 pub use kept::{AT_RISK_KEPT, Risks};
+pub(crate) use own_log::Renumbered;
 pub use placement::{CensusRow, ShortPage, TRIGGER_LIMIT};
 use placement::{DEVICE_NETWORK, DEVICE_PASSED, DEVICE_UPTIME, RELEASED, SHORT_SINCE};
 pub(crate) use renamed::Renamed;
+pub(crate) use roster::Withdrawn;
 pub(crate) use set_aside::SetAside;
 
 /// Path → postcard-encoded [`FileEntry`](crate::oplog::FileEntry).
@@ -127,6 +130,8 @@ const DRAINING: TableDefinition<'_, &[u8], u64> = TableDefinition::new("draining
 /// re-signs a lifted body under its own key replays nothing. A revocation is
 /// final, like the claim it answers.
 const ROSTER: TableDefinition<'_, &[u8], u8> = TableDefinition::new("account_roster");
+/// Withdrawn device → where its log ends ([`Withdrawn`]).
+const WITHDRAWN: TableDefinition<'_, &[u8], &[u8]> = TableDefinition::new("withdrawn_logs");
 
 /// Device → the head of that device's chain when it was last applied with
 /// nothing left over.
@@ -318,6 +323,14 @@ const META_SEALED_AGAIN: &str = "sealed_again";
 
 /// What names the files the replay behind `APPLIED` left out.
 const META_APPLIED_WITHOUT: &str = "applied_without";
+/// Set while segments of this device's own log are still to be applied: where
+/// they start ([`crate::Store::take_own_log`]).
+const META_OWN_UNREAD: &str = "own_log_unread";
+/// When this disk was seen to have been put back to an older image.
+const META_PUT_BACK: &str = "put_back";
+/// Since when this device seals nothing without having met a machine that knows
+/// its log ([`crate::Store::hold_log`]).
+const META_ALONE: &str = "log_held_since";
 /// The long logs on their way here ([`crate::Store::note_reading`]).
 const META_READING: &str = "reading";
 
@@ -492,6 +505,7 @@ impl Index {
             let _ = txn.open_table(DEVICE_PASSED)?;
             let _ = txn.open_table(DEVICE_NETWORK)?;
             let _ = txn.open_table(ROSTER)?;
+            let _ = txn.open_table(WITHDRAWN)?;
             let _ = txn.open_table(set_aside::SET_ASIDE)?;
             let _ = txn.open_table(renamed::RENAMED)?;
         }

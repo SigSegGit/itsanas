@@ -58,6 +58,11 @@ pub struct State {
     pub unheld: u64,
     /// When a machine of the other account was met that is too old to share.
     pub older: u64,
+    /// Files the machine met last lists and does not hold.
+    pub absent: u64,
+    /// A file known to be there and not here yet: its path in the folder, and
+    /// its content. Another machine may not have heard of it.
+    pub left: Option<(String, [u8; 32])>,
 }
 
 /// All of it.
@@ -78,6 +83,15 @@ impl Notes {
             match words.as_slice() {
                 ["offer", rest @ ..] => notes.offers.extend(parse_offer(rest)),
                 ["share", rest @ ..] => notes.states.extend(parse_state(rest)),
+                // A line of its own, which an older release passes over.
+                ["left", share, absent, content, path] => {
+                    let state = share.parse().ok().and_then(|id| notes.states.get_mut(&id));
+                    if let Some(state) = state {
+                        state.absent = absent.parse().unwrap_or(0);
+                        let content = blake3::Hash::from_hex(content).ok();
+                        state.left = content.map(|hash| ((*path).to_owned(), *hash.as_bytes()));
+                    }
+                }
                 _ => {}
             }
         }
@@ -113,6 +127,10 @@ impl Notes {
                 state.older,
                 state.unheld,
             );
+            if let Some((path, content)) = &state.left {
+                let content = blake3::Hash::from_bytes(*content).to_hex();
+                let _ = writeln!(text, "left\t{share}\t{}\t{content}\t{path}", state.absent);
+            }
         }
         let path = home.join(FILE);
         if std::fs::read_to_string(&path).unwrap_or_default() == text {
@@ -170,6 +188,8 @@ fn parse_state(words: &[&str]) -> Option<(ShareId, State)> {
             0 => None,
             size => Some(((*path).to_owned(), size)),
         },
+        absent: 0,
+        left: None,
     };
     Some((share.parse().ok()?, state))
 }
@@ -319,6 +339,8 @@ mod tests {
             older: 9,
             no_room: Some(("a b/c.mp4".to_owned(), 5)),
             unheld: 2,
+            absent: 3,
+            left: Some(("a b/d.mp4".to_owned(), [7; 32])),
         };
         notes.states.insert(ShareId::from_bytes([3; 16]), state);
         notes

@@ -963,3 +963,29 @@ fn a_file_over_the_budget_is_refused_left_on_disk_and_blocks_nothing_else() {
         "the refused file was touched on disk; a quota must never cost the original"
     );
 }
+
+/// The only copy of a chunk goes bad on this disk, and no other machine has it:
+/// the file is still in the folder, whole, and nothing looked there. The pass
+/// that follows takes it again, and a chunk that is in no file any more is not
+/// searched for at every pass. Sabotage: ask the other machines alone.
+#[test]
+fn red_team_what_this_disk_spoilt_is_taken_again_from_the_folder() {
+    let Node {
+        _dir,
+        store,
+        folder,
+    } = node(1);
+    let film: Vec<u8> = (0_u32..200_000).flat_map(u32::to_le_bytes).collect();
+    write_disk(folder.root(), "film.bin", &film);
+    folder.reconcile(&store, false).unwrap();
+    let chunks = store.stat("film.bin").unwrap().unwrap().chunks;
+    assert!(chunks.len() > 2, "fixture: too few chunks");
+    store.blobs().spoil(&chunks[1]).unwrap();
+    assert!(store.read_file("film.bin").is_err());
+
+    let report = folder.reconcile(&store, false).unwrap();
+    assert_eq!(report.taken_back, 1, "{report:?}");
+    assert_eq!(store.loss_count().unwrap(), 0);
+    assert_eq!(store.read_file("film.bin").unwrap().unwrap(), film);
+    assert_eq!(folder.reconcile(&store, false).unwrap().taken_back, 0);
+}

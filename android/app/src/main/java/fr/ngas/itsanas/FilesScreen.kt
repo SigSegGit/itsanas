@@ -128,7 +128,7 @@ internal fun Files(
         try {
             val (answer, plan) = round(context)
             refresh()
-            tell(changesLine(context, answer) ?: plan.because)
+            tell(roundLine(context, answer, plan))
         } catch (left: CancellationException) {
             // The person left this screen mid-round. That is no failure, and the
             // callers catching everything would put it in a dialog over the next one.
@@ -524,6 +524,20 @@ internal suspend fun round(context: android.content.Context): Pair<org.json.JSON
     if (Front.cut(round)) Front.wake()
     return Pair(org.json.JSONObject(round), plan)
 }
+
+/** Why a round with the application open moved what it did: the policy says it in English. */
+private fun why(context: android.content.Context, plan: Plan): String = when (plan.because) {
+    "no network" -> R.string.why_no_network
+    "open, on an unmetered connection" -> R.string.why_unmetered
+    "open, but this connection is metered — tap a file to download it" -> R.string.why_metered
+    "open, and you have allowed downloads over metered connections" -> R.string.why_allowed
+    else -> null
+}?.let(context::getString) ?: plan.because
+
+/** What a round says. One that met no machine of the account is not "up to date". */
+internal fun roundLine(context: android.content.Context, answer: org.json.JSONObject, plan: Plan): String =
+    changesLine(context, answer)
+        ?: if (answer.optInt("reached", 1) == 0) context.getString(R.string.round_met_none) else why(context, plan)
 
 /** Between two letters, a person still typing. */
 private const val TYPING_MS = 150L

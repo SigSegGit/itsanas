@@ -152,6 +152,7 @@ fn refresh_chains(
         bytes: READING_BYTES,
     };
     let heads = client.heads(owner)?;
+    say_up_to_date(vault, client, owner, &heads)?;
     read_heads(
         store,
         vault,
@@ -160,6 +161,26 @@ fn refresh_chains(
         &mut allowance,
         |device, after| client.segments(owner, device, after, MAX_SEGMENTS_PER_REQUEST),
     )
+}
+
+/// Tell the peer that all of its own log is here, when it is: by asking for what
+/// comes after its end, which is nothing. A machine that reaches nobody itself
+/// seals what it writes once its log was compared, and learns it from who asks.
+fn say_up_to_date(
+    vault: &Vault,
+    client: &mut PeerClient,
+    owner: UserId,
+    heads: &[Head],
+) -> Result<()> {
+    let peer = client.peer_device();
+    let Some(its) = heads.iter().find(|head| head.device == peer) else {
+        return Ok(());
+    };
+    let mut held = vault.heads_for(owner)?.into_iter();
+    if held.any(|(device, head, _)| device == peer && head == its.head) {
+        client.segments(owner, peer, Some(its.head), 1)?;
+    }
+    Ok(())
 }
 
 /// Bring the vault to `heads`, a peer's word, asking `ask` for a page of one
@@ -194,7 +215,7 @@ fn read_heads(
     let mut chains = Vec::new();
     let mut strange = 0;
     for device in held.keys() {
-        strange += usize::from(!store.may_apply_chain_of(device)?);
+        strange += usize::from(store.reads_until(device)?.is_none());
     }
     for head in heads {
         let had = held.get(&head.device);
@@ -204,7 +225,14 @@ fn read_heads(
         }
         // A page, and no more, of a chain that is applied to nothing: any
         // device key can sign one, as long as it likes.
-        let ours = store.may_apply_chain_of(&head.device)?;
+        let until = store.reads_until(&head.device)?;
+        // A withdrawn device's log, up to where it was withdrawn.
+        let length = head.length.min(until.unwrap_or(u64::MAX));
+        let here = had.map_or(0, |(_, length)| *length);
+        if until.is_some_and(|until| until < u64::MAX && here >= length) {
+            continue;
+        }
+        let ours = until.is_some();
         if !ours {
             // One begun is not gone on with: what is here says enough of a
             // chain that is applied to nothing.
@@ -213,15 +241,13 @@ fn read_heads(
             }
             strange += 1;
         }
-        let more = head
-            .length
-            .saturating_sub(had.map_or(0, |(_, length)| *length));
+        let more = length.saturating_sub(here);
         if ours && more > 0 {
             missing = missing.saturating_add(more);
             let said = awaited.entry(head.device).or_default();
-            *said = head.length.max(*said);
+            *said = length.max(*said);
         }
-        chains.push((*head, ours));
+        chains.push((Head { length, ..*head }, until));
     }
     let long = missing > u64::from(MAX_SEGMENTS_PER_REQUEST);
     let note = |awaited: &BTreeMap<DeviceId, u64>| {
@@ -230,7 +256,8 @@ fn read_heads(
     };
 
     let mut stopped = BTreeSet::new();
-    for (head, ours) in chains {
+    for (head, until) in chains {
+        let ours = until.is_some();
         loop {
             if long && ours && allowance.is_over() {
                 stopped.insert(head.device);
@@ -242,15 +269,8 @@ fn read_heads(
             let asked =
                 |one: &SegmentEnvelope| one.device == head.device && one.owner == store.owner();
             page.truncate(page.iter().take_while(|one| asked(one)).count());
-            if !ours {
-                let mut room = STRANGE_BYTES;
-                let fits = |one: &&SegmentEnvelope| {
-                    let left = room.checked_sub(one.sealed_body.len());
-                    room = left.unwrap_or(0);
-                    left.is_some()
-                };
-                page.truncate(page.iter().take_while(fits).count());
-            }
+            let here = held.get(&head.device).map_or(0, |(_, length)| *length);
+            cut(&mut page, until.map(|until| until.saturating_sub(here)));
             let size: usize = page.iter().map(|one| one.sealed_body.len()).sum();
             allowance.bytes = allowance.bytes.saturating_sub(size);
             let (kept, new, was_refused) = keep_chain(vault, page, tolerate)?;
@@ -260,9 +280,12 @@ fn read_heads(
             let Some(last) = kept.last().filter(|_| new > 0) else {
                 break;
             };
-            let length = held.get(&head.device).map_or(0, |(_, length)| *length) + new as u64;
+            let length = here + new as u64;
             held.insert(head.device, (last.segment_id, length));
             came.read += new;
+            if until.is_some_and(|until| until < u64::MAX) {
+                store.note_log_read(vault, &head.device)?;
+            }
             if long {
                 // The next page may never come: said before it is asked for.
                 note(&awaited)?;
@@ -280,6 +303,22 @@ fn read_heads(
         note(&awaited)?;
     }
     Ok(came)
+}
+
+/// Cut `page` to the `most` segments wanted of an account's log, or, `None`, to
+/// the bytes kept of one that is applied to nothing.
+fn cut(page: &mut Vec<SegmentEnvelope>, most: Option<u64>) {
+    if let Some(most) = most {
+        page.truncate(usize::try_from(most).unwrap_or(usize::MAX));
+        return;
+    }
+    let mut room = STRANGE_BYTES;
+    let fits = |one: &&SegmentEnvelope| {
+        let left = room.checked_sub(one.sealed_body.len());
+        room = left.unwrap_or(0);
+        left.is_some()
+    };
+    page.truncate(page.iter().take_while(fits).count());
 }
 
 /// Put one device's segments into the vault, oldest first, and answer those it
@@ -306,45 +345,63 @@ fn keep_chain(
     Ok((segments, new, true))
 }
 
-/// The first segment of this machine's own chain, as `client` holds it,
-/// that is signed by this machine's key and differs from `chain` at the same
-/// position: a fork, so another disk with the same identity. `None` when the
-/// peer's chain only extends this one (a machine restored from an older copy
-/// is behind, not forked), when it holds nothing past it, or when what it
-/// serves is not signed by this key (a peer that lies proves nothing).
-pub(super) fn forked_segment(
+/// This machine's own chain, as a peer holds it.
+pub(super) enum OwnChain {
+    /// Nothing to learn: it holds no more than is here, or what it serves is
+    /// not signed by this key (a peer that lies proves nothing).
+    Known,
+    /// It holds this segment where another is here, both signed by this key: a
+    /// fork, so another disk with the same identity.
+    Forked(Box<SegmentEnvelope>),
+    /// It holds all that is here and these after it: this disk was put back to
+    /// an older copy, which is behind, not forked.
+    Longer(Vec<SegmentEnvelope>),
+}
+
+/// Compare `chain`, this machine's own, with what `client` holds of it.
+pub(super) fn own_chain_at(
     client: &mut PeerClient,
     owner: UserId,
     mine: DeviceId,
     chain: &[SegmentEnvelope],
-) -> Result<Option<SegmentEnvelope>> {
+) -> Result<OwnChain> {
     let mut after = None;
     let mut index = 0usize;
+    let mut rest = Vec::new();
+    let mut room = READING_BYTES;
     // Bounded: a chain of a million segments is walked no further.
     for _ in 0..4096 {
         let page = client.segments(owner, mine, after, MAX_SEGMENTS_PER_REQUEST)?;
+        // A short page is not the end: a host stops a page at a frame's worth
+        // of bytes. Only an empty one is.
         let Some(last) = page.last().map(|envelope| envelope.segment_id) else {
-            return Ok(None);
+            break;
         };
-        for envelope in &page {
+        for envelope in page {
             if envelope.device != mine || envelope.verify_signature().is_err() {
-                return Ok(None);
+                return Ok(OwnChain::Known);
             }
             match chain.get(index) {
                 Some(own) if own.segment_id == envelope.segment_id => {}
-                Some(_) => return Ok(Some(envelope.clone())),
-                None => return Ok(None),
+                Some(_) => return Ok(OwnChain::Forked(Box::new(envelope))),
+                None => {
+                    // What is left comes at the next session.
+                    let Some(left) = room.checked_sub(envelope.sealed_body.len()) else {
+                        return Ok(OwnChain::Longer(rest));
+                    };
+                    room = left;
+                    rest.push(envelope);
+                }
             }
             index += 1;
         }
-        // A short page is not the end: a host stops a page at a frame's worth
-        // of bytes. Only an empty page, or a peer past this chain, is.
-        if index >= chain.len() {
-            return Ok(None);
-        }
         after = Some(last);
     }
-    Ok(None)
+    Ok(if rest.is_empty() {
+        OwnChain::Known
+    } else {
+        OwnChain::Longer(rest)
+    })
 }
 
 /// Apply `segments` one device chain at a time, leaving out a chain that does
@@ -473,10 +530,24 @@ pub fn pull_scoped(
     // Metadata rounds never replay. They could not complete anything anyway,
     // and walking a whole chain to defer it again is work for nothing.
     let freed = itsanas_store::freed::list(store.root());
+    let mut replay = Replay::OthersOnly;
+    let mut own = 0;
     let (outstanding, segments) = if scope.moves_content() {
         drop(fetched);
         let mut found = store.unapplied(vault, &freed)?;
-        let segments = std::mem::take(&mut found.segments);
+        let mut segments = std::mem::take(&mut found.segments);
+        if store.own_log_unread()? {
+            // This device's own word, from before its disk was put back to an
+            // older image: beside all the others', since which version has a
+            // path is told from every log at once.
+            replay = Replay::IncludingOwn;
+            if segments.is_empty() {
+                segments = super::fetching::others_logs(store, vault)?.0;
+            }
+            let (mine, length) = store.log_to_read()?;
+            own = length;
+            segments.extend(mine);
+        }
         (found, segments)
     } else {
         (Unapplied::default(), fetched)
@@ -498,7 +569,7 @@ pub fn pull_scoped(
             served: RefCell::new(Vec::new()),
             freed,
         };
-        let outcome = apply_per_chain(store, segments, &source, &mut refused, Replay::OthersOnly);
+        let outcome = apply_per_chain(store, segments, &source, &mut refused, replay);
         let served = kept(store, source.served.into_inner());
         (outcome, served)
     } else {
@@ -527,6 +598,9 @@ pub fn pull_scoped(
 
     if scope.moves_content() {
         note_finished((store, vault), &outstanding, &report, &refused)?;
+        if replay == Replay::IncludingOwn && report.deferred == 0 {
+            store.note_own_log_read(own)?;
+        }
     }
 
     Ok(report)

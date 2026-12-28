@@ -83,6 +83,7 @@ pub mod vault;
 pub mod version;
 pub mod whole;
 
+pub use database::broken_under;
 #[cfg(any(test, feature = "testing"))]
 pub use database::reads;
 #[cfg(test)]
@@ -126,8 +127,10 @@ pub use blob::BlobStore;
 pub use bursts::{Burst, bursts};
 pub use catalogue::activity;
 pub use catalogue::compared;
+pub use catalogue::dating::date_known;
 pub use catalogue::rewind::{self, Changed, Rewind, changed_since, go_back};
 pub use catalogue::sample::sample;
+pub use catalogue::taking_over::{TakenOver, take_over};
 pub use catalogue::{
     Known, Presence, Renamed, Version, absent_count, bring_back_version, catalogue, chunks_for,
     chunks_for_all, entries_for, follow_edits, keep_beside, keep_from_here, known_at,

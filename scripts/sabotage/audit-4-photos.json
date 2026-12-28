@@ -1,0 +1,123 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-store",
+    "-p",
+    "itsanas-node",
+    "-p",
+    "itsanas-cli",
+    "--lib",
+    "--",
+    "red_team_pieces_received",
+    "red_team_a_folder_is_up_to_date",
+    "red_team_no_round_is_hurried",
+    "red_team_one_bad_file_of_the",
+    "red_team_up_to_date_is_said",
+    "red_team_the_film_of_a_photo",
+    "red_team_an_export_in_parts",
+    "red_team_a_missing_part",
+    "red_team_a_better_date",
+    "red_team_two_exports",
+    "red_team_a_photo_in_an_album",
+    "red_team_a_file_held_elsewhere_gets"
+  ],
+  "defences": {
+    "audit 4: pieces outlast a machine that lacks the file": {
+      "file": "crates/itsanas-node/src/sharing/taking.rs",
+      "live": "        let undone = todo.takes.iter().find(|take| !take.done);\n",
+      "dead": "        parts::tidy(&self.node.home, self.share.id, |_| true);\n        let undone = todo.takes.iter().find(|take| !take.done);\n"
+    },
+    "audit 4: a file left keeps the folder from being up to date": {
+      "file": "crates/itsanas-node/src/sharing/taking.rs",
+      "live": "state.whole = state.left.is_none() && state.deletes == 0;",
+      "dead": "state.whole = state.deletes == 0;"
+    },
+    "audit 4: a machine that has not heard of it settles nothing": {
+      "file": "crates/itsanas-node/src/sharing/taking.rs",
+      "live": "if undone.is_some() || todo.heard {",
+      "dead": "if undone.is_some() || !todo.unread {"
+    },
+    "audit 4: a round is hurried only when something came": {
+      "file": "crates/itsanas-node/src/sharing/taking.rs",
+      "live": "self.changed() || (self.more && self.bytes > 0)",
+      "dead": "self.changed() || self.more"
+    },
+    "audit 4: a file the other side cannot read stops itself alone": {
+      "file": "crates/itsanas-node/src/sharing/taking.rs",
+      "live": "if why == NOT_HERE || why == HOST_STORAGE_FAILING =>",
+      "dead": "if why == NOT_HERE =>"
+    },
+    "audit 4: a file sent wrong takes no other with it": {
+      "file": "crates/itsanas-node/src/sharing/taking.rs",
+      "live": "parts::forget(home, self.share.id, &theirs.content_hash, theirs.chunks);\n                    continue;",
+      "dead": "let _ = theirs;\n                    parts::tidy(home, self.share.id, |_| true);\n                    continue;"
+    },
+    "audit 4: the giver is not told it was received": {
+      "file": "crates/itsanas-cli/src/sharing.rs",
+      "live": "Some(\"whole\") if row[\"gives\"] == true => {",
+      "dead": "Some(\"whole\") if row[\"gives\"] == \"yes\" => {"
+    },
+    "audit 4: the film from Google is the photo's": {
+      "file": "crates/itsanas-store/src/gallery.rs",
+      "live": ".filter(|shot| shot.kind == Kind::Film)",
+      "dead": ".filter(|shot| shot.file.path.to_lowercase().ends_with(\".mov\"))"
+    },
+    "audit 4: a film seconds later is an item of its own": {
+      "file": "crates/itsanas-store/src/gallery.rs",
+      "live": "(at - shot.taken).abs() <= GIVEN_WITHIN",
+      "dead": "(at - shot.taken).abs() <= MOVING_WITHIN"
+    },
+    "audit 4: dates that came before their photo are remembered": {
+      "file": "crates/itsanas-cli/src/importing/takeout.rs",
+      "live": "said: before(dir),",
+      "dead": "said: before(Path::new(\"\")),"
+    },
+    "audit 4: photos that came before their date are remembered": {
+      "file": "crates/itsanas-cli/src/importing.rs",
+      "live": "waiting.insert(name.clone(), content);",
+      "dead": "waiting.remove(name).unwrap_or(content);"
+    },
+    "audit 4: a missing part is named": {
+      "file": "crates/itsanas-cli/src/importing/found.rs",
+      "live": "found.missing = missing(&names);",
+      "dead": "found.missing = missing(&names[..0]);"
+    },
+    "audit 4: photos without a date are counted": {
+      "file": "crates/itsanas-cli/src/importing.rs",
+      "live": "self.undated += usize::from(shot && !item.dated && self.done > done);",
+      "dead": "self.undated += usize::from(shot && item.dated && self.done == done);"
+    },
+    "audit 4: a photo already in gets a better date": {
+      "file": "crates/itsanas-cli/src/importing.rs",
+      "live": "self.better.push((content, item.path.clone(), made));",
+      "dead": "drop((content, item.path.clone(), made));"
+    },
+    "audit 4: a photo of somebody's own is left alone": {
+      "file": "crates/itsanas-cli/src/importing/dates.rs",
+      "live": ".filter(|path| is_filed(place, path))",
+      "dead": ".filter(|path| is_filed(place, path) || !path.is_empty())"
+    },
+    "audit 4: the earliest date stands": {
+      "file": "crates/itsanas-cli/src/importing/dates.rs",
+      "live": "entry.modified_unix <= *made",
+      "dead": "entry.modified_unix == *made"
+    },
+    "audit 4: two exports are two": {
+      "file": "crates/itsanas-cli/src/importing/found.rs",
+      "live": "let root = folder.join(export(&name));",
+      "dead": "let root = folder.join(&export(&name)[..0]);"
+    },
+    "audit 4: a photo in an album is counted once": {
+      "file": "crates/itsanas-cli/src/importing.rs",
+      "live": "!twice || seen.insert((name, item.size))",
+      "dead": "!twice || seen.insert((name, item.size)) || item.size > 0"
+    },
+    "audit 4: a file held elsewhere is dated too": {
+      "file": "crates/itsanas-store/src/catalogue/dating.rs",
+      "live": "Some(known) if here.is_none() =>",
+      "dead": "Some(known) if here.is_some() =>"
+    }
+  }
+}

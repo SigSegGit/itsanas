@@ -42,7 +42,7 @@ pub enum StoreError {
     /// Another disk holds this machine's identity and wrote ahead of it: a
     /// copy of the same key image, both in use (`Store::note_twin`).
     #[error(
-        "another disk holds this machine's identity and has written its own changes ({0}): what this one wrote would never reach the account's other machines, so it writes nothing more until one of the two is set up afresh as a machine of its own. Nothing was deleted"
+        "another disk holds this machine's identity and has written its own changes ({0}): what this one wrote would never reach the account's other machines, so it writes nothing more until one of the two is set up afresh as a machine of its own. A disk put back to an older image that was written on before it met the others is one too. Nothing was deleted"
     )]
     Twin(String),
 

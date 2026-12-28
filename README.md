@@ -66,7 +66,13 @@ reboots — and your data stays in sync.
 > Joining is by invitation from an existing member, also tested between two
 > machines through a real coordinator.
 >
-> 2816 tests, 1460 of them red-team — a red-team test **passes when the attack
+> **What a person sees.** Photos day by day on every device, those of a phone and
+> of an iPhone kept in the account; a folder or an archive of Google Photos
+> brought in with its dates; who changed what and when; a folder, or the whole
+> account, put back to a date; a folder shared by two accounts; and one look at
+> what each machine keeps. How to do each: [docs/QUICKSTART.md](docs/QUICKSTART.md).
+>
+> 2908 tests, 1551 of them red-team — a red-team test **passes when the attack
 > fails**. See [docs/TESTING.md](docs/TESTING.md), which lists every one of them
 > with the property it establishes.
 >

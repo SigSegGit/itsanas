@@ -16,8 +16,9 @@
         : t('none of their machines was on yet');
       case 'deletes': return t('{count} files deleted there at once wait for your yes').replace('{count}', share.deletes);
       case 'no_room': return t('no room for {file} ({size})').replace('{file}', share.no_room).replace('{size}', gigabytes(share.no_room_bytes));
-      case 'whole': return t('up to date');
-      default: return t('on its way');
+      // What they received is theirs to say.
+      case 'whole': return share.gives ? t('accepted: each of their machines takes what is new when it meets one of yours') : t('up to date');
+      default: return share.absent ? t('on its way: {count} files were not on their machine met last, and come from one that has them').replace('{count}', share.absent) : t('on its way');
     }
   }
   // Whose account it is: the name is the coordinator's word, the code is not.

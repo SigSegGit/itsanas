@@ -38,6 +38,11 @@
     given as -Passphrase (a SecureString) or in $env:ITSANAS_RELEASE_PASSPHRASE.
     Stops if there is none or no key file: a key is never made unattended.
 
+.PARAMETER CheckOnly
+    Do every step up to the key and stop: nothing is asked, signed or published.
+    With -Tag of a version already out, it tries the script before the day a
+    release waits for it.
+
 .PARAMETER CheckKeyOnly
     Unattended, and only check that the passphrase opens the release key.
 #>
@@ -50,6 +55,7 @@ param(
     [switch] $NoApk,
     [switch] $Unattended,
     [switch] $CheckKeyOnly,
+    [switch] $CheckOnly,
     [securestring] $Passphrase
 )
 
@@ -139,10 +145,10 @@ if ($ghAuth -ne 0) {
 }
 
 # ------------------------------------------------------------ the key, once
-if ($Unattended -and -not $Passphrase) {
+if ($Unattended -and -not $Passphrase -and -not $CheckOnly) {
     Stop-Plain 'unattended, but no passphrase was given: nothing was signed'
 }
-if ($Unattended -and -not (Test-Path -LiteralPath $Key)) {
+if ($Unattended -and -not $CheckOnly -and -not (Test-Path -LiteralPath $Key)) {
     Stop-Plain "unattended, and there is no release key at ${Key}: a key is made by hand, never unattended"
 }
 if ($CheckKeyOnly) {
@@ -150,7 +156,7 @@ if ($CheckKeyOnly) {
     if ($LASTEXITCODE -ne 0) { Stop-Plain 'the passphrase does not open the release key (the reason is just above)' }
     exit 0
 }
-if (-not (Test-Path -LiteralPath $Key)) {
+if (-not $CheckOnly -and -not (Test-Path -LiteralPath $Key)) {
     Write-Host "There is no release key at $Key."
     Write-Host 'The release key signs every ITSaNAS version; nodes install only what it signed.'
     Write-Host 'It is made once, here, sealed under a passphrase you choose.'
@@ -209,6 +215,12 @@ try {
     Invoke-ReleaseTool $same
     if ($LASTEXITCODE -ne 0) {
         Stop-Plain "the draft $Tag is not what the workflow built (the reason is just above): do not sign it, nothing was signed"
+    }
+    if ($CheckOnly) {
+        # -CheckOnly -Tag of a published version: every step up to the key, tried
+        # before the day a release waits for it. Nothing was asked or written.
+        Write-Host "$Tag is what the workflow built, byte for byte. Nothing was signed."
+        return
     }
     $lines = Get-Content -LiteralPath $manifest
     $version = ($lines | Where-Object { $_ -like 'version *' } | Select-Object -First 1) -replace '^version ', ''

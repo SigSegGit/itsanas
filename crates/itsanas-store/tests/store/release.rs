@@ -20,6 +20,7 @@ fn content_is_not_released_until_two_other_machines_have_it() {
 
     let payload = vec![7u8; 300_000];
     store.write_file("report.pdf", &payload).expect("write");
+    store.flush_segment().expect("flush");
     let before = store.stats().expect("stats").bytes_on_disk;
     assert!(before >= 300_000, "the file was not stored");
 
@@ -138,6 +139,7 @@ fn red_team_a_stranger_that_only_claims_to_hold_a_chunk_cannot_make_it_releasabl
     store
         .write_file("only-copy.txt", b"the last copy of something")
         .expect("write");
+    store.flush_segment().expect("flush");
     let chunks = store
         .stat("only-copy.txt")
         .expect("stat")
@@ -205,6 +207,7 @@ fn a_holder_nobody_has_heard_from_does_not_authorise_letting_go() {
     store
         .write_file("notes.txt", b"small but mine")
         .expect("write");
+    store.flush_segment().expect("flush");
     let chunks = store.stat("notes.txt").expect("stat").expect("here").chunks;
 
     let peer = DeviceKeys::generate().expect("device key").device_id();
@@ -235,6 +238,7 @@ fn a_holder_nobody_has_heard_from_does_not_authorise_letting_go() {
     store
         .write_file("notes.txt", b"small but mine")
         .expect("rewrite");
+    store.flush_segment().expect("flush");
     let chunks = store.stat("notes.txt").expect("stat").expect("here").chunks;
     store.record_holders(&chunks, &peer).expect("record");
     store.note_audit(&peer, true).expect("audit");
@@ -269,6 +273,7 @@ fn releasing_one_file_leaves_a_chunk_another_file_still_uses() {
     let shared = vec![3u8; 200_000];
     store.write_file("copy-one.bin", &shared).expect("write");
     store.write_file("copy-two.bin", &shared).expect("write");
+    store.flush_segment().expect("flush");
 
     let chunks = store
         .stat("copy-one.bin")
@@ -311,6 +316,7 @@ fn red_team_release_does_not_rest_on_silent_low_presence_holders() {
     store
         .write_file("only-here.bin", &vec![4u8; 200_000])
         .expect("write");
+    store.flush_segment().expect("flush");
     let chunks = store
         .stat("only-here.bin")
         .expect("stat")
@@ -362,6 +368,7 @@ fn a_file_can_be_released_fetched_back_and_released_again() {
 
     let payload = vec![4u8; 200_000];
     store.write_file("again.bin", &payload).expect("write");
+    store.flush_segment().expect("flush");
     let chunks = store.stat("again.bin").expect("stat").expect("here").chunks;
 
     let hosts: Vec<_> = (0..itsanas_store::holders::SAFE_TO_RELEASE)
@@ -394,6 +401,7 @@ fn a_file_can_be_released_fetched_back_and_released_again() {
     // Fetched back the way `itsanas get` fetches it: one holder serves, and is
     // recorded for having served.
     store.write_file("again.bin", &payload).expect("refetch");
+    store.flush_segment().expect("flush");
     store
         .record_holders(&chunks, &hosts[0])
         .expect("record the server");
@@ -425,6 +433,7 @@ fn a_reachable_machine_with_stale_records_does_not_authorise_a_release() {
     store
         .write_file("held.bin", &vec![6u8; 200_000])
         .expect("write");
+    store.flush_segment().expect("flush");
     let chunks = store.stat("held.bin").expect("stat").expect("here").chunks;
 
     let hosts: Vec<_> = (0..itsanas_store::holders::SAFE_TO_RELEASE)
@@ -479,6 +488,7 @@ fn gc_counts_the_pack_bytes_a_release_left_behind() {
     store
         .write_file("report.pdf", &vec![7u8; 300_000])
         .expect("write");
+    store.flush_segment().expect("flush");
     let chunks = store
         .stat("report.pdf")
         .expect("stat")

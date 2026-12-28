@@ -181,8 +181,12 @@ fn prove(
     let live: BTreeSet<String> = shown(node)?.0.into_iter().map(|file| file.path).collect();
     let paths = originals.iter().map(|original| original.path.clone());
     let entries = itsanas_store::entries_for(&node.store, &node.vault, &paths.collect())?;
+    // Named in no log another machine could have, a photo is known to this phone
+    // alone, whoever holds it.
+    let unsealed = node.store.unsealed_paths()?;
     originals.retain(|original| {
-        live.contains(&original.path)
+        !unsealed.contains(&original.path)
+            && live.contains(&original.path)
             && entries.get(&original.path).is_some_and(|entry| {
                 entry.content_hash == original.content_hash
                     && entry
@@ -381,6 +385,58 @@ mod tests {
             [one],
             "a photo cut short on one of its two machines would have left the phone"
         );
+    }
+
+    /// Two machines prove a photo whose place in the account is said in no log
+    /// yet, for one of them that is off may hold more of it: this phone alone
+    /// knows of the photo, and it stays. Sabotage: ask for proofs alone.
+    #[test]
+    fn red_team_a_photo_no_sealed_log_names_stays_on_the_phone() {
+        let account = Account::of(2);
+        let off = itsanas_crypto::DeviceKeys::generate().expect("keys");
+        let store = &account.phone.store;
+        store.admit_member(&off.device_id(), false).expect("member");
+        store.hold_log();
+        let content = noise(200_000);
+        let path = account.sent("one.jpg", &content);
+        account.sync(0);
+        account.sync(1);
+        assert_eq!(store.unsealed_entries().expect("read").len(), 1);
+        let asked: [(&str, &[u8]); 1] = [(&path, &content)];
+        assert_eq!(account.proved(&asked).0, Vec::<String>::new());
+
+        store
+            .note_log_compared(off.device_id(), false)
+            .expect("met");
+        store.flush_segment().expect("flush").expect("sealed");
+        assert_eq!(account.proved(&asked).0, [path]);
+    }
+
+    /// The one other machine there is has every piece of a file whose log entry
+    /// waits: nobody but this phone can list it, so logging out counts it as only
+    /// here, until the entry is sealed. Sabotage: count the pieces alone.
+    #[test]
+    fn red_team_a_file_no_sealed_log_names_is_only_here_when_logging_out() {
+        let account = Account::of(1);
+        let off = itsanas_crypto::DeviceKeys::generate().expect("keys");
+        let store = &account.phone.store;
+        store.admit_member(&off.device_id(), false).expect("member");
+        store.hold_log();
+        account.sent("one.jpg", &noise(200_000));
+        account.sync(0);
+        let only_here = || {
+            let said = crate::account::logout_check(&account.phone, false).expect("check");
+            let said: serde_json::Value = serde_json::from_str(&said).expect("json");
+            said["onlyHere"].as_u64().expect("a number")
+        };
+        assert_eq!(store.unsealed_entries().expect("read").len(), 1);
+        assert_eq!(only_here(), 1);
+
+        store
+            .note_log_compared(off.device_id(), false)
+            .expect("met");
+        store.flush_segment().expect("flush").expect("sealed");
+        assert_eq!(only_here(), 0);
     }
 
     /// One machine reached at two addresses is one machine. Sabotage: count

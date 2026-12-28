@@ -39,13 +39,18 @@ pub(super) struct Entry {
 }
 
 /// The files, by the folder they are in; those of an archive as if it had been
-/// unpacked beside itself.
+/// unpacked beside itself ([`Self::exports`]).
 #[derive(Debug, Default)]
 pub(super) struct Found {
     pub(super) folders: BTreeMap<PathBuf, Vec<Entry>>,
     pub(super) left_out: usize,
     /// How many things of the folder lie beside the archives read, unread.
     pub(super) beside: usize,
+    /// Each export of Google read in archives, as if unpacked in a folder of its
+    /// own: two of them have the same names for other photos.
+    pub(super) exports: BTreeSet<PathBuf>,
+    /// The parts of them whose number is passed over.
+    pub(super) missing: Vec<String>,
     /// What could not be read, and why: a card about to be wiped has it still.
     pub(super) unread: Vec<String>,
     count: usize,
@@ -79,15 +84,57 @@ fn read(path: &Path) -> std::io::Result<Archive> {
 /// `takeout-20260101T000000Z-1-002.zip` is one part of what comes before the
 /// last number.
 fn set(name: &str) -> Option<&str> {
+    part(name).map(|(set, _)| set)
+}
+
+/// The same, with that number. ` (1)` is what a browser adds to a name that
+/// was there already.
+fn part(name: &str) -> Option<(&str, Option<usize>)> {
     let (stem, ending) = name.rsplit_once('.')?;
     if !ending.eq_ignore_ascii_case("zip") {
         return None;
     }
     let digits = |part: &str| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit());
-    Some(match stem.rsplit_once('-') {
-        Some((set, part)) if digits(part) => set,
+    let again = stem
+        .strip_suffix(')')
+        .and_then(|stem| stem.rsplit_once('('));
+    let stem = match again {
+        Some((stem, again)) if digits(again) => stem.trim_end(),
         _ => stem,
+    };
+    Some(match stem.rsplit_once('-') {
+        Some((set, part)) if digits(part) => (set, part.parse().ok()),
+        _ => (stem, None),
     })
+}
+
+/// The export of Google the archive `name` is a part of, when it has the name
+/// Google gave it: one named otherwise may be a part of any.
+fn export(name: &str) -> &str {
+    set(name).filter(|_| is_google_s(name)).unwrap_or_default()
+}
+
+fn is_google_s(name: &str) -> bool {
+    name.to_ascii_lowercase().starts_with("takeout-")
+}
+
+/// The parts whose number is passed over among `names`. That the last ones are
+/// there is not known.
+fn missing(names: &[String]) -> Vec<String> {
+    let mut parts: BTreeMap<&str, BTreeSet<usize>> = BTreeMap::new();
+    for name in names.iter().filter(|name| is_google_s(name)) {
+        if let Some((set, Some(at))) = part(name).filter(|(_, at)| at.is_some_and(|at| at < 1_000))
+        {
+            parts.entry(set).or_default().insert(at);
+        }
+    }
+    let of = |(set, there): (&str, BTreeSet<usize>)| {
+        let last = there.last().copied().unwrap_or(0);
+        let gone = (1..last).filter(move |at| !there.contains(at));
+        gone.map(move |at| format!("{set}-{at:03}.zip"))
+            .collect::<Vec<_>>()
+    };
+    parts.into_iter().flat_map(of).collect()
 }
 
 /// The archives of Google in `folder`: those of the same export as `chosen`,
@@ -134,7 +181,7 @@ fn archives(folder: &Path, chosen: Option<&Path>) -> Result<Vec<(PathBuf, Archiv
     let part = broken.into_iter().find(|path| {
         let name = name(path);
         chosen == Some(path)
-            || name.to_ascii_lowercase().starts_with("takeout-")
+            || is_google_s(&name)
             || set(&name).is_some_and(|of| exports.contains(of))
     });
     match part {
@@ -167,9 +214,15 @@ impl Found {
             let there = std::fs::read_dir(folder).into_iter().flatten().flatten();
             found.beside = there.filter(shown).count().saturating_sub(archives.len());
         }
+        let mut names = Vec::new();
         for (path, archive) in archives {
-            found.unpacked(folder, &Arc::new(path), archive)?;
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            let root = folder.join(export(&name));
+            names.push(name.into_owned());
+            found.unpacked(&root, &Arc::new(path), archive)?;
+            found.exports.insert(root);
         }
+        found.missing = missing(&names);
         for files in found.folders.values_mut() {
             files.sort_by(|one, other| one.name.cmp(&other.name));
         }

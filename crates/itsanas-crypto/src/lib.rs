@@ -57,6 +57,7 @@ pub mod identity;
 pub mod ids;
 pub mod kdf;
 pub mod keystore;
+pub mod log_end;
 pub mod seal;
 pub mod secret;
 pub mod wellknown;
@@ -68,6 +69,7 @@ pub use identity::{
 };
 pub use ids::{ChunkId, DeviceId, ID_LEN, ObjectId, UserId};
 pub use keystore::{KdfParams, Keystore};
+pub use log_end::{LogEnd, SignedEnds};
 pub use seal::{SealContext, open_deterministic, open_random, seal_deterministic, seal_random};
 pub use secret::{SecretBytes, SymmetricKey};
 pub use wellknown::{PUBLISHED_TEST_USER_IDS, is_published_test_identity};

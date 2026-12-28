@@ -117,15 +117,16 @@ fn a_corrupted_blob_is_detected_and_never_returned_as_content() {
     store.blobs().remove(&chunks[0]).unwrap();
     store.blobs().put(&chunks[0], &sealed).unwrap();
 
+    // Before anything reads it: once read, it is a chunk that is lost.
+    let report = store.verify_integrity(true).unwrap();
+    assert!(!report.is_healthy());
+    assert_eq!(report.corrupt_files, vec!["data.bin".to_owned()]);
+
     assert!(
         store.read_file("data.bin").is_err(),
         "a corrupted chunk decrypted successfully; a malicious host could \
          alter stored data undetected"
     );
-
-    let report = store.verify_integrity(true).unwrap();
-    assert!(!report.is_healthy());
-    assert_eq!(report.corrupt_files, vec!["data.bin".to_owned()]);
 }
 
 #[test]

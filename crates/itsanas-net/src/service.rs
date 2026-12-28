@@ -640,6 +640,10 @@ impl<'a> PeerService<'a> {
         incoming: usize,
     ) -> Option<Response> {
         let owners = self.owners?;
+        // Whatever claim it still presents: its log is over.
+        if owner == self.store.owner() && self.store.is_revoked(&caller).unwrap_or(false) {
+            return Some(Response::Refused(NOT_YOURS.to_owned()));
+        }
         owners
             .admits(
                 caller,
@@ -756,7 +760,7 @@ impl<'a> PeerService<'a> {
                 device: self.device_id(),
             }),
 
-            Request::Heads { owner } => self.heads(*owner),
+            Request::Heads { owner } => self.heads(*owner, caller),
 
             Request::Segments {
                 owner,
@@ -765,9 +769,7 @@ impl<'a> PeerService<'a> {
                 limit,
             } => {
                 let limit = usize::from((*limit).min(MAX_SEGMENTS_PER_REQUEST));
-                Ok(Response::Segments(
-                    self.segments(*owner, *device, *after, limit)?,
-                ))
+                self.segments((*owner, *device), *after, limit, caller)
             }
 
             Request::Chunk { owner, address } => Ok(Response::Chunk(self.chunk(*owner, address)?)),

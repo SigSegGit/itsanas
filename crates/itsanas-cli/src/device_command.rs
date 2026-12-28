@@ -109,6 +109,9 @@ fn call(home: &Path, device: &str, name: &str) -> Result<()> {
 
 /// `itsanas device forget`, once the device is known.
 pub(crate) fn withdraw(node: &Node, wanted: DeviceId) -> Result<()> {
+    if wanted != node.store.device_id() {
+        crate::rounds::read_logs(node);
+    }
     // The rule against withdrawing this machine is in `withdraw_device`, so
     // the Android app applies the same one.
     coordinator::withdraw_device(node, wanted, itsanas_discover::now_unix())?;

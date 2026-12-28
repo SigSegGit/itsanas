@@ -31,10 +31,12 @@ use crate::{
 
 mod arriving;
 mod budget;
+mod damaged;
 mod housekeeping;
 mod ledger;
 mod letting_go;
 mod log;
+mod own_log;
 mod part;
 mod peers;
 mod placement;
@@ -42,14 +44,17 @@ mod read;
 mod reading;
 mod set_aside;
 mod sharing;
+mod withdrawn;
 mod write;
 
 pub use arriving::Arriving;
 pub use letting_go::Going;
 pub use log::SEGMENT_FILL;
+pub(crate) use own_log::is_said;
 pub use part::Layout;
 pub use peers::Unapplied;
 pub use set_aside::Place;
+pub(crate) use withdrawn::as_limit;
 pub use write::MAX_FILE_SIZE;
 
 /// Seal purpose for file chunks.
@@ -79,6 +84,8 @@ pub struct Store {
     /// update that looks causally valid — the worst kind, because nothing
     /// downstream would flag it as a conflict.
     write_lock: Mutex<()>,
+    /// What this run knows of its own log elsewhere ([`own_log`]).
+    own_log: Mutex<own_log::OwnLog>,
     /// How much the account may hold, or `None` for no bound at all.
     budget: Mutex<Option<WriteBudget>>,
     /// Files let go of since this store was opened: a replay that one of them
@@ -209,7 +216,8 @@ pub enum Release {
     NotHere,
     /// Refused: fewer than [`SAFE_TO_RELEASE`](crate::holders::SAFE_TO_RELEASE) other live machines are
     /// known to hold this chunk, so letting go of it here would take the number
-    /// of copies below the floor this project promises.
+    /// of copies below the floor this project promises. Or no segment names the
+    /// file yet, so that no other machine could find it by them.
     NotSafeYet {
         /// The chunk that stopped it.
         chunk: ChunkId,
@@ -302,10 +310,11 @@ impl Store {
             user.audit_order_key().clone(),
         )?;
 
+        let own_log = Mutex::new(own_log::OwnLog::read(&index)?);
         // Every store cuts under its account's key: its chunk sizes must not
         // let a host recognise a file it has a copy of (`chunker/keyed.rs`).
         let chunker = chunker.keyed(&user.chunking_key());
-        Ok(Self {
+        let store = Self {
             root,
             blobs,
             index,
@@ -313,12 +322,15 @@ impl Store {
             user,
             device,
             write_lock: Mutex::new(()),
+            own_log,
             budget: Mutex::new(None),
             releases: AtomicU64::new(0),
             leaving: letting_go::Leaving::default(),
             walked: crate::catalogue::Kept::default(),
             shared: crate::catalogue::past::Kept::default(),
-        })
+        };
+        store.look_at_recovered()?;
+        Ok(store)
     }
 
     #[must_use]

@@ -19,10 +19,13 @@ const AT_ONCE: usize = 16 << 20;
 /// this much of the way, not a handful.
 const FOR: Duration = Duration::from_secs(1);
 
+/// A chunk's address and its sealed bytes.
+type Sealed = (ChunkId, Vec<u8>);
+
 /// Sealed chunks not yet on the disk.
 #[derive(Default)]
 pub(super) struct Handful {
-    chunks: Vec<(ChunkId, Vec<u8>)>,
+    chunks: Vec<Sealed>,
     bytes: usize,
 }
 
@@ -40,17 +43,21 @@ impl Handful {
 
     /// Write them; the addresses that were new.
     pub(super) fn store(&mut self, blobs: &BlobStore) -> Result<Vec<ChunkId>> {
+        let (new, _) = self.write(blobs)?;
+        Ok(new.into_iter().map(|(address, _)| address).collect())
+    }
+
+    /// Write them; those that were new, and those already there.
+    fn write(&mut self, blobs: &BlobStore) -> Result<(Vec<Sealed>, Vec<Sealed>)> {
         let chunks = std::mem::take(self).chunks;
         let batch: Vec<(&ChunkId, &[u8])> = chunks
             .iter()
             .map(|(address, sealed)| (address, sealed.as_slice()))
             .collect();
-        let new = blobs.put_many(&batch)?;
+        let mut new = blobs.put_many(&batch)?.into_iter();
         Ok(chunks
-            .iter()
-            .zip(new)
-            .filter_map(|((address, _), new)| new.then_some(*address))
-            .collect())
+            .into_iter()
+            .partition(|_| new.next().unwrap_or_default()))
     }
 }
 
@@ -118,7 +125,15 @@ impl<'a> Arriving<'a> {
         // created, and one it created that repair restores meanwhile would go
         // with them after its loss had been cleared.
         let _guard = self.store.writing()?;
-        self.handful.store(&self.store.blobs)?;
+        let (_, there) = self.handful.write(&self.store.blobs)?;
+        // One already here was asked for all the same: what is here may be
+        // spoilt, or be where the disk no longer reads.
+        for (address, sealed) in &there {
+            let sound = matches!(self.store.blobs.get(address), Ok(Some(here)) if self.store.opens(address, &here));
+            if !sound {
+                self.store.blobs.replace(address, sealed)?;
+            }
+        }
         // They are here, so they are not lost. The queue must shrink on success
         // or repair would keep asking about chunks it has already recovered.
         for address in &addresses {

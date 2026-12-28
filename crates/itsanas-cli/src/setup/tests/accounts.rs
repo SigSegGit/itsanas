@@ -339,7 +339,7 @@ fn red_team_the_words_of_another_account_are_refused_before_a_passphrase_is_aske
 }
 
 /// Someone who mistypes the container's passphrase once.
-struct Slip(usize);
+pub(super) struct Slip(pub(super) usize);
 
 impl SecretPrompt for Slip {
     fn show_and_confirm(&mut self, _: &str, _: [usize; 3]) -> Result<Option<Vec<Secret>>> {
@@ -397,4 +397,146 @@ fn red_team_setup_asks_a_mistyped_passphrase_again_without_a_second_fetch() {
             "the fixture left more than one try"
         );
     });
+}
+
+/// The page offers a joining phone what its other machines earn it, and setup
+/// counted none of them: refused with the words and the passphrase typed, at
+/// each try. Asked now, and a keep still above what is earned is lowered and
+/// said. Sabotage: do not ask what the others offer; or refuse the keep.
+#[test]
+fn red_team_a_phone_that_joins_counts_what_the_other_machines_offer() {
+    const GIB: u64 = 1 << 30;
+    crate::testing::with_directory(|address, _| {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (mut nas, phrase) =
+            crate::testing::phone(&dir.path().join("nas"), address, "camille", None);
+        nas.config.pledge_bytes = 100 * GIB;
+        let now = itsanas_discover::now_unix();
+        crate::coordinator::register_with(&nas, None, now).expect("enrol");
+
+        // 30 / 70 of 100 GiB is 42 and some.
+        for (asked, kept) in [(42, 42), (49, 42)] {
+            let home = dir.path().join(format!("phone-{asked}"));
+            let mut wanted = answers(dir.path());
+            wanted.account = Some(Account::Join {
+                username: "camille".to_owned(),
+                from: None,
+            });
+            wanted.coordinator = Some(address.to_string());
+            wanted.phone = true;
+            wanted.pledge = Some(0);
+            wanted.keep = Keep::Budget(asked * GIB);
+            let mut person = Joiner {
+                phrase: phrase.clone(),
+                passphrases: Rc::default(),
+            };
+            let (events, failed) = run(&home, wanted, &mut person);
+            assert_ne!(failed, Some(Step::Pledge), "{events:#?}");
+            let config = crate::config::Config::load(&Node::config_path(&home)).expect("config");
+            assert_eq!(config.keep_bytes, Some(kept * GIB), "{events:#?}");
+            assert_eq!(
+                said(&home, &events).contains("instead of 49"),
+                asked != kept,
+                "a keep that was lowered, or was not: {events:#?}"
+            );
+        }
+    });
+}
+
+/// The account removed from a computer with the network down: its place among
+/// the devices is freed when the account is next set up there, as the page
+/// says. Sabotage: leave it to the phone's opening.
+#[test]
+fn red_team_a_computer_removed_while_offline_is_withdrawn_at_its_next_setup() {
+    crate::testing::with_directory(|address, directory| {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let home = dir.path().join("node");
+        let (mut node, phrase) = crate::testing::phone(&home, address, "camille", None);
+        let now = itsanas_discover::now_unix();
+        crate::coordinator::register_with(&node, None, now).expect("enrol");
+        let gone = node.store.device_id();
+        node.config.coordinator = Some("127.0.0.1:1".to_owned());
+        let slot = std::sync::Mutex::new(Some(std::sync::Arc::new(node)));
+        crate::account::logout_into(&slot, &home, now).expect("removed");
+        assert!(crate::testing::live(directory, gone), "nobody was told");
+
+        let mut wanted = answers(dir.path());
+        wanted.account = Some(Account::Join {
+            username: "camille".to_owned(),
+            from: None,
+        });
+        wanted.coordinator = Some(address.to_string());
+        let mut person = Joiner {
+            phrase,
+            passphrases: Rc::default(),
+        };
+        let (events, _) = run(&home, wanted, &mut person);
+        assert!(
+            !crate::testing::live(directory, gone),
+            "the machine that was removed keeps its place for ever: {events:#?}"
+        );
+    });
+}
+
+/// Somebody who types the sheet with one word wrong, then right.
+struct Misreads {
+    typed: RefCell<Vec<String>>,
+}
+
+impl SecretPrompt for Misreads {
+    fn show_and_confirm(&mut self, _: &str, _: [usize; 3]) -> Result<Option<Vec<Secret>>> {
+        Ok(None)
+    }
+    fn new_passphrase(&mut self) -> Result<Secret> {
+        Ok(Zeroizing::new(PASSPHRASE.to_owned()))
+    }
+    fn passphrase(&mut self, _: &str) -> Result<Secret> {
+        self.new_passphrase()
+    }
+    fn recovery_phrase(&mut self) -> Result<Secret> {
+        Ok(Zeroizing::new(self.typed.borrow_mut().remove(0)))
+    }
+    fn where_asked(&self) -> &'static str {
+        "a test"
+    }
+}
+
+/// One letter wrong in 24 words ended the whole setup. The words are asked
+/// again, told which one to look at by its number and never by itself; three
+/// are asked for, no more. Sabotage: ask once; or name the word.
+#[test]
+fn red_team_a_misread_word_is_asked_again_by_its_number_and_never_shown() {
+    let phrase = itsanas_crypto::MasterSecret::generate()
+        .and_then(|master| master.to_recovery_phrase())
+        .expect("words")
+        .to_string();
+    let mut wrong: Vec<&str> = phrase.split_whitespace().collect();
+    wrong[6] = "zzyzx";
+    let wrong = wrong.join(" ");
+    let short = phrase.rsplit_once(' ').expect("words").0.to_owned();
+    let run_with = |typed: Vec<String>| {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let home = dir.path().join("node");
+        let mut wanted = answers(dir.path());
+        wanted.account = Some(Account::Join {
+            username: "camille".to_owned(),
+            from: None,
+        });
+        let mut person = Misreads {
+            typed: RefCell::new(typed),
+        };
+        let (events, failed) = run(&home, wanted, &mut person);
+        let left = person.typed.borrow().len();
+        (said(&home, &events), failed, left)
+    };
+    let (text, failed, _) = run_with(vec![wrong.clone(), short, phrase.clone()]);
+    assert_eq!(failed, None, "{text}");
+    assert!(text.contains("word 7") && text.contains("23"), "{text}");
+    assert!(
+        !text.contains("zzyzx"),
+        "what was typed is in the log: {text}"
+    );
+
+    let (text, failed, left) = run_with(vec![wrong.clone(), wrong.clone(), wrong, phrase]);
+    assert_eq!((failed, left), (Some(Step::Account), 1), "{text}");
 }

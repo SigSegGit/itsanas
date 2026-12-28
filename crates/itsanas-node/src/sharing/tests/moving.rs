@@ -323,6 +323,165 @@ fn red_team_a_file_cut_on_its_way_goes_on_from_there() {
     assert_eq!(left.count(), 0, "the pieces stay on the disk");
 }
 
+/// One session of `bob` with a machine of the other account that answers as
+/// `alice`'s, but for what `instead` says of a piece: the path asked for, and
+/// how many were asked for before.
+fn session(
+    bob: &Machine,
+    alice: &Machine,
+    mut instead: impl FnMut(&str, usize) -> Option<NetError>,
+) -> (Report, usize) {
+    let mut pieces = 0;
+    let report = bob.node.take_shared(
+        alice.id(),
+        &mut |request: &Request| {
+            if let Request::SharedRead { path, .. } = request {
+                if let Some(error) = instead(path, pieces) {
+                    return Err(error);
+                }
+                pieces += 1;
+            }
+            asked(&alice.node, bob.id(), request)
+        },
+        &Limits::now(&honest),
+    );
+    (report, pieces)
+}
+
+fn refusal(why: &str) -> NetError {
+    NetError::Refused(why.to_owned())
+}
+
+/// A long film comes from one machine in several sessions, and between two of
+/// them another machine of that account answers: one that let its content go,
+/// then one that has not heard of it. What came is still here. Sabotage: let go
+/// of the pieces at the end of a session.
+#[test]
+fn red_team_pieces_received_outlast_a_machine_that_lacks_the_file() {
+    let (alice, bob) = both();
+    let laptop = machine(1, 12);
+    alice.write("photos/film.mp4", &itsanas_testkit::filler("film", 3 << 16));
+    let film = alice.node.store.stat("photos/film.mp4").expect("stat");
+    let chunks = film.expect("written").chunks.len();
+    let (given, taken) = shared(&alice, &bob, true);
+    laptop.agree(&given);
+    let cut = |_: &str, before: usize| {
+        let reset = std::io::ErrorKind::ConnectionReset;
+        (before == 2).then(|| NetError::Io(reset.into()))
+    };
+    let (_, first) = session(&bob, &alice, cut);
+    assert_eq!(first, 2);
+    session(&bob, &alice, |_, _| Some(refusal(NOT_HERE)));
+    bob.takes_from(&laptop);
+    let (done, rest) = session(&bob, &alice, |_, _| None);
+    assert_eq!((done.files, rest), (1, chunks - 2), "a piece came twice");
+    assert_eq!(bob.shows(&taken.folder).len(), 1);
+}
+
+/// Said of a folder of which a file was on no machine met, "up to date" has the
+/// other person delete it. Nor is it said by a machine that has not heard of
+/// that file; it is once the file came, or was deleted there. Sabotages: look
+/// at the deletes alone; believe the last machine met.
+#[test]
+fn red_team_a_folder_is_up_to_date_only_once_every_file_came() {
+    let (alice, bob) = both();
+    let laptop = machine(1, 12);
+    let (given, _) = shared(&alice, &bob, true);
+    laptop.agree(&given);
+    let whole = || state(&bob, given.id).whole;
+    alice.write("photos/a.jpg", b"a");
+    laptop.syncs_from(&alice);
+    for last in ["b.jpg", "c.jpg"] {
+        alice.write(&format!("photos/{last}"), last.as_bytes());
+        let (report, _) = session(&bob, &alice, |path, _| {
+            (path == last).then(|| refusal(NOT_HERE))
+        });
+        assert!(!whole(), "{last} did not come: {report:?}");
+        bob.takes_from(&laptop);
+        assert!(!whole(), "{last} is not known to the laptop");
+        if last == "b.jpg" {
+            bob.takes_from(&alice);
+        } else {
+            alice.delete("photos/c.jpg");
+            bob.takes_from(&alice);
+        }
+        assert!(whole(), "nothing is left: {last}");
+        bob.takes_from(&laptop);
+        assert!(whole());
+    }
+}
+
+/// A round soon is for what can come: not for a file the machine that answers
+/// lacks, nor while it reads its own log, nor for one it sends wrong. Sabotage:
+/// go on whenever something is left.
+#[test]
+fn red_team_no_round_is_hurried_while_nothing_can_come() {
+    let (alice, bob) = both();
+    alice.write("photos/film.mp4", &itsanas_testkit::filler("film", 3 << 16));
+    shared(&alice, &bob, true);
+    for why in [NOT_HERE, NOT_READY, HOST_STORAGE_FAILING] {
+        let (report, _) = session(&bob, &alice, |_, _| Some(refusal(why)));
+        assert!(!report.goes_on(), "{why}: {report:?}");
+    }
+    let wrong = bob.node.take_shared(
+        alice.id(),
+        &mut |request: &Request| match request {
+            Request::SharedRead { .. } => Ok(Response::SharedPiece {
+                bytes: vec![0; 4 << 16],
+            }),
+            request => asked(&alice.node, bob.id(), request),
+        },
+        &Limits::now(&honest),
+    );
+    assert!(!wrong.goes_on(), "{wrong:?}");
+    let some = Limits {
+        bytes: 1,
+        ..Limits::now(&honest)
+    };
+    let cut = bob.node.take_shared(
+        alice.id(),
+        &mut |request: &Request| asked(&alice.node, bob.id(), request),
+        &some,
+    );
+    assert!(cut.files == 0 && cut.goes_on(), "{cut:?}");
+}
+
+/// One file there on a damaged part of a disk stops itself alone, and one that
+/// came wrong takes nothing of another away. Sabotages: end the session at the
+/// first; let go of every piece of the share.
+#[test]
+fn red_team_one_bad_file_of_the_other_side_costs_no_other() {
+    let (alice, bob) = both();
+    alice.write("photos/a.jpg", b"a");
+    alice.write("photos/b.jpg", b"b");
+    alice.write("photos/film.mp4", &itsanas_testkit::filler("film", 3 << 16));
+    let (_, taken) = shared(&alice, &bob, true);
+    let (report, _) = session(&bob, &alice, |path, before| match path {
+        "a.jpg" => Some(refusal(HOST_STORAGE_FAILING)),
+        "film.mp4" if before == 3 => Some(refusal("later")),
+        _ => None,
+    });
+    assert_eq!(report.files, 1, "{report:?}");
+    let mut asked_for = Vec::new();
+    bob.node.take_shared(
+        alice.id(),
+        &mut |request: &Request| match request {
+            Request::SharedRead { path, .. } if path == "a.jpg" => {
+                Ok(Response::SharedPiece { bytes: vec![b'x'] })
+            }
+            request => {
+                if let Request::SharedRead { chunk, .. } = request {
+                    asked_for.push(*chunk);
+                }
+                asked(&alice.node, bob.id(), request)
+            }
+        },
+        &Limits::now(&honest),
+    );
+    assert_eq!(asked_for.first(), Some(&2), "the film began again");
+    assert_eq!(bob.shows(&taken.folder).len(), 2);
+}
+
 /// The bytes of one session are bounded, and it says there are more.
 #[test]
 fn red_team_one_session_does_not_take_a_whole_library() {

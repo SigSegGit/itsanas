@@ -49,7 +49,7 @@ impl Store {
         let mut rest = Vec::new();
         for (device, said) in lengths {
             let have = held.get(&device).copied().unwrap_or(0);
-            if have < said && self.may_apply_chain_of(&device)? {
+            if have < said && self.reads_until(&device)?.is_some() {
                 rest.push((device, have, said));
             }
         }

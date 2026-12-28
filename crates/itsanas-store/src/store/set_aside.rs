@@ -108,6 +108,20 @@ impl Store {
     /// this, and once its write is in the log says so to [`Self::came_after`]:
     /// one that failed is tried again after the same versions.
     pub(super) fn base_of_next(&self, path: &str) -> Result<VersionVector> {
+        self.base_of_content(path, None)
+    }
+
+    /// [`Self::base_of_next`], for a write whose content has this hash and size.
+    pub(super) fn base_of_content(
+        &self,
+        path: &str,
+        content: Option<([u8; 32], u64)>,
+    ) -> Result<VersionVector> {
+        let seen = self.base_of_known(path)?;
+        self.beside_unread(path, seen, content)
+    }
+
+    fn base_of_known(&self, path: &str) -> Result<VersionVector> {
         let mut seen = self.version_at(path)?;
         let rows = self.index.set_aside(path)?;
         if rows.is_empty() {

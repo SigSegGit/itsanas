@@ -109,8 +109,8 @@
     },
     "a backup's copy of it is no twin": {
       "file": "crates/itsanas-net/src/session/pushing.rs",
-      "live": "        && store.sealed_again(&head)?\n",
-      "dead": "        && store.sealed_again(&head)?\n        && store.twin().is_some()\n"
+      "live": "    if store.sealed_again(&head)? {\n",
+      "dead": "    if store.sealed_again(&head)? && store.twin().is_some() {\n"
     },
     "the next session asks only the rest": {
       "file": "crates/itsanas-net/src/session/sweep.rs",

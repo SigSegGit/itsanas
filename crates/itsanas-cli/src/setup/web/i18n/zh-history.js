@@ -1,4 +1,4 @@
-    // The Chinese table goes on: who changed what.
+    // The Chinese table goes on: who changed what, and what new keys kept.
     'What changed': '更改记录',
     'Which machine added, edited, moved or deleted what, and when.': '哪台机器在何时添加、编辑、移动或删除了什么。',
     'These last': '最近',
@@ -16,3 +16,15 @@
     'Nothing changed in that time.': '这段时间没有更改。',
     '{n} files are not the same here and on {machine}: {names}.': '{n} 个文件在本机与 {machine} 上不一致：{names}。',
     'Compared {when}: the same files as on {machines}.': '{when}已比对：与 {machines} 上的文件相同。',
+    'The keys on this machine are replaced, under the new passphrase. The account is the same:':
+      '此设备上的密钥已替换，并使用新的密码短语。账户不变：',
+    'Files that were only on this machine and are still in the account:':
+      '仅存在于此设备且仍保留在账户中的文件数：',
+    'Files that could not be brought over yet, tried again each time ITSaNAS starts:':
+      '尚未能转移的文件数（ITSaNAS 每次启动时都会重试）：',
+    'What the old keys kept here could not be read: files that were only on this machine may be missing.':
+      '无法读取旧密钥在此保存的内容：仅存在于此设备的文件可能会缺失。',
+    'The old data is kept in:':
+      '旧数据保存在：',
+    'The old device is still on the account\'s list: it leaves it once the network is reached.':
+      '旧设备仍在账户的设备列表中：连接到网络后即会移除。',

@@ -753,6 +753,9 @@ pub(crate) fn refusal_due(previous: Option<Instant>, now: Instant) -> bool {
 /// held back by [`refusal_due`]; a round without refusals resets it, so a peer
 /// that starts refusing again is reported at once.
 pub(super) fn report_round(peer: &str, report: &session::RoundReport, refusals: bool) {
+    if let Some(said) = crate::describe_taken_back(&report.push) {
+        println!("{peer}: {said}");
+    }
     if report.changed_anything() {
         println!(
             "{peer}: sent {} ({} chunks, {} segments), received {} files, {} conflicts{}",

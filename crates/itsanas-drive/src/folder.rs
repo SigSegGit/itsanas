@@ -14,7 +14,7 @@ use itsanas_node::Node;
 use itsanas_store::Presence;
 
 use crate::names;
-use crate::served::{Content, Forgotten, Left, Served, file_in, sets_aside};
+use crate::served::{Content, Forgotten, Left, Served, file_in, sets_aside, stamp_of};
 use crate::writes::{self, Change, Target};
 
 /// One file of the account.
@@ -190,9 +190,10 @@ impl Folder {
         {
             // Taken away since, for having been deleted on another machine.
             let there = std::fs::symlink_metadata(self.root.join(disk));
-            if there.is_err_and(|error| error.kind() == io::ErrorKind::NotFound) {
-                continue;
-            }
+            let stamp = match there {
+                Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+                there => there.ok().as_ref().and_then(stamp_of),
+            };
             let path = names::placed(&known, disk);
             if !written {
                 // As it was given, and not read here, which would download it.
@@ -202,12 +203,18 @@ impl Folder {
                 }
                 continue;
             }
+            // Not read again: every file ever saved here was, at each start.
+            if self.served().is_as_saved(&path, stamp) {
+                continue;
+            }
             if let Ok(content) = self.on_disk(disk) {
                 if self.served().base(&path) == Some(content) {
+                    self.served().is_like(&path, stamp);
                     continue;
                 }
                 if self.now_at(&path)? == Some(content) {
                     self.served().is(&path, content);
+                    self.served().is_like(&path, stamp);
                     continue;
                 }
             }
@@ -263,6 +270,8 @@ impl Folder {
             .node
             .home
             .join(format!("drive-staged-{}", std::process::id()));
+        // Before the copy: written meanwhile, it is unlike this, and is read.
+        let stamp = stamp_of(&std::fs::metadata(self.root.join(disk))?);
         std::fs::copy(self.root.join(disk), &staged)?;
         let kept = (|| {
             let saved = content_of(std::fs::File::open(&staged)?)?;
@@ -271,6 +280,7 @@ impl Folder {
             let size = file.metadata()?.len();
             self.store(path, size, file)?;
             self.served().is(path, saved);
+            self.served().is_like(path, stamp);
             Ok(())
         })();
         let _ = std::fs::remove_file(&staged);
@@ -595,6 +605,39 @@ mod tests {
         home.folder.served().forget("saved");
         std::fs::remove_file(root.join("saved")).expect("dropped");
         assert_eq!(home.folder.unsaid(&found).expect("look"), []);
+    }
+
+    /// Every file ever saved here was read whole at each start, hours on a large
+    /// drive. One like it was is not; one written since is, whatever its size.
+    /// Sabotages: read them all; go by the size alone.
+    #[test]
+    fn red_team_a_file_as_it_was_saved_is_not_read_again_and_an_edited_one_is() {
+        let home = home();
+        for path in ["same", "edited"] {
+            home.save(path, "one");
+        }
+        let Home { dir, node, folder } = home;
+        drop(folder);
+        let root = dir.path().join("folder");
+        let stamp = |path: &str| stamp_of(&std::fs::metadata(root.join(path)).expect("there"));
+        let edited = std::fs::File::options()
+            .write(true)
+            .open(root.join("edited"));
+        let mut edited = edited.expect("open");
+        std::io::Write::write_all(&mut edited, b"two").expect("edit");
+        let later = std::time::SystemTime::now() + std::time::Duration::from_secs(5);
+        edited.set_modified(later).expect("date");
+        drop(edited);
+        let (look, _) = std::sync::mpsc::channel();
+        let folder = Folder::new(root.clone(), node, look);
+        assert!(folder.served().is_as_saved("same", stamp("same")));
+        assert!(!folder.served().is_as_saved("edited", stamp("edited")));
+        let left = ["same", "edited"].map(|path| Left {
+            path: path.to_owned(),
+            written: true,
+        });
+        let unsaid = folder.unsaid(&left).expect("look");
+        assert_eq!(unsaid, [Change::Written("edited".to_owned())]);
     }
 
     /// Files copied in by the thousand went one segment of the log each, which

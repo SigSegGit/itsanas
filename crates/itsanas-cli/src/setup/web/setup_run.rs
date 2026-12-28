@@ -171,6 +171,7 @@ pub(super) fn start_forgot(ctx: &Arc<Context>) -> Response {
         "the 24 recovery words, then a new passphrase",
         |worker, prompt, service| {
             super::super::forgot::forgot(&worker.home, prompt, service, worker.backends.owner)
+                .map(|done| done.to_string())
         },
     )
 }

@@ -681,4 +681,8 @@ fn red_team_a_file_picked_on_an_iphone_is_kept_until_it_is_in_the_account() {
         kept.is_some() && kept < put && picked.contains("name: Shared.arrived"),
         "a picked file is written from a copy that ends with the application"
     );
+    assert!(
+        text.contains("FilesViewController.picking = self"),
+        "picked once the application was left, it goes to a screen that is gone"
+    );
 }

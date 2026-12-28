@@ -183,8 +183,8 @@
     },
     "a long film is no moving part": {
       "file": "crates/itsanas-store/src/gallery.rs",
-      "live": "shot.file.size <= MOVING_MOST\n                && ending",
-      "dead": "shot.file.size <= u64::MAX\n                && ending"
+      "live": "shot.file.size <= MOVING_MOST && (",
+      "dead": "shot.file.size <= u64::MAX && ("
     },
     "the moving part leaves the list": {
       "file": "crates/itsanas-store/src/gallery.rs",

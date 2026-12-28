@@ -73,6 +73,19 @@ pub(super) fn enrol_once(node: &Node, bound: std::net::SocketAddr, shutdown: &At
     );
 }
 
+/// What an earlier account or earlier keys left to finish on this machine
+/// ([`crate::account::after_open`]); while the network does not answer, asked
+/// again as [`enrol_until`] does.
+pub(super) fn finish_what_was_left(node: &Node, shutdown: &AtomicBool) {
+    let now = itsanas_discover::now_unix;
+    let mut wait = Duration::from_secs(60);
+    let mut done = crate::account::after_open(node, now());
+    while !done && super::pause(wait, shutdown) {
+        done = crate::account::withdraw_pending(node, now());
+        wait = (wait * 2).min(Duration::from_secs(3600));
+    }
+}
+
 /// `enrol` until it works: `wait` after a first failure, then twice as long
 /// each time, an hour at most. A machine started during a cut stayed outside
 /// its account until its next start. Said once, then when it is in.

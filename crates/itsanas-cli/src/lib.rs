@@ -57,6 +57,7 @@ mod placing;
 mod portable;
 mod proof;
 mod rented;
+mod replaced;
 mod rewind;
 pub mod rooms;
 pub mod rounds;
@@ -125,7 +126,9 @@ use opening::{
     PASSPHRASE_ENV, ask_daemon, daemon_holds, open, resume_paused_daemon, set_prompt_context,
 };
 use ports::{first_free_port, listen_on, port_is_free, settle_listen_port, sibling_ports};
-use refusals::{ChainSource, describe_no_room, describe_refusal, describe_refused_chains};
+use refusals::{
+    ChainSource, describe_no_room, describe_refusal, describe_refused_chains, describe_taken_back,
+};
 use registration::{
     announce_as, apply_coordinator, coordinator_setting, invite, register, register_and_announce,
     register_only,

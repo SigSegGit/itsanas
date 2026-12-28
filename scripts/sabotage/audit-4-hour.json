@@ -1,0 +1,256 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-j",
+    "6",
+    "-p",
+    "itsanas-store",
+    "-p",
+    "itsanas-cli",
+    "-p",
+    "itsanas-node",
+    "-p",
+    "itsanas-crypto",
+    "--lib",
+    "--all-features",
+    "--no-fail-fast",
+    "--",
+    "red_team_what_a_replaced_device_wrote_is_said_again_by_the_new_one",
+    "red_team_what_only_the_replaced_device_held_comes_whole_or_stays_counted",
+    "red_team_the_store_of_another_account_is_not_taken_over",
+    "red_team_a_misread_word_is_asked_again_by_its_number_and_never_shown",
+    "red_team_a_phone_that_joins_counts_what_the_other_machines_offer",
+    "red_team_a_computer_removed_while_offline_is_withdrawn_at_its_next_setup",
+    "red_team_forgetting_the_passphrase_keeps_what_is_only_on_this_machine",
+    "red_team_the_words_of_another_account_are_refused_with_the_network_down_too",
+    "red_team_forgetting_the_passphrase_keeps_the_vault_where_it_is",
+    "red_team_a_node_set_aside_stays_until_what_it_holds_is_brought",
+    "red_team_a_mistyped_passphrase_is_asked_again_before_the_run_ends",
+    "red_team_the_words_can_be_seen_and_one_of_them_corrected",
+    "red_team_an_answer_setup_stopped_on_can_be_corrected",
+    "red_team_the_files_kept_follow_the_offer_that_earns_them",
+    "red_team_a_withdrawal_waits_for_a_machine_of_its_own_account",
+    "red_team_what_a_machine_wrote_before_it_was_withdrawn_reaches_every_other",
+    "red_team_what_a_machine_writes_after_it_was_withdrawn_reaches_no_other",
+    "red_team_the_farthest_end_any_machine_had_read_is_where_a_log_stops",
+    "red_team_a_machine_withdrawn_by_an_earlier_version_has_its_files_back",
+    "red_team_what_a_lost_machine_had_said_it_wrote_is_still_waited_for",
+    "red_team_a_phone_logged_out_with_no_network_keeps_where_its_log_ended",
+    "red_team_a_host_of_another_account_hands_a_withdrawal_to_the_next_machine",
+    "red_team_where_a_log_ends_goes_behind_the_claim_and_is_signed",
+    "red_team_where_a_log_ends_is_said_by_its_account_of_one_device",
+    "red_team_a_file_left_in_the_old_store_and_renamed_since_still_comes",
+    "red_team_what_the_replaced_device_protected_is_protected_here",
+    "red_team_a_delete_sealed_before_the_keys_were_replaced_is_said_again",
+    "red_team_forgetting_the_passphrase_cut_half_way_loses_no_vault",
+    "red_team_a_log_that_stops_short_of_its_end_is_still_applied",
+    "red_team_what_a_stolen_machine_sends_to_one_that_has_not_heard_stays_there",
+    "red_team_a_withdrawal_made_without_the_vaults_disk_outlives_it",
+    "red_team_replacing_the_passphrase_keeps_where_withdrawn_logs_ended"
+  ],
+  "defences": {
+    "audit 4 hour: a joining phone counts itself alone": {
+      "file": "crates/itsanas-cli/src/setup/steps.rs",
+      "live": "            let _ = crate::coordinator::refresh_others_pledged(&node);\n",
+      "dead": ""
+    },
+    "audit 4 hour: a keep above what is earned stops the setup": {
+      "file": "crates/itsanas-cli/src/setup/steps.rs",
+      "live": "            config.keep_bytes = Some(earned);\n",
+      "dead": ""
+    },
+    "audit 4 hour: a removed computer keeps its place": {
+      "file": "crates/itsanas-cli/src/setup/steps.rs",
+      "live": "        crate::account::withdraw_pending(&node, itsanas_discover::now_unix());\n",
+      "dead": ""
+    },
+    "audit 4 hour: any account answers for a removed device": {
+      "file": "crates/itsanas-cli/src/account.rs",
+      "live": "owner.is_some_and(|owner| owner != mine)",
+      "dead": "owner.is_some_and(|owner| owner != mine && now == 0)"
+    },
+    "audit 4 hour: the words are asked once": {
+      "file": "crates/itsanas-cli/src/setup/words.rs",
+      "live": "pub(crate) const TRIES: usize = 3;",
+      "dead": "pub(crate) const TRIES: usize = 1;"
+    },
+    "audit 4 hour: a passphrase is asked once": {
+      "file": "crates/itsanas-cli/src/setup/mod.rs",
+      "live": "if left > 0 => self",
+      "dead": "if left > 9 => self"
+    },
+    "audit 4 hour: the old store goes whatever came of it": {
+      "file": "crates/itsanas-cli/src/replaced.rs",
+      "live": "            eprintln!(\"itsanas: {}: {error}\", aside.display());\n",
+      "dead": "            eprintln!(\"itsanas: {}: {error}\", aside.display());\n            let _ = std::fs::remove_dir_all(aside);\n"
+    },
+    "audit 4 hour: nobody goes back to the old store": {
+      "file": "crates/itsanas-cli/src/account.rs",
+      "live": "    crate::replaced::bring_left(node);\n",
+      "dead": ""
+    },
+    "audit 4 hour: forgetting brings nothing": {
+      "file": "crates/itsanas-cli/src/setup/forgot.rs",
+      "live": "    let came = crate::replaced::bring(&node, &aside);\n",
+      "dead": "    let came = Came::default();\n"
+    },
+    "audit 4 hour: the words are not held to the disk": {
+      "file": "crates/itsanas-cli/src/setup/forgot.rs",
+      "live": "if segment.owner != owner =>",
+      "dead": "if segment.owner != owner && !free =>"
+    },
+    "audit 4 hour: the choice of a second disk is dropped": {
+      "file": "crates/itsanas-cli/src/setup/forgot.rs",
+      "live": "    if config.vault.is_some() && old_device.is_none() {",
+      "dead": "    if config.vault.is_some() {"
+    },
+    "audit 4 hour: Back does nothing from Ready": {
+      "file": "crates/itsanas-cli/src/setup/web/app/setup.js",
+      "live": "go(QUESTION_PAGES.indexOf(page) < 0 ? 'connection' : page);",
+      "dead": "go('connection');"
+    },
+    "audit 4 hour: the keep stays as it was": {
+      "file": "crates/itsanas-cli/src/setup/web/app/setup.js",
+      "live": "    $('keep').value = String(Math.min(earned, Number(keepWanted)));\n",
+      "dead": "    void earned;\n"
+    },
+    "audit 4 hour: the second window opens empty": {
+      "file": "crates/itsanas-cli/src/setup/secret-window.ps1",
+      "live": "    $box.Text = $Typed\n",
+      "dead": "",
+      "only": "win"
+    },
+    "audit 4 hour: the words are never shown": {
+      "file": "crates/itsanas-cli/src/setup/secret-window.ps1",
+      "live": "    $Box.Multiline = $Shown\n",
+      "dead": "",
+      "only": "win"
+    },
+    "audit 4 hour: what the old device wrote is not said again": {
+      "file": "crates/itsanas-store/src/catalogue/taking_over.rs",
+      "live": "if its && store.stat(path)?.is_none()",
+      "dead": "if its && store.stat(path)?.is_some()"
+    },
+    "audit 4 hour: what did not fit counts as brought": {
+      "file": "crates/itsanas-store/src/catalogue/taking_over.rs",
+      "live": "            self.taken.left += counted;\n",
+      "dead": "            self.taken.brought += counted;\n"
+    },
+    "audit 4 hour: the old store comes back over an edit": {
+      "file": "crates/itsanas-store/src/catalogue/taking_over.rs",
+      "live": "if !only_there || self.store.version_at(&path)?.dominates(&entry.version) {",
+      "dead": "if !only_there {"
+    },
+    "audit 4 hour: nothing of a withdrawn log is applied": {
+      "file": "crates/itsanas-store/src/store/withdrawn.rs",
+      "live": "        let end = self.reached_end(vault, device)?;\n",
+      "dead": "        let end = self.reached_end(vault, device)?.filter(|_| false);\n"
+    },
+    "audit 4 hour: a withdrawn machine is still written for": {
+      "file": "crates/itsanas-net/src/service.rs",
+      "live": "self.store.is_revoked(&caller).unwrap_or(false) {",
+      "dead": "self.store.is_revoked(&caller).unwrap_or(false) && false {"
+    },
+    "audit 4 hour: a withdrawn log is applied whole": {
+      "file": "crates/itsanas-store/src/store/withdrawn.rs",
+      "live": "        Ok(end.map_or(0, |end| end.length))\n",
+      "dead": "        Ok(end.map_or(0, |_| u64::MAX))\n"
+    },
+    "audit 4 hour: the first end said is kept alone": {
+      "file": "crates/itsanas-store/src/store/withdrawn.rs",
+      "live": "        now.ends.extend_from_slice(said);\n",
+      "dead": "        if is_first {\n            now.ends.extend_from_slice(said);\n        }\n"
+    },
+    "audit 4 hour: a log withdrawn before has no end": {
+      "file": "crates/itsanas-node/src/node/lifecycle.rs",
+      "live": "        let _ = node.settle_withdrawals();\n",
+      "dead": ""
+    },
+    "audit 4 hour: a log withdrawn before ends where the vault does": {
+      "file": "crates/itsanas-store/src/store/withdrawn.rs",
+      "live": "        Ok(end.filter(|_| opened.is_ok()))\n",
+      "dead": "        let _ = (end, opened);\n        self.held_end(vault, device)\n"
+    },
+    "audit 4 hour: what a lost machine had said is not awaited": {
+      "file": "crates/itsanas-store/src/store/withdrawn.rs",
+      "live": "            now.awaited = known\n",
+      "dead": "            now.awaited = known.take(0)\n"
+    },
+    "audit 4 hour: a logout forgets where its log ended": {
+      "file": "crates/itsanas-cli/src/account.rs",
+      "live": "withdraw_old_device(node, device, end, now)",
+      "dead": "withdraw_old_device(node, device, end.filter(|_| false), now)"
+    },
+    "audit 4 hour: a host keeps no withdrawal": {
+      "file": "crates/itsanas-node/src/owners/book.rs",
+      "live": "            hand_on(claim, bytes, vault);\n",
+      "dead": "            let _ = hand_on;\n"
+    },
+    "audit 4 hour: ends are believed unsigned": {
+      "file": "crates/itsanas-node/src/node/withdrawal.rs",
+      "live": "claim.revoked && said.verify(claim.owner, claim.device).is_ok()",
+      "dead": "claim.revoked"
+    },
+    "audit 4 hour: the signature of an end covers no device": {
+      "file": "crates/itsanas-crypto/src/log_end.rs",
+      "live": "    out.extend_from_slice(device.as_bytes());\n",
+      "dead": "    let _ = device;\n"
+    },
+    "audit 4 hour: a renamed file is taken for dealt with": {
+      "file": "crates/itsanas-store/src/catalogue/taking_over.rs",
+      "live": "            if !tried.contains(path) && file",
+      "dead": "            if tried.contains(path) && file"
+    },
+    "audit 4 hour: what was protected goes with the old store": {
+      "file": "crates/itsanas-store/src/catalogue/taking_over.rs",
+      "live": "    over.bring_protected(now)?;\n",
+      "dead": ""
+    },
+    "audit 4 hour: the rules stay with the old id": {
+      "file": "crates/itsanas-store/src/catalogue/taking_over.rs",
+      "live": "        crate::deletion::carry_rules(store, vault, &author)?;\n",
+      "dead": ""
+    },
+    "audit 4 hour: a sealed delete is not said again": {
+      "file": "crates/itsanas-store/src/catalogue/taking_over.rs",
+      "live": "        say_deletes(store, vault, &chain)?;\n",
+      "dead": ""
+    },
+    "audit 4 hour: a vault left there is deleted": {
+      "file": "crates/itsanas-cli/src/replaced.rs",
+      "live": "    taken.left += bring_vault(node, &aside.join(\"vault\"))?;\n",
+      "dead": ""
+    },
+    "audit 4 hour: the old configuration stays there": {
+      "file": "crates/itsanas-cli/src/setup/forgot.rs",
+      "live": "    config.save(&Node::config_path(&node.home))?;\n    if done {",
+      "dead": "    if done {"
+    },
+    "audit 4 hour: a log short of its end is refused whole": {
+      "file": "crates/itsanas-store/src/store/withdrawn.rs",
+      "live": "held.is_none_or(|held| held.length < farthest.length)",
+      "dead": "held.is_none_or(|held| held.length < farthest.length.min(0))"
+    },
+    "audit 4 hour: what came after a withdrawal counts as before": {
+      "file": "crates/itsanas-store/src/store/withdrawn.rs",
+      "live": "self.end_as_of(vault, device, now.issued)?",
+      "dead": "self.end_as_of(vault, device, now.issued.max(u64::MAX))?"
+    },
+    "audit 4 hour: what a withdrawn machine said since is awaited": {
+      "file": "crates/itsanas-store/src/store/withdrawn.rs",
+      "live": "        if is_first && by_me {\n",
+      "dead": "        if is_first {\n"
+    },
+    "audit 4 hour: a withdrawal goes with the vault that stood in": {
+      "file": "crates/itsanas-node/src/node/withdrawal.rs",
+      "live": "            if !told.contains(&device) {\n",
+      "dead": "            if !told.contains(&device) && self.away {\n"
+    },
+    "audit 4 hour: the store set aside takes the ends with it": {
+      "file": "crates/itsanas-cli/src/replaced.rs",
+      "live": "usize::from(!node.take_withdrawals_of(old)?)",
+      "dead": "usize::from(old.revoked()?.is_empty() && node.away)"
+    }
+  }
+}

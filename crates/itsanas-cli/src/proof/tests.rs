@@ -187,3 +187,24 @@ fn red_team_a_machine_that_is_off_loses_nothing_in_a_proof() {
         },
     );
 }
+
+/// A file whose log entry waits is counted as on no other machine yet, whoever
+/// gives its pieces: a machine made from the 24 words would not know of it.
+/// Sabotage: count the pieces alone.
+#[test]
+fn red_team_a_file_no_sealed_log_names_is_not_proved_to_come_back() {
+    with_a_host(
+        &[("a.txt", 300)],
+        |_| true,
+        |node, at, _| {
+            assert_eq!(made(node, at).whole, 1);
+            node.store.hold_log();
+            // The same content, so the host has all of it.
+            let same = node.store.read_file("a.txt").expect("read").expect("whole");
+            node.store.write_file("b.txt", &same).expect("write");
+            assert!(node.store.flush_segment().expect("flush").is_none());
+            let proof = made(node, at);
+            assert_eq!((proof.whole, proof.waiting), (1, 1), "{proof:?}");
+        },
+    );
+}

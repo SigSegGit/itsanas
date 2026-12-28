@@ -12,7 +12,8 @@ use crate::ports::settle_listen_port;
 use crate::{coordinator, node, setup};
 use crate::{
     error::{CliError, Result},
-    node::{Node, phrase_words},
+    node::Node,
+    setup::secrets::{Backend, Native, SecretPrompt, Unattended},
 };
 
 pub(crate) fn init(home: &Path, username: &str) -> Result<()> {
@@ -179,29 +180,25 @@ pub(crate) fn login(
         return login_from_coordinator(home, username, address, device);
     }
 
-    let phrase = if let Some(path) = phrase_file {
-        std::fs::read_to_string(path).map_err(|error| CliError::Io {
-            path: path.to_owned(),
-            source: error,
-        })?
+    // In a terminal the phrase is as sensitive as a password, so it is read
+    // without echo for the same reason, and a misread word is asked again
+    // before a passphrase is chosen.
+    let mut asked: Box<dyn SecretPrompt> = if phrase_file.is_some() {
+        Box::new(Unattended {
+            phrase_file: phrase_file.map(std::path::Path::to_owned),
+        })
     } else {
         if !std::io::stdin().is_terminal() {
             return Err(CliError::Usage(
                 "no terminal to prompt on; pass --phrase-file".to_owned(),
             ));
         }
-        // The phrase is as sensitive as a password, so it is read without echo
-        // for the same reason.
-        rpassword::prompt_password("Recovery phrase (24 words): ").map_err(|error| {
-            CliError::Io {
-                path: PathBuf::from("<terminal>"),
-                source: error,
-            }
-        })?
+        Box::new(Native::new(Backend::Terminal))
     };
+    let (phrase, _) = crate::setup::words::ask(asked.as_mut(), |_| {})?;
 
     println!("Choose a passphrase for this machine's keystore.");
-    let mut node = Node::restore(home, &passphrase(true)?, username, &phrase_words(&phrase))?;
+    let mut node = Node::restore(home, &passphrase(true)?, username, &phrase)?;
     settle_listen_port(&mut node)?;
 
     println!("Account restored.");

@@ -187,3 +187,73 @@ fn red_team_a_group_whose_kept_photo_was_deleted_does_not_send_the_last_one() {
     );
     assert_eq!(seen["off"], true, "a whole group can be sent away: {seen}");
 }
+
+/// Setup stopped on an answer, and after "Try again" the way back to it did
+/// nothing. The page of the question that failed is shown, and Back works from
+/// "Ready" too. Sabotage: look the page up among the questions alone; or open
+/// "Ready" whatever failed.
+#[test]
+fn red_team_an_answer_setup_stopped_on_can_be_corrected() {
+    let js = super::APP_JS;
+    assert!(
+        js.contains("const index = at < 0 ? QUESTION_PAGES.length : at;"),
+        "Back does nothing from a page that is not a question"
+    );
+    let Some(seen) = run(
+        js,
+        r"
+        answers = function (path) { return path === '/api/plan' ? [{ step: 'account', done: true, said: '' }] : {}; };
+        const seen = {};
+        for (const engine of ['pledge', 'verify']) {
+          showFinal({ phase: 'failed', report: [], failed: { step: engine, title: '', error: '', remedy: '' } });
+          await retry();
+          seen[engine] = [current];
+          await step(-1);
+          seen[engine].push(current);
+        }
+        print(seen);
+        ",
+    ) else {
+        return;
+    };
+    assert_eq!(seen["pledge"], serde_json::json!(["folder", "account"]));
+    assert_eq!(seen["verify"], serde_json::json!(["connection", "folder"]));
+}
+
+/// The files kept on a phone that joins are what its offer and the others'
+/// earn: lowered with the offer, and back with it, and what the person typed
+/// is never raised. Sabotage: leave the box as it was suggested.
+#[test]
+fn red_team_the_files_kept_follow_the_offer_that_earns_them() {
+    let js = super::APP_JS;
+    assert!(
+        js.contains("function keepWithin()"),
+        "the keep stays as it was"
+    );
+    let Some(seen) = run(
+        js,
+        r"
+        setupSpace({ split_own: 30, split_network: 70, joining_gb: 10, free_bytes: 90 * GIB, pledge_gb: 36, keep_gb: 15 });
+        const at = function (offer) { $('pledge-slider').value = String(offer); $('pledge-slider').fire('input'); return $('keep').value; };
+        const alone = [at(10), at(36)];
+        answers = function () { return { pledge_gb: 16, keep_gb: 49, same_as_other_machines: false }; };
+        await suggestSpace(100 * GIB);
+        const joined = [$('keep').value, at(1)];
+        $('keep').value = '20';
+        $('keep').fire('input');
+        const typed = at(36);
+        $('keep').value = '';
+        $('keep').fire('input');
+        print({ alone: alone, joined: joined, typed: typed, all: at(1) });
+        ",
+    ) else {
+        return;
+    };
+    assert_eq!(seen["alone"], serde_json::json!(["10", "15"]));
+    assert_eq!(seen["joined"], serde_json::json!(["49", "43"]));
+    assert_eq!(
+        (&seen["typed"], &seen["all"]),
+        (&"20".into(), &"".into()),
+        "{seen}"
+    );
+}

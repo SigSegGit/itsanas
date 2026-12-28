@@ -455,6 +455,15 @@
 
   // A job that asks in a native window (/api/forgot, /api/words, /api/passphrase):
   // started here, followed through /api/state, and never given a secret.
+  const FORGOTTEN = [
+    N('The keys on this machine are replaced, under the new passphrase. The account is the same:'),
+    N('Files that were only on this machine and are still in the account:'),
+    N('Files that could not be brought over yet, tried again each time ITSaNAS starts:'),
+    N('What the old keys kept here could not be read: files that were only on this machine may be missing.'),
+    N('The old data is kept in:'),
+    N('The old device is still on the account\'s list: it leaves it once the network is reached.'),
+  ];
+  void FORGOTTEN;
   async function forgot() {
     if (!window.confirm(t('Replace the keys on this machine with your 24 recovery words? A window asks for them, then for a new passphrase.'))) { return; }
     await windowJob('/api/forgot', 'st-forgot', 'A window asks for your 24 words, then a new passphrase.');

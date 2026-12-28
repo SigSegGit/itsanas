@@ -5,7 +5,11 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTextClearance
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.json.JSONObject
 import org.junit.After
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -68,6 +72,17 @@ class ForgotTest {
         Flows.typePassphrase(compose, Flows.OTHER_PASSPHRASE)
         Flows.click(compose, "secret-continue")
         Flows.waitTag(compose, "files-add", "the words and the new passphrase were taken, and the person is left on Unlock", 120)
+    }
+
+    /** Sabotage: say nothing of what `Native.forgot` counted. */
+    @Test
+    fun what_was_only_on_this_phone_is_said_with_its_number() {
+        val context = E2e.context
+        val said = { brought: Int, left: String -> onlyHere(context, JSONObject("""{"brought":$brought,"left":$left}""")) }
+        assertNull("nothing was only here, and a message is shown", said(0, "0"))
+        assertTrue("the number of files brought is not said", said(3, "0").orEmpty().contains("3"))
+        assertTrue("the number of files left is not said", said(0, "2").orEmpty().contains("2"))
+        assertNotNull("old data that could not be read is not said", said(0, "null"))
     }
 
     @Test

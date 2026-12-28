@@ -110,13 +110,24 @@ pub(super) fn applescript(ask: Ask<'_>) -> Prepared {
                 hidden_question("ITSaNAS - your passphrase", purpose)
             )
         }
-        Ask::RecoveryPhrase => format!(
-            "return {}",
-            hidden_question(
-                "ITSaNAS - enter your recovery words",
-                "Your 24 recovery words, in order, separated by spaces:"
+        Ask::RecoveryPhrase { again } => {
+            let (typed, why) = again.unwrap_or_default();
+            let gap = if why.is_empty() { "" } else { ".\n\n" };
+            format!(
+                "set t to {}\nset h to true\nrepeat\n\
+                 set r to display dialog {} default answer t hidden answer h with title {} \
+                 with icon caution buttons {{\"Cancel\", \"Show or hide\", \"OK\"}} \
+                 default button \"OK\" cancel button \"Cancel\"\n\
+                 set t to text returned of r\n\
+                 if button returned of r is \"OK\" then exit repeat\n\
+                 set h to not h\nend repeat\nreturn t",
+                applescript_string(typed),
+                applescript_string(&format!(
+                    "{why}{gap}Your 24 recovery words, in order, separated by spaces:"
+                )),
+                applescript_string("ITSaNAS - enter your recovery words"),
             )
-        ),
+        }
     };
     Prepared::new("osascript", &["-"], format!("activate\n{body}\n"))
 }

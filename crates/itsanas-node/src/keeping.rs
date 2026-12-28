@@ -302,7 +302,10 @@ fn push_and_pull(
     // Nothing to fetch and every log applied, as the drain of the vault marks
     // it: a replay would read the whole history to change nothing, at every
     // round with every peer.
-    let pull = if chosen.to_fetch.is_empty() && store.is_applied(vault, &chosen.left)? {
+    let pull = if chosen.to_fetch.is_empty()
+        && store.is_applied(vault, &chosen.left)?
+        && !store.own_log_unread()?
+    {
         let mut pull = itsanas_sync::SyncReport {
             left_out: chosen.too_large + chosen.not_room + chosen.filtered,
             ..itsanas_sync::SyncReport::default()

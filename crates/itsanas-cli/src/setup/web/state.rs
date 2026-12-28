@@ -132,6 +132,10 @@ pub(super) fn defaults_json(ctx: &Context) -> String {
                 .to_string(),
         ),
         (
+            "joining_gb",
+            (itsanas_coord::accounting::JOINING_ALLOWANCE >> 30).to_string(),
+        ),
+        (
             "folder_now",
             optional(
                 Config::load(&Node::config_path(&ctx.home))

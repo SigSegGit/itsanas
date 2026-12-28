@@ -223,7 +223,8 @@ fn red_team_forgetting_the_passphrase_replaces_the_keys_only_for_the_account_s_o
         new: vec!["a", "a brand new passphrase"],
     };
     let said = super::forgot::forgot(&home, &mut person, &recording, |_, _| Ok(None))
-        .expect("the account's own words");
+        .expect("the account's own words")
+        .to_string();
     assert!(said.contains("camille"), "{said}");
     assert!(
         Identity::open(&home, PASSPHRASE).is_err(),
@@ -328,4 +329,211 @@ fn red_team_changing_the_passphrase_reaches_the_copy_a_phone_guards() {
         !computer.file.exists(),
         "a computer that keeps no passphrase was left one on its disk"
     );
+}
+
+/// A file added with the network down is on this machine alone: replacing the
+/// keys threw it away and said nothing. It is in the account afterwards, and
+/// said. Sabotage: drop the old store before anything is brought.
+#[test]
+fn red_team_forgetting_the_passphrase_keeps_what_is_only_on_this_machine() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (home, phrase) = an_account_to_forget(dir.path());
+    let node = Node::open(&home, PASSPHRASE).expect("open");
+    node.store
+        .write_file("only here.txt", b"nowhere else")
+        .expect("write");
+    drop(node);
+    let mut person = Forgetting {
+        phrase,
+        new: vec!["a brand new passphrase"],
+    };
+    let service = NoService {
+        file: home.with_extension("passphrase"),
+    };
+    let said = super::forgot::forgot(&home, &mut person, &service, |_, _| Ok(None))
+        .expect("the account's own words")
+        .to_string();
+    let node = Node::open(&home, "a brand new passphrase").expect("open");
+    let read = node.store.read_file("only here.txt").expect("read");
+    assert_eq!(read.as_deref(), Some(b"nowhere else".as_slice()), "{said}");
+    assert!(said.lines().any(|line| line.ends_with(": 1")), "{said}");
+}
+
+/// Words that open another account were taken when no coordinator answered for
+/// the name: the account of this machine was replaced by one made of them. The
+/// disk says whose it is. Sabotage: do not look at the store.
+#[test]
+fn red_team_the_words_of_another_account_are_refused_with_the_network_down_too() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (home, _) = an_account_to_forget(dir.path());
+    let node = Node::open(&home, PASSPHRASE).expect("open");
+    node.store.write_file("a.txt", b"mine").expect("write");
+    node.store.flush_segment().expect("flush");
+    drop(node);
+    let mut person = Forgetting {
+        phrase: itsanas_crypto::MasterSecret::generate()
+            .and_then(|master| master.to_recovery_phrase())
+            .expect("words")
+            .to_string(),
+        new: vec!["a brand new passphrase"],
+    };
+    let service = NoService {
+        file: home.with_extension("passphrase"),
+    };
+    let refused = super::forgot::forgot(&home, &mut person, &service, |_, _| Ok(None));
+    assert!(refused.is_err(), "{refused:?}");
+    let node = Node::open(&home, PASSPHRASE).expect("the account is still this machine's");
+    assert!(node.store.stat("a.txt").expect("stat").is_some());
+}
+
+/// The space offered on a second disk fell on this one with the keys, and what
+/// that disk held was left there for nobody; a phone's photo kept there alone
+/// went with it. The vault stays where it is, with what it holds. Sabotage:
+/// leave the choice out of the new configuration; or begin a vault anew.
+#[test]
+fn red_team_forgetting_the_passphrase_keeps_the_vault_where_it_is() {
+    for elsewhere in [true, false] {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (home, phrase) = an_account_to_forget(dir.path());
+        let mut node = Node::open(&home, PASSPHRASE).expect("open");
+        let disk = dir.path().join("disk");
+        if elsewhere {
+            crate::switch_empty_vault(&mut node, &disk, true).expect("vault");
+            drop(node);
+            node = Node::open(&home, PASSPHRASE).expect("open");
+        }
+        let (chunk, sealed) = node.store.seal_piece(b"of a phone").expect("seal");
+        let owner = node.store.owner();
+        assert!(node.vault.put_chunk(owner, &chunk, &sealed).expect("put"));
+        let pledged = node.config.pledge_bytes;
+        drop(node);
+
+        let mut person = Forgetting {
+            phrase,
+            new: vec!["a brand new passphrase"],
+        };
+        let service = NoService {
+            file: home.with_extension("passphrase"),
+        };
+        super::forgot::forgot(&home, &mut person, &service, |_, _| Ok(None)).expect("forgot");
+        let node = Node::open(&home, "a brand new passphrase").expect("open");
+        assert_eq!(node.config.vault, elsewhere.then_some(disk));
+        assert_eq!(node.config.pledge_bytes, pledged);
+        assert!(
+            node.vault.has_chunk(owner, &chunk).expect("vault"),
+            "what the vault held is gone (another disk: {elsewhere})"
+        );
+        assert_eq!(
+            std::fs::read_dir(dir.path())
+                .expect("dir")
+                .flatten()
+                .filter(|entry| entry.file_name().to_string_lossy().contains("replaced"))
+                .count(),
+            0,
+            "nothing was left in the old node, and it is kept"
+        );
+    }
+}
+
+/// What cannot be read is not deleted: the old node stays, is said, and what it
+/// holds comes at a next opening once it can. Sabotage: delete it whatever came
+/// of it; or never go back to it.
+#[test]
+fn red_team_a_node_set_aside_stays_until_what_it_holds_is_brought() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (home, phrase) = an_account_to_forget(dir.path());
+    let node = Node::open(&home, PASSPHRASE).expect("open");
+    node.store.write_file("late.txt", b"kept").expect("write");
+    drop(node);
+    let aside = crate::replaced::beside(&home, 1);
+    std::fs::rename(&home, &aside).expect("set aside");
+    let node = Node::restore(&home, PASSPHRASE, "camille", &phrase).expect("restore");
+
+    // Another program still has it open.
+    let user = itsanas_crypto::UserKeys::derive(node.user.master());
+    let device = itsanas_crypto::DeviceKeys::generate().expect("device");
+    let held = itsanas_store::Store::open(Node::store_path(&aside), user, device).expect("held");
+    let came = crate::replaced::bring(&node, &aside);
+    assert_eq!((came.left, came.kept_in), (None, Some(aside.clone())));
+    assert!(aside.exists(), "deleted without having been read");
+    drop(held);
+
+    crate::account::after_open(&node, itsanas_discover::now_unix());
+    assert!(node.store.stat("late.txt").expect("stat").is_some());
+    assert!(!aside.exists(), "nothing is left there, and it is kept");
+}
+
+/// One slip in a passphrase typed blind ended the run. Sabotage: ask once.
+#[test]
+fn red_team_a_mistyped_passphrase_is_asked_again_before_the_run_ends() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let home = dir.path().join("node");
+    let (mut person, _) = Scripted::new(false);
+    let (events, failed) = run(&home, answers(dir.path()), &mut person);
+    assert_eq!(failed, None, "{events:#?}");
+    let mut wanted = answers(dir.path());
+    wanted.account = None;
+    wanted.pledge = Some(2 * 1024 * 1024);
+    let mut person = super::accounts::Slip(0);
+    let (events, _) = run(&home, wanted, &mut person);
+    let config = crate::config::Config::load(&Node::config_path(&home)).expect("config");
+    assert_eq!(config.pledge_bytes, 2 * 1024 * 1024, "{events:#?}");
+    assert_eq!(person.0, 2, "{events:#?}");
+}
+
+/// The run cut once the old node was set aside, before its vault was moved in:
+/// the next opening deleted that vault, with what the machine kept for others,
+/// and what was set up on it. Cut before or after the new keys were written,
+/// and on another disk too. Sabotage: delete the old node whatever its vault
+/// holds; or leave the old configuration there.
+#[test]
+fn red_team_forgetting_the_passphrase_cut_half_way_loses_no_vault() {
+    for elsewhere in [true, false] {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (home, phrase) = an_account_to_forget(dir.path());
+        let mut node = Node::open(&home, PASSPHRASE).expect("open");
+        let disk = dir.path().join("disk");
+        if elsewhere {
+            crate::switch_empty_vault(&mut node, &disk, true).expect("vault");
+            drop(node);
+            node = Node::open(&home, PASSPHRASE).expect("open");
+        }
+        let (chunk, sealed) = node.store.seal_piece(b"of a phone").expect("seal");
+        let owner = node.store.owner();
+        assert!(node.vault.put_chunk(owner, &chunk, &sealed).expect("put"));
+        let sibling = itsanas_store::Store::open(
+            dir.path().join("sibling"),
+            itsanas_crypto::UserKeys::derive(node.user.master()),
+            itsanas_crypto::DeviceKeys::generate().expect("device"),
+        )
+        .expect("store");
+        sibling.write_file("a.txt", b"a").expect("write");
+        let segment = sibling.flush_segment().expect("flush").expect("one");
+        node.vault.put_segment(&segment).expect("put");
+        let pledged = node.config.pledge_bytes;
+        let old = node.store.device_id();
+        drop(node);
+
+        let aside = super::forgot::set_aside(&home, Some(old)).expect("set aside");
+        let node = Node::restore(&home, PASSPHRASE, "camille", &phrase).expect("restore");
+        crate::account::after_open(&node, itsanas_discover::now_unix());
+        drop(node);
+
+        let node = Node::open(&home, PASSPHRASE).expect("open");
+        assert!(
+            node.vault.has_chunk(owner, &chunk).expect("vault")
+                && node.vault.heads_for(owner).expect("heads").len() == 1,
+            "what the vault held is gone (another disk: {elsewhere})"
+        );
+        assert_eq!(node.config.vault, elsewhere.then_some(disk));
+        assert_eq!(node.config.pledge_bytes, pledged);
+        assert_eq!(
+            node.config.coordinator.as_deref(),
+            Some("coordinator.test:9898"),
+            "what was set up on this machine is gone"
+        );
+        // On another disk, the vault is in use since this opening only.
+        crate::account::after_open(&node, itsanas_discover::now_unix());
+        assert!(!aside.exists(), "nothing is left there, and it is kept");
+    }
 }

@@ -147,7 +147,7 @@ pub fn send(
                 if *sent >= most || !goes_on() {
                     return Ok(());
                 }
-                let Some(sealed) = store.blobs().get(&chunk)? else {
+                let Some(sealed) = store.sound_chunk(&chunk)? else {
                     continue;
                 };
                 let length = sealed.len() as u64;

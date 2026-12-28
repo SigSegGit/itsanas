@@ -60,6 +60,13 @@ fn take_in(node: &Node, folder: Option<&(Folder, Option<Watcher>)>, deep: bool) 
         }
         Err(error) => eprintln!("itsanas: could not apply pushed data: {error}"),
     }
+    // What waited for this machine's log to be compared, once it may go: with no
+    // folder and nobody to dial, nothing else would.
+    if node.store.twin().is_none()
+        && let Err(error) = node.store.flush_segment()
+    {
+        eprintln!("itsanas: could not seal what was written here: {error}");
+    }
     changed
 }
 
@@ -157,7 +164,7 @@ pub(crate) fn reconcile_once(node: &Node, folder: &Folder, deep: bool) {
 /// its folder and, when something done on it is on no other machine yet, does
 /// one last round: the drive leaves with whoever asked. `last_full` is
 /// cleared for that round to be due. Ctrl-C again during it ends it. Nothing
-/// is added when the program restarts, is paused, or lost the drive.
+/// is added when the program restarts, is paused, or the drive went or fails.
 pub(super) fn goes_on(
     node: &Node,
     folder: Option<&(Folder, Option<Watcher>)>,
@@ -174,6 +181,7 @@ pub(super) fn goes_on(
         crate::portable::is_portable(&node.home)
             && vault_present(&node.vault_dir())
             && !PAUSED_FOR_VAULT.load(Ordering::SeqCst)
+            && super::failed_disk::why(node).is_none()
             && !super::UPDATED.load(Ordering::SeqCst)
             && !RESTART_ASKED.load(Ordering::SeqCst)
             && !crate::control::paused_on_disk(&node.home)
@@ -284,6 +292,12 @@ fn one_pass(node: &Node, folder: &Folder, deep: bool) -> Pass {
                     println!("{line}");
                 }
             }
+            if report.taken_back > 0 {
+                println!(
+                    "folder: {} chunk(s) this disk had lost, taken again from the files here",
+                    report.taken_back
+                );
+            }
             if report.held_anything() {
                 println!(
                     "folder: HELD {} rewritten and {} missing file(s): too many at once to go on without somebody looking",
@@ -369,6 +383,85 @@ mod tests {
         let mut deleted = itsanas_folder::ReconcileReport::default();
         deleted.removed_from_store.push("d".into());
         assert!(changed_here(&deleted));
+    }
+
+    /// A machine put back to an older image, with a trash whose days are over
+    /// and a new file in its folder: the first pass deleted for good and sealed
+    /// it, before any contact, and the machine wrote nothing ever again. Nothing
+    /// is deleted nor sealed before its log is back, `status` says that it
+    /// waits, and what was taken out of the trash since stays. Sabotages: empty
+    /// the trash first; open a node long silent as any other.
+    #[test]
+    fn red_team_the_first_pass_of_a_machine_put_back_locks_nothing_out() {
+        fn copy(from: &std::path::Path, to: &std::path::Path) {
+            std::fs::create_dir_all(to).expect("directory");
+            for entry in std::fs::read_dir(from).expect("read") {
+                let entry = entry.expect("entry");
+                if entry.path().is_dir() {
+                    copy(&entry.path(), &to.join(entry.file_name()));
+                } else {
+                    std::fs::copy(entry.path(), to.join(entry.file_name())).expect("copy");
+                }
+            }
+        }
+        let (dir, pass) = (tempfile::tempdir().expect("tempdir"), "a passphrase");
+        let home = dir.path().join("vm");
+        let (vm, phrase) = Node::create(&home, pass, "camille").expect("node");
+        let nas = dir.path().join("nas");
+        let nas = Node::restore(&nas, pass, "camille", &phrase.0).expect("node");
+        let round = |node: &Node| {
+            crate::testing::serving(&nas, |at| {
+                let all = itsanas_policy::Scope::Everything;
+                crate::daemon::sync_for_test(node, &at.to_string(), all);
+            });
+        };
+        for path in ["gone.txt", "wanted.txt"] {
+            vm.store.write_file(path, b"last month").expect("write");
+            itsanas_store::trash::put(&vm.store, path, 0, 1).expect("trash");
+        }
+        vm.store.flush_segment().expect("flush");
+        round(&vm);
+        let month_ago = itsanas_store::index::now_unix() - 30 * 86_400;
+        vm.store
+            .note_seen_at(&nas.store.device_id(), month_ago)
+            .expect("seen");
+        drop(vm);
+        let image = dir.path().join("image");
+        copy(&home, &image);
+        let vm = Node::open(&home, pass).expect("open");
+        round(&vm);
+        vm.store.write_file("wanted.txt", b"since").expect("write");
+        vm.store.remove_file("gone.txt").expect("remove");
+        vm.store.flush_segment().expect("flush").expect("sealed");
+        round(&vm);
+        drop(vm);
+
+        let vm = Node::open(&image, pass).expect("open");
+        let folder = Folder::open(dir.path().join("folder")).expect("folder");
+        std::fs::write(folder.root().join("new.txt"), "dropped here").expect("write");
+        let folder = (folder, None);
+        let sealed = vm.store.chain_length().expect("length");
+        take_in(&vm, Some(&folder), false);
+        assert_eq!(vm.store.chain_length().expect("length"), sealed);
+        assert!(vm.store.stat("wanted.txt").expect("read").is_some());
+        assert!(vm.store.stat("new.txt").expect("read").is_some());
+        let mut status = String::new();
+        crate::coverage::report_unreliable_peers(&vm, &mut status).expect("status");
+        assert!(status.contains("not announced yet"), "{status}");
+
+        for _ in 0..2 {
+            round(&vm);
+            take_in(&vm, Some(&folder), false);
+        }
+        assert_eq!(vm.store.twin(), None);
+        let read = |path: &str| vm.store.read_file(path).expect("read");
+        assert_eq!(read("wanted.txt").as_deref(), Some(&b"since"[..]));
+        assert_eq!(read("gone.txt"), None);
+        assert_eq!(vm.store.unsealed_entries().expect("read").len(), 0);
+        round(&vm);
+        take_in(&nas, None, false);
+        let there = nas.store.read_file("new.txt").expect("read");
+        assert_eq!(there.as_deref(), Some(&b"dropped here"[..]));
     }
 
     /// A folder scrambled by a program, half of it already sent, is as it was

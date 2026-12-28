@@ -51,6 +51,9 @@ pub struct ReconcileReport {
     /// Files that changed while they were being read: something was still
     /// writing them. Nothing of them was taken; the next pass reads them again.
     pub still_writing: Vec<String>,
+    /// Chunks this machine's disk had lost or spoilt, taken again from the
+    /// files here.
+    pub taken_back: usize,
     /// Files on disk left out of the account for their names alone, with why
     /// (`notes.`, `CON.txt`: names no Windows machine of the account could
     /// hold). Said, never synced; the file stays where it is.

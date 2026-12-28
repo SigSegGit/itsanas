@@ -186,9 +186,15 @@ fn draw(node: &Node, seed: &[u8; 32], proof: &mut Proof) -> Result<(Vec<Drawn>, 
     let mut wanted = Wanted::new();
     let mut files = Vec::new();
     let mut bytes = 0u64;
+    let unsealed = node.store.unsealed_paths()?;
     for (path, entry) in itsanas_store::sample(&node.store, &node.vault, seed, FILES)? {
         let count = entry.chunks.len();
         if count == 0 {
+            continue;
+        }
+        // Its pieces may be elsewhere: nobody else can say of which file.
+        if unsealed.contains(&path) {
+            proof.waiting += 1;
             continue;
         }
         let asked: Vec<ChunkId> = if entry.size <= WHOLE {
@@ -331,7 +337,7 @@ fn ask(
             if !may_send {
                 return false;
             }
-            let sealed = node.store.blobs().get(chunk).ok().flatten();
+            let sealed = node.store.sound_chunk(chunk).ok().flatten();
             sealed.is_some_and(|sealed| {
                 matches!(client.store_chunk(owner, **chunk, sealed), Ok(Offer::Taken))
             })

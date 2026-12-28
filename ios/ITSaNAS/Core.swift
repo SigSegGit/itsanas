@@ -86,6 +86,13 @@ enum Core {
         _ = try take(itsanas_bring_back(path, id))
     }
 
+    /// What a round says, one that met no machine of the account included.
+    static func roundLine(_ answer: [String: Any]) -> String? {
+        changesLine(answer) ?? ((answer["reached"] as? Int) == 0
+            ? NSLocalizedString("None of your machines answered. What is on this iPhone goes to them as soon as one does.", comment: "")
+            : nil)
+    }
+
     /// What a round brought, named: "2 new: a, b · 1 changed: c", or nil
     /// when nothing changed. Android's `changesLine`, from the same answer.
     static func changesLine(_ answer: [String: Any]) -> String? {

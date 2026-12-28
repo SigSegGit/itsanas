@@ -149,8 +149,8 @@
     },
     "met: waited for for ever": {
       "file": "crates/itsanas-node/src/meeting.rs",
-      "live": "    missed(home, host) >= LEFT_AFTER",
-      "dead": "    missed(home, host) >= 9 * LEFT_AFTER"
+      "live": "        LEFT_AFTER\n    };",
+      "dead": "        9 * LEFT_AFTER\n    };"
     },
     "met: days it was off count": {
       "file": "crates/itsanas-node/src/meeting.rs",

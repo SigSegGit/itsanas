@@ -140,10 +140,11 @@ pub fn audit(store: &Store, client: &mut PeerClient, limit: usize) -> Result<Aud
     let mut failed: Vec<ChunkId> = Vec::new();
 
     for chunk in targets {
-        // Re-derived from this device's own copy. Deterministic sealing is what
+        // Re-derived from this device's own copy, which has to open: judged by
+        // bytes this disk spoilt, the host that kept them whole is the liar. Deterministic sealing is what
         // makes a remote audit possible without keeping a second copy of the
         // ciphertext, and it is why the chunk id is content-addressed.
-        let Some(expected) = store.blobs().get(&chunk)? else {
+        let Some(expected) = store.sound_chunk(&chunk)? else {
             report.unverifiable += 1;
             continue;
         };

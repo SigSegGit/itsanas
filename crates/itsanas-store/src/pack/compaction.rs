@@ -4,6 +4,7 @@
 use std::{
     fs::{self, OpenOptions},
     io::{Seek as _, SeekFrom, Write as _},
+    path::Path,
 };
 
 use itsanas_crypto::ChunkId;
@@ -26,6 +27,15 @@ impl Packs {
     /// The current pack is closed first when it is itself less than half
     /// alive: a node that lets go of much of what it fetched in the same
     /// pack would otherwise keep the dead bytes until the pack filled.
+    ///
+    /// The packs with nothing left alive go first, then those with the least
+    /// to copy: on a full disk the first copy has no room, and what needs none
+    /// makes it. A pack that cannot be rewritten stays, and the others go on.
+    ///
+    /// # Errors
+    ///
+    /// If the index cannot be read; or, nothing given back, why the first pack
+    /// could not be.
     pub fn compact(&self) -> Result<u64> {
         let current = {
             let mut current = self
@@ -45,40 +55,65 @@ impl Packs {
             current.0
         };
         let mut freed = 0u64;
-        for pack in Self::pack_numbers(&self.dir)? {
-            if pack >= current {
-                continue;
-            }
-            let path = self.pack_path(pack);
-            let size = fs::metadata(&path).map_or(0, |meta| meta.len());
-            let live = {
-                let txn = self.db.begin_read()?;
-                txn.open_table(LIVE)?.get(pack)?.map_or(0, |v| v.value())
-            };
-            if live.saturating_mul(2) >= size {
-                continue;
-            }
-            for address in self.members(pack)? {
-                // A record that no longer reads stays where it is (its pack
-                // with it): one damaged chunk must not stop every later
-                // compaction, and moving it would only copy the damage.
-                let Ok(Some(place)) = self.place(&address) else {
-                    continue;
-                };
-                let Ok(Some(bytes)) = self.get_at(&address, place) else {
-                    continue;
-                };
-                self.relocate(&address, place, &bytes)?;
-            }
-            if self.members(pack)?.is_empty() {
-                fs::remove_file(&path).map_err(|error| StoreError::io(path.clone(), error))?;
-                let txn = self.db.begin_write()?;
-                txn.open_table(LIVE)?.remove(pack)?;
-                txn.commit()?;
-                freed = freed.saturating_add(size);
+        let mut failed = None;
+        for (_, pack, size) in self.mostly_dead(current)? {
+            match self.rewrite(pack) {
+                Ok(true) => freed = freed.saturating_add(size),
+                Ok(false) => {}
+                Err(error) => {
+                    failed.get_or_insert(error);
+                }
             }
         }
-        Ok(freed)
+        failed.filter(|_| freed == 0).map_or(Ok(freed), Err)
+    }
+
+    /// The packs before `current` less than half alive: how much of each is,
+    /// its number and its size, the least alive first.
+    fn mostly_dead(&self, current: u32) -> Result<Vec<(u64, u32, u64)>> {
+        let txn = self.db.begin_read()?;
+        let table = txn.open_table(LIVE)?;
+        let mut found = Vec::new();
+        for pack in Self::pack_numbers(&self.dir)? {
+            let size = fs::metadata(self.pack_path(pack)).map_or(0, |meta| meta.len());
+            let live = table.get(pack)?.map_or(0, |v| v.value());
+            if pack < current && live.saturating_mul(2) < size {
+                found.push((live, pack, size));
+            }
+        }
+        found.sort_unstable();
+        Ok(found)
+    }
+
+    /// Move what is alive in `pack` to the current one, and delete its file
+    /// once nothing is. Whether it went.
+    fn rewrite(&self, pack: u32) -> Result<bool> {
+        for address in self.members(pack)? {
+            // A record that no longer reads stays where it is (its pack
+            // with it): one damaged chunk must not stop every later
+            // compaction, and moving it would only copy the damage.
+            let Ok(Some(place)) = self.place(&address) else {
+                continue;
+            };
+            let Ok(Some(bytes)) = self.get_at(&address, place) else {
+                continue;
+            };
+            self.relocate(&address, place, &bytes)?;
+        }
+        if !self.members(pack)?.is_empty() {
+            return Ok(false);
+        }
+        let path = self.pack_path(pack);
+        fs::remove_file(&path).map_err(|error| StoreError::io(path, error))?;
+        // Its bytes are back whether or not this is written: a row that says
+        // nothing is alive in a pack that is gone counts for nothing.
+        let forget = || -> Result<()> {
+            let txn = self.db.begin_write()?;
+            txn.open_table(LIVE)?.remove(pack)?;
+            Ok(txn.commit()?)
+        };
+        let _ = forget();
+        Ok(true)
     }
 
     /// Append a copy of `address`'s record and point its row at the copy, in
@@ -86,7 +121,7 @@ impl Packs {
     /// an unnamed copy, which the replay skips (the address has a row).
     /// A row no longer at `from` (removed, or moved, since it was read) is
     /// left as it is, and the copy is dead bytes before the mark.
-    fn relocate(&self, address: &ChunkId, from: Place, sealed: &[u8]) -> Result<()> {
+    pub(super) fn relocate(&self, address: &ChunkId, from: Place, sealed: &[u8]) -> Result<()> {
         let len = u32::try_from(sealed.len())
             .map_err(|_| StoreError::Corrupt("a chunk too large for a pack record".to_owned()))?;
         let mut current = self
@@ -111,9 +146,11 @@ impl Packs {
         record.extend_from_slice(address.as_bytes());
         record.extend_from_slice(&len.to_le_bytes());
         record.extend_from_slice(sealed);
+        #[cfg(test)]
+        super::has_room(record.len()).map_err(|error| StoreError::io(path.clone(), error))?;
         file.write_all(&record)
             .and_then(|()| file.sync_data())
-            .map_err(|error| StoreError::io(path.clone(), error))?;
+            .map_err(|error| Self::cut_back(&path, start, error))?;
         current.1 = start + record.len() as u64;
         let txn = self.db.begin_write()?;
         let still = txn
@@ -123,13 +160,12 @@ impl Packs {
             .transpose()?
             == Some(from);
         if still {
-            let from = from.pack;
             let mut members = txn.open_table(BY_PACK)?;
-            members.remove(member_key(from, address).as_slice())?;
+            members.remove(member_key(from.pack, address).as_slice())?;
             drop(members);
             let mut live = txn.open_table(LIVE)?;
-            let was = live.get(from)?.map_or(0, |v| v.value());
-            live.insert(from, was.saturating_sub(u64::from(len)))?;
+            let was = live.get(from.pack)?.map_or(0, |v| v.value());
+            live.insert(from.pack, was.saturating_sub(u64::from(from.len)))?;
             drop(live);
             Self::index_record(
                 &txn,
@@ -148,6 +184,18 @@ impl Packs {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = (0, 0);
         Ok(())
+    }
+
+    /// `error`, met as bytes were appended to `path` past `end`, which no row
+    /// names: taken off again, or each try on a full disk leaves it fuller.
+    pub(super) fn cut_back(path: &Path, end: u64, error: std::io::Error) -> StoreError {
+        let _ = OpenOptions::new().write(true).open(path).and_then(|file| {
+            if file.metadata()?.len() > end {
+                file.set_len(end)?;
+            }
+            Ok(())
+        });
+        StoreError::io(path.to_owned(), error)
     }
 
     fn members(&self, pack: u32) -> Result<Vec<ChunkId>> {
@@ -247,6 +295,46 @@ mod tests {
             );
         }
         assert_eq!(packs.total_bytes().unwrap(), 2 << 20);
+    }
+
+    /// A full disk: the first pack has a chunk to copy first and no room for
+    /// it, the next hold nothing and need none. They went on standing there,
+    /// `gc` after `gc`. The chunk whose copy failed still reads, and goes with
+    /// the room they gave. Sabotage: stop at the first pack that fails.
+    #[test]
+    fn red_team_dead_packs_go_before_one_the_disk_has_no_room_to_copy() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let packs = Packs::open(dir.path()).expect("open");
+        let chunk = vec![7u8; 1 << 20];
+        for pack in 1..=3u8 {
+            *packs.current.lock().unwrap() = (u32::from(pack), 0);
+            for byte in 0..3 {
+                packs.put(&address(pack * 10 + byte), &chunk).unwrap();
+            }
+        }
+        *packs.current.lock().unwrap() = (4, 0);
+        for byte in [11, 12, 20, 21, 22, 30, 31, 32] {
+            packs.remove(&address(byte)).unwrap();
+        }
+
+        ROOM.set(Some(0));
+        let dead = fs::metadata(packs.pack_path(2)).unwrap().len() * 2;
+        assert_eq!(
+            packs.compact().expect("nothing was given back"),
+            dead,
+            "the dead packs stayed on a full disk"
+        );
+        assert!(!packs.pack_path(2).exists() && !packs.pack_path(3).exists());
+        assert!(packs.compact().is_err(), "a gc that freed nothing said so");
+        assert!(packs.get(&address(10)).unwrap().is_some());
+
+        ROOM.set(None);
+        assert!(packs.compact().unwrap() > 0);
+        assert!(!packs.pack_path(1).exists());
+        assert_eq!(
+            packs.get(&address(10)).unwrap().as_deref(),
+            Some(chunk.as_slice())
+        );
     }
 
     #[test]
