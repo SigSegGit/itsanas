@@ -1,0 +1,9 @@
+{
+ "files": [
+  "scripts/check-handover.py"
+ ],
+ "prompt": "Read this script. In five short lines: what it enforces, and one input that would wrongly pass.",
+ "most": 300,
+ "kind": "qwen",
+ "commit": "f4d70946090c65b619963b1a8c7ad4f235956d84"
+}
