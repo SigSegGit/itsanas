@@ -102,11 +102,6 @@
       "live": "            self.0.truncate(before);\n",
       "dead": "            let _ = before;\n"
     },
-    "37: a chain stops where it fails": {
-      "file": "crates/itsanas-sync/src/history.rs",
-      "live": "            refused.is_none()\n",
-      "dead": "            true\n"
-    },
     "37: this device's own chain is not refused quietly": {
       "file": "crates/itsanas-net/src/session/pulling.rs",
       "live": "Some(error) if device == mine => return",

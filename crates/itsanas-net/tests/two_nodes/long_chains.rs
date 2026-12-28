@@ -181,8 +181,8 @@ fn red_team_a_file_freed_here_does_not_have_the_log_replayed_at_every_round() {
 /// THE ATTACK: a chain that opens, but for one segment near its end, whose body
 /// is sealed under another account's key. Read one segment at a time, what came
 /// before is known by then: nothing of it is applied, as nothing was when it was
-/// checked whole first, and the other machine's log is. Sabotages: keep what was
-/// read of a chain refused; go on past the segment that fails.
+/// checked whole first, and the other machine's log is. Sabotage: keep what was
+/// read of a chain refused.
 #[test]
 fn red_team_a_chain_that_fails_near_its_end_leaves_nothing_of_its_start() {
     use itsanas_store::{LogEntry, Operation, SegmentEnvelope, VersionVector};

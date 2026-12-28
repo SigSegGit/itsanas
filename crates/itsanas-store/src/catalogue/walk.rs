@@ -507,7 +507,20 @@ mod tests {
         assert_eq!(walk_vault(&here, &vault).expect("walk").latest.len(), 2);
         drop(first);
         assert!(!is_kept(), "a large listing stays in memory");
-        let offers = || drop(crate::sharing::offered(&here, &vault).expect("offers"));
+        let offer = crate::sharing::Share {
+            id: crate::sharing::ShareId::from_bytes([1; 16]),
+            side: crate::sharing::Side::Takes,
+            account: here.owner(),
+            name: "alice".to_owned(),
+            folder: "trip".to_owned(),
+            may_edit: false,
+            stands: true,
+        };
+        crate::sharing::tell_offered(&here, &vault, offer.id, Some(&offer)).expect("tell");
+        let offers = || {
+            let told = crate::sharing::offered(&here, &vault).expect("offers");
+            assert_eq!(told.len(), 1);
+        };
         assert_eq!(made(&offers), 1, "read once for each part of a question");
 
         MOST.set(KEPT_BYTES);
