@@ -11,6 +11,8 @@
     "-p",
     "itsanas-folder",
     "-p",
+    "itsanas-node",
+    "-p",
     "itsanas-cli",
     "--all-features",
     "--lib",
