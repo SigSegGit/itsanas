@@ -19,7 +19,8 @@
     "red_team_an_email_address_is_bound",
     "red_team_a_photo_deleted_in_the_gallery",
     "red_team_a_photo_deleted_in_the_gallery_takes",
-    "red_team_a_photo_that_is_only_in"
+    "red_team_a_photo_that_is_only_in",
+    "an_album_of_any_name_and_any_photos"
   ],
   "defences": {
     "albums 36: a photo taken out leaves everywhere": {

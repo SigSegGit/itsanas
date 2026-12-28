@@ -293,6 +293,10 @@ mod tests {
         }
         let (missed, resting) = of_phone(&node, gone + 2 * RESTING_AFTER);
         assert_eq!((missed.len(), resting.len()), (0, 2));
+        // This phone's clock was days ahead, and is put right.
+        heard(start + 600, 600);
+        let said = silences_due(&node, gone + 600);
+        assert!(said.is_empty(), "said again by a clock put right: {said:?}");
         let back = start + 3 * RESTING_AFTER;
         heard(back, 60);
         assert_eq!(silences_due(&node, back).len(), 0);
