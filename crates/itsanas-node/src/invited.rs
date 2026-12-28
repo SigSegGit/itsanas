@@ -106,6 +106,17 @@ pub fn same_coordinator(config: &Config, invitation: &Invitation) -> bool {
     coordinator::answers_for(config, &invitation.coordinator, invitation.device)
 }
 
+/// `invitation`, its coordinator reached where this machine knows it to be. A
+/// link that names a coordinator known here beside another address would have
+/// this machine call whoever wrote it, and keep that address.
+#[must_use]
+pub fn placed(config: Option<&Config>, mut invitation: Invitation) -> Invitation {
+    if let Some(known) = coordinator::known_address(config, invitation.device) {
+        invitation.coordinator = known;
+    }
+    invitation
+}
+
 /// What a secret shown here is.
 enum Found {
     /// Nobody has it yet.

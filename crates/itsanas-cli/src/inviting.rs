@@ -59,11 +59,12 @@ pub(crate) struct InviteArgs {
     /// Show the invitations with room, waiting, used and ended.
     #[arg(long, conflicts_with_all = ["room", "back", "accept"])]
     list: bool,
-    /// Take one back, by its number in the list, or end the room it gave.
-    #[arg(long, value_name = "NUMBER", conflicts_with_all = ["room", "accept"])]
+    /// Take one back, by its code in the list, or end the room it gave.
+    #[arg(long, value_name = "CODE", conflicts_with_all = ["room", "accept"])]
     back: Option<String>,
     /// Use an invitation somebody sent you, on the account of this machine:
-    /// the whole message, between quotes.
+    /// the whole message, between quotes, or `-` to paste it when asked, which
+    /// leaves it in no history.
     #[arg(long, value_name = "TEXT", conflicts_with = "room")]
     accept: Option<String>,
 }
@@ -131,6 +132,7 @@ fn invite(node: &Node, bytes: u64, word: &str, days: u64, now: u64) -> Result<Va
     };
     let link = invitation.link();
     Ok(json!({
+        "id": hex(&promise.code),
         "link": link,
         "qr": crate::qr::svg(&link),
         "name": node.config.username,
@@ -194,15 +196,23 @@ fn to_json(node: &Node, now: u64) -> Result<Value, Failure> {
     }))
 }
 
-/// Take back the invitation `id`, or end the room it gave: its code, or its
-/// place in the list from 1.
+/// How much of an invitation's code a list shows, and the least that names it.
+const SHORT: usize = 8;
+
+/// Take back the invitation `id`, or end the room it gave: its code, or the
+/// start of it that the list shows. Never its place there, which the next
+/// invitation takes.
 fn take_back(node: &Node, id: &str, now: u64) -> Result<String, Failure> {
     let all = promises::read(&node.store, &node.vault)?;
-    let found = match id.trim().parse::<usize>() {
-        Ok(place) if id.trim().len() < 4 => place.checked_sub(1).and_then(|at| all.get(at)),
-        _ => all.iter().find(|one| hex(&one.code) == id.trim()),
+    let id = id.trim().to_ascii_lowercase();
+    let mut found = all
+        .iter()
+        .filter(|one| id.len() >= SHORT && hex(&one.code).starts_with(&id));
+    let (Some(one), None) = (found.next(), found.next()) else {
+        return Err(usage(
+            "there is no such invitation: `itsanas invite --list` shows the code of each",
+        ));
     };
-    let one = found.ok_or_else(|| usage("there is no such invitation"))?;
     let said = match one.joined() {
         _ if one.over => return Err(usage("this one is over already")),
         Some(used) => format!(
@@ -237,6 +247,17 @@ impl<'a> Reader<'a> {
         }
     }
 
+    /// `read`, its coordinator where this reader knows it to be.
+    fn placed(&self, mut read: Invitation) -> Invitation {
+        if let Some((address, Some(device))) = self.only
+            && *device == read.device.to_hex()
+        {
+            read.coordinator.clone_from(address);
+            return read;
+        }
+        invited::placed(self.config, read)
+    }
+
     /// Whether `read` names another network than the one used here.
     fn is_elsewhere(&self, read: &Invitation) -> bool {
         let only = self.only.is_some_and(|(address, device)| match device {
@@ -253,7 +274,7 @@ impl<'a> Reader<'a> {
 /// that account's. A coordinator the reader does not use is not contacted.
 pub(crate) fn look(text: &str, reader: Reader<'_>, now: u64) -> Value {
     let read = match Invitation::read(text) {
-        Ok(read) => read,
+        Ok(read) => reader.placed(read),
         Err(why) => return json!({ "state": "unread", "why": why.to_string() }),
     };
     let state = if reader.me == Some(read.inviter) {
@@ -344,7 +365,9 @@ pub(crate) fn checked(text: &str, reader: Reader<'_>, now: u64) -> Result<Invita
     if let Some(why) = refusal(seen["state"].as_str().unwrap_or_default(), &seen) {
         return Err(usage(why));
     }
-    Invitation::read(text).map_err(|why| usage(why.to_string()))
+    Invitation::read(text)
+        .map(|read| reader.placed(read))
+        .map_err(|why| usage(why.to_string()))
 }
 
 /// Take room from the inviter and keep the secret to be shown to its machines.
@@ -450,7 +473,8 @@ pub(crate) fn command(home: &Path, args: &InviteArgs) -> crate::error::Result<()
     } else if let Some(id) = &args.back {
         Ask::new("invitations.save", &[("action", "back"), ("id", id)])
     } else if let Some(text) = &args.accept {
-        Ask::new("invitations.save", &[("action", "accept"), ("text", text)])
+        let text = crate::setup::answers::pasted(text)?;
+        Ask::new("invitations.save", &[("action", "accept"), ("text", &text)])
     } else if args.list {
         Ask::new("invitations", &[])
     } else {
@@ -487,13 +511,17 @@ fn message(made: &Value, link: &str) -> String {
             "Then choose \"I was invited\" and paste this whole message.\n\n",
             "{}\n\n",
             "It is shown once and kept nowhere. The first account to use it has the room: ",
-            "`itsanas invite --list` says which, `itsanas invite --back NUMBER` ends it."
+            "`itsanas invite --list` says which, `itsanas invite --back {}` ends it."
         ),
         name,
         size(&made["bytes"]),
         RELEASES,
         GET,
-        link
+        link,
+        made["id"]
+            .as_str()
+            .and_then(|id| id.get(..SHORT))
+            .unwrap_or("CODE")
     );
     out
 }
@@ -511,7 +539,7 @@ fn render(shown: &Value) -> String {
         size(&shown["given"]),
         size(&shown["promised"])
     );
-    for (at, row) in rows("invitations").iter().enumerate() {
+    for row in rows("invitations") {
         let state = match row["state"].as_str() {
             Some("joined") => format!(
                 "joined as {} (account {})",
@@ -526,7 +554,10 @@ fn render(shown: &Value) -> String {
         let _ = writeln!(
             out,
             "  {}  {}  {word}  {state}",
-            at + 1,
+            row["id"]
+                .as_str()
+                .and_then(|id| id.get(..SHORT))
+                .unwrap_or_default(),
             size(&row["bytes"])
         );
     }

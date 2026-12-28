@@ -592,3 +592,64 @@ fn an_album_is_shared_from_a_machine_that_holds_none_of_its_photos() {
         assert_eq!(shows(&other).0.len(), 3);
     });
 }
+
+/// Deleting one's own photo reaches the album one made of it, and nothing that
+/// is somebody else's too: what was sent to them, a folder they share, or one
+/// shared as it is. Sabotage: count every shared copy as the photo's.
+#[test]
+fn red_team_a_photo_deleted_in_the_gallery_takes_nothing_from_anybody() {
+    with_directory(|coordinator, _| {
+        let two = Two::new(coordinator);
+        with_photos(&two.alice);
+        send(&two.alice, &[photo(1)], "bob", "").expect("send");
+        two.accept();
+        write(&two.alice, "Family/same.jpg", &[2; 40]);
+        super::super::give(&two.alice, "Family", "bob", true).expect("share");
+        make(&two.alice, "Lisbon", &[photo(3)]);
+        share(&two.alice, "Lisbon", "bob", true).expect("share");
+
+        let seen = seen(&two.alice);
+        let also: Vec<&str> = seen["also"]
+            .as_array()
+            .expect("rows")
+            .iter()
+            .flat_map(|row| row[1].as_array().expect("paths"))
+            .map(|path| path.as_str().expect("path"))
+            .collect();
+        assert_eq!(also, ["Albums/Lisbon/IMG_20260103_120000.jpg"]);
+
+        crate::freeing::delete_everywhere_all(&two.alice, &[photo(1)]).expect("delete");
+        two.meet(2);
+        let there = listed(&two.bob);
+        assert!(
+            there.iter().any(|path| path.ends_with("0101_120000.jpg")),
+            "{there:?}"
+        );
+    });
+}
+
+/// A photo whose one place is the shared album, as one the other added, is kept
+/// among the account's own when it is taken out. One the account has elsewhere
+/// is not named twice. Sabotage: ask nobody whether it is elsewhere.
+#[test]
+fn red_team_a_photo_that_is_only_in_a_shared_album_is_kept_when_taken_out() {
+    with_directory(|coordinator, _| {
+        let two = Two::new(coordinator);
+        with_photos(&two.alice);
+        let id = make(&two.alice, "Lisbon", &[photo(1)]);
+        share(&two.alice, "Lisbon", "bob", true).expect("share");
+        write(&two.alice, "Albums/Lisbon/theirs.jpg", b"by bob");
+        let paths = [photo(1), "Albums/Lisbon/theirs.jpg".to_owned()];
+        asks(
+            &two.alice,
+            &json!({ "do": "remove", "id": id, "paths": paths }),
+        );
+        let (all, albums) = shows(&two.alice);
+        assert!(albums["Lisbon"].is_empty(), "{albums:?}");
+        assert!(all.contains(&"Photos/theirs.jpg".to_owned()), "{all:?}");
+        let kept = two.alice.store.read_file("Photos/theirs.jpg");
+        assert_eq!(kept.expect("read").as_deref(), Some(b"by bob".as_slice()));
+        let twice = all.iter().filter(|path| path.ends_with("0101_120000.jpg"));
+        assert_eq!(twice.count(), 1, "{all:?}");
+    });
+}

@@ -467,8 +467,8 @@ itsanas invite --room 200G --for "my sister"
 It prints a message with a link, and the link as a QR code. They install ITSaNAS,
 choose "I was invited" and paste the message, or open the link on their phone: no
 address and no code to type. `itsanas invite --list` says who joined, and
-`itsanas invite --back 1` takes the first of the list back, or ends the room it
-gave. How it works: [`ECONOMICS.md`](ECONOMICS.md) §6b.
+`itsanas invite --back CODE`, the code shown there, takes one back, or ends the
+room it gave. How it works: [`ECONOMICS.md`](ECONOMICS.md) §6b.
 
 `--uses` and `--days` change those two numbers. The code is printed once and
 nowhere else: the coordinator only ever holds its hash, so somebody who steals

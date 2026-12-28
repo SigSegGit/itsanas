@@ -17,7 +17,9 @@
     "red_team_an_offer_heard",
     "red_team_a_phone_says_a_silence",
     "red_team_an_email_address_is_bound",
-    "red_team_a_photo_deleted_in_the_gallery"
+    "red_team_a_photo_deleted_in_the_gallery",
+    "red_team_a_photo_deleted_in_the_gallery_takes",
+    "red_team_a_photo_that_is_only_in"
   ],
   "defences": {
     "albums 36: a photo taken out leaves everywhere": {
@@ -89,6 +91,16 @@
       "file": "crates/itsanas-cli/src/setup/web/photos/viewer.js",
       "live": "rows.flatMap(function (shot) { return shot.also || []; })",
       "dead": "rows.flatMap(function (shot) { return shot.none || []; })"
+    },
+    "albums 36: every shared copy goes with the photo": {
+      "file": "crates/itsanas-cli/src/sharing/albums.rs",
+      "live": "path.starts_with(&format!(\"{ALBUMS}/\")) && self.is_apart(path)",
+      "dead": "self.is_apart(path)"
+    },
+    "albums 36: the last place of a photo is not looked at": {
+      "file": "crates/itsanas-cli/src/sharing/albums.rs",
+      "live": ".any(|file| !own.contains(&file.content_hash))",
+      "dead": ".any(|file| own.is_empty() && !own.contains(&file.content_hash))"
     }
   }
 }

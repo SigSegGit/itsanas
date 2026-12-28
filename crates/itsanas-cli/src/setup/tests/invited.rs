@@ -119,6 +119,10 @@ fn red_team_a_false_invitation_leaves_no_account_behind() {
             let (mut person, _) = Scripted::new(false);
             let (events, failed) = run(&home, invited(dir.path(), name, &real), &mut person);
             assert_eq!(failed != Some(Step::Registration), joins, "{events:?}");
+            assert!(
+                !home.join("invitation.txt").exists(),
+                "a spent message is followed by every later setup"
+            );
         }
     });
 }
@@ -152,6 +156,79 @@ fn red_team_an_invitation_does_not_move_an_account_to_another_network() {
         assert_eq!(after.coordinator, before.coordinator);
         assert_eq!(after.coordinator_device, before.coordinator_device);
     });
+}
+
+/// An account that has its coordinator keeps the address it has for it, whatever
+/// address a link gives beside the same device; that address is not called.
+/// Sabotage: take the link's.
+#[test]
+fn red_team_an_invitation_never_moves_the_coordinator_of_an_account() {
+    admitting(Admission::Open, |coordinator, _| {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let door = PeerServer::bind("127.0.0.1:0").expect("bind");
+        let home = |name: &str| dir.path().join(name);
+        let (nas, _) = member(&home("nas"), coordinator, "alice", None, Some(&door));
+        let (mut bob, _) = Node::create(&home("bob"), PASSPHRASE, "bob").expect("create");
+        bob.config.coordinator = Some(coordinator.to_string());
+        bob.config.coordinator_device = Some(coordinator_keys().device_id().to_hex());
+        bob.save_config().expect("save");
+        let before = bob.config.clone();
+        drop(bob);
+        let trap = std::net::TcpListener::bind("127.0.0.1:0").expect("trap");
+        trap.set_nonblocking(true).expect("a trap that never waits");
+        let mut moved = itsanas_node::invited::Invitation::read(&link(&nas)).expect("read");
+        moved.coordinator = trap.local_addr().expect("address").to_string();
+        let (mut person, _) = Scripted::new(false);
+        let given = Answers {
+            account: None,
+            ..invited(dir.path(), "bob", &moved.link())
+        };
+        let (events, failed) = run(&home("bob"), given, &mut person);
+        assert_ne!(failed, Some(Step::Registration), "{events:?}");
+        let after = Node::open(&home("bob"), PASSPHRASE).expect("open").config;
+        assert_eq!(after.coordinator, before.coordinator);
+        assert_eq!(after.coordinator_device, before.coordinator_device);
+        assert!(trap.accept().is_err(), "the address of the link was called");
+    });
+}
+
+/// What a setup that stopped left does not win over what the person says now: a
+/// code of their own, or another coordinator. The one every page proposes says
+/// nothing. Sabotage: follow what was left whatever is said.
+#[test]
+fn red_team_a_message_left_behind_gives_way_to_what_the_person_says_now() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let home = dir.path();
+    let kept = itsanas_node::invited::Invitation {
+        coordinator: "c.example:9800".to_owned(),
+        device: coordinator_keys().device_id(),
+        code: Some([3; 32]),
+        inviter: itsanas_crypto::UserId::from_bytes([7; 32]),
+        name: "alice".to_owned(),
+        room: None,
+        until: itsanas_discover::now_unix() + 900,
+    };
+    std::fs::write(home.join("invitation.txt"), kept.link()).expect("left");
+    let follow = |coordinator: Option<&str>, invite: Option<&str>| {
+        let given = Answers {
+            coordinator: coordinator.map(str::to_owned),
+            invite: invite.map(str::to_owned),
+            ..Answers::default()
+        };
+        super::super::invited::follow(home, given)
+    };
+    let usual = itsanas_node::coordinator::DEFAULT_COORDINATOR;
+    for said in [None, Some(usual), Some("c.example:9800")] {
+        let answers = follow(said, None);
+        assert_eq!(answers.coordinator.as_deref(), Some("c.example:9800"));
+        assert!(answers.invitation.is_some() && answers.invite.is_some());
+    }
+    let own = follow(None, Some("a code"));
+    assert_eq!(own.invite.as_deref(), Some("a code"));
+    assert_eq!((own.coordinator, own.invitation), (None, None));
+    let other = follow(Some("d.example:9800"), None);
+    assert_eq!(other.coordinator.as_deref(), Some("d.example:9800"));
+    assert_eq!((other.invite, other.invitation), (None, None));
 }
 
 #[test]

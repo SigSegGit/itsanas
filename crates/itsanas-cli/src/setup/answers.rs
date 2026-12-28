@@ -389,6 +389,19 @@ fn ask_invitation(given: Option<String>) -> Result<Option<String>> {
     }
 }
 
+/// `given`, or the invitation pasted now for a `-`: on the command line, a
+/// secret stays in the shell's history and shows in the list of programs.
+///
+/// # Errors
+///
+/// If this terminal cannot be read.
+pub(crate) fn pasted(given: &str) -> Result<String> {
+    if given.trim() == "-" {
+        return paste(|| ask("Paste the message you were sent", None));
+    }
+    Ok(given.to_owned())
+}
+
 /// Lines of `next` until they hold a whole invitation, or two are empty.
 fn paste(mut next: impl FnMut() -> Result<String>) -> Result<String> {
     let mut text = next()?;

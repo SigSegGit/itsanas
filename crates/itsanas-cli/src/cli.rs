@@ -213,7 +213,8 @@ pub(crate) enum Command {
         /// With --answers and an account to join: the 24 words, from this file.
         #[arg(long, requires = "answers")]
         phrase_file: Option<PathBuf>,
-        /// The invitation somebody sent you, the whole message or its link.
+        /// The invitation somebody sent you, the whole message or its link, or
+        /// `-` to paste it when asked, which leaves it in no history.
         #[arg(long, value_name = "TEXT")]
         invitation: Option<String>,
     },

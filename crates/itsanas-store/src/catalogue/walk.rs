@@ -79,6 +79,8 @@ pub(super) fn walk_vault(store: &Store, vault: &Vault) -> Result<Arc<Walk>> {
     }
     // Let go of before the next is made, or both are in memory at once.
     *kept = None;
+    #[cfg(test)]
+    MADE.with(|made| made.set(made.get() + 1));
     let walk = Arc::new(walk_until(store, vault, u64::MAX)?);
     let chunks: usize = walk
         .latest
@@ -90,6 +92,12 @@ pub(super) fn walk_vault(store: &Store, vault: &Vault) -> Result<Arc<Walk>> {
         *kept = Some((logs, Arc::clone(&walk)));
     }
     Ok(walk)
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How many walks this thread made: what a call costs a large account.
+    pub(super) static MADE: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 /// What the log says about one path, while the walk is in progress.
@@ -413,6 +421,37 @@ mod tests {
         let segment = sibling.flush_segment().expect("flush").expect("one");
         vault.put_segment(&segment).expect("put");
         moved(2, "a sibling's segment");
+    }
+
+    /// An album of many photos named a second time reads the logs once, however
+    /// many it has. Two asked under one name are one file, and a name that is
+    /// taken stays as it is. Sabotage: walk them for each.
+    #[test]
+    fn red_team_many_files_named_again_read_the_logs_once() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let here = store(&dir.path().join("here"), 1);
+        let vault = Vault::open(dir.path().join("vault")).expect("vault");
+        let both: Vec<_> = (0..40)
+            .map(|at| (format!("own/{at}"), format!("album/{at}")))
+            .collect();
+        for (own, _) in &both {
+            here.write_file(own, own.as_bytes()).expect("write");
+        }
+        here.write_file("album/taken", b"mine").expect("write");
+        let mut pairs: Vec<(&str, &str)> = both.iter().map(|(a, b)| (&**a, &**b)).collect();
+        pairs.extend([
+            ("own/1", "album/taken"),
+            ("own/1", "album/0"),
+            ("no", "album/no"),
+        ]);
+        let before = MADE.get();
+        let named = crate::keep_beside_many(&here, &vault, &pairs).expect("named");
+        assert_eq!(MADE.get() - before, 1, "the logs were read for each file");
+        assert_eq!(named, both.iter().map(|(_, copy)| copy.clone()).collect());
+        for (path, holds) in [("album/0", "own/0"), ("album/taken", "mine")] {
+            let now = here.read_file(path).expect("read").expect("there");
+            assert_eq!(now, holds.as_bytes(), "{path}");
+        }
     }
 
     /// Whatever order the logs are read in, one version keeps the name and the

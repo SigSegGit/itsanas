@@ -130,6 +130,27 @@ pub fn answers_for(config: &crate::config::Config, address: &str, device: Device
     })
 }
 
+/// Where the coordinator `device` answers as far as this machine knows by
+/// itself: as `config` says, or the official one's own name. `None` for one it
+/// never heard of.
+#[must_use]
+pub fn known_address(config: Option<&crate::config::Config>, device: DeviceId) -> Option<String> {
+    let official =
+        |address: &str| pinned_for(address).is_some_and(|pinned| pinned == device.to_hex());
+    if let Some(config) = config {
+        let own = config.coordinator.as_ref().filter(|at| official(at));
+        let places = many::to_try(config, device).unwrap_or_default();
+        let place = places
+            .into_iter()
+            .find(|(_, expect)| *expect == Some(device))
+            .map(|(at, _)| at);
+        if let Some(known) = own.cloned().or(place) {
+            return Some(known);
+        }
+    }
+    official(DEFAULT_COORDINATOR).then(|| DEFAULT_COORDINATOR.to_owned())
+}
+
 /// Open a connection to the node's configured coordinator.
 ///
 /// The device id is pinned when the configuration names one, so an address

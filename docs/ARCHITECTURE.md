@@ -175,7 +175,7 @@ names (`settle_leftovers`):
 Letting go writes nothing in the log. The plain copy leaves the synced folder on
 the next pass as any file a machine lets go of, which is no delete and does not
 count towards the many deletes a pass holds. While a log is not all here, or for
-a copy in the trash, nothing is judged. Tests: `red_team_copies_no_log_names_...`
+a copy in the trash, nothing is judged; nor while the folder holds deletes that wait for a yes. Tests: `red_team_copies_no_log_names_...`
 and its neighbours, `red_team_hundreds_of_leftover_copies_leave_the_folder_...`.
 
 ### 3.4 Conflicts

@@ -273,6 +273,38 @@ pub(crate) fn is_output(home: &Path, path: &Path) -> bool {
         && std::path::absolute(home).is_ok_and(|home| path.parent() == Some(&home))
 }
 
+/// Whether `path` is one of the files, in clear, through which a terminal and
+/// the daemon hand each other what `get` and `put -` carry.
+fn is_ours(home: &Path, path: &Path) -> bool {
+    let named = path.file_name().and_then(std::ffi::OsStr::to_str);
+    is_output(home, path)
+        || (named.is_some_and(|name| name.starts_with(JOB_INPUT))
+            && std::path::absolute(home).is_ok_and(|home| path.parent() == Some(&home)))
+}
+
+/// Remove `path` when it is one of these: its terminal is gone and nobody will.
+pub(crate) fn clear_ours(home: &Path, path: &Path) {
+    if is_ours(home, path) {
+        let _ = std::fs::remove_file(path);
+    }
+}
+
+/// How long nothing is written in one of these before its terminal is taken
+/// for gone: longer than any waits.
+const LEFT_FOR: std::time::Duration = std::time::Duration::from_secs(2 * 60 * 60);
+
+/// Remove those a terminal that was interrupted left, but `now`, in use.
+pub(crate) fn clear_old(home: &Path, now: &Path) {
+    let there = std::fs::read_dir(home).into_iter().flatten().flatten();
+    for left in there.filter(|left| left.path() != now) {
+        let written = left.metadata().and_then(|data| data.modified());
+        let is_old = written.is_ok_and(|at| at.elapsed().is_ok_and(|since| since > LEFT_FOR));
+        if is_old && let Ok(path) = std::path::absolute(left.path()) {
+            clear_ours(home, &path);
+        }
+    }
+}
+
 /// Where this terminal's own `of` ([`JOB_OUTPUT`], [`JOB_INPUT`]) is: two
 /// that ask at once share no file.
 pub(crate) fn mine(home: &Path, of: &str) -> PathBuf {

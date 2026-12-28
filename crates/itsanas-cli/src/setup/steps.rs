@@ -481,6 +481,9 @@ impl Setup<'_> {
         node.save_config()?;
         let published = crate::register_and_announce(&node, self.answers.invite.as_deref())
             .inspect_err(|refused| {
+                if crate::coordinator::invitation_needed(refused) {
+                    self.drop_invitation();
+                }
                 // The devices the refusal names are what Settings offers to
                 // withdraw, as a phone's screen did.
                 if let Some(named) = crate::coordinator::cap_named(refused) {

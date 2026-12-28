@@ -6,6 +6,26 @@
 # in everyday words; no command, no version number, no name of a technique.
 # A version without its text is not released.
 
+[0.1.36]
+en Invite somebody and give them room on your machines with one link or one code to scan, and nothing else to type.
+en Share an album, or a few chosen files, with another member; they can add their own photos if you let them.
+en Your phone tells you when one of your machines has not been heard from for a while.
+en Find a file by its name on the iPhone too, and add your email address from the settings page.
+en Commands typed in a terminal answer at once, even while your files are being sent.
+en Doubles that an old version had left behind go away by themselves; what is only in one of them is kept.
+fr Invitez quelqu’un, avec de la place sur vos machines, par un seul lien ou un code à scanner : rien d’autre à taper.
+fr Partagez un album, ou quelques fichiers, avec un autre membre ; il y ajoute ses photos si vous le permettez.
+fr Le téléphone vous prévient quand une de vos machines ne donne plus de nouvelles depuis un moment.
+fr Cherchez un fichier par son nom sur l’iPhone aussi, et ajoutez votre adresse e-mail depuis la page des réglages.
+fr Les commandes tapées dans un terminal répondent tout de suite, même pendant l’envoi de vos fichiers.
+fr Les doublons laissés par une ancienne version partent tout seuls ; ce qui n’existe que dans l’un d’eux est gardé.
+zh 只需一个链接或一个二维码，就能邀请他人并在您的机器上为其提供空间，无需输入其他内容。
+zh 与另一位成员共享相册或选定的几个文件；如果您允许，对方还可以添加自己的照片。
+zh 当您的某台机器有一段时间没有消息时，手机会提醒您。
+zh 在 iPhone 上也可以按名称查找文件，并可在设置页面添加您的电子邮件地址。
+zh 在终端中输入的命令会立即得到回应，即使正在发送文件。
+zh 旧版本留下的重复文件会自动消失；只存在于其中一份的内容会保留。
+
 [0.1.35]
 en Look at your photos on a computer and on an iPhone too, day by day, and keep the iPhone's own photos in your account.
 en Bring in a folder, or everything you had in Google Photos, with the right dates and without doubles.

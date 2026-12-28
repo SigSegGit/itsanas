@@ -580,6 +580,7 @@ pub(crate) fn command(
         );
         println!();
     }
+    let invitation = invitation.as_deref().map(answers::pasted).transpose()?;
     let platform = service::Platform::of_this_machine(home, instance);
     if answers_file.is_none() && crate::node::Node::exists(home) {
         // Said before any question, so a person re-running setup sees that

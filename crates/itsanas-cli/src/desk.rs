@@ -41,6 +41,9 @@ pub(crate) const DESK: &str = "desk";
 const STANCE: &str = "desk-stance";
 /// In the node's home, the lock its daemon holds while it lives ([`Presence`]).
 const ALIVE: &str = "daemon-alive";
+/// In the node's home, the lock of the one whose question waits: the pages and
+/// the terminals of a person are programs of their own.
+const TURN: &str = "desk-turn";
 
 /// How long a daemon that answers is waited for, and one that starts.
 const PATIENCE: Duration = Duration::from_secs(if cfg!(test) { 2 } else { 30 });
@@ -63,7 +66,7 @@ const TERMINAL_WAITS: Duration = Duration::from_secs(60 * 60);
 pub(crate) const UNKNOWN: &str = "this version of ITSaNAS does not know that request";
 /// The largest question and the largest answer read.
 const MAX_QUESTION: u64 = 1024 * 1024;
-const MAX_ANSWER: u64 = 64 * 1024 * 1024;
+const MAX_ANSWER: u64 = 1024 * 1024 * 1024;
 
 /// One question: what is asked, and the form that goes with it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -365,6 +368,14 @@ fn reach(home: &Path, what: &Ask, patience: Duration) -> Option<BufReader<TcpStr
     // a long answer holds up no other.
     static ASKING: Mutex<()> = Mutex::new(());
     let _one = ASKING.lock().unwrap_or_else(PoisonError::into_inner);
+    let turn = std::fs::File::create(home.join(TURN)).ok()?;
+    let until = Instant::now() + patience;
+    while FileExt::try_lock(&turn).is_err() {
+        if Instant::now() >= until {
+            return None;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).ok()?;
     listener.set_nonblocking(true).ok()?;
     let said = word()?;
@@ -415,13 +426,22 @@ fn hear(mut stream: TcpStream, said: &str, waits: Duration) -> Option<BufReader<
 
 fn listen(reader: BufReader<TcpStream>) -> Answer {
     let mut answer = String::new();
-    if let Err(error) = reader.take(MAX_ANSWER).read_to_string(&mut answer)
-        && matches!(
-            error.kind(),
-            std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
-        )
-    {
-        return Err(Failure::Usage(STILL.to_owned()));
+    match reader.take(MAX_ANSWER).read_to_string(&mut answer) {
+        Err(error)
+            if matches!(
+                error.kind(),
+                std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+            ) =>
+        {
+            return Err(Failure::Usage(STILL.to_owned()));
+        }
+        Ok(read) if read as u64 == MAX_ANSWER => {
+            return Err(Failure::Usage(
+                "the answer is too long to be shown: ask for one folder, or for fewer files"
+                    .to_owned(),
+            ));
+        }
+        _ => {}
     }
     let parsed: Value = serde_json::from_str(&answer).unwrap_or_default();
     match (parsed["ok"].as_str(), parsed["refused"].as_str()) {
@@ -501,12 +521,31 @@ fn reply(node: &Node, question: &Value, one_change: &Mutex<()>) -> Option<bool> 
     if &go != b"go\n" {
         return None;
     }
+    if let Some(job) = ask.job() {
+        crate::jobs::clear_old(&node.home, job.path.as_path());
+    }
     let (said, changed) = match carry_out(node, &ask, one_change) {
         Ok((done, changed)) => (json!({ "ok": done }), changed),
         Err(why) => (json!({ "refused": why.message() }), false),
     };
+    if is_gone(&stream)
+        && let Some(job) = ask.job()
+    {
+        crate::jobs::clear_ours(&node.home, &job.path);
+    }
     let _ = stream.write_all(said.to_string().as_bytes());
     Some(changed)
+}
+
+/// Whether the asker closed its end: it was interrupted, and reads nothing.
+fn is_gone(stream: &TcpStream) -> bool {
+    let closed = stream.set_nonblocking(true).is_ok()
+        && match stream.peek(&mut [0]) {
+            Ok(read) => read == 0,
+            Err(error) => error.kind() != std::io::ErrorKind::WouldBlock,
+        };
+    let _ = stream.set_nonblocking(false);
+    closed
 }
 
 /// Answer `ask` on the daemon's node and keep the configuration it changed;
@@ -684,6 +723,87 @@ mod tests {
             assert!(listener.accept().is_err(), "{} was taken up", ask.what);
         }
         assert!(!Ask::new("places", &[]).is_kept_from_the_desk(&node.home));
+    }
+
+    /// A list longer than 64 MiB, of a very large account, comes whole. Sabotage:
+    /// read no more than that.
+    #[test]
+    fn red_team_a_very_long_answer_is_read_whole() {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("bind");
+        let at = listener.local_addr().expect("address");
+        let long = 70 * 1024 * 1024;
+        let answers = std::thread::spawn(move || {
+            let mut stream = TcpStream::connect(at).expect("connect");
+            let said = json!({ "ok": "a".repeat(long) }).to_string();
+            stream.write_all(said.as_bytes()).expect("written");
+        });
+        let (stream, _) = listener.accept().expect("accept");
+        let heard = listen(BufReader::new(stream));
+        answers.join().expect("answered");
+        assert_eq!(heard.map(|text| text.len()).ok(), Some(long));
+    }
+
+    /// Another program's question waits: this one is left after it, and not in
+    /// its place. Sabotage: take no turn.
+    #[test]
+    fn red_team_a_question_never_takes_the_place_of_another_programs() {
+        let (_dir, node) = node();
+        let home = node.home.clone();
+        let other = std::fs::File::create(home.join(TURN)).expect("a lock");
+        FileExt::try_lock(&other).expect("its turn");
+        std::fs::write(home.join(DESK), "a question of another program").expect("left");
+        std::thread::scope(|scope| {
+            let mine = scope.spawn(|| reach(&home, &Ask::new("places", &[]), PATIENCE).is_some());
+            std::thread::sleep(Duration::from_millis(300));
+            let there = std::fs::read_to_string(home.join(DESK)).expect("read");
+            assert_eq!(there, "a question of another program");
+            assert!(take(&home).is_none(), "that is no question");
+            drop(other);
+            let until = Instant::now() + PATIENCE;
+            let question = loop {
+                if let Some(question) = take(&home) {
+                    break question;
+                }
+                assert!(Instant::now() < until, "it was never asked");
+                std::thread::sleep(Duration::from_millis(10));
+            };
+            reply(&node, &question, &Mutex::new(()));
+            assert!(mine.join().expect("asker"));
+        });
+    }
+
+    /// A terminal interrupted while the daemon reads a file for it: what the
+    /// daemon wrote in clear does not stay in the home, nor what one gone for
+    /// hours left. A file the person named stays. Sabotage: remove nothing.
+    #[test]
+    fn red_team_nothing_in_clear_stays_for_a_terminal_that_is_gone() {
+        let (dir, node) = node();
+        node.store.write_file("a.txt", b"private").expect("write");
+        let old = node.home.join(format!("{}-1", crate::jobs::JOB_INPUT));
+        let long_ago = std::time::SystemTime::now() - Duration::from_secs(3 * 60 * 60);
+        let left = std::fs::File::create(&old).expect("left");
+        left.set_modified(long_ago).expect("an old file");
+        let ours = node.home.join(format!("{}-2", crate::jobs::JOB_OUTPUT));
+        let named = dir.path().join("a copy.txt");
+        for (path, stays) in [(&ours, false), (&named, true)] {
+            if !stays {
+                drop(crate::jobs::private_file(path).expect("made by its terminal"));
+            }
+            let ask = Ask::of_job(Kind::Get, path, Some("a.txt")).expect("a question");
+            let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("bind");
+            let port = listener.local_addr().expect("address").port();
+            let question = json!({ "port": port, "word": "w", "ask": ask.to_json() });
+            std::thread::scope(|scope| {
+                scope.spawn(|| {
+                    let (stream, _) = listener.accept().expect("accept");
+                    drop(hear(stream, "w", Duration::from_secs(1)));
+                });
+                reply(&node, &question, &Mutex::new(()));
+            });
+            assert_eq!(path.exists(), stays, "{}", path.display());
+        }
+        assert_eq!(std::fs::read(&named).expect("read"), b"private");
+        assert!(!old.exists(), "what an earlier one left is still there");
     }
 
     /// A second setting saved while the run starts again for the first waits

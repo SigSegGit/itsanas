@@ -37,7 +37,8 @@ version that knows no album: it has a shared folder like any other.
 - **An album** shared for the first time becomes the folder `Albums/<name>/`: each photo is named there
   a second time and its content stored once. From then on what the folder holds is what the album
   shows. A photo added is a file added there; taken out, that copy goes to the trash on both sides and
-  the photo stays wherever else the account has it. The other person sees an album of the same name by
+  the photo stays wherever else the account has it; one that is nowhere else, as one the other person
+  added, is first kept in `Photos`. The other person sees an album of the same name by
   itself, and what they add is in it, when they were given to add.
 - `itsanas share album NAME --with ACCOUNT [--can-add]`; on the page and on Android from the album's
   own bar; the iPhone draws the page. The favourites are not shared, nor an album with no photo.
@@ -47,7 +48,8 @@ version that knows no album: it has a shared folder like any other.
 - **Before it is made it says**: the other person will have a copy of their own, and stopping takes
   nothing back.
 - **A photo is shown once** in the gallery, though the album holds a second name of it. To delete it
-  there deletes the album's copy too, and the question says so. *Duplicates*, *Alike* and *Free the
+  there deletes the copy in an album made here too, and the question says so. What was sent, a folder
+  shared as it is and one received keep theirs. *Duplicates*, *Alike* and *Free the
   phone* leave out what an album or a folder shares.
 - An album holds the photo it was given: the person's own, edited afterwards, is another photo; one
   edited inside the album is edited for both. A new name is this account's alone, the folder keeps its

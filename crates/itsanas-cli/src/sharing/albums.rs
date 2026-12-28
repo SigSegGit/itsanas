@@ -122,9 +122,16 @@ impl Shelves {
         self.apart.iter().any(|place| path.starts_with(place))
     }
 
+    /// Whether `path` is a photo's second name in an album this account made:
+    /// it goes with the photo. What was sent, a folder shared as it is and one
+    /// received are somebody else's too, and stay.
+    fn follows(&self, path: &str) -> bool {
+        path.starts_with(&format!("{ALBUMS}/")) && self.is_apart(path)
+    }
+
     /// `files` with each photo once: the copy an album shares goes when the
-    /// photo is somewhere else too. The paths left out, by content: to delete
-    /// the photo is to delete them.
+    /// photo is somewhere else too. The paths left out that are to be deleted
+    /// with the photo, by content ([`Self::follows`]).
     pub(crate) fn once(&self, files: Vec<Known>) -> (Vec<Known>, Copies) {
         if self.apart.is_empty() {
             return (files, Copies::new());
@@ -139,7 +146,9 @@ impl Shelves {
         let mut kept = Vec::with_capacity(files.len());
         for file in files {
             if photo(&file) && self.is_apart(&file.path) && !own.insert(file.content_hash) {
-                copies.entry(file.content_hash).or_default().push(file.path);
+                if self.follows(&file.path) {
+                    copies.entry(file.content_hash).or_default().push(file.path);
+                }
             } else {
                 kept.push(file);
             }
@@ -277,8 +286,9 @@ fn ending(path: &str) -> &str {
 
 /// Name `items` in `folder` too. One whose content is there already stays as it
 /// is; one of another content is never written over; one that waits in the
-/// trash comes out of it. How many were not there.
-fn put(node: &Node, folder: &str, items: &[Item<'_>]) -> Result<usize, Failure> {
+/// trash comes out of it. The contents of `items` the folder holds then: one
+/// that found no name there is not among them.
+fn put(node: &Node, folder: &str, items: &[Item<'_>]) -> Result<HashSet<[u8; 32]>, Failure> {
     let (store, vault) = (&node.store, &node.vault);
     let place = format!("{folder}/");
     let listed = catalogue::catalogue(store, vault)?.files;
@@ -295,7 +305,7 @@ fn put(node: &Node, folder: &str, items: &[Item<'_>]) -> Result<usize, Failure> 
         }
     }
     let mut back = Vec::new();
-    let mut added = 0;
+    let mut new: Vec<(&str, String)> = Vec::new();
     for item in items {
         let film = item.film.map(|film| (film, ending(&film.path)));
         let stem = &item.name[..item.name.len() - ending(&item.name).len()];
@@ -316,18 +326,24 @@ fn put(node: &Node, folder: &str, items: &[Item<'_>]) -> Result<usize, Failure> 
             if let Some(there) = contents.get(&file.content_hash) {
                 if trash.contains_key(there) {
                     back.push(there.clone());
-                    added += 1;
                 }
                 continue;
             }
             let name = format!("{stem}{end}");
             let copy = path::holdable(&format!("{place}{name}"));
-            if catalogue::keep_beside(store, vault, &file.path, &copy)? {
-                names.insert(name.to_lowercase());
-                contents.insert(file.content_hash, copy);
-                added += 1;
+            // Two long names may be cut to one: the second has no place.
+            if new.iter().any(|(_, taken)| *taken == copy) {
+                continue;
             }
+            names.insert(name.to_lowercase());
+            contents.insert(file.content_hash, copy.clone());
+            new.push((&file.path, copy));
         }
+    }
+    let pairs: Vec<(&str, &str)> = new.iter().map(|(from, copy)| (*from, &**copy)).collect();
+    let placed = catalogue::keep_beside_many(store, vault, &pairs)?;
+    for (_, copy) in new.iter().filter(|(_, copy)| !placed.contains(copy)) {
+        contents.retain(|_, there| there != copy);
     }
     if !back.is_empty() {
         deletion::take_out(store, vault, &back)?;
@@ -336,7 +352,14 @@ fn put(node: &Node, folder: &str, items: &[Item<'_>]) -> Result<usize, Failure> 
             .map_err(|error| usage(error.to_string()))?;
     }
     store.flush_segment()?;
-    Ok(added)
+    let asked = items
+        .iter()
+        .flat_map(|item| [Some(item.file), item.film])
+        .flatten()
+        .map(|file| file.content_hash);
+    Ok(asked
+        .filter(|content| contents.contains_key(content))
+        .collect())
 }
 
 /// The files of `prints`, each once, the account's own rather than a copy, with
@@ -377,9 +400,10 @@ fn settle_one(
         return Ok(());
     }
     let items = items_of(shelves, files, &shelf.picked);
-    put(node, folder, &items)?;
+    let there = put(node, folder, &items)?;
     let done = items
         .iter()
+        .filter(|item| there.contains(&item.file.content_hash))
         .map(|item| albums::print(&item.file.content_hash))
         .collect();
     albums::take_out(&node.store, &node.vault, &shelf.id, &done)?;
@@ -588,9 +612,21 @@ pub(crate) fn add(node: &Node, id: &str, photos: &BTreeSet<Print>) -> Result<usi
     Ok(new.len())
 }
 
+/// A folder of this account alone for photos that lose the one place they had.
+fn own_place(shelves: &Shelves) -> String {
+    (1..1_000)
+        .map(|turn| match turn {
+            1 => "Photos".to_owned(),
+            turn => format!("Photos ({turn})"),
+        })
+        .find(|folder| !shelves.is_apart(&format!("{folder}/")))
+        .unwrap_or_default()
+}
+
 /// Take `photos` out of the album `id`; how many were in it. The copies a
 /// shared album holds go to the trash, there and at the other account; the
-/// photo stays wherever else the account has it.
+/// photo stays wherever else the account has it, and one that is nowhere else
+/// is first kept among the account's own ([`own_place`]).
 ///
 /// # Errors
 ///
@@ -613,19 +649,47 @@ pub(crate) fn take_out(node: &Node, id: &str, photos: &BTreeSet<Print>) -> Resul
         albums::take_out(&node.store, &node.vault, id, &picked)?;
     }
     let place = format!("{folder}/");
+    let own: HashSet<[u8; 32]> = files
+        .iter()
+        .filter(|file| !shelves.is_apart(&file.path))
+        .map(|file| file.content_hash)
+        .collect();
     let there: Vec<Known> = files
         .into_iter()
         .filter(|file| file.path.starts_with(&place))
         .collect();
     let mut shots = gallery::gallery(&there, 0);
     let moving = gallery::pair(&mut shots);
-    let mut paths = Vec::new();
+    let mut leaving: Vec<&Known> = Vec::new();
+    let mut only_here = Vec::new();
     for (at, shot) in shots.iter().enumerate() {
         if gone.contains(&albums::print(&shot.file.content_hash)) {
-            paths.push(shot.file.path.clone());
-            paths.extend(moving.get(&at).map(|film| film.path.clone()));
+            let film = moving.get(&at).copied();
+            leaving.push(shot.file);
+            leaving.extend(film);
+            if [Some(shot.file), film]
+                .iter()
+                .flatten()
+                .any(|file| !own.contains(&file.content_hash))
+            {
+                only_here.push(Item {
+                    file: shot.file,
+                    name: last(&shot.file.path).to_owned(),
+                    film,
+                });
+            }
         }
     }
+    let kept = if only_here.is_empty() {
+        HashSet::new()
+    } else {
+        put(node, &own_place(&shelves), &only_here)?
+    };
+    let paths: Vec<String> = leaving
+        .into_iter()
+        .filter(|file| own.contains(&file.content_hash) || kept.contains(&file.content_hash))
+        .map(|file| file.path.clone())
+        .collect();
     crate::freeing::delete_everywhere_all(node, &paths)?;
     Ok(gone.len())
 }

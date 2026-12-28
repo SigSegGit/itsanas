@@ -30,12 +30,32 @@ pub(super) fn text(home: &std::path::Path, answers: &Answers) -> Option<String> 
     })
 }
 
-/// `answers`, joining where the invitation says.
+/// Whether `answers` say where to join otherwise than `kept`, the message a
+/// setup that stopped left: a code of their own, or a coordinator that is
+/// neither its own nor the one every page proposes.
+fn choose_otherwise(answers: &Answers, kept: &Invitation) -> bool {
+    let usual = itsanas_node::coordinator::DEFAULT_COORDINATOR;
+    let elsewhere = |at: &String| *at != kept.coordinator && at != usual;
+    answers.invite.is_some() || answers.coordinator.as_ref().is_some_and(elsewhere)
+}
+
+/// `answers`, joining where the invitation says. An account that is on that
+/// network already keeps its coordinator as it has it.
 pub(super) fn follow(home: &std::path::Path, mut answers: Answers) -> Answers {
     let text = text(home, &answers);
     if let Some(read) = text.as_deref().and_then(|text| Invitation::read(text).ok()) {
-        answers.coordinator = Some(read.coordinator.clone());
-        answers.coordinator_device = Some(read.device.to_hex());
+        let config = Config::load(&Node::config_path(home)).unwrap_or_default();
+        let read = itsanas_node::invited::placed(Some(&config), read);
+        if answers.invitation.is_none() && choose_otherwise(&answers, &read) {
+            return answers;
+        }
+        if config.coordinator.is_some() && itsanas_node::invited::same_coordinator(&config, &read) {
+            answers.coordinator = config.coordinator;
+            answers.coordinator_device = config.coordinator_device;
+        } else {
+            answers.coordinator = Some(read.coordinator.clone());
+            answers.coordinator_device = Some(read.device.to_hex());
+        }
         answers.invite = read.code.as_ref().map(crate::coordinator::encode_secret);
     }
     answers.invitation = text;
@@ -69,7 +89,12 @@ impl Setup<'_> {
         let Some(text) = &self.answers.invitation else {
             return Ok(None);
         };
-        inviting::checked(text, Reader::default(), itsanas_discover::now_unix())
+        let config = Config::load(&Node::config_path(&self.home)).ok();
+        let reader = Reader {
+            config: config.as_ref(),
+            ..Reader::default()
+        };
+        inviting::checked(text, reader, itsanas_discover::now_unix())
             .map(Some)
             .map_err(|failure| CliError::Usage(failure.message()))
     }
@@ -96,6 +121,12 @@ impl Setup<'_> {
             .map_err(|source| CliError::Io { path, source })
     }
 
+    /// Follow the message no more: joined without it, or its code is spent.
+    /// Kept, it would send every later setup where nobody lets it in.
+    pub(super) fn drop_invitation(&self) {
+        let _ = std::fs::remove_file(self.kept_invitation());
+    }
+
     /// Take the room of the invitation, for an account just registered.
     pub(super) fn take_invitation(&self, node: &Node) -> Result<String> {
         let Some(read) = self
@@ -104,10 +135,11 @@ impl Setup<'_> {
             .as_deref()
             .and_then(|text| Invitation::read(text).ok())
         else {
+            self.drop_invitation();
             return Ok(String::new());
         };
         inviting::keep(node, &read).map_err(|failure| CliError::Usage(failure.message()))?;
-        let _ = std::fs::remove_file(self.kept_invitation());
+        self.drop_invitation();
         Ok(if read.room.is_some() {
             format!("; {} gives this account room", read.name)
         } else {

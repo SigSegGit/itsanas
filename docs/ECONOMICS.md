@@ -512,7 +512,8 @@ pastes the message in setup ("I was invited", or `itsanas setup --invitation
 TEXT`, or `invitation` in an answers file) or opens the link on a phone, is told
 who invites and what they give, says yes, and is asked a name, a passphrase and a
 folder: no address, no code. An account that exists uses it in Settings, or with
-`itsanas invite --accept TEXT`.
+`itsanas invite --accept TEXT`; `-` for the text asks for it, and leaves it in no
+history.
 
 The link says: a version, the coordinator's address and device id, the code of an
 invitation to that coordinator, the inviter's account and name, the room, its end,

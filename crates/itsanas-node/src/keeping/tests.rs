@@ -9,6 +9,8 @@ use itsanas_store::{ChunkerConfig, Presence, Store, Vault};
 
 use super::{FREED_PER_ROUND, KeepingReport, round, turn_of};
 
+mod held;
+
 struct Machine {
     _dir: tempfile::TempDir,
     store: Store,

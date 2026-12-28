@@ -24,7 +24,13 @@
     "red_team_hundreds_of_leftover",
     "red_team_a_count_that_stopped",
     "terminal::tests",
-    "red_team_a_sealed_account_deletes_nothing"
+    "red_team_a_sealed_account_deletes_nothing",
+    "red_team_no_leftover_copy_goes",
+    "red_team_copies_that_cannot_be_named",
+    "red_team_many_files_named_again",
+    "red_team_a_very_long_answer",
+    "red_team_a_question_never_takes",
+    "red_team_nothing_in_clear_stays"
   ],
   "defences": {
     "copies no log names are looked for": {
@@ -34,8 +40,8 @@
     },
     "what a copy alone holds is never let go of": {
       "file": "crates/itsanas-store/src/catalogue/leftovers.rs",
-      "live": "        } else {\n            judged.alone.push((copy, entry));\n        }\n    }\n    let lost",
-      "dead": "        } else {\n            judged.over.push((copy, entry));\n        }\n    }\n    let lost"
+      "live": "        } else if entry.chunks.iter().all(|chunk| store.has_chunk(chunk)) {\n            judged.alone.push((copy, entry));\n",
+      "dead": "        } else if entry.chunks.iter().all(|chunk| store.has_chunk(chunk)) {\n            judged.over.push((copy, entry));\n"
     },
     "the copy of an earlier version goes": {
       "file": "crates/itsanas-store/src/catalogue/leftovers.rs",
@@ -101,6 +107,41 @@
       "file": "crates/itsanas-cli/src/desk.rs",
       "live": "            return crate::jobs::needs_the_person(home, job.kind, job.name.as_deref());",
       "dead": "            return job.id > 0;"
+    },
+    "core 36: copies are settled while deletes wait": {
+      "file": "crates/itsanas-node/src/keeping.rs",
+      "live": "itsanas_folder::Held::read(store.root()).is_some()",
+      "dead": "itsanas_folder::Held::read(&store.root().join(\"none\")).is_some()"
+    },
+    "core 36: copies that cannot be named take the place of others": {
+      "file": "crates/itsanas-store/src/catalogue/leftovers.rs",
+      "live": "} else if entry.chunks.iter().all(|chunk| store.has_chunk(chunk)) {",
+      "dead": "} else if !entry.chunks.is_empty() {"
+    },
+    "core 36: the logs are read for each file named again": {
+      "file": "crates/itsanas-store/src/catalogue.rs",
+      "live": "    for (path, copy) in pairs {\n        let taken",
+      "dead": "    for (path, copy) in pairs {\n        let _ = walk_vault(store, vault)?;\n        let taken"
+    },
+    "core 36: a long answer is cut": {
+      "file": "crates/itsanas-cli/src/desk.rs",
+      "live": "const MAX_ANSWER: u64 = 1024 * 1024 * 1024;",
+      "dead": "const MAX_ANSWER: u64 = 64 * 1024 * 1024;"
+    },
+    "core 36: a question takes the place of another": {
+      "file": "crates/itsanas-cli/src/desk.rs",
+      "live": "    while FileExt::try_lock(&turn).is_err() {",
+      "dead": "    while FileExt::try_lock(&turn).is_err() && until < Instant::now() {"
+    },
+    "core 36: what was read for a terminal that is gone stays": {
+      "file": "crates/itsanas-cli/src/desk.rs",
+      "live": "        crate::jobs::clear_ours(&node.home, &job.path);",
+      "dead": "        let _ = &job.path;"
+    },
+    "core 36: what an earlier terminal left stays": {
+      "file": "crates/itsanas-cli/src/jobs.rs",
+      "live": "since > LEFT_FOR",
+      "dead": "since > LEFT_FOR * 99"
     }
   }
 }

@@ -132,9 +132,10 @@ fn judge(store: &Store, vault: &Vault, walk: &Walk, unnamed: &[String]) -> Resul
         } else if stays(file) && came_after(store, walk, file, &entry)? {
             let file = file.clone();
             seen.push(Seen { copy, file, entry });
-        } else {
+        } else if entry.chunks.iter().all(|chunk| store.has_chunk(chunk)) {
             judged.alone.push((copy, entry));
         }
+        // Else it cannot be named from here, and takes nobody's place.
     }
     let lost = lost_a_conflict(store, vault, &seen)?;
     for Seen { copy, entry, .. } in seen {

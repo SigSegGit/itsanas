@@ -23,7 +23,8 @@
     "somebody_whose_name",
     "red_team_a_message_alone",
     "red_team_a_false_invitation",
-    "red_team_a_link_"
+    "red_team_a_link_",
+    "red_team_a_message_left_behind"
   ],
   "defences": {
     "invite: the earliest has it on every machine": {
@@ -135,6 +136,31 @@
       "file": "crates/itsanas-ios/src/host.rs",
       "live": "let is_one = begins && link.len() <= LONGEST_LINK;",
       "dead": "let is_one = begins || !link.is_empty();"
+    },
+    "invite: a coordinator known here is reached where it is known": {
+      "file": "crates/itsanas-node/src/invited.rs",
+      "live": "        invitation.coordinator = known;",
+      "dead": "        let _ = known;"
+    },
+    "invite: an account keeps its coordinator": {
+      "file": "crates/itsanas-cli/src/setup/invited.rs",
+      "live": "            answers.coordinator = config.coordinator;\n",
+      "dead": "            answers.coordinator = Some(\"moved.example:1\".to_owned());\n"
+    },
+    "invite: a message left behind gives way": {
+      "file": "crates/itsanas-cli/src/setup/invited.rs",
+      "live": "if answers.invitation.is_none() && choose_otherwise(&answers, &read) {",
+      "dead": "if answers.invitation.is_some() && choose_otherwise(&answers, &read) {"
+    },
+    "invite: a spent message is followed no more": {
+      "file": "crates/itsanas-cli/src/setup/steps.rs",
+      "live": "                    self.drop_invitation();\n",
+      "dead": "                    let _ = &self.home;\n"
+    },
+    "invite: one is taken back by its code": {
+      "file": "crates/itsanas-cli/src/inviting.rs",
+      "live": "id.len() >= SHORT && hex(&one.code).starts_with(&id)",
+      "dead": "id.len() >= SHORT || hex(&one.code).starts_with(&id)"
     }
   }
 }

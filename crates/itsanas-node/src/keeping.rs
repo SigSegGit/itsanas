@@ -209,6 +209,11 @@ pub fn drain(store: &Store, vault: &Vault, keeping: &Keeping) -> Result<itsanas_
 /// vault, which is where a phone does its own.
 fn put_right(store: &Store, vault: &Vault) -> Result<()> {
     itsanas_store::follow_edits(store, vault)?;
+    // Files gone from the disk wait for a yes: the account has them still, and
+    // a copy let go of on their account would go with them.
+    if itsanas_folder::Held::read(store.root()).is_some() {
+        return Ok(());
+    }
     let done = itsanas_store::settle_leftovers(store, vault, itsanas_store::now_unix())?;
     if done != itsanas_store::Leftovers::default() {
         println!(

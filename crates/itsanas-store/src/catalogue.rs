@@ -697,23 +697,50 @@ pub fn rename_over(store: &Store, vault: &Vault, moves: &[(String, String)]) -> 
 ///
 /// As [`rename_known`].
 pub fn keep_beside(store: &Store, vault: &Vault, path: &str, copy: &str) -> Result<bool> {
-    movable(copy)?;
+    let done = keep_beside_many(store, vault, &[(path, copy)])?;
+    Ok(done.contains(copy))
+}
+
+/// [`keep_beside`] for many, each `(path, copy)`: the logs are read once, not
+/// once a file. The copies that were named; one asked twice is the first.
+///
+/// # Errors
+///
+/// As [`keep_beside`].
+pub fn keep_beside_many(
+    store: &Store,
+    vault: &Vault,
+    pairs: &[(&str, &str)],
+) -> Result<BTreeSet<String>> {
+    for (_, copy) in pairs {
+        movable(copy)?;
+    }
+    let mut named = BTreeSet::new();
+    if pairs.is_empty() {
+        return Ok(named);
+    }
     let latest = &walk_vault(store, vault)?.latest;
-    let taken = latest.get(copy);
-    if store.stat(copy)?.is_some() || taken.is_some_and(|taken| taken.file.is_some()) {
-        return Ok(false);
+    for (path, copy) in pairs {
+        let taken = latest.get(*copy);
+        if named.contains(*copy)
+            || store.stat(copy)?.is_some()
+            || taken.is_some_and(|taken| taken.file.is_some())
+        {
+            continue;
+        }
+        let seen = taken.map(|taken| &taken.version);
+        if let Some(entry) = store.stat(path)? {
+            store.place(copy, &entry, true, seen)?;
+        } else if let Some(latest) = latest.get(*path)
+            && let Some(entry) = still_a_file(store, path, latest)?
+        {
+            store.place(copy, entry, false, seen)?;
+        } else {
+            continue;
+        }
+        named.insert((*copy).to_owned());
     }
-    let seen = taken.map(|taken| &taken.version);
-    if let Some(entry) = store.stat(path)? {
-        store.place(copy, &entry, true, seen)?;
-    } else if let Some(latest) = latest.get(path)
-        && let Some(entry) = still_a_file(store, path, latest)?
-    {
-        store.place(copy, entry, false, seen)?;
-    } else {
-        return Ok(false);
-    }
-    Ok(true)
+    Ok(named)
 }
 
 /// Write each of `paths` again as it is, as this device's newest version, the

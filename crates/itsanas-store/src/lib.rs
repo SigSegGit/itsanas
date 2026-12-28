@@ -134,9 +134,9 @@ pub use catalogue::sample::sample;
 pub use catalogue::taking_over::{TakenOver, take_over};
 pub use catalogue::{
     Known, Leftovers, Presence, Renamed, Version, absent_count, bring_back_version, catalogue,
-    chunks_for, chunks_for_all, entries_for, follow_edits, keep_beside, keep_from_here, known_at,
-    newest_content, remove_known, remove_known_many, rename_known, rename_over, settle_leftovers,
-    versions,
+    chunks_for, chunks_for_all, entries_for, follow_edits, keep_beside, keep_beside_many,
+    keep_from_here, known_at, newest_content, remove_known, remove_known_many, rename_known,
+    rename_over, settle_leftovers, versions,
 };
 pub use chunker::split_stream;
 pub use chunker::{Chunk, ChunkerConfig, Chunks};

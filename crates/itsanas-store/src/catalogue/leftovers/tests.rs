@@ -303,3 +303,32 @@ fn red_team_a_machine_that_holds_the_copy_alone_keeps_the_content() {
     let kept = one.store.read_file("a.txt").expect("read");
     assert_eq!(kept.as_deref(), Some(b"alike".as_slice()));
 }
+
+/// More copies than are settled at once, whose content is not on this machine:
+/// the one after them is settled all the same. Sabotage: count them.
+#[test]
+fn red_team_copies_that_cannot_be_named_from_here_hold_up_no_other() {
+    let (one, two, lists) = (machine(1), machine(2), machine(3));
+    let apart = two.store.device_id();
+    let own = one.store.write_file("a", b"here").expect("write");
+    for sequence in 1..=AT_ONCE as u64 {
+        // Written there, of a content no chunk of which is here.
+        let hash = *blake3::hash(&sequence.to_le_bytes()).as_bytes();
+        let entry = FileEntry {
+            content_hash: hash,
+            chunks: vec![itsanas_crypto::ChunkId::from_bytes(hash)],
+            version: crate::VersionVector::default().advanced(apart, sequence),
+            author: apart,
+            ..own.clone()
+        };
+        one.put(&sibling_path("a", apart, sequence), &entry);
+    }
+    left_behind([&one, &two, &lists], "z.txt", [b"alike"; 2]);
+    assert_eq!(
+        one.settle(),
+        Leftovers {
+            let_go: 1,
+            named: 0
+        }
+    );
+}

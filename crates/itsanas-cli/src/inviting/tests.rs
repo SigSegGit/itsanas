@@ -211,6 +211,15 @@ fn red_team_an_invitation_that_does_not_fit_changes_nothing_and_calls_nobody() {
             ..Reader::default()
         };
         let now = itsanas_discover::now_unix();
+        // The coordinator known here, said to be at that machine's address.
+        let moved = changed(&|one| one.coordinator.clone_from(&at));
+        for seen in [
+            asked(&bob, "invited", &[("text", &moved)]).expect("read"),
+            look(&moved, reader, now),
+        ] {
+            assert_eq!(seen["state"], "ok", "{seen}");
+            assert_eq!(seen["coordinator"], good.coordinator.as_str());
+        }
         assert_eq!(look(&elsewhere, reader, now)["state"], "elsewhere");
         assert_eq!(look(&link, reader, now)["state"], "ok");
         assert!(is_for(&elsewhere, Some(&only)).is_err() && is_for(&link, Some(&only)).is_ok());
@@ -264,9 +273,37 @@ fn red_team_an_invitation_nobody_could_honour_is_not_made() {
             "{}",
             refused.message()
         );
-        take_back(&nas, "1", now).expect("taken back");
+        take_back(&nas, &hex(&[1; 32])[..SHORT], now).expect("taken back");
         invite(&nas, GB, "", 7, now).expect("room for one again");
         let said = render(&to_json(&nas, now).expect("list"));
         assert!(said.contains("waiting") && said.contains("ended"), "{said}");
+    });
+}
+
+/// The code a list shows names one invitation for good: another made since does
+/// not take its place, and a number or the start two share names none.
+/// Sabotage: take the first of the list.
+#[test]
+fn red_team_an_invitation_is_taken_back_by_its_code_and_never_by_its_place() {
+    with_directory(|coordinator, _| {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let door = PeerServer::bind("127.0.0.1:0").expect("bind");
+        let nas = &dir.path().join("nas");
+        let (nas, _) = member(nas, coordinator, "alice", None, Some(&door));
+        let now = itsanas_discover::now_unix();
+        made(&nas);
+        let shown = state(&nas)["id"].as_str().expect("id")[..SHORT].to_owned();
+        assert!(render(&to_json(&nas, now).expect("list")).contains(&shown));
+        made(&nas);
+        for wrong in ["1", "2", "", "zzzzzzzz"] {
+            take_back(&nas, wrong, now).expect_err("something was taken back");
+        }
+        take_back(&nas, &shown, now).expect("taken back");
+        let all = to_json(&nas, now).expect("list");
+        for one in all["invitations"].as_array().expect("rows") {
+            let is_it = one["id"].as_str().expect("id").starts_with(&shown);
+            let now = if is_it { "back" } else { "waiting" };
+            assert_eq!(one["state"], now, "{all}");
+        }
     });
 }

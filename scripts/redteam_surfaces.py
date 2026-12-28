@@ -144,6 +144,7 @@ SURFACES = [
     ('peers-sync', 'two nodes over sockets, logs and convergence', [
         'itsanas-net/tests/two_nodes/',
         'itsanas-node/src/keeping/tests.rs',
+        'itsanas-node/src/keeping/tests/held.rs',
         'itsanas-sync/tests/convergence/',
         'itsanas-sync/tests/deletion.rs',
         'itsanas-sync/tests/replay.rs',
