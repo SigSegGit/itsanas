@@ -67,7 +67,7 @@
     },
     "walk: none is kept": {
       "file": "crates/itsanas-store/src/catalogue/walk.rs",
-      "live": "        *kept = Some((logs, Arc::clone(&walk)));",
+      "live": "        kept.walk = Some((logs, Arc::clone(&walk)));",
       "dead": "        let _ = logs;"
     },
     "walk: the kept one whatever the logs are": {
