@@ -8,19 +8,17 @@ use std::{
 
 use itsanas_crypto::{ChunkId, DeviceId, ObjectId};
 
-use super::{Store, as_limit};
-use crate::{
-    error::Result, index::now_unix, oplog::SegmentEnvelope, reliability::Reliability, vault::Vault,
-};
+use super::Store;
+use crate::{error::Result, index::now_unix, reliability::Reliability, vault::Vault};
 
 /// What [`Store::unapplied`] found.
 #[derive(Debug, Default)]
 pub struct Unapplied {
-    /// The segments, chain by chain, each oldest first. The caller takes them:
-    /// a whole history is not held twice.
-    pub segments: Vec<SegmentEnvelope>,
+    /// The chains to read in the vault, and how many segments of each, from its
+    /// start. Not the segments: a whole history is read one at a time.
+    pub chains: Vec<(DeviceId, u64)>,
     /// How many chains are of a device that is not on this account's roster.
-    /// None of their segments is above.
+    /// None of them is above.
     pub unrostered: usize,
     /// The last segment of each chain above, which is not always the vault's
     /// head: a peer may push more meanwhile.
@@ -200,16 +198,7 @@ impl Store {
     ///
     /// If the index or the vault cannot be read.
     pub fn unapplied(&self, vault: &Vault, left: &BTreeSet<String>) -> Result<Unapplied> {
-        let (mut found, chains) = self.outstanding(vault, left)?;
-        for (device, admitted) in chains {
-            let limit = as_limit(admitted);
-            let chain = vault.segments_for(self.owner(), device, None, limit)?;
-            if let Some(last) = chain.last() {
-                found.upto.insert(device, last.segment_id);
-            }
-            found.segments.extend(chain);
-        }
-        Ok(found)
+        self.outstanding(vault, left)
     }
 
     /// Whether [`Self::unapplied`] would find anything to replay, no segment
@@ -219,16 +208,11 @@ impl Store {
     ///
     /// If the index or the vault cannot be read.
     pub fn is_applied(&self, vault: &Vault, left: &BTreeSet<String>) -> Result<bool> {
-        Ok(self.outstanding(vault, left)?.1.is_empty())
+        Ok(self.outstanding(vault, left)?.chains.is_empty())
     }
 
-    /// [`Self::unapplied`] before any segment is read, and the chains to read,
-    /// each with how many of its segments: all of those it may apply, or none.
-    fn outstanding(
-        &self,
-        vault: &Vault,
-        left: &BTreeSet<String>,
-    ) -> Result<(Unapplied, Vec<(DeviceId, u64)>)> {
+    /// [`Self::unapplied`]: all the chains it may apply, or none.
+    fn outstanding(&self, vault: &Vault, left: &BTreeSet<String>) -> Result<Unapplied> {
         // Before anything is read: see `note_applied`.
         let mut found = Unapplied {
             releases: self.releases.load(Ordering::Acquire),
@@ -237,23 +221,23 @@ impl Store {
         };
         let mine = self.device_id();
         let mut outstanding = self.index.applied_without()? != Some(found.left);
-        let mut chains = Vec::new();
-        for (device, last, _) in self.log_ends(vault)? {
+        for (device, last, length) in self.log_ends(vault)? {
             if device == mine {
                 continue;
             }
-            let admitted = self.admitted(vault, &device)?;
-            if admitted > 0 {
+            if self.admitted(vault, &device)? > 0 {
                 outstanding |= self.index.applied_head(&device)? != Some(last);
-                chains.push((device, admitted));
+                found.chains.push((device, length));
+                found.upto.insert(device, last);
             } else {
                 found.unrostered += 1;
             }
         }
         if !outstanding {
-            chains.clear();
+            found.chains.clear();
+            found.upto.clear();
         }
-        Ok((found, chains))
+        Ok(found)
     }
 
     /// Record that `replayed` was applied, except the chains of `refused`.

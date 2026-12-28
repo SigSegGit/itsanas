@@ -8,7 +8,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use itsanas_crypto::{DeviceId, UserId};
 use itsanas_store::{
-    CausalOrder, FileEntry, LogEntry, Operation, SegmentEnvelope, Store, VersionVector,
+    CausalOrder, ChainRead, FileEntry, LogEntry, Operation, SegmentEnvelope, Store, StoreError,
+    VersionVector,
 };
 
 use crate::{
@@ -61,6 +62,66 @@ const MAX_CONCURRENT_TRACKED: usize = 64;
 /// One entry of a peer's log, with the device that wrote it and the account.
 pub(crate) type Replayed = (DeviceId, UserId, LogEntry);
 
+/// The entries of whole chains, each segment checked and opened once, and let go
+/// of before the next one is read.
+#[derive(Debug, Default)]
+pub struct Checked(pub(crate) Vec<Replayed>);
+
+impl Checked {
+    /// Take the chain of `device` that `each` gives, oldest first, until it is
+    /// told to stop. A segment that does not verify, does not follow the one
+    /// before or does not open is answered, and then nothing of the chain stays.
+    ///
+    /// # Errors
+    ///
+    /// When `each` fails: the disk's word, not the chain's.
+    pub fn take(
+        &mut self,
+        store: &Store,
+        device: DeviceId,
+        each: impl FnOnce(&mut dyn FnMut(SegmentEnvelope) -> bool) -> itsanas_store::Result<()>,
+    ) -> itsanas_store::Result<Option<StoreError>> {
+        let before = self.0.len();
+        let mut chain = ChainRead::default();
+        let mut refused = None;
+        each(&mut |envelope| {
+            let opened = chain
+                .next(&envelope)
+                .and_then(|()| store.open_segment(&envelope));
+            match opened {
+                Ok(body) => {
+                    let entries = body.entries.into_iter();
+                    self.0
+                        .extend(entries.map(|entry| (device, envelope.owner, entry)));
+                }
+                Err(error) => refused = Some(error),
+            }
+            refused.is_none()
+        })?;
+        if refused.is_some() {
+            self.0.truncate(before);
+        }
+        Ok(refused)
+    }
+
+    /// [`Self::take`], of a chain in memory.
+    ///
+    /// # Errors
+    ///
+    /// None: a chain that fails is answered.
+    pub fn take_all(
+        &mut self,
+        store: &Store,
+        device: DeviceId,
+        chain: Vec<SegmentEnvelope>,
+    ) -> itsanas_store::Result<Option<StoreError>> {
+        self.take(store, device, |visit| {
+            chain.into_iter().all(visit);
+            Ok(())
+        })
+    }
+}
+
 /// Every entry of `segments` this round may apply, chain by chain, each chain
 /// checked before any of its entries is read.
 pub(crate) fn entries_to_apply(
@@ -68,7 +129,7 @@ pub(crate) fn entries_to_apply(
     segments: Vec<SegmentEnvelope>,
     replay: Replay,
     report: &mut SyncReport,
-) -> Result<Vec<Replayed>> {
+) -> Result<Checked> {
     // Chains are per device. A host serves segments from several devices
     // interleaved, so they have to be separated before any chain can be
     // checked — validating the interleaved sequence would report a break on
@@ -78,7 +139,7 @@ pub(crate) fn entries_to_apply(
         by_device.entry(envelope.device).or_default().push(envelope);
     }
 
-    let mut entries = Vec::new();
+    let mut checked = Checked::default();
     // BTreeMap iterates in device-id order, so two devices given the same
     // segments apply them in the same order. The merge rules are designed to
     // be order-independent anyway, but determinism here means a divergence
@@ -101,18 +162,11 @@ pub(crate) fn entries_to_apply(
             continue;
         }
 
-        itsanas_store::validate_chain(&chain)?;
-
-        for envelope in chain {
-            let body = store.open_segment(&envelope)?;
-            entries.extend(
-                body.entries
-                    .into_iter()
-                    .map(|entry| (device, envelope.owner, entry)),
-            );
+        if let Some(error) = checked.take_all(store, device, chain)? {
+            return Err(error.into());
         }
     }
-    Ok(entries)
+    Ok(checked)
 }
 
 /// The upserts of `entries` that another entry of the same path supersedes:

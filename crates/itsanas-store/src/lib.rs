@@ -146,7 +146,8 @@ pub use holders::{AtRisk, AuditCursor, Coverage, HeldBy, Holder, HolderEvidence}
 pub use index::{HolderOrderings, Index, now_unix};
 pub use local::LocalState;
 pub use oplog::{
-    FileEntry, LogEntry, Operation, SegmentBody, SegmentEnvelope, Tombstone, validate_chain,
+    ChainRead, FileEntry, LogEntry, Operation, SegmentBody, SegmentEnvelope, Tombstone,
+    validate_chain,
 };
 pub use origins::{Origin, OriginTotal, not_taken};
 pub use reliability::{FAILURES_BEFORE_PAUSE, PROBATION_CEILING, Reliability};

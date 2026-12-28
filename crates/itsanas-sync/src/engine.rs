@@ -40,7 +40,7 @@ use itsanas_store::{
 use crate::{
     conflict,
     error::Result,
-    history::{Plan, entries_to_apply, leave_out_the_past, written_in},
+    history::{Checked, Plan, entries_to_apply, leave_out_the_past, written_in},
     source::ChunkSource,
 };
 
@@ -264,7 +264,24 @@ pub fn apply_replaying(
     replay: Replay,
 ) -> Result<(SyncReport, Vec<Outcome>)> {
     let mut report = SyncReport::default();
-    let mut entries = entries_to_apply(store, segments, replay, &mut report)?;
+    let checked = entries_to_apply(store, segments, replay, &mut report)?;
+    let (applied, outcomes) = apply_checked(store, checked, source, replay)?;
+    report.absorb(&applied);
+    Ok((report, outcomes))
+}
+
+/// Apply chains whose every segment was checked.
+///
+/// # Errors
+///
+/// If the store cannot be written, or a source fails.
+pub fn apply_checked(
+    store: &Store,
+    Checked(mut entries): Checked,
+    source: &dyn ChunkSource,
+    replay: Replay,
+) -> Result<(SyncReport, Vec<Outcome>)> {
+    let mut report = SyncReport::default();
     leave_out_the_past(store, &mut entries, replay)?;
     let source = &crate::source::AskedOnce::new(source);
 
