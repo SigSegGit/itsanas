@@ -393,6 +393,7 @@ fn what_settings_hears_from_the_server_has_a_french_translation() {
         heard.extend(json_field(&reply.body, field).lines().map(str::to_owned));
     }
     heard.push(crate::failure::NETWORK.to_owned());
+    heard.push(crate::failure::DISK.to_owned());
     let french = french_keys();
     let untranslated: Vec<&String> = heard
         .iter()

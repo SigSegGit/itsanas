@@ -120,6 +120,16 @@ pub(crate) fn describe_left_out(listing: &itsanas_store::catalogue::Catalogue) -
     })
 }
 
+/// What a push that took back this machine's own log says of it.
+pub(crate) fn describe_taken_back(push: &itsanas_net::PushReport) -> Option<String> {
+    (push.taken_back > 0).then(|| {
+        format!(
+            "this machine's disk was put back to an older state; the {} batch(es) of its own changes made since are taken back from there",
+            push.taken_back
+        )
+    })
+}
+
 /// The line a round prints when a peer refused what it was offered, if it did.
 ///
 /// Without it a host refusing everything produced the line an idle round

@@ -106,7 +106,7 @@ switch ("$($w[0]) $(if ($n -gt 1) { $w[1] })") {
         if (-not $test) { Refuse 'no test account on this machine' }
         $config = Join-Path ([string] $test.Value) 'config'
         if (-not (Test-Path -LiteralPath $config -PathType Leaf)) { Refuse "the test node has no configuration at $config" }
-        $lines = @(Get-Content -LiteralPath $config)
+        $lines = @(Get-Content -LiteralPath $config -Encoding UTF8)
         if ($lines -ccontains 'placement = measured') {
             Write-Output 'PLACEMENT measured, already'
             exit 0
@@ -227,7 +227,7 @@ switch ("$($w[0]) $(if ($n -gt 1) { $w[1] })") {
                 Write-Output "NOSNAPSHOT $($w[1]) has no status.snapshot: its daemon has not run here"
                 exit 1
             }
-            $lines = Get-Content -LiteralPath $snapshot
+            $lines = Get-Content -LiteralPath $snapshot -Encoding UTF8
             if ($lines[0] -match '^snapshot (\d+) every (\d+)') {
                 Write-Output "snapshot $($Matches[1]) $($Matches[2]) now $([DateTimeOffset]::UtcNow.ToUnixTimeSeconds())"
             }

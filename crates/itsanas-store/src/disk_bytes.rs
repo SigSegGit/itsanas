@@ -23,7 +23,7 @@ use serde::Serialize;
 
 use crate::{
     LocalState, Reliability, VersionVector,
-    index::SetAside,
+    index::{SetAside, Withdrawn},
     oplog::{FileEntry, LogEntry, Operation, SegmentBody, SegmentEnvelope, Tombstone},
 };
 
@@ -40,6 +40,18 @@ fn entry() -> FileEntry {
         chunks: vec![ChunkId::from_bytes([4; 32])],
         version: VersionVector::new().advanced(device, 7),
         author: device,
+    }
+}
+
+fn withdrawn() -> Withdrawn {
+    Withdrawn {
+        ends: vec![itsanas_crypto::LogEnd {
+            length: 3,
+            last: ObjectId::from_bytes([5; 32]),
+        }],
+        awaited: 9,
+        issued: 1_700_000_006,
+        settled: true,
     }
 }
 
@@ -64,6 +76,7 @@ const PINNED: &[(&str, u64)] = &[
     ("SetAside", 1_669_310_687_346_242_335),
     ("Renamed", 15_486_425_208_411_877_005),
     ("Reading", 10_105_226_137_822_429_525),
+    ("Withdrawn", 11_671_894_201_505_309_190),
 ];
 
 #[test]
@@ -150,6 +163,7 @@ fn red_team_what_the_store_writes_to_disk_keeps_its_bytes() {
             "Reading",
             folded(&(1_700_000_005_u64, vec![(device, 9_u64)])),
         ),
+        ("Withdrawn", folded(&withdrawn())),
         (
             "SetAside",
             folded(&vec![SetAside {

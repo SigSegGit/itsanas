@@ -265,8 +265,9 @@ pub(crate) fn ask(
                         more = true;
                         return Ok(None);
                     }
-                    // Collected between listing and sending. Not an error.
-                    if let Some(sealed) = store.blobs().get(address)? {
+                    // Collected between listing and sending, or spoilt on this
+                    // disk: no host could tell. Not an error.
+                    if let Some(sealed) = store.sound_chunk(address)? {
                         offered += 1;
                         return Ok(Some((*address, sealed)));
                     }

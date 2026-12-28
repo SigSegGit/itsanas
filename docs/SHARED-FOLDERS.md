@@ -119,6 +119,14 @@ is not replayed on the other: a file only one side still has is given back, neve
 - A file edited in the synced folder and not read yet when a newer one comes: both are kept.
 - A share making a file of the account reach the other because it was moved into the folder by a
   rename of another machine: that is what the folder is for, and it is said when giving.
+- What came of a long file lost because the next machine met of the other account let that content go,
+  or has not heard of the file: the pieces stay until the whole is here, or fourteen days after the
+  last. A file the other side sends wrong, or cannot read, stops no other.
+- A folder said to be up to date while a file of it did not come: a file seen there and not received is
+  noted, and a machine that has not heard of it settles nothing. Who gives the folder is told that it
+  was accepted, not that all of it was received.
+- A round begun again every half minute for a file on no machine that answers: one is hurried only
+  when the last brought something.
 - An older version of ITSaNAS: it does not know the requests and is not asked; the share waits, and
   says for what.
 

@@ -214,6 +214,8 @@ pub(crate) fn doctor(home: &Path, deep: bool) -> Result<()> {
         for path in report.corrupt_files.iter().take(20) {
             println!("  {path}");
         }
+        println!("  Their damaged chunks are asked for again from the machines that hold them,");
+        println!("  or taken from the synced folder if the files are still in it.");
     }
 
     if !report.chain_intact {

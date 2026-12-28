@@ -83,7 +83,7 @@ pub(crate) fn entries_to_apply(
     // segments apply them in the same order. The merge rules are designed to
     // be order-independent anyway, but determinism here means a divergence
     // shows up as a reproducible test failure rather than a flaky one.
-    for (device, chain) in by_device {
+    for (device, mut chain) in by_device {
         // A device's own segments are normally already reflected in its state,
         // so replaying them is pointless work. The exception is a device that
         // has released content: the file is still in the account and still in
@@ -95,7 +95,8 @@ pub(crate) fn entries_to_apply(
         // key verifies and opens: only the roster says that key is not ours
         // (HANDOVER §10 7). Deferred, not refused: a real sibling whose claim
         // has not arrived yet is applied once it does.
-        if !store.may_apply_chain_of(&device)? {
+        // A withdrawn device's stops where it was withdrawn.
+        if !store.cut_at_its_end(&device, &mut chain)? {
             report.unrostered_chains += 1;
             continue;
         }

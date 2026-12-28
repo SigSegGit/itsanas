@@ -59,6 +59,20 @@ impl Index {
         Ok(seen.get(device.as_bytes().as_slice())?.map(|v| v.value()))
     }
 
+    /// This node's clock when it last met anybody, or `None`.
+    ///
+    /// # Errors
+    ///
+    /// If the index cannot be read.
+    pub fn last_contact(&self) -> Result<Option<u64>> {
+        let txn = self.db.begin_read()?;
+        let mut last = None;
+        for row in txn.open_table(DEVICE_SEEN)?.iter()? {
+            last = last.max(Some(row?.1.value()));
+        }
+        Ok(last)
+    }
+
     /// Whether `device`'s contact row was stamped less than [`SEEN_STEP`]
     /// ago, and not in this node's future (a clock set back is rewritten).
     pub(crate) fn seen_within_step(&self, device: &DeviceId, now: u64) -> Result<bool> {

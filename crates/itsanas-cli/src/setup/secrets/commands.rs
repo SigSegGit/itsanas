@@ -96,7 +96,10 @@ fn winforms(ask: Ask<'_>) -> Prepared {
         ),
         Ask::NewPassphrase => ("new-passphrase", String::new(), String::new()),
         Ask::Passphrase { purpose } => ("passphrase", base64(purpose.as_bytes()), String::new()),
-        Ask::RecoveryPhrase => ("phrase", String::new(), String::new()),
+        Ask::RecoveryPhrase { again } => {
+            let (typed, why) = again.unwrap_or_default();
+            ("phrase", base64(why.as_bytes()), base64(typed.as_bytes()))
+        }
     };
     // Empty lines are read as empty: `ReadLine` returns "" for them.
     powershell(WINFORMS_SCRIPT, &[mode, &extra, &secret])

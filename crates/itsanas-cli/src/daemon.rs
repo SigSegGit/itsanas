@@ -76,6 +76,7 @@ mod ageing;
 mod app_peers;
 mod dialling;
 mod disk_work;
+pub(crate) mod failed_disk;
 #[cfg(test)]
 mod idle_reads;
 mod pace;
@@ -124,7 +125,8 @@ use self::{
     parking::open_the_router_port,
     pledge::{check_disks, check_standing, local, peer_service, probe_vault, rooms},
     reachability::{
-        Reach, bind_lan, bind_listener, check_reachable, enrol_once, note_inbound, publish,
+        Reach, bind_lan, bind_listener, check_reachable, enrol_once, finish_what_was_left,
+        note_inbound, publish,
     },
     reconciling::{goes_on, left_out, look_at, open_folder, wait_for_work},
     retrying::dial_again,
@@ -514,6 +516,7 @@ fn serve_and_round(node: &Node, server: &PeerServer, lan: Option<&Lan>, beat: Be
         // full, enrols here, once (`copy_to_key.rs`). Beside the rounds,
         // which need no coordinator to start.
         scope.spawn(move || enrol_once(node, bound, shutdown));
+        scope.spawn(|| finish_what_was_left(node, shutdown));
 
         open_the_router_port(
             scope,

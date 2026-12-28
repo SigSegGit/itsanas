@@ -94,7 +94,8 @@ struct Fleet {
     chunks: Vec<ChunkId>,
 }
 
-/// Files of ten chunks in `node`, `count` chunks in all.
+/// Files of ten chunks in `node`, `count` chunks in all, sealed as its own:
+/// bytes that do not open are no chunk it holds.
 fn library(node: &Node, count: usize) -> Vec<ChunkId> {
     let mut chunks = Vec::new();
     for file in 0..count.div_ceil(10) {
@@ -107,7 +108,8 @@ fn library(node: &Node, count: usize) -> Vec<ChunkId> {
             author: node.store.device_id(),
         };
         for index in 0..10 {
-            let (id, sealed) = chunk(0, file * 10 + index);
+            let words = (file * 10 + index).to_le_bytes();
+            let (id, sealed) = node.user.seal_chunk(&words).expect("seal");
             node.store.blobs().put(&id, &sealed).expect("blob");
             entry.chunks.push(id);
         }
@@ -210,9 +212,8 @@ fn fleet(scale: Scale) -> Fleet {
 fn fill(node: &Node, vault: &Vault, held: &[ChunkId], more: usize) {
     let owner = node.store.owner();
     for id in held {
-        vault
-            .put_chunk(owner, id, id.as_bytes().as_slice())
-            .expect("hold");
+        let sealed = node.store.blobs().get(id).expect("read").expect("here");
+        vault.put_chunk(owner, id, &sealed).expect("hold");
     }
     for index in 0..more {
         let (id, sealed) = chunk(u8::MAX, index);

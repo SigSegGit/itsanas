@@ -6,6 +6,11 @@
 //! devices on the account's roster. `itsanas backup restore DIR` reads it into
 //! this node's vault and applies it, as a push from a sibling would be.
 //!
+//! What this machine wrote and has not sealed into its log yet
+//! ([`itsanas_store::Store::hold_log`]) is in a file of its own beside the logs.
+//! A version that does not know that file reads the rest, the last sealed state,
+//! so nothing is pruned while it is there.
+//!
 //! What this refuses to do:
 //!
 //! - **Write anything readable.** Segments and chunks are copied sealed, as a
@@ -27,9 +32,14 @@ use std::path::{Path, PathBuf};
 
 use itsanas_crypto::{ChunkId, DeviceId, UserId};
 use itsanas_node::Node;
+use itsanas_store::catalogue::waiting;
 use itsanas_store::{SegmentEnvelope, whole};
 
 use crate::error::{CliError, Result, io_at};
+
+mod waits;
+
+use waits::Lists;
 
 /// The file that says a directory is a backup, whole, and whose.
 pub const MARKER: &str = "itsanas-backup";
@@ -40,6 +50,9 @@ const UNFINISHED: &str = "itsanas-backup.unfinished";
 const SEGMENTS: &str = "segments.bin";
 const CLAIMS: &str = "claims.bin";
 const CHUNKS: &str = "chunks";
+
+/// What is in no sealed log yet; not there when there is nothing of the sort.
+const WAITING: &str = "waiting.bin";
 
 /// When every chunk of the copy was last read back, in unix seconds. Those it
 /// had then are only looked at by size for a while: reading a terabyte at each
@@ -92,6 +105,13 @@ pub struct Moved {
     /// Segments of the earlier copy that this machine never received, and that
     /// stay in it.
     pub others: usize,
+    /// Changes in no sealed log yet: in the copy, or brought back from it.
+    pub waiting: usize,
+    /// Of those, the ones a restore did not bring back: their content is not
+    /// whole on the copy, and an older one is here.
+    pub not_brought: usize,
+    /// The list of those changes cannot be read.
+    pub waiting_unread: bool,
 }
 
 /// When the copy was last written, in unix seconds, beside its marker.
@@ -124,6 +144,20 @@ pub fn export_summary(moved: &Moved, to: &str) -> String {
     if moved.others > 0 {
         said.push_str(
             "; it also holds changes of other machines that this one has not received: they stay, and nothing was looked for to delete",
+        );
+    }
+    if moved.waiting > 0 {
+        let _ = write!(
+            said,
+            "; {} changes this machine has not announced to the others yet are in it too, and nothing was looked for to delete",
+            moved.waiting
+        );
+    }
+    if moved.waiting_unread {
+        let _ = write!(
+            said,
+            "; a list of changes a machine had not announced yet cannot be read: it stays beside, as {}, and while it is there nothing is looked for to delete",
+            waits::ASIDE
         );
     }
     if moved.left_out > 0 {
@@ -178,6 +212,25 @@ pub fn restore_summary(moved: &Moved, report: &itsanas_sync::SyncReport, from: &
             moved.refused
         );
     }
+    if moved.waiting > 0 {
+        let _ = write!(
+            said,
+            "\n  {} changes the machine that wrote it had not announced yet are back too",
+            moved.waiting
+        );
+    }
+    if moved.not_brought > 0 {
+        let _ = write!(
+            said,
+            "\n  {} changes are not: their content is not whole on this backup, and the version before is what you have",
+            moved.not_brought
+        );
+    }
+    if moved.waiting_unread {
+        said.push_str(
+            "\n  the list of the last changes, not announced yet when it was written, is damaged: the files are as they were before them",
+        );
+    }
     // A backup disk anyone could write to may carry a forged chain; the rest
     // is restored, and the owner is told what was not.
     if let Some(refused) = crate::describe_refused_chains(report, crate::ChainSource::Backup) {
@@ -228,12 +281,12 @@ fn claims_in(dir: &Path) -> Result<Vec<Vec<u8>>> {
 /// copy does, and chunks this account's key opens.
 fn is_ours(node: &Node, dir: &Path) -> bool {
     let known = [
-        MARKER, UNFINISHED, SEGMENTS, CLAIMS, CHUNKS, WRITTEN, CHECKED,
+        MARKER, UNFINISHED, SEGMENTS, CLAIMS, CHUNKS, WAITING, WRITTEN, CHECKED,
     ];
     let only_ours = std::fs::read_dir(dir).is_ok_and(|entries| {
         entries.flatten().all(|entry| {
             let name = entry.file_name();
-            known.iter().any(|known| name == *known)
+            known.iter().any(|known| name == *known) || waits::is_aside(&name)
         })
     });
     let chunks = std::fs::read_dir(dir.join(CHUNKS)).into_iter().flatten();
@@ -307,6 +360,11 @@ pub fn export_with(node: &Node, dir: &Path, prune: bool, stops: Stops<'_>) -> Re
     let listed = (segments_in(dir), claims_in(dir));
     let unread = earlier.is_some() && listed.0.is_err();
     let before = (listed.0.unwrap_or_default(), listed.1.unwrap_or_default());
+    // Asked for before the logs are read.
+    let mut lists = Lists::read(node, dir)?;
+    let earlier = std::mem::take(&mut lists.waiting);
+    let waits = waiting::waiting_for_copy(&node.store, &node.vault, earlier)?;
+    let (waiting, waiting_unread) = (waits.len(), lists.unread);
     let Index {
         segments,
         claims,
@@ -319,11 +377,14 @@ pub fn export_with(node: &Node, dir: &Path, prune: bool, stops: Stops<'_>) -> Re
         put(UNFINISHED, owner.to_hex().as_bytes())?;
         put(CLAIMS, &claims)?;
         put(SEGMENTS, &segments)?;
+        lists.replace(node, dir, &waits)?;
     }
     std::fs::create_dir_all(&chunks).map_err(io_at(&chunks))?;
     let mut moved = Moved {
         segments: count,
         others,
+        waiting,
+        waiting_unread,
         ..Moved::default()
     };
     let now = itsanas_discover::now_unix();
@@ -335,8 +396,11 @@ pub fn export_with(node: &Node, dir: &Path, prune: bool, stops: Stops<'_>) -> Re
         // Every chunk they name is there: from one whole copy to the next.
         put(CLAIMS, &claims)?;
         put(SEGMENTS, &segments)?;
+        lists.replace(node, dir, &waits)?;
     }
-    if others == 0 && !unread {
+    // While something waits the logs name the versions before it, which no file
+    // here uses any more; and what waited on another machine names its own.
+    if others == 0 && !unread && waiting == 0 && !waiting_unread {
         clear_stale(&chunks, &live, prune, &mut moved)?;
     }
     put(WRITTEN, now.to_string().as_bytes())?;
@@ -457,7 +521,7 @@ fn write_chunks(
                 live.insert(name);
                 continue;
             }
-            let sealed = match node.store.blobs().get(address)?.filter(is_it) {
+            let sealed = match node.store.sound_chunk(address)?.filter(is_it) {
                 Some(sealed) => Some(sealed),
                 None => node
                     .vault
@@ -604,5 +668,14 @@ pub fn restore(node: &Node, dir: &Path) -> Result<(Moved, itsanas_sync::SyncRepo
     }
 
     let report = itsanas_net::session::drain_vault(&node.store, &node.vault)?;
+    // One that cannot be read refuses nothing: the rest is back, and is worth
+    // more than the word for what is not.
+    let lists = Lists::read(node, dir)?;
+    moved.waiting_unread = lists.unread;
+    let brought = waiting::bring_waiting(&node.store, &node.vault, lists.waiting)?;
+    (moved.waiting, moved.not_brought) = (brought.said, brought.left);
     Ok((moved, report))
 }
+
+#[cfg(test)]
+mod tests;

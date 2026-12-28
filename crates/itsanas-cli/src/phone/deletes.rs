@@ -229,11 +229,32 @@ pub fn purged_trash(node: &Node) -> Result<BTreeMap<String, u64>, Failure> {
     if !crate::setup::unlock::needs_the_person(&node.home) {
         itsanas_store::trash::prove_all(&node.store).map_err(|error| trash_failed(&error))?;
     }
+    // The trash of a disk put back to an older image is an old one: what was
+    // taken out of it since is in the log other machines hold.
+    if node.store.may_empty_trash()? {
+        delete_due(node, &record, now)?;
+    }
+    // Once a day, the traces older than the account keeps them go.
+    itsanas_store::traces::sweep(&node.store, &node.vault, now)?;
+    let mut hidden = trash::list(&node.home);
+    let shared: BTreeMap<String, u64> = deletion::shared(&node.store, &node.vault)?
+        .into_values()
+        .map(|trashed| (trashed.path, trashed.due))
+        .collect();
+    deletion::note_shared(node.store.root(), &shared).map_err(|error| trash_failed(&error))?;
+    hidden.extend(shared);
+    Ok(hidden)
+}
+
+/// Delete for good what is due in this machine's trash and the account's, and
+/// let go of the protected files whose days are over.
+fn delete_due(node: &Node, record: &std::path::Path, now: u64) -> Result<(), Failure> {
+    use itsanas_store::deletion;
     let due = itsanas_store::trash::due(&node.store, now);
     if !due.is_empty() {
         itsanas_store::remove_known_many(&node.store, &node.vault, due.iter().map(String::as_str))?;
         node.store.flush_segment()?;
-        itsanas_store::trash::take_out_many(&record, due.iter().map(String::as_str))
+        itsanas_store::trash::take_out_many(record, due.iter().map(String::as_str))
             .map_err(|error| trash_failed(&error))?;
     }
     // Before the purge: a file edited elsewhere since it was trashed is wanted.
@@ -245,14 +266,5 @@ pub fn purged_trash(node: &Node) -> Result<BTreeMap<String, u64>, Failure> {
     }
     deletion::release_protected(node.store.root(), None, now)
         .map_err(|error| trash_failed(&error))?;
-    // Once a day, the traces older than the account keeps them go.
-    itsanas_store::traces::sweep(&node.store, &node.vault, now)?;
-    let mut hidden = trash::list(&node.home);
-    let shared: BTreeMap<String, u64> = deletion::shared(&node.store, &node.vault)?
-        .into_values()
-        .map(|trashed| (trashed.path, trashed.due))
-        .collect();
-    deletion::note_shared(node.store.root(), &shared).map_err(|error| trash_failed(&error))?;
-    hidden.extend(shared);
-    Ok(hidden)
+    Ok(())
 }

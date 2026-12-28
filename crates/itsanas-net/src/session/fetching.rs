@@ -117,23 +117,7 @@ pub fn fetch_only_noting(
     left: &BTreeSet<String>,
     refused: &mut BTreeSet<DeviceId>,
 ) -> Result<SyncReport> {
-    let owner = store.owner();
-    let mine = store.device_id();
-
-    let mut segments = Vec::new();
-    let mut unrostered = 0;
-    for (device, _, _) in vault.heads_for(owner)? {
-        if device == mine {
-            continue;
-        }
-        // Counted and not read, as in `Store::unapplied`.
-        if !store.may_apply_chain_of(&device)? {
-            unrostered += 1;
-            continue;
-        }
-        // Whole: the file asked for may be named anywhere in it.
-        segments.extend(vault.segments_for(owner, device, None, usize::MAX)?);
-    }
+    let (mut segments, unrostered) = others_logs(store, vault)?;
 
     // And this device's own chain, which the ordinary pull skips because the
     // index is the authority for anything this machine wrote. That stops being
@@ -147,7 +131,10 @@ pub fn fetch_only_noting(
     // Safe to replay because the filter decides: everything outside `wanted`
     // is declined and deferred, and a `Remove` later in the same chain still
     // wins, so nothing this device deleted comes back.
-    segments.extend(store.segments()?);
+    //
+    // What waits to be sealed with it: a file named here since is in that alone.
+    let (mine, own) = store.log_to_read()?;
+    segments.extend(mine);
 
     if segments.is_empty() {
         let mut report = SyncReport {
@@ -165,7 +152,7 @@ pub fn fetch_only_noting(
         served: RefCell::new(Vec::new()),
     };
     // Replaying this device's own chain as well, which the ordinary pull does
-    // not: see the comment above `segments.extend(store.segments()?)`. Safe
+    // not: see the comment above `store.log_to_read()`. Safe
     // here and only here, because this source serves a chosen set and declines
     // everything else -- replaying with a source that serves everything would
     // undo every release on the next round. Per chain, as `pull_scoped`: the
@@ -181,11 +168,40 @@ pub fn fetch_only_noting(
     .map_err(|error| NetError::Refused(error.to_string()))?;
     report.unrostered_chains += unrostered;
     report.note_refused(refused);
+    if report.deferred == 0 {
+        store.note_own_log_read(own)?;
+    }
 
     let served = kept(store, source.served.into_inner());
     note_served(store, source.client.into_inner(), &served)?;
 
     Ok(report)
+}
+
+/// The logs of the account's other devices, whole, and how many were left out:
+/// those of devices off its roster, counted and not read, as in
+/// [`Store::unapplied`].
+pub(super) fn others_logs(
+    store: &Store,
+    vault: &Vault,
+) -> Result<(Vec<itsanas_store::SegmentEnvelope>, usize)> {
+    let owner = store.owner();
+    let mut segments = Vec::new();
+    let mut unrostered = 0;
+    for (device, _, _) in vault.heads_for(owner)? {
+        if device == store.device_id() {
+            continue;
+        }
+        let admitted = store.admitted(vault, &device)?;
+        if admitted == 0 {
+            unrostered += 1;
+            continue;
+        }
+        // Whole: a file asked for may be named anywhere in it.
+        let limit = usize::try_from(admitted).unwrap_or(usize::MAX);
+        segments.extend(vault.segments_for(owner, device, None, limit)?);
+    }
+    Ok((segments, unrostered))
 }
 
 /// Record `client`'s machine as a holder of what it served. Not of what it says

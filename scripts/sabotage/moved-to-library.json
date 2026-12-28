@@ -50,13 +50,13 @@
     },
     "logout: stops when not withdrawn": {
       "file": "crates/itsanas-cli/src/account.rs",
-      "live": "    if !said.withdrawn {\n        remember_to_withdraw(home, device);\n    }\n",
-      "dead": "    if !said.withdrawn {\n        let _ = device;\n        return Ok(\"{}\".to_owned());\n    }\n"
+      "live": "    if !said.withdrawn {\n        remember_to_withdraw(home, device, owner, end);\n    }\n",
+      "dead": "    if !said.withdrawn {\n        let _ = (device, owner, end);\n        return Ok(\"{}\".to_owned());\n    }\n"
     },
     "logout: marker dropped on any outcome": {
       "file": "crates/itsanas-cli/src/account.rs",
-      "live": "is_ok_and(|device| coordinator::withdraw_old_device(node, device, now).is_err())",
-      "dead": "is_ok_and(|device| { let _ = coordinator::withdraw_old_device(node, device, now); false })"
+      "live": "let unanswered = coordinator::withdraw_old_device(node, device, end, now).is_err();",
+      "dead": "let _ = coordinator::withdraw_old_device(node, device, end, now);\n            let unanswered = false;"
     },
     "delete: no comparison": {
       "file": "crates/itsanas-cli/src/account.rs",

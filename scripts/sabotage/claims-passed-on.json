@@ -14,9 +14,9 @@
       "dead": "        if false && is_new {\n            self.vault\n                .keep_our_claim"
     },
     "a withdrawal is passed on, and no live claim replaces it": {
-      "file": "crates/itsanas-node/src/node/roster.rs",
-      "live": "                claim.revoked\n                    && postcard",
-      "dead": "                false\n                    && postcard"
+      "file": "crates/itsanas-node/src/node/withdrawal.rs",
+      "live": "        if kept.is_none_or(|(_, kept)| kept != bytes) {",
+      "dead": "        if kept.is_none() {"
     }
   }
 }

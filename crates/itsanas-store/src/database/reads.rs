@@ -3,7 +3,7 @@
 //! on a small account and loads the disk on a large one, and only the bytes
 //! say which it was. For tests.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -23,6 +23,19 @@ const NAMED_ONE_IN: u64 = 64;
 type Count = Arc<(AtomicU64, AtomicU64)>;
 static FILES: Mutex<BTreeMap<PathBuf, Count>> = Mutex::new(BTreeMap::new());
 static NAMES: Mutex<BTreeMap<String, u64>> = Mutex::new(BTreeMap::new());
+
+/// Where every write to a database is refused, as by a full disk.
+static FULL: Mutex<BTreeSet<PathBuf>> = Mutex::new(BTreeSet::new());
+
+/// Refuse every write to the databases under `root`, or take them again.
+pub fn refuse_writes(root: &Path, refused: bool) {
+    let mut full = FULL.lock().unwrap_or_else(PoisonError::into_inner);
+    if refused {
+        full.insert(root.to_owned());
+    } else {
+        full.remove(root);
+    }
+}
 
 fn files() -> std::sync::MutexGuard<'static, BTreeMap<PathBuf, Count>> {
     FILES.lock().unwrap_or_else(PoisonError::into_inner)
@@ -90,21 +103,24 @@ fn reader() -> String {
 pub(super) struct Counted {
     file: FileBackend,
     count: Count,
+    path: PathBuf,
 }
 
 impl Counted {
     pub(super) fn open(path: &Path) -> Result<Self, redb::DatabaseError> {
-        let file = std::fs::OpenOptions::new()
-            .read(true)
-            .write(true)
-            .create(true)
-            .truncate(false)
-            .open(path)
-            .map_err(redb::StorageError::from)?;
         Ok(Self {
-            file: FileBackend::new(file)?,
+            file: super::opened(path)?,
             count: Arc::clone(files().entry(path.to_owned()).or_default()),
+            path: path.to_owned(),
         })
+    }
+
+    fn has_room(&self) -> std::io::Result<()> {
+        let full = FULL.lock().unwrap_or_else(PoisonError::into_inner);
+        if full.iter().any(|root| self.path.starts_with(root)) {
+            return Err(std::io::ErrorKind::StorageFull.into());
+        }
+        Ok(())
     }
 }
 
@@ -127,6 +143,7 @@ impl StorageBackend for Counted {
     }
 
     fn set_len(&self, len: u64) -> std::io::Result<()> {
+        self.has_room()?;
         self.file.set_len(len)
     }
 
@@ -135,6 +152,7 @@ impl StorageBackend for Counted {
     }
 
     fn write(&self, offset: u64, data: &[u8]) -> std::io::Result<()> {
+        self.has_room()?;
         self.file.write(offset, data)
     }
 }

@@ -12,6 +12,9 @@ use redb::ReadableTable as _;
 use super::{CHUNKS, HEADER, HEADER_LEN, MAX_RECORD, META, Packs, Place};
 use crate::error::{Result, StoreError};
 
+/// How much of a record's end is looked at: its tag.
+const TAIL: usize = 16;
+
 impl Packs {
     /// The durable mark: the pack and offset the replay starts from.
     pub(super) fn read_mark(db: &redb::Database) -> Result<(u32, u64)> {
@@ -43,6 +46,7 @@ impl Packs {
         packs.sort_unstable();
         let txn = self.db.begin_write()?;
         let mut end = (mark_pack, mark_offset);
+        let mut recovered = Vec::new();
         for pack in packs {
             let path = self.pack_path(pack);
             let mut file =
@@ -78,8 +82,12 @@ impl Packs {
                     .transpose()?;
                 // Only a record with no row at all: one whose row points at
                 // another copy (compaction moved it) keeps that row.
-                if known.is_none() {
+                if known.is_none()
+                    && !Self::ends_in_zeros(&mut file, place)
+                        .map_err(|error| StoreError::io(path.clone(), error))?
+                {
                     Self::index_record(&txn, &address, place)?;
+                    recovered.push(address);
                 }
                 offset += HEADER + u64::from(len);
             }
@@ -90,7 +98,25 @@ impl Packs {
         }
         Self::write_mark(&txn, end.0, end.1)?;
         txn.commit()?;
+        *self
+            .recovered
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = recovered;
         Ok(())
+    }
+
+    /// Whether the record at `place` ends as a file does whose length reached
+    /// the disk before its bytes. No sealed chunk does: its end is a tag.
+    fn ends_in_zeros(file: &mut File, place: Place) -> std::io::Result<bool> {
+        let mut tail = [0u8; TAIL];
+        if (place.len as usize) < TAIL {
+            return Ok(false);
+        }
+        file.seek(SeekFrom::Start(
+            place.offset + u64::from(place.len) - TAIL as u64,
+        ))?;
+        file.read_exact(&mut tail)?;
+        Ok(tail == [0u8; TAIL])
     }
 }
 
@@ -125,6 +151,28 @@ mod tests {
             Some(&b"after"[..]),
             "a record written after a torn append was read from the wrong place"
         );
+    }
+
+    /// A power cut that left a record its length and not its bytes: its end is
+    /// zeros, which no sealed chunk's is. A host cannot open what it holds, so
+    /// this is all that tells it, and the owner sends the chunk again rather
+    /// than find it gone at every audit. Sabotage: give any whole record a row.
+    #[test]
+    fn red_team_a_record_whose_bytes_never_reached_the_disk_has_no_row() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        drop(Packs::open(dir.path()).expect("open"));
+        let mut raw = Vec::new();
+        for (byte, written) in [(1u8, 100), (2, 60)] {
+            raw.extend_from_slice(address(byte).as_bytes());
+            raw.extend_from_slice(&100u32.to_le_bytes());
+            raw.extend((0..100).map(|at| if at < written { 7u8 } else { 0 }));
+        }
+        fs::write(dir.path().join("packs").join("00000001.pack"), raw).unwrap();
+        let packs = Packs::open(dir.path()).expect("reopen");
+        assert!(packs.contains(&address(1)), "a whole record was left out");
+        assert!(!packs.contains(&address(2)), "zeros were taken for a chunk");
+        assert_eq!(packs.recovered(), [address(1)]);
+        assert!(packs.put(&address(2), &[7; 100]).unwrap());
     }
 
     #[test]

@@ -12,15 +12,14 @@ use super::{dial, dial_as, is_private_address};
 use crate::node::Node;
 use crate::{NodeError as CliError, Result};
 
-/// Keep the chain length each sibling signed in its presence (`head`), every
-/// presence here already checked against its device. Failing to keep one
+/// Keep the chain length each machine signed in its presence (`head`), this one
+/// too: more than it has is a disk put back to an older image. Every presence
+/// here is already checked against its device. Failing to keep one
 /// costs a warning that a listing is short, never the read.
 pub fn note_heads(node: &Node, presences: &[SignedPresence]) {
     for signed in presences {
         let presence = &signed.presence;
-        if presence.device != node.store.device_id() {
-            let _ = node.store.note_known_head(&presence.device, presence.head);
-        }
+        let _ = node.store.note_known_head(&presence.device, presence.head);
     }
 }
 

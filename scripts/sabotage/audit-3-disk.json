@@ -32,7 +32,8 @@
     "red_team_what_windows_calls",
     "red_team_a_folder_is_known_however",
     "red_team_files_saved_together",
-    "red_team_a_spelling_is_not_forgotten"
+    "red_team_a_spelling_is_not_forgotten",
+    "red_team_a_file_as_it_was_saved"
   ],
   "defences": {
     "case: a name changed here is a new file": {
@@ -157,6 +158,16 @@
       "live": "|| hidden(path)",
       "dead": "|| (hidden(path) && path.is_empty())",
       "only": "win"
+    },
+    "disk 3: every file saved here is read again": {
+      "file": "crates/itsanas-drive/src/folder.rs",
+      "live": "            self.served().is_like(path, stamp);\n            Ok(())",
+      "dead": "            self.served().is_like(path, stamp.filter(|_| false));\n            Ok(())"
+    },
+    "disk 3: an edit of the same size is not seen": {
+      "file": "crates/itsanas-drive/src/served.rs",
+      "live": "self.stamps.get(path).copied() == stamp",
+      "dead": "self.stamps.get(path).map(|one| one.0) == stamp.map(|one| one.0)"
     }
   }
 }

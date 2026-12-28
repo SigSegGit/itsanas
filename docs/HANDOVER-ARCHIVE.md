@@ -13,6 +13,12 @@ both.
 
 ## Moved from §0, 2026-12-27
 
+- **2026-12-25, in no release:** several coordinators over one ledger, and the countries copies may be in
+  (LEDGER.md, §8 33, #532); a host and an account sign what is held, the coordinators ask for places of it drawn at
+  random (peer protocol 17), and unused room is kept full (`itsanas-node/src/filling.rs`, #533). No release before Nicolas says so.
+- **2026-12-26, tried for real** on a Raspberry Pi, one then two of three coordinators stopped: news of a lease in minutes
+  (`Contact::again`), chunks written together when they come from others or a file is saved (`store/arriving.rs`), statements a few seconds a call (`vault/held/saying.rs`).
+- **Then, in no release:** the gallery on a computer and an iPhone (`setup/web/photos/`, `media.rs`), the library of an iPhone (`phone/roll.rs`), a folder or a Google Photos archive brought in (`importing.rs`), who changed what and when (`catalogue/activity.rs`), each machine asked daily whether it shows the same files (`agreement.rs`, `itsanas compare`), a computer that pledges nothing that takes its own account's files all the same, kept once (`PeerService::keeping_of_its_own`, `keep_once`; Nicolas, 2026-12-26), several files at once on the iPhone (`SelectTest`). The ledger went on (`itsanas-ledger/src/book/`, `many/keeping.rs`). Nobody new is looked for yet: §8 32.
 - **2026-12-24, 0.1.34, what is new:** a folder or the account back to a date (`catalogue/rewind.rs`,
   `itsanas rewind`), many files changed or gone at once held until a yes (`itsanas-folder/src/rush.rs`, *Put them
   back* included), a weekly proof that files come back from the other machines (`proof.rs`), the balance of the

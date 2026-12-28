@@ -20,9 +20,11 @@ pub use crate::setup::web::{
 // of a shell's reach is the page, served by [`Server`].
 pub use crate::account::{Network, after_open, check_words, describe, restore_account};
 pub use crate::failure::{Answer, Failure};
+pub use crate::replaced::Came;
 pub use crate::rounds::{
     Limits, NO_MACHINE_YET, RoundTotals, run_round, run_round_within, targets,
 };
+pub use crate::setup::forgot::Forgotten;
 
 /// Recover the passphrase of the account at `home` from its 24 words, asked
 /// through `prompt`: the one setup step a locked phone needs before any node
@@ -30,12 +32,12 @@ pub use crate::rounds::{
 /// account the name is, as on a computer.
 ///
 /// # Errors
-/// What `itsanas forgot` would say.
+/// The words refused, or the disk.
 pub fn forgot(
     home: &std::path::Path,
     prompt: &mut dyn SecretPrompt,
     service: &dyn ServiceControl,
-) -> Result<String> {
+) -> Result<Forgotten> {
     crate::setup::forgot::forgot(home, prompt, service, itsanas_node::coordinator::name_owner)
 }
 

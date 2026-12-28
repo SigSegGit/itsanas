@@ -121,9 +121,13 @@ impl Store {
                 // Into a sink: the point is to verify, not to keep. Reading
                 // into a buffer would make `doctor --deep` need as much memory
                 // as the largest file in the store.
-                match self.read_stream(&path, std::io::sink()) {
-                    Ok(true) => {}
-                    Ok(false) | Err(_) => report.corrupt_files.push(path.clone()),
+                if !matches!(self.read_stream(&path, std::io::sink()), Ok(true)) {
+                    // The read stopped at the first chunk that did not open:
+                    // the others are losses too, for repair to know.
+                    for address in &entry.chunks {
+                        self.sound_chunk(address)?;
+                    }
+                    report.corrupt_files.push(path.clone());
                 }
             }
         }

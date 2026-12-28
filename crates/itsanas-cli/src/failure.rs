@@ -83,10 +83,20 @@ pub const NETWORK: &str = concat!(
     "The detail:"
 );
 
-/// `why`, under [`NETWORK`] when it is the network's failure: the words of an
-/// operating system or of TLS alarmed over a cut of a minute.
+/// What a person reads first when the disk refused a write to the account's
+/// index: nothing more goes into it until it is opened again, which a machine
+/// does by itself once there is room.
+pub const DISK: &str = concat!(
+    "This device's disk refused a write, as a full one does, and nothing more is written until ",
+    "it has room. Free some room; it goes on by itself in a moment. The detail:"
+);
+
+/// `why`, under [`DISK`] when a database was refused a write, or under
+/// [`NETWORK`] when it is the network's failure: the words of an operating
+/// system or of TLS alarmed over a cut of a minute.
 #[must_use]
 pub fn plainly(why: &str) -> String {
+    const DATABASE: [&str; 2] = ["Previous I/O error occurred", "index database: I/O error"];
     // The system's own sentence is in its own language; its number is not.
     // Network or host down or unreachable, connection aborted, reset, timed
     // out or refused, no such name. Per system: 112 is a host down on Linux
@@ -108,6 +118,13 @@ pub fn plainly(why: &str) -> String {
         "the connection closed before",
         "took longer than this client gives it",
     ];
+    if DATABASE.iter().any(|words| why.contains(words)) {
+        return if why.starts_with(DISK) {
+            why.to_owned()
+        } else {
+            format!("{DISK}\n{why}")
+        };
+    }
     let coded = CODES
         .iter()
         .any(|code| why.contains(&format!("(os error {code})")));
@@ -147,6 +164,14 @@ mod tests {
             plainly("Not enough space (os error 112)"),
             "Not enough space (os error 112)"
         );
+        for why in [
+            "store: index database: I/O error: No space left on device (os error 28)",
+            "store: index database: Previous I/O error occurred. Please close and re-open the database.",
+        ] {
+            let said = plainly(why);
+            assert_eq!(said, format!("{DISK}\n{why}"));
+            assert_eq!(plainly(&said), said, "said twice");
+        }
         // A full disk, a wrong peer and a refusal are not a cut.
         for why in [
             "index database: No space left on device (os error 28)",

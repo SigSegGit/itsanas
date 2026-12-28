@@ -118,8 +118,8 @@
     },
     "audit 3: pruned with changes nobody here heard": {
       "file": "crates/itsanas-cli/src/backup.rs",
-      "live": "    if others == 0 && !unread {\n",
-      "dead": "    if others < 99 && !unread {\n"
+      "live": "    if others == 0 && !unread && waiting == 0",
+      "dead": "    if others < 99 && !unread && waiting == 0"
     },
     "audit 3: a second restore begins at the beginning": {
       "file": "crates/itsanas-cli/src/backup.rs",

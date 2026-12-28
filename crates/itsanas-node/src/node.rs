@@ -54,6 +54,7 @@ mod roster;
 mod space;
 mod usage;
 mod vault;
+pub(crate) mod withdrawal;
 
 pub use identity::{EncodedSecrets, Identity};
 pub use listed::{Listed, MAX_LISTED};

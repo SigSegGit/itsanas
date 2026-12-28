@@ -14,9 +14,10 @@
 //! it. A rename takes the whole home out of [`Node::exists`]'s sight at once,
 //! and whatever a failed delete leaves is swept by the next login.
 
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
-use itsanas_crypto::{DeviceId, MasterSecret, PhraseProblem};
+use itsanas_crypto::{DeviceId, LogEnd, MasterSecret, PhraseProblem, UserId};
 use itsanas_node::node::{Identity, phrase_words};
 use itsanas_node::{Node, coordinator};
 use serde_json::{Value, json};
@@ -186,12 +187,13 @@ pub fn change_passphrase(home: &Path, current: &str, new: &str) -> Answer {
 
 // ------------------------------------------------------------ opening
 
-/// What a phone finishes each time it opens its node: an erase that was
-/// interrupted, and whatever an earlier logout could not withdraw. Whichever way
-/// the node got here, the app opens it through this.
-pub fn after_open(node: &Node, now: u64) {
+/// What a machine finishes each time it opens its node: an erase that was
+/// interrupted, files left in a node whose keys were replaced, and whatever an
+/// earlier logout could not withdraw. Whether nothing is left to withdraw.
+pub fn after_open(node: &Node, now: u64) -> bool {
     sweep_removed(&node.home);
-    withdraw_pending(node, now);
+    crate::replaced::bring_left(node);
+    withdraw_pending(node, now)
 }
 
 // ------------------------------------------------------------ logging out
@@ -274,10 +276,11 @@ pub fn logout_into(slot: &crate::shell::Slot, home: &Path, now: u64) -> Answer {
     };
 
     let said = farewell(&node, now);
-    let device = node.store.device_id();
+    let (device, owner) = (node.store.device_id(), node.store.owner());
+    let end = node.log_end().unwrap_or_default();
     drop(node);
     if !said.withdrawn {
-        remember_to_withdraw(home, device);
+        remember_to_withdraw(home, device, owner, end);
     }
     erase_home(home, now)?;
     Ok(json!({
@@ -364,34 +367,59 @@ fn pending_withdrawals(home: &Path) -> Option<PathBuf> {
         .map(|parent| parent.join(WITHDRAW_AFTER_LOGIN))
 }
 
-/// Remember `device` for the next login. Added to whatever is there: two logouts
-/// offline leave two slots to free.
-fn remember_to_withdraw(home: &Path, device: DeviceId) {
+/// Remember `device` of the account `owner` for the next login. Added to
+/// whatever is there: two logouts offline leave two slots to free. `end`, where
+/// its log ended, comes last: a version that does not know it reads the rest.
+pub(crate) fn remember_to_withdraw(
+    home: &Path,
+    device: DeviceId,
+    owner: UserId,
+    end: Option<LogEnd>,
+) {
     let Some(path) = pending_withdrawals(home) else {
         return;
     };
     let mut text = std::fs::read_to_string(&path).unwrap_or_default();
-    text.push_str(&device.to_hex());
-    text.push('\n');
+    let end = end.map_or_else(String::new, |end| {
+        format!(" {} {}", end.length, end.last.to_hex())
+    });
+    let _ = writeln!(text, "{} {}{end}", device.to_hex(), owner.to_hex());
     let _ = std::fs::write(path, text);
 }
 
-/// Withdraw what earlier logouts could not, best effort. An id is kept only when
-/// the coordinator did not answer: another account's is refused there, and asking
-/// again would be refused the same way.
-fn withdraw_pending(node: &Node, now: u64) {
+/// Withdraw what earlier logouts could not, best effort; whether nothing of this
+/// account is left to. An id is kept when the coordinator did not answer, and
+/// when it is another account's: a computer has several, and only a machine of
+/// its own account can withdraw it.
+pub(crate) fn withdraw_pending(node: &Node, now: u64) -> bool {
     let Some(path) = pending_withdrawals(&node.home) else {
-        return;
+        return true;
     };
     let Ok(text) = std::fs::read_to_string(&path) else {
-        return;
+        return true;
     };
+    let mine = node.store.owner();
+    let mut done = true;
     let kept: Vec<&str> = text
         .lines()
         .filter(|line| {
-            line.trim()
-                .parse::<DeviceId>()
-                .is_ok_and(|device| coordinator::withdraw_old_device(node, device, now).is_err())
+            let mut words = line.split_whitespace();
+            let Some(device) = words.next().and_then(|id| id.parse::<DeviceId>().ok()) else {
+                return false;
+            };
+            // Written before the account was: this one's, as far as is known.
+            let owner = words.next().and_then(|id| id.parse::<UserId>().ok());
+            if owner.is_some_and(|owner| owner != mine) {
+                return true;
+            }
+            let end = words.next().and_then(|length| {
+                let length = length.parse().ok()?;
+                let last = words.next()?.parse().ok()?;
+                Some(LogEnd { length, last })
+            });
+            let unanswered = coordinator::withdraw_old_device(node, device, end, now).is_err();
+            done &= !unanswered;
+            unanswered
         })
         .collect();
     if kept.is_empty() {
@@ -399,6 +427,7 @@ fn withdraw_pending(node: &Node, now: u64) {
     } else {
         let _ = std::fs::write(path, kept.join("\n") + "\n");
     }
+    done
 }
 
 #[cfg(test)]
@@ -638,8 +667,11 @@ mod tests {
             );
             let marker = dir.path().join(WITHDRAW_AFTER_LOGIN);
             assert_eq!(
-                std::fs::read_to_string(&marker).expect("marker").trim(),
-                device.to_hex(),
+                std::fs::read_to_string(&marker)
+                    .expect("marker")
+                    .split_whitespace()
+                    .next(),
+                Some(device.to_hex().as_str()),
                 "nothing remembers which device to withdraw"
             );
 
@@ -689,7 +721,7 @@ mod tests {
             let home = dir.path().join("node");
             let (mine, _) = phone(&home, address, "camille", None);
             coordinator::register_with(&mine, None, NOW).expect("enrol");
-            remember_to_withdraw(&home, foreign);
+            remember_to_withdraw(&home, foreign, mine.store.owner(), None);
 
             withdraw_pending(&mine, NOW + 1);
             assert!(
@@ -699,6 +731,31 @@ mod tests {
             assert!(
                 !dir.path().join(WITHDRAW_AFTER_LOGIN).exists(),
                 "an id its coordinator refused is asked again at every login"
+            );
+        });
+    }
+
+    /// A computer has several accounts, and the first to open asked its own
+    /// coordinator to withdraw the device of another: refused, and dropped for
+    /// good. Sabotage: ask for every id whoever's it is.
+    #[test]
+    fn red_team_a_withdrawal_waits_for_a_machine_of_its_own_account() {
+        with_directory(|address, directory| {
+            let dir = tempfile::tempdir().expect("temp dir");
+            let (gone, phrase) = phone(&dir.path().join("gone"), address, "voisin", None);
+            coordinator::register_with(&gone, None, NOW).expect("enrol");
+            let (device, owner) = (gone.store.device_id(), gone.store.owner());
+            remember_to_withdraw(&gone.home, device, owner, None);
+
+            let (mine, _) = phone(&dir.path().join("mine"), address, "camille", None);
+            coordinator::register_with(&mine, None, NOW).expect("enrol");
+            assert!(withdraw_pending(&mine, NOW + 1), "nothing of its own");
+            let (again, _) = phone(&dir.path().join("again"), address, "voisin", Some(&phrase));
+            coordinator::register_with(&again, None, NOW + 2).expect("enrol");
+            assert!(withdraw_pending(&again, NOW + 3));
+            assert!(
+                !live(directory, device),
+                "the other account of this computer lost the id"
             );
         });
     }

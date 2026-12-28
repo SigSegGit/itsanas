@@ -35,6 +35,7 @@ mod steps;
 pub(crate) mod unlock;
 pub(crate) mod verify;
 pub(crate) mod web;
+pub(crate) mod words;
 
 use std::{
     io::Write as _,
@@ -438,17 +439,29 @@ impl<'a> Setup<'a> {
             self.passphrase = Some(stored.clone());
             return Ok(stored);
         }
-        self.emit(&Event::NeedsSecret {
-            step,
-            what: "this machine's passphrase",
-            asked_in: self.prompt.where_asked(),
-        });
-        let typed = self
-            .prompt
-            .passphrase(&sign::account_purpose(&self.home, "to unlock its keys"))?;
-        itsanas_node::node::Identity::open(&self.home, &typed)?;
-        self.passphrase = Some(typed.clone());
-        Ok(typed)
+        for left in (0..steps::PASSPHRASE_ATTEMPTS).rev() {
+            self.emit(&Event::NeedsSecret {
+                step,
+                what: "this machine's passphrase",
+                asked_in: self.prompt.where_asked(),
+            });
+            let typed = self
+                .prompt
+                .passphrase(&sign::account_purpose(&self.home, "to unlock its keys"))?;
+            match itsanas_node::node::Identity::open(&self.home, &typed) {
+                Ok(_) => {
+                    self.passphrase = Some(typed.clone());
+                    return Ok(typed);
+                }
+                // A slip, not a reason to begin again.
+                Err(error @ CliError::Unlock) if left > 0 => self.emit(&Event::AskingAgain {
+                    step,
+                    why: error.to_string(),
+                }),
+                Err(error) => return Err(error),
+            }
+        }
+        Err(CliError::Unlock)
     }
 
     /// Open the node, stopping the background service first if it holds the

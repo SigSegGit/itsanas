@@ -260,11 +260,7 @@ pub extern "system" fn Java_fr_ngas_itsanas_Native_hostTick(
     metered_used: jni::sys::jlong,
 ) -> jstring {
     answer(&mut env, move || {
-        let node = NODE
-            .lock()
-            .map_err(|_| Failure::Usage("the node lock was poisoned by a panic".to_owned()))?
-            .clone()
-            .ok_or_else(|| Failure::Usage("no account is open".to_owned()))?;
+        let node = itsanas_cli::phone::node_in(&NODE)?;
         let settings = node.config.hosting_settings(content_on_metered != 0);
         let conditions = itsanas_policy::Conditions {
             network: if metered != 0 {
@@ -373,7 +369,9 @@ pub extern "system" fn Java_fr_ngas_itsanas_Native_pageStop(
 }
 
 /// Recover the passphrase from the 24 words of the account at `home`, asked on
-/// the app's own screens: the locked phone has no node open, so no page.
+/// the app's own screens: the locked phone has no node open, so no page. The
+/// answer counts the files that were on this phone alone: `brought` into the
+/// account, `left` in the old data, null when it could not be read.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_fr_ngas_itsanas_Native_forgot(
     mut env: JNIEnv,
@@ -384,12 +382,17 @@ pub extern "system" fn Java_fr_ngas_itsanas_Native_forgot(
     let remembered = host::remember(&mut env);
     answer(&mut env, move || {
         remembered.map_err(Failure::Usage)?;
-        let message = itsanas_cli::shell::forgot(
+        let done = itsanas_cli::shell::forgot(
             &home?,
             &mut host::PhonePrompt::default(),
             &host::PhoneService,
         )?;
-        Ok(serde_json::json!({ "message": message }).to_string())
+        Ok(serde_json::json!({
+            "brought": done.came.brought,
+            "left": done.came.left,
+            "kept": done.came.kept_in.is_some(),
+        })
+        .to_string())
     })
 }
 

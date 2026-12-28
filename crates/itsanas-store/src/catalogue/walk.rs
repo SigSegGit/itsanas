@@ -34,7 +34,8 @@ const PATH_BYTES: usize = 1_300;
 /// sealed again, and any entry written here, makes another.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Logs {
-    /// The end of each chain the vault holds for the account.
+    /// The end of each chain the vault holds for the account, as far as it is
+    /// applied ([`Store::log_ends`]).
     heads: Vec<(DeviceId, ObjectId, u64)>,
     /// The end of this device's own.
     mine: Option<ObjectId>,
@@ -45,7 +46,7 @@ pub(super) struct Logs {
 impl Logs {
     pub(super) fn now(store: &Store, vault: &Vault) -> Result<Self> {
         Ok(Self {
-            heads: vault.heads_for(store.owner())?,
+            heads: store.log_ends(vault)?,
             mine: store.head_segment()?,
             next: store.next_sequence()?,
         })
@@ -314,6 +315,9 @@ pub(crate) struct Walk {
 /// Read `device`'s chain from the vault, a segment at a time: a whole history
 /// is never in memory. False, and no further, when a segment does not open
 /// under the account's key; the caller then drops what it took of the chain.
+///
+/// Of a device withdrawn, what it wrote before: a delete it signs afterwards
+/// hides nothing.
 pub(super) fn each_body(
     store: &Store,
     vault: &Vault,
@@ -321,7 +325,16 @@ pub(super) fn each_body(
     mut take: impl FnMut(Vec<LogEntry>),
 ) -> Result<bool> {
     let mut opens = true;
+    // One applied to nothing yet is listed all the same.
+    let mut left = match store.admitted(vault, &device)? {
+        0 => u64::MAX,
+        admitted => admitted,
+    };
     vault.each_segment(store.owner(), device, |envelope| {
+        if left == 0 {
+            return false;
+        }
+        left -= 1;
         match store.open_segment(&envelope) {
             Ok(body) => take(body.entries),
             Err(_) => opens = false,

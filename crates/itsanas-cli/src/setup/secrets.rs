@@ -63,8 +63,9 @@ pub(crate) enum Ask<'a> {
     NewPassphrase,
     /// An existing passphrase, once, hidden; `purpose` says which one.
     Passphrase { purpose: &'a str },
-    /// The 24 words of an existing account, hidden.
-    RecoveryPhrase,
+    /// The 24 words of an existing account, hidden until the person asks to
+    /// see them; with what was typed and why it is not them, when asked again.
+    RecoveryPhrase { again: Option<(&'a str, &'a str)> },
 }
 
 /// Where the questions are put. The engine knows nothing else about it.
@@ -94,6 +95,13 @@ pub trait SecretPrompt {
     }
     /// The 24 words of an existing account.
     fn recovery_phrase(&mut self) -> Result<Secret>;
+    /// The words again: `typed` is not them, `why` says which to look at. A
+    /// prompt that can shows what was typed, to correct one word of it; the
+    /// others ask for all of them.
+    fn recovery_phrase_again(&mut self, typed: &str, why: &str) -> Result<Secret> {
+        let _ = (typed, why);
+        self.recovery_phrase()
+    }
     /// What the person will see, for the progress line ("a window", "this
     /// terminal").
     fn where_asked(&self) -> &'static str;
@@ -262,7 +270,10 @@ mod tests {
             Ask::Passphrase {
                 purpose: "this machine's passphrase",
             },
-            Ask::RecoveryPhrase,
+            Ask::RecoveryPhrase { again: None },
+            Ask::RecoveryPhrase {
+                again: Some((PHRASE, "word 7 is in no recovery phrase")),
+            },
         ]
     }
 
@@ -443,6 +454,79 @@ mod tests {
                 "Show does not reach {box_name}: half of what is being typed stays hidden"
             );
         }
+    }
+
+    /// The window that asks the 24 words, driven without being shown: hidden
+    /// until asked, the words counted as the engine counts them, one short kept
+    /// open, and asked again it holds what was typed, with the word to correct
+    /// selected. Sabotage: open the second window empty; or never show them.
+    #[cfg(windows)]
+    #[test]
+    fn red_team_the_words_can_be_seen_and_one_of_them_corrected() {
+        use std::io::Write as _;
+        // Stands for the person: `ShowDialog` is the one line replaced.
+        let person = r"function Drive-Form($form) {
+            $box = @($form.Controls | Where-Object { $_ -is [System.Windows.Forms.TextBox] })[0]
+            $see = @($form.Controls | Where-Object { $_ -is [System.Windows.Forms.CheckBox] })[0]
+            $said = { (@($form.Controls | Where-Object { $_ -is [System.Windows.Forms.Label] }) | ForEach-Object { $_.Text }) -join '|' }
+            $press = {
+                $form.DialogResult = 'OK'
+                $on = [System.Windows.Forms.Button].GetMethod('OnClick', [Reflection.BindingFlags]'NonPublic,Instance')
+                [void]$on.Invoke($form.AcceptButton, @([EventArgs]::Empty))
+                $form.DialogResult
+            }
+            $seen = @('hidden', $box.UseSystemPasswordChar)
+            $see.Checked = $true
+            $seen += @('shown', ($box.Multiline -and -not $box.UseSystemPasswordChar))
+            $chosen = $box.SelectedText
+            $all = $box.Text
+            $box.Text = '1. only 2. two'
+            $seen += @('short', (& $press), (& $said))
+            $box.Text = $all
+            $box.Select($all.IndexOf($chosen), $chosen.Length)
+            $box.SelectedText = 'absorb'
+            Write-Answer (($seen -join ' ') + ' chosen ' + $chosen)
+            return (& $press)
+        }
+        ";
+        let script = WINFORMS_SCRIPT
+            .replace("$form.ShowDialog()", "(Drive-Form $form)")
+            .replace("switch ($mode) {", &format!("{person}\nswitch ($mode) {{"));
+        let typed = PHRASE.replacen("absorb", "absorv", 1);
+        let why = "word 7 is in no recovery phrase";
+        let mut step = powershell(
+            &script,
+            &["phrase", &base64(why.as_bytes()), &base64(typed.as_bytes())],
+        );
+        let mut child = step
+            .command
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .expect("powershell");
+        let mut input = child.stdin.take().expect("stdin");
+        input.write_all(step.stdin.as_bytes()).expect("the script");
+        drop(input);
+        let out = child.wait_with_output().expect("the window's answer");
+        let wrong = String::from_utf8_lossy(&out.stderr).into_owned();
+        let lines: Vec<String> = String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .filter_map(|line| unhex(line).map(|text| text.to_string()))
+            .collect();
+        let [seen, answered] = lines.as_slice() else {
+            panic!("{lines:?} {wrong}");
+        };
+        assert!(
+            seen.starts_with("hidden True shown True short None "),
+            "{seen} {wrong}"
+        );
+        assert!(
+            seen.contains("|2 of 24 words|") && seen.contains("this has 2."),
+            "the words are not counted as typed: {seen}"
+        );
+        assert!(seen.ends_with(" chosen absorv"), "another word: {seen}");
+        assert_eq!(answered, PHRASE, "the word corrected changed the others");
     }
 
     /// The installers say the rule before their build rather than after it, in

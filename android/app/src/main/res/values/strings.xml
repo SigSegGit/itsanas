@@ -18,6 +18,15 @@
     <string name="passphrase_label">Passphrase</string>
     <string name="unlock_open">Open</string>
     <string name="unlock_forgot">I forgot my passphrase</string>
+    <string name="forgot_unread">The old data on this phone could not be read, so files that were only here may be missing. It is kept, and tried again each time ITSaNAS opens.</string>
+    <plurals name="forgot_brought">
+        <item quantity="one">%1$d file was only on this phone. It is still in your account.</item>
+        <item quantity="other">%1$d files were only on this phone. They are still in your account.</item>
+    </plurals>
+    <plurals name="forgot_left">
+        <item quantity="one">%1$d file that is only on this phone could not be brought over yet. It is kept, and tried again each time ITSaNAS opens. Free some room on the phone if it is full.</item>
+        <item quantity="other">%1$d files that are only on this phone could not be brought over yet. They are kept, and tried again each time ITSaNAS opens. Free some room on the phone if it is full.</item>
+    </plurals>
 
     <string name="new_passphrase_title">Choose a passphrase</string>
     <string name="new_passphrase_help">It protects this account on this phone. Between %1$d and %2$d characters.</string>
@@ -74,6 +83,11 @@
     <string name="transfer_channel">Sending you asked for</string>
     <string name="transfer_title">Sending to your machines</string>
     <string name="files_summary">%1$d here · %2$d not here · %3$s</string>
+    <string name="why_no_network">No network.</string>
+    <string name="why_unmetered">Up to date.</string>
+    <string name="why_metered">Up to date. On mobile data, your files wait for Wi-Fi.</string>
+    <string name="round_met_none">None of your machines answered. What is on this phone goes to them as soon as one does.</string>
+    <string name="why_allowed">Up to date, on mobile data as you allowed.</string>
     <string name="files_added">%1$d file(s) added</string>
     <string name="files_sync">Sync now</string>
     <string name="files_settings">Settings</string>

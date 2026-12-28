@@ -82,8 +82,8 @@
     },
     "what arrives is not said to be here before it is": {
       "file": "crates/itsanas-store/src/store/arriving.rs",
-      "live": "        self.handful.store(&self.store.blobs)?;\n",
-      "dead": "        let _ = &self.handful;\n"
+      "live": "        let (_, there) = self.handful.write(&self.store.blobs)?;\n",
+      "dead": "        let there: Vec<Sealed> = Vec::new();\n"
     },
     "each that arrives is checked": {
       "file": "crates/itsanas-store/src/store/arriving.rs",

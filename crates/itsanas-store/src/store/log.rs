@@ -2,7 +2,7 @@
 //! opening one, the chunks missing or lost on this disk, accepting a chunk,
 //! and how far behind this device is on other devices' chains.
 
-use itsanas_crypto::{ChunkId, DeviceId, ObjectId};
+use itsanas_crypto::{ChunkId, DeviceId, ObjectId, SealContext, open_random, seal_random};
 
 use super::Store;
 use crate::{
@@ -44,13 +44,14 @@ impl Store {
     /// some sixteen gigabytes made one no machine could be sent, and since a
     /// chain has no holes, nothing this device did afterwards left it either.
     ///
-    /// Returns the last segment made, `None` when there is nothing to seal.
+    /// Returns the last segment made, `None` when there is nothing to seal, or
+    /// nothing may be yet ([`Self::hold_log`]).
     pub fn flush_segment(&self) -> Result<Option<SegmentEnvelope>> {
         // Read and appended in one turn: two flushes holding the same entries
         // would seal them twice, and no machine takes such a chain again.
         let _guard = self.turn()?;
         let pending = self.index.pending_entries()?;
-        if pending.is_empty() {
+        if pending.is_empty() || self.must_wait(&pending)? {
             return Ok(None);
         }
 
@@ -72,6 +73,27 @@ impl Store {
         let envelope = self.sealed(self.index.head_segment()?, self.index.pending_entries()?)?;
         self.index.append_segment(&envelope)?;
         Ok(envelope)
+    }
+
+    /// `bytes`, that are in no log, sealed so that this account alone reads them,
+    /// on any of its machines, and as `purpose` only.
+    pub(crate) fn seal_apart(&self, purpose: &str, bytes: &[u8]) -> Result<Vec<u8>> {
+        let root = self.user.oplog_root();
+        Ok(seal_random(root, &self.apart(purpose), bytes)?)
+    }
+
+    /// What [`Self::seal_apart`] sealed.
+    pub(crate) fn open_apart(&self, purpose: &str, sealed: &[u8]) -> Result<Vec<u8>> {
+        let root = self.user.oplog_root();
+        Ok(open_random(root, &self.apart(purpose), sealed)?)
+    }
+
+    fn apart<'a>(&self, purpose: &'a str) -> SealContext<'a> {
+        SealContext {
+            purpose,
+            owner: self.owner(),
+            address: &[],
+        }
     }
 
     fn sealed(
@@ -153,6 +175,25 @@ impl Store {
     /// This device's whole segment chain, oldest first.
     pub fn segments(&self) -> Result<Vec<SegmentEnvelope>> {
         self.index.segments()
+    }
+
+    /// This device's whole log to be read here: its chain, how long that is, and
+    /// what waits to be sealed ([`Self::hold_log`]) behind it as one segment more.
+    /// That one is in no chain, and must never leave this machine: another one
+    /// sealed in its place would fork the log.
+    ///
+    /// # Errors
+    ///
+    /// If the index cannot be read.
+    pub fn log_to_read(&self) -> Result<(Vec<SegmentEnvelope>, usize)> {
+        let _guard = self.writing()?;
+        let mut log = self.index.segments()?;
+        let length = log.len();
+        let pending = self.index.pending_entries()?;
+        if !pending.is_empty() {
+            log.push(self.sealed(self.index.head_segment()?, pending)?);
+        }
+        Ok((log, length))
     }
 
     /// A page of this device's chain, as [`crate::Vault::segments_page`]: read

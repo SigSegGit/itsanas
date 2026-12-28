@@ -46,8 +46,26 @@ pub(crate) fn report_unreliable_peers(node: &Node, out: &mut String) -> Result<(
     if let Some(why) = node.store.twin() {
         let _ = writeln!(
             out,
-            "\nTHIS MACHINE WRITES NOTHING: another disk holds its identity ({why}).\n  Two copies of one key image are both in use. Keep one; set the other up\n  afresh as a machine of its own (itsanas setup on a new home). Nothing was deleted."
+            "\nTHIS MACHINE WRITES NOTHING: another disk holds its identity ({why}).\n  Two copies of one key image are both in use, or this disk was put back to an\n  older image and written on before it met the others. Keep one; set the other up\n  afresh as a machine of its own (itsanas setup on a new home). Nothing was deleted."
         );
+    } else if let Some((have, said)) = node.store.own_log_short()? {
+        let _ = writeln!(
+            out,
+            "\nThis machine has {have} of the {said} batches of changes it once announced: its disk was\n  put back to an older state. It takes the rest from the first of your machines or hosts\n  it reaches; until then, better to change nothing here."
+        );
+    } else if node.store.own_log_unread()? {
+        let _ = writeln!(
+            out,
+            "\nThis disk was put back to an older state. The list of what changed since is back; some\n  files here are still the older ones, and come as your machines or hosts give them.\n  A file changed here meanwhile is kept beside the newer one."
+        );
+    } else if node.store.log_waits()? {
+        let waiting = node.store.unsealed_entries()?.len();
+        if waiting > 0 {
+            let _ = writeln!(
+                out,
+                "\n{waiting} changes made here are kept on this disk and not announced yet: this machine first\n  compares its log with one of your machines or hosts, to be sure it has all of it. Where it\n  reaches none of them, it goes on after a day."
+            );
+        }
     }
     let unreliable = node.store.unreliable_devices()?;
     if unreliable.is_empty() {
@@ -340,4 +358,35 @@ pub(crate) fn coverage_report(node: &Node, status: &mut String) -> Result<Option
     });
     status.push_str(&out);
     Ok(copies)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// This machine once announced a longer log than it has: its disk was put
+    /// back to an older image, and `status` says so until it has the rest.
+    /// Sabotage: compare the other machines' logs alone.
+    #[test]
+    fn red_team_status_says_that_this_disk_was_put_back_to_an_older_state() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (node, _) =
+            Node::create(&dir.path().join("vm"), "a passphrase here", "camille").expect("node");
+        let said = || {
+            let mut out = String::new();
+            report_unreliable_peers(&node, &mut out).expect("status");
+            out.contains("put back to an older state")
+        };
+        let known = |length| {
+            let me = node.store.device_id();
+            node.store.note_known_head(&me, length).expect("note");
+        };
+        known(node.store.chain_length().expect("length"));
+        assert!(!said(), "said of a machine that has all it wrote");
+        known(12);
+        assert!(
+            said(),
+            "nothing says that what was written since is missing"
+        );
+    }
 }

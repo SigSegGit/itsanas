@@ -47,7 +47,9 @@
   }
 
   async function step(delta) {
-    const index = QUESTION_PAGES.indexOf(current);
+    // From "Ready", which asks nothing, back is the last question.
+    const at = QUESTION_PAGES.indexOf(current);
+    const index = at < 0 ? QUESTION_PAGES.length : at;
     if (delta > 0 && !(await validate(current))) { return; }
     const next = QUESTION_PAGES[index + delta];
     if (next) { go(next); }
@@ -166,6 +168,25 @@
 
   const GIB = 1073741824;
   let split = { own: 30, network: 70 };
+  // What a new account has whatever it offers, and what the others offer.
+  let joining = 10;
+  let others = 0;
+  // The files kept here as suggested or typed, before the offer bounds them.
+  let keepWanted = '';
+
+  // Never more than what the offers earn: setup would not keep it.
+  function keepWithin() {
+    if (!/^\d+$/.test(keepWanted)) { return; }
+    const offered = (parseInt($('pledge').value, 10) || 0) + others;
+    const earned = Math.max(joining, Math.floor(offered * split.own / split.network));
+    $('keep').value = String(Math.min(earned, Number(keepWanted)));
+  }
+
+  function keepIs(value) {
+    keepWanted = String(value);
+    $('keep').value = keepWanted;
+    keepWithin();
+  }
 
   function showEarns() {
     const offered = parseInt($('pledge').value, 10);
@@ -173,10 +194,12 @@
       ? t('You offer') + ' ' + offered + ' GB → ' + t('you get about') + ' ' +
         Math.floor(offered * split.own / split.network) + ' GB ' + t('for your own files on the network.')
       : '';
+    keepWithin();
   }
 
   function setupSpace(defaults) {
     split = { own: defaults.split_own, network: defaults.split_network };
+    joining = Number(defaults.joining_gb);
     const max = Math.max(1, Math.floor(Number(defaults.free_bytes) / GIB));
     const slider = $('pledge-slider');
     slider.max = String(max);
@@ -184,7 +207,9 @@
     const start = Math.min(max, Math.max(1, defaults.pledge_gb));
     slider.value = String(start);
     $('pledge').value = String(start);
-    $('keep').value = String(defaults.keep_gb);
+    keepIs(defaults.keep_gb);
+    $('keep').addEventListener('input', function () { keepWanted = $('keep').value; });
+    $('keep').addEventListener('change', keepWithin);
     slider.addEventListener('input', function () { $('pledge').value = slider.value; showEarns(); });
     $('pledge').addEventListener('input', function () {
       if (/^\d+$/.test($('pledge').value)) { slider.value = $('pledge').value; }
@@ -203,7 +228,8 @@
       const gb = Math.min(max, Math.max(1, Number(reply.pledge_gb)));
       $('pledge-slider').value = String(gb);
       $('pledge').value = String(gb);
-      $('keep').value = String(reply.keep_gb);
+      others = Math.floor((other || 0) / GIB);
+      keepIs(reply.keep_gb);
       const line = $('space-same');
       if (reply.same_as_other_machines) {
         line.textContent = t('The same as your other machines.');
@@ -394,6 +420,9 @@
   // What failure.rs says before the detail of a network that was cut.
   const NETWORK = N('The network was cut or nothing answered. Nothing is lost: try again in a moment. The detail:');
   void NETWORK;
+  // And before that of a disk that refused a write to the index.
+  const DISK = N('This device\'s disk refused a write, as a full one does, and nothing more is written until it has room. Free some room; it goes on by itself in a moment. The detail:');
+  void DISK;
 
   function renderReport(list, report) {
     list.textContent = '';
@@ -442,6 +471,7 @@
       $('folder-actions').hidden = false;
     } else {
       const failed = run.failed || { step: 'machine', title: '', error: '', remedy: '' };
+      failedAt = failed.step;
       markProgress('final', pageOfEngine(failed.step));
       $('final-title').textContent = t('Setup stopped');
       $('final-lead').textContent = t('It stopped at:') + ' ' + failed.title + '. ' + t('What is already done is kept.');
@@ -455,13 +485,17 @@
     }
   }
 
+  let failedAt = '';
+
   async function retry() {
     await loadPlan();
     $('start').disabled = false;
     $('start-actions').hidden = false;
     $('run-panel').hidden = true;
     $('run-title').textContent = t('Ready');
-    go('connection');
+    // The question whose answer stopped it, to correct it there.
+    const page = pageOfEngine(failedAt);
+    go(QUESTION_PAGES.indexOf(page) < 0 ? 'connection' : page);
   }
 
   async function initSetup(state) {

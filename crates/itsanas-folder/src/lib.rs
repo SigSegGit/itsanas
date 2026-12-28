@@ -38,6 +38,7 @@ mod rush;
 pub mod scan;
 mod spelling;
 mod steady;
+mod taken_back;
 pub mod watch;
 
 use std::{
@@ -101,6 +102,9 @@ pub struct Folder {
     root: PathBuf,
     /// Many files rewritten at once are not held ([`Folder::hold_changes`]).
     changes_go: std::sync::atomic::AtomicBool,
+    /// How many chunks the store had lost when the folder was last searched
+    /// for them ([`Folder::take_back`]).
+    losses_tried: std::sync::atomic::AtomicU64,
 }
 
 impl Folder {
@@ -114,6 +118,7 @@ impl Folder {
         Ok(Self {
             root,
             changes_go: std::sync::atomic::AtomicBool::new(false),
+            losses_tried: std::sync::atomic::AtomicU64::new(0),
         })
     }
 
@@ -168,6 +173,7 @@ impl Folder {
             paths,
             account,
         } = views;
+        self.take_back(store, &on_disk, deep, &mut report)?;
 
         // Decided once for the whole pass, before anything is written: a
         // guard applied file by file would let the first half of an accident

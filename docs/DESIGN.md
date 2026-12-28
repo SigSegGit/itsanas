@@ -227,6 +227,22 @@ t3   Laptop wakes, sees Pi's head advanced, pulls the segment from Carol's VM,
 The blind hosts acted as a store-and-forward relay for data they cannot read.
 The Pi never had to be online at the same time as the laptop.
 
+A disk put back to an older image holds a log shorter than the one it signed, and
+one segment sealed there would fork it. So a program started on a machine that
+met nobody for a week, as such a disk says of itself, seals nothing before
+another machine compared its copy of the log. What is written
+meanwhile is in the index, and is numbered after the part that comes back; a
+newer version of the same file stays beside, as below. It waits a day where
+nobody is met, counted over restarts, an hour past the first machine that has
+none of the log, and at most three days on a disk seen to have been put back. Two
+disks that both go on sealing under one key fork, and the second is stopped.
+
+Such a file counts as only here, whoever holds its pieces. A cold copy
+(`backup export`) carries what waits in a list of its own, sealed for the
+account and in no device's log; the machine it is restored on says it again in
+its own. A version that does not know the list restores the last sealed state,
+whose pieces are kept until nothing waits.
+
 ### Conflicts: materialise, never resolve
 
 Version vectors (`device_id → counter`) detect concurrency. Concurrent edits
@@ -1032,8 +1048,13 @@ the single test that would catch this being quietly weakened.
 - Device revocation is a coordinator concern (`NodeClaim.revoked`), not a
   certificate-expiry concern. Nothing has to be reissued when a device leaves.
   A withdrawal is final for that device id and wins whatever the signing
-  clocks say; it is not consulted by the peer protocol, so a withdrawn machine
-  on the same network is still discovered and synced with.
+  clocks say. The account's machines hand it to each other with where the
+  withdrawn device's log ended, signed: what it wrote up to there is applied,
+  listed and fetched by every machine, one set up later included, and what it
+  writes after is applied by no machine that has heard. A machine that hears
+  later adds the end of what it had received by the date of the withdrawal, not
+  what the device sent it since. A log that stops short of its end is applied
+  as far as it goes.
 
 ### Dialling pins the expected device
 

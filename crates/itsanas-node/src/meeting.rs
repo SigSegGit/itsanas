@@ -13,6 +13,11 @@ const DAY: u64 = 86_400;
 /// it had at stake is spent: this one keeps it.
 const LEFT_AFTER: u32 = 10;
 
+/// The same for one it never reached at all, though it reaches another: a
+/// machine with IPv6 alone and one without it never will, and nothing was put
+/// there yet.
+const NEVER_AFTER: u32 = 2;
+
 fn path(home: &Path, host: DeviceId) -> PathBuf {
     home.join(format!("met-{}", host.to_hex()))
 }
@@ -62,9 +67,20 @@ pub fn missed(home: &Path, host: DeviceId) -> u32 {
     read(home, host).0
 }
 
-/// Whether `host` is not to be waited for any longer.
-pub(crate) fn never_met(home: &Path, host: DeviceId) -> bool {
-    missed(home, host) >= LEFT_AFTER
+/// Whether this machine ever reached `host` since it rents room there.
+pub(crate) fn was_met(home: &Path, host: DeviceId) -> bool {
+    read(home, host).2 > 0
+}
+
+/// Whether `host` is not to be waited for any longer; `others` when this machine
+/// reaches another one it rents room on, so the fault is not its own.
+pub(crate) fn never_met(home: &Path, host: DeviceId, others: bool) -> bool {
+    let waits = if others && !was_met(home, host) {
+        NEVER_AFTER
+    } else {
+        LEFT_AFTER
+    };
+    missed(home, host) >= waits
 }
 
 /// It rents nothing on `host` any more.
@@ -92,15 +108,23 @@ mod tests {
         // Off for a month, and on for a day.
         at(30);
         assert_eq!(missed(home, host), 1);
-        assert!(!never_met(home, host));
+        assert!(!never_met(home, host, false));
         met(home, host, NOW + 30 * DAY);
         at(31);
         assert_eq!(missed(home, host), 0, "it was met the day before");
         (32..41).for_each(at);
-        assert!(!never_met(home, host));
+        assert!(!never_met(home, host, false));
         at(41);
-        assert!(never_met(home, host));
+        assert!(never_met(home, host, false));
         met(home, host, NOW + 41 * DAY);
-        assert!(!never_met(home, host), "back, and it is left");
+        assert!(!never_met(home, host, false), "back, and it is left");
+        // One never reached: sooner, unless this machine reaches none.
+        let host = DeviceId::from_bytes([2; 32]);
+        for day in 0..2 {
+            count(home, host, NOW + day * DAY);
+        }
+        assert!(!never_met(home, host, true), "off for a day");
+        count(home, host, NOW + 2 * DAY);
+        assert!(never_met(home, host, true) && !never_met(home, host, false));
     }
 }

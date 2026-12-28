@@ -207,6 +207,15 @@ impl Index {
         crate::vault::segments_page(table.iter()?, after, limit, max_bytes)
     }
 
+    /// The last segment of the chain.
+    pub fn last_segment(&self) -> Result<Option<SegmentEnvelope>> {
+        let txn = self.db.begin_read()?;
+        txn.open_table(SEGMENTS)?
+            .last()?
+            .map(|(_, bytes)| SegmentEnvelope::decode(bytes.value()))
+            .transpose()
+    }
+
     /// The first segment of the chain.
     pub fn first_segment(&self) -> Result<Option<SegmentEnvelope>> {
         let txn = self.db.begin_read()?;
@@ -262,7 +271,7 @@ impl Index {
         }
     }
 
-    fn read_object_id(
+    pub(super) fn read_object_id(
         meta: &impl ReadableTable<&'static str, &'static [u8]>,
         key: &str,
     ) -> Result<Option<ObjectId>> {

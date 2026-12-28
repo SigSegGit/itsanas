@@ -547,7 +547,10 @@ itsanas import /media/key/2019 --into Archive/2019 --albums
 
 What Google Photos gives (Google Takeout) is read from its `.zip` files, where
 they were downloaded: name one and all its parts come, name their folder and
-nothing beside them does. The dates, the albums and the favourites are kept;
+nothing beside them does. The parts may also come one at a time, in any order: a
+photo whose date is in another part gets it when that one is imported, and the
+look says which part is missing and how many photos have no date yet. The dates,
+the albums and the favourites are kept;
 what Google had in its trash stays out. A photo the
 account has already is not written twice, so an import stopped half way is asked
 again and goes on. The same is behind **Photos** in Settings.

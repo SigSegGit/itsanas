@@ -57,8 +57,8 @@
     },
     "replay: a limited machine replays every round": {
       "file": "crates/itsanas-node/src/keeping.rs",
-      "live": "chosen.to_fetch.is_empty() && store.is_applied(",
-      "dead": "false && store.is_applied("
+      "live": "    let pull = if chosen.to_fetch.is_empty()\n        && store.is_applied(vault, &chosen.left)?\n",
+      "dead": "    let pull = if chosen.to_fetch.is_empty()\n        && store.is_applied(vault, &chosen.left)?\n        && false\n"
     },
     "replay: what the limit left out is not said": {
       "file": "crates/itsanas-node/src/keeping.rs",

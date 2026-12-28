@@ -20,8 +20,8 @@
     },
     "pledge: a phone counts only itself": {
       "file": "crates/itsanas-cli/src/setup/steps.rs",
-      "live": "        let others = if self.answers.phone {\n            Node::others_pledged(&node.home)\n        } else {\n            0\n        };",
-      "dead": "        let others = 0;"
+      "live": "            let others = Node::others_pledged(&node.home);\n",
+      "dead": "            let others = 0;\n"
     },
     "page: Next does not ask again": {
       "file": "crates/itsanas-cli/src/setup/web/app/setup.js",

@@ -1,7 +1,7 @@
 //! Sending this device's log and chunks to a peer, and recording who now
 //! holds them.
 
-use itsanas_crypto::ChunkId;
+use itsanas_crypto::{ChunkId, ObjectId};
 use itsanas_store::{Store, countries::Fence};
 
 use crate::{
@@ -10,7 +10,7 @@ use crate::{
     transport::{Offer, PeerClient, Refusal},
 };
 
-use super::pulling::forked_segment;
+use super::pulling::{OwnChain, own_chain_at};
 use super::sweep::sweep_everything;
 use super::{PushReport, Scope};
 
@@ -129,6 +129,19 @@ fn offer_segments(store: &Store, client: &mut PeerClient, report: &mut PushRepor
         .find(|head| head.device == store.device_id())
         .map(|head| head.head);
 
+    // Before anything is sealed: what waited is, once it may be.
+    let waits = store.twin().is_none() && store.log_waits()?;
+    if let Some(head) = already {
+        if !compared(store, client, head, report)? {
+            return Ok(());
+        }
+    } else {
+        store.note_log_compared(client.peer_device(), false)?;
+    }
+    if waits || report.taken_back > 0 {
+        store.flush_segment()?;
+    }
+
     // The two ends agree, which is every round with nothing new.
     if already.is_some() && already == store.head_segment()? {
         return Ok(());
@@ -148,25 +161,6 @@ fn offer_segments(store: &Store, client: &mut PeerClient, report: &mut PushRepor
     }
 
     let mut chain = store.segments()?;
-    // A machine restored from a backup holds the end this one sealed again
-    // since: no twin, though the two chains differ. It can take none of the
-    // new end, nor serve the old one to be compared, but it takes the chunks.
-    if let Some(head) = already
-        && store.sealed_again(&head)?
-    {
-        return Ok(());
-    }
-    // A head this chain does not hold, signed by this machine's key and
-    // forking from it: a twin. Pushing on would fork the account's log, and
-    // the peer would refuse every segment for ever, in silence.
-    if let Some(head) = already
-        && !chain.iter().any(|envelope| envelope.segment_id == head)
-        && let Some(proof) = forked_segment(client, owner, store.device_id(), &chain)?
-    {
-        store.note_twin(&proof)?;
-        report.twin = true;
-        return Ok(());
-    }
     let after = match already {
         // A head this device does not recognise means the peer is holding
         // something this chain does not contain, which is not a state a push can
@@ -192,6 +186,59 @@ fn offer_segments(store: &Store, client: &mut PeerClient, report: &mut PushRepor
     }
 
     Ok(())
+}
+
+/// Compare this device's log with that of a peer whose copy ends at `head`,
+/// taking what it has past the end here. Whether it is to be offered any.
+fn compared(
+    store: &Store,
+    client: &mut PeerClient,
+    head: ObjectId,
+    report: &mut PushReport,
+) -> Result<bool> {
+    let peer = client.peer_device();
+    if store.head_segment()? == Some(head) {
+        store.note_log_compared(peer, true)?;
+        return Ok(true);
+    }
+    // A machine restored from a backup holds the end this one sealed again
+    // since: no twin, though the two chains differ. It can take none of the
+    // new end, nor serve the old one to be compared, but it takes the chunks.
+    if store.sealed_again(&head)? {
+        store.note_log_compared(peer, true)?;
+        return Ok(false);
+    }
+    let chain = store.segments()?;
+    if chain.iter().any(|envelope| envelope.segment_id == head) {
+        store.note_log_compared(peer, true)?;
+        return Ok(true);
+    }
+    // A head this chain does not hold, signed by this machine's key.
+    match own_chain_at(client, store.owner(), store.device_id(), &chain)? {
+        // Forking from it: a twin. Pushing on would fork the account's log,
+        // and the peer would refuse every segment for ever, in silence.
+        OwnChain::Forked(proof) => {
+            store.note_twin(&proof)?;
+            report.twin = true;
+            Ok(false)
+        }
+        // Going on from its end: this disk was put back to an older image.
+        // Taken before anything is sealed after that end, which would be the
+        // fork above.
+        OwnChain::Longer(rest) => {
+            if store.twin().is_some() || !store.take_own_log(&rest)? {
+                return Ok(false);
+            }
+            report.taken_back = rest.len();
+            // Cut to what one session reads, the rest comes at the next one.
+            if rest.last().map(|last| last.segment_id) != Some(head) {
+                return Ok(false);
+            }
+            store.note_log_compared(peer, true)?;
+            Ok(true)
+        }
+        OwnChain::Known => Ok(true),
+    }
 }
 
 /// Offer one segment; whether the next one is worth offering. A host with no
@@ -259,7 +306,7 @@ fn probe_if_paused(
     let Some(address) = store.live_chunk_near(&ChunkId::from_bytes(raw))? else {
         return Ok(true); // nothing of our own to prove anything with
     };
-    let Some(sealed) = store.blobs().get(&address)? else {
+    let Some(sealed) = store.sound_chunk(&address)? else {
         return Ok(true); // collected between choosing and sending
     };
 

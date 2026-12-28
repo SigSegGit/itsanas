@@ -640,3 +640,64 @@ fn red_team_a_machine_with_little_left_still_has_something_to_ask() {
     let evidence = owner.store.holder_evidence(&entry.chunks[0], now).unwrap();
     assert_eq!(evidence.proved, 1);
 }
+
+/// A chunk gone bad on the owner's own disk: it was the measure of the host
+/// that holds it whole, which then failed audit after audit, and it was sent as
+/// it was to the next one. The host is not judged by it, a good copy comes back
+/// from the host, and no damaged bytes leave. Sabotages: compare with what is on
+/// this disk whatever it is; or send it.
+#[test]
+fn red_team_bytes_this_disk_spoilt_judge_no_host_and_are_sent_to_none() {
+    let (owner, host, next) = (node(&alice(), 1), node(&alice(), 2), node(&alice(), 3));
+    let film = a_file_of_many_chunks(7, 600_000);
+    let entry = owner.store.write_file("film.bin", &film).expect("write");
+    owner.store.flush_segment().expect("flush");
+    let account = owner.store.owner();
+    let dial = |address: std::net::SocketAddr, from: &Node| {
+        PeerClient::connect(address, &from.device, account, None).expect("dial")
+    };
+    let spoil = || {
+        for chunk in &entry.chunks {
+            owner.store.blobs().spoil(chunk).expect("spoil");
+        }
+    };
+    let from_the_host = |body: &dyn Fn(&mut PeerClient)| {
+        with_server(&host, Pledge { bytes: 1 << 30 }, |address| {
+            let mut client = dial(address, &owner);
+            body(&mut client);
+            session::repair(&owner.store, &mut client, 64, false).expect("repair");
+        });
+        assert_eq!(owner.store.loss_count().expect("losses"), 0);
+        let back = owner.store.read_file("film.bin");
+        assert!(back.is_ok_and(|back| back.as_deref() == Some(&film[..])));
+    };
+    from_the_host(&|client| {
+        session::push(&owner.store, client).expect("push");
+    });
+
+    spoil();
+    from_the_host(&|client| {
+        let audit = session::audit(&owner.store, client, 32).expect("audit");
+        assert_eq!(
+            audit.failed, 0,
+            "an honest host fails for this disk: {audit:?}"
+        );
+        assert!(owner.store.loss_count().expect("losses") > 0);
+        for chunk in &entry.chunks {
+            let _ = owner.store.sound_chunk(chunk);
+        }
+    });
+
+    spoil();
+    with_server(&owner, Pledge { bytes: 1 << 30 }, |address| {
+        let mut client = dial(address, &next);
+        let served = client.chunk(account, entry.chunks[0]).expect("ask");
+        assert_eq!(served, None, "damaged bytes were served");
+    });
+    with_server(&next, Pledge { bytes: 1 << 30 }, |address| {
+        let _ = session::push(&owner.store, &mut dial(address, &owner));
+    });
+    let held = next.vault.chunks_for(account).expect("chunks");
+    assert!(held.is_empty(), "damaged bytes were sent: {held:?}");
+    from_the_host(&|_| {});
+}

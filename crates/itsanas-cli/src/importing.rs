@@ -21,9 +21,11 @@ use crate::desk::Ask;
 use crate::failure::Failure;
 use crate::node::Node;
 
+mod dates;
 mod found;
 mod takeout;
 
+use dates::Dates;
 use found::{Entry, Found, From as Bytes, Shelf};
 
 /// How long one stretch lasts, as going back to a date has them: the page
@@ -53,6 +55,9 @@ struct Item {
     favourite: bool,
     /// Whether its day was written beside it, and not read from the disk.
     dated: bool,
+    /// The folder of an export in parts it is of, and its name there, when its
+    /// day was not found: another part may say it.
+    waits: Option<(String, String)>,
 }
 
 /// What a folder holds, as it would come in.
@@ -68,6 +73,11 @@ struct Plan {
     beside: usize,
     /// The folders and files that could not be read, and why.
     unread: Vec<String>,
+    /// The parts of an archive whose number is passed over.
+    missing: Vec<String>,
+    /// The photos an earlier part brought whose day this one says: the folder
+    /// and the name they wait under, their content, and what is said.
+    due: Vec<(String, String, [u8; 32], takeout::Beside)>,
 }
 
 /// What was asked: the folder, where it goes, whether its folders of photos
@@ -90,6 +100,14 @@ struct Under {
     next: usize,
     done: usize,
     same: usize,
+    /// Those brought in with no date of their own.
+    undated: usize,
+    /// Those of the account that got theirs.
+    dated: usize,
+    /// What waits for another part of an archive.
+    dates: Dates,
+    /// The photos met again whose day is known, since the last were looked at.
+    better: Vec<dates::Dated>,
     failed: Vec<String>,
     /// Whether the look outlasted who asked for it: asked again, it is given
     /// and not done again, or a slow disk would never be looked at.
@@ -196,6 +214,12 @@ fn refuse(why: impl Into<String>) -> Failure {
     Failure::Usage(why.into())
 }
 
+fn not_noted(error: &std::io::Error) -> Failure {
+    refuse(format!(
+        "The dates of the archive could not be noted: {error}"
+    ))
+}
+
 impl Wanted {
     fn read(node: &Node, folder: &str, into: &str, albums: bool) -> Result<Self, Failure> {
         let folder = std::fs::canonicalize(folder.trim())
@@ -257,14 +281,31 @@ fn holds_keys(folder: &Path) -> bool {
     folder.join("keystore.bin").is_file()
 }
 
-fn plan(wanted: &Wanted, shelf: &mut Shelf) -> Result<Plan, Failure> {
+/// What `wanted` holds, with `dates` noted for the parts still to come.
+fn plan(wanted: &Wanted, shelf: &mut Shelf, dates: &mut Dates) -> Result<Plan, Failure> {
     let mut plan = Plan::default();
     let found = Found::read(&wanted.folder, wanted.archive.as_deref())?;
+    plan.missing = found.missing;
+    let exports = found.exports;
     plan.left_out = found.left_out;
     plan.beside = found.beside;
     plan.unread = found.unread;
     let found = found.folders;
-    let google = takeout::Takeout::read(&found, shelf);
+    // How a folder of an export is noted: nothing is, of one unpacked by hand,
+    // whose photos lie beside their dates.
+    let noted = |dir: &Path| {
+        let of_google = exports
+            .iter()
+            .any(|root| *root != wanted.folder && dir.starts_with(root));
+        let under = dir.strip_prefix(&wanted.folder).ok()?;
+        let name = parts_of(under).filter(|name| !name.contains(['\t', '\n', '\r']));
+        name.filter(|_| of_google)
+    };
+    let before = |dir: &Path| {
+        let of = noted(dir).and_then(|name| dates.said.get(&name));
+        of.cloned().unwrap_or_default()
+    };
+    let google = takeout::Takeout::read(&found, shelf, before);
     plan.takeout = google.is_some();
     let place = wanted.place(&plan);
     if itsanas_store::deletion::is_reserved(&place) {
@@ -274,6 +315,10 @@ fn plan(wanted: &Wanted, shelf: &mut Shelf) -> Result<Plan, Failure> {
     }
     for (dir, files) in &found {
         let said = google.as_ref().and_then(|google| google.folder(dir));
+        let part = noted(dir);
+        let mut used = HashSet::new();
+        let root = exports.iter().find(|root| dir.starts_with(root));
+        let root = root.unwrap_or(&wanted.folder);
         for Entry {
             name,
             size,
@@ -290,12 +335,14 @@ fn plan(wanted: &Wanted, shelf: &mut Shelf) -> Result<Plan, Failure> {
                 album: None,
                 favourite: false,
                 dated: false,
+                waits: None,
             };
             if let Some(said) = said {
                 if said.is_read(name) {
                     continue;
                 }
                 let beside = said.of(name);
+                used.extend(beside.map(std::ptr::from_ref));
                 if beside.is_some_and(|beside| beside.trashed) {
                     plan.left_out += 1;
                     continue;
@@ -304,18 +351,14 @@ fn plan(wanted: &Wanted, shelf: &mut Shelf) -> Result<Plan, Failure> {
                 item.dated = beside.is_some();
                 item.favourite = beside.is_some_and(|beside| beside.favourite);
                 item.album.clone_from(&said.album);
-                let made = i64::try_from(item.made.unwrap_or(0)).unwrap_or(0);
-                let (year, month, _) = gallery::civil(made.div_euclid(86_400));
-                item.path = format!("{place}/{year:04}/{month:02}/{name}");
+                item.path = dates::filed(&place, item.made.unwrap_or(0), name);
+                if beside.is_none() && shot {
+                    item.waits = part.clone().map(|part| (part, name.clone()));
+                }
             } else {
-                let under = dir.strip_prefix(&wanted.folder).unwrap_or(dir).join(name);
-                let under = under
-                    .components()
-                    .map(|part| part.as_os_str().to_string_lossy())
-                    .collect::<Vec<_>>()
-                    .join("/");
-                item.path = format!("{place}/{under}");
-                if wanted.albums && shot && *dir != wanted.folder {
+                let under = dir.strip_prefix(root).unwrap_or(dir).join(name);
+                item.path = format!("{place}/{}", parts_of(&under).unwrap_or_default());
+                if wanted.albums && shot && dir != root {
                     item.album = dir
                         .file_name()
                         .map(|name| name.to_string_lossy().into_owned());
@@ -324,17 +367,57 @@ fn plan(wanted: &Wanted, shelf: &mut Shelf) -> Result<Plan, Failure> {
             item.path = itsanas_store::path::holdable(&item.path);
             plan.items.push(item);
         }
+        let (Some(said), Some(part)) = (said, part) else {
+            continue;
+        };
+        for (name, content) in dates.undated.get(&part).into_iter().flatten() {
+            if let Some(beside) = said.of(name) {
+                (plan.due).push((part.clone(), name.clone(), *content, *beside));
+            }
+        }
+        let waits = said.said.iter();
+        let waits = waits.filter(|(_, beside)| !used.contains(&std::ptr::from_ref(*beside)));
+        let waits = waits.map(|(key, beside)| (key.clone(), *beside));
+        dates.said.entry(part).or_default().extend(waits);
     }
     // Of a photo there twice, the one whose day is known comes in.
     plan.items.sort_by_key(|item| !item.dated);
     Ok(plan)
 }
 
+/// The names of `path`, as the account writes them.
+fn parts_of(path: &Path) -> Option<String> {
+    let parts = path.components();
+    let names: Vec<_> = parts
+        .map(|part| part.as_os_str().to_string_lossy())
+        .collect();
+    (!names.is_empty()).then(|| names.join("/"))
+}
+
+impl Plan {
+    /// Those of `items` that come in: Google gives a photo of an album twice,
+    /// under one name.
+    fn once<'a>(&self, items: &'a [Item]) -> impl Iterator<Item = &'a Item> + use<'a> {
+        let mut seen = HashSet::new();
+        let takeout = self.takeout;
+        items.iter().filter(move |item| {
+            let name = item.path.rsplit('/').next().unwrap_or_default();
+            let twice = takeout && gallery::kind(name).is_some();
+            !twice || seen.insert((name, item.size))
+        })
+    }
+}
+
 impl Under {
     fn begin(wanted: Wanted) -> Result<Self, Failure> {
         let mut shelf = Shelf::default();
         let begun = Instant::now();
-        let plan = plan(&wanted, &mut shelf)?;
+        let mut dates = Dates::load(&wanted.home);
+        let plan = plan(&wanted, &mut shelf, &mut dates)?;
+        // Now, and not once it is brought in: a part may hold dates alone.
+        dates
+            .save(&wanted.home)
+            .map_err(|error| not_noted(&error))?;
         Ok(Self {
             failed: plan.unread.clone(),
             unheard: begun.elapsed() + HEARD_WITHIN > crate::desk::ANSWERS,
@@ -344,6 +427,10 @@ impl Under {
             next: 0,
             done: 0,
             same: 0,
+            undated: 0,
+            dated: 0,
+            dates,
+            better: Vec::new(),
         })
     }
 
@@ -353,12 +440,18 @@ impl Under {
         let shots = items
             .iter()
             .filter(|item| gallery::kind(&item.path).is_some());
+        // Those dated come first: of a photo there twice, one says it for both.
+        let undated =
+            |item: &&Item| self.plan.takeout && !item.dated && gallery::kind(&item.path).is_some();
         json!({
             "folder": self.wanted.folder.to_string_lossy().trim_start_matches(r"\\?\"),
             "into": self.wanted.place(&self.plan),
             "files": items.len(),
             "photos": shots.count(),
-            "bytes": items.iter().map(|item| item.size).sum::<u64>(),
+            "bytes": self.plan.once(items).map(|item| item.size).sum::<u64>(),
+            "undated": self.plan.once(items).filter(undated).count(),
+            "missing": self.plan.missing.iter().take(NAMED).collect::<Vec<_>>(),
+            "due": self.plan.due.len(),
             "albums": albums.len(),
             "favourites": items.iter().filter(|item| item.favourite).count(),
             "takeout": self.plan.takeout,
@@ -374,6 +467,8 @@ impl Under {
             "files": self.plan.items.len(),
             "done": self.done,
             "same": self.same,
+            "undated": self.undated,
+            "dated": self.dated,
             "left": self.plan.items.len() - self.next,
             "failed": self.failed.len(),
             "why": self.failed.iter().take(NAMED).collect::<Vec<_>>(),
@@ -389,7 +484,7 @@ impl Under {
         node.bound_writes()?;
         self.fits(node, &account)?;
         while let Some(item) = self.plan.items.get(self.next).cloned() {
-            match self.take(node, &mut account, &item) {
+            match self.bring(node, &mut account, &item) {
                 Ok(content) => {
                     if gallery::kind(&item.path).is_some() {
                         let photo = albums::print(&content);
@@ -414,6 +509,7 @@ impl Under {
             }
         }
         node.store.flush_segment()?;
+        self.mend(node, &mut account, &mut into)?;
         for (name, photos) in into {
             // An album refused leaves its photos where they are.
             if let Err(why) = fill(node, name.as_deref(), &photos) {
@@ -427,6 +523,36 @@ impl Under {
         stopped
     }
 
+    /// Date the photos of the account whose day was met since, and once every
+    /// file is in those an earlier part brought.
+    fn mend(
+        &mut self,
+        node: &Node,
+        account: &mut Account,
+        into: &mut BTreeMap<Option<String>, BTreeSet<albums::Print>>,
+    ) -> Result<(), Failure> {
+        let place = self.wanted.place(&self.plan);
+        let mut better = std::mem::take(&mut self.better);
+        if self.next == self.plan.items.len() {
+            for (part, name, content, beside) in std::mem::take(&mut self.plan.due) {
+                if beside.favourite && account.shown.contains_key(&content) {
+                    let favourites = into.entry(None).or_default();
+                    favourites.insert(albums::print(&content));
+                }
+                let path = dates::filed(&place, beside.taken, &name);
+                let path = itsanas_store::path::holdable(&path);
+                better.push((content, path, beside.taken));
+                if let Some(waiting) = self.dates.undated.get_mut(&part) {
+                    waiting.remove(&name);
+                }
+            }
+        }
+        self.dated += dates::mend(node, account, &place, &better)?;
+        self.dates
+            .save(&node.home)
+            .map_err(|error| not_noted(&error))
+    }
+
     fn say_far(&self) {
         *lock(&FAR) = Some((self.wanted.clone(), self.far()));
     }
@@ -434,7 +560,7 @@ impl Under {
     /// Whether this disk has room for what is not in the account yet.
     fn fits(&self, node: &Node, account: &Account) -> Result<(), Failure> {
         let new = |item: &&Item| !account.sizes.contains(&item.size);
-        let to_go = self.plan.items[self.next..].iter();
+        let to_go = self.plan.once(&self.plan.items[self.next..]);
         let needed: u64 = to_go.filter(new).map(|item| item.size).sum();
         let mut free = fs4::available_space(&node.home).unwrap_or(u64::MAX);
         // The synchronised folder then gets its own copy of each.
@@ -461,6 +587,28 @@ impl Under {
             format_size(takes),
             format_size(free)
         )))
+    }
+
+    /// Bring one file in ([`Self::take`]), and note what it says of a date, or
+    /// that it waits for one.
+    fn bring(
+        &mut self,
+        node: &Node,
+        account: &mut Account,
+        item: &Item,
+    ) -> Result<[u8; 32], Taking> {
+        let (done, same) = (self.done, self.same);
+        let content = self.take(node, account, item)?;
+        let shot = self.plan.takeout && gallery::kind(&item.path).is_some();
+        if let Some(made) = item.made.filter(|_| shot && item.dated && self.same > same) {
+            self.better.push((content, item.path.clone(), made));
+        }
+        self.undated += usize::from(shot && !item.dated && self.done > done);
+        if let Some((part, name)) = &item.waits {
+            let waiting = self.dates.undated.entry(part.clone()).or_default();
+            waiting.insert(name.clone(), content);
+        }
+        Ok(content)
     }
 
     /// Bring one file in, unless the account has it; what its content is.
@@ -684,6 +832,10 @@ pub(crate) fn command(
     };
     let of = |value: &Value, key: &str| value[key].as_u64().unwrap_or(0);
     let found = until_answered(|| ask("photo-import"), ToString::to_string)?;
+    let missing = found["missing"].as_array().into_iter().flatten();
+    for part in missing.filter_map(Value::as_str) {
+        println!("  a part of the archive is not there: {part}");
+    }
     println!(
         "{} files ({}), {} of them photos and films, {} albums, into {}",
         of(&found, "files"),
@@ -696,6 +848,18 @@ pub(crate) fn command(
         println!(
             "  left out: {} (links, system files, Google's own trash)",
             of(&found, "left_out")
+        );
+    }
+    if of(&found, "undated") > 0 {
+        println!(
+            "  {} photos have no date: the part of the archive that says it may be missing. They get theirs when it is imported",
+            of(&found, "undated")
+        );
+    }
+    if of(&found, "due") > 0 {
+        println!(
+            "  {} photos of the account get their date from it",
+            of(&found, "due")
         );
     }
     if of(&found, "beside") > 0 {
@@ -713,6 +877,12 @@ pub(crate) fn command(
         let (done, same, left) = (of(&far, "done"), of(&far, "same"), of(&far, "left"));
         println!("{done} brought in, {same} there already, {left} to go");
         if left == 0 {
+            if of(&far, "undated") > 0 {
+                println!("  {} brought in without their date", of(&far, "undated"));
+            }
+            if of(&far, "dated") > 0 {
+                println!("  {} got their date", of(&far, "dated"));
+            }
             not_read(&far);
             return Ok(());
         }

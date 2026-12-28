@@ -52,6 +52,17 @@ pub struct BlobStore {
 /// keeps them until `itsanas convert-packs`, one that has packs keeps those.
 pub const PACKS_ENV: &str = "ITSANAS_PACKS";
 
+/// Change the byte of the file at `path` that is at `at`.
+pub(crate) fn flip(path: &Path, at: u64) -> std::io::Result<()> {
+    use std::io::{Read as _, Seek as _, SeekFrom};
+    let mut file = fs::OpenOptions::new().read(true).write(true).open(path)?;
+    let mut byte = [0u8; 1];
+    file.seek(SeekFrom::Start(at))?;
+    file.read_exact(&mut byte)?;
+    file.seek(SeekFrom::Start(at))?;
+    file.write_all(&[!byte[0]])
+}
+
 impl BlobStore {
     /// Open (creating if needed) a blob store rooted at `root`.
     pub fn open(root: impl AsRef<Path>) -> Result<Self> {
@@ -177,6 +188,47 @@ impl BlobStore {
         fs::remove_file(&path).map_err(|error| StoreError::io(path, error))
     }
 
+    /// Change bytes of `address` and leave it where it is, as a sector gone bad
+    /// does: a test hook for every layout, as [`Self::damage`].
+    pub fn spoil(&self, address: &ChunkId) -> Result<()> {
+        if let Some(packs) = &self.packs {
+            return packs.spoil(address);
+        }
+        let path = self.path_for(address);
+        flip(&path, 5).map_err(|error| StoreError::io(path, error))
+    }
+
+    /// The addresses found again when the packs were opened after a crash,
+    /// once ([`crate::pack::Packs::recovered`]).
+    pub(crate) fn recovered(&self) -> Vec<ChunkId> {
+        let packs = self.packs.as_ref();
+        packs.map_or_else(Vec::new, |packs| packs.recovered())
+    }
+
+    /// Remove `address` unless its bytes, read now, are `good`: whether it went.
+    pub(crate) fn remove_unless(
+        &self,
+        address: &ChunkId,
+        good: &dyn Fn(&[u8]) -> bool,
+    ) -> Result<bool> {
+        if let Some(packs) = &self.packs {
+            return packs.remove_unless(address, good);
+        }
+        match self.get(address)? {
+            Some(sealed) if !good(&sealed) => self.remove(address),
+            _ => Ok(false),
+        }
+    }
+
+    /// Put `sealed` in the place of what is under `address`, which is there
+    /// until it is.
+    pub(crate) fn replace(&self, address: &ChunkId, sealed: &[u8]) -> Result<()> {
+        match &self.packs {
+            Some(packs) => packs.replace(address, sealed),
+            None => self.write_file(&self.path_for(address), sealed),
+        }
+    }
+
     /// Whether this store already holds `address`.
     #[must_use]
     pub fn contains(&self, address: &ChunkId) -> bool {
@@ -200,7 +252,12 @@ impl BlobStore {
         if destination.is_file() {
             return Ok(false);
         }
+        self.write_file(&destination, sealed)?;
+        Ok(true)
+    }
 
+    /// Write `sealed` beside `destination`, then put it there in one step.
+    fn write_file(&self, destination: &Path, sealed: &[u8]) -> Result<()> {
         let parent = destination
             .parent()
             .ok_or_else(|| StoreError::Corrupt("blob path has no parent".to_owned()))?;
@@ -218,13 +275,11 @@ impl BlobStore {
                 .map_err(|error| StoreError::io(staging.clone(), error))?;
         }
 
-        fs::rename(&staging, &destination).map_err(|error| {
+        fs::rename(&staging, destination).map_err(|error| {
             // Losing the temp file matters less than reporting the real error.
             let _ = fs::remove_file(&staging);
-            StoreError::io(destination.clone(), error)
-        })?;
-
-        Ok(true)
+            StoreError::io(destination.to_owned(), error)
+        })
     }
 
     /// [`Self::put`] for each of `chunks`; in pack files the disk is waited for

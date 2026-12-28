@@ -10,8 +10,8 @@
   "defences": {
     "withdrawals: not kept on the machine that signs them": {
       "file": "crates/itsanas-node/src/coordinator/claims.rs",
-      "live": "        node.withdrawn_here(device, &bytes)?;\n",
-      "dead": "        let _ = &bytes;\n"
+      "live": "        node.withdrawn_here(&claim, end)?;\n",
+      "dead": "        let _ = end;\n"
     },
     "withdrawals: an old live claim replaces the kept withdrawal": {
       "file": "crates/itsanas-net/src/service/claims.rs",
@@ -25,8 +25,8 @@
     },
     "withdrawals: a host takes none but the caller's own": {
       "file": "crates/itsanas-node/src/owners/book.rs",
-      "live": "            return Err(self.withdrawn(&mut book, claim, bytes));\n",
-      "dead": "            book.remove(&caller);\n            return Err(WITHDRAWN.to_owned());\n"
+      "live": "            let why = self.withdrawn(&mut book, claim, bytes);\n            drop(book);\n",
+      "dead": "            book.remove(&caller);\n            let why = WITHDRAWN.to_owned();\n            drop(book);\n"
     }
   }
 }

@@ -41,12 +41,7 @@ impl Store {
         let mut written: u64 = 0;
 
         for address in &entry.chunks {
-            let sealed = self
-                .blobs
-                .get(address)?
-                .ok_or_else(|| StoreError::MissingChunk(address.short()))?;
-
-            let chunk = self.user.open_chunk(address, &sealed)?;
+            let chunk = self.open_here(address)?;
             hasher.update(&chunk);
             written += chunk.len() as u64;
             writer.write_all(&chunk)?;

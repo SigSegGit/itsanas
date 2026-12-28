@@ -236,9 +236,7 @@ pub(super) fn dial_listed(
     // How long each sibling signed its log, as the others relayed it: what
     // tells a listing it is short with no coordinator (`Store::behind`).
     for (device, head) in contact.take_relayed_heads() {
-        if device != node.store.device_id() {
-            let _ = node.store.note_known_head(&device, head);
-        }
+        let _ = node.store.note_known_head(&device, head);
     }
 }
 

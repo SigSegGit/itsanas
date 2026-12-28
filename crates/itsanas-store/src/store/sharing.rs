@@ -151,9 +151,9 @@ impl Store {
         let Some(address) = entry.chunks.get(at as usize) else {
             return Ok(None);
         };
-        let Some(sealed) = self.blobs.get(address)? else {
-            return Ok(None);
-        };
-        Ok(Some(self.user.open_chunk(address, &sealed)?))
+        match self.open_here(address) {
+            Err(StoreError::MissingChunk(_)) => Ok(None),
+            read => read.map(Some),
+        }
     }
 }

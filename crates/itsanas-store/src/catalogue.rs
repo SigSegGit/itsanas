@@ -50,10 +50,13 @@ use crate::version::{CausalOrder, VersionVector};
 
 pub mod activity;
 pub mod compared;
+pub(crate) mod dating;
 mod following;
 pub(crate) mod past;
 pub mod rewind;
 pub mod sample;
+pub mod taking_over;
+pub mod waiting;
 mod walk;
 
 pub use following::follow_edits;

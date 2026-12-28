@@ -16,12 +16,26 @@ pub type Content = [u8; 32];
 /// file that comes back under the name.
 const GONE: Content = [0; 32];
 
+/// A file as the disk says it without reading it: its size, and when it was
+/// written, in nanoseconds since 1970.
+pub type Stamp = (u64, u64);
+
+/// [`Stamp`] of what `metadata` is of.
+#[must_use]
+pub fn stamp_of(metadata: &std::fs::Metadata) -> Option<Stamp> {
+    let written = metadata.modified().ok()?;
+    let since = written.duration_since(std::time::UNIX_EPOCH).ok()?;
+    Some((metadata.len(), u64::try_from(since.as_nanos()).ok()?))
+}
+
 /// The base of each file, kept in a file of the node's home: what is on the disk
 /// outlives this program. A line lost with a crash makes a copy too many, never
 /// one too few ([`sets_aside`]).
 #[derive(Debug, Default)]
 pub struct Served {
     given: BTreeMap<String, Content>,
+    /// What each file saved here was like then: unlike it since, it is read.
+    stamps: BTreeMap<String, Stamp>,
     log: Option<std::fs::File>,
 }
 
@@ -39,19 +53,31 @@ impl Served {
     pub fn open(file: &Path, root: &Path) -> Self {
         let head = format!("folder {}", root.display());
         let mut given = BTreeMap::new();
+        let mut stamps = BTreeMap::new();
         if let Ok(text) = std::fs::read_to_string(file)
             && let Some((first, lines)) = text.split_once('\n')
             && let Some(noted) = first.strip_prefix("folder ")
             && is_one_folder(Path::new(noted), root)
         {
             for (hash, path) in lines.lines().filter_map(|line| line.split_once(' ')) {
+                if hash == "@" {
+                    if let Some((path, stamp)) = stamped(path) {
+                        stamps.insert(path, stamp);
+                    }
+                    continue;
+                }
+                stamps.remove(path);
                 match blake3::Hash::from_hex(hash) {
                     Ok(hash) => given.insert(path.to_owned(), *hash.as_bytes()),
                     Err(_) => given.remove(path),
                 };
             }
         }
-        let mut served = Self { given, log: None };
+        let mut served = Self {
+            given,
+            stamps,
+            log: None,
+        };
         served.log = served.rewrite(file, &head).ok();
         served
     }
@@ -71,6 +97,9 @@ impl Served {
         let mut text = format!("{head}\n");
         for (path, content) in &self.given {
             text.push_str(&line(path, content));
+            if let Some(stamp) = self.stamps.get(path) {
+                text.push_str(&stamp_line(path, *stamp));
+            }
         }
         let (Some(dir), Some(name)) = (file.parent(), file.file_name()) else {
             return Err(std::io::ErrorKind::InvalidInput.into());
@@ -90,8 +119,25 @@ impl Served {
     pub fn is(&mut self, path: &str, content: Content) {
         if self.given.get(path) != Some(&content) {
             self.given.insert(path.to_owned(), content);
+            self.stamps.remove(path);
             self.write(&line(path, &content));
         }
+    }
+
+    /// The file at `path`, which [`Self::is`] what was said, is like `stamp`.
+    pub fn is_like(&mut self, path: &str, stamp: Option<Stamp>) {
+        if let Some(stamp) = stamp
+            && self.stamps.get(path) != Some(&stamp)
+        {
+            self.stamps.insert(path.to_owned(), stamp);
+            self.write(&stamp_line(path, stamp));
+        }
+    }
+
+    /// Whether the file at `path` is, by `stamp`, the one last saved here.
+    #[must_use]
+    pub fn is_as_saved(&self, path: &str, stamp: Option<Stamp>) -> bool {
+        self.is_shown(path) && stamp.is_some() && self.stamps.get(path).copied() == stamp
     }
 
     /// The file at `path` was deleted here.
@@ -101,14 +147,17 @@ impl Served {
 
     /// The file at `from` is at `to` now.
     pub fn moved(&mut self, from: &str, to: &str) {
+        let stamp = self.stamps.get(from).copied();
         if let Some(content) = self.given.get(from).copied() {
             self.is(to, content);
+            self.is_like(to, stamp);
         }
         self.deleted(from);
     }
 
     /// Windows has nothing at `path` any more, and will ask.
     pub fn forget(&mut self, path: &str) {
+        self.stamps.remove(path);
         if self.given.remove(path).is_some() {
             self.write(&format!("- {path}\n"));
         }
@@ -135,6 +184,19 @@ impl Served {
             .map(|(path, given)| (path.clone(), *given))
             .collect()
     }
+}
+
+fn stamp_line(path: &str, (size, written): Stamp) -> String {
+    if path.contains(['\n', '\r']) {
+        return String::new();
+    }
+    format!("@ {size} {written} {path}\n")
+}
+
+fn stamped(line: &str) -> Option<(String, Stamp)> {
+    let (size, rest) = line.split_once(' ')?;
+    let (written, path) = rest.split_once(' ')?;
+    Some((path.to_owned(), (size.parse().ok()?, written.parse().ok()?)))
 }
 
 fn line(path: &str, content: &Content) -> String {

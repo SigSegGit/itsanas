@@ -193,7 +193,23 @@ pub(super) fn zenity(ask: Ask<'_>) -> Vec<Prepared> {
             ),
         ],
         Ask::Passphrase { purpose } => vec![hidden("ITSaNAS - your passphrase", purpose)],
-        Ask::RecoveryPhrase => vec![hidden(
+        // What was typed goes on standard input, never in the argv: this window
+        // reads it there, and shows it to be corrected.
+        Ask::RecoveryPhrase {
+            again: Some((typed, why)),
+        } => vec![Prepared::new(
+            "zenity",
+            &[
+                "--text-info",
+                "--editable",
+                "--title",
+                &format!("ITSaNAS - {why}"),
+                "--width=720",
+                "--height=240",
+            ],
+            typed.to_owned(),
+        )],
+        Ask::RecoveryPhrase { again: None } => vec![hidden(
             "ITSaNAS - enter your recovery words",
             "Your 24 recovery words, in order, separated by spaces:",
         )],
@@ -243,9 +259,13 @@ pub(super) fn kdialog(ask: Ask<'_>) -> Vec<Prepared> {
             ),
         ],
         Ask::Passphrase { purpose } => vec![hidden("ITSaNAS - your passphrase", purpose)],
-        Ask::RecoveryPhrase => vec![hidden(
-            "ITSaNAS - enter your recovery words",
-            "Your 24 recovery words, in order, separated by spaces:",
-        )],
+        // Nothing of kdialog's takes a text to correct but in its argv.
+        Ask::RecoveryPhrase { again } => {
+            let why = again.map_or_else(String::new, |(_, why)| format!("{why}.\n\n"));
+            vec![hidden(
+                "ITSaNAS - enter your recovery words",
+                &format!("{why}Your 24 recovery words, in order, separated by spaces:"),
+            )]
+        }
     }
 }

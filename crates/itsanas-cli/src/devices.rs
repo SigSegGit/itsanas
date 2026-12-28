@@ -220,6 +220,9 @@ pub fn withdraw(node: &Node, id: &str, now: u64) -> Result<Value, Failure> {
         )));
     }
 
+    if wanted != node.store.device_id() {
+        crate::rounds::read_logs(node);
+    }
     // Refuses this phone itself, the rule the command line applies too.
     coordinator::withdraw_device(node, wanted, now)?;
 

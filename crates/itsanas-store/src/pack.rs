@@ -119,6 +119,8 @@ pub struct Packs {
     current: Mutex<(u32, u64)>,
     /// Puts and bytes since the last durable commit.
     pending: Mutex<(u32, u64)>,
+    /// The addresses given a row again by the replay at open.
+    recovered: Mutex<Vec<ChunkId>>,
 }
 
 #[cfg(test)]
@@ -128,6 +130,16 @@ thread_local! {
     pub(crate) static OPENED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     /// How many times this thread waited for a pack to be on the disk.
     pub(crate) static SYNCED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// The room this thread's compactions find, `None` for the disk's own.
+    pub(crate) static ROOM: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
+}
+
+#[cfg(test)]
+fn has_room(bytes: usize) -> std::io::Result<()> {
+    if ROOM.get().is_some_and(|room| bytes > room) {
+        return Err(std::io::ErrorKind::StorageFull.into());
+    }
+    Ok(())
 }
 
 impl Packs {
@@ -169,6 +181,7 @@ impl Packs {
             db,
             current: Mutex::new((last, len)),
             pending: Mutex::new((0, 0)),
+            recovered: Mutex::new(Vec::new()),
         });
         packs.replay()?;
         open.retain(|_, weak| weak.strong_count() > 0);
@@ -278,6 +291,45 @@ impl Packs {
             .map_err(|error| StoreError::io(path, error))
     }
 
+    /// Change bytes of `address`'s record and leave its header: a sector gone
+    /// bad, as [`crate::BlobStore::spoil`].
+    pub fn spoil(&self, address: &ChunkId) -> Result<()> {
+        let Some(place) = self.place(address)? else {
+            return Ok(());
+        };
+        let path = self.pack_path(place.pack);
+        crate::blob::flip(&path, place.offset + u64::from(place.len / 2))
+            .map_err(|error| StoreError::io(path, error))
+    }
+
+    /// The addresses the replay at open gave a row again, once: a crash may
+    /// have left their bytes half written.
+    pub fn recovered(&self) -> Vec<ChunkId> {
+        let recovered = self.recovered.lock();
+        std::mem::take(&mut *recovered.unwrap_or_else(std::sync::PoisonError::into_inner))
+    }
+
+    /// Put `sealed` in the place of what is under `address`: the row names the
+    /// new copy in one commit, and the old one until then.
+    pub fn replace(&self, address: &ChunkId, sealed: &[u8]) -> Result<()> {
+        match self.place(address)? {
+            Some(place) => self.relocate(address, place, sealed),
+            None => self.put(address, sealed).map(drop),
+        }
+    }
+
+    /// Drop the row of `address` unless its bytes, read now, are `good`:
+    /// whether it went.
+    pub fn remove_unless(&self, address: &ChunkId, good: &dyn Fn(&[u8]) -> bool) -> Result<bool> {
+        let Some(place) = self.place(address)? else {
+            return Ok(false);
+        };
+        match self.read_at(address, place)? {
+            Some(sealed) if good(&sealed) => Ok(false),
+            _ => self.remove_row(address, Some(place)),
+        }
+    }
+
     /// Append `sealed` under `address`; `false` when already present.
     pub fn put(&self, address: &ChunkId, sealed: &[u8]) -> Result<bool> {
         Ok(self.put_many(&[(address, sealed)])? == [true])
@@ -339,7 +391,7 @@ impl Packs {
         SYNCED.with(|synced| synced.set(synced.get() + 1));
         file.write_all(&records)
             .and_then(|()| file.sync_data())
-            .map_err(|error| StoreError::io(path.clone(), error))?;
+            .map_err(|error| Self::cut_back(&path, start, error))?;
         current.1 = start + records.len() as u64;
 
         // The records are on the disk; their rows need not be yet. A row is

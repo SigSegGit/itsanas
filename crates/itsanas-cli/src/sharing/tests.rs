@@ -79,6 +79,25 @@ fn red_team_a_name_answered_with_another_account_is_given_nothing() {
     });
 }
 
+/// Who gives a folder knows what the other side changed, not what it received:
+/// told "up to date", they delete their photos. And a file on none of the
+/// machines met is counted. Sabotage: one word for both sides.
+#[test]
+fn red_team_up_to_date_is_said_only_by_the_side_that_received() {
+    let row = |gives: bool, state: &str, absent: u64| {
+        let share = json!({
+            "id": "0123456789", "gives": gives, "name": "bob", "folder": "trip",
+            "may_edit": true, "state": state, "absent": absent,
+        });
+        render(&json!({ "said": "", "offers": [], "shares": [share] }))
+    };
+    assert!(row(false, "whole", 0).contains("up to date"));
+    let gives = row(true, "whole", 0);
+    assert!(!gives.contains("up to date"), "{gives}");
+    let left = row(false, "coming", 800);
+    assert!(left.contains("on its way: 800 files"), "{left}");
+}
+
 /// A NAS and a phone nobody can dial, of two accounts, over real connections
 /// and a real coordinator: the phone finds the offer by the name, accepts, and
 /// what each writes, the other has; stopped, nothing moves. Sabotages: do not

@@ -49,8 +49,8 @@
     },
     "one page of a stranger's log": {
       "file": "crates/itsanas-net/src/session/pulling.rs",
-      "live": "        let ours = store.may_apply_chain_of(&head.device)?;",
-      "dead": "        let ours = store.may_apply_chain_of(&head.device)? || true;"
+      "live": "        let ours = until.is_some();\n        if !ours {",
+      "dead": "        let ours = true;\n        let until = until.or(Some(u64::MAX));\n        if !ours {"
     },
     "the rest is noted before the next page is asked for": {
       "file": "crates/itsanas-net/src/session/pulling.rs",

@@ -288,6 +288,22 @@ pub fn set_rules_here(store: &Store, vault: &Vault, rules: Option<&Rules>) -> cr
     Ok(())
 }
 
+/// The rules the machine `old` had of its own are this one's, which replaces
+/// it, unless it was given some already, even taken away since.
+pub(crate) fn carry_rules(store: &Store, vault: &Vault, old: &DeviceId) -> crate::Result<()> {
+    let listed = reserved(store, vault)?;
+    let Some(rules) = rules_under(&listed, &machine_prefix(&old.to_hex())) else {
+        return Ok(());
+    };
+    let mine = machine_prefix(&store.device_id().to_hex());
+    let path = format!("{mine}{}", rules.to_word());
+    let was_given = store.version_at(&path)? != crate::VersionVector::new();
+    if !was_given && !listed.iter().any(|path| path.starts_with(&mine)) {
+        store.write_file(&path, b"")?;
+    }
+    Ok(())
+}
+
 /// Make the account uniform: `rules` become its default and every machine
 /// follows it, its own rules taken away.
 ///
@@ -859,6 +875,22 @@ pub fn protect(
     let due = now.saturating_add(days.clamp(1, trash::MAX_DAYS).saturating_mul(trash::DAY));
     kept.insert(path.clone(), (due, entry));
     save_protected(store.root(), &kept).map_err(|error| StoreError::io(path, error))
+}
+
+/// Protect `path` until `due`, as another store did: its chunks are here.
+pub(crate) fn keep_protected(
+    store: &Store,
+    path: &str,
+    due: u64,
+    entry: FileEntry,
+) -> crate::Result<()> {
+    let _turn = trash::edit();
+    let mut kept = read_protected(store.root()).map_err(|error| StoreError::io(path, error))?;
+    if kept.get(path).is_none_or(|(known, _)| *known < due) {
+        kept.insert(path.to_owned(), (due, entry));
+        save_protected(store.root(), &kept).map_err(|error| StoreError::io(path, error))?;
+    }
+    Ok(())
 }
 
 /// Publish a protected file again, from this machine: every machine has it back.

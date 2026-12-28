@@ -15,6 +15,15 @@
     <string name="passphrase_label">Phrase secrète</string>
     <string name="unlock_open">Ouvrir</string>
     <string name="unlock_forgot">J\'ai oublié ma phrase secrète</string>
+    <string name="forgot_unread">Les anciennes données de ce téléphone n\'ont pas pu être lues : des fichiers qui n\'étaient qu\'ici peuvent manquer. Elles sont gardées, et relues à chaque ouverture d\'ITSaNAS.</string>
+    <plurals name="forgot_brought">
+        <item quantity="one">%1$d fichier n\'était que sur ce téléphone. Il est toujours dans votre compte.</item>
+        <item quantity="other">%1$d fichiers n\'étaient que sur ce téléphone. Ils sont toujours dans votre compte.</item>
+    </plurals>
+    <plurals name="forgot_left">
+        <item quantity="one">%1$d fichier qui n\'est que sur ce téléphone n\'a pas encore pu être repris. Il est gardé, et retenté à chaque ouverture d\'ITSaNAS. Libérez de la place si le téléphone est plein.</item>
+        <item quantity="other">%1$d fichiers qui ne sont que sur ce téléphone n\'ont pas encore pu être repris. Ils sont gardés, et retentés à chaque ouverture d\'ITSaNAS. Libérez de la place si le téléphone est plein.</item>
+    </plurals>
 
     <string name="new_passphrase_title">Choisir une phrase secrète</string>
     <string name="new_passphrase_help">Elle protège ce compte sur ce téléphone. Entre %1$d et %2$d caractères.</string>
@@ -71,6 +80,11 @@
     <string name="transfer_channel">Envois demandés</string>
     <string name="transfer_title">Envoi vers vos machines</string>
     <string name="files_summary">%1$d ici · %2$d absents · %3$s</string>
+    <string name="why_no_network">Pas de réseau.</string>
+    <string name="why_unmetered">À jour.</string>
+    <string name="why_metered">À jour. En données mobiles, vos fichiers attendent le Wi-Fi.</string>
+    <string name="round_met_none">Aucune de vos machines n’a répondu. Ce qui est sur ce téléphone leur parviendra dès que l’une répondra.</string>
+    <string name="why_allowed">À jour, en données mobiles comme vous l’avez permis.</string>
     <string name="files_added">%1$d fichier(s) ajouté(s)</string>
     <string name="files_sync">Synchroniser</string>
     <string name="files_settings">Réglages</string>

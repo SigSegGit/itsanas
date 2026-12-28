@@ -136,6 +136,18 @@ impl Native {
         }
     }
 
+    /// [`Self::one`], the lines of a window that takes several as one answer.
+    fn one_text(&self, ask: Ask<'_>) -> Result<Secret> {
+        let mut text = Zeroizing::new(String::new());
+        for reply in &self.run(ask)? {
+            for line in self.lines(reply)? {
+                text.push_str(&line);
+                text.push(' ');
+            }
+        }
+        Ok(text)
+    }
+
     fn one(&self, ask: Ask<'_>) -> Result<Secret> {
         let replies = self.run(ask)?;
         let mut all = Vec::new();
@@ -237,7 +249,17 @@ impl SecretPrompt for Native {
         if self.backend == Backend::Terminal {
             return terminal_line("Recovery phrase (24 words): ");
         }
-        self.one(Ask::RecoveryPhrase)
+        self.one(Ask::RecoveryPhrase { again: None })
+    }
+
+    fn recovery_phrase_again(&mut self, typed: &str, why: &str) -> Result<Secret> {
+        if self.backend == Backend::Terminal {
+            println!("{why}");
+            return self.recovery_phrase();
+        }
+        self.one_text(Ask::RecoveryPhrase {
+            again: Some((typed, why)),
+        })
     }
 
     fn show_words(&mut self, phrase: &str) -> Result<()> {
@@ -355,6 +377,11 @@ impl SecretPrompt for Unattended {
                 path: path.clone(),
                 source: error,
             })
+    }
+
+    /// The file says the same however often it is read.
+    fn recovery_phrase_again(&mut self, _: &str, why: &str) -> Result<Secret> {
+        Err(CliError::Usage(why.to_owned()))
     }
 
     fn where_asked(&self) -> &'static str {

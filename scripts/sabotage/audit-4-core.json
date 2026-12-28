@@ -1,0 +1,366 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-store",
+    "-p",
+    "itsanas-net",
+    "-p",
+    "itsanas-folder",
+    "-p",
+    "itsanas-node",
+    "-p",
+    "itsanas-cli",
+    "--no-fail-fast",
+    "--lib",
+    "--test",
+    "two_nodes",
+    "--test",
+    "folder",
+    "--",
+    "red_team_a_database_the_disk_failed",
+    "red_team_dead_packs_go",
+    "red_team_a_record_whose_bytes",
+    "red_team_a_chunk_this_disk",
+    "red_team_every_spoilt",
+    "red_team_a_store_under_the_wrong",
+    "red_team_what_a_power_cut",
+    "red_team_bytes_this_disk",
+    "red_team_a_machine_put_back",
+    "red_team_a_log_taken_back",
+    "red_team_a_disk_full_for",
+    "red_team_a_disk_that_stays",
+    "red_team_a_phone_goes_on",
+    "red_team_status_says_that_this",
+    "red_team_a_limited_machine_applies",
+    "red_team_what_this_disk",
+    "red_team_what_a_machine_put_back_writes_first",
+    "red_team_an_edit_on_an_old_file",
+    "red_team_a_host_with_the_start",
+    "red_team_two_live_copies",
+    "red_team_a_machine_that_met_nobody",
+    "red_team_a_machine_only_dialled",
+    "red_team_the_first_pass_of_a_machine",
+    "red_team_one_file_that_cannot",
+    "red_team_what_waits_for_a_machine",
+    "red_team_what_was_unsealed_in_the_image",
+    "red_team_an_image_taken_while",
+    "red_team_a_file_no_sealed_log",
+    "red_team_a_photo_no_sealed_log",
+    "red_team_a_machine_that_meets_nobody",
+    "red_team_a_wait_dated",
+    "red_team_a_withdrawn_machine_is_not",
+    "red_team_a_file_renamed_while",
+    "red_team_who_is_up_to_date",
+    "red_team_a_backup_holds",
+    "red_team_pruning_a_backup",
+    "red_team_a_backup_keeps_what_waited",
+    "red_team_a_damaged_list",
+    "red_team_what_waited_on",
+    "red_team_a_list_of_what_waited",
+    "red_team_only_a_machine_long_silent"
+  ],
+  "defences": {
+    "audit 4: a failure of the disk is noted": {
+      "file": "crates/itsanas-store/src/database.rs",
+      "live": "        if let Err(error) = &done {",
+      "dead": "        if let Err(error) = &done\n            && false\n        {"
+    },
+    "audit 4: a run ends when its disk failed a database": {
+      "file": "crates/itsanas-cli/src/daemon/failed_disk.rs",
+      "live": "    if let Some(why) = why(node) {\n        // Unplugged",
+      "dead": "    if let Some(why) = why(node).filter(|_| false) {\n        // Unplugged"
+    },
+    "audit 4: no start on a full disk, nor at once": {
+      "file": "crates/itsanas-cli/src/daemon/failed_disk.rs",
+      "live": "Instant::now() >= not_before && room(node)",
+      "dead": "Instant::now() >= not_before || room(node)"
+    },
+    "audit 4: a phone opens its node again": {
+      "file": "crates/itsanas-cli/src/phone.rs",
+      "live": "    if crate::daemon::failed_disk::why(&node).is_none()\n",
+      "dead": "    if !crate::daemon::failed_disk::why(&node).is_none()\n"
+    },
+    "audit 4: a pack that cannot be copied stops no other": {
+      "file": "crates/itsanas-store/src/pack/compaction.rs",
+      "live": "                    failed.get_or_insert(error);",
+      "dead": "                    return Err(error);"
+    },
+    "audit 4: what does not open goes": {
+      "file": "crates/itsanas-store/src/store/damaged.rs",
+      "live": "            .remove_unless(address, &|sealed| self.opens(address, sealed))?",
+      "dead": "            .remove_unless(address, &|_| true)?"
+    },
+    "audit 4: doctor finds them all": {
+      "file": "crates/itsanas-store/src/store/housekeeping.rs",
+      "live": "                        self.sound_chunk(address)?;",
+      "dead": "                        let _ = address;"
+    },
+    "audit 4: a good copy replaces what is here by name": {
+      "file": "crates/itsanas-store/src/store/arriving.rs",
+      "live": "            if !sound {",
+      "dead": "            if !sound && false {"
+    },
+    "audit 4: another key lets nothing go": {
+      "file": "crates/itsanas-store/src/store/damaged.rs",
+      "live": "        if !self.key_opens_here(address)? {",
+      "dead": "        if !self.key_opens_here(address)? && false {"
+    },
+    "audit 4: a record that ends in zeros has no row": {
+      "file": "crates/itsanas-store/src/pack/replay.rs",
+      "live": "        Ok(tail == [0u8; TAIL])",
+      "dead": "        Ok(tail == [0u8; TAIL] && false)"
+    },
+    "audit 4: what a crash left is opened once": {
+      "file": "crates/itsanas-store/src/store.rs",
+      "live": "        store.look_at_recovered()?;\n",
+      "dead": ""
+    },
+    "audit 4: a host is judged by sound bytes": {
+      "file": "crates/itsanas-net/src/session/audit.rs",
+      "live": "store.sound_chunk(&chunk)?",
+      "dead": "store.blobs().get(&chunk)?"
+    },
+    "audit 4: only sound bytes are sent": {
+      "file": "crates/itsanas-net/src/session/sweep.rs",
+      "live": "store.sound_chunk(address)?",
+      "dead": "store.blobs().get(address)?"
+    },
+    "audit 4: only sound bytes are served": {
+      "file": "crates/itsanas-net/src/service/serving.rs",
+      "live": "self.store.sound_chunk(address)?",
+      "dead": "self.store.blobs().get(address)?"
+    },
+    "audit 4: a loss is taken from the folder": {
+      "file": "crates/itsanas-folder/src/lib.rs",
+      "live": "        self.take_back(store, &on_disk, deep, &mut report)?;",
+      "dead": "        self.take_back(store, &BTreeMap::new(), deep, &mut report)?;"
+    },
+    "audit 4: a longer log of its own is taken": {
+      "file": "crates/itsanas-net/src/session/pushing.rs",
+      "live": "if store.twin().is_some() || !store.take_own_log(&rest)? {",
+      "dead": "if store.twin().is_none() || !store.take_own_log(&rest)? {"
+    },
+    "audit 4: and applied": {
+      "file": "crates/itsanas-net/src/session/pulling.rs",
+      "live": "        if store.own_log_unread()? {",
+      "dead": "        if store.own_log_unread()? && false {"
+    },
+    "audit 4: never over what waits": {
+      "file": "crates/itsanas-store/src/store/own_log.rs",
+      "live": "= unsaid(self.index.pending_entries()?, &bodies);",
+      "dead": "= unsaid(Vec::new(), &bodies);"
+    },
+    "audit 4: with a limit too": {
+      "file": "crates/itsanas-node/src/keeping.rs",
+      "live": "        && !store.own_log_unread()?\n",
+      "dead": ""
+    },
+    "audit 4: status says a log is short": {
+      "file": "crates/itsanas-store/src/store/own_log.rs",
+      "live": "Ok((have < said)",
+      "dead": "Ok((have > said)"
+    },
+    "audit 4: nothing is sealed before the log was compared": {
+      "file": "crates/itsanas-store/src/store/log.rs",
+      "live": "pending.is_empty() || self.must_wait(&pending)?",
+      "dead": "pending.is_empty() || self.must_wait(&pending)? && false"
+    },
+    "audit 4: what waited is numbered after": {
+      "file": "crates/itsanas-store/src/store/own_log.rs",
+      "live": "            is.observe(mine, said.sequence);",
+      "dead": "            let _ = &mut is;"
+    },
+    "audit 4: the newer version unread is kept beside": {
+      "file": "crates/itsanas-store/src/store/set_aside.rs",
+      "live": "        self.beside_unread(path, seen, content)",
+      "dead": "        let _ = content;\n        Ok(seen)"
+    },
+    "audit 4: each that may hold more is heard": {
+      "file": "crates/itsanas-store/src/store/own_log.rs",
+      "live": "(own.compared.is_empty() || put_back) &&",
+      "dead": "(own.compared.is_empty() || put_back && false) &&"
+    },
+    "audit 4: a fork is a twin after a comparison too": {
+      "file": "crates/itsanas-net/src/session/pulling.rs",
+      "live": "                Some(_) => return Ok(OwnChain::Forked(Box::new(envelope))),",
+      "dead": "                Some(_) => {}"
+    },
+    "audit 4: one that has none lets it be sealed when no other may": {
+      "file": "crates/itsanas-store/src/store/own_log.rs",
+      "live": "        if holds && !own.without.contains(&peer) {",
+      "dead": "        if !holds {\n            return Ok(());\n        }\n        if holds && !own.without.contains(&peer) {"
+    },
+    "audit 4: who asks says where its copy ends": {
+      "file": "crates/itsanas-net/src/service/serving.rs",
+      "live": "                .note_log_asked(caller, after.as_ref(), !page.is_empty())?;",
+      "dead": "                .note_log_asked(caller, None, !page.is_empty())?;"
+    },
+    "audit 4: a trash that may be an old one is not emptied": {
+      "file": "crates/itsanas-cli/src/phone/deletes.rs",
+      "live": "    if node.store.may_empty_trash()? {",
+      "dead": "    if node.store.may_empty_trash()? || true {"
+    },
+    "audit 4: one file that cannot be read ends no pass": {
+      "file": "crates/itsanas-folder/src/taken_back.rs",
+      "live": "                Err(error) => report.failed.push((path, error.to_string())),",
+      "dead": "                Err(error) => return Err(error.into()),"
+    },
+    "audit 4: what waits is sealed in the end": {
+      "file": "crates/itsanas-store/src/store/own_log.rs",
+      "live": "        if now_unix().saturating_sub(since) < limit {",
+      "dead": "        if now_unix().saturating_sub(since) >= 0 * limit {"
+    },
+    "audit 4: what the log has already is not said again": {
+      "file": "crates/itsanas-store/src/store/own_log.rs",
+      "live": "    pending.drain(..said);",
+      "dead": "    pending.drain(..said * 0);"
+    },
+    "audit 4: an edit knew what this disk said before it": {
+      "file": "crates/itsanas-store/src/store/own_log.rs",
+      "live": "            known.observe(mine, shared);",
+      "dead": "            known.observe(mine, shared * 0);"
+    },
+    "audit 4: what waited is known under other numbers": {
+      "file": "crates/itsanas-store/src/store/own_log.rs",
+      "live": "    one.recorded_unix == said.recorded_unix\n",
+      "dead": "    one.sequence == said.sequence\n"
+    },
+    "audit 4: numbers given again say nothing of the log": {
+      "file": "crates/itsanas-store/src/store/own_log.rs",
+      "live": "            shared = if same { one.sequence } else { 0 };",
+      "dead": "            shared = if same { one.sequence } else { said.sequence };"
+    },
+    "audit 4: a file no sealed log names stays": {
+      "file": "crates/itsanas-store/src/store/write.rs",
+      "live": "            && self.unsealed_paths()?.contains(path)",
+      "dead": "            && self.unsealed_paths()?.contains(path)\n            && false"
+    },
+    "audit 4: a photo no sealed log names stays": {
+      "file": "crates/itsanas-cli/src/phone/offload.rs",
+      "live": "        !unsealed.contains(&original.path)\n",
+      "dead": "        (!unsealed.contains(&original.path) || true)\n"
+    },
+    "audit 5: a day alone is counted over restarts": {
+      "file": "crates/itsanas-store/src/store/own_log.rs",
+      "live": "own.alone_since.filter(told).unwrap_or(now)",
+      "dead": "own.alone_since.filter(told).map_or(now, |_| now)"
+    },
+    "audit 5: a log compared is held again": {
+      "file": "crates/itsanas-store/src/store/own_log.rs",
+      "live": "            own.alone_since.take()\n",
+      "dead": "            own.alone_since.filter(|_| false)\n"
+    },
+    "audit 5: a wrong clock dates no wait": {
+      "file": "crates/itsanas-store/src/store/own_log.rs",
+      "live": "let told = |since: &u64| *since <= now && (*since >= CLOCK_FLOOR || now < CLOCK_FLOOR);",
+      "dead": "let told = |since: &u64| *since <= now && (*since >= CLOCK_FLOOR || now > CLOCK_FLOOR);"
+    },
+    "audit 5: a withdrawn machine is not waited for": {
+      "file": "crates/itsanas-store/src/index/own_log.rs",
+      "live": "one != mine && !gone.contains(one)",
+      "dead": "one != mine && (!gone.contains(one) || true)"
+    },
+    "audit 5: what waits is read with the log": {
+      "file": "crates/itsanas-store/src/store/log.rs",
+      "live": "        if !pending.is_empty() {\n            log.push(",
+      "dead": "        if !pending.is_empty() && false {\n            log.push("
+    },
+    "audit 5: who is up to date says so": {
+      "file": "crates/itsanas-net/src/session/pulling.rs",
+      "live": "    say_up_to_date(vault, client, owner, &heads)?;",
+      "dead": "    if false {\n        say_up_to_date(vault, client, owner, &heads)?;\n    }"
+    },
+    "audit 5: a file no sealed log names is only here": {
+      "file": "crates/itsanas-store/src/store/placement.rs",
+      "live": "        if waiting > 0 {",
+      "dead": "        if waiting > 0 && false {"
+    },
+    "audit 5: a backup holds what waits": {
+      "file": "crates/itsanas-store/src/catalogue/waiting.rs",
+      "live": "let mut waiting = waiting_here(store)?;",
+      "dead": "let mut waiting: Vec<Waiting> = Vec::new();"
+    },
+    "audit 5: what comes back is announced": {
+      "file": "crates/itsanas-store/src/catalogue/waiting.rs",
+      "live": "        store.place(path, file, whole, seen)?;\n",
+      "dead": "        store.adopt(&[(path, &store.version_at(path)?, file)])?;\n"
+    },
+    "audit 5: nothing is pruned while something waits": {
+      "file": "crates/itsanas-cli/src/backup.rs",
+      "live": "!unread && waiting == 0 && !waiting_unread {",
+      "dead": "!unread {"
+    },
+    "audit 5: what is sealed waits no more": {
+      "file": "crates/itsanas-store/src/catalogue/waiting.rs",
+      "live": "        for (one, _) in unheard(store, vault, &walk, earlier)? {",
+      "dead": "        drop(walk);\n        for one in earlier {"
+    },
+    "audit 5: a backup keeps what waited elsewhere": {
+      "file": "crates/itsanas-store/src/catalogue/waiting.rs",
+      "live": "waiting.push(one);",
+      "dead": "drop(one);"
+    },
+    "audit 5: a version made apart stays": {
+      "file": "crates/itsanas-store/src/catalogue/waiting.rs",
+      "live": ".filter(|other| !file.version.dominates(&other.version))",
+      "dead": ".filter(|other| !file.version.dominates(&other.version) && false)"
+    },
+    "audit 5: a delete takes no edit it did not see": {
+      "file": "crates/itsanas-store/src/catalogue/waiting.rs",
+      "live": "there.filter(|other| !version.dominates(&other.version))",
+      "dead": "there.filter(|other| !version.dominates(&other.version) && false)"
+    },
+    "audit 5: a damaged list costs what was in it": {
+      "file": "crates/itsanas-cli/src/backup/waits.rs",
+      "live": "                lists.unread = true;\n",
+      "dead": "                if current {\n                    return Err(io_at(&path)(std::io::ErrorKind::InvalidData.into()));\n                }\n                lists.unread = true;\n"
+    },
+    "audit 5: a version that opens stays": {
+      "file": "crates/itsanas-store/src/catalogue/waiting.rs",
+      "live": "if there.is_some() && !whole {",
+      "dead": "if there.is_some() && !whole && false {"
+    },
+    "audit 5: a file no sealed log names is not proved": {
+      "file": "crates/itsanas-cli/src/proof.rs",
+      "live": "if unsealed.contains(&path) {",
+      "dead": "if unsealed.contains(&path) && false {"
+    },
+    "audit 5: a number of a longer log says nothing": {
+      "file": "crates/itsanas-store/src/catalogue/waiting.rs",
+      "live": "if same_log && !after_another {",
+      "dead": "if !after_another {"
+    },
+    "audit 5: two runs on one image are two": {
+      "file": "crates/itsanas-store/src/catalogue/waiting.rs",
+      "live": "if same_log && !after_another {",
+      "dead": "if same_log {"
+    },
+    "audit 5: what was numbered again is known": {
+      "file": "crates/itsanas-store/src/catalogue/waiting.rs",
+      "live": "        if since.iter().any(|said| is_said(said, &one.entry)) {",
+      "dead": "        if since\n            .iter()\n            .any(|said| is_said(said, &one.entry) && said.sequence == one.entry.sequence)\n        {"
+    },
+    "audit 5: a list that cannot be read stays": {
+      "file": "crates/itsanas-cli/src/backup/waits.rs",
+      "live": "        if self.current_unread {",
+      "dead": "        if self.current_unread && false {"
+    },
+    "audit 5: what no list can name is not pruned": {
+      "file": "crates/itsanas-cli/src/backup.rs",
+      "live": " && !waiting_unread {",
+      "dead": " {"
+    },
+    "audit 4: a node long silent holds its log": {
+      "file": "crates/itsanas-node/src/node/lifecycle.rs",
+      "live": "is_some_and(|at| now.saturating_sub(at) > SILENT_FOR)",
+      "dead": "is_some_and(|at| now.saturating_sub(at) > 99 * SILENT_FOR)"
+    },
+    "audit 4: and no other does": {
+      "file": "crates/itsanas-node/src/node/lifecycle.rs",
+      "live": "is_some_and(|at| now.saturating_sub(at) > SILENT_FOR)",
+      "dead": "is_some_and(|at| now.saturating_sub(at) < 99 * SILENT_FOR)"
+    }
+  }
+}

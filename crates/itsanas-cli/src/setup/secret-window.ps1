@@ -8,8 +8,9 @@
 # would change an accented passphrase into another one.
 #
 # Input lines: mode (show | new-passphrase | passphrase | phrase), then one
-# extra line (the positions to ask back, or the purpose in Base64), then the
-# words in Base64 for `show`. Exit 0 with the answers, 2 when cancelled.
+# extra line (the positions to ask back, or in Base64 the purpose, or for
+# `phrase` why it is asked again), then in Base64 the words for `show`, or for
+# `phrase` what was typed. Exit 0 with the answers, 2 when cancelled.
 param([System.IO.TextReader]$In)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms
@@ -244,6 +245,67 @@ function Ask-Secret([string]$Title, [string]$Prompt, [bool]$Twice) {
     return $first.Text
 }
 
+# The 24 words, as the engine counts them: the numbers of a numbered sheet
+# ("7.") are not words.
+function Find-Words([string]$Text) {
+    return @([regex]::Matches($Text, '\S+') | Where-Object { $_.Value -notmatch '^\d+\.$' })
+}
+
+# Hidden on one line, or shown on several to be read against the sheet: a
+# WinForms box of several lines hides nothing, so it is one or the other.
+function Set-Shown($Box, [bool]$Shown) {
+    $Box.UseSystemPasswordChar = -not $Shown
+    $Box.Multiline = $Shown
+    $Box.Height = $(if ($Shown) { 110 } else { 30 })
+}
+
+function Ask-Phrase([string]$Typed, [string]$Why) {
+    $form = New-Window 'ITSaNAS - enter your recovery words' 680 340
+    [void](Add-Label $form ('Your 24 recovery words, in order, separated by spaces. ' +
+        'They stay on this machine.') 20 16 640 30 $null)
+    $box = Add-Box $form 20 56 640
+    $box.Text = $Typed
+    $show = New-Object System.Windows.Forms.CheckBox
+    $show.Text = 'Show the words'
+    $show.Location = New-Object System.Drawing.Point(20, 176)
+    $show.Size = New-Object System.Drawing.Size(220, 26)
+    $form.Controls.Add($show)
+    $counted = Add-Label $form '' 440 178 220 26 $null
+    $counted.TextAlign = 'TopRight'
+    $problem = Add-Label $form $Why 20 210 640 60 $null
+    $problem.ForeColor = [System.Drawing.Color]::Firebrick
+    # Functions made here are not seen from a click's closure; these are.
+    $find = ${function:Find-Words}
+    $shown = ${function:Set-Shown}
+    $wrong = if ($Why -match '^word (\d+) ') { [int]$Matches[1] } else { 0 }
+    # The word to correct is selected: typing replaces it, and it alone.
+    $point = {
+        $all = @(& $find $box.Text)
+        if ($wrong -gt 0 -and $all.Count -ge $wrong) {
+            $box.Select($all[$wrong - 1].Index, $all[$wrong - 1].Length)
+        }
+    }.GetNewClosure()
+    $count = { $counted.Text = ('{0} of 24 words' -f @(& $find $box.Text).Count) }.GetNewClosure()
+    $box.Add_TextChanged($count)
+    $show.Add_CheckedChanged({
+        & $shown $box $show.Checked
+        [void]$box.Focus()
+        & $point
+    }.GetNewClosure())
+    $form.Add_Shown({ [void]$box.Focus(); & $point }.GetNewClosure())
+    & $count
+    $ok = Add-Buttons $form 'OK' 286
+    $ok.Add_Click({
+        $has = @(& $find $box.Text).Count
+        if ($has -ne 24) {
+            $problem.Text = ('24 words are needed, in order; this has {0}.' -f $has)
+            $form.DialogResult = [System.Windows.Forms.DialogResult]::None
+        }
+    }.GetNewClosure())
+    if ($form.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK) { return $null }
+    return $box.Text
+}
+
 switch ($mode) {
     'show' {
         $positions = @($extra -split ' ' | Where-Object { $_ } | ForEach-Object { [int]$_ })
@@ -264,8 +326,7 @@ switch ($mode) {
         Write-Answer $value
     }
     'phrase' {
-        $value = Ask-Secret 'ITSaNAS - enter your recovery words' ('Your 24 recovery words, in order, ' +
-            'separated by spaces. They stay on this machine.') $false
+        $value = Ask-Phrase (From-Base64 $data) (From-Base64 $extra)
         if ($null -eq $value) { exit 2 }
         Write-Answer $value
     }

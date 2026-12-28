@@ -1,5 +1,6 @@
 package fr.ngas.itsanas
 
+import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 
 @Composable
 internal fun Unlock(onOpen: () -> Unit, complain: (String) -> Unit) {
@@ -69,8 +71,8 @@ internal fun Unlock(onOpen: () -> Unit, complain: (String) -> Unit) {
                     try {
                         orSay(complain, "unknown failure") {
                             // The 24 words and a new passphrase, asked on the app's own screens.
-                            withContext(Dispatchers.IO) {
-                                Native.forgot(Vault.home(context).absolutePath)
+                            val done = withContext(Dispatchers.IO) {
+                                JSONObject(Native.forgot(Vault.home(context).absolutePath))
                             }
                             // The old passphrase behind a fingerprint is stale now.
                             Biometric.disable(context)
@@ -80,6 +82,7 @@ internal fun Unlock(onOpen: () -> Unit, complain: (String) -> Unit) {
                                 Account.unlock(context, chosen)
                                 onOpen()
                             }
+                            onlyHere(context, done)?.let(complain)
                         }
                     } finally {
                         busy = false
@@ -90,4 +93,15 @@ internal fun Unlock(onOpen: () -> Unit, complain: (String) -> Unit) {
             modifier = Modifier.fillMaxWidth().testTag("unlock-forgot"),
         ) { Text(stringResource(R.string.unlock_forgot)) }
     }
+}
+
+/** What became of the files that were on this phone alone when its keys were replaced; null when there were none. */
+internal fun onlyHere(context: Context, done: JSONObject): String? {
+    if (done.isNull("left")) return context.getString(R.string.forgot_unread)
+    val brought = done.getInt("brought")
+    val left = done.getInt("left")
+    return listOfNotNull(
+        brought.takeIf { it > 0 }?.let { context.resources.getQuantityString(R.plurals.forgot_brought, it, it) },
+        left.takeIf { it > 0 }?.let { context.resources.getQuantityString(R.plurals.forgot_left, it, it) },
+    ).joinToString("\n\n").ifEmpty { null }
 }

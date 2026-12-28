@@ -110,7 +110,7 @@ impl Store {
         // there is one, otherwise the tombstone left by a delete, otherwise
         // nothing. Skipping the tombstone would make re-creating a deleted file
         // look concurrent with the delete rather than after it.
-        let base = self.base_of_next(path)?;
+        let base = self.base_of_content(path, Some((cut.content_hash, cut.size)))?;
         let sequence = self.index.next_sequence()?;
         let now = now_unix();
 
@@ -568,6 +568,17 @@ impl Store {
                     evidence,
                 });
             }
+        }
+
+        // Proved, and named by no log another machine could have: lost with
+        // this disk all the same.
+        if let Some(chunk) = entry.chunks.first()
+            && self.unsealed_paths()?.contains(path)
+        {
+            return Ok(Release::NotSafeYet {
+                chunk: *chunk,
+                evidence: self.index.holder_evidence(chunk, now)?,
+            });
         }
 
         let dropped = self.index.release_file(path)?;

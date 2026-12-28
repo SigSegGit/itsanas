@@ -77,9 +77,13 @@ impl Node {
             if signed.claim.owner != owner || signed.verify_origin().is_err() {
                 continue;
             }
-            self.store
-                .admit_member(&signed.claim.device, signed.claim.revoked)?;
-            self.pass_on(&signed.claim, bytes)?;
+            let device = signed.claim.device;
+            if signed.claim.revoked && device != self.store.device_id() {
+                self.take_withdrawal(&signed, &super::withdrawal::ends_in(bytes), false)?;
+            } else {
+                self.store.admit_member(&device, signed.claim.revoked)?;
+                self.pass_on(&signed.claim, bytes)?;
+            }
             admitted += 1;
         }
         Ok(admitted)
@@ -89,19 +93,15 @@ impl Node {
     /// (`Request::Claims`). Only the claims presented here were kept: a
     /// machine restored from the one that had dialled the author listed the
     /// author's files and never got one, its chain signed by a device nobody
-    /// vouched for. Only what is new is written: a sibling not known yet, or
-    /// a withdrawal, which a live claim never replaces.
+    /// vouched for. Only what is new is written: a sibling not known yet, and
+    /// not known to be withdrawn.
     fn pass_on(&self, claim: &itsanas_coord::claim::NodeClaim, bytes: &[u8]) -> Result<()> {
         if claim.device == self.store.device_id() {
             return Ok(());
         }
         let is_new = match self.vault.kept_claim(claim.device)? {
-            Some((owner, kept)) if owner == claim.owner => {
-                claim.revoked
-                    && postcard::from_bytes::<itsanas_coord::claim::SignedClaim>(&kept)
-                        .is_ok_and(|kept| !kept.claim.revoked)
-            }
-            _ => claim.revoked || !self.store.is_revoked(&claim.device)?,
+            Some((owner, _)) if owner == claim.owner => false,
+            _ => !self.store.is_revoked(&claim.device)?,
         };
         if is_new {
             self.vault
@@ -134,8 +134,9 @@ impl Node {
             .collect())
     }
 
-    /// Record here that `device` was withdrawn, on its revoked claim: out of
-    /// the roster for good, and the claim kept in the vault, which is what
+    /// Record here the withdrawal of a device, signed here: out of the roster
+    /// for good, its log ending where this machine had read it, or at `end`
+    /// when that is known, and the claim kept in the vault, which is what
     /// this machine hands its siblings (`Request::Claims`). A withdrawal used
     /// to reach the coordinator alone, so a machine of the account that does
     /// not read it (no coordinator, or one that is down) went on admitting the
@@ -146,13 +147,10 @@ impl Node {
     /// If the store or the vault cannot be written.
     pub fn withdrawn_here(
         &self,
-        device: itsanas_crypto::DeviceId,
-        revoked_claim: &[u8],
+        revoked: &itsanas_coord::claim::SignedClaim,
+        end: Option<itsanas_crypto::LogEnd>,
     ) -> Result<()> {
-        self.store.admit_member(&device, true)?;
-        self.vault
-            .keep_our_claim(device, self.store.owner(), revoked_claim)?;
-        Ok(())
+        self.take_withdrawal(revoked, end.as_slice(), true)
     }
 }
 

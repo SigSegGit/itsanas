@@ -17,8 +17,8 @@
   "defences": {
     "a call holds the node lock only to take a handle": {
       "file": "crates/itsanas-cli/src/phone.rs",
-      "live": "    body(&node)\n}\n\n/// One sync round",
-      "dead": "    let _held = slot.lock();\n    body(&node)\n}\n\n/// One sync round"
+      "live": "    let node = node_in(slot)?;\n    body(&node)\n}\n",
+      "dead": "    let node = node_in(slot)?;\n    let _held = slot.lock();\n    body(&node)\n}\n"
     },
     "rounds take turns": {
       "file": "crates/itsanas-cli/src/phone.rs",

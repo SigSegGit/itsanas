@@ -6,6 +6,26 @@
 # in everyday words; no command, no version number, no name of a technique.
 # A version without its text is not released.
 
+[0.1.35]
+en Look at your photos on a computer and on an iPhone too, day by day, and keep the iPhone's own photos in your account.
+en Bring in a folder, or everything you had in Google Photos, with the right dates and without doubles.
+en See who changed what and when; every day your devices check that they show the same files.
+en A file that a disk has damaged is fetched again from another device, and a disk that was full recovers by itself.
+en A lost or replaced phone no longer takes files with it: what it had sent stays readable everywhere.
+en A computer that lends no room can still keep your own files.
+fr Regardez aussi vos photos sur ordinateur et sur iPhone, jour par jour, et gardez celles de l’iPhone dans votre compte.
+fr Importez un dossier, ou tout ce que vous aviez dans Google Photos, aux bonnes dates et sans doublons.
+fr Voyez qui a changé quoi et quand ; chaque jour, vos appareils vérifient qu’ils montrent les mêmes fichiers.
+fr Un fichier abîmé par un disque est repris sur un autre appareil, et un disque qui était plein se remet tout seul.
+fr Un téléphone perdu ou remplacé n’emporte plus de fichiers : ce qu’il avait envoyé reste lisible partout.
+fr Un ordinateur qui ne prête pas de place peut quand même garder vos propres fichiers.
+zh 现在也可以在电脑和 iPhone 上按日期浏览照片，并把 iPhone 里的照片保存到您的账户。
+zh 导入一个文件夹，或导入您在 Google 相册中的全部内容，日期正确，也不会重复。
+zh 查看谁在什么时候改了什么；您的设备每天都会核对彼此显示的文件是否一致。
+zh 被硬盘损坏的文件会从另一台设备重新取回；硬盘写满后腾出空间即可自动恢复。
+zh 手机丢失或更换后不再带走文件：它已经发送的内容在各处仍可读取。
+zh 不出借空间的电脑也可以保存您自己的文件。
+
 [0.1.34]
 en Go back to a date: a folder, or everything, as it was before a mistake, and forward again if you change your mind.
 en If many files change or vanish at once, nothing is copied over the good ones: you are asked first.

@@ -16,7 +16,12 @@ impl PeerService<'_> {
     /// Both sources matter. Asking a peer "what do you have for Alice" must
     /// include Alice's own devices if this *is* one of Alice's devices, and the
     /// segments it holds for her as a host if it is not.
-    pub(super) fn heads(&self, owner: UserId) -> Result<Response> {
+    ///
+    /// `caller` was met, and learns where this node's own log ends.
+    pub(super) fn heads(&self, owner: UserId, caller: DeviceId) -> Result<Response> {
+        if owner == self.store.owner() {
+            self.store.note_log_asked(caller, None, false)?;
+        }
         let mut heads: Vec<Head> = self
             .vault
             .heads_for(owner)?
@@ -44,23 +49,32 @@ impl PeerService<'_> {
         Ok(Response::Heads(heads))
     }
 
+    /// A page of the chain of `device`. Of this node's own, the end `caller`
+    /// names of its copy says whether this disk has all of it.
     pub(super) fn segments(
         &self,
-        owner: UserId,
-        device: DeviceId,
+        (owner, device): (UserId, DeviceId),
         after: Option<itsanas_crypto::ObjectId>,
         limit: usize,
-    ) -> Result<Vec<itsanas_store::SegmentEnvelope>> {
+        caller: DeviceId,
+    ) -> Result<Response> {
         // This node's own chain, if that is what was asked for.
         if owner == self.store.owner() && device == self.store.device_id() {
-            return Ok(self.store.segments_page(after, limit, MAX_SEGMENT_BYTES)?);
+            let page = self.store.segments_page(after, limit, MAX_SEGMENT_BYTES)?;
+            self.store
+                .note_log_asked(caller, after.as_ref(), !page.is_empty())?;
+            return Ok(Response::Segments(page));
         }
 
         // Bounded in bytes as well as in number: 256 segments of 8 MiB each
         // were decoded for one request, into an answer no frame could carry.
-        Ok(self
-            .vault
-            .segments_page(owner, device, after, limit, MAX_SEGMENT_BYTES)?)
+        Ok(Response::Segments(self.vault.segments_page(
+            owner,
+            device,
+            after,
+            limit,
+            MAX_SEGMENT_BYTES,
+        )?))
     }
 
     pub(super) fn chunk(
@@ -71,12 +85,15 @@ impl PeerService<'_> {
         // Our own chunks first: if this is our data, the store is authoritative
         // and the vault would not hold it.
         if owner == self.store.owner()
-            && let Some(sealed) = self.store.blobs().get(address)?
+            && let Some(sealed) = self.store.sound_chunk(address)?
         {
             return Ok(Some(sealed));
         }
 
-        Ok(self.vault.get_chunk(owner, address)?)
+        let sealed = self.vault.get_chunk(owner, address)?;
+        Ok(sealed.filter(|sealed| {
+            owner != self.store.owner() || self.store.is_the_chunk(address, sealed)
+        }))
     }
 
     /// Whether this node holds `address` for `owner`, from the same places

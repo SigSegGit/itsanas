@@ -72,7 +72,7 @@ foreach ($dir in $candidates) {
     if (-not (Test-Path -LiteralPath $config -PathType Leaf)) { continue }
     $account = $null
     $folder = $null
-    foreach ($line in Get-Content -LiteralPath $config) {
+    foreach ($line in Get-Content -LiteralPath $config -Encoding UTF8) {
         if ($line -match '^username = (.+)$') { $account = $Matches[1].Trim() }
         if ($line -match '^folder = (.+)$') { $folder = $Matches[1].Trim() }
     }

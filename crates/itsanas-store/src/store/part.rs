@@ -4,7 +4,7 @@
 use itsanas_crypto::ChunkId;
 
 use super::Store;
-use crate::error::{Result, StoreError};
+use crate::error::Result;
 
 /// Where the chunks of one file begin in it ([`Store::laid_out`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -54,11 +54,7 @@ impl Store {
             if *at >= end {
                 break;
             }
-            let sealed = self
-                .blobs
-                .get(address)?
-                .ok_or_else(|| StoreError::MissingChunk(address.short()))?;
-            let chunk = self.user.open_chunk(address, &sealed)?;
+            let chunk = self.open_here(address)?;
             // Within the chunk, so both fit in memory as it does.
             let from = usize::try_from(offset.saturating_sub(*at)).unwrap_or(usize::MAX);
             let to = usize::try_from(end - at).unwrap_or(usize::MAX);

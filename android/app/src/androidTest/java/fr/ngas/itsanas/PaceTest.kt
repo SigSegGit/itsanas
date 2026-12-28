@@ -107,6 +107,16 @@ class PaceTest {
         assertEquals(context.getString(R.string.left_to_send_days, size, 4L), said(4 * 86_400L))
     }
 
+    /** "Up to date" was said with files on this phone alone and no machine that answered (seen on a phone, 2026-12-27). */
+    @Test
+    fun a_round_that_met_no_machine_is_not_said_up_to_date() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val plan = Plan("everything", null, "open, on an unmetered connection", 0, 0)
+        fun said(answer: String) = roundLine(context, org.json.JSONObject(answer), plan)
+        assertEquals(context.getString(R.string.round_met_none), said("""{"reached":0}"""))
+        assertEquals(context.getString(R.string.why_unmetered), said("""{"reached":1}"""))
+    }
+
     /** A phone switched off for a week was held back by nobody. */
     @Test
     fun silence_counts_only_the_time_the_phone_was_on() {

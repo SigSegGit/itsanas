@@ -4,7 +4,6 @@ use std::time::Duration;
 
 use itsanas_crypto::MasterSecret;
 use itsanas_node::node::Identity;
-use zeroize::Zeroizing;
 
 use super::{
     Account, Event, Setup, State, Step, answers::default_folder, secrets, service, verify,
@@ -20,10 +19,29 @@ use crate::{
 pub(super) const CONFIRM_ATTEMPTS: usize = 3;
 
 /// How many times a new passphrase is asked for before setup stops.
-const PASSPHRASE_ATTEMPTS: usize = 3;
+pub(super) const PASSPHRASE_ATTEMPTS: usize = 3;
 
 /// Why a phone skips the machine and folder steps.
 const NO_FOLDER_ON_A_PHONE: &str = "a phone picks its folder in the app, under Files";
+
+/// Lower what a phone keeps to what `pledged` earns, in whole GiB, and say so:
+/// what the others offer may be less than the page was told, and a refusal
+/// would end the setup on a number nobody chose.
+fn keep_what_is_earned(config: &mut Config, pledged: u64) -> String {
+    const GIB: u64 = 1 << 30;
+    let earned = Node::allowed_for(config, pledged) / GIB * GIB;
+    match config.keep_bytes {
+        Some(asked) if asked > earned => {
+            config.keep_bytes = Some(earned);
+            format!(
+                "; keeps {} of your files here instead of {}, which is what the account's offers earn",
+                format_size(earned),
+                format_size(asked)
+            )
+        }
+        _ => String::new(),
+    }
+}
 
 impl Setup<'_> {
     fn config(&self) -> Option<Config> {
@@ -321,11 +339,15 @@ impl Setup<'_> {
             what: "the account's 24 recovery words",
             asked_in,
         });
-        let typed = self.prompt.recovery_phrase()?;
-        let words = Zeroizing::new(crate::phrase_words(&typed));
         // Checked before a passphrase is chosen: a typo found after that is a
         // second round of typing for nothing.
-        let master = MasterSecret::from_recovery_phrase(&words)?;
+        let events = &mut *self.events;
+        let (words, master) = super::words::ask(self.prompt, |why| {
+            events(&Event::AskingAgain {
+                step: Step::Account,
+                why: why.to_owned(),
+            });
+        })?;
         self.refuse_words_of_another_account(username, &master)?;
         let passphrase = self.new_passphrase()?;
         let mut node = Node::restore(&self.home, &passphrase, username, &words)?;
@@ -458,6 +480,8 @@ impl Setup<'_> {
                     crate::devices::remember(node.store.device_id(), named);
                 }
             })?;
+        // An account removed from here with the network down frees its place now.
+        crate::account::withdraw_pending(&node, itsanas_discover::now_unix());
         Ok(match published {
             Ok(address) => {
                 format!("registered with {wanted}; this machine is published at {address}")
@@ -537,8 +561,14 @@ impl Setup<'_> {
         // refused and neither is written (the node is dropped unsaved). A phone
         // earns on the whole account's pledge, not on its own.
         node.config.keep_bytes = self.answers.keep.apply(node.config.keep_bytes);
+        let mut lowered = String::new();
         let others = if self.answers.phone {
-            Node::others_pledged(&node.home)
+            // No round has asked yet on a phone that joins. Unanswered, what is
+            // remembered counts.
+            let _ = crate::coordinator::refresh_others_pledged(&node);
+            let others = Node::others_pledged(&node.home);
+            lowered = keep_what_is_earned(&mut node.config, bytes.saturating_add(others));
+            others
         } else {
             0
         };
@@ -548,7 +578,7 @@ impl Setup<'_> {
             |free| format!("; {} still free on this disk", format_size(free)),
         );
         Ok(format!(
-            "{}{free}{}",
+            "{}{free}{lowered}{}",
             Self::bargain(&node.config, bytes),
             warning.map_or_else(String::new, |warning| format!(". {warning}"))
         ))

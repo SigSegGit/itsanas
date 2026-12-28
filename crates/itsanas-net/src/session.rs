@@ -40,6 +40,9 @@ pub struct PushReport {
     /// from this machine's chain: another disk holds the same identity. The
     /// store now writes nothing (`Store::note_twin`).
     pub twin: bool,
+    /// Segments of this machine's own log that the peer had and it did not: its
+    /// disk was put back to an older image ([`Store::take_own_log`]).
+    pub taken_back: usize,
     pub segments_offered: usize,
     pub segments_accepted: usize,
     pub chunks_offered: usize,

@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use itsanas_store::gallery;
 use serde_json::Value;
 
-use super::found::{Entry, Shelf};
+use super::found::{Entry, From, Shelf};
 
 /// What the small files are called after the photo, cut short when the whole
 /// name would be longer than Google allows.
@@ -39,13 +39,15 @@ pub(super) struct Beside {
     pub(super) trashed: bool,
 }
 
+/// The number between brackets of a name, then the name.
+pub(super) type Key = (u32, String);
+
 /// One folder of the archive.
 #[derive(Debug, Default)]
 pub(super) struct Folder {
     /// The album it is, unless it is a year.
     pub(super) album: Option<String>,
-    /// By the number between brackets, then the name.
-    said: BTreeMap<(u32, String), Beside>,
+    pub(super) said: BTreeMap<Key, Beside>,
     /// The small files of Google in it, of no use once read. Another `.json`
     /// is somebody's file.
     read: BTreeSet<String>,
@@ -53,7 +55,7 @@ pub(super) struct Folder {
 
 /// The folders of an archive.
 #[derive(Debug)]
-pub(super) struct Takeout(BTreeMap<PathBuf, Folder>);
+pub(super) struct Takeout(pub(super) BTreeMap<PathBuf, Folder>);
 
 /// What Google writes of an album beside its name.
 const OF_AN_ALBUM: [&str; 10] = [
@@ -77,7 +79,7 @@ fn may_be_beside(name: &str) -> bool {
 
 /// `IMG(2).jpg` is `IMG.jpg` and 2; what has no number is 0. `ends`: the
 /// number is the last thing of the name, as in `IMG.jpg(2)`.
-fn numbered(name: &str, ends: bool) -> (u32, String) {
+fn numbered(name: &str, ends: bool) -> Key {
     let dot = if ends { None } else { name.rfind('.') };
     let (stem, ending) = name.split_at(dot.unwrap_or(name.len()));
     let number = stem
@@ -143,11 +145,19 @@ impl Folder {
 }
 
 impl Takeout {
-    /// What the files `found` say, when Google Photos wrote some of them.
-    pub(super) fn read(found: &BTreeMap<PathBuf, Vec<Entry>>, shelf: &mut Shelf) -> Option<Self> {
+    /// What the files `found` say, when Google Photos wrote some of them;
+    /// `before` has what other parts of the same export said of a folder.
+    pub(super) fn read(
+        found: &BTreeMap<PathBuf, Vec<Entry>>,
+        shelf: &mut Shelf,
+        before: impl Fn(&Path) -> BTreeMap<Key, Beside>,
+    ) -> Option<Self> {
         let mut folders: BTreeMap<PathBuf, Folder> = BTreeMap::new();
         for (dir, files) in found {
-            let mut folder = Folder::default();
+            let mut folder = Folder {
+                said: before(dir),
+                ..Folder::default()
+            };
             let mut title = None;
             for file in files {
                 let name = &file.name;
@@ -177,7 +187,14 @@ impl Takeout {
                 .filter(|title| !is_year(title) && !is_year(&name));
             folders.insert(dir.clone(), folder);
         }
-        if folders.values().all(|folder| folder.said.is_empty()) {
+        // A part may hold photos alone; in an archive, a folder that is a year
+        // tells it from another's.
+        let years = found.iter().filter(|(dir, files)| {
+            let name = dir.file_name().unwrap_or_default().to_string_lossy();
+            is_year(&name) && files.iter().any(|file| matches!(file.from, From::Zip(..)))
+        });
+        let years: Vec<&Path> = years.filter_map(|(dir, _)| dir.parent()).collect();
+        if years.is_empty() && folders.values().all(|folder| folder.said.is_empty()) {
             return None;
         }
         // An album cut over two archives may have come without its small
@@ -186,6 +203,7 @@ impl Takeout {
             .iter()
             .filter(|(_, folder)| !folder.said.is_empty())
             .filter_map(|(dir, _)| dir.parent())
+            .chain(years)
             .collect();
         let shots = |files: &[Entry]| files.iter().all(|file| gallery::kind(&file.name).is_some());
         let alone: Vec<PathBuf> = found

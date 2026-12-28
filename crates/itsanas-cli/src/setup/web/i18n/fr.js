@@ -21,6 +21,7 @@ window.I18N = {
     'no coordinator is set': 'aucun coordinateur n’est défini',
     'no coordinator is set to dial back': 'aucun coordinateur n’est défini pour rappeler',
     'The network was cut or nothing answered. Nothing is lost: try again in a moment. The detail:': 'Le réseau a été coupé ou rien n’a répondu. Rien n’est perdu : réessayez dans un instant. Le détail :',
+    'This device\'s disk refused a write, as a full one does, and nothing more is written until it has room. Free some room; it goes on by itself in a moment. The detail:': 'Le disque de cet appareil a refusé une écriture, comme un disque plein, et plus rien n’est écrit tant qu’il n’a pas de place. Libérez de la place ; tout reprend de lui-même dans un instant. Le détail :',
     'the coordinator was not reached': 'le coordinateur n’a pas été joint',
     'no folder is set': 'aucun dossier n’est défini',
     'not asked': 'non demandé',
@@ -423,8 +424,8 @@ window.I18N = {
     'By itself, ITSaNAS asks github.com for the signed release at most once a day.':
       'ITSaNAS interroge github.com pour la version signée, au plus une fois par jour.',
     'I forgot my passphrase': 'J’ai oublié ma phrase de passe',
-    'Replaces the keys on this machine from your 24 recovery words, under a new passphrase. Your account and your files stay.':
-      'Remplace les clés de cette machine à partir de vos 24 mots de récupération, sous une nouvelle phrase de passe. Votre compte et vos fichiers restent.',
+    'Replaces the keys on this machine from your 24 recovery words, under a new passphrase. Your account and your files stay. Earlier versions that only this machine kept do not.':
+      'Remplace les clés de cette machine à partir de vos 24 mots de récupération, sous une nouvelle phrase de passe. Votre compte et vos fichiers restent. Les versions précédentes que seule cette machine gardait, non.',
     'Replace my keys with my 24 words': 'Remplacer mes clés par mes 24 mots',
     'Replace the keys on this machine with your 24 recovery words? A window asks for them, then for a new passphrase.':
       'Remplacer les clés de cette machine par vos 24 mots de récupération ? Une fenêtre les demande, puis une nouvelle phrase de passe.',
@@ -444,8 +445,8 @@ window.I18N = {
       'Cette machine garde {size} pour d’autres membres. Ils le replacent à partir de leurs propres copies.',
     'Type {name} to remove it anyway': 'Tapez {name} pour la retirer quand même',
     'This account is removed from this machine.': 'Ce compte est retiré de cette machine.',
-    'This machine could not tell the network. It will be done at your next login.':
-      'Cette machine n’a pas pu prévenir le réseau. Ce sera fait à votre prochaine connexion.',
+    'This machine could not tell the network, and still counts among your devices. Disconnect it from another of your machines, in Settings, Devices of this account. Otherwise it is done when this account is next set up here.':
+      'Cette machine n’a pas pu prévenir le réseau, et compte encore parmi vos appareils. Déconnectez-la depuis une autre de vos machines, dans Réglages, Appareils de ce compte. Sinon ce sera fait quand ce compte sera de nouveau installé ici.',
     'Delete this account': 'Supprimer ce compte',
     'This removes the account for good: your hosts free its data, your other machines stop, and the name stays retired for a year. Type the account\'s name to confirm.':
       'Cela supprime le compte pour toujours : vos hôtes libèrent ses données, vos autres machines s’arrêtent, et le nom reste retiré un an. Tapez le nom du compte pour confirmer.',
@@ -788,6 +789,8 @@ window.I18N = {
     'no room for {file} ({size})': 'pas de place pour {file} ({size})',
     'up to date': 'à jour',
     'on its way': 'en route',
+    'on its way: {count} files were not on their machine met last, and come from one that has them': 'en route : {count} fichiers n’étaient pas sur la dernière de leurs machines rencontrée, et viendront d’une machine qui les a',
+    'accepted: each of their machines takes what is new when it meets one of yours': 'accepté : chacune de leurs machines prend les nouveautés quand elle rencontre une des vôtres',
     'both may change it': 'modifiable par les deux',
     'to read only': 'en lecture seule',
     '{name} shares {folder} with you': '{name} partage {folder} avec vous',

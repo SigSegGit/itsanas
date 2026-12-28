@@ -317,6 +317,7 @@ pub fn to_json(node: &Node) -> Result<Value, Failure> {
             "no_room": state.no_room.as_ref().map(|(path, _)| path),
             "no_room_bytes": state.no_room.as_ref().map_or(0, |(_, size)| *size),
             "unheld": state.unheld,
+            "absent": state.absent,
         })
     };
     let offered = |offer: Offer| {
@@ -456,7 +457,7 @@ pub(crate) fn exchange(node: &Node, peer: &str, client: &mut PeerClient) {
             report.files, report.deleted
         );
     }
-    if report.changed() || (report.more && !client.is_broken()) {
+    if report.changed() || (report.goes_on() && !client.is_broken()) {
         crate::daemon::note_written(node);
     }
     if !client.is_broken() {
@@ -541,8 +542,18 @@ fn render(shown: &Value) -> String {
                 short(row)
             ),
             Some("no_room") => format!("no room for {:?}", text(row, "no_room")),
+            // What they received is theirs to say.
+            Some("whole") if row["gives"] == true => {
+                "accepted: each of their machines takes what is new when it meets one of yours"
+                    .to_owned()
+            }
             Some("whole") => "up to date".to_owned(),
-            _ => "on its way".to_owned(),
+            _ => match row["absent"].as_u64() {
+                None | Some(0) => "on its way".to_owned(),
+                Some(count) => format!(
+                    "on its way: {count} files were not on their machine met last, and come from one that has them"
+                ),
+            },
         };
         let _ = writeln!(
             out,

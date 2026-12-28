@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use itsanas_crypto::UserId;
 use itsanas_net::protocol::shared::{SharedRow, SharedSaid, SharedState};
 use itsanas_net::service::shared::Asks;
-use itsanas_net::{NetError, Request, Response};
+use itsanas_net::{HOST_STORAGE_FAILING, NetError, Request, Response};
 use itsanas_store::sharing::rule::{Verdict, Word, verdict};
 use itsanas_store::sharing::{
     self, Folder, Folders, SHARED_WITH_ME, Share, ShareId, Shares, Shown, Side,
@@ -84,7 +84,7 @@ pub struct Report {
     pub bytes: u64,
     /// Files put in this account's trash.
     pub deleted: u64,
-    /// Whether some are left that a session soon would bring.
+    /// Whether the session was cut, by its bounds or by the other side.
     pub more: bool,
     /// What a person is told, a line each.
     pub said: Vec<String>,
@@ -95,6 +95,13 @@ impl Report {
     #[must_use]
     pub const fn changed(&self) -> bool {
         self.files > 0 || self.deleted > 0
+    }
+
+    /// Whether a round soon would bring more, or send what this one brought:
+    /// not while nothing comes, or the machine would be dialled without end.
+    #[must_use]
+    pub const fn goes_on(&self) -> bool {
+        self.changed() || (self.more && self.bytes > 0)
     }
 }
 
@@ -123,6 +130,18 @@ struct Take {
     theirs: Shown,
     /// Where the file here is kept first, when both edited it.
     beside: Option<String>,
+    /// Whether it is here now.
+    done: bool,
+}
+
+/// What came of asking for one file.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Came {
+    Written,
+    /// The file here changed meanwhile: another session looks again.
+    Changed,
+    /// The machine that answers cannot give it.
+    Absent,
 }
 
 /// What one listing leaves to do.
@@ -138,7 +157,14 @@ struct Todo {
     cut: bool,
     /// Whether the end of the list was not reached: the deletes may be more.
     unread: bool,
+    /// The first past what one session takes.
+    past: Option<Left>,
+    /// Whether the machine that answers has heard of the file left before.
+    heard: bool,
 }
+
+/// A file left for later: its path in the folder, and its content.
+type Left = (String, [u8; 32]);
 
 /// A share being taken from, and what the session has left.
 struct Taking<'a> {
@@ -393,14 +419,22 @@ pub fn place_for(name: &str, folder: &str) -> String {
 impl Taking<'_> {
     fn all(mut self, state: &mut State) -> Step<()> {
         state.whole = false;
-        let todo = self.compare()?;
+        let mut todo = self.compare(state.left.as_ref())?;
         state.unheld = todo.unheld;
         state.no_room = None;
         state.deletes = 0;
+        state.absent = 0;
         let mut put_back = Vec::new();
         // Before the deletes: a file renamed there is one deleted and one
         // new, whose content is here under the old name.
-        let taken = self.files(&todo.takes, &mut put_back, state);
+        let taken = self.files(&mut todo.takes, &mut put_back, state);
+        let undone = todo.takes.iter().find(|take| !take.done);
+        let undone = undone.map(|take| (take.under.clone(), take.theirs.content_hash));
+        let undone = undone.or_else(|| todo.past.take());
+        // A machine that never heard of the file left before says nothing of it.
+        if undone.is_some() || todo.heard {
+            state.left = undone;
+        }
         if !put_back.is_empty() {
             let store = &self.node.store;
             deletion::take_out(store, &self.node.vault, &put_back)?;
@@ -419,14 +453,27 @@ impl Taking<'_> {
         if todo.cut {
             return Err(Stop::Later);
         }
-        state.whole = state.no_room.is_none() && state.deletes == 0;
-        parts::forget(&self.node.home, self.share.id);
+        state.whole = state.left.is_none() && state.deletes == 0;
         Ok(())
     }
 
-    /// Read what the other side has where it differs from here.
-    fn compare(&mut self) -> Step<Todo> {
-        let mut todo = Todo::default();
+    /// Read what the other side has where it differs from here, and around
+    /// the file `left` before, whatever it holds there.
+    fn compare(&mut self, left: Option<&Left>) -> Step<Todo> {
+        let here = |(path, content): &Left| {
+            let row = self.mine.rows.get(path);
+            row.is_some_and(|row| knows(content, &row.word()))
+        };
+        let left = left.filter(|left| !here(left));
+        let mut todo = Todo {
+            heard: left.is_none(),
+            ..Todo::default()
+        };
+        let mut groups = self.mine.groups.clone();
+        if let Some(group) = left.and_then(|(path, _)| groups.get_mut(sharing::group_of(path))) {
+            // No group reads so but by chance: all of it is listed.
+            *group = group.map(|byte| !byte);
+        }
         let mut after: Option<String> = None;
         // The other half is for the files.
         let now = Instant::now();
@@ -434,7 +481,7 @@ impl Taking<'_> {
         loop {
             let request = Request::SharedList {
                 share: *self.share.id.as_bytes(),
-                groups: self.mine.groups.clone(),
+                groups: groups.clone(),
                 after: after.clone(),
             };
             let Response::SharedList { rows, more, live } = self.ask.ask(&request)? else {
@@ -447,6 +494,11 @@ impl Taking<'_> {
                     return Err(Stop::Later);
                 }
                 after = Some(row.path.clone());
+                let left = left.filter(|(path, _)| *path == row.path);
+                todo.heard |= left.is_some_and(|(_, content)| {
+                    let word = word_of(row);
+                    word.now.is_none() || knows(content, &word)
+                });
                 self.weigh(row, &mut todo);
             }
             if !more || rows.is_empty() {
@@ -470,11 +522,7 @@ impl Taking<'_> {
             return;
         }
         let mine = self.mine.rows.get(&row.path);
-        let theirs = Word {
-            now: row.now.as_ref().map(|file| file.content_hash),
-            at: row.at,
-            past: &row.past,
-        };
+        let theirs = word_of(row);
         let yields = self.share.side == Side::Takes && !self.share.may_edit;
         let beside = match verdict(mine.map(sharing::Row::word), Some(theirs), yields) {
             Verdict::Nothing => return,
@@ -493,11 +541,15 @@ impl Taking<'_> {
         };
         match &row.now {
             None => todo.deletes.push(row.path.clone()),
-            Some(_) if todo.takes.len() >= self.limits.files => todo.cut = true,
+            Some(file) if todo.takes.len() >= self.limits.files => {
+                todo.cut = true;
+                (todo.past).get_or_insert_with(|| (row.path.clone(), file.content_hash));
+            }
             Some(file) => todo.takes.push(Take {
                 under: row.path.clone(),
                 here,
                 beside,
+                done: false,
                 theirs: Shown {
                     size: file.size,
                     chunks: file.chunks,
@@ -512,7 +564,12 @@ impl Taking<'_> {
 
     /// Take the files; the paths whose place in the trash ends go to
     /// `put_back`, whatever stopped the rest.
-    fn files(&mut self, takes: &[Take], put_back: &mut Vec<String>, state: &mut State) -> Step<()> {
+    fn files(
+        &mut self,
+        takes: &mut [Take],
+        put_back: &mut Vec<String>,
+        state: &mut State,
+    ) -> Step<()> {
         let store = &self.node.store;
         // What is here already under another name: a file renamed there.
         let mut held: BTreeMap<[u8; 32], (&str, u32)> = BTreeMap::new();
@@ -521,6 +578,8 @@ impl Taking<'_> {
                 held.insert(shown.content_hash, (under, shown.chunks));
             }
         }
+        let home = &self.node.home;
+        parts::tidy(home, self.share.id, |content| held.contains_key(content));
         for take in takes {
             if Instant::now() >= self.limits.until || self.report.bytes >= self.limits.bytes {
                 return Err(Stop::Later);
@@ -535,13 +594,14 @@ impl Taking<'_> {
             {
                 put_back.push(take.here.clone());
                 self.report.files += 1;
+                take.done = true;
                 continue;
             }
             let from_here = held
                 .get(&take.theirs.content_hash)
                 .and_then(|(under, chunks)| Some((self.share.path_here(under)?, *chunks)));
             let from_here = from_here.as_ref().map(|(path, of)| (path.as_str(), *of));
-            let done = match self.file(take, from_here) {
+            let came = match self.file(take, from_here) {
                 Err(Stop::Failed(NodeError::Store(
                     StoreError::OverBudget { .. } | StoreError::DiskFull { .. },
                 ))) => {
@@ -550,25 +610,27 @@ impl Taking<'_> {
                 }
                 Err(Stop::Failed(NodeError::Store(StoreError::Corrupt(why)))) => {
                     self.report.said.push(why);
-                    parts::forget(&self.node.home, self.share.id);
-                    self.report.more = true;
+                    let theirs = &take.theirs;
+                    parts::forget(home, self.share.id, &theirs.content_hash, theirs.chunks);
                     continue;
                 }
-                done => done?,
+                came => came?,
             };
-            if done {
-                self.report.files += 1;
-                put_back.extend(trashed.then(|| take.here.clone()));
-            } else {
-                // Changed here meanwhile, or not on the machine that answers.
-                self.report.more = true;
+            match came {
+                Came::Written => {
+                    take.done = true;
+                    self.report.files += 1;
+                    put_back.extend(trashed.then(|| take.here.clone()));
+                }
+                Came::Changed => self.report.more = true,
+                Came::Absent => state.absent += 1,
             }
         }
         Ok(())
     }
 
-    /// Bring one file; false when it is left for another session.
-    fn file(&mut self, take: &Take, from_here: Option<(&str, u32)>) -> Step<bool> {
+    /// Bring one file, unless it is left for another session.
+    fn file(&mut self, take: &Take, from_here: Option<(&str, u32)>) -> Step<Came> {
         let (store, theirs) = (&self.node.store, &take.theirs);
         self.room_for(take)?;
         if theirs.size == 0 {
@@ -587,20 +649,22 @@ impl Taking<'_> {
         let (home, content) = (&self.node.home, &theirs.content_hash);
         let mut parts = Parts::open(store, home, self.share.id, content, theirs.chunks)?;
         if !self.pieces(take, &mut parts)? {
-            return Ok(false);
+            return Ok(Came::Absent);
         }
         if parts.bytes != theirs.size {
             return Err(corrupt(&take.under));
         }
-        let taken = self.write(take, parts.reader())?;
-        parts.done();
-        Ok(taken)
+        let came = self.write(take, parts.reader())?;
+        if came == Came::Written {
+            parts::forget(home, self.share.id, content, theirs.chunks);
+        }
+        Ok(came)
     }
 
     /// Ask for the pieces of `take` that are not in `parts` yet, several at
     /// once: more while they come fast, fewer on a slow line, where the time
     /// of a session passes in one asking. False when the machine that answers
-    /// has not that content.
+    /// has not that content, or cannot read it: the files after it may come.
     fn pieces(&mut self, take: &Take, parts: &mut Parts<'_>) -> Step<bool> {
         let mut at_once = 2;
         while !parts.whole() {
@@ -634,7 +698,11 @@ impl Taking<'_> {
                             parts.put(&bytes).err().map(Stop::Failed)
                         };
                     }
-                    Err(NetError::Refused(why)) if why == NOT_HERE => here = false,
+                    Err(NetError::Refused(why))
+                        if why == NOT_HERE || why == HOST_STORAGE_FAILING =>
+                    {
+                        here = false;
+                    }
                     Err(error) => ended = Some(error.into()),
                     Ok(_) => ended = Some(Stop::Later),
                 }
@@ -657,12 +725,17 @@ impl Taking<'_> {
     }
 
     /// Write the file, whole in `reader`, once what both edited is kept.
-    fn write(&self, take: &Take, reader: impl std::io::Read) -> Step<bool> {
+    fn write(&self, take: &Take, reader: impl std::io::Read) -> Step<Came> {
         let store = &self.node.store;
         if let Some(beside) = &take.beside {
             self.folders.keep_beside(store, &take.here, beside)?;
         }
-        Ok(self.folders.take(store, &take.here, &take.theirs, reader)?)
+        let written = (self.folders).take(store, &take.here, &take.theirs, reader)?;
+        Ok(if written {
+            Came::Written
+        } else {
+            Came::Changed
+        })
     }
 
     /// Refuse, before a byte comes, a file the account, this machine's limit
@@ -744,6 +817,20 @@ impl Taking<'_> {
         notes::deletes_done(home, self.share.id, u64::MAX, now);
         Ok(())
     }
+}
+
+/// What a row of the other side says of its path.
+fn word_of(row: &SharedRow) -> Word<'_> {
+    Word {
+        now: row.now.as_ref().map(|file| file.content_hash),
+        at: row.at,
+        past: &row.past,
+    }
+}
+
+/// Whether a path of that `word` holds `content`, or held it.
+fn knows(content: &[u8; 32], word: &Word<'_>) -> bool {
+    word.now == Some(*content) || word.past.contains(&Some(*content))
 }
 
 fn corrupt(under: &str) -> Stop {

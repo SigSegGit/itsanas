@@ -66,10 +66,10 @@ pub fn heard_nearby(
         return Vec::new();
     }
     let mine = node.store.device_id();
-    let until = std::time::Instant::now() + wait;
+    let until = Instant::now() + wait;
     let mut heard = std::collections::BTreeMap::new();
     while let Some(left) = until
-        .checked_duration_since(std::time::Instant::now())
+        .checked_duration_since(Instant::now())
         .filter(|left| !left.is_zero())
     {
         match lan.receive_from(left) {
@@ -102,6 +102,24 @@ pub fn connect(
     pinned: Option<DeviceId>,
 ) -> itsanas_net::Result<itsanas_net::PeerClient> {
     crate::connect_peer(target, &node.device, node.store.owner(), pinned)
+}
+
+/// Read the account's logs from the machines that answer, before one of them
+/// is withdrawn: its log ends for good where this machine has read it. The
+/// machine withdrawn is asked too, and the time taken is bounded: somebody
+/// waits, and what is with a machine that is off is said by it later
+/// ([`itsanas_store::Store::withdraw`]).
+pub(crate) fn read_logs(node: &Node) {
+    let until = Instant::now() + Duration::from_secs(20);
+    for (target, pinned) in targets(node) {
+        if Instant::now() >= until {
+            break;
+        }
+        if let Ok(mut client) = connect(node, &target, pinned) {
+            let _ = node.introduce(&mut client, itsanas_discover::now_unix());
+            let _ = itsanas_net::session::refresh_tolerant(&node.store, &node.vault, &mut client);
+        }
+    }
 }
 
 /// What a phone says when there is nobody to talk to.

@@ -227,6 +227,7 @@ fn red_team_one_bad_file_does_not_stop_the_others() {
         album: None,
         favourite: false,
         dated: false,
+        waits: None,
     };
     under.plan.items.insert(0, bad);
     under.go(&node, Instant::now() + STRETCH).expect("go");
@@ -284,7 +285,10 @@ fn zipped(path: &Path, files: &[(&str, &str)]) {
     std::fs::create_dir_all(path.parent().expect("parent")).expect("dirs");
     let mut archive = zip::ZipWriter::new(std::fs::File::create(path).expect("archive"));
     let how = zip::write::SimpleFileOptions::default()
-        .compression_method(zip::CompressionMethod::Deflated);
+        .compression_method(zip::CompressionMethod::Deflated)
+        .last_modified_time(
+            zip::DateTime::from_date_and_time(2026, 1, 1, 9, 0, 0).expect("a date"),
+        );
     for (name, content) in files {
         archive.start_file(*name, how).expect("entry");
         archive.write_all(content.as_bytes()).expect("bytes");
@@ -541,4 +545,239 @@ fn red_team_an_import_counts_the_copy_of_the_synchronised_folder() {
         .expect_err("two do not")
         .message();
     assert!(why.contains("synchronised folder"), "{why}");
+}
+
+const YEAR: &str = "Takeout/Google Photos/Photos from 2019";
+
+/// The part `at` of one export of Google, in `folder`.
+fn export(folder: &Path, at: u8) -> std::path::PathBuf {
+    folder.join(format!("takeout-20260101T000000Z-1-00{at}.zip"))
+}
+
+fn dates(node: &Node) -> Vec<(String, u64)> {
+    let (files, _) = crate::phone::shown(node).expect("files");
+    let mut all: Vec<_> = files
+        .iter()
+        .map(|f| (f.path.clone(), f.modified_unix))
+        .collect();
+    all.sort();
+    all
+}
+
+/// Google cuts an export by size: a photo is in one part and its date in
+/// another. On a small disk each part is brought in and deleted before the next
+/// is downloaded. Whatever the order, each photo ends on its day, once, as it
+/// was. Sabotages: remember no date; remember no photo without one; look at the
+/// date of a new photo alone.
+#[test]
+fn red_team_an_export_in_parts_gives_the_same_dates_in_any_order() {
+    let parts = |at: u8| -> Vec<(String, String)> {
+        let photo = |name: &str| (format!("{YEAR}/{name}"), format!("photo {name}"));
+        let date = |name: &str| {
+            let said = google(name, SUMMER, r#","favorited":true"#);
+            (format!("{YEAR}/{name}.supplemental-metadata.json"), said)
+        };
+        match at {
+            1 => vec![photo("IMG_1.jpg"), photo("IMG_2.jpg"), date("IMG_2.jpg")],
+            2 => vec![date("IMG_1.jpg"), photo("IMG_3.jpg")],
+            _ => vec![date("IMG_3.jpg")],
+        }
+    };
+    let day = |name: &str| {
+        (
+            format!("Google Photos/2019/08/{name}"),
+            SUMMER.unsigned_abs(),
+        )
+    };
+    let expected = ["IMG_1.jpg", "IMG_2.jpg", "IMG_3.jpg"].map(day);
+    let orders: [&[u8]; 5] = [&[1, 2, 3], &[3, 2, 1], &[2, 1, 3], &[2, 3, 1], &[1, 3, 2]];
+    for order in orders {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let node = node(&dir);
+        let from = dir.path().join("Downloads");
+        for at in order {
+            let files = parts(*at);
+            let files: Vec<_> = files
+                .iter()
+                .map(|(name, file)| (&**name, &**file))
+                .collect();
+            zipped(&export(&from, *at), &files);
+            bring(&node, &from, false);
+            std::fs::remove_file(export(&from, *at)).expect("deleted");
+        }
+        assert_eq!(dates(&node), expected, "{order:?}");
+        for (path, _) in &expected {
+            let content = node.store.read_file(path).expect("read").expect("here");
+            let name = path.rsplit('/').next().expect("name");
+            assert_eq!(content, format!("photo {name}").as_bytes());
+        }
+        let albums = albums::read(&node.store, &node.vault).expect("albums");
+        assert_eq!(albums[0].photos.len(), 3, "a favourite is lost: {order:?}");
+    }
+}
+
+/// An import with a part missing says so, and which photos have no date; done
+/// again with every part, or unpacked, it gives them theirs. Sabotages: do not
+/// look at the numbers; count none; leave a photo already in as it is.
+#[test]
+fn red_team_a_missing_part_is_said_and_a_whole_import_after_it_mends_the_dates() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let node = node(&dir);
+    let from = dir.path().join("Downloads");
+    let photo = format!("{YEAR}/IMG_1.jpg");
+    let other = format!("{YEAR}/IMG_2.jpg");
+    let said = |name: &str| google(name, SUMMER, "");
+    let first = [
+        (&*photo, "summer"),
+        ("Takeout/Google Photos/Corsica/IMG_1.jpg", "summer"),
+        (&*other, "dated"),
+        (&*format!("{other}.json"), &*said("IMG_2.jpg")),
+    ];
+    zipped(&export(&from, 1), &first);
+    zipped(
+        &export(&from, 4),
+        &[(&format!("{YEAR}/IMG_4.jpg.json"), &said("IMG_4.jpg"))],
+    );
+    let look = look_at(&node, &from, "").expect("look");
+    assert_eq!(look["undated"], 1, "{look}");
+    let missing = [
+        "takeout-20260101T000000Z-1-002.zip",
+        "takeout-20260101T000000Z-1-003.zip",
+    ];
+    assert_eq!(look["missing"], json!(missing), "{look}");
+    let far = bring(&node, &from, false);
+    assert_eq!(
+        (&far["done"], &far["undated"]),
+        (&2.into(), &1.into()),
+        "{far}"
+    );
+    assert_eq!(names(&node)[1], "Google Photos/2026/01/IMG_1.jpg");
+
+    // Unpacked elsewhere: nothing but the photo itself says which it is.
+    let whole = dir.path().join("Whole/Takeout");
+    put(&whole, "Google Photos/Photos from 2019/IMG_1.jpg", "summer");
+    put(
+        &whole,
+        "Google Photos/Photos from 2019/IMG_1.jpg.json",
+        &said("IMG_1.jpg"),
+    );
+    let far = bring(&node, &whole, false);
+    assert_eq!(
+        (&far["same"], &far["dated"]),
+        (&1.into(), &1.into()),
+        "{far}"
+    );
+    let day = |name: &str| {
+        (
+            format!("Google Photos/2019/08/{name}"),
+            SUMMER.unsigned_abs(),
+        )
+    };
+    assert_eq!(dates(&node), ["IMG_1.jpg", "IMG_2.jpg"].map(day));
+    assert_eq!(bring(&node, &whole, false)["dated"], 0, "written again");
+}
+
+/// Only what an import filed is dated again, and only to an earlier day: a
+/// photo sent by a phone, or one an earlier import dated, stays as it is.
+/// Sabotages: date any photo alike; take whatever date comes last.
+#[test]
+fn red_team_a_better_date_moves_no_photo_of_somebody_s_own() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let node = node(&dir);
+    let own = "Phone/Camera/2026/01/IMG_1.jpg";
+    node.store.write_file(own, b"mine").expect("write");
+    let from = dir.path().join("Takeout");
+    let photos = "Google Photos/Photos from 2019";
+    put(&from, &format!("{photos}/IMG_1.jpg"), "mine");
+    put(
+        &from,
+        &format!("{photos}/IMG_1.jpg.json"),
+        &google("IMG_1.jpg", SUMMER, ""),
+    );
+    put(&from, &format!("{photos}/IMG_2.jpg"), "twice");
+    put(
+        &from,
+        &format!("{photos}/IMG_2.jpg.json"),
+        &google("IMG_2.jpg", SUMMER, ""),
+    );
+    let far = bring(&node, &from, false);
+    assert_eq!(
+        (&far["same"], &far["dated"]),
+        (&1.into(), &0.into()),
+        "{far}"
+    );
+    let before = dates(&node);
+    assert_eq!(before[1].0, own);
+    put(
+        &from,
+        &format!("{photos}/IMG_2.jpg.json"),
+        &google("IMG_2.jpg", WINTER, ""),
+    );
+    bring(&node, &from, false);
+    assert_eq!(dates(&node), before);
+}
+
+/// Two people of one house left Google, and their archives lie in one folder:
+/// the photo one has under a name takes no date from the other's. Sabotage:
+/// read them all as one export.
+#[test]
+fn red_team_two_exports_beside_each_other_do_not_exchange_their_dates() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let node = node(&dir);
+    let from = dir.path().join("Downloads");
+    let photo = format!("{YEAR}/IMG_1.jpg");
+    for (at, taken) in [(1, SUMMER), (2, SUMMER + 3_600)] {
+        let content = format!("photo {at}");
+        let files = [
+            (&*photo, &*content),
+            (&*format!("{photo}.json"), &*google("IMG_1.jpg", taken, "")),
+        ];
+        zipped(
+            &from.join(format!("takeout-2026010{at}T000000Z-001.zip")),
+            &files,
+        );
+    }
+    bring(&node, &from, false);
+    let found = dates(&node);
+    assert_eq!(found.len(), 2, "{found:?}");
+    for (path, at) in found {
+        let content = node.store.read_file(&path).expect("read").expect("here");
+        let expected = if content == b"photo 1" {
+            SUMMER
+        } else {
+            SUMMER + 3_600
+        };
+        assert_eq!(at, expected.unsigned_abs(), "{path}");
+    }
+}
+
+/// A photo of an album is in the archive twice and comes once: it asks for its
+/// room once, and the look says as much. Sabotage: sum every file.
+#[test]
+fn red_team_a_photo_in_an_album_asks_for_its_room_once() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let node = node(&dir);
+    let from = dir.path().join("Takeout");
+    for folder in ["Photos from 2019", "Corsica"] {
+        let photo = format!("Google Photos/{folder}/IMG_1.jpg");
+        put(&from, &photo, "summer");
+        put(
+            &from,
+            &format!("{photo}.json"),
+            &google("IMG_1.jpg", SUMMER, ""),
+        );
+    }
+    assert_eq!(look_at(&node, &from, "").expect("look")["bytes"], 6);
+    let wanted = Wanted::read(&node, from.to_str().expect("text"), "", false).expect("wanted");
+    let mut under = Under::begin(wanted).expect("begin");
+    let account = Account::read(&node).expect("account");
+    let most = fs4::available_space(&node.home).expect("free") / 10 * 7;
+    under
+        .plan
+        .items
+        .iter_mut()
+        .for_each(|item| item.size = most);
+    under.fits(&node, &account).expect("one copy fits");
+    under.plan.items[0].path.push_str("x.jpg");
+    assert!(under.fits(&node, &account).is_err(), "two photos do not");
 }

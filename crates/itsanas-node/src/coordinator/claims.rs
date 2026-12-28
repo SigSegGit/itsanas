@@ -4,7 +4,7 @@
 use itsanas_coord::claim::{NodeClaim, SignedClaim};
 use itsanas_coord::protocol::{EnrolledDevice, Request, Response};
 use itsanas_coord::server::CoordClient;
-use itsanas_crypto::{DeviceId, DeviceKeys};
+use itsanas_crypto::{DeviceId, DeviceKeys, LogEnd};
 
 use super::{dial, dial_as};
 use crate::node::Node;
@@ -31,7 +31,7 @@ use crate::{NodeError as CliError, Result};
 ///
 /// If the coordinator cannot be reached, or refuses the claim.
 pub fn forget_device(node: &Node, device: DeviceId, now: u64) -> Result<()> {
-    match ask_to_forget(node, device, now)? {
+    match ask_to_forget(node, device, None, now)? {
         Response::Done => Ok(()),
         Response::Refused(why) => Err(CliError::Usage(why)),
         other => Err(CliError::Usage(format!("unexpected answer: {other:?}"))),
@@ -41,7 +41,7 @@ pub fn forget_device(node: &Node, device: DeviceId, now: u64) -> Result<()> {
 /// Send the withdrawal of `device` and hand back the coordinator's answer: an
 /// error here means nobody answered, which is the difference a marker left for
 /// a later login needs and a refusal in words cannot show.
-fn ask_to_forget(node: &Node, device: DeviceId, now: u64) -> Result<Response> {
+fn ask_to_forget(node: &Node, device: DeviceId, end: Option<LogEnd>, now: u64) -> Result<Response> {
     let claim = NodeClaim {
         owner: node.store.owner(),
         device,
@@ -56,25 +56,29 @@ fn ask_to_forget(node: &Node, device: DeviceId, now: u64) -> Result<Response> {
     // Kept here first, whatever the coordinator says or whether it answers:
     // the account's machines learn it from each other. Not for this machine
     // itself, whose node is erased after a logout.
-    if device != node.store.device_id()
-        && let Ok(bytes) = postcard::to_stdvec(&claim)
-    {
-        node.withdrawn_here(device, &bytes)?;
+    if device != node.store.device_id() {
+        node.withdrawn_here(&claim, end)?;
     }
 
     let mut client = dial(node)?;
     Ok(client.ask(&Request::Claim(Box::new(claim)))?)
 }
 
-/// Withdraw `device`, an id this node's shell kept from an earlier logout. `Ok`
+/// Withdraw `device`, an id this node's shell kept from an earlier logout, with
+/// where its log ended when that was kept too. `Ok`
 /// when the coordinator answered, whichever way: an id of another account is
 /// refused there, harmlessly, and asking again would be refused the same way.
 ///
 /// # Errors
 ///
 /// When the coordinator could not be reached: the id is worth keeping.
-pub fn withdraw_old_device(node: &Node, device: DeviceId, now: u64) -> Result<()> {
-    ask_to_forget(node, device, now).map(|_| ())
+pub fn withdraw_old_device(
+    node: &Node,
+    device: DeviceId,
+    end: Option<LogEnd>,
+    now: u64,
+) -> Result<()> {
+    ask_to_forget(node, device, end, now).map(|_| ())
 }
 
 /// Withdraw this device from its own account, for a logout and nothing else.

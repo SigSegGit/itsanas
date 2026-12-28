@@ -174,7 +174,7 @@ final class FilesViewController: UITableViewController, UIDocumentPickerDelegate
     @objc private func sync() {
         var answer: [String: Any] = [:]
         work(onlyHere: true, { answer = try Core.sync() }, then: {
-            if let line = Core.changesLine(answer) { self.tell(line) }
+            if let line = Core.roundLine(answer) { self.tell(line) }
         })
     }
 
@@ -298,14 +298,25 @@ final class FilesViewController: UITableViewController, UIDocumentPickerDelegate
         })
     }
 
+    /// The screen a file is picked for. The app left meanwhile takes the screens
+    /// away and not the picker, which only knows its own weakly: what was picked
+    /// went nowhere.
+    private static var picking: FilesViewController?
+
     @objc private func add() {
+        FilesViewController.picking = self
         let picker = UIDocumentPickerViewController(forOpeningContentTypes: [UTType.item], asCopy: true)
         picker.allowsMultipleSelection = true
         picker.delegate = self
         present(picker, animated: true)
     }
 
+    func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+        FilesViewController.picking = nil
+    }
+
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        FilesViewController.picking = nil
         // Kept first, as what another app shares: iOS may end the app before a
         // large one is in the account.
         for url in urls {

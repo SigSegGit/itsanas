@@ -12,7 +12,7 @@ use itsanas_node::Node;
 
 use crate::shell::{Answer, Failure, Network, describe};
 
-mod account_files;
+pub(crate) mod account_files;
 mod albums;
 mod alerts;
 mod alike;
@@ -22,6 +22,8 @@ mod photos;
 mod roll;
 mod round;
 pub mod thumbs;
+#[cfg(test)]
+mod withdrawn;
 
 #[cfg(test)]
 pub(crate) use account_files::shown;
@@ -73,8 +75,34 @@ pub fn with_node<T>(
     slot: &Mutex<Option<Arc<Node>>>,
     body: impl FnOnce(&Node) -> Result<T, Failure>,
 ) -> Result<T, Failure> {
-    let node = crate::account::lock(slot)?.clone().ok_or(Failure::Closed)?;
+    let node = node_in(slot)?;
     body(&node)
+}
+
+/// The node open in `slot`, opened again first when its disk had failed it and
+/// has room now: a phone has no supervisor to start the app again. Left as it
+/// is while a round still holds it; the next call tries again.
+///
+/// # Errors
+///
+/// When no account is open.
+pub fn node_in(slot: &Mutex<Option<Arc<Node>>>) -> Result<Arc<Node>, Failure> {
+    let node = crate::account::lock(slot)?.clone().ok_or(Failure::Closed)?;
+    if crate::daemon::failed_disk::why(&node).is_none()
+        || !crate::daemon::failed_disk::has_room(&node)
+    {
+        return Ok(node);
+    }
+    drop(node);
+    let quiet = crate::host_run::stop_current;
+    if let Ok(mut held) = crate::account::lock_alone(slot, std::time::Duration::ZERO, quiet) {
+        // Another call may have done it while this one waited.
+        let failed = |node: &mut Arc<Node>| crate::daemon::failed_disk::why(node).is_some();
+        if let Some(node) = held.take_if(failed).and_then(Arc::into_inner) {
+            *held = Some(Arc::new(node.reopened()?));
+        }
+    }
+    crate::account::lock(slot)?.clone().ok_or(Failure::Closed)
 }
 
 /// One sync round or folder batch at a time: the background and the screen can
@@ -169,7 +197,7 @@ pub fn status_of(node: &Node) -> Answer {
     let vault = node.vault.stats()?;
     let coverage = node.store.coverage(itsanas_discover::now_unix())?;
     // A photo the phone sent and let go of is still in its own library: here.
-    let (originals, absent) = crate::phone_folder::not_in_store(node)?;
+    let (here, absent) = crate::phone_folder::counted(node)?;
     let left = crate::left_to_send::left(
         &node.home,
         &coverage,
@@ -184,8 +212,8 @@ pub fn status_of(node: &Node) -> Answer {
         "username": node.config.username,
         "userId": node.store.owner().to_string(),
         "deviceId": node.store.device_id().to_string(),
-        "files": stats.files,
-        "here": stats.files + originals,
+        "files": here,
+        "here": here,
         "notHere": absent,
         "bytesOnDisk": stats.bytes_on_disk,
         "vaultBytes": vault.bytes,
@@ -467,6 +495,33 @@ mod tests {
                 );
             });
         });
+    }
+
+    /// A phone whose disk was full for a minute refused everything until the
+    /// app was killed. The next call opens the node again, on the keys it has,
+    /// once there is nobody else on it. Sabotage: hand out the node as it is.
+    #[test]
+    fn red_team_a_phone_goes_on_by_itself_after_its_disk_was_full() {
+        use itsanas_store::reads;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let home = dir.path().join("phone");
+        let (node, _) = Node::create(&home, "a passphrase here", "camille").expect("node");
+        let slot = Mutex::new(Some(Arc::new(node)));
+        let write = |node: &Node| Ok(node.store.write_file("a.txt", b"a")?);
+        reads::refuse_writes(&home, true);
+        let refused = with_node(&slot, write).expect_err("a full disk took it");
+        reads::refuse_writes(&home, false);
+        assert!(
+            refused.message().starts_with(crate::failure::DISK),
+            "{}",
+            refused.message()
+        );
+
+        // A round still on it: nothing is taken from under it.
+        let round = node_in(&slot).expect("node");
+        assert!(with_node(&slot, write).is_ok() || Arc::strong_count(&round) > 1);
+        drop(round);
+        with_node(&slot, write).expect("it refuses for ever");
     }
 
     /// HANDOVER §9, "Tail truncation": a host can serve a consistent prefix
