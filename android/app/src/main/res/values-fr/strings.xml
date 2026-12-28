@@ -96,6 +96,7 @@
     <string name="files_share_chosen">Partager la sélection</string>
     <string name="files_free_chosen">Libérer la sélection sur ce téléphone</string>
     <string name="files_delete_chosen">Supprimer la sélection</string>
+    <string name="files_more_chosen">Plus</string>
     <string name="files_rename_chosen">Renommer</string>
     <string name="files_versions_chosen">Versions</string>
     <string name="versions_title">Versions de %1$s</string>

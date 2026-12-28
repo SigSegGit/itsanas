@@ -96,6 +96,7 @@
     <string name="files_share_chosen">分享所选文件</string>
     <string name="files_free_chosen">在此手机上释放所选文件</string>
     <string name="files_delete_chosen">删除所选文件</string>
+    <string name="files_more_chosen">更多</string>
     <string name="files_rename_chosen">重命名</string>
     <string name="files_versions_chosen">历史版本</string>
     <string name="versions_title">%1$s 的历史版本</string>
