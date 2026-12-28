@@ -1,0 +1,18 @@
+diff --git a/crates/itsanas-crypto/src/ids.rs b/crates/itsanas-crypto/src/ids.rs
+index 9fb36ae4..2be7131e 100644
+--- a/crates/itsanas-crypto/src/ids.rs
++++ b/crates/itsanas-crypto/src/ids.rs
+@@ -237,4 +237,13 @@ mod tests {
+         assert!(id.to_hex().starts_with("05"));
+         assert!(id.to_hex().ends_with("ff"));
+     }
++
++    #[test]
++    fn relay_two_chunk_ids_of_different_bytes_differ() {
++        let a = ChunkId::from_bytes([0x01; ID_LEN]);
++        let b = ChunkId::from_bytes([0x02; ID_LEN]);
++        assert_ne!(a, b);
++        let c = ChunkId::from_bytes([0x01; ID_LEN]);
++        assert_eq!(c, a);
++    }
+ }
