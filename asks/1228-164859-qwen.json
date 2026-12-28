@@ -1,0 +1,9 @@
+{
+ "files": [
+  "crates/itsanas-node/src/invited.rs"
+ ],
+ "prompt": "In at most six lines, say in what order PeerRequest guessing is bounded here and by which constant.",
+ "most": 300,
+ "kind": "qwen",
+ "commit": "f34c65876639c72d04364faccc93a333e178e416"
+}
