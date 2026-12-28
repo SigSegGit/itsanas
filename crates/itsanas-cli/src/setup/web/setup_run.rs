@@ -39,7 +39,12 @@ pub(super) fn answers_from_form(
             }),
             (Some("join"), Some(name)) => Some(Account::Join {
                 username: name.to_owned(),
-                from: field(form, "recover_from").map(str::to_owned),
+                // On a phone, that its recovery copy is wanted; from where is
+                // the shell's to say, as the coordinator is.
+                from: field(form, "recover_from").map(|named| {
+                    let only = shell.fixed_coordinator.as_ref();
+                    only.map_or(named, |(address, _)| address).to_owned()
+                }),
             }),
             (Some("new" | "join"), None) => return Err("choose a username".to_owned()),
             (Some(_), _) => return Err("the account is either new or joined".to_owned()),
@@ -64,6 +69,7 @@ pub(super) fn answers_from_form(
         }
         None => answers.coordinator = field(form, "coordinator").map(str::to_owned),
     }
+    answers.mailed_code = field(form, "mailed_code").map(|code| code.trim().to_owned());
     answers.invite = field(form, "invite").map(str::to_owned);
     if mode == Mode::Setup {
         answers.invitation = field(form, "invitation").map(str::to_owned);

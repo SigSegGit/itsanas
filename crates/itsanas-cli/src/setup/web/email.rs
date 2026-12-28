@@ -6,14 +6,23 @@
 use std::sync::Arc;
 
 use super::{
-    Context, Request, Response, after_proof, asked,
-    json::{field, parse_form},
+    Context, Mode, Request, Response, after_proof, asked,
+    json::{field, object, parse_form, quote},
+    ok_json,
 };
 use crate::desk::Ask;
 
 /// `GET` looks; `POST` takes `action`, `set`, `confirm` or `remove`, and what
 /// was `typed`: the address, or the code.
+///
+/// `/api/recovery-code` is the setup page's, the rest is Settings'.
 pub(super) fn api(ctx: &Arc<Context>, request: &Request) -> Response {
+    let mailing = request.path == "/api/recovery-code" && request.method == "POST";
+    match ctx.mode {
+        Mode::Setup if mailing => return mail_code(ctx, request),
+        Mode::Settings if request.path == "/api/email" => {}
+        _ => return Response::refuse(404, "no such action"),
+    }
     if request.method == "GET" {
         return asked(ctx, &Ask::new("email", &[]));
     }
@@ -40,4 +49,28 @@ pub(super) fn api(ctx: &Arc<Context>, request: &Request) -> Response {
             "to change the email address of the account",
         ),
     )
+}
+
+/// `POST /api/recovery-code`, before there is an account here: have the
+/// coordinator mail the code that restoring `username` from its passphrase
+/// needs. Answered the same whether or not a mail went.
+fn mail_code(ctx: &Context, request: &Request) -> Response {
+    let form = match parse_form(&request.body) {
+        Ok(form) => form,
+        Err(why) => return Response::refuse(400, &why),
+    };
+    let named = field(&form, "coordinator").map(|address| {
+        let pin = super::super::pinned_for(address);
+        (address.to_owned(), pin.map(str::to_owned))
+    });
+    let (Some(username), Some((address, device))) = (
+        field(&form, "username"),
+        ctx.backends.fixed_coordinator.clone().or(named),
+    ) else {
+        return Response::refuse(400, "Choose a username.");
+    };
+    match crate::email::mail_recovery_code(&address, device.as_deref(), username) {
+        Ok(said) => ok_json(object(&[("said", quote(said))])),
+        Err(error) => Response::refuse(502, &error.to_string()),
+    }
 }

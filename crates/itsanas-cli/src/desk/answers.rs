@@ -68,6 +68,7 @@ impl Ask {
     /// Do it on `node`, a change of configuration going into `config`, which
     /// is not to be kept when this is refused.
     pub(super) fn answer(&self, node: &Node, config: &mut Config) -> Answer {
+        let _listing = node.store.hold_listing();
         if let Some(answer) = self.photos(node) {
             return answer;
         }

@@ -36,6 +36,7 @@ pub const MOST_READ: usize = 64 * 1024 * 1024;
 /// delete them), and the moving parts of Live
 /// Photos ([`gallery::pair`]), each its path, its size and whether it is here.
 pub fn photos(node: &Node, utc_offset: i64) -> Answer {
+    let _listing = node.store.hold_listing();
     let (files, complete) = shown(node)?;
     let shelves = Shelves::of(node, &files)?;
     let (once, copies) = shelves.once(files.clone());

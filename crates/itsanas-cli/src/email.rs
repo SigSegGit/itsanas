@@ -121,23 +121,30 @@ fn set(home: &Path, address: &str) -> Result<()> {
     Ok(())
 }
 
+/// Ask the coordinator at `address`, pinned to `device`, to mail the code that
+/// restoring `username` needs, and say so: the same words for everybody.
+pub(crate) fn mail_recovery_code(
+    address: &str,
+    device: Option<&str>,
+    username: &str,
+) -> Result<&'static str> {
+    let expect = device.map(coordinator::parse_device).transpose()?;
+    coordinator::ask_recovery_code(address, expect, username)?;
+    Ok("If this account has an email address, a code was just mailed to it.")
+}
+
 /// The mailed code a recovery from `address` needs for `username`: the
 /// coordinator is asked to mail it (it says nothing of whether it did), then
 /// it is read from the terminal, or from [`EMAIL_CODE_ENV`] without one.
 /// Empty for an account with no address.
-pub(crate) fn recovery_code(
-    address: &str,
-    expect: Option<itsanas_crypto::DeviceId>,
-    username: &str,
-) -> Result<String> {
+pub(crate) fn recovery_code(address: &str, device: Option<&str>, username: &str) -> Result<String> {
     if let Ok(code) = std::env::var(EMAIL_CODE_ENV) {
         return Ok(code.trim().to_owned());
     }
     if !std::io::stdin().is_terminal() {
         return Ok(String::new());
     }
-    coordinator::ask_recovery_code(address, expect, username)?;
-    println!("If this account has an email address, a code was just mailed to it.");
+    println!("{}", mail_recovery_code(address, device, username)?);
     read_code("The code (Enter if the account has no address): ")
 }
 

@@ -62,6 +62,7 @@ mod walk;
 
 pub use following::follow_edits;
 pub use leftovers::{Leftovers, settle_leftovers};
+pub use walk::HeldListing;
 pub(crate) use walk::Kept;
 use walk::{Latest, Walk, each_body, walk_vault};
 

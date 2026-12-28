@@ -294,10 +294,11 @@ impl Setup<'_> {
                 .clone()
                 .or_else(|| super::pinned_for(address).map(str::to_owned)),
         );
-        // The setup page asks no mailed code yet: an account with a verified
-        // address is recovered here with the code in ITSANAS_EMAIL_CODE, or by
-        // `itsanas login --from`.
-        let code = std::env::var(crate::email::EMAIL_CODE_ENV).unwrap_or_default();
+        // Asked by the page or the terminal; an unattended run has it in
+        // ITSANAS_EMAIL_CODE.
+        let code = (self.answers.mailed_code.clone())
+            .or_else(|| std::env::var(crate::email::EMAIL_CODE_ENV).ok())
+            .unwrap_or_default();
         let (node, secret) = crate::recover_from_coordinator(
             &home,
             username,

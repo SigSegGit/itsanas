@@ -78,6 +78,7 @@ pub(crate) fn render_status_and_copies(
     listening: Option<&str>,
     unwritable: Option<&str>,
 ) -> Result<(String, Option<safety::Copies>)> {
+    let _listing = node.store.hold_listing();
     let mut out = asks_a_look(node);
 
     // A local macro, so the body below reads the way it did when it printed.

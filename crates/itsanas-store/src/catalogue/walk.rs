@@ -8,7 +8,7 @@
 
 use std::{
     collections::BTreeMap,
-    sync::{Arc, Mutex, PoisonError},
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 
 use itsanas_crypto::{ChunkId, DeviceId, ObjectId};
@@ -22,8 +22,9 @@ use crate::vault::Vault;
 use crate::version::{CausalOrder, VersionVector};
 
 /// The most a kept walk may hold, about: twenty thousand photos of 3 MB. A
-/// larger one is made each time, as every walk was: held for good, it would
-/// fill a small machine's memory.
+/// larger one is made each time, or once for a question that says it asks
+/// several times ([`Store::hold_listing`]): held for good, it would fill a
+/// small machine's memory.
 const KEPT_BYTES: usize = 64 << 20;
 
 /// What a path of the walk takes beside its chunk ids, about, measured: the
@@ -55,7 +56,51 @@ impl Logs {
 
 /// The last walk of a store's logs. One, whatever is asked.
 #[derive(Debug, Default)]
-pub(crate) struct Kept(Mutex<Option<(Logs, Arc<Walk>)>>);
+pub(crate) struct Kept(Mutex<Last>);
+
+#[derive(Debug, Default)]
+struct Last {
+    walk: Option<(Logs, Arc<Walk>)>,
+    /// How many questions under way hold it, whatever its size.
+    held: usize,
+}
+
+impl Kept {
+    fn last(&self) -> MutexGuard<'_, Last> {
+        // Only a cache: a panic while it was held left it whole or empty.
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// While this lives, the listing of the account is made once for each change of
+/// a log, however large ([`Store::hold_listing`]).
+#[derive(Debug)]
+pub struct HeldListing<'a>(&'a Store);
+
+impl Drop for HeldListing<'_> {
+    fn drop(&mut self) {
+        let mut last = self.0.walked().last();
+        last.held -= 1;
+        let large = |(_, walk): &(Logs, Arc<Walk>)| walk.bytes() > most();
+        if last.held == 0 && last.walk.as_ref().is_some_and(large) {
+            last.walk = None;
+        }
+    }
+}
+
+impl Store {
+    /// Keep the listing of the account in memory until what this gives is
+    /// dropped. A screen or a report asks for it several times over, and that
+    /// of a large account, too large to keep for good, was made again each
+    /// time: the photos of sixty thousand files read every log nine times.
+    ///
+    /// For one question, not for a round: a transfer lasts hours.
+    #[must_use]
+    pub fn hold_listing(&self) -> HeldListing<'_> {
+        self.walked().last().held += 1;
+        HeldListing(self)
+    }
+}
 
 /// The last word each path gets across every log this device can read: the
 /// walk kept, or a new one when a log moved since.
@@ -63,41 +108,39 @@ pub(crate) struct Kept(Mutex<Option<(Logs, Arc<Walk>)>>);
 /// Two threads that ask at once make one walk: the second waits for it, as
 /// long as its own would have taken.
 pub(super) fn walk_vault(store: &Store, vault: &Vault) -> Result<Arc<Walk>> {
-    // Only a cache: a panic while it was held left it whole or empty.
-    let mut kept = store
-        .walked()
-        .0
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner);
+    let mut kept = store.walked().last();
     // Read before the logs are. One that moves meanwhile leaves a walk kept
     // under what they no longer are, which the next call makes again.
     let logs = Logs::now(store, vault)?;
-    if let Some((of, walk)) = kept.as_ref()
+    if let Some((of, walk)) = kept.walk.as_ref()
         && *of == logs
     {
         return Ok(Arc::clone(walk));
     }
     // Let go of before the next is made, or both are in memory at once.
-    *kept = None;
+    kept.walk = None;
     #[cfg(test)]
     MADE.with(|made| made.set(made.get() + 1));
     let walk = Arc::new(walk_until(store, vault, u64::MAX)?);
-    let chunks: usize = walk
-        .latest
-        .values()
-        .flat_map(|latest| latest.file.iter().chain(&latest.aside))
-        .map(|file| file.chunks.len())
-        .sum();
-    if walk.latest.len() * PATH_BYTES + chunks * size_of::<ChunkId>() <= KEPT_BYTES {
-        *kept = Some((logs, Arc::clone(&walk)));
+    if kept.held > 0 || walk.bytes() <= most() {
+        kept.walk = Some((logs, Arc::clone(&walk)));
     }
     Ok(walk)
+}
+
+/// [`KEPT_BYTES`], or what a test says.
+fn most() -> usize {
+    #[cfg(test)]
+    return MOST.get();
+    #[cfg(not(test))]
+    KEPT_BYTES
 }
 
 #[cfg(test)]
 thread_local! {
     /// How many walks this thread made: what a call costs a large account.
     pub(super) static MADE: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    static MOST: std::cell::Cell<usize> = const { std::cell::Cell::new(KEPT_BYTES) };
 }
 
 /// What the log says about one path, while the walk is in progress.
@@ -320,6 +363,18 @@ pub(crate) struct Walk {
     pub(super) left_out: Vec<DeviceId>,
 }
 
+impl Walk {
+    /// What it takes in memory, about.
+    fn bytes(&self) -> usize {
+        let files = self.latest.values();
+        let chunks: usize = files
+            .flat_map(|latest| latest.file.iter().chain(&latest.aside))
+            .map(|file| file.chunks.len())
+            .sum();
+        self.latest.len() * PATH_BYTES + chunks * size_of::<ChunkId>()
+    }
+}
+
 /// Read `device`'s chain from the vault, a segment at a time: a whole history
 /// is never in memory. False, and no further, when a segment does not open
 /// under the account's key; the caller then drops what it took of the chain.
@@ -421,6 +476,42 @@ mod tests {
         let segment = sibling.flush_segment().expect("flush").expect("one");
         vault.put_segment(&segment).expect("put");
         moved(2, "a sibling's segment");
+    }
+
+    /// A question about a large account reads its logs once, sees what changes
+    /// meanwhile, and leaves nothing of it in memory. Sabotages: hold nothing;
+    /// answer the listing held whatever the logs are; keep it afterwards.
+    #[test]
+    fn red_team_a_large_account_is_read_once_a_question_and_not_kept_after() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let here = store(&dir.path().join("here"), 1);
+        let vault = Vault::open(dir.path().join("vault")).expect("vault");
+        here.write_file("a.txt", b"a").expect("write");
+        MOST.set(PATH_BYTES);
+        let made = |of: &dyn Fn()| {
+            let before = MADE.get();
+            of();
+            MADE.get() - before
+        };
+        let ask = || drop(walk_vault(&here, &vault).expect("walk"));
+        let is_kept = || here.walked().last().walk.is_some();
+        assert!(made(&|| (0..3).for_each(|_| ask())) == 3, "kept for good");
+
+        let first = here.hold_listing();
+        let within = here.hold_listing();
+        assert_eq!(made(&|| (0..3).for_each(|_| ask())), 1);
+        drop(within);
+        assert_eq!(made(&ask), 0, "the end of one question ended another's");
+        here.write_file("b.txt", b"b").expect("write");
+        assert_eq!(made(&ask), 1);
+        assert_eq!(walk_vault(&here, &vault).expect("walk").latest.len(), 2);
+        drop(first);
+        assert!(!is_kept(), "a large listing stays in memory");
+
+        MOST.set(KEPT_BYTES);
+        drop(here.hold_listing());
+        ask();
+        assert!(is_kept(), "a small one is kept");
     }
 
     /// An album of many photos named a second time reads the logs once, however

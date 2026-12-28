@@ -21,6 +21,7 @@ mod native_windows;
 mod pace;
 mod page_runs;
 mod photos;
+mod recovering;
 mod shell_features;
 mod trash_and_versions;
 mod update;
