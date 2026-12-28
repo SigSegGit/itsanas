@@ -8,6 +8,7 @@ import android.os.ParcelFileDescriptor
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebView
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.web.assertion.WebViewAssertions.webMatches
 import androidx.test.espresso.NoMatchingViewException
@@ -234,7 +235,20 @@ object E2e {
         }
         shot("FAILED-${consequence.take(40).replace(Regex("[^A-Za-z0-9]+"), "-")}")
         val said = js("document.getElementById('problem') ? document.getElementById('problem').textContent : ''")
-        fail("$consequence (the page's problem line: ${said ?: "no page"}; the visible section: ${visibleSection()}; asked on screen: ${Host.current?.javaClass?.simpleName}; last error: ${lastError?.toString()?.take(300)})")
+        fail("$consequence (the page's problem line: ${said ?: "no page"}; the visible section: ${visibleSection()}; asked on screen: ${Host.current?.javaClass?.simpleName}; ${native()}; last error: ${lastError?.toString()?.take(300)})")
+    }
+
+    /**
+     * What the app's own screens hold, for a failure: a protected screen comes out
+     * black in the picture, and an account that is open behind a screen that never
+     * changed is not one that was never opened.
+     */
+    private fun native(): String {
+        val tags = runCatching {
+            compose?.onAllNodes(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(SemanticsProperties.TestTag))
+                ?.fetchSemanticsNodes()?.joinToString(",") { it.config[SemanticsProperties.TestTag] }
+        }.getOrElse { "unread, ${it.javaClass.simpleName}" }
+        return "the account open: ${Account.open}; on the app's own screen: ${tags?.take(400)}"
     }
 
     fun visibleSection(): String = js(
