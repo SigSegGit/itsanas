@@ -1,0 +1,15 @@
+{
+ "crates": [
+  "itsanas-crypto"
+ ],
+ "tests": [
+  "relay_two_chunk"
+ ],
+ "files": [
+  "crates/itsanas-crypto/src/ids.rs"
+ ],
+ "prompt": "Add one unit test named relay_two_chunk_ids_of_different_bytes_differ in the tests module: two ChunkId built from different byte arrays are not equal, and one built twice from the same bytes is equal.",
+ "tries": 3,
+ "kind": "draft",
+ "commit": "f34c65876639c72d04364faccc93a333e178e416"
+}
