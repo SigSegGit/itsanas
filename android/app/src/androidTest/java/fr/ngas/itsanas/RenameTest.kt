@@ -34,6 +34,8 @@ class RenameTest {
         Flows.addFile(compose, "draft.txt")
         // As TalkBack does it, which makes no gesture: what the row says it can do.
         compose.onAllNodesWithTag("file-row")[0].performSemanticsAction(SemanticsActions.OnLongClick)
+        Flows.waitTag(compose, "files-more-chosen", "one file chosen offers no menu", 10)
+        Flows.click(compose, "files-more-chosen")
         Flows.waitTag(compose, "files-rename-chosen", "one file chosen offers no Rename", 10)
         Flows.click(compose, "files-rename-chosen")
         Flows.waitTag(compose, "rename-name", "Rename asked for no new name", 10)

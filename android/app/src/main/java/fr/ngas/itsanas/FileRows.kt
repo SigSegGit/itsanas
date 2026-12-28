@@ -17,12 +17,15 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -36,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.onClick
@@ -258,7 +262,11 @@ internal fun VersionsDialog(file: Known, onClose: () -> Unit, onBack: (String) -
     )
 }
 
-/** The bar over the list while files are chosen: how many, drop them all, then what to do with them. */
+/**
+ * The bar over the list while files are chosen: how many, drop them all, then what to
+ * do with them. Five buttons at most: a phone can be 320 dp wide, and with seven the
+ * count had no room, broke at each letter and pushed the files off the screen.
+ */
 @Composable
 internal fun ChosenBar(
     count: Int,
@@ -281,29 +289,43 @@ internal fun ChosenBar(
             stringResource(R.string.files_chosen, count),
             Modifier.weight(1f).testTag("files-chosen"),
             style = MaterialTheme.typography.titleSmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
         IconButton(onShare, Modifier.testTag("files-share-chosen")) {
             Icon(Icons.Default.Share, stringResource(R.string.files_share_chosen))
-        }
-        IconButton(onSend, Modifier.testTag("files-send-chosen")) {
-            Icon(Icons.Default.PersonAdd, stringResource(R.string.member_send))
-        }
-        // One file chosen: it can take a new name, which moves it too.
-        if (onRename != null) {
-            IconButton(onRename, Modifier.testTag("files-rename-chosen")) {
-                Icon(Icons.Default.Edit, stringResource(R.string.files_rename_chosen))
-            }
-        }
-        if (onVersions != null) {
-            IconButton(onVersions, Modifier.testTag("files-versions-chosen")) {
-                Icon(Icons.Default.History, stringResource(R.string.files_versions_chosen))
-            }
         }
         IconButton(onFree, Modifier.testTag("files-free-chosen")) {
             Icon(Icons.Default.CloudUpload, stringResource(R.string.files_free_chosen))
         }
         IconButton(onDelete, Modifier.testTag("files-delete-chosen")) {
             Icon(Icons.Default.Delete, stringResource(R.string.files_delete_chosen))
+        }
+        ChosenMenu(onSend, onRename, onVersions)
+    }
+}
+
+/** What is done less often with the files chosen. A new name, which moves a file too, and versions are for one alone. */
+@Composable
+private fun ChosenMenu(onSend: () -> Unit, onRename: (() -> Unit)?, onVersions: (() -> Unit)?) {
+    var open by remember { mutableStateOf(false) }
+
+    @Composable
+    fun line(tag: String, words: Int, icon: ImageVector, act: () -> Unit) = DropdownMenuItem(
+        { Text(stringResource(words)) },
+        {
+            open = false
+            act()
+        },
+        Modifier.testTag(tag),
+        { Icon(icon, null) },
+    )
+    IconButton({ open = true }, Modifier.testTag("files-more-chosen")) {
+        Icon(Icons.Default.MoreVert, stringResource(R.string.files_more_chosen))
+        DropdownMenu(open, { open = false }) {
+            line("files-send-chosen", R.string.member_send, Icons.Default.PersonAdd, onSend)
+            onRename?.let { line("files-rename-chosen", R.string.files_rename_chosen, Icons.Default.Edit, it) }
+            onVersions?.let { line("files-versions-chosen", R.string.files_versions_chosen, Icons.Default.History, it) }
         }
     }
 }

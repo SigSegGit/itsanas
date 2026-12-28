@@ -5,11 +5,14 @@ import android.app.Instrumentation
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.percentOffset
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import androidx.test.espresso.intent.Intents
 import androidx.test.espresso.intent.Intents.intending
 import androidx.test.espresso.intent.matcher.IntentMatchers.hasAction
@@ -83,6 +86,8 @@ class ShareTest {
         val rows = compose.onAllNodesWithTag("file-row")
         rows[0].performTouchInput { longClick(percentOffset(0.1f, 0.5f)) }
         compose.waitUntil(10_000) { compose.onAllNodesWithTag("files-share-chosen").fetchSemanticsNodes().isNotEmpty() }
+        // The narrowest phone (this emulator) shows every button whole.
+        compose.onNodeWithTag("files-delete-chosen").assertWidthIsAtLeast(48.dp)
         rows[1].performTouchInput { click(percentOffset(0.1f, 0.5f)) }
         compose.waitUntil(10_000) { Flows.rowsChosen(compose) == 2 }
         Flows.click(compose, "files-share-chosen")

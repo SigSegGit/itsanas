@@ -99,6 +99,7 @@
     <string name="files_share_chosen">Share the selected files</string>
     <string name="files_free_chosen">Free the selected files on this phone</string>
     <string name="files_delete_chosen">Delete the selected files</string>
+    <string name="files_more_chosen">More</string>
     <string name="files_rename_chosen">Rename</string>
     <string name="files_versions_chosen">Versions</string>
     <string name="versions_title">Versions of %1$s</string>

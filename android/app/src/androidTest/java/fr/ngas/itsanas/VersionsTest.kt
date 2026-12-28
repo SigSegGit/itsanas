@@ -38,6 +38,8 @@ class VersionsTest {
         }
 
         compose.onAllNodesWithTag("file-row")[0].performTouchInput { longClick(percentOffset(0.1f, 0.5f)) }
+        Flows.waitTag(compose, "files-more-chosen", "one file chosen offers no menu", 10)
+        Flows.click(compose, "files-more-chosen")
         Flows.waitTag(compose, "files-versions-chosen", "one file chosen offers no Versions", 10)
         Flows.click(compose, "files-versions-chosen")
         Flows.waitTag(compose, "version-back-1", "the earlier version offers no Bring back", 30)
