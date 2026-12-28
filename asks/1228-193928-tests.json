@@ -1,0 +1,7 @@
+{
+ "crates": [
+  "itsanas-net"
+ ],
+ "kind": "tests",
+ "commit": "378b8ad708ccb95b4958e2d2644987e1f1e1c198"
+}
