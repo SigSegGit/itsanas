@@ -86,8 +86,8 @@ class ShareTest {
         val rows = compose.onAllNodesWithTag("file-row")
         rows[0].performTouchInput { longClick(percentOffset(0.1f, 0.5f)) }
         compose.waitUntil(10_000) { compose.onAllNodesWithTag("files-share-chosen").fetchSemanticsNodes().isNotEmpty() }
-        // The narrowest phone (this emulator) shows every button whole.
-        compose.onNodeWithTag("files-delete-chosen").assertWidthIsAtLeast(48.dp)
+        // The narrowest phone (this emulator) shows every button whole: 40 drawn, in 48 to touch.
+        compose.onNodeWithTag("files-delete-chosen").assertWidthIsAtLeast(40.dp)
         rows[1].performTouchInput { click(percentOffset(0.1f, 0.5f)) }
         compose.waitUntil(10_000) { Flows.rowsChosen(compose) == 2 }
         Flows.click(compose, "files-share-chosen")
