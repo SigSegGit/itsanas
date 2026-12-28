@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-28 — 2981 test functions across 58 binaries, 29 of them
-`#[ignore]`d, plus 2 doctests. 1611 are red-team tests.**
+**Last updated: 2026-12-28 — 2982 test functions across 58 binaries, 29 of them
+`#[ignore]`d, plus 2 doctests. 1612 are red-team tests.**
 
-**2697 of the 2981 tests have an entry of their own on this page** — an *entry*,
+**2698 of the 2982 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -189,7 +189,7 @@ guarantee and is not one.
 | `itsanas-folder` copies no log names (`tests/leftovers.rs`) | 1 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 8 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 836 (3 `#[ignore]`d) |
+| `itsanas-cli` unit | 837 (3 `#[ignore]`d) |
 | `itsanas-android` unit | 38 |
 | `itsanas-ios` unit | 30 |
 | `itsanas-drive` unit | 41 |
@@ -238,7 +238,7 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
 | `peers-sync` | two nodes over sockets, logs and convergence | 245 |
 | `local-store` | the index, packs, folders, the virtual drive, crash | 148 |
-| `local-control` | setup, secrets, the control socket, the daemon, updates | 557 |
+| `local-control` | setup, secrets, the control socket, the daemon, updates | 558 |
 
 Every automated test in ITSaNAS is listed here with the property it establishes.
 The rule this project holds itself to: **if you cannot state in one sentence
@@ -1852,7 +1852,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 | **`red_team_the_only_copy_in_a_country_is_not_let_go`** | With copies kept in countries apart, a full host releases one only when its country has another. Sabotaged (`scripts/sabotage/countries.json`): red. |
 | **`red_team_a_choice_of_countries_holds_from_the_pull_that_brings_it`** | A choice made on another machine shuts out a host nobody asked about as soon as it is pulled, and "anywhere" lets it in again. Sabotaged (`scripts/sabotage/countries.json`): red. |
 
-# `itsanas-cli` — unit tests (836)
+# `itsanas-cli` — unit tests (837)
 
 ## `email` — the `itsanas email` command (1)
 
@@ -1949,7 +1949,7 @@ The other machines in application mode a machine dials first and every minute
 | **`red_team_a_peer_that_says_off_or_goes_quiet_is_no_longer_dialled_every_minute`** | A peer that answers `off` leaves at once; one unheard for `FORGET_AFTER` (an hour) is neither counted nor dialled. Sabotaged (`off` kept): red. |
 | `a_peer_reached_through_a_relay_is_dialled_through_it_again` | A privileged host reached through a relay keeps its relay and its address for the light round. |
 
-## `desk` — asking the running daemon, which goes on with its rounds (10)
+## `desk` — asking the running daemon, which goes on with its rounds (11)
 
 `crates/itsanas-cli/src/desk.rs`: the Settings page and the commands ask the
 daemon that holds the store rather than end it. The defences are in
@@ -1963,6 +1963,7 @@ daemon that holds the store rather than end it. The defences are in
 | **`red_team_a_sealed_account_deletes_nothing_on_a_files_word`** | With the passphrase sealed, a file written in the home purges nothing, loosens no rule, removes no duplicate and disconnects no machine, asked as the page does or as a terminal: the daemon does not take such a question up. Sabotaged: red. |
 | **`red_team_a_very_long_answer_is_read_whole`** | An answer of 70 MB, the list of a very large account, reaches the terminal whole. Sabotaged (`scripts/sabotage/core-36.json`): red. |
 | **`red_team_a_question_never_takes_the_place_of_another_programs`** | While another program's question waits, this one is not written over it; it is asked, and answered, once that one had its turn. Sabotaged (`scripts/sabotage/core-36.json`): red. |
+| **`red_team_a_deaf_daemon_holds_up_no_question_to_another_home`** | While a question to a daemon that never comes waits, one to another home of the same program is asked and answered. Sabotaged (`scripts/sabotage/core-36.json`): red. |
 | **`red_team_nothing_in_clear_stays_for_a_terminal_that_is_gone`** | A terminal interrupted during `get`: what the daemon wrote for it in clear is removed, and so is what one gone for hours left; a file the person named stays. Sabotaged (`scripts/sabotage/core-36.json`): red. |
 | **`red_team_a_name_goes_out_at_once_and_leaves_the_control_file_alone`** | Naming a machine brings a round at once without the daemon writing the control file, where a pause clicked meanwhile was lost. Sabotaged (`audit-cli.json`): red. |
 | **`red_team_the_space_forms_refuse_what_is_not_earned_or_does_not_fit`** | The two space forms, on a computer and a phone, refuse a keep not earned, a pledge and a keep past the disk together, and what is no size, and change nothing. Sabotaged (each check, in either form): red. |
