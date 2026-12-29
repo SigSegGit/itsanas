@@ -107,6 +107,8 @@ class E2eCase: XCTestCase {
         if let bar = Self.all(.navigationBar, in: root).first { said.append("bar \"\(bar.identifier)\"") }
         let texts = Self.all(.staticText, in: root).map(\.label).filter { !$0.isEmpty }.prefix(20)
         said.append("texts: " + texts.joined(separator: " | "))
+        let typed = Self.all(.searchField, in: root).compactMap { $0.value as? String }
+        if !typed.isEmpty { said.append("searched: " + typed.joined(separator: " | ")) }
         let buttons = Self.all(.button, in: root).map(\.label).filter { !$0.isEmpty }.prefix(12)
         said.append("buttons: " + buttons.joined(separator: " | "))
         return said.joined(separator: "; ")
@@ -235,6 +237,8 @@ class E2eCase: XCTestCase {
         guard let centre = settledCentre(app.secureTextFields["unlock-pass"]) else { return false }
         tapAt(centre)
         guard app.keyboards.firstMatch.waitForExistence(timeout: 3) else { return false }
+        // Not into whatever took the field's place.
+        guard app.secureTextFields["unlock-pass"].exists else { return false }
         app.typeText(passphrase)
         if let open = settledCentre(app.buttons["unlock-open"]) { tapAt(open) }
         return true
