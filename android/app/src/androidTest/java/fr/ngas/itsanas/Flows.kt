@@ -173,7 +173,18 @@ object Flows {
 
     fun openSettings(compose: ComposeTestRule) {
         click(compose, "files-settings")
-        E2e.waitFor("Settings never opened") { E2e.onSection("settings") }
+        // On the emulator a tap on a list just drawn was lost (2026-12-29): nothing
+        // opened for thirty seconds. Tapped again, and said, while Files is still up.
+        var tapped = System.nanoTime()
+        E2e.waitFor("Settings never opened") {
+            val open = E2e.onSection("settings")
+            if (!open && System.nanoTime() - tapped > RETAP_NANOS && has(compose, "files-settings")) {
+                android.util.Log.w("e2e", "the Settings tap did nothing")
+                click(compose, "files-settings")
+                tapped = System.nanoTime()
+            }
+            open
+        }
     }
 
     fun okInDialog() {
