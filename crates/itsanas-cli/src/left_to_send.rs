@@ -42,6 +42,8 @@ pub fn settling(home: &Path, coverage: &Coverage, now: u64) -> bool {
 /// What is left to send once.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Left {
+    /// Bytes of the account kept on this machine.
+    pub on_disk: u64,
     pub bytes: u64,
     /// At the last pace measured; `None` without a recent one.
     pub seconds: Option<u64>,
@@ -68,18 +70,24 @@ impl Left {
     /// the pace kept for the next: what `old`, the line before, had left.
     #[must_use]
     pub fn header_words(&self, home: &Path, old: &str, now: u64) -> String {
-        let then = crate::safety::number_after(old, "snapshot");
-        if let (Some((before, _)), Some(then)) = (in_header(old), then)
+        use crate::safety::number_after;
+        let then = number_after(old, "snapshot");
+        // Less is left also when files are deleted: then less is kept too.
+        let kept = number_after(old, "kept").is_some_and(|kept| self.on_disk >= kept);
+        if let (Some((before, _)), Some(then), true) = (in_header(old), then, kept)
             && before > self.bytes
             && now > then
         {
-            note_rate(home, (before - self.bytes) / (now - then), now);
+            let rate = (before - self.bytes) / (now - then);
+            if rate > 0 {
+                note_rate(home, rate, now);
+            }
         }
         if self.bytes == 0 {
             return String::new();
         }
         let seconds = self.seconds.unwrap_or(0);
-        format!(" left {} {seconds}", self.bytes)
+        format!(" left {} {seconds} kept {}", self.bytes, self.on_disk)
     }
 }
 
@@ -132,7 +140,11 @@ pub fn left(home: &Path, coverage: &Coverage, on_disk: u64, now: u64) -> Left {
     let seconds = pace(home, now)
         .filter(|_| bytes > 0)
         .map(|rate| (bytes / rate).max(1));
-    Left { bytes, seconds }
+    Left {
+        on_disk,
+        bytes,
+        seconds,
+    }
 }
 
 #[cfg(test)]
@@ -189,13 +201,17 @@ mod tests {
         let now = 1_000_000;
         let some = |only_here, now| left(home, &coverage(only_here, 100), 4_000_000, now);
         let first = some(50, now).header_words(home, "", now);
-        assert_eq!(first, " left 2000000 0");
+        assert_eq!(first, " left 2000000 0 kept 4000000");
         assert_eq!(in_header(&first), Some((2_000_000, None)));
 
         let old = format!("snapshot {now} every 300{first} unseen 9 =left 5 5");
         let grown = some(75, now + 100).header_words(home, &old, now + 100);
         assert_eq!(in_header(&grown), Some((3_000_000, None)), "no pace yet");
         assert_eq!(some(75, now + 100).seconds, None, "more is left: no pace");
+
+        let deleted = left(home, &coverage(25, 75), 3_000_000, now + 100);
+        let _ = deleted.header_words(home, &old, now + 100);
+        assert_eq!(some(25, now + 100).seconds, None, "deleted, not sent");
 
         let _ = some(25, now + 100).header_words(home, &old, now + 100);
         let later = some(25, now + 101);
@@ -219,6 +235,7 @@ mod tests {
         assert_eq!(
             said(now),
             Left {
+                on_disk: 4_000_000,
                 bytes: 1_000_000,
                 seconds: None
             }
@@ -227,10 +244,7 @@ mod tests {
         assert_eq!(said(now + 60).seconds, Some(100));
         assert_eq!(said(now + FRESH + 1).seconds, None, "yesterday's pace");
         assert_eq!(said(now - 1).seconds, None, "a clock set back");
-        assert_eq!(
-            left(home, &coverage(0, 100), 4_000_000, now),
-            Left::default()
-        );
+        assert_eq!(left(home, &coverage(0, 100), 4_000_000, now).bytes, 0);
         assert_eq!(left(home, &coverage(0, 0), 0, now), Left::default());
         std::fs::write(home.join(PACE), "0 1000000").expect("write");
         assert_eq!(said(now).seconds, None, "a pace of nothing");

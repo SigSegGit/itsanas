@@ -627,7 +627,8 @@ to the desktop's list of programs
 (`~/.local/share/applications/itsanas-settings[-NAME].desktop`). Opening it
 opens Settings and starts that node's icon if it is not running. Delete the
 entry and it stays deleted: a mark named `app-entry[-NAME]` remembers that it
-was made. The clean scripts and "Remove this machine..." take both away.
+was made. The clean scripts and "Remove this machine" on
+the Settings page take both away.
 `clean.sh --instance NAME` removes only that node's autostart; `clean.sh --yes`
 removes all of them. **Neither has run on a real Mac or Linux desktop yet**:
 only their parse checks and printed menus run in `check-installers.sh`.

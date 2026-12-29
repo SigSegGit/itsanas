@@ -59,6 +59,13 @@ const TRAY_ICO: &[u8] = include_bytes!("../../../../docs/assets/itsanas.ico");
 /// The macOS menu-bar item, run by `osascript -l JavaScript`.
 const MENUBAR_JS: &str = include_str!("../../../../scripts/itsanas-menubar.js");
 
+/// Remove the Start-menu entry `$entry` if the tray made it: the installer's
+/// own has the same name, and stays with the program it opens.
+const REMOVE_ENTRY: &str = concat!(
+    "if ((Test-Path -LiteralPath $entry) -and (New-Object -ComObject WScript.Shell)",
+    ".CreateShortcut($entry).Arguments -like '* -Open') { Remove-Item -LiteralPath $entry }"
+);
+
 /// The Linux desktop tray, run by `python3`.
 const TRAY_PY: &str = include_str!("../../../../scripts/itsanas-tray.py");
 
@@ -773,12 +780,13 @@ impl ServiceControl for Platform {
                 run_powershell(&format!(
                     concat!(
                         "Remove-Item -ErrorAction SilentlyContinue -LiteralPath ",
-                        "(Join-Path ([Environment]::GetFolderPath('Startup')) {}), ",
-                        "(Join-Path ([Environment]::GetFolderPath('Programs')) {}), {}"
+                        "(Join-Path ([Environment]::GetFolderPath('Startup')) {}), {}\n",
+                        "$entry = Join-Path ([Environment]::GetFolderPath('Programs')) {}\n{}"
                     ),
                     ps_quote(&self.names.tray_shortcut),
-                    ps_quote(&self.names.entry_shortcut),
                     ps_quote(&self.entry_mark().display().to_string()),
+                    ps_quote(&self.names.entry_shortcut),
+                    REMOVE_ENTRY,
                 ))
                 .map(|_| ())
                 .map_err(failed("the tray's start at logon was not removed"))
@@ -923,11 +931,31 @@ mod tests {
             ))
             .expect("powershell")
         };
+        let remove = || {
+            let entry = dir.path().join("ITSaNAS settings (tester).lnk");
+            let quoted = ps_quote(&entry.display().to_string());
+            run_powershell(&format!("$entry = {quoted}\n{REMOVE_ENTRY}")).expect("removed");
+            entry.exists()
+        };
         let first = make();
         assert!(first.contains("ITSaNAS settings (tester).lnk"), "{first}");
         assert!(first.contains("-Instance tester -Open"), "{first}");
-        std::fs::remove_file(dir.path().join("ITSaNAS settings (tester).lnk")).expect("deleted");
+        assert!(!remove(), "a machine removed keeps its entry");
         assert_eq!(make().trim(), "", "made again");
+        run_powershell(&format!(
+            concat!(
+                "$l = (New-Object -ComObject WScript.Shell).CreateShortcut({})\n",
+                "$l.TargetPath = 'C:\\x.exe'; $l.Arguments = 'settings'; $l.Save()"
+            ),
+            ps_quote(
+                &dir.path()
+                    .join("ITSaNAS settings (tester).lnk")
+                    .display()
+                    .to_string()
+            )
+        ))
+        .expect("the installer's");
+        assert!(remove(), "the installer's own entry was removed");
     }
 
     /// The stop file `stop()` leaves is the one the wrapper reads, and

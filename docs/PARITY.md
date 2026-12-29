@@ -59,7 +59,7 @@ the fingerprint); until the app does, `docs/HANDOVER.md` §8 says where it stand
 | Welcome · `/api/state` · `/api/plan` · `/api/run` · `/api/quit` | ✅ | ✅ | ✅ | ✅ |
 | A promise to others broken, at the top of Settings with what to do (lower the pledge to what fits), and notified when it starts and every 12 hours (the tray icon; on a phone, a notification of its own) | ✅ | ✅ | ✅ | ✅ |
 | A machine of the account unheard for over 30 hours (`SILENT_AFTER`): named in `itsanas status`, "its files since then are not backed up here", and the tray orange (`unseen`); past a week, resting: one calm line, not orange | ✅ | ✅ | ✅ | ✅ |
-| The same said in one quiet notification when the silence starts, and not again for that silence | ✅ | ✅ | ✅ | ✅ |
+| The same said in one quiet notification when the silence starts, and not again for that silence (on a computer, until its icon is started again) | ✅ | ✅ | ✅ | ✅ |
 | Parts of the account's history still to be read on a new machine, counted in its status | ✅ | ✅ | ✅ | ✅ |
 | The tray menu says what this machine holds for others, for how many accounts, of its pledge, and what the account keeps of what it may (`itsanas space --brief`) | ✅ | ✅ | ✅ | ⬜ the phone draws no tray; its Settings page shows the same figures |
 | Work with the app closed: what the system must allow, one row at a time (the battery setting "Restricted" and the standby bucket among them), and how often it ran (`upkeep` on `/api/host`) | ⬜ a computer runs its daemon | ⬜ a computer runs its daemon | ⬜ a computer runs its daemon | ✅ |

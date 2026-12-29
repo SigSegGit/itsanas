@@ -211,7 +211,7 @@ def state_words(brief):
     return "not safe yet (%d of %d copies elsewhere)" % (have, want)
 
 
-def notice(previous, brief, label, said_ago=0, silence_said=""):
+def notice(previous, brief, label, said_ago=0, silence_said=()):
     """The notification to show when `brief` follows `previous`, or None.
 
     Once when a node becomes exposed, and again only if it loses a copy: an
@@ -219,10 +219,10 @@ def notice(previous, brief, label, said_ago=0, silence_said=""):
     no previous, so a person logging in to an exposed node is told once.
     The same for a node that reaches nobody: once, when it starts. Still
     wrong 12 hours after it was said: said again. The silence of one machine
-    is not: `silence_said` is the machine whose silence was said."""
+    is not: `silence_said` holds the machines whose silence was said."""
     unseen = unseen_of(brief)
     if unseen is not None:
-        if unseen[1] == silence_said:
+        if unseen[1] in silence_said:
             return None
         return "%s: %s. %s" % (label, state_words(brief), UNSEEN_ADVICE)
     if said_ago >= REMIND_AFTER:
@@ -284,12 +284,12 @@ def notice(previous, brief, label, said_ago=0, silence_said=""):
 
 
 def silence_after(brief, silence_said):
-    """The machine whose silence was said, once `brief` was told: forgotten
+    """The machines whose silence was said, once `brief` was told: forgotten
     when all is well again, kept through a pause or a sleep of this one."""
     unseen = unseen_of(brief)
     if unseen is not None:
-        return unseen[1]
-    return "" if split_brief(brief)[0] == "healthy" else silence_said
+        return {unseen[1], *silence_said}
+    return set() if split_brief(brief)[0] == "healthy" else silence_said
 
 
 def colour(state, brief=""):
@@ -487,7 +487,7 @@ class Tray:
         self.watched = None
         self.last_brief = ""
         self.last_said_at = 0
-        self.silence_said = ""
+        self.silence_said = set()
         self.usage = ""
         self.update_said = ""
         self.last_update = ""
@@ -819,7 +819,7 @@ def entry_file(instance):
 def make_entry(instance):
     """Give this node its entry, once: an entry a person deleted stays deleted
     (the mark), and one already there stays as it is. install/clean.sh and
-    `itsanas leave` remove both."""
+    the Settings page's "Remove this machine" remove both."""
     share = os.path.join(os.path.expanduser("~"), ".local", "share", "itsanas")
     mark = os.path.join(share, "app-entry" + ("-" + instance if instance else ""))
     path = entry_file(instance)
@@ -953,7 +953,7 @@ def main(argv):
     if describing:
         label = "ITSaNAS %s" % instance if instance else "ITSaNAS"
         print("icon " + colour(split_brief(brief)[0], brief))
-        said = notice(previous, brief, label, said_ago, silence_after(previous, ""))
+        said = notice(previous, brief, label, said_ago, silence_after(previous, set()))
         if said:
             print("notice " + said)
         said = update_notice(previous_update, update)

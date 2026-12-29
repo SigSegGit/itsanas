@@ -10,6 +10,21 @@
     "red_team_a_start_menu_entry"
   ],
   "defences": {
+    "a deletion is no sending": {
+      "file": "crates/itsanas-cli/src/left_to_send.rs",
+      "live": "is_some_and(|kept| self.on_disk >= kept)",
+      "dead": "is_some_and(|kept| self.on_disk != kept + 1)"
+    },
+    "the installer's own entry stays": {
+      "file": "crates/itsanas-cli/src/setup/service.rs",
+      "live": ".Arguments -like '* -Open')",
+      "dead": ".Arguments -like '*')"
+    },
+    "an entry deleted stays deleted": {
+      "file": "scripts/itsanas-tray.ps1",
+      "live": "if (-not $programs -or (Test-Path -LiteralPath $mark)) { return }",
+      "dead": "if (-not $programs) { return }"
+    },
     "a pace only when less is left": {
       "file": "crates/itsanas-cli/src/left_to_send.rs",
       "live": "            && before > self.bytes\n",
@@ -17,8 +32,8 @@
     },
     "the pace is kept for the next snapshot": {
       "file": "crates/itsanas-cli/src/left_to_send.rs",
-      "live": "            note_rate(home, (before - self.bytes) / (now - then), now);",
-      "dead": "            let _ = (home, now - then);"
+      "live": "                note_rate(home, rate, now);",
+      "dead": "                let _ = (home, rate);"
     },
     "nothing left writes nothing": {
       "file": "crates/itsanas-cli/src/left_to_send.rs",

@@ -7,17 +7,17 @@
   "defences": {
     "py: one silence, one notice": {
       "file": "scripts/itsanas-tray.py",
-      "live": "        if unseen[1] == silence_said:\n            return None\n",
+      "live": "        if unseen[1] in silence_said:\n            return None\n",
       "dead": ""
     },
     "js: one silence, one notice": {
       "file": "scripts/itsanas-menubar.js",
-      "live": "        if (unseen[1] === silenceSaid) { return null; }\n",
+      "live": "        if ((silenceSaid || []).indexOf(unseen[1]) >= 0) { return null; }\n",
       "dead": ""
     },
     "ps1: one silence, one notice": {
       "file": "scripts/itsanas-tray.ps1",
-      "live": "        if ($unseen[1] -ceq $SilenceSaid) { return $null }\n",
+      "live": "        if ($SilenceSaid -ccontains $unseen[1]) { return $null }\n",
       "dead": ""
     },
     "clean.sh takes the entry of its instance": {

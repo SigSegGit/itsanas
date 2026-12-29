@@ -184,11 +184,11 @@ function Get-StateWords([string]$Brief) {
 # becomes exposed, again only if it loses a copy. An icon just started has no
 # previous brief, so a person logging on is told once. The same for a node
 # that reaches nobody: once, when it starts.
-function Get-Notice([string]$Before, [string]$Brief, [string]$Label, [int64]$SaidAgo = 0, [string]$SilenceSaid = '') {
+function Get-Notice([string]$Before, [string]$Brief, [string]$Label, [int64]$SaidAgo = 0, [string[]]$SilenceSaid = @()) {
     # One machine silent: said once, whatever the reminder below says.
     $unseen = Get-Unseen $Brief
     if ($null -ne $unseen) {
-        if ($unseen[1] -ceq $SilenceSaid) { return $null }
+        if ($SilenceSaid -ccontains $unseen[1]) { return $null }
         return "${Label}: $(Get-StateWords $Brief). $unseenAdvice"
     }
     # Still wrong 12 hours after it was said: said again.
@@ -336,12 +336,12 @@ function Get-UpdateNotice([string]$Before, [string]$Text) {
     return $lines[2]
 }
 
-# The machine whose silence was said, once $Brief was told: forgotten when all
+# The machines whose silence was said, once $Brief was told: forgotten when all
 # is well again, kept through a pause or a sleep of this one.
-function Get-SilenceSaid([string]$Brief, [string]$SilenceSaid) {
+function Get-SilenceSaid([string]$Brief, [string[]]$SilenceSaid) {
     $unseen = Get-Unseen $Brief
-    if ($null -ne $unseen) { return $unseen[1] }
-    if ((Split-Brief $Brief)[0] -eq 'healthy') { return '' }
+    if ($null -ne $unseen) { return @($SilenceSaid) + $unseen[1] | Select-Object -Unique }
+    if ((Split-Brief $Brief)[0] -eq 'healthy') { return @() }
     return $SilenceSaid
 }
 
@@ -372,7 +372,7 @@ function Write-Menu($Entries, [string]$Indent) {
 if ($PSBoundParameters.ContainsKey('Describe')) {
     $state, $age = Split-Brief $Describe
     "icon $(Get-Colour $state $Describe)"
-    $said = Get-Notice $Previous $Describe $label $SaidAgo (Get-SilenceSaid $Previous '')
+    $said = Get-Notice $Previous $Describe $label $SaidAgo @(Get-SilenceSaid $Previous @())
     if ($said) { "notice $said" }
     $said = Get-UpdateNotice $PreviousUpdate $Update
     if ($said) { "notice $said" }
@@ -393,7 +393,7 @@ if (-not (Test-Path -LiteralPath $exe)) { $exe = 'itsanas' }
 
 # This node's entry in the Start menu, once: an entry a person deleted stays
 # deleted (the mark), and one already there stays as it is. clean.ps1 and
-# `itsanas leave` remove both. ITSANAS_PROGRAMS_DIR is for the tests only.
+# the Settings page's "Remove this machine" remove both. ITSANAS_PROGRAMS_DIR is for the tests only.
 function New-StartEntry {
     $state = Join-Path $env:LOCALAPPDATA 'itsanas'
     $mark = Join-Path $state "app-entry$suffix"
@@ -426,8 +426,9 @@ function Get-TrayArguments {
 if ($EntryOnly) { New-StartEntry; exit 0 }
 if ($Open) {
     Start-Process -FilePath $exe -ArgumentList (Get-CliArguments @('settings')) -WindowStyle Hidden
-    $mine = '*"' + $PSCommandPath + '"' + $(if ($Instance) { " -Instance $Instance" })
-    $runs = Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -like $mine }
+    # conhost drops the quotes of a path without a space.
+    $mine = '-File "?' + [regex]::Escape($PSCommandPath) + '"?' + $(if ($Instance) { " -Instance $Instance" }) + '\s*$'
+    $runs = Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match $mine }
     if (-not $runs) { Start-Process conhost.exe -ArgumentList (Get-TrayArguments) -WindowStyle Hidden }
     exit 0
 }
@@ -561,7 +562,7 @@ function Test-Reading {
 
 $script:lastBrief = ''
 $script:lastSaidAt = 0
-$script:silenceSaid = ''
+$script:silenceSaid = @()
 
 # A Windows toast, kept in the notification centre: a balloon is not, and with
 # "Do not disturb" on it was never seen at all (2026-12-01, a node with no
@@ -616,7 +617,7 @@ function Update-Icon {
     $icon.Text = $text
     $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
     $said = Get-Notice $script:lastBrief $brief $label ($now - $script:lastSaidAt) $script:silenceSaid
-    $script:silenceSaid = Get-SilenceSaid $brief $script:silenceSaid
+    $script:silenceSaid = @(Get-SilenceSaid $brief $script:silenceSaid)
     # No answer (a command ended for being late) is no news: taken for a state,
     # the next answer told the same alert again.
     if ($brief) { $script:lastBrief = $brief }

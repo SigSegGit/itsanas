@@ -177,12 +177,14 @@ pub(crate) fn lines(node: &Node, now: u64) -> String {
 }
 
 /// The snapshot header's word, with its leading space: ` unseen SECONDS
-/// MACHINE` for the longest silent, nothing when none is. The machine is as
+/// MACHINE` for the last to go silent, nothing when none is: named by the
+/// longest silence, a second machine gone was never notified. The machine is as
 /// `called` says, in one word that is none of the header's own: a name may
 /// hold spaces, or be "unseen".
 pub(crate) fn word(found: &[(DeviceId, u64)], called: impl Fn(&DeviceId) -> String) -> String {
     found
-        .first()
+        .iter()
+        .min_by_key(|(_, silent)| *silent)
         .map(|(device, silent)| {
             let name = called(device).replace(char::is_whitespace, "\u{2423}");
             format!(" unseen {silent} ={name}")
@@ -254,7 +256,8 @@ mod tests {
                 "snapshot 1 every 300{}",
                 word(&found, DeviceId::short)
             )),
-            Some((found[0].1, id(9).short()))
+            Some((found[1].1, id(1).short())),
+            "the last to go silent is the one the trays name"
         );
         assert_eq!(word(&[], DeviceId::short), "");
         // A name is one word of the header, and never one of its own.
@@ -263,7 +266,7 @@ mod tests {
         assert!(!named.split_whitespace().any(|word| word == "twin"));
         assert_eq!(
             in_header(&named),
-            Some((found[0].1, "unseen twin PC".to_owned()))
+            Some((found[1].1, "unseen twin PC".to_owned()))
         );
     }
 

@@ -182,7 +182,7 @@ function notice(previous, brief, label, saidAgo, silenceSaid) {
     // One machine silent: said once, whatever the reminder below says.
     var unseen = unseenOf(brief);
     if (unseen !== null) {
-        if (unseen[1] === silenceSaid) { return null; }
+        if ((silenceSaid || []).indexOf(unseen[1]) >= 0) { return null; }
         return label + ': ' + stateWords(brief) + '. ' + UNSEEN_ADVICE;
     }
     // Still wrong 12 hours after it was said: said again.
@@ -224,12 +224,12 @@ function notice(previous, brief, label, saidAgo, silenceSaid) {
     return label + ': your files are not safe yet, ' + now[0] + ' of ' + now[1] + ' copies elsewhere. ' + EXPOSED_ADVICE;
 }
 
-// The machine whose silence was said, once `brief` was told: forgotten when
+// The machines whose silence was said, once `brief` was told: forgotten when
 // all is well again, kept through a pause or a sleep of this one.
 function silenceAfter(brief, silenceSaid) {
     var unseen = unseenOf(brief);
-    if (unseen !== null) { return unseen[1]; }
-    return splitBrief(brief)[0] === 'healthy' ? '' : silenceSaid;
+    if (unseen !== null) { return silenceSaid.concat([unseen[1]]).slice(-50); }
+    return splitBrief(brief)[0] === 'healthy' ? [] : silenceSaid;
 }
 
 function colour(state, brief) {
@@ -397,7 +397,7 @@ function parseArguments(argv) {
 function describeMain(argv) {
     var parsed = parseArguments(argv);
     var label = labelFor(parsed.instance);
-    var said = notice(parsed.previous, parsed.brief, label, parsed.saidAgo, silenceAfter(parsed.previous, ''));
+    var said = notice(parsed.previous, parsed.brief, label, parsed.saidAgo, silenceAfter(parsed.previous, []));
     var updated = updateNotice(parsed.previousUpdate, parsed.update);
     var lines = ['icon ' + colour(splitBrief(parsed.brief)[0], parsed.brief)]
         .concat(said ? ['notice ' + said] : [])
@@ -507,7 +507,7 @@ function run(argv) {
     var target;
 
     var lastBrief = '';
-    var silenceSaid = '';
+    var silenceSaid = [];
     var lastSaidAt = 0;
     var usage = '';
     var polls = 0;
