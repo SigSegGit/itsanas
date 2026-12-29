@@ -13,7 +13,9 @@ final class HandTest: E2eCase {
     /// 1. Open the account: an existing account, by its name and passphrase.
     func test1_anExistingAccountOpensOnThePhone() throws {
         try logIn(fresh: true)
-        XCTAssertTrue(app.buttons["files-trash"].exists, "the file list opened without its trash")
+        // The bar's buttons come after the list, on a slow simulator.
+        let trash = app.buttons["files-trash"].waitForExistence(timeout: 15)
+        XCTAssertTrue(trash, "the file list opened without its trash")
     }
 
     /// 2. A file from a computer: listed after Sync, and it opens.
