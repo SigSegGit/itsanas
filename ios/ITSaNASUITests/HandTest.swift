@@ -13,9 +13,10 @@ final class HandTest: E2eCase {
     /// 1. Open the account: an existing account, by its name and passphrase.
     func test1_anExistingAccountOpensOnThePhone() throws {
         try logIn(fresh: true)
-        // The bar's buttons come after the list, on a slow simulator.
-        let trash = app.buttons["files-trash"].waitForExistence(timeout: 15)
-        XCTAssertTrue(trash, "the file list opened without its trash")
+        // The list slides in, and its table is there before the bar's buttons are:
+        // looked for at once, the trash was missed on a slow Mac (CI, 2026-12-29).
+        XCTAssertTrue(
+            app.buttons["files-trash"].waitForExistence(timeout: 10), "the file list opened without its trash")
     }
 
     /// 2. A file from a computer: listed after Sync, and it opens.
