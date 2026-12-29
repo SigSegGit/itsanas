@@ -12,7 +12,7 @@ use crate::{
     transport::PeerClient,
 };
 
-use super::pulling::apply_per_chain;
+use super::pulling::{Chains, apply_per_chain};
 
 /// Bring here, from `client`, the chunks of the version of `path` named `id`
 /// ([`itsanas_store::Version::id`]) that this machine lacks, so it can be
@@ -117,7 +117,7 @@ pub fn fetch_only_noting(
     left: &BTreeSet<String>,
     refused: &mut BTreeSet<DeviceId>,
 ) -> Result<SyncReport> {
-    let (mut segments, unrostered) = others_logs(store, vault)?;
+    let (here, unrostered) = others_logs(store, vault)?;
 
     // And this device's own chain, which the ordinary pull skips because the
     // index is the authority for anything this machine wrote. That stops being
@@ -133,10 +133,10 @@ pub fn fetch_only_noting(
     // wins, so nothing this device deleted comes back.
     //
     // What waits to be sealed with it: a file named here since is in that alone.
-    let (mine, own) = store.log_to_read()?;
-    segments.extend(mine);
+    let (came, own) = store.log_to_read()?;
+    let chains = Chains { vault, here, came };
 
-    if segments.is_empty() {
+    if chains.is_empty() {
         let mut report = SyncReport {
             unrostered_chains: unrostered,
             ..SyncReport::default()
@@ -160,7 +160,7 @@ pub fn fetch_only_noting(
     // it.
     let mut report = apply_per_chain(
         store,
-        segments,
+        chains,
         &source,
         refused,
         itsanas_sync::Replay::IncludingOwn,
@@ -178,30 +178,23 @@ pub fn fetch_only_noting(
     Ok(report)
 }
 
-/// The logs of the account's other devices, whole, and how many were left out:
-/// those of devices off its roster, counted and not read, as in
-/// [`Store::unapplied`].
-pub(super) fn others_logs(
-    store: &Store,
-    vault: &Vault,
-) -> Result<(Vec<itsanas_store::SegmentEnvelope>, usize)> {
-    let owner = store.owner();
-    let mut segments = Vec::new();
+/// The logs of the account's other devices, whole, each with how many segments
+/// of it to read, and how many were left out: those of devices off its roster,
+/// counted and not read, as in [`Store::unapplied`].
+pub(super) fn others_logs(store: &Store, vault: &Vault) -> Result<(Vec<(DeviceId, u64)>, usize)> {
+    let mut chains = Vec::new();
     let mut unrostered = 0;
-    for (device, _, _) in vault.heads_for(owner)? {
+    for (device, _, length) in vault.heads_for(store.owner())? {
         if device == store.device_id() {
             continue;
         }
-        let admitted = store.admitted(vault, &device)?;
-        if admitted == 0 {
-            unrostered += 1;
-            continue;
-        }
         // Whole: a file asked for may be named anywhere in it.
-        let limit = usize::try_from(admitted).unwrap_or(usize::MAX);
-        segments.extend(vault.segments_for(owner, device, None, limit)?);
+        match store.admitted(vault, &device)?.min(length) {
+            0 => unrostered += 1,
+            admitted => chains.push((device, admitted)),
+        }
     }
-    Ok((segments, unrostered))
+    Ok((chains, unrostered))
 }
 
 /// Record `client`'s machine as a holder of what it served. Not of what it says

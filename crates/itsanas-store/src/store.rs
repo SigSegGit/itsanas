@@ -55,7 +55,6 @@ pub(crate) use own_log::is_said;
 pub use part::Layout;
 pub use peers::Unapplied;
 pub use set_aside::Place;
-pub(crate) use withdrawn::as_limit;
 pub use write::MAX_FILE_SIZE;
 
 /// Seal purpose for file chunks.

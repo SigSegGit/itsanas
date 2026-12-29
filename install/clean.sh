@@ -86,6 +86,9 @@ done
 AUTOSTART_DIR="$HOME/.config/autostart"
 AGENT_DIR="$HOME/Library/LaunchAgents"
 TRAY_SHARE="$HOME/.local/share/itsanas"
+# The entry in the list of programs, and the mark that it was made: written by
+# the tray itself.
+ENTRY_DIR="$HOME/.local/share/applications"
 is_tray_agent() { [ -f "$1" ] && grep -q 'itsanas-menubar.js' "$1"; }
 # The application tray-autostart.sh and `itsanas setup` write: ours only when
 # its Info.plist names net.itsanas.app (a program of the person's may share
@@ -100,6 +103,9 @@ tray_files() {
     if [ -f "$AUTOSTART_DIR/itsanas-tray${1:+-$1}.desktop" ]; then
         printf '%s\n' "$AUTOSTART_DIR/itsanas-tray${1:+-$1}.desktop"
     fi
+    for file in "$ENTRY_DIR/itsanas-settings${1:+-$1}.desktop" "$TRAY_SHARE/app-entry${1:+-$1}"; do
+        if [ -f "$file" ]; then printf '%s\n' "$file"; fi
+    done
     if is_tray_agent "$AGENT_DIR/net.itsanas.menubar${1:+.$1}.plist"; then
         printf '%s\n' "$AGENT_DIR/net.itsanas.menubar${1:+.$1}.plist"
     fi
@@ -110,6 +116,8 @@ tray_files() {
 # Every node's, and the copies of the scripts they run.
 all_tray_files() {
     for file in "$AUTOSTART_DIR"/itsanas-tray.desktop "$AUTOSTART_DIR"/itsanas-tray-*.desktop \
+                "$ENTRY_DIR"/itsanas-settings.desktop "$ENTRY_DIR"/itsanas-settings-*.desktop \
+                "$TRAY_SHARE"/app-entry "$TRAY_SHARE"/app-entry-* \
                 "$TRAY_SHARE/itsanas-tray.py" "$TRAY_SHARE/itsanas-menubar.js"; do
         if [ -f "$file" ]; then printf '%s\n' "$file"; fi
     done

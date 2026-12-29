@@ -22,17 +22,18 @@ never for this file.
 
 **State now (2026-12-28).** Older: [HANDOVER-ARCHIVE.md](HANDOVER-ARCHIVE.md). `news.txt`'s `[version]` must be the one released.
 
-- **0.1.35 is published (2026-12-28, #539) and on the fleet.** 0.1.36 is built and not published: signing is done from
+- **0.1.35 is published (2026-12-28, #539) and on the fleet.** 0.1.36 and 0.1.37 are built and not published: signing is done from
   Nicolas's computer.
-- **2026-12-28, 0.1.36, what is new:** the conflict copies an older version left in no log are settled by each machine
-  (`catalogue/leftovers.rs`); commands typed in a terminal are answered by the daemon beside its round (`terminal.rs`);
-  somebody invited with room in one link, peer protocol 18 (`invited.rs`, `promises.rs`); albums and chosen files shared
-  with another account (`sharing/albums.rs`); silent machines said on phones, file search on the iPhone, the email
-  address on the page. Plans `scripts/sabotage/{core,invite,albums}-36.json`. `measuring.rs` measures a large account;
-  a replay that streams the logs instead of holding them is not written (§9, first replay).
+- **2026-12-28, 0.1.37, what is new:** a replay reads the logs one segment at a time, checked and opened once
+  (`session/pulling.rs`, `itsanas-sync/src/history.rs`); the listing of a large account is made once a question, not once
+  a use (`Store::hold_listing`); the setup page asks the code mailed to the account's address (§8 21 b), and a phone
+  recovers from its own network only; an offer of a lost machine goes (`sharing/offered.rs`). Plan
+  `scripts/sabotage/recover-37.json`, figures in ROADMAP M11. On computers: what is left to send with its time
+  (`left_to_send.rs`, the pace read from two snapshots), one notice when a machine goes silent, and the entry in
+  the list of programs, which the tray makes once (`menu-37.json`).
 - **Last passes:** the second full audit (three readings of the whole code, 24 defects, 0.1.34) and two red teams on the
   0.1.34 diff, 2026-12-24; two on the several-coordinators and countries diff, 2026-12-25 (twelve defects, then eleven, all fixed), one on what probes prove (seven, six fixed, one accepted),
-  one on reserved room (eleven) and one on the gallery and the import (nine), 2026-12-26, all fixed; the third audit, of what came since 0.1.34 (ledger, coordinators, what hosts sign, import), 2026-12-26, all fixed; one on the photo library of an iPhone (nine, all fixed), 2026-12-26; one on copies with two members (ten), four readers on the rules of a host's word before they were written and three on their code (fifteen), 2026-12-26, all fixed; a full audit in two halves, four readers each (25 defects: 23 closed, one said in ARCHITECTURE §5, one in §9; `audit-2.json`, `audit-2b.json`) and a red team on its fixes (five, all fixed), 2026-12-26; a third one of what was read least, four readers (33, all fixed), 2026-12-27; Rodin on the roadmap, 2026-12-22 (#526). Two red teams on the 0.1.36 diff, 2026-12-28 (fifteen defects: thirteen fixed, two in §9). Next: Rodin after ten merged pull requests.
+  one on reserved room (eleven) and one on the gallery and the import (nine), 2026-12-26, all fixed; the third audit, of what came since 0.1.34 (ledger, coordinators, what hosts sign, import), 2026-12-26, all fixed; one on the photo library of an iPhone (nine, all fixed), 2026-12-26; one on copies with two members (ten), four readers on the rules of a host's word before they were written and three on their code (fifteen), 2026-12-26, all fixed; a full audit in two halves, four readers each (25 defects: 23 closed, one said in ARCHITECTURE §5, one in §9; `audit-2.json`, `audit-2b.json`) and a red team on its fixes (five, all fixed), 2026-12-26; a third one of what was read least, four readers (33, all fixed), 2026-12-27; Rodin on the roadmap, 2026-12-22 (#526). Two red teams on the 0.1.36 diff, 2026-12-28 (fifteen defects: thirteen fixed, two in §9), one on the 0.1.37 diff (four, all fixed). Next: Rodin after ten merged pull requests.
 - **Waits for people:** Nicolas's hand test with a partner's Mac (8.0c). `scripts/kit-day.sh`,
   started on every machine of the day at once (`--away` on the one away from home), runs B, O and
   F between all of them through the account itself and ends in `PASS kit-day`; the partner's page
@@ -680,8 +681,8 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
     (hence the shares), sending must not show in the answer's time (hence the queue), a code held
     by the budget must not replace one already mailed (found by its test). **Left:** (a) the keys
     on the VM's coordinator service: `MAILJET_API_KEY`, `MAILJET_SECRET_KEY`, `ITSANAS_MAIL_FROM`
-    (a sender Mailjet validated), then a release; (b) the setup page and the phones ask no code
-    yet (`ITSANAS_EMAIL_CODE` stands in); (c) **Nicolas's decision**: does a verified address
+    (a sender Mailjet validated), then a release; (b) ✅ the setup page, phones included,
+    has the code mailed and asks for it (2026-12-28, `setup/web/email.rs`, `recover-37.json`); (c) **Nicolas's decision**: does a verified address
     *replace* the invitation (open sign-up, the door to throwaway accounts), and is a recovery
     with no passphrase and no words wanted at all (only possible if the operator or Mailjet could
     open the account, against the design)?
@@ -835,16 +836,14 @@ from HANDOVER.md on 2026-11-27", and so is the full text of every open item cond
   other can leave one copy, not two; a name freed here, deleted and written anew while off, stays freed.
   With the passphrase sealed, a program that writes in the home can still have a folder shared, or an invitation made or ended, through the desk: it reads and deletes
   no file of the account, and asking who is there each time would stop the daemon (red team of 0.1.36).
-- **Left open by the red team of 0.1.36:** an offer told by a machine that is then lost, and withdrawn
-  since, stays in the list until somebody declines it.
 - **Left open by the red teams of 0.1.34:** in a folder shared by two accounts, a delete made by a machine
   whose clock is late can come back, the file being newer than it: nothing is lost, and it is deleted again.
 - **Left open by the update work of 2026-12-23:** a machine on 0.1.26 or older cannot read a release's
   file names (0.1.27) and reinstalls once by hand; a phone hears of a version only when its app is
   opened; a Windows or Linux icon older than 0.1.32 shows the new menu from the next login.
-- **Left open by the red teams of 2026-12-22:** the first replay after a change still reads every log
-  whole in memory (168 MB for 20,000 segments, ROADMAP M11); an account whose listing is over 64 MB is
-  walked at each look; the number of days of a computer's own trash is plain text in the home.
+- **Left open by the red teams of 2026-12-22:** a replay holds every
+  entry of the logs opened (144 MB for 20,000 segments, ROADMAP M11); an account whose listing is over 64 MB is
+  walked again at each question; the number of days of a computer's own trash is plain text in the home.
 
 The gaps fixed since are in [HANDOVER-ARCHIVE.md](HANDOVER-ARCHIVE.md), "Moved from HANDOVER.md
 on 2026-11-27".

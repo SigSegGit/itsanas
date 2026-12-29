@@ -208,7 +208,7 @@ pub(super) fn api(ctx: &Arc<Context>, request: &Request) -> Response {
         ("GET", "/api/remove") if ctx.mode == Mode::Settings => remove_check(ctx),
         ("POST", "/api/remove") if ctx.mode == Mode::Settings => remove_account(ctx, request),
         ("POST", "/api/delete") if ctx.mode == Mode::Settings => delete_account(ctx, request),
-        ("GET" | "POST", "/api/email") if ctx.mode == Mode::Settings => email::api(ctx, request),
+        ("GET" | "POST", "/api/email" | "/api/recovery-code") => email::api(ctx, request),
         (_, "/api/trash" | "/api/deletion" | "/api/traces") if ctx.mode == Mode::Settings => {
             deletion::api(ctx, request)
         }

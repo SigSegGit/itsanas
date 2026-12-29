@@ -273,7 +273,7 @@ pub fn look_at(node: &Node, name: &str, now: u64) -> Result<String, Failure> {
 /// The offers not answered yet.
 fn offers(node: &Node, shares: &Shares) -> Vec<Offer> {
     let mut offers = Notes::load(&node.home).offers;
-    for told in offered::told(node) {
+    for told in offered::told(node, itsanas_discover::now_unix()) {
         if offers.iter().all(|offer| offer.share != told.share) {
             offers.push(told);
         }

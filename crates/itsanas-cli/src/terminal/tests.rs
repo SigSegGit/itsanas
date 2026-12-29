@@ -50,6 +50,16 @@ fn typed(line: &str) -> (Command, Vec<String>) {
     (cli.expect("a command").command, words)
 }
 
+/// `holdings --json` carries the time in seconds: asked twice across the end of
+/// one, it is not the same to the byte (CI on a Mac, 2026-12-29).
+fn to_the_top_of_a_second() {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    let past = u64::from(now.expect("a clock").subsec_millis());
+    if past > 500 {
+        std::thread::sleep(Duration::from_millis(1_001 - past));
+    }
+}
+
 fn ends(home: &Path, line: &str) -> std::result::Result<(), String> {
     let (command, words) = typed(line);
     let Ok(done) = super::command(home, command, &words) else {
@@ -93,6 +103,7 @@ fn red_team_a_look_typed_in_a_terminal_is_answered_during_a_round() {
     let (jobs, runs) = beside_a_daemon(&node, |home| {
         for line in looks {
             let (command, words) = typed(line);
+            to_the_top_of_a_second();
             let (here, done) = keeping(|| on(&node, &mut node.config.clone(), command));
             let said = done.is_err() || here.trim().len() > 5;
             assert!(said, "{line} says nothing: {here:?}");

@@ -1,12 +1,13 @@
-//! What of this phone is on no other machine yet, and how long sending it
+//! What of this machine is on no other machine yet, and how long sending it
 //! takes at the pace measured: a first backup runs for days, and nothing told
-//! one that advances from one that does not.
+//! one that advances from one that does not. A phone measures its rounds; a
+//! computer reads its pace from two snapshots, by how much less was left.
 
 use std::path::Path;
 
 use itsanas_store::Coverage;
 
-/// Where a phone keeps the pace of its last sending.
+/// Where a machine keeps the pace of its last sending.
 const PACE: &str = "sending-pace";
 
 /// A pace measured longer ago says nothing: the phone was on another network.
@@ -41,9 +42,73 @@ pub fn settling(home: &Path, coverage: &Coverage, now: u64) -> bool {
 /// What is left to send once.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Left {
+    /// Bytes of the account kept on this machine.
+    pub on_disk: u64,
     pub bytes: u64,
     /// At the last pace measured; `None` without a recent one.
     pub seconds: Option<u64>,
+}
+
+impl Left {
+    /// The line of `status`; nothing when every chunk is elsewhere.
+    #[must_use]
+    pub fn line(&self) -> String {
+        if self.bytes == 0 {
+            return String::new();
+        }
+        let time = self
+            .seconds
+            .map(|seconds| format!(", {} at the present pace", about(seconds)))
+            .unwrap_or_default();
+        format!(
+            "  still to send  {} on no other machine yet{time}\n",
+            crate::config::format_size(self.bytes)
+        )
+    }
+
+    /// The words of the snapshot's first line, with their leading space, and
+    /// the pace kept for the next: what `old`, the line before, had left.
+    #[must_use]
+    pub fn header_words(&self, home: &Path, old: &str, now: u64) -> String {
+        use crate::safety::number_after;
+        let then = number_after(old, "snapshot");
+        // Less is left also when files are deleted: then less is kept too.
+        let kept = number_after(old, "kept").is_some_and(|kept| self.on_disk >= kept);
+        if let (Some((before, _)), Some(then), true) = (in_header(old), then, kept)
+            && before > self.bytes
+            && now > then
+        {
+            let rate = (before - self.bytes) / (now - then);
+            if rate > 0 {
+                note_rate(home, rate, now);
+            }
+        }
+        if self.bytes == 0 {
+            return String::new();
+        }
+        let seconds = self.seconds.unwrap_or(0);
+        format!(" left {} {seconds} kept {}", self.bytes, self.on_disk)
+    }
+}
+
+/// What a snapshot's first line says is left: the bytes, and the seconds when
+/// a pace was known.
+#[must_use]
+pub fn in_header(header: &str) -> Option<(u64, Option<u64>)> {
+    let mut words = header.split_whitespace().skip_while(|word| *word != "left");
+    words.next()?;
+    let bytes = words.next()?.parse().ok()?;
+    let seconds = words.next()?.parse().ok()?;
+    Some((bytes, (seconds > 0).then_some(seconds)))
+}
+
+/// A wait in the largest unit that fits, never less than a minute.
+fn about(seconds: u64) -> String {
+    match seconds {
+        0..=5_399 => format!("about {} min", seconds.div_ceil(60).max(1)),
+        5_400..=172_799 => format!("about {} h", (seconds + 1_800) / 3_600),
+        _ => format!("about {} days", (seconds + 43_200) / 86_400),
+    }
 }
 
 /// Record that a round sent `rate` bytes a second to each machine. Best
@@ -75,7 +140,11 @@ pub fn left(home: &Path, coverage: &Coverage, on_disk: u64, now: u64) -> Left {
     let seconds = pace(home, now)
         .filter(|_| bytes > 0)
         .map(|rate| (bytes / rate).max(1));
-    Left { bytes, seconds }
+    Left {
+        on_disk,
+        bytes,
+        seconds,
+    }
 }
 
 #[cfg(test)]
@@ -123,6 +192,38 @@ mod tests {
         assert!(!settling(home, &copies(6, 0), now), "a clock set back");
     }
 
+    /// A computer reads its pace from two snapshots, and Settings reads both
+    /// figures back. Sabotage: count a pace when more is left than before.
+    #[test]
+    fn red_team_a_computer_reads_its_pace_from_what_the_last_snapshot_had_left() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let home = dir.path();
+        let now = 1_000_000;
+        let some = |only_here, now| left(home, &coverage(only_here, 100), 4_000_000, now);
+        let first = some(50, now).header_words(home, "", now);
+        assert_eq!(first, " left 2000000 0 kept 4000000");
+        assert_eq!(in_header(&first), Some((2_000_000, None)));
+
+        let old = format!("snapshot {now} every 300{first} unseen 9 =left 5 5");
+        let grown = some(75, now + 100).header_words(home, &old, now + 100);
+        assert_eq!(in_header(&grown), Some((3_000_000, None)), "no pace yet");
+        assert_eq!(some(75, now + 100).seconds, None, "more is left: no pace");
+
+        let deleted = left(home, &coverage(25, 75), 3_000_000, now + 100);
+        let _ = deleted.header_words(home, &old, now + 100);
+        assert_eq!(some(25, now + 100).seconds, None, "deleted, not sent");
+
+        let _ = some(25, now + 100).header_words(home, &old, now + 100);
+        let later = some(25, now + 101);
+        assert_eq!(later.seconds, Some(100), "1 MB sent in 100 s");
+        assert!(later.line().contains("about 2 min at the present pace"));
+        assert_eq!(some(0, now + 102).header_words(home, &old, now + 102), "");
+        assert_eq!(some(0, now + 102).line(), "");
+        assert_eq!(in_header("snapshot 5 every 300 copies 2 of 2"), None);
+        assert_eq!(about(3 * 3_600), "about 3 h");
+        assert_eq!(about(3 * 86_400), "about 3 days");
+    }
+
     /// Sabotage: give a time from a pace measured yesterday.
     #[test]
     fn what_is_left_is_said_with_a_time_only_from_a_recent_pace() {
@@ -134,6 +235,7 @@ mod tests {
         assert_eq!(
             said(now),
             Left {
+                on_disk: 4_000_000,
                 bytes: 1_000_000,
                 seconds: None
             }
@@ -142,10 +244,7 @@ mod tests {
         assert_eq!(said(now + 60).seconds, Some(100));
         assert_eq!(said(now + FRESH + 1).seconds, None, "yesterday's pace");
         assert_eq!(said(now - 1).seconds, None, "a clock set back");
-        assert_eq!(
-            left(home, &coverage(0, 100), 4_000_000, now),
-            Left::default()
-        );
+        assert_eq!(left(home, &coverage(0, 100), 4_000_000, now).bytes, 0);
         assert_eq!(left(home, &coverage(0, 0), 0, now), Left::default());
         std::fs::write(home.join(PACE), "0 1000000").expect("write");
         assert_eq!(said(now).seconds, None, "a pace of nothing");

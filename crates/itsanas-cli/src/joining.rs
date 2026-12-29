@@ -237,7 +237,7 @@ pub(crate) fn login_from_coordinator(
     println!("you have used on this machine.");
     let secret = zeroize::Zeroizing::new(passphrase(false)?);
     let expect = device.map(coordinator::parse_device).transpose()?;
-    let code = crate::email::recovery_code(address, expect, username)?;
+    let code = crate::email::recovery_code(address, device, username)?;
     let blob = coordinator::fetch_container(address, expect, username, &code)?;
     // The same passphrase again opens nothing more: only a person types another.
     let typed = std::env::var(PASSPHRASE_ENV).is_err() && std::io::stdin().is_terminal();

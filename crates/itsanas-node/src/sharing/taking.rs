@@ -300,9 +300,13 @@ impl Node {
     ) -> Result<()> {
         let shares = Shares::read(&self.store, &self.vault)?;
         let mut named = None;
+        let mut withdrawn = Vec::new();
         for one in said {
             let id = ShareId::from_bytes(one.share);
             let Some(mine) = shares.get(id) else {
+                if one.state == SharedState::Ended {
+                    withdrawn.push(id);
+                }
                 self.hear_offer(account, one, &mut named, notes, limits, report);
                 continue;
             };
@@ -333,6 +337,15 @@ impl Node {
                     ..mine.clone()
                 };
                 sharing::agree(&self.store, &self.vault, &changed)?;
+            }
+        }
+        // The machine that told the others of it may never be back.
+        if !withdrawn.is_empty() {
+            for told in sharing::offered(&self.store, &self.vault)? {
+                let offer = told.share;
+                if offer.account == account && withdrawn.contains(&offer.id) {
+                    sharing::tell_offered(&self.store, &self.vault, offer.id, None)?;
+                }
             }
         }
         Ok(())

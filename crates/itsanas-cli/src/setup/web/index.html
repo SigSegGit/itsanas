@@ -82,6 +82,13 @@
         <div id="join-only" hidden>
           <label class="choice"><input type="checkbox" id="recover-escrow"> My account's recovery copy is kept by the network (I chose it on my first machine)</label>
           <p class="help">Otherwise a separate window asks for your 24 recovery words.</p>
+          <div id="mailed-box" hidden>
+          <p class="help">If you bound an email address to this account, a code mailed there is needed too. It works once, for 15 minutes.</p>
+          <div class="actions"><button type="button" id="mail-code">Mail me a code</button></div>
+          <p id="mail-code-said" class="said" role="status" aria-live="polite"></p>
+          <label for="mailed-code">The code mailed there (empty if the account has no address)</label>
+          <input id="mailed-code" inputmode="numeric" autocomplete="one-time-code" spellcheck="false">
+          </div>
         </div>
       </div>
       <p class="help">Your recovery words and your passphrase are asked later in a separate ITSaNAS window, never in this page.</p>
@@ -196,6 +203,7 @@
 
       <div class="card status-card">
         <p class="status-line"><span id="st-dot" class="dot" aria-hidden="true"></span> <span id="st-status">Reading&hellip;</span></p>
+        <p id="st-left" class="help" hidden></p>
         <p id="st-said" class="said" role="status" aria-live="polite"></p>
         <div id="st-alert" class="warn" role="alert" hidden>
           <p id="st-alert-text"></p>

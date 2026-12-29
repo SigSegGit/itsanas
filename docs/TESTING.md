@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-28 — 2974 test functions across 58 binaries, 29 of them
-`#[ignore]`d, plus 2 doctests. 1604 are red-team tests.**
+**Last updated: 2026-12-28 — 2984 test functions across 58 binaries, 29 of them
+`#[ignore]`d, plus 2 doctests. 1614 are red-team tests.**
 
-**2690 of the 2974 tests have an entry of their own on this page** — an *entry*,
+**2700 of the 2984 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -158,7 +158,7 @@ guarantee and is not one.
 | `itsanas-wire` unit | 20 |
 | `itsanas-tls` unit | 29 |
 | `itsanas-tls` handshake (`tests/handshake.rs`) | 5 |
-| `itsanas-store` unit | 374 |
+| `itsanas-store` unit | 375 |
 | `itsanas-store` keyed chunking (`tests/keyed_chunking.rs`) | 3 |
 | `itsanas-store` integration (`tests/store/main.rs`) | 64 (1 `#[ignore]`d) |
 | `itsanas-store` packs (`tests/packs.rs`) | 3 |
@@ -166,8 +166,8 @@ guarantee and is not one.
 | `itsanas-sync` convergence (`tests/convergence/main.rs`) | 43 |
 | `itsanas-sync` deletion rules (`tests/deletion.rs`) | 13 |
 | `itsanas-sync` replay from nothing (`tests/replay.rs`) | 4 |
-| `itsanas-net` unit | 100 |
-| `itsanas-net` two-node (`tests/two_nodes/main.rs`) | 133 (1 `#[ignore]`d) |
+| `itsanas-net` unit | 101 |
+| `itsanas-net` two-node (`tests/two_nodes/main.rs`) | 134 (1 `#[ignore]`d) |
 | `itsanas-net` relay (`tests/relay.rs`) | 7 |
 | `itsanas-net` eviction (`tests/eviction.rs`) | 4 |
 | `itsanas-net` placement (`tests/placement/main.rs`) | 26 |
@@ -189,11 +189,11 @@ guarantee and is not one.
 | `itsanas-folder` copies no log names (`tests/leftovers.rs`) | 1 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 8 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 833 (3 `#[ignore]`d) |
+| `itsanas-cli` unit | 839 (3 `#[ignore]`d) |
 | `itsanas-android` unit | 38 |
 | `itsanas-ios` unit | 30 |
 | `itsanas-drive` unit | 41 |
-| `itsanas-node` unit | 361 |
+| `itsanas-node` unit | 362 |
 | `itsanas-node` away-from-home (`tests/away_from_home.rs`) | 6 |
 | `itsanas-node` says-what-is-wrong (`tests/says_what_is_wrong.rs`) | 4 |
 | `itsanas-node` five devices (`tests/five_devices.rs`) | 4 |
@@ -233,12 +233,12 @@ is `peers-sync`, `itsanas-cli/src/lib.rs` is `local-control`.
 | `identity` | keys, accounts, devices, claims, invitations, where the account's machines are | 112 |
 | `coordinator` | directory, presences, accounting, the coordinator as an adversary | 157 |
 | `host-storage` | what a host stores for whom: pledges, owner caps, eviction | 170 |
-| `placement-audit` | where copies go, audits, reliability, release | 74 |
+| `placement-audit` | where copies go, audits, reliability, release | 75 |
 | `ledger` | what several coordinators agree on | 93 |
 | `reach` | LAN discovery, UPnP and NAT-PMP, relays, address classes | 33 |
-| `peers-sync` | two nodes over sockets, logs and convergence | 241 |
+| `peers-sync` | two nodes over sockets, logs and convergence | 245 |
 | `local-store` | the index, packs, folders, the virtual drive, crash | 148 |
-| `local-control` | setup, secrets, the control socket, the daemon, updates | 555 |
+| `local-control` | setup, secrets, the control socket, the daemon, updates | 560 |
 
 Every automated test in ITSaNAS is listed here with the property it establishes.
 The rule this project holds itself to: **if you cannot state in one sentence
@@ -501,7 +501,7 @@ The proxy the tests of a poor network put between two real nodes.
 
 ---
 
-# `itsanas-store` — unit tests (326, plus the 48 vault tests below)
+# `itsanas-store` — unit tests (327, plus the 48 vault tests below)
 
 | Test | What it proves |
 | --- | --- |
@@ -927,11 +927,12 @@ Two machines filling and deleting them apart: `albums` in `phone/`. Plan `script
 | `many_files_are_written_whole_and_one_that_fails_is_said` | `replace_many` waits for the disk with eight files at a time: twenty are whole under their names, one whose place is taken makes the call fail, and nothing is left beside them. Sabotaged (`scripts/sabotage/audit-3-ship.json`: only the first share's answer read): red. |
 | `a_directory_that_cannot_be_synced_is_no_failed_write` | A filesystem with no sync of a directory does not make a write that is in place read as failed; any other error still does. Sabotaged (`trash-records.json`): red. |
 
-## `walk` — the last walk of the logs, kept (`catalogue/`) (3)
+## `walk` — the last walk of the logs, kept (`catalogue/`) (4)
 
 | Test | What it proves |
 | --- | --- |
 | **`red_team_the_logs_are_walked_again_when_they_moved_and_only_then`** | A listing with nothing changed opens no segment; an entry written and not sealed, a segment sealed here and one of a sibling's are each in the next listing. Sabotaged (no walk kept; the kept one answered whatever the logs are): red both times. |
+| **`red_team_a_large_account_is_read_once_a_question_and_not_kept_after`** | A listing over the bound is made at each ask; while a question holds it, once for each change of a log, what is written meanwhile is in it, the end of one question does not end another's, and nothing of it stays in memory after the last; the offers told are read in one walk. Sabotaged (`scripts/sabotage/recover-37.json`): red. |
 | **`red_team_many_files_named_again_read_the_logs_once`** | Forty files named a second time, as an album shared does, read the logs once; two asked under one name are one file, and a name taken stays as it is. Sabotaged (`scripts/sabotage/core-36.json`): red. |
 | **`red_team_a_path_reads_the_same_in_whatever_order_the_logs_come`** | Three histories of one path (an edit of the version that had won a conflict; a file written anew once the trace of its delete was gone; a delete of one of two edits made apart), by three devices in each of their six roles, read in every order: one version keeps the name and the same ones are set aside. Sabotaged (no contest, a version that one set aside had seen, the deletes forgotten): red. |
 
@@ -1321,7 +1322,7 @@ about reading.
 | **`red_team_a_rebuild_in_batches_agrees_with_the_disk_across_every_boundary`** | The rebuild after an unclean exit streams the index in batches instead of one map; stale rows must be removed in every batch, not only the first, and the total must agree with the disk across each batch boundary. Sabotaged by stopping stale removal after the first batch. |
 | `the_disk_check_keeps_every_row_whose_blob_is_there` | A healthy disk loses nothing to the check: every row examined, none removed, the summary unchanged. |
 
-# `itsanas-net` — unit tests (100)
+# `itsanas-net` — unit tests (101)
 
 ## `protocol` — storage challenges and the version gates (4)
 
@@ -1483,12 +1484,13 @@ and is catalogued with that crate.
 | `a_peer_that_already_held_our_data_has_earned_it` | The steady state of a host that has been storing for weeks: nothing to send, nothing to fetch, and still the most valuable peer this node knows. Requiring fresh transfer would demote every long-standing host to stranger the moment it caught up. |
 | `a_peer_that_accepted_our_data_has_earned_it` / `a_peer_that_served_us_our_own_work_has_earned_it` | The two ways a peer proves it is real: it stored something, or it gave us something of ours. |
 
-## `pulling` — what one forged chain may not stop (`session/`) (2)
+## `pulling` — what one forged chain may not stop (`session/`) (3)
 
 | Test | What it proves |
 | --- | --- |
 | **`red_team_a_host_serving_a_forged_segment_loses_that_chain_not_the_call`** | The refresh stage of §8 2c, which the honest test server cannot play: a tampered segment in the middle of one device's chain is refused by `put_segment`, the genuine prefix before it is kept, the rest of that chain dropped and the refusal reported -- not an error that ends the pull for every other device's chain. The strict `refresh` other callers use still errors. Sabotaged (the tolerated refusal turned off): red. |
 | `this_devices_own_chain_failing_to_open_is_an_error_not_a_refusal` | `apply_per_chain` on this device's own chain sealed under the wrong root: replayed (`Replay::IncludingOwn`, as `fetch_only` does) it is an error and nobody is refused; a pull that never replays it (`OthersOnly`) neither fails nor refuses on it. Refused like a stranger's, `itsanas get` succeeded, named this device as the refused one and told its owner to wait for an honest copy of their own work instead of saying their disk or key is failing -- the catalogue walk is strict on the own chain for the same reason. Sabotaged (the strict block dropped; its `OthersOnly` skip dropped): red both times. |
+| **`red_team_a_device_withdrawn_while_a_replay_reads_is_not_applied`** | A machine withdrawn after its log was counted for a replay and before it is read: what it wrote until then is applied, and nothing it wrote since. Sabotaged (`scripts/sabotage/recover-37.json`): red. |
 
 ## `sweep` — what a peer is asked about (`session/`) (1)
 
@@ -1521,7 +1523,7 @@ and is catalogued with that crate.
 | **`red_team_a_strangers_long_log_is_not_read_whole`** | One page a session of a chain signed by a key off the roster, and the sibling's log is applied without waiting for it. Sabotaged (`scripts/sabotage/whole-restore.json`): red. |
 | **`red_team_a_host_that_invents_devices_fills_nothing`** | Of a hundred chains signed by keys made for it, a host has a few kept, one page of each and once; the sibling's log is read. Sabotaged (`scripts/sabotage/audit-2b.json`): red. |
 
-# `itsanas-net` — two-node tests (133)
+# `itsanas-net` — two-node tests (134)
 
 Real stores, real chunking, real sealing, real signatures, real TCP.
 `tests/two_nodes/`.
@@ -1530,6 +1532,7 @@ Real stores, real chunking, real sealing, real signatures, real TCP.
 | --- | --- |
 | **`red_team_a_file_freed_here_does_not_have_the_log_replayed_at_every_round`** | A replay that left a file out is marked with which ones, so the next round reads nothing, and one that keeps the file again gets it. Before, one freed file had the whole history replayed at every round with every peer. Sabotaged: red. |
 | **`red_team_a_strangers_chain_is_not_read_to_be_passed_over`** | A chain pushed into the vault by a key off the roster is counted and its segments are not loaded: any device key can push one as long as the pledge. Sabotaged (read all the same): red. |
+| **`red_team_a_chain_that_fails_near_its_end_leaves_nothing_of_its_start`** | A log read one segment at a time whose third segment is sealed under another account's key: none of its first two is applied, the segment after it changes nothing, the device is named as refused at each replay, and the other machine's log is applied. Sabotaged (`scripts/sabotage/recover-37.json`): red. |
 | `measure_a_log_of_one_file_segments` | `#[ignore]`d, a measurement: a listing, the same again, and a round's replay over a sibling's log of 2,000 one-file segments, or as many as `ITSANAS_MEASURE_SEGMENTS` says. The figures for 20,000 are in the ROADMAP, M11. |
 | **`red_team_edits_past_the_first_page_of_a_log_are_pulled_and_opened`** | 300 one-file segments all arrive, and the last can be fetched by name on a machine that only lists. Past 256, nothing a sibling wrote was ever applied, and it was marked as applied. Sabotaged (256 read): red. |
 | **`red_team_edits_past_the_first_page_of_a_log_are_drained`** | The same for 300 segments pushed here; a file left out at first arrives once wanted. Sabotaged (which files were left out forgotten): red. |
@@ -1849,7 +1852,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 | **`red_team_the_only_copy_in_a_country_is_not_let_go`** | With copies kept in countries apart, a full host releases one only when its country has another. Sabotaged (`scripts/sabotage/countries.json`): red. |
 | **`red_team_a_choice_of_countries_holds_from_the_pull_that_brings_it`** | A choice made on another machine shuts out a host nobody asked about as soon as it is pulled, and "anywhere" lets it in again. Sabotaged (`scripts/sabotage/countries.json`): red. |
 
-# `itsanas-cli` — unit tests (833)
+# `itsanas-cli` — unit tests (839)
 
 ## `email` — the `itsanas email` command (1)
 
@@ -2142,7 +2145,7 @@ tested: no window was opened by a test.
 | `the_secret_window_is_the_platforms_own_or_the_terminal` | The backend choice is the platform's own window when there is a desktop and the terminal otherwise (an SSH session included), and gives a clear error naming what to install when there is neither. |
 | **`red_team_words_saved_over_an_open_file_are_the_owners_alone`** | On Unix, `save_words` writing the 24 words over an existing 0644 file leaves it with no group or other permission bits and holding exactly the phrase. |
 
-## `service` — the background service under the installers' names, brought up to date by `update` (2)
+## `service` — the background service under the installers' names, brought up to date by `update` (3)
 
 | Test | What it proves |
 | --- | --- |
@@ -2152,6 +2155,7 @@ tested: no window was opened by a test.
 | **`red_team_a_program_of_the_persons_named_itsanas_is_never_replaced_or_removed`** | A bundle at `~/Applications/ITSaNAS.app` whose `Info.plist` does not name `net.itsanas.app` is left as it was by setup, by update and by removal. Sabotaged (every bundle taken for ours): red. |
 | `an_update_gives_a_mac_with_a_menu_bar_item_its_app_and_no_other` | `update` writes the application only where the node's menu-bar item is installed (a server, `--no-service`, gets none), rewrites it when the program moved, leaves an up-to-date one alone, and removal takes it away. Sabotaged (the condition inverted): red. |
 | `the_stop_file_is_the_wrappers_and_a_start_lifts_it` | `Paths::stop_flag` names `%LOCALAPPDATA%\itsanas\stopped-NAME`, the path the wrapper reads. `hold_stopped(true)`, used by `stop()`, creates it with its folder. `hold_stopped(false)`, used by `start()` and uninstall, removes it, and a missing file is not an error. |
+| **`red_team_a_start_menu_entry_a_person_deleted_stays_deleted`** | Windows: the tray's own script makes "ITSaNAS settings (tester).lnk", which opens that node's settings; deleted by a person, it is not made again. Sabotaged (`menu-37.json`): red. |
 | **`red_team_a_program_that_runs_is_replaced_by_the_one_that_sets_up`** | `setup` run from a newer download while the program it replaces runs (a real process holds it): the new one takes its place, and nothing is left beside it. Sabotaged (`scripts/sabotage/audit-3-ship.json`: renamed over it): red on Windows. |
 | **`red_team_the_program_the_services_run_follows_the_one_updated`** | Installed under a prefix, the program updated is not the copy the services run: that copy is brought to the same version when it is older or answers nothing, never taken back, and never made where there is none. Sabotaged (`scripts/sabotage/audit-3-ship.json`: nothing brought; a newer one replaced): red each. |
 
@@ -2312,6 +2316,9 @@ and 375 px (no horizontal scroll), which CI does not run.
 | **`red_team_a_broken_promise_is_said_when_it_starts_and_every_12_hours`** | `phone::alerts::due`: the phone notifies a vault that refuses writes, a pledge its disk no longer holds or a full disk when it starts, not every round, again after 12 hours while it lasts, at once for another kind, and at once again once it was fixed and comes back. Sabotaged (no reminder; a fixed trouble never forgotten): red. |
 | `the_places_say_one_moment_and_why_a_machine_gives_no_position` | The Where the machines are list says "One moment" while it loads and its choice stays disabled until the state is known, and a machine without a position says which of waiting, off, silent or never heard applies, not one "gives no position" for all four. |
 | **`red_team_an_email_address_is_bound_only_by_who_proves_who_they_are`** | `/api/email` binds or removes nothing until the window that asks who is there was answered. Sabotaged (`scripts/sabotage/albums-36.json`): red. |
+| **`red_team_a_phone_recovers_an_account_with_the_code_mailed_to_it_on_its_own_network`** | A real coordinator that mails: from a phone's page the passphrase alone opens nothing, the code comes at its button, and with it the account is there. The form names another network, which is followed neither for the code nor for the account. Sabotaged (`scripts/sabotage/recover-37.json`): red. |
+| **`red_team_the_page_says_the_same_of_a_code_whoever_it_is_asked_for`** | A code asked for an account with no address and for no account at all get one answer, and no mail goes; no name or no coordinator is refused, and one that cannot be reached is not said to have mailed. Sabotaged (`scripts/sabotage/recover-37.json`): red. |
+| **`red_team_a_mailed_code_goes_with_the_network_s_copy_and_is_forgotten_once_used`** | The page's own script, run: the button names the account typed and asks nothing without one; the code goes with a recovery from the network's copy and never with one from the words, and a setup that stopped forgets it. Sabotaged (`scripts/sabotage/recover-37.json`): red. |
 | **`red_team_a_photo_deleted_in_the_gallery_leaves_its_shared_album_and_says_so`** | The page's own script, run: deleting a photo sends the album's copy too and the question says others lose it; an album to look at offers no change; an offer is answered in one click. Sabotaged (`scripts/sabotage/albums-36.json`): red. |
 
 ## `features` — what a shell has, as data (1)
@@ -2533,7 +2540,7 @@ MVP.md test L: the snapshot's first line carries `copies HAVE of WANT [since T]`
 | `more_photos_than_the_account_can_take_is_said_before_they_are_added` | Settings compares the owner's own folders, not what was received, with the room the account had when its writes were last bounded, and says nothing when they fit or nobody knows. Sabotaged both ways (`backlog.json`): red. |
 | `an_answer_that_is_not_one_offers_nothing` | What the application says and is not a list of folders is nothing to offer, not a page that does not open. |
 
-## `left_to_send` — what no other machine holds yet (2)
+## `left_to_send` — what no other machine holds yet (3)
 
 `crates/itsanas-cli/src/left_to_send.rs`. Plan: `scripts/sabotage/backlog.json`.
 
@@ -2541,6 +2548,7 @@ MVP.md test L: the snapshot's first line carries `copies HAVE of WANT [since T]`
 |---|---|
 | `what_is_left_is_said_with_a_time_only_from_a_recent_pace` | The bytes no other machine holds, and the time they take at the pace of the last sending; no time from a pace two hours old, from the future or of zero. Sabotaged (`backlog.json`): red. |
 | **`red_team_not_safe_is_said_when_it_lasts_and_never_hidden_on_a_new_account`** | A file added to an account that had its copies reads as on its way for ten minutes, then as not safe; on an account that never had them, or whose clock went back, not safe is said at once. Sabotaged (`phone-lists.json`, three ways): red. |
+| **`red_team_a_computer_reads_its_pace_from_what_the_last_snapshot_had_left`** | The snapshot's first line carries what is on no other machine and the wait; the next one takes its pace from how much less is left. More left than before is no pace, a machine's name that holds the word `left` is not read, and nothing left writes nothing. Sabotaged (`menu-37.json`): red. |
 
 ## `photos` — the Photos screen's list, and a file read or found from a phone (`phone/`) (3)
 
@@ -2747,6 +2755,7 @@ Two accounts on real nodes, met by hand. Plan: `scripts/sabotage/albums-36.json`
 | **`red_team_a_photo_deleted_in_the_gallery_takes_nothing_from_anybody`** | What goes with a photo deleted in the gallery is its place in an album made here: not the copy sent to somebody, nor the same photo in a folder shared as it is. Sabotaged (`scripts/sabotage/albums-36.json`): red. |
 | **`red_team_a_photo_that_is_only_in_a_shared_album_is_kept_when_taken_out`** | A photo the other account added, taken out of the album, is kept in `Photos`; one the account has elsewhere is not named twice. Sabotaged (`scripts/sabotage/albums-36.json`): red. |
 | **`red_team_an_offer_heard_by_one_machine_shows_on_the_phone_once_and_costs_little`** | An offer one machine heard is in the phone's answer once and answered from there; an account that offers and withdraws without end writes sixteen a day at most. Sabotaged (`scripts/sabotage/albums-36.json`): red. |
+| **`red_team_an_offer_told_by_a_machine_that_is_lost_does_not_stay_for_ever`** | An offer told by a machine silent for twenty days is shown, by one silent for forty is not, and is again when it comes back; one told by a withdrawn machine is not shown, its word leaves the account after a month, and an offer this machine heard too is said again and stays. Sabotaged (`scripts/sabotage/recover-37.json`): red. |
 | `an_album_of_any_name_and_any_photos_has_a_folder` | A name no system can hold, two photos of one name and a Live Photo each have a place in the folder. |
 | `an_album_is_shared_from_a_machine_that_holds_none_of_its_photos` | A machine with a limit, holding none of the photos, shares the album; the terminal, the page and the phone's call do one thing. |
 
@@ -3418,7 +3427,7 @@ swapping the same two files back and forth.
 | `smallest_first_keeps_the_most_files_and_oldest_first_keeps_the_archive` | Same account, same budget, three orders, three different answers — which is the point. A device that ignored the setting would give the same answer to all three. |
 | `an_empty_choice_asks_for_nothing` | No work invented from an empty listing. |
 
-# `itsanas-node` — a node on disk (389)
+# `itsanas-node` — a node on disk (390)
 
 `src/`. Keystore, configuration, and the one sync round that honours what a
 device was told to keep. It lived inside the command-line binary until the
@@ -3460,7 +3469,7 @@ passphrase handling is one too many.
 | **`red_team_a_delete_the_trash_cannot_name_stops_no_other`** | A delete of a file whose name leaves no place for the entry of the trash is left out, and the deletes after it and the next folders are done. Sabotaged (`scripts/sabotage/audit-0-1-34.json`): red. |
 | **`red_team_a_folder_shared_again_does_not_replay_the_deletes_made_apart`** | A file one side deleted while the folder was not shared comes back to them when it is shared again, and a delete made from then on is one for both. Sabotaged (`scripts/sabotage/audit-0-1-34.json`): red. |
 
-## `sharing::bounds` — what the other account cannot widen, and what a session does at most (`sharing/tests/`) (4)
+## `sharing::bounds` — what the other account cannot widen, and what a session does at most (`sharing/tests/`) (5)
 
 `src/sharing/tests/bounds.rs`. Plan `scripts/sabotage/shared-folders.json`.
 
@@ -3468,6 +3477,7 @@ passphrase handling is one too many.
 |---|---|
 | **`red_team_a_giver_cannot_widen_what_was_accepted`** | A folder accepted to read only stays so whatever the giver says next, and what was put in it here is not read; a taker whose machine says that it may write writes nothing at the giver's; less is followed. Sabotaged (the giver followed; a folder given to read taken back from): red. |
 | **`red_team_an_offer_keeps_its_name_and_a_session_looks_up_one`** | A known offer keeps the name and the rights a person was shown; of two hundred names one is looked up, none after a no for a while, none past the time of the session. Sabotaged (each of the four): red. |
+| **`red_team_an_offer_withdrawn_goes_for_every_machine_and_only_by_who_made_it`** | An offer told by another machine of the account goes from it when its maker says it ended, to whichever machine hears so; another account that says so changes nothing. Sabotaged (`scripts/sabotage/recover-37.json`): red. |
 | **`red_team_deletes_are_judged_by_how_many_they_all_are`** | Three times more deletes than a session takes files are counted whole before one goes, and a yes to thirty does not cover thirty-one. Sabotaged (those of one session counted; any yes enough): red. |
 | **`red_team_no_delete_before_the_whole_list_was_read`** | A list whose end did not come in time deletes nothing. Sabotaged (what was read done): red. |
 
@@ -4169,13 +4179,13 @@ and a screenshot in `result.xcresult`.
 | `test3_theTrashRestoresAndDeletesForGoodOnceTheOwnerConfirms` | Step 3: a deleted file leaves the list for the trash with its days, Restore brings it back, and a delete from every machine asks who is there (the passphrase, or a finger) before it leaves the trash and the list after a round; the script then finds it gone from the computer, and the other file still there. |
 | **`test4_touchIDOpensForTheRightFingerOnly`** | Step 4: with the fingerprint on, coming back from the home screen asks a finger; one that is not enrolled leaves the passphrase field, which opens; the enrolled one opens. Fingers are the simulator's (`notify_post` of BiometricKit's notifications); the fingerprint switch is tapped by coordinate only after two snapshots agree and its whole frame is visible, avoiding WebKit's unreliable switch hittability. |
 | `test8_settingsHidesWhatAnIPhoneDoesNotDo` | Step 8: Settings, its sections opened, shows no Disks, no USB key, no Advanced, no lending of space, and no empty section where that would be. |
-| **`test9_signingOutLocksTheAppUntilThePassphrase`** | Step 9: Sign out asks, then locks the app; opened again, it asks for the passphrase. It found that the page's `window.confirm` answered "no" unseen on an iPhone (the web view had no `WKUIDelegate`), so Sign out did nothing. |
+| **`test9_signingOutLocksTheAppUntilThePassphrase`** | Step 9: Sign out asks, then locks the app; opened again, it asks for the passphrase. The passphrase field is there only once the Keychain has answered: under a finger on its way to it, the account opened and the passphrase went into the files' search. It found that the page's `window.confirm` answered "no" unseen on an iPhone (the web view had no `WKUIDelegate`), so Sign out did nothing. |
 | **`FreeTest.testFreeUpKeepsAFileNoOtherMachineHasProvedItHolds`** | Free up, as Android's `FreeTest`: the file from the computer, fetched and freed on the phone, stays, and the line above the list says it was kept, since the account has one computer and a file goes only once two machines have proved they hold it. |
 | `FileEditsTest.testAnEarlierVersionComesBackFromTheVersionsScreen` | Versions, as Android's `VersionsTest`: a file the computer put twice lists its earlier version on the iPhone's Versions screen, and a tap on it brings it back as a third version, the file now. |
 | `FileEditsTest.testARenamedFileLeavesItsOldName` | Rename, as Android's `RenameTest`: a file renamed from its swipe takes the new name and leaves the old one off the list; the script then finds the new name, and not the old, on the computer. |
 | `RollTest.testTheLibraryGoesToTheAccountOnceTurnedOn` | *Photos of this iPhone* turned on in Settings, iOS asked and answered: the simulator's photos are sent, and the script finds them on the computer under `Phone`. |
 | `SelectTest.testTwoFilesAreSharedTogether` | Select, two files chosen, Share: nothing can be shared before one is chosen, and the system's sheet is given both. |
-| `SearchTest.testAFileIsFoundByAWordOfItsName` | The Files screen's search: the words of a name in any order and case leave that file alone in the list, and the folder comes back when the words go. |
+| `SearchTest.testAFileIsFoundByAWordOfItsName` | The Files screen's search: the words of a name in any order and case leave that file alone in the list, Rename on it asks over the search, and the folder comes back when the words go. |
 | **`red_team_a_file_shared_on_an_iphone_replaces_none_of_the_account`** | A file shared into the iPhone's app goes in beside the one of the same name, whatever its case, and two of one name shared together are two files. Sabotaged (`scripts/sabotage/audit-2b.json`): red. |
 | **`red_team_no_alert_of_the_iphone_is_lost_with_its_screen`** | Reads the Swift: one function presents every alert, on the screen in front, once nothing else is on it. iOS drops one presented by a screen that was left, without a word. Sabotaged (`scripts/sabotage/audit-3-apps.json`): red. |
 | **`red_team_a_file_picked_on_an_iphone_is_kept_until_it_is_in_the_account`** | Reads the Swift: a file picked with + is kept with the path it was picked for before it is written; `CoreTests.testRedTeamAPickedFileWaitsWithItsPathUntilItIsInTheAccount` runs the keeping on the simulator. Sabotaged (`scripts/sabotage/audit-3-apps.json`): red. |

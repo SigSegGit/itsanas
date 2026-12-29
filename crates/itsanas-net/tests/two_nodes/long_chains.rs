@@ -122,7 +122,7 @@ fn red_team_a_chain_passed_over_or_a_file_let_go_is_not_marked_applied() {
     assert_eq!(pi.store.list().expect("list"), vec!["a.txt"]);
     let none = std::collections::BTreeSet::new();
     let unapplied = || pi.store.unapplied(&pi.vault, &none).expect("unapplied");
-    let outstanding = || unapplied().segments.len();
+    let outstanding = || unapplied().chains.len();
     assert_eq!(outstanding(), 0, "replayed at every round");
 
     let chunks = pi.store.stat("a.txt").unwrap().unwrap().chunks;
@@ -142,7 +142,7 @@ fn red_team_a_chain_passed_over_or_a_file_let_go_is_not_marked_applied() {
     laptop.store.flush_segment().expect("flush");
     pull_listing(&pi, &laptop);
     let before = unapplied();
-    assert_eq!(before.segments.len(), 2);
+    assert_eq!(before.chains, [(laptop.store.device_id(), 2)]);
     pi.store
         .release("a.txt", itsanas_store::now_unix())
         .expect("release");
@@ -178,6 +178,55 @@ fn red_team_a_file_freed_here_does_not_have_the_log_replayed_at_every_round() {
     assert_eq!(pi.store.list().expect("list").len(), 2);
 }
 
+/// THE ATTACK: a chain that opens, but for one segment near its end, whose body
+/// is sealed under another account's key. Read one segment at a time, what came
+/// before is known by then: nothing of it is applied, as nothing was when it was
+/// checked whole first, and the other machine's log is. Sabotage: keep what was
+/// read of a chain refused.
+#[test]
+fn red_team_a_chain_that_fails_near_its_end_leaves_nothing_of_its_start() {
+    use itsanas_store::{LogEntry, Operation, SegmentEnvelope, VersionVector};
+    let (pi, honest, sibling) = (
+        node(&alice(), 0x70),
+        node(&alice(), 0x71),
+        node(&alice(), 0x72),
+    );
+    let mut last = None;
+    for (from, name) in [(&honest, "a.txt"), (&sibling, "b.txt"), (&sibling, "c.txt")] {
+        let member = from.store.device_id();
+        pi.store.admit_member(&member, false).expect("roster");
+        from.store.write_file(name, b"").expect("write");
+        let segment = from.store.flush_segment().expect("flush").expect("one");
+        assert!(pi.vault.put_segment(&segment).expect("kept"));
+        last = Some(segment);
+    }
+    let mut last = last.expect("three");
+    let stranger = MasterSecret::from_bytes([0x73; 32]);
+    for sealed_by in [&stranger, &alice()] {
+        let segment = SegmentEnvelope::create(
+            UserKeys::derive(sealed_by).oplog_root(),
+            pi.store.owner(),
+            &DeviceKeys::from_seed(&SecretBytes::new([0x72; 32])),
+            Some(last.segment_id),
+            vec![LogEntry {
+                sequence: last.last_sequence + 1,
+                recorded_unix: 0,
+                operation: Operation::Remove {
+                    path: "a.txt".to_owned(),
+                    version: VersionVector::default(),
+                },
+            }],
+        );
+        last = segment.expect("segment");
+        assert!(pi.vault.put_segment(&last).expect("kept"));
+    }
+    for _ in 0..2 {
+        let report = session::drain_vault(&pi.store, &pi.vault).expect("drain");
+        assert_eq!(report.refused_devices, [sibling.store.device_id()]);
+        assert_eq!(pi.store.list().expect("list"), ["a.txt"]);
+    }
+}
+
 /// Any device key can push a chain under this account's name, up to the pledge.
 /// One off the roster was read into memory whole at every round, only to be
 /// passed over. Sabotage: read every chain the vault holds.
@@ -197,7 +246,7 @@ fn red_team_a_strangers_chain_is_not_read_to_be_passed_over() {
 
     let none = std::collections::BTreeSet::new();
     let found = pi.store.unapplied(&pi.vault, &none).expect("unapplied");
-    let read: Vec<_> = found.segments.iter().map(|one| one.device).collect();
+    let read: Vec<_> = found.chains.iter().map(|(device, _)| *device).collect();
     assert_eq!((read, found.unrostered), (vec![member], 1));
     let drained = session::drain_vault(&pi.store, &pi.vault).expect("drain");
     assert_eq!(drained.unrostered_chains, 1, "passed over and not said");

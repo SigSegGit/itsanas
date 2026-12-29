@@ -705,6 +705,14 @@ jobs:
         run: brew install xcodegen
       - name: Build the core and the app, test on a simulator, package
         run: sh scripts/build-ios.sh ci
+      - name: What a failed UI test showed
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ios-e2e
+          path: target/ios-e2e
+          if-no-files-found: ignore
+          retention-days: 7
       - uses: actions/upload-artifact@v7
         with:
           name: ITSaNAS-unsigned-ipa

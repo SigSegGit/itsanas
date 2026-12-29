@@ -138,6 +138,9 @@ $taskName = 'ITSaNAS'
 # must stay the one provision.ps1 writes; scripts/check-installers.sh reads it
 # from there and checks this removes that one and no sibling's.
 $startup = if ($env:ITSANAS_STARTUP_DIR) { $env:ITSANAS_STARTUP_DIR } else { [Environment]::GetFolderPath('Startup') }
+# The Start-menu entry the tray made, "ITSaNAS settings.lnk" or "ITSaNAS
+# settings (NAME).lnk", and its mark in $state.
+$entries = if ($env:ITSANAS_PROGRAMS_DIR) { $env:ITSANAS_PROGRAMS_DIR } else { [Environment]::GetFolderPath('Programs') }
 
 function Plan([string]$line) { Write-Host "  $line" }
 
@@ -170,10 +173,11 @@ if ($Instance) {
     }
     $taskName = "ITSaNAS-$Instance"
     $files = @("$state\passphrase-$Instance.txt", "$state\run-daemon-$Instance.ps1",
-        "$state\daemon-$Instance.log", "$state\daemon-$Instance.log.1", "$state\stopped-$Instance")
+        "$state\daemon-$Instance.log", "$state\daemon-$Instance.log.1", "$state\stopped-$Instance", "$state\app-entry-$Instance")
     # This instance's icon at logon, by its literal name: a wildcard here would
     # take a sibling's. An icon already showing stays until logoff or its Quit.
     if ($startup) { $files += Join-Path $startup "ITSaNAS tray ($Instance).lnk" }
+    if ($entries) { $files += Join-Path $entries "ITSaNAS settings ($Instance).lnk" }
     Write-Host "ITSaNAS clean-up, instance $Instance"
     Write-Host ""
     Write-Host "Only this instance. The programs and every other node on this machine"
@@ -237,9 +241,10 @@ if (Test-Path $state) { Plan "remove the logs in $state" }
 # each shortcut runs.
 $trayLinks = @()
 if ($startup) { $trayLinks = @(Get-ChildItem -LiteralPath $startup -Filter 'ITSaNAS tray*.lnk' -ErrorAction SilentlyContinue) }
+if ($entries) { $trayLinks += @(Get-ChildItem -LiteralPath $entries -Filter 'ITSaNAS settings*.lnk' -ErrorAction SilentlyContinue) }
 if ($trayLinks.Count -gt 0) {
     Write-Host ""
-    Write-Host "the tray icons at logon"
+    Write-Host "the tray icons at logon and the Start-menu entries"
     foreach ($link in $trayLinks) { Plan "remove $($link.FullName)" }
 }
 

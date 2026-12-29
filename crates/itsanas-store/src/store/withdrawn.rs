@@ -17,11 +17,6 @@ use crate::{error::Result, index::Withdrawn, oplog::SegmentEnvelope, vault::Vaul
 /// How many ends are kept for one log: one a machine, at most.
 const MAX_ENDS: usize = 16;
 
-/// A number of segments as a page's limit.
-pub(crate) fn as_limit(segments: u64) -> usize {
-    usize::try_from(segments).unwrap_or(usize::MAX)
-}
-
 impl Store {
     /// Mark `device` withdrawn for good at `issued`, its log ending at one of
     /// the ends `said`, or where this machine had read it when it was a member

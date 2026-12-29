@@ -65,6 +65,8 @@ LOW_DISK_ADVICE = "Free some room: writes fail when the disk is full."
 SHORT_ADVICE = "Free some room on this disk, or lower the pledge in Settings."
 UNWRITABLE_ADVICE = "Check this disk: itsanas status says why, and Settings says what to do."
 REMIND_AFTER = 43200
+# One machine silent: said once, quietly, not again while it stays silent.
+UNSEEN_ADVICE = "Turn it on, or check that it is online."
 ISOLATED_ADVICE = "Check that this machine is online, and that the account's other machines are on."
 NO_TOOLKIT = (
     "itsanas-tray: no GTK for Python here (python3-gi), so no tray icon; "
@@ -209,14 +211,20 @@ def state_words(brief):
     return "not safe yet (%d of %d copies elsewhere)" % (have, want)
 
 
-def notice(previous, brief, label, said_ago=0):
+def notice(previous, brief, label, said_ago=0, silence_said=()):
     """The notification to show when `brief` follows `previous`, or None.
 
     Once when a node becomes exposed, and again only if it loses a copy: an
     alarm repeated every 30 s is one nobody reads. A tray just started has
     no previous, so a person logging in to an exposed node is told once.
     The same for a node that reaches nobody: once, when it starts. Still
-    wrong 12 hours after it was said: said again."""
+    wrong 12 hours after it was said: said again. The silence of one machine
+    is not: `silence_said` holds the machines whose silence was said."""
+    unseen = unseen_of(brief)
+    if unseen is not None:
+        if unseen[1] in silence_said:
+            return None
+        return "%s: %s. %s" % (label, state_words(brief), UNSEEN_ADVICE)
     if said_ago >= REMIND_AFTER:
         previous = ""
     held = held_of(brief)
@@ -273,6 +281,15 @@ def notice(previous, brief, label, said_ago=0):
         now[1],
         EXPOSED_ADVICE,
     )
+
+
+def silence_after(brief, silence_said):
+    """The machines whose silence was said, once `brief` was told: forgotten
+    when all is well again, kept through a pause or a sleep of this one."""
+    unseen = unseen_of(brief)
+    if unseen is not None:
+        return {unseen[1], *silence_said}
+    return set() if split_brief(brief)[0] == "healthy" else silence_said
 
 
 def colour(state, brief=""):
@@ -470,6 +487,7 @@ class Tray:
         self.watched = None
         self.last_brief = ""
         self.last_said_at = 0
+        self.silence_said = set()
         self.usage = ""
         self.update_said = ""
         self.last_update = ""
@@ -613,7 +631,8 @@ class Tray:
         icon = self.icons[colour(state, brief)]
         tip = "\n".join(["%s: %s%s" % (self.label, state_words(brief), format_age(age))] + usage_lines(self.usage))
         now = int(time.time())
-        said = notice(self.last_brief, brief, self.label, now - self.last_said_at)
+        said = notice(self.last_brief, brief, self.label, now - self.last_said_at, self.silence_said)
+        self.silence_said = silence_after(brief, self.silence_said)
         # No answer (a busy machine, a command ended for being late) is no news:
         # taken for a state, the next answer told the same alert again.
         if brief:
@@ -621,7 +640,7 @@ class Tray:
         if said:
             self.last_said_at = now
         if said:
-            self.notify(said, "critical")
+            self.notify(said, "normal" if unseen_of(brief) else "critical")
         if self.indicator is not None:
             self.indicator.set_icon_full(icon, tip)
             self.indicator.set_menu(gtk_menu)
@@ -791,6 +810,67 @@ def own_age():
         return None
 
 
+def entry_file(instance):
+    """This node's entry in the desktop's list of programs."""
+    name = "itsanas-settings%s.desktop" % ("-" + instance if instance else "")
+    return os.path.join(os.path.expanduser("~"), ".local", "share", "applications", name)
+
+
+def make_entry(instance):
+    """Give this node its entry, once: an entry a person deleted stays deleted
+    (the mark), and one already there stays as it is. install/clean.sh and
+    the Settings page's "Remove this machine" remove both."""
+    share = os.path.join(os.path.expanduser("~"), ".local", "share", "itsanas")
+    mark = os.path.join(share, "app-entry" + ("-" + instance if instance else ""))
+    path = entry_file(instance)
+    if os.path.exists(mark):
+        return
+    words = [os.path.abspath(__file__)]
+    chosen = os.environ.get("ITSANAS_BIN")
+    # A character with a meaning in an Exec line: no entry rather than a wrong one.
+    if any(ord(c) < 32 or c in "\"`$\\%" for c in words[0] + (chosen or "")):
+        return
+    line = 'python3 "%s"%s --open' % (words[0], " " + instance if instance else "")
+    if chosen:
+        line = 'env ITSANAS_BIN="%s" %s' % (chosen, line)
+    try:
+        os.makedirs(share, exist_ok=True)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        if not os.path.exists(path):
+            with open(path, "w", encoding="utf-8") as out:
+                out.write(
+                    "[Desktop Entry]\nType=Application\nName=ITSaNAS%s\n"
+                    "Comment=Opens the settings of ITSaNAS on this machine\nExec=%s\n"
+                    "Icon=folder-remote\nTerminal=false\nCategories=Utility;\n"
+                    % (" " + instance if instance else "", line)
+                )
+        with open(mark, "w", encoding="utf-8"):
+            pass
+    except OSError:
+        pass
+
+
+def tray_runs(instance):
+    """Whether this node's icon runs already, from its exact arguments."""
+    wanted = [os.path.abspath(__file__)] + ([instance] if instance else [])
+    for pid in filter(str.isdigit, os.listdir("/proc") if os.path.isdir("/proc") else []):
+        try:
+            with open("/proc/%s/cmdline" % pid, "rb") as said:
+                words = said.read().decode("utf-8", "replace").rstrip("\0").split("\0")
+        except OSError:
+            continue
+        if words[1:] == wanted:
+            return True
+    return False
+
+
+def open_entry(instance):
+    """What the entry runs: the settings, and the icon if it does not run."""
+    detach([itsanas_binary()] + cli_args(instance, ["settings"]))
+    if not tray_runs(instance):
+        detach(["python3", os.path.abspath(__file__)] + ([instance] if instance else []))
+
+
 def detach(argv):
     try:
         return subprocess.Popen(
@@ -844,7 +924,7 @@ def load_appindicator():
 
 def main(argv):
     instance, brief, interval, describing, previous, said_ago, usage = "", None, "", False, "", 0, ""
-    update = previous_update = ""
+    update = previous_update = entry_only = ""
     rest = list(argv)
     while rest:
         word = rest.pop(0)
@@ -862,6 +942,8 @@ def main(argv):
             update = rest.pop(0)
         elif word == "--previous-update" and rest:
             previous_update = rest.pop(0)
+        elif word in ("--open", "--entry-only"):
+            entry_only = word
         elif word in ("-h", "--help"):
             print(__doc__.strip().splitlines()[0])
             print("usage: itsanas-tray.py [NAME] [--describe BRIEF [--interval LINE] [--previous BRIEF] [--usage LINES]]")
@@ -871,13 +953,19 @@ def main(argv):
     if describing:
         label = "ITSaNAS %s" % instance if instance else "ITSaNAS"
         print("icon " + colour(split_brief(brief)[0], brief))
-        said = notice(previous, brief, label, said_ago)
+        said = notice(previous, brief, label, said_ago, silence_after(previous, set()))
         if said:
             print("notice " + said)
         said = update_notice(previous_update, update)
         if said:
             print("notice " + said)
         print("\n".join(describe(update_entries(update, "en") + menu(brief, interval, label, usage), instance)))
+        return 0
+    if entry_only == "--open":
+        open_entry(instance)
+        return 0
+    if entry_only:
+        make_entry(instance)
         return 0
     try:
         import gi  # pylint: disable=import-outside-toplevel
@@ -890,6 +978,7 @@ def main(argv):
     if not Gtk.init_check(sys.argv)[0]:
         print("itsanas-tray: no display to draw on; the web Settings page: itsanas settings")
         return 0
+    make_entry(instance)
     Tray(Gtk, GLib, instance)
     Gtk.main()
     return 0

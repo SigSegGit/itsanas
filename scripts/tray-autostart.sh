@@ -45,6 +45,8 @@ HERE=$(CDPATH='' cd -- "$(dirname -- "$0")" 2>/dev/null && pwd)
 SHARE="$HOME/.local/share/itsanas"
 AUTOSTART="$HOME/.config/autostart"
 AGENTS="$HOME/Library/LaunchAgents"
+# Where the tray itself puts its entry in the list of programs.
+ENTRIES="$HOME/.local/share/applications"
 APPS="$HOME/Applications"
 
 say() { printf '  %s\n' "$*"; }
@@ -263,7 +265,7 @@ remove_agent() {
 }
 
 remove_one() {
-    rm -f "$(desktop_file "$1")"
+    rm -f "$(desktop_file "$1")" "$ENTRIES/itsanas-settings${1:+-$1}.desktop" "$SHARE/app-entry${1:+-$1}"
     remove_agent "$AGENTS/$(agent_label "$1").plist"
     remove_app "$(app_dir "$1")"
 }
@@ -285,6 +287,8 @@ case "$ACTION" in
             for app in "$APPS"/ITSaNAS.app "$APPS"/ITSaNAS-*.app; do
                 remove_app "$app"
             done
+            rm -f "$ENTRIES"/itsanas-settings.desktop "$ENTRIES"/itsanas-settings-*.desktop
+            rm -f "$SHARE"/app-entry "$SHARE"/app-entry-*
             rm -f "$SHARE/itsanas-tray.py" "$SHARE/itsanas-menubar.js"
         else
             remove_one "$NAME"

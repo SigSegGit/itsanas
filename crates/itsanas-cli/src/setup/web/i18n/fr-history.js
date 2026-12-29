@@ -1,4 +1,12 @@
     // The French table goes on: who changed what, and what new keys kept.
+    'Still to send to another machine: {size}':
+      'Reste à envoyer sur une autre machine : {size}',
+    'Still to send to another machine: {size}, about {n} min at the present pace':
+      'Reste à envoyer sur une autre machine : {size}, environ {n} min au rythme actuel',
+    'Still to send to another machine: {size}, about {n} h at the present pace':
+      'Reste à envoyer sur une autre machine : {size}, environ {n} h au rythme actuel',
+    'Still to send to another machine: {size}, about {n} days at the present pace':
+      'Reste à envoyer sur une autre machine : {size}, environ {n} jours au rythme actuel',
     'What changed': 'Ce qui a changé',
     'Email address': 'Adresse e-mail',
     'Once verified, getting this account back from its passphrase also needs a code mailed there. Your 24 words never need one, and any machine of the account can remove the address.': 'Une fois vérifiée, retrouver ce compte avec sa phrase de passe demande aussi un code envoyé à cette adresse. Vos 24 mots n’en demandent jamais, et toute machine du compte peut retirer l’adresse.',
@@ -8,6 +16,9 @@
     'The code mailed there': 'Le code envoyé à cette adresse',
     'Confirm': 'Confirmer',
     'No address.': 'Aucune adresse.',
+    'If you bound an email address to this account, a code mailed there is needed too. It works once, for 15 minutes.': 'Si vous avez lié une adresse e-mail à ce compte, il faut aussi un code envoyé à cette adresse. Il marche une fois, pendant 15 minutes.',
+    'The code mailed there (empty if the account has no address)': 'Le code envoyé à cette adresse (vide si le compte n’a pas d’adresse)',
+    'If this account has an email address, a code was just mailed to it.': 'Si ce compte a une adresse e-mail, un code vient d’y être envoyé.',
     'verified': 'vérifiée',
     'waiting for its code': 'en attente de son code',
     'A code was mailed there. Type it below within 15 minutes.': 'Un code a été envoyé à cette adresse. Saisissez-le ci-dessous dans les 15 minutes.',

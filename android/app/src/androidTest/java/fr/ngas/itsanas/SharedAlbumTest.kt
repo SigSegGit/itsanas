@@ -24,6 +24,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
 
 /**
  * An album or a few files shared with another account, and what is said of a machine gone
@@ -37,12 +40,19 @@ class SharedAlbumTest {
 
     @After fun after() = E2e.end()
 
-    private fun photo(day: Int) {
+    /**
+     * A photo of some weeks ago. A day written here comes back once a year among "these
+     * days, a year ago", one shelf more than the test counts (CI, 2026-12-29).
+     */
+    private fun photo(shade: Int): String {
+        val day = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -40 - shade) }
+        val name = "IMG_${SimpleDateFormat("yyyyMMdd", Locale.ROOT).format(day.time)}_120000.jpg"
         val picture = Bitmap.createBitmap(200, 200, Bitmap.Config.ARGB_8888)
-        picture.eraseColor(Color.HSVToColor(floatArrayOf(day * 60f, 0.5f, 0.8f)))
+        picture.eraseColor(Color.HSVToColor(floatArrayOf(shade * 60f, 0.5f, 0.8f)))
         val file = File(E2e.context.cacheDir, "e2e-member.jpg")
         file.outputStream().use { picture.compress(Bitmap.CompressFormat.JPEG, 90, it) }
-        Native.put("Phone/Camera/IMG_2026010${day}_120000.jpg", file.absolutePath)
+        Native.put("Phone/Camera/$name", file.absolutePath)
+        return name
     }
 
     private fun count(tag: String) = compose.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().size
@@ -59,9 +69,9 @@ class SharedAlbumTest {
         Flows.createAccount(compose, friend)
         E2e.relaunch()
         Flows.createAccount(compose, Flows.freshName())
-        photo(1)
+        val shared = photo(1)
         photo(2)
-        val paths = JSONArray(listOf("Phone/Camera/IMG_20260101_120000.jpg"))
+        val paths = JSONArray(listOf("Phone/Camera/$shared"))
         Native.album(JSONObject().put("do", "create").put("name", "Lisbon").put("paths", paths).toString())
 
         Flows.click(compose, "view-photos")
@@ -79,7 +89,7 @@ class SharedAlbumTest {
         E2e.shotPhotos("61-album-shared")
         val seen = runBlocking { Photos.library() }
         assertEquals("a photo of a shared album is shown twice", 2, seen.photos.size)
-        val copy = "Albums/Lisbon/IMG_20260101_120000.jpg"
+        val copy = "Albums/Lisbon/$shared"
         assertTrue("deleting the photo leaves its copy in the album", copy in seen.photos.flatMap { it.paths })
 
         Flows.click(compose, "album-menu")

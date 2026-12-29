@@ -1,0 +1,126 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "itsanas-store",
+    "-p",
+    "itsanas-node",
+    "-p",
+    "itsanas-net",
+    "-p",
+    "itsanas-cli",
+    "--lib",
+    "--test",
+    "two_nodes",
+    "--",
+    "red_team_a_phone_recovers",
+    "red_team_the_page_says_the_same",
+    "red_team_a_mailed_code_goes",
+    "red_team_a_large_account_is_read_once",
+    "red_team_the_logs_are_walked",
+    "red_team_an_offer_told_by",
+    "red_team_an_offer_withdrawn",
+    "red_team_a_chain_that_fails_near",
+    "this_devices_own_chain",
+    "withdraw",
+    "red_team_a_device_withdrawn_while"
+  ],
+  "defences": {
+    "37: a mailed code is passed on": {
+      "file": "crates/itsanas-cli/src/setup/web/setup_run.rs",
+      "live": "answers.mailed_code = field(form, \"mailed_code\")",
+      "dead": "answers.mailed_code = field(form, \"mailed_codf\")"
+    },
+    "37: a phone asks its own network for the code": {
+      "file": "crates/itsanas-cli/src/setup/web/email.rs",
+      "live": "ctx.backends.fixed_coordinator.clone().or(named)",
+      "dead": "named.or(ctx.backends.fixed_coordinator.clone())"
+    },
+    "37: a phone recovers from its own network": {
+      "file": "crates/itsanas-cli/src/setup/web/setup_run.rs",
+      "live": "only.map_or(named, |(address, _)| address)",
+      "dead": "only.map_or(named, |_| named)"
+    },
+    "37: a code nobody mailed is not said mailed": {
+      "file": "crates/itsanas-cli/src/setup/web/email.rs",
+      "live": "        Err(error) => Response::refuse(502, &error.to_string()),\n    }\n}",
+      "dead": "        Err(_) => ok_json(object(&[(\"said\", quote(\"If this account has an email address, a code was just mailed to it.\"))])),\n    }\n}"
+    },
+    "37: a code goes with the network's copy alone": {
+      "file": "crates/itsanas-cli/src/setup/web/app/setup.js",
+      "live": "if (code) { form.mailed_code = code; }",
+      "dead": "if (code) { form.mailed_code = code; } } { form.mailed_code = $('mailed-code').value.trim() || undefined;"
+    },
+    "37: a code used is forgotten": {
+      "file": "crates/itsanas-cli/src/setup/web/app/setup.js",
+      "live": "    $('mailed-code').value = '';\n",
+      "dead": ""
+    },
+    "37: a large listing is held for a question": {
+      "file": "crates/itsanas-store/src/catalogue/walk.rs",
+      "live": "if kept.held > 0 || walk.bytes() <= most()",
+      "dead": "if walk.bytes() <= most()"
+    },
+    "37: the listing held follows the logs": {
+      "file": "crates/itsanas-store/src/catalogue/walk.rs",
+      "live": "&& *of == logs",
+      "dead": "&& (*of == logs || kept.held > 0)"
+    },
+    "37: a large listing goes with the question": {
+      "file": "crates/itsanas-store/src/catalogue/walk.rs",
+      "live": "if last.held == 0 && last.walk",
+      "dead": "if last.held > 9 && last.walk"
+    },
+    "37: an offer told by a machine withdrawn is not shown": {
+      "file": "crates/itsanas-cli/src/sharing/offered.rs",
+      "live": "|| node.store.is_revoked(teller).unwrap_or(false)",
+      "dead": ""
+    },
+    "37: an offer told by a machine silent for a month is not shown": {
+      "file": "crates/itsanas-cli/src/sharing/offered.rs",
+      "live": "silent.contains(teller)",
+      "dead": "(silent.is_empty() && silent.contains(teller))"
+    },
+    "37: what a withdrawn machine told goes": {
+      "file": "crates/itsanas-cli/src/sharing/offered.rs",
+      "live": "now.saturating_sub(one.at) > LOST_AFTER",
+      "dead": "now.saturating_sub(one.at) > LOST_AFTER * 99"
+    },
+    "37: an offer withdrawn goes for all": {
+      "file": "crates/itsanas-node/src/sharing/taking.rs",
+      "live": "if !withdrawn.is_empty() {",
+      "dead": "if withdrawn.len() > 99 {"
+    },
+    "37: an offer ends by who made it": {
+      "file": "crates/itsanas-node/src/sharing/taking.rs",
+      "live": "if offer.account == account && withdrawn",
+      "dead": "if withdrawn"
+    },
+    "37: a chain refused leaves nothing": {
+      "file": "crates/itsanas-sync/src/history.rs",
+      "live": "            self.0.truncate(before);\n",
+      "dead": "            let _ = before;\n"
+    },
+    "37: this device's own chain is not refused quietly": {
+      "file": "crates/itsanas-net/src/session/pulling.rs",
+      "live": "Some(error) if device == mine => return",
+      "dead": "Some(error) if device == mine && refused.len() > 99 => return"
+    },
+    "37: an offer heard here too is said again": {
+      "file": "crates/itsanas-cli/src/sharing/offered.rs",
+      "live": "shares.get(id).is_none() && heard",
+      "dead": "shares.get(id).is_some() && heard"
+    },
+    "37: offers read the logs once": {
+      "file": "crates/itsanas-store/src/sharing.rs",
+      "live": "    let _listing = store.hold_listing();\n",
+      "dead": ""
+    },
+    "37: a device withdrawn meanwhile is asked about again": {
+      "file": "crates/itsanas-net/src/session/pulling.rs",
+      "live": "store.admitted(vault, &device)?.min(length)",
+      "dead": "store.admitted(vault, &device)?.max(length)"
+    }
+  }
+}

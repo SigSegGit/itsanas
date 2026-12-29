@@ -57,6 +57,18 @@
     }
   }
 
+  // What is on this machine alone, and the wait at the present pace.
+  function renderLeft(left) {
+    $('st-left').hidden = !left;
+    if (!left) { return; }
+    const minutes = Math.max(1, Math.ceil((left[1] || 0) / 60));
+    const [words, count] = left[1] === null ? [N('Still to send to another machine: {size}'), 0]
+      : minutes < 90 ? [N('Still to send to another machine: {size}, about {n} min at the present pace'), minutes]
+        : minutes < 2880 ? [N('Still to send to another machine: {size}, about {n} h at the present pace'), Math.round(minutes / 60)]
+          : [N('Still to send to another machine: {size}, about {n} days at the present pace'), Math.round(minutes / 1440)];
+    $('st-left').textContent = t(words).replace('{size}', sized(left[0])).replace('{n}', count);
+  }
+
   // Many files of the folder changed at once: held until a person answers.
   function renderHeld(held, undoing) {
     $('st-held').hidden = !held && !undoing;
@@ -175,6 +187,7 @@
     $('st-status').textContent = statusWords(settings, word[0]);
     $('st-dot').className = 'dot ' + word[1];
     renderAlert(settings, status);
+    renderLeft(settings.left);
     renderHeld(settings.held, settings.undoing);
     showUsage(settings.usage);
     $('pause').hidden = settings.paused;

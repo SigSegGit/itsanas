@@ -455,3 +455,44 @@ fn red_team_a_photo_deleted_in_the_gallery_leaves_its_shared_album_and_says_so()
     );
     assert_eq!(seen["left"], true);
 }
+
+/// The mailed code goes with a recovery from the network's copy and with
+/// nothing else, its button names the account typed, and a setup that stopped
+/// forgets it: it opens once. Sabotage: send it for a recovery from the
+/// words; keep it for the next try.
+#[test]
+fn red_team_a_mailed_code_goes_with_the_network_s_copy_and_is_forgotten_once_used() {
+    let Some(ran) = run(
+        super::APP_JS,
+        r"
+        const code = 'If this account has an email address, a code was just mailed to it.';
+        answers = function (path) { return path === '/api/recovery-code' ? { said: code } : path === '/api/plan' ? [] : {}; };
+        accountKind = function () { return 'join'; };
+        $('coordinator').value = 'c.example:1';
+        await mailCode();
+        const nameless = [asked.length, $('mail-code-said').textContent];
+        $('username').value = 'camille';
+        await mailCode();
+        const sent = asked.pop();
+        const said = $('mail-code-said').textContent;
+        $('mailed-code').value = ' 01234567 ';
+        const words = setupForm();
+        $('recover-escrow').checked = true;
+        const copy = setupForm();
+        await retry();
+        print({ nameless: nameless, sent: [sent.path, sent.form], said: said, words: words, copy: copy, after: setupForm() });
+        ",
+    ) else {
+        return;
+    };
+    assert_eq!(ran["nameless"][0], 0, "a code asked for nobody: {ran}");
+    let asked = serde_json::json!(["/api/recovery-code", { "username": "camille", "coordinator": "c.example:1" }]);
+    assert_eq!(ran["sent"], asked);
+    assert!(
+        ran["said"].as_str().expect("said").contains("just mailed"),
+        "{ran}"
+    );
+    assert_eq!(ran["words"]["mailed_code"], Value::Null, "{ran}");
+    assert_eq!(ran["copy"]["mailed_code"], "01234567", "{ran}");
+    assert_eq!(ran["after"]["mailed_code"], Value::Null, "{ran}");
+}

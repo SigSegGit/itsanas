@@ -1,4 +1,12 @@
     // The Chinese table goes on: who changed what, and what new keys kept.
+    'Still to send to another machine: {size}':
+      '尚待发送到其他设备：{size}',
+    'Still to send to another machine: {size}, about {n} min at the present pace':
+      '尚待发送到其他设备：{size}，按目前速度约需 {n} 分钟',
+    'Still to send to another machine: {size}, about {n} h at the present pace':
+      '尚待发送到其他设备：{size}，按目前速度约需 {n} 小时',
+    'Still to send to another machine: {size}, about {n} days at the present pace':
+      '尚待发送到其他设备：{size}，按目前速度约需 {n} 天',
     'What changed': '更改记录',
     'Email address': '电子邮件地址',
     'Once verified, getting this account back from its passphrase also needs a code mailed there. Your 24 words never need one, and any machine of the account can remove the address.': '验证后，用密码短语找回此账户还需要发送到该地址的验证码。您的 24 个单词永远不需要验证码，账户的任何机器都可以移除该地址。',
@@ -8,6 +16,9 @@
     'The code mailed there': '发送到该地址的验证码',
     'Confirm': '确认',
     'No address.': '没有地址。',
+    'If you bound an email address to this account, a code mailed there is needed too. It works once, for 15 minutes.': '如果您为此账户绑定了电子邮件地址，还需要发送到该地址的验证码。它只能使用一次，15 分钟内有效。',
+    'The code mailed there (empty if the account has no address)': '发送到该地址的验证码（账户没有地址则留空）',
+    'If this account has an email address, a code was just mailed to it.': '如果此账户有电子邮件地址，验证码刚刚已发送到该地址。',
     'verified': '已验证',
     'waiting for its code': '等待验证码',
     'A code was mailed there. Type it below within 15 minutes.': '验证码已发送。请在 15 分钟内在下方输入。',

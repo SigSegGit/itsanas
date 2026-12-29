@@ -224,6 +224,7 @@ if command -v pwsh >/dev/null 2>&1; then
         function Split-Brief { 'state', 0 }
         function Get-Colour { 'orange' }
         function Get-StateWords { 'words' }
+        function Get-SilenceSaid { '' }
         function Format-Age { '' }
         function Get-Notice(\$Before, \$Now) { if (\$Now -and \$Before -ne \$Now) { 'an alert' } }
         function Show-Notice { \$script:told++ }
@@ -414,6 +415,17 @@ ROWS
         for line in 'icon orange' 'status ITSaNAS: 0a0a0a0a0a0a not seen for 30 h: its files since then are not backed up here (30 s ago)'; do
             printf '%s\n' "$unseen" | grep -qxF -- "$line" || { bad "the $tray tray of a node with a machine unseen for over 30 hours lacks: $line"; menus_ok=0; }
         done
+        # One silent machine is said once, and the 12-hour reminder of the
+        # broken promises never repeats it; another machine's silence is news.
+        if ! printf '%s\n' "$unseen" | grep -qxF -- 'notice ITSaNAS: 0a0a0a0a0a0a not seen for 30 h: its files since then are not backed up here. Turn it on, or check that it is online.'; then
+            bad "the $tray tray says nothing when a machine of the account goes silent"; menus_ok=0
+        fi
+        if tray_menu "$tray" '' 'unseen 30 210000 0a0a0a0a0a0a' 'auto: x' 'unseen 30 110000 0a0a0a0a0a0a' 43200 | grep -q '^notice '; then
+            bad "the $tray tray says the same silence again"; menus_ok=0
+        fi
+        if ! tray_menu "$tray" '' 'unseen 30 110000 old laptop' 'auto: x' 'unseen 30 110000 0a0a0a0a0a0a' | grep -q '^notice '; then
+            bad "the $tray tray does not say that a second machine went silent"; menus_ok=0
+        fi
         # A promise to others broken (field report 2026-12-06): said when it
         # starts, in the menu with what to do, not every poll, and again
         # after 12 hours while it lasts.
@@ -497,6 +509,24 @@ grep -q '<string>b</string>' "$agent_b" 2>/dev/null && grep -q 'itsanas-menubar.
 if command -v plutil >/dev/null 2>&1 && ! plutil -lint "$agent_b" >/dev/null 2>&1; then
     bad "plutil rejects $agent_b"; desk_ok=0
 fi
+# The entry in the list of programs: made by the tray, for its own node, and
+# never again once a person deleted it.
+if [ -n "$PY" ]; then
+    for name in '' b; do
+        env HOME="$th" USERPROFILE="$th" ITSANAS_BIN=/opt/itsanas/bin/itsanas "$PY" scripts/itsanas-tray.py $name --entry-only
+    done
+    entries="$th/.local/share/applications"
+    grep -q '^Exec=env ITSANAS_BIN="/opt/itsanas/bin/itsanas" python3 ".*itsanas-tray.py" b --open$' "$entries/itsanas-settings-b.desktop" 2>/dev/null \
+        || case "$(uname -s)" in MINGW*|MSYS*) ;; *) bad "instance b's entry in the list of programs does not open b"; desk_ok=0 ;; esac
+    if [ -f "$entries/itsanas-settings-b.desktop" ]; then
+        rm -f "$entries/itsanas-settings-b.desktop"
+        env HOME="$th" USERPROFILE="$th" "$PY" scripts/itsanas-tray.py b --entry-only
+        [ -e "$entries/itsanas-settings-b.desktop" ] \
+            && { bad "red_team: an entry a person deleted from the list of programs came back"; desk_ok=0; }
+    fi
+    # Back for the clean-up below, which must take it.
+    mkdir -p "$entries" && : > "$entries/itsanas-settings-b.desktop"
+fi
 # The menu-bar item is shown at once, not from the next login only (a Mac
 # with no icon at all, hand report 2026-12-07).
 grep -q "^launchctl bootstrap gui/[0-9]* $agent_b\$" "$traydesk/calls.log" 2>/dev/null \
@@ -563,7 +593,7 @@ grep -q 'com.example.mine' "$theirs" 2>/dev/null \
     || { bad "red_team: a program of the person's at ~/Applications/ITSaNAS.app was replaced or removed"; desk_ok=0; }
 tray_run sh install/clean.sh --yes --instance b \
     || { bad "clean.sh --instance b failed:"; sed 's/^/    /' "$traydesk/out"; desk_ok=0; }
-for gone in "$desktop_b" "$agent_b" "$app_b"; do
+for gone in "$desktop_b" "$agent_b" "$app_b" "$th/.local/share/applications/itsanas-settings-b.desktop" "$th/.local/share/itsanas/app-entry-b"; do
     [ -e "$gone" ] && { bad "clean.sh --instance b left ${gone#"$th"/}: an icon for a node that is gone"; desk_ok=0; }
 done
 for kept in "$th/.config/autostart/itsanas-tray.desktop" "$th/Library/LaunchAgents/net.itsanas.menubar.plist" \
@@ -572,7 +602,7 @@ for kept in "$th/.config/autostart/itsanas-tray.desktop" "$th/Library/LaunchAgen
 done
 tray_run sh install/clean.sh --yes \
     || { bad "clean.sh --yes failed:"; sed 's/^/    /' "$traydesk/out"; desk_ok=0; }
-left=$(find "$th/.config/autostart" "$th/Library/LaunchAgents" "$th/.local/share/itsanas" "$th/Applications" -type f 2>/dev/null)
+left=$(find "$th/.config/autostart" "$th/Library/LaunchAgents" "$th/.local/share/itsanas" "$th/.local/share/applications" "$th/Applications" -type f 2>/dev/null)
 if [ -n "$left" ]; then
     bad "clean.sh --yes left tray files behind, starting an icon for a program that is gone:"
     printf '%s\n' "$left" | sed 's/^/    /'

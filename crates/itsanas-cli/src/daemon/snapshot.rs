@@ -220,7 +220,7 @@ pub(super) fn write_snapshot(
     // Read before the copies are counted: a file taken in between is then
     // counted and not yet named, never named and not counted.
     let newest = newest_words(node);
-    let Ok((text, counted)) =
+    let Ok((text, counted, left)) =
         crate::render_status_and_copies(node, Some(&bound.to_string()), seen.unwritable.as_deref())
     else {
         return;
@@ -240,6 +240,7 @@ pub(super) fn write_snapshot(
             now,
         )
     });
+    let left = left.header_words(&node.home, old, now);
     // So is the last contact (`safety::reached_words`).
     let reached = crate::safety::reached_words(seen.reached, old, now);
     // `render_status_and_copies` read this store a moment ago; a read that
@@ -271,7 +272,9 @@ pub(super) fn write_snapshot(
             copies,
             &reached,
             seen.unwritable.is_some(),
-            &format!("{alerts}{newest}")
+            // Before the alerts: they end with a machine's name, which may
+            // hold any word.
+            &format!("{left}{alerts}{newest}")
         )
     );
 

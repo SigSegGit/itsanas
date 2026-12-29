@@ -88,6 +88,7 @@ pub fn here_only(node: &Node) -> Result<bool, Failure> {
 ///
 /// As [`duplicates`].
 pub fn shown(node: &Node) -> Result<Value, Failure> {
+    let _listing = node.store.hold_listing();
     let mut shown = to_json(&duplicates(node)?);
     shown["hereOnly"] = here_only(node)?.into();
     Ok(shown)

@@ -316,6 +316,8 @@
       form.username = $('username').value.trim();
       if (form.account === 'join' && $('recover-escrow').checked && $('coordinator').value.trim()) {
         form.recover_from = $('coordinator').value.trim();
+        const code = $('mailed-code').value.trim();
+        if (code) { form.mailed_code = code; }
       }
     }
     if (invited) { form.invitation = invited.text; }
@@ -331,6 +333,21 @@
     if (updates) { form.updates = updates.value; }
     form.background = $('background').checked ? 'yes' : 'no';
     return form;
+  }
+
+  // Restoring from the network's copy: an account with an address also needs
+  // the code mailed there. Whether it has one is not said.
+  async function mailCode() {
+    const line = $('mail-code-said');
+    const username = $('username').value.trim();
+    if (!username) { line.textContent = t('Choose a username.'); return; }
+    const done = busy(line);
+    try {
+      const reply = await api('POST', '/api/recovery-code', { username: username, coordinator: $('coordinator').value.trim() });
+      done();
+      line.textContent = said(reply.said);
+      $('mailed-code').focus();
+    } catch (e) { done(); line.textContent = e.message; }
   }
 
   async function startSetup() {
@@ -492,6 +509,9 @@
   let failedAt = '';
 
   async function retry() {
+    // A mailed code opens once: the next try needs another.
+    $('mailed-code').value = '';
+    $('mail-code-said').textContent = '';
     await loadPlan();
     $('start').disabled = false;
     $('start-actions').hidden = false;
@@ -512,6 +532,8 @@
     initInvited(state);
     $('username').addEventListener('input', nameChanged);
     $('username-retry').addEventListener('click', checkName);
+    $('recover-escrow').addEventListener('change', function () { $('mailed-box').hidden = !$('recover-escrow').checked; });
+    $('mail-code').addEventListener('click', mailCode);
     $('coordinator').addEventListener('change', nameChanged);
     $('folder-browse').addEventListener('click', function () { browse($('folder')); });
     $('vault-browse').addEventListener('click', browseVault);

@@ -7,6 +7,8 @@ import UIKit
 final class UnlockViewController: UIViewController, UITextFieldDelegate {
     private let field = UITextField()
     private let message = UILabel()
+    private let form = UIStackView()
+    private let opening = UIActivityIndicatorView(style: .medium)
     /// Once per screen: the system's Touch ID sheet makes the app inactive, so
     /// a cancelled finger would otherwise ask again the moment it is dismissed.
     private var tried = false
@@ -28,16 +30,34 @@ final class UnlockViewController: UIViewController, UITextFieldDelegate {
         button.setTitle(NSLocalizedString("Unlock", comment: ""), for: .normal)
         button.addTarget(self, action: #selector(unlock), for: .touchUpInside)
         button.accessibilityIdentifier = "unlock-open"
-        let stack = UIStackView(arrangedSubviews: [field, button, message])
-        stack.axis = .vertical
-        stack.spacing = 16
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(stack)
+        for part in [field, button, message] as [UIView] { form.addArrangedSubview(part) }
+        form.axis = .vertical
+        form.spacing = 16
+        for part in [form, opening] as [UIView] {
+            part.translatesAutoresizingMaskIntoConstraints = false
+            view.addSubview(part)
+        }
         NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: view.layoutMarginsGuide.leadingAnchor),
-            stack.trailingAnchor.constraint(equalTo: view.layoutMarginsGuide.trailingAnchor),
-            stack.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 32),
+            form.leadingAnchor.constraint(equalTo: view.layoutMarginsGuide.leadingAnchor),
+            form.trailingAnchor.constraint(equalTo: view.layoutMarginsGuide.trailingAnchor),
+            form.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 32),
+            opening.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            opening.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 32),
         ])
+        ask(false)
+    }
+
+    /// The field, or the wait for the Keychain. Never both: the account opened under
+    /// a finger on its way to the field, which then landed on the search of the
+    /// files, and the passphrase was typed there in clear (CI, 2026-12-29).
+    private func ask(_ asks: Bool) {
+        form.isHidden = !asks
+        if asks {
+            opening.stopAnimating()
+        } else {
+            field.resignFirstResponder()
+            opening.startAnimating()
+        }
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -57,6 +77,7 @@ final class UnlockViewController: UIViewController, UITextFieldDelegate {
             openRemembered()
             return
         }
+        ask(true)
         // A finger refused, or no finger enrolled now, leaves the passphrase
         // field, which still opens the account.
         let context = LAContext()
@@ -85,15 +106,18 @@ final class UnlockViewController: UIViewController, UITextFieldDelegate {
     }
 
     private func openRemembered() {
+        ask(false)
         DispatchQueue.global(qos: .userInitiated).async {
             let opened = (try? Core.openRemembered()) ?? false
             DispatchQueue.main.async {
-                if opened { self.showFiles() }
+                if opened { self.showFiles() } else { self.ask(true) }
             }
         }
     }
 
+    /// Once: a passphrase typed and a finger may both have opened the account.
     private func showFiles() {
+        guard isInFront else { return }
         navigationController?.setViewControllers([FilesViewController(folder: "")], animated: true)
     }
 

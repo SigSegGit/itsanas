@@ -7,11 +7,15 @@ extension UIViewController {
     /// Present `shown` once nothing else is, for as long as this screen is
     /// there; five seconds at most once it is not. "Who is there" comes right
     /// after "are you sure" (the hand test's step 3, 2026-11-17: the delete
-    /// asked nothing and deleted nothing).
+    /// asked nothing and deleted nothing). A search under way is itself presented
+    /// until it ends: what is shown meanwhile goes over it, or it waited for the
+    /// end, and Rename on a file just found did nothing.
     func presentWhenFree(_ shown: UIViewController, tries: Int = 25) {
         let isShown = viewIfLoaded?.window != nil
-        if isShown && presentedViewController == nil {
-            present(shown, animated: true)
+        let search = (presentedViewController as? UISearchController).flatMap { $0.isBeingDismissed ? nil : $0 }
+        let over = search ?? self
+        if isShown && over.presentedViewController == nil {
+            over.present(shown, animated: true)
             return
         }
         guard isShown || tries > 0 else { return }

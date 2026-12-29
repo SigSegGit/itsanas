@@ -102,6 +102,10 @@ pub(crate) struct Answers {
     /// The text somebody sent to invite this person: it names the coordinator,
     /// its device and the code, which are then not asked.
     pub(crate) invitation: Option<String>,
+    /// The code mailed to the account's address, when it is restored from the
+    /// container a coordinator keeps. No answers file holds one: it lasts
+    /// minutes.
+    pub(crate) mailed_code: Option<String>,
     pub(crate) pledge: Option<u64>,
     /// Where other people's copies go, when not in this machine's home: the
     /// disk the space offered is measured on. `None` keeps the node's.
@@ -134,6 +138,7 @@ impl Default for Answers {
             coordinator_device: None,
             invite: None,
             invitation: None,
+            mailed_code: None,
             pledge: None,
             vault: None,
             keep: Keep::Unchanged,
@@ -527,6 +532,15 @@ pub(crate) fn ask_in_terminal(
         Some("y"),
     )?);
     answers.tray = answers.service;
+    // Last: a code lasts minutes, and the questions above may take longer.
+    if let Some(Account::Join {
+        username,
+        from: Some(at),
+    }) = &answers.account
+    {
+        let code = crate::email::recovery_code(at, super::pinned_for(at), username)?;
+        answers.mailed_code = Some(code);
+    }
     Ok(answers)
 }
 

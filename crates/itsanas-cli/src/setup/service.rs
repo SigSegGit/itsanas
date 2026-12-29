@@ -59,6 +59,13 @@ const TRAY_ICO: &[u8] = include_bytes!("../../../../docs/assets/itsanas.ico");
 /// The macOS menu-bar item, run by `osascript -l JavaScript`.
 const MENUBAR_JS: &str = include_str!("../../../../scripts/itsanas-menubar.js");
 
+/// Remove the Start-menu entry `$entry` if the tray made it: the installer's
+/// own has the same name, and stays with the program it opens.
+const REMOVE_ENTRY: &str = concat!(
+    "if ((Test-Path -LiteralPath $entry) -and (New-Object -ComObject WScript.Shell)",
+    ".CreateShortcut($entry).Arguments -like '* -Open') { Remove-Item -LiteralPath $entry }"
+);
+
 /// The Linux desktop tray, run by `python3`.
 const TRAY_PY: &str = include_str!("../../../../scripts/itsanas-tray.py");
 
@@ -151,6 +158,8 @@ pub(crate) struct Names {
     pub(crate) tray_shortcut: String,
     /// The Linux autostart entry of the tray.
     pub(crate) autostart_file: String,
+    /// The Windows Start-menu entry, which the tray makes.
+    pub(crate) entry_shortcut: String,
     /// The macOS application bundle in `~/Applications`.
     pub(crate) mac_app: String,
 }
@@ -171,6 +180,7 @@ impl Names {
                 menubar_label: "net.itsanas.menubar".to_owned(),
                 tray_shortcut: "ITSaNAS tray.lnk".to_owned(),
                 autostart_file: "itsanas-tray.desktop".to_owned(),
+                entry_shortcut: "ITSaNAS settings.lnk".to_owned(),
                 mac_app: "ITSaNAS.app".to_owned(),
                 suffix,
             },
@@ -182,6 +192,7 @@ impl Names {
                 menubar_label: format!("net.itsanas.menubar.{name}"),
                 tray_shortcut: format!("ITSaNAS tray ({name}).lnk"),
                 autostart_file: format!("itsanas-tray-{name}.desktop"),
+                entry_shortcut: format!("ITSaNAS settings ({name}).lnk"),
                 mac_app: format!("ITSaNAS-{name}.app"),
                 instance: instance.clone(),
                 suffix,
@@ -456,6 +467,17 @@ impl Platform {
             exe,
             &self.plist_path(&self.names.menubar_label),
         )
+    }
+
+    /// The mark that the tray made this node's entry in the list of programs:
+    /// one a person deleted is not made again.
+    fn entry_mark(&self) -> PathBuf {
+        let state = if self.os == "windows" {
+            self.paths.state_dir(self.os)
+        } else {
+            self.paths.user_home.join(".local/share/itsanas")
+        };
+        state.join(format!("app-entry{}", self.names.suffix))
     }
 
     fn install_windows(&self, tray: bool) -> Result<String> {
@@ -756,8 +778,15 @@ impl ServiceControl for Platform {
                     .map_err(failed("the background service was not removed"))?;
                 let _ = hold_stopped(&self.paths.stop_flag(&self.names), false);
                 run_powershell(&format!(
-                    "Remove-Item -LiteralPath (Join-Path ([Environment]::GetFolderPath('Startup')) {}) -ErrorAction SilentlyContinue",
-                    ps_quote(&self.names.tray_shortcut)
+                    concat!(
+                        "Remove-Item -ErrorAction SilentlyContinue -LiteralPath ",
+                        "(Join-Path ([Environment]::GetFolderPath('Startup')) {}), {}\n",
+                        "$entry = Join-Path ([Environment]::GetFolderPath('Programs')) {}\n{}"
+                    ),
+                    ps_quote(&self.names.tray_shortcut),
+                    ps_quote(&self.entry_mark().display().to_string()),
+                    ps_quote(&self.names.entry_shortcut),
+                    REMOVE_ENTRY,
                 ))
                 .map(|_| ())
                 .map_err(failed("the tray's start at logon was not removed"))
@@ -781,6 +810,10 @@ impl ServiceControl for Platform {
                 if self.names.instance.is_none() {
                     gone(self.unit_path())?;
                 }
+                let entry = format!("itsanas-settings{}.desktop", self.names.suffix);
+                let entries = self.paths.user_home.join(".local/share/applications");
+                gone(entries.join(entry))?;
+                gone(self.entry_mark())?;
                 gone(
                     self.paths
                         .user_home
@@ -839,6 +872,15 @@ mod tests {
         assert_eq!(tester.menubar_label, "net.itsanas.menubar.tester");
         assert_eq!(tester.autostart_file, "itsanas-tray-tester.desktop");
         assert_eq!(tester.mac_app, "ITSaNAS-tester.app");
+        assert_eq!(tester.entry_shortcut, "ITSaNAS settings (tester).lnk");
+        assert_eq!(
+            Names::of(None).entry_shortcut,
+            "ITSaNAS settings.lnk",
+            "the installer's own entry has this name: one entry, not two"
+        );
+        for named in ["settings ($Instance).lnk", "'ITSaNAS settings.lnk'"] {
+            assert!(TRAY_PS1.contains(named), "the tray makes another entry");
+        }
         assert_eq!(Names::of(None).mac_app, "ITSaNAS.app");
         let default = Names::of(None);
         assert_eq!(default.task, "ITSaNAS");
@@ -865,6 +907,55 @@ mod tests {
             windows_wrapper(&tester).contains("$instanceSuffix = '-tester'"),
             "the task of instance tester would start the default node"
         );
+    }
+
+    /// The Start-menu entry is made once, opens the settings of its own node,
+    /// and is not made again after a person deleted it. Sabotage: no mark.
+    #[cfg(windows)]
+    #[test]
+    fn red_team_a_start_menu_entry_a_person_deleted_stays_deleted() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let script = dir.path().join("itsanas-tray.ps1");
+        std::fs::write(&script, TRAY_PS1).expect("script");
+        let make = || {
+            run_powershell(&format!(
+                concat!(
+                    "$env:LOCALAPPDATA = {dir}; $env:ITSANAS_PROGRAMS_DIR = {dir}\n",
+                    "& powershell -NoProfile -ExecutionPolicy Bypass -File {script} ",
+                    "-Instance tester -EntryOnly\n",
+                    "Get-ChildItem {dir} -Filter *.lnk | ForEach-Object {{ $_.Name; ",
+                    "(New-Object -ComObject WScript.Shell).CreateShortcut($_.FullName).Arguments }}"
+                ),
+                dir = ps_quote(&dir.path().display().to_string()),
+                script = ps_quote(&script.display().to_string()),
+            ))
+            .expect("powershell")
+        };
+        let remove = || {
+            let entry = dir.path().join("ITSaNAS settings (tester).lnk");
+            let quoted = ps_quote(&entry.display().to_string());
+            run_powershell(&format!("$entry = {quoted}\n{REMOVE_ENTRY}")).expect("removed");
+            entry.exists()
+        };
+        let first = make();
+        assert!(first.contains("ITSaNAS settings (tester).lnk"), "{first}");
+        assert!(first.contains("-Instance tester -Open"), "{first}");
+        assert!(!remove(), "a machine removed keeps its entry");
+        assert_eq!(make().trim(), "", "made again");
+        run_powershell(&format!(
+            concat!(
+                "$l = (New-Object -ComObject WScript.Shell).CreateShortcut({})\n",
+                "$l.TargetPath = 'C:\\x.exe'; $l.Arguments = 'settings'; $l.Save()"
+            ),
+            ps_quote(
+                &dir.path()
+                    .join("ITSaNAS settings (tester).lnk")
+                    .display()
+                    .to_string()
+            )
+        ))
+        .expect("the installer's");
+        assert!(remove(), "the installer's own entry was removed");
     }
 
     /// The stop file `stop()` leaves is the one the wrapper reads, and

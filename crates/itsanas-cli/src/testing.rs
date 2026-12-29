@@ -57,7 +57,7 @@ pub fn with_mail<T>(
     let directory = Directory::open(dir.path().join("directory.redb")).expect("directory");
     let (outbox, mails) = itsanas_coord::mail::Outbox::new();
     let server = CoordServer::bind("127.0.0.1:0").expect("bind");
-    let server = server.with_outbox(outbox);
+    let server = server.with_outbox(outbox.with_spacing(0));
     answering(&server, &directory, Admission::Open, |at, _| {
         body(at, &mails)
     })

@@ -385,13 +385,28 @@ impl SegmentEnvelope {
 /// an operator sees *which* host served an inconsistent chain rather than a
 /// generic sync failure.
 pub fn validate_chain(chain: &[SegmentEnvelope]) -> Result<()> {
-    let mut expected_previous: Option<ObjectId> = None;
-    let mut expected_sequence: Option<u64> = None;
+    let mut read = ChainRead::default();
+    chain.iter().try_for_each(|segment| read.next(segment))
+}
 
-    for segment in chain {
+/// [`validate_chain`] of a chain read one segment at a time: what the next one
+/// must follow.
+#[derive(Debug, Default)]
+pub struct ChainRead {
+    previous: Option<ObjectId>,
+    sequence: Option<u64>,
+}
+
+impl ChainRead {
+    /// Check that `segment` is signed, and follows the one before it.
+    ///
+    /// # Errors
+    ///
+    /// Naming the break, when it does not.
+    pub fn next(&mut self, segment: &SegmentEnvelope) -> Result<()> {
         segment.verify_signature()?;
 
-        if let Some(expected) = expected_previous
+        if let Some(expected) = self.previous
             && segment.previous != Some(expected)
         {
             return Err(StoreError::SegmentChainBroken {
@@ -403,7 +418,7 @@ pub fn validate_chain(chain: &[SegmentEnvelope]) -> Result<()> {
             });
         }
 
-        if let Some(next) = expected_sequence
+        if let Some(next) = self.sequence
             && segment.first_sequence != next
         {
             return Err(StoreError::Corrupt(format!(
@@ -416,18 +431,17 @@ pub fn validate_chain(chain: &[SegmentEnvelope]) -> Result<()> {
             )));
         }
 
-        expected_previous = Some(segment.segment_id);
+        self.previous = Some(segment.segment_id);
         // A stranger can sign a segment ending at the last sequence there is:
         // refused, rather than an overflow in the round that fetched it.
-        expected_sequence = Some(segment.last_sequence.checked_add(1).ok_or_else(|| {
+        self.sequence = Some(segment.last_sequence.checked_add(1).ok_or_else(|| {
             StoreError::Corrupt(format!(
                 "segment {} ends at the last possible sequence",
                 segment.segment_id.short()
             ))
         })?);
+        Ok(())
     }
-
-    Ok(())
 }
 
 fn random_object_id() -> Result<ObjectId> {

@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use itsanas_crypto::{ChunkId, DeviceId, ObjectId, UserId};
 use itsanas_store::{SegmentEnvelope, Store, Unapplied, Vault};
-use itsanas_sync::{ChunkSource, Replay, SyncReport};
+use itsanas_sync::{Checked, ChunkSource, Replay, SyncReport};
 
 use crate::{
     error::{NetError, Result},
@@ -409,15 +409,16 @@ pub(super) fn own_chain_at(
 ///
 /// # Why per chain
 ///
-/// `apply_segments` verifies every chain before applying it and answers the
-/// first failure with an error for the whole call. A host -- or any stranger
-/// with a free device key, since `put_segment` checks a signature and not
-/// membership of the account -- could then serve one segment that fails, and
-/// stop every honest chain it also serves from being applied, round after
-/// round, because the segment is kept in the vault and replayed. So each chain
-/// is checked here first (`validate_chain`, then every body opened) and a
-/// chain that fails is counted in `refused_chains` and skipped. The engine
-/// checks it again; that second walk costs a decrypt per segment, kilobytes.
+/// `apply_segments` answers the first chain that fails with an error for the
+/// whole call. A host -- or any stranger with a free device key, since
+/// `put_segment` checks a signature and not membership of the account -- could
+/// then serve one segment that fails, and stop every honest chain it also serves
+/// from being applied, round after round, because the segment is kept in the
+/// vault and replayed. So each chain is read here on its own ([`Checked`]), and
+/// one that fails is counted in `refused_chains` and skipped, whole.
+///
+/// One segment is in memory at a time, checked and opened once: a restore read
+/// every log twice, and held them all sealed beside what was in them.
 ///
 /// Errors while *applying* a chain that verified -- a disk, a chunk source --
 /// still end the call, as before: those are not a host's word to refuse.
@@ -433,44 +434,93 @@ pub(super) fn own_chain_at(
 /// skips it unread, so it is left out here before being checked.
 pub(super) fn apply_per_chain(
     store: &Store,
-    segments: Vec<SegmentEnvelope>,
+    chains: Chains<'_>,
     source: &dyn ChunkSource,
     refused: &mut BTreeSet<DeviceId>,
     replay: itsanas_sync::Replay,
 ) -> itsanas_sync::Result<SyncReport> {
     let mine = store.device_id();
-    let mut chains: BTreeMap<DeviceId, Vec<SegmentEnvelope>> = BTreeMap::new();
-    for envelope in segments {
-        chains.entry(envelope.device).or_default().push(envelope);
-    }
-
-    let mut accepted = Vec::new();
-    for (device, chain) in chains {
-        if device == mine {
-            if replay == itsanas_sync::Replay::OthersOnly {
-                continue;
-            }
-            // Strict: the fault is this machine's, and its owner's to see.
-            itsanas_store::validate_chain(&chain)?;
-            for envelope in &chain {
-                store.open_segment(envelope)?;
-            }
-        }
-        let verifies = itsanas_store::validate_chain(&chain).is_ok()
-            && chain
-                .iter()
-                .all(|envelope| store.open_segment(envelope).is_ok());
-        if !verifies {
-            refused.insert(device);
-            continue;
-        }
-        accepted.extend(chain);
-    }
+    let mut unrostered = 0;
     // In one call, every chain that verified: an edit made on one machine
     // supersedes an older version written on another, and the engine applies
     // the older one last, without fetching it (`superseded_upserts`).
-    let (report, _) = itsanas_sync::apply_replaying(store, accepted, source, replay)?;
+    let mut checked = Checked::default();
+    for (device, chain) in chains.by_device() {
+        if device == mine && replay == itsanas_sync::Replay::OthersOnly {
+            continue;
+        }
+        let refusal = match chain {
+            Chain::InVault(vault, length) => {
+                // Asked again: the device may have been withdrawn since these
+                // were counted, while the logs before it were read.
+                let mut left = store.admitted(vault, &device)?.min(length);
+                if left == 0 {
+                    unrostered += 1;
+                    continue;
+                }
+                checked.take(store, device, |visit| {
+                    vault.each_segment(store.owner(), device, |envelope| {
+                        left -= 1;
+                        visit(envelope) && left > 0
+                    })
+                })?
+            }
+            Chain::Came(mut chain) => {
+                // A withdrawn device's stops where it was withdrawn.
+                if !store.cut_at_its_end(&device, &mut chain)? {
+                    unrostered += 1;
+                    continue;
+                }
+                checked.take_all(store, device, chain)?
+            }
+        };
+        match refusal {
+            // Strict: the fault is this machine's, and its owner's to see.
+            Some(error) if device == mine => return Err(error.into()),
+            Some(_) => {
+                refused.insert(device);
+            }
+            None => {}
+        }
+    }
+    let (mut report, _) = itsanas_sync::apply_checked(store, checked, source, replay)?;
+    report.unrostered_chains += unrostered;
     Ok(report)
+}
+
+/// What a replay reads: chains of the vault, and segments in memory.
+pub(super) struct Chains<'a> {
+    pub(super) vault: &'a Vault,
+    /// Each device, and how many of its segments, from the first.
+    pub(super) here: Vec<(DeviceId, u64)>,
+    pub(super) came: Vec<SegmentEnvelope>,
+}
+
+enum Chain<'a> {
+    InVault(&'a Vault, u64),
+    Came(Vec<SegmentEnvelope>),
+}
+
+impl<'a> Chains<'a> {
+    pub(super) const fn is_empty(&self) -> bool {
+        self.here.is_empty() && self.came.is_empty()
+    }
+
+    /// In the order of the devices' ids, so that two machines given the same
+    /// apply it in the same order.
+    fn by_device(self) -> BTreeMap<DeviceId, Chain<'a>> {
+        let mut came: BTreeMap<DeviceId, Vec<SegmentEnvelope>> = BTreeMap::new();
+        for envelope in self.came {
+            came.entry(envelope.device).or_default().push(envelope);
+        }
+        let came = came
+            .into_iter()
+            .map(|(device, chain)| (device, Chain::Came(chain)));
+        let here = self.here.into_iter();
+        here.map(|(device, length)| (device, Chain::InVault(self.vault, length)))
+            .chain(came)
+            .collect()
+    }
 }
 
 /// Fetch and merge everything the peer has, at `scope`.
@@ -532,28 +582,32 @@ pub fn pull_scoped(
     let freed = itsanas_store::freed::list(store.root());
     let mut replay = Replay::OthersOnly;
     let mut own = 0;
-    let (outstanding, segments) = if scope.moves_content() {
+    let mut chains = Chains {
+        vault,
+        here: Vec::new(),
+        came: Vec::new(),
+    };
+    let outstanding = if scope.moves_content() {
         drop(fetched);
         let mut found = store.unapplied(vault, &freed)?;
-        let mut segments = std::mem::take(&mut found.segments);
+        chains.here = std::mem::take(&mut found.chains);
         if store.own_log_unread()? {
             // This device's own word, from before its disk was put back to an
             // older image: beside all the others', since which version has a
             // path is told from every log at once.
             replay = Replay::IncludingOwn;
-            if segments.is_empty() {
-                segments = super::fetching::others_logs(store, vault)?.0;
+            if chains.here.is_empty() {
+                chains.here = super::fetching::others_logs(store, vault)?.0;
             }
-            let (mine, length) = store.log_to_read()?;
-            own = length;
-            segments.extend(mine);
+            (chains.came, own) = store.log_to_read()?;
         }
-        (found, segments)
+        found
     } else {
-        (Unapplied::default(), fetched)
+        chains.came = fetched;
+        Unapplied::default()
     };
 
-    if segments.is_empty() {
+    if chains.is_empty() {
         let mut report = SyncReport {
             segments_read: read,
             unrostered_chains: outstanding.unrostered,
@@ -569,14 +623,14 @@ pub fn pull_scoped(
             served: RefCell::new(Vec::new()),
             freed,
         };
-        let outcome = apply_per_chain(store, segments, &source, &mut refused, replay);
+        let outcome = apply_per_chain(store, chains, &source, &mut refused, replay);
         let served = kept(store, source.served.into_inner());
         (outcome, served)
     } else {
         (
             apply_per_chain(
                 store,
-                segments,
+                chains,
                 &itsanas_sync::EmptySource,
                 &mut refused,
                 Replay::OthersOnly,
@@ -672,8 +726,12 @@ pub fn drain_vault_without(
         });
     }
     let mut outstanding = store.unapplied(vault, left)?;
-    let segments = std::mem::take(&mut outstanding.segments);
-    if segments.is_empty() {
+    let chains = Chains {
+        vault,
+        here: std::mem::take(&mut outstanding.chains),
+        came: Vec::new(),
+    };
+    if chains.is_empty() {
         return Ok(SyncReport {
             unrostered_chains: outstanding.unrostered,
             ..SyncReport::default()
@@ -684,7 +742,7 @@ pub fn drain_vault_without(
     // segment here, and as one batch it failed every drain for good.
     let source = VaultChunks { vault, owner, left };
     let mut refused = BTreeSet::new();
-    let mut report = apply_per_chain(store, segments, &source, &mut refused, Replay::OthersOnly)
+    let mut report = apply_per_chain(store, chains, &source, &mut refused, Replay::OthersOnly)
         .map_err(|error| NetError::Refused(error.to_string()))?;
     report.unrostered_chains += outstanding.unrostered;
     report.note_refused(&refused);
@@ -842,12 +900,17 @@ mod tests {
             }],
         )
         .expect("segment");
-        let segments = vec![unopenable];
+        let vault = Vault::open(dir.path().join("vault")).expect("vault");
+        let own = || Chains {
+            vault: &vault,
+            here: Vec::new(),
+            came: vec![unopenable.clone()],
+        };
 
         let mut refused = BTreeSet::new();
         let replayed = apply_per_chain(
             &store,
-            segments.clone(),
+            own(),
             &itsanas_sync::EmptySource,
             &mut refused,
             itsanas_sync::Replay::IncludingOwn,
@@ -865,7 +928,7 @@ mod tests {
 
         let pulled = apply_per_chain(
             &store,
-            segments.clone(),
+            own(),
             &itsanas_sync::EmptySource,
             &mut refused,
             itsanas_sync::Replay::OthersOnly,
@@ -875,5 +938,46 @@ mod tests {
             "a round that never replays this device's own chain failed or refused on it \
              ({pulled:?}, {refused:?}): every pull would stop on a chain it does not read"
         );
+    }
+
+    /// THE ATTACK: a stolen machine is withdrawn while a replay reads the logs
+    /// before its own, counted already. Sabotage: read as many as were counted.
+    #[test]
+    fn red_team_a_device_withdrawn_while_a_replay_reads_is_not_applied() {
+        use itsanas_crypto::{DeviceKeys, MasterSecret, SecretBytes, UserKeys};
+
+        let dir = tempfile::tempdir().expect("temp dir");
+        let open = |name: &str, seed: u8| {
+            Store::open_for_testing(
+                dir.path().join(name),
+                UserKeys::derive(&MasterSecret::from_bytes([0xBC; 32])),
+                DeviceKeys::from_seed(&SecretBytes::new([seed; 32])),
+                itsanas_store::ChunkerConfig::default(),
+            )
+            .expect("store")
+        };
+        let (here, stolen) = (open("here", 0xBD), open("stolen", 0xBE));
+        let thief = stolen.device_id();
+        let vault = Vault::open(dir.path().join("vault")).expect("vault");
+        here.admit_member(&here.device_id(), false).expect("roster");
+        here.admit_member(&thief, false).expect("roster");
+        let seal = |name: &str| {
+            stolen.write_file(name, b"").expect("write");
+            let segment = stolen.flush_segment().expect("flush").expect("one");
+            vault.put_segment(&segment).expect("put");
+        };
+        seal("before.txt");
+        here.withdraw(Some(&vault), &thief, &[], 1, true)
+            .expect("withdraw");
+        seal("after.txt");
+        let counted = Chains {
+            vault: &vault,
+            here: vec![(thief, 2)],
+            came: Vec::new(),
+        };
+        let mut refused = BTreeSet::new();
+        let source = itsanas_sync::EmptySource;
+        apply_per_chain(&here, counted, &source, &mut refused, Replay::OthersOnly).expect("replay");
+        assert_eq!(here.list().expect("list"), ["before.txt"]);
     }
 }
