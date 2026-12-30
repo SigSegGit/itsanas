@@ -381,8 +381,9 @@ pub fn roll_import(node: &Node, batch: &str) -> Answer {
         phone_folder::sent_in(node);
         append(&node.home, &lines).map_err(|error| super::trash_failed(&error))?;
         let ours = paths.iter().filter(|path| path.starts_with(&taking.folder));
-        itsanas_store::freed::add_many(node.store.root(), ours.map(String::as_str))
-            .map_err(|error| super::trash_failed(&error))?;
+        let dir = node.store.root();
+        let may_go = itsanas_store::always::without(dir, ours.map(String::as_str));
+        itsanas_store::freed::add_many(dir, may_go).map_err(|error| super::trash_failed(&error))?;
     }
     with_far(&node.home, |far| {
         far.sent += imported;

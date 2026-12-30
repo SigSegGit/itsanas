@@ -36,6 +36,8 @@ class BackgroundKeyTest {
         val kept = E2e.context.getSharedPreferences("itsanas.biometric", android.content.Context.MODE_PRIVATE)
         for (iv in listOf("AAAAAAAAAAAAAAAA", "not base64 !")) {
             kept.edit().putString("ciphertext", "c2VhbGVk").putString("iv", iv).putBoolean("asked", true).commit()
+            assertNull(Biometric.opening(E2e.context, last = false))
+            assertTrue("a Keystore that found no key once cost the fingerprint", Biometric.enabled(E2e.context))
             assertNull("a key that is not there opened something", Biometric.opening(E2e.context))
             assertFalse("every opening asks for a finger that opens nothing", Biometric.enabled(E2e.context))
             assertFalse("it is never offered again", kept.contains("asked"))

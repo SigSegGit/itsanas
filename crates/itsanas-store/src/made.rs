@@ -79,8 +79,9 @@ mod tests {
             names.iter().map(|name| (*name).to_owned()).collect()
         };
         assert_eq!(list(dir), named(&["Rome", "Rome/day", "Tripod"]));
+        add(dir, "Romeo").expect("make");
         assert!(take_out(dir, "Rome").expect("delete"));
         assert!(!take_out(dir, "Rome").expect("delete twice"));
-        assert_eq!(list(dir), named(&["Tripod"]));
+        assert_eq!(list(dir), named(&["Romeo", "Tripod"]));
     }
 }

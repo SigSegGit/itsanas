@@ -113,11 +113,24 @@ pub fn free_path(node: &Node, folder: &str, name: &str) -> Result<String, Failur
 pub fn new_folder(node: &Node, path: &str) -> Answer {
     let path = itsanas_store::path::holdable(path.trim().trim_matches('/'));
     let same = |other: &str| other.to_lowercase() == path.to_lowercase();
-    if let Some(file) = shown(node)?.0.iter().find(|file| same(&file.path)) {
+    let files = shown(node)?.0;
+    let made = itsanas_store::made::list(node.store.root());
+    if let Some(file) = files.iter().find(|file| same(&file.path)) {
         return Err(Failure::Usage(format!(
             "{} is already a file of the account",
             file.path
         )));
+    }
+    // One a file goes through, or made here: whatever its letters, it is that one.
+    let folders = files
+        .iter()
+        .map(|file| &file.path)
+        .flat_map(|path| path.match_indices('/').map(|(at, _)| &path[..at]));
+    let there = folders
+        .chain(made.iter().map(String::as_str))
+        .find(|folder| same(folder));
+    if let Some(folder) = there {
+        return Ok(serde_json::json!({ "path": folder }).to_string());
     }
     itsanas_store::made::add(node.store.root(), &path)?;
     Ok(serde_json::json!({ "path": path }).to_string())
@@ -390,6 +403,8 @@ mod tests {
             ["New/a.txt", "New/b.txt", "New/c.txt", "Old/a.txt"]
         );
         go(&["New/c.txt"], "").expect("to the top");
+        node.store.write_file("Old/C.TXT", b"c").expect("write");
+        go(&["Old/C.TXT"], "").expect_err("one name for a Windows folder");
         assert!(paths(&node).contains(&"c.txt".to_owned()));
     }
 
@@ -473,7 +488,11 @@ mod tests {
         assert_eq!(folders(), ["Oslo", "Rome"]);
         super::super::trash_put_folder(&node, "Oslo").expect("delete");
         assert_eq!(folders(), ["Rome"], "an empty folder cannot be deleted");
-        new_folder(&node, "Rome").expect("there already");
+        let there = new_folder(&node, "rome").expect("there already");
+        assert_eq!(
+            there, "{\"path\":\"Rome\"}",
+            "a second folder in other letters"
+        );
         let gone = super::super::trash_put_folder(&node, "Rome").expect("delete");
         assert!(
             gone.contains("\"Rome/a.txt\""),

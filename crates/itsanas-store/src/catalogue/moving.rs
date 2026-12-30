@@ -106,7 +106,9 @@ pub fn move_into(store: &Store, vault: &Vault, paths: &[String], folder: &str) -
         }
     }
     let mut names = BTreeSet::new();
-    if let Some((_, twice)) = moves.iter().find(|(_, new)| !names.insert(new)) {
+    // Two names a Windows or a Mac folder takes for one are one.
+    let twice = |(_, new): &&(String, String)| !names.insert(new.to_lowercase());
+    if let Some((_, twice)) = moves.iter().find(twice) {
         return Ok(Renamed::Taken(twice.clone()));
     }
     move_checked(store, vault, &listed, &moves)
@@ -121,11 +123,20 @@ fn move_checked(
     moves: &[(String, String)],
 ) -> Result<Renamed> {
     let trashed = crate::deletion::shared(store, vault)?;
+    let leaving: BTreeSet<&String> = moves.iter().map(|(old, _)| old).collect();
+    let staying: BTreeSet<String> = listed
+        .iter()
+        .filter(|path| !leaving.contains(path))
+        .map(|path| path.to_lowercase())
+        .collect();
     for (old, new) in moves {
         if trashed.contains_key(old) {
             return Ok(Renamed::InTrash(old.clone()));
         }
-        if listed.contains(new) || trashed.contains_key(new) {
+        if listed.contains(new)
+            || trashed.contains_key(new)
+            || staying.contains(&new.to_lowercase())
+        {
             return Ok(Renamed::Taken(new.clone()));
         }
         crate::path::validate(new)?;

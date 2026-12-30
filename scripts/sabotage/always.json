@@ -55,13 +55,38 @@
     },
     "the same name twice moves nothing": {
       "file": "crates/itsanas-store/src/catalogue/moving.rs",
-      "live": "!names.insert(new)",
-      "dead": "!names.insert(new) && false"
+      "live": "!names.insert(new.to_lowercase())",
+      "dead": "!names.insert(new.to_lowercase()) && false"
     },
     "a folder deleted ends at its slash": {
       "file": "crates/itsanas-cli/src/phone/deletes.rs",
       "live": "format!(\"{}/\", folder.trim_matches('/'))",
       "dead": "folder.trim_matches('/').to_owned()"
+    },
+    "a rename made elsewhere carries it": {
+      "file": "crates/itsanas-node/src/keeping.rs",
+      "live": "    itsanas_store::follow_always(store, vault, &listing.files)?;\n",
+      "dead": ""
+    },
+    "a folder taken apart is followed nowhere": {
+      "file": "crates/itsanas-store/src/catalogue/following.rs",
+      "live": "    places.all(|place| place == first).then(",
+      "dead": "    places.all(|_| true).then("
+    },
+    "a photo always here is not offered": {
+      "file": "crates/itsanas-cli/src/phone/offload.rs",
+      "live": "            || itsanas_store::always::by(&always, &file.path).is_some()\n",
+      "dead": ""
+    },
+    "a photo always here is not noted as freed": {
+      "file": "crates/itsanas-cli/src/phone/offload.rs",
+      "live": "    let may_go = itsanas_store::always::without(dir, gone.iter().copied());",
+      "dead": "    let may_go = gone.iter().copied();"
+    },
+    "names alike but for their case are one": {
+      "file": "crates/itsanas-store/src/catalogue/moving.rs",
+      "live": "            || staying.contains(&new.to_lowercase())\n",
+      "dead": "            || staying.contains(new)\n"
     }
   }
 }

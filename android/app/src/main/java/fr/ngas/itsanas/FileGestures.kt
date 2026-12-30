@@ -130,20 +130,23 @@ internal suspend fun offerBack(context: Context, snackbar: SnackbarHostState, pa
 /** Files of the account written out where the person picked, for the other applications to have. */
 internal object SaveOut {
     /** [file] written over [target], a document just made; it goes again when the file could not be written whole. */
-    suspend fun one(context: Context, file: Known, target: Uri) = withContext(Dispatchers.IO) {
+    suspend fun one(context: Context, file: Known?, target: Uri) = withContext(Dispatchers.IO) {
         // A document that was there before is the person's: gone only if we began to write over it.
         var ours = isEmpty(context, target)
         try {
+            // Deleted meanwhile, on this machine or another.
+            if (file == null) throw IOException(context.getString(R.string.outside_not_there))
             val original = file.onPhone?.let { PhoneFolder.original(context, it) }
                 ?.let { runCatching { context.contentResolver.openInputStream(it) }.getOrNull() }
             val copy = if (original == null) File.createTempFile("save", null, File(context.cacheDir, "staged").also { it.mkdirs() }) else null
             try {
                 // In clear for the time of the copy only: `get` proves the whole of it.
                 copy?.let { Native.get(file.path, it.absolutePath) }
-                val source = original ?: copy!!.inputStream()
-                ours = true
-                val written = source.use { input ->
-                    context.contentResolver.openOutputStream(target, "wt")!!.use { input.copyTo(it) }
+                val written = (original ?: copy!!.inputStream()).use { input ->
+                    context.contentResolver.openOutputStream(target, "wt")!!.use {
+                        ours = true
+                        input.copyTo(it)
+                    }
                 }
                 if (written != file.size) throw IOException("${file.name}: $written / ${file.size}")
             } finally {
@@ -154,6 +157,10 @@ internal object SaveOut {
             throw error
         }
     }
+
+    /** [paths] as the account has them now: the picker may have outlived the screen that opened it. */
+    suspend fun now(paths: List<String>): List<Known> =
+        withContext(Dispatchers.IO) { paths.flatMap { Answers.files(Native.fileAt(it)) } }
 
     private fun isEmpty(context: Context, target: Uri): Boolean =
         runCatching { context.contentResolver.openInputStream(target)!!.use { it.read() < 0 } }.getOrDefault(false)

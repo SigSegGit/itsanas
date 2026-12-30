@@ -49,6 +49,9 @@ object Biometric {
     private const val MOST_ASKED = 4
     private const val AGAIN_MS = 400L
 
+    /** Whether this run of the application counted a refusal already. */
+    private var counted = false
+
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     /** Whether this phone has a strong biometric enrolled and usable. */
@@ -145,7 +148,9 @@ object Biometric {
         repeat(MOST_ASKED) { asked ->
             if (asked > 0) delay(AGAIN_MS)
             activity.lifecycle.withResumed { }
-            val cipher = opening(activity, counted = asked == 0)
+            // Once for each time the application runs: a finger tried again and again is not a loss.
+            val cipher = opening(activity, counted = !counted, last = asked == MOST_ASKED - 1)
+            counted = true
             val sealed = prefs(activity).getString(CIPHERTEXT, null) ?: return null
             if (cipher != null) {
                 val answer = suspendCancellableCoroutine { waiting ->
@@ -177,15 +182,16 @@ object Biometric {
      * Keystore's own, busy as it can be right after an update: it was taken
      * for a lost key, and the fingerprint turned off for good. What is kept stays for the next opening, unless it refuses at [MOST_FAILED] openings of the application in a row ([counted]).
      */
-    internal fun opening(context: Context, counted: Boolean = true): Cipher? {
+    internal fun opening(context: Context, counted: Boolean = true, last: Boolean = true): Cipher? {
         val stored = prefs(context)
         val iv = stored.getString(IV, null)
         if (iv == null || !stored.contains(CIPHERTEXT)) return null
         return try {
             val store = keyStore()
-            // Not told by the refusal: a Keystore that is busy says "unrecoverable" too.
+            // Not told by the refusal: a Keystore that is busy says "unrecoverable" too, and may
+            // say that there is no key. Believed only when it is still so a while later.
             if (!store.containsAlias(KEY)) {
-                lost(context)
+                if (last) lost(context)
                 return null
             }
             val key = store.getKey(KEY, null) as? SecretKey ?: throw UnrecoverableKeyException("no key")

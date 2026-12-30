@@ -61,7 +61,7 @@ pub mod taking_over;
 pub mod waiting;
 mod walk;
 
-pub use following::follow_edits;
+pub use following::{follow_always, follow_edits};
 pub use leftovers::{Leftovers, settle_leftovers};
 pub use moving::{Renamed, move_into, rename_known};
 pub use walk::HeldListing;

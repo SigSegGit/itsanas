@@ -90,6 +90,15 @@ pub fn renamed(dir: &Path, from: &str, to: &str) -> std::io::Result<()> {
     crate::path_record::renamed(dir, RECORD, from, to)
 }
 
+/// Those of `paths` nothing keeps here always: what a phone may let go of
+/// because it has the original.
+#[must_use]
+pub fn without<'a>(dir: &Path, paths: impl IntoIterator<Item = &'a str>) -> Vec<&'a str> {
+    let always = list(dir);
+    let paths = paths.into_iter();
+    paths.filter(|path| by(&always, path).is_none()).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

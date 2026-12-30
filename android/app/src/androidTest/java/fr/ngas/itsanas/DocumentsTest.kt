@@ -215,16 +215,25 @@ class DocumentsTest {
         val dir = File(Vault.home(E2e.context), "saving").apply { mkdirs() }
         File(dir, "left.part").writeText("cut short")
         File(dir, "left.open").writeText("0\ndoc.txt")
+        // Whole and waiting, and half of the same: the half is beside it.
+        File(dir, "half.part").writeText("clo")
+        File(dir, "half.open").writeText("0\nshut.txt")
         File(dir, "shut.part").writeText("closed")
         File(dir, "shut.path").writeText("0\nshut.txt")
         File(dir, "none.part").writeText("")
         File(dir, "none.open").writeText("0\nnone.txt")
+        kotlinx.coroutines.runBlocking { Saving.takeUp(E2e.context) }
+        // This process ends in its turn before anything of it went in, and another takes it up.
+        dir.listFiles().orEmpty().filter { it.name.startsWith("left.") }
+            .forEach { it.renameTo(File(dir, "again" + it.name.removePrefix("left"))) }
         kotlinx.coroutines.runBlocking { Saving.takeUp(E2e.context) }
         carried()
         assertEquals("closed", String(read("f:shut.txt")))
         E2e.waitFor("what was left never went in", 90) { Native.list().contains("doc (2).txt") }
         assertEquals("cut short", String(read("f:doc (2).txt")))
         assertEquals("half a file is over the whole one", "whole", String(read("f:doc.txt")))
+        E2e.waitFor("the half never went in", 90) { Native.list().contains("shut (2).txt") }
+        assertEquals("closed", String(read("f:shut.txt")))
         assertFalse(Native.list().contains("none.txt"))
     }
 

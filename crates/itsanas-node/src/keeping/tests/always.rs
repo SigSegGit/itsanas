@@ -65,3 +65,47 @@ fn a_file_freed_before_its_folder_was_always_here_comes_back() {
     sync(&small, &big, &Keeping::everything());
     assert!(here(), "a file of a folder always here never came");
 }
+
+/// A folder kept always and renamed on another machine, twice before this one
+/// hears of it, is kept under its new name whatever the limit; one that was
+/// taken apart is kept nowhere else. Sabotage: do not follow; follow the first
+/// file wherever it went.
+#[test]
+fn a_folder_always_here_is_still_here_when_another_machine_renames_it() {
+    let master = MasterSecret::from_bytes([0x73; 32]);
+    let big = machine(&master, 94);
+    let small = machine(&master, 95);
+    for (path, byte) in [
+        ("Trip/film.bin", 1),
+        ("Apart/one.bin", 2),
+        ("Apart/two.bin", 3),
+    ] {
+        let bytes = vec![byte; 400 * 1024];
+        big.store.write_file(path, &bytes).expect("write");
+    }
+    big.store.flush_segment().expect("flush");
+    for folder in ["Trip", "Apart"] {
+        itsanas_store::always::add(small.store.root(), folder).expect("always");
+    }
+    let here = |path: &str| small.store.read_file(path).expect("read").is_some();
+    sync(&small, &big, &tight());
+    assert!(here("Trip/film.bin") && here("Apart/one.bin"));
+
+    let rename = |from: &str, to: &str| {
+        itsanas_store::rename_known(&big.store, &big.vault, from, to).expect("rename");
+        big.store.flush_segment().expect("flush");
+    };
+    rename("Trip", "Rome");
+    rename("Rome", "Oslo");
+    rename("Apart/one.bin", "here/one.bin");
+    rename("Apart/two.bin", "there/two.bin");
+    sync(&small, &big, &tight());
+    note_a_second_holder(&small);
+    sync(&small, &big, &tight());
+    let always = itsanas_store::always::list(small.store.root());
+    assert_eq!(always.iter().collect::<Vec<_>>(), ["Apart", "Oslo"]);
+    assert!(
+        here("Oslo/film.bin"),
+        "renamed elsewhere, it left this machine"
+    );
+}

@@ -155,6 +155,7 @@ fn choose_here(store: &Store, vault: &Vault, keeping: &Keeping) -> Result<Chosen
         .map(|known| known.path)
         .collect();
     let still_here = turn_of(still_here, itsanas_discover::now_unix());
+    itsanas_store::follow_always(store, vault, &listing.files)?;
     let always = itsanas_store::always::list(store.root());
     let candidates: Vec<Candidate<'_>> = listing
         .files

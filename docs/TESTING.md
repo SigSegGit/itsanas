@@ -1,9 +1,9 @@
 # Test Catalogue
 
-**Last updated: 2026-12-30 — 3004 test functions across 58 binaries, 29 of them
+**Last updated: 2026-12-30 — 3006 test functions across 58 binaries, 29 of them
 `#[ignore]`d, plus 2 doctests. 1615 are red-team tests.**
 
-**2720 of the 3004 tests have an entry of their own on this page** — an *entry*,
+**2722 of the 3006 tests have an entry of their own on this page** — an *entry*,
 meaning a row in one of the tables below whose last cell says something, not a
 name dropped into a sentence. Forty-seven of
 the rest are the `itsanas-coord` section that says outright it catalogues by
@@ -189,11 +189,11 @@ guarantee and is not one.
 | `itsanas-folder` copies no log names (`tests/leftovers.rs`) | 1 |
 | `itsanas-folder` storage-vanished (`tests/storage_vanished.rs`) | 8 |
 | `itsanas-folder` reports (`tests/reports.rs`) | 7 |
-| `itsanas-cli` unit | 851 (3 `#[ignore]`d) |
+| `itsanas-cli` unit | 852 (3 `#[ignore]`d) |
 | `itsanas-android` unit | 38 |
 | `itsanas-ios` unit | 30 |
 | `itsanas-drive` unit | 41 |
-| `itsanas-node` unit | 364 |
+| `itsanas-node` unit | 365 |
 | `itsanas-node` away-from-home (`tests/away_from_home.rs`) | 6 |
 | `itsanas-node` says-what-is-wrong (`tests/says_what_is_wrong.rs`) | 4 |
 | `itsanas-node` five devices (`tests/five_devices.rs`) | 4 |
@@ -1872,7 +1872,7 @@ Linux only**, so Windows and macOS rest on one run by hand on Windows
 | **`red_team_the_only_copy_in_a_country_is_not_let_go`** | With copies kept in countries apart, a full host releases one only when its country has another. Sabotaged (`scripts/sabotage/countries.json`): red. |
 | **`red_team_a_choice_of_countries_holds_from_the_pull_that_brings_it`** | A choice made on another machine shuts out a host nobody asked about as soon as it is pulled, and "anywhere" lets it in again. Sabotaged (`scripts/sabotage/countries.json`): red. |
 
-# `itsanas-cli` — unit tests (851)
+# `itsanas-cli` — unit tests (852)
 
 ## `email` — the `itsanas email` command (1)
 
@@ -2609,11 +2609,12 @@ MVP.md test L: the snapshot's first line carries `copies HAVE of WANT [since T]`
 | **`red_team_the_looks_are_sealed_and_go_with_their_photos`** | Neither a look nor its photo's name is on the disk in clear, and the look of a photo deleted goes with it. Sabotaged (`scripts/sabotage/alike.json`): red. |
 | `a_photo_is_looked_at_once_and_only_where_it_can_be_drawn` | The application is asked once for each photo, never for one with no picture here, and what it sends is checked. Sabotaged (`scripts/sabotage/alike.json`): red. |
 
-## `offload` — photos leave the phone once two other machines prove them (`phone/`) (9)
+## `offload` — photos leave the phone once two other machines prove them (`phone/`) (10)
 
 | Test | What it proves |
 | --- | --- |
 | **`red_team_a_photo_leaves_the_phone_only_when_two_machines_prove_all_of_it_now`** | One machine, or a second that lost one chunk of the photo since it said it held it, is not enough: the photo stays. Sabotaged (`scripts/sabotage/offload.json`): red. |
+| `a_photo_always_here_never_leaves_the_phone` | A photo of what a person asked to have here always is not offered to be freed, not proved for it, and not noted as freed. Sabotaged (`scripts/sabotage/always.json`): red. |
 | **`red_team_one_machine_at_two_addresses_proves_a_photo_once`** | A machine reached twice counts as one. Sabotaged (`scripts/sabotage/offload.json`): red. |
 | **`red_team_a_photo_edited_since_a_run_that_was_cut_stays_on_the_phone`** | A photo read by a run that was cut, then edited, is proved by nobody at the next run, and no machine is said to have been silent. Sabotaged (`scripts/sabotage/offload.json`: both readings kept; nobody asked said as nobody answering): red. |
 | **`red_team_two_originals_that_differ_never_leave_on_the_proof_of_one`** | Two photos of the phone said to be one file of the account, and that differ: neither leaves the phone, whichever is the one the account has. Sabotaged (`scripts/sabotage/offload.json`): red. |
@@ -3491,7 +3492,7 @@ swapping the same two files back and forth.
 | `an_empty_choice_asks_for_nothing` | No work invented from an empty listing. |
 | `what_is_always_here_is_kept_before_anything_the_limit_chooses` | What a person asked to have here always comes first, over the budget and outside `--only`, and the rest fills what is left. Sabotaged (`scripts/sabotage/always.json`): red. |
 
-# `itsanas-node` — a node on disk (392)
+# `itsanas-node` — a node on disk (393)
 
 `src/`. Keystore, configuration, and the one sync round that honours what a
 device was told to keep. It lived inside the command-line binary until the
@@ -3996,6 +3997,7 @@ to the peer, each turns the matching test red.
 | **`red_team_a_copy_goes_only_on_the_word_of_a_machine_that_has_one_now`** | A freed file leaves this machine only once another has said within minutes that it holds it, and none says so of what it is letting go of itself. Sabotaged (`scripts/sabotage/audit-2.json`): red. |
 | **`red_team_a_new_file_comes_to_a_name_freed_here_before_it`** | A file freed here, deleted everywhere since: another one written at that name comes to this machine. Sabotaged (`scripts/sabotage/audit-2.json`): red. |
 | `a_file_held_by_the_hosts_of_others_goes_on_what_they_proved` | What two hosts of other accounts proved they hold leaves on that proof, with no word asked. Sabotaged (`scripts/sabotage/audit-2.json`): red. |
+| `a_folder_always_here_is_still_here_when_another_machine_renames_it` | A folder kept always and renamed twice elsewhere is kept under its new name whatever the limit; one taken apart is kept nowhere else. Sabotaged (`scripts/sabotage/always.json`): red. |
 | `a_folder_always_here_comes_whatever_the_limit_and_leaves_with_it` | Under a limit too small for it, a folder kept always comes whole over a socket, and follows the limit again once taken out. Sabotaged (`scripts/sabotage/always.json`): red. |
 | `a_file_freed_before_its_folder_was_always_here_comes_back` | On a machine with no limit, a file that came, was freed and had left comes back at the next round once its folder is kept always. Sabotaged (`scripts/sabotage/always.json`): red. |
 

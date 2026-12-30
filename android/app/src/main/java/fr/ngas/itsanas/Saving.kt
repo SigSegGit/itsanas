@@ -57,8 +57,11 @@ internal object Saving {
     /** In the account's own folder, so that it goes with it. */
     private fun dir(context: Context) = File(Vault.home(context), "saving")
 
-    /** One save: its [note], what it is for, and the date the account's file had when it was begun. */
-    private class Item(val note: File, val path: String, val base: Long) {
+    /**
+     * One save: its [note], what it is for, the date the account's file had when it was begun, and
+     * the date of the content up to which the account has it already, 0 for nothing.
+     */
+    private class Item(val note: File, val path: String, val base: Long, val had: Long) {
         val content = File(note.path.substringBeforeLast('.') + CONTENT)
         val at: Long = note.lastModified()
     }
@@ -66,7 +69,8 @@ internal object Saving {
     private fun item(note: File): Item? {
         val said = runCatching { note.readText() }.getOrNull().orEmpty()
         val path = said.substringAfter('\n', "")
-        return if (path.isEmpty()) null else Item(note, path, said.substringBefore('\n').toLongOrNull() ?: 0)
+        val dates = said.substringBefore('\n').split(' ').map { it.toLongOrNull() ?: 0 }
+        return if (path.isEmpty()) null else Item(note, path, dates[0], dates.getOrElse(1) { 0 })
     }
 
     private fun items(context: Context, vararg states: String): List<Item> = dir(context).listFiles().orEmpty()
@@ -82,10 +86,10 @@ internal object Saving {
     }
 
     /** Written whole and to the disk, then under its name: half a note would lose what it speaks of. */
-    private fun write(note: File, path: String, base: Long) {
+    private fun write(note: File, path: String, base: Long, had: Long = 0) {
         val whole = File(note.path + ".new")
         FileOutputStream(whole).use {
-            it.write("$base\n$path".toByteArray())
+            it.write("$base $had\n$path".toByteArray())
             it.fd.sync()
         }
         if (!whole.renameTo(note)) throw IOException(note.name)
@@ -115,13 +119,21 @@ internal object Saving {
         val note = File(id + OPEN)
         try {
             val now = inAccount(path)
+            content.createNewFile()
+            // Before a byte is written: on a full disk it is refused here, and not once it was believed
+            // saved. Before the content is fetched too: deleted or renamed meanwhile, the note says so.
+            write(note, path, now?.modifiedUnix ?: 0)
             if ('t' !in mode && mode != "w") {
                 val waits = waiting(context, path)
-                if (waits != null) waits.copyTo(content) else if (now != null) Native.get(path, content.absolutePath)
+                val whole = File("$id.new")
+                if (waits != null) waits.copyTo(whole, overwrite = true) else if (now != null) Native.get(path, whole.absolutePath)
+                if (whole.exists() && !whole.renameTo(content)) throw IOException(path)
+                synchronized(notes) {
+                    val item = item(note) ?: throw IOException(context.getString(R.string.outside_not_there))
+                    // The account's own content: left as it is, it is no save.
+                    write(note, item.path, item.base, content.lastModified())
+                }
             }
-            content.createNewFile()
-            // Before a byte is written: on a full disk it is refused here, and not once it was believed saved.
-            write(note, path, now?.modifiedUnix ?: 0)
             val before = stamp(content)
             return ParcelFileDescriptor.open(content, ParcelFileDescriptor.parseMode(mode), closing) { error ->
                 when {
@@ -186,19 +198,24 @@ internal object Saving {
     }
 
     private fun copyIn(context: Context, note: File) {
-        val item = item(note) ?: return
+        val content = item(note)?.content ?: return
         val id = fresh(context)
         val copy = File(id + OPEN)
+        // Read before the copy: what is written during it is not in it.
+        val had = content.lastModified()
         try {
-            item.content.copyTo(File(id + CONTENT))
-            write(copy, item.path, item.base)
+            content.copyTo(File(id + CONTENT))
+            synchronized(notes) {
+                // Renamed or deleted while it was copied, so is the copy.
+                val item = item(note) ?: return drop(copy)
+                write(copy, item.path, item.base)
+                write(note, item.path, item.base, had)
+                close(context, copy)
+            }
         } catch (full: Exception) {
             drop(copy)
             throw full
         }
-        // For what comes of it later: a whole copy went in up to here.
-        note.setLastModified(item.content.lastModified())
-        close(context, copy)
     }
 
     /** Put what waits into the account, and have it leave at once. */
@@ -220,24 +237,27 @@ internal object Saving {
         // Of several saves of one file, the last is what the person has.
         for ((_, saves) in waiting.groupBy { it.path }) {
             val item = saves.last()
+            val place = place(context, item, saves.minOf { it.base })
             try {
-                Native.put(place(item, saves.minOf { it.base }), item.content.absolutePath)
+                Native.put(place, item.content.absolutePath)
                 saves.forEach { drop(it.note) }
                 Outside.changed(context, Place(item.path, folder = false).parent)
                 went++
             } catch (error: NativeException) {
                 refused(context, listOf(item), error.message.orEmpty())
+            } finally {
+                if (place != item.path) promised.remove(place)
             }
         }
         return went
     }
 
     /** Where [item] goes: beside what the account has there, when that came while a save was put off. */
-    private fun place(item: Item, base: Long): String {
+    private fun place(context: Context, item: Item, base: Long): String {
         if (System.currentTimeMillis() - item.at < OLD_MS) return item.path
         val now = inAccount(item.path) ?: return item.path
         val place = Place(item.path, folder = false)
-        return if (now.modifiedUnix != base) Native.freePath(place.parent, place.name) else item.path
+        return if (now.modifiedUnix != base) free(context, place.parent, place.name) else item.path
     }
 
     private fun refused(context: Context, items: List<Item>, why: String) {
@@ -271,7 +291,7 @@ internal object Saving {
                 file.name.endsWith(CONTENT) && file.name.removeSuffix(CONTENT) !in noted -> file.delete()
                 file.name.endsWith(OPEN) || file.name.endsWith(LOOSE) -> {
                     val content = File(file.path.substringBeforeLast('.') + CONTENT)
-                    val isIn = file.name.endsWith(LOOSE) && content.lastModified() <= file.lastModified()
+                    val isIn = content.lastModified() <= (item(file)?.had ?: 0)
                     if (content.length() == 0L || isIn) drop(file) else unfinished(context, file)
                 }
             }
@@ -285,7 +305,10 @@ internal object Saving {
             val item = item(note) ?: return
             val place = Place(item.path, folder = false)
             val open = File(note.path.substringBeforeLast('.') + OPEN)
-            write(open, if (inAccount(item.path) == null) item.path else free(context, place.parent, place.name), 0)
+            // A whole save of that name may wait too: half a file takes no name another has.
+            val isFree = inAccount(item.path) == null &&
+                items(context, OPEN, CLOSED, LOOSE).none { it.path == item.path && it.content != item.content }
+            write(open, if (isFree) item.path else free(context, place.parent, place.name), 0)
             if (note != open) note.delete()
             mine += note.name.substringBefore('.')
             watch(context, open)
@@ -305,7 +328,7 @@ internal object Saving {
         val named = { path: String -> to.path + path.removePrefix(from.path) }
         synchronized(notes) {
             items(context, OPEN, CLOSED, LOOSE).filter { isOf(it.path, from) }.forEach { save ->
-                write(save.note, named(save.path), save.base)
+                write(save.note, named(save.path), save.base, save.had)
                 save.note.setLastModified(save.at)
             }
         }
