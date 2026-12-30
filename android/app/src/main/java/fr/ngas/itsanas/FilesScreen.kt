@@ -412,7 +412,7 @@ internal fun Files(
                     Text(stringResource(R.string.recent_title), Modifier.testTag("recent-at"), style = MaterialTheme.typography.titleSmall)
                 }
             }
-            if (!searching && recent == null && (level.at.isNotEmpty() || level.folders.isNotEmpty() || level.files.isNotEmpty())) {
+            if (!searching && recent == null) {
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,

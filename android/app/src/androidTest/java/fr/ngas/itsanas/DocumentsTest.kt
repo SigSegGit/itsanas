@@ -5,6 +5,7 @@ import android.app.Instrumentation
 import android.content.ClipData
 import android.content.Intent
 import android.net.Uri
+import android.os.Bundle
 import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
@@ -83,8 +84,14 @@ class DocumentsTest {
                 assertArrayEquals("at $at", film.copyOfRange(at, at + given), part.array().copyOf(given))
             }
         }
+        // As the system's picker asks: what is looked for is in the words that go with the question.
         val search = DocumentsContract.buildSearchDocumentsUri(Outside.authority(E2e.context), "account", "FILM")
-        assertEquals(listOf("film.bin"), names(search))
+        val asked = Bundle().apply { putString(DocumentsContract.QUERY_ARG_DISPLAY_NAME, "FILM") }
+        resolver.query(search, arrayOf(Document.COLUMN_DISPLAY_NAME), asked, null)!!.use { rows ->
+            assertTrue("the search finds nothing", rows.moveToFirst())
+            assertEquals(1, rows.count)
+            assertEquals("film.bin", rows.getString(0))
+        }
     }
 
     /** Sabotage: put what is written under the name given, free or not; or put it before it is closed. */

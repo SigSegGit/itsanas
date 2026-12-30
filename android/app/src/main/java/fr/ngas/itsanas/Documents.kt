@@ -114,7 +114,7 @@ class Documents : DocumentsProvider() {
         open()
         if (mode != "r") return refusable { Saving.begin(app, place.path, mode) }
         // Written a moment ago and not in the account yet: as it was left.
-        Saving.waiting(app, place.path)?.let { return ParcelFileDescriptor.open(it, ParcelFileDescriptor.MODE_READ_ONLY) }
+        Saving.justClosed(app, place.path)?.let { return ParcelFileDescriptor.open(it, ParcelFileDescriptor.MODE_READ_ONLY) }
         val file = known(place)
         file.onPhone?.let { PhoneFolder.original(app, it) }?.let { original ->
             runCatching { app.contentResolver.openFileDescriptor(original, "r") }.getOrNull()?.let { return it }

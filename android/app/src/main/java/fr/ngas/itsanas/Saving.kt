@@ -34,6 +34,7 @@ internal object Saving {
     private const val TOLD = ".told"
 
     /** How long a file nobody closed is left still before it goes in as it is, and looked at after. */
+    private const val CLOSING_NANOS = 1_000_000_000L
     private const val STILL_MS = 30_000L
     private const val LOOKS = 20
 
@@ -97,6 +98,16 @@ internal object Saving {
 
     /** What waits to be the file [path], the last closed. */
     fun waiting(context: Context, path: String): File? = items(context, CLOSED).lastOrNull { it.path == path }?.content
+
+    /**
+     * What waits to be the file [path], once a writer that has just closed it was heard: the word of
+     * it comes a moment after the close, and an application reads back what it saved at once.
+     */
+    fun justClosed(context: Context, path: String): File? {
+        val until = System.nanoTime() + CLOSING_NANOS
+        while (items(context, OPEN).any { it.path == path } && System.nanoTime() < until) Thread.sleep(20)
+        return waiting(context, path)
+    }
 
     /** When [path] was given to an application that writes there next. */
     fun promised(path: String): Long? = promised[path]
