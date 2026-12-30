@@ -140,6 +140,18 @@
     tell(words);
   }
 
+  async function destroyOld() {
+    const yes = await askText({
+      title: t('Destroy the old copies on this machine?'),
+      help: t('What a file was before you moved it into a private folder is kept here, given to nobody, in case a machine that was away still needs it. The account opens it without the password of the folder. Destroyed, nothing brings it back. Do it on each of your computers.'),
+      yes: t('Destroy'),
+      value: '',
+    });
+    if (yes === null) { return; }
+    const freed = (await call('/destroy')).freed;
+    tell(freed ? t('Destroyed on this machine:') + ' ' + sized(freed) : t('No old copy is on this machine.'));
+  }
+
   // One field, or a plain yes when it has no label; `null` for no.
   function askText(what) {
     const dialog = $('ask');

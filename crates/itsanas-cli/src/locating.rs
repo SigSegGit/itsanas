@@ -291,7 +291,7 @@ pub(crate) fn list_as(
             "short": device.short(),
             "name": names.get(&device),
             "here": device == me,
-            "seen": node.store.last_seen(&device)?,
+            "seen": node.heard(&device, itsanas_discover::now_unix())?,
             "said": said.name(),
             "place": place,
             "asked": asks.get(&device),

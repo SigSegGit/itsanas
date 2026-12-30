@@ -100,7 +100,7 @@ fn behind(said: Option<Version>, newest: Version, seen: Option<u64>, since: u64)
 }
 
 /// This machine first, then the others by name.
-fn machines(node: &Node) -> crate::error::Result<Vec<Machine>> {
+fn machines(node: &Node, now: u64) -> crate::error::Result<Vec<Machine>> {
     let me = node.store.device_id();
     let said = node.machine_versions()?;
     let of = |text: &str| Version::parse(text).ok();
@@ -119,7 +119,7 @@ fn machines(node: &Node) -> crate::error::Result<Vec<Machine>> {
     let mut found = Vec::new();
     for device in devices {
         let here = device == me;
-        let seen = node.store.last_seen(&device)?;
+        let seen = node.heard(&device, now)?;
         let version = said.get(&device).map(|(version, _)| version.clone());
         let parsed = version.as_deref().and_then(of);
         found.push(Machine {
@@ -147,7 +147,7 @@ fn machines(node: &Node) -> crate::error::Result<Vec<Machine>> {
 /// If the versions, the roster or the index cannot be read.
 pub fn to_json(node: &Node, now: u64) -> Result<Value, Failure> {
     let coverage = node.store.coverage(now)?;
-    let machines = machines(node)?;
+    let machines = machines(node, now)?;
     let together = together(&machines).map(figures);
     let machines: Vec<Value> = machines
         .into_iter()
@@ -178,7 +178,7 @@ pub fn to_json(node: &Node, now: u64) -> Result<Value, Failure> {
 /// What `itsanas status` says of the machines; nothing for an account with
 /// this one alone.
 pub(crate) fn status_lines(node: &Node, now: u64) -> crate::error::Result<String> {
-    let machines = machines(node)?;
+    let machines = machines(node, now)?;
     if machines.len() < 2 {
         return Ok(String::new());
     }

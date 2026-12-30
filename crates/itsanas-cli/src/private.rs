@@ -16,7 +16,7 @@ use zeroize::Zeroizing;
 
 use crate::desk::{Ask, Unsaid, staged};
 use crate::failure::{Answer, Failure};
-use crate::node::{MAX_PASSPHRASE_CHARS, MIN_PASSPHRASE_CHARS};
+use crate::node::MAX_PASSPHRASE_CHARS;
 
 pub(crate) mod command;
 pub(crate) mod kept;
@@ -32,8 +32,12 @@ const TRASH_DAYS: u64 = 30;
 const DAY: u64 = 86_400;
 
 /// The locks tried of one folder: two are there when two machines changed it
-/// apart, and each costs what a password costs.
-const MOST_LOCKS: usize = 4;
+/// apart, and each costs what a password costs. More, for whoever has the
+/// account may leave locks that nothing opens before the good one.
+const MOST_LOCKS: usize = 16;
+
+/// What a new password does, and what it does not.
+pub(crate) const CHANGED: &str = "The password of the private folder is changed. The old one still opens what was sealed until now, to whoever has the account: if somebody knows it, make a new folder and move the files there.";
 
 /// The title of a hidden folder is sealed as the name of no file.
 const TITLE: RandomId = [0; 16];
@@ -50,24 +54,37 @@ fn bytes(value: &Value) -> Option<Vec<u8>> {
     BASE64.decode(value.as_str()?).ok()
 }
 
-/// How much Argon2 costs here: next to nothing in tests.
+/// The fewest characters of a password. Whoever has the account has the locks,
+/// and tries as many as its machine can: nothing else stops that one.
+pub(crate) const SHORTEST: usize = 12;
+
+/// How much Argon2 costs here: next to nothing in tests. Twice what the
+/// account's own passphrase costs, in time and not in memory: a phone has to.
 const fn params() -> KdfParams {
     if cfg!(test) {
         KdfParams::INSECURE_FOR_TESTS
     } else {
-        KdfParams::RECOMMENDED
+        KdfParams {
+            iterations: 6,
+            ..KdfParams::RECOMMENDED
+        }
     }
 }
 
 /// `password` as a private folder may have one.
 pub(crate) fn check_password(password: &str) -> Result<()> {
     let long = password.chars().count();
-    if (MIN_PASSPHRASE_CHARS..=MAX_PASSPHRASE_CHARS).contains(&long) {
-        return Ok(());
+    if !(SHORTEST..=MAX_PASSPHRASE_CHARS).contains(&long) {
+        return Err(usage(format!(
+            "the password of a private folder has {SHORTEST} to {MAX_PASSPHRASE_CHARS} characters"
+        )));
     }
-    Err(usage(format!(
-        "the password of a private folder has {MIN_PASSPHRASE_CHARS} to {MAX_PASSPHRASE_CHARS} characters"
-    )))
+    if password.chars().all(|one| one.is_ascii_digit()) {
+        return Err(usage(
+            "the password of a private folder is more than digits: a few words are easy to keep",
+        ));
+    }
+    Ok(())
 }
 
 /// A folder as the account shows it, closed.
@@ -189,6 +206,69 @@ pub(crate) struct Moved {
     pub(crate) failed: Vec<(String, String)>,
 }
 
+/// Where else the account has what is to be moved in.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Copies {
+    files: BTreeMap<String, Known>,
+    /// The files of the same content that stay in clear.
+    pub(crate) stay: BTreeSet<String>,
+    /// The accounts that have, or had, a folder one of them is in.
+    pub(crate) with: BTreeSet<String>,
+}
+
+#[derive(Clone, Debug)]
+struct Known {
+    made: u64,
+    /// Its places in the albums this account shares.
+    also: Vec<String>,
+}
+
+impl Copies {
+    pub(crate) fn of(door: Door<'_>, paths: &[&str]) -> Result<Self> {
+        let told = Unsaid::new(&json!({ "paths": paths }));
+        let told = asked(door, &Ask::new("private-copies", &[]).with_unsaid(told))?;
+        let mut copies = Self::default();
+        for row in told["files"].as_array().into_iter().flatten() {
+            let all = |key: &str| {
+                let rows = row[key].as_array().into_iter().flatten();
+                let rows = rows.filter_map(|one| one.as_str().map(str::to_owned));
+                rows.collect::<Vec<_>>()
+            };
+            let from = row["from"].as_str().unwrap_or_default().to_owned();
+            copies.stay.extend(all("stay"));
+            copies.with.extend(all("with"));
+            let made = row["made"].as_u64().unwrap_or(0);
+            let also = all("also");
+            copies.files.insert(from, Known { made, also });
+        }
+        // Two of the same content that both go in.
+        copies.stay.retain(|path| !paths.contains(&path.as_str()));
+        Ok(copies)
+    }
+
+    /// What a person is to know before the move, if anything.
+    pub(crate) fn said(&self) -> Option<String> {
+        const MOST: usize = 10;
+        let mut said = Vec::new();
+        if !self.stay.is_empty() {
+            let some: Vec<&str> = self.stay.iter().take(MOST).map(String::as_str).collect();
+            let more = if self.stay.len() > MOST { "…" } else { "" };
+            said.push(format!(
+                "The same content stays readable here: {}{more}",
+                some.join(", ")
+            ));
+        }
+        if !self.with.is_empty() {
+            let with: Vec<&str> = self.with.iter().map(String::as_str).collect();
+            said.push(format!(
+                "Accounts that keep the copy they have: {}",
+                with.join(", ")
+            ));
+        }
+        (!said.is_empty()).then(|| said.join("\n"))
+    }
+}
+
 impl Open {
     pub(crate) const fn id(&self) -> &RandomId {
         self.key.id()
@@ -255,10 +335,17 @@ impl Open {
         Ok(next)
     }
 
-    fn sealed_path(&self, file: &RandomId, name: &str, trashed: Option<u64>) -> Result<String> {
+    fn sealed_path(
+        &self,
+        file: &RandomId,
+        name: &str,
+        trashed: Option<u64>,
+        made: u64,
+    ) -> Result<String> {
         itsanas_store::path::validate(name).map_err(usage)?;
         let mut inside = Zeroizing::new(now_unix().to_le_bytes().to_vec());
         inside.extend_from_slice(&trashed.unwrap_or(0).to_le_bytes());
+        inside.extend_from_slice(&made.to_le_bytes());
         inside.extend_from_slice(name.as_bytes());
         let sealed = self.key.seal_name(file, &inside).map_err(usage)?;
         object_path(self.id(), file, &sealed).map_err(usage)
@@ -269,7 +356,8 @@ impl Open {
         let (_, id, sealed) = object_at(path)?;
         let inside = self.key.open_name(&id, &sealed).ok()?;
         let (changed, rest) = inside.split_first_chunk::<8>()?;
-        let (trashed, name) = rest.split_first_chunk::<8>()?;
+        let (trashed, rest) = rest.split_first_chunk::<8>()?;
+        let (made, name) = rest.split_first_chunk::<8>()?;
         Some(File {
             paths: vec![path.to_owned()],
             id,
@@ -277,7 +365,7 @@ impl Open {
             trashed: Some(u64::from_le_bytes(*trashed)).filter(|at| *at > 0),
             changed: u64::from_le_bytes(*changed),
             size: folder::clear_size(row["size"].as_u64()?)?,
-            modified: row["modified"].as_u64()?,
+            modified: u64::from_le_bytes(*made),
             here: row["here"].as_bool()?,
         })
     }
@@ -344,7 +432,7 @@ impl Open {
                 None => Self::free(name, &mut taken),
                 Some(_) => name.clone(),
             };
-            let to = self.sealed_path(&file.id, &name, trashed)?;
+            let to = self.sealed_path(&file.id, &name, trashed, file.modified)?;
             moves.push(json!({ "from": file.paths[0], "to": to }));
             older.extend(file.paths[1..].iter().cloned());
         }
@@ -391,15 +479,32 @@ impl Open {
         Ok(live.map(|file| file.name.to_lowercase()).collect())
     }
 
-    /// Move files of the account in, each `(path, name in the folder)`.
+    /// Move files of the account in, each `(path, name in the folder)`, whatever
+    /// copies stay.
+    #[cfg(test)]
     pub(crate) fn take(&self, door: Door<'_>, files: &[(String, String)]) -> Result<Moved> {
+        let paths: Vec<&str> = files.iter().map(|(from, _)| &**from).collect();
+        self.take_known(door, files, &Copies::of(door, &paths)?)
+    }
+
+    /// Move files of the account in, each `(path, name in the folder)`, once a
+    /// person was told of the `copies`.
+    pub(crate) fn take_known(
+        &self,
+        door: Door<'_>,
+        files: &[(String, String)],
+        copies: &Copies,
+    ) -> Result<Moved> {
         let mut taken = self.taken(door)?;
         let mut told = Vec::new();
         for (from, name) in files {
+            let known = copies.files.get(from);
+            let made = known.map_or_else(now_unix, |known| known.made);
             let id = folder::random_id().map_err(usage)?;
-            let to = self.sealed_path(&id, &Self::free(name, &mut taken), None)?;
+            let to = self.sealed_path(&id, &Self::free(name, &mut taken), None, made)?;
             let key = BASE64.encode(self.key.file(&id).expose());
-            told.push(json!({ "from": from, "to": to, "key": key }));
+            let also = known.map(|known| &known.also);
+            told.push(json!({ "from": from, "to": to, "key": key, "also": also }));
         }
         let names: Vec<&String> = files.iter().map(|(from, _)| from).collect();
         self.moved(door, "private.take", &told, &names)
@@ -415,6 +520,7 @@ impl Open {
                     "path": file.paths[0],
                     "to": to,
                     "key": key,
+                    "made": file.modified,
                     "older": file.paths[1..],
                 })
             })
@@ -480,7 +586,7 @@ impl Open {
     /// Begin a file of what is sealed into it piece by piece, in `home`.
     pub(crate) fn begin(&self, home: &Path, name: &str, modified: Option<u64>) -> Result<Coming> {
         // Said before a film is sent whole for nothing.
-        self.sealed_path(&TITLE, name, None)?;
+        self.sealed_path(&TITLE, name, None, 0)?;
         let id = folder::random_id().map_err(usage)?;
         let word = id_text(&folder::random_id().map_err(usage)?);
         let place = staged(home, &word)?;
@@ -499,13 +605,9 @@ impl Open {
     pub(crate) fn end(&self, door: Door<'_>, mut coming: Coming) -> Result<String> {
         coming.into.finish().map_err(usage)?;
         let name = Self::free(&coming.name, &mut self.taken(door)?);
-        let path = self.sealed_path(&coming.id, &name, None)?;
-        let made = coming.modified.map(|at| at.to_string()).unwrap_or_default();
-        let form = [
-            ("path", path.as_str()),
-            ("staged", &coming.word),
-            ("made", &made),
-        ];
+        let made = coming.modified.unwrap_or_else(now_unix);
+        let path = self.sealed_path(&coming.id, &name, None, made)?;
+        let form = [("path", path.as_str()), ("staged", &coming.word)];
         door(&self.ask("private.put", &form, json!({})))?;
         Ok(name)
     }

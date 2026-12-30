@@ -198,7 +198,7 @@ final class FilesViewController: UITableViewController, UIDocumentPickerDelegate
     /// appears, with no need of Enter. Apart from the search, once nobody types.
     private func lookHidden(_ typed: String) {
         hidden = []
-        guard typed.count >= 6 else { return }
+        guard typed.count >= 12 else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) {
             guard self.typed == typed else { return }
             DispatchQueue.global(qos: .userInitiated).async {

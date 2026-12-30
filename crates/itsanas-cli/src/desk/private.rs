@@ -17,6 +17,8 @@ use crate::failure::{Answer, Failure};
 use crate::node::Node;
 use crate::phone;
 
+mod elsewhere;
+
 /// Where sealed content waits in the node's home until it is a file of the
 /// account.
 const STAGED: &str = "private-staged";
@@ -87,8 +89,10 @@ impl Ask {
                 .map(|()| "{}".to_owned())
                 .map_err(|error| failed(&error)),
             "private.put" => self.put(node),
+            "private-copies" => self.copies(node),
             "private.take" => self.each(node, take),
             "private.back" => self.each(node, give_back),
+            "private.destroy" => destroy_apart(node),
             "private.rename" => self.rename(node),
             "private.delete" => self.delete(node),
             "private.erase" => self.private_id().and_then(|id| {
@@ -169,11 +173,10 @@ impl Ask {
         let id = self.opened(node, &self.told()?)?;
         within(&id, self.need("path")?)?;
         let file = staged(&node.home, self.need("staged")?)?;
-        let made = self.field("made").and_then(|made| made.parse().ok());
         let done = std::fs::File::open(&file)
             .map_err(|error| failed(&error))
             .and_then(|sealed| {
-                private::put(&node.store, self.private_path()?, sealed, made)
+                private::put(&node.store, self.private_path()?, sealed, None)
                     .map_err(|error| failed(&error))
             });
         let _ = std::fs::remove_file(&file);
@@ -187,21 +190,36 @@ impl Ask {
     fn each(
         &self,
         node: &Node,
-        one: fn(&Node, &RandomId, &Value) -> Result<(), Failure>,
+        one: fn(&Node, &RandomId, &Value) -> Result<Option<[u8; 32]>, Failure>,
     ) -> Answer {
         let told = self.told()?;
         let id = self.opened(node, &told)?;
         clear_staged(&node.home);
         let mut done = 0;
         let mut failed_ones = Vec::new();
+        let mut contents = Vec::new();
         for (at, file) in told["files"].as_array().into_iter().flatten().enumerate() {
             match one(node, &id, file) {
-                Ok(()) => done += 1,
+                Ok(content) => {
+                    done += 1;
+                    contents.extend(content);
+                }
                 Err(why) => failed_ones.push(json!({ "at": at, "why": why.message() })),
             }
         }
+        if !contents.is_empty() {
+            elsewhere::leave_albums(node, &contents)?;
+            phone::thumbs::keep_apart(node, itsanas_store::now_unix())?;
+        }
         node.store.flush_segment().map_err(|error| failed(&error))?;
         Ok(json!({ "done": done, "failed": failed_ones }).to_string())
+    }
+
+    fn copies(&self, node: &Node) -> Answer {
+        let told = self.told()?;
+        let paths = told["paths"].as_array().into_iter().flatten();
+        let paths: Vec<&str> = paths.filter_map(Value::as_str).collect();
+        elsewhere::copies(node, &paths)
     }
 
     fn rename(&self, node: &Node) -> Answer {
@@ -273,9 +291,19 @@ fn files(node: &Node, id: &RandomId) -> Answer {
     Ok(json!({ "files": objects.iter().map(row).collect::<Vec<_>>() }).to_string())
 }
 
+/// Destroy on this machine what the account's key alone opens of the files that
+/// went into a private folder.
+fn destroy_apart(node: &Node) -> Answer {
+    let now = itsanas_store::now_unix();
+    phone::thumbs::keep_apart(node, now)?;
+    let freed = crate::doctor::destroy_apart(node, now).map_err(|error| failed(&error))?;
+    Ok(json!({ "freed": freed }).to_string())
+}
+
 /// Put the file `from` of the account in a private folder, at `to`: sealed,
-/// read back, and only then deleted where it was, unless it changed meanwhile.
-fn take(node: &Node, id: &RandomId, file: &Value) -> Result<(), Failure> {
+/// read back, and only then deleted where it was, unless it changed meanwhile;
+/// its places in the shared albums go with it. The content that went.
+fn take(node: &Node, id: &RandomId, file: &Value) -> Result<Option<[u8; 32]>, Failure> {
     let (from, to) = (text(file, "from")?, text(file, "to")?);
     within(id, to)?;
     if itsanas_store::deletion::is_reserved(from) {
@@ -302,8 +330,8 @@ fn take(node: &Node, id: &RandomId, file: &Value) -> Result<(), Failure> {
         sealed
             .seek(SeekFrom::Start(0))
             .map_err(|error| failed(&error))?;
-        private::put(&node.store, to, sealed, Some(entry.modified_unix))
-            .map_err(|error| failed(&error))
+        // Its date is under its sealed name: this one is of the move.
+        private::put(&node.store, to, sealed, None).map_err(|error| failed(&error))
     })();
     let _ = std::fs::remove_file(&place);
     let there = done?;
@@ -318,16 +346,41 @@ fn take(node: &Node, id: &RandomId, file: &Value) -> Result<(), Failure> {
         let _ = private::delete(&node.store, &node.vault, &[to.to_owned()]);
         return Err(usage("it changed meanwhile: try again"));
     }
+    for also in file["also"].as_array().into_iter().flatten() {
+        let also = also.as_str().unwrap_or_default();
+        let Some(copy) = node.store.stat(also).map_err(|error| failed(&error))? else {
+            // Listed here, and on another machine: there is no version to go by.
+            if !itsanas_store::deletion::is_reserved(also) {
+                itsanas_store::remove_known(&node.store, &node.vault, also)
+                    .map_err(|error| failed(&error))?;
+            }
+            continue;
+        };
+        if copy.content_hash == entry.content_hash {
+            private::went(&node.store, also, &copy).map_err(|error| failed(&error))?;
+        }
+    }
     phone::thumbs::forget(node, &entry.content_hash);
-    Ok(())
+    Ok(Some(entry.content_hash))
 }
 
 /// Have the private file `path` an ordinary one of the account again, at `to`.
-fn give_back(node: &Node, id: &RandomId, file: &Value) -> Result<(), Failure> {
+fn give_back(node: &Node, id: &RandomId, file: &Value) -> Result<Option<[u8; 32]>, Failure> {
     let (path, to) = (text(file, "path")?, text(file, "to")?);
     let mine = within(id, path)?;
     if itsanas_store::deletion::is_reserved(to) {
         return Err(usage("not a place for a file"));
+    }
+    let shares = itsanas_store::sharing::Shares::read(&node.store, &node.vault);
+    let shares = shares.map_err(|error| failed(&error))?;
+    let read = |share: &&itsanas_store::sharing::Share| {
+        share.is_read() && crate::sharing::albums::is_under(to, &share.folder)
+    };
+    if let Some(share) = shares.all().find(read) {
+        return Err(usage(&format!(
+            "another account reads that folder, move it out to one that is not shared: {}",
+            share.name
+        )));
     }
     // The names two machines gave it apart go with it, or it would still be in
     // the folder under the other.
@@ -346,13 +399,13 @@ fn give_back(node: &Node, id: &RandomId, file: &Value) -> Result<(), Failure> {
         return Err(usage("the account has a file of that name"));
     }
     let content = Reading::new(node, path, &key, entry.size)?;
-    let made = Some(entry.modified_unix);
+    let made = file["made"].as_u64().filter(|made| *made > 0);
     let written = node.store.write_stream_new(to, content, made);
     if written.map_err(|error| failed(&error))?.is_none() {
         return Err(usage("the account has a file of that name"));
     }
     private::delete(&node.store, &node.vault, &names).map_err(|error| failed(&error))?;
-    Ok(())
+    Ok(None)
 }
 
 /// The content of a private file that is here, as it was before it was sealed.

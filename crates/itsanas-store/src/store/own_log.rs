@@ -290,9 +290,14 @@ impl Store {
         if self.is_put_back()? {
             return Ok(true);
         }
-        // A version that counts further than this log says it is short too.
-        let ahead = |entry: &LogEntry| entry.operation.version().get(&mine) > entry.sequence;
-        let short = self.own_log_short()?.is_some() || pending.iter().any(ahead);
+        // A version that counts further than this log says it is short too, but
+        // for one that was already waited for.
+        let counted = self.index.counted()?;
+        let ahead = |(entry, after): (&LogEntry, u64)| {
+            let known = entry.sequence.max(counted.saturating_add(after));
+            entry.operation.version().get(&mine) > known
+        };
+        let short = self.own_log_short()?.is_some() || pending.iter().zip(1..).any(ahead);
         if !held && !short {
             return Ok(false);
         }
@@ -314,6 +319,21 @@ impl Store {
         }
         self.let_log_go()?;
         Ok(false)
+    }
+
+    /// Remember how far `sealed`, entries of this device's log, count this
+    /// device, when that is further than the log itself.
+    pub(super) fn note_counted(&self, sealed: &[LogEntry]) -> Result<()> {
+        let mine = self.device_id();
+        let counts = sealed
+            .iter()
+            .map(|entry| entry.operation.version().get(&mine));
+        let most = counts.max().unwrap_or(0);
+        let log = sealed.last().map_or(0, |entry| entry.sequence);
+        if most > log && most > self.index.counted()? {
+            self.index.note_counted(most)?;
+        }
+        Ok(())
     }
 
     /// `peer` was asked for this device's log. It has some of it, and no more
@@ -428,6 +448,9 @@ impl Store {
         let now = now_unix();
         let taken = self.index.take_own_segments(rest, &renumbered, now)?;
         if taken {
+            for body in &bodies {
+                self.note_counted(&body.entries)?;
+            }
             self.own_log()?.put_back = Some(now);
         }
         Ok(taken)
@@ -587,6 +610,50 @@ mod tests {
         assert!(waits(70), "sealed on a log known to be short");
         assert!(!waits(73), "waits for a log nobody has");
         assert!(store.flush_segment().expect("flush").is_some());
+    }
+
+    /// THE LOSS: a machine of the account, stolen, writes a version that counts
+    /// this one far ahead, and every edit of that file from here is the equal of
+    /// it: each machine takes it for one it has, for good. Nor does it hold the
+    /// log back more than once. Sabotage: `advanced` that takes the number alone;
+    /// or `must_wait` without `counted`.
+    #[test]
+    fn red_team_a_version_that_counts_this_machine_ahead_ends_no_file() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let user = UserKeys::derive(&MasterSecret::from_bytes([7; 32]));
+        let device = DeviceKeys::from_seed(&SecretBytes::new([8; 32]));
+        let store = Store::open(dir.path(), user, device).expect("store");
+        let mine = store.device_id();
+        let first = store.write_file("a.txt", b"a").expect("write");
+        let mut planted = VersionVector::new();
+        planted.observe(mine, 1 << 40);
+        let planted = store.place("a.txt", &first, true, Some(&planted));
+        let planted = planted.expect("planted").version;
+        let next = store.write_file("a.txt", b"b").expect("write").version;
+        assert!(next.dominates(&planted) && next != planted, "{next:?}");
+        store.note_log_compared(mine, false).expect("met");
+        let waits = |hours: u64| {
+            let mut pending = store.index.pending_entries().expect("pending");
+            pending[0].recorded_unix -= hours * 60 * 60;
+            store.must_wait(&pending).expect("read")
+        };
+        assert!(waits(1), "a disk put back is not seen");
+        assert!(!waits(73));
+        let pending = store.index.pending_entries().expect("pending");
+        store.note_counted(&pending).expect("noted");
+        store.write_file("a.txt", b"c").expect("write");
+        assert!(!waits(0), "one planted number holds every edit");
+        store.flush_segment().expect("flush").expect("sealed");
+
+        // One nothing can come after is not read.
+        let mut last = VersionVector::new();
+        last.observe(mine, u64::MAX - 1);
+        store.place("b.txt", &first, true, Some(&last)).expect("b");
+        let pending = store.index.pending_entries().expect("pending");
+        store.note_counted(&pending).expect("noted");
+        let sealed = store.flush_segment().expect("flush").expect("sealed");
+        let read = store.open_segment(&sealed).expect("open");
+        assert!(read.entries.is_empty(), "{read:?}");
     }
 
     /// A store of `account`, that has met other machines, opened again.

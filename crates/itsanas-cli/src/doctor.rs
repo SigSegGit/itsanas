@@ -332,9 +332,19 @@ pub(crate) fn convert_stores(home: &Path) -> Result<String> {
 /// this machine only lists and may be the last to have the content of.
 pub(crate) fn collect(node: &Node, grace: u64) -> Result<itsanas_store::GcReport> {
     let needed = itsanas_store::catalogue::chunks_not_held(&node.store, &node.vault)?;
-    Ok(node
-        .store
-        .collect_garbage_but(std::time::Duration::from_secs(grace), &needed)?)
+    let mut report =
+        (node.store).collect_garbage_but(std::time::Duration::from_secs(grace), &needed)?;
+    let until = itsanas_store::now_unix().saturating_sub(grace);
+    report.bytes_reclaimed += destroy_apart(node, until)?;
+    Ok(report)
+}
+
+/// Destroy here what was set apart by `until` of files that went into a private
+/// folder; the bytes given back.
+pub(crate) fn destroy_apart(node: &Node, until: u64) -> Result<u64> {
+    let (store, vault) = (&node.store, &node.vault);
+    let needed = itsanas_store::apart::needed(store, vault)?;
+    Ok(store.destroy_apart(vault, until, &needed)?)
 }
 
 pub(crate) fn gc(home: &Path, grace: u64) -> Result<()> {

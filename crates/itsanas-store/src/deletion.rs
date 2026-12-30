@@ -874,7 +874,7 @@ pub fn protect(
         return Ok(());
     };
     // Kept here in clear, it would be listed as deleted, by its name.
-    if crate::catalogue::private::went_in(store, path, &entry)? {
+    if crate::catalogue::private::was_moved_in(store, path, version)? {
         return Ok(());
     }
     let _turn = trash::edit();

@@ -49,6 +49,7 @@ use crate::vault::Vault;
 use crate::version::{CausalOrder, VersionVector};
 
 pub mod activity;
+pub mod apart;
 pub mod compared;
 pub(crate) mod dating;
 mod following;

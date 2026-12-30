@@ -270,6 +270,7 @@ pub fn purged_trash(node: &Node) -> Result<BTreeMap<String, u64>, Failure> {
     }
     // Once a day, the traces older than the account keeps them go.
     itsanas_store::traces::sweep(&node.store, &node.vault, now)?;
+    super::thumbs::keep_apart(node, now)?;
     let mut hidden = trash::list(&node.home);
     let shared: BTreeMap<String, u64> = deletion::shared(&node.store, &node.vault)?
         .into_values()

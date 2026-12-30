@@ -63,6 +63,12 @@ fn is_of_photos(files: &[Known], place: &str) -> bool {
     photos > others
 }
 
+/// Whether `path` is in `folder`, or in one below it.
+pub(crate) fn is_under(path: &str, folder: &str) -> bool {
+    path.strip_prefix(folder)
+        .is_some_and(|rest| rest.starts_with('/'))
+}
+
 impl Shelves {
     /// Those of the account, whose files are `files`.
     ///
@@ -125,8 +131,16 @@ impl Shelves {
     /// Whether `path` is a photo's second name in an album this account made:
     /// it goes with the photo. What was sent, a folder shared as it is and one
     /// received are somebody else's too, and stay.
-    fn follows(&self, path: &str) -> bool {
+    pub(crate) fn follows(&self, path: &str) -> bool {
         path.starts_with(&format!("{ALBUMS}/")) && self.is_apart(path)
+    }
+
+    /// The accounts that have, or had, a folder `path` is in.
+    pub(crate) fn known_to(&self, path: &str) -> impl Iterator<Item = &str> {
+        self.shares
+            .all()
+            .filter(move |share| is_under(path, &share.folder))
+            .map(|share| &*share.name)
     }
 
     /// `files` with each photo once: the copy an album shares goes when the

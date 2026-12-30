@@ -10,7 +10,7 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD as BASE64;
 use itsanas_crypto::folder::RandomId;
 
 use super::{Known, Presence, known_under, move_all, remove_known_many};
-use crate::{FileEntry, Store, StoreError, error::Result, vault::Vault};
+use crate::{FileEntry, Store, StoreError, error::Result, vault::Vault, version::VersionVector};
 
 /// What the path of everything of theirs starts with.
 pub const UNDER: &str = ".itsanas/private/";
@@ -299,20 +299,41 @@ pub fn here_and_elsewhere(store: &Store, vault: &Vault) -> Result<(Vec<String>, 
     Ok((here, elsewhere))
 }
 
-fn gone_at(path: &str) -> String {
+pub(super) fn gone_at(path: &str) -> String {
     let name = blake3::hash(path.as_bytes()).to_hex();
     format!("{GONE}{}", &name[..32])
 }
 
-/// Whether `entry`, which is at `path` here, is what went into a private folder
-/// or an older version of it, and not a file of that name made since. Told by
-/// versions: a photo made since may bear an old date.
-pub(crate) fn went_in(store: &Store, path: &str, entry: &FileEntry) -> Result<bool> {
+/// Whether the delete `version` is the one that moved a file into a private
+/// folder, `mark` being the record of it: the entry just after, in the log of
+/// the machine that wrote both ([`Store::remove_marked`]).
+pub(super) fn is_the_move(mark: &VersionVector, version: &VersionVector) -> bool {
+    mark.iter()
+        .any(|(device, sequence)| version.get(device) == sequence.saturating_add(1))
+}
+
+/// The record of each path that went into a private folder.
+pub(super) fn marks(store: &Store, vault: &Vault) -> Result<BTreeMap<String, VersionVector>> {
+    let walk = super::walk_vault(store, vault)?;
+    let mut marks = BTreeMap::new();
+    for path in super::reserved_under(store, vault, GONE)? {
+        let elsewhere = || {
+            let file = walk.latest.get(&path).and_then(|it| it.file.as_ref());
+            file.map(|file| file.version.clone())
+        };
+        let here = store.stat(&path)?.map(|entry| entry.version);
+        if let Some(version) = here.or_else(elsewhere) {
+            marks.insert(path, version);
+        }
+    }
+    Ok(marks)
+}
+
+/// Whether deleting `path` at `version` was moving it into a private folder: an
+/// ordinary delete, of an edit the move never saw too, is protected as any.
+pub(crate) fn was_moved_in(store: &Store, path: &str, version: &VersionVector) -> Result<bool> {
     let gone = store.stat(&gone_at(path))?;
-    Ok(gone.is_some_and(|gone| {
-        let by = gone.author;
-        entry.version.get(&by) < gone.version.get(&by)
-    }))
+    Ok(gone.is_some_and(|gone| is_the_move(&gone.version, version)))
 }
 
 /// The paths whose content went into a private folder, and when.
@@ -342,16 +363,7 @@ pub fn went(store: &Store, path: &str, sealed: &FileEntry) -> Result<bool> {
     if crate::deletion::is_reserved(path) {
         return Err(refused(path, "one of the account's own files"));
     }
-    // Before the delete: a machine that protects what is deleted reads why.
-    let gone = gone_at(path);
-    let before = store.stat(&gone)?;
-    store.write_file(&gone, b"")?;
-    let went = store.remove_file_at(path, &sealed.version)?;
-    if !went && before.is_none() {
-        // Still an ordinary file, with all that it was.
-        store.remove_file(&gone)?;
-    }
-    Ok(went)
+    store.remove_marked(path, &sealed.version, &gone_at(path))
 }
 
 /// Put the sealed content `sealed` holds at `path`, an object of a folder.

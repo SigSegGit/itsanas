@@ -68,6 +68,39 @@ impl Packs {
         failed.filter(|_| freed == 0).map_or(Ok(freed), Err)
     }
 
+    /// Remove `addresses`, and rewrite what held them however much of it lives:
+    /// their bytes are on this disk no more. The bytes given back.
+    ///
+    /// # Errors
+    ///
+    /// If a pack cannot be read or rewritten.
+    pub fn destroy(&self, addresses: &[ChunkId]) -> Result<u64> {
+        let mut packs = std::collections::BTreeSet::new();
+        for address in addresses {
+            if let Some(place) = self.place(address)? {
+                packs.insert(place.pack);
+                self.remove(address)?;
+            }
+        }
+        {
+            let mut current = self
+                .current
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if packs.contains(&current.0) {
+                *current = (current.0 + 1, 0);
+            }
+        }
+        let mut freed = 0u64;
+        for pack in packs {
+            let size = fs::metadata(self.pack_path(pack)).map_or(0, |meta| meta.len());
+            if self.rewrite(pack)? {
+                freed = freed.saturating_add(size);
+            }
+        }
+        Ok(freed)
+    }
+
     /// The packs before `current` less than half alive: how much of each is,
     /// its number and its size, the least alive first.
     fn mostly_dead(&self, current: u32) -> Result<Vec<(u64, u32, u64)>> {

@@ -35,6 +35,7 @@ mod peer_notes;
 mod placement;
 mod renamed;
 mod roster;
+mod set_apart;
 mod set_aside;
 mod shares;
 mod upgrade;
@@ -331,6 +332,9 @@ const META_PUT_BACK: &str = "put_back";
 /// Since when this device seals nothing without having met a machine that knows
 /// its log ([`crate::Store::hold_log`]).
 const META_ALONE: &str = "log_held_since";
+/// How far a version written here counts this device past its log
+/// ([`crate::Store::note_counted`]).
+const META_COUNTED: &str = "own_counted";
 /// The long logs on their way here ([`crate::Store::note_reading`]).
 const META_READING: &str = "reading";
 
@@ -478,6 +482,7 @@ impl Index {
             let _ = txn.open_table(FILES)?;
             let _ = txn.open_table(CHUNK_REFS)?;
             let _ = txn.open_table(UNREFERENCED)?;
+            let _ = txn.open_table(set_apart::SET_APART)?;
             let _ = txn.open_table(SEGMENTS)?;
             let _ = txn.open_table(PENDING)?;
             let _ = txn.open_table(TOMBSTONES)?;

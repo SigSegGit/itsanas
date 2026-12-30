@@ -718,3 +718,33 @@ fn red_team_a_photo_that_is_only_in_a_shared_album_is_kept_when_taken_out() {
         assert_eq!(twice.count(), 1, "{all:?}");
     });
 }
+
+/// THE LOSS: a photo of an album somebody was given goes into a private folder,
+/// and the album's copy of it is still in the account. Sabotage: `take` that
+/// leaves `also`; or without `leave_albums`.
+#[test]
+fn red_team_a_photo_that_goes_private_leaves_the_albums_too() {
+    with_directory(|coordinator, _| {
+        let two = Two::new(coordinator);
+        let node = &two.alice;
+        with_photos(node);
+        make(node, "Lisbon", &[photo(1), photo(2)]);
+        share(node, "Lisbon", "bob", true).expect("share");
+        let content = |path: &str| node.store.stat(path).expect("read").expect("there");
+        let content = content(&photo(1)).content_hash;
+        let door = |ask: &crate::desk::Ask| ask.look(node);
+        let copies = crate::private::Copies::of(&door, &[&photo(1)]).expect("read");
+        assert!(copies.stay.is_empty(), "{copies:?}");
+        assert!(copies.with.contains("bob"), "{copies:?}");
+        let open = crate::private::create(&door, "a", false, "un mot bien long").expect("made");
+        let moves = [(photo(1), "a.jpg".to_owned())];
+        assert_eq!(open.take(&door, &moves).expect("moved").done, 1);
+        let files = itsanas_store::catalogue(&node.store, &node.vault).expect("read");
+        let left = files.files.iter().find(|file| file.content_hash == content);
+        assert!(left.is_none(), "still at {left:?}");
+        let mine = itsanas_store::albums::print(&content);
+        for album in itsanas_store::albums::read(&node.store, &node.vault).expect("albums") {
+            assert!(!album.photos.contains(&mine), "still in an album");
+        }
+    });
+}

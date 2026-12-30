@@ -106,6 +106,23 @@ pub(crate) fn forget(node: &Node, content_hash: &[u8; 32]) {
     }
 }
 
+/// Set apart what the account's key opens of the files that went into a private
+/// folder ([`itsanas_store::apart`]), and delete their small pictures here: but
+/// of a content that another file still has.
+pub(crate) fn keep_apart(node: &Node, now: u64) -> Result<(), Failure> {
+    let went = itsanas_store::apart::keep_apart(&node.store, &node.vault, now)?;
+    if went.is_empty() {
+        return Ok(());
+    }
+    let files = itsanas_store::catalogue(&node.store, &node.vault)?.files;
+    let live: std::collections::BTreeSet<[u8; 32]> =
+        files.iter().map(|file| file.content_hash).collect();
+    for content in went.iter().filter(|content| !live.contains(*content)) {
+        forget(node, content);
+    }
+    Ok(())
+}
+
 /// The thumbnail `key`, or `None` when it is to be made: never made, swept, or
 /// no longer readable, and then gone.
 ///

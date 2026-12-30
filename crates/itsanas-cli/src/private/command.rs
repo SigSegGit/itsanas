@@ -10,7 +10,7 @@ use itsanas_store::now_unix;
 use itsanas_store::private::{id_from, id_text};
 use zeroize::Zeroizing;
 
-use super::{Door, File, Locked, Moved, Open, all, create, kept, usage};
+use super::{Copies, Door, File, Locked, Moved, Open, all, create, kept, usage};
 use crate::desk::Ask;
 use crate::error::{CliError, Result};
 use crate::failure::{Answer, Failure};
@@ -45,6 +45,9 @@ pub(crate) enum PrivateAction {
         folder: String,
         #[arg(required = true)]
         paths: Vec<String>,
+        /// Even when the same content stays elsewhere, or another account has it.
+        #[arg(long)]
+        anyway: bool,
     },
     /// Put a file of this machine in, which stays where it is.
     Put {
@@ -97,6 +100,10 @@ pub(crate) enum PrivateAction {
     },
     /// Whether folders made from now on are `hidden` or `shown`.
     Default { how: String },
+    /// Destroy on this machine the old copies of what went into the private
+    /// folders, which the account opens without their password. A machine that
+    /// was away and still needs one has it no more from here.
+    Destroy,
     /// Delete a folder nobody has the password of, with all that is in it.
     Forgotten {
         /// Its title, or its number in `itsanas private list --hidden`.
@@ -228,12 +235,31 @@ impl At<'_> {
                 Ok("deleted, with all that was in it".to_owned())
             }
             PrivateAction::Ls { folder } => self.ls(&*self.open(&folder)?),
-            PrivateAction::Add { folder, paths } => {
+            PrivateAction::Destroy => {
+                let told = (self.door)(&Ask::new("private.destroy", &[]))?;
+                let told: serde_json::Value = serde_json::from_str(&told).map_err(usage)?;
+                let freed = told["freed"].as_u64().unwrap_or(0);
+                let freed = itsanas_node::config::format_size(freed);
+                Ok(format!("destroyed on this machine: {freed}"))
+            }
+            PrivateAction::Add {
+                folder,
+                paths,
+                anyway,
+            } => {
+                let named: Vec<&str> = paths.iter().map(String::as_str).collect();
+                let copies = Copies::of(self.door, &named)?;
+                if let Some(said) = copies.said().filter(|_| !anyway) {
+                    return Err(usage(format!("{said}\nAdd --anyway to move them in")));
+                }
                 let files: Vec<(String, String)> = paths
                     .into_iter()
                     .map(|path| (path.clone(), last(&path).to_owned()))
                     .collect();
-                moved(&self.open(&folder)?.take(self.door, &files)?, "in")
+                moved(
+                    &self.open(&folder)?.take_known(self.door, &files, &copies)?,
+                    "in",
+                )
             }
             PrivateAction::Put {
                 folder,
@@ -292,7 +318,11 @@ impl At<'_> {
                 let password = password.then(new_password).transpose().map_err(usage)?;
                 let password = password.as_deref().map(String::as_str);
                 open.change(self.door, &title, hidden, password)?;
-                Ok("changed, on every machine".to_owned())
+                Ok(if password.is_some() {
+                    super::CHANGED.to_owned()
+                } else {
+                    "changed, on every machine".to_owned()
+                })
             }
             _ => Err(usage("nothing to do")),
         }

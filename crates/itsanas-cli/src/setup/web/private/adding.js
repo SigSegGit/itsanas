@@ -36,7 +36,18 @@
   }
 
   async function moveIn(paths) {
-    const words = await follow('/take', { id: folder.id, into: at, paths: paths.join('\n') });
+    const all = paths.join('\n');
+    const copies = (await call('/copies', { paths: all })).said;
+    if (copies) {
+      const yes = await askText({
+        title: t('Move them in anyway?'),
+        help: copies.split('\n').map(said).join('\n'),
+        yes: t('Move in'),
+        value: '',
+      });
+      if (yes === null) { return; }
+    }
+    const words = await follow('/take', { id: folder.id, into: at, paths: all, known: 'true' });
     await reload();
     tell(words);
   }

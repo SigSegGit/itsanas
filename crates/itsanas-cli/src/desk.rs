@@ -141,6 +141,7 @@ impl Ask {
                 | "email.remove"
                 | "private.take"
                 | "private.erase"
+                | "private.destroy"
         ) || (self.what == "files.change"
             && self
                 .form

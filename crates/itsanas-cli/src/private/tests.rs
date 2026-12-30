@@ -1,7 +1,7 @@
 use super::*;
 use crate::node::Node;
 
-const PASSWORD: &str = "un mot long";
+const PASSWORD: &str = "un mot bien long";
 
 fn node() -> (tempfile::TempDir, Node) {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -156,7 +156,7 @@ fn red_team_a_program_that_asks_cannot_change_a_folder_it_did_not_open() {
     for word in ["../keystore.bin", "/etc/passwd", ""] {
         assert!(staged(&node.home, word).is_err(), "{word}");
     }
-    let name = |of: &Open| of.sealed_path(&[9; 16], "x", None).expect("a path");
+    let name = |of: &Open| of.sealed_path(&[9; 16], "x", None, 1).expect("a path");
     let forged = json!({ "from": "clear.txt", "to": name(&open), "key": key });
     let done = other.ask("private.take", &[], json!({ "files": [forged] }));
     let done: Value = serde_json::from_str(&door(&done).expect("answered")).expect("json");
@@ -200,7 +200,7 @@ fn red_team_a_password_changed_is_the_only_one() {
     let open = folders[0].open("un second mot").expect("the new one");
     assert_eq!(open.title, "Autres");
     assert_eq!(whole(&open, &door, "notes.txt"), b"mine");
-    for short in ["12345", &"a".repeat(200)] {
+    for short in ["onze lettre", "123456789012", &"a".repeat(200)] {
         assert!(open.change(&door, "a", false, Some(short)).is_err());
     }
 }
@@ -262,7 +262,9 @@ fn red_team_a_file_renamed_apart_leaves_the_folder_whole() {
     open.take(&door, &moves).expect("moved");
     let file = open.files(&door).expect("files").remove(0);
     let sealed = node.store.read_file(&file.paths[0]).expect("read");
-    let apart = open.sealed_path(&file.id, "b.txt", None).expect("a path");
+    let apart = open
+        .sealed_path(&file.id, "b.txt", None, 1)
+        .expect("a path");
     let sealed = sealed.expect("there");
     itsanas_store::private::put(&node.store, &apart, &sealed[..], None).expect("put");
     let file = open.files(&door).expect("files").remove(0);
@@ -314,7 +316,7 @@ fn red_team_a_hidden_folder_opens_by_its_password_typed_in_a_search() {
     create(&door, "Caché", true, PASSWORD).expect("made");
     kept::close(home, None);
     kept::changed(home);
-    for typed in ["vacances", "un mot lon", "un mot long "] {
+    for typed in ["vacances", "un mot bien lon", "un mot bien long "] {
         assert!(
             kept::look(home, &door, typed).expect("asked").is_empty(),
             "{typed}"
@@ -342,14 +344,14 @@ fn red_team_a_search_is_no_way_to_guess_a_password() {
     kept::close(home, None);
     for _ in 0..50 {
         assert!(
-            kept::look(home, &door, "le même mot")
+            kept::look(home, &door, "le même mot encore")
                 .expect("asked")
                 .is_empty()
         );
     }
     assert_eq!(kept::look(home, &door, PASSWORD).expect("asked").len(), 1);
     for guess in 0..25 {
-        let typed = format!("essai {guess}");
+        let typed = format!("essai numéro {guess}");
         assert!(kept::look(home, &door, &typed).expect("asked").is_empty());
     }
     assert!(
@@ -387,4 +389,93 @@ fn red_team_no_question_about_a_private_folder_is_written_with_its_secrets() {
     let search = Ask::new("files", &[("find", PASSWORD)]);
     let written = search.written_for_tests();
     assert!(!written.contains(PASSWORD), "{written}");
+}
+
+/// What stays readable without the password is said before the move: the same
+/// content under another name, and an account that was given the folder. Two
+/// that both go in are not. Sabotage: `Copies` that says neither.
+#[test]
+fn red_team_what_stays_in_clear_is_said_before_a_file_goes_in() {
+    let (_dir, node) = node();
+    let door = |ask: &Ask| ask.look(&node);
+    for path in ["Famille/a.txt", "b.txt", "seul.txt"] {
+        let content: &[u8] = if path == "seul.txt" { b"seul" } else { b"mine" };
+        node.store.write_file(path, content).expect("write");
+    }
+    let copies = |paths: &[&str]| Copies::of(&door, paths).expect("read");
+    assert!(copies(&["seul.txt"]).said().is_none());
+    assert_eq!(copies(&["b.txt"]).stay.len(), 1);
+    assert!(copies(&["b.txt", "Famille/a.txt"]).stay.is_empty());
+    let share = itsanas_store::sharing::Share {
+        id: itsanas_store::sharing::ShareId::random().expect("id"),
+        side: itsanas_store::sharing::Side::Gives,
+        account: itsanas_crypto::UserId::from_bytes([7; 32]),
+        name: "camille".to_owned(),
+        folder: "Famille".to_owned(),
+        may_edit: true,
+        stands: true,
+    };
+    itsanas_store::sharing::agree(&node.store, &node.vault, &share).expect("agree");
+    let ended = itsanas_store::sharing::Share {
+        stands: false,
+        ..share.clone()
+    };
+    let said = |path: &str| copies(&[path]).said().unwrap_or_default();
+    assert!(said("Famille/a.txt").contains("camille"));
+    assert!(!said("b.txt").contains("camille"));
+
+    // Moved out, a file does not go to another account without a word.
+    let open = create(&door, "Papiers", false, PASSWORD).expect("made");
+    let moves = [("seul.txt".to_owned(), "seul.txt".to_owned())];
+    open.take(&door, &moves).expect("moved");
+    let out = |to: &str| {
+        let file = open.files(&door).expect("files").remove(0);
+        open.give_back(&door, &[(file, to.to_owned())])
+            .expect("asked")
+    };
+    let refused = out("Famille/seul.txt");
+    assert_eq!(refused.done, 0, "given to another account");
+    assert!(refused.failed[0].1.contains("camille"), "{refused:?}");
+    itsanas_store::sharing::agree(&node.store, &node.vault, &ended).expect("ended");
+    assert!(said("Famille/a.txt").contains("camille"), "it has its copy");
+    assert_eq!(out("Famille/seul.txt").done, 1);
+}
+
+/// In the folder, nothing of what the account's key alone opens is given to
+/// another machine, nor its date told; and a person can destroy it here.
+/// Sabotage: `each` without `keep_apart`; or the file's own date on the object.
+#[test]
+fn red_team_what_a_file_was_is_given_to_nobody_and_can_be_destroyed() {
+    let (_dir, node) = node();
+    let door = |ask: &Ask| ask.look(&node);
+    let long_ago = Some(1_500_000_000);
+    let was = (node.store)
+        .write_stream_dated("a.txt", &b"mine"[..], long_ago)
+        .expect("write");
+    let open = create(&door, "Papiers", false, PASSWORD).expect("made");
+    let moves = [("a.txt".to_owned(), "a.txt".to_owned())];
+    open.take(&door, &moves).expect("moved");
+    assert!(node.store.is_apart(&was.chunks[0]).expect("read"));
+    let file = open.files(&door).expect("files").remove(0);
+    assert_eq!(file.modified, 1_500_000_000);
+    let sealed = node.store.stat(&file.paths[0]).expect("read");
+    assert_ne!(sealed.expect("there").modified_unix, 1_500_000_000);
+    open.rename(&door, &[(file, "b.txt".to_owned())], None)
+        .expect("renamed");
+    let file = open.files(&door).expect("files").remove(0);
+    assert_eq!(file.modified, 1_500_000_000, "its date is lost");
+
+    let told = door(&Ask::new("private.destroy", &[])).expect("destroyed");
+    let told: Value = serde_json::from_str(&told).expect("json");
+    assert!(told["freed"].as_u64() > Some(0), "{told}");
+    assert!(!node.store.has_chunk(&was.chunks[0]), "still on the disk");
+    assert_eq!(whole(&open, &door, "b.txt"), b"mine");
+    open.give_back(&door, &[(file, "a.txt".to_owned())])
+        .expect("out");
+    let back = node.store.stat("a.txt").expect("read").expect("there");
+    assert_eq!(back.modified_unix, 1_500_000_000);
+    assert_eq!(
+        node.store.read_file("a.txt").expect("read").as_deref(),
+        Some(&b"mine"[..])
+    );
 }

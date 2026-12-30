@@ -82,6 +82,9 @@ impl PeerService<'_> {
         owner: UserId,
         address: &itsanas_crypto::ChunkId,
     ) -> Result<Option<Vec<u8>>> {
+        if owner == self.store.owner() && self.store.is_apart(address)? {
+            return Ok(None);
+        }
         // Our own chunks first: if this is our data, the store is authoritative
         // and the vault would not hold it.
         if owner == self.store.owner()

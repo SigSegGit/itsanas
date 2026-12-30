@@ -29,6 +29,7 @@ use crate::{
     oplog::LogEntry,
 };
 
+mod apart;
 mod arriving;
 mod budget;
 mod damaged;
@@ -100,6 +101,8 @@ pub struct Store {
     leftovers: AtomicU64,
     /// The last history of the shared folders ([`crate::sharing`]).
     shared: crate::catalogue::past::Kept,
+    /// What is known of the chunks set apart ([`apart`]).
+    apart: apart::Kept,
 }
 
 /// How much an account may hold, as far as a write on this device can tell.
@@ -332,6 +335,7 @@ impl Store {
             walked: crate::catalogue::Kept::default(),
             leftovers: AtomicU64::new(0),
             shared: crate::catalogue::past::Kept::default(),
+            apart: apart::Kept::default(),
         };
         store.look_at_recovered()?;
         Ok(store)

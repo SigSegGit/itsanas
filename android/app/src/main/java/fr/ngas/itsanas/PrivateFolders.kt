@@ -48,7 +48,7 @@ internal object PrivateFolders {
 private const val LOOK_MS = 900L
 
 /** No password is shorter. */
-private const val SHORTEST = 6
+private const val SHORTEST = 12
 
 /**
  * A hidden private folder whose password is what was typed in the search: the way

@@ -131,6 +131,7 @@ pub const REPLICATION_TARGET: usize = 3;
 pub use blob::BlobStore;
 pub use bursts::{Burst, bursts};
 pub use catalogue::activity;
+pub use catalogue::apart;
 pub use catalogue::compared;
 pub use catalogue::dating::date_known;
 pub use catalogue::private;

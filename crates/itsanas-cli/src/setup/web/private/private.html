@@ -47,6 +47,7 @@
     <div class="controls">
       <button type="button" class="primary" id="new">New private folder</button>
       <label class="choice"><input type="checkbox" id="hides-new"> <span>Hide the folders I make from now on</span></label>
+      <button type="button" id="destroy">Destroy old copies here</button>
     </div>
   </section>
 
@@ -101,7 +102,7 @@
 
 <dialog id="adding" class="ask wide" aria-labelledby="adding-title">
   <h2 id="adding-title">Move files in</h2>
-  <p class="help">They leave your files, their history and the trash, on every machine, and are in this folder alone. An original in your phone’s own gallery, and a copy you made elsewhere, stay where they are: delete them there.</p>
+  <p class="help">They leave your files, their history and the trash, on every machine. Your machines and hosts give the old copies to nobody any more; until you destroy them, the account still opens them without this password. A file you add from this device was never readable by the account alone. An original in your phone’s own gallery, and a copy you made elsewhere, stay where they are: delete them there.</p>
   <p id="adding-at" class="help"></p>
   <ul id="adding-list" class="list choose"></ul>
   <div class="actions"><button type="button" id="adding-no">Cancel</button><button type="button" class="primary" id="adding-yes" disabled>Move in</button></div>

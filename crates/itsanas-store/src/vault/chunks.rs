@@ -146,6 +146,23 @@ impl Vault {
         Ok(self.remove_chunks(owner, std::slice::from_ref(address))? == 1)
     }
 
+    /// Remove `addresses` and have none of their bytes left on this disk: the
+    /// bytes given back.
+    pub(crate) fn destroy_chunks(&self, owner: UserId, addresses: &[ChunkId]) -> Result<u64> {
+        let mut here = Vec::new();
+        for address in addresses {
+            if self.has_chunk(owner, address)? {
+                here.push(*address);
+            }
+        }
+        if here.is_empty() {
+            return Ok(0);
+        }
+        let freed = self.blobs_for(owner)?.destroy(&here)?;
+        self.remove_chunks(owner, &here)?;
+        Ok(freed)
+    }
+
     /// [`Self::remove_chunk`] for each of `addresses`, at the cost of one: how
     /// many were here.
     pub fn remove_chunks(&self, owner: UserId, addresses: &[ChunkId]) -> Result<usize> {

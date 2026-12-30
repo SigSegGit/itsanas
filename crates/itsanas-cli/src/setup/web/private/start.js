@@ -18,6 +18,7 @@
 
   function setupFolders() {
     press('new', makeOne);
+    press('destroy', destroyOld);
     press('edit', editOne);
     press('shut', shut);
     press('back', function () {

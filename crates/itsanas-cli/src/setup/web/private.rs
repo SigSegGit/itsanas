@@ -104,6 +104,13 @@ fn done(ctx: &Context, act: &str, form: &Form) -> Answer {
         "/chosen" => Ok(json!({ "chosen": kept::chosen() }).to_string()),
         "/level" => private::level(&door, field(form, "at").unwrap_or("")),
         "/files" => files(ctx, form),
+        "/copies" => {
+            let paths = every(&door, form)?;
+            let paths: Vec<&str> = paths.iter().map(|(from, _)| &**from).collect();
+            let said = private::Copies::of(&door, &paths)?.said();
+            Ok(json!({ "said": said }).to_string())
+        }
+        "/destroy" => told(ctx, &Ask::new("private.destroy", &[])),
         "/begin" => begin(ctx, form),
         "/end" => {
             let (open, coming) = sent(ctx, need(form, "word")?)?;
@@ -366,7 +373,7 @@ fn job(ctx: &Arc<Context>, act: &str, form: Vec<(String, String)>) -> Result<Res
                 let door = |ask: &Ask| told(worker, ask);
                 let next = open.change(&door, &open.title, open.hidden, Some(&password));
                 kept::keep(&worker.home, next.map_err(|why| cli(&why))?);
-                Ok("The password of the private folder is changed.".to_owned())
+                Ok(private::CHANGED.to_owned())
             }),
         ));
     }
@@ -382,20 +389,32 @@ fn job(ctx: &Arc<Context>, act: &str, form: Vec<(String, String)>) -> Result<Res
     ))
 }
 
+/// The files, those of each folder too, that are named one a line in `paths`.
+fn every(door: private::Door<'_>, form: &Form) -> Result<Vec<(String, String)>> {
+    let mut files = Vec::new();
+    for path in need(form, "paths")?.lines() {
+        files.extend(private::expand(door, path)?);
+    }
+    Ok(files)
+}
+
 /// Move the files and the folders named one a line in; what a person reads.
 fn take(door: private::Door<'_>, open: &Open, form: &Form) -> Answer {
     /// A few at a time: what is in is in, whatever becomes of the next.
     const AT_ONCE: usize = 50;
     let into = field(form, "into").unwrap_or("");
-    let mut files = Vec::new();
-    for path in need(form, "paths")?.lines() {
-        for (from, name) in private::expand(door, path)? {
-            files.push((from, under(into, &name)));
-        }
+    let files = every(door, form)?.into_iter();
+    let files: Vec<_> = files
+        .map(|(from, name)| (from, under(into, &name)))
+        .collect();
+    let paths: Vec<&str> = files.iter().map(|(from, _)| &**from).collect();
+    let copies = private::Copies::of(door, &paths)?;
+    if let Some(said) = copies.said().filter(|_| !is(form, "known")) {
+        return Err(usage(&said));
     }
     let mut all = Moved::default();
     for some in files.chunks(AT_ONCE) {
-        let moved = open.take(door, some)?;
+        let moved = open.take_known(door, some, &copies)?;
         all.done += moved.done;
         all.failed.extend(moved.failed);
     }
